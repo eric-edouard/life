@@ -25,24 +25,27 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.cards.RequestCard
 import com.ericedouard.life.connector.ThreadItem
+import com.ericedouard.life.pairing.Half
+import com.ericedouard.life.pairing.PairingStatus
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.small
 import com.ericedouard.life.ui.title
 
-/** The thread, newest at the bottom, with the ask field under it. Not paired with Life: one line and the way to pair. */
+/** The thread, newest at the bottom, with the ask field under it. Not paired with Life, or its pairing unread: one line and the way to pair. */
 @Composable
-fun ThreadScreen(model: ThreadModel, isPaired: Boolean, openPairing: () -> Unit, modifier: Modifier = Modifier) {
+fun ThreadScreen(model: ThreadModel, pairing: PairingStatus, openPairing: () -> Unit, modifier: Modifier = Modifier) {
     val brand = Brand.current
     Column(modifier) {
-        if (!isPaired) {
+        if (pairing.life == null) {
+            val isUnread = Half.Life in pairing.unread
             Column(
                 Modifier.weight(1f).fillMaxWidth().padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
             ) {
-                BasicText("Pair this phone with Life to see your thread.", style = body(brand.ink))
-                Pill("Pair with Life", primary = true, Modifier.fillMaxWidth(), onClick = openPairing)
+                BasicText(if (isUnread) PairingStatus.UNREAD else "Pair this phone with Life to see your thread.", style = body(brand.ink))
+                Pill(if (isUnread) "Pair again" else "Pair with Life", primary = !isUnread, Modifier.fillMaxWidth(), onClick = openPairing)
             }
             return
         }
@@ -57,7 +60,7 @@ fun ThreadScreen(model: ThreadModel, isPaired: Boolean, openPairing: () -> Unit,
             items(items.reversed(), key = { it.key }) { item ->
                 when (item) {
                     is ThreadItem.Entry -> Entry(item)
-                    is ThreadItem.OwnerRequest -> RequestCard(item, model.answering[item.ref]) { model.answer(item.ref, item.card?.cardVersion, it) }
+                    is ThreadItem.OwnerRequest -> RequestCard(item.item, model.answers)
                 }
             }
             model.page?.opening?.let { opening ->
@@ -81,7 +84,7 @@ fun ThreadScreen(model: ThreadModel, isPaired: Boolean, openPairing: () -> Unit,
 private val ThreadItem.key: String
     get() = when (this) {
         is ThreadItem.Entry -> "entry-$id"
-        is ThreadItem.OwnerRequest -> "ask-$ref"
+        is ThreadItem.OwnerRequest -> "ask-${item.ref}"
     }
 
 /** His words in a quiet bubble on the right; Life's answer plain on the left. */

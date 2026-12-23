@@ -15,8 +15,9 @@ class LifeAPI(private val client: MCPClient, val pairingId: String) {
         tool: String,
         arguments: JsonObject = JsonObject(emptyMap()),
         answerKey: String? = null,
+        isChange: Boolean = answerKey != null,
         onProgress: ((String) -> Unit)? = null,
-    ): String = client.call(pairingId, tool, arguments, answerKey, onProgress)
+    ): String = client.call(pairingId, tool, arguments, answerKey, isChange, onProgress)
 
     companion object {
         /** A null where a default stands reads as the default: one never drops a whole card. */

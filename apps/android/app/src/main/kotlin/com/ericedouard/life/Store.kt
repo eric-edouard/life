@@ -1,13 +1,23 @@
 package com.ericedouard.life
 
 import android.content.Context
+import com.ericedouard.life.answers.AnswerStore
+import com.ericedouard.life.answers.Answers
+import com.ericedouard.life.answers.HostUnlock
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.MCPClient
+import com.ericedouard.life.connector.answerRequestForOwner
+import com.ericedouard.life.maclink.AppMacLink
+import com.ericedouard.life.maclink.KeystoreSeal
 import com.ericedouard.life.pairing.PairingStore
 import com.ericedouard.life.pendant.PendantStore
-import com.ericedouard.life.thread.AnswerKeyStore
+import com.ericedouard.life.settings.SettingsModel
+import com.ericedouard.life.settings.SettingsStore
 import com.ericedouard.life.thread.SystemThreadNotices
 import com.ericedouard.life.thread.ToldStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 
 /**
  * What the phone keeps besides the outbox, in app-private preferences (the app opts out of backup): one part per
@@ -17,15 +27,32 @@ class Store(context: Context) {
     private val prefs = context.getSharedPreferences("life", Context.MODE_PRIVATE)
 
     private val notices = SystemThreadNotices(context)
-    val pairing = PairingStore(prefs, left = notices::clear)
-    val answerKeys = AnswerKeyStore(prefs)
+    val pairing = PairingStore(prefs, KeystoreSeal("pairing"), left = notices::clear)
     val pendant = PendantStore(prefs)
     val told = ToldStore(prefs, pairing, notices)
+    val settings = SettingsStore(prefs)
 
-    private val client by lazy { MCPClient(pairing) }
+    /** Work that outlives a screen: a turned one never loses his change. */
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    val settingsModel by lazy { SettingsModel(::api, scope, settings::follow) }
+
+    private val client by lazy { MCPClient(pairing, AppMacLink.of(context)::client) }
 
     /** Life's connector under the pairing held now; null when not paired. */
     fun api(): LifeAPI? = pairing.load()?.let { LifeAPI(client, it.pairingId) }
+
+    /** His answers, for as long as the app lives. Its two checks of him have no prompt yet: until then neither passes,
+     * so no answer that needs one leaves. */
+    val answers by lazy {
+        Answers(
+            call = { request, key, pairingId, onProgress -> LifeAPI(client, pairingId).answerRequestForOwner(request, key, onProgress) },
+            records = AnswerStore(prefs),
+            pairing = { pairing.load()?.pairingId },
+            scope = scope,
+            check = { false },
+            unlock = { HostUnlock.Outcome.Cancelled },
+        )
+    }
 
     companion object {
         @Volatile private var shared: Store? = null

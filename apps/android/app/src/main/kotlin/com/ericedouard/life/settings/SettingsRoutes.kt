@@ -1,0 +1,67 @@
+package com.ericedouard.life.settings
+
+import kotlinx.serialization.Serializable
+
+/** One of Settings' seven areas, each with its page. */
+@Serializable enum class SettingsArea(val id: String, val title: String) {
+    Pendant("pendant", "Pendant"),
+    Phone("phone", "Phone"),
+    Computer("computer", "Computer"),
+    Interruptions("interruptions", "Interruptions"),
+    Automation("automation", "Automation"),
+    Privacy("privacy", "Privacy"),
+    AiUsage("ai-usage", "AI usage"),
+}
+
+@Serializable enum class PhonePage(val id: String) {
+    Permissions("permissions"), Connection("connection"), Diagnostics("diagnostics"), Pair("pair"), PhoneBackup("phone-backup"),
+}
+
+@Serializable enum class AiPage { Memory, Agents, SpendingLimit, Limits, Models }
+
+@Serializable enum class PrivacyPage { Sources, AboutYou, ConnectedApps, Receipts, Diagnostics }
+
+/** A page Settings pushes. */
+@Serializable sealed interface SettingsPath {
+    @Serializable data class Area(val area: SettingsArea) : SettingsPath
+    /** An area's settings under its one choice. */
+    @Serializable data class More(val area: SettingsArea) : SettingsPath
+    /** What he changed in an area, each with its way back. */
+    @Serializable data class Defaults(val area: SettingsArea) : SettingsPath
+    @Serializable data class Ai(val page: AiPage) : SettingsPath
+    @Serializable data class Privacy(val page: PrivacyPage) : SettingsPath
+    @Serializable data class Phone(val page: PhonePage) : SettingsPath
+    /** One of Life's sections this app has no area for. */
+    @Serializable data class Section(val id: String) : SettingsPath
+    /** A setting typed or with parts, on its own page. */
+    @Serializable data class Value(val key: String) : SettingsPath
+    /** Signs a messaging network in again. */
+    @Serializable data class ReconnectNetwork(val network: String, val name: String) : SettingsPath
+    /** Every setting, A to Z. */
+    @Serializable data object All : SettingsPath
+    @Serializable data object Developer : SettingsPath
+    @Serializable data object Agents : SettingsPath
+    @Serializable data object ChatFilters : SettingsPath
+    @Serializable data object ComputerSetup : SettingsPath
+    @Serializable data object ComputerSleep : SettingsPath
+    /** Instructions he replaced or ended. */
+    @Serializable data object History : SettingsPath
+    @Serializable data object MessagingNetworks : SettingsPath
+    @Serializable data object OwnerVoice : SettingsPath
+    @Serializable data object SpeechToText : SettingsPath
+    @Serializable data object TextAndSpacing : SettingsPath
+    @Serializable data object Updates : SettingsPath
+    @Serializable data object Vault : SettingsPath
+    @Serializable data object VoiceRecognition : SettingsPath
+}
+
+/** What opens over a Settings page to change a setting. */
+sealed interface SettingsSheet {
+    /** One setting, or a few read as one, changed in place. */
+    data class Detail(val title: String, val keys: List<String>) : SettingsSheet
+    /** The sheet made for this setting alone: backup, updates, unlock, an AI limit, Ask Life's AI. */
+    data class Own(val key: String) : SettingsSheet
+}
+
+/** Where a tap or a link leads: the pages to push, then the sheet over the last. */
+data class SettingsOpening(val path: List<SettingsPath> = emptyList(), val sheet: SettingsSheet? = null)

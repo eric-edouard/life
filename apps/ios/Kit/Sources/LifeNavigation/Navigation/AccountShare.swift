@@ -17,10 +17,14 @@ public struct AccountShare: Sendable, Equatable, Identifiable {
     /// Dollars left, for an account paid by credit.
     public let credit: ModelSpending.Amount?
     public let resetsAt: Date?
+    /// The plan window `left` and `resetsAt` are of; nil for the memory's own reading, whose length Life isn't told.
+    public let window: AccountPlanUsage.Window?
     /// T3 may not read this account's plan until he allows it.
     public let needsAccess: Bool
 
     public var isUsedUp: Bool { left.map { $0 < 0.01 } ?? false }
+
+    public func pace(now: Date) -> UsagePace? { window?.pace(now: now) }
 
     /// The memory's own account first, then Ask Life's and the agents', one row when they share it. `choices` are
     /// Agent AI's, which tell a model's id from its name.
@@ -38,7 +42,7 @@ public struct AccountShare: Sendable, Equatable, Identifiable {
             AccountShare(
                 id: memoryID, name: memory.provider, jobs: [.memory],
                 left: memory.usage.map { room(usedPercent: $0.usedPercent) } ?? credit, credit: router?.creditLeft,
-                resetsAt: memory.usage?.resetsAt, needsAccess: false)
+                resetsAt: memory.usage?.resetsAt, window: nil, needsAccess: false)
         ]
         for user in users(of: overview) {
             guard let id = user.account, !shares.contains(where: { $0.id == id }) else { continue }
@@ -67,7 +71,7 @@ public struct AccountShare: Sendable, Equatable, Identifiable {
         return AccountShare(
             id: id, name: account?.label ?? named.components(separatedBy: " · ")[0],
             jobs: users(of: overview).filter { $0.account == id }.map(\.job), left: window?.usedPercent.map(room),
-            credit: nil, resetsAt: window?.resetsAt, needsAccess: account?.needsUsageAccess == true)
+            credit: nil, resetsAt: window?.resetsAt, window: window, needsAccess: account?.needsUsageAccess == true)
     }
 
     fileprivate static func users(of overview: AIAccountsOverview)

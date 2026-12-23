@@ -116,7 +116,8 @@ private struct NetworkRows: View {
     var body: some View {
         ForEach(networks) { network in
             SettingsRowButton(
-                title: network.label, detail: network.detail, isFlagged: network.isFlagged, network: network.source
+                title: network.label, detail: network.detail, isFlagged: network.isFlagged,
+                tile: ProductTile(product: KnownProduct(id: network.source), name: network.label)
             ) { open(network) }
         }
     }

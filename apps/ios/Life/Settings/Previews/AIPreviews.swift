@@ -85,9 +85,9 @@
                 used == nil
                 ? "[]"
                 : """
-                [{"id":"s","kind":"session","label":"This session","resetsAt":"\(inDays(0.1))"\(percent)},
-                 {"id":"w","kind":"weekly","label":"This week","resetsAt":"\(inDays(3))","usedPercent":21},
-                 {"id":"t","kind":"weekly","label":"This week, Sonnet","modelIds":["sonnet"],"resetsAt":"\(inDays(3))","usedPercent":64}]
+                [{"id":"s","kind":"session","label":"This session","windowDurationMins":300,"resetsAt":"\(inDays(0.1))"\(percent)},
+                 {"id":"w","kind":"weekly","label":"This week","windowDurationMins":10080,"resetsAt":"\(inDays(3))","usedPercent":21},
+                 {"id":"t","kind":"weekly","label":"This week, Sonnet","windowDurationMins":10080,"modelIds":["sonnet"],"resetsAt":"\(inDays(3))","usedPercent":64}]
                 """
             return """
                 {"instanceId":"\(id)","driver":"\(id == "claude" ? "claudeAgent" : "codex")","label":"\(label)",

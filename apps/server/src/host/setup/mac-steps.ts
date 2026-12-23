@@ -50,6 +50,14 @@ const WAIT_AT_MOST = HOUR;
 
 type Opened = Record<string, { at: number; was: MacStepStatus }>;
 
+/** The Mac steps opened on his computer in the last hour, by id. */
+export const readOpenedMacSteps = (now: number): ReadonlySet<string> =>
+  new Set(
+    Object.entries(readJson<Opened>(OPENED) ?? {}).flatMap(([id, { at }]) =>
+      now - at < WAIT_AT_MOST ? [id] : []
+    )
+  );
+
 /** Every Mac step on this computer, in the screen's order; agent accounts only while agents are on (nothing to set up before). */
 export const macStepsOf = (): MacStep[] =>
   [
@@ -106,7 +114,7 @@ export const transcriptionStepStatus = (
 };
 
 /** The Mac's access statuses: read now through the permissions helper, else as last read (Life.app not running it). */
-const readAccess = async (): Promise<AccessStatuses> => {
+export const readAccess = async (): Promise<AccessStatuses> => {
   try {
     return await readAccessNow();
   } catch {

@@ -1656,5 +1656,21 @@
       "isBefore": false,
       "word": "repos"
     }
+  },
+  {
+    "key": "setupSkipped",
+    "label": "Setup steps you skipped",
+    "section": "general",
+    "isUnlisted": true,
+    "info": {
+      "title": "Setup steps you skipped",
+      "what": "The setup steps you said you don’t need.",
+      "effect": "Life stops offering them, on every phone. Taking one off the list offers it again.",
+      "default": "None, so Life offers every step that isn’t set up yet."
+    },
+    "unit": {
+      "isBefore": false,
+      "word": "steps"
+    }
   }
 ]
