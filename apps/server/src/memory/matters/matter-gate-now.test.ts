@@ -315,6 +315,7 @@ test("matter-gate-source-hash-stable: indexed card scopes and repeat refusal pre
         { id: "go", label: "Go" },
         { id: "drop", label: "Drop" },
       ],
+      push: "none",
       recommended: "go",
       subject: "msg:gmail|question",
     };

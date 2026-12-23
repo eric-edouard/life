@@ -459,6 +459,12 @@ function agentAccountsOf(r: AIRead): Account[] {
   );
 }
 
+/** Waiting on credit alone while no empty balance was read: the balance is what isn't known, never that he has none. */
+const isCreditUnread = (r: AIRead) =>
+  r.integration?.isWaiting === true &&
+  r.integration.isWaitingOnCredit === true &&
+  (r.creditUsd === undefined || r.creditUsd > 0);
+
 function memoryAccountOf(r: AIRead): Account[] {
   if (r.accounts === undefined) {
     return [];
@@ -470,7 +476,7 @@ function memoryAccountOf(r: AIRead): Account[] {
       {
         ...own,
         left:
-          r.creditUsd === undefined
+          r.creditUsd === undefined || isCreditUnread(r)
             ? "Unknown"
             : `${moneyOf(Math.max(0, r.creditUsd))} left`,
         level: null,
@@ -507,11 +513,6 @@ function moneyFactsOf(r: AIRead): OverviewNode["facts"] {
       : []),
   ];
 }
-
-const isCreditUnread = (r: AIRead) =>
-  r.integration?.isWaiting === true &&
-  r.integration.isWaitingOnCredit === true &&
-  r.creditUsd === undefined;
 
 function aiProblemOf(
   r: AIRead,

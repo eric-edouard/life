@@ -1,5 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
+import { z } from "zod";
+
 import { createApp } from "../app";
 import { addQuietRange, setSwitches } from "../store/index";
 import {
@@ -22,6 +24,12 @@ const HTTP_HELD = 503;
 const HTTP_INVALID = 400;
 const FROM = "2026-01-05T10:00:00.000Z";
 const TO = "2026-01-05T10:00:03.000Z";
+
+/** The live words' answer, each word as it was heard. */
+const Preview = z.object({
+  text: z.string(),
+  words: z.array(z.looseObject({ text: z.string() })),
+});
 
 const world = async (
   run: (
@@ -135,34 +143,38 @@ describe("Hey Life live words", (): void => {
 
   it("times exactly the words it returns: a greeting inside a heard piece keeps only its part, blank pieces are left out", async (): Promise<void> => {
     await world(async (_, speech, services): Promise<void> => {
+      const greeting = spokenWord(0.1, " See you. Hey Life,");
+      const book = spokenWord(0.8, "book");
+      const table = spokenWord(1.2, "a table ");
       speech.heard = {
         durationSeconds: SECONDS,
         models: {},
         turns: [],
         words: [
           spokenWord(0, " "),
-          spokenWord(0.1, " See you. Hey Life,"),
-          spokenWord(0.8, "book"),
+          greeting,
+          book,
           spokenWord(1.1, ""),
-          spokenWord(1.2, "a table "),
+          table,
         ],
       };
-      const [, greeting, book, , table] = speech.heard.words;
       const later = [book, { ...table, text: "a table" }];
-      const anchored = await (await postPreview(services)).json();
+      const anchored = Preview.parse(
+        await (await postPreview(services)).json()
+      );
       expect(anchored.words).toStrictEqual([
         { ...greeting, text: "Hey Life," },
         ...later,
       ]);
-      const whole = await (
-        await postPreview(services, { continuation: true })
-      ).json();
+      const whole = Preview.parse(
+        await (await postPreview(services, { continuation: true })).json()
+      );
       expect(whole.words).toStrictEqual([
         { ...greeting, text: "See you. Hey Life," },
         ...later,
       ]);
       for (const { text, words } of [anchored, whole]) {
-        expect(words.map((w: { text: string }) => w.text).join(" ")).toBe(
+        expect(words.map((w) => w.text).join(" ")).toBe(
           text.replaceAll(/\s+/gu, " ")
         );
       }

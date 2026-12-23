@@ -3,10 +3,11 @@
 # swap with rollback.
 set -o pipefail
 : ${LIFE_SIGN_IDENTITY:=8FAFA5E5A85BE2903317DB3CB253478D856C37EE}
-SP=$(cd "$(dirname "$0")" && pwd); S=${LIFE_TOOLS_STATE:-/private/tmp/life-tools}; mkdir -p "$S"
+SP=$(cd "$(dirname "$0")" && pwd); S=${LIFE_TOOLS_STATE:-/private/tmp/life-tools}
 cd "${LIFE_RELEASE_REPO:-$HOME/Work/life}" || exit 1
 EXPECTED=${1:-$(git rev-parse origin/main)}
 [[ $(git rev-parse HEAD) == $EXPECTED ]] || { echo HEAD_CHANGED; exit 1; }
+mkdir -p "$S"
 bun install >/dev/null 2>&1 || { echo INSTALL_FAILED; exit 1; }
 rm -rf $S/life-build && mkdir -p $S/life-build
 # The owner's builds report error categories like release builds (his yes of 19 Dec 2026): the repo's public PostHog
