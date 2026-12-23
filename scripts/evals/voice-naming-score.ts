@@ -224,7 +224,9 @@ export function scoreOf(all: Guessed[]) {
     beyondMost: {
       ...rate(beyond, wrong),
       parts: new Set(beyond.map((g) => g.part)).size,
-      people: new Set(beyond.map((g) => g.answer)).size,
+      people: new Set(
+        beyond.flatMap((g) => (g.answer === "me" ? [] : [g.answer]))
+      ).size,
     },
     byGroup: byGroupOf(kept),
     byGuess: levels(persons),

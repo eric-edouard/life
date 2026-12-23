@@ -143,26 +143,7 @@ internal struct SetupBlockersRenderedUITests {
         #expect(!page.says("Not paired yet."))
     }
 
-    @Test("rendered-the-closing-screen-says-where-voice-is-transcribed")
-    internal func closingVoice() async throws {
-        let page: Page = try .init(
-            info: ["started": true, "transcriptionStatus": "done"], integrations: [Self.ai("working")], step: .pair,
-            run: { args in
-                args == ["settings"]
-                    ? (0, #"{"engine":"claude","sources":["voice"],"voice":{"transcriber":"local"}}"#, "")
-                    : (0, "{}", "")
-            })
-        defer { page.close() }
-        await page.setup.readSettings()
-        page.setup.jump(to: .pair)
-        await page.show { page.says("Now your iPhone") }
-        page.setup.pairLater()
-        await page.settle { page.says("Almost ready") }
-        #expect(page.says("Voice notes are transcribed here on this Mac."))
-        try await page.capture("mac-p2-closing-voice")
-    }
-
-    @Test("rendered-an-ai-never-signed-in-says-so-on-its-step-and-the-closing-screen")
+    @Test("rendered-an-ai-never-signed-in-says-so-on-its-step")
     internal func aiNeverSignedIn() async throws {
         let page: Page = try .init(
             info: ["started": true], integrations: [Self.ai("waiting_on_user", why: "Claude needs its sign-in.")],
@@ -174,12 +155,6 @@ internal struct SetupBlockersRenderedUITests {
         await page.show { page.says("Claude needs its sign-in.") }
         #expect(page.says("Claude needs its sign-in.") && !page.says("Checking Claude"))
         try await page.capture("mac-g4-ai-step")
-
-        page.setup.jump(to: .pair)
-        page.setup.advance()
-        await page.settle { page.says("Almost ready") }
-        #expect(page.says("Claude needs its sign-in.") && !page.says("Checking Claude"))
-        try await page.capture("mac-g4-closing")
     }
 
     @Test("rendered-ai-problem-and-its-buttons-come-before-the-picker")
@@ -353,7 +328,7 @@ internal struct SetupBlockersRenderedUITests {
         await page.show { page.says("Life couldn’t show your recovery key. Trying again…") }
         #expect(page.says("Life couldn’t show your recovery key. Trying again…"))
         #expect(!page.says("Life already keeps a copy") && page.button("Continue") == nil)
-        #expect(page.button("Back up here") == nil && page.button("Skip for now") != nil)
+        #expect(page.button("Back up here") == nil && page.button("Skip for now") == nil)
         try await page.capture("mac-backup-key-unread")
     }
 

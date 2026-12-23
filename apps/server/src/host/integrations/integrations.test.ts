@@ -102,7 +102,7 @@ test("each network is one messaging row, in NETWORKS order, with its network's t
   );
   expect(rows.map((r) => r.id)).toEqual(here.map((n) => `network:${n.name}`));
   expect(rows.map((r) => r.privacy)).toEqual(
-    here.map((n) => n.integration.privacy)
+    here.map((n) => sourceOf(n.name).integration?.privacy ?? "")
   );
 });
 

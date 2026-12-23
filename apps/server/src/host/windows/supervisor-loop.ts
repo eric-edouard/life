@@ -321,14 +321,33 @@ export function supervisorOf(machine: SupervisorMachine) {
     return rows;
   }
 
-  /** His "Try again": that failure alone starts now, without its delay, and everything is read again. */
-  async function retry(id: string): Promise<void> {
+  /**
+   * His "Try again", in the tray or in Life's window: that part alone starts now, whether it runs or waits out its delay,
+   * and everything is read again. A part kept stopped for a task stays stopped (`whileStopped`). Answers whether it runs.
+   */
+  async function retry(id: string): Promise<boolean> {
+    if (isQuitting || held.has(id)) {
+      return false;
+    }
     if (id === "nightly") {
       nightlyNow();
     }
-    backingOff.delete(id);
-    crashes.delete(id);
+    const args = wanted.get(id);
+    if (args !== undefined) {
+      const running = children.get(id);
+      if (running) {
+        machine.stop(running);
+        children.delete(id);
+      }
+      // The reconcile below notes the launch it runs with now.
+      childFingerprints.delete(id);
+      backingOff.delete(id);
+      crashes.delete(id);
+      keep(id, args);
+      machine.onFailures?.();
+    }
     await reconcile();
+    return children.has(id);
   }
 
   /** Runs `task` with the child `name` stopped and kept stopped, then starts it again if it is still wanted. */

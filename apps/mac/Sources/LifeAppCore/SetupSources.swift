@@ -254,7 +254,7 @@ extension Setup {
     }
 
     /// One `connect-google` run, marked as running while it lasts; nil once signed in, else the words his row shows.
-    private func signInToGoogle(_ address: String) async -> String? {
+    public func signInToGoogle(_ address: String) async -> String? {
         isSigningInToGoogle = true
         sourceProgress = "Finish signing in to Google in your browser…"
         defer {
@@ -293,6 +293,15 @@ extension Setup {
         }
         return
             "Sign-in wasn’t finished. If you use Google Workspace, your admin may have blocked Life. Try again or skip for now."
+    }
+
+    /// One source turned on from the overview, `source:notes` or `network:telegram`: written the one way, then Life starts again to read it. Nil, or why not.
+    public func turnOn(_ integration: String) async -> String? {
+        let name = String(integration.drop { $0 != ":" }.dropFirst())
+        do {
+            if try await addSources([name]) { await supervisor.restart() }
+            return nil
+        } catch { return error.why }
     }
 
     /// macOS hasn't granted Full Disk Access to what he ticked: System Settings opens beside the window, and the page says

@@ -17,7 +17,7 @@ public struct Info: Decodable, Sendable {
     public let backupKeyUnsaved: Bool?
     /// The owner's persisted name, email and phone from truth/people.yaml once started.
     public let owner: Owner?
-    /// No phone paired means setup never finished: the app opens its window.
+    /// Whether a phone is paired.
     public let phonePaired: Bool
     /// How often the nightly's due work runs, its helper command, and how long a stopped helper command waits before it starts again.
     public let nightlyCommand: [String]

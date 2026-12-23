@@ -12252,16 +12252,16 @@
   },
   "scripts/gates/ts-static.ts": {
     "typescript/no-unsafe-argument": {
-      "count": 6
+      "count": 5
     },
     "typescript/no-unsafe-assignment": {
-      "count": 9
+      "count": 7
     },
     "typescript/no-unsafe-call": {
       "count": 1
     },
     "typescript/no-unsafe-member-access": {
-      "count": 30
+      "count": 18
     },
     "typescript/no-unsafe-return": {
       "count": 2

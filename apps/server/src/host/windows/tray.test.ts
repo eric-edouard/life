@@ -109,6 +109,7 @@ test("the menu the tray reads is one JSON line, and its clicks are the ones it k
   expect(JSON.parse(message)).toEqual({ ...menu, diagnostics: NO_DIAGNOSTICS });
   expect(clickOf('{"click":"pair-an-app"}')).toBe("pair-an-app");
   expect(clickOf('{"click":"set-up-life"}')).toBe("set-up-life");
+  expect(clickOf('{"click":"open-life"}')).toBe("open-life");
   expect(clickOf('{"click":"quit"}')).toBe("quit");
   expect(clickOf('{"click":"agent-accounts"}')).toBe("agent-accounts");
   expect(clickOf('{"click":"teach-your-voice"}')).toBe("teach-your-voice");
@@ -205,6 +206,9 @@ test("Imports and Voice sit before AI accounts in the Mac's words, off while rec
     expect(script).toContain(`"${label}"`);
     expect(mac).toMatch(new RegExp(`"${label}…?"`, "u"));
   }
+  expect(script.indexOf('("Open Life")')).toBeLessThan(
+    script.indexOf("  AddRecordings (")
+  );
   expect(script.indexOf("  AddRecordings (")).toBeLessThan(
     script.indexOf('("AI accounts"')
   );

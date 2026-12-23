@@ -84,7 +84,7 @@ internal struct SetupVoiceRenderedUITests {
         #expect(page.says("Saved on this Mac") && page.button(words.confirm.no) == nil)
         try await page.capture("mac-voice-4-known")
         _ = page.button(words.known.answer)?.accessibilityPerformPress?()
-        await page.settle { page.says("You’re connected") }
+        await page.settle { page.setup.closingState != nil }
         #expect(page.setup.closingState == .connected)
     }
 

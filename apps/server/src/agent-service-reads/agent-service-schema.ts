@@ -177,8 +177,11 @@ create table if not exists thread_entry (
   -- ask of that wake is then already sent (\`spoken-and-told-ask-intake.ts\`).
   wake_start text,
   -- When he tapped that Send (his phone's clock, \`wroteAt\`): with \`wake_start\`, the span his tap sent.
-  wake_sent_at text
+  wake_sent_at text,
+  -- What an entry that answers no ask is: \`first_message\`, what Life said first when he opened the app. Null on every other.
+  kind text
 );
+create index if not exists thread_entry_by_kind on thread_entry (kind, asked_at) where kind is not null;
 create index if not exists thread_entry_by_wake on thread_entry (wake_start) where wake_start is not null;
 create index if not exists thread_entry_by_asked on thread_entry (asked_at);
 create index if not exists thread_entry_by_deleted on thread_entry (deleted_at) where deleted_at is not null;

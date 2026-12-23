@@ -173,7 +173,7 @@ extension Setup {
         }
     }
 
-    /// Back, and the quiet answer: from the clip to listening again, from the rest to the closing screen.
+    /// Back, and the quiet answer: from the clip to listening again, from the rest to the end of setup.
     public func leaveVoiceScreen() {
         guard !voice.isSaving else { return }
         if voice.screen == .confirm { voice.refuse() } else { leaveVoice() }
@@ -181,13 +181,13 @@ extension Setup {
 
     /// Whether setup goes on with the voice step: Life doesn't know his voice, and no backup key waits to be saved.
     func offersVoice() async -> Bool {
-        guard supervisor.info?.backupKeyUnsaved != true else { return false }
+        guard backupKey == nil, supervisor.info?.backupKeyUnsaved != true else { return false }
         return await voice.isNeeded()
     }
 
     public func leaveVoice() {
         voice.stop()
         host.defaults.removeObject(forKey: Self.keptStep)
-        closingState = (paired || supervisor.info?.phonePaired == true) ? .connected : .pairLater
+        end()
     }
 }

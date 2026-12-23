@@ -18,6 +18,7 @@ import {
   WINDOWS,
 } from "../../core/platform";
 import { settings, usesLocalSpeech } from "../../core/settings";
+import { WINDOWS_POWERSHELL } from "../../core/windows-powershell";
 import {
   computerHandoffsVersionOf,
   readComputerHandoff,
@@ -337,12 +338,12 @@ export async function activateExistingSupervisor({
   open = openInBrowser,
   reachPage = (url: string) =>
     fetch(url, { signal: AbortSignal.timeout(1000) }),
-  stepOf = () => trayStepOf("set-up-life"),
+  urlOf = lifeUrlOf,
 }: {
   file?: string;
   open?: (url: string) => Promise<boolean>;
   reachPage?: (url: string) => Promise<unknown>;
-  stepOf?: () => string | undefined;
+  urlOf?: (url: string) => string;
 } = {}): Promise<"activated" | "activation_failed" | "takeover"> {
   let rawUrl: string;
   let probeUrl: string;
@@ -360,9 +361,7 @@ export async function activateExistingSupervisor({
     return "takeover";
   }
   try {
-    return (await open(setupPageUrlOf(rawUrl, stepOf())))
-      ? "activated"
-      : "activation_failed";
+    return (await open(urlOf(rawUrl))) ? "activated" : "activation_failed";
   } catch {
     return "activation_failed";
   }
@@ -387,7 +386,7 @@ function writeTrayFiles() {
 /** Pairing and agent accounts have their own pages, even before setup finishes; Set up Life resumes setup where a start
  * would open it (`startupPageOf`), and shows the closing screen once nothing is left. */
 export function trayStepOf(
-  click: Exclude<TrayClick, "quit">,
+  click: Exclude<TrayClick, "open-life" | "quit">,
   readState: () => StartupSetupState = readStartupSetupState
 ): string | undefined {
   if (click === "set-up-life") {
@@ -405,6 +404,23 @@ export function trayStepOf(
     "teach-your-voice": "voice",
   } as const;
   return page[click];
+}
+
+/** What Open Life, or starting Life again by hand, shows: his window. Setup instead while it is unfinished, his backup's
+ * new key isn't saved yet (the window must never let him miss it) or the settings can't be read. `url`: the page's own. */
+export function lifeUrlOf(
+  url: string,
+  readState: () => StartupSetupState = readStartupSetupState
+): string {
+  try {
+    const state = readState();
+    if (state.started && !state.isBackupKeyUnsaved) {
+      return url.replace("/#", "/overview#");
+    }
+  } catch {
+    // Setup says what to do, on its own first page.
+  }
+  return setupPageUrlOf(url, trayStepOf("set-up-life", readState));
 }
 
 /** How often the Windows supervisor checks `computer-handoffs.json` for newly queued steps so ack latency stays under ~2s. */
@@ -567,6 +583,7 @@ export async function superviseCommand(): Promise<number> {
   reached("started");
   let reconcileOnMutate = () => undefined;
   let isSetupAdmitted = () => false;
+  let retryPart = (_part: string): Promise<boolean> => Promise.resolve(false);
   // Setup's page, on a port of the system's choosing, its key in the address's fragment.
   publishLinkFailure(undefined);
   const whatsapp = whatsappLive(enableWhatsapp);
@@ -577,7 +594,8 @@ export async function superviseCommand(): Promise<number> {
       () => reconcileOnMutate(),
       reporter,
       whatsapp,
-      () => isSetupAdmitted()
+      () => isSetupAdmitted(),
+      { retry: (part) => retryPart(part) }
     );
     writeFileSync(SETUP_PAGE_FILE, page.url);
     reached("page_served");
@@ -667,10 +685,11 @@ export async function superviseCommand(): Promise<number> {
     supervisor.reconcile().catch(failedAt("reconcile"));
   };
   isSetupAdmitted = () => supervisor.isAdmitted();
+  retryPart = supervisor.retry;
 
   const tray = Bun.spawn(
     [
-      "powershell.exe",
+      WINDOWS_POWERSHELL,
       "-NoProfile",
       "-ExecutionPolicy",
       "Bypass",
@@ -847,7 +866,9 @@ export async function superviseCommand(): Promise<number> {
         quit(() => liftNeverSleep().then(() => undefined, failedAt("quit")));
       } else {
         initialSetup.markOpenedManually();
-        void page.open(trayStepOf(click));
+        void (click === "open-life"
+          ? openInBrowser(lifeUrlOf(page.url))
+          : page.open(trayStepOf(click)));
       }
     },
     onFailureClick: ({ action, id }) => {

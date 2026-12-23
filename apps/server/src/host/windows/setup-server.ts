@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 
 import { AddressLabel } from "@life/web-relay/wire";
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { renderSVG } from "uqr";
 import { z } from "zod";
 
@@ -40,6 +41,8 @@ import { parseSetupLanguages } from "../setup/setup-languages";
 import type { SetupReporter } from "../setup/setup-reporting";
 import { createSetupReporter } from "../setup/setup-reporting";
 import { appAnswer, setupCatalogOf } from "../status/app-answer";
+import { overviewFileOf, overviewRoutes } from "./overview/overview-page";
+import type { OverviewPageHost } from "./overview/overview-page";
 import setupHtml from "./setup/index.html" with { type: "file" };
 import setupActionsJs from "./setup/setup-actions.js" with { type: "file" };
 import setupAddressJs from "./setup/setup-address.js" with { type: "file" };
@@ -358,6 +361,10 @@ const INLINE_FILES: Record<string, { body: string; type: string }> = {
 /** The page's own files, as they are served: the tokens without their font import, the mark in the page's colour, the
  * setup catalog, and the rest of the bundle. Null for anything that is not one of them. */
 function fileOf(pathname: string): Response | null {
+  const window = overviewFileOf(pathname);
+  if (window) {
+    return window;
+  }
   if (pathname === "/setup-catalog.js") {
     return new Response(catalogJs(), {
       headers: { "content-type": "text/javascript; charset=utf-8" },
@@ -597,13 +604,21 @@ export function serveSetup(
   onMutate?: () => void,
   reporter: SetupReporter = createSetupReporter(),
   whatsapp?: ReturnType<typeof whatsappLive>,
-  isAdmitted: () => boolean = () => true
+  isAdmitted: () => boolean = () => true,
+  overviewHost?: OverviewPageHost
 ): SetupServer {
   const key = keyRefusal();
   const speech = speechInstallation(run, reporter, onMutate);
   const turns = createTurns();
   // The port the system chose, known once the listener has it: every request comes after that.
   let port = 0;
+  const overview = overviewRoutes({
+    host: overviewHost,
+    isOwnPage: (req) => isOwnOrigin(req.headers.get("origin"), port),
+    onMutate,
+    run,
+    whatsapp,
+  });
   const app = new Hono()
     .use(async (c, next): Promise<Response | undefined> => {
       if (!isOwnHost(c.req.header("host"), port)) {
@@ -623,6 +638,15 @@ export function serveSetup(
       await next();
       return undefined;
     })
+    // What the page asks is small. An upload counts its own bytes (`whatsapp-import.ts`, `export-upload.ts`).
+    .on(
+      "POST",
+      ["/run", "/event", "/overview/press", "/overview/import"],
+      bodyLimit({
+        maxSize: 1024 * 1024,
+        onError: () => text("too large", 413),
+      })
+    )
     .get("/whatsapp", () => {
       const { state, qr } = whatsapp?.status() ?? { state: "idle", qr: "" };
       return Response.json(
@@ -693,6 +717,7 @@ export function serveSetup(
         ? new Response(undefined, { status: 204 })
         : text("not a setup step", 400);
     })
+    .route("/", overview.app)
     .notFound(() => text("not found", 404));
   const server = Bun.serve({
     // No stack traces or source in an error page: this answers setup, before any key.
@@ -701,6 +726,8 @@ export function serveSetup(
     hostname: "127.0.0.1",
     // A command can be silent for minutes (a sign-in waiting for his browser, a backup): never cut it.
     idleTimeout: 0,
+    // Each route has its own limit: an assistant's export is far over Bun's.
+    maxRequestBodySize: Number.MAX_SAFE_INTEGER,
     port: 0,
   });
   port = server.port ?? 0;
@@ -708,6 +735,7 @@ export function serveSetup(
   return {
     close: () => {
       speech.cancel();
+      overview.close();
       return server.stop(true);
     },
     keepRecognition: () => speech.keepRecognition(),

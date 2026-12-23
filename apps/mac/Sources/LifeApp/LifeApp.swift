@@ -6,14 +6,19 @@ import ServiceManagement
 import SwiftUI
 import os
 
-/// The menu-bar app: starts Life when it launches (at login too), shows what needs him in its menu (`MenuBar`), and
-/// opens setup by itself while Life isn't set up or no phone is paired.
+/// Life.app: starts Life when it launches (at login too), shows what needs him in its menu (`MenuBar`), and opens its window
+/// (`OverviewWindow`, or setup's while it is unfinished) when he launches it himself or clicks it in the Dock.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var workspaceObservers: [any NSObjectProtocol] = []
     private var loginChange: Task<Void, Never>?
     let supervisor: Supervisor
     let updates = MacUpdates.release()
+    /// The window opened before the helper said whether setup is finished: the first answer corrects it.
+    private var isGuessing = false
+    private(set) lazy var quitting = Quitting(
+        stop: { [supervisor] in supervisor.stop() },
+        lift: { _ = await Helper.run(["settings", "never-sleep", "lift"]) }, terminate: { NSApp.terminate(nil) })
 
     override init() {
         supervisor = Supervisor(
@@ -38,20 +43,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             return
         }
-        // Unknown status never opens setup. Apply launch settings after the first successful read, including a retry.
+        let origin = LaunchOrigin.of(
+            NSAppleEventManager.shared().currentAppleEvent, arguments: ProcessInfo.processInfo.arguments,
+            updated: LaunchOrigin.takeUpdate())
+        // macOS would open Life again by itself after a restart, unmarked; the login item starts it.
+        NSApp.disableRelaunchOnLogin()
+        // Apply launch settings after the first successful read, including a retry.
         updates?.supervisor = supervisor
         supervisor.onOpenAtLogin = { [weak self] on in self?.applyLoginSetting(on) }
         supervisor.onOpenLoginItems = { SMAppService.openSystemSettingsLoginItems() }
         supervisor.onUpdateChecks = { [weak self] on in self?.updates?.apply(automatic: on) }
-        let returning = UserDefaults.standard.bool(forKey: Setup.returningFromSettings)
-        if returning {
-            let kept = UserDefaults.standard.string(forKey: Setup.keptStep)
-            UserDefaults.standard.removeObject(forKey: Setup.returningFromSettings)
-            SetupWindow.show(supervisor: supervisor, step: kept)
-        }
-        supervisor.onFirstInfo = { [weak self] info in
-            guard let self, !returning, Setup.needsSetup(info) else { return }
-            SetupWindow.show(supervisor: self.supervisor, step: Setup.unsavedKeyPage(info)?.rawValue)
+        let isReturning = UserDefaults.standard.bool(forKey: Setup.returningFromSettings)
+        UserDefaults.standard.removeObject(forKey: Setup.returningFromSettings)
+        supervisor.onFirstInfo = { [weak self] info in self?.correctGuess(info) }
+        if origin == .person {
+            if isReturning {
+                SetupWindow.show(supervisor: supervisor, step: UserDefaults.standard.string(forKey: Setup.keptStep))
+            } else {
+                showLife()
+            }
         }
         let center = NSWorkspace.shared.notificationCenter
         workspaceObservers = [
@@ -68,14 +78,69 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if !SetupWindow.focus(), let info = supervisor.info, Setup.needsSetup(info) {
-            SetupWindow.show(supervisor: supervisor, step: Setup.unsavedKeyPage(info)?.rawValue)
+    /// Life's window: setup's while it is open or holds a recovery key he has not saved, else the map's while it is open,
+    /// else setup while it is unfinished, else the map.
+    func showLife() {
+        if SetupWindow.focus() || SetupWindow.showUnsavedKey(supervisor: supervisor) || OverviewWindow.focus() {
+            return
         }
+        isGuessing = supervisor.info == nil
+        let needsSetup =
+            supervisor.info.map { Setup.needsSetup($0) } ?? !UserDefaults.standard.bool(forKey: Setup.reachedEnd)
+        if needsSetup { showSetup() } else { OverviewWindow.show(supervisor: supervisor) }
+    }
+
+    /// Unfinished setup, at the recovery key an earlier run left unsaved when there is one.
+    private func showSetup() {
+        SetupWindow.show(supervisor: supervisor, step: supervisor.info.flatMap { Setup.unsavedKeyPage($0) }?.rawValue)
+    }
+
+    /// The helper's first answer: an installation set up before the map existed is known as such, and a window opened on a
+    /// guess becomes the right one. Never opens one where there was none.
+    private func correctGuess(_ info: Info) {
+        let needsSetup = Setup.needsSetup(info)
+        if !needsSetup { UserDefaults.standard.set(true, forKey: Setup.reachedEnd) }
+        guard isGuessing else { return }
+        isGuessing = false
+        let isKeyBehind = SetupWindow.open != nil && Setup.unsavedKeyPage(info) != nil
+        if needsSetup, OverviewWindow.window != nil || isKeyBehind {
+            OverviewWindow.close()
+            showSetup()
+        } else if !needsSetup, SetupWindow.open != nil {
+            SetupWindow.close()
+            OverviewWindow.show(supervisor: supervisor)
+        }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        showLife()
         return false
     }
 
     @concurrent nonisolated private static func healUpdate() async { Transaction.heal() }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        quitting.reply(to: NSAppleEventManager.shared().currentAppleEvent)
+    }
+
+    /// ⌘Q and the app menu's Quit: asked first while a window is open.
+    func askToQuit() {
+        guard let window = SetupWindow.open ?? OverviewWindow.window else {
+            quitting.quit()
+            return
+        }
+        guard window.attachedSheet == nil else { return }
+        if window.isMiniaturized { window.deminiaturize(nil) }
+        Task {
+            switch await Quitting.ask(over: window) {
+            case .close: window.close()
+            case .quit: quitting.quit()
+            case .cancel: break
+            }
+        }
+    }
 
     private func applyLoginSetting(_ on: Bool) {
         let previous = loginChange
@@ -152,7 +217,9 @@ struct LifeApp: App {
 
     var body: some Scene {
         MenuBarExtra {
-            MenuBar(supervisor: supervisor, updates: delegate.updates)
+            MenuBar(
+                supervisor: supervisor, updates: delegate.updates, openLife: delegate.showLife,
+                quit: delegate.quitting.quit)
         } label: {
             if let updates = delegate.updates {
                 LifeMenuBarLabel(broken: supervisor.isBroken, updates: updates)
@@ -161,5 +228,20 @@ struct LifeApp: App {
             }
         }
         .menuBarExtraStyle(.window)
+        .commands {
+            // SwiftUI's own menus give About, Hide, Edit and Window; a new window and a help book do not exist.
+            CommandGroup(replacing: .newItem) {
+                // no second window
+            }
+            CommandGroup(before: .windowSize) {
+                Button("Close Window") { NSApp.keyWindow?.performClose(nil) }.keyboardShortcut("w")
+            }
+            CommandGroup(replacing: .help) {
+                // no help book
+            }
+            CommandGroup(replacing: .appTermination) {
+                Button("Quit Life", action: delegate.askToQuit).keyboardShortcut("q")
+            }
+        }
     }
 }
