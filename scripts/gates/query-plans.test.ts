@@ -14,6 +14,7 @@ import {
   readObservationsAhead,
   readObservationsByIds,
   readObservationsForDays,
+  readObservationIdsByWords,
   readObservationsForExtract,
   readObservationsForRefs,
   readObservationsForUnits,
@@ -258,6 +259,13 @@ test("memory-query-plans-real-calls: the index's readers, search, reindex's dirt
           priorSubjects: ["person:test-ana"],
           recentFromDay: "2032-02-01",
           unitIds: units,
+        })
+      )),
+      ...(await named("readObservationIdsByWords", () =>
+        readObservationIdsByWords("an errand booked", {
+          max: 8,
+          notOfUnits: units,
+          toDay: "2032-03-01",
         })
       )),
       ...(await named("readVoiceUnitsForPeople", () =>
