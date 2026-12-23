@@ -65,6 +65,8 @@ more case of `App.openRef`.
   pairing's is never read and goes as the pairing does. A pairing unread drops nothing. What waits to be sent never goes there.
 - His chats stay in memory only (`messaging/Chats`): no chat goes into `ReadCache` without a line in `SECURITY.md`. A changed list
   has a new version, and then every page shown is read again and swapped at once. The tab's count is Life's own.
+  While Messaging is in front one held `events/poll` of `chat.changed` says when to read (`Chats.follow`): its cursor is asked before the list and kept only
+  once the list was read. Elsewhere the list is read once a minute. Nobody says when typing stops, so it ends after 15 seconds.
 - A face is `ui/Face`; a network's mark comes from `assets/marks/networks`, packed as the app's assets.
 - The look follows his design catalog (`Design`, checked against the iPhone's `design-basics.json`) and the brand
   (`Brand`, checked against `assets/brand/tokens.css`); colours are never Material's own.
@@ -100,7 +102,7 @@ more case of `App.openRef`.
 - `connection/` asks each half whether it works (`ConnectionCheck`: his thread, the voice server's `/switches`) as Settings'
   Connection opens and on Check now, line by line; the first line that failed is the last one shown.
 - `connector/` is Life's connector client, ported from the iPhone's `LifeConnector`: `LifeOAuth` (discovery,
-  registration, PKCE, the pairing code as the approval, refresh), `MCPClient` (JSON-RPC tool calls over POST, JSON
+  registration, PKCE, the pairing code as the approval, refresh), `MCPClient` (JSON-RPC tool calls and `events/poll` over POST, JSON
   or SSE, one retry after a 401, refreshes one at a time), `LifeAPI` with its `…API.kt` files (the one place tool names appear: `read_life_conversation`,
   `ask_life`, `answer_request_for_owner`, `read_settings`, `change_setting`, `read_integrations`, `mint_pairing_code`, `read_chat_list`, `read_people_and_organization_pictures`, `open_mac_setup_step`, `sleep_host`, `change_design`, `read_hey_life_readiness`, `read_design_catalog`, `fetch`). `LifeWireTest` decodes Life's real answers in `fixtures/wire/life/`;
   `ConnectorTest` runs the sign-in and calls against a made-up Life on the loopback.

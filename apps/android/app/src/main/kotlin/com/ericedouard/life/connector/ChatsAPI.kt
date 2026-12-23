@@ -13,12 +13,15 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import java.util.Base64
 
-/** A page of his chats as Life orders them (`read_chat_list`): the newest, or the one after `before`. `held` itself when
- * Life says nothing changed since. */
-suspend fun LifeAPI.readChatList(isArchived: Boolean, isByPerson: Boolean, before: String? = null, held: ChatList? = null): ChatList {
+/** A page of his chats as Life orders them (`read_chat_list`), of these networks only (`sources`; null: all): the newest,
+ * or the one after `before`. `held` itself when Life says nothing changed since. */
+suspend fun LifeAPI.readChatList(
+    isArchived: Boolean, isByPerson: Boolean, sources: List<String>? = null, before: String? = null, held: ChatList? = null,
+): ChatList {
     val text = call("read_chat_list", buildJsonObject {
         if (isArchived) put("archived", true)
         if (isByPerson) put("merged", true)
+        sources?.let { put("sources", JsonArray(it.map(::JsonPrimitive))) }
         before?.let { put("before", it) }
         held?.let { put("ifNot", it.version) }
     })
@@ -28,6 +31,12 @@ suspend fun LifeAPI.readChatList(isArchived: Boolean, isByPerson: Boolean, befor
             held?.takeIf { answer["unchanged"] == JsonPrimitive(true) } ?: LifeAPI.json.decodeFromJsonElement<WireChatList>(answer).read()
         }
     }
+}
+
+/** What happened in his chats past `cursor` (null: only where to go on from), held up to `waitMillis` for something to. */
+suspend fun LifeAPI.pollChatChanges(cursor: String?, waitMillis: Long): ChatChanges {
+    val text = poll("chat.changed", cursor, waitMillis)
+    return failingAsLifeError { LifeAPI.json.decodeFromString(text) }
 }
 
 /** Pictures of people and groups by their ids, `PICTURES_AT_ONCE` at most; one Life has no more is left out. */
@@ -58,11 +67,21 @@ data class ChatList(
     )
 }
 
+@Serializable data class ChatChanges(val cursor: String, val events: List<Event> = emptyList()) {
+    @Serializable data class Event(val data: Fact)
+
+    /** `changes`: `message`, `edit`, `receipt`, `typing`, `marks`, `draft`, `networkReach`, or `reread` when Life can't say
+     * what since the cursor. `chat` null: of no one chat. `typing`: who is, now; empty, nobody any more. */
+    @Serializable data class Fact(val changes: List<String> = emptyList(), val chat: String? = null, val typing: List<String> = emptyList())
+}
+
 /** A network Life reads his chats from, and whether it can reach it now. */
 @Serializable data class ListedNetwork(
     val source: String, val label: String, val state: String = "unknown", val why: String? = null,
     /** It still reads while it can't send. */
     val reads: Boolean = false,
+    /** Its chats with something unread. */
+    val unread: Int = 0,
 )
 
 /** One chat, or (`merged`) one person's chats on every network. */
@@ -94,6 +113,8 @@ data class ChatList(
     @Serializable data class Marks(val pinned: Int? = null, val mutedUntil: String? = null, val markedUnread: Boolean = false)
 
     @Serializable data class Member(val ref: String, val last: At) {
+        val source: String get() = ref.removePrefix("chat:").substringBefore("|")
+
         @Serializable data class At(val at: WireInstant)
     }
 

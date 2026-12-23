@@ -6,6 +6,7 @@ import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.MCPClient
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -34,7 +35,7 @@ class ChatsTest {
     private val client = MCPClient(store)
     private var isByPerson = false
     private val api = { store.held?.let { LifeAPI(client, it.pairingId) } }
-    private val list = ChatListModel(api, isArchived = false) { isByPerson }
+    private val list = ChatListModel(api, isArchived = false) { ChatListShape(isByPerson) }
 
     @After fun stop() = life.close()
 
@@ -184,8 +185,124 @@ class ChatsTest {
         assertEquals("another shape holds no version", listOf(null, null), asked.words("ifNot"))
         list.readEarlier()
         assertEquals("the same list goes on", "true", asked.words("merged").last())
-        ChatListModel(api, isArchived = true) { false }.refresh()
+        ChatListModel(api, isArchived = true) { ChatListShape() }.refresh()
         assertEquals("true", asked.words("archived").last())
+    }
+
+    /** His filter shows what is held of it at once; whether nothing is there is Life's to say. */
+    @Test fun aFilterShowsWhatIsHeldThenWhatLifeHas() = runBlocking {
+        val chats = Chats(api) { false }
+        answers { _, _ -> page(0..29, "c1") }
+        chats.list.refresh()
+        chats.toggle("whatsapp")
+        chats.toggle("telegram")
+        assertEquals(listOf("whatsapp", "telegram"), chats.sources)
+        assertEquals("held rows", 30, chats.list.rows.size)
+        assertFalse(chats.list.isShapeRead)
+        chats.showOnly("telegram")
+        assertEquals(0, chats.list.rows.size)
+        chats.list.readEarlier { chats.list.isShapeRead }
+        assertEquals("no page after another filter's", 1, asked.size)
+        answers { _, _ -> page(50..51) }
+        chats.list.refresh()
+        assertEquals(listOf("telegram"), asked.last()["sources"]!!.jsonArray.map { it.jsonPrimitive.content })
+        assertNull("another shape holds no version", asked.last()["ifNot"])
+        assertTrue(chats.list.isShapeRead)
+        chats.toggle("telegram")
+        assertNull("none left is all", chats.sources)
+        assertEquals("the whole list is still held", 30, chats.list.rows.size)
+    }
+
+    @Test fun hisPickOfRowsShowsAtOnceAndGoesBackWhenNotKept() = runBlocking {
+        var kept = false
+        val chats = Chats(api) { kept }
+        chats.showBy(person = true) { assertTrue(chats.isByPerson); false }
+        assertFalse("Life refused", chats.isByPerson)
+        chats.showBy(person = true) { true }
+        assertTrue("saved, and the settings not read again yet", chats.isByPerson)
+        kept = true
+        chats.settingsRead()
+        kept = false
+        assertFalse("from then on Life's own, changed elsewhere too", chats.isByPerson)
+    }
+
+    /** Runs `follow` over these polls, each once; the pairing ends after the last. */
+    private suspend fun Chats.follow(vararg polls: () -> String) {
+        val left = ArrayDeque(polls.toList())
+        life.answer = { name ->
+            if (name != "chat.changed") page(0..0) else {
+                val poll = left.removeFirst()
+                if (left.isEmpty()) store.held = null
+                poll()
+            }
+        }
+        follow()
+    }
+    private val sent get() = life.bodies.map { Json.parseToJsonElement(it).jsonObject["params"]!!.jsonObject }
+        .map { listOf(it["name"], it["cursor"], it["wait"]).map { word -> word?.jsonPrimitive?.content } }
+    private fun nothing(cursor: String) = """{"cursor":"$cursor","events":[]}"""
+
+    @Test fun followingReadsTheListAgainOnlyWhenAChatChanged() = runBlocking {
+        val isTypingOver = CompletableDeferred<Unit>()
+        val chats = Chats(api, pause = { if (it == Chats.TYPING_MILLIS) isTypingOver.await() }) { false }
+        fun typing() = chats.typingIn(chats.list.rows.first().copy(ref = "chat:line|!a", merged = null))
+        val onlyTyping = """{"cursor":"k4","events":[{"data":{"changes":["typing"],"chat":"chat:line|!a","typing":["Mai"]}}]}"""
+        val seen = mutableListOf<List<String>>()
+        chats.follow(
+            { nothing("k1") }, { fixture("events_poll_chat_changed") }, { seen += typing(); fixture("events_poll_chat_changed_reread") },
+            { onlyTyping },
+            {
+                seen += typing()
+                // Nobody says he stopped.
+                isTypingOver.complete(Unit)
+                repeat(200) { if (typing().isNotEmpty()) Thread.sleep(10) }
+                seen += typing()
+                nothing("k5")
+            },
+        )
+        val (changed, reread) = listOf("events_poll_chat_changed", "events_poll_chat_changed_reread")
+            .map { Json.parseToJsonElement(fixture(it)).jsonObject["cursor"]!!.jsonPrimitive.content }
+        val (list, poll) = "read_chat_list" to "chat.changed"
+        assertEquals(
+            listOf(
+                listOf(poll, null, null), listOf(list, null, null), listOf(poll, "k1", "50000"), listOf(list, null, null),
+                listOf(poll, changed, "50000"), listOf(list, null, null), listOf(poll, reread, "50000"), listOf(poll, "k4", "50000"),
+            ),
+            sent,
+        )
+        assertEquals(listOf(listOf("Mai"), listOf("Mai"), emptyList()), seen)
+    }
+
+    /** What a poll told is not passed over because the list could not be read then. */
+    @Test fun aChangeNotReadIsNotPassedOver() = runBlocking {
+        val pauses = mutableListOf<Long>()
+        val chats = Chats(api, pause = { pauses += it; life.mcp = null }) { false }
+        life.mcp = { exchange, body ->
+            if ("events/poll" in body) exchange.answer(200, """{"jsonrpc":"2.0","id":1,"result":${nothing("k1")}}""") else exchange.answer(502)
+        }
+        chats.follow({ nothing("k2") })
+        assertEquals(listOf(Chats.RETRY_MILLIS), pauses)
+        assertEquals("from now, not from k1", listOf("chat.changed", null, null), sent.last())
+    }
+
+    /** Out of reach for two rounds with a cursor held, then back and quiet: the list is read, and called old no longer. */
+    @Test fun aListThatCouldNotBeReadIsReadOnceLifeIsBack() = runBlocking {
+        var rounds = 0
+        val warned = mutableListOf<Boolean>()
+        val chats = Chats(api, pause = { if (++rounds == 2) life.mcp = null }) { false }
+        val polls = ArrayDeque(
+            listOf<() -> String>(
+                { nothing("k1") }, { life.mcp = { exchange, _ -> exchange.close() }; nothing("k2") },
+                { warned += chats.list.staleBecause != null; nothing("k3") },
+                { warned += chats.list.staleBecause != null; store.held = null; nothing("k4") },
+            ),
+        )
+        life.answer = { name -> if (name == "chat.changed") polls.removeFirst()() else page(0..0) }
+        chats.follow()
+        assertEquals(listOf(true, false), warned)
+        assertEquals(listOf("chat.changed", "k2", null), sent[sent.size - 3])
+        assertEquals(listOf("read_chat_list", null, null), sent[sent.size - 2])
+        assertEquals("held again", listOf("chat.changed", "k3", "50000"), sent.last())
     }
 
     @Test fun theCountIsLifesAndNoneWithoutANetwork() = runBlocking {

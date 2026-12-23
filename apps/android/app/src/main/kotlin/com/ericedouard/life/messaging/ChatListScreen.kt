@@ -26,8 +26,6 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
-import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -71,6 +69,7 @@ import com.ericedouard.life.ui.isLargeText
 import com.ericedouard.life.ui.small
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import java.io.IOException
 import java.time.Instant
@@ -79,10 +78,11 @@ import java.util.concurrent.ConcurrentHashMap
 /** A list of his chats, his or the archived one: in Life's order, what is wrong with a network over it, the way to the
  * archived ones under it. */
 @Composable
-internal fun ChatListScreen(app: App, list: ChatListModel, padding: PaddingValues, openArchived: () -> Unit = {}) {
+internal fun ChatListScreen(
+    app: App, list: ChatListModel, padding: PaddingValues, openArchived: () -> Unit = {}, filters: @Composable () -> Unit = {},
+) {
     val scope = rememberCoroutineScope()
     val state = rememberLazyListState()
-    val pull = rememberPullToRefreshState()
     var isPulled by remember { mutableStateOf(false) }
     val clock = hisClock()
     val now by produceState(Instant.now()) {
@@ -99,6 +99,10 @@ internal fun ChatListScreen(app: App, list: ChatListModel, padding: PaddingValue
         snapshotFlow { list.rows.drop(state.firstVisibleItemIndex.minus(ROWS_AROUND).coerceAtLeast(0)).take(3 * ROWS_AROUND).flatMap { it.pictures } }
             .distinctUntilChanged().collect { if (it.isNotEmpty()) app.chats.pictures.want(it) }
     }
+    LaunchedEffect(state) {
+        // Another choice of chats starts at its top.
+        snapshotFlow { app.chats.sources to app.chats.isByPerson }.drop(1).collect { state.scrollToItem(0) }
+    }
     val refresh = {
         isPulled = true
         scope.launch {
@@ -110,57 +114,59 @@ internal fun ChatListScreen(app: App, list: ChatListModel, padding: PaddingValue
         }
         Unit
     }
-    PullToRefreshBox(
-        isPulled, onRefresh = refresh, state = pull,
-        // Under the top bar, not behind it.
-        indicator = {
-            PullToRefreshDefaults.Indicator(pull, isPulled, Modifier.align(Alignment.TopCenter).padding(top = padding.calculateTopPadding()))
-        },
-    ) {
-        val newest = list.newest
-        val gutter = LocalDesign.current[DesignBasic.Gutter].dp
-        LazyColumn(Modifier.fillMaxSize(), state, contentPadding = padding, horizontalAlignment = Alignment.CenterHorizontally) {
-            val line = Modifier.widthIn(max = READING_WIDTH).fillMaxWidth().padding(horizontal = gutter)
-            // One item, there from the start: the list keeps its first row in place, and what came in over it would go unseen.
-            item("head") {
-                Column(line.padding(vertical = 6.dp), Arrangement.spacedBy(12.dp)) {
-                    newest?.networks?.forEach { network -> network.notice?.let { (title, detail) -> Notice(title, detail) } }
-                    list.staleBecause?.takeIf { app.thread.outOfReachSince == null }?.let { Notice("These chats may be old", it) }
-                    // shortcut: rows open nothing, until a chat has its page here (P07b).
-                    if (list.rows.isNotEmpty()) BasicText("Opening a chat isn’t on Android yet.", style = small(Brand.current.muted))
-                }
-            }
-            when {
-                newest == null -> item("nothing read") {
-                    Column(line.padding(vertical = 12.dp), Arrangement.spacedBy(16.dp)) {
-                        QuietNote(list.problem ?: "Reading your chats…")
-                        if (list.problem != null) Pill("Try again", primary = false, onClick = refresh)
+    Column(Modifier.padding(top = padding.calculateTopPadding())) {
+        filters()
+        PullToRefreshBox(isPulled, onRefresh = refresh) {
+            val newest = list.newest
+            val gutter = LocalDesign.current[DesignBasic.Gutter].dp
+            LazyColumn(Modifier.fillMaxSize(), state, contentPadding = PaddingValues(bottom = padding.calculateBottomPadding()), horizontalAlignment = Alignment.CenterHorizontally) {
+                val line = Modifier.widthIn(max = READING_WIDTH).fillMaxWidth().padding(horizontal = gutter)
+                // One item, there from the start: the list keeps its first row in place, and what came in over it would go unseen.
+                item("head") {
+                    Column(line.padding(vertical = 6.dp), Arrangement.spacedBy(12.dp)) {
+                        newest?.networks?.forEach { network -> network.notice?.let { (title, detail) -> Notice(title, detail) } }
+                        list.staleBecause?.takeIf { app.thread.outOfReachSince == null }?.let { Notice("These chats may be old", it) }
+                        // shortcut: rows open nothing, until a chat has its page here (P07b).
+                        if (list.rows.isNotEmpty()) BasicText("Opening a chat isn’t on Android yet.", style = small(Brand.current.muted))
                     }
                 }
-                newest.networks.isEmpty() -> item("empty") { Empty("Connect your chats", "Add WhatsApp, Telegram and others in Life on your computer or iPhone.", line) }
-                list.rows.isEmpty() && list.isArchived -> item("empty") { Empty("Nothing archived", "Chats you archive in Life show here", line) }
-                list.rows.isEmpty() -> item("empty") { Empty("No chats here yet", "Chats from your networks show here", line) }
-            }
-            items(list.rows, key = ChatRow::key, contentType = { CHAT }) { row ->
-                ChatRowView(row, clock.rowTime(row.last.at, now), row.isMuted(now), app.chats.pictures, line.animateItem())
-            }
-            if (list.isReadingEarlier) {
-                item("earlier") { CircularProgressIndicator(Modifier.padding(16.dp).size(24.dp), color = Brand.current.muted) }
-            }
-            if (list.isEarlierMissing) {
-                item("earlier missing") {
-                    Column(line.padding(vertical = 12.dp), Arrangement.spacedBy(12.dp)) {
-                        QuietNote("Older chats couldn’t be read.")
-                        Pill("Try again", primary = false) { scope.launch { list.readEarlier() } }
+                when {
+                    newest == null -> item("nothing read") {
+                        Column(line.padding(vertical = 12.dp), Arrangement.spacedBy(16.dp)) {
+                            QuietNote(list.problem ?: "Reading your chats…")
+                            if (list.problem != null) Pill("Try again", primary = false, onClick = refresh)
+                        }
+                    }
+                    newest.networks.isEmpty() -> item("empty") { Empty("Connect your chats", "Add WhatsApp, Telegram and others in Life on your computer or iPhone.", line) }
+                    list.rows.isEmpty() && !list.isShapeRead -> item("nothing read") { Box(line.padding(vertical = 12.dp)) { QuietNote("Reading your chats…") } }
+                    list.rows.isEmpty() && list.isArchived -> item("empty") { Empty("Nothing archived", "Chats you archive in Life show here", line) }
+                    list.rows.isEmpty() && app.chats.sources?.size == 1 -> item("empty") {
+                        val name = networkName(app.chats.sources.orEmpty().first())
+                        Empty("No chats on $name yet", "Chats from $name show here", line)
+                    }
+                    list.rows.isEmpty() -> item("empty") { Empty("No chats here yet", "Chats from your networks show here", line) }
+                }
+                items(list.rows, key = ChatRow::key, contentType = { CHAT }) { row ->
+                    ChatRowView(row, clock.rowTime(row.last.at, now), row.isMuted(now), row.typingLine(app.chats.typingIn(row)), app.chats.pictures, line.animateItem())
+                }
+                if (list.isReadingEarlier) {
+                    item("earlier") { CircularProgressIndicator(Modifier.padding(16.dp).size(24.dp), color = Brand.current.muted) }
+                }
+                if (list.isEarlierMissing) {
+                    item("earlier missing") {
+                        Column(line.padding(vertical = 12.dp), Arrangement.spacedBy(12.dp)) {
+                            QuietNote("Older chats couldn’t be read.")
+                            Pill("Try again", primary = false) { scope.launch { list.readEarlier() } }
+                        }
                     }
                 }
-            }
-            if (newest != null && !list.isArchived && newest.archivedCount > 0) {
-                item("archived") {
-                    Box(
-                        line.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = openArchived),
-                        contentAlignment = Alignment.CenterStart,
-                    ) { BasicText("Archived (${newest.archivedCount})", style = body(Brand.current.muted)) }
+                if (newest != null && !list.isArchived && newest.archivedCount > 0) {
+                    item("archived") {
+                        Box(
+                            line.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = openArchived),
+                            contentAlignment = Alignment.CenterStart,
+                        ) { BasicText("Archived (${newest.archivedCount})", style = body(Brand.current.muted)) }
+                    }
                 }
             }
         }
@@ -207,14 +213,14 @@ private val MARK = 18.dp
 
 /** One chat: its face with its networks' marks, its name over its newest message, its time over what is unread. */
 @Composable
-private fun ChatRowView(row: ChatRow, time: String, isMuted: Boolean, pictures: ChatPictures, modifier: Modifier) {
+private fun ChatRowView(row: ChatRow, time: String, isMuted: Boolean, typing: String?, pictures: ChatPictures, modifier: Modifier) {
     val brand = Brand.current
     val isLarge = isLargeText
     // A muted chat asks nothing of him.
     val new = if (isMuted) brand.muted else brand.ink
     val timeStyle = small(if (row.isUnread) new else brand.muted)
     Row(
-        modifier.clearAndSetSemantics { text = AnnotatedString(row.spoken(time, isMuted)) }.padding(vertical = 10.dp),
+        modifier.clearAndSetSemantics { text = AnnotatedString(row.spoken(time, isMuted, typing)) }.padding(vertical = 10.dp),
         Arrangement.spacedBy(12.dp),
     ) {
         ChatFace(row, pictures)
@@ -240,7 +246,7 @@ private fun ChatRowView(row: ChatRow, time: String, isMuted: Boolean, pictures: 
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                SecondLine(row, Modifier.weight(1f))
+                SecondLine(row, typing, Modifier.weight(1f))
                 if (row.unread > 0) {
                     BasicText(
                         row.unreadCount, Modifier.background(new, CircleShape).padding(horizontal = 7.dp, vertical = 1.dp),
@@ -255,19 +261,19 @@ private fun ChatRowView(row: ChatRow, time: String, isMuted: Boolean, pictures: 
 }
 
 @Composable
-private fun SecondLine(row: ChatRow, modifier: Modifier) {
+private fun SecondLine(row: ChatRow, typing: String?, modifier: Modifier) {
     val brand = Brand.current
     val style = small(brand.muted).copy(fontSize = body(brand.muted).fontSize * 0.88f)
     Row(modifier, Arrangement.spacedBy(6.dp)) {
-        val draft = row.draft
-        val icon = previewIcon(row.last.kind)
+        val draft = row.draft.takeIf { typing == null }
+        val icon = previewIcon(row.last.kind).takeIf { typing == null }
         when {
             draft != null -> BasicText("Draft", style = style.copy(color = brand.ai, fontWeight = FontWeight.SemiBold))
             icon != null -> Mark(icon, 16.dp, Modifier.padding(top = 2.dp))
         }
         // Two lines on every row, so the list keeps one rhythm.
         BasicText(
-            draft?.preview ?: row.previewLine, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            typing ?: draft?.preview ?: row.previewLine, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis,
             style = if (draft != null) style.copy(color = brand.ai) else style,
         )
     }

@@ -11,7 +11,7 @@ import java.util.Locale
 
 /** The networks its marks show, newest first: a merged row's chats' (two at most), else its own. */
 val ChatRow.networks: List<String>
-    get() = merged?.sortedByDescending { it.last.at }?.map { it.ref.removePrefix("chat:").substringBefore("|") }?.distinct()?.take(2) ?: listOf(source)
+    get() = merged?.sortedByDescending { it.last.at }?.map { it.source }?.distinct()?.take(2) ?: listOf(source)
 
 /** Its newest message: "You: …" for his, "Ben: …" in a group, the words alone in a 1:1. */
 val ChatRow.previewLine: String
@@ -37,11 +37,19 @@ fun HisClock.rowTime(at: Instant, now: Instant): String {
     return DateTimeFormatter.ofPattern(pattern, Locale.ENGLISH).format(day)
 }
 
+/** Who is typing, in place of its second line; null: nobody. */
+fun ChatRow.typingLine(names: List<String>): String? = when {
+    names.isEmpty() -> null
+    !isGroup -> "typing…"
+    names.size == 1 -> "${names[0]} is typing"
+    else -> "${names.dropLast(1).joinToString(", ")} and ${names.last()} are typing"
+}
+
 /** What TalkBack reads for a row, in one breath. */
-fun ChatRow.spoken(time: String, isMuted: Boolean): String {
+fun ChatRow.spoken(time: String, isMuted: Boolean, typing: String? = null): String {
     val people = picture?.takeIf { it.stack.size > 1 }?.let { it.stack.size + it.more }
     return listOfNotNull(
-        name, time, draft?.let { "Draft: ${it.preview}" } ?: previewLine, people?.let { "$it people" },
+        name, time, typing ?: draft?.let { "Draft: ${it.preview}" } ?: previewLine, people?.let { "$it people" },
         "Pinned".takeIf { marks.pinned != null }, "Muted".takeIf { isMuted },
         if (unread > 0) "$unread unread" else "Unread".takeIf { marks.markedUnread }, networks.joinToString(" and ", transform = ::networkName),
     ).joinToString(", ")
