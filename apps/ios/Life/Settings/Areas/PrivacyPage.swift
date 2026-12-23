@@ -11,6 +11,10 @@ struct PrivacyPage: View {
     @Environment(ReadStore<IntegrationList>.self) private var integrationsRead
     @Environment(ReadStore<RegisteredAgents>.self) private var agentsRead
     @Environment(OutsideThreadDoor.self) private var door
+    @Environment(\.openURL) private var openURL
+
+    /// Life's published privacy policy, the same page its App Store listing names.
+    private static let policy = URL(string: "https://hostedbyme.app/privacy")
 
     var body: some View {
         SettingsPageScaffold(title: SettingsArea.privacy.title, ask: .privacy) {
@@ -52,6 +56,9 @@ struct PrivacyPage: View {
             "Connected apps", apps == 0 ? "None" : apps == 1 ? "1 app can reach Life" : "\(apps) apps can reach Life",
             .connectedApps)
         NamedPlaceRow(area: .privacy)
+        SettingsRowButton(title: "Privacy policy", detail: "What Life keeps and shares", id: AID.privacyPolicy) {
+            if let policy = Self.policy { openURL(policy) }
+        }
     }
 
     private func row(_ title: String, _ detail: String, _ part: PrivacyPart) -> some View {

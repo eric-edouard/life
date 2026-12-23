@@ -14,7 +14,7 @@ import android.os.PowerManager
 import com.ericedouard.life.R
 import com.ericedouard.life.Store
 import com.ericedouard.life.connection.ComputerReach
-import com.ericedouard.life.connector.readLifeConversation
+import com.ericedouard.life.push.tellNews
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -145,21 +145,17 @@ class SyncService : Service() {
     private fun watchedMillis() =
         if (getSystemService(PowerManager::class.java).isPowerSaveMode) WATCHED_SAVER_MILLIS else WATCHED_MILLIS
 
-    /** Android gets no push: this reads his thread every few minutes, and what he was not told yet is notified
-     * (`ToldStore`). Unreachable or unpaired, the next turn looks again; a computer silent for a while is told once (`ReachStore`). */
+    /** Reads his thread every few minutes, beside Google's push: a push may be lost, or this phone may have no Play services, and only
+     * this hears a computer gone silent, told once (`ReachStore`). Unreachable or unpaired, the next turn looks again. */
     private suspend fun keepTelling(store: Store) {
         val awake = wakeLock()
         while (true) {
             var next = LinkKeeper.COPY_EVERY_MILLIS
             store.api()?.let { api ->
                 awake.acquire(AWAKE_MILLIS)
-                val read = attempt { api.readLifeConversation() }
+                val read = store.tellNews(api)
                 val isInDoubt = store.reach.heard(api.pairingId, read.exceptionOrNull(), store.network.isThere, System.currentTimeMillis())
                 if (isInDoubt) next = ComputerReach.DOWN_AFTER_MILLIS
-                read.onSuccess { page ->
-                    attempt { store.told.notify(api.pairingId, page) }
-                    attempt { store.cardsTold.notify(api.pairingId, page) }
-                }
                 awake.release()
             }
             delay(next)

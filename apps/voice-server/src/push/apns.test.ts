@@ -312,6 +312,25 @@ test("an Android phone's pushes go through the relay even with the app's own key
   expect(listPushTokens(env.db)).toEqual([PUSH_TOKEN]);
 });
 
+test("a quick Google never answers for a slow iPhone, whose next push must come after this one", async () => {
+  storePushToken(env.db, PUSH_TOKEN);
+  storePushToken(env.db, GOOGLE_TOKEN);
+  const apple = Promise.withResolvers<{ body: string; status: number }>();
+  let isAnswered = false;
+  const answer = phoneNotice(env.db, (token) =>
+    token === GOOGLE_TOKEN
+      ? Promise.resolve({ body: "", status: 200 })
+      : apple.promise
+  )({ kind: "thread.heard", pushId: PUSH_ID }).then((said) => {
+    isAnswered = true;
+    return said;
+  });
+  await Bun.sleep(20);
+  expect(isAnswered).toBe(false);
+  apple.resolve({ body: "", status: 200 });
+  expect(await answer).toEqual({ sent: true });
+});
+
 test("a slow Google never holds up the iPhone's yes, and a refused iPhone waits for the Android phone's", async () => {
   storePushToken(env.db, PUSH_TOKEN);
   storePushToken(env.db, GOOGLE_TOKEN);

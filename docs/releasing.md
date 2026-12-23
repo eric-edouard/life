@@ -490,7 +490,9 @@ Once, by the maintainer:
 4. Write the certificate's SHA-256 in `apps/android/release/signer.sha256`, 64 lowercase digits and nothing else:
    `keytool -exportcert -keystore life-android.p12 -alias life -storepass:env ANDROID_KEYSTORE_PASSWORD | shasum -a 256 | cut -d' ' -f1`
    Then check that the file in 1Password opens, and delete the local `life-android.p12`.
-5. Prove it with a tester's build, then set the repository variable `LIFE_ANDROID_RELEASE` to `enabled`: releases carry Android from then on.
+5. Set the repository variable `LIFE_FIREBASE_KEY`, Google's key for registering a phone for pushes (no secret, but shaped like one, so not in git):
+   `gh variable set LIFE_FIREBASE_KEY --body "$(gcloud services api-keys get-key-string 6a49b327-96d6-4e38-9497-b57240db8c2d --project life-oauth-261128 --format 'value(keyString)')"`
+6. Prove it with a tester's build, then set the repository variable `LIFE_ANDROID_RELEASE` to `enabled`: releases carry Android from then on.
    After the first one, put its link in [the Android guide](use/android.md) and [the install guide](use/install.md), which say it isn't out yet.
 
 **The key leaked.** Whoever holds it can sign a file that installs over Life and reads what it keeps.

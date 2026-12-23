@@ -241,6 +241,9 @@ class PrivacyPagesTest {
         assertEquals("None", connectedAppsLine(emptyList()))
         assertEquals("1 app can reach Life", connectedAppsLine(listOf(claude, claude.copy(client = "d"))))
         assertEquals("3 apps can reach Life", connectedAppsLine(listOf(phone, agent, claude)))
-        assertEquals(listOf("Phone", "Agent", "App", "App, paired 2 times"), listOf(listOf(phone), listOf(agent), listOf(claude), listOf(claude, claude)).map(::kindOf))
+        assertEquals(listOf("Phone", "Agent", "App", "App, paired 2 times"), listOf(listOf(phone), listOf(agent), listOf(claude), listOf(claude, claude)).map { kindOf(it) })
+        val own = { app: PairedApp -> app.client == "p" }
+        assertEquals("This phone", kindOf(listOf(phone), own))
+        assertEquals("This phone and 1 more", kindOf(listOf(phone, phone.copy(client = "q")), own))
     }
 }

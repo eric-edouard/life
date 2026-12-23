@@ -41,6 +41,8 @@ data class ThreadEntry(
     val mayHaveGone: Boolean = false,
     /** He stopped it while its call was out: ended here at the call's end, or at the app's. */
     val isStopping: Boolean = false,
+    /** His tap on a question another phone of his had answered with other words: Life never took it, and its key is spent. */
+    val isSpent: Boolean = false,
     val screen: AskedFrom? = null,
     val matter: String? = null,
     val continues: Int? = null,
@@ -68,6 +70,11 @@ data class ThreadEntry(
 
     /** Whether its words may be asked again as they are. What the pendant heard is his to read first, in the field. */
     val canAskAgain: Boolean get() = phase == Phase.Failed && follows == null && isAsked && !isInterrupted && !isBlocked && !isSpoken
+
+    /** Whether `record` is Life's record of this very ask. Two phones may answer one question under its one key: other words
+     * are the other phone's answer. */
+    internal fun isIn(record: WireEntry): Boolean =
+        record.askKey == key && (!AskKey.isQuestion(key) || record.words.isNullOrEmpty() || record.words == words)
 
     val failure: String
         get() = when (code) {

@@ -8,6 +8,7 @@ struct MacStepRows: View {
     let steps: [MacStep]
     let words: MacStepWords
     @Environment(LifeStore.self) private var life
+    @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @State private var opening: String?
     @State private var failure: String?
 
@@ -28,12 +29,13 @@ struct MacStepRows: View {
                             Button {
                                 open(step)
                             } label: {
-                                Text(step.status.needsHim ? words.button : GlanceCopy.open).foregroundStyle(
-                                    step.status.needsHim ? Palette.flag : Palette.fg)
+                                Text(label(step)).foregroundStyle(step.status.needsHim ? Palette.flag : Palette.fg)
                             }
                             .buttonStyle(.pill(.quiet, size: .compact, isBusy: opening == step.id)).fixedSize()
                             .accessibilityIdentifier(AID.macStep(step.id))
-                            Text(words.buttonCaption).font(.line).foregroundStyle(Palette.muted)
+                            if !step.signsInHere {
+                                Text(words.buttonCaption).font(.line).foregroundStyle(Palette.muted)
+                            }
                         }
                         .padding(.top, Metrics.Spacing.xs)
                     }
@@ -42,6 +44,11 @@ struct MacStepRows: View {
             if let failure { Text(failure).font(.line).foregroundStyle(Palette.flag) }
         }
         .disabled(life.isOutOfReach)
+    }
+
+    private func label(_ step: MacStep) -> String {
+        if step.signsInHere { return "Sign in" }
+        return step.status.needsHim ? words.button : GlanceCopy.open
     }
 
     private func color(_ status: MacStep.Status) -> Color {
@@ -53,6 +60,10 @@ struct MacStepRows: View {
     }
 
     private func open(_ step: MacStep) {
+        if step.signsInHere, let door {
+            door.open(.setupStep(step.signInOpening))
+            return
+        }
         (opening, failure) = (step.id, nil)
         Task {
             failure = await life.openMacSetupStep(step.id)

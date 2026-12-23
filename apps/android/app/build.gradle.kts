@@ -21,6 +21,9 @@ android {
         // Android refuses an older version over a newer one.
         versionCode = maxOf(1, major * 10_000_000 + minor * 10_000 + patch)
         versionName = lifeVersion
+        // Google's key to register a phone for pushes, and nothing else: readable in any app that takes them, yet shaped like a
+        // secret, so it stays out of git. Without it a build gets no push, and reads his thread every few minutes as before.
+        providers.environmentVariable("LIFE_FIREBASE_KEY").orNull?.ifEmpty { null }?.let { resValue("string", "google_api_key", it) }
     }
 
     // The file people install, minified. Gradle leaves it unsigned: `release/sign.sh` signs it, on GitHub alone.
@@ -40,6 +43,7 @@ android {
     }
 
     buildFeatures.compose = true
+    buildFeatures.resValues = true
 
     // The pictures (`androidTest`), taken by `.github/workflows/android-pictures.yml`: Life's shared answers, on an emulator Gradle makes.
     sourceSets.getByName("androidTest").assets.directories.add("../../../fixtures/wire/life")
@@ -81,6 +85,8 @@ dependencies {
     implementation(libs.commonmark.strikethrough)
     implementation(libs.commonmark.tables)
     implementation(libs.commonmark.tasks)
+    // Google's push alone (`push/`), with no Analytics or Crashlytics beside it.
+    implementation(libs.firebase.messaging)
     implementation(libs.iroh.android)
     implementation(libs.coroutines.android)
     implementation(libs.coroutines.play)

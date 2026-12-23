@@ -12,7 +12,7 @@ import kotlinx.serialization.json.jsonArray
 /**
  * Life's answer to `read_settings`: the sections in its order, every setting, and what the home and the rows read beside
  * them. Each part is absent from an older computer's answer or a read narrowed past it. The parts only one area draws
- * (his profile, yesterday's notifications) are for that area to add.
+ * (yesterday's notifications) are for that area to add.
  */
 data class SettingsView(
     val version: String? = null,
@@ -34,6 +34,10 @@ data class SettingsView(
     val pairedApps: List<PairedApp> = emptyList(),
     /** The pairing it was read under. */
     val readFrom: String = "",
+    /** What a person sets up once, in Life's order; null: the computer doesn't say it. */
+    val setupSteps: List<ListedSetupStep>? = null,
+    /** Null: Life couldn't say, or this app couldn't read it. */
+    val profile: Profile? = null,
 ) {
     @Serializable data class Section(val id: String, val title: String)
 
@@ -65,6 +69,10 @@ data class SettingsView(
         }
 
     fun macStep(id: String): MacStep? = macSteps.firstOrNull { it.id == id }
+    fun setupStep(id: String): ListedSetupStep? = setupSteps?.firstOrNull { it.id == id }
+
+    /** The steps the computer should know and doesn't; the phone answers for its own. */
+    val unreadSteps: List<ListedSetupStep>? get() = setupSteps?.filter { it.state == ListedSetupStep.State.Unknown && it.landing != null && it.id !in ListedSetupStep.phones }
 
     /** The settings this phone lists: a pendant's only with one, and none of `NOT_LISTED`. */
     val listed: List<Setting>
@@ -108,14 +116,17 @@ data class SettingsView(
             val pairedApps = rows("pairedApps").mapNotNull { reading { LifeAPI.json.decodeFromJsonElement<PairedApp>(it) } }
             val macSteps = rows("macSteps").mapNotNull { reading { LifeAPI.json.decodeFromJsonElement<MacStep>(it) } }
             val automation = part("automation")?.let { reading { LifeAPI.json.decodeFromJsonElement<Automation>(it) } }
+            val aiOverview = part("aiOverview")?.let { reading { LifeAPI.json.decodeFromJsonElement<AiOverview>(it) } }
+            val profile = part("profile")?.let { reading { LifeAPI.json.decodeFromJsonElement<Profile>(it) } }
+            val setupSteps = part("setupSteps")?.let { steps -> reading { steps.jsonArray } }
+                ?.mapNotNull { reading { LifeAPI.json.decodeFromJsonElement<ListedSetupStep>(it) } }
             val hostPower = part("hostPower")?.let { reading { LifeAPI.json.decodeFromJsonElement<HostPower>(it) } }
             val hostUnlock = part("hostUnlock")?.let { reading { LifeAPI.json.decodeFromJsonElement<HostUnlock>(it) } }
-            val aiOverview = part("aiOverview")?.let { reading { LifeAPI.json.decodeFromJsonElement<AiOverview>(it) } }
             val stepWords = part("macStepWords")?.parts?.get("statuses")?.parts.orEmpty()
                 .mapNotNull { (status, word) -> word.text?.let { status to it } }.toMap()
             return SettingsView(
                 answer["version"]?.text, sections, settings, macSteps, automation, stepWords, part("connectorAddress")?.text,
-                hostPower, aiOverview, hostUnlock, unread, pairedApps, readFrom,
+                hostPower, aiOverview, hostUnlock, unread, pairedApps, readFrom, setupSteps, profile,
             )
         }
 
@@ -127,6 +138,48 @@ data class SettingsView(
 
 /** An app paired with his Life; `agent` when it is an agent's pairing. */
 @Serializable data class PairedApp(val client: String, val name: String, val agent: String? = null, val isPhone: Boolean = false)
+
+/** One thing a person sets up once for Life to work whole (`setupSteps`): at the computer, on the phone or by Life. */
+@Serializable data class ListedSetupStep(
+    val id: String,
+    val label: String,
+    /** What he gets. */
+    val gain: String,
+    val state: State = State.Unknown,
+    /** Its step at the computer. */
+    val macStep: String? = null,
+    /** Why it is needed or broken, when Life knows. */
+    val reason: String? = null,
+) {
+    /** `Waiting`: opened at the computer. `Broken`: it worked before. */
+    @Serializable enum class State {
+        @SerialName("broken") Broken,
+        @SerialName("done") Done,
+        @SerialName("needed") Needed,
+        @SerialName("skipped") Skipped,
+        @SerialName("unknown") Unknown,
+        @SerialName("waiting") Waiting,
+        @SerialName("working") Working,
+    }
+
+    /** Where it is done; null for one this app doesn't know or Android doesn't have. */
+    val landing: Landing?
+        get() = if (macStep != null) Landing.ComputerStep(macStep) else when (id) {
+            "full_disk_access" -> Landing.ComputerStep("permission:full_disk_access")
+            "ai", "power", "unlock", "reach", "backup", "agents", "google", "transcription", "computer_screen" -> Landing.ComputerStep(id)
+            "how_far_back" -> Landing.Page(SettingsPath.Value("backfillFrom"))
+            "notifications" -> Landing.Page(SettingsPath.Phone(PhonePage.Permissions))
+            "pendant" -> Landing.Pendant
+            "owner_voice" -> Landing.Page(SettingsPath.OwnerVoice)
+            "messaging" -> Landing.Page(SettingsPath.MessagingNetworks)
+            else -> null
+        }
+
+    companion object {
+        /** The steps only a phone can tell of. */
+        val phones = setOf("health", "notifications", "location", "interview")
+    }
+}
 
 /** A sign-in, key or permission only his computer takes. */
 @Serializable data class MacStep(

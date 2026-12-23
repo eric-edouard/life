@@ -59,6 +59,7 @@ import kotlinx.serialization.json.JsonNull
 internal fun PendantRows(app: App, view: SettingsView, listed: List<Setting>) {
     val model = app.store.settingsModel
     WhileInFront { app.voice.readStatus() }
+    RemindAgain(app, "When it’s full", SettingsAlert.PendantFull.id)
     listed.firstOrNull { it.key == SettingsMap.PENDANT_LIGHT }?.let { light ->
         SettingEditorOf(app, view, light, isNamed = true)
         val isOff = view.setting(SettingsMap.PENDANT_LIGHT_OFF)?.let(model::shown)?.isOn == true

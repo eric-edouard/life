@@ -401,6 +401,12 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   computer offers. Its key goes into his Keychain by itself; "Show backup key", behind Face ID or his passcode, is in
   Settings → Backup and in the pairing page's help, so it works with no computer. With no folder to offer, or on "Do it on
   my computer", the computer's window does it. Once he allows notifications, one real one arrives: "Notifications work".
+- **Signing in happens here** (his "Yes, to all" of 23 Dec 2026): for an AI account or Google, "Sign in" opens the
+  sign-in page in the system's sheet on the phone, in setup and wherever Settings or an answer asked for the computer to
+  do only that. One account is one button; several are one each, by name; Google asks its address, filled in. "Finish at
+  my computer" is always under it, and takes over by itself where the page can't end on a phone (a code to paste or
+  type). A page closed, left too long or in the way of another app says so in one line and can be tried again. Memory's
+  AI still signs in at the computer.
 - Once paired, the phone has two tabs, Life and Messaging (no tab bar during onboarding). There is no sidebar. On an iPhone and on the
   Duo open upright they are two small icons centred under the field, the chosen one on a flat quiet pill that turns
   to clear glass only while it moves, Messaging's with its count; they hide while he types and on a chat page. On the Duo open
@@ -680,7 +686,7 @@ Setup asks "Let your computer reach you" right after Full Disk Access on a Mac, 
 
 An agent's card that needs his hands on the computer can offer "See my computer", which opens the computer's screen over the card; closing it returns to the card, still open.
 
-Settings → Privacy → Connected apps lists what is paired with Life, one row per name with when it was last used, each pairing revoked after "Are you sure?". Connect an app is one stage (`ConnectAppStage`): without a web address, the way to get one on the computer; then "Get a code" (`mint_pairing_code`, his phone's token only), a fresh one-use 5-minute code for an ordinary app shown large with Copy, over the address Claude, ChatGPT or any MCP app adds (the connector's `/mcp`) and a bar that shrinks to its end. It reads again while the code waits: "Connected" only once the computer says this very code was used, "The code ran out" at its end, "A newer code was made" when another replaced it, "Too many wrong tries" once five wrong codes ended it, each with a new code one tap away. A copied code leaves the clipboard at its end.
+Settings → Privacy → Connected apps lists what is paired with Life, one row per name with when it was last used, each pairing revoked after "Are you sure?". Connect an app is one stage (`ConnectAppStage`): without a web address, the way to get one on the computer; then "Get a code" (`mint_pairing_code`, his phone's token only), a fresh one-use 5-minute code for an ordinary app shown large with Copy, over the address Claude, ChatGPT or any MCP app adds (the connector's `/mcp`) and a bar that shrinks to its end. It reads again while the code waits: "Connected" only once the computer says this very code was used, "The code ran out" at its end, "A newer code was made" when another replaced it, "Too many wrong tries" once five wrong codes ended it, each with a new code one tap away. A copied code leaves the clipboard at its end. Under Connected apps, "Privacy policy" opens Life's published page (`hostedbyme.app/privacy`) in the browser.
 
 Turning Agent service, Backup or Connector off pauses the service and keeps its configuration. Turning it back on restores the same settings and connector origin. Backup can also be turned off before it was ever set up: that is his choice to go without one. Open at login follows the next successful status read without restarting the app.
 

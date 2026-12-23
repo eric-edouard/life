@@ -12,6 +12,7 @@ internal object SettingNames {
     val choices: Map<String, Map<String, String>> = mapOf(
         "engine" to mapOf("Codex" to "ChatGPT"),
         "backfillEngine" to mapOf("Codex" to "ChatGPT", "Same as AI" to "Same as Memory AI"),
+        "portraitEngine" to mapOf("Same as AI" to "Same as Memory AI"),
         "openrouter.speed" to mapOf("Balanced (fp8)" to "Balanced"),
         "agentService.roleSelections" to mapOf("Use Agents run on" to "Same as agents"),
     )
@@ -72,6 +73,7 @@ internal object SettingNames {
         "preferences.pastMonthWakeDelayMinutes" to Name("Slowdown at the limit"),
         "preferences.callsPastSpendingStop" to Name("Steps after the limit"),
         "backfillEngine" to Name("History AI"),
+        "portraitEngine" to Name("Portrait AI", listOf("Portraits")),
         "memoryLanguage" to Name("Language", listOf("Life writes in")),
         "search.semanticModel" to Name("Search by meaning"),
         "agentService" to Name("Automatic work", listOf("Starts by itself")),

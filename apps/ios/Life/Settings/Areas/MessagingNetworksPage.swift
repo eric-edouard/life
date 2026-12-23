@@ -352,9 +352,10 @@ struct MessagingNetworkPage: View {
         static let held: [MessagingNetwork] =
             MessagingNetwork.all(reaches: reaches, integrations: nil) + [
                 MessagingNetwork(
-                    source: "line", label: "LINE",
+                    source: "line", label: NetworkName.name("line"),
                     integration: integration(
-                        "line", "LINE", #""state":"waiting_on_user","needsSignIn":true,"canReconnectFromPhone":true"#))
+                        "line", NetworkName.name("line"),
+                        #""state":"waiting_on_user","needsSignIn":true,"canReconnectFromPhone":true"#))
             ]
 
         static func page(_ networks: [MessagingNetwork]) -> some View {

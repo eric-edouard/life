@@ -21,6 +21,8 @@ import com.ericedouard.life.answers.PushLevel
 import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.answers.SaidOutcome
 import com.ericedouard.life.connector.LifeCredentials
+import com.ericedouard.life.push.PushKind
+import com.ericedouard.life.push.StandIns
 import java.time.ZoneId
 
 /**
@@ -28,7 +30,7 @@ import java.time.ZoneId
  * buttons never makes a sound nor pops up, whatever its channel: a banner cuts the words to one line and still draws
  * every button under them, its own layout given or not. What alerts is a second one beside it, with no button, gone in seconds.
  */
-class SystemCardNotices(private val context: Context, private val pairing: () -> LifeCredentials?) : CardNotices {
+class SystemCardNotices(private val context: Context, private val standIns: StandIns, private val pairing: () -> LifeCredentials?) : CardNotices {
     private val manager = context.getSystemService(NotificationManager::class.java)
 
     fun clock() = HisClock(ZoneId.systemDefault(), DateFormat.is24HourFormat(context))
@@ -46,11 +48,14 @@ class SystemCardNotices(private val context: Context, private val pairing: () ->
             .setStyle(Notification.BigTextStyle().bigText(body))
         ask.at?.let { post.setWhen(it.toEpochMilli()).setShowWhen(true) }
         post.extras.putString(VERSION, card.cardVersion)
+        post.extras.putString(PUSH_ID, card.pushId)
         for (action in CardNotification.actions(card, isWhole = fits(body))) {
             post.addAction(button(action, CardTap(credentials.pairingId, card.ref, card.cardVersion, action.id)))
         }
+        // Its push was heard already, in fixed words.
+        val isHeard = standIns.take { it.kind == PushKind.CARD && it.pushId == card.pushId }
         show(card.ref, stack, post)
-        if (alerts && level > PushLevel.PASSIVE) {
+        if (alerts && !isHeard && level > PushLevel.PASSIVE) {
             manager.notify(
                 ALERT + card.ref, 0,
                 builder(level, open(card.ref, credentials)).setContentTitle(CardNotification.title(card)).setContentText(body).setTimeoutAfter(ALERT_MILLIS).build(),
@@ -82,6 +87,9 @@ class SystemCardNotices(private val context: Context, private val pairing: () ->
         (gone.map { it.notification.group }.toSet() - left.map { it.notification.group }.toSet()).forEach { manager.cancel(it, 0) }
     }
 
+    override fun removePushed(pushIds: Set<String>) =
+        remove(active().filter { it.tag.startsWith(CARD) && it.notification.extras.getString(PUSH_ID) in pushIds }.map { it.tag.removePrefix(CARD) }.toSet())
+
     override fun clear() = active().forEach { manager.cancel(it.tag, 0) }
 
     private fun active() = manager.activeNotifications.filter { shown -> listOf(CARD, STACK, ALERT).any { shown.tag?.startsWith(it) == true } }
@@ -104,15 +112,7 @@ class SystemCardNotices(private val context: Context, private val pairing: () ->
         .setVisibility(Notification.VISIBILITY_PRIVATE)
         .setPublicVersion(Notification.Builder(context, channel(level)).setSmallIcon(R.drawable.ic_mark).setContentTitle("A card from Life").build())
 
-    /** One per loudness, so each is his to change in Android's settings, Do Not Disturb included. */
-    private fun channel(level: PushLevel): String {
-        val (name, importance) = when (level) {
-            PushLevel.NONE, PushLevel.PASSIVE -> "Needs you, quietly" to NotificationManager.IMPORTANCE_LOW
-            PushLevel.ACTIVE -> "Needs you" to NotificationManager.IMPORTANCE_DEFAULT
-            PushLevel.TIME_SENSITIVE -> "Needs you now" to NotificationManager.IMPORTANCE_HIGH
-        }
-        return "card-${level.wire}".also { manager.createNotificationChannel(NotificationChannel(it, name, importance)) }
-    }
+    private fun channel(level: PushLevel) = cardChannel(manager, level)
 
     private fun button(action: CardNotification.Action, tap: CardTap): Notification.Action {
         val intent = Intent(context, CardTapReceiver::class.java).setData(tap.uri)
@@ -157,8 +157,19 @@ class SystemCardNotices(private val context: Context, private val pairing: () ->
         /** Past the time a banner stays. */
         private const val ALERT_MILLIS = 7_000L
         private const val VERSION = "life.cardVersion"
+        private const val PUSH_ID = "life.pushId"
         private const val MOST_LINES = 8
     }
+}
+
+/** One per loudness, so each is his to change in Android's settings, Do Not Disturb included. */
+internal fun cardChannel(manager: NotificationManager, level: PushLevel): String {
+    val (name, importance) = when (level) {
+        PushLevel.NONE, PushLevel.PASSIVE -> "Needs you, quietly" to NotificationManager.IMPORTANCE_LOW
+        PushLevel.ACTIVE -> "Needs you" to NotificationManager.IMPORTANCE_DEFAULT
+        PushLevel.TIME_SENSITIVE -> "Needs you now" to NotificationManager.IMPORTANCE_HIGH
+    }
+    return "card-${level.wire}".also { manager.createNotificationChannel(NotificationChannel(it, name, importance)) }
 }
 
 /** All a tap is, in its intent's address: two taps never share one, so none is ever answered with another's version. */

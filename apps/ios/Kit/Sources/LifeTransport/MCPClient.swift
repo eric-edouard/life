@@ -350,16 +350,40 @@ public struct MCPClient: Sendable {
         _ = try await post("backup/key-saved", [:], as: Kept.self)
     }
 
+    /// The computer's sign-ins finished on this phone (`computer-sign-in-routes.ts`): his phone's app only.
+    func readComputerSignIn() async throws -> ComputerSignInOffer {
+        try JSONDecoder.json().decode(
+            ComputerSignInOffer.self,
+            from: try await files(method: "GET", path: "computer-sign-in", body: nil, type: nil, timeout: 30))
+    }
+
+    func startComputerSignIn(_ body: [String: String]) async throws -> ComputerSignInStart {
+        try await post("computer-sign-in/start", body, as: ComputerSignInStart.self, timeout: 90)
+    }
+
+    /// The computer finishes the sign-in before it answers, which can take a while.
+    func finishComputerSignIn(flow: String, callback: String) async throws {
+        _ = try await post(
+            "computer-sign-in/finish", ["callback": callback, "flow": flow], as: Done.self, timeout: 180)
+    }
+
+    func cancelComputerSignIn(flow: String) async throws {
+        _ = try await post("computer-sign-in/cancel", ["flow": flow], as: Done.self)
+    }
+
+    private struct Done: Decodable { let done: Bool }
+
     func sendTestNotification() async throws -> Bool {
         struct Sent: Decodable { let sent: Bool }
         return try await post("notifications-test", [:], as: Sent.self).sent
     }
 
-    private func post<Answer: Decodable>(_ path: String, _ body: [String: String], as _: Answer.Type) async throws
-        -> Answer
-    {
+    private func post<Answer: Decodable>(
+        _ path: String, _ body: [String: String], as _: Answer.Type, timeout: TimeInterval = 30
+    ) async throws -> Answer {
         let data = try await files(
-            method: "POST", path: path, body: try JSONEncoder().encode(body), type: "application/json", timeout: 30)
+            method: "POST", path: path, body: try JSONEncoder().encode(body), type: "application/json",
+            timeout: timeout)
         return try JSONDecoder.json().decode(Answer.self, from: data)
     }
 
@@ -435,11 +459,11 @@ public struct MCPClient: Sendable {
                 guard attempt == 0 else { throw MCPError.notPaired }
                 bearer = try await session.refreshed(rejecting: bearer, of: pairing)
             // His sign-in, vault and unlock refusals are Life's own words (`sign-in-routes.ts`, `vault-routes.ts`,
-            // `unlock-routes.ts`, `backup-routes.ts`): never secrets.
+            // `unlock-routes.ts`, `backup-routes.ts`, `computer-sign-in-routes.ts`): never secrets.
             case let status
             where
                 (path.hasPrefix("sign-in") || path.hasPrefix("vault/") || path.hasPrefix("unlock/")
-                || path.hasPrefix("backup"))
+                || path.hasPrefix("backup") || path.hasPrefix("computer-sign-in"))
                 && [400, 403, 409, 413].contains(status):
                 throw MCPError.failed(words(data))
             // The Mac's disk is full, or his chat can't take the file, in Life's own words.

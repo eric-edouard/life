@@ -1,6 +1,7 @@
 package com.ericedouard.life
 
 import android.app.KeyguardManager
+import android.app.NotificationManager
 import android.content.Context
 import com.ericedouard.life.answers.AnswerStore
 import com.ericedouard.life.answers.Answers
@@ -30,6 +31,14 @@ import com.ericedouard.life.pendant.PendantStore
 import com.ericedouard.life.pendant.PendantWidget
 import com.ericedouard.life.pendant.SystemPendantNotices
 import com.ericedouard.life.pendant.UploadWorker
+import com.ericedouard.life.push.FirebaseToken
+import com.ericedouard.life.push.NewsWorker
+import com.ericedouard.life.push.PushToken
+import com.ericedouard.life.push.PushTokenWorker
+import com.ericedouard.life.push.PushWake
+import com.ericedouard.life.push.SystemStandIns
+import com.ericedouard.life.push.hasPlayServices
+import com.ericedouard.life.push.tellNews
 import com.ericedouard.life.settings.PairedApps
 import com.ericedouard.life.settings.ChatFiltersModel
 import com.ericedouard.life.settings.AutomationModel
@@ -39,6 +48,7 @@ import com.ericedouard.life.settings.AiAccountActs
 import com.ericedouard.life.settings.NetworksModel
 import com.ericedouard.life.settings.SettingSwitch
 import com.ericedouard.life.settings.SettingsMap
+import com.ericedouard.life.settings.ProfileChanges
 import com.ericedouard.life.settings.SettingsModel
 import com.ericedouard.life.settings.SettingsStore
 import com.ericedouard.life.settings.SleepChoices
@@ -59,13 +69,17 @@ import java.io.File
  * What the phone keeps besides the outbox, in app-private preferences (the app opts out of backup): one part per
  * feature, each in its feature's package, all over one file, so a write across two parts is still one write.
  */
-class Store(context: Context) {
+class Store(private val context: Context) {
     private val prefs = context.getSharedPreferences("life", Context.MODE_PRIVATE)
 
-    private val cardNotices = SystemCardNotices(context) { pairing.load() }
-    private val notices = SystemThreadNotices(context) { pairing.load()?.pairingId }
+    val standIns = SystemStandIns(context)
+    private val cardNotices = SystemCardNotices(context, standIns) { pairing.load() }
+    private val notices = SystemThreadNotices(context, standIns) { pairing.load()?.pairingId }
     private val computerNotice = SystemComputerNotice(context)
-    val pairing = PairingStore(prefs, KeystoreSeal("pairing"), paired = { UploadWorker.start(context, now = true, hasPaired = true) }, left = ::left)
+    val pairing = PairingStore(prefs, KeystoreSeal("pairing"), paired = {
+        UploadWorker.start(context, now = true, hasPaired = true)
+        settlePushToken()
+    }, left = ::left)
     val network = PhoneNetwork(context)
     val pendant = PendantStore(prefs)
     val setup = SetupStore(prefs)
@@ -103,18 +117,20 @@ class Store(context: Context) {
     val aiAccounts by lazy { AiAccountActs(::api, settingsModel, scope) }
     val memorySwitch by lazy { SettingSwitch(settingsModel, scope, SettingsMap.MEMORY_AI) }
     val sleepChoices by lazy { SleepChoices(settingsModel, scope) }
+    val profileChanges by lazy { ProfileChanges(settingsModel, scope) }
     val pairedApps by lazy { PairedApps(settingsModel, scope) { pairing.load()?.endpoint?.clientId } }
 
     private val macLink by lazy { AppMacLink.of(context) }
     private val client by lazy { MCPClient(pairing, macLink::client) }
 
-    /** A pairing with Life ended, the app open or not: its notifications and its kept pages go. */
+    /** A pairing with Life ended, the app open or not: its notifications, its kept pages and what he put away go. */
     private fun left() {
         notices.clear()
         cardNotices.clear()
         computerNotice.clear()
         reads.dropOthers()
         files.dropOthers()
+        settings.forgetReminders()
     }
 
     /** Life's connector under the pairing held now; null when not paired. */
@@ -122,6 +138,29 @@ class Store(context: Context) {
 
     /** What his computer knows of his voice, under the pairing held now; null when not paired with its voice server. */
     fun ownerVoice(): OwnerVoiceAPI? = pairing.pairing?.let { OwnerVoiceAPI(it, macLink.client(it.macLink)) }
+
+    val pushToken by lazy {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        PushToken(prefs, pairing, { manager.areNotificationsEnabled() && hasPlayServices(context) }, FirebaseToken, { computer, token -> PushToken.put(computer, token, macLink.client(computer.macLink)) })
+    }
+
+    /** Whoever may push to this phone may have changed: a pairing, or whether he lets Life notify. */
+    fun settlePushToken() {
+        scope.launch(Dispatchers.IO) { if (pushToken.isDue()) PushTokenWorker.start(context) }
+    }
+    // After `pushToken`: it runs at once.
+    init {
+        scope.launch { pairing.status.collect { settlePushToken() } }
+    }
+
+    /** The app's, while it runs (`PushWake.showInFront`). */
+    @Volatile var showInFront: (suspend () -> Boolean)? = null
+    val pushWake by lazy {
+        PushWake(
+            standIns, cardNotices, { pushToken.isOfPairing() }, { showInFront?.invoke() == true },
+            { api()?.let { tellNews(it).isSuccess } == true }, { NewsWorker.start(context) }, scope,
+        )
+    }
 
     /** Android's prompt that it is him, over `MainActivity`. */
     val ownerPrompt = OwnerPrompt()

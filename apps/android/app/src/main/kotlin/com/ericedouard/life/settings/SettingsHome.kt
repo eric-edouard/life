@@ -16,7 +16,9 @@ import kotlinx.serialization.json.JsonPrimitive
     val holds: String? = null, val backfill: String? = null, val why: String? = null,
     /** What setting a messaging network up asks next; null for anything else, and for one his computer can't offer. */
     val setup: Setup? = null,
-    val requirements: List<Requirement> = emptyList(), val isHiddenInSetup: Boolean? = null,
+    val requirements: List<Requirement> = emptyList(),
+    /** Whether a messaging app was ever linked. */
+    val bridgeLinked: Boolean? = null, val isHiddenInSetup: Boolean? = null,
 ) {
     @Serializable enum class State {
         @SerialName("off") Off,
@@ -41,7 +43,10 @@ import kotlinx.serialization.json.JsonPrimitive
         @SerialName("unknown") Unknown,
     }
 
-    @Serializable data class Requirement(val kind: String? = null, val check: String? = null, val done: Boolean? = null)
+    /** Something it needs to run; `isUnread`: Life couldn't tell, so `done` proves nothing. */
+    @Serializable data class Requirement(
+        val kind: String? = null, val check: String? = null, val done: Boolean? = null, val with: String? = null, val isUnread: Boolean? = null,
+    )
 
     val isOff: Boolean get() = setup == Setup.Off
     val isNotSetUp: Boolean get() = setup == Setup.Finish || setup == Setup.NeedsKeys || setup == Setup.Offered
@@ -50,64 +55,15 @@ import kotlinx.serialization.json.JsonPrimitive
     val needsFullDiskAccess: Boolean get() = requirements.any { it.kind == "permission" && it.check == "full_disk_access" && it.done == false }
     /** The messaging network it is; null for anything else. */
     val network: String? get() = id.removePrefix("network:").takeIf { it != id }
-}
 
-/** The one thing in Life's own state that needs him now, always from a read. */
-data class SettingsProblem(val kind: Kind, val title: String, val why: String, val fix: Fix? = null) {
-    enum class Kind { OutOfReach, Backup, Messages, Sleep }
+    fun isMissing(kind: String, with: String? = null) = requirements.any { it.kind == kind && it.done == false && (with == null || it.with == with) }
 
-    /** The one button that fixes it: a step opened on his computer, or a page here. */
-    sealed interface Fix {
-        val button: String
-
-        data class OnComputer(val step: String, override val button: String) : Fix
-        data class Page(val path: SettingsPath, override val button: String) : Fix
-    }
-
-    companion object {
-        /** The problem that matters most; null when there is none, or none can be told yet (`calmTitle`). */
-        fun first(outOfReach: String?, view: SettingsView?, integrations: List<Integration>?): SettingsProblem? {
-            if (outOfReach != null) return SettingsProblem(Kind.OutOfReach, "Not connected", outOfReach)
-            if (view == null) return null
-            val backup = view.macStep("backup")
-            if (backup?.status == MacStep.Status.Broken) {
-                return SettingsProblem(
-                    Kind.Backup, "Backup stopped", "Nothing new in Life is being backed up.",
-                    Fix.OnComputer("backup", "Fix backup"),
-                )
-            }
-            if (backup?.status == MacStep.Status.Needed) {
-                return SettingsProblem(
-                    Kind.Backup, "No backup yet", "If your computer breaks, everything in Life is lost.",
-                    Fix.OnComputer("backup", "Set up backup"),
-                )
-            }
-            integrations?.firstOrNull {
-                it.group == "messaging" && it.network != null && it.canReconnectFromPhone == true && it.hasStopped
-            }?.let {
-                return SettingsProblem(
-                    Kind.Messages, "${it.name} stopped", "Life can’t read or send its messages.",
-                    // One that finishes on his computer says so on its page first.
-                    if (signsInOnItsSite(it.network!!)) Fix.Page(SettingsPath.MessagingNetworks, "Open")
-                    else Fix.Page(SettingsPath.ReconnectNetwork(it.network!!, it.name), "Reconnect"),
-                )
-            }
-            if (view.setting("host.neverSleep")?.value?.isOn == true && view.hostPower?.state == "needsGrant") {
-                return SettingsProblem(
-                    Kind.Sleep, "Never sleep isn’t set up", "Your computer can sleep, and Life pauses with it.",
-                    Fix.OnComputer("power", "Finish setup"),
-                )
-            }
-            return null
+    /** It can't run, for a reason Life has read. */
+    val isKnownStopped: Boolean
+        get() {
+            val unmet = requirements.filter { it.done == false }
+            return (state == State.Broken || state == State.WaitingOnUser) && (unmet.isEmpty() || unmet.any { it.isUnread != true })
         }
-
-        /** The home's title with no problem: "All good" only once everything a problem is read from has been. */
-        fun calmTitle(view: SettingsView?, integrations: List<Integration>?, isReading: Boolean): String = when {
-            view != null && integrations != null -> view.unreadLine ?: "All good"
-            isReading -> "One moment"
-            else -> "Unknown right now"
-        }
-    }
 }
 
 /** The home's line under an area: how it is set now, as far as Life's settings say (`shown` is a row's value). The pendant's

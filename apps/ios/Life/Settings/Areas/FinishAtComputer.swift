@@ -163,6 +163,8 @@ struct SetupStage<Picture: View, Extra: View>: View {
     let title: String
     let lead: String
     var lines: [FinishLine] = []
+    /// What he types first: his Google address, under what the stage is.
+    var address: Binding<String>?
     var failure: String?
     let button: String?
     var isMain = true
@@ -171,6 +173,8 @@ struct SetupStage<Picture: View, Extra: View>: View {
     var canAct = true
     let id: String
     let act: () -> Void
+    /// Other ways to do it, quieter, under the button.
+    var others: [SetupChoice] = []
     @ViewBuilder let picture: Picture
     /// What he fills in or uses here, between the words and the steps.
     @ViewBuilder let extra: Extra
@@ -213,6 +217,9 @@ struct SetupStage<Picture: View, Extra: View>: View {
     }
 
     @ViewBuilder private var steps: some View {
+        if let address {
+            SignInField(prompt: "Your Google address", text: address, content: .emailAddress)
+        }
         if !lines.isEmpty {
             VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
                 ForEach(lines, id: \.words) { FinishLineRow(line: $0) }
@@ -222,25 +229,37 @@ struct SetupStage<Picture: View, Extra: View>: View {
     }
 
     @ViewBuilder private var action: some View {
-        if let button {
-            Button(button, action: act)
-                .buttonStyle(.pill(isMain ? .filled : .quiet, isBusy: isBusy))
-                .disabled(isBusy || !canAct)
-                .accessibilityIdentifier(id)
+        VStack(spacing: Metrics.Spacing.s) {
+            if let button {
+                Button(button, action: act)
+                    .buttonStyle(.pill(isMain ? .filled : .quiet, isBusy: isBusy))
+                    .disabled(isBusy || !canAct)
+                    .accessibilityIdentifier(id)
+            }
+            ForEach(others, id: \.words) { other in
+                Button(other.words, action: other.act).buttonStyle(.pill(.quiet)).disabled(isBusy)
+            }
         }
     }
 }
 
 extension SetupStage where Extra == EmptyView {
     init(
-        title: String, lead: String, lines: [FinishLine] = [], failure: String? = nil, button: String?,
-        isMain: Bool = true, isBusy: Bool = false, id: String, act: @escaping () -> Void,
+        title: String, lead: String, lines: [FinishLine] = [], address: Binding<String>? = nil, failure: String? = nil,
+        button: String?,
+        isMain: Bool = true, isBusy: Bool = false, id: String, act: @escaping () -> Void, others: [SetupChoice] = [],
         @ViewBuilder picture: () -> Picture
     ) {
         self.init(
-            title: title, lead: lead, lines: lines, failure: failure, button: button, isMain: isMain, isBusy: isBusy,
-            id: id, act: act, picture: picture, extra: { EmptyView() })
+            title: title, lead: lead, lines: lines, address: address, failure: failure, button: button, isMain: isMain,
+            isBusy: isBusy,
+            id: id, act: act, others: others, picture: picture, extra: { EmptyView() })
     }
+}
+
+struct SetupChoice {
+    let words: String
+    let act: () -> Void
 }
 
 /// One step: its mark, its words, and why it waits or stopped.
