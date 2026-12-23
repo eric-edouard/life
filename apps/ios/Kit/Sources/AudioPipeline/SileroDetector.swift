@@ -9,7 +9,7 @@ public final class SileroDetector {
     /// A frame counts as speech from this probability; a window is speech with at least `minSpeechFrames` of them.
     static let threshold: Float = 0.3
     static let minSpeechFrames = 8  // 256 ms
-    static let frame = 512
+    public static let frame = 512
     static let frameMillis: Int64 = 32
     private static let contextSize = 64
 
@@ -20,7 +20,7 @@ public final class SileroDetector {
     private var context = [Float](repeating: 0, count: contextSize)
     private var buffered: [Float] = []
     /// One per whole frame appended so far.
-    private(set) var probabilities: [Float] = []
+    public private(set) var probabilities: [Float] = []
 
     public init() throws {
         guard let url = Bundle.module.url(forResource: "silero-vad-unified-v6.0.0", withExtension: "mlmodelc") else {
@@ -43,6 +43,15 @@ public final class SileroDetector {
             offset += Self.frame
         }
         buffered.removeFirst(offset)
+    }
+
+    /// Starts another stretch of audio: nothing heard so far counts, the model stays loaded.
+    public func reset() throws {
+        hidden = try Self.zeros()
+        cell = try Self.zeros()
+        context = [Float](repeating: 0, count: Self.contextSize)
+        buffered = []
+        probabilities = []
     }
 
     /// 1 s windows over everything appended, the first starting at `start`; the trailing partial frame is padded

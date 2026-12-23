@@ -56,6 +56,7 @@ import { oweThreadPush } from "../store/thread-push-queue";
 import {
   latestRootThreadEntryOf,
   linkThreadEntryTurn,
+  markRequestClosed,
   unlinkThreadEntryTurn,
 } from "../store/thread-writes";
 import { mainSessionDigest, warmRunningMatters } from "./main-session-digest";
@@ -84,6 +85,7 @@ import { hearStoredSteer, storedAnswerOf } from "./stored-ask-answers";
 import {
   answerEntry,
   cancelWakeEntry,
+  dropWakeRest,
   endEntryWith,
   openEntry,
   react,
@@ -769,13 +771,19 @@ export const STOP_NEEDS_KEY = "Stop needs its ask's key (life/answerKey).";
 
 /**
  * Cancels an active "Hey Life" wake on the host: stops its running turn if an entry already started, otherwise records
- * a deleted tombstone owning `wakeStart` so neither a racing verified send nor a later batch upload executes it.
+ * a deleted tombstone owning `wakeStart` so neither a racing verified send nor a later batch upload executes it. With
+ * `speechStart` he had already sent the wake's request: only what he said from there on is dropped, and nothing stops.
  */
 export async function cancelMainSessionWake(
   agentService: AgentService,
   wakeStart: string,
-  wroteAt?: string
+  wroteAt?: string,
+  speechStart?: string
 ): Promise<void> {
+  if (speechStart !== undefined) {
+    dropWakeRest(agentService.db, wakeStart, speechStart, wroteAt);
+    return;
+  }
   const { alreadyAskedKey } = cancelWakeEntry(
     agentService.db,
     wakeStart,
@@ -871,6 +879,9 @@ export function askLife(
       : undefined;
   if (wakeEntry !== undefined) {
     log("spoken.dropped", { entryId: wakeEntry, why: "wake already asked" });
+    if (ask.closed === true) {
+      markRequestClosed(agentService.db, wakeEntry);
+    }
     // Its own code: his phone then drops the tap's row and shows that wake's entry, never on another error.
     return Promise.resolve({
       ...errorAnswerOf(wakeEntry, WAKE_ALREADY_ASKED),

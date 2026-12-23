@@ -26,8 +26,8 @@ App v4 is a picked scenario from 26 Nov; later explicit picks govern their scope
 
 | Design | What it is |
 |---|---|
-| [Settings, in pictures](2026-12-22-settings/index.html) | The picked Settings (22 Dec): one choice on top, a picture of what it does, details below. Every screen in [`reference/`](2026-12-22-settings/reference), settings map in [parity](2026-12-22-settings/parity.md), words in [wording](2026-12-22-settings/wording.md) |
 | [App v4](2026-11-23-chat-first/2026-11-25-app-v4.html) | The interactive phone, every scenario in its side panel, played turn by turn as turn by turn v3 draws it (29 Nov): his words rise to a title, then a caption; the answer lands whole and scrolls; earlier turns in a snapping pager; the judge's fixes and spoon-fed payment cards |
+| [Settings, in pictures](2026-12-22-settings/index.html) | The picked Settings (22 Dec): one choice on top, a picture of what it does, details below. Every screen in [`reference/`](2026-12-22-settings/reference), settings map in [parity](2026-12-22-settings/parity.md), words in [wording](2026-12-22-settings/wording.md) |
 
 ## Parity
 

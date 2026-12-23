@@ -31,7 +31,7 @@ the release job guards that separately (release checks, swap health, rollback).
 flowchart LR
   subgraph B["Builder (any agent)"]
     direction TB
-    W["Worktree from origin/main"] --> T["Single test files locally<br/>hosted CI on demand"]
+    W["Worktree from origin/main"] --> T["Single test files locally<br/>hosted CI once, at submit"]
     T --> R["Focused review<br/>of the exact head"]
   end
 
@@ -83,8 +83,8 @@ What the door wants is in [Contributing, Owner publication](../CONTRIBUTING.md#o
 - **Strict paths** (the `strict` list in `.work-on-code.json`: agent service, connector, prompts, doors, gates,
   workflows, release) name one `Reviewer:` who neither built nor directed the change.
 - **A fix carries its regression case;** a boundary change shows its rejection too.
-- **Pending Life CI never blocks a landing.** A *known new* hosted failure on the reviewed head does; an inherited one
-  is cleared by citing the run's comparison against the merge base.
+- **Pending Life CI never blocks a landing.** Neither does a failed one, new or inherited: name it in the proof,
+  and it is repaired on main.
 - **Routine, reversible changes** (docs, `directToMain` paths) can go straight up with `tools/push-main.sh`. Anything
   touching access, private data, sends, persistence, migrations, prompts, dependencies, gates, signing or release
   takes a PR.
@@ -103,7 +103,7 @@ flowchart TD
 ```
 
 The shared Mac runs the owner's live services, so suites go to hosted CI whether it is busy or not
-([What you can run](../CONTRIBUTING.md#what-you-can-run)). One dispatch per branch and group at a time: a new one of
+([What you can run](../CONTRIBUTING.md#what-you-can-run)). Dispatch once per PR, when it is submitted, not while building. One dispatch per branch and group at a time: a new one of
 the same group cancels the running one; other groups keep running.
 
 ## Promotion: how production earns its tip
@@ -219,6 +219,7 @@ in its final message, and the thread settles.
 | 22 Dec | The iPhone and the Mac release in separate lanes: an iPhone build held the Mac for up to an hour, and its failed recovery held every target. A failed recovery now holds its own lane; the kill switch still holds all (narrows #3278). | `plan/2026-12-22-release-lanes.md` D1, D5 |
 | 22 Dec | The owner: agents may ask for his Mac's update at once (`tools/release-main.sh now mac`), skipping the 10-minute rest, at most every 15 minutes. His Mac can pause alone, so he can test an update approved from his phone on a public release. | `plan/2026-12-22-release-lanes.md` D4, D6 |
 | 22 Dec | Suites run on hosted CI, busy Mac or not: optional hosted CI left the Mac at load 780 with ten jobs queued. Branches can use all five hosted Macs. | `CONTRIBUTING.md` |
+| 23 Dec | The owner: finish the work first, test once when the PR is submitted. Agents had started 249 branch runs in under two hours; 158 were cancelled and 1 passed. | `CONTRIBUTING.md` |
 
 Next: [Contributing](../CONTRIBUTING.md) for the exact door rules, [Releasing](releasing.md) for promotion and
 releases, [the maintainer reference](builders.md) for locks and uncertain writes.

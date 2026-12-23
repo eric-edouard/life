@@ -4,6 +4,7 @@ import { events } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 
+import { askIdOfWake, readHeyLifeAsk } from "../store/hey-life-asks";
 import { setSwitches } from "../store/switches";
 import {
   CUTTER_AUTH,
@@ -207,6 +208,39 @@ test("a second wake never keeps the first one's block open", () => {
       ]
     ).last
   ).toBe(1);
+});
+
+test("a closed speech end posted by the phone closes the ask it belongs to, an open one never does", async () => {
+  setSwitches(h.env.db, { heyLife: true });
+  const app = h.build();
+  const greeting = (pieceA.map.segments[1]?.[0] ?? 0) + 500;
+  const postEnd = async (at: number, closed?: boolean) => {
+    const response = await app.request(
+      `/sources/${CUTTER_SOURCE}/wakes/speech-end`,
+      {
+        body: JSON.stringify({
+          closed,
+          speechEnd: new Date(at).toISOString(),
+          start: new Date(greeting).toISOString(),
+        }),
+        headers: { ...CUTTER_AUTH, "Content-Type": "application/json" },
+        method: "POST",
+      }
+    );
+    expect(await response.json()).toEqual({ accepted: true });
+    const ask = askIdOfWake(h.env.db, greeting);
+    return ask === null ? null : readHeyLifeAsk(h.env.db, ask)?.closedAt;
+  };
+  try {
+    expect((await h.putFragment(app, pieceA)).status).toBe(200);
+    await postWake(app, CUTTER_SOURCE, greeting, greeting + 1000);
+    expect(await postEnd(greeting + 2000)).toBeNull();
+    expect(await postEnd(greeting + 2500, true)).toEqual(
+      new Date(greeting + 2500)
+    );
+  } finally {
+    await app.s.worker.stop();
+  }
 });
 
 test("a speech end is taken only for the wake the server holds", async () => {
@@ -523,7 +557,12 @@ test("a live wake hint only accelerates its own source when the switch is on, wi
           z.object({
             id: z.string(),
             wakeRange: z
-              .object({ end: z.string(), start: z.string() })
+              .object({
+                closed: z.boolean(),
+                end: z.string(),
+                speechEnd: z.string().nullable(),
+                start: z.string(),
+              })
               .nullable(),
           })
         ),
@@ -536,7 +575,9 @@ test("a live wake hint only accelerates its own source when the switch is on, wi
       );
     expect(changes.presses).toEqual([]);
     expect(changes.jobs.find((j) => j.id === job?.id)?.wakeRange).toEqual({
+      closed: false,
       end: new Date(greeting + 1000).toISOString(),
+      speechEnd: null,
       start: new Date(greeting).toISOString(),
     });
   } finally {
