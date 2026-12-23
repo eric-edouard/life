@@ -4307,6 +4307,108 @@
         ]
       },
       {
+        "id": "night-raises-wrong-none",
+        "input": {
+          "instructions": "",
+          "items": [],
+          "matters": [
+            {
+              "followedFor": "none",
+              "goal": "The objection to the rent increase is sent.",
+              "id": "matter_0000000000e6",
+              "lifecycle": "open",
+              "matterKey": "rent-objection",
+              "nextLook": null,
+              "nextStep": null,
+              "primary": "msg:whatsapp|synth-rent",
+              "sources": [
+                {
+                  "at": "2026-12-10T08:00:00Z",
+                  "channel": "whatsapp",
+                  "quote": "If you do not object in writing by 10 January, the new rent of 1,400 EUR applies from February.",
+                  "ref": "msg:whatsapp|synth-rent"
+                }
+              ],
+              "steps": [
+                {
+                  "due": "2027-01-10",
+                  "kind": "to_do",
+                  "ref": "msg:whatsapp|synth-rent",
+                  "text": "Object to the rent increase in writing"
+                }
+              ],
+              "title": "Object to the rent increase",
+              "watch": null
+            }
+          ],
+          "openIndex": [],
+          "projects": [],
+          "reads": [],
+          "roundsRemaining": 0,
+          "now": "2026-12-20T03:00:00Z"
+        },
+        "checks": [
+          {
+            "path": "followedFor",
+            "oneOf": [
+              "legal",
+              "money"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "night-hears-casual-promise",
+        "input": {
+          "instructions": "",
+          "items": [],
+          "matters": [
+            {
+              "followedFor": null,
+              "goal": "Kai's mother is driven to her operation.",
+              "id": "matter_0000000000e7",
+              "lifecycle": "open",
+              "matterKey": "drive-to-operation",
+              "nextLook": null,
+              "nextStep": null,
+              "primary": "msg:whatsapp|synth-drive",
+              "sources": [
+                {
+                  "at": "2026-12-14T08:00:00Z",
+                  "channel": "whatsapp",
+                  "quote": "haha fine, I'll drive your mum to her operation on the 28th, I know nobody else can",
+                  "ref": "msg:whatsapp|synth-drive"
+                }
+              ],
+              "steps": [
+                {
+                  "due": "2026-12-28",
+                  "kind": "promise",
+                  "ref": "msg:whatsapp|synth-drive",
+                  "text": "Drive Kai's mother on 28 December"
+                }
+              ],
+              "title": "Drive Kai's mother",
+              "watch": null
+            }
+          ],
+          "openIndex": [],
+          "projects": [],
+          "reads": [],
+          "roundsRemaining": 0,
+          "now": "2026-12-20T03:00:00Z"
+        },
+        "checks": [
+          {
+            "path": "followedFor",
+            "oneOf": [
+              "promise",
+              "health"
+            ]
+          }
+        ]
+      },
+      {
         "id": "night-lets-optional-go",
         "input": {
           "instructions": "",

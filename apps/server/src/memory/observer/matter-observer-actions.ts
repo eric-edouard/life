@@ -562,7 +562,7 @@ function buildMutateDrafts(
   const followedFor =
     isOneOfTheFour(existing?.followedFor) && !isOneOfTheFour(a.followedFor)
       ? undefined
-      : a.followedFor;
+      : judgedReasonOf(existing, a.followedFor);
   if (a.action === "open" && !existing) {
     drafts.push({
       ...timing,
@@ -621,6 +621,15 @@ function buildMutateDrafts(
   }
   return drafts;
 }
+
+/** The reason a look gives for `m`: what he asked for himself, or an agent on his words (`create_matter`), is never `none`. Pure. */
+export const judgedReasonOf = (
+  m: Pick<MatterNow, "origin"> | undefined,
+  followedFor: MatterFollowedFor | undefined
+): MatterFollowedFor | undefined =>
+  followedFor === "none" && m && m.origin !== "inferred"
+    ? "asked"
+    : followedFor;
 
 /**
  * Whether the reason `a` gives would lift the protection of `existing` on what `items` show: only a look at the matter

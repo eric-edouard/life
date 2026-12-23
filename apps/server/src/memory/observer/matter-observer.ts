@@ -7,6 +7,7 @@ import type { Engine } from "../../core/engine";
 import type { SourceName } from "../../core/source-name";
 import type { MatterNow } from "../../records/matter-event";
 import {
+  isOneOfTheFour,
   MatterFollowedFor,
   matterKeyOf,
   sourcesOfMatter,
@@ -40,13 +41,14 @@ import type {
 } from "./matter-observer-actions";
 import {
   buildObserverAction,
+  judgedReasonOf,
   ObserverAction,
   rewriteActionRefs,
 } from "./matter-observer-actions";
 import type { ObserverReaders, ShownStep } from "./matter-observer-readers";
 import { defaultObserverReaders, runRead } from "./matter-observer-readers";
 import type { ObserverReadResult } from "./matter-reread";
-import { ReadRequest } from "./matter-reread";
+import { ReadRequest, rereadCitedRefs } from "./matter-reread";
 
 // The v12 observer has no native tools: at most 3 rounds / 12 reads, writing MatterNow events.
 
@@ -57,7 +59,7 @@ export const MAX_LOOKED_UP_MATTERS = 8;
 
 const ObserverTurn = z.strictObject({
   actions: z.array(z.unknown()).optional(),
-  /** On the night's look: why its one matter is followed, when not judged yet. A bad value costs only itself. */
+  /** On the night's look: why its one matter is followed, when not judged yet or wrongly judged `none`. A bad value costs only itself. */
   followedFor: MatterFollowedFor.optional().catch(undefined),
   need: z.array(ReadRequest).optional(),
 });
@@ -67,7 +69,7 @@ export type ObserverAsk = (input: unknown, round: number) => Promise<unknown>;
 export interface ObserveResult {
   applied: MatterNow[];
   events: MatterEventDraft[];
-  /** Why the one matter of a look is followed, when it wasn't judged yet and the look judged it. */
+  /** Why the one matter of a look is followed, when the look judged it: not judged before, or `none` raised to one of the four. */
   followedFor?: MatterFollowedFor;
   readInRun: ReadonlyMap<string, FreshRead>;
   rejected: ObserveRejection[];
@@ -340,6 +342,20 @@ const enrichChatState = (
       })
     : items;
 
+/** Why the night's look says `m` is followed: beside its actions, else on its revision. Pure. */
+const lookReasonOf = (
+  m: MatterNow,
+  turn: z.infer<typeof ObserverTurn> | undefined,
+  actions: readonly ObserverAction[]
+) =>
+  judgedReasonOf(
+    m,
+    turn?.followedFor ??
+      actions.flatMap((a) =>
+        a.action === "revise" && a.id === m.id ? (a.followedFor ?? []) : []
+      )[0]
+  );
+
 /** Observes bounded evidence, validating each matter draft before it is projected. */
 export async function observeMatter(
   input: {
@@ -446,10 +462,11 @@ export async function observeMatter(
   );
   // The night's look judges its one matter first, so its actions (an ask) go by that reason.
   const [looked] = input.items.length === 0 ? input.matters : [];
+  const reason = looked && lookReasonOf(looked, outcome.finalTurn, cleanActions);
+  // Judged optional before, and wrongly: nothing is let go on the answer that says so.
+  const isRaised = looked?.followedFor === "none" && isOneOfTheFour(reason);
   const followedFor =
-    looked && looked.followedFor === undefined
-      ? outcome.finalTurn?.followedFor
-      : undefined;
+    looked?.followedFor === undefined || isRaised ? reason : undefined;
   if (looked && followedFor) {
     byId.set(looked.id, { ...looked, followedFor });
   }
@@ -471,6 +488,17 @@ export async function observeMatter(
       rejected.push(built.rejection);
       continue;
     }
+    if (
+      isRaised &&
+      built.drafts.some((d) => "ending" in d && d.ending === "dropped")
+    ) {
+      rejected.push({
+        id: built.matterId,
+        kind: "action",
+        reason: "just_judged",
+      });
+      continue;
+    }
     const next = projectMatterDrafts(byId.get(built.matterId), built.drafts);
     if (!next) {
       rejected.push({
@@ -483,6 +511,15 @@ export async function observeMatter(
     byId.set(next.id, next);
     applied.push(next);
     events.push(...built.drafts);
+  }
+  if (looked) {
+    // Nothing new came in: what a look writes rests on the matter's own lines, read again for the writer.
+    await rereadCitedRefs(
+      events.flatMap((e) => ("refs" in e ? e.refs : [])),
+      new Set(),
+      readInRun,
+      readers.source
+    );
   }
   if (outcome.parseFailed) {
     rejected.push({ kind: "parse", reason: "invalid_turn_json" });

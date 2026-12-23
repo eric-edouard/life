@@ -9,24 +9,31 @@ import { isClosingMatter } from "./matter-events";
 const REST_DAYS = 7;
 
 const restedAtOf = (m: Pick<MatterNow, "lastEventAt" | "lookedAt">) =>
-  m.lookedAt
-    ? Date.parse(m.lookedAt) + REST_DAYS * DAY
-    : Date.parse(m.lastEventAt);
+  m.lookedAt === undefined
+    ? Date.parse(m.lastEventAt)
+    : Date.parse(m.lookedAt) + REST_DAYS * DAY;
 
 /** The earliest of its `nextLook`, each wait's `until` not looked at since it passed, and, for a held matter with no `nextLook`, its rest's end; none is Infinity. Pure. */
 export const datedLookAtOf = (m: MatterNow): number => {
-  const looked = m.lookedAt
-    ? Date.parse(m.lookedAt)
-    : Number.NEGATIVE_INFINITY;
+  const looked =
+    m.lookedAt === undefined
+      ? Number.NEGATIVE_INFINITY
+      : Date.parse(m.lookedAt);
   return Math.min(
-    m.nextLook ? Date.parse(m.nextLook) : Number.POSITIVE_INFINITY,
+    typeof m.nextLook === "string"
+      ? Date.parse(m.nextLook)
+      : Number.POSITIVE_INFINITY,
     ...activeWaitsOfMatter(m)
-      .flatMap(([, w]) => (w.until ? [Date.parse(w.until)] : []))
+      .flatMap(([, w]) => (w.until === undefined ? [] : [Date.parse(w.until)]))
       .filter((until) => until > looked),
-    isClosingMatter(m) && !m.nextLook ? restedAtOf(m) : Number.POSITIVE_INFINITY
+    isClosingMatter(m) && typeof m.nextLook !== "string"
+      ? restedAtOf(m)
+      : Number.POSITIVE_INFINITY
   );
 };
 
-/** When a matter whose reason to follow was never judged may be looked at for it; Infinity once judged. Pure. */
+/** When a matter whose reason to follow was never judged, or judged `none` and kept, may be looked at for it; else Infinity. Pure. */
 export const judgingLookAtOf = (m: MatterNow): number =>
-  m.followedFor === undefined ? restedAtOf(m) : Number.POSITIVE_INFINITY;
+  m.followedFor === undefined || m.followedFor === "none"
+    ? restedAtOf(m)
+    : Number.POSITIVE_INFINITY;

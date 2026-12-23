@@ -4,7 +4,11 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { readPreferences } from "../../core/settings";
 import type { MatterFollowedFor, MatterNow } from "../../records/matter-event";
-import { isProtectedMatter, sourcesOfMatter } from "../../records/matter-event";
+import {
+  isOneOfTheFour,
+  isProtectedMatter,
+  sourcesOfMatter,
+} from "../../records/matter-event";
 import { deletionsNow, refuseIfDeletedSince } from "../corrections/corrections";
 import {
   instructionsNow,
@@ -48,8 +52,8 @@ import { defaultObserverReaders } from "./matter-observer-readers";
 export const MIN_SWEEP_MATTERS = 25;
 export const SWEEP_NIGHTS = 7;
 const RETRY_AFTER = DAY;
-/** When a matter whose drop was refused (`protected`) is looked at again: its proof rarely comes overnight. */
-const REFUSED_DROP_AFTER = SWEEP_NIGHTS * DAY;
+/** When a matter whose drop was refused (`protected`), or whose answer was unusable twice, is looked at again: neither changes overnight. */
+const REFUSED_REST = SWEEP_NIGHTS * DAY;
 
 /** When an active matter is next due: its stored dates (`datedLookAtOf`) or `askLookOf`. */
 export const dueAtOf = (m: GateMatter, prefs?: AskPreferences) =>
@@ -58,7 +62,7 @@ export const dueAtOf = (m: GateMatter, prefs?: AskPreferences) =>
     askLookOf(m, prefs) ?? Number.POSITIVE_INFINITY
   );
 
-/** Due active matters: owed tonight first, open before closing, oldest due before policy-stale or not judged yet; the dynamic cap drains within `SWEEP_NIGHTS`. */
+/** Due active matters: owed tonight first, then due by date before policy-stale, not judged yet or kept as `none`, open before closing, oldest first; the dynamic cap drains within `SWEEP_NIGHTS`. */
 export function dueMatters(
   matters: readonly GateMatter[],
   opts: {
@@ -108,8 +112,8 @@ export function dueMatters(
     .toSorted(
       (a, b) =>
         Number(b.isOwedTonight) - Number(a.isOwedTonight) ||
-        Number(isClosingMatter(a.m)) - Number(isClosingMatter(b.m)) ||
         Number(b.isNextLook) - Number(a.isNextLook) ||
+        Number(isClosingMatter(a.m)) - Number(isClosingMatter(b.m)) ||
         a.atMs - b.atMs ||
         a.m.id.localeCompare(b.m.id)
     )
@@ -175,8 +179,10 @@ function lookMarkOf(
   const nowMs = look.now.getTime();
   const aheadOf = (at: string | null | undefined) =>
     at && Date.parse(at) > nowMs ? at : undefined;
-  const followedFor =
-    m.followedFor === undefined ? look.followedFor : undefined;
+  const isJudging =
+    m.followedFor === undefined ||
+    (m.followedFor === "none" && isOneOfTheFour(look.followedFor));
+  const followedFor = isJudging ? look.followedFor : undefined;
   return {
     at: look.now.toISOString(),
     by: "code",
@@ -272,19 +278,26 @@ async function lookAtOneMatter(
       return;
     }
     const after = ctx.pool.get(m.id) ?? m;
-    // Changed under the look, or the index was busy: not looked at, so still due.
-    const isLost = refused.some(
-      (x) =>
-        x.draft.matterId === m.id &&
-        (x.reason === "stale" || x.reason === "busy")
+    const refusals = refused.flatMap((x) =>
+      x.draft.matterId === m.id ? [x.reason] : []
     );
+    // Changed under the look, or the index was busy: not looked at, so still due.
+    const isLost = refusals.some((r) => r === "stale" || r === "busy");
     if (isLost || !isEligibleForMatterReview(after)) {
       return;
     }
-    // An answer Life can't use is asked again once, never every night.
+    const isDropRefused = refusals.includes("protected");
+    // An answer Life can't use, or the writer refused, is asked again once, then rests: never every night, never for good.
+    // `not_accepted` beside a write that went in is only a part that changed nothing.
+    const isUnusable =
+      (events.length === 0 && res.rejected.length > 0) ||
+      refusals.some(
+        (r) =>
+          r !== "protected" &&
+          (r !== "not_accepted" || after.revision === m.revision)
+      );
     const isRetry =
-      events.length === 0 &&
-      res.rejected.length > 0 &&
+      isUnusable &&
       !(
         m.lookedAt &&
         Date.parse(m.lookedAt) > ctx.now.getTime() - 2 * RETRY_AFTER
@@ -293,10 +306,7 @@ async function lookAtOneMatter(
     const isNowOptional =
       m.followedFor === undefined &&
       (after.followedFor ?? res.followedFor) === "none";
-    const isDropRefused = refused.some(
-      (x) => x.draft.matterId === m.id && x.reason === "protected"
-    );
-    const refusedRest = isDropRefused ? REFUSED_DROP_AFTER : undefined;
+    const refusedRest = isDropRefused || isUnusable ? REFUSED_REST : undefined;
     ctx.commitDrafts(
       [
         lookMarkOf(after, {
