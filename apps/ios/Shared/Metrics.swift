@@ -274,6 +274,8 @@ public enum Metrics {
         /// Computer's page: the laptop, its round keys, the sleep sheet's laptop and the day in 24 bars.
         public static let computer: CGFloat = 240
         public static let roundKey: CGFloat = 62
+        /// A round key's line of what is missing.
+        public static let roundKeyNote: CGFloat = 136
         public static let sleepLaptop: CGFloat = 150
         public static let hours: CGFloat = 108
         /// The pendant and the phone on their own pages, and where speech goes at its widest.

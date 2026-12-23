@@ -66,6 +66,10 @@ enum AID {
     static let instructionsHistory = "settings.instructions.history"
     static let instructionsAdd = "settings.instructions.add"
 
+    // Unlock on the computer's page, and its sheet's one button
+    static let unlockNow = "host.unlock.now"
+    static let unlockSetUp = "host.unlock.setUp"
+
     // His computer's screen (`ComputerScreenPage`) and its row on the computer's settings
     static let computerScreenRow = "host.screen.open"
     static let computerScreenSurface = "computerScreen.surface"

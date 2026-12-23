@@ -65,6 +65,8 @@ public enum SettingsMap {
 
     /// Whether See my computer may open: the switch under its row.
     public static let screenOnPhone = "host.screenOnPhone"
+    /// Unlock from iPhone: turned on and finished in its own sheet, never by its switch alone.
+    public static let unlockFromPhone = "host.unlockFromPhone"
     public static let light = "phone.pendantLight"
     public static let heyLife = "voice.heyLife"
     /// Where recordings are transcribed: the one choice of the Speech to text page.
@@ -135,7 +137,7 @@ public enum SettingsMap {
         ],
         .computer: [
             Group(
-                title: "", entries: ["voice.listensToCalls", "host.unlockFromPhone", "openAtLogin"].map(Entry.one))
+                title: "", entries: ["voice.listensToCalls", unlockFromPhone, "openAtLogin"].map(Entry.one))
         ],
     ]
 
@@ -150,6 +152,12 @@ public enum SettingsMap {
         "updateChecks": [.area(.computer)],
         "agentService.autoUpdateProviders": [.area(.computer)],
     ]
+
+    /// The step at the computer a switch does nothing without, by the switch's key. Never sleep, Backup, speech to text
+    /// and Unlock from iPhone say theirs on their own page or sheet.
+    public static func setupStep(of key: String) -> String? {
+        [screenOnPhone, "screen.remembersWords", "voice.listensToCalls"].contains(key) ? "computer_screen" : nil
+    }
 
     private static let privacy: [PrivacyPart: [Group]] = [
         .sources: [
@@ -296,6 +304,8 @@ public enum SettingsMap {
                         + (page.map { [.ai($0)] } ?? []),
                     setting: isOver ? raw : nil)
             case .page(let area): return Place(path: [.area(area)])
+            case .more(.computer) where raw == unlockFromPhone:
+                return Place(path: [.area(.computer)], setting: raw)
             case .more(let area): return Place(path: [.area(area), .more(area)], setting: raw)
             case .privacy(let part):
                 return Place(path: [.area(.privacy), .privacy(part)], setting: isInPlace(raw) ? nil : raw)
@@ -310,8 +320,8 @@ public enum SettingsMap {
         case .more(.privacy):
             return Place(path: [.area(.privacy), .privacy(raw == "profile" ? .aboutYou : .sources)])
         case .more(.computer): return Place(path: computerPages[raw == "host" ? "backup" : "connector"] ?? [])
-        case .more(let area) where [.interruptions, .pendant, .phone, .aiUsage].contains(area) && raw != "messaging":
-            return Place(path: [.area(area)])
+        case .more(let area) where [.interruptions, .pendant, .phone, .aiUsage].contains(area):
+            return Place(path: raw == "messaging" ? [.area(area), .more(area), .messagingNetworks] : [.area(area)])
         case .more(let area): return Place(path: [.area(area), .more(area)])
         case .privacy(let part): return Place(path: [.area(.privacy), .privacy(part)])
         case .developer: return Place(path: [.developer])

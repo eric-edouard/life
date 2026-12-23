@@ -42,7 +42,10 @@ private func view(_ settings: [(key: String, section: String, value: String)]) t
     let rows = (more + developer).flatMap(\.entries).flatMap(\.keys)
     #expect(Set(rows).count == rows.count, "a setting is listed twice")
     for setting in view.settings {
-        #expect(SettingsMap.place(of: setting.key, in: view) != nil, "\(setting.key) opens nowhere")
+        let place = SettingsMap.place(of: setting.key, in: view)
+        #expect(place != nil, "\(setting.key) opens nowhere")
+        // More is only ever under the setting he asked for, never where he is left.
+        if case .more = place?.path.last { #expect(place?.setting == setting.key) }
         switch SettingsMap.home(of: setting.key, in: setting.section) {
         case .page: break
         case .privacy(let part):
@@ -99,6 +102,13 @@ private func view(_ settings: [(key: String, section: String, value: String)]) t
     #expect(SettingsMap.groups(of: .computer, in: view.settings).isEmpty, "nothing falls under Other")
 }
 
+@Test func aSwitchThatNeedsTheComputersPermissionNamesItsStep() throws {
+    let known = Set(try SettingDefinition.all().map(\.key))
+    let keys = [SettingsMap.screenOnPhone, "screen.remembersWords", "voice.listensToCalls"]
+    #expect(keys.allSatisfy { known.contains($0) && SettingsMap.setupStep(of: $0) == "computer_screen" })
+    #expect(SettingsMap.setupStep(of: "openAtLogin") == nil)
+}
+
 @Test func theTranscriptionSettingsOpenOnTheirOwnPage() throws {
     let view = try view([("voice.transcriber", "developer", "null"), ("phone.dictation", "general", #""apple""#)])
     let page: [SettingsPath] = [.area(.pendant), .speechToText]
@@ -118,7 +128,8 @@ private func view(_ settings: [(key: String, section: String, value: String)]) t
             == [.area(.computer), .more(.computer), .phone(.connection)])
     #expect(SettingsMap.place(of: "pendant", in: view)?.path == [.area(.pendant)])
     #expect(SettingsMap.place(of: "appearance", in: view)?.path == [.area(.phone)])
-    #expect(SettingsMap.place(of: "messaging", in: view)?.path == [.area(.phone), .more(.phone)])
+    #expect(
+        SettingsMap.place(of: "messaging", in: view)?.path == [.area(.phone), .more(.phone), .messagingNetworks])
     #expect(SettingsMap.place(of: "ai-usage", in: view)?.path == [.area(.aiUsage)])
     #expect(SettingsMap.place(of: "sources", in: view)?.path == [.area(.privacy), .privacy(.sources)])
     #expect(SettingsMap.place(of: "profile", in: view)?.path == [.area(.privacy), .privacy(.aboutYou)])

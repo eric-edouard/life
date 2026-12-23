@@ -190,6 +190,26 @@ extension LifeStore {
         }
     }
 
+    /// His one tap in Unlock's sheet: every step still missing, in order, up to the computer's own password prompt. It
+    /// stops at the first that fails and says which; the same tap then goes on from there.
+    func setUpUnlock() async -> String? {
+        for step in UnlockState.now(settings.value).steps {
+            let why: String?
+            switch step {
+            case .turnOn: why = await turnOnUnlock()
+            case .sendKey: why = await sendUnlockKey()
+            case .openOnComputer: why = await openMacSetupStep("unlock")
+            }
+            if let why { return "\(step.failed) \(why)" }
+        }
+        return nil
+    }
+
+    private func turnOnUnlock() async -> String? {
+        guard let setting = settings.value?.setting(SettingsMap.unlockFromPhone) else { return "Try again." }
+        return await changeSetting(setting, to: .bool(true), confirmed: false).refusal
+    }
+
     /// His tap on Unlock now: the locked Mac's challenge, signed after Face ID, handed to its lock screen. Nil when
     /// the Mac unlocked or he cancelled Face ID, else why not.
     func unlockHost() async -> String? {
