@@ -137,6 +137,36 @@ export function readAreaIds(data = OWNER_DATA_DIR) {
     : [];
 }
 
+/**
+ * What his agent AI can differ for, by name, read synchronously: his areas, then his projects not done or dropped, each
+ * keyed as `agentService.scopes` keys it. One in `kept` stays when it is over. A file that doesn't parse is left out.
+ */
+export function readAgentScopeNames(
+  kept: readonly string[] = [],
+  data = OWNER_DATA_DIR
+): { id: string; name: string }[] {
+  const file = join(data, "truth", "areas.yaml");
+  const { areas } = existsSync(file)
+    ? AreasFile.parse(parse(readFileSync(file, "utf-8")))
+    : { areas: [] };
+  const dir = join(data, "truth", "projects");
+  const files = existsSync(dir)
+    ? readdirSync(dir).filter((n) => n.endsWith(".md"))
+    : [];
+  const projects = files.flatMap((name) => {
+    const head = parseFrontmatter(readFileSync(join(dir, name), "utf-8"));
+    const p = Project.safeParse(head?.data);
+    if (!p.success) return [];
+    const id = `project:${p.data.id}`;
+    const isOver = p.data.status === "done" || p.data.status === "dropped";
+    return isOver && !kept.includes(id) ? [] : [{ id, name: p.data.name }];
+  });
+  return [
+    ...areas.map((a) => ({ id: `area:${a.id}`, name: a.name })),
+    ...projects.toSorted((a, b) => a.name.localeCompare(b.name)),
+  ];
+}
+
 const keptTruth = new BoundedCache<
   string,
   { promise: Promise<Truth>; stamp: string }
