@@ -657,7 +657,13 @@ export function serveSetup(
     // What the page asks is small. An upload counts its own bytes (`whatsapp-import.ts`, `export-upload.ts`).
     .on(
       "POST",
-      ["/run", "/event", "/overview/press", "/overview/import", "/whatsapp/account"],
+      [
+        "/run",
+        "/event",
+        "/overview/press",
+        "/overview/import",
+        "/whatsapp/account",
+      ],
       bodyLimit({
         maxSize: 1024 * 1024,
         onError: () => text("too large", 413),

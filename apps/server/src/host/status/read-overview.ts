@@ -622,9 +622,7 @@ export function createOverview(
               s.integration !== undefined &&
               s.retired !== true &&
               appHere(s) &&
-              (s.bridge === undefined ||
-                s.linked !== undefined ||
-                host.bridges)
+              (s.bridge === undefined || s.linked !== undefined || host.bridges)
           )
           .map((s) => s.name as string)
       )

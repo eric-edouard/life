@@ -123,7 +123,9 @@ export async function bridgeChecksNow({
   }
   // A network the old link still reads is that link's until its bridge is signed in. An import alone is no link to check.
   const importedOnly = new Set<string>(
-    enabled.filter((d) => d.linked && !linkChecks.has(d.name)).map((d) => d.name)
+    enabled
+      .filter((d) => d.linked && !linkChecks.has(d.name))
+      .map((d) => d.name)
   );
   const oldCheckOf = (name: string) =>
     isLinked(name) || (link === "signed_out" && isAdded(name))

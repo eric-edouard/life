@@ -132,10 +132,7 @@ export function whatsappSetup(draw, visible) {
         view.message =
           "Life couldn’t change the connection. Check its status and try again.";
       }
-      if (
-        result.ok &&
-        (file !== undefined || action === "sync")
-      ) {
+      if (result.ok && (file !== undefined || action === "sync")) {
         const settings = /** @type {Record<string, unknown> | null} */ (
           /** @type {unknown} */ (await readJson("/settings"))
         );
