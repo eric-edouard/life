@@ -695,7 +695,7 @@ struct ThreadView: View {
     }
 }
 
-/// Launches a freshly sent owner bubble upward from the composer with a gentle spring bloom.
+/// Launches a freshly sent owner bubble from the composer, up and to the right (`BubbleTravel`).
 private struct SentBubbleArrival: ViewModifier {
     let isNew: Bool
     @State private var isLanded = false
@@ -705,8 +705,7 @@ private struct SentBubbleArrival: ViewModifier {
         let shouldAnimate = isNew && !isLanded
         content
             .opacity(shouldAnimate ? 0 : 1)
-            .scaleEffect(shouldAnimate && !reduceMotion ? 0.88 : 1, anchor: .bottomTrailing)
-            .offset(y: shouldAnimate && !reduceMotion ? 48 : 0)
+            .modifier(BubbleTravel(way: .fromField, isThere: !shouldAnimate || reduceMotion))
             .onAppear {
                 landIfNeeded()
             }

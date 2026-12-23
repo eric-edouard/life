@@ -20,7 +20,7 @@ import {
   quota,
   stamp,
 } from "../../models/llm";
-import type { CallReads, Tier } from "../../models/model-call";
+import type { CallReads, Llm, Tier } from "../../models/model-call";
 import { hasMayKeep, MAY_KEEP } from "../../models/prompt-parts";
 import { readMayKeep } from "../identity/read-truth";
 import { OUT } from "../store/memory-paths";
@@ -147,14 +147,14 @@ export const withCallsAlone = <T>(
 /**
  * A run of one memory step (`episodes`, `extract`, `pages`), recorded with its model: its id, today's date, its
  * folder `LIFE_STATE_DIR/memory/runs/<step>-<run>` and the counters every step reports (`stats`).
- * `ask` is one model call, counted; `attempt` runs a piece of work whose failure costs only that piece (counted and
+ * `tier`: the step's tier, or the model itself (`mainSessionLlm`). `ask` is one model call, counted; `attempt` runs a piece of work whose failure costs only that piece (counted and
  * logged, not thrown: the next run retries it); `error` logs a failure that costs nothing; `end` logs the run as ended
  * and returns the step's summary. `ephemeral`: its calls leave nothing on disk and are asked once (`askOnce`), so it
  * has no folder. `isTierPinned`: `tier` holds past `memoryTier` (`llmFor`).
  */
 export async function begin(
   step: string,
-  tier: Tier,
+  tier: Tier | Llm,
   fields: Record<string, unknown>,
   engine?: Engine,
   {
@@ -162,7 +162,8 @@ export async function begin(
     isTierPinned = false,
   }: { ephemeral?: boolean; isTierPinned?: boolean } = {}
 ) {
-  const llm = llmFor(tier, engine, { isTierPinned });
+  const llm =
+    typeof tier === "string" ? llmFor(tier, engine, { isTierPinned }) : tier;
   const model = llmSpec(llm);
   const rec = recordRun(`memory.${step}`, { ...fields, model });
   const { now, run } = rec;

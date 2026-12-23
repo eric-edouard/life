@@ -877,3 +877,15 @@ test("whatsapp-no-blank-message: WhatsApp's own local rows are hidden, and conte
     []
   );
 });
+
+test("whatsapp-forwarded-line: the line the bridge writes over a forwarded message is no words of it", () => {
+  const { add, reads } = setUp();
+  add(BEN, "WORDS", 1, "↷ Forwarded\n\nSee you there");
+  add(BEN, "PHOTO", 2, "↷ Forwarded\n\n", { media: "gone.jpg", type: 1 });
+  add(BEN, "SAID", 3, "Forwarded it");
+  expect(reads.page(BEN, {}, 50).map((m) => m.text)).toEqual([
+    "Forwarded it",
+    "",
+    "See you there",
+  ]);
+});

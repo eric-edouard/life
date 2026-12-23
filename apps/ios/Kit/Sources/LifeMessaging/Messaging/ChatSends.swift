@@ -73,6 +73,8 @@ public final class ChatSends {
     }
     /// Pending and confirmed sends waiting for their own message IDs.
     public private(set) var outgoing: [Outgoing] = []
+    /// How many he sent from here: a new one rises from the field, and nothing moves as one becomes its message.
+    public private(set) var launched = 0
     /// Each draft card sending or sent, by its ref, until the page shows each of its messages.
     public private(set) var activeDrafts: [String: ActiveDraftSend] = [:]
     /// Edits waiting for the page to show their new words.
@@ -274,6 +276,7 @@ public final class ChatSends {
         if let blocked, blocked.card.draft == card.draft { (one.ref, one.askedAt) = (blocked.ref, blocked.askedAt) }
         blocked = nil
         outgoing.append(one)
+        launched += 1
         guard !isGoing else { return }
         await go(one.id)
     }

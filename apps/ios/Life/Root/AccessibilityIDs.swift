@@ -26,9 +26,8 @@ enum AID {
     static let chatRow = "messaging.chat"
     static let chatPage = "messaging.chatPage"
     static let chatComposer = "messaging.chatComposer"
-    /// Messaging's search answers, and each of them.
-    static let chatSearch = "messaging.search"
-    static let chatHit = "messaging.search.hit"
+    /// Send on the review of a translated message.
+    static let sendTranslation = "messaging.sendTranslation"
 
     // Settings (`SettingsScreen`): a section's row on the root, a setting's row, a Mac step's button, a paired app's
     // Revoke, an area's tile and its More, a line in his words

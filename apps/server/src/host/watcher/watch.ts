@@ -1,11 +1,15 @@
 import { clock, isMeasuredCopy, MIN, SECOND } from "../../core/clock";
-import { fileAt, onFileChange } from "../../core/file-trigger";
+import { fileAt, foldersOf, onFileChange } from "../../core/file-trigger";
 import { writeJson } from "../../core/files";
 import { hold } from "../../core/lock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { isOn } from "../../core/outputs";
-import { LIFE_CODE_DIR } from "../../core/paths";
+import {
+  CHAT_CHANGES_WRITTEN,
+  LIFE_CODE_DIR,
+  MESSAGE_TRANSLATIONS_WRITTEN,
+} from "../../core/paths";
 import { settings } from "../../core/settings";
 import type { Truth } from "../../memory/identity/read-truth";
 import type { RecentVoice } from "../../memory/intake/arrival-intake";
@@ -78,7 +82,7 @@ import {
 import { endSilentMarkedWakes } from "./marked-wake-ends";
 import { startTodoListRead } from "./todo-list-read";
 import { earliest, publishToday, syncVoiceIndex } from "./watch-index";
-import { appointmentsEvery, WATCH_JOBS } from "./watch-jobs";
+import { appointmentsEvery, receivedMessages, WATCH_JOBS } from "./watch-jobs";
 
 // `bun life watch` (kept running by the app): long-polls the voice server's change feed into the store and, when a page changed
 // anything, rewrites the voice units from where it touched and their index rows; the whole index when a unit went
@@ -168,6 +172,31 @@ export const watchMessagesArrived = () => [
     },
   }),
 ];
+
+const translationsJob = supervisedJob({
+  every: MIN,
+  name: "watch.message-translations",
+  persistRuns: false,
+  run: () => receivedMessages.look(),
+});
+/** How long a burst of messages settles before it is translated, one call for all of it. */
+const TRANSLATE_SETTLE_MS = SECOND;
+/**
+ * What others wrote put in his language (`message-translator.ts`): once `chat-sync` told a chat moved, a page he opened
+ * asked for more, or a minute passed. Its calls run on their own. Its stops.
+ */
+const watchReceivedMessages = () =>
+  foldersOf([CHAT_CHANGES_WRITTEN, MESSAGE_TRANSLATIONS_WRITTEN]).map((f) =>
+    onFileChange({
+      debounceMs: TRANSLATE_SETTLE_MS,
+      fallbackMs: MIN,
+      job: translationsJob.name,
+      ...f,
+      run: async () => {
+        await translationsJob.run();
+      },
+    })
+  );
 
 /**
  * When a message arrives (`watchMessagesArrived`), else on its timer, one at a time: today's units read outside the
@@ -386,6 +415,7 @@ export async function watch(
         ]),
     stopTodoListRead,
     ...watchMessagesArrived(),
+    ...watchReceivedMessages(),
   ];
   try {
     return await (listening()

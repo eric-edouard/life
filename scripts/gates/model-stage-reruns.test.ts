@@ -88,7 +88,7 @@ const MODEL_STAGES: readonly Stage[] = [
   {
     file: "memory/pages/person-portrait-pass.ts",
     key: "each person's digest: the prompt, name, his instructions that reach a page, the add-ons used, their closed months, story and persona, and the days counted up to the newest month",
-    prompts: ["person-portrait.v1"],
+    prompts: ["person-portrait.v2"],
     rerun:
       "memory/pages/person-portrait-pass.test.ts::unchanged material asks nothing, and changed material is drawn again",
     stage: "person-portrait",

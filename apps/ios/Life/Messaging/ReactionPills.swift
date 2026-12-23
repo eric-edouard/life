@@ -23,7 +23,7 @@ struct ReactionPills: View {
     var isOnMine = false
 
     var body: some View {
-        HStack(spacing: Metrics.Spacing.xs) {
+        HStack(spacing: Metrics.Spacing.zero) {
             ForEach(reactions) { reaction in
                 Menu {
                     ForEach(reaction.who, id: \.self) { Text($0) }
@@ -35,11 +35,13 @@ struct ReactionPills: View {
                                 .foregroundStyle(reaction.isMine ? Palette.fg : Palette.muted)
                         }
                     }
-                    .padding(.horizontal, Metrics.Spacing.s).padding(.vertical, Metrics.Spacing.optical)
-                    // Opaque under its fill: the bubble's edge never shows through.
+                    .opacity(reaction.isPending ? 0.5 : 1)
+                    .padding(.horizontal, Metrics.Spacing.s).padding(.vertical, Metrics.Spacing.tight)
+                    // Opaque under its fill, and a ring of the page round it: it stands clear of whatever it is on.
                     .pillFill(reaction.isMine ? Palette.tint : Palette.glass)
                     .pillFill(Palette.bg)
-                    .opacity(reaction.isPending ? 0.5 : 1)
+                    .padding(Metrics.Spacing.optical)
+                    .pillFill(Palette.bg)
                     // The pill stays small on the bubble's foot; its tap reaches a 44 pt target round it.
                     .contentShape(.rect.inset(by: -Metrics.Spacing.m))
                 }

@@ -23,7 +23,7 @@ import { pageFileOf, writePageParts } from "./page-pass";
 // and says whether it may show (`host/matters/person-portrait-inputs.ts`).
 
 export const PERSON_PORTRAIT_DIR = join(VISUALS_STATE_DIR, "portraits");
-export const PERSON_PORTRAIT_PROMPT = "person-portrait.v1";
+export const PERSON_PORTRAIT_PROMPT = "person-portrait.v2";
 
 /** One hung call must not hold every later page. */
 const TIMEOUT_MS = 10 * MIN;

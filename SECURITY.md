@@ -40,7 +40,8 @@ agents that act for him. This page says what it protects and what it does not.
   `send-files/` (one send's own copy of a card's files, until that send ends; in no export or backup);
   the chat file token's key, `chatFileKey`, beside `pushIdKey`; and the double-puppet registration, in `BRIDGES` (Life's
   machine folder). Derived and rebuildable, never in an export or backup: `chat-search.sqlite`, `chat-changes.sqlite`
-  and its stamp (`chat-changes.stamp`), `chat-leases.json` (the chats his phone has open), `chat-files/` (a chat file's
+  and its stamp (`chat-changes.stamp`), `message-translations.sqlite` and its stamp (received messages in his language, never one he
+  deleted or cut), `chat-leases.json` (the chats his phone has open), `chat-files/` (a chat file's
   converted forms). None of it is memory.
 - Web page drafts (stored as artifacts), standing web page preferences and the list of published pages (`published.json`) live under `LIFE_STATE_DIR/artifacts` (`host/artifacts/artifact-store.ts`, `artifact-publication.ts`), outside memory and imports. Agents reach them only through the agent tool server (`read_web_pages`, `create_web_page_draft`, `publish_web_page`, `take_down_web_page`, `update_web_page_preferences`), never the connector. A draft is private: only the paired phone (`phone` claim) downloads its digest-verified bytes, as an `application/octet-stream` attachment, over `GET /artifacts/:artifactId/revisions/:revisionId/manifest` and `/preview`. A published one is public: see "What leaves the Mac".
 - In-thread generative visuals (`visual` answer blocks, `RichVisualWebKit` / `RichVisualView`) render strictly locally on the owner's phone inside a per-visual ephemeral `WKWebView` (`WKWebsiteDataStore.nonPersistent()`): fail-closed `WKContentRuleList` + strict CSP (`default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'; connect-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:;`) + `.atDocumentStart` WebRTC/mediaDevices lockdown block all network and UDP ICE/STUN traffic; height and trusted-link bridges run exclusively in `WKContentWorld.defaultClient` (inaccessible to page scripts); all WebKit navigations and popups are cancelled unconditionally, and only genuine `event.isTrusted === true` clicks on server-validated read-only `life:<ref>` links open natively through `AnswerView.handleLink` (never sends, approvals, or writes). Nothing leaves the phone or the Mac.
@@ -71,11 +72,17 @@ the reads-only connector, the nightly, pushes, the CLI) never hold it. An app on
 with a model (his Claude or ChatGPT) passes it to that model's provider. Life never pays: he does, in his bank's app.
 One exception (his ask of 8 Dec 2026): Messaging reads show his messages as their app does, unredacted, to his token
 only, so also to the provider of a model app on his token (see "What leaves the Mac"). Model calls on them
-(translation, chat styles) take the same path as every other model call: `adapt_message_to_chat_language` reads his words, the chat's last 10 messages and its style,
-on his tap of Better wording only; each chat style (groups, and 1:1s and mail recipients with no page), a sample of
+(translation, chat styles) take the same path as every other model call: `adapt_message_to_chat_language` goes to the main session's provider (a direct call, no session) and reads his words, the chat's last 10 messages and its style,
+on his tap of Send in a chat he writes to in another language (off: the translate key in that chat's composer); each chat style (groups, and 1:1s and mail recipients with no page), a sample of
 that chat's messages, his and others', made on demand when a draft needs one, on events and at night (off: Life's model
-calls, Settings → AI usage, as person styles). Translation is otherwise on his phone: no message text leaves. When a
-language is missing, iOS asks him first, then downloads it from Apple, which sees the phone's IP address and the languages; decline to send nothing.
+calls, Settings → AI usage, as person styles). Others' messages in a language he does not read go to the main session's provider too, to be translated (his ask of 23 Dec 2026; a direct call,
+no session, no tools; `host/watcher/message-translator.ts`): soon after they arrive in a chat he has not archived, muted or filtered out, and in any other
+chat, or from before, when his phone reads its page (the first chats of his list are read ahead). What goes: the message or its voice note's transcript, and
+up to 10 messages either side, his included (who wrote each, by the name or else the number or handle the app shows, up to 500 characters), without those he deleted, cut or hid, through
+`redact`; a message with a card number, an IBAN or a password in it is not translated at all. Whether a message is in his languages is first checked
+on this computer (`message-readability.ts`), so one he reads usually goes nowhere; one too short to tell goes when its chat is in another language. The translation is kept on his computer
+alone. Off: remove his languages (his own entry, or tell Life); then nothing is checked and nothing leaves.
+Where his phone translates a message itself (a card's quoted messages), no message text leaves; when a language is missing, iOS asks him first, then downloads it from Apple, which sees the phone's IP address and the languages; decline to send nothing.
 His chat filters (what he doesn't want in his chat list, in his words; one for ads is on from a fresh install, his yes of 17 Dec 2026)
 are judged by the same provider's fast model (`host/watcher/chat-filter-reader.ts`): for each chat active in the last 30 days that he neither
 archived, unarchived nor pinned, the filters' words, the chat's name, app, whether it is a group and its number of people, whether Life knows

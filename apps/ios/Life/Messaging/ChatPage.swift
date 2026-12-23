@@ -19,9 +19,9 @@ struct ChatPagePresentation: Hashable {
 }
 
 /// A chat page (§10.4), pushed on Messaging over `ChatPageStore`: its head in the bar, its whole history paged from the
-/// bottom, each day under its sticky pill, each message as its network draws it, and his long press. Read on open marks
-/// it read while its newest shows; scrolled above them, arrivals and Life's draft wait under one pill ("3 new", "Draft
-/// ready"), the page's one overlay. It scrolls by the thread's rules (`docs/design/thread-scroll-acceptance.md`): at the
+/// bottom, a quiet line before each day, each message as its network draws it, and his long press. Read on open marks
+/// it read while its newest shows; scrolled above them, arrivals and Life's draft wait under one pill ("3 new
+/// messages", "Draft ready"), the page's one overlay. It scrolls by the thread's rules (`docs/design/thread-scroll-acceptance.md`): at the
 /// newest (`ChatPageStore.isAtNewest`) the foot stays in view whatever grows; above it only his finger or a jump moves it.
 /// Its own field at the foot (`ChatComposer`) sends into it; his Sends and Life's draft stand last (`ChatPageSends`).
 struct ChatPage: View {
@@ -42,22 +42,24 @@ struct ChatPage: View {
     /// The typing bubble's room at the foot: settled only when the page rests, so it never comes or goes under his
     /// finger, and never while he reads above.
     @State private var showsTyping = true
-    /// The newest message drawn when he scrolled up from it: "3 new" counts what came after.
+    /// The newest message drawn when he scrolled up from it: "3 new messages" counts what came after.
     @State private var leftAt: MessageRef?
     /// The message his long press lifted.
     @State private var focus: FocusedMessage?
+    /// What he is about to send in the chat's language, over the page until he says yes.
+    @State private var review: TranslationReview?
     /// The message just jumped to (a search hit, a quote), tinted a moment so he sees where he landed.
     @State private var flashed: MessageRef?
-    /// How the page moves now: the pinned day shows only while it does, as WhatsApp's.
+    /// How the page moves now.
     @State private var phase = ScrollPhase.idle
     /// He scrolled since the page opened: before that no earlier page is read.
     @State private var hasScrolled = false
     /// Within a screen of the oldest message held: the page before it is due.
     @State private var isNearTop = false
+    /// More than a screen above the foot.
+    @State private var isFarUp = false
     /// Keeps what he reads where it is as an earlier page goes in over it.
     @State private var place = ScrollPlace()
-    /// The visible top, under the bar, in the content's space: where a pinned day pill sits.
-    @State private var visibleTop = VisibleTop()
 
     private var page: ChatPageStore { messaging.page(presentation.target) }
     /// The chats Messaging's path still shows a page of.
@@ -75,7 +77,18 @@ struct ChatPage: View {
             .toolbar(.hidden, for: .tabBar)
             .modifier(ChatPageHeading(target: presentation.target, name: presentation.name))
             .modifier(FollowsDraftReply(target: presentation.target))
-            .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { ChatComposer(target: presentation.target) }
+            .environment(\.messageTranslationOwner, messaging.list.read.value?.owner)
+            // Under the bar, or the composer would lose its own.
+            .accessibilityIdentifier(AID.chatPage)
+            .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) {
+                ChatComposer(target: presentation.target, review: $review)
+            }
+            // Over the composer too, or it would cover the menu's foot.
+            .overlay { lifted }
+            .overlay {
+                if let review { TranslationReviewOverlay(review: review).transition(.opacity) }
+            }
+            .coordinateSpace(.named(Self.space))
             .task {
                 // Back from another tab, or from another page of this chat: the store is still open.
                 guard !didOpen || !page.isOpen else { return }
@@ -91,7 +104,6 @@ struct ChatPage: View {
             // A tab switch hides the page without closing it; it closes once no page of this chat is left on the path.
             .onDisappear { messaging.closePages(notIn: shownTargets) }
             .timesFirstRender("chatPage", ready: canDraw, rows: page.shown.count)
-            .accessibilityIdentifier(AID.chatPage)
     }
 
     // MARK: Content
@@ -128,8 +140,7 @@ struct ChatPage: View {
             if let row = heldRow {
                 // The message's own words, never the list's "You: …" line.
                 TextBubble(
-                    text: row.last.preview, look: .of(row.source), isMine: row.last.fromMe,
-                    time: chatTimeOf(row.last.at, calendar: .autoupdatingCurrent))
+                    text: row.last.preview, look: .of(row.source), isMine: row.last.fromMe)
             }
             Text("This chat opens when your computer answers").font(.line).foregroundStyle(Palette.muted)
                 .frame(maxWidth: .infinity)
@@ -150,47 +161,64 @@ struct ChatPage: View {
     private func messages(of chat: ChatPageChat) -> some View {
         let days = page.days
         let dividers = page.unreadDividers
+        let pauses = page.pauses
         let side = Metrics.Spacing.l
+        // What he is sending stands under it and says its own.
+        let last = page.shown.last?.message.id
+        let newest = messaging.sends(presentation.target).outgoing.isEmpty ? last : nil
+        // The newest message under a date line of its own, his too: the line opens its room, never all at once.
+        let dated = last.flatMap { pauses.contains($0) || days.last?.items.first?.id == $0 ? $0 : nil }
         return ScrollView {
             // The side room is each row's own: around them all, a scroll to the foot lines the rows up with the screen's
             // edge.
-            LazyVStack(spacing: Metrics.Spacing.zero, pinnedViews: .sectionHeaders) {
+            // Real heights, never a lazy stack's guesses: those left an empty band at the foot and moved what he reads.
+            // shortcut: every message held is drawn; draw a window of them (as `ThreadView`) if very long scrolls slow.
+            VStack(spacing: Metrics.Spacing.zero) {
                 if page.hasEarlier { reading(page.isReadingEarlier) }
                 if page.holdsStart, let first = days.first?.items.first {
                     CallLine(text: chat.startLine(since: first.message.at, calendar: .autoupdatingCurrent))
                         .padding(.vertical, Metrics.Spacing.l).padding(.horizontal, side)
                 }
                 ForEach(days) { day in
-                    Section {
-                        ForEach(day.items) { item in
-                            if dividers.contains(item.id) { UnreadDivider().padding(.horizontal, side) }
-                            MessageRow(
-                                page: page, item: item, chat: chat, isGroup: chat.isGroup, jump: jump(to:in:),
-                                focus: { lift($0) }, isFocused: focus?.id == item.id,
-                                isHighlighted: flashed == item.id
+                    ForEach(day.items) { item in
+                        let arrives = page.arrivals.contains(item.id)
+                        let line: AnyTransition = arrives || item.id == last ? Self.lineArrival : .identity
+                        if item.id == day.items.first?.id || pauses.contains(item.id) {
+                            DateSeparator(
+                                day: chatDayOf(day.day, now: life.now(), calendar: .autoupdatingCurrent),
+                                time: chatTimeOf(item.message.at, calendar: .autoupdatingCurrent)
                             )
-                            .padding(.horizontal, side)
-                            .id(item.id)
-                            .onGeometryChange(for: CGRect.self) {
-                                $0.frame(in: .named(DayPill.content))
-                            } action: { [place] frame in
-                                place.frames[item.id] = frame
-                            }
-                            // Read on open: every bubble reports, so an arrival off screen is never taken as seen.
-                            .onScrollVisibilityChange(threshold: 0.5) { isShown in
-                                Task { await page.shows(item.id, isShown) }
-                            }
+                            .appears(line, reduced: .identity)
                         }
-                    } header: {
-                        DayPill(
-                            day: chatDayOf(day.day, now: life.now(), calendar: .autoupdatingCurrent),
-                            visibleTop: visibleTop, isScrolling: phase.isScrolling)
+                        if dividers.contains(item.id) {
+                            UnreadDivider().padding(.horizontal, side).appears(line, reduced: .identity)
+                        }
+                        MessageRow(
+                            page: page, item: item, chat: chat, isGroup: chat.isGroup, jump: jump(to:in:),
+                            focus: { lift($0) }, isFocused: focus?.id == item.id,
+                            isNewest: item.id == newest, isHighlighted: flashed == item.id
+                        )
+                        .padding(.horizontal, side)
+                        .id(item.id)
+                        .onGeometryChange(for: CGRect.self) {
+                            $0.frame(in: .named(ScrollPlace.content))
+                        } action: { [place] frame in
+                            place.frames[item.id] = frame
+                        }
+                        // Read on open: every bubble reports, so an arrival off screen is never taken as seen.
+                        .onScrollVisibilityChange(threshold: 0.5) { isShown in
+                            Task { await page.shows(item.id, isShown) }
+                        }
+                        .modifier(PlaysInSight())
+                        // Outermost, or the row would only fade in.
+                        .appears(arrives ? Self.arrival : .identity, reduced: .identity)
                     }
                 }
                 if page.hasLater { reading(page.isReadingLater) }
                 // At the foot only while he is there: above, the dots coming and going would move what he reads (the
                 // head says who is typing).
-                if showsTyping { typing(in: chat).padding(.horizontal, side) }
+                let typer = showsTyping ? page.typing.first : nil
+                typing(typer, in: chat).padding(.horizontal, side).opensRoom(typer != nil, from: .bottom)
                 ChatPageSends(target: presentation.target, chat: chat)
                     .padding(.horizontal, side)
                     .onScrollVisibilityChange(threshold: 0.2) { showsSends = $0 }
@@ -201,7 +229,9 @@ struct ChatPage: View {
             // owner, 23 Dec 2026).
             .padding(.bottom, Metrics.Spacing.xs)
             .motion(Motion.standard, value: page.showsHidden)
-            .coordinateSpace(.named(DayPill.content))
+            .motion(Motion.turn, value: page.arrivals)
+            .motion(Motion.turn, value: dated)
+            .coordinateSpace(.named(ScrollPlace.content))
             .background { ScrollPlaceReader(place: place) }
         }
         .contentMargins(.top, Metrics.Spacing.l, for: .scrollContent)
@@ -233,17 +263,18 @@ struct ChatPage: View {
             isNearTop = isNear
             readEarlierIfDue()
         }
-        // In the content's space: a short chat's bottom anchoring pads the top inset, which alone would hide its day pill.
-        .onScrollGeometryChange(for: CGFloat.self) { geometry in
-            geometry.contentOffset.y + geometry.contentInsets.top
-        } action: { _, top in
-            visibleTop.minY = top
-        }
         // Opened at the newest; then the edge he is at stays still.
         .defaultScrollAnchor(.bottom, for: .initialOffset)
         .defaultScrollAnchor(.bottom, for: .alignment)
         .defaultScrollAnchor(page.isAtNewest ? .bottom : .top, for: .sizeChanges)
         .scrollEdgeEffectStyle(.soft, for: .vertical)
+        .onScrollGeometryChange(for: Bool.self) { geometry in
+            Self.belowSight(geometry) > geometry.containerSize.height
+        } action: { _, isFar in
+            isFarUp = isFar
+        }
+        // Someone reacted to a message of his he is looking at.
+        .haptic(.impact(weight: .light), trigger: page.reactionsInSight)
         .onScrollGeometryChange(for: Bool.self) { geometry in
             Self.belowSight(geometry) <= Metrics.tapTarget
         } action: { _, isAtFoot in
@@ -252,11 +283,10 @@ struct ChatPage: View {
         // At the newest the foot sits right over the field. A page zooming open is laid out before its field has its
         // height, so where it first lands can hide the draft under the field or leave a gap: put right as soon as seen,
         // and only until his first scroll.
-        .onScrollGeometryChange(for: CGFloat.self) { geometry in
-            Self.belowSight(geometry).rounded()
-        } action: { _, off in
-            let opens: Bool = !hasScrolled && phase == .idle && page.isAtNewest && focus == nil
-            if off != 0, opens { position.scrollTo(edge: .bottom) }
+        .onScrollGeometryChange(for: [CGFloat].self) { geometry in
+            [geometry.contentInsets.bottom, Self.belowSight(geometry).rounded()]
+        } action: { _, now in
+            if !hasScrolled, phase == .idle, page.isAtNewest, focus == nil { place.moveToFoot(over: now[0]) }
         }
         // Other messages took these ones' place: a new list at its bottom, never this one's offset past their end.
         .id(page.replacements)
@@ -267,9 +297,14 @@ struct ChatPage: View {
         }
         .scrollDisabled(focus != nil)
         .overlay(alignment: .bottom) { newPill }
-        .overlay { lifted }
-        .coordinateSpace(.named(Self.space))
     }
+
+    /// Another's message landing at the foot (the owner, 23 Dec 2026).
+    private static let arrival = AnyTransition.asymmetric(
+        insertion: AnyTransition(MessageArrival()).animation(Motion.turn), removal: .identity)
+
+    private static let lineArrival = AnyTransition.asymmetric(
+        insertion: AnyTransition(LineArrival()).animation(Motion.turn), removal: .identity)
 
     /// The room kept at an edge with more to read, the same while it is read: a spinner never moves the messages.
     private func reading(_ isReading: Bool) -> some View {
@@ -328,11 +363,7 @@ struct ChatPage: View {
     /// The message his long press lifted, with its reaction bar and menu.
     @ViewBuilder private var lifted: some View {
         if let focus {
-            MessageFocus(focus) {
-                lift(nil)
-            } bar: {
-                focus.bar
-            }.transition(.opacity)
+            MessageFocus(focus) { lift(nil) }.transition(.opacity)
         }
     }
 
@@ -345,8 +376,8 @@ struct ChatPage: View {
     }
 
     /// Who is typing, as a bubble of dots at the foot: with the typer's face in a group.
-    @ViewBuilder private func typing(in chat: ChatPageChat) -> some View {
-        if let typer = page.typing.first {
+    @ViewBuilder private func typing(_ typer: String?, in chat: ChatPageChat) -> some View {
+        if let typer {
             HStack(alignment: .bottom, spacing: Metrics.Spacing.s) {
                 if chat.isGroup { Face(name: typer, kind: nil, size: Metrics.Chat.headFace) }
                 MessageBubble(tone: .theirs, look: .of(chat.networks.first)) { TypingDots() }
@@ -359,20 +390,33 @@ struct ChatPage: View {
         }
     }
 
-    /// Above the newest, what waits at the foot: arrivals first (a draft stands right under them), else a draft out of
-    /// his sight.
+    /// What waits out of his sight: arrivals first (a draft stands right under them), then a reaction to a message of
+    /// his, then a draft; a screen up with nothing new, the way back down. Nil: nothing to say.
+    private var waiting: NewMessagesPill.Waiting? {
+        let count = page.isAtNewest ? 0 : leftAt.map(page.shownCount(after:)) ?? 0
+        if count > 0 { return .messages(count) }
+        if let reaction = page.reactionOutOfSight { return .reaction(reaction.key) }
+        guard !page.isAtNewest else { return nil }
+        if hasDraft, !showsSends { return .draft }
+        return isFarUp ? .nothing : nil
+    }
+
     private var newPill: some View {
-        let count = leftAt.map(page.shownCount(after:)) ?? 0
-        let isShown = !page.isAtNewest && focus == nil && (count > 0 || (hasDraft && !showsSends))
+        let waiting = focus == nil ? waiting : nil
         return GlassEffectContainer {
-            if isShown {
-                NewMessagesPill(count: count > 0 ? count : nil) { page.goToFoot() }
-                    .padding(.bottom, Metrics.Spacing.m)
-                    .appears(AnyTransition(GlassTravel(edge: .bottom)))
+            if let waiting {
+                NewMessagesPill(waiting: waiting) {
+                    if case .reaction = waiting, let on = page.reactionOutOfSight?.message {
+                        Task { await land(on: on) }
+                    } else {
+                        page.goToFoot()
+                    }
+                }
+                .padding(.bottom, Metrics.Spacing.m)
+                .appears(AnyTransition(GlassTravel(edge: .bottom)))
             }
         }
-        .motion(Motion.standard, value: count)
-        .motion(Motion.toast, value: isShown)
+        .motion(Motion.toast, value: waiting)
     }
 
     /// A draft waits at the foot: not one he discarded or is sending, nor one open in the field.

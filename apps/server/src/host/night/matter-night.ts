@@ -12,7 +12,10 @@ import { showEpisodesToMatters } from "../../memory/observer/matter-episodes";
 import { sweepMatters } from "../../memory/observer/matter-sweep";
 import { lookAtOwnerSteps } from "../../memory/observer/owner-step-look";
 import { readPeople } from "../../memory/people/read-people";
-import { readHeadroom } from "../../memory/runs/schedule";
+import {
+  headroomEveryFiveMinutes,
+  readHeadroom,
+} from "../../memory/runs/schedule";
 import { dayNow } from "../../memory/time/zone-store";
 import type { Window } from "../../memory/time/zone-time";
 import { gather } from "../../memory/units/gather";
@@ -24,12 +27,12 @@ const HELD_DAYS = 30;
 const HELD_PASSES = 25;
 
 /**
- * The night's catch-up after days off can be weeks of messages: it stops at the subscription's reserve, read again before
- * each call, and with no reading takes `UNREAD_CALLS` a night. What it leaves stays unseen and due.
+ * The night's catch-up after days off can be weeks of messages: it stops at the subscription's reserve, read again every
+ * five minutes, and with no reading takes `UNREAD_CALLS` a night. What it leaves stays unseen and due.
  */
 const UNREAD_CALLS = 4;
 
-export const nightGate = (read = readHeadroom) => {
+export const nightGate = (read = headroomEveryFiveMinutes()) => {
   let unread = 0;
   return async (): Promise<boolean> => {
     const headroom = await read();
@@ -43,7 +46,7 @@ export const nightGate = (read = readHeadroom) => {
 /** The owner step look's groups a night, few enough to leave the passes after it their turn. The rest stays due. */
 const OWNER_STEP_GROUPS = 10;
 
-export const ownerStepGate = (read = readHeadroom) => {
+export const ownerStepGate = (read = headroomEveryFiveMinutes()) => {
   const mayStart = nightGate(read);
   let left = OWNER_STEP_GROUPS;
   return async (): Promise<boolean> => {

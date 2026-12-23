@@ -2,9 +2,9 @@ import LifeThreadState
 import LifeUI
 import SwiftUI
 
-/// The Pendant and Settings, on every tab (the owner, 23 Dec 2026): in the iPhone Duo's vertical rail wherever the system
-/// has one, pages included; on other poses, at a tab's root alone. Two system buttons side by side, never merged: the system
-/// draws their glass and their gap.
+/// The Pendant and Settings, on every tab (the owner, 23 Dec 2026): side by side, never merged, in the iPhone Duo's vertical
+/// rail wherever the system has one, pages included; on other poses at a tab's root alone, Settings at the top left and the
+/// Pendant at the top right. The system draws their glass and their gap.
 struct PhoneControls: ViewModifier {
     /// The page they are on: the zoom's source is unique to it, since every tab stays mounted.
     let scope: String
@@ -25,9 +25,9 @@ struct PhoneControls: ViewModifier {
                     ToolbarItem(placement: .topBarTrailing) { PendantButton(scope: scope) }
                         .matchedTransitionSource(id: PendantButton.zoomID(scope), in: zoom)
                         .prefersVerticalRail()
-                    ToolbarSpacer(.fixed, placement: .topBarTrailing)
+                    if rail != nil { ToolbarSpacer(.fixed, placement: .topBarTrailing) }
                 }
-                ToolbarItem(placement: .topBarTrailing) { SettingsButton(scope: scope) }
+                ToolbarItem(placement: rail == nil ? .topBarLeading : .topBarTrailing) { SettingsButton(scope: scope) }
                     .matchedTransitionSource(id: SettingsButton.zoomID(scope), in: zoom)
                     .prefersVerticalRail()
             }

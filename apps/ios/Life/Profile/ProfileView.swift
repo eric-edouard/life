@@ -11,18 +11,23 @@ struct ProfilePresentation: Identifiable {
     let name: String?
     var origin: String? = nil
     var client: String? = nil
+    /// The chat whose head opened it: its own settings are one tap from here.
+    var chat: ChatPageTarget? = nil
 }
 
 /// Someone's profile: their face and what they are to him; how to reach them (an organization with no way in shows its
 /// people there); pending requests about them; where things stand and the last days (`PersonNow.Top`), their portrait
 /// (`PersonNow.Portrait`), then their open matters; their details. With no top yet, their matters and Life's reading of
-/// them (their situation) as text, then the portrait.
+/// them (their situation) as text, then the portrait. Opened from their chat, that
+/// chat's settings last.
 struct ProfileView: View {
     let ref: String
     var name: String? = nil
     var origin: String? = nil
     var client: String? = nil
+    var chat: ChatPageTarget? = nil
     @Environment(LifeStore.self) private var life
+    @Environment(OutsideThreadDoor.self) private var door
     @Environment(ThreadRequests.self) private var cards
     @Environment(PartyBook.self) private var parties
     @Environment(ReadStore<PersonNow>.self) private var person
@@ -79,6 +84,13 @@ struct ProfileView: View {
                 PageLoadNotice.failed(message) { refreshProfile() }
             } else if !isLoading {
                 PageLoadNotice.unreachable { refreshProfile() }
+            }
+            // Last, and only once what stands above it is there, so it never moves.
+            if let chat, !isLoading {
+                SettingsRowButton(title: "Chat settings", detail: "Notifications, mute, archive, hidden messages") {
+                    door.open(.chatInfo(chat))
+                }
+                .arrivesAfterLoading(2)
             }
         }
         .onChange(of: hasNoTop, initial: true) { if hasNoTop { opensOnText = true } }

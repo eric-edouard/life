@@ -20,40 +20,45 @@ struct PlatformFilterBar: View {
     var body: some View {
         ScrollViewReader { reader in
             ScrollView(.horizontal) {
-                HStack(spacing: Metrics.Spacing.s) {
-                    rows.disabled(isGroupingOff).id(Self.grouping)
-                    chip(Self.all, isOn: selection.isEmpty) {
-                        Text("All").font(.lineStrong)
-                    } tap: {
-                        selection = []
-                    }
-                    ForEach(networks, id: \.network) { item in
-                        let name = NetworkName.name(item.network)
-                        chip(item.network, isOn: selection.contains(item.network)) {
-                            NetworkMark(network: item.network, size: Metrics.Spacing.l)
+                GlassEffectContainer(spacing: Metrics.Spacing.zero) {
+                    HStack(spacing: Metrics.Spacing.s) {
+                        rows.disabled(isGroupingOff).id(Self.grouping)
+                        chip(Self.all, isOn: selection.isEmpty) {
+                            Text("All").font(.lineStrong).lineLimit(1).minimumScaleFactor(0.5).padding(
+                                .horizontal, Metrics.Spacing.xs)
                         } tap: {
-                            if selection.contains(item.network) {
-                                selection.remove(item.network)
-                            } else {
-                                selection.insert(item.network)
+                            selection = []
+                        }
+                        ForEach(networks, id: \.network) { item in
+                            let name = NetworkName.name(item.network)
+                            chip(item.network, isOn: selection.contains(item.network)) {
+                                NetworkMark(network: item.network, size: Metrics.filterMark)
+                            } tap: {
+                                if selection.contains(item.network) {
+                                    selection.remove(item.network)
+                                } else {
+                                    selection.insert(item.network)
+                                }
                             }
+                            .accessibilityLabel(name)
+                            .accessibilityValue(item.unread > 0 ? "\(item.unread) unread" : "")
+                            .contextMenu {
+                                Button("Only \(name)") { selection = [item.network] }
+                            } preview: {
+                                // The pressed pill alone, never the whole row.
+                                NetworkMark(network: item.network, size: Metrics.filterMark)
+                                    .frame(width: Metrics.filter, height: Metrics.filter)
+                                    .background(Palette.tint).background(Palette.bg)
+                            }
+                            .accessibilityAction(named: "Only \(name)") { selection = [item.network] }
                         }
-                        .accessibilityLabel(name)
-                        .accessibilityValue(item.unread > 0 ? "\(item.unread) unread" : "")
-                        .contextMenu {
-                            Button("Only \(name)") { selection = [item.network] }
-                        } preview: {
-                            // The pressed pill alone, never the whole row.
-                            NetworkMark(network: item.network, size: Metrics.Spacing.l)
-                                .frame(width: Metrics.tapTarget, height: Metrics.chip)
-                                .background(Palette.tint).background(Palette.bg)
-                        }
-                        .accessibilityAction(named: "Only \(name)") { selection = [item.network] }
                     }
                 }
             }
             .contentMargins(.horizontal, Metrics.Spacing.l, for: .scrollContent)
             .scrollIndicators(.hidden)
+            // The glass swells past the row under his finger.
+            .scrollClipDisabled()
             .onChange(of: focused) { _, network in
                 guard let network else { return }
                 Motion.animate(Motion.standard) { reader.scrollTo(network, anchor: .center) }
@@ -79,10 +84,8 @@ struct PlatformFilterBar: View {
         Button(action: tap) {
             label()
                 .foregroundStyle(isOn ? Palette.on : Palette.fg)
-                .padding(.horizontal, Metrics.Spacing.m)
-                .frame(minWidth: Metrics.tapTarget, minHeight: Metrics.chip)
-                // On the page's ground, so a chat passing under the bar never shows through a quiet pill.
-                .pillFill(isOn ? Palette.fg : Palette.tint).pillFill(Palette.bg)
+                .frame(width: Metrics.filter, height: Metrics.filter)
+                .glassEffect(isOn ? .regular.tint(Palette.fg).interactive() : .regular.interactive(), in: .circle)
                 .frame(minHeight: Metrics.tapTarget)
                 .contentShape(.rect)
         }

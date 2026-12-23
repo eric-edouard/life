@@ -2,16 +2,21 @@ import Foundation
 
 /// What a chat row says, read off `ChatRow` alone: its networks' marks, its second line and its time.
 extension ChatRow {
-    /// The networks its marks show, newest first: a merged row's chats' (two at most, each once), else its own.
+    /// The networks its marks show, newest first: a merged row's chats' (four at most, each once), else its own.
     public var networks: [String] {
         guard let merged else { return [source] }
         var seen = Set<String>()
         let sources = merged.sorted { $0.last.at > $1.last.at }.map(\.ref.source).filter { seen.insert($0).inserted }
-        return Array(sources.prefix(2))
+        return Array(sources.prefix(4))
     }
 
     /// Its newest message as the second line says it: "You: …" for his, "Ben: …" in a group, the words alone in a 1:1.
+    /// Someone's newer reaction to a message of his takes its place.
     public var previewLine: String {
+        if let reaction {
+            let act = "eacted \(reaction.key) to your message"
+            return isGroup ? reaction.senderName.map { "\($0) r\(act)" } ?? "R\(act)" : "R\(act)"
+        }
         let who = last.fromMe ? "You" : isGroup ? last.senderName : nil
         return who.map { "\($0): \(last.preview)" } ?? last.preview
     }

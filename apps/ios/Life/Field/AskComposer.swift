@@ -34,10 +34,12 @@ struct AskComposer<Plus: View>: View {
     let stop: () -> Void
     /// The + before the words, when this send takes files: beside them on one line, under them once he writes.
     let plus: Plus?
-    /// A merged chat's network, after the +; nil everywhere else.
+    /// A merged chat's network, on Send; nil everywhere else.
     var network: ComposerNetwork?
     /// What a chat's field holds in Send's slot while empty; nil everywhere else.
     var sparkle: ComposerSparkle?
+    /// A translated chat's switch, before the microphone; nil everywhere else.
+    var translation: ComposerTranslation?
     var act = SendKey.Act.send
     /// Changes (e.g. a re-pair or draft edit closing) cancel any in-flight dictation and drop its captured caret.
     var resetKey = ""
@@ -89,13 +91,10 @@ struct AskComposer<Plus: View>: View {
             }
             // One layout keeps every piece's identity, so a press on the microphone survives the change.
             ComposerLayout(stackProgress: isStacked ? 1 : 0) {
-                HStack(spacing: Metrics.Spacing.zero) {
-                    leadingKey
-                    if let network { ComposerNetworkMenu(network: network) }
-                }
-                .padding(.vertical, Metrics.Spacing.xs)
-                .opacity(isPendantActive ? 0 : 1)
-                .allowsHitTesting(!isPendantActive)
+                leadingKey
+                    .padding(.vertical, Metrics.Spacing.xs)
+                    .opacity(isPendantActive ? 0 : 1)
+                    .allowsHitTesting(!isPendantActive)
                 // Keep the editor mounted, with only the visible surface accepting touches.
                 ZStack(alignment: isStacked ? .topLeading : .leading) {
                     TextField(
@@ -169,7 +168,7 @@ struct AskComposer<Plus: View>: View {
                     .leading,
                     isStacked
                         ? wordsLeadingInset
-                        : (plus != nil && network == nil ? Metrics.Spacing.xs : Metrics.Spacing.zero)
+                        : (plus != nil ? Metrics.Spacing.xs : Metrics.Spacing.zero)
                 )
                 .padding(.trailing, isStacked ? Metrics.Spacing.m : Metrics.Spacing.zero)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -178,14 +177,17 @@ struct AskComposer<Plus: View>: View {
                         pendantKeys(pendant, dictation: dictation)
                             .transition(.opacity)
                     } else {
-                        DictationKeys(
-                            dictation: dictation, hasWords: keys == .send(isLit: true), send: { send(text) },
-                            start: startDictation,
-                            isCard: true,
-                            isDictating: isDictationShown,
-                            stop: keys == .stop ? stop : nil,
-                            sparkle: sparkle, act: act
-                        )
+                        HStack(spacing: Metrics.Spacing.zero) {
+                            if let translation { TranslateKey(translation: translation).transition(.opacity) }
+                            DictationKeys(
+                                dictation: dictation, hasWords: keys == .send(isLit: true), send: { send(text) },
+                                start: startDictation,
+                                isCard: true,
+                                isDictating: isDictationShown,
+                                stop: keys == .stop ? stop : nil,
+                                sparkle: sparkle, act: act, network: network
+                            )
+                        }
                         .transition(.opacity)
                     }
                 }
@@ -354,9 +356,8 @@ struct AskComposer<Plus: View>: View {
         }
     }
 
-    /// Words on their own row line up with the + or the network below; with neither, the field's own leading inset holds
-    /// them.
-    private var wordsLeadingInset: CGFloat { plus != nil || network != nil ? Metrics.Spacing.m : 0 }
+    /// Words on their own row line up with the + below; without it, the field's own leading inset holds them.
+    private var wordsLeadingInset: CGFloat { plus != nil ? Metrics.Spacing.m : 0 }
 
     private var isPendantActive: Bool {
         pendant != nil && !isDictationShown && text.isEmpty

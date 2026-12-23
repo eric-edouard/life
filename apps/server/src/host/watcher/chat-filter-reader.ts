@@ -97,9 +97,9 @@ async function askModel(
   }
 }
 
-const depsNow = (): ChatFilterDeps => ({
+export const chatFilterDepsNow = (fold = chatFoldReader()): ChatFilterDeps => ({
   ask: askModel,
-  fold: chatFoldReader(),
+  fold,
   guard: async () => {
     await spendGuard();
   },
@@ -216,7 +216,7 @@ export function filterReadingsOf(
 }
 
 /** The job's state across passes, and its pass. */
-export function chatFilterReader(deps: ChatFilterDeps = depsNow()) {
+export function chatFilterReader(deps: ChatFilterDeps = chatFilterDepsNow()) {
   const failed = new Map<string, { at: number; count: number }>();
   let isRunning = false;
   let pausedUntil = 0;

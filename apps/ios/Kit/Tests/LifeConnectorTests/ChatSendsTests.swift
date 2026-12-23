@@ -781,8 +781,8 @@ private func agentDraft(_ bubbles: [String], ref: String = "dec_a", isHandEdited
     #expect(later.bubbles.map(\.words) == ["On my way", "Parfait", "à 8h alors", "Also"])
 }
 
-/// Regression case `outgoing-translation-exact` (a Send given back): his own words come back with the translation he
-/// reworded and its back-translation, his photo and his reply, so the same Send makes the same draft; a photo alone
+/// Regression case `outgoing-translation-exact` (a Send given back): his own words come back with their translation
+/// and what it says back, his photo and his reply, so the same Send makes the same draft; a photo alone
 /// brings back no empty row.
 @Test @MainActor func aGivenBackSendComesBackAsComposed() throws {
     var slot = ComposerStore<String>.Slot()
@@ -790,10 +790,9 @@ private func agentDraft(_ bubbles: [String], ref: String = "dec_a", isHandEdited
         ComposerBubble(
             words: "On my way", translated: "ไปแล้วนะ", translatedFrom: "On my way", backTranslation: "Going now")
     ]
-    slot.bubbles[0].isReworded = true
     slot.target = .reply(msg(2))
     let sent = try #require(slot.ownerComposedMessage(into: ben, isTranslated: true, files: [photo], newest: msg(3)))
-    #expect(sent.draft.translation == "Going now")
+    #expect(sent.draft.translation == "On my way")
     var back = ComposerStore<String>.Slot()
     back.giveBack([sent.returned], file: \.id)
     #expect(back.bubbles == slot.bubbles)
@@ -872,7 +871,11 @@ private func agentDraft(_ bubbles: [String], ref: String = "dec_a", isHandEdited
     func decoded<V: Decodable>(_ type: V.Type, _ name: String) throws -> V {
         try JSONDecoder.wire.decode(type, from: Data(wireText("life/\(name).json").utf8))
     }
-    #expect(try decoded(TranslatedText.self, "adapt_message_to_chat_language").text == "ส่งให้แล้วนะครับ")
+    #expect(
+        try decoded(TranslatedText.self, "adapt_message_to_chat_language")
+            == TranslatedText(
+                text: "ส่งให้แล้วนะครับ", back: "I have sent it to you",
+                differs: "Thai makes you sound a little more polite here."))
     #expect(try decoded(OwnerMessageSubmission.self, "submit_request_for_owner_typed").ref == "dec_000000000001")
     #expect(try decoded(ChatActAnswer.self, "act_in_chat_done").done == true)
     #expect(try decoded(ChatActAnswer.self, "act_in_chat_skipped").skipped != nil)

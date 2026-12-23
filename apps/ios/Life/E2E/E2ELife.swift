@@ -2,6 +2,7 @@ import LifeWire
 import Wire
 import LifeTransport
 #if DEBUG
+    import LifeUI
     import Foundation
     import MacLink
     import ServerAPI
@@ -43,7 +44,7 @@ import LifeTransport
 
         /// The stores' clock: from the instant `-e2eClock` gives, ticking (a stopped clock dates every read alike, so the
         /// store never sees a newer one).
-        internal nonisolated static let now: @Sendable () -> Date = {
+        nonisolated internal static let now: @Sendable () -> Date = {
             let start = UserDefaults.standard.string(forKey: "e2eClock").flatMap { try? Date($0, strategy: .iso8601) }
             let launched = Date()
             return { start.map { $0 + Date().timeIntervalSince(launched) } ?? Date() }
@@ -785,7 +786,9 @@ import LifeTransport
             switch tool {
             case "submit_request_for_owner":
                 let scripted: E2EReplay.SubmitReply? = E2EReplay.nextSubmit()
-                log(["tool": tool, "outcome": scripted?.outcome ?? "blocked"])
+                let typed = arguments["typed"] as? [String: Any]
+                let channel = (typed?["draft"] as? [String: Any])?["channel"] as? String
+                log(["tool": tool, "outcome": scripted?.outcome ?? "blocked", "channel": channel ?? ""])
                 guard let scripted else { return ended("Blocked in inert E2E mode.", isError: true) }
                 return ended(scripted.text, isError: scripted.isError)
             case "answer_request_for_owner":
@@ -884,6 +887,7 @@ import LifeTransport
                 var read = path.map { fixture($0, in: held) } ?? "{}"
                 if tool == "read_agent_work" { read = Self.relativeTimes(read) }
                 if tool == "read_life_conversation" { read = Self.withLastAskKey(read, in: held.dir) }
+                if tool == "read_messaging_chat_page" { read = E2EReplay.newest(arguments["limit"] as? Int, of: read) }
                 let caught = steps.reversed().compactMap { $0.reads?["read_chat_list.filter"] }.first
                 let text =
                     tool == "read_chat_list"

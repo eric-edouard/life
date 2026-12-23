@@ -110,11 +110,15 @@ struct AskField: View {
     var cancelMessageTarget: () -> Void = {}
     /// False while what Send would send may not go yet (a chat's bubble still translating, too many bubbles): muted.
     var isSendReady = true
-    /// A merged chat's network, inside the field.
+    /// A merged chat's network, on Send.
     var network: ComposerNetwork?
     /// A chat's sparkle, in Send's slot while the field is empty.
     var sparkle: ComposerSparkle?
-    /// A tap on a quick edit of the open draft ("Shorter"), shown as chips while he says what to change.
+    /// A translated chat's switch, inside the field.
+    var translation: ComposerTranslation?
+    /// His Send opens the review of its translation first.
+    var reviewsFirst = false
+    /// A tap on one of the open draft's quick edits ("Shorter"), shown as chips while he says what to change.
     var pickQuickEdit: (String) -> Void = { _ in /* no draft, no chips */ }
 
     @Environment(OutsideThreadDoor.self) private var door
@@ -131,11 +135,12 @@ struct AskField: View {
     @State private var dictationResetToken = 0
     private var isAttaching: Bool { canAttach && draftEdit == nil }
 
-    private var act: SendKey.Act { draftEdit.map { $0.isByHand ? .save : .askLife } ?? .send }
+    private var act: SendKey.Act {
+        if reviewsFirst { return .review }
+        return draftEdit.map { $0.isByHand ? .save : .askLife } ?? .send
+    }
     /// What he writes about in the draft: one of its messages, or what to change.
     private var draftKey: String? { draftEdit.map { "\($0.ref):\($0.isByHand ? "\($0.bubble)" : "change")" } }
-
-    private var hasBar: Bool { draftEdit != nil || messageTarget != nil }
 
     private var prompt: String {
         switch draftEdit?.kind {
@@ -191,7 +196,7 @@ struct AskField: View {
                     filesUp: attachments.map { $0.sent != nil }, takesFiles: isAttaching,
                     canSend: owner.canSend && !isDraftEditBusy && isSendReady),
                 send: send, stop: stop, plus: isAttaching ? attachMenu : nil, network: network,
-                sparkle: sparkle, act: act,
+                sparkle: sparkle, translation: translation, act: act,
                 resetKey: "\(cards.pairing):\(draftKey ?? ""):\(dictationResetToken)",
                 recoveryTarget: draftKey.map { "composer:draft:\($0)" } ?? owner.recoveryTargetKey,
                 textFieldID: draftEdit?.ref ?? "composer",
@@ -209,14 +214,12 @@ struct AskField: View {
                 draftEdit.map { edit in edit.kind == .byWords ? AID.askChange(edit.ref) : AID.askHandEdit(edit.ref) }
             )
             .font(.ownerMessage).foregroundStyle(Palette.fg)
-            .padding(.leading, isAttaching || network != nil ? Metrics.Spacing.s : Metrics.Spacing.l)
+            .padding(.leading, isAttaching ? Metrics.Spacing.s : Metrics.Spacing.l)
             .padding(.trailing, Metrics.Spacing.s)
-            .background(hasBar ? Palette.tint : .clear, in: .rect(cornerRadius: Metrics.Radius.sheet))
-            .padding(.horizontal, hasBar ? Metrics.Spacing.xs : Metrics.Spacing.zero)
-            .padding(.bottom, hasBar ? Metrics.Spacing.xs : Metrics.Spacing.zero)
         }
         // Not `.interactive()`: it takes the taps meant for the +'s menu once the field grows.
         .barGlass(in: .rect(cornerRadius: Metrics.Radius.pill))
+        .motion(Motion.keyboard, value: messageTarget)
         .motion(Motion.standard, value: attachments)
         .motion(Motion.standard, value: attachments.map(\.isUploading))
         .motion(Motion.standard, value: pendantNotice?.id)

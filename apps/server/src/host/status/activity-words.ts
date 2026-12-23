@@ -177,6 +177,7 @@ const TRIED: Record<string, string> = {
   "matter-observer": "check for things that need you",
   "matter-visual": "make a picture",
   "messaging-chat-filters": "sort your chats",
+  "messaging-translate-received": "translate messages you received",
   "naming-queue": "identify speakers",
   nightly: "finish the nightly review",
   "owner-step-look": "check your next steps",
