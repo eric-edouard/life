@@ -390,8 +390,8 @@ header p,
 
 .l {
   display: block;
-  width: 38px;
-  height: 38px;
+  width: calc(45px * var(--mark-scale));
+  height: calc(45px * var(--mark-scale));
   background: var(--on);
   mask: url("./life-l.svg") center / contain no-repeat;
 }

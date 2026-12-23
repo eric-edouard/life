@@ -232,6 +232,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
 - The thread is chat-first. Asks and matters in it are text links (`ChatLinkRow`), never cards. A tapped ask, matter
   or person opens full screen over the thread with a blurred backdrop, zoomed from the centre, swiped sideways to close,
   the thread's scroll kept.
+- "Open Life" is a control (Lock Screen, Control Center, Action button) and a circle under the Lock Screen's clock: one tap opens the app, nothing more. "Talk to Life" is a second control: it opens the main chat already listening.
 - A tapped card push opens its Ask at once: no flash of the chat, no keyboard.
 - He tunes Life's pacing by asking Ask Life (his preferences): how many days ahead a step he owes asks him, how near
   a deadline a push breaks through, how long an agent waits on his own promise, the reminder on Life's appointments,

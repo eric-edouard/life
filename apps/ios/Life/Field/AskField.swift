@@ -82,6 +82,8 @@ struct AskField: View {
     var canAttach = true
     /// The main chat's field, in front of everything: it takes what he shared from another app.
     var canTakeShares = false
+    /// Set once to start listening with no tap; the composer takes it back as it starts.
+    var startsTalking: Binding<Bool> = .constant(false)
     let isWorking: Bool
     var isFocused: FocusState<Bool>.Binding
     /// Context-aware placeholder when an Ask, Matter, or Profile overlay is open.
@@ -195,7 +197,8 @@ struct AskField: View {
                     }
                     guard draftEdit == nil, !isWorking, life.isPaired else { return }
                     keepThreadWarmWhileComposing()
-                }
+                },
+                startsTalking: startsTalking
             )
             .identified(
                 draftEdit.map { edit in edit.kind == .byWords ? AID.askChange(edit.ref) : AID.askHandEdit(edit.ref) }

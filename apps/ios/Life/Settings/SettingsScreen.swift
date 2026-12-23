@@ -51,13 +51,16 @@ struct SettingsScreen: View {
     private func openInitial() {
         guard !hasOpenedInitial, door.settingsPath.isEmpty, let initial else { return }
         switch initial {
-        case .phone(let page): door.settingsPath = [.phone(page)]
+        case .phone(let page): door.settingsPath = SettingsLinks.pages[page.rawValue] ?? [.phone(page)]
         case .ownerVoice, .reconnectNetwork: return
         case .setting(let key):
-            guard let view = settings.value else { return }
-            guard let place = SettingsMap.place(of: key, in: view) else { break }
+            let view = settings.value
+            guard let place = SettingsMap.place(of: key, in: view) else {
+                if view == nil { return }
+                break
+            }
             door.settingsPath = place.path
-            if let setting = place.setting.flatMap(view.setting) { door.openSetting(setting) }
+            if let setting = place.setting.flatMap({ view?.setting($0) }) { door.openSetting(setting) }
         }
         hasOpenedInitial = true
     }

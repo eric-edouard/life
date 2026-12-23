@@ -17,7 +17,7 @@
   "Export": ["Root"],
   "Field": ["Connector", "Dictation", "Items", "Messaging", "Root", "Toasts"],
   "Health": ["Sync"],
-  "Intents": ["Pendant", "Sync"],
+  "Intents": ["Pendant", "Siri", "Sync"],
   "Items": [
     "Blocks",
     "Connector",
