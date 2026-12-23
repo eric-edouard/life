@@ -39,7 +39,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let place = MoveToApplications.plan()
         guard place == .stay else {
             // One hop only: a Life this move already opened that still isn't in place asks him to move it by hand.
-            if ProcessInfo.processInfo.arguments.contains(MoveToApplications.relaunched) {
+            if ProcessInfo.processInfo.arguments.contains(LaunchArgument.relaunched) {
                 MoveToApplications.showMoveByHand()
             } else {
                 MoveToApplications.follow(place)
@@ -242,7 +242,24 @@ private struct LifeMenuBarLabel: View {
     }
 }
 
+/// Where the program starts. Run from a shell with a word Life doesn't know, or to ask its version, it must never become
+/// a Life on his data: that is settled before the app, its lock or a helper exists.
 @main
+enum Launch {
+    @MainActor static func main() {
+        switch LaunchArgument.use(of: Array(CommandLine.arguments.dropFirst())) {
+        case .start:
+            LifeApp.main()
+        case .version:
+            print(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "unknown")
+            exit(EXIT_SUCCESS)
+        case .refuse(let word):
+            fputs("Life doesn't know \(word), so it did not start.\n", stderr)
+            exit(EX_USAGE)
+        }
+    }
+}
+
 struct LifeApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     private var supervisor: Supervisor { delegate.supervisor }
