@@ -95,7 +95,7 @@ const lookChanges = (map, look) => [
 
   // A phone starts at a size that can be read, from the top left, and the map moves under the finger.
   ["  const k = Math.min(a.w / (b.w + 40), a.h / (b.h + 20), 1.1);\n  setT({ k, x: a.x + (a.w - b.w * k) / 2 - b.x * k,",
-    "  const front = state.container === 'root' && (FRONT.rows || FRONT.columns);\n  const k = Math.max(Math.min(a.w / (b.w + 40), a.h / (b.h + 20), 1.1), isPhone() ? (front ? a.w / b.w : 0.5) : 0);\n  setT({ k, x: a.x + Math.max(0, (a.w - b.w * k) / 2) - b.x * k,"],
+    "  const front = state.container === 'root' && (FRONT.rows || FRONT.columns);\n  if (front && !isPhone()) a.h -= 44; // the zoom buttons stay clear of the cards\n  const k = Math.max(Math.min(a.w / (b.w + 40), a.h / (b.h + 20), 1.1), isPhone() ? (front ? a.w / b.w : 0.5) : 0);\n  setT({ k, x: a.x + Math.max(0, (a.w - b.w * k) / 2) - b.x * k,"],
 
   // Pointing at a box brings out its lines.
   ["g.addEventListener('mouseenter', (ev) => tipSoon(ev, () => cardTip(c.id)));", "g.addEventListener('mouseenter', (ev) => { for (const x of state.edgeEls.values()) x.g.classList.toggle('near', x.e.a === c.id || x.e.b === c.id); tipSoon(ev, () => cardTip(c.id)); });\n    g.addEventListener('mouseleave', () => { for (const x of state.edgeEls.values()) x.g.classList.remove('near'); });"],
