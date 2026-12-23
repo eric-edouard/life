@@ -61,7 +61,7 @@ const COOKIES = stepOf({
 const { promise: never } = Promise.withResolvers<undefined>();
 
 let queue: Answer[] = [];
-let asked: { input: NetworkSignIn; signal: AbortSignal }[] = [];
+let asked: { input: z.infer<typeof NetworkSignIn>; signal: AbortSignal }[] = [];
 let refusals: string[] = [];
 const gateway = Bun.serve({
   async fetch(req) {

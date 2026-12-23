@@ -64,8 +64,9 @@ const Line = z.union([
   z.object({ stage: z.string() }),
   z.object({ error: z.string() }),
   z.object({ status: z.literal("step"), step: Step }),
-  z.looseObject({ status: z.enum(["done", "waiting"]) }),
+  z.object({ status: z.enum(["done", "waiting"]) }),
 ]);
+type SignInCall = z.infer<typeof NetworkSignIn>;
 type Reply = Exclude<z.infer<typeof Line>, { stage: string }>;
 
 /** What stops a sign-in, in words the page shows as they are. */
@@ -108,7 +109,7 @@ const lineOf = (text: string) => {
 
 /** One call to the gateway: its stages to `onStage` as they pass, and its answer. */
 async function askGateway(
-  input: NetworkSignIn,
+  input: SignInCall,
   gateway: string,
   onStage: (stage: string) => void,
   signal: AbortSignal
@@ -208,7 +209,7 @@ const drawnOf = (reply: Reply) => {
 
 /** One of the page's steps, to its next one: a cookie step is answered here and never sent on. */
 async function runSignIn(
-  asked: NetworkSignIn,
+  asked: SignInCall,
   host: NetworkSignInHost,
   send: (line: object) => void,
   signal: AbortSignal

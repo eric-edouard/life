@@ -171,7 +171,13 @@ const sourceOf = (start: string, fn: string) => {
 test("a change on the agents page alone redraws it (its state is in the snapshot)", () => {
   const snapshot = vmValueOf(
     `(function () { ${sourceOf("function snapshot() {", "function snapshot")} return snapshot; })()`,
-    { AGENTS, S, voice: { view: {} }, whatsapp: { view: {} } },
+    {
+      AGENTS,
+      messaging: { view: {} },
+      S,
+      voice: { view: {} },
+      whatsapp: { view: {} },
+    },
     (v): v is () => string => typeof v === "function"
   );
   const now = snapshot();
