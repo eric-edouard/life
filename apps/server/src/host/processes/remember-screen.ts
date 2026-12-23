@@ -25,7 +25,7 @@ const RESTART_MS = 30 * SECOND;
 /** How long a helper told to leave has before it is killed. */
 const LEAVES_WITHIN_MS = 3 * SECOND;
 
-/** `not-allowed` is a Mac's: Screen Recording is off. `no-language` and `stuck` are a PC's: no text recognition is installed, or a look never ended, so it left. */
+/** `not-allowed` is a Mac's: Screen Recording is off. `no-language` and `stuck` are a PC's: no text recognition is installed, or a look took far too long, so it left. */
 const HELPER_STATES = [
   "watching",
   "not-allowed",
