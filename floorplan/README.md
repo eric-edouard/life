@@ -5,7 +5,7 @@
 
 Click a box to open it. **Start here** gives a short tour and **Flows** follows one example from start to end.
 The Product and Technical switch opens the matching place on the other map.
-Between boxes, only written connections show. To see every file import, turn on **Uses** in the filter menu.
+Between boxes, only written connections show. To add file imports between the boxes of a view, turn on **Uses** in the filter menu. The side panel lists the others.
 
 ## Files
 

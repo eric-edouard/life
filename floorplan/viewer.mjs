@@ -35,8 +35,13 @@ export const viewerChanges = (map) => [
   ["label: 'Developer tools', hint: 'scripts, tests, deployment'", "label: 'Development', hint: ''"],
   ["(() => {\n  const SC = window.Floorplan;\n  if (!SC) return;\n\n  // [display name", "(() => {\n  return;\n  const SC = window.Floorplan;\n  // [display name"],
 
+  // Lines run from the source to the reader, so the columns and lists say where from and where to.
+  ["[[span(ins), 'Used by']", "[[span(ins), 'From']"],
+  ["[span(outs), 'Uses']", "[span(outs), 'To']"],
+  ["listSec('Used by', c.inn) + listSec('Depends on', c.out)", "listSec('From', c.inn) + listSec('To', c.out)"],
+
   // Lines: one per pair of boxes and direction, whatever its kinds. Imports from and to the outside are in the side panel.
-  ["  const add = (a, b, l, w = l.w) => {\n    const key = `${a}>${b}>${l.k}`;", "  const add = (a, b, l, w = l.w) => {\n    const key = `${a}>${b}`;"],
+  ["  const add = (a, b, l, w = l.w) => {\n    const key = `${a}>${b}>${l.k}`;", "  const add = (a, b, l, w = l.w) => {\n    const key = `${a}>${b}`;\n    const seen = agg.get(key);\n    if (seen?.k === 'import') seen.k = l.k;"],
   ["function buildView(container) {", `const VIEWS = ${JSON.stringify(VIEWS)};\nfunction buildView(container) {`],
   [
     "if (!pa || !pb) continue;\n    if (pa.item && pb.item)",
