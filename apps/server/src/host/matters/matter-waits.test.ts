@@ -575,15 +575,14 @@ const setupReplayRecoveryDirs = async (): Promise<{
   return paths;
 };
 
-it("a conversation that went on after it closed wakes its matter once more, citing the same turn", () => {
+it("a conversation whose end moved wakes its matter again, citing the same turn, unless its bare turn is remembered", () => {
   const waiting = openWatchesOf([
     matter("matter_00000000c240", [
       { after: SINCE, channels: ["voice"] } as MatterWatch["triggers"][number],
     ]),
   ]);
   const ref = "job-1:0@2026-11-28T10:05:00.000Z";
-  const seen: Record<string, string> = {};
-  const look = (until: string) => {
+  const look = (until: string, seen: Record<string, string>) => {
     const event = {
       matchable: {
         at: "2026-11-28T10:05:00.000Z",
@@ -602,13 +601,19 @@ it("a conversation that went on after it closed wakes its matter once more, citi
     );
     return recordWaitMatches(matched, waiting, seen, now).wakes;
   };
-  const first = look("2026-11-28T10:10:00.000Z");
+  const seen: Record<string, string> = {};
+  const first = look("2026-11-28T10:10:00.000Z", seen);
   expect(first.map((w) => w.source?.sourceRef)).toEqual([ref]);
-  expect(look("2026-11-28T10:10:00.000Z")).toEqual([]);
-  const grown = look("2026-11-28T10:30:00.000Z");
+  expect(look("2026-11-28T10:10:00.000Z", seen)).toEqual([]);
+  const grown = look("2026-11-28T10:30:00.000Z", seen);
   expect(grown.map((w) => w.source?.sourceRef)).toEqual([ref]);
   // Its own id: the agent service queues an id once.
   expect(grown[0]?.eventId).not.toBe(first[0]?.eventId);
+  // Heard before ids held the end.
+  const old = Object.fromEntries(
+    waiting.map((w) => [seenKeyOf(w.watchKey, ref), SINCE])
+  );
+  expect(look("2026-11-28T10:10:00.000Z", old)).toEqual([]);
 });
 
 describe("matter-waits replay recovery", () => {

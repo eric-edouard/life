@@ -14,6 +14,7 @@ import {
   register,
   setAssignmentWakeConditions,
 } from "../assignments/assignment-writes";
+import { queue } from "../store/agent-service-writes";
 import {
   advance,
   ahead,
@@ -30,7 +31,8 @@ afterEach(() => {
   setSystemTime();
 });
 
-test("a conversation wakes an agent once, and once more when it went on after it closed", async () => {
+/** An agent waiting on voice from now on, and what is queued for it once a made-up conversation is heard. */
+async function waiting() {
   const s = setup();
   s.agentService.channels = [{ ...voiceChannelOf(s.dir), block: () => null }];
   const id = register(s.agentService, {
@@ -72,8 +74,28 @@ test("a conversation wakes an agent once, and once more when it went on after it
       (e) => JSON.parse(e.payload).until
     );
   };
+  return {
+    assignment: asgOf(s.agentService, id),
+    at,
+    db: s.agentService.db,
+    heard,
+  };
+}
+
+test("a conversation wakes an agent once, and again each time its end moves", async () => {
+  const { at, heard } = await waiting();
   expect(await heard(10, true)).toEqual([at(10)]);
   expect(await heard(10, true)).toEqual([at(10)]);
   expect(await heard(30, false)).toEqual([at(10)]);
   expect(await heard(30, true)).toEqual([at(10), at(30)]);
+  expect(await heard(40, true)).toEqual([at(10), at(30), at(40)]);
+});
+
+test("one heard before ids held the end wakes nobody again", async () => {
+  const { assignment, at, db, heard } = await waiting();
+  const eventId = `job-1:0@${at(5)}`;
+  queue(db, "conversation.recorded", [
+    { assignment, eventId, payload: { until: at(10) } },
+  ]);
+  expect(await heard(10, true)).toEqual([at(10)]);
 });

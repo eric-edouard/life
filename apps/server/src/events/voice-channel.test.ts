@@ -7,6 +7,7 @@ import { HOUR, iso, MIN } from "../core/clock";
 import { setSettings, settings } from "../core/settings";
 import { NO_DELETIONS } from "../memory/corrections/deletions";
 import { readPeople } from "../memory/people/read-people";
+import { encode } from "../memory/store/page-cursor";
 import type { transcripts } from "../memory/units/unit-words";
 import {
   conversation,
@@ -169,7 +170,7 @@ test("a bare filter on voice is refused as too wide; a person, words or a window
   );
 });
 
-test("conversation.recorded on the connector: a closed conversation with the words named comes once, and once more if it went on", async () => {
+test("conversation.recorded on the connector: a closed conversation with the words named comes once, and again each time its end moves", async () => {
   setSystemTime(START);
   const before = settings();
   setSettings({ ...before, sources: [...before.sources, "voice"] });
@@ -213,7 +214,14 @@ test("conversation.recorded on the connector: a closed conversation with the wor
     expect(grown.events.map((e) => [e.data.turn, e.data.until])).toEqual([
       [`j1:0@${at(10)}`, at(30)],
     ]);
-    expect((await poll(grown.cursor)).events).toEqual([]);
+    // Its end moves without it opening again.
+    said("c1", "j1", 10, 40);
+    const longer = await poll(grown.cursor);
+    expect(longer.events.map((e) => e.data.until)).toEqual([at(40)]);
+    expect((await poll(longer.cursor)).events).toEqual([]);
+    // Heard before ids held the end: its bare turn is remembered.
+    const old = encode({ seen: { [`j1:0@${at(10)}`]: at(20) }, since: START });
+    expect((await poll(old)).events).toEqual([]);
   } finally {
     setSettings(before);
   }

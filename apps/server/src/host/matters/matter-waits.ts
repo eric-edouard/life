@@ -226,7 +226,8 @@ const canMatchWatch = (
   !(
     (x.isOwnerHeld && !x.canCloseByCode) ||
     matchedKeys.has(matchKeyOf(x, e)) ||
-    seen.has(seenKeyOf(x.watchKey, eventIdOf(e.source)))
+    seen.has(seenKeyOf(x.watchKey, eventIdOf(e.source))) ||
+    seen.has(seenKeyOf(x.watchKey, e.source.ref))
   ) &&
   isOnOrAfter(e.when ?? e.source, x.since) &&
   x.isMatch(e.matchable);
