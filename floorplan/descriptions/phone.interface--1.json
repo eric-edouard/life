@@ -92,10 +92,6 @@
       "name": "Gallery sample entry",
       "description": "Defines one named sample in the component gallery."
     },
-    "apps/ios/Life/DesignSystem/Catalog/CatalogView+Timeline.swift": {
-      "name": "Timeline samples",
-      "description": "Adds gallery samples of the timeline block with made-up events."
-    },
     "apps/ios/Life/DesignSystem/CheckLine.swift": {
       "name": "Progress check line",
       "description": "Shows one check as passed, running, waiting or failed."
