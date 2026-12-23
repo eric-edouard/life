@@ -1,0 +1,132 @@
+import Foundation
+import LocalAuthentication
+import Security
+
+/// His computer's administrator password on this phone (Vault plan, section 4; Unlock will read the same item): one
+/// generic password, this device only, never synced, behind the Face ID enrolled when it was kept
+/// (`biometryCurrentSet`), named by the paired computer's link id. Kept only once macOS accepted it. It leaves the phone
+/// only in `POST /admin/run` over the Mac link, on his tap. A phone with no Face ID or Touch ID keeps nothing.
+@preconcurrency @MainActor public final class MacPassword {
+    /// What the computer said of the password it was sent.
+    public enum Verdict: Sendable, Equatable { case accepted, refused, notAsked }
+
+    /// What an approval came to: the computer's verdict, or nothing sent.
+    public enum Approval: Sendable, Equatable {
+        case sent(Verdict)
+        /// He cancelled Face ID, or a kept password can no longer be read: nothing was sent.
+        case notSent
+    }
+
+    nonisolated static let service = "life.mac-password"
+
+    nonisolated private let items: any SavedLoginItems
+    private let hasBiometry: () -> Bool
+    private let authenticate: @Sendable (String) async -> Bool
+
+    public init(
+        items: any SavedLoginItems = SystemSavedLoginItems(),
+        hasBiometry: @escaping () -> Bool = {
+            LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
+        },
+        authenticate: @escaping @Sendable (String) async -> Bool = MacPassword.deviceOwner
+    ) {
+        (self.items, self.hasBiometry, self.authenticate) = (items, hasBiometry, authenticate)
+    }
+
+    /// Face ID, Touch ID or the passcode, on a fresh context.
+    @concurrent nonisolated public static func deviceOwner(_ reason: String) async -> Bool {
+        (try? await LAContext().evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)) ?? false
+    }
+
+    /// Whether this phone keeps the password of the computer with this link id: attributes alone, no Face ID.
+    public func isKept(for link: String) -> Bool { links().contains(link) }
+
+    /// His tap on Run once. `typed` is what he just typed, nil for the kept one. Face ID comes first every time; `send`
+    /// hands the password to the computer once. It is kept only on `accepted`, and a `refused` one is forgotten. When
+    /// `send` throws, nothing changes: a typed one is dropped.
+    public func approve(
+        typed: String?, link: String, reason: String, send: (String) async throws -> Verdict
+    ) async rethrows -> Approval {
+        let password: String
+        if let typed {
+            guard await authenticate(reason) else { return .notSent }
+            password = typed
+        } else {
+            guard let kept = await Self.read(items, link: link, reason: reason) else { return .notSent }
+            password = kept
+        }
+        let verdict = try await send(password)
+        switch verdict {
+        case .accepted: if typed != nil { keep(password, for: link) }
+        case .refused: forget(link)
+        case .notAsked: break
+        }
+        return .sent(verdict)
+    }
+
+    public func forget(_ link: String) { _ = items.delete(Self.query(link)) }
+
+    /// Unpaired, or paired with another computer: every password not named by `link` goes.
+    public func sweep(keeping link: String?) {
+        for kept in links() where kept != link { forget(kept) }
+    }
+
+    /// Whether this phone keeps any: Saved logins shows its one row.
+    public var isKeptAny: Bool { !links().isEmpty }
+
+    private func keep(_ password: String, for link: String) {
+        guard hasBiometry(), let item = Self.newItem(link, password: password) else { return }
+        forget(link)
+        _ = items.add(item)
+    }
+
+    private func links() -> [String] {
+        let (status, result) = items.copyMatching(Self.listQuery)
+        guard status == errSecSuccess, let rows = result as? [[String: Any]] else { return [] }
+        return rows.compactMap { $0[kSecAttrAccount as String] as? String }
+    }
+
+    /// Off the main thread: the read waits on Face ID, on a fresh context each time. One that Face ID re-enrolled left
+    /// unreadable is removed, so he types it again.
+    @concurrent nonisolated private static func read(_ items: any SavedLoginItems, link: String, reason: String) async
+        -> String?
+    {
+        let context = LAContext()
+        context.localizedReason = reason
+        let query = query(link).merging([
+            kSecReturnData as String: true, kSecUseAuthenticationContext as String: context,
+        ]) { $1 }
+        let (status, result) = items.copyMatching(query)
+        if status == errSecItemNotFound || status == errSecAuthFailed { _ = items.delete(Self.query(link)) }
+        guard status == errSecSuccess, let data = result as? Data else { return nil }
+        return String(bytes: data, encoding: .utf8)
+    }
+
+    // MARK: Queries
+
+    nonisolated static func query(_ link: String) -> [String: Any] {
+        [
+            kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
+            kSecAttrAccount as String: link,
+        ]
+    }
+
+    nonisolated static var listQuery: [String: Any] {
+        [
+            kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
+            kSecMatchLimit as String: kSecMatchLimitAll, kSecReturnAttributes as String: true,
+        ]
+    }
+
+    /// Nil when the access control can't be made: never an item without it.
+    nonisolated static func newItem(_ link: String, password: String) -> [String: Any]? {
+        guard
+            let access = SecAccessControlCreateWithFlags(
+                nil, kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly, .biometryCurrentSet, nil)
+        else { return nil }
+        return query(link).merging([
+            kSecValueData as String: Data(password.utf8), kSecAttrAccessControl as String: access,
+            kSecAttrSynchronizable as String: false,
+        ]) { $1 }
+    }
+}

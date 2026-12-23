@@ -8,7 +8,7 @@ extension RequestForOwner {
     /// the read.
     public struct Need: Decodable, Sendable, Equatable {
         public enum Kind: String, UnknownTolerant, Sendable {
-            case access, account, amount, signin, app, call, event, link, place, text, qr
+            case access, account, admin, amount, signin, app, call, event, link, place, text, qr
             case unknown
         }
 
@@ -56,6 +56,13 @@ extension RequestForOwner {
         let googleMapsUrl: URL?
         let appleMapsUrl: URL?
         let boltUrl: URL?
+        /// An admin command as Life wrote it, quoted, the computer it runs on, the asker's words on what it affects, and
+        /// the files it uses that other programs can change (`admin`).
+        let commandLine: String?
+        let computer: String?
+        let affects: String?
+        let uses: [Use]?
+        public struct Use: Decodable, Sendable, Equatable { public let path: String }
         /// An access card's steps, each as Life read it on the Mac (until the card's own view, life#1558).
         public let steps: [AccessStep]?
 
@@ -92,6 +99,10 @@ extension RequestForOwner {
             asksOther = try? c.decodeIfPresent(Bool.self, forKey: .asksOther)
             ref = try? c.decodeIfPresent(String.self, forKey: .ref)
             steps = try? c.decodeIfPresent([AccessStep].self, forKey: .steps)
+            commandLine = try? c.decodeIfPresent(String.self, forKey: .commandLine)
+            computer = try? c.decodeIfPresent(String.self, forKey: .computer)
+            affects = try? c.decodeIfPresent(String.self, forKey: .affects)
+            uses = try? c.decodeIfPresent([Use].self, forKey: .uses)
             func link(_ key: CodingKeys) -> URL? {
                 (try? c.decodeIfPresent(String.self, forKey: key)).flatMap { $0.flatMap(URL.init(string:)) }
             }
@@ -104,7 +115,9 @@ extension RequestForOwner {
         private enum CodingKeys: String, CodingKey {
             case kind, line, bank, number, holder, scheme, value, currency, label, text, url, vendor, name, role, place,
                 reminders, copy,
-                payload, source, account, asks, asksOther, ref, googleMapsUrl, appleMapsUrl, boltUrl, steps
+                payload, source, account, asks, asksOther, ref, googleMapsUrl, appleMapsUrl, boltUrl, steps,
+                commandLine,
+                computer, affects, uses
         }
 
         /// The rows the card draws, decided here once: the view only draws them. A need whose fields say nothing
@@ -195,7 +208,8 @@ extension RequestForOwner {
                     ].compactMap(\.self)
             // A code's line without its text; an access card's steps (Life's line: numbered, each with its status) until its own view (life#1558).
             // A call is its own box (`call`); one whose number this phone won't dial is its line, with no button.
-            case .access, .call, .qr, .unknown: rows = []
+            // An admin command is its own box (`adminCommand`); without its fields, its line.
+            case .access, .admin, .call, .qr, .unknown: rows = []
             }
             return rows.isEmpty ? [NeedRow(glyph: .note, text: line)] : rows
         }
@@ -211,6 +225,14 @@ extension RequestForOwner {
             return Call(
                 name: name, number: grouped.filter { $0 != " " } == number ? grouped : number,
                 role: role?.wordsOrNil, source: source, url: url)
+        }
+
+        /// The one command he approves (`admin`), when Life sent the whole of it.
+        public var adminCommand: AdminCommand? {
+            guard kind == .admin, let commandLine = commandLine?.wordsOrNil else { return nil }
+            return AdminCommand(
+                commandLine: commandLine, computer: computer?.wordsOrNil ?? "your computer",
+                affects: affects?.wordsOrNil, uses: (uses ?? []).map(\.path))
         }
 
         /// A sign-in's site as he reads it: its host, only for an https address (`signin`).
@@ -248,6 +270,15 @@ extension RequestForOwner {
             value.rounded() == value ? String(Int(value)) : String(format: "%.2f", value)
         }
     }
+}
+
+/// A command Life runs as administrator on his yes, as its box draws it (`RequestForOwner.Need.adminCommand`).
+public struct AdminCommand: Sendable, Equatable {
+    public let commandLine: String
+    public let computer: String
+    /// The asker's words, never Life's.
+    public let affects: String?
+    public let uses: [String]
 }
 
 /// A phone call only he can make, as its box draws it (`RequestForOwner.Need.call`).

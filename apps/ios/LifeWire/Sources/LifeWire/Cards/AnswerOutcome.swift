@@ -65,8 +65,34 @@ public struct AnswerOutcome: Sendable, Equatable {
     /// so only a step seen done carries over.
     public static func of(closed: RequestThreadItem.Closed?, asked: RequestForOwner?) -> Self? {
         guard closed?.withdrawn == nil else { return nil }
+        if let run = run(closed: closed, asked: asked) { return run }
         let seen = asked?.doneSeen.flatMap { $0.state == .seen ? $0 : nil }
         return of(added: closed?.added, doneSeen: seen, needs: asked?.needs)
+    }
+
+    /// An admin command he approved: running until Life wrote how it ended. Never "it ran" for an error: sudo's own
+    /// refusal of a command looks the same.
+    private static func run(closed: RequestThreadItem.Closed?, asked: RequestForOwner?) -> Self? {
+        let picked = closed?.answer?.options ?? []
+        guard closed?.options?.contains(where: { $0.runsAdmin == true && picked.contains($0.id) }) == true else {
+            return nil
+        }
+        let computer =
+            asked?.needs?.compactMap(\.adminCommand).first?.computer ?? "your computer"
+        guard let ran = closed?.ran else { return Self(state: .looking, line: "Running on \(computer)") }
+        return switch ran.result {
+        case .done: Self(state: .settled, line: "Done on \(computer)")
+        case .failed:
+            Self(
+                state: .waitingOnSomeone,
+                line: ["It ended with an error", ran.lastLine?.wordsOrNil].compactMap(\.self).joined(separator: ": "))
+        case .nothing:
+            Self(
+                state: .waitingOnSomeone,
+                line: ["Nothing ran", ran.error?.wordsOrNil].compactMap(\.self).joined(separator: ": "))
+        case .unknown:
+            Self(state: .waitingOnSomeone, line: "No result yet: it may still be running, or Life stopped")
+        }
     }
 
     private static func of(
