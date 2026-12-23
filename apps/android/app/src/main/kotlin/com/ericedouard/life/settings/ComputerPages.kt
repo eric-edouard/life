@@ -337,6 +337,10 @@ private fun DayExample(choice: ComputerSleep.Choice, isNow: Boolean) {
 @Composable
 internal fun SetupRows(app: App, view: SettingsView) {
     val (permissions, steps) = view.macSteps.partition { it.id.startsWith("permission:") }
+    RemindAgain(
+        app, "When a step here is not done, or stops", SettingsReminders.SETUP, SettingsAlert.AccessGone.id,
+        *(view.setupSteps.orEmpty().map { "step:${it.id}" }.toTypedArray()),
+    )
     if (view.macSteps.isEmpty()) Said("Unknown right now")
     steps.forEach { StepRow(app, view, it) }
     if (permissions.isNotEmpty()) SettingsHeading(if (view.hostUnlock == null) "Permissions" else "macOS permissions")
@@ -352,6 +356,7 @@ internal fun ConnectionContent(app: App) {
     PageFrame(app, "Connection", field = { AskForChange(app, SettingsAsk.of(SettingsArea.Computer)) }) { padding ->
         SettingsColumn(padding) {
             Said("How this phone reaches Life", isLarge = true)
+            RemindAgain(app, "When it can’t be reached", SettingsAlert.OutOfReach.id, SettingsAlert.Offline.id)
             Half.entries.forEach { ConnectionRows(app, it) }
             SettingsRow("Pairing", "What this phone is paired with") { app.pages.open(PairPage) }
             model.view?.let { ConnectionSettings(app, it) }

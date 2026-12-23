@@ -21,7 +21,45 @@ import kotlinx.serialization.json.putJsonObject
 import org.junit.Test
 
 class SettingsPictures : Pictures() {
-    @Test fun home() = at("settings", "Settings", "What needs him first, with its button, then the seven areas.", "", Light, Dark, LargeText, Wide) { see("Pendant") }
+    @Test fun home() = at("settings", "Settings", "All good, then the seven areas.", "", Light, life = { withSetup("backup" to "done") }) { see("All good") }
+
+    @Test fun alert() = at("settings-alert", "Settings, something stopped", "One card in place of the title, its fix and its way out; what waits behind it on one line.", "", Light, Dark, LargeText, Wide, life = ::withAlerts) {
+        see("Backup stopped")
+    }
+
+    @Test fun later() = at("settings-remind-later", "Settings, putting the card away", "Tomorrow, in a week or never.", "", life = ::withAlerts) {
+        tapIcon("Remind me later: Backup stopped")
+        see("Never remind me")
+    }
+
+    @Test fun goWithout() = at("settings-alert-way-out", "Settings, going without backup", "The question before backup is turned off.", "", life = ::withAlerts) {
+        tap("Go without")
+        see("Turn off backup?")
+    }
+
+    @Test fun waiting() = at("settings-waiting", "Settings, Waiting for you", "Everything that needs him, each with its button.", "", Light, LargeText, life = ::withAlerts) {
+        tap("2 more waiting")
+        see("Google stopped working")
+    }
+
+    @Test fun setupLeft() = at("settings-finish-setup", "Settings, Finish your setup", "How many steps are left and what the next one gives.", "", Light, Dark, LargeText, life = {
+        withSetup("backup" to "done", "google" to "done", "power" to "needed", "reach" to "needed")
+    }) { see("Finish your setup") }
+
+    private fun withAlerts() = withSetup("backup" to "broken", "google" to "broken", "power" to "needed")
+
+    /** Life's own settings, with these setup steps in these states. */
+    private fun withSetup(vararg states: Pair<String, String>): MadeUpLife {
+        val words = mapOf(
+            "backup" to ("Backup" to "An encrypted copy of your memory, if your computer breaks"), "google" to ("Google" to "Life knows your mail and your calendar"),
+            "power" to ("Never sleep" to "Life works at night, even with the lid closed"), "reach" to ("Use Life away from home" to "Your phone reaches Life from anywhere"),
+        )
+        val steps = states.map { (id, state) ->
+            buildJsonObject { put("id", id); put("label", words.getValue(id).first); put("gain", words.getValue(id).second); put("state", state); put("macStep", id) }
+        }
+        val settings = Json.parseToJsonElement(MadeUpLife.fixture("read_settings")!!).jsonObject
+        return MadeUpLife(mapOf("read_life_conversation" to MadeUpDay.thread, "read_settings" to JsonObject(settings + ("setupSteps" to JsonArray(steps))).toString()))
+    }
 
     @Test fun ask() = at("settings-ask", "Settings, Ask for any change", "What he can ask, before he types.", "") {
         tap("Ask for any change")

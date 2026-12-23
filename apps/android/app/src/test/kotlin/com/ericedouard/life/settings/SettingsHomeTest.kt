@@ -12,36 +12,6 @@ import org.junit.Test
 class SettingsHomeTest {
     private val nothing = SettingsView(sections = emptyList(), settings = emptyList())
     private fun step(id: String, status: MacStep.Status) = MacStep(id, id, section = "host", status = status, canOpen = true)
-    private val signedOut = listOf(Integration("network:line", "LINE", "messaging", needsSignIn = true, canReconnectFromPhone = true))
-
-    @Test fun theProblemThatMattersMostLeads() {
-        fun kind(outOfReach: String?, view: SettingsView?, all: List<Integration>?) = SettingsProblem.first(outOfReach, view, all)?.kind
-        val broken = nothing.copy(macSteps = listOf(step("backup", MacStep.Status.Broken)))
-        assertEquals(SettingsProblem.Kind.OutOfReach, kind("Your computer cannot be reached.", broken, signedOut))
-        assertEquals(SettingsProblem.Kind.Backup, kind(null, broken, signedOut))
-        assertEquals("Fix backup", SettingsProblem.first(null, broken, null)!!.fix!!.button)
-        val none = nothing.copy(macSteps = listOf(step("backup", MacStep.Status.Needed)))
-        assertEquals("No backup yet", SettingsProblem.first(null, none, null)!!.title)
-        // A step under way, or one whose state Life couldn't tell, is no problem of his.
-        for (status in listOf(MacStep.Status.Waiting, MacStep.Status.Unknown, MacStep.Status.Done)) {
-            assertNull(kind(null, nothing.copy(macSteps = listOf(step("backup", status))), emptyList()))
-        }
-        val messages = SettingsProblem.first(null, nothing, signedOut)!!
-        assertEquals(SettingsProblem.Fix.Page(SettingsPath.ReconnectNetwork("line", "LINE"), "Reconnect"), messages.fix)
-        assertNull("only its own page on the computer signs it in", kind(null, nothing, signedOut.map { it.copy(canReconnectFromPhone = null) }))
-        val awake = Setting(key = "host.neverSleep", given = "x", section = "host", value = JsonPrimitive(true), isChanged = true)
-        val sleepy = nothing.copy(settings = listOf(awake), hostPower = SettingsView.HostPower("needsGrant"))
-        assertEquals(SettingsProblem.Kind.Sleep, kind(null, sleepy, emptyList()))
-        assertNull(kind(null, null, signedOut))
-    }
-
-    @Test fun allGoodIsSaidOnlyOnceEverythingWasRead() {
-        assertEquals("All good", SettingsProblem.calmTitle(nothing, emptyList(), isReading = false))
-        val short = nothing.copy(unread = 2)
-        assertEquals("2 parts of Settings couldn’t be read", SettingsProblem.calmTitle(short, emptyList(), isReading = false))
-        assertEquals("One moment", SettingsProblem.calmTitle(nothing, null, isReading = true))
-        assertEquals("Unknown right now", SettingsProblem.calmTitle(null, emptyList(), isReading = false))
-    }
 
     @Test fun lifesOwnConnectionsRead() {
         val all: List<Integration> =

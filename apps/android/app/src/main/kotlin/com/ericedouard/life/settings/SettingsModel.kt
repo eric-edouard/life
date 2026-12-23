@@ -118,7 +118,7 @@ class SettingsModel(
         return view.takeIf { shownAfter == answered }
     }
 
-    /** What he connected, for the one problem on Settings' home. */
+    /** What he connected, for what needs him on Settings' home. */
     suspend fun refreshIntegrations() {
         val api = current() ?: return
         try {
@@ -203,8 +203,10 @@ class SettingsModel(
     /** His change of one part of a value that holds several (a source, a word, an account's start): `by` turns what Life
      * holds when it is sent into what it should hold, so two quick ones never undo each other. `isConfirmed` when the
      * button he tapped said what it does, so nothing asks again. `kept` runs once Life took it: what he typed stays in its
-     * field until then. */
-    fun changePart(setting: Setting, isConfirmed: Boolean = false, kept: () -> Unit = {}, by: (JsonElement) -> JsonElement) {
+     * field until then. `lost` when it didn't, with why, where no row of the setting shows its `refusal`. */
+    fun changePart(
+        setting: Setting, isConfirmed: Boolean = false, kept: () -> Unit = {}, lost: (String) -> Unit = {}, by: (JsonElement) -> JsonElement,
+    ) {
         val api = lifeOf(setting) ?: return
         val key = setting.key
         fun write(confirmed: Boolean) {
@@ -216,7 +218,12 @@ class SettingsModel(
                     send = { send(api, key, it, confirmed) },
                 )
                 end(api, key, mine, save)
-                if (save == SettingSave.Saved) kept()
+                when (save) {
+                    SettingSave.Saved -> kept()
+                    is SettingSave.Refused -> lost(save.why)
+                    is SettingSave.Unknown -> lost(save.why)
+                    SettingSave.Passed -> {}
+                }
             }
         }
         if (isConfirmed) write(true) else confirming(api, setting, by, ::write)

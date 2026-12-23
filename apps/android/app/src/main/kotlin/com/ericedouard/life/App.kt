@@ -367,11 +367,13 @@ class App(application: Application) : AndroidViewModel(application) {
 
     /** He asks for his settings again. */
     fun refreshSettings() {
-        viewModelScope.launch {
-            thread.refresh()
-            store.settingsModel.refresh()
-            store.settingsModel.refreshIntegrations()
-        }
+        viewModelScope.launch { readSettings() }
+    }
+
+    suspend fun readSettings() {
+        thread.refresh()
+        store.settingsModel.refresh()
+        store.settingsModel.refreshIntegrations()
     }
 
     /** Check, on the card `ref`: Life reads it again and says whether his answer came. */

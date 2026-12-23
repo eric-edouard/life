@@ -35,7 +35,7 @@ import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.title
 import com.ericedouard.life.update.NewVersion
 
-/** Settings' first page: whether all is well, the one thing that needs him, and the areas. */
+/** Settings' first page: what needs him, one card in place of the title, or whether all is well; then the areas. */
 data object SettingsPage : SettingsPlace {
     override val isList get() = true
 
@@ -77,26 +77,14 @@ private fun Home(app: App) {
         SettingsColumn(padding) {
             if (app.laterVersion.offered != null) Box(Modifier.inset) { NewVersion(app) }
             val view = model.view
-            // What was read stands while Life is out of reach: that comes first.
-            val outOfReach = app.thread.outOfReachSince?.let { app.thread.problem ?: model.problem }
-                ?: model.problem.takeIf { view == null }
-            val problem = SettingsProblem.first(outOfReach, view, model.integrations)
-            BasicText(
-                problem?.title ?: SettingsProblem.calmTitle(view, model.integrations, isReading),
-                Modifier.inset.padding(vertical = 8.dp).semantics { heading() }, style = title(Brand.current.ink),
-            )
-            problem?.let {
-                Said(it.why, isLarge = true)
-                when (val fix = it.fix) {
-                    is SettingsProblem.Fix.OnComputer -> OnComputer(app, fix.step, fix.button, isPrimary = true)
-                    is SettingsProblem.Fix.Page -> if (fix.path.isBuilt) {
-                        Pill(fix.button, primary = true, Modifier.inset.padding(vertical = 4.dp)) { app.openSettings(SettingsOpening(listOf(fix.path))) }
-                    }
-                    null -> TryAgain(app, "Try again")
-                }
-                if (it.kind == SettingsProblem.Kind.OutOfReach) {
-                    SettingsRow(app, SettingsPath.Phone(PhonePage.Connection), "Connection", "How this phone reaches Life")
-                }
+            val facts = settingsFacts(app)
+            val needs = needsNow(app, facts)
+            if (needs.alerts.isNotEmpty() || needs.setup != null) {
+                NeedsHim(app, facts, needs)
+            } else {
+                val (calm, line) = facts.calm(needs, isReading)
+                BasicText(calm, Modifier.inset.padding(vertical = 8.dp).semantics { heading() }, style = title(Brand.current.ink))
+                line?.let { Said(it, isLarge = true) }
             }
             // All that is broken, each opening its fix, and setup left to finish: the thread's one line leads here.
             val page = app.thread.page
@@ -129,6 +117,7 @@ private fun isAskBeside(app: App): Boolean =
 data class SettingDetailPage(val title: String, val keys: List<String>) : SettingsPlace {
     @Composable override fun Content(app: App) = SettingsFrame(app, title, ask = askOf(app.store.settingsModel.view)) { view ->
         val settings = keys.mapNotNull(view::setting)
+        if ("backup" in keys) RemindAgain(app, "When backup stops", SettingsAlert.BackupStopped.id)
         settings.forEach { SettingEditorOf(app, view, it, isNamed = settings.size > 1) }
         if (settings.isEmpty()) Said("Your computer doesn’t have this setting.")
     }
