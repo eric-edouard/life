@@ -63,6 +63,10 @@
     "apps/server/src/host/watcher/chat-filter-reader.ts": {
       "name": "Chat filter judging",
       "description": "Asks a model which recent chats match the owner's filters."
+    },
+    "apps/server/src/host/messaging/media-facts.ts": {
+      "name": "Media size and length",
+      "description": "Reads a photo's or video's shown size and a video's or voice note's length from the file."
     }
   }
 }

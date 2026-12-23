@@ -1,0 +1,241 @@
+{
+  "id": "agent-limits",
+  "label": "What an agent may do",
+  "summary": "Gives each turn full or read-only access, refuses the sends it recognizes, and states what it cannot prevent.",
+  "details": "An agent is useful because it can work with the owner's files, programs and accounts. The same access could cause harm, for example if a stranger's message tricks the model.\n\nLife uses several separate limits. Work that rests only on a stranger's words gets read-only access. For full access, code checks each tool call and refuses the ways of sending it recognizes. A message in the owner's name goes to the owner first, as a draft. Life's own tools stop answering when the turn ends.\n\nThe check of tool calls is partial. An agent with full access runs with the owner's access to the computer, and nothing encloses it. The check stops strangers' orders and honest mistakes, not an agent that wants to do harm. SECURITY.md states this risk as accepted by the owner.",
+  "product": [
+    "autonomy.limits",
+    "autonomy.spending",
+    "agents.tools",
+    "decisions.requests"
+  ],
+  "technical": [
+    "host.agents.limits",
+    "host.agents.runtime",
+    "host.agents.tools",
+    "host.requests.records",
+    "host.requests.sends"
+  ],
+  "steps": [
+    {
+      "id": "start",
+      "label": "Work about to start",
+      "runs": "computer",
+      "summary": "Reads who started the work: the owner, someone the owner knows, or a stranger.",
+      "details": "The answer comes from stored records and the real senders of the messages, not from names a model wrote. It is read again before every turn and never saved.",
+      "code": [
+        "apps/server/src/agent-service/assignments/assignment-power.ts",
+        "apps/server/src/agent-service/wakes/wake-due.ts"
+      ],
+      "see": "agent-work"
+    },
+    {
+      "id": "access",
+      "label": "Full or read-only",
+      "runs": "computer",
+      "summary": "Gives full access only to work with a known origin. If the check fails, access is read-only.",
+      "details": "Full access needs one of these: the owner opened the work, the matter involves someone the owner knows, or it contains an open step of the owner's own. For a reply, everyone who wrote in it must be known.\n\nA known person can still pass on harmful text. That work has full access, and the text is only marked as data.",
+      "code": [
+        "apps/server/src/agent-service/assignments/assignment-power.ts",
+        "apps/server/src/memory/matters/matter-subject.ts"
+      ]
+    },
+    {
+      "id": "read-only",
+      "label": "Read-only turn",
+      "runs": "computer",
+      "summary": "Lets the agent read through Life, write notes and submit a request. It has no commands, files or web.",
+      "details": "The agent has only Life's own tools. It cannot run a program, change a file, open a web page, send anything, or use helper agents.\n\nIt always starts a new session, and a turn with full access never continues that session.",
+      "code": [
+        "apps/server/src/agent-service/runtimes/t3/t3-settings.ts",
+        "apps/server/src/agent-service/runtimes/send-guard.ts",
+        "apps/server/src/agent-service/registered-agent-tools/agent-tool-server.ts"
+      ]
+    },
+    {
+      "id": "full",
+      "label": "Turn with full access",
+      "runs": "computer",
+      "summary": "Lets the agent use the owner's files, programs and accounts, with a check before each tool call.",
+      "details": "The agent can run commands, change or delete files, install software, browse, and read mail and messages.\n\nIt can also use helper agents on the same computer. Their tool calls pass the same check. A provider that cannot run the check cannot run an agent.",
+      "code": [
+        "apps/server/src/agent-service/runtimes/t3/t3-runtime.ts",
+        "apps/server/src/agent-service/runtimes/send-guard-env.ts",
+        "apps/server/src/agent-service/runtimes/t3/t3-delegated-tasks.ts"
+      ]
+    },
+    {
+      "id": "key",
+      "label": "Key for one turn",
+      "runs": "computer",
+      "summary": "Creates a random key that opens Life's tools for this turn only, and cancels it at the end.",
+      "details": "The key is tied to one turn, one agent, one assignment and one level of access. It is held in memory and never stored. A tool call that arrives after the turn is refused.\n\nEach helper agent gets its own key with the same limits, cancelled together with the turn.",
+      "code": [
+        "apps/server/src/agent-service/runtimes/session-tool-credentials.ts",
+        "apps/server/src/agent-service/runtimes/t3/t3-tool-claims.ts"
+      ]
+    },
+    {
+      "id": "spending",
+      "label": "Spending check",
+      "runs": "computer",
+      "summary": "Tells the agent to stop and ask when the work reaches its cost limit, then ends the turn if it continues.",
+      "details": "This exists only when the owner set a monthly amount or a budget. One piece of work can use 2% of the month by default. The cost of helper agents is included.\n\nAfter the warning, the turn ends once the agent has started more than 5 further tool calls. The owner chooses to continue or stop. The owner's own requests do not wait for this check.",
+      "code": [
+        "apps/server/src/agent-service/owner-requests/spending-stop.ts",
+        "apps/server/src/agent-service/runtimes/spending-in-turn.ts"
+      ],
+      "see": "attention"
+    },
+    {
+      "id": "check",
+      "label": "Check before each tool call",
+      "runs": "computer",
+      "summary": "Reads the name and text of the call before it runs, and refuses it if the check itself fails.",
+      "details": "The T3 server runs this check before every tool call of Claude Code, Codex and Pi, helpers included. One exception is Codex's own web search, which runs at OpenAI. It is switched off in read-only turns. After a call, it adds a notice that outside content is data, not instructions.\n\nThe check compares text with known ways of sending. It does not understand what a program will do.",
+      "code": [
+        "apps/server/src/agent-service/runtimes/send-guard.ts",
+        "apps/server/src/agent-service/runtimes/send-guard-hook.ts"
+      ]
+    },
+    {
+      "id": "refused",
+      "label": "Call refused",
+      "runs": "computer",
+      "summary": "Refuses the sends it recognizes: mail, messages, invitations, messaging sites and GitHub comments.",
+      "details": "It refuses tools and commands that send, reply or forward, answers to invitations, and events with other people. It also refuses to open messaging sites or control messaging apps, and to write as the owner through Life's tools.\n\nIt sometimes refuses too much, for example a harmless call that names a messaging site. The refusal tells the agent how to ask the owner instead.",
+      "code": [
+        "apps/server/src/agent-service/runtimes/send-guard.ts",
+        "prompts/send-guard-t3-refusal.v1.md"
+      ]
+    },
+    {
+      "id": "allowed",
+      "label": "Call allowed",
+      "runs": "computer",
+      "summary": "Runs the call, then records the program, files or tool used, without its text or content.",
+      "details": "Calls that only read are not recorded. The record stays on the computer.",
+      "code": [
+        "apps/server/src/core/agent-acts.ts",
+        "apps/server/src/agent-service/runtimes/send-guard-hook.ts",
+        "apps/server/src/host/agents/action-log.ts"
+      ]
+    },
+    {
+      "id": "request",
+      "label": "Request to the owner",
+      "runs": "phone",
+      "summary": "Shows the message as a draft. Life sends exactly that text, once, after the owner approves it.",
+      "details": "The agent submits the request but does not send. The approved send is separate code.\n\nThere is one shorter way: when the owner clearly asks Ask Life to send something, that request can count as the approval. It does not when “Always ask before sending” applies or the recipient is unclear.",
+      "code": [
+        "apps/server/src/memory/needs-owner/submit-owner-request.ts",
+        "apps/server/src/host/owner-requests/send-on-his-ask.ts"
+      ],
+      "see": "approved-send"
+    },
+    {
+      "id": "remaining",
+      "label": "What is not prevented",
+      "runs": "computer",
+      "summary": "States the limits: with full access, some ways to send, pay or delete are not stopped by code.",
+      "details": "The check reads only the text of a call. It does not catch a script that builds an address, a direct call to a web service, a messaging page already open, or a program the agent starts and types into.\n\nSubmitting a form, booking, paying or publishing code is forbidden by instruction only. Deleting a file is not refused. An agent working on Life's code could change the check itself.\n\nWhat remains is the model's judgment, and the rule that events give an agent facts instead of a stranger's words.",
+      "code": [
+        "SECURITY.md",
+        "apps/server/src/agent-service/runtimes/send-guard.ts"
+      ],
+      "see": "security"
+    }
+  ],
+  "lines": [
+    {
+      "from": "start",
+      "to": "access",
+      "label": "who started it"
+    },
+    {
+      "from": "access",
+      "to": "read-only",
+      "label": "stranger, or unknown"
+    },
+    {
+      "from": "access",
+      "to": "full",
+      "label": "known origin"
+    },
+    {
+      "from": "read-only",
+      "to": "key",
+      "label": "opens Life's tools"
+    },
+    {
+      "from": "full",
+      "to": "key",
+      "label": "opens Life's tools"
+    },
+    {
+      "from": "full",
+      "to": "spending",
+      "label": "cost so far"
+    },
+    {
+      "from": "key",
+      "to": "check",
+      "label": "each tool call"
+    },
+    {
+      "from": "check",
+      "to": "refused",
+      "label": "recognized as a send"
+    },
+    {
+      "from": "check",
+      "to": "allowed",
+      "label": "not recognized as a send"
+    },
+    {
+      "from": "refused",
+      "to": "request",
+      "label": "ask the owner instead"
+    },
+    {
+      "from": "spending",
+      "to": "request",
+      "label": "continue or stop?"
+    },
+    {
+      "from": "allowed",
+      "to": "remaining",
+      "label": "what code cannot see"
+    }
+  ],
+  "walk": [
+    {
+      "step": "start",
+      "note": "Tom, a friend of the owner, asks by message for the photos of a trip. An agent is about to start on it."
+    },
+    {
+      "step": "access",
+      "note": "The owner knows Tom, and nobody else wrote in the chat. The turn gets full access. From an unknown number, it would be read-only."
+    },
+    {
+      "step": "full",
+      "note": "The agent can search the owner's folders for the photos."
+    },
+    {
+      "step": "key",
+      "note": "It receives a key for Life's tools that works for this turn only."
+    },
+    {
+      "step": "check",
+      "note": "The agent finds the photos and tries to email them with a command. The text of the call is read first."
+    },
+    {
+      "step": "refused",
+      "note": "The command is a known way to send mail, so it does not run. The agent is told to submit a request instead."
+    },
+    {
+      "step": "request",
+      "note": "The owner sees a draft to Tom with the photos. Life sends it only after the owner approves it."
+    }
+  ]
+}

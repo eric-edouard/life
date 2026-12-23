@@ -56,6 +56,7 @@ dependencies {
     implementation(libs.iroh.android)
     implementation(libs.coroutines.android)
     implementation(libs.coroutines.play)
+    implementation(libs.work)
     testImplementation(libs.junit)
     // The tests run the real link: iroh's desktop library is in its jar, its loader here.
     testRuntimeOnly(libs.jna)
@@ -78,4 +79,9 @@ tasks.withType<Test>().configureEach {
         rootDir.resolve("../../fixtures/design/read_settings.json"),
         rootDir.resolve("../server/src/wire/settings/setting-rows.json"),
     ).withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
+// It would install over the app of whatever phone is plugged in, then remove it with the recordings it still holds.
+tasks.configureEach {
+    if (name.startsWith("connected") && name.endsWith("AndroidTest")) doFirst { error("Device tests run on the managed emulator only: pixelDebugAndroidTest.") }
 }

@@ -2,6 +2,7 @@ package com.ericedouard.life.pictures
 
 import android.content.Intent
 import android.graphics.Bitmap
+import android.os.Build
 import android.os.SystemClock
 import androidx.core.net.toUri
 import androidx.test.platform.app.InstrumentationRegistry
@@ -30,6 +31,11 @@ enum class Look(val suffix: String, val words: String, val isDark: Boolean = fal
 
 /** Takes full-screen pictures of the real app against a made-up Life, for a person to look at. Nothing compares them. */
 abstract class Pictures {
+    init {
+        // It pairs the app with a made-up Life and changes the phone's settings.
+        check(Build.HARDWARE == "ranchu") { "Pictures are taken on an emulator only, never on someone's phone." }
+    }
+
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val device = UiDevice.getInstance(instrumentation)
     private val context = instrumentation.targetContext

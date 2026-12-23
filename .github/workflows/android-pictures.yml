@@ -26,8 +26,9 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-${{ runner.os }}-${{ hashFiles('apps/android/gradle/**', 'apps/android/**/*.gradle.kts', 'apps/android/gradle.properties') }}
+          key: gradle-pictures-${{ runner.os }}-${{ hashFiles('apps/android/gradle/**', 'apps/android/**/*.gradle.kts', 'apps/android/gradle.properties') }}
           restore-keys: |
+            gradle-pictures-${{ runner.os }}-
             gradle-${{ runner.os }}-
       - name: Let the emulator use KVM
         run: |
