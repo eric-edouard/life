@@ -300,6 +300,17 @@ public enum Metrics {
         public static let pendantOnPage: CGFloat = 276
         public static let phoneOnPage: CGFloat = 230
         public static let speech: CGFloat = 420
+        /// The "!" of what needs him: on its card, and on the thing it is about.
+        public static let alertMark: CGFloat = 34
+        public static let alertBadge: CGFloat = 24
+        /// "Finish your setup"'s ring on its card, what waits behind the first one, and the list it opens.
+        public static let setupRing: CGFloat = 76
+        public static let waiting: CGFloat = 56
+        public static let waitingTile: CGFloat = 34
+        public static let waitingOverlap: CGFloat = 9
+        public static let waitingCut: CGFloat = 3
+        public static let waitingRow: CGFloat = 72
+        public static let waitingIcon: CGFloat = 40
         /// A notification to rewrite on the lock screen, Life's mark in it and a field's corner; the fade at a picture's foot.
         public static let noticeRadius: CGFloat = 18
         public static let noticeMark: CGFloat = 28

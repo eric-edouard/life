@@ -266,8 +266,8 @@ sealed class LifeError(val reason: String) : Exception(reason) {
     /** The phone's own key fails (`MacLinkKeyUnusable`): nothing left this phone. */
     data object KeyUnusable : LifeError("This phone cannot use its key for your computer. Try again, or pair again.")
     data object WrongCode : LifeError("That pairing code did not match, or it expired.")
-    /** Life answered `isError`: the text is why. */
-    class Refused(why: String) : LifeError(why)
+    /** Life answered `isError`: the text is why. `isInvalid`: what the phone sent does not fit, so the text is technical. */
+    class Refused(why: String, val isInvalid: Boolean = false) : LifeError(why)
     /** A 5xx (`status`), a JSON-RPC error, an answer that is not what was asked. `hasGone` false: the call itself never
      * left this phone, so nothing ran. */
     class Failed(why: String, status: Int? = null, val hasGone: Boolean = true) : LifeError(why) {

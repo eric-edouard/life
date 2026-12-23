@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
+import { afterAll, beforeAll, beforeEach, expect, spyOn, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { readdir } from "node:fs/promises";
 
@@ -647,4 +647,29 @@ test("a regroup that throws is recorded, and its range stays dirty for the tick"
     .where(eq(sources.id, "broken"))
     .get();
   expect(source?.dirtyFrom?.getTime()).toBe(from);
+});
+
+// Regression case voice-server-silent-in-a-timeline (23 Dec 2026): a dictation's preview waited seconds beside a timeline upload, and nothing said whether the save held the server.
+test("voice-server-silent-in-a-timeline: a save that held the server says for how long, without what it holds", async () => {
+  const held = () =>
+    env.db.select().from(events).where(eq(events.name, "timeline.held")).all();
+  const before = held().length;
+  let now = 0;
+  const clocked = spyOn(performance, "now").mockImplementation(() => {
+    now += 400;
+    return now;
+  });
+  try {
+    expect((await timeline(300, [])).status).toBe(200);
+  } finally {
+    clocked.mockRestore();
+  }
+  const [event] = held().slice(before);
+  expect(Object.keys(event?.fields ?? {}).toSorted()).toEqual([
+    "groupMs",
+    "saveMs",
+    "spans",
+  ]);
+  expect(event?.fields).toMatchObject({ spans: 0 });
+  expect(Number(event?.fields.groupMs)).toBeGreaterThanOrEqual(400);
 });

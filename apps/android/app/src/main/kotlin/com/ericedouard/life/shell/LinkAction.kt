@@ -22,6 +22,7 @@ sealed interface ScreenLink {
     companion object {
         /** The link to the thread, what a notification of it opens. */
         const val THREAD_LINK = "life://open?screen=thread"
+        const val PENDANT_LINK = "life://open?screen=pendant"
 
         fun of(raw: String): ScreenLink? = when (raw) {
             "thread" -> Thread

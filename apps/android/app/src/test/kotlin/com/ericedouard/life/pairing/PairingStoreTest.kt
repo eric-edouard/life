@@ -1,5 +1,6 @@
 package com.ericedouard.life.pairing
 
+import com.ericedouard.life.FakePreferences
 import com.ericedouard.life.LifePairing
 import com.ericedouard.life.MacLinkAddress
 import com.ericedouard.life.PairLink
@@ -13,7 +14,6 @@ import com.ericedouard.life.connector.LifeTokens
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.maclink.Seal
-import com.ericedouard.life.thread.MemoryPreferences
 import com.ericedouard.life.thread.ToldStore
 import java.util.Base64
 import kotlinx.coroutines.runBlocking
@@ -26,7 +26,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PairingStoreTest {
-    private val prefs = MemoryPreferences()
+    private val prefs = FakePreferences()
     private val seal = FlipSeal()
     private val store = PairingStore(prefs, seal, left = {})
     private val home = Pairing("https://home.example", "home-token-1234567", MacLinkAddress("a".repeat(52), "https://relay.example"))

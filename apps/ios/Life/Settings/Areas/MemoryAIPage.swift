@@ -29,6 +29,7 @@ struct MemoryAIPage: View {
         } choices: {
             VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
                 if let status = view?.aiOverview?.memory.status { SettingsNoteLine(text: status) }
+                RemindAgain(ids: ["memoryAI"], about: "When Life can’t learn")
                 AISignIn(section: "ai")
                 if let effort = view?.setting(SettingsMap.memoryEffort) {
                     SettingsRowButton(title: effort.label, detail: effort.now, id: AID.settingsRow(effort.key)) {

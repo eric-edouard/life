@@ -23,9 +23,13 @@ struct ComputerSetupPage: View {
             title: "Computer setup", question: "These steps finish at the computer", ask: .computer
         ) {
             if let view = settings.value {
+                RemindAgain(
+                    ids: [SettingsReminders.setup, "access", "step:messaging"] + view.macSteps.map { "step:\($0.id)" },
+                    about: "When a step here is not done, or stops")
                 ComputerSteps(
                     steps: view.macSteps, isWindows: hostUpdates.status?.platform == .windows
                 ) { ComputerStepRow(step: $0) }
+                SkipSetupStep(place: .page(.computerSetup))
             } else {
                 ReadWait(state: settings[""])
             }

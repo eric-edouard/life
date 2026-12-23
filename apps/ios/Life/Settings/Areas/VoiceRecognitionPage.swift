@@ -673,7 +673,7 @@ extension ReadAlongSource {
     #Preview("Voice, clips to check, dark") {
         VoiceSample(clips: sampleClips).areaPreview().preferredColorScheme(.dark)
     }
-    #Preview("Voice, that's me on its way") {
+    #Preview("Voice, that’s me on its way") {
         VoiceSample(
             clips: VoiceClips(waiting: sampleClips.waiting, hasLooked: true, confirming: sampleClips.waiting[0].id)
         ).areaPreview()

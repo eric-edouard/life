@@ -3,6 +3,7 @@ import { describe, expect, it, test } from "bun:test";
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { CONNECTOR_TOOLS } from "@life/server/src/host/http/mcp";
+import { SETUP_STEPS } from "@life/server/src/wire/settings/setup-step-catalog";
 
 import type { SyntaxNode } from "./gate-source.test";
 import {
@@ -301,7 +302,13 @@ test("phone option ids have server-written fixtures and action steps have server
       (file) => optionIdsOf(JSON.parse(readCode(file)))
     )
   );
+  // A setup step has an `id` like an option and is a step: Settings names some of them.
+  const setupSteps = SETUP_STEPS.map(({ id }): string => id);
+  for (const id of setupSteps) {
+    options.add(id);
+  }
   const steps = new Set([
+    ...setupSteps,
     ...stringsInDefinition("memory/owner-requests/draft-send-parts.ts", [
       "STEP",
     ]),
