@@ -126,6 +126,14 @@ class App(application: Application) : AndroidViewModel(application) {
         wantsField = true
     }
 
+    /** "Ask Life" on the app's icon: his thread, its field under the keyboard. Unpaired or in setup, only the app. */
+    fun ask() {
+        setup.makeWay()
+        if (store.pairing.status.value.life == null || setup.record.isOpen) return
+        pages.closeAll(Tab.Life)
+        wantsField = true
+    }
+
     /** What another app shared, words and files, goes to the thread's field, for him to read, change and send. */
     fun share(intent: Intent) {
         val shared = Shared.of(intent)

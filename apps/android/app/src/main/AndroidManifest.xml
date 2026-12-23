@@ -61,6 +61,7 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="*/*" />
             </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
 
         <!-- The camera app writes the photo he takes for Life through this, and the app he opens a file in reads it: each on a
@@ -69,6 +70,10 @@
             android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/shared_files" />
         </provider>
+
+        <!-- "Sync now" on the app's icon (`Shortcuts`): it shows nothing. -->
+        <activity android:name=".shell.SyncNowActivity" android:exported="false" android:excludeFromRecents="true" android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
 
         <service android:name=".pendant.SyncService" android:exported="false"
             android:foregroundServiceType="connectedDevice" />

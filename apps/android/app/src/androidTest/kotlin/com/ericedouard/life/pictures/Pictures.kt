@@ -171,6 +171,8 @@ class Walk(private val device: UiDevice, private val life: MadeUpLife?) {
 
     fun seeNoKeyboard() = check("mInputShown=true" !in device.executeShellCommand("dumpsys input_method")) { "the keyboard is open" }
 
+    fun seeKeyboard() = waitFor("the keyboard") { "mInputShown=true" in device.executeShellCommand("dumpsys input_method") }
+
     fun loseTheComputer() = life!!.close()
 
     /** What he answered to cards, as the computer got it. */

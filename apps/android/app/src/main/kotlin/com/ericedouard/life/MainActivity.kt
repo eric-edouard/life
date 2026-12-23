@@ -17,6 +17,7 @@ import com.ericedouard.life.pendant.LocalSyncSwitch
 import com.ericedouard.life.pendant.SyncSwitch
 import com.ericedouard.life.share.Shared
 import com.ericedouard.life.shell.Shell
+import com.ericedouard.life.shell.Shortcuts
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -63,11 +64,16 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun follow(intent: Intent) {
-        if (Shared.isOne(intent)) app.share(intent) else intent.dataString?.let(app::openLink)
+        when {
+            Shared.isOne(intent) -> app.share(intent)
+            intent.action == Shortcuts.ASK -> app.ask()
+            else -> intent.dataString?.let(app::openLink)
+        }
     }
 
     override fun onStart() {
         super.onStart()
+        Shortcuts.offer(this)
         app.pages.cameBack(SystemClock.elapsedRealtime())
     }
 

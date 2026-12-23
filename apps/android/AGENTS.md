@@ -127,6 +127,7 @@ more case of `App.openRef`.
   is always the list's last item: what stands under it is drawn inside it. A row never changes for what comes in above it: the gap
   and the day over the next row are drawn under it.
 - In a field each key keeps its own place, and what fills the field never moves one under his finger: a second tap never sends or stops.
+- `Shortcuts` are what the app's icon offers when held; Ask Life among them is also Life's place in the share sheet's top row. One that acts starts an activity no other app can (`SyncNowActivity`): a `life://` link only ever navigates.
 - What another app shares goes through `App.share` to `SharedInbox`, on disk, then into the thread's field, unsent: not over setup, nor while a pairing link is on its page (`canTakeShares`), for "Try again" there empties every field. A share is removed only once the field's words are on disk.
 - `files/`: `FileIntake` copies what he picked, took or shared into the app at once (only another app's `content:` addresses, a
   picture shrunk as on the iPhone); `FileTray` keeps it on disk by field and pairing until an ask carries it, and sends it up by
