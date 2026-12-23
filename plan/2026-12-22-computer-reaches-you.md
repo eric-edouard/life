@@ -1,4 +1,4 @@
-# Your computer can reach you: screen, sound and control [IMPLEMENTING]
+# Your computer can reach you: screen, sound and control [VERIFYING]
 
 Created: 2026-12-22
 Updated: 2026-12-23
