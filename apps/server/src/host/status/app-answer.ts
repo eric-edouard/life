@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+
 import { digest } from "../../core/hash";
 import { isOn } from "../../core/outputs";
 import { readOpenRouterKey } from "../../core/secret";
@@ -5,6 +7,7 @@ import { settings } from "../../core/settings";
 import { readOwner, readOwnerEntry } from "../../memory/identity/read-truth";
 import { SETUP_CATALOG } from "../../wire/settings/mac-step-catalog";
 import { isBackupKeyUnsaved } from "../backups/backup";
+import { HOMESERVER_YAML } from "../bridges/bridges";
 import {
   connectorAddressOf,
   connectorOrigin,
@@ -117,6 +120,7 @@ export function appAnswer() {
     supervised: supervisedOf({
       agentService,
       callSound: wantsCallSound(),
+      hasHomeserver: existsSync(HOMESERVER_YAML),
       ...readSupervisedVoice(),
       windows: hostPlatform.windows,
     }),

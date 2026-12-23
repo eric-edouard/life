@@ -18,7 +18,7 @@ import { oneAtATimeAcross } from "../../core/lock";
 import { log } from "../../core/log";
 import { LIFE_CODE_DIR, LIFE_STATE_DIR } from "../../core/paths";
 import { SYNAPSE_VERSION, UV_MANAGED_PYTHON_ENV } from "../../core/pinned";
-import { bundledBridge } from "../../core/platform";
+import { bundledBridge, WINDOWS } from "../../core/platform";
 import {
   abortError,
   execOk,
@@ -26,7 +26,7 @@ import {
   throwIfAborted,
   untilAnswers,
 } from "../../core/proc";
-import { notDone, Refused } from "../../core/refused";
+import { notDone } from "../../core/refused";
 import { SECRETS, writePrivate } from "../../core/secret";
 import { setSettings } from "../../core/settings";
 import type { SourceName } from "../../core/source-name";
@@ -66,7 +66,8 @@ const { keepRunning } = hostPlatform.launchd;
 // `bun life bridge [status]|add|link|remove [network]` (docs/use/bridges.md): the one way to set up and remove a bridge;
 // linked by it or by the Mac app's local sign-in (`host/bridges/network-sign-in.ts`), both through the network's `loginFlow`. A network is added when its folder holds its config (`MACHINE_DIR/bridges/<network>`). The homeserver and each
 // bridge run in one job the Mac keeps running (`host/processes/launchd.ts`, `RUN_BRIDGES`), outside Life.app: the homeserver holds
-// deleted messages until the archive copies them, so it keeps running when Life is closed.
+// deleted messages until the archive copies them, so it keeps running when Life is closed. On Windows the supervisor
+// keeps them running through `life bridge run` (`run-bridges.ts`), and they stop with Life.
 
 export const inBridgeTurn = oneAtATimeAcross(
   join(LIFE_STATE_DIR, "bridges.lock")
@@ -333,6 +334,17 @@ export function syncBundledBridge(built: string, bin: string): boolean {
 }
 
 /**
+ * `syncBundledBridge` while the bridge may run. Windows refuses to replace a running program, so there it only fills in a
+ * missing one: the runner puts a newer one in place before it starts any (`run-bridges.ts`).
+ */
+export const placeBridge = (
+  built: string,
+  bin: string,
+  isWindows = WINDOWS
+): boolean =>
+  isWindows && existsSync(bin) ? false : syncBundledBridge(built, bin);
+
+/**
  * The daily heal, when the homeserver is set up: each added bridge updated from the app's bundled binary when it differs,
  * its config made what Life keeps (`bridgeConfigOf`), the one job restarted, then each added bridge answering with its
  * logins' states (`hasStates`). A restart makes each bridge check its login
@@ -340,7 +352,7 @@ export function syncBundledBridge(built: string, bin: string): boolean {
  * snapshot.
  */
 export async function healBridges(): Promise<void> {
-  if (!(hostPlatform.bridges && existsSync(HOMESERVER_YAML))) {
+  if (!existsSync(HOMESERVER_YAML)) {
     return;
   }
   await inBridgeTurn(async () => {
@@ -350,7 +362,7 @@ export async function healBridges(): Promise<void> {
     for (const n of NETWORKS.filter(isAdded)) {
       const built = bundledBridge(n.name);
       if (built && existsSync(built)) {
-        syncBundledBridge(built, bridgeProgram(n.name));
+        placeBridge(built, bridgeProgram(n.name));
       }
       const config = readYaml(configPath(n));
       const kept = bridgeConfigOf(config, { asToken, gate, network: n.name });
@@ -664,13 +676,6 @@ async function ensureRegistration(
   setRegistration(join(BRIDGES, n.name, "registration.yaml"), true);
 }
 
-/** Refuses bridge work when this host cannot run it. */
-export function refuseBridges(platform = hostPlatform): void {
-  if (platform.bridgeProblem) {
-    throw new Refused("not_done", platform.bridgeProblem.refusal);
-  }
-}
-
 /**
  * Ensures the homeserver and `n`'s bundled bridge binary/config are installed and running, serialized across processes.
  * Propagates `options.signal` through installation subprocesses and readiness waits, keeping `bridges.lock` held until
@@ -683,7 +688,6 @@ export async function ensureBridgeAdded(
 ): Promise<{
   needsKeys: boolean;
 }> {
-  refuseBridges();
   const { deps, onStage, signal } = options;
   const runAddHomeserver = deps?.addHomeserver ?? addHomeserver;
   const resolveBuilt = deps?.bundledBridge ?? bundledBridge;
@@ -691,7 +695,7 @@ export async function ensureBridgeAdded(
   const checkKeys = deps?.needsAppKeys ?? needsAppKeys;
   const readBridgeLogins = deps?.readLogins ?? readLogins;
   const restart = deps?.restartBridges ?? restartBridges;
-  const syncBin = deps?.syncBundledBridge ?? syncBundledBridge;
+  const syncBin = deps?.syncBundledBridge ?? placeBridge;
   const writeBridge = deps?.writeConfig ?? writeConfig;
   const ensureReg = deps?.ensureRegistration ?? ensureRegistration;
   return await inBridgeTurn(async () => {
@@ -773,7 +777,6 @@ export async function saveAppKeys(
     signal?: AbortSignal;
   } = {}
 ): Promise<void> {
-  refuseBridges();
   const { onStage, signal } = options;
   await inBridgeTurn(async () => {
     const pending = await pendingAppKeys(n);

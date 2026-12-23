@@ -53,7 +53,7 @@ const ago = (hours: number) =>
 const well: OverviewReads = {
   accounts: () => undefined,
   backup: () => ({ isOn: true, okAt: ago(5), snapshot: "ab" }),
-  bridges: () => Promise.resolve({ checking: [], down: [] }),
+  bridges: () => Promise.resolve({ checking: [], down: [], linked: [] }),
   changes: () =>
     Promise.resolve([
       { changedAt: ago(1), id: "matter_1", title: "Plan the lake weekend" },
@@ -478,7 +478,6 @@ async function windowsOverview({
     choice: join(dir, "live.json"),
     health: join(dir, "health.json"),
   };
-  const { bridges } = hostPlatformFor(true);
   const sources = registeredSourcesOf(true).map(withArchive);
   const now = new Date();
   try {
@@ -487,7 +486,6 @@ async function windowsOverview({
     }
     publishLinkFailure(failure, files.health, now.getTime());
     const checks = await bridgeChecksNow({
-      bridges,
       enabled: sources.filter((s) => on.includes(s.name)),
       readLink: () => readWhatsappLink({ ...files, now: now.getTime() }),
     });
@@ -519,7 +517,7 @@ async function windowsOverview({
         turn: { ok: true, value: null },
       },
       (d) => (held.includes(d.name) ? { holds: "1,200 messages" } : {}),
-      { bridges, sources }
+      sources
     );
     const overview = await createOverview(
       ADDRESS,

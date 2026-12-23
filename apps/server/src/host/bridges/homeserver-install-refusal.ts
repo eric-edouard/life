@@ -3,6 +3,7 @@ import { errorOf } from "../../core/log-line";
 import { TimedOut } from "../../core/proc";
 import type { Refused } from "../../core/refused";
 import { notDone } from "../../core/refused";
+import { hostPlatform } from "../platform/host-platform";
 
 const NO_SPACE = /No space left on device/u;
 /** Online, but a filtering proxy's certificate was refused: uv calls that a failed request too. */
@@ -24,7 +25,7 @@ function installRefusalOf(cause: unknown): Refused {
   }
   if (NO_SPACE.test(said)) {
     return notDone(
-      "This Mac has no space left for Life's messaging server. Free up 1 GB, then try again.",
+      `This ${hostPlatform.computerWord} has no space left for Life's messaging server. Free up 1 GB, then try again.`,
       { cause }
     );
   }
@@ -36,7 +37,7 @@ function installRefusalOf(cause: unknown): Refused {
   }
   if (NO_CONNECTION.test(said) && !REFUSED_CERTIFICATE.test(said)) {
     return notDone(
-      "Life couldn't download its messaging server. Check that this Mac is online, then try again.",
+      `Life couldn't download its messaging server. Check that this ${hostPlatform.computerWord} is online, then try again.`,
       { cause }
     );
   }

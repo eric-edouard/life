@@ -65,17 +65,18 @@ export function refreshMainSessionHealth(
   }
   try {
     const enabled = enabledSources(undefined, config.sources);
-    if (windowsLink !== null) {
-      const source = enabled.find((s) => s.linked)?.name;
-      const failure = source && readLinkFailure(windowsLink);
-      messaging =
-        source && failure ? [{ source, ...failure, reads: null }] : [];
-      return;
-    }
+    const linked = enabled.find((s) => s.linked)?.name;
+    const failure =
+      windowsLink !== null && linked ? readLinkFailure(windowsLink) : undefined;
     const sources = enabled
       .filter((s) => s.messaging !== undefined && appHere(s))
       .map((s) => s.name);
-    messaging = readNetworkReachIssues(sources, path);
+    messaging = [
+      ...(linked && failure
+        ? [{ source: linked, ...failure, reads: null }]
+        : []),
+      ...readNetworkReachIssues(sources, path),
+    ];
   } catch {
     messaging = [];
   }

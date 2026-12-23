@@ -9,6 +9,7 @@ import { writeJson } from "../../core/files";
 import { FLASH_MODEL } from "../../core/model-selection";
 import { SECRETS, writeSignInKey } from "../../core/secret";
 import { readsOf } from "../../memory/runs/run";
+import { registeredSourcesOf } from "../../memory/units/source-registry";
 import { appHere, SOURCES } from "../../memory/units/sources";
 import { askOnce, providerOf, readEngineCheck } from "../../models/llm";
 import { writeCopierCheckpoint } from "../../sources/archive/archive-checkpoints";
@@ -1028,11 +1029,12 @@ test("network-setup-served: each messaging row says what its setup asks next, an
   const windows = networkIntegrationsOf(
     reads({ on: new Set() }),
     () => ({ holds: "3 messages since 2026" }),
-    { bridges: false, sources: SOURCES }
+    registeredSourcesOf(true)
   );
-  expect(setupOf(windows, "network:telegram")).toBeUndefined();
-  // WhatsApp there is a device of its own, linked at the computer.
-  expect(canAdd(windows)).toEqual([]);
+  // WhatsApp there is a device of its own, linked at the computer; the others are bridges, as on a Mac.
+  expect(canAdd(windows)).toEqual(
+    canAdd(rows).filter((id) => id !== "network:whatsapp")
+  );
 });
 
 describe("a first messaging sign-in", () => {

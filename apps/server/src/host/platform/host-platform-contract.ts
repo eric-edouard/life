@@ -53,8 +53,6 @@ export type ScreenCheck = "accessibility" | "microphone" | "screen_recording";
 export interface HostPlatform {
   /** Whether this computer's apps are read only once he gives Life Full Disk Access, in System Settings. */
   asksFullDiskAccess: boolean;
-  bridgeProblem?: { message: string; refusal: string };
-  bridges: boolean;
   /** `life-listen`, which hears his calls (`host/processes/call-sound.ts`); undefined where this install has none. */
   callListener: () => string | undefined;
   /** Why calls can't be heard while this computer refuses Life its sound, and where he allows it. */
@@ -160,6 +158,8 @@ export interface HostPlatform {
     agentService: boolean;
     callSound?: boolean;
     canRunVoiceServer: boolean;
+    /** Messaging is set up here: its homeserver has a config. */
+    hasHomeserver?: boolean;
     speechMode?: SpeechMode;
   }) => LifeCommand[];
   /** Compiled Life helper executable (`life` on macOS, `life.exe` on Windows), also used via `BUN_BE_BUN=1` to run the bundled voice server. */

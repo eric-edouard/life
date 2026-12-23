@@ -65,7 +65,7 @@ const held = (...sources: string[]) =>
   );
 const NOT_COUNTED: Partial<SourcesRead> = {};
 const read = (own: Partial<SourcesRead> = {}): SourcesRead => ({
-  bridges: { checking: [], down: [] },
+  bridges: { checking: [], down: [], linked: [] },
   engine: { id: "claude", label: "Claude" },
   google: { accounts: [], short: [] },
   hidden: [],
@@ -163,13 +163,13 @@ test.each<[string, Integration, Partial<SourcesRead>, (string | null)[]]>([
   [
     "its bridge stopped",
     integration("line", "broken"),
-    { bridges: { checking: [], down: ["line"] } },
+    { bridges: { checking: [], down: ["line"], linked: [] } },
     ["broken", "Stopped", "retry"],
   ],
   [
     "its bridge not checked yet",
     integration("line", "broken"),
-    { bridges: { checking: ["line"], down: [] } },
+    { bridges: { checking: ["line"], down: [], linked: [] } },
     ["connecting", "Connecting", null],
   ],
   [

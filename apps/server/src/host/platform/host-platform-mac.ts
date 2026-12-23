@@ -39,7 +39,6 @@ const helperInApp = (name: string) => {
 
 export const MAC_HOST: HostPlatform = {
   asksFullDiskAccess: true,
-  bridges: true,
   callListener: () => helperInApp("life-listen"),
   callsNotAllowed:
     "Life can't hear calls: Screen & System Audio Recording is off for Life in System Settings",

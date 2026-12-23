@@ -9,12 +9,7 @@ const { BRIDGES } = matrixService;
 
 const EXE = WINDOWS ? ".exe" : "";
 /** The scripts folder of the homeserver's Python environment. */
-const VENV = join(
-  BRIDGES,
-  "synapse",
-  ".venv",
-  WINDOWS ? "Scripts" : "bin"
-);
+const VENV = join(BRIDGES, "synapse", ".venv", WINDOWS ? "Scripts" : "bin");
 
 /** `network`'s bridge, copied out of the app into its own folder. */
 export const bridgeProgram = (network: string): string =>

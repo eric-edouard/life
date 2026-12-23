@@ -19,7 +19,7 @@ Click the **L** to see how Life is doing: its rows, with **Try again** under a f
 **Set up Life…** to reopen setup,
 **Pair an app…** to pair your phone or another app,
 **Teach Life your voice…** so “Hey Life” answers you alone,
-and **Quit Life**. While something needs you, the **L** carries a flag.
+and **Quit Life**, after which messages stop arriving until Life is open again. While something needs you, the **L** carries a flag.
 
 ## See what Life does
 
@@ -95,7 +95,7 @@ Under **WhatsApp**, choose either or both options.
 
 The Windows link doesn't send messages or mark them read. It doesn't load old conversations, attachments
 or calls. Pausing or unlinking keeps the archive. To revisit these options, choose **Set up Life…**
-in the tray and **Review setup**. Apple desktop sources and live messaging bridges are unavailable on Windows.
+in the tray and **Review setup**. Apple desktop sources are unavailable on Windows.
 
 ## Choose a web address
 

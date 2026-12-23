@@ -35,10 +35,9 @@ import { NETWORKS } from "../../sources/shared/networks";
 import { readVoiceServerStatus } from "../../voice-server/voice-server-status";
 import { newestTurn } from "../../voice-server/voice-store";
 import type { IntegrationTerms, Requirement } from "../../wire/integration";
-import { latestBridgeChecks } from "../bridges/bridge-check";
+import { isLinkedDevice, latestBridgeChecks } from "../bridges/bridge-check";
 import { isHomeserverInstalled } from "../bridges/bridges";
 import { safe } from "../health/safe-read";
-import { hostPlatform } from "../platform/host-platform";
 import { readFullDiskAccess } from "../platform/mac-access";
 import { archiveFailing } from "../processes/archive";
 import { voiceStatus } from "../processes/voice";
@@ -64,10 +63,6 @@ import {
 import type { NetworkSetup } from "./network-setup";
 import { networkSetupOf } from "./network-setup";
 import { pausedImportsNow } from "./paused-imports";
-
-/** Whether the host links the source's own device, with no bridge (WhatsApp on Windows). */
-const isLinkedDevice = (d: Descriptor) =>
-  d.linked !== undefined && d.bridge === undefined;
 
 /** The messaging network a source is: its bridge's, or its linked device's. */
 const networkOf = (d: Descriptor): Network | undefined =>
@@ -772,8 +767,7 @@ export const sourceIntegrationsOf = (
     );
 
 /**
- * Each messaging network as an integration, in NETWORKS order. On a host that runs no bridges, a bridged one shows only
- * while it still holds something of his, off and with nothing to connect. `host`: a test's in place of this one.
+ * Each messaging network as an integration, in NETWORKS order. `sources`: a test's in place of this host's.
  */
 export const networkIntegrationsOf = (
   reads: IntegrationReads,
@@ -781,55 +775,42 @@ export const networkIntegrationsOf = (
     backfill?: string;
     holds?: string;
   } = () => ({}),
-  host: { bridges: boolean; sources: readonly Descriptor[] } = {
-    bridges: hostPlatform.bridges,
-    sources: SOURCES,
-  }
+  sources: readonly Descriptor[] = SOURCES
 ) =>
   NETWORKS.flatMap((n: Network) =>
-    host.sources
+    sources
       .filter((d) => networkOf(d) === n && appHere(d))
-      .map((d) => ({
-        canLink: host.bridges || isLinkedDevice(d),
-        d,
-        lines: linesFor(d),
-        n,
-      }))
-  )
-    .filter(({ canLink, lines }) => canLink || lines.holds !== undefined)
-    .map(({ canLink, d, lines, n }) => {
-      const b = reads.bridges.get(n.name);
-      const read = integrationFactsOf(d, reads);
-      const facts = { ...read, on: read.on && canLink };
-      const setup = canLink
-        ? networkSetupOf({
-            check: b,
-            hasMessages: lines.holds !== undefined,
-            isLinkedDevice: !host.bridges,
-            isOn: facts.on,
-            takesOwnKeys: n.appKeys !== undefined,
-          })
-        : undefined;
-      return integrationOf({
-        ...lines,
-        // A device of its own (WhatsApp on Windows) is linked at the computer.
-        ...(setup === "offered" && host.bridges && { canAddFromPhone: true }),
-        ...(canLink ? { bridgeLinked: b?.signedIn === true } : {}),
-        facts,
-        group: "messaging",
-        icon: n.name,
-        id: `network:${n.name}`,
-        isHomeserverMissing: host.bridges
-          ? reads.isHomeserverMissing
-          : undefined,
-        name: n.label,
-        ...((facts.on || !n.hasOwnArchive) &&
-          b?.needsSignIn && { needsSignIn: true }),
-        setup,
-        source: d.name,
-        terms: d.integration as IntegrationTerms,
-      });
-    });
+      .map((d) => {
+        const lines = linesFor(d);
+        const b = reads.bridges.get(n.name);
+        const facts = integrationFactsOf(d, reads);
+        const isLinked = isLinkedDevice(d);
+        const setup = networkSetupOf({
+          check: b,
+          hasMessages: lines.holds !== undefined,
+          isLinkedDevice: isLinked,
+          isOn: facts.on,
+          takesOwnKeys: n.appKeys !== undefined,
+        });
+        return integrationOf({
+          ...lines,
+          // A device of its own (WhatsApp on Windows) is linked at the computer.
+          ...(setup === "offered" && !isLinked && { canAddFromPhone: true }),
+          bridgeLinked: b?.signedIn === true,
+          facts,
+          group: "messaging",
+          icon: n.name,
+          id: `network:${n.name}`,
+          isHomeserverMissing: isLinked ? undefined : reads.isHomeserverMissing,
+          name: n.label,
+          ...((facts.on || !n.hasOwnArchive) &&
+            b?.needsSignIn && { needsSignIn: true }),
+          setup,
+          source: d.name,
+          terms: d.integration as IntegrationTerms,
+        });
+      })
+  );
 
 /** The AI's facts, from its engine check and terms: the keys he makes first, then what its terms ask. */
 export function aiFactsOf(
