@@ -608,7 +608,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   draft, its exact text and the files he approved (it leaves the Mac for the network, through its bridge), once, on
   his answer to its outgoing option (his decision of 18 Nov 2026; .claude/rules/acts-and-sends.md); a typed card from his
   app's chat page; a draft's bubbles in order 1 s apart, each once, the rest stopped on a failure or a new message; an
-  edit of his own message's text where the chat allows it; a forward of a message into another chat of his. Each exactly
+  edit of his own message's text where the chat allows it (an agent may propose one, but every edit requires his approval in the paired phone app, even on a direct ask); a forward of a message into another chat of his. Each exactly
   as shown, on his answer (typed cards, bubbles and forwards: his rulings of 8 Dec 2026; the edit of his own message:
   approved by the plan review he delegated it to, D31, and named in the morning mail). Asking a
   card for a new WhatsApp chat sends the number to WhatsApp, through its bridge, to ask whether it has an account.

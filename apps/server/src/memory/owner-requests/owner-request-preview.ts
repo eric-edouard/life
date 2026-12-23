@@ -101,7 +101,9 @@ const draftLinesOf = (d: StoredDraft) => [
       `  ${m.sender.name}, ${m.at.slice(0, 16)}: ${m.text ?? m.file?.name ?? ""}`
   ),
   ...(d.quoted
-    ? [`  replying to ${d.quoted.sender}: ${quotedWordsOf(d.quoted)}`]
+    ? [
+        `  ${d.replacesMessage !== undefined ? "editing original by" : "replying to"} ${d.quoted.sender}: ${quotedWordsOf(d.quoted)}`,
+      ]
     : []),
   ...(d.from ? [`  From: ${d.from}`] : []),
   ...(d.cc ? [`  Cc: ${d.cc}`] : []),
@@ -182,6 +184,9 @@ const clippedOf = (text: string, max: number) => {
 const pushBodyOf = (ask: z.infer<typeof Ask>, d: StoredDraft | undefined) =>
   d
     ? [
+        ...(d.replacesMessage !== undefined
+          ? [`Edit of "${d.quoted?.text}"`]
+          : []),
         `To ${d.to}${d.channel ? ` on ${channelNameOf(d.channel)}` : ""}${bubblesOf(d)[0] ? `: "${bubblesOf(d)[0]}"` : ""}`,
         ...(d.files ?? []).map((f) => `File ${f.name} (${sizeWords(f.size)})`),
         ...(d.reaction ? [`Reaction ${d.reaction}`] : []),

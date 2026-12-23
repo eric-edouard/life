@@ -285,7 +285,10 @@ const rowDraftOf = (cards: Card[] | undefined): RowDraft | null => {
   return card
     ? {
         by: "agent",
-        preview: clippedOf(draftBubblesOf(card).join(" ")),
+        preview: clippedOf(
+          (card.draft?.replacesMessage !== undefined ? "Edit: " : "") +
+            draftBubblesOf(card).join(" ")
+        ),
         requestForOwner: card.id,
       }
     : null;
