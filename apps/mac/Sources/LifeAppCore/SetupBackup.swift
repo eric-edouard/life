@@ -7,6 +7,9 @@ extension Setup {
 
     // MARK: - Step 8: the copy
 
+    /// How long one read of the unsaved key may take, as on Windows: a hung one is ended, and the next refresh asks again.
+    static let keyReadLimit: Duration = .seconds(15)
+
     /// The cloud folders this Mac already has (`life backup folders`). He picks one: none is picked for him.
     public func readFolders(report: Bool = true) async {
         guard !checkingFolders, !startingBackup else { return }
@@ -44,9 +47,9 @@ extension Setup {
         if backupKey == nil {
             readingUnsavedKey = true
             defer { readingUnsavedKey = false }
-            let kept = await host.run(["backup", "unsaved-key"])
-            guard backupKey == nil, !saidKeySaved else { return }
-            let key = kept.code == 0 ? kept.out.trimmed : ""
+            let kept = await host.within(Self.keyReadLimit) { [host] in await host.run(["backup", "unsaved-key"]) }
+            guard !Task.isCancelled, backupKey == nil, !saidKeySaved else { return }
+            let key = kept.flatMap { $0.code == 0 ? $0.out.trimmed : nil } ?? ""
             isKeyReadFailed = key.isEmpty
             guard !key.isEmpty else { return }
             backupWhy = nil

@@ -939,6 +939,8 @@ internal struct SetupRenderedUITests {
         await RenderedSetupHarness.pump(hosting)
         isPaired.withLock { $0 = true }
         await setup.refresh()
+        // Voice is set up here: whether to offer its step is asked first.
+        await RenderedSetupHarness.pump(hosting)
         #expect(setup.closingState == .connected)
     }
 

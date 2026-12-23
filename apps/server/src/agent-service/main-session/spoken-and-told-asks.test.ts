@@ -55,7 +55,7 @@ import {
   saveSpokenAndForwardedOwnerAsksCursor,
 } from "../store/agent-service-writes";
 import { readUnsentThreadPushes } from "../store/thread-push-queue";
-import { blankThreadEntries } from "../store/thread-writes";
+import { blankThreadEntries, liveActivityRowsOf } from "../store/thread-writes";
 import {
   asgOf,
   callAgentToolOf,
@@ -63,6 +63,7 @@ import {
   seeding,
   setup,
 } from "../test-support/test-agent-service";
+import { postLiveActivities, trackLiveActivity } from "./live-activities";
 import { askLife, cancelMainSessionWake, isAsking } from "./main-session";
 import { COULD_NOT_START } from "./main-turn-end";
 import {
@@ -82,11 +83,7 @@ import {
   tappedEntryHolding,
   wakeEntryOf,
 } from "./thread-entries";
-import {
-  pushHeyLifeState,
-  startThreadPushRetries,
-  threadPushIdOf,
-} from "./thread-pushes";
+import { startThreadPushRetries, threadPushIdOf } from "./thread-pushes";
 
 // His spoken asks ("hey Life") from the ledger: each one ask of the main session, which always ends with something he
 // sees (his decisions of 27 Nov 2026: "The main session", "Yes, always reply"); his words the main session told one
@@ -165,6 +162,10 @@ function agentServiceOf() {
       .get(id);
   return { entryOf, receive, s, toldMain };
 }
+
+/** The wake a live activity's state is of, none for a typed ask's. */
+const wakeOf = ({ ask: named }: push.LiveActivityUpdate) =>
+  "wakeStart" in named ? named.wakeStart : undefined;
 
 /** Lets the ask's end settle (its answer written after the run ends). */
 const settle = async () => {
@@ -368,14 +369,14 @@ test("a marked wake the hearing ended (not his voice, no request, words not writ
   const d = agentServiceOf();
   using _heard = heardOwner(true);
   const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
-  const heyLife = spyOn(push, "notifyHeyLife").mockResolvedValue(true);
+  const heyLife = spyOn(push, "notifyLiveActivity").mockResolvedValue(true);
   const reports = spyOn(reporting, "reportToDeveloper").mockImplementation(
     () => undefined
   );
   try {
     const ids = (
       ["notYou", "voiceUnknown", "noRequest", "wordsFailed"] as const
-    ).map((why) => {
+    ).map((why, i) => {
       n += 1;
       return [
         why,
@@ -385,7 +386,8 @@ test("a marked wake the hearing ended (not his voice, no request, words not writ
             agent: AGENT_SERVICE_ID,
             confidence: "none",
             markedWakeEnd: why,
-            wakeStart: new Date().toISOString(),
+            // One wake each: seconds apart.
+            wakeStart: new Date(Date.now() - i * 5000).toISOString(),
           },
           "watch",
           `marked wake ended: ${why}`
@@ -1045,7 +1047,7 @@ describe("Hey Life from the voice feed to the phone relay", () => {
   function chain(greeting = "Hey") {
     const d = agentServiceOf();
     const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
-    const heyLife = spyOn(push, "notifyHeyLife").mockResolvedValue(true);
+    const heyLife = spyOn(push, "notifyLiveActivity").mockResolvedValue(true);
     const store = voiceStore();
     const at = new Date(Date.now() - 2 * HOUR).toISOString();
     n += 1;
@@ -1445,21 +1447,26 @@ describe("Hey Life from the voice feed to the phone relay", () => {
     }).parse(c.pushes.mock.calls[0]?.[0]);
     // Its Live Activity: "Life is answering" with his words once the entry is in, then the answer's first line.
     const entry = c.entryOf(asked.id)?.id ?? 0;
-    expect(c.heyLife.mock.calls.map(([state]) => state)).toEqual([
+    const said = {
+      ask: { wakeStart: "2026-10-19T10:00:00.000Z" },
+      asked: "hey Life, do you hear me?",
+      isNews: true,
+    };
+    expect(c.heyLife.mock.calls.map(([state]) => state)).toMatchObject([
+      { ...said, isEnd: false, phase: { answering: { entry } } },
       {
-        asked: "hey Life, do you hear me?",
-        phase: { answering: { entry } },
-        wakeStart: "2026-10-19T10:00:00.000Z",
-      },
-      {
-        asked: "hey Life, do you hear me?",
+        ...said,
+        isEnd: true,
         phase: { answered: { entry, firstLine: "Watered." } },
-        wakeStart: "2026-10-19T10:00:00.000Z",
       },
     ]);
+    // Taken: nothing more is owed to it.
+    expect(liveActivityRowsOf(c.s.agentService.db, "live_activity:")).toEqual(
+      []
+    );
   });
 
-  test("hey-life-final-pushed: a marked wake's Live Activity is owed its final state like the outcome's push, retried until the voice server takes it", async () => {
+  test("hey-life-final-pushed: a marked wake's Live Activity is owed its final state, posted again by the tick until the voice server takes it", async () => {
     using c = chain();
     n += 1;
     ask(
@@ -1482,23 +1489,23 @@ describe("Hey Life from the voice feed to the phone relay", () => {
     await c.run();
     await c.finish("Ten.");
     const { db } = c.s.agentService;
-    // The voice server didn't take the final state: the outcome stays owed.
-    expect(readUnsentThreadPushes(db)).toHaveLength(1);
+    // His alert went on its own; the activity's end is still owed, and goes a while later.
+    expect(readUnsentThreadPushes(db)).toEqual([]);
+    expect(liveActivityRowsOf(db, "live_activity:")).toHaveLength(1);
     c.heyLife.mockClear();
     c.heyLife.mockResolvedValue(true);
-    const [owed] = readUnsentThreadPushes(db);
-    setSystemTime(new Date(Date.parse(owed?.nextAt ?? "") + 1));
+    await postLiveActivities(db);
+    expect(c.heyLife.mock.calls).toEqual([]);
+    setSystemTime(new Date(Date.now() + 31_000));
     try {
-      startThreadPushRetries(db);
-      await settle();
+      await postLiveActivities(db);
     } finally {
       setSystemTime();
     }
     expect(
       c.heyLife.mock.calls.map(([state]) => Object.keys(state.phase))
     ).toEqual([["answered"]]);
-    expect(readUnsentThreadPushes(db)).toEqual([]);
-    // His alert went the first time: the retry never sends it again.
+    expect(liveActivityRowsOf(db, "live_activity:")).toEqual([]);
     expect(c.pushes.mock.calls.map(([p]) => p.kind)).toEqual([
       "thread.answered",
     ]);
@@ -1537,7 +1544,7 @@ describe("hey-life-send-tap: his tap sends a wake's live words once", () => {
   const tapped = async (wakeAgoMs = 10_000, tappedAgoMs = 0) => {
     const d = agentServiceOf();
     const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
-    const heyLife = spyOn(push, "notifyHeyLife").mockResolvedValue(true);
+    const heyLife = spyOn(push, "notifyLiveActivity").mockResolvedValue(true);
     const wakeStart = new Date(Date.now() - wakeAgoMs).toISOString();
     const answer = askLife(
       d.s.agentService,
@@ -1576,10 +1583,10 @@ describe("hey-life-send-tap: his tap sends a wake's live words once", () => {
     const t = await tapped();
     try {
       expect(t.entry?.wake_start).toBe(t.wakeStart);
-      expect(t.heyLife.mock.calls[0]?.[0]).toEqual({
+      expect(t.heyLife.mock.calls[0]?.[0]).toMatchObject({
+        ask: { wakeStart: t.wakeStart },
         asked: "add test oat milk",
         phase: { answering: { entry: t.entry?.id ?? 0 } },
-        wakeStart: t.wakeStart,
       });
       const later = pendantAsk(
         "add test oat milk and also bread",
@@ -1910,7 +1917,7 @@ describe("hey-life-send-tap: his tap sends a wake's live words once", () => {
     test(`a tap after a pendant ask of its span landed (${what}) asks nothing again`, async () => {
       const d = agentServiceOf();
       const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
-      const heyLife = spyOn(push, "notifyHeyLife").mockResolvedValue(true);
+      const heyLife = spyOn(push, "notifyLiveActivity").mockResolvedValue(true);
       try {
         const wakeStart = new Date(Date.now() - 20_000).toISOString();
         const spokenId = pendantAsk("water test plants", 12_000, mark());
@@ -1941,7 +1948,7 @@ describe("hey-life-send-tap: his tap sends a wake's live words once", () => {
   test("a tap after the spoken ask of its wake already landed asks nothing again", async () => {
     const d = agentServiceOf();
     const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
-    const heyLife = spyOn(push, "notifyHeyLife").mockResolvedValue(true);
+    const heyLife = spyOn(push, "notifyLiveActivity").mockResolvedValue(true);
     try {
       const wakeStart = new Date(Date.now() - 20_000).toISOString();
       const spokenId = pendantAsk("water test plants", 20_000, wakeStart);
@@ -2007,14 +2014,19 @@ describe("hey-life-send-tap: his tap sends a wake's live words once", () => {
       expect(
         t.heyLife.mock.calls.some(
           ([s]) =>
-            s.wakeStart === t.wakeStart &&
+            wakeOf(s) === t.wakeStart &&
             "answering" in s.phase &&
             s.phase.answering.entry === entry2
         )
       ).toBe(true);
-      // An older entry's delayed push retry must NOT overwrite or remotely end the newer continuation's Activity.
+      // An older entry never takes the activity back from the newer continuation, nor ends it.
       t.heyLife.mockClear();
-      expect(await pushHeyLifeState(t.s.agentService.db, entry1)).toBe(true);
+      trackLiveActivity(
+        t.s.agentService.db,
+        { wakeStart: t.wakeStart, words: "" },
+        entry1
+      );
+      await postLiveActivities(t.s.agentService.db);
       expect(t.heyLife.mock.calls).toEqual([]);
       // Finish continuation cleanly.
       t.s.fake.hear(ref2, { kind: "words", text: "Hotel confirmed." });
@@ -2023,7 +2035,7 @@ describe("hey-life-send-tap: his tap sends a wake's live words once", () => {
       expect(
         t.heyLife.mock.calls.some(
           ([s]) =>
-            s.wakeStart === t.wakeStart &&
+            wakeOf(s) === t.wakeStart &&
             "answered" in s.phase &&
             s.phase.answered.entry === entry2
         )
@@ -2036,7 +2048,7 @@ describe("hey-life-send-tap: his tap sends a wake's live words once", () => {
   test("wakeEntryOf ignores rootWakeStart on a continuation spoken outside the tapped span", async () => {
     const d = agentServiceOf();
     const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
-    const heyLife = spyOn(push, "notifyHeyLife").mockResolvedValue(true);
+    const heyLife = spyOn(push, "notifyLiveActivity").mockResolvedValue(true);
     try {
       const wakeStart = new Date(Date.now() - 20_000).toISOString();
       const tapEnd = new Date(Date.now() - 18_000).toISOString();
@@ -2074,7 +2086,7 @@ describe("hey-life-send-tap: his tap sends a wake's live words once", () => {
   test("tapped/verified send preserves pre-greeting speechStart independently of wakeStart through fresh read", async () => {
     const d = agentServiceOf();
     const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
-    const heyLife = spyOn(push, "notifyHeyLife").mockResolvedValue(true);
+    const heyLife = spyOn(push, "notifyLiveActivity").mockResolvedValue(true);
     try {
       const wakeMs = Date.now() - 10_000;
       const wakeStart = new Date(wakeMs).toISOString();
@@ -2115,7 +2127,7 @@ describe("hey-life-send-tap: his tap sends a wake's live words once", () => {
   test("cancelMainSessionWake blocks both racing verified sends and later batch uploads (including post-cancel turns) without showing a thread row", async () => {
     const d = agentServiceOf();
     const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
-    const heyLife = spyOn(push, "notifyHeyLife").mockResolvedValue(true);
+    const heyLife = spyOn(push, "notifyLiveActivity").mockResolvedValue(true);
     try {
       const wakeStart = new Date(Date.now() - 10_000).toISOString();
       const cancelAt = new Date(Date.now() - 8_000).toISOString();
@@ -2185,7 +2197,7 @@ describe("hey-life-send-tap: his tap sends a wake's live words once", () => {
   test("cancelMainSessionWake after a racing verified send still blocks laterWordsOf on batch upload", async () => {
     const d = agentServiceOf();
     const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
-    const heyLife = spyOn(push, "notifyHeyLife").mockResolvedValue(true);
+    const heyLife = spyOn(push, "notifyLiveActivity").mockResolvedValue(true);
     try {
       const wakeStart = new Date(Date.now() - 10_000).toISOString();
       const sentAt = new Date(Date.now() - 9_000).toISOString();
@@ -2252,7 +2264,7 @@ describe("hey-life-send-tap: his tap sends a wake's live words once", () => {
   test("offline wake cancel retried later with original wroteAt never swallows a second distinct wake", async () => {
     const d = agentServiceOf();
     const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
-    const heyLife = spyOn(push, "notifyHeyLife").mockResolvedValue(true);
+    const heyLife = spyOn(push, "notifyLiveActivity").mockResolvedValue(true);
     try {
       const wake1 = new Date(Date.now() - 120_000).toISOString();
       const cancelAt1 = new Date(Date.now() - 118_000).toISOString();
@@ -2295,7 +2307,7 @@ describe("hey-life-send-tap: his tap sends a wake's live words once", () => {
   test("a follow-up stamped with its root wake and its own speechStart deduplicates the later batch continuation", async () => {
     const d = agentServiceOf();
     const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
-    const heyLife = spyOn(push, "notifyHeyLife").mockResolvedValue(true);
+    const heyLife = spyOn(push, "notifyLiveActivity").mockResolvedValue(true);
     try {
       const wakeStart = new Date(Date.now() - 20_000).toISOString();
       const wakeEnd = new Date(Date.now() - 18_000).toISOString();
@@ -2374,7 +2386,7 @@ describe("hey-life-send-tap: his tap sends a wake's live words once", () => {
   test("combined batch span holding both root wake and fast-verified continuation skips the already-sent continuation turn", async () => {
     const d = agentServiceOf();
     const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
-    const heyLife = spyOn(push, "notifyHeyLife").mockResolvedValue(true);
+    const heyLife = spyOn(push, "notifyLiveActivity").mockResolvedValue(true);
     try {
       const wakeStart = new Date(Date.now() - 25_000).toISOString();
       const wakeEnd = new Date(Date.now() - 23_000).toISOString();
@@ -2482,7 +2494,7 @@ describe("hey-life-send-tap: his tap sends a wake's live words once", () => {
   };
   const pushesOff = () => {
     const phone = spyOn(push, "notifyPhone").mockResolvedValue(true);
-    const heyLife = spyOn(push, "notifyHeyLife").mockResolvedValue(true);
+    const heyLife = spyOn(push, "notifyLiveActivity").mockResolvedValue(true);
     onTestFinished(() => {
       phone.mockRestore();
       heyLife.mockRestore();
@@ -2502,7 +2514,7 @@ describe("hey-life-send-tap: his tap sends a wake's live words once", () => {
       "and move the dentist",
     ]);
     // Both states go to the one wake's Live Activity.
-    expect(heyLife.mock.calls.map(([state]) => state.wakeStart)).toEqual([
+    expect(heyLife.mock.calls.map(([state]) => wakeOf(state))).toEqual([
       at(0),
       at(0),
     ]);

@@ -16,7 +16,7 @@ import { permissionsHelperPath } from "../../core/platform";
 import { allowlistEnv, exec } from "../../core/proc";
 import { isPairedClient } from "../connector/oauth-store";
 import { recordOwnerChange } from "../health/owner-changes";
-import { isWindowsHost } from "../platform/host-platform-os";
+import { hostPlatform } from "../platform/host-platform";
 import { readIsLocked } from "../platform/unlock-mac";
 
 /** Why a view ended, as the phone reads it in the stream's last frame. */
@@ -181,7 +181,7 @@ export interface ComputerScreenDeps {
 /** Beside the permissions helper in Life.app; none outside it, nor on Windows yet. */
 const helperCommand = () => {
   const helper = permissionsHelperPath();
-  return isWindowsHost || helper === undefined
+  return !hostPlatform.showsScreenToPhone || helper === undefined
     ? undefined
     : [join(dirname(helper), "life-screen")];
 };

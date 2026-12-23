@@ -634,12 +634,18 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   characters, the host that answered and its number of requests. Fly, and the relay's hourly limit per
   caller (in memory), see the Mac's IP address. It stops when no phone app is paired, or when the app is removed from
   the phone: Apple then refuses its token, which is dropped.
-- The Hey Life Live Activity, the one exception to ids only (the owner's ruling of 21 Dec 2026: "privacy not an
-  issue, it's literally their phone and they decided to talk to it"): for an ask he spoke after "Hey Life", the voice
-  server pushes its state to that ask's Live Activity on his phone (`heyLife.activity`, `apps/push-relay/push.ts`),
-  in plain text, through Life's push relay (or straight to Apple with the app's own key) and Apple's push service:
-  the words he asked, Life's latest step, the answer's first line or the line saying why it ended, with the ask's
-  instants and entry id. Only on a change of state (listening, transcribing, answering and each step, the outcome),
+- Life's Live Activity, the one exception to ids only (the owner's rulings of 21 Dec 2026, for "Hey Life": "privacy
+  not an issue, it's literally their phone and they decided to talk to it", and of 22 Dec 2026, for what he types in
+  the app and for his agents' work): for an ask he spoke after "Hey Life" or typed in the phone's app, Life composes
+  what it is doing about it and the voice server pushes that to the ask's Live Activity on his phone (`liveActivity`,
+  `apps/push-relay/push.ts`), in plain text, through Life's push relay (or straight to Apple with the app's own key)
+  and Apple's push service: the words he asked, Life's latest step, the answer's first line or the line saying why it
+  ended, with the ask's instants and entry id; whether Life waits for his Face ID (never for what); and the agents at
+  work then, at most three of them with their number: each one's task title, its own words for its step, its steps
+  done and its provider's name (Claude, Codex), and nothing else it writes, reads or finds. Sent on a change
+  (listening, transcribing, each step, the outcome, Face ID, an agent's step) and every five minutes as a sign of
+  life, from his ask until its answer, longer only while an agent works on what that ask handed over, eight hours at
+  most. An ask by Siri, from another app or from an agent sends nothing; a deleted ask ends with none of its words;
   never his words as he speaks, never the pendant's level. The relay forwards them and keeps none, and its log line
   has the kind and the token's first 8 characters, never a word; Apple sees them as it delivers them. Beside them go
   the phone's Live Activity tokens: each phone registers its push-to-start token (the newest ten) and each activity's
@@ -656,7 +662,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   has reached every activity, then 15 minutes more for a still-paired phone whose activity token comes late, and never
   past a day after the ask's first wake.
   Off with the iOS switch for Life's Live Activities (Settings, Life, Live Activities): iOS then starts no activity,
-  so no activity's token reaches the Mac and none of these words leave; only the wordless start push still goes, and
+  so no activity's token reaches the Mac and none of these words leave, his agents' included; only the wordless start push still goes, and
   iOS drops it.
 - The backup, only when he picked a cloud folder at setup (off otherwise): one restic repository, encrypted on the Mac
   with the password in `LIFE_STATE_DIR/backup.key` (mode 600), written into that folder; his cloud provider holds only

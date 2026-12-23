@@ -62,8 +62,8 @@ struct LifeApp: App {
         @ViewBuilder private var catalogOrRoot: some View {
             if OmiUpdateStates.isSelected {
                 OmiUpdateStates()
-            } else if HeyLifeStates.isSelected {
-                HeyLifeStates().stores(of: appDelegate)
+            } else if LifeActivityStates.isSelected {
+                LifeActivityStates().stores(of: appDelegate)
             } else if let ownerVoice = OwnerVoiceDemo.selected {
                 OwnerVoiceDemo(state: ownerVoice).stores(of: appDelegate)
             } else if let recoveryDemo = OwnerVoiceRecoveryDemo.selected {
@@ -133,10 +133,18 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             PhoneSettings.apply(view, life: life, sync: sync, capture: capture, onboarding: onboarding)
         }
         life.thread.onHeyLifeChange = { [weak self] ask in self?.heyLifeChanged(ask) }
+        life.thread.onAskedChange = { [weak self] ask in self?.askedOutside.follow(ask) }
+        life.sendBegan = { [sendOutside] in sendOutside.began() }
         return life
     }()
-    /// The newest "Hey Life" ask on the Lock Screen and the Dynamic Island, or as a notification.
-    let heyLifeOutside = HeyLifeLiveActivity()
+    /// Life's Live Activity on the Lock Screen and the Dynamic Island, and what leads it: the newest "Hey Life" ask (or a
+    /// notification of it), the newest ask typed in the app, a slow send.
+    private let activity = LifeActivityHost()
+    private(set) lazy var heyLifeOutside = HeyLifeLiveActivity(host: activity) { [weak self] entry in
+        self?.life.thread.isWorkRunning(on: entry)
+    }
+    private lazy var askedOutside = AskedLiveActivity(host: activity)
+    private lazy var sendOutside = SendLiveActivity(host: activity)
     /// Plays recorded audio and marks it quiet for the Pendant.
     lazy var playback = PlaybackStore(library: library, sync: sync)
     /// The first pairing's questions, in the thread.
@@ -298,6 +306,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                 if let life, life.isPaired { await life.thread.keepWarm() }
             }
         }
+        // From launch: it clears a notification an earlier run left, and hears of the activity his computer pushed.
+        _ = heyLifeOutside
         // iOS closed Life mid-ask and its Live Activity still waits: the thread and the composer take the ask up too.
         if let wake = life.pendingSpokenWake(), heyLifeOutside.isWaiting(for: wake) {
             life.takeUpSpokenWake(wake)
@@ -332,8 +342,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             appleHealth.start { [sync] in sync.client }
         }
         application.registerForRemoteNotifications()
-        // The Mac drives the Hey Life Live Activity by push: register tokens over OAuth so revocation invalidates them.
-        heyLifeOutside.sendToken = { [life] hex, askId in await life.setLiveActivityToken(hex, askId: askId) }
+        // The Mac drives the Live Activity by push: register tokens over OAuth so revocation invalidates them.
+        activity.sendToken = { [life] hex, askId in await life.setLiveActivityToken(hex, askId: askId) }
         // Back online, the pendant's run goes at once; Life's reads are made again when the app comes forward.
         Task { [path, sync] in await path.follow { sync.run() } }
         // Handlers must be registered before launch ends. `.main` delivers the task on the main actor.

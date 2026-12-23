@@ -36,12 +36,14 @@ const WINDOWS_PAGES = new Set([
 ]);
 const NO_BRIDGES_ON_WINDOWS = "messaging bridges don't run on Windows yet";
 export const WINDOWS_HOST: HostPlatform = {
+  asksFullDiskAccess: false,
   bridgeProblem: {
     message: NO_BRIDGES_ON_WINDOWS,
     refusal: `Not done: ${NO_BRIDGES_ON_WINDOWS}.`,
   },
   bridges: false,
   cloudFolders: windowsCloudFolders,
+  computerWord: "PC",
   defaultArgs: (args) => (args.length === 0 ? ["supervise"] : args),
   claudeSignIn: {
     checksProgram: true,
@@ -65,8 +67,10 @@ export const WINDOWS_HOST: HostPlatform = {
   hearsDictation: false,
   keepsVoice: "supervisor",
   localSpeechNeedsLanguages: true,
+  opensImports: false,
   phoneNeedsReachableAddress: true,
   runsEmbedder: false,
+  showsScreenToPhone: false,
   signsInToSites: false,
   unlocksFromPhone: false,
   watcherClearsParkedUpdate: false,

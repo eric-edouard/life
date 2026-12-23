@@ -123,6 +123,10 @@ final class LifeStore {
     private(set) var pairedClientID: String?
     /// Latest Live Activity push-to-start token from iOS, kept so fresh pairing or re-pairing submits it immediately.
     @ObservationIgnored private var lastLiveActivityStartToken: String?
+    /// Live Activity tokens Life hasn't taken yet (`sendLiveActivityTokens`): the latest of each activity.
+    @ObservationIgnored private var unsentActivityTokens: [(askId: UUID?, hex: String)] = []
+    /// A message he approved began to go: what comes back hears how it ended (`SendLiveActivity`).
+    @ObservationIgnored var sendBegan: (() -> (ActionState<ActionProof>) -> Void)?
     /// Since when the newest reads have found Life out of reach.
     private(set) var lostSince: Date?
     /// When this phone first saw Life out of reach (`noteReach`): a path that is gone makes no read to date it.
@@ -281,7 +285,10 @@ final class LifeStore {
     /// Since when Life cannot be reached, the same on every screen that says so (`OutOfReachNotice.title(since:)`, `messagingLine(since:)`).
     var outOfReachSince: Date? { isOutOfReach ? lostSince ?? seenOutOfReachAt : nil }
     /// Dates the first sight of Life out of reach, for a path that is gone; clears it once Life is back.
-    func noteReach() { seenOutOfReachAt = isOutOfReach ? seenOutOfReachAt ?? now() : nil }
+    func noteReach() {
+        seenOutOfReachAt = isOutOfReach ? seenOutOfReachAt ?? now() : nil
+        thread.reach = !isOutOfReach ? .here : isOffline ? .offline : .computerNotAnswering
+    }
     /// Out of reach because the phone has no way out (not because the Mac does not answer).
     var isOffline: Bool { !hasPath || lost == .offline }
     /// Whether Life answers: its thread read, the one every screen starts from.
@@ -630,6 +637,7 @@ final class LifeStore {
         if lost != connection.lost {
             lost = connection.lost
             lostSince = lost == nil ? nil : lostSince ?? asked
+            noteReach()
         }
         // Life out of reach a while (`HeyLifeAsks.outOfReachHolds`, each settled read checks) while a "Hey Life" ask
         // waits on it: its words reach Life only once Life is back.
@@ -722,6 +730,7 @@ final class LifeStore {
             clientID: credentials.endpoint.clientID,
             retainedVoiceServerID: DeviceToken.app.pinned?.serverID)
         // Another Life may be this one: nothing of the last one stays.
+        unsentActivityTokens = []
         startOver()
         onStep(.reading)
         await refresh()
@@ -741,20 +750,29 @@ final class LifeStore {
         return ask?.isAnswerable == true ? ask?.requestForOwner : nil
     }
 
-    /// Registers a Hey Life Live Activity token through Life's OAuth gateway (`PUT /live-activity-token`), bound to
-    /// this phone's revocable OAuth client. A short background wake is enough.
+    /// Registers a Live Activity token through Life's OAuth gateway (`PUT /live-activity-token`), bound to this phone's
+    /// revocable OAuth client. A short background wake is enough. One Life didn't take is kept, the latest of each
+    /// activity, and goes once Life is back (`sendLiveActivityTokens`): without it his computer can't move it on.
     internal func setLiveActivityToken(_ hex: String, askId: UUID?) async {
         if askId == nil { lastLiveActivityStartToken = hex }
+        unsentActivityTokens.removeAll { $0.askId == askId }
+        unsentActivityTokens.append((askId, hex))
         guard pairedOrigin != nil else { return }
         let taskID = Awake()
         taskID.id = UIApplication.shared.beginBackgroundTask(withName: "live-activity-token") { taskID.end() }
         defer { taskID.end() }
         do {
             try await api.setLiveActivityToken(hex, askId: askId)
-            appEvent("hey_life.token_sent", ["kind": askId == nil ? "start" : "activity"])
+            unsentActivityTokens.removeAll { $0.hex == hex }
+            appEvent("life_activity.token_sent", ["kind": askId == nil ? "start" : "activity"])
         } catch {
-            appEvent("hey_life.token_failed", ["error": "\(error)"])
+            appEvent("life_activity.token_failed", ["error": "\(error)"])
         }
+    }
+
+    /// Sends again the activity tokens Life didn't take: before the asks that wait, so the first state of each has its way.
+    func sendLiveActivityTokens() async {
+        for (askId, hex) in unsentActivityTokens { await setLiveActivityToken(hex, askId: askId) }
     }
 
     internal func refreshAfterNetworkReconnect() async {

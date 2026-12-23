@@ -1,9 +1,13 @@
 import { afterAll, beforeEach, expect, setSystemTime, test } from "bun:test";
 
 import type { Pusher } from "@life/push-relay/apns-request";
-import { activityIdOf } from "@life/push-relay/apns-request";
-import type { RelayPush } from "@life/push-relay/push";
-import { HeyLifeActivityPush } from "@life/push-relay/push";
+import {
+  activityIdOf,
+  askedOf,
+  isFinalPhase,
+  phaseOf,
+} from "@life/push-relay/apns-request";
+import type { HeyLifePhase, RelayPush } from "@life/push-relay/push";
 import { sha256Hex } from "@life/server/src/core/hash";
 import { ASK_JOIN_GAP_MS } from "@life/server/src/core/quiet";
 import {
@@ -24,8 +28,9 @@ import {
   readHeyLifeAsk,
 } from "../store/index";
 import { OWNER_TOKEN, testConfig, testDb } from "../test-support/testing";
-import type { ClientPairStatus } from "./hey-life-activity";
 import { heyLifeActivities } from "./hey-life-activity";
+import { keptStateOf } from "./life-activity";
+import type { ClientPairStatus } from "./life-activity";
 
 // Made-up tokens and instants.
 const CLIENT_A = "client-phone-a";
@@ -50,25 +55,35 @@ const pusher: Pusher = (token, push) => {
   return Promise.resolve(answer);
 };
 const SOURCE = "pendant-test";
+/** The activities, told as Life tells them: its phase, and the end with an outcome. */
+const over = (...args: Parameters<typeof heyLifeActivities>) => {
+  const a = heyLifeActivities(...args);
+  return {
+    ...a,
+    told: (wakeStart: number, phase: HeyLifePhase, asked?: string) =>
+      a.told(wakeStart, { asked, isEnd: isFinalPhase(phase), phase }),
+    toldWith: (...with_: Parameters<typeof a.told>) => a.told(...with_),
+  };
+};
 const activities = (
   retryMs: number[] = [],
   nowFn: () => number = () => clockMs
 ) =>
-  heyLifeActivities(env.db, pusher, {
+  over(env.db, pusher, {
     isClientPaired: (clientId) => Promise.resolve(pairStatus(clientId)),
     now: nowFn,
     retryMs,
   });
 const mark = (
-  a: ReturnType<typeof activities>,
+  a: Pick<ReturnType<typeof activities>, "marked">,
   wake: { end: number; start: number },
   hasActivity: boolean,
   askId?: string
 ) => a.marked(wake, hasActivity, { askId, sourceId: SOURCE });
 const pushed = () =>
   sent.map(({ push, token }) =>
-    push.kind === "heyLife.activity"
-      ? `${push.event}:${Object.keys(push.state.phase)[0]}@${token.slice(0, 2)}`
+    push.kind === "liveActivity"
+      ? `${push.event}:${Object.keys(phaseOf(push.state))[0]}@${token.slice(0, 2)}`
       : push.kind
   );
 
@@ -118,9 +133,8 @@ test("a marked wake starts the activity on every phone, and each later state goe
     "end:answered@bb",
   ]);
   const last = sent.at(-1)?.push;
-  expect(last?.kind === "heyLife.activity" && last.state).toMatchObject({
-    asked: "What is on tomorrow",
-    id: ASK,
+  expect(last?.kind === "liveActivity" && last.state.lead).toMatchObject({
+    heyLife: { state: { asked: "What is on tomorrow", id: ASK } },
   });
   const timings = listEvents(env.db, {
     limit: 50,
@@ -132,7 +146,7 @@ test("a marked wake starts the activity on every phone, and each later state goe
   expect(
     timings
       .slice(0, 4)
-      .every((f) => f.about === "heyLife" && f.msSinceWake === 1500)
+      .every((f) => f.about === "liveActivity" && f.msSinceAsked === 1500)
   ).toBe(true);
 });
 
@@ -157,9 +171,9 @@ test("a wake that joined the phone's ask starts nothing, and Life's state for it
     taken: true,
   });
   expect(pushed()).toEqual(["end:answered@bb"]);
-  expect(
-    sent[0]?.push.kind === "heyLife.activity" && sent[0].push.state.id
-  ).toBe(ASK);
+  expect(sent[0]?.push.kind === "liveActivity" && sent[0].push.state.id).toBe(
+    ASK
+  );
 });
 
 test("a final state Apple couldn't take now stays owed, and goes on Life's retry; a step after it never reopens it", async () => {
@@ -194,11 +208,8 @@ test("a state kept for the token survives a restart, and pushes for one ask go i
     { answering: { entry: 8 } },
     "Book a table"
   );
-  expect(
-    HeyLifeActivityPush.parse(readHeyLifeAsk(env.db, ASK)?.latest).state.phase
-  ).toEqual({
-    answering: { entry: 8 },
-  });
+  const kept = keptStateOf(readHeyLifeAsk(env.db, ASK)?.latest);
+  expect(kept && phaseOf(kept.state)).toEqual({ answering: { entry: 8 } });
   // A new process: the token arrives and the kept state goes.
   const a = activities();
   await a.tokenStored(ACTIVITY, ASK, CLIENT_A);
@@ -250,7 +261,7 @@ test("two phones: each activity gets every state and the end; one Apple calls go
         : { body: "", status: 200 }
     );
   };
-  const b = heyLifeActivities(env.db, twoPhones, {
+  const b = over(env.db, twoPhones, {
     isClientPaired: (clientId) => Promise.resolve(pairStatus(clientId)),
     now: () => AFTER_WINDOW,
   });
@@ -365,10 +376,13 @@ test("hey-life-final-pushed (route): Life is told `stored: false` while Apple re
   });
   expect(put.status).toBe(200);
   const tell = async () => {
-    const res = await app.request("/notifications/hey-life", {
+    const res = await app.request("/notifications/live-activity", {
       body: JSON.stringify({
+        around: { agentCount: 0, agents: [], agentsLead: false },
+        ask: { wakeStart: new Date(settledWake.start).toISOString() },
+        isEnd: true,
+        isNews: true,
         phase: { answered: { entry: 9, firstLine: "Yes." } },
-        wakeStart: new Date(settledWake.start).toISOString(),
       }),
       headers: {
         Authorization: "Bearer test-life-token",
@@ -444,7 +458,7 @@ test("entry 10 answering during follow-up window stays nonterminal (no early end
     "end:answered@dd",
   ]);
   const last = sent.at(-1)?.push;
-  expect(last?.kind === "heyLife.activity" && last.state.asked).toBe(
+  expect(last?.kind === "liveActivity" && askedOf(last.state)).toBe(
     "also check the hotel"
   );
 
@@ -602,7 +616,11 @@ test("revoking phone A clears only A's tokens while still-paired phone B keeps r
     env.db,
     {
       apns: pusher,
-      heyLife: activities(),
+      heyLife: heyLifeActivities(env.db, pusher, {
+        isClientPaired: (clientId) => Promise.resolve(pairStatus(clientId)),
+        now: () => clockMs,
+        retryMs: [],
+      }),
       intelligence: null,
       search: null,
     }
@@ -651,11 +669,11 @@ test("revoking phone A clears only A's tokens while still-paired phone B keeps r
   });
 
   // Active ask update goes only to phone B, never phone A.
-  await s.heyLife.told(
-    WAKE.start,
-    { answering: { entry: 1, step: "Checking" } },
-    "check my flight"
-  );
+  await s.heyLife.told(WAKE.start, {
+    asked: "check my flight",
+    isEnd: false,
+    phase: { answering: { entry: 1, step: "Checking" } },
+  });
   expect(pushed()).toEqual(["update:answering@dd"]);
 
   // Future ask push-to-start goes only to phone B, never phone A.
@@ -790,4 +808,37 @@ test("stale push-to-start retry for revoked client A never deletes the same toke
   expect(listStartTokens(env.db)).toEqual([
     { clientId: CLIENT_B, token: PHONE },
   ]);
+});
+
+const AROUND = {
+  agentCount: 1,
+  agents: [{ isSilent: false, title: "Bike repair" }],
+  agentsLead: false,
+};
+
+test("Life's hold for the agents an answer handed work to outlives the follow-up window, a sweep, a restart and his request closing; its end ends it", async () => {
+  const a = activities();
+  await mark(a, WAKE, true, ASK);
+  await a.tokenStored(ACTIVITY, ASK, CLIENT_A);
+  const phase = { answered: { entry: 3, firstLine: "On it." } };
+  await a.toldWith(WAKE.start, { around: AROUND, isEnd: false, phase });
+  await activities().finalizeDue();
+  await a.closed(WAKE.start, WAKE.end + 1000);
+  expect(pushed()).toEqual(["update:answered@bb"]);
+  await a.toldWith(WAKE.start, { isEnd: true, phase });
+  expect(pushed()).toEqual(["update:answered@bb", "end:answered@bb"]);
+});
+
+test("a retried start for an older wake never comes up over a newer ask", async () => {
+  const a = activities([1]);
+  await a.tokenStored(PHONE, undefined, CLIENT_A);
+  pairStatus = () => "unavailable";
+  await mark(a, WAKE, false, ASK);
+  await a.toldTyped("0b8f6a52-5d0e-4c1a-9e1f-1c3a2b4d5e6f", WAKE.end + 9000, {
+    isEnd: false,
+    phase: { answering: { entry: 4 } },
+  });
+  pairStatus = () => "paired";
+  await Bun.sleep(20);
+  expect(sent).toEqual([]);
 });
