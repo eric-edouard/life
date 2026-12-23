@@ -222,7 +222,7 @@ export async function signInWithChrome(
         "--new-window",
         "about:blank",
       ],
-      // None of Life's secrets: only what the browser needs to start. Never `windowsHide`: it would hide the window.
+      // None of Life's secrets: only what the browser needs to start.
       {
         env: chromeEnvOf(),
         stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"],
