@@ -1,4 +1,11 @@
-import { beforeEach, expect, setDefaultTimeout, test } from "bun:test";
+import {
+  afterEach,
+  beforeEach,
+  expect,
+  setDefaultTimeout,
+  setSystemTime,
+  test,
+} from "bun:test";
 import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -28,7 +35,6 @@ import { seedMatterEvents } from "../../test-data/test-matters";
 import { voiceDbOf } from "../../test-data/voice-store-test-db";
 import { apply } from "../../voice-server/voice-server-feed";
 import { openStore, storeFiles } from "../../voice-server/voice-store";
-import { shownKeyOf } from "../corrections/deletions";
 import { OWNER } from "../identity/read-truth";
 import { INSTRUCTIONS } from "../matters/instructions";
 import { readMatterById, readOpenMatters } from "../matters/matter-index-reads";
@@ -228,6 +234,10 @@ const follow = (why: string, title: string) => ({
 });
 const look = (ask: OwnerStepAsk, over = {}) =>
   lookAtOwnerSteps({ ask, mayStart: anytime, now: NOW, readers, ...over });
+
+afterEach(() => {
+  setSystemTime();
+});
 
 beforeEach(() => {
   lines.clear();
@@ -732,14 +742,14 @@ test("owner-step-look-kept-quote-over-deleted-line: a quote that ran on into a l
   const quote = "I'll claim it back. The deposit, from Nina";
   // The chat grew since: the deletion names the unit's hash then, not the one the fact was read under.
   const id = sayIn(1, "whatsapp", quote, "msg:whatsapp|m2", {}, "a".repeat(16));
-  const deletion = deleted(["msg:whatsapp|m3"], {
-    oldHashes: ["b".repeat(16)],
-    shown: [shownKeyOf.situation(OWNER)],
-  });
+  // An older deletion names no derived read it was shown to (`shown`).
+  setSystemTime(NOW);
+  const deletionAt = (at: string) =>
+    deleted(["msg:whatsapp|m3"], { at, oldHashes: ["b".repeat(16)] });
   const { ask, calls } = model({ [quote]: follow("money", "Claim it") });
   // Deleted while the model read: its answer opens nothing.
   const during: OwnerStepAsk = async (input, round) => {
-    writeFileSync(CORRECTIONS, deletion);
+    writeFileSync(CORRECTIONS, deletionAt(NOW.toISOString()));
     return await ask(input, round);
   };
   expect(await look(during)).toMatchObject({
@@ -748,7 +758,11 @@ test("owner-step-look-kept-quote-over-deleted-line: a quote that ran on into a l
     verdicts: [],
   });
   expect(readOpenMatters()).toEqual([]);
-  // Deleted before: the model is never shown it.
+  // Deleted before: the model is never shown it, and no turn of the night is spent on it.
+  writeFileSync(CORRECTIONS, deletionAt("2031-08-02T09:00:00.000Z"));
+  expect(
+    await look(ask, { mayStart: () => Promise.reject(new Error("asked")) })
+  ).toMatchObject({ calls: 0, left: 0 });
   expect(await look(ask)).toMatchObject({
     calls: 0,
     keptQuotes: 0,
@@ -768,6 +782,59 @@ test("owner-step-look-kept-quote-over-deleted-line: a quote that ran on into a l
   expect(readOpenMatters().map((m) => m.primary.quote)).toEqual([
     "I'll claim it back.",
   ]);
+});
+
+test("owner-step-look-deleted-during-call: an answer is dropped when he deleted anything while the model read, even a line no step cites", async () => {
+  const words = "I'll file the appeal";
+  const id = say(1, words);
+  setSystemTime(NOW);
+  const { ask, calls } = model({ [words]: follow("legal", "File it") });
+  const during: OwnerStepAsk = async (input, round) => {
+    writeFileSync(CORRECTIONS, deleted(["msg:whatsapp|around-1"]));
+    return await ask(input, round);
+  };
+  expect(await look(during)).toMatchObject({
+    calls: 1,
+    unresolved: [{ reason: "changed_meanwhile", ref: id }],
+    verdicts: [],
+  });
+  expect(readOpenMatters()).toEqual([]);
+  // The next night reads again, and the line still opens.
+  setSystemTime(new Date(NOW.getTime() + DAY_MS));
+  expect(await look(ask)).toMatchObject({ calls: 1, unresolved: [] });
+  expect(calls).toHaveLength(2);
+});
+
+test("owner-step-look-changed-turn: a turn reworded at its own instant is shown as it reads now, another turn at its old index never is", async () => {
+  const at = `${DAY}T09:15:00.000Z`;
+  const [reworded, moved] = ["I'll file the appeal", "I'll claim the deposit"];
+  sayIn(1, "voice", reworded, `job-1:7@${at}`);
+  sayIn(2, "voice", moved, `job-2:7@${at}`);
+  const long = `I will file that appeal. ${"And so on. ".repeat(60)}`.trim();
+  lines.set(`job-1:7@${at}`, { at, text: long });
+  lines.set(`job-2:7@${at}`, {
+    at: `${DAY}T09:20:00.000Z`,
+    text: "And the weather?",
+  });
+  const groups: unknown[] = [];
+  const { ask, calls } = model({
+    [moved]: follow("money", "Claim it"),
+    [reworded]: follow("legal", "File it"),
+  });
+  expect(
+    await look(ask, { onGroup: (g: unknown) => groups.push(g) })
+  ).toMatchObject({ calls: 1, keptQuotes: 1, unresolved: [] });
+  const sourceOf = (words: string) =>
+    calls[0]?.steps.find((s) => s.words[0] === words)?.source;
+  expect(sourceOf(reworded)).toMatchObject({ changed: true, quote: long });
+  expect(sourceOf(moved)).toMatchObject({ kept: true, quote: moved });
+  // The matter keeps 300 characters of it.
+  expect(
+    readOpenMatters()
+      .map((m) => m.primary.quote)
+      .toSorted((a = "", b = "") => a.localeCompare(b))
+  ).toEqual([long.slice(0, 300).trim(), moved]);
+  expect(groups).toMatchObject([{ left: 0, verdicts: [{}, {}] }]);
 });
 
 test("owner-step-look-hidden-source: a step from a source he hid is not looked at until he shows it again", async () => {

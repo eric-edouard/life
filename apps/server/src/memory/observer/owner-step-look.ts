@@ -17,16 +17,13 @@ import {
   titleOfMatter,
 } from "../../records/matter-event";
 import type { Observation } from "../../records/observation";
-import { deletionsNow } from "../corrections/corrections";
+import { deletionsNow, hasDeletedSince } from "../corrections/corrections";
 import {
-  isHiddenUntilRedone,
   isObservationDeleted,
   refKeyOf,
-  shownKeyOf,
   sourceRefOf,
 } from "../corrections/deletions";
 import { isSourceHidden } from "../corrections/hidden-sources";
-import { OWNER } from "../identity/read-truth";
 import { policyHashOf, standingInstructionsFor } from "../matters/instructions";
 import { readOpenMatters } from "../matters/matter-index-reads";
 import type { MatterReading } from "../matters/matter-steps";
@@ -61,6 +58,8 @@ export const OWNER_STEP_SEEN = join(
   "owner-step-seen.json"
 );
 const STEPS_A_CALL = 10;
+/** What a call sees of a line that changed: more than the 300 characters a matter keeps of it. */
+const CHANGED_LINE_CHARS = 2000;
 
 /** `digest` is absent after an answer that could not be used: due again, after the steps not tried since. */
 type Seen = Record<string, { at: string; coveredBy?: string; digest?: string }>;
@@ -159,7 +158,7 @@ const CHANGED = "changed_meanwhile";
  * The raw line a step rests on, holding its quote: read again by its ref, else found in the unit it was read from, by
  * its key then by its words (Notes and Told Life open no message by id; a recording cut again moves its turns; a mail is
  * kept under another source's name). A line that opens without it (edited, or the quote ran on into the next one) is
- * quoted as it stands now (`isChanged`). None left: the quote extraction checked, as kept (`isKept`).
+ * quoted as it stands now (`changed`). None left: the quote extraction checked, as kept (`isKept`).
  */
 async function readLine(
   o: Pick<Observation, "at" | "quote" | "source" | "unit">,
@@ -188,21 +187,17 @@ async function readLine(
     return { line: { ...line, ref }, read };
   }
   const current = exact?.text?.trim();
-  return exact && current !== undefined && current !== ""
+  // A recording transcribed again can hold another turn at that index: the same instant alone makes it the same line.
+  const isSameLine =
+    channel !== "voice" || Date.parse(exact?.at ?? "") === Date.parse(o.at);
+  return exact && isSameLine && current !== undefined && current !== ""
     ? {
-        isChanged: true,
+        changed: current.slice(0, CHANGED_LINE_CHARS),
         line: { ...line, quote: current.slice(0, 300) },
         read: exact,
       }
     : { isKept: true, line, read: { at: o.at, text: o.quote } };
 }
-
-/**
- * Whether he deleted anything read into memory since `at`. A quote kept from then may run on into a line he deleted that
- * its fact never cites, and no line opens to check it against, so it is not used again.
- */
-const isDeletedSince = (at: string) =>
-  isHiddenUntilRedone(shownKeyOf.situation(OWNER), at, deletionsNow());
 
 /** One owner step with the raw line it rests on, or why it can't be shown: never words he deleted, whatever the run read before. */
 async function readShown(
@@ -238,12 +233,13 @@ async function readShown(
         }
       : { reason: CHANGED };
   }
-  const { isChanged, isKept, line, read } = await readLine(o, readers);
+  const { changed, isKept, line, read } = await readLine(o, readers);
   // The run read its records once, at its start, and a kept quote is one of them.
   if (isObservationDeleted(o, deletionsNow())) {
     return { reason: CHANGED };
   }
-  if (isKept === true && isDeletedSince(o.at)) {
+  // It may run on into a line he deleted that its fact never cites, and no line opens to check it against.
+  if (isKept === true && hasDeletedSince(new Date(o.at))) {
     return { reason: "kept_quote_before_deletion" };
   }
   // Two steps may rest on one line, one by its words and one by a kept quote: both stay evidence.
@@ -268,7 +264,7 @@ async function readShown(
       saidBy: world.nameOf(o.speaker),
       source: {
         ...line,
-        ...(isChanged === true && { changed: true }),
+        ...(changed !== undefined && { changed: true, quote: changed }),
         ...(isKept === true && { kept: true }),
       },
       unit: o.unit,
@@ -377,6 +373,8 @@ interface Look {
   matterChars: number;
   now: Date;
   readers: ObserverReaders;
+  /** When its lines began to be read: a deletion since may be of words the model was shown. */
+  since: Date;
 }
 
 /** The steps of one call by the short id a call names them by. */
@@ -546,10 +544,11 @@ async function judge(
 ) {
   const { printed, refused, seen } = into;
   const after = await readWorld(look.now);
+  const isStale = hasDeletedSince(look.since);
   for (const [id, s] of shown) {
     const live = after.ownerSteps.get(s.step.id);
     const isSame = live !== undefined && digestOf(live, after) === s.digest;
-    if (!isSame || (s.isKept === true && isDeletedSince(s.line.at))) {
+    if (isStale || !isSame) {
       refused.set(id, { reason: CHANGED });
     } else if (!refused.has(id)) {
       refused.set(id, { reason: "no_verdict" });
@@ -693,7 +692,8 @@ function dueSteps(world: World, seen: Seen) {
 /**
  * Looks once at each owner step new or changed since its last look, up to `STEPS_A_CALL` a call, and opens a matter for
  * money, legal, health, a promise with a real consequence or something he asked Life to follow. `mayStart` is asked
- * before each group of steps; a no leaves the rest for the next night. `dry`: the same calls, nothing written, prints what it would open.
+ * before each group with a step to show; a no leaves the rest for the next night. `dry`: the same calls, nothing written,
+ * prints what it would open. `onGroup` is told each group's result as it comes.
  */
 export async function lookAtOwnerSteps(opts: {
   ask?: OwnerStepAsk;
@@ -701,6 +701,9 @@ export async function lookAtOwnerSteps(opts: {
   limit?: number;
   mayStart: () => Promise<boolean>;
   now?: Date;
+  onGroup?: (
+    group: Pick<OwnerStepLook, "left" | "unresolved" | "verdicts">
+  ) => void;
   readers?: ObserverReaders;
 }): Promise<OwnerStepLook> {
   const now = opts.now ?? clock();
@@ -727,7 +730,7 @@ export async function lookAtOwnerSteps(opts: {
     })
   );
   const batches = [...chunks(first, STEPS_A_CALL), ...retries.map((s) => [s])];
-  if (batches.length === 0 || !(await opts.mayStart())) {
+  if (batches.length === 0) {
     return result;
   }
   const step = await begin(
@@ -757,14 +760,16 @@ export async function lookAtOwnerSteps(opts: {
     result.unresolved.push({ ...why, ref: s.id, words: s.name });
   };
   for (const [n, batch] of batches.entries()) {
-    if (n > 0 && !(await opts.mayStart())) {
-      break;
-    }
+    const since = clock();
+    const told = [result.unresolved.length, result.verdicts.length] as const;
     const fresh = new Map<string, FreshRead>();
     const read = await Promise.all(
       batch.map((s) => readShown(s, world, readers, fresh))
     );
     const steps = read.flatMap((s) => ("reason" in s ? [] : [s]));
+    if (steps.length > 0 && !(await opts.mayStart())) {
+      break;
+    }
     for (const [i, s] of batch.entries()) {
       const why = read[i];
       if (why && "reason" in why) {
@@ -805,6 +810,7 @@ export async function lookAtOwnerSteps(opts: {
         matterChars: callCharsOf(step.llm) / 2,
         now,
         readers,
+        since,
       });
       result.verdicts.push(...judged.printed);
       for (const [id, why] of judged.refused) {
@@ -827,6 +833,12 @@ export async function lookAtOwnerSteps(opts: {
       if (!dry) {
         break;
       }
+    } finally {
+      opts.onGroup?.({
+        left: result.left,
+        unresolved: result.unresolved.slice(told[0]),
+        verdicts: result.verdicts.slice(told[1]),
+      });
     }
   }
   const spent = await readCallsOfRun(step.run);
