@@ -235,7 +235,7 @@ export interface Exchange {
   words: string | null;
 }
 
-/** The `limit` newest exchanges before entry `entry` that ended, newest first, not deleted. */
+/** The `limit` newest exchanges before entry `entry` that ended, newest first, not deleted; a reminder's ring is none (`remindersTold`). */
 export const exchangesBefore = (
   db: Database,
   entry: number,
@@ -243,7 +243,7 @@ export const exchangesBefore = (
 ): Exchange[] =>
   db
     .query<Exchange, [number, number]>(
-      `select e.id, e.ask_key as askKey, e.words, e.answer, e.error, e.refs, e.follows, e.kind, e.acts, ${askFileNamesSqlOf("e")} as files from thread_entry e where e.id < ? and e.deleted_at is null and ((e.answered_at is not null and ${isAskSqlOf("e")}) or (e.words is null and e.answer is not null)) order by e.id desc limit ?`
+      `select e.id, e.ask_key as askKey, e.words, e.answer, e.error, e.refs, e.follows, e.kind, e.acts, ${askFileNamesSqlOf("e")} as files from thread_entry e where e.id < ? and e.deleted_at is null and e.kind is not 'reminder' and ((e.answered_at is not null and ${isAskSqlOf("e")}) or (e.words is null and e.answer is not null)) order by e.id desc limit ?`
     )
     .all(entry, limit);
 

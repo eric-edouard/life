@@ -347,6 +347,11 @@ struct CatalogView: View {
                     StepsLine(stage: .queued)
                     StepsLine()
                 }
+                section("After Hey Life: still listening, his voice again, closed") {
+                    HearingLine(line: StepsLine(), isOn: true, level: nil)
+                    HearingLine(line: StepsLine(), isOn: true, level: 0.8)
+                    HearingLine(line: StepsLine(), isOn: false, level: nil)
+                }
                 section("Interrupted") {
                     StepsLine(stage: .reconnecting)
                     StepsLine(stage: .offline)

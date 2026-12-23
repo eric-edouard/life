@@ -69,7 +69,7 @@ import { conversationKeyOf, isFrozen } from "./units/units";
 /** A copy of his words a deletion blanks (a thread entry, an instruction line): its id and kind, never its words. */
 export interface DeletionCopy {
   id: string;
-  kind: "instruction" | "quiet line" | "thread entry";
+  kind: "instruction" | "quiet line" | "reminder" | "thread entry";
 }
 
 /**
@@ -79,10 +79,12 @@ export interface DeletionCopy {
 export interface DeletionThreadReads {
   entryWords: (entry: number) => string | undefined;
   holding: (holds: HoldsDeleted) => DeletionCopy[];
+  reminderWords: (id: string) => string | undefined;
 }
 const NO_THREAD: DeletionThreadReads = {
   entryWords: () => undefined,
   holding: () => [],
+  reminderWords: () => undefined,
 };
 
 /** Add-on derived reads that `units` could have been shown; required so deletions hide off add-ons' files too. */
@@ -102,9 +104,12 @@ const instructionsHolding = (holds: HoldsDeleted) =>
     holds([i.said, i.text, i.scope, i.understood ?? ""], []) ? [i.id] : []
   );
 
-/** What goes alone when named, its own copy and nothing it rests on: his instruction line, his entry on the thread, his screen's words. */
+/** What goes alone when named, its own copy and nothing it rests on: his instruction line, his reminder, his entry on the thread, his screen's words. */
 const isAloneOf = (kind: string) =>
-  kind === "instruction" || kind === "thread entry" || kind === "screen words";
+  kind === "instruction" ||
+  kind === "reminder" ||
+  kind === "thread entry" ||
+  kind === "screen words";
 
 /** `HoldsDeleted` for `words` (the deleted words) and `refs` (the deleted refs, a turn however it is spelled). Pure. */
 export function copyMatchOf(
@@ -147,7 +152,7 @@ export const DeletionRequest = z
       .max(200)
       .default([])
       .describe(
-        "What goes whole: a unit_…, an obs_…, an ep_…, a msg:<source>|<id>, a turn, a file:…, a matter, a card, a matching quiet:… or mev_… from retained, an instruction (ins_…), words seen on his screen (one hit screen-words:<number>, a time span screen-words:<from>/<to>, or one app's screen-words:<from>/<to>/<app's bundle id>, instants with their offset, `to` not in the future), one of his asks on the Life thread (thread:<id>: that entry and its files alone; a spoken ask's recording stays in memory)"
+        "What goes whole: a unit_…, an obs_…, an ep_…, a msg:<source>|<id>, a turn, a file:…, a matter, a card, a matching quiet:… or mev_… from retained, an instruction (ins_…), words seen on his screen (one hit screen-words:<number>, a time span screen-words:<from>/<to>, or one app's screen-words:<from>/<to>/<app's bundle id>, instants with their offset, `to` not in the future), one of his reminders (rem_…: it stops too), one of his asks on the Life thread (thread:<id>: with the reminder it set; that entry and its files alone; a spoken ask's recording stays in memory)"
       ),
     said: z.string().trim().min(1).max(300),
   })
@@ -327,7 +332,7 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
   const wholeRefs = ask.refs.filter((r) => !selectors.includes(r));
   const wanted = [...new Set([...wholeRefs, ...ask.cuts.map((c) => c.ref)])];
   const resolved = await Promise.all(
-    wanted.map((id) => readResolvedTarget(id, thread.entryWords))
+    wanted.map((id) => readResolvedTarget(id, thread))
   );
   const named = resolved.map((r) => r.named);
   const cuts = ask.cuts.map(({ quote, ref }) => {

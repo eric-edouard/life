@@ -408,6 +408,35 @@ export const STORE_STEPS: readonly StoreStep[] = [
     id: "retired-answer-blocks",
     isBefore: (db) => answersWithRetiredBlocks(db).length > 0,
   },
+  {
+    change: (db) => {
+      db.run(`create table reminder (
+        id text primary key,
+        said text not null,
+        title text not null,
+        line text,
+        schedule text not null,
+        zone text,
+        again_minutes integer,
+        stale_minutes integer,
+        state text not null,
+        revision integer not null,
+        last text not null,
+        again_at text,
+        entry_id integer,
+        asked_entry integer,
+        ring integer not null default 0,
+        since_ring integer not null default 0,
+        due_at text,
+        answered text,
+        created_at text not null,
+        ended_at text,
+        deleted_at text
+      )`);
+    },
+    id: "reminder",
+    isBefore: (db) => !hasTable(db, "reminder"),
+  },
 ];
 
 const MIN_STORE_VERSION = 1;

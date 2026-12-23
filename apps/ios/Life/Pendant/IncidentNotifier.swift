@@ -92,6 +92,16 @@ final class IncidentNotifier: NSObject {
         textInputButtonTitle: "Send", textInputPlaceholder: "Reply to Life")
     private static let threadStop = UNNotificationAction(
         identifier: ThreadNotification.stop, title: "Stop", options: [.authenticationRequired])
+    /// A reminder's Done and Later answer in the background, on the Watch too.
+    private static let reminderCategory = UNNotificationCategory(
+        identifier: ThreadNotification.reminderCategory,
+        actions: [
+            UNNotificationAction(
+                identifier: ThreadNotification.done, title: "Done", options: [.authenticationRequired]),
+            UNNotificationAction(
+                identifier: ThreadNotification.later, title: UICopy.later, options: [.authenticationRequired]),
+            threadReply,
+        ], intentIdentifiers: [], options: [.hiddenPreviewsShowTitle])
     private static let endedThreadCategory = UNNotificationCategory(
         identifier: ThreadNotification.endedCategory, actions: [threadReply], intentIdentifiers: [],
         options: [.hiddenPreviewsShowTitle])
@@ -118,7 +128,7 @@ final class IncidentNotifier: NSObject {
         center.delegate = self
         center.setNotificationCategories([
             Self.cardCategory, Self.sendCategory, Self.whoCategory, Self.signInCategory, Self.calendarCategory,
-            Self.threadCategory, Self.endedThreadCategory,
+            Self.threadCategory, Self.endedThreadCategory, Self.reminderCategory,
         ])
     }
 
@@ -289,7 +299,10 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
                 await threadArrived?(pushId)
             }
             // Everything is already visible on the main Life thread; suppress banner/list/sound/badge while on it.
-            if isOnMainThread { return [] }
+            // A reminder still sounds: he may not be looking.
+            if isOnMainThread {
+                return ThreadNotification.reminder(in: notification.request.content.userInfo) == nil ? [] : [.sound]
+            }
         case .requestForOwner(let pushId, _, _, _, _):
             if cardsFelt.insert(pushId).inserted { Haptics.play(.light) }
             cardArrived?()
@@ -315,21 +328,45 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
         case UNNotificationDismissActionIdentifier: break
         case CalendarNotification.remove, CalendarNotification.openInCalendar:
             await calendar(response, userInfo: userInfo)
-        case ThreadNotification.reply, ThreadNotification.stop:
+        case ThreadNotification.reply, ThreadNotification.stop, ThreadNotification.done, ThreadNotification.later:
             let awake = Awake()
             awake.id = UIApplication.shared.beginBackgroundTask(withName: "thread action") { awake.end() }
             defer { awake.end() }
-            let action: ThreadNotification.Action =
-                response.actionIdentifier == ThreadNotification.stop
-                ? .stop : .reply((response as? UNTextInputNotificationResponse)?.userText ?? "")
-            guard let route = NotificationRoute(userInfo: userInfo), await actOnThread?(action, route) == true else {
-                let title = action == .stop ? "Couldn’t confirm Stop" : "Reply wasn’t sent"
+            let asked = Self.threadAction(response)
+            guard let action = asked, let route = NotificationRoute(userInfo: userInfo),
+                await actOnThread?(action, route) == true
+            else {
+                let title =
+                    switch asked {
+                    case .stop: "Couldn’t confirm Stop"
+                    case .reply: "Reply wasn’t sent"
+                    case .reminder, nil: "Couldn’t save your answer"
+                    }
                 await replace(
                     request, userInfo: userInfo, with: (title, "Open Life to check this request."), subtitle: "")
                 return
             }
         default: await answer(response, userInfo: userInfo)
         }
+    }
+
+    /// What his tap on a thread notification asks; nil when a reminder's ring was not kept on it.
+    private static func threadAction(_ response: UNNotificationResponse) -> ThreadNotification.Action? {
+        let ring = ThreadNotification.reminder(in: response.notification.request.content.userInfo)
+        return switch response.actionIdentifier {
+        case ThreadNotification.stop: .stop
+        case ThreadNotification.done: ring.map { .reminder(ReminderAnswer(.done, to: $0)) }
+        case ThreadNotification.later: ring.map { .reminder(ReminderAnswer(.later, to: $0)) }
+        default: .reply((response as? UNTextInputNotificationResponse)?.userText ?? "")
+        }
+    }
+
+    /// He answered reminder `id` in the thread: its notification has nothing left to ask.
+    func answered(reminder id: String) async {
+        let shown = await center.deliveredNotifications().filter {
+            ThreadNotification.reminder(in: $0.request.content.userInfo)?.id == id
+        }
+        center.removeDeliveredNotifications(withIdentifiers: shown.map(\.request.identifier))
     }
 
     /// An appointment's Open in Calendar (the app is in front: Calendar on its day), or its Remove, in the background:

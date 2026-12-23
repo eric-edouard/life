@@ -44,6 +44,9 @@ Models return JSON that zod validates; every quote is checked against its source
   (`docs/tasks.md`, "Appointments"). They are its reading, never an action on anyone's words: nothing is sent,
   accepted or booked; never guests or mail. One he deletes, or removes with `remove_or_restore_life_appointment` (his token, or the
   main session on his words), is never written again until his Undo. Its push carries an opaque id only.
+- His reminders are Life's own (23 Dec 2026): set, changed, stopped and answered by the main session on his words (`change_reminder`),
+  answered by his tap from his phone alone, rung by code (`agent-service.md`). An item goes to Apple Reminders or Google Tasks
+  only when he names that app or says "my list".
 - An agent's calendar event: a card's one `event` need, written once when he picks its `adds` option
   alone (`answer_request_for_owner`, his token only: `addEventByHisWord`, `host/owner-requests/owner-request-event-calendar.ts`), never retried, marked
   `lifeOutput=decision` so no sync rewrites it. His Undo of that answer (his token only) removes it from the calendar its
@@ -205,7 +208,8 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
   speech end only the words the paired computer verified as his (`POST /dictation/hey-life/verified`, the owner's rulings of 21 Dec 2026), asked once per wake, his phone only: the pendant's asks of
   what he said from that wake to that send then open no entry, and what he said after it is asked on its own); with `opened` alone, his phone only, his app opened on the thread (a cold launch or back from the background, his field and thread at rest: `LifeThread.opened`): writes at most one entry in his day (`ownerDayAt`: from his first opening or ask after a rest, not midnight),
   Life's first message (`speakFirstOnOpen`), prepared by a call with no tools (`prepareFirstMessage`), its records re-read
-  first and refused when closed, deleted or changed since; no turn, no push, no act
+  first and refused when closed, deleted or changed since; no turn, no push, no act; with `reminder` alone, his phone only: his Done
+  or Later on one ring (`{id, revision, ring, answer}`, Later with `at` or `minutes`, an hour without), once, safe to repeat, no turn
 - `change_directory_entry`; `delete_from_memory` (his token, or the main session through the agent tool server on his words; preview,
   then the write on its digest; an instruction by its `ins_…`)
 - `apply_owner_instruction` (his token, his screen's tap included, `via: "tap"`; or the main session through the agent tool server on his

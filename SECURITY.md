@@ -134,7 +134,7 @@ by the owner's decision of 19 Dec 2026, its context may carry his instruction fi
 servers' tool lists (those servers start for it), while his own plugins and hooks stay out as for every agent (`personalHooksAndPlugins: false`,
 T3 patch 0006); it is told up front which of its tool servers it can call
 (`readsLimitOf`: `agent_service`, and `life_connector` on his own Life), and the
-guard refuses the rest. A reads thread is resumed only by a read-only turn (its reminder), never by a full one. If he
+guard refuses the rest. A reads thread is resumed only by a read-only turn (its nudge), never by a full one. If he
 forks a reads thread in his own T3 app, the fork is an ordinary thread with full power: his own act. T3 gives every session its
 servers (`t3-code`, `t3-code-direct`: launching, steering and reading other threads, `delegate_task`, `t3_thread_wait`)
 and has no setting to withhold them, so the send guard refuses every T3 tool call (`mcp__t3-code__…`,
@@ -164,7 +164,7 @@ server lists the reader's tools alone (`reader` role: a card, its own assignment
 and what he forwarded to or asked of that assignment, never another's),
 so Life's own tools stay that narrow even if a runtime's flag fails, and it reads the connector beside it at `/reads/<agent>`.
 A `reads` turn always starts a fresh session, and a full turn never resumes a session such a turn
-started, even once its work is full (`isReadsSession`; its reminder after a restart stays `reads` too), so
+started, even once its work is full (`isReadsSession`; its nudge after a restart stays `reads` too), so
 a stranger's words never reach a session with his access, nor that session's context a read-only one. Life's
 own Keychain secrets are not handed to it. Its one gate is his rule: anything outward in his name waits for his yes on
 the exact thing. One part of that gate is enforced, sending (his word of 20 Nov 2026, "yes you can add it"): Life's send
@@ -665,7 +665,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   background speech); an unprovisioned computer stays offline and does not train or download assets.
 - To his own voice server, which Life's helper runs on the Mac: his corrections about recordings, and the pushes to his
   phone, ids only (his yes of 28 Nov 2026; `apps/push-relay/push.ts`): a push kind from a fixed list (a new card, an appointment
-  added to his calendar, a voice ask heard, answered or failed, cards gone from his inbox, the
+  added to his calendar, a voice ask heard, answered or failed, a reminder of his ringing (sent as an answer), cards gone from his inbox, the
   Pendant's audio waiting or processed, a new Life for his computer ready to install: its kind alone, never the version,
   off with `updateChecks`; under his Only what I ask neither the appointment nor the update is pushed), a push level (passive, active or time-sensitive) and opaque push ids of 16 hex characters made with a
   key that never leaves the Mac. Never a word of his or Life's, a ref, a name, a title or a count, and no badge: the

@@ -3,25 +3,25 @@
   "engine": "openrouter",
   "file": "answer-first.v3.md",
   "mode": "live",
-  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
+  "model": "deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8",
   "outcomes": [
     {
       "id": "q4-answer-first-direct-answer",
       "inputSha256": "df03bf9b8f2a20cb1f5d210ed917d1d2d03dab5429a71b5147bb834ba7a31554",
-      "outputSha256": "fdeaef6b8ac70e3dbb251a34d45ca5ec10599982b7eeee46134989befe3da086",
+      "outputSha256": "71273abe0f8308d893b6895791ba35713f532200ac021d46ae2a7a969eecef18",
       "passed": true,
-      "systemSha256": "48f032b605790461b18101b822e038dc8438df81981ec805a560accfc0fd6d69"
+      "systemSha256": "aa1bf7f704eb8d2d1ac4c33c0e68fe6eb5a8c86d87d850a025d29095a460fd2f"
     },
     {
       "id": "q4-answer-first-action-card",
       "inputSha256": "6224d3f7ecb07c12c2a2a27564b34333dcef1390808b560329f403a9a2719e66",
       "outputSha256": "0f38525f68633fa59d2d744aea4b7d9121e046849203f704a52c989437318b68",
       "passed": true,
-      "systemSha256": "48f032b605790461b18101b822e038dc8438df81981ec805a560accfc0fd6d69"
+      "systemSha256": "aa1bf7f704eb8d2d1ac4c33c0e68fe6eb5a8c86d87d850a025d29095a460fd2f"
     }
   ],
   "outputs": "prompts/rechecks/answer-first.calls.json",
-  "outputsSha256": "b0767bf0a633b2d2fa914323e335651edea8ac3c82b362aa0d696da267c48fb9",
+  "outputsSha256": "5881a93a7241846365423685e9670b5e5b68d176bf4df70aa947ed0e04d21adc",
   "promptSha256": "2d91eb4ac1e5acc53469bb9e8fb4b81697b294b442b9ac7c3bf6e40ab5bcbf5e",
   "realCalls": 2,
   "routes": ["openrouter:DeepInfra"]
