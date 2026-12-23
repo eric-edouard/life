@@ -99,8 +99,14 @@ struct BackupPage: View {
         Task {
             let refusal = await life.keepHostBackup(in: folder)
             // Refused, the computer may offer other folders now: only the one it started in, for the same key.
-            if refusal == nil { await life.refreshSettings() } else { offer = await life.readHostBackup() ?? offer }
-            Motion.animate(Motion.onboardingStep) { (isKept, failure, isSaving) = (refusal == nil, refusal, false) }
+            let offered = refusal == nil ? offer : await life.readHostBackup() ?? offer
+            // None is left: a backup is set there, or its folders are taken. Its own window says so.
+            let isNowhere = refusal != nil && offered?.folders.isEmpty != false
+            if refusal == nil || isNowhere { await life.refreshSettings() }
+            Motion.animate(Motion.onboardingStep) {
+                (isKept, failure, isSaving) = (refusal == nil, refusal, false)
+                (offer, isAtComputer) = (offered, isNowhere)
+            }
         }
     }
 }

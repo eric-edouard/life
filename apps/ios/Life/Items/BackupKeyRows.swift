@@ -48,10 +48,10 @@ struct BackupKeyRows: View {
                 return
             }
             guard let key = BackupKeys().read(backup.id) else {
-                refused = (backup.id, "This iPhone doesn’t have this key anymore")
+                refused = (backup.id, "This iPhone couldn’t read this key. Try again.")
                 return
             }
-            Motion.animate(Motion.standard) { shown = (backup.id, key) }
+            Motion.animate(Motion.standard) { (shown, refused) = ((backup.id, key), nil) }
         }
     }
 }
