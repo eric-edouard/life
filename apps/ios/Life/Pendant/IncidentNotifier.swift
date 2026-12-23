@@ -110,6 +110,9 @@ final class IncidentNotifier: NSObject {
     private static let endedThreadCategory = UNNotificationCategory(
         identifier: ThreadNotification.endedCategory, actions: [threadReply], intentIdentifiers: [],
         options: [.hiddenPreviewsShowTitle])
+    private static let askedThreadCategory = UNNotificationCategory(
+        identifier: ThreadNotification.askedCategory, actions: [], intentIdentifiers: [],
+        options: [.hiddenPreviewsShowTitle])
     private static let threadCategory = UNNotificationCategory(
         identifier: ThreadNotification.category, actions: [threadReply, threadStop], intentIdentifiers: [],
         options: [.hiddenPreviewsShowTitle])
@@ -133,7 +136,8 @@ final class IncidentNotifier: NSObject {
         center.delegate = self
         center.setNotificationCategories([
             Self.cardCategory, Self.sendCategory, Self.whoCategory, Self.signInCategory, Self.fixCategory,
-            Self.calendarCategory, Self.threadCategory, Self.endedThreadCategory, Self.reminderCategory,
+            Self.calendarCategory, Self.threadCategory, Self.endedThreadCategory, Self.askedThreadCategory,
+            Self.reminderCategory,
         ])
     }
 

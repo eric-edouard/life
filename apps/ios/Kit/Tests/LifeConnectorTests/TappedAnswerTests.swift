@@ -27,7 +27,7 @@ private func request(_ answer: String) throws -> UNNotificationRequest {
     let read = try ThreadRead.parsed(try #require(String(bytes: page, encoding: .utf8)))
     let shown = try #require(ThreadNotification.of(kind: "thread.answered", read: read))
     let content = UNMutableNotificationContent()
-    (content.title, content.body) = (shown.title, shown.body)
+    (content.title, content.body, content.categoryIdentifier) = (shown.title, shown.body, shown.category)
     content.userInfo = [
         "kind": "thread.answered", "pushId": "0123456789abcdef", ThreadNotification.entryIdKey: shown.entryId,
         OwnerRequestNotification.lifeKey: lifeA.absoluteString, OwnerRequestNotification.pairingKey: "one",
@@ -73,6 +73,7 @@ private func cache() -> (ReadCache, URL) {
     for answers in [["Friday", "Saturday"], ["Friday", "Saturday", "Sunday"], ["Mon", "Tue", "Wed", "Thu"]] {
         let note = try request(asking(answers))
         #expect(note.content.body == "Which day?")
+        #expect(note.content.categoryIdentifier == ThreadNotification.askedCategory)
         let buttons = try #require(ThreadNotification.expandedActions(userInfo: note.content.userInfo))
         let reply = answers.count < 4 ? [ThreadNotification.reply] : []
         #expect(buttons.map(\.identifier) == answers.map { ThreadNotification.answerPrefix + $0 } + reply)

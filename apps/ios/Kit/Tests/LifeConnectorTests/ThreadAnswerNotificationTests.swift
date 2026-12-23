@@ -156,3 +156,9 @@ func anAnswerWithNoParagraphToCutAtStillFits(answer: String) throws {
     // A read of the open cards removes by `pushId`: a thread's has none there, or it would wipe every answer.
     #expect(try #require(NotificationRoute(userInfo: thread)).pushId == nil)
 }
+
+@Test func aTableStaysOffTheBanner() throws {
+    let answer = "Two trains:\n\n| Train | Price |\n|---|---|\n| 9:04 | 24 |\n\nTake the first."
+    let shown = try #require(ThreadNotification.of(kind: "thread.answered", read: try read(answer: answer)))
+    #expect(shown.body == "Two trains: Take the first.")
+}

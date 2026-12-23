@@ -8,6 +8,9 @@ public struct ThreadNotification: Sendable, Equatable {
     /// The APNs category every thread push carries (`ALERTS`, `apps/push-relay/apns-request.ts`).
     public static let category = "life.thread"
     public static let endedCategory = "life.thread.ended"
+    /// An answer whose question buttons can answer. Registered with no action: a lone text Reply opens the keyboard over
+    /// the buttons the expanded view sets.
+    public static let askedCategory = "life.thread.asked"
     public static let reply = "life.thread.reply"
     public static let stop = "life.thread.stop"
     /// A reminder's ring: Done, Later and Reply.
@@ -83,6 +86,9 @@ public struct ThreadNotification: Sendable, Equatable {
     public var holderId: Int?
     /// Set when the answer asks one question its buttons can answer (`askTitleKey`).
     public var askTitle: String?
+
+    /// The category this preview shows under once it has ended.
+    public var category: String { askTitle == nil ? Self.endedCategory : Self.askedCategory }
 
     /// The category an answered or failed push shows under, whatever becomes of its read: the receipt it takes the place
     /// of offers Stop, and nothing runs any more. Nil keeps the push's own.
@@ -273,6 +279,8 @@ public struct ThreadNotification: Sendable, Equatable {
         var inFence: Bool = false
         for raw in markdown.split(separator: "\n", omittingEmptySubsequences: false) {
             let trimmed: String = raw.trimmingCharacters(in: .whitespaces)
+            // A table's pipes say nothing on a banner.
+            if trimmed.hasPrefix("|") { continue }
             if trimmed.hasPrefix("```") {
                 inFence.toggle()
                 continue
