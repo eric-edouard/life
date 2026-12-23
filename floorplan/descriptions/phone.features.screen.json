@@ -14,7 +14,7 @@
     },
     "apps/ios/Kit/Sources/LifeTransport/MCPClient+ComputerScreen.swift": {
       "name": "Screen stream connection",
-      "description": "Streams the computer's screen and sends input directly over the Mac link."
+      "description": "Streams the computer's screen and sends input over the encrypted link."
     },
     "apps/ios/Life/ComputerScreen/ComputerScreenHands.swift": {
       "name": "Gesture to mouse translation",

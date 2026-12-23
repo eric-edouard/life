@@ -21,7 +21,7 @@
       "description": "Stores standing instructions with their scope and end, and reads which ones are in force."
     },
     "apps/server/src/memory/matters/interruption-level.ts": {
-      "name": "Card notification level text",
+      "name": "Interruption level text",
       "description": "States what a pushed owner request does at the current interruption level, for whoever asks."
     },
     "apps/server/src/memory/matters/matter-direct.ts": {

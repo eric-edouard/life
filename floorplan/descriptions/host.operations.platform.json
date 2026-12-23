@@ -85,8 +85,8 @@
       "description": "Opens an address in the default browser without putting it in the script or its arguments."
     },
     "apps/server/src/host/platform/phone-link.ts": {
-      "name": "Phone link availability",
-      "description": "Checks that the native library for the direct phone connection loads."
+      "name": "Encrypted link availability",
+      "description": "Checks that the native library for the encrypted link to the phone loads."
     },
     "apps/server/src/host/platform/power-mac.ts": {
       "name": "Mac sleep control",

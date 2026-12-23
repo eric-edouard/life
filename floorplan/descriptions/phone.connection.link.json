@@ -1,7 +1,7 @@
 {
   "files": {
     "apps/ios/Kit/Sources/MacLink/AppEvents.swift": {
-      "name": "Mac link event sink",
+      "name": "Encrypted link events",
       "description": "Passes content-free app events from shared code to whatever reporter the app installs."
     },
     "apps/ios/Kit/Sources/MacLink/Keychain.swift": {
@@ -9,15 +9,15 @@
       "description": "Stores secrets in the iPhone Keychain, readable after first unlock and never synced."
     },
     "apps/ios/Kit/Sources/MacLink/MacLinkAddress.swift": {
-      "name": "Mac link address",
+      "name": "Computer address",
       "description": "Holds the computer's public key and relay address used to reach it."
     },
     "apps/ios/Kit/Sources/MacLink/MacLinkSecret.swift": {
-      "name": "Mac link secret",
+      "name": "Encrypted link secret",
       "description": "Creates once and reads the shared secret from which the app derives its connection keys."
     },
     "apps/ios/Kit/Sources/MacLink/MacLinkURLProtocol.swift": {
-      "name": "Requests over the Mac link",
+      "name": "Requests over the encrypted link",
       "description": "Carries the app's web requests to the computer over an iroh connection while callers use normal networking."
     },
     "apps/ios/Kit/Sources/MacLink/PairLink.swift": {

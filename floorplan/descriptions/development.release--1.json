@@ -86,7 +86,7 @@
     },
     "scripts/packaging/check-windows-install.ps1": {
       "name": "Windows fault test",
-      "description": "Tests a fresh Windows install, including phone link, busy locks and killed processes."
+      "description": "Tests a fresh Windows install, including the encrypted link to the phone, busy locks and killed processes."
     },
     "scripts/packaging/check-windows-speech.ts": {
       "name": "Windows speech proof",

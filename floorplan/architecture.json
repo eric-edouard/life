@@ -38,8 +38,8 @@
       "id": "phone",
       "label": "Phone apps",
       "kind": "ui",
-      "summary": "The iPhone app and a smaller Android app.",
-      "details": "The owner talks to Life, answers its requests, reads chats and records conversations here.",
+      "summary": "Run Life on iPhone and Android.",
+      "details": "The Android app has fewer features. The owner asks Life, answers its requests, reads chats and records conversations here.",
       "paths": [
         "apps/ios",
         "apps/android"
@@ -54,7 +54,7 @@
       "parent": "phone",
       "label": "iPhone features",
       "kind": "feature",
-      "summary": "The screens of the iPhone app, one part per feature."
+      "summary": "Shows the screens of the iPhone app, one part per feature."
     },
     {
       "id": "phone.features.thread",
@@ -210,9 +210,9 @@
     {
       "id": "phone.recording.health",
       "parent": "phone.recording",
-      "label": "Apple Health and diagnostics",
+      "label": "Activity and diagnostics",
       "kind": "feature",
-      "summary": "Sends sleep and workouts to the voice server, and records app faults.",
+      "summary": "Collects sleep, workouts and location for the voice server, and records app faults.",
       "paths": [
         "apps/ios/Life/Health/**",
         "apps/ios/Kit/Sources/Health/**",
@@ -317,8 +317,8 @@
       "id": "host",
       "label": "Host",
       "kind": "service",
-      "summary": "The main program, on the owner’s computer.",
-      "details": "It reads sources, builds memory, runs agents, and serves the phone and assistants. Everything else connects to the host. The voice server runs beside it as a separate process, and the desktop apps start and update it.",
+      "summary": "Runs Life on the owner’s computer.",
+      "details": "It is the main program. It reads sources, builds memory, runs agents, and serves the phone and assistants. Data leaves the computer only for: the chosen AI provider, paired assistants, approved messages, calendar and to-do changes, phone notifications, encrypted remote access, web pages the owner publishes, and optional cloud transcription, backup, report emails and error reports. SECURITY.md has the full list. Everything else connects to the host. The voice server runs beside it as a separate process, and the desktop apps start and update it.",
       "paths": [
         "apps/server"
       ],
@@ -339,7 +339,8 @@
       "parent": "host.connectivity",
       "label": "Gateway",
       "kind": "service",
-      "summary": "Serves every incoming request on one port, checks access, and passes voice traffic on.",
+      "summary": "Receives every request from outside the host, checks access, and passes voice traffic on.",
+      "details": "It also serves web pages that an agent publishes at the owner’s request. Anyone with the link can open such a page.",
       "paths": [
         "apps/server/src/host/http/**",
         "apps/server/src/host/connector/**",
@@ -350,7 +351,7 @@
     {
       "id": "host.connectivity.tools",
       "parent": "host.connectivity",
-      "label": "Connector tools",
+      "label": "Host tools",
       "kind": "service",
       "summary": "Defines the named tools that the phone, agents and paired assistants can call.",
       "paths": [
@@ -397,8 +398,7 @@
       "paths": [
         "apps/server/src/phone-push/**",
         "apps/push-relay/**",
-        "apps/server/src/host/http/live-activity-routes.ts",
-        "apps/server/src/host/http/phone-reporting-route.ts"
+        "apps/server/src/host/http/live-activity-routes.ts"
       ]
     },
     {
@@ -488,6 +488,7 @@
       "label": "History imports",
       "kind": "feature",
       "summary": "Reads exported Claude and ChatGPT chats, and entries kept from GitHub.",
+      "details": "Exports from WhatsApp and Instagram are read by Messages and calls.",
       "paths": [
         "apps/server/src/sources/assistants/**",
         "apps/server/src/sources/github/**"
@@ -498,7 +499,8 @@
       "parent": "host.sources",
       "label": "Message archive",
       "kind": "data",
-      "summary": "Copies messages, notes and calls so that deleted and edited versions remain readable.",
+      "summary": "Copies bridged chats, Gmail, notes, calls and screen time, so that deleted and edited versions remain readable.",
+      "details": "iMessage and Apple Mail are read in place and are not copied.",
       "paths": [
         "apps/server/src/sources/archive/**",
         "apps/server/src/host/processes/archive.ts"
@@ -513,7 +515,8 @@
       "paths": [
         "apps/server/src/sources/shared/**",
         "apps/server/src/sources/formats/**",
-        "apps/server/src/memory/units/source-registry.ts"
+        "apps/server/src/memory/units/source-registry.ts",
+        "apps/server/src/memory/units/sources.ts"
       ]
     },
     {
@@ -683,10 +686,11 @@
       "parent": "host.commitments",
       "label": "Payment tracking",
       "kind": "feature",
-      "summary": "Reads payment records and matches them with messages. It never moves money.",
+      "summary": "Reads payment records and matches them with open matters. It never moves money.",
       "paths": [
         "apps/server/src/payments/**",
-        "apps/server/src/memory/lookups/payment-evidence.ts"
+        "apps/server/src/memory/reads/payments.ts",
+        "apps/server/src/memory/reads/payments-read.ts"
       ]
     },
     {
@@ -706,7 +710,8 @@
         "apps/server/src/memory/needs-owner/**",
         "apps/server/src/memory/owner-requests/**",
         "apps/server/src/memory/asks/**",
-        "apps/server/src/host/inbox/**"
+        "apps/server/src/host/inbox/**",
+        "apps/server/src/memory/lookups/payment-evidence.ts"
       ]
     },
     {
@@ -798,8 +803,7 @@
         "apps/server/src/agent-service/assignments/**",
         "apps/server/src/agent-service/agent-turns/**",
         "apps/server/src/agent-service/agent-service.ts",
-        "apps/server/src/agent-service/agent-service-cycle.ts",
-        "apps/server/src/agent-service/life-entry.ts"
+        "apps/server/src/agent-service/agent-service-cycle.ts"
       ]
     },
     {
@@ -817,7 +821,8 @@
       "parent": "host.agents",
       "label": "Agent permissions",
       "kind": "feature",
-      "summary": "Blocks agents from sending, and restricts what they can read and spend.",
+      "summary": "Refuses tool calls that would send a message, and restricts what agents can read and spend.",
+      "details": "The check reads each tool call before it runs. It cannot recognize every script or program that could send.",
       "paths": [
         "apps/server/src/agent-service/runtimes/send-guard*.ts",
         "apps/server/src/agent-service/assignments/assignment-power.ts",
@@ -913,7 +918,7 @@
       "parent": "host.jobs",
       "label": "Nightly run",
       "kind": "worker",
-      "summary": "Runs the memory steps in order once a night, and starts the daily backup.",
+      "summary": "Runs all memory steps once a night and some of them during the day, and starts the daily backup.",
       "paths": [
         "apps/server/src/host/night/**"
       ]
@@ -978,9 +983,9 @@
     {
       "id": "host.configuration.integrations",
       "parent": "host.configuration",
-      "label": "Integrations",
+      "label": "Connected apps",
       "kind": "feature",
-      "summary": "Reports what is connected, and signs the owner in to websites.",
+      "summary": "Reports which apps are connected, and signs the owner in to websites.",
       "paths": [
         "apps/server/src/host/integrations/**",
         "apps/server/src/host/site-sign-in/**"
@@ -1011,7 +1016,8 @@
       "summary": "Reports what is running, what failed and what it cost.",
       "paths": [
         "apps/server/src/host/status/**",
-        "apps/server/src/host/health/**"
+        "apps/server/src/host/health/**",
+        "apps/server/src/host/http/phone-reporting-route.ts"
       ]
     },
     {
@@ -1041,10 +1047,11 @@
       "parent": "host.operations",
       "label": "Command line",
       "kind": "script",
-      "summary": "Provides the “bun life” commands used by agents and the desktop apps.",
+      "summary": "Provides the “life” commands that the desktop apps and agents run.",
       "paths": [
         "apps/server/src/host/commands/**",
-        "apps/server/src/host/cli.ts"
+        "apps/server/src/host/cli.ts",
+        "apps/server/src/agent-service/life-entry.ts"
       ]
     },
     {
@@ -1055,16 +1062,6 @@
       "summary": "Provides each system operation for macOS and Windows.",
       "paths": [
         "apps/server/src/host/platform/**"
-      ]
-    },
-    {
-      "id": "host.operations.windows",
-      "parent": "host.operations",
-      "label": "Windows application",
-      "kind": "ui",
-      "summary": "Runs Life on Windows: process supervision, tray, setup page and updates.",
-      "paths": [
-        "apps/server/src/host/windows/**"
       ]
     },
     {
@@ -1100,7 +1097,7 @@
       "parent": "host.foundations",
       "label": "Shared utilities",
       "kind": "library",
-      "summary": "Handles files, time, settings files, locks, secrets and logs.",
+      "summary": "Reads and writes files, keeps time, and provides locks, secrets and logs.",
       "paths": [
         "apps/server/src/core/**"
       ]
@@ -1109,8 +1106,7 @@
       "id": "voice",
       "label": "Voice server",
       "kind": "service",
-      "summary": "Stores recordings, recognizes speakers.",
-      "details": "It turns sound into conversations with names. It runs beside the host as its own process, so that recording continues when the host restarts.",
+      "summary": "Stores and transcribes recordings.",
       "paths": [
         "apps/voice-server",
         "packages/voice-db",
@@ -1119,7 +1115,8 @@
       "exclude": [
         "apps/voice-server/scripts/**",
         "**/Package.swift"
-      ]
+      ],
+      "details": "It recognizes speakers and turns sound into conversations with names. It runs as its own process because it stores the original recordings, so a host failure does not affect them."
     },
     {
       "id": "voice.api",
@@ -1218,7 +1215,7 @@
       "parent": "voice",
       "label": "Recording storage",
       "kind": "data",
-      "summary": "Stores the sound and the voice database, and backs them up.",
+      "summary": "Stores the sound, the location history and the voice database, and backs them up.",
       "paths": [
         "apps/voice-server/src/store/**",
         "apps/voice-server/src/backup/**",
@@ -1248,6 +1245,16 @@
       "summary": "Shows setup, the overview window and the menu bar item.",
       "paths": [
         "apps/mac/Sources/LifeApp/**"
+      ]
+    },
+    {
+      "id": "desktop.windows-app",
+      "parent": "desktop",
+      "label": "Windows app",
+      "kind": "ui",
+      "summary": "Shows setup, the overview window and the tray icon, keeps the host’s processes running, and installs updates.",
+      "paths": [
+        "apps/server/src/host/windows/**"
       ]
     },
     {
@@ -1296,7 +1303,7 @@
       "id": "development",
       "label": "Development",
       "kind": "script",
-      "summary": "Code checks, builds and evaluation.",
+      "summary": "Checks, builds and evaluates the code.",
       "details": "None of it runs in the installed product. Tests sit beside the code they check, and this map does not draw them.",
       "paths": [
         "scripts",
@@ -1336,7 +1343,7 @@
       "parent": "development",
       "label": "Evaluation",
       "kind": "script",
-      "summary": "Measures AI answers, speed and complete journeys.",
+      "summary": "Measures AI answers, speed and complete user flows.",
       "paths": [
         "scripts/{evals,bench,e2e,voice}/**",
         "apps/voice-server/scripts/**"
@@ -1363,28 +1370,34 @@
       "id": "accounts",
       "label": "Connected apps and accounts",
       "kind": "external",
-      "summary": "Messages, WhatsApp, Gmail and others.",
-      "details": "Life reads the apps and accounts that the owner connects, such as Apple Notes, calendars and reminders."
+      "summary": "Hold the owner’s messages and notes.",
+      "details": "Life reads the apps and accounts that the owner connects, such as WhatsApp, Gmail, Apple Notes, calendars and reminders."
     },
     {
       "id": "assistants",
       "label": "Paired assistants",
       "kind": "external",
-      "summary": "Assistants allowed to use Life.",
+      "summary": "Use Life with the owner’s permission.",
       "details": "For example Claude or ChatGPT, after the owner pairs them."
     },
     {
       "id": "ai",
       "label": "AI providers",
       "kind": "external",
-      "summary": "Claude, ChatGPT or OpenRouter.",
-      "details": "Life uses the account that the owner chose."
+      "summary": "Run the models that Life uses.",
+      "details": "Claude, ChatGPT or OpenRouter, through the account that the owner chose."
     },
     {
       "id": "apple",
       "label": "Apple notifications",
       "kind": "external",
       "summary": "Deliver notifications to the iPhone."
+    },
+    {
+      "id": "github",
+      "label": "GitHub Releases",
+      "kind": "external",
+      "summary": "Stores published versions of Life."
     },
     {
       "id": "development.configuration",
@@ -1458,7 +1471,7 @@
     },
     {
       "from": "host.connectivity.tools",
-      "to": "host.agents.tools",
+      "to": "host.agents.main",
       "kind": "http",
       "label": "questions for Ask Life",
       "description": "Local HTTP request, POST /main-session."
@@ -1756,7 +1769,7 @@
       "from": "phone.recording.health",
       "to": "phone.connection.voice",
       "kind": "call",
-      "label": "sleep and workouts"
+      "label": "sleep, workouts and location"
     },
     {
       "from": "phone.recording.pendant",
@@ -1906,7 +1919,7 @@
       "from": "host.sources.mail",
       "to": "host.sources.archive",
       "kind": "data",
-      "label": "notes to copy"
+      "label": "notes and Gmail to copy"
     },
     {
       "from": "host.sources.contract",
@@ -1979,12 +1992,6 @@
       "to": "host.commitments.matters",
       "kind": "data",
       "label": "promises"
-    },
-    {
-      "from": "host.memory.facts",
-      "to": "host.commitments.payments",
-      "kind": "data",
-      "label": "facts about payments"
     },
     {
       "from": "host.memory.units",
@@ -2110,7 +2117,7 @@
       "from": "host.messaging.channels",
       "to": "host.messaging.networks",
       "kind": "http",
-      "label": "message to a bridged network"
+      "label": "messages to bridged networks"
     },
     {
       "from": "host.sources.archive",
@@ -2209,22 +2216,10 @@
       "label": "process state"
     },
     {
-      "from": "host.operations.updates",
-      "to": "host.operations.backups",
-      "kind": "call",
-      "label": "copy before an update"
-    },
-    {
-      "from": "host.operations.platform",
+      "from": "desktop.windows-app",
       "to": "host.operations.processes",
       "kind": "call",
-      "label": "system operations"
-    },
-    {
-      "from": "host.operations.windows",
-      "to": "host.operations.processes",
-      "kind": "call",
-      "label": "starts processes on Windows"
+      "label": "starts the host"
     },
     {
       "from": "host.operations.commands",
@@ -2249,6 +2244,162 @@
       "to": "host.foundations.models",
       "kind": "call",
       "label": "text to interpret"
+    },
+    {
+      "from": "host.operations.backups",
+      "to": "host.operations.updates",
+      "kind": "call",
+      "label": "restored data to convert"
+    },
+    {
+      "from": "host.operations.processes",
+      "to": "host.operations.platform",
+      "kind": "call",
+      "label": "system operations"
+    },
+    {
+      "from": "desktop.window",
+      "to": "github",
+      "kind": "http",
+      "label": "new versions"
+    },
+    {
+      "from": "desktop.windows-app",
+      "to": "github",
+      "kind": "http",
+      "label": "new versions"
+    },
+    {
+      "from": "development.release",
+      "to": "github",
+      "kind": "http",
+      "label": "published versions"
+    },
+    {
+      "from": "apple",
+      "to": "phone.system",
+      "kind": "http",
+      "label": "delivered notifications"
+    },
+    {
+      "from": "phone.system",
+      "to": "phone.connection.tools",
+      "kind": "call",
+      "label": "request to show"
+    },
+    {
+      "from": "accounts",
+      "to": "host.sources.context",
+      "kind": "data",
+      "label": "calendars and contacts"
+    },
+    {
+      "from": "host.commitments.appointments",
+      "to": "accounts",
+      "kind": "call",
+      "label": "calendar events"
+    },
+    {
+      "from": "voice.api",
+      "to": "host.sources.activity",
+      "kind": "http",
+      "label": "sleep and workouts"
+    },
+    {
+      "from": "accounts",
+      "to": "host.messaging.networks",
+      "kind": "data",
+      "label": "messages from bridged networks"
+    },
+    {
+      "from": "host.messaging.networks",
+      "to": "host.sources.chats",
+      "kind": "data",
+      "label": "messages from bridged networks"
+    },
+    {
+      "from": "host.messaging.networks",
+      "to": "accounts",
+      "kind": "call",
+      "label": "messages to bridged networks"
+    },
+    {
+      "from": "host.connectivity.tools",
+      "to": "host.memory.corrections",
+      "kind": "call",
+      "label": "corrections and deletions"
+    },
+    {
+      "from": "host.commitments.updates",
+      "to": "host.foundations.models",
+      "kind": "call",
+      "label": "text to interpret"
+    },
+    {
+      "from": "host.memory.pages",
+      "to": "host.foundations.models",
+      "kind": "call",
+      "label": "text to interpret"
+    },
+    {
+      "from": "host.memory.people",
+      "to": "host.foundations.models",
+      "kind": "call",
+      "label": "text to interpret"
+    },
+    {
+      "from": "voice.speakers",
+      "to": "host.foundations.models",
+      "kind": "call",
+      "label": "names in speech, off by default"
+    },
+    {
+      "from": "phone.recording.pendant",
+      "to": "phone.features.voice",
+      "kind": "data",
+      "label": "live sound"
+    },
+    {
+      "from": "host.operations.processes",
+      "to": "host.connectivity.gateway",
+      "kind": "call",
+      "label": "starts the gateway"
+    },
+    {
+      "from": "host.operations.processes",
+      "to": "host.sources.archive",
+      "kind": "call",
+      "label": "starts the archive"
+    },
+    {
+      "from": "host.operations.processes",
+      "to": "host.agents.work",
+      "kind": "call",
+      "label": "starts the agent service"
+    },
+    {
+      "from": "desktop.supervisor",
+      "to": "host.operations.updates",
+      "kind": "call",
+      "label": "data to convert before start"
+    },
+    {
+      "from": "host.operations.updates",
+      "to": "desktop.recovery",
+      "kind": "data",
+      "label": "conversion progress"
+    },
+    {
+      "from": "desktop.window",
+      "to": "host.operations.commands",
+      "kind": "call",
+      "label": "setup and status commands"
+    },
+    {
+      "from": "host.sources.activity",
+      "to": "host.sources.archive",
+      "kind": "data",
+      "label": "screen time to copy"
     },
     {
       "from": "voice.api",
@@ -2321,24 +2472,6 @@
       "to": "desktop.recovery",
       "kind": "call",
       "label": "update to check"
-    },
-    {
-      "from": "desktop.supervisor",
-      "to": "phone.formats",
-      "kind": "call",
-      "label": "decodes answers"
-    },
-    {
-      "from": "host.operations.windows",
-      "to": "development.release",
-      "kind": "http",
-      "label": "downloads new versions"
-    },
-    {
-      "from": "desktop.window",
-      "to": "development.release",
-      "kind": "http",
-      "label": "downloads new versions"
     },
     {
       "from": "development.release",
@@ -2480,7 +2613,7 @@
     {
       "node": "phone",
       "title": "Phone apps",
-      "note": "Where the owner talks to Life, answers its requests, reads chats and records."
+      "note": "The owner asks Life, answers its requests, reads chats and records conversations here."
     },
     {
       "node": "host",
@@ -2495,12 +2628,12 @@
     {
       "node": "host.agents",
       "title": "Agents",
-      "note": "Inside the host. Agents prepare work, but a separate check blocks them from sending messages."
+      "note": "Inside the host. Agents prepare work, and a separate check refuses the tool calls it recognizes as sending."
     },
     {
       "node": "voice",
       "title": "Voice server",
-      "note": "Stores recordings and recognizes speakers. It runs separately, so a host restart does not stop recording."
+      "note": "Stores recordings, turns speech into words and recognizes speakers. It runs separately to protect the original recordings."
     },
     {
       "node": "desktop",

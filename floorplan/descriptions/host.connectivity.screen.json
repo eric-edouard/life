@@ -2,7 +2,7 @@
   "files": {
     "apps/server/src/host/http/computer-screen-routes.ts": {
       "name": "Computer screen routes",
-      "description": "Admits only the paired phone over the direct link to view and control the computer."
+      "description": "Admits only the paired phone over the encrypted link to view and control the computer."
     },
     "apps/server/src/host/http/computer-screen.ts": {
       "name": "Screen view and input",

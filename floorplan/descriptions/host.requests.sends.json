@@ -2,7 +2,7 @@
   "files": {
     "apps/server/src/host/owner-requests/send-on-his-ask.ts": {
       "name": "Immediate send on request",
-      "description": "Answers the Ask Life session's card at once when the owner asked to send, unless the recipient is unclear or held."
+      "description": "Answers the Ask Life session's owner request at once when the owner asked to send, unless the recipient is unclear or held."
     },
     "apps/server/src/memory/owner-requests/draft-send-parts.ts": {
       "name": "Draft bubbles and send steps",
@@ -18,7 +18,7 @@
     },
     "apps/server/src/memory/owner-requests/owner-request-send.ts": {
       "name": "Send after an answer",
-      "description": "Sends the draft of an answered card once and records whether it went, failed or may have gone."
+      "description": "Sends the draft of an answered request once and records whether it went, failed or may have gone."
     },
     "apps/server/src/memory/owner-requests/send-files.ts": {
       "name": "Send attachment copies",
@@ -26,7 +26,7 @@
     },
     "apps/server/src/memory/owner-requests/send-outcome.ts": {
       "name": "Send outcome rules",
-      "description": "Tells whether a send surely did not go, so the card reopens, or may have, so it is never retried."
+      "description": "Tells whether a send surely did not go, so the request reopens, or may have, so it is never retried."
     },
     "apps/server/src/memory/owner-requests/sent-drafts.ts": {
       "name": "Sent texts not written by owner",

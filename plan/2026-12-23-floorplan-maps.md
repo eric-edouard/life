@@ -44,8 +44,8 @@ Method: build all, then review all. Fix every finding, then a fresh full review 
 - [x] 1. Ground truth: read docs, trace about 8 journeys through the code
 - [x] 2. Layout chosen per map by rendering and correcting it (one line of drafts each, not three rival layouts); freeze names in a naming guide
 - [x] 3. Technical and product architecture files build and render
-- [ ] 4. Sonnet pilot batch, checked by Opus against the code; fix the brief
-- [ ] 5. Remaining description batches, sampled by Opus; bad batches redone
+- [x] 4. Sonnet pilot batch, checked by Opus against the code; fix the brief
+- [x] 5. Remaining description batches, sampled by Opus; bad batches redone
 - [x] 6. Switch page linking both maps; exports; README screenshot and link; lint exemptions
 - [x] 7. Old map removed; docs and references updated
 - [ ] 8. Review all (fresh Opus): both maps, all four criteria, plus 20 newcomer questions. Loop until clear

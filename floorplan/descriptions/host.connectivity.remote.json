@@ -1,7 +1,7 @@
 {
   "files": {
     "apps/server/src/host/http/mac-link.ts": {
-      "name": "Paired phone direct link",
+      "name": "Encrypted link to paired phones",
       "description": "Accepts connections from paired phones by cryptographic key and pipes them to the local server."
     },
     "apps/server/src/host/http/tailscale.ts": {

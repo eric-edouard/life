@@ -41,8 +41,8 @@
       "description": "Connects one vault with a service token, finds matching logins and revokes sessions on disconnect."
     },
     "apps/server/src/host/site-sign-in/sign-in-by-his-word.ts": {
-      "name": "Card form site sign-in",
-      "description": "Signs in to a card's exact site with the password the owner enters on the phone."
+      "name": "Site sign-in from the phone",
+      "description": "Signs in to a request's exact site with the password the owner enters on the phone."
     },
     "apps/server/src/host/site-sign-in/signed-in-page.ts": {
       "name": "Signed-in browser reading",
@@ -50,7 +50,7 @@
     },
     "apps/server/src/host/site-sign-in/signed-in-site-call.ts": {
       "name": "Signed-in browser request",
-      "description": "Asks the gateway, on behalf of the agent tool server, to use a card's signed-in browser."
+      "description": "Asks the gateway, on behalf of the agent tool server, to use a request's signed-in browser."
     },
     "apps/server/src/host/site-sign-in/site-sign-in-cdp.ts": {
       "name": "Chrome control pipe",
@@ -58,7 +58,7 @@
     },
     "apps/server/src/host/site-sign-in/site-sign-in.ts": {
       "name": "Isolated sign-in browser",
-      "description": "Opens Chrome on a fresh profile, fills credentials only on the card's site and blocks other origins."
+      "description": "Opens Chrome on a fresh profile, fills credentials only on the request's site and blocks other origins."
     }
   }
 }

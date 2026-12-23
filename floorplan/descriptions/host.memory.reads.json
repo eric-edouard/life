@@ -6,7 +6,7 @@
     },
     "apps/server/src/memory/lookups/draft-shown.ts": {
       "name": "Draft visibility check",
-      "description": "Tells whether a reader shows each draft card now, given deletions, postponements and payment checks."
+      "description": "Tells whether a reader shows each draft now, given deletions, postponements and payment checks."
     },
     "apps/server/src/memory/lookups/find-refs.ts": {
       "name": "Reference existence check",

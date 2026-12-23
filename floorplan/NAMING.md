@@ -7,7 +7,7 @@ The boxes and their exact names are in `architecture.json` (Technical) and `prod
 
 - Name the concept. Never a metaphor, a slogan, a question or a sentence. “Proactivity & Autonomy”, not “What Life does without being asked”.
 - Names have 1 to 5 words in sentence case. Only the front-page pairs joined by “&” use title case.
-- A description is one sentence, under 140 characters. It starts with a verb in the present tense: Reads, Stores, Checks, Sends.
+- A description is one sentence. A box may add a second short sentence for a limit or a default. Together they stay under 140 characters. It starts with a verb in the present tense: Reads, Stores, Checks, Sends.
 - Say the specific thing it does. “Handles messages” says nothing; “Removes a message that arrived twice” does.
 - Say what the code does today. State a limit plainly. Never describe a plan.
 - Use “the owner” for the person who uses Life, and never a pronoun for them.
@@ -29,7 +29,7 @@ The boxes and their exact names are in `architecture.json` (Technical) and `prod
 | page, situation | a cited page; a short current summary | profile, summary alone |
 | matter | something open for the owner | case, topic, task |
 | to-do item | an entry in Apple Reminders or Google Tasks | task |
-| owner request | a question, draft or approval that waits for the owner | card, ask, needs-owner |
+| owner request | a question, draft or approval that waits for the owner | ask, needs-owner; card only for how it looks on the screen |
 | approved send | sending a draft after the owner's yes | auto-send |
 | standing instruction | a lasting rule from the owner | preference, rule alone |
 | registered agent | an agent the owner added | bot, desk |

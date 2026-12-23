@@ -98,7 +98,7 @@
     },
     "apps/voice-server/src/routes/speakers.ts": {
       "name": "Speaker routes",
-      "description": "Serves voice clips and naming cards and records the owner's answers about who spoke."
+      "description": "Serves voice clips and voice naming requests, and records the owner's answers about who spoke."
     },
     "apps/voice-server/src/routes/speech.ts": {
       "name": "Speech fragment routes",

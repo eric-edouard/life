@@ -70,7 +70,7 @@
     },
     "apps/ios/Kit/Sources/ServerAPI/ServerClient.swift": {
       "name": "Voice server client",
-      "description": "Sends typed requests to the paired voice server, directly or over the Mac link."
+      "description": "Sends typed requests to the paired voice server, directly or over the encrypted link."
     },
     "apps/ios/Kit/Sources/ServerAPI/ServerClient+AppleHealth.swift": {
       "name": "Health data upload",

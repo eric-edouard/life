@@ -22,7 +22,7 @@
     },
     "apps/server/src/wire/answer-icon.ts": {
       "name": "Answer option icons",
-      "description": "Lists the icons allowed on a card's answers, reserving some for Life's own actions."
+      "description": "Lists the icons allowed on a request's answers, reserving some for Life's own actions."
     },
     "apps/server/src/wire/artifact-wire.ts": {
       "name": "Web page data format",

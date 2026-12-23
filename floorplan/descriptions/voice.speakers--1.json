@@ -66,23 +66,23 @@
     },
     "apps/voice-server/src/naming/naming-cache.ts": {
       "name": "Naming read workers",
-      "description": "Caches naming cards, the voice map and likenesses computed in background threads."
+      "description": "Caches voice naming requests, the voice map and likenesses computed in background threads."
     },
     "apps/voice-server/src/naming/naming-card.ts": {
-      "name": "Naming card shape",
-      "description": "Defines the card for a voice to name, with its clips and likely people."
+      "name": "Voice naming request shape",
+      "description": "Defines the request to name a voice, with its clips and likely people."
     },
     "apps/voice-server/src/naming/naming-clips.ts": {
-      "name": "Naming card clips",
-      "description": "Picks and cuts the short clips that best represent a voice on its card."
+      "name": "Voice naming clips",
+      "description": "Picks and cuts the short clips that best represent a voice."
     },
     "apps/voice-server/src/naming/naming-queue.ts": {
       "name": "Voices to name queue",
-      "description": "Builds cards for unnamed voices worth naming and applies the owner's answers."
+      "description": "Builds requests for unnamed voices worth naming and applies the owner's answers."
     },
     "apps/voice-server/src/naming/naming-thresholds.ts": {
-      "name": "Naming card thresholds",
-      "description": "Sets clip lengths and how much talk a voice needs before it gets a card."
+      "name": "Voice naming thresholds",
+      "description": "Sets clip lengths and how much talk a voice needs before Life asks for its name."
     },
     "apps/voice-server/src/naming/owner-voice-clip.ts": {
       "name": "Owner clip validation",
@@ -98,7 +98,7 @@
     },
     "apps/voice-server/src/naming/voice-map-worker.ts": {
       "name": "Voice map worker",
-      "description": "Builds naming cards and map points on a read-only connection in a background thread."
+      "description": "Builds voice naming requests and map points on a read-only connection in a background thread."
     },
     "apps/voice-server/src/naming/voice-map.ts": {
       "name": "Voice map projection",

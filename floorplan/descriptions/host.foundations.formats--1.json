@@ -129,7 +129,7 @@
       "description": "Defines the owner's people file, with contact addresses, birthdays and chosen pictures."
     },
     "apps/server/src/records/persona.ts": {
-      "name": "Person profile summary",
+      "name": "Person behavior summary",
       "description": "Defines the stored description of how someone behaves and what they care about."
     },
     "apps/server/src/records/project.ts": {

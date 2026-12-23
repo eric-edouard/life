@@ -120,7 +120,7 @@
       "parent": "capture",
       "label": "Messages and calls",
       "kind": "feature",
-      "summary": "Reads chats and calls from the connected networks. The networks available depend on the computer.",
+      "summary": "Reads iMessage, WhatsApp, LINE, Instagram, Messenger, LinkedIn, Telegram and calls. Windows has only WhatsApp.",
       "paths": [
         "apps/server/src/sources/imessage/**",
         "apps/server/src/sources/whatsapp/**",
@@ -146,13 +146,15 @@
       "parent": "capture",
       "label": "Activity and calendar",
       "kind": "feature",
-      "summary": "Reads photos, screen time, sleep, workouts and calendar events as context for each day.",
+      "summary": "Reads places visited, photos, screen time, sleep, workouts and calendar events as context for each day.",
       "paths": [
         "apps/server/src/sources/photos/**",
         "apps/server/src/sources/screen/**",
         "apps/server/src/sources/health/**",
         "apps/server/src/sources/calendar/**",
         "apps/ios/Life/Health/AppleHealth*.swift",
+        "apps/ios/Life/Pendant/LocationRecorder.swift",
+        "apps/voice-server/src/phone/location.ts",
         "apps/server/src/host/watcher/describe-photos.ts"
       ]
     },
@@ -161,7 +163,7 @@
       "parent": "capture",
       "label": "Message archive",
       "kind": "feature",
-      "summary": "Keeps deleted messages and earlier versions of messages and notes from supported sources.",
+      "summary": "Keeps deleted messages and earlier versions of messages and notes. It does not copy iMessage or Apple Mail.",
       "paths": [
         "apps/server/src/sources/archive/**",
         "apps/server/src/host/processes/archive.ts"
@@ -252,7 +254,7 @@
       "parent": "memory",
       "label": "Corrections and deletion",
       "kind": "feature",
-      "summary": "Applies what the owner corrects, and hides what the owner deletes. Original copies remain in their apps and backups.",
+      "summary": "Applies what the owner corrects, and hides what the owner deletes. Life’s stored copies and backups are not erased.",
       "paths": [
         "apps/server/src/memory/corrections/**",
         "apps/server/src/memory/delete-from-memory.ts",
@@ -333,7 +335,7 @@
       "parent": "ask",
       "label": "Siri and Shortcuts",
       "kind": "feature",
-      "summary": "Lets the owner use Life through Siri on the iPhone.",
+      "summary": "Asks a question, saves a fact, adds a reminder or pauses pendant recording through Siri on the iPhone.",
       "paths": [
         "apps/ios/Life/Siri/**",
         "apps/ios/Life/Intents/**"
@@ -355,7 +357,7 @@
       "parent": "commitments",
       "label": "Matters",
       "kind": "feature",
-      "summary": "Follows one obligation or topic to watch, with its steps, people and next step.",
+      "summary": "Follows one obligation, or one thing the owner asked to watch, until it ends, with its steps and people.",
       "paths": [
         "apps/server/src/memory/matters/**",
         "apps/server/src/memory/observer/**",
@@ -371,7 +373,6 @@
       "summary": "Waits for a message, payment, call, arrival or date before a matter continues.",
       "paths": [
         "apps/server/src/host/matters/matter-waits.ts",
-        "apps/server/src/memory/matters/move-ended.ts",
         "apps/server/src/events/**"
       ]
     },
@@ -380,7 +381,7 @@
       "parent": "commitments",
       "label": "Appointments",
       "kind": "feature",
-      "summary": "Finds agreed plans and adds them to the calendar. The calendar is off by default.",
+      "summary": "Finds agreed plans and adds them to Google Calendar. Connecting a Google account turns this on.",
       "paths": [
         "apps/server/src/memory/appointments/**",
         "apps/server/src/memory/lookups/read-appointments.ts",
@@ -407,14 +408,15 @@
       "summary": "Matches payment records with open matters. It never moves money and is off by default.",
       "paths": [
         "apps/server/src/payments/**",
-        "apps/server/src/memory/lookups/payment-evidence.ts"
+        "apps/server/src/memory/reads/payments.ts",
+        "apps/server/src/memory/reads/payments-read.ts"
       ]
     },
     {
       "id": "agents",
       "label": "Agents",
       "kind": "feature",
-      "summary": "Carry out tasks for the owner.",
+      "summary": "Carry out work for the owner.",
       "exclude": [
         "apps/voice-server/scripts/**",
         "**/Package.swift"
@@ -438,7 +440,7 @@
       "parent": "agents",
       "label": "Delegated work",
       "kind": "feature",
-      "summary": "Gives an agent a task, follows its progress, and returns the result to the conversation.",
+      "summary": "Assigns work to an agent, follows its progress, and returns the result to the conversation.",
       "paths": [
         "apps/server/src/agent-service/assignments/**",
         "apps/server/src/agent-service/agent-turns/**",
@@ -455,6 +457,7 @@
       "label": "Agent tools",
       "kind": "feature",
       "summary": "Lets agents search memory, read chats, change to-do items and submit requests.",
+      "details": "When the owner asks, an agent can publish a web page that anyone with the link can open. After the owner signs in to a website, an agent can read it.",
       "paths": [
         "apps/server/src/agent-service/registered-agent-tools/**"
       ]
@@ -487,7 +490,8 @@
       "parent": "autonomy",
       "label": "Automation level",
       "kind": "feature",
-      "summary": "Offers three levels: Only when asked, Asks first, and Does small tasks. The last level currently only lets a paired assistant add to-do items.",
+      "summary": "Sets whether agents start work only when asked, or also on new messages. Sending always needs the owner’s word.",
+      "details": "Only when asked: agents start on the owner’s requests. Asks first, the default: agents also start on new matters and draft replies. Does small tasks: a paired assistant can also add to-do items from the owner’s recorded words. A standing instruction can start work on new messages at any level. Memory and matters are updated at every level.",
       "paths": [
         "apps/server/src/wire/settings/automation-level.ts",
         "apps/server/src/agent-service-reads/requested-work.ts",
@@ -527,7 +531,8 @@
       "parent": "autonomy",
       "label": "Agent permissions",
       "kind": "feature",
-      "summary": "Blocks agents from sending messages directly, and limits which work each agent can see.",
+      "summary": "Refuses the direct sends it recognizes, and gives read-only access to work that a stranger’s message started.",
+      "details": "The check reads each tool call before it runs. It cannot recognize every script or program that an agent starts. The owner can also choose which agents work on an area or project.",
       "paths": [
         "apps/server/src/agent-service/runtimes/send-guard*.ts",
         "apps/server/src/agent-service/assignments/assignment-power.ts",
@@ -540,7 +545,7 @@
       "parent": "autonomy",
       "label": "Spending limits",
       "kind": "feature",
-      "summary": "Pauses an agent for approval when its cost reaches a limit the owner set.",
+      "summary": "Pauses an agent for approval when its cost reaches the spending limit.",
       "paths": [
         "apps/server/src/agent-service/owner-requests/spending-stop.ts",
         "apps/server/src/host/health/spending*.ts"
@@ -550,12 +555,12 @@
       "id": "decisions",
       "label": "Decisions & Notifications",
       "kind": "feature",
-      "summary": "Ask the owner and carry out the answer.",
+      "summary": "Request the owner’s decisions.",
       "exclude": [
         "apps/voice-server/scripts/**",
         "**/Package.swift"
       ],
-      "details": "They also control when the phone shows a notification."
+      "details": "Life then carries out each answer. This part also controls when the phone shows a notification."
     },
     {
       "id": "decisions.requests",
@@ -665,7 +670,7 @@
       "parent": "messaging",
       "label": "Chats",
       "kind": "feature",
-      "summary": "Shows a chat with its media, voice notes, replies and reactions.",
+      "summary": "Shows a chat with its media, voice notes and reactions, and sends what the owner writes.",
       "paths": [
         "apps/server/src/host/messaging/**",
         "apps/ios/Life/Messaging/**",
@@ -677,7 +682,7 @@
       "parent": "messaging",
       "label": "Network accounts",
       "kind": "feature",
-      "summary": "Connects WhatsApp, LINE, Instagram, Messenger, LinkedIn and Telegram. Available networks depend on the computer.",
+      "summary": "Connects WhatsApp, LINE, Instagram, Messenger, LinkedIn and Telegram on a Mac. Windows can only read WhatsApp.",
       "paths": [
         "apps/server/src/host/bridges/**",
         "apps/server/src/sources/matrix/**"
@@ -691,7 +696,8 @@
       "exclude": [
         "apps/voice-server/scripts/**",
         "**/Package.swift"
-      ]
+      ],
+      "details": "Memory and recordings are stored on the owner’s computer. What leaves it: text for the chosen AI provider, answers to paired assistants, approved messages, changes in connected accounts, encrypted backups, web pages the owner publishes, and the data that connections and notifications need. SECURITY.md has the complete list."
     },
     {
       "id": "system.setup",
@@ -825,6 +831,24 @@
       "to": "commitments",
       "kind": "event",
       "label": "new messages"
+    },
+    {
+      "from": "memory",
+      "to": "commitments",
+      "kind": "data",
+      "label": "promises"
+    },
+    {
+      "from": "messaging.chat",
+      "to": "decisions.sends",
+      "kind": "call",
+      "label": "messages the owner writes"
+    },
+    {
+      "from": "autonomy.instructions",
+      "to": "decisions.interruptions",
+      "kind": "config",
+      "label": "notification rules"
     },
     {
       "from": "memory",
@@ -1125,7 +1149,7 @@
       "steps": [
         {
           "node": "ask.conversation",
-          "note": "The owner asks, “When did I last see Camille?”"
+          "note": "The owner asks, “When did I last see my dentist?”"
         },
         {
           "node": "memory.search",
@@ -1133,7 +1157,7 @@
         },
         {
           "node": "memory.people",
-          "note": "Life checks which Camille the owner means."
+          "note": "Life checks which person the owner means."
         },
         {
           "node": "ask.conversation",
@@ -1143,7 +1167,7 @@
     },
     {
       "id": "delegate",
-      "title": "Delegate a task",
+      "title": "Delegate work",
       "description": "From a request to a reported result.",
       "steps": [
         {
@@ -1152,7 +1176,7 @@
         },
         {
           "node": "agents.delegation",
-          "note": "Life gives the task to a registered agent."
+          "note": "Life assigns the work to a registered agent."
         },
         {
           "node": "autonomy.limits",
@@ -1208,6 +1232,16 @@
       "node": "decisions",
       "title": "Decisions & Notifications",
       "note": "Questions and drafts wait here for the owner’s answer."
+    },
+    {
+      "node": "messaging",
+      "title": "Messaging",
+      "note": "Chats from every connected network, with the messages Life sent."
+    },
+    {
+      "node": "system",
+      "title": "Setup & Operations",
+      "note": "Installation, settings, connections, backups and updates."
     }
   ]
 }
