@@ -12,23 +12,6 @@ import UnlockRules
         #expect(UnlockRules.verbOf(["helper", "enroll"]) == nil)
     }
 
-    /// 23 Dec 2026: Return at the lock screen pressed "?" and opened "Reset Password".
-    @Test func onlyTheLockScreensEmptyPasswordFieldIsSubmitted() {
-        let lockScreen = "/System/Library/CoreServices/loginwindow.app/Contents/MacOS/loginwindow"
-        func isField(
-            _ app: String = lockScreen, _ subrole: String? = "AXSecureTextField", _ length: Int? = 0,
-            _ actions: [String] = ["AXConfirm"]
-        ) -> Bool {
-            UnlockRules.isEmptyPasswordField(app: app, subrole: subrole, length: length, actions: actions)
-        }
-        #expect(isField())
-        #expect(!isField("/Applications/Safari.app/Contents/MacOS/Safari"))
-        #expect(!isField(lockScreen, nil))
-        #expect(!isField(lockScreen, "AXSecureTextField", 3))
-        #expect(!isField(lockScreen, "AXSecureTextField", nil))
-        #expect(!isField(lockScreen, "AXSecureTextField", 0, ["AXPress"]))
-    }
-
     @Test func grantIsOneSignatureInHex() {
         let hex = { (bytes: [UInt8]) in Data((UnlockRules.hexOf(Data(bytes)) + "\n").utf8) }
         #expect(UnlockRules.grantOf(hex([0x30] + [UInt8](repeating: 1, count: 70)))?.count == 71)

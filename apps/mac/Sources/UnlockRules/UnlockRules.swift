@@ -95,13 +95,6 @@ public enum UnlockRules {
             publicKey, .ecdsaSignatureMessageX962SHA256, message as CFData, grant as CFData, nil)
     }
 
-    /// Whether what has the focus is the lock screen's password field, empty and submittable. Any unknown is no: a
-    /// wrong yes could count his half-typed password as a failed attempt, or act on "Reset Password".
-    public static func isEmptyPasswordField(app: String, subrole: String?, length: Int?, actions: [String]) -> Bool {
-        app == "/System/Library/CoreServices/loginwindow.app/Contents/MacOS/loginwindow"
-            && subrole == "AXSecureTextField" && length == 0 && actions.contains("AXConfirm")
-    }
-
     /// Bytes as lower-case hex.
     public static func hexOf(_ data: Data) -> String { data.map { String(format: "%02x", $0) }.joined() }
 }
