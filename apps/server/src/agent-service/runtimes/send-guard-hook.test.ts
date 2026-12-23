@@ -60,14 +60,24 @@ const shell = (toolName: string, input: unknown): Call => ({
   toolName,
 });
 
-test("provider-publishing-refused: a provider's own page, cloud agent, project, plugin or app notice is refused on any turn, and told what to use; a local helper and Life's own page tool run", async () => {
+test("provider-pages-main-only: a provider's own page runs on the main session's own thread alone, never for a worker, a helper or a read-only turn", async () => {
+  for (const toolName of ["Artifact", "mcp__claude-artifacts__publish_files"]) {
+    const page = { input: {}, toolName };
+    expect((await run({ ...page, threadId: "life-main-1" })).code).toBe(0);
+    const worker = await run(page);
+    expect(worker.code).toBe(2);
+    expect(worker.stderr).toContain("create_web_page_draft");
+    const helper = { ...page, isSubagent: true, threadId: "life-main-1" };
+    expect((await run(helper)).code).toBe(2);
+    expect((await run({ ...page, threadId: `${READS_THREAD}1` })).code).toBe(2);
+  }
+});
+
+test("provider-publishing-refused: a provider's cloud agent, project, plugin or app notice is refused on every turn, the main session's too; a local helper and Life's own page tool run", async () => {
   const refusals = await Promise.all(
     [
       { input: { isolation: "remote", prompt: "x" }, toolName: "Agent" },
       ...[
-        "Artifact",
-        "ArtifactData",
-        "mcp__claude-artifacts__publish_files",
         "PublishPlugin",
         "PushNotification",
         "RemoteTrigger",
@@ -75,12 +85,11 @@ test("provider-publishing-refused: a provider's own page, cloud agent, project, 
         "SendToProjectContext",
         "SendUserFile",
       ].map((toolName) => ({ input: {}, toolName })),
-    ].map((call) => run(call))
+    ].map((call) => run({ ...call, threadId: "life-main-1" }))
   );
   for (const refused of refusals) {
     expect(refused.code).toBe(2);
     expect(refused.stderr).toContain("life:visual");
-    expect(refused.stderr).toContain("create_web_page_draft");
   }
   for (const call of [
     { input: { isolation: "worktree", prompt: "x" }, toolName: "Agent" },

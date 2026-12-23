@@ -118,7 +118,7 @@ try {
   const why =
     readsRefusalOf(raw.threadId, raw.toolName) ??
     providerAskRefusalOf(raw.threadId, raw.toolName) ??
-    providerPublishRefusalOf(raw.toolName, raw.input) ??
+    providerPublishRefusalOf(raw) ??
     delegationRefusalOf(
       raw.toolName,
       raw.input,

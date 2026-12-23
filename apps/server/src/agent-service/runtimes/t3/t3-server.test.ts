@@ -141,7 +141,6 @@ describe("the launch", () => {
     const allowed = new Set<string>([
       ...T3_ENV_KEYS,
       "CLAUDE_CODE_AUTO_COMPACT_WINDOW",
-      "CLAUDE_CODE_DISABLE_ARTIFACT",
       "CLAUDE_CODE_DISABLE_AUTO_MEMORY",
       "CLAUDE_CODE_DISABLE_CRON",
       "CLAUDE_CODE_ENABLE_TODO_TOOLS",
@@ -162,7 +161,6 @@ describe("the launch", () => {
     expect(launch.env.T3CODE_LAN).toBe("false");
     // His settings file is no longer read: the window it set is held here, and Claude keeps no memory of its own.
     expect(launch.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW).toBe("400000");
-    expect(launch.env.CLAUDE_CODE_DISABLE_ARTIFACT).toBe("1");
     expect(launch.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY).toBe("1");
     expect(launch.env.CLAUDE_CODE_ENABLE_TODO_TOOLS).toBe("1");
     // A resumed Claude session boots without waiting on MCP servers (T3 blocks on them unless told).

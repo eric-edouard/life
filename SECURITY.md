@@ -221,8 +221,9 @@ Code and a Codex subagent's own call was refused, `t3-tool-hooks.test.ts`); a re
 refuses the call and T3 shows the reason to the model. It also refuses a provider's own question tool at once
 (`PROVIDER_ASKS`: Claude Code's AskUserQuestion, Codex's request_user_input), which would hold the turn where nobody
 sees it: a question goes in the main session's answer or on a card. It refuses a provider's own publishing the same way
-(`PROVIDER_PUBLISHES`: Claude Code's claude.ai pages, cloud agents, projects, plugins and app notices; the owner's ruling of 23 Dec 2026):
-something to show goes in Life's thread, a link to share on Life's own web pages. A provider's hosted tools run at the provider, out of the
+(`PROVIDER_PUBLISHES`: Claude Code's cloud agents, projects, plugins and app notices). Claude's own pages on claude.ai
+(`PROVIDER_PAGES`) run on the main session's own thread alone, for when the owner's own words ask for that provider's
+(the owner's rulings of 23 Dec 2026); that they did is the session's judgment. Everything else to share is Life's own web page. A provider's hosted tools run at the provider, out of the
 hooks' reach: Codex's web search runs at OpenAI (already a recipient, "What leaves the Mac"), outside the send guard, on
 a full turn (the owner's decision of 19 Dec 2026 after the limits inventory, "All as recommended", web search on), never
 on a `reads` turn (Life holds `hostedWebSearchOffThreads: ["life-reads-"]`, which T3 patch 0006 applies per thread); Claude Code's WebSearch stays on (its call passes the
@@ -424,6 +425,9 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
 - An agent's prompt, conversation, attachments and tool results go to the model provider its T3 instance is signed in
   to (OpenAI through Codex, Anthropic through Claude Code, his own Pi's provider), as his own sessions' do
   (`agent-service/runtimes/t3/t3-runtime.ts`). Off by disabling agents.
+- A page the owner asks the main session to put on Claude's own claude.ai, by name (`PROVIDER_PAGES` in
+  `agent-service/runtimes/send-guard.ts`): its content goes to Anthropic, on the owner's Claude account. Off by not asking
+  for one, or by deleting the page there.
 - In development only, the matters replay's outside agents (`scripts/evals/replay-outside.ts`: Hermes Agent and Rakazo) on a
   replayed copy of his Life on this Mac: what they read through the copy's connector reaches OpenRouter
   (`openrouter.ai`) only on Life's pi route (`piRouteOf`: its model and hosts, `zdr`, no fallback), set on every request

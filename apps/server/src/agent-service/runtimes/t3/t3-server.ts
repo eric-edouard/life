@@ -128,7 +128,6 @@ export interface T3Launch {
  * - `desktopAppUpdate: false`: no update handed to a desktop app; no telemetry pipes or OTLP addresses given;
  * - `T3CODE_TELEMETRY_ENABLED=false` and `DO_NOT_TRACK=1`: no product analytics;
  * - `shellEnvironmentPrepared: true`: it doesn't read his login shell's environment;
- * - `CLAUDE_CODE_DISABLE_ARTIFACT=1`: Claude is offered no page of its own on claude.ai; the send guard refuses it too;
  * - `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`: Claude reads and writes no memory of its own; Life's is the one memory;
  * - `CLAUDE_CODE_ENABLE_TODO_TOOLS=1`: Claude keeps its task list, which the turn's plan is read from;
  * - `CLAUDE_CODE_AUTO_COMPACT_WINDOW`: where Claude compacts a conversation, the owner's own number, which came from his
@@ -260,7 +259,6 @@ export function t3LaunchOf(
     env: allowlistEnv(T3_ENV_KEYS, {
       ...baseAgentEnv,
       CLAUDE_CODE_AUTO_COMPACT_WINDOW: AUTO_COMPACT_WINDOW,
-      CLAUDE_CODE_DISABLE_ARTIFACT: "1",
       CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
       CLAUDE_CODE_DISABLE_CRON: "1",
       CLAUDE_CODE_ENABLE_TODO_TOOLS: "1",

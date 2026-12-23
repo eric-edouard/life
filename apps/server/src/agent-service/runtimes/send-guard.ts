@@ -153,26 +153,40 @@ export const providerAskRefusalOf = (threadId: string, toolName: string) => {
   }`;
 };
 
+/** Claude Code's own pages on claude.ai: a tool or a built-in server, by its version. */
+const PROVIDER_PAGES = /^(?:mcp__claude-artifacts__\w+|Artifact\w*)$/;
 /**
- * A provider's own tools that put content on its servers or show it in its apps, by the names Claude Code gives them:
- * a hosted page and what goes with it (a tool or a built-in server, by its version), a design, a cloud agent, a
- * claude.ai project, a plugin, a file or notice in the provider's own app.
+ * A provider's other tools that put content on its servers or show it in its apps, by the names Claude Code gives them:
+ * a design, a cloud agent, a claude.ai project, a plugin, a file or notice in the provider's own app.
  */
 const PROVIDER_PUBLISHES =
-  /^(?:mcp__claude-artifacts__\w+|Artifact\w*|DesignSync|PublishPlugin|PushNotification|RemoteTrigger|SavePlugin|SendToProject\w*|SendUserFile)$/;
+  /^(?:DesignSync|PublishPlugin|PushNotification|RemoteTrigger|SavePlugin|SendToProject\w*|SendUserFile)$/;
 /** Claude Code's helper tool, by its two names: `isolation: "remote"` runs the helper on the provider's machine. */
 const CLAUDE_HELPER = new Set(["Agent", "Task"]);
 
 /**
- * Why a provider's own way to publish, show or run something outside this computer is refused, on every thread (the
- * owner's ruling of 23 Dec 2026, after an agent put a picture on a claude.ai page). It says what to do instead.
- * Undefined for any other call. Pure.
+ * Why a provider's own way to publish, show or run something outside this computer is refused (the owner's ruling of
+ * 23 Dec 2026, after an agent put a picture on a claude.ai page). Its pages alone run on the main session's own thread,
+ * where the owner's words arrive: the owner may ask for that provider's, and the session judges it (`LIFE_WEB_PAGES`).
+ * It says what to do instead. Undefined for any other call. Pure.
  */
-export const providerPublishRefusalOf = (toolName: string, input: unknown) =>
-  PROVIDER_PUBLISHES.test(toolName) ||
-  (CLAUDE_HELPER.has(toolName) && fieldOf(input, "isolation") === "remote")
-    ? "Life's send guard refused this (a provider's own publishing): it leaves Life. Work runs on this computer. Show things in the answer or result, a drawing as `life:visual`; a link to share is Life's own web page (`create_web_page_draft`), published only when the owner asks."
+export const providerPublishRefusalOf = (c: {
+  input: unknown;
+  isSubagent: boolean;
+  threadId: string;
+  toolName: string;
+}) => {
+  if (PROVIDER_PAGES.test(c.toolName)) {
+    return c.threadId.startsWith(MAIN_THREAD) && !c.isSubagent
+      ? undefined
+      : "Life's send guard refused this (a provider's own page): a link to share is Life's own web page (`create_web_page_draft`). When the owner asked for this provider's own, say so in the result: the main session alone makes it.";
+  }
+  return PROVIDER_PUBLISHES.test(c.toolName) ||
+    (CLAUDE_HELPER.has(c.toolName) &&
+      fieldOf(c.input, "isolation") === "remote")
+    ? "Life's send guard refused this (outside this computer): work runs here. Show things in the answer or result, a drawing as `life:visual`; a link to share is Life's own web page (`create_web_page_draft`)."
     : undefined;
+};
 
 /**
  * T3's task tools, the one part of its servers an agent uses (native delegation, any provider on this Mac: the owner's
