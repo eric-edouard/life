@@ -657,11 +657,12 @@ test("the reads beside an agent tool server open the tool pages of the shared wr
 });
 
 test("a deletion asks for his words as consent, which an answer he only tapped never is", async () => {
-  const caller = {
-    hisWords: (_said: string | undefined, mode?: string) => {
+  const caller: WriteCaller = {
+    ...callerForRole("main"),
+    hisWords: (_said, mode) => {
       throw new Error(`asked for ${mode}`);
     },
-  } as unknown as WriteCaller;
+  };
   await expect(
     DELETE_FROM_MEMORY.run({ refs: ["thread:1"], said: "Yes" }, caller)
   ).rejects.toThrow("asked for consent");

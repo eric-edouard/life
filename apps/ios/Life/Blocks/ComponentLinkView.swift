@@ -25,7 +25,8 @@ import Wire
             switch (link.list, link.kind) {
             case ("answer block", _):
                 if let block = LifeBlock(kind: link.kind, json: props(Self.blocks[link.kind] ?? "{}")) {
-                    AnswerView(parts: [.block(block)], actions: BlockActions(say: { _ in false }, answerQuestion: { _ in }))
+                    AnswerView(
+                        parts: [.block(block)], actions: BlockActions(say: { _ in false }, answerQuestion: { _ in }))
                 } else {
                     notLinkable
                 }

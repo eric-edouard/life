@@ -1192,11 +1192,6 @@
       "count": 1
     }
   },
-  "apps/server/src/agent-service/runtimes/t3/t3-tool-hooks.test.ts": {
-    "typescript/strict-boolean-expressions": {
-      "count": 6
-    }
-  },
   "apps/server/src/agent-service/runtimes/t3/t3-tool-shim.ts": {
     "typescript/no-unsafe-assignment": {
       "count": 1

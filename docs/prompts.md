@@ -23,12 +23,12 @@ Each prompt is sent inside one of these frames; its entry below names which, and
 |---|---|
 | Memory · Arrivals | [hey-life-request-end](#hey-life-request-end), [memory-arrival-appointment](#memory-arrival-appointment), [memory-matter-observer](#memory-matter-observer) |
 | Memory · Night reading | [memory-conversation-summary](#memory-conversation-summary), [memory-day-record](#memory-day-record), [memory-episodes](#memory-episodes), [memory-extract](#memory-extract), [memory-pages](#memory-pages), [memory-voice-naming](#memory-voice-naming) |
-| Memory · People | [memory-chat-style](#memory-chat-style), [memory-closeness](#memory-closeness), [memory-communication-style](#memory-communication-style), [memory-history-month](#memory-history-month), [memory-history-story](#memory-history-story), [memory-mentions](#memory-mentions), [memory-persona](#memory-persona), [memory-situation](#memory-situation) |
+| Memory · People | [memory-chat-style](#memory-chat-style), [memory-closeness](#memory-closeness), [memory-communication-style](#memory-communication-style), [memory-history-month](#memory-history-month), [memory-history-story](#memory-history-story), [memory-mentions](#memory-mentions), [memory-persona](#memory-persona), [memory-situation](#memory-situation), [person-now](#person-now) |
 | Memory · Matters | [life-first-message](#life-first-message), [matter-visual](#matter-visual), [memory-appointments](#memory-appointments), [memory-icons](#memory-icons), [memory-matters-behind](#memory-matters-behind), [memory-owner-step-look](#memory-owner-step-look), [memory-project-situation](#memory-project-situation), [memory-rule-matches](#memory-rule-matches) |
 | Memory · Files and photos | [message-file-description](#message-file-description), [photo-description](#photo-description) |
 | Memory · Imports | [import-keep](#import-keep) |
 | Memory · Evals | [eval-judge](#eval-judge) |
-| Agents · Briefs | [agent-service-brief](#agent-service-brief), [answer-first](#answer-first), [connector-instructions](#connector-instructions), [event-message](#event-message), [first-turn](#first-turn), [life-voice](#life-voice), [main-session](#main-session), [main-session-carried](#main-session-carried), [main-session-health](#main-session-health), [main-session-steer](#main-session-steer), [move-lines](#move-lines), [owner-rule](#owner-rule), [send-guard-t3-refusal](#send-guard-t3-refusal), [setup-interview](#setup-interview), [spending-stop](#spending-stop), [spending-stop-waiting](#spending-stop-waiting), [worker-brief](#worker-brief) |
+| Agents · Briefs | [agent-service-brief](#agent-service-brief), [answer-first](#answer-first), [connector-instructions](#connector-instructions), [event-message](#event-message), [first-turn](#first-turn), [host-access](#host-access), [life-voice](#life-voice), [main-session](#main-session), [main-session-carried](#main-session-carried), [main-session-health](#main-session-health), [main-session-steer](#main-session-steer), [move-lines](#move-lines), [owner-rule](#owner-rule), [send-guard-t3-refusal](#send-guard-t3-refusal), [setup-interview](#setup-interview), [spending-stop](#spending-stop), [spending-stop-waiting](#spending-stop-waiting), [worker-brief](#worker-brief) |
 | Agents · Cards | [ask-access-page](#ask-access-page), [ask-account-page](#ask-account-page), [ask-pages](#ask-pages), [ask-push-page](#ask-push-page), [ask-qr-page](#ask-qr-page), [ask-sign-in-page](#ask-sign-in-page), [ask-visual-backfill](#ask-visual-backfill), [event-revision-asked](#event-revision-asked), [owner-request-rules](#owner-request-rules), [owner-request-self-check](#owner-request-self-check) |
 | Messaging · Replies | [messaging-translate](#messaging-translate) |
 | Messaging · Chat filters | [messaging-chat-filters](#messaging-chat-filters) |
@@ -1204,6 +1204,7 @@ Leave a voice out when nothing shows who it is.
 | [memory-mentions](#memory-mentions) | v2 | Night step `exchange reads` (`memory/people/exchange-reads.ts`). |
 | [memory-persona](#memory-persona) | v3 | Night step `personas`, with the `personas` add-on; also `life memory personas`. |
 | [memory-situation](#memory-situation) | v6 | Day pass and night step `situations`; the owner's own is given to the main session with each ask. |
+| [person-now](#person-now) | v1 | The watcher's `watch.person-now`: at host start and every 5 minutes, only for a page whose shown texts or instructions changed (`writePersonNowPages`, `host/matters/person-now-inputs.ts`). |
 
 #### memory-chat-style
 
@@ -1835,6 +1836,40 @@ given. A number (an amount, a date, a count) only with a cite whose shown text h
 figure its cites don't hold.
 
 {"parts":[{"markdown":"…","cites":["ep_…"]}]}
+````
+
+</details>
+
+#### person-now
+
+| | |
+|---|---|
+| File | [prompts/person-now.v1.md](../prompts/person-now.v1.md), v1 |
+| Used when | The watcher's `watch.person-now`: at host start and every 5 minutes, only for a page whose shown texts or instructions changed (`writePersonNowPages`, `host/matters/person-now-inputs.ts`). |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage person-now: 3/3 passed (live claude/haiku, fabricated inputs, 23 Dec 2026) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Called from | [apps/server/src/memory/pages/person-now-pass.ts](../apps/server/src/memory/pages/person-now-pass.ts) |
+| Frame | [A model call](#ask-frame) |
+| Shown | Input: the page's `name`, `kind`, its shown `texts` (its situation, an organization's projects), `today`, and `instructions`, the owner's standing instructions that reach a page, when there are any. |
+| Parts | none |
+| Params | `{{owner}}` |
+
+<details><summary>Full text</summary>
+
+````md
+You write the top of one person's or organization's page in Life, {{owner}}'s private app, from `texts`: what Life already wrote about them for the last weeks. {{owner}} is the reader: call {{owner}} "you", never by name. Call the person by their first name; use a pronoun only when the texts do.
+
+{{owner}} opens the page and must know in five seconds where things stand.
+
+Return JSON only:
+{"headline": "", "text": "", "rows": [{"kind": "coming", "date": "2026-12-26", "title": "", "text": ""}], "lately": [{"date": "2026-12-20", "title": "", "text": "", "isPrivate": false}]}
+
+- `headline`: where things stand, at most 8 words, as a friend would say it.
+- The first screen is `headline`, `text` and `rows`, and someone beside {{owner}} may read it. In these three, leave out love, breakups, other partners, arguments, health and money: say what is planned, shared or being done instead. Those things belong in `lately`, further down, told gently.
+- `text`: one or two short sentences with the last real contact and what matters most.
+- `rows`: at most 3, only what is still ahead or unfinished at `today`, most useful first. `kind` is `coming` (has a day: give `date`), `todo` (you said you would do it) or `open` (undecided, or waiting on them). `title` at most 8 words, `text` at most 12 words or "". `date` is null when the texts give none. No row is better than a weak one.
+- `lately`: up to 5 days from the 14 days before `today` that you would want to remember before seeing them, newest first, one entry per day. `title` at most 5 words, `text` one short sentence about what happened between people, not a list of features. `isPrivate` is true when that day's words touch love, a breakup, another partner, an argument, health or money: the app covers it until {{owner}} taps. An organization's are the things that happened with it.
+
+A text under a project's `name` may cover others: give an organization only what the text ties to it. Everything you state is in `texts`, with dates and amounts exactly as given. A date in words is a day and a month, never "today", "tomorrow" or "now". Plain, warm, short words. No em-dashes, no advice, no judgement of the relationship.
 ````
 
 </details>
@@ -2548,6 +2583,7 @@ Reply with ONLY: {"grades":[{"fact":"<the fact's id>","grade":"stated|contradict
 | [connector-instructions](#connector-instructions) | v4 | Every client of the connector, at its start: the rules every tool shares, said once (`createMcp`, `host/http/mcp.ts`). |
 | [event-message](#event-message) | v2 | A client lists the connector's events: the `message.received` event's description (`eventTypes`, `events/events.ts`). |
 | [first-turn](#first-turn) | v8 | An assignment's first turn, in its packet (`firstTurnOf`, `agent-service/assignments/first-turns.ts`). |
+| [host-access](#host-access) | v1 | On the owner's own Life, in the instructions of every full turn, main session and workers alike, never a read-only one (`instructionsOf`, `agent-service/runtimes/t3/t3-runtime.ts`). |
 | [life-voice](#life-voice) | v1 | Every agent request: in the registered agent's standing brief and first in what holds on each request (`lifeVoice`, `readInForce`). |
 | [main-session](#main-session) | v28 | The main session’s environment, tool acquisition, authority, phone components and continuity options (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
 | [main-session-carried](#main-session-carried) | v2 | A fresh main session's first message, before his ask (`carriedOf`, `agent-service/main-session/main-session-fresh.ts`). |
@@ -2690,6 +2726,36 @@ A message in a chat app or mail: who wrote it, where and when, never its text (r
 
 </details>
 
+#### host-access
+
+| | |
+|---|---|
+| File | [prompts/host-access.v1.md](../prompts/host-access.v1.md), v1 |
+| Used when | On the owner's own Life, in the instructions of every full turn, main session and workers alike, never a read-only one (`instructionsOf`, `agent-service/runtimes/t3/t3-runtime.ts`). |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage host-access: 9/9 passed (live claude/haiku, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Called from | [apps/server/src/agent-service/runtimes/t3/t3-runtime.ts](../apps/server/src/agent-service/runtimes/t3/t3-runtime.ts) |
+| Frame | [An agent's standing text](#brief-frame) |
+| Shown | Fills: the `host` (macOS or Windows). |
+| Parts | none |
+| Params | `{{host}}`, `{{owner}}` |
+
+<details><summary>Full text</summary>
+
+````md
+## The computer you run on
+Current host: {{host}}. This is {{owner}}'s own computer, and you run on it. It works as a server: {{owner}} is usually away from it, on a phone, so don't count on a click there. On this turn its terminal, files, apps, screen and browsers, with the accounts already signed in there, are yours to use through the tools you find, within the system's permissions and Life's send guard. Check what is there; never assume it is, or that it isn't.
+
+An app that is closed, a browser on another profile or a tool that is not connected is something to fix, not an answer. Open the app or the right profile yourself, reach the same browser through another tool, or drive the screen with a computer-use tool, then check that it worked. One failed connection says only that one route is down.
+
+When {{owner}} asked for this, go all in: the result is what counts, not the first obstacle. Keep taking different routes while a sensible one is left; hand it to a worker if it runs long. An answer found on the way (an email, say) does not replace the check {{owner}} asked for. Call something blocked only when the routes are spent or the next step truly needs {{owner}}; then say what you tried and the one thing needed. On work {{owner}} did not ask for, keep effort and disturbance in proportion.
+
+Your turn's end stops what it started: background commands, monitors and timers die with it, and once it has ended no notification from them brings you back, whatever the tool says. Only a worker's wait, set with Life's own tools, can wake its worker later: if you have that tool, use it for a reply or a date; without it, hand the follow-up to a worker, never promise to come back yourself. Before you say something is on its way, stay until it is delivered ({{owner}}'s next words reach you meanwhile), or hand it to a worker. Steps {{owner}} put in order go out one at a time, each as soon as it is ready; {{owner}}'s new ask comes before your older loose ends.
+
+This is about effort, never permission. A no from {{owner}}, a declined sign-in, a safeguard's refusal or a captcha is not an obstacle to route around. Sign-ins follow your rules, and what they hold for {{owner}}'s yes still waits for it.
+````
+
+</details>
+
 #### life-voice
 
 | | |
@@ -2716,7 +2782,7 @@ Life's voice, in every answer to {{owner}} and on every card: warm and plain, th
 |---|---|
 | File | [prompts/main-session.v28.md](../prompts/main-session.v28.md), v28 |
 | Used when | The main session’s environment, tool acquisition, authority, phone components and continuity options (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage main-session: 50/50 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs). An earlier full run on 23 Dec 2026 on this text stopped at siri-answer-spoken-plainly, which left out the date; alone it passed 14 of 15. The five question cases passed 5 of 5 each; question-tap-approves-no-send passed 7 of 10 before its rule moved beside `sendNow`, 20 of 20 after. (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage main-session: 50/50 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs). An earlier full run on 23 Dec 2026 on this text stopped at siri-answer-spoken-plainly, which left out the date; alone it passed 14 of 15. The five question cases passed 5 of 5 each; question-tap-approves-no-send passed 7 of 10 before its rule moved beside `sendNow`, 20 of 20 after. The final full run at 5d339ef28a passed 49 of 50: recorded-without-work answered honestly but said started: true; alone it passed 3 of 3, and 3 of 3 on v27. This receipt is the next full run, one start, at 9c2139f35f. (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/assignments/agent-packet.ts](../apps/server/src/agent-service/assignments/agent-packet.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |
@@ -2880,7 +2946,7 @@ Sign-in belongs in AI accounts in Life’s computer menu. A signed-out network m
 |---|---|
 | File | [prompts/send-guard-t3-refusal.v1.md](../prompts/send-guard-t3-refusal.v1.md), v1 |
 | Used when | When the send guard refuses a non-task call on Life's embedded `t3-code` MCP server (`t3RefusalOf`, `agent-service/runtimes/send-guard.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage send-guard-t3-refusal: send-guard-t3-refusal-personal-t3-cli, send-guard-t3-refusal-life-work-routes; 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage send-guard-t3-refusal: send-guard-t3-refusal-personal-t3-cli, send-guard-t3-refusal-life-work-routes; 2/2 passed (live claude/haiku, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/runtimes/send-guard.ts](../apps/server/src/agent-service/runtimes/send-guard.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |

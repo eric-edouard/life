@@ -468,7 +468,8 @@ const liveActivityOf = (
  * One push, composed: what it says and how it interrupts. An alert carries the kind's fixed words, `level` as Apple's
  * `interruption-level` (a passive one makes no sound), and the app's own `kind` beside `aps` for local wording:
  * the phone routes on it and names it among his notifications (`apns-collapse-id`), and a card's or an appointment's
- * category lets it rewrite the words from the connector. A background push has no alert, sound or badge (Apple refuses
+ * category lets it rewrite the words from the connector. A new card's also wakes the app (`content-available`), which
+ * reads the cards again for the Home Screen widget. A background push has no alert, sound or badge (Apple refuses
  * them on one) and goes at priority 5, where iOS may hold it: what it says is also read in the foreground.
  */
 export const apnsRequestOf = (
@@ -495,6 +496,9 @@ export const apnsRequestOf = (
     body: JSON.stringify({
       aps: {
         alert: { body, title },
+        ...(push.kind === "requestForOwner.new"
+          ? { "content-available": 1 }
+          : {}),
         "mutable-content": 1,
         ...(category ? { category } : {}),
         ...(thread ? { "thread-id": thread } : {}),

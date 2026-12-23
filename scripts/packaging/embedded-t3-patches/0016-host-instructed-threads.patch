@@ -1,8 +1,8 @@
 diff --git a/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.test.ts b/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.test.ts
-index 23ca8b182..42dbf874a 100644
+index 87d3593..4cfa675 100644
 --- a/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.test.ts
 +++ b/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.test.ts
-@@ -728,6 +728,32 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
+@@ -727,6 +727,32 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
      );
    });
  
@@ -35,7 +35,7 @@ index 23ca8b182..42dbf874a 100644
    it("adds host instructions to a prompt only when they differ from what the session last received", async () => {
      // A fresh session's system prompt carried rev 1.
      const delivered = new Map([["thread-a", "rev 1"]]);
-@@ -777,11 +803,51 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
+@@ -776,11 +802,51 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
        nativeThreadId: "native-host-hook",
        resume: true,
        cwd: "/workspace",
@@ -89,7 +89,7 @@ index 23ca8b182..42dbf874a 100644
      const appThread = {
        lineage: {
 diff --git a/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts b/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts
-index c6e9323a9..24493bb8e 100644
+index c5b0855..5a258a5 100644
 --- a/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts
 +++ b/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts
 @@ -15,6 +15,7 @@ import {
@@ -166,7 +166,7 @@ index c6e9323a9..24493bb8e 100644
        },
      });
    };
-@@ -2828,8 +2865,8 @@ export function makeClaudeQueryOptions(input: {
+@@ -2830,8 +2867,8 @@ export function makeClaudeQueryOptions(input: {
    readonly onUserDialog?: ClaudeQueryOptions["onUserDialog"];
    readonly onElicitation?: ClaudeQueryOptions["onElicitation"];
    readonly onStop?: HookCallback;
@@ -177,7 +177,7 @@ index c6e9323a9..24493bb8e 100644
    /** The settings' tool hooks around every tool call, subagents' included (see toolHookCallback). */
    readonly onPreToolUse?: HookCallback;
    readonly onPostToolUse?: HookCallback;
-@@ -3003,15 +3040,17 @@ export function makeClaudeQueryOptions(input: {
+@@ -3008,15 +3045,17 @@ export function makeClaudeQueryOptions(input: {
          }) +
            (input.mcpServers?.[CLAUDE_T3_MCP_SERVER] === undefined
              ? ""
@@ -204,7 +204,7 @@ index c6e9323a9..24493bb8e 100644
          ...launchAppendSystemPrompt,
        ].join("\n\n"),
      },
-@@ -3031,8 +3070,8 @@ export function makeClaudeQueryOptions(input: {
+@@ -3036,8 +3075,8 @@ export function makeClaudeQueryOptions(input: {
                : { PostToolUse: [{ hooks: [input.onPostToolUse] }] }),
              ...(input.onUserPromptSubmit === undefined
                ? {}
@@ -215,7 +215,7 @@ index c6e9323a9..24493bb8e 100644
                ? {
                    SubagentStart: [
                      {
-@@ -13270,6 +13309,8 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
+@@ -13249,6 +13288,8 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
              }
              // A failed or interrupted attempt leaves the retained context in place.
              adoptedCompactions.delete(context.nativeThreadId);
@@ -224,7 +224,7 @@ index c6e9323a9..24493bb8e 100644
              const budget = pdfBudgets.get(context.nativeThreadId);
              if (budget !== undefined) {
                // Aggregate persisted usage cannot identify attachments in a
-@@ -15386,10 +15427,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
+@@ -15365,10 +15406,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
            nativeThreadId: string,
            queryPolicy: Effect.Success<ReturnType<typeof queryPolicyForTurn>>,
          ) {
@@ -236,8 +236,8 @@ index c6e9323a9..24493bb8e 100644
            const mcpSession = yield* mcpSessions.read(turnInput.threadId);
            // Claude Code defers its goal Stop hook only for its own background tasks, so a goal
            // re-prompts in a loop while T3 work that will wake this thread is still running.
-@@ -15665,7 +15703,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
-             : threadSdkSettings;
+@@ -15635,7 +15673,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
+           );
            // A fresh session's system prompt holds the instructions; a resumed one keeps its first.
            if (!shouldResume && turnInput.hostInstructions !== undefined) {
 -            deliveredHostInstructions.set(turnInput.threadId, turnInput.hostInstructions.text);
@@ -245,7 +245,7 @@ index c6e9323a9..24493bb8e 100644
            }
            const queryOptions = makeClaudeQueryOptions({
              agentFeedback: turnInput.agentFeedback ?? "off",
-@@ -15716,7 +15754,18 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
+@@ -15687,7 +15725,18 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
              onUserDialog,
              onElicitation,
              onStop,
@@ -266,7 +266,7 @@ index c6e9323a9..24493bb8e 100644
                ? {}
                : {
 diff --git a/apps/server/src/orchestration-v2/Adapters/CodexAdapter.test.ts b/apps/server/src/orchestration-v2/Adapters/CodexAdapter.test.ts
-index 8b7774e3f..a33f33ab4 100644
+index 8b7774e..a33f33a 100644
 --- a/apps/server/src/orchestration-v2/Adapters/CodexAdapter.test.ts
 +++ b/apps/server/src/orchestration-v2/Adapters/CodexAdapter.test.ts
 @@ -423,6 +423,24 @@ describe("CodexAdapter runtime policy", () => {
@@ -295,7 +295,7 @@ index 8b7774e3f..a33f33ab4 100644
        const changed = yield* CodexAdapter.buildCodexTurnStartParams({
          nativeThreadId: "native-host-instructions",
 diff --git a/apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts b/apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts
-index e0a788f14..6bbc53c2c 100644
+index e0a788f..6bbc53c 100644
 --- a/apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts
 +++ b/apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts
 @@ -1056,6 +1056,7 @@ export const buildCodexTurnStartParams = Effect.fn("CodexAdapter.buildCodexTurnS
@@ -307,7 +307,7 @@ index e0a788f14..6bbc53c2c 100644
            )
          : undefined;
 diff --git a/apps/server/src/provider/CodexDeveloperInstructions.ts b/apps/server/src/provider/CodexDeveloperInstructions.ts
-index 67db96783..5676f9e73 100644
+index 67db967..5676f9e 100644
 --- a/apps/server/src/provider/CodexDeveloperInstructions.ts
 +++ b/apps/server/src/provider/CodexDeveloperInstructions.ts
 @@ -16,6 +16,8 @@ export interface T3CodeToolAvailability {
@@ -337,7 +337,7 @@ index 67db96783..5676f9e73 100644
          `t3_code_orchestration_${String(index + 1).padStart(2, "0")}`,
          { kind: "application" as const, value: section },
 diff --git a/packages/provider-core/src/server/orchestrationInstructions.ts b/packages/provider-core/src/server/orchestrationInstructions.ts
-index 2c1b894d7..a06311157 100644
+index 2c1b894..a063111 100644
 --- a/packages/provider-core/src/server/orchestrationInstructions.ts
 +++ b/packages/provider-core/src/server/orchestrationInstructions.ts
 @@ -14,12 +14,26 @@ const WIDGET_ROUTING = `- A widget for the user's own phone Home Screen: \`t3_wi

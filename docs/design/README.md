@@ -31,6 +31,7 @@ App v4 is a picked scenario from 26 Nov; later explicit picks govern their scope
 | [Phone setup: a day with Life](2026-12-23-phone-onboarding/index.html) | Everything on the phone after the computer's setup, and the whole Hey Life setup: each step switches on one moment of a day, the finale plays it back. 125 states, made-up data. | Picked |
 | [Settings, one level down](2026-12-23-settings-depth/index.html) | Approved (23 Dec): the pages under Settings' first screen, and what to do when something is off or not set up. Extends Settings, in pictures and wins where they differ. Corrections to the drawing in its [README](2026-12-23-settings-depth/README.md) |
 | [Reminders](2026-12-23-reminders/index.html) | Approved (23 Dec): how reminders and notifications feel, in eleven stories to play. New parts, the two choices made and what differs from the plan in its [README](2026-12-23-reminders/README.md) |
+| [Home Screen widgets](2026-12-23-widgets/index.html) | Approved (23 Dec): the one thing that needs him, in three sizes and three states. What differs in the build: its [README](2026-12-23-widgets/README.md) |
 
 ## Parity
 

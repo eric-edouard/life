@@ -57,6 +57,8 @@ const NAMED_JOB_TIMEOUTS = {
   "watch.matter-waits": undefined,
   "watch.never-sleep": undefined,
   "watch.paused-imports": undefined,
+  // The first pass writes everyone's page, two calls at a time.
+  "watch.person-now": HOUR,
   "watch.pictures": undefined,
   "watch.poll": POLL_GRACE_MINUTES * MIN,
   "watch.process-logs": undefined,
