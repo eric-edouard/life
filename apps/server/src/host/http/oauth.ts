@@ -320,7 +320,7 @@ const CSS = `${TOKENS}
 body{font:17px/1.55 var(--sans);max-width:30rem;margin:4rem auto;padding:0 16px;background:var(--bg);color:var(--fg)}h1{font:250 36px/1.1 var(--sans);margin:0 0 .5rem}input[name=pairing]{font:1.4rem var(--font-mono);letter-spacing:.2em;width:8em;padding:8px 12px;color:inherit;background:var(--card);border:0;border-radius:var(--control-radius)}button{font:700 16px var(--sans);padding:11px 22px;border-radius:var(--control-radius);border:1px solid var(--fg);background:var(--fg);color:var(--on)}.bad::before{content:"● ";color:var(--flag)}code,.host{font-family:var(--font-mono);font-size:.86em}`;
 const page = (body: string) =>
   new Response(
-    `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Life</title><link rel="stylesheet" href="/auth/page.css"><body>${body}</body>`,
+    `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Connect an app · Life</title><link rel="stylesheet" href="/auth/page.css"><body>${body}</body>`,
     { headers: { ...HEADERS, "content-type": "text/html; charset=utf-8" } }
   );
 

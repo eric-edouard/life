@@ -63,7 +63,7 @@ export const parseThreadEntryRef = (ref: string) => {
 export const isReminderRef = (ref: string) => /^rem_[0-9a-f]+$/u.test(ref);
 /**
  * Screen words (glossary) as `fetch` and a deletion name them: one row (`screen-words:12`), or all between two instants
- * (`screen-words:<from>/<to>`, `to` left out), of one app by its bundle id (`…/com.example.app`) or of every one.
+ * (`screen-words:<from>/<to>`, `to` left out), of one app by its bundle id or Windows program (`…/com.example.app`) or of every one.
  */
 const SCREEN_WORDS = "screen-words:";
 const SCREEN_ROW = /^[1-9]\d*$/;

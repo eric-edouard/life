@@ -44,7 +44,7 @@ Later, not here: developer folders. Phone only: how much Life interrupts, instru
 7. **Backup.** The switch pauses it and keeps its disk and key. Two gaps close with it: the voice server restarts when `backup` changes (a restart that failed is said, and turning it off and on again makes it good), so its own daily copy stops and comes back too; and the overview tells paused ("Paused", the switch) from never set up ("Choose a disk").
 8. **AI.** Agent AI shows only while agents are on, and only accounts in the catalog; no catalog, no choice, and the verb refuses. Picking the account in use changes nothing, so a model or effort picked on the phone stays. When Ask Life has its own choice, the control says so. Memory AI offers only what is ready and always asks first, naming who will read the messages. "Change AI" stays for adding an account.
 9. **Disconnect** is one control per pairing, by its client id, with when it was last used when two share a name. One whose tokens ran out is not shown. It asks first and uses `revokePairedApp`. Phones and agents are neither shown nor accepted.
-10. **What a computer can't do is left out, and refused:** Remember the screen on Windows (`readsScreenWords`), the Mac password step, permissions.
+10. **What a computer can't do is left out, and refused:** the Mac password step, permissions. Remember the screen is on both since Windows reads its words too (C5).
 11. **What is shown after a press is true.** Each control's present value, and whether backup is paused, is read from settings and the pairing store on every answer, never from the overview's kept facts.
 12. **Facts for "This Mac":** Life's version, and why it may sleep now when that differs from the choice.
 

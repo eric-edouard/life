@@ -26,11 +26,19 @@
     },
     "apps/windows-screen/src/main.rs": {
       "name": "Windows screen helper entry",
-      "description": "Runs the Windows screen helper's stream, release and lock check commands."
+      "description": "Runs the Windows screen helper's stream, release, lock check and words commands."
     },
     "apps/windows-screen/src/pc.rs": {
       "name": "PC lock and display state",
       "description": "Reports whether the PC is locked, lists its displays and detects windows that refuse remote input."
+    },
+    "apps/windows-screen/src/reader.rs": {
+      "name": "Windows text recognition",
+      "description": "Reads the words of a picture in memory with Windows' own text recognition, on the PC itself."
+    },
+    "apps/windows-screen/src/words.rs": {
+      "name": "Windows screen words reader",
+      "description": "Reads the front window's words when it changed and settled, and nothing while a password field is in use."
     },
     "apps/windows-screen/src/rules.rs": {
       "name": "Windows screen protocol rules",

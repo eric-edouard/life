@@ -404,6 +404,107 @@ impl Hand {
     }
 }
 
+// MARK: Words
+
+/// One line `words` writes, as the Mac's `ScreenWordsLine`: a window's words, or what it does.
+#[derive(Serialize)]
+#[serde(untagged)]
+pub enum WordsLine {
+    #[serde(rename_all = "camelCase")]
+    Look {
+        app: String,
+        app_name: String,
+        title: String,
+        lines: Vec<String>,
+    },
+    State {
+        state: WordsState,
+    },
+}
+
+#[derive(Clone, Copy, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum WordsState {
+    Watching,
+    /// Windows has text recognition for none of the owner's languages.
+    NoLanguage,
+    /// A look never ended: an app in front froze.
+    Stuck,
+}
+
+/// Whether an app is left out: its program (`chrome.exe`) or its name is one of `left_out`, with or without `.exe`.
+pub fn is_left_out(left_out: &[String], app: &str, name: &str) -> bool {
+    let (app, name) = (app.to_lowercase(), name.to_lowercase());
+    let is_it = |x: String| app == x || app.strip_prefix(&x).is_some_and(|rest| rest.starts_with('.')) || name == x;
+    app.is_empty() || left_out.iter().any(|x| is_it(x.to_lowercase()))
+}
+
+/// A picture (4 bytes a pixel, blue first) made small and grey: one value for each `side` by `side` pixels.
+pub fn grey(pixels: &[u8], width: usize, side: usize) -> Vec<u8> {
+    let columns = width / side;
+    let mut small = vec![];
+    for rows in pixels.chunks_exact(width * side * 4) {
+        let mut sums = vec![0u32; columns];
+        for row in rows.chunks_exact(width * 4) {
+            for (sum, cell) in sums.iter_mut().zip(row.chunks_exact(side * 4)) {
+                let lights = cell.as_chunks::<4>().0.iter();
+                *sum +=
+                    lights.map(|p| u32::from(p[0]) * 29 + u32::from(p[1]) * 150 + u32::from(p[2]) * 77).sum::<u32>();
+            }
+        }
+        small.extend(sums.iter().map(|sum| (sum / (side * side) as u32 / 256) as u8));
+    }
+    small
+}
+
+/// Whether a window is worth reading: it changed since it was last read, and has settled. The Mac's `SettledWindows`,
+/// with its measures.
+#[derive(Default)]
+pub struct SettledWindows {
+    read: std::collections::HashMap<isize, Vec<u8>>,
+    last: Option<(isize, Vec<u8>)>,
+    moving: u32,
+}
+
+impl SettledWindows {
+    /// A pixel this much lighter or darker has changed; a window with this many of them has.
+    const PIXEL_CHANGE: u8 = 24;
+    const CHANGED_PIXELS: usize = 20;
+    /// A window that never settles (a film, an animation) is read after this many looks all the same.
+    const LONGEST_MOVING: u32 = 5;
+    const MOST_WINDOWS: usize = 20;
+
+    /// One look at `window`; true when it is to be read now.
+    pub fn is_due(&mut self, window: isize, picture: Vec<u8>) -> bool {
+        let before = self.last.replace((window, picture.clone())).filter(|(last, _)| *last == window);
+        if self.read.get(&window).is_some_and(|read| !Self::differs(read, &picture)) {
+            self.moving = 0;
+            return false;
+        }
+        let is_settled = before.as_ref().is_some_and(|(_, last)| !Self::differs(last, &picture));
+        self.moving = if before.is_some() { self.moving + 1 } else { 0 };
+        if !is_settled && self.moving < Self::LONGEST_MOVING {
+            return false;
+        }
+        self.moving = 0;
+        if self.read.len() >= Self::MOST_WINDOWS {
+            self.read.clear();
+        }
+        self.read.insert(window, picture);
+        true
+    }
+
+    /// `window` was due but not read: it is due again at the next look.
+    pub fn forget(&mut self, window: isize) {
+        self.read.remove(&window);
+    }
+
+    fn differs(one: &[u8], other: &[u8]) -> bool {
+        let changed = || one.iter().zip(other).filter(|(a, b)| a.abs_diff(**b) > Self::PIXEL_CHANGE).count();
+        one.len() != other.len() || one.is_empty() || changed() >= Self::CHANGED_PIXELS
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -579,5 +680,71 @@ mod tests {
         hand.acts(&tap(1, 0.5, false), BOUNDS);
         assert_eq!(hand.acts(&tap(2, 0.52, true), BOUNDS)[0], Act::Moved((-960, 640)));
         assert_eq!(hand.acts(&tap(2, 0.52, false), BOUNDS)[0], Act::Moved((-960, 640)));
+    }
+
+    #[test]
+    fn words_are_said_as_the_mac_says_them() {
+        let say = |line: &WordsLine| serde_json::to_string(line).unwrap();
+        let state = |state| say(&WordsLine::State { state });
+        assert_eq!(state(WordsState::Watching), r#"{"state":"watching"}"#);
+        assert_eq!(state(WordsState::NoLanguage), r#"{"state":"no-language"}"#);
+        let look = WordsLine::Look {
+            app: "reader.exe".into(),
+            app_name: "Reader".into(),
+            title: "Quay".into(),
+            lines: vec!["Ferry at dawn".into()],
+        };
+        assert_eq!(say(&look), r#"{"app":"reader.exe","appName":"Reader","title":"Quay","lines":["Ferry at dawn"]}"#);
+    }
+
+    #[test]
+    fn an_app_is_left_out_by_its_program_or_its_name() {
+        let out = ["Bitwarden".to_string(), "Diary App".into(), "life.exe".into()];
+        for (app, name) in [
+            ("Bitwarden.exe", "x"),
+            ("vault.exe", "bitwarden"),
+            ("d.exe", "DIARY APP"),
+            ("Life.exe", ""),
+            ("", "Reader"),
+        ] {
+            assert!(is_left_out(&out, app, name), "{app} {name}");
+        }
+        assert!(!is_left_out(&out, "bitwardenish.exe", "Reader"));
+        assert!(!is_left_out(&out, "lifeboat.exe", "Diary"));
+    }
+
+    #[test]
+    fn a_picture_is_made_small_and_grey() {
+        // Two cells wide with a column over, one cell high with a row over: what is over is dropped.
+        let mut pixels = vec![255; 5 * 3 * 4];
+        for row in 0..2 {
+            pixels[row * 20..row * 20 + 8].fill(0);
+        }
+        assert_eq!(grey(&pixels, 5, 2), [0, 255]);
+    }
+
+    #[test]
+    fn a_window_is_read_once_it_changed_and_settled() {
+        let (still, other) = (vec![0; 400], vec![255; 400]);
+        let mut windows = SettledWindows::default();
+        let mut looks = |window, picture: &Vec<u8>| windows.is_due(window, picture.clone());
+        assert_eq!([looks(1, &still), looks(1, &still), looks(1, &still)], [false, true, false]);
+        // A caret, or a letter: too little to read again.
+        let mut caret = still.clone();
+        caret[..19].fill(255);
+        assert_eq!([looks(1, &caret), looks(1, &caret)], [false, false]);
+        assert_eq!([looks(1, &other), looks(1, &other)], [false, true]);
+        // Another window starts over, and the first is still known.
+        assert_eq!(
+            [looks(2, &still), looks(1, &other), looks(2, &still), looks(2, &still)],
+            [false, false, false, true]
+        );
+    }
+
+    #[test]
+    fn a_window_that_never_settles_is_read_all_the_same() {
+        let mut windows = SettledWindows::default();
+        let due: Vec<bool> = (0..7).map(|i| windows.is_due(1, vec![if i % 2 == 0 { 0 } else { 255 }; 400])).collect();
+        assert_eq!(due, [false, false, false, false, false, true, false]);
     }
 }

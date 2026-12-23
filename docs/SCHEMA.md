@@ -1016,7 +1016,7 @@ What the front window of his computer said (his yes of 23 Dec 2026), beside Scre
 |---|---|---|
 | `id` | integer | The row; its ref is `screen-words:<id>` |
 | `at` | ISO instant, UTC | When it was seen |
-| `app`, `appName` | text | The app's bundle id, and its name |
+| `app`, `appName` | text | The app's bundle id (on Windows its program, `chrome.exe`), and its name |
 | `title` | text, one line | The window's title, empty when it has none |
 | `words` | text | The lines this look added, top to bottom; empty when only the title was new |
 

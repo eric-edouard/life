@@ -1,8 +1,8 @@
-//! life-screen on Windows: the PC's screen on its owner's paired phone, and their hands on it
-//! (plan/2026-12-22-computer-reaches-you.md, C3). Life's server runs it only while the phone watches. `stream` writes the
+//! life-screen on Windows: the PC's screen on its owner's paired phone, their hands on it, and its front window's words
+//! (plan/2026-12-22-computer-reaches-you.md, C3 and C5). While the phone watches, Life's server runs `stream`: it writes the
 //! Mac helper's frames to stdout and reads its lines from stdin until either ends; `release` lets go of what a killed one
-//! left down; `lock` says whether the session is locked (true, false, or null when Windows does not say). It keeps
-//! nothing of what is on the screen, and prints none of it.
+//! left down; `lock` says whether the session is locked (true, false, or null when Windows does not say). `words`
+//! writes the front window's words, only while the owner has Life remember their screen. No picture is ever kept.
 
 #[cfg_attr(not(windows), allow(dead_code))]
 mod rules;
@@ -20,9 +20,13 @@ mod hands;
 #[cfg(windows)]
 mod pc;
 #[cfg(windows)]
+mod reader;
+#[cfg(windows)]
 mod sign;
 #[cfg(windows)]
 mod view;
+#[cfg(windows)]
+mod words;
 
 #[cfg(windows)]
 fn main() {
@@ -38,8 +42,9 @@ fn main() {
         Some("stream") => view::run(),
         Some("release") => std::process::exit(i32::from(!hands::let_go_of_all())),
         Some("lock") => println!("{}", pc::is_locked().map_or("null".into(), |l| l.to_string())),
+        Some("words") => words::run(&std::env::args().skip(2).collect::<Vec<_>>()),
         _ => {
-            eprintln!("usage: life-screen stream|release|lock");
+            eprintln!("usage: life-screen stream|release|lock|words <apps left out>");
             std::process::exit(1);
         }
     }

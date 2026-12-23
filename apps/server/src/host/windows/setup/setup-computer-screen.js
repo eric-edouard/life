@@ -11,7 +11,11 @@ import { isAlone, S as setupState } from "./setup-state.js";
  *   screenAccess: Record<Check, "done" | "missing" | "refused"> | null,
  *   screenAsked: Check[],
  *   screenTurnedOn: boolean,
- *   settings: { host?: { screenOnPhone?: boolean }, voice?: { listensToCalls?: boolean } },
+ *   settings: {
+ *     host?: { screenOnPhone?: boolean },
+ *     screen?: { remembersWords?: boolean },
+ *     voice?: { listensToCalls?: boolean },
+ *   },
  * }} ScreenState */
 
 const S = /** @type {ScreenState} */ (/** @type {unknown} */ (setupState));
@@ -21,8 +25,7 @@ const S = /** @type {ScreenState} */ (/** @type {unknown} */ (setupState));
 const PARTS = [
   {
     id: "screen_recording",
-    // "And find things again" waits for Windows to read the screen's words: only a Mac does (`readsScreenWords`).
-    line: "See your screen from anywhere",
+    line: "See your screen from anywhere, and find things again",
     next: "Turn it on",
     off: "Off: no screen on your phone, and no calls remembered",
     title: "Screen and computer sound",
@@ -44,6 +47,12 @@ const PARTS = [
   },
 ];
 
+/** What the page promises to remember: his calls, and the words on his screen. */
+const remembering = () =>
+  /** @type {const} */ ([
+    ["voice.listensToCalls", S.settings.voice?.listensToCalls],
+    ["screen.remembersWords", S.settings.screen?.remembersWords],
+  ]);
 const isChosen = () => S.settings.host?.screenOnPhone === true;
 /** @param {Check} id */
 const isOn = (id) => S.screenAccess?.[id] === "done";
@@ -81,7 +90,7 @@ function row({ id, line, off, title }) {
 const SCENE = `<div aria-label="A computer is stuck on a check. The phone shows it, one tap solves it, and Life carries on." class="reach" role="img"><div class="mac"><div class="lights"><i></i><i></i><i></i></div><div class="check"><span class="box"><b>✓</b></span>I’m not a robot</div><div class="line"><span class="a">Life needs you here</span><span class="b">Table booked for 8:00</span></div></div><div class="phone"><p>Your computer needs you</p><div class="mini"><span class="box"><b>✓</b></span>Not a robot</div><div class="tap"></div></div></div>`;
 
 const page = () =>
-  `${SCENE}<h2 class="q reach-title">Let your computer reach you</h2><p class="lead reach-lead">When something needs you, see your screen on your phone and take care of it from there. Life also remembers your calls.</p><ul class="tile reach-rows">${PARTS.map(row).join("")}</ul><div class="priv">Only your phone can see your screen. Life keeps the words, never pictures. They stay on your computer, and only the AI you chose reads them. Other people on a call aren’t told.</div>${whyLine(S.saveWhy)}`;
+  `${SCENE}<h2 class="q reach-title">Let your computer reach you</h2><p class="lead reach-lead">When something needs you, see your screen on your phone and take care of it from there. Life also remembers your calls and what you worked on.</p><ul class="tile reach-rows">${PARTS.map(row).join("")}</ul><div class="priv">Only your phone can see your screen. Life keeps the words, never pictures. They stay on your computer, and only the AI you chose reads them. Other people on a call aren’t told.</div>${whyLine(S.saveWhy)}`;
 
 /**
  * @param {{
@@ -134,16 +143,18 @@ export function createComputerScreen(ctx) {
   const answered = () =>
     busy("Saving…", async () => {
       if (isChosen() && nextPart() === undefined) {
-        // Only his "Turn it on" turns his calls on (or setup, where he never answered): a page that was on when it opened
-        // leaves them as they are.
-        const listens = S.settings.voice?.listensToCalls;
-        const turnsOn =
-          isOn("screen_recording") &&
-          listens !== true &&
-          (S.screenTurnedOn || (listens === undefined && !isAlone()));
-        if (!turnsOn || (await writeSetting("voice.listensToCalls", true))) {
-          leave();
+        // Only his "Turn it on" turns on what it remembers (or setup, where he never answered): a page that was on when
+        // it opened leaves both as they are.
+        for (const [key, was] of remembering()) {
+          const turnsOn =
+            isOn("screen_recording") &&
+            was !== true &&
+            (S.screenTurnedOn || (was === undefined && !isAlone()));
+          if (turnsOn && !(await writeSetting(key, true))) {
+            return;
+          }
         }
+        leave();
         return;
       }
       if (!isChosen()) {
@@ -168,13 +179,15 @@ export function createComputerScreen(ctx) {
       return;
     }
     await busy("Saving…", async () => {
-      if (
-        (await writeSetting("host.screenOnPhone", false)) &&
-        (S.settings.voice?.listensToCalls !== true ||
-          (await writeSetting("voice.listensToCalls", false)))
-      ) {
-        leave();
+      if (!(await writeSetting("host.screenOnPhone", false))) {
+        return;
       }
+      for (const [key, was] of remembering()) {
+        if (was === true && !(await writeSetting(key, false))) {
+          return;
+        }
+      }
+      leave();
     });
   }
 

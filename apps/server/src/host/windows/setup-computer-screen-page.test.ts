@@ -119,6 +119,7 @@ test.skipIf(!browser)(
     expect(pc.ran).toEqual([
       "settings set host.screenOnPhone true --setup",
       "settings set voice.listensToCalls true --setup",
+      "settings set screen.remembersWords true --setup",
     ]);
   },
   30_000
@@ -163,6 +164,30 @@ test.skipIf(!browser)(
 );
 
 test.skipIf(!browser)(
+  "Not now in setup, after a yes on an earlier visit, turns all three off",
+  async () => {
+    const { page, pc } = await open({
+      isMicOff: true,
+      settings: {
+        host: { screenOnPhone: true },
+        screen: { remembersWords: true },
+        voice: { listensToCalls: true },
+      },
+    });
+    await page.locator("#skip", { hasText: "Not now" }).click();
+    await page.getByText("Let your computer reach you").waitFor({
+      state: "detached",
+    });
+    expect(pc.ran).toEqual([
+      "settings set host.screenOnPhone false --setup",
+      "settings set voice.listensToCalls false --setup",
+      "settings set screen.remembersWords false --setup",
+    ]);
+  },
+  30_000
+);
+
+test.skipIf(!browser)(
   "opened on a PC set up already, the page stands alone and Not now changes nothing",
   async () => {
     const { page, pc } = await open({ isStarted: true });
@@ -177,12 +202,16 @@ test.skipIf(!browser)(
 );
 
 test.skipIf(!browser)(
-  "a page already on when it opens: Done leaves his calls off, or on, exactly as he had them",
+  "a page already on when it opens: Done leaves his calls and his screen's words off, or on, exactly as he had them",
   async () => {
-    for (const listensToCalls of [false, true, undefined]) {
+    for (const isOn of [false, true, undefined]) {
       const { page, pc } = await open({
         isStarted: true,
-        settings: { host: { screenOnPhone: true }, voice: { listensToCalls } },
+        settings: {
+          host: { screenOnPhone: true },
+          screen: { remembersWords: isOn },
+          voice: { listensToCalls: isOn },
+        },
       });
       await go(page, "Done").click();
       await page.getByText("Let your computer reach you").waitFor({
@@ -196,11 +225,14 @@ test.skipIf(!browser)(
 );
 
 test.skipIf(!browser)(
-  "turned on from off on a PC set up already, Done turns his calls on",
+  "turned on from off on a PC set up already, Done turns his calls and his screen's words on",
   async () => {
     const { page, pc } = await open({
       isStarted: true,
-      settings: { voice: { listensToCalls: false } },
+      settings: {
+        screen: { remembersWords: false },
+        voice: { listensToCalls: false },
+      },
     });
     await go(page, "Turn it on").click();
     await go(page, "Done").click();
@@ -210,6 +242,7 @@ test.skipIf(!browser)(
     expect(pc.ran).toEqual([
       "settings set host.screenOnPhone true --setup",
       "settings set voice.listensToCalls true --setup",
+      "settings set screen.remembersWords true --setup",
     ]);
   },
   30_000

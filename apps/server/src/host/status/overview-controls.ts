@@ -60,10 +60,7 @@ export interface ControlsRead {
   catalog?: AgentChoices;
   /** The engines set up here (`readReadyEngines`). */
   engines?: readonly Engine[];
-  host: Pick<
-    HostPlatform,
-    "callListener" | "computerWord" | "readsScreenWords"
-  >;
+  host: Pick<HostPlatform, "callListener" | "computerWord">;
   /** Whether macOS lets Life see the screen; always so on Windows. */
   isScreenAllowed?: boolean;
   /** With whose hold keeps it awake, where that was read. */
@@ -341,24 +338,20 @@ export function computerControlsOf(r: ControlsRead): Control[] {
             ...seen(hearsCalls, "What you and they say, on this Mac."),
           }),
         ]),
-    ...(host.readsScreenWords
-      ? [
-          switchOf({
-            asks: "screen_recording",
-            confirm: {
-              button: "Turn on",
-              title: "Remember what’s on your screen?",
-              words:
-                "Life keeps the words in the window you use, never pictures. They stay on this Mac, and only your AI reads them, to answer you.",
-            },
-            id: "screen-words",
-            isOn: readsScreen,
-            key: "screen.remembersWords",
-            label: "Remember the screen",
-            ...seen(readsScreen, "The words you see, never pictures."),
-          }),
-        ]
-      : []),
+    switchOf({
+      asks: "screen_recording",
+      confirm: {
+        button: "Turn on",
+        title: "Remember what’s on your screen?",
+        words:
+          "Life keeps the words in the window you use, never pictures. They stay on this Mac, and only your AI reads them, to answer you.",
+      },
+      id: "screen-words",
+      isOn: readsScreen,
+      key: "screen.remembersWords",
+      label: "Remember the screen",
+      ...seen(readsScreen, "The words you see, never pictures."),
+    }),
     switchOf({
       id: "login",
       isOn: now.openAtLogin !== false,

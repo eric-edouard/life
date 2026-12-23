@@ -31,7 +31,6 @@ export type OverviewHost = Pick<
   | "computerWord"
   | "importsRecordings"
   | "keepsVoice"
-  | "readsScreenWords"
 >;
 
 export interface SourcesRead {

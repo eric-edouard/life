@@ -173,7 +173,7 @@
       "id": "capture.screen",
       "label": "Words on the screen",
       "kind": "feature",
-      "summary": "Keeps the words shown on the Mac’s screen, so that the owner can ask about them later. It is off by default.",
+      "summary": "Keeps the words shown on the computer’s screen, so that the owner can ask about them later. It is off by default.",
       "parent": "capture",
       "details": "Life keeps the words, never the picture. It leaves out password managers and password fields.",
       "paths": [
@@ -182,7 +182,8 @@
         "apps/server/src/memory/search/screen-words-read.ts",
         "apps/mac/Sources/LifeScreen/WordsReader.swift",
         "apps/mac/Sources/LifeScreen/FrontWindow.swift",
-        "apps/mac/Sources/ScreenRules/ScreenLook.swift"
+        "apps/mac/Sources/ScreenRules/ScreenLook.swift",
+        "apps/windows-screen/src/words.rs"
       ]
     },
     {

@@ -1520,7 +1520,7 @@
       "what": "Remembers the words in the window you are using, so you can ask Life what you saw, where and when.",
       "effect": "When on, Life reads the front window each time it changes, keeps its new words with the time, the app and the window's name, and throws the picture away at once. It looks at nothing while your Mac is locked, asleep, on Low Power Mode or left alone, while a password field is in use, or in the password manager apps Life knows. The words stay on your Mac. Only the AI you chose reads them, and only to answer you.",
       "default": "Off. Until you turn it on, Life looks at nothing.",
-      "note": "Needs Screen Recording for Life on your Mac. Life can't tell a private browser window from another one, and it reads a password manager open inside a browser: leave that browser out below, or turn this off. Turning it off keeps what is already there: ask Life to delete any of it. Your Mac only."
+      "note": "A Mac needs Screen Recording for Life. A Windows PC asks for nothing, but reads in one language: the first of your Windows languages that has text recognition installed. Life has to ask a Windows app whether a password field is in use, so an app that gets that wrong is still read. Life can't tell a private browser window from another one, and it reads a password manager open inside a browser: leave that browser out below, or turn this off. Turning it off keeps what is already there: ask Life to delete any of it."
     }
   },
   {

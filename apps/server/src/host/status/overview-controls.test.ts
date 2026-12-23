@@ -54,7 +54,6 @@ const awake: PowerNow = {
 const mac: ControlsRead["host"] = {
   callListener: () => "/life-listen",
   computerWord: "Mac",
-  readsScreenWords: true,
 };
 const read = (own: Partial<ControlsRead> = {}): ControlsRead => ({
   host: mac,
@@ -206,15 +205,11 @@ test("overview-screen-alone: calls and the screen each turn on by themselves, wh
   }
   // Life's listener asks macOS for calls itself.
   expect(asked).not.toHaveBeenCalled();
-  // Windows doesn't read the screen's words: the choice isn't there.
-  const refused = await chooseOnOverview("screen-words", "on", true).then(
-    () => false,
-    () => true
-  );
-  expect(refused).toBe(!hostPlatform.readsScreenWords);
-  expect(asked.mock.calls).toEqual(
-    hostPlatform.readsScreenWords ? [["screen_recording"]] : []
-  );
+  expect(await chooseOnOverview("screen-words", "on", true)).toEqual({
+    done: true,
+  });
+  expect(readSettings().screen?.remembersWords).toBe(true);
+  expect(asked.mock.calls).toEqual([["screen_recording"]]);
   expect(readSettings().host?.screenOnPhone).toBe(false);
 });
 
@@ -381,10 +376,12 @@ test("overview-sleep-own-hold: another app is named only when the hold isn't Lif
   expect(said(false)).toBe("Another app keeps it awake now.");
 });
 
-test("overview-windows-controls: what Windows can't do is left out", () => {
-  const ids = computerControlsOf(
-    read({ host: { ...mac, computerWord: "PC", readsScreenWords: false } })
-  ).map((c) => c.id);
-  expect(ids).not.toContain("screen-words");
-  expect(ids).toContain("calls");
+test("overview-windows-controls: calls and the screen's words are offered on both computers", () => {
+  for (const computerWord of ["Mac", "PC"] as const) {
+    const ids = computerControlsOf(
+      read({ host: { ...mac, computerWord } })
+    ).map((c) => c.id);
+    expect(ids).toContain("screen-words");
+    expect(ids).toContain("calls");
+  }
 });

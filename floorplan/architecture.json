@@ -462,7 +462,7 @@
       "parent": "host.sources",
       "label": "Activity",
       "kind": "feature",
-      "summary": "Reads photos, screen time, sleep and workouts. It can keep the words on the Mac’s screen; this is off by default.",
+      "summary": "Reads photos, screen time, sleep and workouts. It can keep the words on the computer’s screen; this is off by default.",
       "paths": [
         "apps/server/src/sources/photos/**",
         "apps/server/src/sources/screen/**",

@@ -14,9 +14,9 @@ import { supervisedJob } from "../health/job-status";
 import { hostPlatform } from "../platform/host-platform";
 
 // The words of the owner's screen (docs/glossary.md, "screen words"), kept so he can find them again. Off until he turns
-// `screen.remembersWords` on: until then no helper starts. On, `life-screen words` (apps/mac/Sources/LifeScreen) reads
-// the front window with macOS' own text recognition each time it changed and settled, drops the picture, and writes the
-// words here. The helper gets no token and no network, and never asks macOS for a permission.
+// `screen.remembersWords` on: until then no helper starts. On, `life-screen words` (apps/mac/Sources/LifeScreen, on Windows
+// apps/windows-screen) reads the front window with the computer's own text recognition each time it changed and settled,
+// drops the picture, and writes the words here. The helper gets no token and no network, and never asks for a permission.
 // Privacy: the words stay on this computer (`archive/screen.sqlite`) and go to an AI only inside an answer he asked for
 // (SECURITY.md). Turn the setting off to stop.
 
@@ -25,8 +25,25 @@ const RESTART_MS = 30 * SECOND;
 /** How long a helper told to leave has before it is killed. */
 const LEAVES_WITHIN_MS = 3 * SECOND;
 
+/** `not-allowed` is a Mac's: Screen Recording is off. `no-language` and `stuck` are a PC's: no text recognition is installed, or a look never ended, so it left. */
+const HELPER_STATES = [
+  "watching",
+  "not-allowed",
+  "no-language",
+  "stuck",
+] as const;
+/** What a state keeps from being remembered, in the job's words. */
+const STATE_TROUBLE: Partial<Record<(typeof HELPER_STATES)[number], string>> = {
+  "no-language":
+    "Life can't remember what is on the screen: this PC has no text recognition for its language. In Windows Settings, open Time & language, then Language & region, and in your language's options install its language features",
+  "not-allowed":
+    "Life can't remember what is on the screen: Screen Recording is off for Life in System Settings",
+  stuck:
+    "Life can't remember what is on the screen: the app in front doesn't answer. Life tries again every half minute",
+};
+
 const HelperLine = z.union([
-  z.object({ state: z.enum(["watching", "not-allowed"]) }),
+  z.object({ state: z.enum(HELPER_STATES) }),
   z.object({
     app: z.string(),
     appName: z.string(),
@@ -35,16 +52,12 @@ const HelperLine = z.union([
   }),
 ]);
 
-const NOT_ALLOWED =
-  "Life can't remember what is on the screen: Screen Recording is off for Life in System Settings";
-
-const remembersWords = () =>
-  hostPlatform.readsScreenWords && settings().screen?.remembersWords === true;
+const remembersWords = () => settings().screen?.remembersWords === true;
 
 const helperCommand = () => {
   const helper = hostPlatform.screenHelper();
   if (helper === undefined) {
-    throw new Error("no screen helper: Life.app is not running Life");
+    throw new Error("no screen helper: this Life was not installed as an app");
   }
   return [helper, "words"];
 };
@@ -59,7 +72,7 @@ interface Helper {
 
 /**
  * Follows the setting every second until stopped, so Off ends the helper at once and drops what it says meanwhile. The
- * job status says what keeps words from being kept: no permission, no helper, a store that takes none.
+ * job status says what keeps words from being kept: no permission, no text recognition, no helper, a store that takes none.
  */
 export function screenWords({
   command = helperCommand,
@@ -87,7 +100,7 @@ export function screenWords({
       for await (const line of linesFrom(heard.proc.stdout, { tail: false })) {
         const said = HelperLine.parse(JSON.parse(line));
         if ("state" in said) {
-          trouble = said.state === "not-allowed" ? NOT_ALLOWED : undefined;
+          trouble = STATE_TROUBLE[said.state];
         } else if (!heard.isOff && isOn()) {
           keep(said, appsLeftOut(excluded()));
         }
@@ -121,10 +134,11 @@ export function screenWords({
   const start = () => {
     const leftOut = appsLeftOut(excluded());
     const proc = Bun.spawn([...command(), ...leftOut], {
-      env: allowlistEnv(["HOME", "TMPDIR"]),
+      env: allowlistEnv(["HOME", "SystemRoot", "TMPDIR"]),
       stderr: "inherit",
       stdin: "pipe",
       stdout: "pipe",
+      windowsHide: true,
     });
     helper = { isOff: false, leftOut: JSON.stringify(leftOut), proc };
     void hear(helper);
