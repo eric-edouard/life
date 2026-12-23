@@ -201,7 +201,6 @@ test("while the old link reads, its check stands for WhatsApp; an import alone h
     isAdded: boolean
   ) => {
     const checks = await bridgeChecksNow({
-      bridges: true,
       enabled,
       isAdded: (n) => isAdded && n === "whatsapp",
       isLinked: () => false,

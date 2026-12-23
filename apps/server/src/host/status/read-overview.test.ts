@@ -622,12 +622,17 @@ test.each<
       .filter((n) => n.id === "whatsapp")
       .map((n) => [n.health, n.status, n.action?.words, n.action?.does])
   ).toEqual([expected]);
-  // Nothing of a bridge is asked for, or said to be downloaded.
+  // While the old link reads it, no bridge's download is announced: only once he connects it anew.
   expect(
     rows
       .filter((r) => r.id === "network:whatsapp")
       .map((r) => [r.isHomeserverMissing, r.requirements])
-  ).toEqual([[undefined, [expect.objectContaining({ kind: "sign_in" })]]]);
+  ).toEqual([
+    [
+      expected[0] === "off" ? true : undefined,
+      [expect.objectContaining({ kind: "sign_in" })],
+    ],
+  ]);
 });
 
 test("on Windows a network a bridge reads is there as on a Mac, on or off, with its button", async () => {

@@ -68,7 +68,6 @@ import type { NetworkSetup } from "./network-setup";
 import { networkSetupOf } from "./network-setup";
 import { pausedImportsNow } from "./paused-imports";
 
-
 /** What keeps a source from being read. A linked device's archive is made by its first message: none yet is no fault. */
 export const missingOf = (d: Descriptor) =>
   isLinkedDevice(d) && !existsSync(archiveDb(d.name))

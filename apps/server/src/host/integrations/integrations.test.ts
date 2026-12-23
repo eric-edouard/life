@@ -1031,10 +1031,7 @@ test("network-setup-served: each messaging row says what its setup asks next, an
     undefined,
     registeredSourcesOf(true)
   );
-  // WhatsApp there is a device of its own, linked at the computer; the others are bridges, as on a Mac.
-  expect(canAdd(windows)).toEqual(
-    canAdd(rows).filter((id) => id !== "network:whatsapp")
-  );
+  expect(canAdd(windows)).toEqual(canAdd(rows));
 });
 
 describe("a first messaging sign-in", () => {
