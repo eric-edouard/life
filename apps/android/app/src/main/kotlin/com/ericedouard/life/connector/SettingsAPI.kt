@@ -1,26 +1,41 @@
 package com.ericedouard.life.connector
 
-import kotlinx.serialization.json.JsonArray
+import com.ericedouard.life.settings.Integration
+import com.ericedouard.life.settings.SettingsView
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 
-/** One of his settings as Life keeps it (`read_settings`), null when Life has none by that key. */
-suspend fun LifeAPI.readSetting(key: String): JsonElement? {
-    val text = call("read_settings", buildJsonObject { put("key", key) })
-    return failingAsLifeError {
-        val settings = LifeAPI.json.parseToJsonElement(text).jsonObject["settings"] as? JsonArray
-        (settings?.firstOrNull() as? JsonObject)?.get("value")
+/** His settings as Life keeps them (`read_settings`); `held` itself when Life says nothing changed since. */
+suspend fun LifeAPI.readSettings(held: SettingsView? = null): SettingsView {
+    val text = call("read_settings", buildJsonObject { held?.version?.let { put("ifNot", it) } })
+    // Some hundred kilobytes: never on the main thread.
+    return withContext(Dispatchers.Default) {
+        failingAsLifeError {
+            val answer = LifeAPI.json.parseToJsonElement(text).jsonObject
+            held?.takeIf { answer["unchanged"] == JsonPrimitive(true) } ?: SettingsView.of(answer, readFrom = pairingId)
+        }
     }
 }
 
-/** His tap on one of his settings, kept by Life (`change_setting`, no words: a tap). */
-suspend fun LifeAPI.changeSetting(key: String, value: JsonElement) {
+/** His tap on one of his settings, kept by Life (`change_setting`, no words: a tap); `JsonNull` resets it. `confirmed`
+ * once he said yes to "Are you sure?". */
+suspend fun LifeAPI.changeSetting(key: String, value: JsonElement, confirmed: Boolean) {
     val arguments = buildJsonObject {
-        put("changes", buildJsonArray { add(buildJsonObject { put("key", key); put("value", value) }) })
+        putJsonArray("changes") { add(JsonObject(mapOf("key" to JsonPrimitive(key), "value" to value))) }
+        if (confirmed) put("confirmed", true)
     }
-    call("change_setting", arguments)
+    call("change_setting", arguments, isChange = true)
+}
+
+/** What he connected to Life (`read_integrations`). */
+suspend fun LifeAPI.readIntegrations(): List<Integration> {
+    val text = call("read_integrations")
+    return failingAsLifeError { LifeAPI.json.decodeFromString(text) }
 }

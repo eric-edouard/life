@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.PowerManager
 import com.ericedouard.life.connector.readLifeConversation
+import com.ericedouard.life.maclink.AppMacLink
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -77,7 +78,7 @@ class SyncService : Service() {
         }.fold({ "Drained $it records" }, { if (it is TimeoutCancellationException) "Timed out" else "Lost: ${it.message}" })
         store.pendant.status.update { it.copy(recorder = recorder, recorderConnected = false, queued = outbox.count) }
         val pairing = store.pairing.pairing ?: return
-        val upload = attempt { Uploader(pairing, outbox, cacheDir, store.pendant::rebandFrom).upload() }
+        val upload = attempt { Uploader(pairing, outbox, cacheDir, AppMacLink.of(this).client(pairing.macLink), store.pendant::rebandFrom).upload() }
         if (upload.getOrNull() == true) store.pendant.lastUpload = System.currentTimeMillis()
         store.pendant.status.update {
             it.copy(lastUpload = store.pendant.lastUpload.takeIf { t -> t > 0 }, uploadError = upload.exceptionOrNull()?.message, queued = outbox.count)

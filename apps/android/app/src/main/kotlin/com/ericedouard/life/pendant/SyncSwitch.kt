@@ -3,78 +3,99 @@ package com.ericedouard.life.pendant
 import android.Manifest
 import android.content.Intent
 import androidx.activity.ComponentActivity
+import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.ericedouard.life.Store
 import com.ericedouard.life.SyncService
-import com.ericedouard.life.SyncSetting
-import com.ericedouard.life.connector.LifeError
-import com.ericedouard.life.connector.changeSetting
-import com.ericedouard.life.connector.readSetting
+import com.ericedouard.life.settings.PhoneSettings.Companion.ANDROID_SYNC_ON
+import com.ericedouard.life.settings.SettingSave
+import com.ericedouard.life.settings.SettingsModel
+import com.ericedouard.life.settings.isOn
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 
-/** His sync switch: the service and its permissions here, its value in Life. Made in the activity's `onCreate`: a
- * permission request is registered before the activity starts. */
-class SyncSwitch(private val activity: ComponentActivity, private val store: Store) {
-    private var notifyLifeOnPermission = true
+/** His sync switch: the service and its permissions here, its value in Life. What he sets holds on this phone at once,
+ * and is owed to Life (`PendantStore.syncOwed`) until Life has it: no read undoes it before. */
+class SyncSwitch(
+    private val pendant: PendantStore, private val settings: SettingsModel, private val scope: CoroutineScope,
+    private val start: () -> Unit, private val stop: () -> Unit,
+    /** Ends in `answered`. */
+    private val askPermissions: () -> Unit,
+) {
+    private var isHisTap = true
 
-    private val permissions = activity.registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        // Notifications are optional: the service runs without its notification showing.
-        val isGranted = it[Manifest.permission.BLUETOOTH_SCAN] == true && it[Manifest.permission.BLUETOOTH_CONNECT] == true
-        if (isGranted) {
-            store.pendant.isSyncOn = true
-            activity.startForegroundService(Intent(activity, SyncService::class.java))
-        }
-        // Life hears sync on only once it runs; Nearby devices refused, it is off there too, so no open asks again.
-        if (SyncSetting.shouldNotifyLife(notifyLifeOnPermission, permissionRefused = !isGranted)) updateLife(isGranted)
-        notifyLifeOnPermission = true
-    }
+    /** His tap on it in Settings asks for the permissions first, as his tap in Recorder does. Called, it ends that. */
+    val release: () -> Unit = settings.carryOut(ANDROID_SYNC_ON) { set(it.isOn) }
 
-    /** Life's `phone.androidSyncOn`, his switch kept on the Mac, followed whenever the app comes forward. The first time, a phone already syncing
-     * tells Life so; a new or reinstalled one takes Life's. Unreachable, the phone keeps its own. */
+    /** Life's `phone.androidSyncOn`, his switch kept on the Mac, followed whenever the app comes forward, once Life has
+     * what this phone owes it. A phone already syncing before Life held the switch owes it that; a new or reinstalled
+     * one takes Life's. Unreachable, or while his own tap is on its way, the phone keeps its own. */
     suspend fun follow() {
-        val api = store.api() ?: return
-        try {
-            val on = (api.readSetting(SYNC_ON) as? JsonPrimitive)?.booleanOrNull
-            val decision = SyncSetting.of(store.pendant.isSyncOnKept, store.pendant.isSyncOn, on)
-            decision.syncOnForLife?.let { api.changeSetting(SYNC_ON, JsonPrimitive(it)) }
-            decision.syncHere?.let { set(it, notifyLife = false) }
-            store.pendant.isSyncOnKept = true
-        } catch (_: LifeError) {
+        val view = settings.refresh() ?: return
+        if (settings.isBusy(ANDROID_SYNC_ON)) return
+        val lifeOn = (view.setting(ANDROID_SYNC_ON)?.value as? JsonPrimitive)?.booleanOrNull
+        val owed = pendant.syncOwed ?: true.takeIf { !pendant.isSyncOnKept && pendant.isSyncOn }
+        if (owed != null) {
+            if (owed == lifeOn) pendant.syncKept(owed) else tellLife(owed)
+            return
         }
+        if (lifeOn == null) return
+        if (lifeOn != pendant.isSyncOn) set(lifeOn, isHisTap = false)
+        pendant.syncKept(lifeOn)
     }
 
-    /** His switch: the service on (once Nearby devices is granted, then Life told) or off here, and Life told. */
-    fun set(on: Boolean, notifyLife: Boolean = true) {
+    /** His switch, or Life's followed: the service on (once Nearby devices is granted) or off here, and Life told of his. */
+    fun set(on: Boolean, isHisTap: Boolean = true) {
         if (on) {
-            notifyLifeOnPermission = notifyLife
-            permissions.launch(
-                arrayOf(
-                    Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT,
-                    Manifest.permission.POST_NOTIFICATIONS,
-                ),
-            )
+            this.isHisTap = isHisTap
+            askPermissions()
         } else {
-            store.pendant.isSyncOn = false
-            activity.stopService(Intent(activity, SyncService::class.java))
-            if (SyncSetting.shouldNotifyLife(notifyLife)) updateLife(false)
+            pendant.setSync(false, owed = false.takeIf { isHisTap })
+            stop()
+            if (isHisTap) scope.launch { tellLife(false) }
         }
     }
 
-    /** Life told his switch now stands at `on`; unreachable, the next open follows Life's. */
-    private fun updateLife(on: Boolean) {
-        activity.lifecycleScope.launch {
-            try {
-                store.api()?.changeSetting(SYNC_ON, JsonPrimitive(on))
-            } catch (_: LifeError) {
+    /** Whether Nearby devices was granted. Refused, sync is off in Life too, even one it asked for: no open asks again. */
+    fun answered(isGranted: Boolean) {
+        val isOwed = isHisTap || !isGranted
+        isHisTap = true
+        pendant.setSync(isGranted, owed = isGranted.takeIf { isOwed })
+        if (isGranted) start() else stop()
+        if (isOwed) scope.launch { tellLife(isGranted) }
+    }
+
+    private suspend fun tellLife(on: Boolean) {
+        if (settings.save(ANDROID_SYNC_ON, JsonPrimitive(on)) == SettingSave.Saved) pendant.syncKept(on)
+    }
+
+    companion object {
+        /** For `activity`, made in its `onCreate`: a permission request is registered before the activity starts. */
+        fun of(activity: ComponentActivity, store: Store): SyncSwitch {
+            lateinit var permissions: ActivityResultLauncher<Array<String>>
+            val service = Intent(activity, SyncService::class.java)
+            val sync = SyncSwitch(
+                store.pendant, store.settingsModel, store.scope,
+                start = { activity.startForegroundService(service) }, stop = { activity.stopService(service) },
+                askPermissions = {
+                    permissions.launch(
+                        arrayOf(
+                            Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT,
+                            Manifest.permission.POST_NOTIFICATIONS,
+                        ),
+                    )
+                },
+            )
+            permissions = activity.registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+                // Notifications are optional: the service runs without its notification showing.
+                sync.answered(it[Manifest.permission.BLUETOOTH_SCAN] == true && it[Manifest.permission.BLUETOOTH_CONNECT] == true)
             }
+            activity.lifecycle.addObserver(LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_DESTROY) sync.release() })
+            return sync
         }
-    }
-
-    private companion object {
-        /** His sync switch, as Life keeps it. */
-        const val SYNC_ON = "phone.androidSyncOn"
     }
 }
