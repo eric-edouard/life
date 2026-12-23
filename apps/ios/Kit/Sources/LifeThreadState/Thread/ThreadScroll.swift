@@ -21,11 +21,18 @@ public struct ThreadScroll: Equatable, Sendable {
     }
 
     public private(set) var jump: Jump?
+    /// How often the thread was moved: by a jump or by his finger. Unchanged, nobody moved it since.
+    public private(set) var moves = 0
 
     public init() {}
 
     public mutating func go(_ target: Target) {
         jump = Jump(target: target)
+        moves += 1
+    }
+
+    public mutating func dragged() {
+        moves += 1
     }
 
     public mutating func clear(_ token: UUID) {

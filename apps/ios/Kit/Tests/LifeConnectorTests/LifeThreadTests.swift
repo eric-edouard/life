@@ -146,6 +146,34 @@ private let fieldAtRest = ComposerRest(text: "", isFocused: false, isDictating: 
     #expect(reads.withLock { $0 } == 1 && thread.entries.isEmpty)
 }
 
+/// His last ask is pinned at the top: Life's first message still shows, and only a message moves the thread.
+@MainActor @Test func lifeSpeakingFirstTakesThePinnedAskOffTheTopOnce() async throws {
+    for spoke in [true, false] {
+        let life = FakeLife()
+        let thread = threadInFront(life, spoke: spoke)
+        thread.keepsBottomOnGrowth = false
+        var jumpAtRead: ThreadScroll.Jump?
+        thread.refreshConversation = { jumpAtRead = thread.scroll.jump }
+        await thread.opened(field: fieldAtRest)
+        #expect(life.askedRequests.withLock { $0 } == [.opened])
+        #expect(jumpAtRead == nil && thread.scroll.jump?.target == (spoke ? .bottom : nil))
+    }
+}
+
+@MainActor @Test func lifeSpeakingFirstLeavesAThreadThatMovedMeanwhile() async throws {
+    let asked = UUID()
+    let moves: [(@MainActor (LifeThread) -> Void, ThreadScroll.Target?)] = [
+        ({ $0.scroll.dragged() }, nil),
+        ({ $0.scroll.go(.pin(asked)) }, .pin(asked)),
+    ]
+    for (move, target) in moves {
+        let thread = threadInFront(FakeLife())
+        thread.refreshConversation = { move(thread) }
+        await thread.opened(field: fieldAtRest)
+        #expect(thread.scroll.jump?.target == target)
+    }
+}
+
 @MainActor @Test func onlyALaunchOrAReturnFromTheBackgroundIsAnOpening() async throws {
     let life = FakeLife()
     let thread = threadInFront(life, spoke: false)
@@ -174,8 +202,6 @@ private let fieldAtRest = ComposerRest(text: "", isFocused: false, isDictating: 
     let busyThreads: [@MainActor (LifeThread) -> Void] = [
         { $0.isOnMainThread = false },
         { $0.isAtBottom = false },
-        // His last ask pinned at the top with a short answer: at the bottom by measure, not resting there.
-        { $0.keepsBottomOnGrowth = false },
         { $0.scroll.go(.entry(UUID())) },
     ]
     for become in busyThreads {
@@ -185,7 +211,7 @@ private let fieldAtRest = ComposerRest(text: "", isFocused: false, isDictating: 
         await thread.opened(field: fieldAtRest)
         #expect(life.askedRequests.withLock { $0.isEmpty })
         // The opening is used: nothing is told later in the same visit.
-        (thread.isOnMainThread, thread.isAtBottom, thread.keepsBottomOnGrowth) = (true, true, true)
+        (thread.isOnMainThread, thread.isAtBottom) = (true, true)
         thread.scroll = ThreadScroll()
         await thread.opened(field: fieldAtRest)
         #expect(life.askedRequests.withLock { $0.isEmpty })

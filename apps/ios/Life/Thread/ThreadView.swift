@@ -466,6 +466,7 @@ struct ThreadView: View {
             if phase == .interacting {
                 if !thread.isLoadingEarlier { prependAnchorID = nil }
                 scrollState.beginUserDrag()
+                thread.scroll.dragged()
             } else {
                 if phase == .idle {
                     scrollState.settleScrollIdle()

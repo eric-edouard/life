@@ -1293,23 +1293,25 @@ public final class LifeThread {
     public func wentToBackground() { isOpening = true }
 
     /// He opened the app on the thread: Life may have one thing to say first (`docs/glossary.md`, first message). Told
-    /// once an opening, and only while he does nothing here: `field` at rest, no ask running, the thread resting at its
-    /// bottom. A last ask pinned at the top is not that: a turn under it takes its room away and would move it
-    /// (`ThreadScrollState`). Otherwise nothing is sent, and Life keeps the day's message. The thread is read again only
-    /// when Life spoke. A failure is silent: the thread opens as usual.
+    /// once an opening, and only while he does nothing here: `field` at rest, no ask running, the end of the
+    /// thread in view. Otherwise nothing is sent, and Life keeps the day's message. Only when Life spoke is the thread
+    /// read again and moved to its bottom, past an ask pinned at the top (`docs/design/thread-scroll-acceptance.md` #7),
+    /// unless something moved it meanwhile. A failure is silent: the thread opens as usual.
     public func opened(field: ComposerRest) async {
         struct Answer: Decodable { let spoke: Bool? }
         guard !Task.isCancelled, isOpening else { return }
         isOpening = false
-        let pairing = currentPairing
+        let (pairing, moves) = (currentPairing, scroll.moves)
         guard canReconnect, isOnMainThread, !isWorking, field.isAtRest,
-            isAtBottom, keepsBottomOnGrowth, !hasPendingExchangeReveal, scroll.jump == nil,
+            isAtBottom, !hasPendingExchangeReveal, scroll.jump == nil,
             let answer = try? await api.askLife(
                 .opened, answerKey: nil, onProgress: { _ in /* No turn starts, so nothing streams. */ }),
             pairing == currentPairing,
             (try? JSONDecoder().decode(Answer.self, from: Data(answer.utf8)))?.spoke == true
         else { return }
         await refreshConversation?()
+        guard pairing == currentPairing, scroll.moves == moves, !hasPendingExchangeReveal else { return }
+        scroll.go(.bottom)
     }
 
     private func isCurrentAttempt(_ id: UUID, marker: LiveAnswer, attempt: Int, in pairing: (Int, Int)) -> Bool {
