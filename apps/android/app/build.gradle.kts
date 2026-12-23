@@ -113,6 +113,7 @@ tasks.withType<Test>().configureEach {
         rootDir.resolve("../../assets/brand/tokens.css"),
         rootDir.resolve("../../fixtures/design/read_settings.json"),
         rootDir.resolve("../ios/Kit/Tests/PendantProtocolTests/Fixtures/omi").listFiles(),
+        rootDir.resolve("../../fixtures/migrations/v0.14/host-update.json"),
         rootDir.resolve("../server/src/wire/settings/setting-rows.json"),
         rootDir.resolve("../ios/Life/Pendant/OmiFirmware/omi-cv1-3.0.26.bin"),
         file("src/main/AndroidManifest.xml"),

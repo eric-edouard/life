@@ -11,6 +11,7 @@ import com.ericedouard.life.settings.SettingsPath.Phone
 import com.ericedouard.life.settings.SettingsPath.Privacy
 import com.ericedouard.life.settings.SettingsPath.Section
 import com.ericedouard.life.settings.SettingsPath.SpeechToText
+import com.ericedouard.life.settings.SettingsPath.Updates
 import com.ericedouard.life.settings.SettingsPath.Value
 import java.io.File
 import kotlinx.serialization.Serializable
@@ -86,7 +87,7 @@ class SettingsMapTest {
     @Test fun aComputerSettingOpensWhereItIsDrawn() {
         val view = view(
             "host.neverSleep" to "host", "backup" to "host", "openAtLogin" to "host", "connector.origin" to "devicesAndPairing",
-            "brandNew" to "host", "host.screenOnPhone" to "host", "screen.excludedApps" to "host",
+            "brandNew" to "host", "host.screenOnPhone" to "host", "screen.excludedApps" to "host", "updateChecks" to "host",
         )
         val computer = Area(SettingsArea.Computer)
         assertEquals(Place(listOf(computer, ComputerSleep)), SettingsMap.place("host.neverSleep", view))
@@ -95,6 +96,8 @@ class SettingsMapTest {
             SettingsMap.place("connector.origin", view),
         )
         assertEquals(Place(listOf(computer), "backup"), SettingsMap.place("backup", view))
+        assertEquals(Place(listOf(computer, Updates)), SettingsMap.place("updateChecks", view))
+        assertEquals(SettingsOpening(listOf(computer, Updates)), SettingsMap.openingOfFound("updateChecks", view))
         assertEquals(Place(listOf(computer)), SettingsMap.place("host.screenOnPhone", view))
         assertEquals(
             Place(listOf(Area(SettingsArea.Privacy), Privacy(PrivacyPage.Sources)), "screen.excludedApps"),

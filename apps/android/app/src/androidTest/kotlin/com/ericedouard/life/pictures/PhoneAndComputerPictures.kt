@@ -68,6 +68,25 @@ class PhoneAndComputerPictures : Pictures() {
         voice = mapOf("/switches" to "{}"),
     )
 
+    @Test fun updates() = updating("settings-updates", "A new version for the computer: what it brings, and Update or Later.", Light, Dark, LargeText, status = """
+        "phase":"available","current":"4.17.0","target":"4.18.0","offerId":"f57d44f6-5520-4556-b03b-b9f21cfe2b93",
+        "notes":"Answers come faster, and a recording made on the train is no longer cut in two. The calendar shows the whole week, and your computer tells you when its backup disk is almost full."
+    """) { see("Life 4.18.0 is ready") }
+
+    @Test fun updateUnderWay() = updating("settings-updates-under-way", "Where the update is, step by step.", Light, Dark, status = """
+        "phase":"downloading","current":"4.17.0","target":"4.18.0","progress":{"completed":43,"total":100,"unit":"bytes"}
+    """) { see("43% downloaded") }
+
+    @Test fun updateFailed() = updating("settings-updates-failed", "Why it failed, that his data is safe, and Try again.", Light, status = """
+        "phase":"rolledBack","current":"4.17.0","target":"4.18.0","dataState":"restored","capabilities":["check","retry","skip"],
+        "recoveryOfferId":"f57d44f6-5520-4556-b03b-b9f21cfe2b93"
+    """) { see("Try again") }
+
+    private fun updating(name: String, shows: String, vararg looks: Look, status: String, walk: Walk.() -> Unit) = at(
+        name, "Settings, Updates", shows, "updateChecks", *looks,
+        life = { MadeUpLife(plain = mapOf("/host-update" to """{"platform":"mac",$status}""")) }, walk = walk,
+    )
+
     @Test fun setup() = at("settings-setup", "Settings, Computer setup", "The steps left at the computer.", "computer") {
         tap("More")
         tap("Computer setup")

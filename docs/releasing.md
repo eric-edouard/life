@@ -509,8 +509,8 @@ Life's own panel still says "Your pairing stays": that is not true for this one 
 2. Make a new key and put it in 1Password and in both environments (steps 1 to 3 above).
 3. Write its fingerprint in `signer.sha256` (step 4) and bring that to `production`.
 4. Prove it with a tester's build.
-5. Tell people that Life's panel is wrong this time, and what to do: open Life near your recorder and wait until everything is sent, uninstall it, install the new file, pair again.
-6. Set `LIFE_ANDROID_RELEASE` to `enabled` again.
+5. Set `LIFE_ANDROID_RELEASE` to `enabled` again: the next release carries the new file.
+6. Once that release is out, tell people that Life's panel is wrong this time, and what to do: open Life near your recorder and wait until everything is sent, uninstall it, install the new file, pair again.
 
 **Google Play later, without anyone reinstalling.** Play signs what it delivers. By default it makes a new key, which phones holding today's file would refuse. Before the
 first release to open testing or production, choose **Change key** and give Play a copy of this key (Google takes RSA of 2048 bits or more, encrypted by its own tool;

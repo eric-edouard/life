@@ -24,6 +24,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import okhttp3.Call
 import okhttp3.EventListener
+import okhttp3.Headers
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -141,18 +142,28 @@ class MCPClient(
         }
     }
 
-    /** What Life says in the header `name` as it answers `path`, or null. A refusal ends nothing: the next call finds out why. */
-    suspend fun header(pairingId: String, path: String, name: String): String? = withContext(Dispatchers.IO) {
+    /** What Life answered to a plain request. */
+    class Reply(val code: Int, val text: String, private val headers: Headers) {
+        fun header(name: String): String? = headers[name]
+    }
+
+    /** One plain request to Life at `path`: a read or, with `body`, his answer. Sent once: neither a redirect nor a refused
+     * token repeats it, and a refusal ends nothing, as the next call finds out why. */
+    suspend fun exchange(pairingId: String, path: String, body: String? = null): Reply = withContext(Dispatchers.IO) {
         failingAsLifeError {
             val pairing = store.load()?.takeIf { it.pairingId == pairingId }?.endpoint ?: throw LifeError.NotPaired
-            val request = Request.Builder().url("${pairing.origin}$path").header("authorization", "Bearer ${bearer(pairingId, rejected = null)}").build()
+            val request = Request.Builder().url("${pairing.origin}$path").header("authorization", "Bearer ${bearer(pairingId, rejected = null)}")
+                .apply { body?.let { post(it.toRequestBody("application/json".toMediaType())) } }.build()
             val client = http(pairing.macLink).newBuilder().readTimeout(READ_TIMEOUT_SECONDS, TimeUnit.SECONDS).build()
-            runInterruptible {
-                client.newCall(request).execute().use {
-                    if (it.code !in 200..299) throw LifeError.Failed("Life answered ${it.code}.")
-                    it.header(name)
+            val send = {
+                client.newCall(request).execute().use { answer ->
+                    val source = answer.body.source()
+                    if (source.request(MAX_PLAIN_BYTES + 1)) throw LifeError.Failed("Life's answer is too long.")
+                    Reply(answer.code, source.readUtf8(), answer.headers)
                 }
             }
+            // His answer goes on when its screen closes, so it is never cut half sent.
+            if (body != null) send() else runInterruptible { send() }
         }
     }
 
@@ -264,6 +275,7 @@ class MCPClient(
         const val ACTION_IDLE_TIMEOUT_MILLIS = 15_000L
         /** His computer answered, but gave no new token. Never that nothing was sent: an earlier try may have gone. */
         const val NOT_SIGNED_IN = "Life could not sign this phone in just now."
+        private const val MAX_PLAIN_BYTES = 32_768L
         private const val MARGIN_MILLIS = 60_000L
         /** How long past its wait a held poll may take before the computer counts as out of reach. */
         private const val POLL_MARGIN_MILLIS = 15_000L
