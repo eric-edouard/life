@@ -121,7 +121,7 @@ export function dueMatters(
     .map((x) => x.m);
 }
 
-/** Close stepless open matters quiet past their newest source/event and deadline for `QUIET_DAYS`, excluding watches, owner-held matters and protected ones (`isProtectedMatter`: silence proves nothing there). */
+/** Close stepless open matters quiet past their newest source/event and deadline for `QUIET_DAYS`, excluding watches, matters still snoozed, owner-held matters and protected ones (`isProtectedMatter`: silence proves nothing there). */
 export function quietSteplessClosuresOf(
   matters: readonly MatterNow[],
   now: Date
@@ -133,6 +133,7 @@ export function quietSteplessClosuresOf(
     if (
       !isOpenMatter(m) ||
       m.watch ||
+      (m.snoozedUntil && Date.parse(m.snoozedUntil) > now.getTime()) ||
       m.control === "owner" ||
       isProtectedMatter(m)
     ) {
@@ -164,7 +165,8 @@ export function quietSteplessClosuresOf(
 
 /**
  * What a look leaves on `m` as it stands after it: when it was made, the rules it was made under, the reason it judged,
- * and the next look. `isRetry` comes back tomorrow; else a look still ahead stays, and with none `restFor` later.
+ * and the next look: one still ahead stays (the later of it and his snooze's end), else `isRetry` comes back tomorrow, else
+ * `restFor` later.
  */
 function lookMarkOf(
   m: GateMatter,
@@ -177,8 +179,9 @@ function lookMarkOf(
   }
 ): MatterEventDraft {
   const nowMs = look.now.getTime();
-  const aheadOf = (at: string | null | undefined) =>
-    at && Date.parse(at) > nowMs ? at : undefined;
+  const [ahead] = [m.nextLook, m.snoozedUntil]
+    .flatMap((at) => (at && Date.parse(at) > nowMs ? [at] : []))
+    .toSorted((a, b) => Date.parse(b) - Date.parse(a));
   const isJudging =
     m.followedFor === undefined ||
     (m.followedFor === "none" && isOneOfTheFour(look.followedFor));
@@ -190,9 +193,8 @@ function lookMarkOf(
     lookedAt: look.now.toISOString(),
     matterId: m.id,
     nextLook:
-      aheadOf(m.snoozedUntil) ??
+      ahead ??
       (look.isRetry ? iso(nowMs + RETRY_AFTER) : undefined) ??
-      aheadOf(m.nextLook) ??
       (look.restFor === undefined ? null : iso(nowMs + look.restFor)),
     ...(followedFor && { followedFor }),
     ...(look.policyHash !== undefined && { policyHash: look.policyHash }),
@@ -207,6 +209,11 @@ export interface SweepResult {
   /** Due, but not looked at to its end: not started, failed, or changed meanwhile so its write was refused. */
   missed: string[];
 }
+
+/** Whether a look that came to nothing is made again tomorrow: once, then it rests (`REFUSED_REST`). */
+const isRetriedOf = (m: MatterNow, now: Date) =>
+  m.lookedAt === undefined ||
+  Date.parse(m.lookedAt) <= now.getTime() - 2 * RETRY_AFTER;
 
 interface SweepRunnerContext {
   applied: MatterNow[];
@@ -302,12 +309,7 @@ async function lookAtOneMatter(
             (x.draft.kind === "revised" || x.draft.kind === "watch")
           )
       );
-    const isRetry =
-      isUnusable &&
-      !(
-        m.lookedAt &&
-        Date.parse(m.lookedAt) > ctx.now.getTime() - 2 * RETRY_AFTER
-      );
+    const isRetry = isUnusable && isRetriedOf(m, ctx.now);
     // Just judged optional: only a later look may let it go (`isLettingGoProtected`).
     const isNowOptional =
       m.followedFor === undefined &&
@@ -329,12 +331,15 @@ async function lookAtOneMatter(
   } catch (error) {
     ctx.failed.push(m.id);
     log("run.error", { ...errorOf(error), matter: m.id, step: "matter.sweep" });
-    // One due only to be judged stays due as it is; an episode's is shown again (`missed`).
-    if (!opts.shownOf && dueAtOf(lookedAt, ctx.prefs) <= ctx.now.getTime()) {
+    // An episode's is shown again (`missed`).
+    if (!opts.shownOf) {
+      const isRetry = isRetriedOf(m, ctx.now);
       const mark = lookMarkOf(m, {
-        isRetry: true,
+        isRetry,
         now: ctx.now,
-        policyHash: m.policyHash,
+        // Changed rules bring it back sooner only while it is still retried.
+        policyHash: isRetry ? m.policyHash : ctx.policyHashFor(m),
+        restFor: REFUSED_REST,
       });
       ctx.commitDrafts([mark], undefined, expectedOf([mark]));
     }

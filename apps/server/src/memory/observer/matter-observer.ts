@@ -128,7 +128,6 @@ const matterViewOf = (
   matterKey: matterKeyOf(m),
   nextLook: m.nextLook ?? null,
   nextStep: m.nextStep ?? null,
-  origin: m.origin,
   people: m.people,
   primary: m.primary.ref,
   projects: m.projects,
@@ -363,7 +362,12 @@ function markStoredLines(
   readByModel: ReadonlySet<string>,
   readInRun: Map<string, FreshRead>
 ) {
-  for (const s of sourcesOfMatter(m)) {
+  const stored = [
+    ...sourcesOfMatter(m),
+    ...m.steps.flatMap((s) => s.refs),
+    ...(m.closingRefs ?? []),
+  ];
+  for (const s of stored) {
     const refs = [s.ref, sourceRefOf(s.channel, s.ref)];
     if (refs.some((ref) => readByModel.has(ref))) {
       continue;
@@ -490,11 +494,13 @@ export async function observeMatter(
   const isRaised = looked?.followedFor === "none" && isOneOfTheFour(reason);
   const followedFor =
     looked?.followedFor === undefined || isRaised ? reason : undefined;
+  // One still asking to read has not answered, whatever stands beside it.
+  const { finalTurn } = outcome;
   if (
     looked &&
-    outcome.finalTurn &&
-    !outcome.finalTurn.actions &&
-    !outcome.finalTurn.followedFor
+    finalTurn &&
+    ((finalTurn.need?.length ?? 0) > 0 ||
+      (finalTurn.actions === undefined && finalTurn.followedFor === undefined))
   ) {
     rejected.push({ id: looked.id, kind: "action", reason: "no_answer" });
   }

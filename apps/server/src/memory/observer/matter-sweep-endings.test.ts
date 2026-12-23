@@ -52,7 +52,13 @@ const readers: ObserverReaders = {
         r.ref === ref ? [{ text: r.quote }] : []
       )[0]
     ),
-  unit: (req) => Promise.resolve(unavailable(req)),
+  unit: (req) =>
+    Promise.resolve({
+      fresh: { [CLUE.ref]: { text: CLUE.quote } },
+      payload: CLUE.quote,
+      request: req,
+      status: "ok",
+    }),
 };
 
 const seedOf = (over: Partial<MatterSeed> = {}): MatterSeed => ({
@@ -85,12 +91,14 @@ const nightsOf = (
       return m;
     },
     /** The night `n` days after `NOW`: how many looks it made, each answering `turn`. */
-    night: async (n: number, turn: object = { actions: [] }) => {
+    night: async (n: number, turn: object | Error = { actions: [] }) => {
       let calls = 0;
       await sweepMatters({
         ask: (_, round) => {
           calls += round === 1 ? 1 : 0;
-          return Promise.resolve(turn);
+          return turn instanceof Error
+            ? Promise.reject(turn)
+            : Promise.resolve(turn);
         },
         file,
         mayStart: () => Promise.resolve(true),
@@ -114,16 +122,15 @@ const drop = {
 const dropOnRaisingLine = {
   actions: [{ action: "close", ending: "dropped", id: ID, refs: [RAISED] }],
 };
+/** A next step, with no look of its own. */
+const withoutLook = (source: typeof RAISED) => ({
+  action: "revise",
+  id: ID,
+  nextStep: { kind: "do", text: "Ask Sam about the shelf" },
+  sources: [source],
+});
 const nextMove = (source: typeof RAISED) => ({
-  actions: [
-    {
-      action: "revise",
-      id: ID,
-      nextLook: "2026-12-24T09:00:00.000Z",
-      nextStep: { kind: "do", text: "Ask Sam about the shelf" },
-      sources: [source],
-    },
-  ],
+  actions: [{ ...withoutLook(source), nextLook: "2026-12-24T09:00:00.000Z" }],
 });
 const askHim = {
   actions: [{ action: "closing", ask: true, id: ID, refs: [CLUE] }],
@@ -243,7 +250,11 @@ describe("nothing stuck", () => {
 
     it("a last round that still asks to read, or an empty answer", async () => {
       const stillAsks = { need: [{ kind: "appointments" }] };
-      expect(await isBackTomorrow(nightsOf(passed), stillAsks)).toBe(true);
+      for (const beside of [{}, { actions: [] }, { followedFor: "money" }]) {
+        expect(
+          await isBackTomorrow(nightsOf(passed), { ...stillAsks, ...beside })
+        ).toBe(true);
+      }
       expect(await isBackTomorrow(nightsOf(passed), {})).toBe(true);
       // No action at all is an answer.
       const m = nightsOf(passed);
@@ -266,9 +277,13 @@ describe("nothing stuck", () => {
 
     it("a rejected action beside a write on the same matter", async () => {
       const m = nightsOf(passed);
-      const turn = { actions: [...nextMove(RAISED).actions, nonsense] };
-      expect(await isBackTomorrow(m, turn)).toBe(true);
-      expect(m.now().nextStep?.text).toBe("Ask Sam about the shelf");
+      // The look it set stands, and an empty answer the next night can't clear it.
+      await m.night(0, { actions: [...nextMove(RAISED).actions, nonsense] });
+      expect(await m.night(1, { actions: [] })).toBe(0);
+      expect(m.now()).toMatchObject({
+        nextLook: "2026-12-24T09:00:00.000Z",
+        nextStep: { text: "Ask Sam about the shelf" },
+      });
     });
 
     it("a step he reopened, which Life may not end, beside a write that went in", async () => {
@@ -294,7 +309,7 @@ describe("nothing stuck", () => {
           { d: NO_DELETIONS, file: m.file }
         ).refused
       ).toEqual([]);
-      const [write] = nextMove(CLUE).actions;
+      const write = withoutLook(CLUE);
       const ends = [{ ending: "done", kind: "to_do", ref: RAISED.ref }];
       expect(
         await isBackTomorrow(m, { actions: [{ ...write, steps: ends }] })
@@ -354,6 +369,33 @@ describe("why it is followed", () => {
       expect(money.now().lifecycle).toBe("open");
       expect(money.now().steps[0]?.ending).toBeUndefined();
     }
+  });
+
+  it("sweep-judges-then-lets-go: a line only a step cites proves nothing either, until the look opens its unit", async () => {
+    const stepped = {
+      followedFor: "money",
+      nextLook: "2026-12-19T09:00:00Z",
+      steps: [{ kind: "to_do", ref: CLUE.ref }],
+    } as const;
+    const m = nightsOf(stepped);
+    await m.night(0, drop);
+    expect(m.now().lifecycle).toBe("open");
+    const read = nightsOf(stepped);
+    await read.night(0, {
+      ...drop,
+      need: [{ kind: "unit", unitId: "unit_000000000001" }],
+    });
+    expect(read.now().closed?.ending).toBe("dropped");
+  });
+
+  it("sweep-none-snoozed: one with no step isn't closed as quiet before the snooze ends", async () => {
+    const m = nightsOf({
+      followedFor: "none",
+      snoozedUntil: "2027-01-05T09:00:00Z",
+      steps: [],
+    });
+    await m.night(0);
+    expect(m.now().lifecycle).toBe("open");
   });
 
   it("sweep-none-snoozed: one he snoozed waits until the snooze ends", async () => {
@@ -527,4 +569,86 @@ describe("what he is asked", () => {
     await m.night(0, drop);
     expect(m.now().closed?.ending).toBe("dropped");
   });
+});
+
+describe("sweep-next-look-table: whatever a look answers, the matter comes back, and never every night", () => {
+  const settled = { nothing: { actions: [] }, refusedDrop: dropOnRaisingLine };
+  const unsettled = {
+    empty: {},
+    half: { actions: [withoutLook(RAISED), { action: "nonsense" }] },
+    refused: {
+      actions: [withoutLook({ ...RAISED, ref: "msg:whatsapp|gone" })],
+    },
+    throws: new Error("model down"),
+    unusable: { actions: [{ action: "nonsense" }] },
+  };
+  const passed = { watch: watchUntil("2026-12-19T09:00:00Z") };
+  const ahead = { nextLook: "2026-12-26T09:00:00Z" };
+  const snoozed = { snoozedUntil: "2026-12-26T09:00:00Z" };
+  const money = { followedFor: "money" } as const;
+  const none = { followedFor: "none" } as const;
+  // The nights it is looked at when each look says: nothing to change, a drop on the line that raised it (refused, or let
+  // go), or any answer Life can't use whole. Nothing to change is final only on a matter already judged and not held.
+  const again = "0 1 8 9 16 17";
+  const againAfter = "0 7 8 15 16";
+  const weekly = "0 7 14";
+  const table: [string, Partial<MatterSeed>, string, string, string][] = [
+    ["not judged", {}, weekly, weekly, again],
+    ["not judged, look ahead", ahead, weekly, weekly, againAfter],
+    ["not judged, snoozed", snoozed, weekly, weekly, againAfter],
+    ["none", none, weekly, "0", again],
+    ["none, look ahead", { ...none, ...ahead }, weekly, "0", againAfter],
+    ["none, snoozed", { ...none, ...snoozed }, "7 14", "7", "7 8 15 16"],
+    ["asked", { followedFor: "asked", ...passed }, "0", "0", again],
+    ["money", { ...money, ...passed }, "0", weekly, again],
+    [
+      "money, look ahead",
+      { ...money, ...passed, ...ahead },
+      "0 7",
+      weekly,
+      againAfter,
+    ],
+    [
+      "money, snoozed",
+      { ...money, ...passed, ...snoozed },
+      "0 7",
+      weekly,
+      againAfter,
+    ],
+    [
+      "money, new rules",
+      { ...money, at: "2026-12-19T10:00:00Z" },
+      "0",
+      weekly,
+      again,
+    ],
+    ["held", { ...money, closingRefs: [CLUE] }, weekly, weekly, again],
+    [
+      "held, wait passed",
+      { ...money, ...passed, closingRefs: [CLUE] },
+      weekly,
+      weekly,
+      again,
+    ],
+  ];
+  for (const [name, seed, nothing, refusedDrop, bad] of table) {
+    it(name, async () => {
+      const looksOf = async (turn: object | Error) => {
+        const m = nightsOf(seed);
+        const looks: number[] = [];
+        for (let n = 0; n < 18; n += 1) {
+          // One night after the other, on one log.
+          if ((await m.night(n, turn)) > 0) {
+            looks.push(n);
+          }
+        }
+        return looks.join(" ");
+      };
+      expect(await looksOf(settled.nothing)).toBe(nothing);
+      expect(await looksOf(settled.refusedDrop)).toBe(refusedDrop);
+      for (const [answer, turn] of Object.entries(unsettled)) {
+        expect([answer, await looksOf(turn)]).toEqual([answer, bad]);
+      }
+    }, 60_000);
+  }
 });
