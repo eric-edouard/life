@@ -13,7 +13,24 @@ import kotlinx.serialization.json.JsonPrimitive
 sealed interface LifeBlock {
     data class Phrase(val lang: String, val mine: String, val text: String, val to: String?) : LifeBlock
     data class Place(val name: String, val address: String) : LifeBlock
-    data class Question(val answers: List<String>, val recommended: String?) : LifeBlock
+    /** What Life asks him: one question, or up to four at once. */
+    data class Question(val asked: List<Asked>) : LifeBlock {
+        /** One of them. Alone it may have no `question`: the words before the block ask it. */
+        data class Asked(
+            val answers: List<Answer>, val recommended: String? = null, val name: String? = null, val question: String? = null,
+            val isSeveral: Boolean = false,
+        )
+        data class Answer(val answer: String, val why: String? = null)
+
+        /** The one question a single tap answers; null when there are several, or several answers can be picked. */
+        val tappable get() = asked.singleOrNull()?.takeUnless { it.isSeveral }
+
+        /** Every question with its answers, as words he reads and answers by typing. Null: the words before the block hold it all. */
+        val words: String? get() = if (asked.singleOrNull()?.let { it == Asked(it.answers, it.recommended) && it.answers.all { a -> a.why == null } } == true) null
+            else asked.joinToString("\n\n") { one ->
+                (listOfNotNull(one.question) + one.answers.map { a -> "• " + a.answer + a.why?.let { ": $it" }.orEmpty() }).joinToString("\n")
+            }
+    }
 
     /** Several people a name could be. */
     data class WhichPerson(val people: List<Person>) : LifeBlock {
@@ -47,7 +64,7 @@ sealed interface LifeBlock {
                 "settings" -> Settings
                 "place" -> Place(string("name") ?: return null, string("address") ?: return null)
                 "phrase" -> Phrase(string("lang") ?: return null, string("mine") ?: return null, string("text") ?: return null, string("to"))
-                "question" -> strings(o["answers"])?.takeIf { it.size >= 2 }?.let { Question(it, string("recommended")) }
+                "question" -> questions(o)?.let(::Question)
                 "which_person" -> people(o["people"])?.let(::WhichPerson)
                 "visual" -> {
                     val refs = if ("refs" in o) refs(o["refs"])?.takeIf { it.size <= MAX_REFS } ?: return null else emptyList()
@@ -64,6 +81,25 @@ sealed interface LifeBlock {
 
         /** `life:<ref>` and the bare ref are the same thing: held bare. */
         private fun refs(value: JsonElement?) = strings(value)?.map { it.removePrefix("life:") }?.filter { it.isNotEmpty() }
+
+        /** `answers` asks one plain question; `questions` up to four, and one that does not read whole drops the block. */
+        private fun questions(o: JsonObject): List<Question.Asked>? {
+            fun JsonObject.string(key: String) = this[key].words()?.ifEmpty { null }
+            fun asked(answers: List<Question.Answer>) = answers.distinctBy { it.answer }.takeIf { it.size >= 2 }
+            strings(o["answers"])?.let { plain -> asked(plain.map { Question.Answer(it) })?.let { return listOf(Question.Asked(it, o.string("recommended"))) } }
+            val items = (o["questions"] as? JsonArray)?.ifEmpty { null } ?: return null
+            val read = items.mapNotNull { item ->
+                val q = item as? JsonObject ?: return@mapNotNull null
+                val answers = (q["answers"] as? JsonArray).orEmpty().mapNotNull { tile ->
+                    val a = tile as? JsonObject
+                    a?.string("answer")?.let { Question.Answer(it, a.string("why")) }
+                }
+                val (name, question) = q.string("name") to q.string("question")
+                if (items.size > 1 && (name == null || question == null)) return@mapNotNull null
+                Question.Asked(asked(answers) ?: return@mapNotNull null, q.string("recommended"), name, question, (q["several"] as? JsonPrimitive)?.content == "true")
+            }
+            return read.takeIf { it.size == items.size }
+        }
 
         private fun people(value: JsonElement?): List<WhichPerson.Person>? {
             val tiles = value as? JsonArray ?: return null

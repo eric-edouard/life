@@ -26,6 +26,29 @@ class AnswerPartTest {
         }
     }
 
+    private fun question(vararg answers: String, recommended: String? = null) =
+        LifeBlock.Question(listOf(LifeBlock.Question.Asked(answers.map { LifeBlock.Question.Answer(it) }, recommended)))
+
+    /** A plain question's words stand before it; `questions` carry their own, and every one is shown. */
+    @Test fun bothShapesOfAQuestionAreRead() {
+        fun read(body: String) = LifeBlock.of("question", body) as LifeBlock.Question?
+        val plain = read("""{"answers":["Yes","No","Yes"],"recommended":"Yes"}""")!!
+        assertEquals(question("Yes", "No", recommended = "Yes"), plain)
+        assertNull(plain.words)
+        val two = read(
+            """{"questions":[{"name":"Train","question":"Which train?","answers":[{"answer":"08:10","why":"You land early."},{"answer":"10:40"}]},
+                {"name":"Seat","question":"Which seats?","answers":[{"answer":"Window"},{"answer":"Aisle"}],"several":true}]}""",
+        )!!
+        assertNull(two.tappable)
+        assertEquals("Which train?\n• 08:10: You land early.\n• 10:40\n\nWhich seats?\n• Window\n• Aisle", two.words)
+        val alone = read("""{"questions":[{"answers":[{"answer":"Train","why":"Cheaper."},{"answer":"Plane"}]}]}""")!!
+        assertEquals("Cheaper.", alone.tappable?.answers?.first()?.why)
+        for (body in listOf(
+            """{"answers":["Yes"]}""", """{"questions":[]}""", """{"settles":[{"entry":4}]}""",
+            """{"questions":[{"answers":[{"answer":"A"},{"answer":"B"}]},{"answers":[{"answer":"C"},{"answer":"D"}]}]}""",
+        )) assertNull(body, read(body))
+    }
+
     @Test fun wordsAndBlocksInOrderAndWhatDoesNotReadIsDropped() {
         val text = """
             You owe two.
@@ -44,7 +67,7 @@ class AnswerPartTest {
             Done.
         """.trimIndent()
         assertEquals(
-            listOf(Words("You owe two."), Block(LifeBlock.Items(listOf("card/a", "card/b"))), Block(LifeBlock.Question(listOf("Tomas", "Nora"), "Nora")), Words("Done.")),
+            listOf(Words("You owe two."), Block(LifeBlock.Items(listOf("card/a", "card/b"))), Block(question("Tomas", "Nora", recommended = "Nora")), Words("Done.")),
             AnswerPart.of(text),
         )
     }

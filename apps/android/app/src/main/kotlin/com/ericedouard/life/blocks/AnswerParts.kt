@@ -64,7 +64,7 @@ fun AnswerParts(parts: List<AnswerPart>, say: ((String) -> Boolean)?, tell: (Str
         is AnswerPart.Block -> when (val block = part.block) {
             is LifeBlock.Phrase -> PhraseBlock(block, tell)
             is LifeBlock.Place -> PlaceBlock(block, tell)
-            is LifeBlock.Question -> if (say != null) QuestionBlock(block, say)
+            is LifeBlock.Question -> QuestionBlock(block, say)
             is LifeBlock.WhichPerson -> WhichPersonBlock(block, say)
             is LifeBlock.Visual -> MarkdownWords(block.fallback, isAnswer = true)
             is LifeBlock.Items -> QuietNote("Life lists cards here. They show in Inbox: lists in answers aren’t on Android yet.")
@@ -131,13 +131,28 @@ private fun PlaceBlock(place: LifeBlock.Place, tell: (String) -> Unit) {
     }
 }
 
-/** A question's answers, the likelier one filled and last. A tap sends its words, once. */
+/** A question's answers, the likelier one filled and last; explained ones each over why. A tap sends its words, once. What a
+ * tap can't answer (several questions, or answers), or what no longer takes one, stands as words he answers by typing. */
 @Composable
-private fun QuestionBlock(question: LifeBlock.Question, say: (String) -> Boolean) {
-    var isSaid by remember(question) { mutableStateOf(false) }
-    val (likelier, others) = question.answers.distinct().partition { it == question.recommended }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        for (answer in others + likelier) Pill(answer, primary = answer in likelier) { if (!isSaid) isSaid = say(answer) }
+private fun QuestionBlock(block: LifeBlock.Question, say: ((String) -> Boolean)?) {
+    val one = block.tappable
+    if (say == null || one == null) {
+        block.words?.let { BasicText(it, style = body(Brand.current.ink)) }
+        return
+    }
+    var isSaid by remember(block) { mutableStateOf(false) }
+    val (likelier, others) = one.answers.partition { it.answer == one.recommended }
+    val pill = @Composable { answer: LifeBlock.Question.Answer -> Pill(answer.answer, primary = answer in likelier) { if (!isSaid) isSaid = say(answer.answer) } }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        one.question?.let { BasicText(it, style = heading(Brand.current.ink)) }
+        if (one.answers.any { it.why != null }) {
+            for (answer in others + likelier) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                pill(answer)
+                answer.why?.let { BasicText(it, style = small(Brand.current.muted)) }
+            }
+        } else FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (answer in others + likelier) pill(answer)
+        }
     }
 }
 
