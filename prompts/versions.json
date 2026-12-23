@@ -99,7 +99,7 @@
   "main-session-health.v2.md": {
     "receipt": "prompts/rechecks/main-session-health.json",
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-health: 3/3 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs)",
-    "sha256": "9eafe00d04a5398a83830f7cb6be4e2d7f08e4a4e7d9bc7f3b11271f2ede2f2a"
+    "sha256": "b5843e67864f8ae1b1eca390eb0a5ab34c6aaa85038fc1fff046657f53424b88"
   },
   "main-session-steer.v2.md": {
     "receipt": "prompts/rechecks/main-session-steer.json",
@@ -233,12 +233,12 @@
   },
   "owner-request-rules.v7.md": {
     "receipt": "prompts/rechecks/owner-request-rules.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage owner-request-rules: 2/2 passed (live claude/sonnet, fabricated inputs)",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage owner-request-rules: 2/2 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs)",
     "sha256": "c23ec6704558e1b88e1887f6b07e7c656d1ab140d93fd9d217162b05efe78eb5"
   },
   "owner-request-self-check.v2.md": {
     "receipt": "prompts/rechecks/owner-request-self-check.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage owner-request-self-check: 2/2 passed (live claude/sonnet, fabricated inputs)",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage owner-request-self-check: 2/2 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs)",
     "sha256": "f419b3fee68fe03438c655712a64a07fb4f1615ee6b38dab35beedd15bd144c4"
   },
   "owner-rule.v1.md": {

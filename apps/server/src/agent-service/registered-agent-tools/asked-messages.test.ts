@@ -11,7 +11,7 @@ import { clock, DAY, HOUR, MIN } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
 import { OWNER_ASKER } from "../../core/life-names";
 import { SUBMIT_REQUEST_FOR_OWNER } from "../../host/http/tools/owner-request-tools";
-import * as inbox from "../../host/inbox/inbox";
+import * as openRequests from "../../host/open-requests/open-requests";
 import { cursorAt } from "../../memory/asks/draft";
 import { appendOwnerInstruction } from "../../memory/matters/apply-instruction";
 import { INSTRUCTIONS } from "../../memory/matters/instructions";
@@ -107,7 +107,7 @@ function wrote(text: string, over: Partial<SourceEvent> = {}) {
 }
 
 let spies: { mockRestore: () => void }[] = [];
-const readOpen = inbox.readOpenRequestForOwner;
+const readOpen = openRequests.readOpenRequestForOwner;
 beforeEach(() => {
   rmSync(OWNER_REQUESTS, { force: true });
   rmSync(INSTRUCTIONS, { force: true });
@@ -118,7 +118,7 @@ beforeEach(() => {
   onReport = () => undefined;
   spies = [
     spyOn(sourcesModule, "enabledSources").mockReturnValue(sources()),
-    spyOn(inbox, "readOpenRequestForOwner").mockImplementation(
+    spyOn(openRequests, "readOpenRequestForOwner").mockImplementation(
       async (ref: string) => ({
         ...(await readOpen(ref)),
         cardVersion: storedCardVersionNow(ref),
@@ -539,7 +539,7 @@ test("his hand edit landing while the card is being sent at once: nothing goes",
   const { his } = world();
   const asked = await his("We land at six");
   spies.push(
-    spyOn(inbox, "readOpenRequestForOwner").mockImplementation(
+    spyOn(openRequests, "readOpenRequestForOwner").mockImplementation(
       async (ref: string) => {
         await editDraftByHand(ref, {
           bubbles: [{ i: 0, text: "At seven, wait" }],

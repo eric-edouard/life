@@ -16,8 +16,8 @@
     }
   ],
   "doneSeen": null,
-  "kind": "new matter",
-  "ref": "matter_000000000007",
+  "kind": "your move",
+  "ref": "move:matter_000000000007/obs_000000000071",
   "send": null,
   "start": {
     "action": "start",

@@ -681,14 +681,14 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   background speech); an unprovisioned computer stays offline and does not train or download assets.
 - To his own voice server, which Life's helper runs on the Mac: his corrections about recordings, and the pushes to his
   phone, ids only (his yes of 28 Nov 2026; `apps/push-relay/push.ts`): a push kind from a fixed list (a new card or a broken setup's fix, an appointment
-  added to his calendar, a voice ask heard, answered or failed, a reminder of his ringing (sent as an answer), cards gone from his inbox, the
+  added to his calendar, a voice ask heard, answered or failed, a reminder of his ringing (sent as an answer), cards no longer open, the
   Pendant's audio waiting or processed, a new Life for his computer ready to install: its kind alone, never the version,
   off with `updateChecks`; under his Only what I ask neither the appointment nor the update is pushed), a push level (passive, active or time-sensitive) and opaque push ids of 16 hex characters made with a
   key that never leaves the Mac. Never a word of his or Life's, a ref, a name, a title or a count, and no badge: the
-  phone counts its inbox itself. An alert's words are fixed per kind ("Life needs your answer", "Added to your calendar", "Life heard
+  phone counts what waits on him itself. An alert's words are fixed per kind ("Life needs your answer", "Added to your calendar", "Life heard
   you"…), the same for everyone, written where it is sent (`apps/push-relay/apns-request.ts`); his phone then reads the card or the
   event from the connector and writes the notification's text itself, on his lock screen and his Watch. When cards
-  leave his inbox (answered, withdrawn, lapsed), a background push carries their same opaque ids alone, and the phone
+  are no longer open (answered, withdrawn, lapsed), a background push carries their same opaque ids alone, and the phone
   removes their notifications.
 - To Apple's push service (`api.push.apple.com`; `api.sandbox.push.apple.com` for a development build), from an
   install holding the app's own APNs key: the same pushes as above, ids only.
@@ -939,11 +939,11 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   `answer_request_for_owner` once he approved the exact text in its chat, which sends it (his word of 19 Nov 2026). A page or
   message the client reads could steer it into both: the gate is the client's honesty about his yes, policy not
   enforcement, as for any answer his token records; the card stamps the chat and text, and the send is logged.
-- Typed cards (his own messages, silent: never pushed, never in his inbox), asked **and answered** (Send, edit), and his
+- Typed cards (his own messages, silent: never pushed, never among his open requests), asked **and answered** (Send, edit), and his
   chat acts (removing a reaction, unsending his message for everyone, read receipts, typing) are taken only from a native app redeeming the QR-only phone proof with its code, or an existing Mac-link-proved phone client
   (the `phone` claim, decided by `isPhoneClient` and re-read at every token), never from another app holding his token (claude.ai, ChatGPT), never from the main
   session and never from `bun life memory answer-request-for-owner`. The six-character code shown beside the QR approves an ordinary app only. New phone OAuth bindings and Mac-link proofs require the separate QR secret; browser and agent pairings grant no phone claim. Existing Mac-link phones retain theirs without re-pairing. Another client on his token can still ask and answer an ordinary card, as today: that card pushes to
-  his phone and stays in his inbox.
+  his phone and stays open.
 - The phone's notification extension reads the app's tokens (Life's and the voice server's: one Keychain group), to read a card
   for its notification (`NotificationService`). A draft sent from a notification, on the phone or the Watch, rests on
   that device being unlocked (`NotificationContent`). Life asks no Face ID before a send (his ruling of 9 Dec 2026).

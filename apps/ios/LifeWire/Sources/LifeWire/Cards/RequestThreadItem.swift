@@ -363,32 +363,18 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
 
 /// One page of `read_life_conversation`: its asks and its entries.
 public struct ThreadRead: Decodable, Sendable, Equatable, ParsedRead, NamesParties, VersionedRead {
-    /// His opening screen as Life says it (`openingOf`, `host/life-thread.ts`): the greeting, then each part with its line
-    /// and its cards' refs, in his inbox's order, an empty part left out. Only on the first page.
-    public struct Opening: Decodable, Sendable, Equatable {
-        public struct Part: Decodable, Sendable, Equatable {
-            public let part: OpeningPart
-            public let refs: [String]
-            public let says: String
-        }
-        public let greeting: String
-        public let subtitle: String?
-        public let parts: [Part]
-    }
-
     /// Cursor to continue reading older entries inside the same 3-day window (`read_life_conversation`).
     public struct NextEntries: Decodable, Equatable, Sendable {
         public let before: String
         public let beforeId: Int
     }
 
-    /// Every ask of the page, the thread's then the opening screen's it does not hold (his steps, done or still on).
+    /// Every request of the page: the first page holds every open one, whatever it is about.
     public let cards: [RequestThreadItem]
     public let entries: [ThreadWireEntry]
     public let earlier: String?
     public let nextEntries: NextEntries?
     public let version: String?
-    public let opening: Opening?
     public struct Deleted: Decodable, Equatable, Sendable {
         public let id: Int
         public let askKey: String?
@@ -416,11 +402,10 @@ public struct ThreadRead: Decodable, Sendable, Equatable, ParsedRead, NamesParti
     private let byRef: [String: RequestThreadItem]
 
     private enum CodingKeys: String, CodingKey {
-        case items, earlier, nextEntries, version, opening, matchedEntryId, deleted, promptSuggestion,
+        case items, earlier, nextEntries, version, matchedEntryId, deleted, promptSuggestion,
             openQuestions, askJoinGapMs,
             setupTurnedOff
     }
-    private enum OpeningKeys: String, CodingKey { case cards = "asks" }
     private struct Kind: Decodable { let kind: String }
 
     public init(from decoder: any Decoder) throws {
@@ -428,7 +413,6 @@ public struct ThreadRead: Decodable, Sendable, Equatable, ParsedRead, NamesParti
         earlier = try c.decodeIfPresent(String.self, forKey: .earlier)
         nextEntries = try c.decodeIfPresent(NextEntries.self, forKey: .nextEntries)
         version = try c.decodeIfPresent(String.self, forKey: .version)
-        opening = try? c.decodeIfPresent(Opening.self, forKey: .opening)
         deleted = try c.decodeIfPresent([Deleted].self, forKey: .deleted) ?? []
         matchedEntryId = try c.decodeIfPresent(Int.self, forKey: .matchedEntryId)
         promptSuggestion = try c.decodeIfPresent(PromptSuggestion.self, forKey: .promptSuggestion)
@@ -446,25 +430,17 @@ public struct ThreadRead: Decodable, Sendable, Equatable, ParsedRead, NamesParti
             default: break
             }
         }
-        if let o = try? c.nestedContainer(keyedBy: OpeningKeys.self, forKey: .opening),
-            var more = try? o.nestedUnkeyedContainer(forKey: .cards)
-        {
-            while !more.isAtEnd {
-                if let ask = try? RequestThreadItem(from: more.superDecoder()) { cards.append(ask) }
-            }
-        }
         (self.cards, self.entries) = (cards, entries)
         byRef = Dictionary(cards.map { ($0.ref, $0) }) { first, _ in first }
     }
 
     public var parties: [Party] { cards.flatMap { $0.requestForOwner?.parties ?? [] } }
     public func ask(_ ref: String) -> RequestThreadItem? { byRef[ref] }
-    /// What waits on him right now (the opening screen's `now` part), still answerable: the round button's count and the
-    /// app's badge (his ask of 26 Nov 2026: the badge counts only what needs him now, never every open ask).
-    public var nowAsks: [RequestThreadItem] {
-        (opening?.parts.first { $0.part == .now }?.refs ?? []).compactMap(ask).filter(\.isAnswerable)
+    /// What waits on him right now, still answerable: the app's badge counts only these, never every open request.
+    public var waiting: [RequestThreadItem] {
+        cards.filter { $0.isAnswerable && $0.requestForOwner?.isWaitingOnOwner == true }
     }
-    /// The voices he can name now: they fold into one row of the opening screen's questions (`CardRow.voices`).
+    /// The voices he can name now: they fold into one row (`CardRow.voices`).
     public var voices: [RequestThreadItem] { cards.filter { $0.isAnswerable && $0.requestForOwner?.group == .voice } }
 }
 
@@ -489,7 +465,7 @@ public struct QueuedAnswers: Codable, Sendable, Equatable {
     public init() {}
 
     /// Entry by entry: one kept by an older build in a shape this one no longer sends (a string `edit`) is dropped
-    /// alone, its card still in his inbox, never every answer he queued.
+    /// alone, its card still open, never every answer he queued.
     public init(from decoder: any Decoder) throws {
         struct Kept: Decodable {
             let entry: Entry?

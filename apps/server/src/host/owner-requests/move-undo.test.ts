@@ -134,6 +134,12 @@ afterEach(() => {
 
 // Regression undo-reopens-matter-log (#2482): his Undo of Mark step done opened the matter in the legacy store only; the
 // matter log kept it closed.
+/** The requests on his conversation's page. */
+const asksOf = (page: Awaited<ReturnType<typeof readLifeConversation>>) =>
+  "items" in page
+    ? page.items.flatMap((i) => (i.kind === "ask" ? [i] : []))
+    : [];
+
 test("undo-reopens-matter-log: his Undo of Mark step done opens the matter in the matter log too, as his word", async () => {
   ledger({ completed: true });
   await tap();
@@ -221,9 +227,9 @@ test("undo-step-done: his Undo of Mark step done unticks its item, puts the matt
   expect(
     moveEndToUndoOf(readCorrections(), REF, isStoreBack, new Set())
   ).toBeDefined();
-  // His opening screen keeps the card, settled, with its Undo.
+  // The open requests keep the card, settled, with its Undo.
   const shown = await readLifeConversation();
-  expect("opening" in shown && shown.opening?.asks).toContainEqual(
+  expect(asksOf(shown)).toContainEqual(
     expect.objectContaining({
       requestForOwner: expect.objectContaining({
         answer: expect.objectContaining({ options: ["done"] }),
@@ -252,7 +258,7 @@ test("undo-step-done: his Undo of Mark step done unticks its item, puts the matt
     withSources: false,
   });
   const hidden = await readLifeConversation();
-  expect("opening" in hidden && hidden.opening?.asks).toContainEqual(
+  expect(asksOf(hidden)).toContainEqual(
     expect.objectContaining({
       requestForOwner: expect.objectContaining({ context: null, said: null }),
       ref: REF,
@@ -288,10 +294,7 @@ test("undo-step-done: his Undo of Mark step done unticks its item, puts the matt
     moveEndToUndoOf(readCorrections(), REF, isStoreBack, new Set())
   ).toBeUndefined();
   const after = await readLifeConversation();
-  expect(
-    "opening" in after &&
-      after.opening?.asks.some((a) => "ref" in a && a.ref === REF && !a.isOpen)
-  ).toBe(false);
+  expect(asksOf(after).some((a) => a.ref === REF && !a.isOpen)).toBe(false);
   await expect(undoAnswer(REF)).rejects.toThrow("has no answer of his to undo");
 });
 
@@ -307,10 +310,7 @@ test("undo-step-done: an item deleted from his list since, or a matter Life chan
     moveEndToUndoOf(readCorrections(), REF, isMoveEndBack, new Set())
   ).toBeUndefined();
   const shown = await readLifeConversation();
-  expect(
-    "opening" in shown &&
-      shown.opening?.asks.some((a) => "ref" in a && a.ref === REF)
-  ).toBe(false);
+  expect(asksOf(shown).some((a) => a.ref === REF)).toBe(false);
   expect((await oneMatter([M]))?.steps.some((s) => "undo" in s)).toBe(false);
   await expect(undoAnswer(REF)).rejects.toThrow("changed on your list since");
   // Only his tap's tick: the Undo changed nothing.
@@ -479,7 +479,7 @@ test("undo-step-done: a deletion while his tap ran, after its words were read, h
     }
   );
   const shown = await readLifeConversation();
-  expect("opening" in shown && shown.opening?.asks).toContainEqual(
+  expect(asksOf(shown)).toContainEqual(
     expect.objectContaining({
       requestForOwner: expect.objectContaining({ said: expect.anything() }),
       ref: REF,
@@ -496,7 +496,7 @@ test("undo-step-done: a deletion while his tap ran, after its words were read, h
     withSources: false,
   });
   const hidden = await readLifeConversation();
-  expect("opening" in hidden && hidden.opening?.asks).toContainEqual(
+  expect(asksOf(hidden)).toContainEqual(
     expect.objectContaining({
       requestForOwner: expect.objectContaining({ context: null, said: null }),
       ref: REF,
@@ -627,10 +627,7 @@ test("undo-reads-log-event-ids: a new tap with no accepted end has no settled ro
     moveEndToUndoOf(readCorrections(), REF, isMoveEndBack, new Set())
   ).toBeUndefined();
   const thread = await readLifeConversation();
-  expect(
-    "opening" in thread &&
-      thread.opening?.asks.some((a) => "ref" in a && a.ref === REF && !a.isOpen)
-  ).toBe(false);
+  expect(asksOf(thread).some((a) => a.ref === REF && !a.isOpen)).toBe(false);
 });
 
 test("undo-book-resolved-steps: closeWhole Done on synthesized unit refs can be undone without stored log steps", async () => {

@@ -32,24 +32,6 @@ private func makeAskJSON(ref: String, state: String, isOpen: Bool, group: String
     """
 }
 
-private func makeClosedAskJSON(ref: String, undoLine: String? = nil, rateMark: String? = nil, hasRate: Bool = false)
-    -> String
-{
-    let undoJSON = undoLine.map { #""undo":{"line":"\#($0)"}"# } ?? #""undo":null"#
-    let rateJSON: String =
-        if let rateMark {
-            #""rate":{"mark":"\#(rateMark)"}"#
-        } else if hasRate {
-            #""rate":{"mark":null}"#
-        } else {
-            #""rate":null"#
-        }
-    return """
-        {"kind":"ask","ref":"\(ref)","at":"2026-12-20T10:00:00Z","state":"settled","isOpen":false,\
-        "requestForOwner":{"title":"Title \(ref)","question":"Q \(ref)",\(undoJSON),\(rateJSON)}}
-        """
-}
-
 // MARK: - Pure Timeline & CardRow
 
 @Test func pureTimelinePreservesLateRepliesSharedAnswersAndTravelDayBoundaries() throws {
@@ -130,83 +112,6 @@ private func makeClosedAskJSON(ref: String, undoLine: String? = nil, rateMark: S
     thread.endSpokenWake(.wakeRefused, wakeStart: t0)
     #expect(thread.timeline(calendar: calendar).lines == [.spokenWake(wakeID)])
     #expect(thread.heyLifeBubble?.phase == .ended(.wakeRefused))
-}
-
-@Test func inboxStateRetainsSettledRowsForUndoAndClearsOnExplicitRefresh() throws {
-    let openJSON = """
-        {"items":[\(makeAskJSON(ref: "dec_1", state: "needs_you", isOpen: true)),\
-        \(makeAskJSON(ref: "dec_2", state: "needs_you", isOpen: true))],\
-        "opening":{"greeting":"Hi","parts":[{"part":"now","says":"Waiting","refs":["dec_1","dec_2"]}]}}
-        """
-    let settledJSON = """
-        {"items":[\(makeAskJSON(ref: "dec_1", state: "settled", isOpen: false)),\
-        \(makeAskJSON(ref: "dec_2", state: "needs_you", isOpen: true)),\
-        \(makeAskJSON(ref: "dec_3", state: "needs_you", isOpen: true))],\
-        "opening":{"greeting":"Hi","parts":[{"part":"now","says":"Waiting","refs":["dec_2","dec_3"]}]}}
-        """
-    let openRead = try ThreadRead.parsed(openJSON)
-    let settledRead = try ThreadRead.parsed(settledJSON)
-
-    var inbox = InboxState()
-    inbox.apply(openRead, lookup: openRead.ask)
-    #expect(inbox.parts.first?.rows == [.ask("dec_1"), .ask("dec_2")])
-
-    // dec_1 settled and dec_3 arrived: dec_1 stays visible in place so Undo/Rate remain reachable, and dec_3 appears.
-    inbox.apply(settledRead, lookup: settledRead.ask)
-    #expect(inbox.parts.first?.rows == [.ask("dec_2"), .ask("dec_3"), .ask("dec_1")])
-
-    // Explicit pull-to-refresh drops plain finished settled rows, keeping only open asks.
-    inbox.clearSettled(from: settledRead, lookup: settledRead.ask)
-    #expect(inbox.parts.first?.rows == [.ask("dec_2"), .ask("dec_3")])
-}
-
-@Test func inboxPullToRefreshRetainsActionableUndoAndUnratedCardsAndDropsFinishedOnes() throws {
-    let openJSON = """
-        {"items":[\(makeAskJSON(ref: "dec_undo", state: "needs_you", isOpen: true)),\
-        \(makeAskJSON(ref: "dec_rate", state: "needs_you", isOpen: true)),\
-        \(makeAskJSON(ref: "dec_done", state: "needs_you", isOpen: true)),\
-        \(makeAskJSON(ref: "dec_open", state: "needs_you", isOpen: true))],\
-        "opening":{"greeting":"Hi","parts":[{"part":"now","says":"Waiting",\
-        "refs":["dec_undo","dec_rate","dec_done","dec_open"]}]}}
-        """
-    let afterAnswerJSON = """
-        {"items":[\(makeClosedAskJSON(ref: "dec_undo", undoLine: "Deletes for everyone")),\
-        \(makeClosedAskJSON(ref: "dec_rate", hasRate: true)),\
-        \(makeClosedAskJSON(ref: "dec_done", rateMark: "up")),\
-        \(makeAskJSON(ref: "dec_open", state: "needs_you", isOpen: true))],\
-        "opening":{"greeting":"Hi","parts":[{"part":"now","says":"Waiting","refs":["dec_open"]}]}}
-        """
-    let expiredJSON = """
-        {"items":[\(makeClosedAskJSON(ref: "dec_undo")),\
-        \(makeClosedAskJSON(ref: "dec_rate", rateMark: "up")),\
-        \(makeClosedAskJSON(ref: "dec_done", rateMark: "up")),\
-        \(makeAskJSON(ref: "dec_open", state: "needs_you", isOpen: true))],\
-        "opening":{"greeting":"Hi","parts":[{"part":"now","says":"Waiting","refs":["dec_open"]}]}}
-        """
-    let openRead = try ThreadRead.parsed(openJSON)
-    let afterAnswer = try ThreadRead.parsed(afterAnswerJSON)
-    let expired = try ThreadRead.parsed(expiredJSON)
-
-    var inbox = InboxState()
-    inbox.apply(openRead, lookup: openRead.ask)
-    inbox.apply(afterAnswer, lookup: afterAnswer.ask)
-    #expect(inbox.parts.first?.rows == [.ask("dec_open"), .ask("dec_undo"), .ask("dec_rate"), .ask("dec_done")])
-
-    // Pull-to-refresh drops already-finished dec_done, but keeps dec_undo (Undo available) and dec_rate (unrated).
-    inbox.clearSettled(from: afterAnswer, lookup: afterAnswer.ask)
-    #expect(inbox.parts.first?.rows == [.ask("dec_open"), .ask("dec_undo"), .ask("dec_rate")])
-
-    // Once Undo expires and Rate is marked, the next pull-to-refresh drops them cleanly.
-    inbox.clearSettled(from: expired, lookup: expired.ask)
-    #expect(inbox.parts.first?.rows == [.ask("dec_open")])
-}
-
-@Test func inboxDoneGroupsSplitLooksDoneBeforeStillOpen() throws {
-    let rows: [CardRow] = [.ask("e1"), .ask("m1"), .ask("e2"), .ask("m2")]
-    let groups = InboxDoneGroup.groups(of: rows) { $0.hasPrefix("e") }
-    #expect(groups.count == 2)
-    #expect(groups[0] == InboxDoneGroup(kind: .looksDone, rows: [.ask("e1"), .ask("e2")]))
-    #expect(groups[1] == InboxDoneGroup(kind: .stillOpen, rows: [.ask("m1"), .ask("m2")]))
 }
 
 // MARK: - Independent Backward Pagination
@@ -501,7 +406,7 @@ private func makeClosedAskJSON(ref: String, undoLine: String? = nil, rateMark: S
     #expect(thread.historyCursor == LifeThread.HistoryCursor(before: "2026-12-14T00:00:00Z", beforeId: nil))
 }
 
-@MainActor @Test func inboxDraftEditAndMatterHoldSurviveTabSwitchesAndReleaseOnlyOnDismissal() async throws {
+@MainActor @Test func draftEditAndMatterHoldSurviveTabSwitchesAndReleaseOnlyOnDismissal() async throws {
     enum TestPage: TabbedPage {
         case ask(UUID, ref: String)
         var modalNavigation: ModalNavigation? { nil }
@@ -524,20 +429,19 @@ private func makeClosedAskJSON(ref: String, undoLine: String? = nil, rateMark: S
     }
 
     let openJSON = """
-        {"items":[\(makeAskJSON(ref: "dec_inbox", state: "needs_you", isOpen: true)),\
-        \(makeAskJSON(ref: "dec_life", state: "needs_you", isOpen: true))]}
+        {"items":[\(makeAskJSON(ref: "dec_draft", state: "needs_you", isOpen: true)),\
+        \(makeAskJSON(ref: "dec_other", state: "needs_you", isOpen: true))]}
         """
     let read = try ThreadRead.parsed(openJSON)
     cards.read.apply(.succeeded(read, Date(timeIntervalSince1970: 1_797_800_000)))
 
-    let inboxAskID = UUID()
-    pages.selectedTab = .inbox
-    pages.open(.ask(inboxAskID, ref: "dec_inbox"))
-    cards.registerOpenedAsk(id: inboxAskID)
-    cards.changeOpenedAsk(id: inboxAskID, .open("dec_inbox"))
+    let draftAskID = UUID()
+    pages.open(.ask(draftAskID, ref: "dec_draft"))
+    cards.registerOpenedAsk(id: draftAskID)
+    cards.changeOpenedAsk(id: draftAskID, .open("dec_draft"))
 
     cards.beginDraftEdit(
-        DraftEdit(ref: "dec_inbox", title: "Draft", matter: "mat_1", kind: .byHand(original: ["Original"])))
+        DraftEdit(ref: "dec_draft", title: "Draft", matter: "mat_1", kind: .byHand(original: ["Original"])))
     cards.setDraftEditWords("Edited text")
 
     // Wait for Matter hold acquisition.
@@ -546,38 +450,36 @@ private func makeClosedAskJSON(ref: String, undoLine: String? = nil, rateMark: S
     #expect(acquired?.0 == "mat_1" && acquired?.1 == true)
 
     func reconcile() {
-        let mountedIDs = Set(pages.allFieldPages.compactMap(\.what.askID))
-        let mountedRefs = Set(pages.allFieldPages.compactMap(\.what.ref))
+        let mountedIDs = Set(pages.fieldPages.compactMap(\.what.askID))
+        let mountedRefs = Set(pages.fieldPages.compactMap(\.what.ref))
         cards.reconcileMountedAskPages(mountedIDs: mountedIDs, mountedRefs: mountedRefs)
     }
 
-    // Switch to Life, push and pop an unrelated Life Ask, switch to Messaging, and return to Inbox:
-    // the Inbox draft edit, words, opened ask, and Matter hold all stay intact.
-    pages.selectedTab = .life
+    // Push and pop another Ask over it, switch to Messaging and come back: the draft edit, its words, the opened ask
+    // and the Matter hold all stay intact.
+    let otherAskID = UUID()
+    pages.open(.ask(otherAskID, ref: "dec_other"))
     reconcile()
-    let lifeAskID = UUID()
-    pages.open(.ask(lifeAskID, ref: "dec_life"))
-    reconcile()
-    pages.closeOverlays()
+    pages.lifePath.removeLast()
     reconcile()
     pages.selectedTab = .messaging
     reconcile()
-    pages.selectedTab = .inbox
+    pages.selectedTab = .life
     reconcile()
 
-    #expect(cards.draftEdit()?.ref == "dec_inbox")
+    #expect(cards.draftEdit()?.ref == "dec_draft")
     #expect(cards.draftEditWords() == "Edited text")
-    #expect(cards.openedAsk(for: inboxAskID) == "dec_inbox")
+    #expect(cards.openedAsk(for: draftAskID) == "dec_draft")
     #expect(holdEvents.withLock { $0.count } == 1)
 
-    // Actually dismissing the Inbox Ask cancels the draft edit, closes the opened ask, and releases the Matter hold.
+    // Actually dismissing the Ask cancels the draft edit, closes the opened ask, and releases the Matter hold.
     pages.closeOverlays()
     reconcile()
 
     let released = await holds.next()
     #expect(released?.0 == "mat_1" && released?.1 == false)
     #expect(cards.draftEdit() == nil)
-    #expect(cards.openedAsk(for: inboxAskID) == nil)
+    #expect(cards.openedAsk(for: draftAskID) == nil)
 }
 
 @MainActor @Test func concurrentBottomArrivalDuringInFlightLoadEarlierDisablesBottomAnchorUntilPrepend() async throws {
@@ -633,11 +535,11 @@ private func makeClosedAskJSON(ref: String, undoLine: String? = nil, rateMark: S
     #expect(thread.entries.map(\.entry) == [1, 2, 3])
 }
 
-@MainActor @Test func messagingBadgeRefreshesOnInboxTabAsWellAsLifeTab() async throws {
+@MainActor @Test func messagingBadgeRefreshesOnLifeTab() async throws {
     let life = FakeLife()
     let store = MessagingStore(api: life, generation: PairingGeneration(), rows: .kept())
-    store.follow(isActive: true, tab: .inbox)
+    store.follow(isActive: true, tab: .life)
     await store.cardPushed()
     // Stop background badge task cleanly.
-    store.follow(isActive: false, tab: .inbox)
+    store.follow(isActive: false, tab: .life)
 }

@@ -6,5 +6,5 @@ public enum OnboardingStage: Hashable, Sendable {
 public enum OnboardingBeat: CaseIterable, Hashable, Sendable {
     case initialReveal, stageExit, stageHidden, stageSettle, pairExit, pairHidden
     case approvalSettle, approvalReset, advance, returnSettle
-    case pairSettle, declinedReset, allowPreDelay, settingsPreDelay, allSet
+    case pairSettle
 }

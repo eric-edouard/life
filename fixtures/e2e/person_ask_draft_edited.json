@@ -56,7 +56,7 @@
         "lifeLinks": [],
         "matter": null,
         "confirm": [],
-        "openingPart": "questions",
+        "isWaitingOnOwner": false,
         "pushId": "666b54da6e5315ad",
         "cardVersion": "0000000000000000"
       },
@@ -127,7 +127,7 @@
         "matter": null,
         "confirm": [],
         "networkIdentity": null,
-        "openingPart": "questions",
+        "isWaitingOnOwner": false,
         "pushId": "e17351fad95db35b",
         "deepLink": "life://open?kind=requestForOwner&ref=at%3Aperson%3Atest-bakery%7Eperson%3Ainf_kit%7E89ff3122",
         "cardVersion": "0000000000000000"
@@ -224,7 +224,7 @@
             "ref": "person:inf_kit"
           }
         },
-        "openingPart": "questions",
+        "isWaitingOnOwner": false,
         "pushId": "a789ea3107eed39b",
         "deepLink": "life://open?kind=requestForOwner&ref=person%3Ainf_kit",
         "cardVersion": "0000000000000000"
@@ -297,7 +297,7 @@
         "matter": null,
         "confirm": [],
         "networkIdentity": null,
-        "openingPart": "questions",
+        "isWaitingOnOwner": false,
         "pushId": "87f3c9ef6bcd1334",
         "deepLink": "life://open?kind=requestForOwner&ref=same%3Aperson%3Ainf_kit%7Eperson%3Apartner",
         "cardVersion": "0000000000000000"
@@ -389,7 +389,7 @@
         "revised": null,
         "revision": null,
         "confirm": [],
-        "openingPart": "now",
+        "isWaitingOnOwner": true,
         "pushId": "push-dec_000000000001",
         "question": "Send Kit the message?",
         "ref": "dec_000000000001",
@@ -415,106 +415,89 @@
       },
       "state": "needs_you",
       "timeZone": "Africa/Lagos"
-    }
-  ],
-  "opening": {
-    "asks": [
-      {
+    },
+    {
+      "at": "2026-10-13T09:00:00.000Z",
+      "requestForOwner": {
+        "about": [],
+        "asker": "life",
         "at": "2026-10-13T09:00:00.000Z",
-        "requestForOwner": {
-          "about": [],
-          "asker": "life",
-          "at": "2026-10-13T09:00:00.000Z",
-          "clips": [],
-          "context": "A later step seems to show it done.\n\n> Called them.\n\n*an earlier message*",
-          "deadline": null,
-          "draft": null,
-          "goal": null,
-          "group": "ending",
-          "kind": "ending",
-          "likelyPeople": [],
-          "links": [],
-          "notSent": null,
-          "onMatters": [
-            {
-              "id": "matter_aaaaaaaaaaaa",
-              "important": true,
-              "name": "Mend Gran's watch"
-            }
-          ],
-          "onSilence": null,
-          "options": [
-            {
-              "icon": "done",
-              "id": "outdated",
-              "label": "Yes, done",
-              "takes": null
-            },
-            {
-              "icon": "later",
-              "id": "false",
-              "label": "Not yet",
-              "takes": null
-            }
-          ],
-          "question": "Is this done?",
-          "ref": "matter_aaaaaaaaaaaa",
-          "ridesOn": {
-            "matterIds": ["matter_aaaaaaaaaaaa"],
-            "matters": 1,
-            "observations": 0,
-            "pages": 0
-          },
-          "said": {
-            "at": null,
-            "by": null,
-            "channel": null,
-            "text": "The shop has fixed the strap",
-            "to": null
-          },
-          "since": {
-            "at": null,
-            "by": null,
-            "channel": null,
-            "text": "Called them.",
-            "to": null
-          },
-          "subject": null,
-          "title": "Mend the strap",
-          "lifeLinks": [],
-          "matter": {
+        "clips": [],
+        "context": "A later step seems to show it done.\n\n> Called them.\n\n*an earlier message*",
+        "deadline": null,
+        "draft": null,
+        "goal": null,
+        "group": "ending",
+        "kind": "ending",
+        "likelyPeople": [],
+        "links": [],
+        "notSent": null,
+        "onMatters": [
+          {
             "id": "matter_aaaaaaaaaaaa",
             "important": true,
             "name": "Mend Gran's watch"
+          }
+        ],
+        "onSilence": null,
+        "options": [
+          {
+            "icon": "done",
+            "id": "outdated",
+            "label": "Yes, done",
+            "takes": null
           },
-          "confirm": [],
-          "networkIdentity": null,
-          "contactsCard": null,
-          "openingPart": "done",
-          "pushId": "e52ca6decc8abd30",
-          "deepLink": "life://open?kind=requestForOwner&ref=matter_aaaaaaaaaaaa",
-          "cardVersion": "0000000000000000"
-        },
-        "isOpen": true,
-        "kind": "ask",
-        "later": null,
+          {
+            "icon": "later",
+            "id": "false",
+            "label": "Not yet",
+            "takes": null
+          }
+        ],
+        "question": "Is this done?",
         "ref": "matter_aaaaaaaaaaaa",
-        "state": "needs_you",
-        "timeZone": "Africa/Lagos"
-      }
-    ],
-    "greeting": "Hi",
-    "parts": [
-      {
-        "part": "now",
-        "refs": ["dec_000000000001"],
-        "says": "Here's what's waiting on you right now:"
+        "ridesOn": {
+          "matterIds": ["matter_aaaaaaaaaaaa"],
+          "matters": 1,
+          "observations": 0,
+          "pages": 0
+        },
+        "said": {
+          "at": null,
+          "by": null,
+          "channel": null,
+          "text": "The shop has fixed the strap",
+          "to": null
+        },
+        "since": {
+          "at": null,
+          "by": null,
+          "channel": null,
+          "text": "Called them.",
+          "to": null
+        },
+        "subject": null,
+        "title": "Mend the strap",
+        "lifeLinks": [],
+        "matter": {
+          "id": "matter_aaaaaaaaaaaa",
+          "important": true,
+          "name": "Mend Gran's watch"
+        },
+        "confirm": [],
+        "networkIdentity": null,
+        "contactsCard": null,
+        "isWaitingOnOwner": false,
+        "pushId": "e52ca6decc8abd30",
+        "deepLink": "life://open?kind=requestForOwner&ref=matter_aaaaaaaaaaaa",
+        "cardVersion": "0000000000000000"
       },
-      {
-        "part": "done",
-        "refs": ["matter_aaaaaaaaaaaa"],
-        "says": "Done, or still on?"
-      }
-    ]
-  }
+      "isOpen": true,
+      "kind": "ask",
+      "later": null,
+      "ref": "matter_aaaaaaaaaaaa",
+      "state": "needs_you",
+      "timeZone": "Africa/Lagos"
+    }
+  ]
 }

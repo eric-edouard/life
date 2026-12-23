@@ -27,12 +27,12 @@ import type { AgentService } from "../store/agent-service-writes";
 // code from the tool and its arguments, and each block once it passed its checks.
 
 /**
- * The requests an `items` block may name: those his phone draws, the open requests for the owner `readLifeConversation` holds (its items and its
- * opening's), but one his Later holds. Any other ref must be a matter (philosophy.md "Items and asks").
+ * The requests an `items` block may name: those his phone draws, the open requests for the owner among `readLifeConversation`'s items, but one his
+ * Later holds. Any other ref must be a matter (philosophy.md "Items and asks").
  */
 async function readVisibleRequestsForOwner() {
   const t = await readLifeConversation();
-  const held = "items" in t ? [...t.items, ...(t.opening?.asks ?? [])] : [];
+  const held = "items" in t ? t.items : [];
   return new Set(
     held.flatMap((i) =>
       i.kind === "ask" && i.isOpen && !i.later ? [i.ref] : []

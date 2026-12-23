@@ -195,7 +195,7 @@ public struct MCPLifeAPI: LifeAPI {
 
     public init(client: MCPClient) { self.client = client }
 
-    /// Only the card a push names (none once answered), with the inbox's counts: what a notification reads.
+    /// Only the card a push names (none once answered), with the counts: what a notification reads.
     public func readPendingOwnerRequests(pushId: String, for target: PairingTarget) async throws -> String {
         try await readPendingOwnerRequests(pushId: pushId, for: target, timeout: nil)
     }

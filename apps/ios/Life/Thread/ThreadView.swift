@@ -6,7 +6,8 @@ import ServerAPI
 import SwiftUI
 
 /// The Life tab's conversation: one continuous, bottom-anchored chat of the turns `ThreadTimeline` works out, older
-/// history read as he scrolls up (`LifeThread.loadEarlier`). His asks waiting on him live in the Inbox tab.
+/// history read as he scrolls up (`LifeThread.loadEarlier`). An agent's question or draft is a row at
+/// its own time until he answers it; everything else that is open is on its own page.
 struct ThreadView: View {
     let thread: LifeThread
     @Binding var isInterviewShown: Bool
@@ -150,6 +151,12 @@ struct ThreadView: View {
                 .equatable()
             }
             .padding(.top, max(0, topGap - catalog.number("thread.itemGap")))
+        case .request(let ask, let day, let isDayApart):
+            VStack(alignment: .leading, spacing: catalog.number("thread.itemGap")) {
+                if let day { mark(day).padding(.top, isDayApart ? Metrics.Spacing.s : Metrics.Spacing.zero) }
+                ItemRow(ask: ask)
+            }
+            .padding(.top, max(0, catalog.number("thread.turnGap") - catalog.number("thread.itemGap")))
         case .spokenWake:
             // All live pendant listening and ended/error notices live inside the composer, never as fake chat bubbles.
             EmptyView()
@@ -418,14 +425,20 @@ struct ThreadView: View {
                 prependAnchorID = lines[first].turnID
             }
         } else if isNearTop, scrollState.hasUserScrolled, thread.hasEarlier {
-            prependAnchorID = lines.first?.turnID
+            // A turn, never an ask older than all that is loaded: the turns coming in take their places around it.
+            let firstTurn = lines.first { if case .turn = $0 { true } else { false } }
+            prependAnchorID = (firstTurn ?? lines.first)?.turnID
             Task { await thread.loadEarlier() }
         }
     }
 
+    private var threadRows: [RequestThreadItem] {
+        cards.threadRows { life.isDraftDiscarded($0.ref, cardVersion: $0.cardVersion, options: $0.options) }
+    }
+
     var body: some View {
         let hiddenIDs = hiddenUnverifiedRefusalIDs
-        let timeline = thread.timeline(calendar: calendar, hiding: hiddenIDs)
+        let timeline = thread.timeline(calendar: calendar, hiding: hiddenIDs, requests: threadRows)
         let latestVisibleEntryID = thread.entries.last { !hiddenIDs.contains($0.id) }?.id
         let lines = timeline.lines
         // Answers to the questions above keep their turn where he reads it: they share its pinned room.

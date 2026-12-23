@@ -76,10 +76,9 @@ private func snapshot(_ phase: String, _ current: String = "1.0.0", deferred: Bo
     let offer = try snapshot("available")
     _ = await updates.refresh(paired) { _, _ in .status(offer) }
     await updates.choose(.later, status: offer, for: paired) { _, _ in .received }
-    #expect(!updates.showsInInbox)
     let quiet = try snapshot("available", deferred: true)
     _ = await updates.refresh(paired) { _, _ in .status(quiet) }
-    #expect(!updates.showsInInbox && updates.canChoose)
+    #expect(updates.canChoose)
     await updates.choose(.update, status: quiet, for: paired) { _, _ in .received }
     #expect(updates.expected == "2.0.0")
     _ = await updates.refresh(paired) { _, _ in .status(try snapshot("rolledBack", "3.0.0")) }
@@ -125,7 +124,7 @@ private func snapshot(_ phase: String, _ current: String = "1.0.0", deferred: Bo
     let paired = PairedLife(origin: testURL("https://example.invalid"), generation: 1)
     let updates = HostUpdates(defaults: defaults)
     _ = await updates.refresh(paired) { _, _ in .status(try snapshot("desktop", deferred: true)) }
-    #expect(!updates.showsInInbox && !updates.canChoose)
+    #expect(!updates.canChoose)
     let offer = try snapshot("available")
     _ = await updates.refresh(paired) { _, _ in .status(offer) }
     await updates.choose(.update, status: offer, for: paired) { _, _ in throw URLError(.timedOut) }
@@ -135,10 +134,8 @@ private func snapshot(_ phase: String, _ current: String = "1.0.0", deferred: Bo
     }
     #expect(updates.canChoose && updates.expected == nil)
     await updates.choose(.update, status: offer, for: paired) { _, _ in .received }
-    for first in [true, false] {
-        _ = await updates.refresh(paired) { _, _ in .status(try snapshot("updated", "2.0.0")) }
-        #expect(updates.showsInInbox == first)
-    }
+    _ = await updates.refresh(paired) { _, _ in .status(try snapshot("updated", "2.0.0")) }
+    #expect(updates.expected == nil)
 }
 
 @Test func phoneProtocolOverlapAndPilotBuildAreIndependent() {
@@ -164,49 +161,13 @@ private func snapshot(_ phase: String, _ current: String = "1.0.0", deferred: Bo
     let updates = HostUpdates()
     let check = PhoneVersionFit(range: "2-2", pilot: nil, installed: nil)
     _ = await updates.refresh(paired) { _, _ in .inactive(check) }
-    #expect(updates.showsInInbox && !updates.showsComputerInInbox)
+    #expect(updates.phone?.advice == .updatePhone && !updates.canChoose)
     _ = await updates.refresh(paired) { _, _ in .status(try snapshot("available"), check) }
     #expect(updates.canChoose && updates.phone?.advice == .updatePhone)
     _ = await updates.refresh(paired) { _, _ in throw URLError(.timedOut) }
     #expect(updates.phone == nil)
     updates.reset()
-    #expect(!updates.showsInInbox)
-}
-
-@MainActor @Test func inboxBadgeFollowsSingleBadgeDisciplineAndZeroDuringProgress() async throws {
-    let paired = PairedLife(origin: testURL("https://example.invalid"), generation: 1)
-    let updates = HostUpdates()
-    let newer = PhoneVersionFit(range: "1-1", pilot: "20260102.1200", installed: "20260101.1200")
-    let computer = PhoneVersionFit(range: "1-1", pilot: nil, installed: nil, supported: 2...2)
-    let phone = PhoneVersionFit(range: "2-2", pilot: nil, installed: nil)
-    let offer = try snapshot("available")
-    _ = await updates.refresh(paired) { _, _ in .status(offer) }
-    #expect(updates.inboxWaitingCount == 1)
-    _ = await updates.refresh(paired) { _, _ in .status(offer, computer) }
-    #expect(updates.inboxWaitingCount == 1)
-    // Even when BOTH computer and phone need updates, Inbox shows a single badge (1, never 2).
-    for check in [newer, phone] {
-        _ = await updates.refresh(paired) { _, _ in .inactive(check) }
-        #expect(updates.inboxWaitingCount == 1)
-        _ = await updates.refresh(paired) { _, _ in .status(offer, check) }
-        #expect(updates.inboxWaitingCount == 1)
-        _ = await updates.refresh(paired) { _, _ in .status(try snapshot("available", deferred: true), check) }
-        #expect(updates.inboxWaitingCount == 1)
-    }
-    // Zero badges during active progress (downloading, installing, checking).
-    for active in ["downloading", "waiting", "installing", "checking"] {
-        _ = await updates.refresh(paired) { _, _ in .status(try snapshot(active)) }
-        #expect(updates.inboxWaitingCount == 0)
-    }
-    // Genuine recovery attention raises 1 badge.
-    _ = await updates.refresh(paired) { _, _ in .status(try snapshot("rolledBack")) }
-    #expect(updates.inboxWaitingCount == 1)
-    _ = await updates.refresh(paired) { _, _ in throw URLError(.timedOut) }
-    #expect(updates.inboxWaitingCount == 0)
-    _ = await updates.refresh(paired) { _, _ in .inactive(computer) }
-    #expect(updates.inboxWaitingCount == 1)
-    updates.reset()
-    #expect(updates.inboxWaitingCount == 0)
+    #expect(updates.phone == nil)
 }
 
 @Test func twoDevicesUpdateTheComputerFirstUnlessItAlreadyNeedsANewerPhone() {

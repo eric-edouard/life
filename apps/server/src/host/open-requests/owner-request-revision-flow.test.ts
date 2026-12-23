@@ -21,7 +21,7 @@ import { submittedRequestOf } from "../../memory/needs-owner/submitted-request-s
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { REVISION_WAIT } from "../../memory/owner-requests/submitted-request-state";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
-import { readPendingOwnerRequests } from "./inbox";
+import { readPendingOwnerRequests } from "./open-requests";
 
 // Regression case (4 Dec 2026, made-up names): a paired agent's card held a French draft to a supplier; he asked for
 // it in Thai. His words went to Ask Life, a second card appeared elsewhere in his list and the French one stayed up.
@@ -177,7 +177,7 @@ test("stopped-revision: his Stop keeps the old words, gives his Send back at onc
   );
 });
 
-test("cached-inbox-revision-wait: the inbox read through its cache shows not changed once the 10 minutes pass, with no file changed", async () => {
+test("cached-requests-revision-wait: the open requests read through its cache shows not changed once the 10 minutes pass, with no file changed", async () => {
   const { id } = await card(AGENT);
   await askRevision(id, "Shorter");
   const revisionOf = async () => {

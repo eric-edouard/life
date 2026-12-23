@@ -122,13 +122,13 @@ extension LifeStore {
 
     // MARK: Asks
 
-    /// Opens a notification's card without a read (cached inbox, held push, or notification payload) and holds it.
+    /// Opens a notification's card without a read (cached read, held push, or notification payload) and holds it.
     func holdNotifiedAsk(pushId: String, kept: String?, origin: String?, client: String?) -> RequestThreadItem? {
         cards.notifiedAsk(
             pushId: pushId, kept: kept, origin: origin, client: client, pairedWith: pairedTarget, at: now())
     }
 
-    /// Resolves a notification card from Life when not yet cached, refreshing the inbox and falling back to direct
+    /// Resolves a notification card from Life when not yet cached, refreshing the thread and falling back to direct
     /// fetch. Rejects an explicitly mismatched `(origin, client)` stamp before touching cache or network, and combines
     /// both reads' outcomes via `LifeLinkRead.combineNotificationMiss(targeted:thread:)` so a confirmed absence never
     /// promises reconnect while an offline failure retries on reconnect.

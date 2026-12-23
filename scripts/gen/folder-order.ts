@@ -73,7 +73,7 @@ export const HOST_DIR = "apps/server/src/host/";
 export const HOST_FOLDERS = [
   "platform",
   "health",
-  "inbox",
+  "open-requests",
   "connector",
   "updates",
   "processes",

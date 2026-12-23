@@ -82,7 +82,7 @@
         "revision": null,
         "visual": null,
         "confirm": [],
-        "openingPart": "now",
+        "isWaitingOnOwner": true,
         "pushId": "push-dec_000000000001",
         "question": "Send Kit the message?",
         "ref": "dec_000000000001",
@@ -117,12 +117,6 @@
     "fix:signed-out/linkedin",
     "fix:broken/google"
   ],
-  "opening": {
-    "asks": [],
-    "greeting": "Hi",
-    "parts": [],
-    "subtitle": "Nothing's waiting on you."
-  },
   "askJoinGapMs": 15000,
   "version": "fixed"
 }

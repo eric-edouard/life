@@ -197,7 +197,7 @@ export const Ask = z
       .enum(["now", "good_moment", "none"])
       .optional()
       .describe(
-        "Your call on telling him: `now` (push at once), `good_moment` (push when his moment allows), `none` (his inbox, no push). Unset: `now` when due within 12 h, else `none`. His interruption level, interrupt, quiet, batch and a bad moment still decide (`ask/push`)."
+        "Your call on telling him: `now` (push at once), `good_moment` (push when his moment allows), `none` (the open requests, no push). Unset: `now` when due within 12 h, else `none`. His interruption level, interrupt, quiet, batch and a bad moment still decide (`ask/push`)."
       ),
     question: oneLine(120),
     /** The id of the option Life recommends, drawn full width; required of a new card. */

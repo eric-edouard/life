@@ -222,7 +222,7 @@ export default {
     ...lifeRule("no-silent-catch", ["apps/**/*.ts", "packages/**/*.ts"]),
     ...lifeRule("no-tools-in-model-calls", ["apps/server/src/models/**"]),
     ...lifeRule("no-ttl-projection-expiry", [
-      "apps/server/src/memory/asks/opening-part.ts",
+      "apps/server/src/memory/asks/what-waits.ts",
       "apps/server/src/memory/owner-requests/**",
       "apps/server/src/memory/needs-owner/**",
       "apps/server/src/memory/lookups/**",

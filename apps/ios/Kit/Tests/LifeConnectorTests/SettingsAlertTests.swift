@@ -434,3 +434,25 @@ private func everySetupStep() throws -> [(id: String, isSkippable: Bool)] {
     #expect(gone.state == .done && gone.lead == there.lead)
     #expect(ComputerStepStage("unlock", view: nil, isOutOfReach: false).state == .unknown)
 }
+
+/// Settings shows each problem once and misses none: a fix an alert already says is left out, any other is a row.
+@Test func aFixNoAlertSaysIsStillListed() throws {
+    func fix(_ ref: String) throws -> RequestForOwner {
+        try JSONDecoder.wire.decode(
+            RequestForOwner.self,
+            from: Data(
+                #"{"ref":"\#(ref)","cardVersion":"0","group":"fix","title":"T","question":"Q","asker":"life","options":[],"clips":[],"likelyPeople":[],"links":[]}"#
+                    .utf8))
+    }
+    let refs = [
+        "fix:broken/ai", "fix:broken/access", "fix:broken/backup", "fix:broken/google", "fix:signed-out/whatsapp",
+        "fix:not-linked/line", "fix:phone-push/2026-12-05T16:31:28.000Z",
+    ]
+    let fixes = try refs.map(fix)
+    #expect(SettingsAlert.unsaid(fixes, by: []).map(\.ref) == refs)
+    let said: [SettingsAlert] = [
+        .memoryAIStopped(.other(why: nil)), .accessGone, .backupStopped, .signedOut(source: "whatsapp", name: "WhatsApp"),
+        .stepStopped(id: "google", name: "Google", about: nil),
+    ]
+    #expect(SettingsAlert.unsaid(fixes, by: said).map(\.ref) == Array(refs.suffix(2)))
+}

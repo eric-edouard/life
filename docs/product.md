@@ -54,11 +54,13 @@ that safe.
 6. Ask well, so as to ask less. One decision per card: what, why, and what each answer does. The likely answer
    ready to tap. Never ask what Life can read, never ask twice what was answered, and never remind someone of what they
    already know. Code holds the card's part of this (`OWNER_REQUEST_SELF_CHECK`, `memory/owner-requests/request-submission.ts`).
-   But an open step of the person's stays asked until it ended or their word, never hidden by its age, date, sender
+   But an open step of the person's on a matter stays asked until it ended or their word, never hidden by its age, date, sender
    or a stopped agent (his rule of 27 Nov 2026; `open-steps-asked.test.ts` walks every path). Only their own words
    ("don't ask me about code work"), or its being someone else's or their own work done elsewhere, move it to its
    matter's page alone; never a promise to a person, a due day or money without their words. A bill owed for
    something delivered, with no due day, blocks a week on, until they say it is paid (his words of 28 Nov 2026).
+   A lone to-do or promise no matter holds is only noticed: no card, no badge, there when they ask what else is open
+   (his ruling of 22 Dec 2026, "by default life should be a bit more silent").
 7. A few things stay on screen. Where the stakes are immediate, a button beats a conversation: what is waiting on the
    person, the pendant (its dot opens its page, with Pause as a switch that acts at once; his ruling of 27 Nov 2026) and
    what is broken. While it catches up on a long backlog (a first sync of a used pendant can take hours), its page
@@ -81,14 +83,10 @@ that safe.
    A confirmed profile immediately clears invitations for that computer, even if an earlier read finishes late. Below that state, the pendant's page shows where his sound is (pendant, phone, computer) with the one
    thing to say about it, then the last things heard, live: at most a day, about 40 turns. Words show as soon as they
    exist; a voice not listened to yet, a guess and a voice nobody knows each look like what they are, and nothing unknown
-   is said as fine. These few are the only fixed points; everything else Life brings up. The phone opens on them (his yes
-   of 26 Nov 2026): on a first launch, or back after 5 minutes away (relaunch included; his yes of 6 Dec 2026), a clean
-   screen greets him, then Life's parts in order (what waits on him now, its questions, then "Done, or still on?": what Life has evidence is done first, then every
-   other step of his, quiet and private matters included, each with Done, Not now and Drop and, when newer than the step, when it was last mentioned and where, linked ("Last mentioned 12 Oct, in your chat with Mia."); his picks of 5 and 6 Dec
-   2026: the app is his inbox, his to clean), each Life's sentence, at most 3 rows and a muted "Show N more" pill on the left that unfolds the rest in
-   place; the greeting is "Hi"; an empty part is left out; the count stays the open "now" total. Show earlier brings
-   back a day at a time. Back sooner, the sitting continues (after a force close, scrolled to the latest). Unsent
-   words stay in the field while the app stays running.
+   is said as fine. These few are the only fixed points; everything else Life brings up.
+   The phone opens on the chat, where he left it. What waits on him has no page of its own (the owner, 23 Dec 2026):
+   each thing is said once where it belongs ("What waits on him" below). Unsent words stay in the field while the app
+   stays running.
 8. Life's insides never show; what it did always can. No agents, roles, models or prompts on screen (agent health
    lives only in Settings' diagnostics); while Life works, one quiet step line that changes with each read ("Reading
    your chats") (his decision of 28 Nov 2026). What was done is always findable, and undoable where it can be.
@@ -203,10 +201,10 @@ before it goes puts the ask back to Listening, and the next end checks it all ag
 
 ### iPhone updates
 
-The paired iPhone checks on foreground and while active. Inbox says which side to update when the
+The paired iPhone checks on foreground and while active. Settings says which side to update when the
 phone protocol generation ranges do not overlap. A newer external pilot build alone offers TestFlight
 without claiming incompatibility. Settings shows the installed build and what the computer knows.
-The Inbox badge counts each device needing attention once. Turning off update checks stops remote
+Turning off update checks stops remote
 lookups and offers while the paired devices still compare their local protocol ranges.
 Missing information stays unknown. No warning blocks recording, pairing or computer recovery.
 
@@ -215,8 +213,7 @@ Missing information stays unknown. No warning blocks recording, pairing or compu
 Ask Life to check for an update on the paired computer. With checks enabled, Life can reopen the desktop prompt
 even after Later. Confirm there or on the phone when offered. A queued check only means the request was recorded.
 
-On his instruction of 20 Dec 2026, the paired phone shows a computer update in the Inbox tab
-and in Settings. It reads the live offer, with the current and offered versions and release notes.
+On his instruction of 20 Dec 2026, the paired phone shows a computer update in Settings. It reads the live offer, with the current and offered versions and release notes.
 It creates no request in memory. An eligible offer gives Update and Later. Later quiets the reminder and
 leaves the offer in Settings. Unsupported or unverified installs direct the owner to the computer.
 The phone gets one notification per new version, never for a deferred one nor under Only what I ask (it is announced once he
@@ -345,9 +342,9 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   paired computer needs a profile. Closing it returns to onboarding and checks again. **Open Life** works throughout
   the wait. Pendant setup and the final screen distinguish a remembered pairing, a live link and the last completed
   pendant sync on this iPhone. **Cancel pairing and finish later** stops this attempt. Pair again in Settings.
-- Once paired, the phone has three tabs, Life, Inbox and Messaging (no tab bar during onboarding). There is no sidebar. On an iPhone and on the
-  Duo open upright they are three small icons centred under the field, the chosen one on a flat quiet pill that turns
-  to clear glass only while it moves, Inbox's and Messaging's with their counts; they hide while he types and on a chat page. On the Duo open
+- Once paired, the phone has two tabs, Life and Messaging (no tab bar during onboarding). There is no sidebar. On an iPhone and on the
+  Duo open upright they are two small icons centred under the field, the chosen one on a flat quiet pill that turns
+  to clear glass only while it moves, Messaging's with its count; they hide while he types and on a chat page. On the Duo open
   on its side, or folded and held sideways, they are the system's own tabs in the vertical bar on the right edge, with
   the Pendant and Settings above them. It opens on Life after a
   cold launch or 5 minutes or more away, else on the tab he left; a link or push opens on its own tab. A `chat:` link
@@ -478,7 +475,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   the marks are off: rows
   don't swipe and every menu entry, Mute's included, is greyed, while the chats he holds stay at full contrast to read
   and open; a network signed out on his Mac keeps its Life-only marks.
-- An agent's card is in his inbox at once; when it buzzes follows his choice (`minInterruptImpact`) and what its asker
+- An agent's card is open at once; when it buzzes follows his choice (`minInterruptImpact`) and what its asker
   asked (`push`):
 
   | Asked | Only what I ask | Urgent only | Life decides (default) |
@@ -521,6 +518,19 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
 - A spoken ask has one notification: "heard" at once, then the answer, or what went wrong, in its place (his "Replace with
   answer", 17 Dec 2026). A tap on an exact alert opens the message it matched. "Open in Calendar" on an appointment Life
   can't read says why and offers to open Calendar.
+- What waits on him (the owner, 23 Dec 2026). No page lists it: each thing reaches him where it belongs, and "what's
+  waiting on me?" always gives the whole list.
+
+  | What | Where he finds it |
+  | --- | --- |
+  | Broken setup | one line at the top of the chat, and its notification |
+  | An agent's draft or decision, a sign-in, Face ID or payment it needs | its notification, the chat or matter it belongs to, and one row in the chat with Life at the time it was asked, until he answers |
+  | His own steps | no card: Life brings up the few that matter; "what's open?" gives the rest |
+  | Whose voice, who is this | the person's page, and "Who is this?" on the voices page in Settings |
+  | Undo and Rate | the matter, or by asking Life |
+  | An update, setup left to finish, what only works with less | Settings |
+
+  The app's badge counts agents' questions and broken setup, never his own steps.
 - Broken setup (the owner, 23 Dec 2026): when the AI, Full Disk Access, voice, Life's checking, a messaging network, Google
   or the backup worked and stopped, and Life's own repair did not bring it back within 10 minutes, he gets one
   notification ("WhatsApp is signed out"; the backup's only after a day) and one line at the top of the chat until it works.

@@ -56,7 +56,6 @@ import {
   WAIT_MS,
 } from "../agents/change-registered-agent";
 import type { Caller, ProgressStep, ToolCall } from "../connector/tool-call";
-import { readOpenRequestForOwner } from "../inbox/inbox";
 import {
   closedStepOf,
   endByHisWord,
@@ -68,6 +67,7 @@ import {
   noteCardPartSent,
 } from "../messaging/card-sends-in-flight";
 import { freshenChannel } from "../messaging/chat-sync";
+import { readOpenRequestForOwner } from "../open-requests/open-requests";
 import { clearComputerHandoff } from "../platform/computer-handoffs";
 import {
   checkMessagesAutomation,
@@ -92,7 +92,7 @@ type AnswerCall = ToolCall &
   };
 
 // Read proof from stored answers and events. Return after recording the outcome, without waiting
-// for the requester or inbox. Report each step and its time limit before running it.
+// for the requester. Report each step and its time limit before running it.
 
 const POLL_MS = 500;
 
@@ -290,8 +290,8 @@ const saidOf = (
   ]);
 
 /**
- * The open request `ref` his answer goes to: his open typed card and a Face ID check (held off his inbox while his
- * phone's Ask Life confirms it inline) from the card itself (`agentQuestionsNow`'s default), any other from his inbox.
+ * The open request `ref` his answer goes to: his open typed card and a Face ID check (held off the open requests while his
+ * phone's Ask Life confirms it inline) from the card itself (`agentQuestionsNow`'s default), any other from the open requests.
  */
 const readRequestForAnswer = (ref: string, known?: SubmittedRequestForOwner) =>
   known &&
@@ -503,9 +503,7 @@ async function answer(
     isDropped: requestIsDropped,
     limitMs,
   } = await resolveOwnerRequestAct(known, a, report);
-  const starts =
-    (open.group === "new matter" || open.group === "your move") &&
-    a.options[0] === "start";
+  const starts = open.group === "your move" && a.options[0] === "start";
   // A your move's Mark step done or Drop, or an ending's Yes done, closes its steps/matter, read before the plan so its limit counts the ticks.
   const move = await resolveMoveClosure(open, a.options[0]);
   report({
@@ -524,11 +522,11 @@ async function answer(
       known ? requestIsDropped : move.isDropped
     ),
   });
-  // A new matter's Start: the agent service's start, as `change_registered_agent` asks it; its own plan is in this one.
+  // A your move's Start: the agent service's start, as `change_registered_agent` asks it; its own plan is in this one.
   let start: Awaited<ReturnType<typeof changeRegisteredAgent>> | null = null;
   const startAgent: StartAgent = async (c, goal) => {
     start = await changeRegisteredAgent(
-      // The matter's id: a new matter's ref, a your move card's matter.
+      // The card's matter.
       { action: "start", said: goal, step: c.matter?.id ?? c.ref },
       {
         ...call,

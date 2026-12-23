@@ -37,35 +37,3 @@ public enum CardRow: Codable, Hashable, Sendable {
     }
 }
 
-/// One labeled group inside Inbox's "Done, or still on?" section ("Looks done" before "Still open").
-public struct InboxDoneGroup: Equatable, Sendable {
-    public enum Kind: Equatable, Sendable {
-        case looksDone
-        case stillOpen
-    }
-
-    public let kind: Kind
-    public let rows: [CardRow]
-
-    public init(kind: Kind, rows: [CardRow]) {
-        self.kind = kind
-        self.rows = rows
-    }
-
-    /// Splits "Done, or still on?" rows into "Looks done" (`isEnding == true`) and "Still open".
-    public static func groups(of rows: [CardRow], isEnding: (String) -> Bool) -> [Self] {
-        var looksDone: [CardRow] = []
-        var stillOpen: [CardRow] = []
-        for row in rows {
-            if case .ask(let ref) = row, isEnding(ref) {
-                looksDone.append(row)
-            } else {
-                stillOpen.append(row)
-            }
-        }
-        var groups: [Self] = []
-        if !looksDone.isEmpty { groups.append(Self(kind: .looksDone, rows: looksDone)) }
-        if !stillOpen.isEmpty { groups.append(Self(kind: .stillOpen, rows: stillOpen)) }
-        return groups
-    }
-}

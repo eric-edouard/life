@@ -10,9 +10,10 @@ import {
 import { clock } from "../../core/clock";
 import { digest } from "../../core/hash";
 import {
-  inboxOf,
-  isInboxRequestForOwner,
-} from "../../memory/asks/opening-part";
+  requestCountsOf,
+  isListedRequest,
+  waitingCountOf,
+} from "../../memory/asks/what-waits";
 import { readDraftShown } from "../../memory/lookups/draft-shown";
 import type { PaymentEvidenceCard } from "../../memory/lookups/payment-evidence";
 import { readPaymentEvidenceProblem } from "../../memory/lookups/payment-evidence";
@@ -65,7 +66,7 @@ export const requestHoldersOf = (
   });
 };
 
-/** What agents hold (`HeldRead`); null while the agent service is off or unreadable (then no new matter is offered). */
+/** What agents hold (`HeldRead`); null while the agent service is off or unreadable (then no card offers a Start). */
 function readHeld(): HeldRead | null {
   const stamp = readAgentServiceStore(heldStampOf, "");
   if (stamp.state !== "ok") {
@@ -92,14 +93,14 @@ const hostChecksNow = () => ({
 
 /**
  * Every open check now (`readRequestsForOwner`), of every kind, excluding agent payment cards whose cited evidence
- * fails live provenance. An agent's card shows by the one visibility rule (`DRAFT_READERS.inbox`), so his inbox and
+ * fails live provenance. An agent's card shows by the one visibility rule (`DRAFT_READERS.openRequests`), so the open requests and
  * every screen read the same card the same way.
  */
 export const readOpenRequests = async (
   o: { coldNamingWaitMs?: number; now?: Date } = {}
 ) => {
   const open = await readRequestsForOwner(readHeld(), hostChecksNow(), o);
-  return open.filter(readIsRequestShownTo("inbox", o.now));
+  return open.filter(readIsRequestShownTo("openRequests", o.now));
 };
 
 /**
@@ -107,7 +108,7 @@ export const readOpenRequests = async (
  * its payment check included), any other by its payment check alone (`isSafePaymentCard`).
  */
 const readIsRequestShownTo = (
-  reader: "inbox" | "readMatter",
+  reader: "openRequests" | "readMatter",
   now = clock()
 ) => {
   const stored = readAll();
@@ -119,7 +120,7 @@ const readIsRequestShownTo = (
       c.group === "agent question" && c.ref !== undefined
         ? stored.get(c.ref)
         : undefined;
-    // Each card here is open by the inbox's own reading (an answer whose look never finished is voided); the rule
+    // Each card here is open by the open requests' own reading (an answer whose look never finished is voided); the rule
     // judges the rest.
     return d === undefined
       ? isSafePaymentCard(c)
@@ -139,11 +140,22 @@ export const isSafePaymentCard = (
 ): boolean =>
   c.group !== "agent question" || readPaymentEvidenceProblem(c) === undefined;
 
-/** His inbox now: the open requests for the owner it shows (`isInboxRequestForOwner`: an ending check shows on its matter's page only). The badge, pushes, the status's `left`, the nightly and his phone's inbox read it. */
-export const readInboxRequestsForOwner = async () =>
-  (await readOpenRequests()).filter(isInboxRequestForOwner);
+/** The open requests now, the whole list (`isListedRequest`): pushes, the status, the overview and the nightly read it. */
+export const readListedRequests = async () =>
+  (await readOpenRequests()).filter(isListedRequest);
 
-/** Every open check now with the key it was read from (`ownerRequestsAndKeyNow`): for the connector's versioned reads, the cards his inbox shows (`readIsRequestShownTo`), the refs it hides folded into the key (a deletion or a Later changes no request line). */
+/** Until when his Later holds an open request, read once for a whole list. */
+const readRequestLater = () => {
+  const laterUntil = readLaterUntil();
+  return (c: Pick<RequestForOwner, "deadline" | "ref">) =>
+    laterUntil(c.ref, c.deadline);
+};
+
+/** How many requests wait on him now (`waitingCountOf`): the number on his phone's badge. */
+export const readWaitingCount = async () =>
+  waitingCountOf(await readListedRequests(), readRequestLater());
+
+/** Every open check now with the key it was read from (`ownerRequestsAndKeyNow`): for the connector's versioned reads, the cards the open requests show (`readIsRequestShownTo`), the refs it hides folded into the key (a deletion or a Later changes no request line). */
 export const readOpenRequestsAndKey = async (
   o: { coldNamingWaitMs?: number; forMatters?: boolean } = {}
 ): ReturnType<typeof ownerRequestsAndKeyNow> => {
@@ -152,7 +164,7 @@ export const readOpenRequestsAndKey = async (
     hostChecksNow(),
     o
   );
-  const isShown = readIsRequestShownTo("inbox");
+  const isShown = readIsRequestShownTo("openRequests");
   const shown: typeof requestsForOwner = [];
   const hidden: string[] = [];
   for (const c of requestsForOwner) {
@@ -198,7 +210,7 @@ export function requestWithEventZones<C extends Partial<RequestForOwner>>(
   };
 }
 
-/** A connector read's `version`: a short digest of what it answers from (the inbox's list, the matters' answer). */
+/** A connector read's `version`: a short digest of what it answers from (the open requests' list, the matters' answer). */
 export const answerVersionOf = (text: string) => digest("sha256", text, 16);
 
 /** A versioned read's answer when the caller already holds its `version` (`ifNot`). */
@@ -214,10 +226,10 @@ const withRequestDeepLink = <C extends Partial<RequestForOwner>>(c: C) => {
 };
 
 /**
- * `read_pending_owner_requests`: `limit` requests from his inbox, after the card `after` (else from the first), what blocks first, then most
- * pressing, with how many there are of each group and how many block, and the inbox's `version`: its order holds while
+ * `read_pending_owner_requests`: `limit` requests from the open requests, after the card `after` (else from the first), what blocks first, then most
+ * pressing, with how many there are of each group and how many block, and the open requests' `version`: its order holds while
  * the version does. Answered ones leave, so reading again shows the next. With `pushId` (a push's), only that card, or
- * none when it is answered; the counts stay the whole inbox's. With `ifNot` its version, only `unchangedOf` it.
+ * none when it is answered; the counts stay every open request's. With `ifNot` its version, only `unchangedOf` it.
  */
 export async function readPendingOwnerRequests(
   limit: number,
@@ -232,21 +244,21 @@ export async function readPendingOwnerRequests(
     (
       await readOpenRequestsAndKey({ coldNamingWaitMs: SHOWN_NAMING_WAIT_MS })
     ).requestsForOwner
-      .filter(isInboxRequestForOwner)
+      .filter(isListedRequest)
       .map(requestWithEventZones),
     o.his
   );
   const from = o.after ? shown.findIndex((c) => c.ref === o.after) + 1 : 0;
   if (from === 0 && o.after) {
     throw new Error(
-      `No open request ${o.after}: the inbox changed, read it from the start.`
+      `No open request ${o.after}: the open requests changed, read it from the start.`
     );
   }
   // The answer's own version, never the key's: under the lock a card can change under the same files' stamp (life#779),
-  // checked enrichment and payment withholding included, and the counts change with his day while the cards stay the same.
-  const counts = inboxOf(shown, clock(), zoneNow());
+  // checked enrichment and payment withholding included, and the counts change with his day and his Laters while the cards stay the same.
+  const counts = requestCountsOf(shown, clock(), zoneNow(), readRequestLater());
   const version = answerVersionOf(
-    JSON.stringify([shown, counts.deadlinesToday])
+    JSON.stringify([shown, counts.deadlinesToday, counts.waiting])
   );
   if (o.ifNot === version) {
     return unchangedOf(version);

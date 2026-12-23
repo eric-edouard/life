@@ -42,8 +42,8 @@ import {
 import { LedgerEntry } from "../../records/ledger-entry";
 import { action } from "../../test-data/record-fixtures";
 import { seedMatterEvents } from "../../test-data/test-matters";
-import { readPendingOwnerRequests } from "../inbox/inbox";
 import { readVisibleCards } from "../messaging/chat-draft-visibility";
+import { readPendingOwnerRequests } from "../open-requests/open-requests";
 import { answerWithResult } from "./answer-result";
 import { undoOf } from "./answer-undo";
 
@@ -94,10 +94,10 @@ const call = (
     report: () => undefined,
   });
 
-const readInboxCards = async () => {
+const readOpenCards = async () => {
   const res = await readPendingOwnerRequests(20, { his: true });
   if ("unchanged" in res) {
-    throw new Error("expected full inbox response");
+    throw new Error("expected full read");
   }
   return res.requestsForOwner;
 };
@@ -200,7 +200,7 @@ test("Discard on a matter: sends nothing, the reply stays owed and the matter Li
   ).mockResolvedValue([]);
 
   try {
-    const cards = await readInboxCards();
+    const cards = await readOpenCards();
     const card = must(cards.find((c) => c.ref === cardId));
     expect(card).toBeDefined();
 
@@ -221,7 +221,7 @@ test("Discard on a matter: sends nothing, the reply stays owed and the matter Li
       todoItems: [{ ref: todo1, text: "Reply to Nora about dinner" }],
     });
 
-    // `readSubmittedRequestVersionAndClosures` (used by chat-page) matches inbox `cardVersion` and `closes`.
+    // `readSubmittedRequestVersionAndClosures` (used by chat-page) matches the open card's `cardVersion` and `closes`.
     const storedBefore = must(readAll().get(cardId));
     expect(storedBefore).toBeDefined();
     const versionAndClosures =
@@ -306,7 +306,7 @@ test("Discard off a matter: nothing new, no draft into that chat comes back; his
   const cardId = "dec_2b0000000021";
   const chat = "whatsapp:nora@s.whatsapp.net";
   seedDraftCard({ id: cardId });
-  const card = must((await readInboxCards()).find((c) => c.ref === cardId));
+  const card = must((await readOpenCards()).find((c) => c.ref === cardId));
   const discard = must(card.options.find((o) => o.role === "discard"));
 
   // A stale card is refused, and stays open.
@@ -419,7 +419,7 @@ test("S2b 'No reply needed': sends nothing, closes linked step and to-do as drop
   ).mockResolvedValue([]);
 
   try {
-    const cards = await readInboxCards();
+    const cards = await readOpenCards();
     const card = must(cards.find((c) => c.ref === cardId));
     expect(card).toBeDefined();
     const noReply = must(card.options.find((o) => o.closes !== undefined));
@@ -540,7 +540,7 @@ test("S2b 'No reply needed' on multi-step matter closes only its step and keeps 
     const typedStored = readAll().get(typedCardId);
     expect(typedStored?.options.some((o) => o.discards === true)).toBe(false);
 
-    const cards = await readInboxCards();
+    const cards = await readOpenCards();
     const multiCard = must(cards.find((c) => c.ref === multiCardId));
     const multiNoReply = must(
       multiCard.options.find((o) => o.closes !== undefined)
@@ -685,7 +685,7 @@ test("S2b P1 safety: draft card whose subject is the matter with several steps c
   ).mockResolvedValue([]);
 
   try {
-    const cards = await readInboxCards();
+    const cards = await readOpenCards();
     const cardDrop = must(cards.find((c) => c.ref === cardDropId));
     expect(cardDrop).toBeDefined();
 

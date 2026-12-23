@@ -9,7 +9,7 @@ const FIELDS = {
   calendarReminderMinutes: z.number().int().min(0).max(1440),
   /** How near its deadline an agent's card pushes whatever holds it but his `quiet` (`gateVerdictOf`). */
   cardDeadlineMarginHours: z.number().int().min(0).max(48),
-  /** His interruption level: which of an agent's cards push (`gateVerdictOf`: `asked` Only what I ask, `high` Urgent only, `medium` Life decides), and which matters lead his inbox (`matterGateOf`; uncertain stays quiet). */
+  /** His interruption level: which of an agent's cards push (`gateVerdictOf`: `asked` Only what I ask, `high` Urgent only, `medium` Life decides), and which matters lead the open requests (`matterGateOf`; uncertain stays quiet). */
   minInterruptImpact: z.enum(["asked", "high", "medium"]),
   /** How long a wake that is not his answer waits once the month's amount is passed (`wakeDue`); 0 never slows. */
   pastMonthWakeDelayMinutes: z.number().int().min(0).max(1440),

@@ -1,20 +1,39 @@
 package com.ericedouard.life.thread
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
+import com.ericedouard.life.answers.RequestForOwner
+import com.ericedouard.life.cards.CardPage
 import com.ericedouard.life.connector.AskedFrom
 import com.ericedouard.life.onboarding.INTERVIEW_TAB
 import com.ericedouard.life.onboarding.Interview
 import com.ericedouard.life.onboarding.isInterviewing
 import com.ericedouard.life.pairing.Half
 import com.ericedouard.life.settings.PairPage
+import com.ericedouard.life.settings.SettingsPage
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScrollingColumn
 import com.ericedouard.life.shell.Tab
+import com.ericedouard.life.ui.Brand
+import com.ericedouard.life.ui.DesignBasic
+import com.ericedouard.life.ui.LocalDesign
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
+import com.ericedouard.life.ui.small
 
 /** The Life tab: his thread, or the way to pair. */
 @Composable
@@ -36,6 +55,31 @@ fun ThreadRoute(app: App) {
         AskField(app, AskedFrom(tab = if (isInterviewing) INTERVIEW_TAB else Tab.Life.name), sent = app.setup::finishInterview)
     }
     PageFrame(app, "Life", isRoot = true, field = field) { padding ->
-        if (isInterviewing) ScrollingColumn(padding) { Interview(later = app.setup::finishInterview) } else ThreadScreen(app, padding)
+        if (isInterviewing) return@PageFrame ScrollingColumn(padding) { Interview(later = app.setup::finishInterview) }
+        val broken = app.thread.page?.brokenSetup.orEmpty()
+        val sides = LocalLayoutDirection.current
+        // The thread keeps its place in the column, so the line coming or going never loses where he reads.
+        Column {
+            if (broken.isNotEmpty()) SetupLine(broken, Modifier.padding(top = padding.calculateTopPadding())) {
+                app.pages.open(broken.singleOrNull()?.let { CardPage(it.ref) } ?: SettingsPage)
+            }
+            ThreadScreen(
+                app,
+                if (broken.isEmpty()) padding
+                else PaddingValues(padding.calculateStartPadding(sides), 0.dp, padding.calculateEndPadding(sides), padding.calculateBottomPadding()),
+            )
+        }
     }
 }
+
+/** The one line at the top of the thread while something Life needs is broken: one opens its fix, several open Settings,
+ * which lists them. Only the fix takes it away. */
+@Composable
+private fun SetupLine(broken: List<RequestForOwner>, modifier: Modifier, onClick: () -> Unit) = BasicText(
+    setupLineOf(broken),
+    modifier.fillMaxWidth().clickable(onClickLabel = "Open", onClick = onClick).heightIn(min = 48.dp)
+        .padding(horizontal = LocalDesign.current[DesignBasic.Gutter].dp, vertical = 12.dp),
+    style = small(Brand.current.flag),
+)
+
+internal fun setupLineOf(broken: List<RequestForOwner>): String = broken.singleOrNull()?.title ?: "${broken.size} things need you"

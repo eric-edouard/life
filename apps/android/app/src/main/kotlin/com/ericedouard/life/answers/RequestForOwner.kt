@@ -6,18 +6,10 @@ import kotlinx.serialization.Serializable
 @Serializable(with = RequestForOwnerGroup.Reader::class)
 enum class RequestForOwnerGroup(override val wire: String) : WireWord {
     ENDING("ending"), NAME("name"), VOICE("voice"), FIX("fix"), AGENT_QUESTION("agent question"),
-    CONTACTS_CARD("contacts card"), GUESSED_PERSON("guessed person"), NEW_MATTER("new matter"), SAME_PERSON("same person"),
+    CONTACTS_CARD("contacts card"), GUESSED_PERSON("guessed person"), SAME_PERSON("same person"),
     AT_ORGANIZATION("at organization"), YOUR_MOVE("your move"), UNKNOWN("unknown");
 
     object Reader : WireWordReader<RequestForOwnerGroup>("RequestForOwnerGroup", entries, UNKNOWN)
-}
-
-/** Where a card stands on his opening screen (`openingPartOf`, `memory/opening-part.ts`). */
-@Serializable(with = OpeningPart.Reader::class)
-enum class OpeningPart(override val wire: String) : WireWord {
-    NOW("now"), QUESTIONS("questions"), DONE("done"), UNKNOWN("unknown");
-
-    object Reader : WireWordReader<OpeningPart>("OpeningPart", entries, UNKNOWN)
 }
 
 /** An answer's icon by its key (`ANSWER_ICONS`, `records/answer-icon.ts`); a key this app does not know draws nothing. */
@@ -62,7 +54,8 @@ enum class AnswerIcon(override val wire: String) : WireWord {
     /** The card's opaque id a push carries, never its `ref`. */
     val pushId: String? = null,
     val group: RequestForOwnerGroup,
-    val openingPart: OpeningPart? = null,
+    /** An agent's question or broken setup (`memory/asks/what-waits.ts`), never a step of his. */
+    val isWaitingOnOwner: Boolean = false,
     val title: String,
     val question: String,
     val asker: String,
@@ -76,7 +69,7 @@ enum class AnswerIcon(override val wire: String) : WireWord {
     val onSilence: String? = null,
     /** Why it asks, in Markdown, with `life:` links (`lifeLinks`). */
     val context: String? = null,
-    /** A new matter's goal, the one Start hands the agent. */
+    /** The goal of his step's matter, the one Hand over hands the agent. */
     val goal: String? = null,
     @Serializable(with = DraftReader::class) val draft: Draft? = null,
     val head: Head? = null,

@@ -55,7 +55,11 @@ const FOUND_TO_CLOSED: Step[] = [
     turnsEnded: 1,
     waitS: 900,
   },
-  { name: "what the agent asked, if anything", refresh: true, until: "Inbox" },
+  {
+    name: "what the agent asked, if anything",
+    refresh: true,
+    until: "Matters",
+  },
   {
     name: "the matters list",
     tap: "Matters",
@@ -79,7 +83,7 @@ const FOUND_TO_CLOSED: Step[] = [
     refresh: true,
   },
   {
-    name: "its cards leave the inbox",
+    name: "its cards leave the open requests",
     refresh: true,
     until: "Nothing",
   },

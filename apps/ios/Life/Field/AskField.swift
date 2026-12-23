@@ -21,7 +21,7 @@ struct FillAsk {
 }
 
 extension ComposerOwner {
-    /// Life's field's owner, from the active Life or Inbox tab's pages only (never Messaging's).
+    /// Life's field's owner, from Life's pages only (never Messaging's).
     @MainActor static func current(
         door: OutsideThreadDoor, cards: ThreadRequests, matters: ReadStore<Matter>, people: ReadStore<PersonNow>
     ) -> Self {

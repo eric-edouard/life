@@ -739,7 +739,7 @@ public final class LifeThread {
 
     private(set) var threadRevision: UInt64 = 0
     @ObservationIgnored private var entriesCache: [ThreadEntry]?
-    @ObservationIgnored var timelineCache: (Calendar, Set<UUID>, ThreadTimeline)?
+    @ObservationIgnored var timelineCache: (Calendar, Set<UUID>, [RequestThreadItem], ThreadTimeline)?
     @ObservationIgnored private var lateCache: [Int: [ThreadEntry]]?
     @ObservationIgnored private var answerParts: [UUID: (String, [AnswerPart])] = [:]
 
@@ -748,18 +748,20 @@ public final class LifeThread {
         (entriesCache, timelineCache, lateCache, answerParts) = (nil, nil, nil, [:])
     }
 
-    public func timeline(calendar: Calendar, hiding hiddenIDs: Set<UUID> = []) -> ThreadTimeline {
+    public func timeline(
+        calendar: Calendar, hiding hiddenIDs: Set<UUID> = [], requests: [RequestThreadItem] = []
+    ) -> ThreadTimeline {
         _ = threadRevision
-        if let (heldCalendar, heldHiddenIDs, timeline) = timelineCache,
-            heldCalendar == calendar, heldHiddenIDs == hiddenIDs
+        if let (heldCalendar, heldHiddenIDs, heldRequests, timeline) = timelineCache,
+            heldCalendar == calendar, heldHiddenIDs == hiddenIDs, heldRequests == requests
         {
             return timeline
         }
         let visibleEntries = hiddenIDs.isEmpty ? entries : entries.filter { !hiddenIDs.contains($0.id) }
         let timeline = ThreadTimeline(
             entries: visibleEntries, lateReplies: lateReplies(to:), calendar: calendar,
-            pendingSpokenWakeID: heyLifeBubble?.id)
-        timelineCache = (calendar, hiddenIDs, timeline)
+            requests: requests, pendingSpokenWakeID: heyLifeBubble?.id)
+        timelineCache = (calendar, hiddenIDs, requests, timeline)
         return timeline
     }
 

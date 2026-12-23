@@ -7,10 +7,10 @@ import * as contacts from "../../sources/contacts/contacts";
 import type { Contact } from "../../sources/shared/normalize";
 import { about, inputs } from "../../test-data/owner-requests-test-inputs";
 import { said } from "../../test-data/record-fixtures";
-import { openingPartOf } from "../asks/opening-part";
+import { isWaitingOnOwner } from "../asks/what-waits";
 import { readCorrections } from "../corrections/corrections";
 import { answerRequestForOwner } from "../needs-owner/answer-owner-request";
-import type { InboxRequestForOwner } from "../needs-owner/owner-request-model";
+import type { OpenRequestForOwner } from "../needs-owner/owner-request-model";
 import { requestsForOwnerOf } from "../needs-owner/owner-request-model";
 import { CORRECTIONS } from "../store/memory-paths";
 import {
@@ -107,14 +107,14 @@ test("the card: asked while the person matters, with the role it writes; one of 
       x.ref,
       x.question,
       x.options.map((o) => o.id),
-      openingPartOf(x),
+      isWaitingOnOwner(x),
     ])
   ).toEqual([
     [
       atOrganizationRefOf(pair),
       "Is Dana at person:test-garage as Mechanic?",
       ["yes", "not-at-organization"],
-      "questions",
+      false,
     ],
   ]);
   expect(asked[0]?.context).toBe(pair.evidence);
@@ -137,7 +137,7 @@ const shown = (role: string) =>
       person: "person:me",
       role,
     }),
-  }) as unknown as InboxRequestForOwner;
+  }) as unknown as OpenRequestForOwner;
 const asked = shown("Owner");
 beforeEach(() => {
   rmSync(CORRECTIONS, { force: true });

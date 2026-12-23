@@ -3,91 +3,42 @@ import { expect, test } from "bun:test";
 import { clock } from "../../core/clock";
 import { requestsOnMatterOf } from "../needs-owner/owner-request-model";
 import {
-  askOfStep,
   HOW_ASKED,
-  inboxOrderOf,
-  isInboxRequestForOwner,
-  nowCountOf,
-  openingPartOf,
-} from "./opening-part";
+  requestOrderOf,
+  isListedRequest,
+  isWaitingOnOwner,
+  waitingCountOf,
+} from "./what-waits";
 
-const check = (group: string, subject: string | null = null) =>
-  ({ deadline: null, group, subject }) as never;
-
-// His opening screen in three parts (his words of 4 Dec 2026): what waits on him now, Life's questions, done or still on (6 Dec 2026).
-test("the opening screen's parts: a fix, an agent question, a name and a contacts card now; an ending and a step not due done; a voice, a guess and an offer are questions", () => {
-  const list = [
-    check("fix"),
-    check("agent question"),
-    check("voice"),
-    check("name"),
-    check("contacts card"),
-    check("your move"),
-    check("same person"),
-    check("guessed person"),
-    check("voice", "person:gran"),
-    check("new matter"),
-    check("ending"),
+// The one rule behind the badge and every count (the owner, 23 Dec 2026): a decision an agent asked, or broken setup.
+test("what waits on him now: an agent's question and broken setup; never his own step, a question of Life's, or what only works with less", () => {
+  const of = (group: string, ref = "r") => ({ group, ref }) as never;
+  const waiting = [
+    of("agent question", "dec_000000000001"),
+    of("fix", "fix:broken/ai"),
+    of("fix", "fix:signed-out/line"),
+    of("fix", "fix:phone-push/2026-12-20T00:00:00.000Z"),
   ];
-  expect(list.map(openingPartOf)).toEqual([
-    "now",
-    "now",
-    "questions",
-    "now",
-    "now",
-    "done",
-    "questions",
-    "questions",
-    "questions",
-    "questions",
-    "done",
-  ]);
-  expect(nowCountOf(list)).toBe(4);
-});
-
-// The badge counts a your move card only when `askOfStep` says it blocks; the cut changes the count, never which cards
-// exist or where they stand.
-test("a your move card blocks only when `askOfStep` says so (`isBlocking`); a blocking one in its place, the rest without the badge", () => {
-  const list = [
-    ask("guess", "guessed person"),
-    ask("move-undated", "your move"),
-    Object.assign(
-      ask("move-later", "your move", { deadline: "2026-11-30T16:59:59.999Z" }),
-      { [HOW_ASKED]: { isBlocking: false, isMoveHidden: false } }
-    ),
-    Object.assign(
-      ask("move-soon", "your move", { deadline: "2026-11-23T16:59:59.999Z" }),
-      { [HOW_ASKED]: { isBlocking: true, isMoveHidden: false } }
-    ),
+  const rest = [
+    of("fix", "fix:not-linked/instagram"),
+    of("fix", "fix:budget/2026-12"),
+    of("fix", "fix:messages-automation/off"),
+    of("your move", "move:m1/obs_1"),
+    of("ending"),
+    of("name"),
+    of("contacts card"),
+    of("voice"),
+    of("same person"),
+    of("guessed person"),
+    of("at organization"),
   ];
-  expect(list.map((c) => openingPartOf(c))).toEqual([
-    "questions",
-    "done",
-    "done",
-    "now",
-  ]);
-  expect(nowCountOf(list)).toBe(1);
-  expect(
-    inboxOrderOf(list, new Date("2026-11-01")).map(
-      (c: { ref: string }) => c.ref
-    )
-  ).toEqual(["move-soon", "move-later", "guess", "move-undated"]);
-});
-
-// Card sort (his words of 28 Nov 2026): his step blocks only when due within 3 days.
-const TODAY = "2026-11-28";
-
-test("card sort: a step due within 3 days or overdue blocks; a later one or none does not; none is hidden here", () => {
-  expect(askOfStep("2026-11-01", TODAY)).toEqual({
-    isBlocking: true,
-    isMoveHidden: false,
-  });
-  expect(askOfStep("2026-12-01", TODAY).isBlocking).toBe(true);
-  expect(askOfStep("2026-12-02", TODAY).isBlocking).toBe(false);
-  expect(askOfStep(undefined, TODAY)).toEqual({
-    isBlocking: false,
-    isMoveHidden: false,
-  });
+  expect(waiting.every(isWaitingOnOwner)).toBe(true);
+  expect(rest.some(isWaitingOnOwner)).toBe(false);
+  expect(waitingCountOf([...rest, ...waiting])).toBe(4);
+  // What he put off with Later is not counted until it comes back, as on his phone.
+  const putOff = (c: { ref: string }) =>
+    c.ref === "dec_000000000001" ? "2026-12-24T09:00:00.000Z" : undefined;
+  expect(waitingCountOf([...rest, ...waiting], putOff)).toBe(3);
 });
 
 const ask = (
@@ -119,10 +70,10 @@ const ask = (
   }) as never;
 
 test("the order: his agents' asks first, then deadlines soonest, then important, then the longest waiting; a matter's asks together", () => {
-  const order = inboxOrderOf(
+  const order = requestOrderOf(
     [
       ask("ending", "ending", { day: "2026-11-01" }),
-      ask("offer", "new matter", { day: "2026-11-04" }),
+      ask("same", "same person", { day: "2026-11-04" }),
       ask("request-new", "agent question", { day: "2026-11-03" }),
       ask("due-late", "agent question", { deadline: "2026-11-09" }),
       ask("due-soon", "voice", { deadline: "2026-11-07" }),
@@ -147,14 +98,14 @@ test("the order: his agents' asks first, then deadlines soonest, then important,
     "marked",
     "name-on-m1",
     "ending",
-    "offer",
+    "same",
   ]);
 });
 
 // The notary card (8 Dec 2026): asked minutes ago, due in 3 days, it sat 31st of 33, behind agents' asks whose deadlines
 // passed weeks before. A passed deadline no longer ranks a card first.
 test("a card with its deadline ahead comes before agents' asks whose deadlines passed", () => {
-  const order = inboxOrderOf(
+  const order = requestOrderOf(
     [
       ask("passed-nov-21", "agent question", {
         day: "2026-11-20",
@@ -192,24 +143,26 @@ test("the order is a consistent sort: ranked your move cards first, then a name 
   ];
   for (const turn of [list, list.toReversed(), [list[2], list[0], list[1]]]) {
     expect(
-      inboxOrderOf(turn as never[], clock()).map((c: { ref: string }) => c.ref)
+      requestOrderOf(turn as never[], clock()).map(
+        (c: { ref: string }) => c.ref
+      )
     ).toEqual(["move-a", "move-b", "name-c"]);
   }
 });
 
-// The cognitive-load rule of 22 Nov 2026: "is this done?" leaves his inbox, never Life. The link stays Life's evidence (the
-// step reads probably done until his word), and the check stays on its matter's page.
-test("can't be forgotten: an ending check and a hidden your move card are not in his inbox, and still on their matter's page", () => {
+// "What's waiting on me?" is the whole list (the owner, 23 Dec 2026): whether a step is done is in it. Only a card his
+// Later or its matter's gate hides is left out, and stays on its matter's page.
+test("can't be forgotten: an ending check is listed; a hidden your move card is on its matter's page only", () => {
   const list = [
     ask("ending", "ending", { matter: "m1" }),
     ask("move", "your move", { matter: "m1" }),
     Object.assign(ask("hidden", "your move", { matter: "m1" }), {
-      [HOW_ASKED]: { isBlocking: false, isMoveHidden: true },
+      [HOW_ASKED]: { isMoveHidden: true },
     }),
   ];
   expect(
-    list.filter(isInboxRequestForOwner).map((c: { ref: string }) => c.ref)
-  ).toEqual(["move"]);
+    list.filter(isListedRequest).map((c: { ref: string }) => c.ref)
+  ).toEqual(["ending", "move"]);
   expect(
     requestsOnMatterOf<{ matter: never; ref: string; ridesOn: never }>(
       list,

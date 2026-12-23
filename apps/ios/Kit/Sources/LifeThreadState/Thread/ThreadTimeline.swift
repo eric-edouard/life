@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import LifeWire
 
@@ -41,12 +42,15 @@ public struct ThreadTimeline {
         /// A turn, after `day` when it starts one (`isDayApart`: a turn stands above it, so the day mark keeps a gap);
         /// `isApart`: a turn stands above it, so it keeps the turns' gap.
         case turn(Turn, day: Mark?, isDayApart: Bool, isApart: Bool)
+        /// An agent's question or draft that waits on him, at the time it was asked (`ThreadRequests.threadRows`).
+        case request(RequestThreadItem, day: Mark?, isDayApart: Bool)
         /// Optimistic spoken wake shown in the turn list until the server-originated spoken ask lands.
         case spokenWake(UUID)
 
         public var id: String {
             switch self {
             case .turn(let turn, _, _, _): turn.id.uuidString
+            case .request(let ask, _, _): "ask \(ask.ref)"
             case .spokenWake(let id): "wake \(id.uuidString)"
             }
         }
@@ -61,6 +65,9 @@ public struct ThreadTimeline {
         public var turnID: UUID {
             switch self {
             case .turn(let turn, _, _, _): turn.id
+            // The scroll knows its rows by UUID: one drawn from the ask's ref, the same at every read.
+            case .request(let ask, _, _):
+                SHA256.hash(data: Data(ask.ref.utf8)).withUnsafeBytes { UUID(uuid: $0.loadUnaligned(as: uuid_t.self)) }
             case .spokenWake(let id): id
             }
         }
@@ -76,7 +83,7 @@ public struct ThreadTimeline {
 
     public init(
         entries: [ThreadEntry], lateReplies: (Int) -> [ThreadEntry], calendar: Calendar,
-        pendingSpokenWakeID: UUID? = nil
+        requests: [RequestThreadItem] = [], pendingSpokenWakeID: UUID? = nil
     ) {
         let late = entries.flatMap { origin in
             (origin.entry.map(lateReplies) ?? []).map { Turn(entry: $0, origin: origin) }
@@ -104,14 +111,29 @@ public struct ThreadTimeline {
             turns[index].isUnderItsQuestions =
                 above.entry.entry == asked || (above.isUnderItsQuestions && above.entry.answersQuestionsOf == asked)
         }
-        let dayOf = { (e: ThreadEntry) in calendar.dayOf(e.at, zone: e.timeZone) }
         var lines: [Line] = []
-        lines.reserveCapacity(turns.count)
-        for (index, turn) in turns.enumerated() {
-            let previousDay = index > 0 ? dayOf(turns[index - 1].entry) : nil
-            let dayMark: Mark? = previousDay == dayOf(turn.entry) ? nil : .day(turn.entry.at, zone: turn.entry.timeZone)
-            lines.append(.turn(turn, day: dayMark, isDayApart: previousDay != nil, isApart: index > 0))
+        lines.reserveCapacity(turns.count + requests.count)
+        var lastDay: DateComponents?
+        func mark(_ at: Date, zone: String?) -> Mark? {
+            let day = calendar.dayOf(at, zone: zone)
+            defer { lastDay = day }
+            return day == lastDay ? nil : .day(at, zone: zone)
         }
+        var asks = requests.sorted { ($0.at ?? .distantFuture) < ($1.at ?? .distantFuture) }[...]
+        func putAsks(before end: Date) {
+            while let ask = asks.first, (ask.at ?? .distantFuture) <= end {
+                let isDayApart = !lines.isEmpty
+                lines.append(.request(ask, day: ask.at.flatMap { mark($0, zone: nil) }, isDayApart: isDayApart))
+                asks.removeFirst()
+            }
+        }
+        for turn in turns {
+            putAsks(before: turn.entry.at)
+            let isApart = !lines.isEmpty
+            let day = mark(turn.entry.at, zone: turn.entry.timeZone)
+            lines.append(.turn(turn, day: day, isDayApart: isApart, isApart: isApart))
+        }
+        putAsks(before: .distantFuture)
         if let pendingSpokenWakeID { lines.append(.spokenWake(pendingSpokenWakeID)) }
         self.lines = lines
         latest = turns.last?.id

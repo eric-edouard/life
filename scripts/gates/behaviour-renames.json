@@ -8,7 +8,6 @@
   "prompt:prompts/spending-stop.v1.md": "prompt:prompts/spending-stop.v2.md",
   "refusal:Not done: Hand over comes only through his own answer_decision, while the decision offers it.": "refusal:Not done: Hand over comes only through his own answer_request_for_owner, while the request offers it.",
   "refusal:Not done: Mark as done and Drop come only through his own answer_decision.": "refusal:Not done: Mark step done and Drop come only through his own answer_request_for_owner.",
-  "refusal:Not done: Start comes only through his own answer_decision.": "refusal:Not done: Start comes only through his own answer_request_for_owner.",
   "refusal:Not done: Yes comes only through his own answer_decision.": "refusal:Not done: Yes comes only through his own answer_request_for_owner.",
   "refusal:Not done: `onMessage` ${draft.onMessage} isn't a message of ${name}: give an id from `read_chats` for that chat.": "refusal:Not done: `onMessage` ${draft.onMessage} isn't a message of ${name}: give an id from `read_chat_history` for that chat.",
   "refusal:Not done: `onMessage` ${draft.onMessage} isn't a message of ${s.label}: give the id `search` cites for that mail, after `msg:${s.name}|` (`read_chats` reads no mail).": "refusal:Not done: `onMessage` ${draft.onMessage} isn't a message of ${s.label}: give the id `search` cites for that mail, after `msg:${s.name}|` (`read_chat_history` reads no mail).",

@@ -771,19 +771,19 @@ private func repairedDuringTheCall() -> (actions: LifeActions, a: URL, reachedB:
     #expect(page.earlier == "2026-11-20" && page.version == "v1")
 }
 
-// His opening screen in three parts (4 Dec 2026): Life says which asks wait on him now; the badge counts those still open,
-// his steps resolved from `opening.cards`, never the thread.
-@Test func whatWaitsOnHimIsTheNowPartStillOpen() throws {
-    func card(_ ref: String, _ group: String, state: String = "needs_you") -> String {
-        #"{"kind":"ask","ref":"\#(ref)","state":"\#(state)","isOpen":\#(state != "settled"),"requestForOwner":{"ref":"\#(ref)","cardVersion":"0000000000000000","group":"\#(group)","title":"T","question":"Q","asker":"Life","options":[],"clips":[],"likelyPeople":[],"links":[]}}"#
+// The badge: an agent's question and broken setup, still open. A step of his and a settled card never count.
+@Test func whatWaitsOnHimIsWhatLifeSaysAndStillOpen() throws {
+    func card(_ ref: String, _ group: String, waits: Bool, state: String = "needs_you") -> String {
+        #"{"kind":"ask","ref":"\#(ref)","state":"\#(state)","isOpen":\#(state != "settled"),"requestForOwner":{"ref":"\#(ref)","cardVersion":"0000000000000000","isWaitingOnOwner":\#(waits),"group":"\#(group)","title":"T","question":"Q","asker":"Life","options":[],"clips":[],"likelyPeople":[],"links":[]}}"#
     }
-    let page = try ThreadRead.parsed(
-        #"{"items":[\#(card("fix:signed-out/chat", "fix")),\#(card("dec_1", "agent question", state: "settled"))],"#
-            + #""opening":{"greeting":"Hi Kit!","asks":[\#(card("move:m1", "your move"))],"#
-            + #""parts":[{"part":"now","says":"S","refs":["fix:signed-out/chat","dec_1","move:m1"]}]}}"#)
-    #expect(page.cards.map(\.ref) == ["fix:signed-out/chat", "dec_1", "move:m1"])
-    #expect(page.opening?.greeting == "Hi Kit!" && page.ask("move:m1")?.requestForOwner?.group == .yourMove)
-    #expect(page.nowAsks.map(\.ref) == ["fix:signed-out/chat", "move:m1"])
+    let cards = [
+        card("fix:signed-out/chat", "fix", waits: true), card("dec_1", "agent question", waits: true, state: "settled"),
+        card("dec_2", "agent question", waits: true), card("move:m1", "your move", waits: false),
+    ]
+    let page = try ThreadRead.parsed(#"{"items":[\#(cards.joined(separator: ","))]}"#)
+    #expect(page.waiting.map(\.ref) == ["fix:signed-out/chat", "dec_2"])
+    // What doesn't count is still there to open.
+    #expect(page.ask("move:m1")?.requestForOwner?.group == .yourMove)
 }
 
 /// Case `bubble-run-stop-retries-remainder`: a run stopped after bubble 1 of 3 with its remainder is 1 sent and the rest

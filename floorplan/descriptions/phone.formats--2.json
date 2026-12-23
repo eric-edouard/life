@@ -80,9 +80,9 @@
       "name": "Hidden memory sources",
       "description": "Reads and updates the list of sources hidden from memory, which are still archived."
     },
-    "apps/ios/LifeWire/Sources/LifeWire/Models/Inbox.swift": {
+    "apps/ios/LifeWire/Sources/LifeWire/Models/PendingOwnerRequests.swift": {
       "name": "Pending requests response",
-      "description": "Defines the list of open owner requests with the counts shown on badges and tabs."
+      "description": "Defines the list of open owner requests with the count shown on the app's badge."
     },
     "apps/ios/LifeWire/Sources/LifeWire/Models/InstructionSubject.swift": {
       "name": "Instruction subject scopes",

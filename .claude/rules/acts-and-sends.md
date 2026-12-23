@@ -161,7 +161,7 @@ His decision: exactly as shown, on his answer to its outgoing option, into the o
   other card and holds no chat (`isNewMessageDraft`).
 - His typed card (glossary): what he types in a chat page is his own card, asked and answered only from his phone (the
   `phone` claim) by the connector's `typed` part, delivered silent in the same append as its ask (never pushed, never
-  in his inbox); a new-message typed card preempts an agent's pending card in that chat through the existing Send
+  among his open requests); a new-message typed card preempts an agent's pending card in that chat through the existing Send
   withdrawal, a reaction or edit never contests; it checks the chat from its `seenUpTo`, his own sends exempt by id
   (`ownIdsOf`); one send per chat at a time (`oneAtATimePer`, the `send-started` line), until 5.5 minutes after the network took its
   last message (`TURN_AFTER_HANDED_MS`): a large file then waits for its own outcome while the next send goes. `bun life memory answer-request-for-owner`
@@ -193,7 +193,7 @@ His decision: exactly as shown, on his answer to its outgoing option, into the o
 Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`, "The connector"):
 
 - reads; his corrections and fact-check answers; `save_owner_words_to_memory`; `submit_request_for_owner` (submitted directly with `shown`; an agent's mail draft warns first only when he recently emailed the recipients, overridden with `acknowledgeRecentMail: true`; refuses the internal `verifiesOwner` mark on both doors); `request_owner_face_id` (its write is one fixed confirmation card carrying `verifiesOwner`, 10-minute deadline, off by default and used only when he asked; waits up to ~50 s in a lock-free read loop; `verifiesOwner` is answered only from his paired phone app after Face ID, a fingerprint or the phone's own lock with `ownerVerified: true`); `ask_owner_to_unlock_host` (the owner's "go ahead, build it" of 21 Dec 2026: the same machinery, `requestOwnerFaceId` with its own fixed card, "Unlock your computer", whose Unlock option also carries the internal `unlocksHost` mark, refused on `submit_request_for_owner` like `verifiesOwner`; an agent, the main session or a connected app may ask; only his Face ID tap on his phone unlocks: his phone answers it only after its own Face ID-signed unlock, never inline in Ask Life; its result reads the lock screen again once he answered, or says why it couldn't be asked)
-- `answer_request_for_owner`, his token only, through each kind's own writer: a draft's send, Start on a new matter (asks the
+- `answer_request_for_owner`, his token only, through each kind's own writer: a draft's send, Hand over on a your move card (asks the
   agent service), `adds` (`addEventByHisWord`), an access card's `looks` (`lookAtMac`), `ends` and his Mark step done or Drop on a your move
   card (`endByHisWord`) and his Undo of it (`undoMoveEnd`: exactly what its `move-ended` line closed, while nothing moved since), a new directory entry, his hand edit of a draft (`editDraftByHand`: his
   words on the same card, every bubble he changed in one call, sent only on his later pick), his "Change something…" on a draft card (`askRevision`: his words to its asker,

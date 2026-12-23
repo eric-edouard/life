@@ -23,7 +23,7 @@ import com.ericedouard.life.ui.small
  * (`SETUP_INTERVIEW`, `main-session-prompt.ts`). */
 const val INTERVIEW_TAB = "setup interview"
 
-/** What setup still has to ask, in Inbox. Not while setup is open: it comes back by itself once the pairing link before it is answered. */
+/** What setup still has to ask, in Settings. Not while setup is open: it comes back by itself once the pairing link before it is answered. */
 @Composable
 fun SetupRow(setup: Setup) {
     val left = setup.left.size

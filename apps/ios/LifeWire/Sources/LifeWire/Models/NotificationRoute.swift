@@ -17,10 +17,10 @@ public enum NotificationRoute: Sendable, Equatable {
     case hostUpdate
     /// A Pendant alert the phone posted itself (`IncidentNotifier`, `route` `pendant`): a tap opens the Pendant.
     case pendant
-    /// Cards that left Life's inbox (answered anywhere, withdrawn, lapsed): their `pushId`s, a background push never
+    /// Cards that closed (answered anywhere, withdrawn, lapsed): their `pushId`s, a background push never
     /// shown, so never tapped (`kind` `requestsForOwner.removed`). Their notifications are removed.
     case removed(Set<String>)
-    /// A new request in Life's inbox (`kind` `requestForOwner.new`): its `pushId`, beside `aps` (`host/owner-request-push.ts`),
+    /// A new request (`kind` `requestForOwner.new`): its `pushId`, beside `aps` (`host/owner-request-push.ts`),
     /// and the request as the service extension kept it (JSON, under `requestForOwner`: `OwnerRequestNotification.userInfoKey`)
     /// with the Life it was read from (`requestForOwnerLife`, `requestForOwnerClient`), so a tap shows it before any read only under
     /// that exact pairing. `draftFor`: who its chat draft is for, read off the title shown.

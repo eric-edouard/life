@@ -19,7 +19,7 @@ import {
   readsOnce,
 } from "../../memory/lookups/find-refs";
 import { convertInstructionsAtStart } from "../../memory/matters/convert-instructions-v2";
-import { recordInboxDelivered } from "../../memory/matters/matter-delivery";
+import { recordShownWithoutAgents } from "../../memory/matters/matter-delivery";
 import { isOpenMatter } from "../../memory/matters/matter-events";
 import { backfillOpenMatterVisuals } from "../../memory/matters/matter-visual-backfill";
 import {
@@ -53,10 +53,10 @@ import { openStore } from "../../voice-server/voice-store";
 import { supervisedJob } from "../health/job-status";
 import type { WatcherHealth } from "../health/watcher-health";
 import { readWatcherHealth, WATCHER_HEALTH } from "../health/watcher-health";
-import { readOpenRequests } from "../inbox/inbox";
 import { hostObserverReaders } from "../matters/observer-readers";
 import { writePersonNowPages } from "../matters/person-now-inputs";
 import { writePersonPortraits } from "../matters/person-portrait-inputs";
+import { readOpenRequests } from "../open-requests/open-requests";
 import {
   OWNER_REQUESTS_TRIGGER,
   pushNewRequestsIfChanged,
@@ -235,7 +235,7 @@ const startArrivalReader = supervisedJob({
       { mayStart: mayScreenArrivals, readers: hostObserverReaders() }
     );
     if (!isOn("agentService")) {
-      recordInboxDelivered();
+      recordShownWithoutAgents();
     }
     if (!isMeasuredCopy()) {
       unlessOverReserve(() =>

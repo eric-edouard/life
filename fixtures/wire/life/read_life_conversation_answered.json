@@ -100,12 +100,6 @@
     "fix:signed-out/linkedin",
     "fix:broken/google"
   ],
-  "opening": {
-    "asks": [],
-    "greeting": "Hi",
-    "parts": [],
-    "subtitle": "Nothing's waiting on you."
-  },
   "askJoinGapMs": 15000,
   "version": "fixed"
 }

@@ -11,11 +11,11 @@ import Sharing
 import SwiftUI
 import UIKit
 
-/// The whole app: once paired and past onboarding, three tabs (Life's bare tabs under the field, `CompactTabs`, unless
+/// The whole app: once paired and past onboarding, two tabs (Life's bare tabs under the field, `CompactTabs`, unless
 /// the system has a vertical bar on the right edge, the Duo open on its side or folded and held sideways: there the
 /// system's own tabs; never a sidebar, owner 18 Dec 2026): Life, a pure chat with a bottom input bar and a top-right
-/// Pendant dot, Asks, Matters, and Profiles pushed natively over it (`OutsideThread`); Inbox, what waits on him
-/// (`InboxTab`); and Messaging, his chats (`MessagingTab`). Before that, onboarding alone, no tab bar.
+/// Pendant dot, Asks, Matters, and Profiles pushed natively over it (`OutsideThread`); and
+/// Messaging, his chats (`MessagingTab`). Before that, onboarding alone, no tab bar.
 struct RootView: View {
     private struct UpdateWatch: Equatable {
         let pairing: PairedLife?
@@ -104,15 +104,6 @@ struct RootView: View {
                         Label(GlanceCopy.life, image: "tab.life")
                     }
                     .accessibilityIdentifier(AID.lifeTab)
-                    Tab(value: AppTab.inbox) {
-                        lifeEnvironment(InboxTab { page in bottomBar(under: page) })
-                            .toolbarVisibility(systemTabBar, for: .tabBar)
-                    } label: {
-                        let isOn: Bool = door.selectedTab == .inbox
-                        Label(GlanceCopy.inbox, image: isOn ? "tab.inbox" : "tab.inbox.outline")
-                    }
-                    .badge(life.inboxWaitingCount)
-                    .accessibilityIdentifier(AID.inboxTab)
                     Tab(value: AppTab.messaging) {
                         MessagingTab()
                             .toolbarVisibility(systemTabBar, for: .tabBar)
@@ -195,10 +186,10 @@ struct RootView: View {
                 isAsking = false
             }
         }
-        .onChange(of: door.allFieldPages.map(\.id)) {
+        .onChange(of: door.fieldPages.map(\.id)) {
             // Only actual push/dismiss clears naming, opened asks, or unmounted draft edits; tab switches keep them.
-            let mountedIDs = Set(door.allFieldPages.compactMap(\.what.askID))
-            let mountedRefs = Set(door.allFieldPages.compactMap { askRef(of: $0.what) })
+            let mountedIDs = Set(door.fieldPages.compactMap(\.what.askID))
+            let mountedRefs = Set(door.fieldPages.compactMap { askRef(of: $0.what) })
             cards.reconcileMountedAskPages(mountedIDs: mountedIDs, mountedRefs: mountedRefs)
         }
         .environment(\.designCatalog, designs.value ?? .builtIn)
@@ -375,7 +366,7 @@ struct RootView: View {
         }
     }
 
-    /// On Life's and Inbox's stacks, so the thread, the Inbox and every page pushed on them take them.
+    /// On Life's stack, so the thread and every page pushed on it take them.
     private func lifeEnvironment(_ stack: some View) -> some View {
         stack
             .environment(\.fillAsk, FillAsk(fill: fillAsk, reply: replyToAnswer, answer: answerInOwnWords))
@@ -570,8 +561,8 @@ struct RootView: View {
         }
     }
 
-    /// The active draft edit only when its Ask or matter page is on top of the selected tab, so an inactive Inbox draft
-    /// edit never hijacks Life's own chat field while staying preserved across tab switches.
+    /// The active draft edit only when its Ask or matter page is on top of the selected tab, so a draft edit
+    /// under another page never hijacks Life's own chat field.
     private var activeDraftEdit: DraftEdit? {
         guard let edit = cards.draftEdit(), let top = door.topField,
             askRef(of: top, fallbackAskPages: door.askPages) == edit.ref
@@ -966,7 +957,7 @@ struct RootView: View {
         let about = activeOverlayContext
         let screen = Onboarding.screen(
             cards.threadScreen(onTop: door.askPages), asking: onboarding.next,
-            isOpeningShown: life.isPaired && isInterviewShown && door.lifePath.isEmpty && door.modals.isEmpty)
+            isQuestionShown: life.isPaired && isInterviewShown && door.lifePath.isEmpty && door.modals.isEmpty)
         // Words alone answer the question on the bar; with files, or once it closed, they are a reply like any.
         if about == nil, files.isEmpty, let target = thread.replyTarget, let question = target.question,
             thread.answerQuestion(question, in: target.entry, with: words, screen: screen)
@@ -988,7 +979,7 @@ struct RootView: View {
         isAsking = false
         attachments = []
         if about != nil {
-            // Back on Life's chat root, wherever the item was open (Life's stack or Inbox's), to see the answer come.
+            // Back on Life's chat root, to see the answer come.
             door.closeOverlays()
             door.closeAll(in: .life)
         } else if screen.tab == Onboarding.setupInterviewTab {

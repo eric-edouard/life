@@ -12,8 +12,6 @@ import Observation
 public final class ThreadRequests {
     /// The newest page of his thread, of which only the asks are read here (the entries are `LifeThread`'s).
     public var resolutions: [UUID: CardViewResolution] = [:]
-    /// Live Inbox sections, retaining rows settled during this visit so Undo and Rate remain reachable.
-    public private(set) var inbox = InboxState()
     public let readStore: ReadStore<ThreadRead>
     public var read: ReadState<ThreadRead> {
         get { readStore[""] }
@@ -68,8 +66,8 @@ public final class ThreadRequests {
         pushedCards.pruneWithdrawn(keeping: Set(openedAsks.cardRefs.map(latestRef(from:))))
     }
 
-    /// Reconciles mounted Ask pages across Life and Inbox stacks: closes dismissed pages and ends naming or Life-field
-    /// draft edits (releasing their Matter hold) only when their owning page is no longer mounted on either tab.
+    /// Reconciles mounted Ask pages on Life's stack: closes dismissed pages and ends naming or Life-field
+    /// draft edits (releasing their Matter hold) only when their owning page is no longer mounted.
     public func reconcileMountedAskPages(mountedIDs: Set<UUID>, mountedRefs: Set<String>) {
         for id in openedAsks.ids where !mountedIDs.contains(id) {
             closeOpenedAsk(id: id)
@@ -353,7 +351,6 @@ public final class ThreadRequests {
         (read, queued, flushingRef, caughtUp, taps, pushedCards, answeredAsks, matterChecks, openedAsks) = (
             ReadState(), QueuedAnswers(), nil, nil, AnswerTaps(), PushedCards(), [:], [:], OpenedCards()
         )
-        inbox = InboxState()
         inFlightQueuedRefs.removeAll()
         (naming, namingWords, namedVoices, draftEdits, sentChange, shownRows) = (nil, "", [], [:], nil, [])
         (savedEdits, keptEdits, heldChanges, asked) = ([:], [:], [:], nil)
@@ -392,11 +389,42 @@ public final class ThreadRequests {
         }
     }
 
+    /// Who someone is, still to answer (a voice, a name, a guess), for the page that gathers these questions.
+    public var whoAsks: [RequestThreadItem] {
+        (read.value?.cards ?? []).filter {
+            $0.isAnswerable && $0.requestForOwner?.isAboutWho == true && answeredAsks[$0.ref] == nil && !isQueued($0.ref)
+        }
+    }
+
+    /// What Life needs set up or repaired: a broken one put off or not, any other while it is asked.
+    public var fixes: [RequestForOwner] {
+        (read.value?.cards ?? []).compactMap { card in
+            guard let request = card.requestForOwner, request.group == .fix, !isQueued(card.ref),
+                request.isBrokenSetup || card.isAnswerable
+            else { return nil }
+            return request
+        }
+    }
+
+    /// Agents' questions and drafts that wait on him: each a row in the thread at its own time until he answers it. With the
+    /// broken setup of `SetupLine`, all the badge counts.
+    /// None whose answer waits for Life to be back, nor a draft he discarded (`isDiscarded`).
+    public func threadRows(isDiscarded: (RequestForOwner) -> Bool) -> [RequestThreadItem] {
+        (read.value?.waiting ?? []).filter {
+            guard let card = $0.requestForOwner, !card.isBrokenSetup, answeredAsks[$0.ref] == nil else { return false }
+            return !isQueued($0.ref) && !isDiscarded(card)
+        }
+    }
+
     /// Whether his answer to `ref` waits for Life to be back.
     public func isQueued(_ ref: String) -> Bool { queued.holds(ref) }
 
-    /// How many asks block him, less those he answered meanwhile: the app's badge and the Duo's Important count.
-    public var waitingCount: Int? { read.value.map { read in read.nowAsks.filter { !queued.holds($0.ref) }.count } }
+    /// How many requests wait on him now, less those he answered or discarded meanwhile: the app's badge.
+    public func waitingCount(isDiscarded: (RequestForOwner) -> Bool) -> Int? {
+        read.value.map { read in
+            read.waiting.filter { !queued.holds($0.ref) && $0.requestForOwner.map(isDiscarded) != true }.count
+        }
+    }
 
     /// What he has on screen, sent with his words: read when he asks, never while drawing. `pages`: the door's Ask
     /// pages, oldest first (`openRef(onTop:)`).
@@ -434,14 +462,7 @@ public final class ThreadRequests {
         }
         // ponytail: one Life reopens on its own reads settled until the next pairing; drop answeredAsks with #2224.
         answeredAsks = answeredAsks.filter { read.ask($0.key).map { $0.state == .needsYou } ?? true }
-        inbox.apply(read, lookup: ask)
     }
-
-    /// Seeds Inbox sections from a cached thread read on launch.
-    public func syncInbox(_ read: ThreadRead) { inbox.apply(read, lookup: ask) }
-
-    /// Clears retained settled rows on an explicit pull-to-refresh of Inbox.
-    public func refreshInbox(_ read: ThreadRead) { inbox.clearSettled(from: read, lookup: ask) }
 
     /// Whether `ref` closed in `read`: withdrawn, or it or its newest card no longer answerable.
     private func isClosed(_ ref: String, in read: ThreadRead) -> Bool {

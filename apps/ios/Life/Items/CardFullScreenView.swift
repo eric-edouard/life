@@ -173,7 +173,7 @@ struct CardFullScreenView: View {
                     seedInitialAsk()
                 }
                 .onDisappear {
-                    let isStillMounted = door?.allFieldPages.contains { $0.what.askID == presentation.id } ?? false
+                    let isStillMounted = door?.fieldPages.contains { $0.what.askID == presentation.id } ?? false
                     guard !isStillMounted else { return }
                     cards.closeOpenedAsk(id: presentation.id)
                 }

@@ -1,5 +1,11 @@
 [
   {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: Start comes only through his own answer_decision.",
+    "ruling": "Owner ruling 23 Dec 2026 (\"it's gonna be nuked\", plan/2026-12-22-quiet-attention.md): new matter offers and their Start are gone with the Inbox."
+  },
+  {
     "after": [
       "[\"details\",\"requestsForOwner\",\"knows\",\"open\",\"communicationStyle\",\"people\",\"domains\",\"episodes\"]"
     ],
@@ -869,10 +875,10 @@
     "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
-    "after": ["sha256:e86cbcdbf5e6a2c6"],
+    "after": ["sha256:0d1836ba1ef23536"],
     "before": ["sha256:c05f37081180ec99"],
     "key": "tool:answer_request_for_owner",
-    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's nuke of Apify (19 Dec 2026): no option starts a paid run. The owner, 23 Dec 2026, \"all great, go\" to the draft controls (plan/2026-12-23-chat-redesign.md, \"The draft's controls\"): Stop while Life changes a draft keeps its old words (`stopRevise`)."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's nuke of Apify (19 Dec 2026): no option starts a paid run. The owner, 23 Dec 2026, \"all great, go\" to the draft controls (plan/2026-12-23-chat-redesign.md, \"The draft's controls\"): Stop while Life changes a draft keeps its old words (`stopRevise`). The owner, 23 Dec 2026: \"I don't use my inbox by the way. The inbox is two days old and it's gonna be nuked.\" No new matter offer to start; help text only."
   },
   {
     "after": ["sha256:c5ec63f4bc5e62c9"],
@@ -911,22 +917,22 @@
     "ruling": "Clean v8 replacement (2026-12-15): retired worker-count agentCoverageOf and its REASONS table in favor of obligationsMissingNextStepOf."
   },
   {
-    "after": ["sha256:dd8db8dde636b324"],
+    "after": ["sha256:1492b2e398ae12c1"],
     "before": ["sha256:733d26b1dbb9681b"],
     "key": "tool:apply_owner_instruction",
-    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Owner ruling 21 Dec 2026 (\"Yeah, let's make use judgment the default and ship it\"): send on his ask, with his `send-on-ask` / `ask-before-send` instruction pair (\"Send when I ask\" / \"Always ask before sending\") enforced in code. Owner's \"make plan for all, neon review, full send\" of 22 Dec 2026, as recorded in plan/2026-12-22-asked-messages-and-standing-asks.md (section B): the help says `direct` is also \"get on it whenever they ask\". The owner's plan of 22 Dec 2026 (plan/2026-12-22-visual-settings.md, PR 6): `understood`, how the model read his words, for him to check; `quiet` says it covers Life's notifications only. plan/2026-12-22-quiet-attention.md, PR 3 (#4754): the help says a rule on what Life follows takes its topic as scope, never everything; help text only."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Owner ruling 21 Dec 2026 (\"Yeah, let's make use judgment the default and ship it\"): send on his ask, with his `send-on-ask` / `ask-before-send` instruction pair (\"Send when I ask\" / \"Always ask before sending\") enforced in code. Owner's \"make plan for all, neon review, full send\" of 22 Dec 2026, as recorded in plan/2026-12-22-asked-messages-and-standing-asks.md (section B): the help says `direct` is also \"get on it whenever they ask\". The owner's plan of 22 Dec 2026 (plan/2026-12-22-visual-settings.md, PR 6): `understood`, how the model read his words, for him to check; `quiet` says it covers Life's notifications only. plan/2026-12-22-quiet-attention.md, PR 3 (#4754): the help says a rule on what Life follows takes its topic as scope, never everything; help text only. The owner, 23 Dec 2026: \"I don't use my inbox by the way. The inbox is two days old and it's gonna be nuked.\" The open requests replace the inbox in the help; no behaviour change."
   },
   {
-    "after": ["sha256:02c82ea52d0534e9"],
+    "after": ["sha256:50c765cceee17ea6"],
     "before": ["sha256:23ab59a65427799d"],
     "key": "tool:read_matter",
-    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30. The owner approved the five fixes of plan/2026-12-22-agent-context.md on 22 Dec 2026 (\"ALL YES\"; PR #4650): an agent reads a matter's body and steps once each, and the help says what it leaves out."
+    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30. The owner approved the five fixes of plan/2026-12-22-agent-context.md on 22 Dec 2026 (\"ALL YES\"; PR #4650): an agent reads a matter's body and steps once each, and the help says what it leaves out. The owner, 23 Dec 2026: \"I don't use my inbox by the way. The inbox is two days old and it's gonna be nuked.\" No new matter offer on a matter."
   },
   {
-    "after": ["sha256:3fbcbfec6a329a2b"],
+    "after": ["sha256:9456f8b4073d7dc6"],
     "before": ["sha256:f434193b30d825f6"],
     "key": "tool:read_matters",
-    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30. The owner approved the five fixes of plan/2026-12-22-agent-context.md on 22 Dec 2026 (\"ALL YES\"; PR #4650): `lastStep` is new, and an agent gets people as `ref` and `name`, without what only a screen draws.; owner approved 22 Dec 2026 in chat: follow less, and how asleep and let go are stored and read (plan/2026-12-22-quiet-attention.md); help text only (#4931): what `lastStep` and `lastStepAt` tell. The owner, 23 Dec 2026, on the finding that `lastStep` told things that had not happened: \"are you fixing it ? If no, whats the plan ?\""
+    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30. The owner approved the five fixes of plan/2026-12-22-agent-context.md on 22 Dec 2026 (\"ALL YES\"; PR #4650): `lastStep` is new, and an agent gets people as `ref` and `name`, without what only a screen draws.; owner approved 22 Dec 2026 in chat: follow less, and how asleep and let go are stored and read (plan/2026-12-22-quiet-attention.md); help text only (#4931): what `lastStep` and `lastStepAt` tell. The owner, 23 Dec 2026, on the finding that `lastStep` told things that had not happened: \"are you fixing it ? If no, whats the plan ?\" The owner, 23 Dec 2026: \"I don't use my inbox by the way. The inbox is two days old and it's gonna be nuked.\" The count is of requests that wait on him, not the inbox's part. Steps on no matter are asked for with `read_day`'s section `open` (plan/2026-12-22-quiet-attention.md: ruled 22 Dec, and \"His own steps: no card, the rest when he asks\" approved 23 Dec)."
   },
   {
     "after": ["sha256:12a803469192b874"],
@@ -959,10 +965,10 @@
     "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change"
   },
   {
-    "after": ["sha256:c27f2a091f41af30"],
+    "after": ["sha256:78651acf41563148"],
     "before": ["sha256:66c7447d44e9cc5e"],
     "key": "tool:read_life_conversation",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20). Owner go 18 Dec 2026 (docs/design/reviews/2026-12-18-vertical-1 BUILD-PLAN \"owner's go, 18 Dec\", group 1 Home thread; its design draws \"All clear: Hi and one line\", #3588): the all-clear greeting comes as `greeting` plus an optional `subtitle`."
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20). Owner go 18 Dec 2026 (docs/design/reviews/2026-12-18-vertical-1 BUILD-PLAN \"owner's go, 18 Dec\", group 1 Home thread; its design draws \"All clear: Hi and one line\", #3588): the all-clear greeting comes as `greeting` plus an optional `subtitle`. The owner, 23 Dec 2026: \"I don't use my inbox by the way. The inbox is two days old and it's gonna be nuked.\" No opening screen: the first page holds every open request."
   },
   {
     "after": ["sha256:76bc2a872dd9cce2"],
@@ -989,10 +995,10 @@
     "ruling": "Owner-approved agent service and registered tool terminology, 2026-12-12, D02 and D14"
   },
   {
-    "after": ["sha256:db891e4d5246af86"],
+    "after": ["sha256:0fa75b16a2f3cea1"],
     "before": ["sha256:fb5db671a1c8b417"],
     "key": "const:LIFE_OWNER_REQUESTS",
-    "ruling": "Owner-approved naming plan 2026-12-12 D07 owner step and action labels; owner's voice naming pick 2026-12-18 (voice-naming-list-walk): A stranger is one tap; owner's vertical 1 redesign go 2026-12-18 (BUILD-PLAN.md S2, SHARED-RULES.md rule 2): retire not-now on your move in favor of not-yet and mark ending outdated as ends: matter; vertical 1 redesign S5 (SHARED-RULES.md rule 10): voice option labels \"TV or video\" and \"Don't ask again\"; vertical 1 redesign S6 (SHARED-RULES.md rules 2 and 12): replace fix mac/\"At my Mac\" with show-on-computer/\"Show on my computer\" and split Messages live test onto run-check/\"Check Messages again\" (#3584)"
+    "ruling": "Owner-approved naming plan 2026-12-12 D07 owner step and action labels; owner's voice naming pick 2026-12-18 (voice-naming-list-walk): A stranger is one tap; owner's vertical 1 redesign go 2026-12-18 (BUILD-PLAN.md S2, SHARED-RULES.md rule 2): retire not-now on your move in favor of not-yet and mark ending outdated as ends: matter; vertical 1 redesign S5 (SHARED-RULES.md rule 10): voice option labels \"TV or video\" and \"Don't ask again\"; vertical 1 redesign S6 (SHARED-RULES.md rules 2 and 12): replace fix mac/\"At my Mac\" with show-on-computer/\"Show on my computer\" and split Messages live test onto run-check/\"Check Messages again\" (#3584) The owner, 23 Dec 2026: \"I don't use my inbox by the way. The inbox is two days old and it's gonna be nuked.\" New matter offers are gone with the Inbox."
   },
   {
     "after": [
@@ -1830,10 +1836,10 @@
     "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's ruling of 19 Dec 2026 in chat: Siri asks are his asks of the main session on an unlocked iPhone; the `siri` role and its read-only session are retired. Owner ruling 21 Dec 2026 (\"Yeah, let's make use judgment the default and ship it\"): Ask Life may send a message he explicitly asks it to send, unless he set Always ask before sending there. Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Updated ask_life tool schema/description. On 21 Dec 2026 the owner delegated the release decision for #4442. The paired phone may include the start of captured speech separately from the wake time when submitting a tapped Hey Life ask. Owner ruling 22 Dec 2026 (\"As long as we have like you know nice progress bars for all of these things then we it's not a problem, right? People own their own machine. We shouldn't we shouldn't have no say about like deterministic arbitrary values\", plan/2026-12-22-any-size-files.md): an ask takes any number of files. The owner said yes on 23 Dec 2026, 02:43 (\"Yes to all six decisions\"): his phone may say it opened the app, `opened` (#4751). `closed` (#4729) was not in that question: the coordinating agent (T3 thread THE UNBLOCKER) decided it under the owner's mandate of 23 Dec 2026, 02:43 (\"Feel free to make recommended decisions on my behalf\"), because it only makes Life hold a message it would otherwise have sent. Owner ruling 23 Dec 2026 (plan/2026-12-23-reminders.md): \"remind me\" stays in Life, which keeps and rings it."
   },
   {
-    "after": ["sha256:63ec722a961fe10a"],
+    "after": ["sha256:958b197d9b555233"],
     "before": ["sha256:553ddeba6a96924f"],
     "key": "tool:correct_memory",
-    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change"
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change The owner, 23 Dec 2026: \"I don't use my inbox by the way. The inbox is two days old and it's gonna be nuked.\" The open requests replace the inbox in the help; no behaviour change."
   },
   {
     "after": null,
@@ -1842,10 +1848,10 @@
     "ruling": "Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
   },
   {
-    "after": ["sha256:29f2f9889ab4263a"],
+    "after": ["sha256:7a5e64d1b426bcc6"],
     "before": ["sha256:90b9178216403f0a"],
     "key": "tool:read_pending_owner_requests",
-    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change"
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change The owner, 23 Dec 2026: \"I don't use my inbox by the way. The inbox is two days old and it's gonna be nuked.\" No new matter offers or opening screen; broken setup, and `waiting` as the badge."
   },
   {
     "after": ["sha256:2372db0f019716f6"],
@@ -1988,10 +1994,10 @@
     "ruling": "Owner approved 16 Dec 2026 (plan/2026-12-16-replies-as-matters.md): read_quick_suggestions connector tool removed."
   },
   {
-    "after": ["sha256:d6f45b1551980df8"],
+    "after": ["sha256:4b318f0ecd549488"],
     "before": ["sha256:8716fbdf0e910031"],
     "key": "tool:read_day",
-    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change"
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change The owner, 23 Dec 2026: \"I don't use my inbox by the way. The inbox is two days old and it's gonna be nuked.\" Steps on no matter are asked for with `read_day`'s section `open` (plan/2026-12-22-quiet-attention.md: ruled 22 Dec, and \"His own steps: no card, the rest when he asks\" approved 23 Dec)."
   },
   {
     "after": null,
@@ -3591,5 +3597,29 @@
     "before": ["1"],
     "key": "refusal:Not done: connector is off; turn it on before connecting.",
     "ruling": "The owner's decisions of 30 Nov 2026 (docs/plans/2026-11-30-hostedbyme-relay.md, \"Deletes\": host/http/tailscale.ts and its CLI command), done after the web address's second 7-day watch (23 Dec 2026, #1746 step 4)."
+  },
+  {
+    "after": null,
+    "before": ["7"],
+    "key": "const:NEW_MATTER_DAYS",
+    "ruling": "The owner, 23 Dec 2026: \"I don't use my inbox by the way. The inbox is two days old and it's gonna be nuked.\" New matter offers are gone with the Inbox."
+  },
+  {
+    "after": ["[\"inner\",\"regular\"]"],
+    "before": ["[\"fix\",\"agent question\",\"name\",\"contacts card\"]"],
+    "key": "const:NOW",
+    "ruling": "The owner, 23 Dec 2026: \"I don't use my inbox by the way. The inbox is two days old and it's gonna be nuked.\" The opening screen's list of what waits now is gone; `isWaitingOnOwner` decides it."
+  },
+  {
+    "after": null,
+    "before": ["sha256:6d2ad2c7e6407607"],
+    "key": "const:OPENING_PARTS",
+    "ruling": "The owner, 23 Dec 2026: \"I don't use my inbox by the way. The inbox is two days old and it's gonna be nuked.\" The opening screen is gone."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: no matter ${c.ref} with a goal.",
+    "ruling": "The owner, 23 Dec 2026: \"I don't use my inbox by the way. The inbox is two days old and it's gonna be nuked.\" Starting a new matter's offer is gone with the Inbox."
   }
 ]

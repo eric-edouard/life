@@ -105,7 +105,7 @@ export const readFullDiskAccessBootstrap = (
   }
 };
 
-/** The Mac's statuses now, from the helper, the protected file and the disk, written whole to `ACCESS_STATUSES` when they changed (the inbox's key moves with it). */
+/** The Mac's statuses now, from the helper, the protected file and the disk, written whole to `ACCESS_STATUSES` when they changed (the open requests' key moves with it). */
 export async function readAccessNow(): Promise<AccessStatuses> {
   const read = HelperStatuses.parse(
     JSON.parse(await execOk([helper(), "access", "status"]))

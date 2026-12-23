@@ -11,7 +11,7 @@ import UserNotifications
     let other = requestForOwnerJSON(pushId: "aaaaaaaaaaaaaaaa", title: "Another card")
     let mine = requestForOwnerJSON(pushId: "0123456789abcdef", extra: #","matter":{"id":"m_move","name":"Flat move"}"#)
     let note = try #require(
-        OwnerRequestNotification.of(pushId: "0123456789abcdef", inbox: inbox([other, mine])))
+        OwnerRequestNotification.of(pushId: "0123456789abcdef", in: pendingRequests([other, mine])))
     #expect(note.title == "Book the movers for Saturday")
     #expect(note.subtitle == "codex · Flat move")
     #expect(note.body == "Book them?")
@@ -25,7 +25,7 @@ import UserNotifications
 @Test func aboutWhoCardNeverOffersOrAcceptsLaterFromNotification() throws {
     let raw =
         #"{"ref":"dec_who","cardVersion":"0000000000000000","pushId":"1111222233334444","group":"name","title":"Who is Nora?","question":"Who is Nora?","asker":"life","options":[{"id":"yes","label":"Yes"}],"clips":[],"likelyPeople":[],"links":[]}"#
-    let note = try #require(OwnerRequestNotification.of(pushId: "1111222233334444", inbox: inbox([raw])))
+    let note = try #require(OwnerRequestNotification.of(pushId: "1111222233334444", in: pendingRequests([raw])))
     #expect(note.category == OwnerRequestNotification.whoCategory)
     let ownerRequest = try #require(OwnerRequestNotification.decodeRequestForOwner(raw))
     #expect(ownerRequest.isAboutWho)
@@ -38,21 +38,21 @@ import UserNotifications
     let draft = #","draft":{"to":"Maya","text":"Thursday works, 8 pm at Lupa?"}"#
     let note = try #require(
         OwnerRequestNotification.of(
-            pushId: "0123456789abcdef", inbox: inbox([requestForOwnerJSON(pushId: "0123456789abcdef", extra: draft)]))
+            pushId: "0123456789abcdef", in: pendingRequests([requestForOwnerJSON(pushId: "0123456789abcdef", extra: draft)]))
     )
     // A chat draft is a draft-ready notification: whom it goes to in the title, its words whole (spec §8.1).
     #expect(note.title == "Draft for Maya is ready" && note.body == "Thursday works, 8 pm at Lupa?")
     let file = #","draft":{"to":"Maya","files":[{"name":"quote.pdf","size":2048}]}"#
     let sent = try #require(
         OwnerRequestNotification.of(
-            pushId: "0123456789abcdef", inbox: inbox([requestForOwnerJSON(pushId: "0123456789abcdef", extra: file)])))
+            pushId: "0123456789abcdef", in: pendingRequests([requestForOwnerJSON(pushId: "0123456789abcdef", extra: file)])))
     #expect(sent.body == "To Maya\nFile quote.pdf (2 kB)")
 }
 
 @Test func lifesOwnCheckWithNoMatterIsLifesInLifesThread() throws {
     let note = try #require(
         OwnerRequestNotification.of(
-            pushId: "0123456789abcdef", inbox: inbox([requestForOwnerJSON(pushId: "0123456789abcdef", asker: "life")])))
+            pushId: "0123456789abcdef", in: pendingRequests([requestForOwnerJSON(pushId: "0123456789abcdef", asker: "life")])))
     #expect(note.subtitle == "Life")
     #expect(note.thread == "life-requests-for-owner")
 }
@@ -60,9 +60,9 @@ import UserNotifications
 @Test func aCardNoLongerOpenOrAnUnreadableReplyGivesNone() {
     #expect(
         OwnerRequestNotification.of(
-            pushId: "0123456789abcdef", inbox: inbox([requestForOwnerJSON(pushId: "aaaaaaaaaaaaaaaa")]))
+            pushId: "0123456789abcdef", in: pendingRequests([requestForOwnerJSON(pushId: "aaaaaaaaaaaaaaaa")]))
             == nil)
-    #expect(OwnerRequestNotification.of(pushId: "0123456789abcdef", inbox: "Life is offline") == nil)
+    #expect(OwnerRequestNotification.of(pushId: "0123456789abcdef", in: "Life is offline") == nil)
 }
 
 @Test func longWordsAreCutAtAWordOnOneLine() {
@@ -131,13 +131,6 @@ private let options =
         OwnerRequestNotification.answer(
             OwnerRequestNotification.reply, typed: "Maya", to: named)
             == nil)
-    // The Watch shows Reply… on every card; on a new matter it would edit the goal, so it gives nothing there.
-    let matter = requestForOwnerJSON(pushId: "0123456789abcdef").replacingOccurrences(
-        of: #""group":"agent question""#, with: #""group":"new matter""#)
-    let newMatter = try #require(OwnerRequestNotification.card(in: ["requestForOwner": matter]))
-    #expect(
-        OwnerRequestNotification.answer(
-            OwnerRequestNotification.reply, typed: "Finish by May", to: newMatter) == nil)
     #expect(OwnerRequestNotification.card(in: [:]) == nil)
 }
 
@@ -176,13 +169,13 @@ let drafted = requestForOwnerJSON(
 @Test func aDraftCardsNotificationShowsTheWholeDraftAndAlwaysSendsFromTheWatch() throws {
     let long = String(repeating: "Thursday works for me. ", count: 10)
     let text = drafted.replacingOccurrences(of: "Thursday works", with: long)
-    let read = inbox([text])
-    let note = try #require(OwnerRequestNotification.of(pushId: "0123456789abcdef", inbox: read))
+    let read = pendingRequests([text])
+    let note = try #require(OwnerRequestNotification.of(pushId: "0123456789abcdef", in: read))
     #expect(note.body == long)
     #expect(note.category == OwnerRequestNotification.sendCategory)
     let plain = try #require(
         OwnerRequestNotification.of(
-            pushId: "0123456789abcdef", inbox: inbox([requestForOwnerJSON(pushId: "0123456789abcdef")])))
+            pushId: "0123456789abcdef", in: pendingRequests([requestForOwnerJSON(pushId: "0123456789abcdef")])))
     #expect(plain.category == OwnerRequestNotification.category)
 }
 
@@ -192,7 +185,7 @@ let drafted = requestForOwnerJSON(
         + #""quoted":{"sender":"Maya","text":"Can you send the quote?"}}"#
     let note = try #require(
         OwnerRequestNotification.of(
-            pushId: "0123456789abcdef", inbox: inbox([requestForOwnerJSON(pushId: "0123456789abcdef", extra: parts)])))
+            pushId: "0123456789abcdef", in: pendingRequests([requestForOwnerJSON(pushId: "0123456789abcdef", extra: parts)])))
     #expect(
         note.body == """
             To Maya on WhatsApp: "Here it is"
@@ -204,7 +197,7 @@ let drafted = requestForOwnerJSON(
         + #""cc":"lee@example.test","subject":"Lease"}"#
     let mailed = try #require(
         OwnerRequestNotification.of(
-            pushId: "0123456789abcdef", inbox: inbox([requestForOwnerJSON(pushId: "0123456789abcdef", extra: mail)])))
+            pushId: "0123456789abcdef", in: pendingRequests([requestForOwnerJSON(pushId: "0123456789abcdef", extra: mail)])))
     #expect(
         mailed.body == """
             To sam@example.test on Mail: "Signed."
@@ -223,10 +216,10 @@ let drafted = requestForOwnerJSON(
             as? [String: Any])
     let first = try #require((wire["requestsForOwner"] as? [[String: Any]])?.first)
     let body = wire.merging(["requestsForOwner": [first.merging(["pushId": "push-1"]) { $1 }], "total": 1]) { $1 }
-    let inbox = String(decoding: try JSONSerialization.data(withJSONObject: body), as: UTF8.self)
+    let reply = String(decoding: try JSONSerialization.data(withJSONObject: body), as: UTF8.self)
     let store = MemoryStore(credentials(host: a))
-    _ = Stub.session(host: b) { _ in .json(resultMessage(inbox)) }
-    let session = Stub.session(host: a) { _ in .json(resultMessage(inbox)) }
+    _ = Stub.session(host: b) { _ in .json(resultMessage(reply)) }
+    let session = Stub.session(host: a) { _ in .json(resultMessage(reply)) }
     let life = LifeSession(store: store, oauth: LifeOAuth(session: session) { epoch }) { epoch }
     let api = MCPLifeAPI(client: MCPClient(session: life, urlSession: session))
     let origin = testURL("https://\(a)")
@@ -236,7 +229,7 @@ let drafted = requestForOwnerJSON(
     }
     #expect(read?.life == origin && read?.card?.title.isEmpty == false)
     // The badge a notification carries is the read's own count of what blocks, never a push's: the fixture's `now`.
-    #expect(read?.badge == 6)
+    #expect(read?.badge == 4)
     // Paired with B between the push and its read: the read refuses rather than reading B under A's name.
     store.save(credentials(host: b, access: "access-b"))
     let crossed = await OwnerRequestNotification.read(pushId: "push-1", pairedWith: target) {
@@ -245,19 +238,19 @@ let drafted = requestForOwnerJSON(
     #expect(crossed == nil && !Stub.requested(b))
 }
 
-// Regression: a card answered elsewhere before its push lands still corrects the badge from the inbox just read.
-@Test func anAnsweredCardsPushStillCarriesTheInboxBadge() async throws {
+// Regression: a card answered elsewhere before its push lands still corrects the badge from the read just made.
+@Test func anAnsweredCardsPushStillCarriesTheBadge() async throws {
     let host = newHost()
-    let inbox = try wireText("life/read_pending_owner_requests.json")
+    let reply = try wireText("life/read_pending_owner_requests.json")
     let store = MemoryStore(credentials(host: host))
-    let session = Stub.session(host: host) { _ in .json(resultMessage(inbox)) }
+    let session = Stub.session(host: host) { _ in .json(resultMessage(reply)) }
     let life = LifeSession(store: store, oauth: LifeOAuth(session: session) { epoch }) { epoch }
     let api = MCPLifeAPI(client: MCPClient(session: life, urlSession: session))
     let target = PairingTarget(origin: testURL("https://\(host)"))
     let read = await OwnerRequestNotification.read(pushId: "push-gone", pairedWith: target) {
         try await api.readPendingOwnerRequests(pushId: "push-gone", for: $0)
     }
-    #expect(read != nil && read?.card == nil && read?.badge == 6)
+    #expect(read != nil && read?.card == nil && read?.badge == 4)
 }
 
 @Test func aKeptNotificationProvidesAnOpenRowWithoutTheMacOrCache() async throws {
@@ -371,7 +364,7 @@ let drafted = requestForOwnerJSON(
         with: #""options":[{"id":"send","label":"Send","outgoing":true}]"#
     )
     let note = try #require(
-        OwnerRequestNotification.of(pushId: "0123456789abcdef", inbox: inbox([json])))
+        OwnerRequestNotification.of(pushId: "0123456789abcdef", in: pendingRequests([json])))
     #expect(note.body.contains("Line one\nLine two\nLine three"))
     let card = try #require(OwnerRequestNotification.card(in: ["requestForOwner": note.card]))
     #expect(card.draft?.quoted?.text == "Line one\nLine two\nLine three")
@@ -520,7 +513,7 @@ let drafted = requestForOwnerJSON(
     #expect(LifeRefPage.profileRef(of: "person:maya/now") == "person:maya")
     #expect(LifeRefPage("person:maya", hasHeldAsk: true) == .ask)
     // Explicit `kind=requestForOwner` (every server card deep link) opens `.ask` even on cold launch (`hasHeldAsk: false`),
-    // including guessed-person and new-matter cards whose refs look like people or matters.
+    // including guessed-person and "looks done" cards whose refs look like people or matters.
     #expect(LifeRefPage("person:inf_kit", kind: "requestForOwner", hasHeldAsk: false) == .ask)
     #expect(LifeRefPage("matter_aaaaaaaaaaaa", kind: "requestForOwner", hasHeldAsk: false) == .ask)
     #expect(LifeRefPage("matter_0123456789ab") == .matter)
@@ -707,15 +700,6 @@ let drafted = requestForOwnerJSON(
     #expect(linked.linkKind(for: "obs_0123456789ab") == "matter")
     #expect(LifeRefPage("obs_0123456789ab", kind: linked.linkKind(for: "obs_0123456789ab")) == .matter)
     #expect(OwnerRequestNotification.deepLink(ref: "", life: originA, client: "client-a") == nil)
-
-    // New-matter card preserves both its goal and its distinct next-step context.
-    let newMatterJson = requestForOwnerJSON(
-        pushId: "0123456789abcdef",
-        extra: #","goal":"Renew the apartment lease before June","context":"Check the current notice period first.""#
-    ).replacingOccurrences(of: #""group":"agent question""#, with: #""group":"new matter""#)
-    let newMatter = try #require(OwnerRequestNotification.card(in: ["requestForOwner": newMatterJson]))
-    #expect(newMatter.goal == "Renew the apartment lease before June")
-    #expect(newMatter.contextBeyond([newMatter.title, newMatter.question]) == "Check the current notice period first.")
 }
 
 /// `LifeStore.load`'s path for a link's page: one pass of each key at a time (`ReadFlights`), every view on one slot.
