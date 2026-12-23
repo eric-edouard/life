@@ -6,11 +6,12 @@ import { z } from "zod";
 // A browser Life signs in with, driven over its own pipe (`--remote-debugging-pipe` on descriptors 3 and 4), never a port:
 // no other program can attach. The browser closes by itself once the pipe is gone.
 
-/** One DevTools call over the browser's pipe. */
+/** One DevTools call over the browser's pipe, refused after `callMs` (15 s unless said). */
 export type Send = (
   method: string,
   params: Record<string, unknown>,
-  sessionId?: string
+  sessionId?: string,
+  callMs?: number
 ) => Promise<unknown>;
 
 export type Listen = (
@@ -68,14 +69,14 @@ const parsedOf = (frame: string): unknown => {
 const senderOf = (
   out: Writable,
   waiting: Map<number, (m: Message) => void>,
-  isGone: () => boolean,
-  callMs: number
+  isGone: () => boolean
 ): Send => {
   let next = 0;
   return (
     method: string,
     params: Record<string, unknown>,
-    sessionId?: string
+    sessionId?: string,
+    callMs = CALL_MS
   ): Promise<unknown> =>
     new Promise<unknown>((resolve, reject) => {
       if (isGone()) {
@@ -104,8 +105,7 @@ const senderOf = (
 /** One CDP connection over Chrome's pipe: calls (each bounded) and events, refused once Chrome is gone. */
 export const pipeOf = (
   proc: ChildProcess,
-  isGone: () => boolean,
-  callMs = CALL_MS
+  isGone: () => boolean
 ): { listen: Listen; send: Send } => {
   const out = proc.stdio[DEBUG_OUT_FD];
   const inp = proc.stdio[DEBUG_IN_FD];
@@ -156,7 +156,7 @@ export const pipeOf = (
   out.on("error", closeAll);
   proc.on("exit", closeAll);
   proc.on("error", closeAll);
-  const send = senderOf(out, waiting, isGone, callMs);
+  const send = senderOf(out, waiting, isGone);
   const listen: Listen = (
     method: string,
     listener: (params: unknown, sessionId?: string) => void

@@ -222,7 +222,7 @@ export async function signInWithChrome(
         "--new-window",
         "about:blank",
       ],
-      // None of Life's secrets: only what the browser needs to start.
+      // None of Life's secrets: only what the browser needs to start. Never `windowsHide`: he must see this window.
       {
         env: chromeEnvOf(),
         stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"],
@@ -264,8 +264,7 @@ async function collect(
   browser: ChildProcess,
   over: AbortController
 ) {
-  // A call may last as long as the sign-in (`extract_js`): only its end refuses one.
-  const pipe = pipeOf(browser, () => over.signal.aborted, SIGN_IN_WAIT_MS);
+  const pipe = pipeOf(browser, () => over.signal.aborted);
   const { sessionId } = await untilAnswers(
     () => attachToPage(pipe.send),
     "The sign-in window",
@@ -273,8 +272,15 @@ async function collect(
     SECOND,
     over.signal
   );
-  const send = async (method: string, params: Record<string, unknown> = {}) =>
-    (await pipe.send(method, params, sessionId)) as Record<string, unknown>;
+  const send = async (
+    method: string,
+    params: Record<string, unknown> = {},
+    callMs?: number
+  ) =>
+    (await pipe.send(method, params, sessionId, callMs)) as Record<
+      string,
+      unknown
+    >;
   // His closing the window: the browser itself may run on.
   pipe.listen("Target.detachedFromTarget", () => {
     over.abort(new Error(CLOSED));
@@ -314,15 +320,20 @@ async function collect(
   });
   await send("Network.enable");
   for (const [method, params] of openingCalls(step)) {
-    await send(method, params);
+    // A slow site answers `Page.navigate` late: the sign-in's own limit holds.
+    await send(method, params, SIGN_IN_WAIT_MS);
   }
   if (step.extract_js) {
     // It resolves once it finds its fields: in the background, while he signs in.
-    send("Runtime.evaluate", {
-      awaitPromise: true,
-      expression: step.extract_js,
-      returnByValue: true,
-    })
+    send(
+      "Runtime.evaluate",
+      {
+        awaitPromise: true,
+        expression: step.extract_js,
+        returnByValue: true,
+      },
+      SIGN_IN_WAIT_MS
+    )
       .then((r) =>
         Object.assign(
           extracted,
