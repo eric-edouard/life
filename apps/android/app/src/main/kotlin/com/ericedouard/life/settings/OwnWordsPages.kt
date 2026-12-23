@@ -53,7 +53,7 @@ private const val SHOWN = 3
 private fun NotReadYet(app: App) {
     val model = app.store.instructions
     Said(model.problem ?: "One moment", isProblem = model.problem != null)
-    if (model.problem != null) TryAgain(app, "Try again")
+    if (model.problem != null) Pill("Try again", primary = false, Modifier.inset.padding(vertical = 4.dp)) { model.readAgain() }
 }
 
 /** One of his instructions, in his own words, to change or remove; and how Life understands it. */

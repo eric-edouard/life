@@ -90,6 +90,11 @@ class InstructionsModel(private val api: () -> LifeAPI?, private val scope: Coro
         return read
     }
 
+    /** His tap on "Try again": leaving the page doesn't stop it. */
+    fun readAgain() {
+        scope.launch { refresh() }
+    }
+
     /** `ended` with why it was not kept, or null; never once another Life is paired. */
     fun change(subject: String, change: InstructionChange, ended: (why: String?) -> Unit = {}) {
         val api = current() ?: return
