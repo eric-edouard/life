@@ -25,6 +25,8 @@ const isReplyChatDraftableOf = (m: MatterNow): boolean => {
   );
   const [summary] = messaging.chatList(clock(), undefined, {
     chats: [key],
+    // This chat alone: without it, a source also walks its whole index for the chats active since now.
+    only: true,
   });
   return summary !== undefined;
 };

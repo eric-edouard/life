@@ -118,6 +118,7 @@ export function fakeMessaging(
       const active = [...byKey.keys()].filter((chat) => {
         const at = newestFirst(chat)[0]?.at;
         return (
+          options?.only !== true &&
           at !== undefined &&
           at >= since.toISOString() &&
           (!before || at < before.toISOString())
