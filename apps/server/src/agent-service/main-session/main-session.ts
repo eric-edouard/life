@@ -870,13 +870,16 @@ export function askLife(
   const known = key === undefined ? undefined : byKey.get(key);
   const stored =
     key === undefined ? undefined : storedAnswerOf(agentService.db, key, ask);
-  if (stored?.kind === "error" && stored.entry === undefined) {
+  // Its key asked other words, or that ask was deleted.
+  const isKeyTaken = stored?.kind === "error" && stored.entry === undefined;
+  if (isKeyTaken && ask.fromNotification !== true) {
     return Promise.resolve(stored);
   }
   if (ask.fromNotification === true) {
     if (
-      (known === undefined || known.phase === "settled") &&
-      isQuestionClosedTo(agentService.db, key)
+      isKeyTaken ||
+      ((known === undefined || known.phase === "settled") &&
+        isQuestionClosedTo(agentService.db, key))
     ) {
       // Its own code: his phone then drops the tap, never on another error.
       return Promise.resolve({

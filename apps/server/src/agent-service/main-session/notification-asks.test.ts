@@ -17,6 +17,7 @@ import {
 import { reconcileAgentService } from "../agent-turns/recover-agent-turns";
 import { openAgentServiceStore } from "../store/agent-service-writes";
 import { readUnsentThreadPushes } from "../store/thread-push-queue";
+import { blankThreadEntries } from "../store/thread-writes";
 import type { TestAgentService } from "../test-support/test-agent-service";
 import {
   advance,
@@ -304,6 +305,62 @@ describe("closed-question-refused", () => {
     await answered("Car, then.");
     expect(await chat).toMatchObject({ kind: "reply", text: "Car, then." });
   });
+
+  test("another answer already given in the chat under the same key refuses the tap as closed, running or ended; the chat hears its own reason", async () => {
+    const car = ask({ ...CHAT_TAP, words: "Car" });
+    await flush();
+    expect(await ask(TAP)).toEqual(CLOSED);
+    await answered("Car, then.");
+    await car;
+    expect(await ask(TAP)).toEqual(CLOSED);
+    expect(await ask(CHAT_TAP)).toEqual({
+      kind: "error",
+      what: "Not done: this key asked other words.",
+    });
+    expect(entryOf(KEY)).toMatchObject({ answer: "Car, then.", words: "Car" });
+    expect(owed()).toEqual([]);
+  });
+
+  test("an answer he deleted since refuses the tap as closed; the chat hears its own reason", async () => {
+    const chat = ask(CHAT_TAP);
+    await answered("Train it is.");
+    await chat;
+    blankThreadEntries(
+      t.agentService.db,
+      [entryOf(KEY).id],
+      [],
+      clock().toISOString()
+    );
+    expect(await ask(TAP)).toEqual(CLOSED);
+    expect(await ask(CHAT_TAP)).toEqual({
+      kind: "error",
+      what: "This ask was deleted.",
+    });
+  });
+
+  test.each([
+    ["he answered otherwise since", CHANGED, "Car, then."],
+    [
+      "Life settled the question since",
+      { key: "chat", words: "Anything new?" },
+      `\`\`\`life:question\n${JSON.stringify({ settles: [{ entry: ASKING, how: "He booked the train." }] })}\n\`\`\`\n`,
+    ],
+  ])(
+    "an answer left open by an unavailable account is refused once %s",
+    async (_, since, answer) => {
+      const { runtimes } = t.agentService;
+      t.agentService.runtimes = {};
+      await ask(CHAT_TAP);
+      expect(entryOf(KEY).answered_at).toBeNull();
+      t.agentService.runtimes = runtimes;
+      const later = ask(since);
+      await answered(answer);
+      expect(await later).toMatchObject({ kind: "reply" });
+      expect(await ask(TAP)).toEqual(CLOSED);
+      expect(t.fake.said).toHaveLength(1);
+      expect(owed()).toEqual([]);
+    }
+  );
 
   test("a key that names no question is refused, and the mark goes only with words and a key", async () => {
     expect(await ask({ ...TAP, key: "some-key" })).toEqual(CLOSED);
