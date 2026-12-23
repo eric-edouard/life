@@ -3,25 +3,6 @@ import Wire
 
 public enum OwnerVoiceState: String, Sendable, UnknownTolerant {
     case ready, needed, unavailable, retry, busy, unknown
-
-    public enum Invitation: Sendable {
-        case waiting, offer, hidden
-
-        public init(_ state: OwnerVoiceState?, skipped: Bool) {
-            if skipped { self = .hidden; return }
-            switch state {
-            case .needed: self = .offer
-            case .ready, .unknown: self = .hidden
-            case nil, .unavailable, .retry, .busy: self = .waiting
-            }
-        }
-
-        public init(_ status: OwnerVoiceStatus?, skipped: Bool) {
-            if skipped { self = .hidden; return }
-            if status?.isThin == true { self = .offer; return }
-            self.init(status?.state, skipped: skipped)
-        }
-    }
 }
 
 public struct OwnerVoiceStatus: Sendable, Decodable, Equatable {

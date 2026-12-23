@@ -338,22 +338,3 @@ import Testing
     }
     #expect(!ServerClient.ClientError.notPaired.refusesVoiceSetup)
 }
-
-@Test func voiceInvitationRechecksAfterInstallationAndOffersForThinProfiles() {
-    typealias Invitation = OwnerVoiceState.Invitation
-    let reads: [OwnerVoiceState?] = [nil, .unavailable, .busy, .retry, .needed, .needed, .ready]
-    #expect(
-        reads.map { Invitation($0, skipped: false) } == [
-            .waiting, .waiting, .waiting, .waiting, .offer, .offer, .hidden,
-        ])
-    #expect(reads.allSatisfy { Invitation($0, skipped: true) == .hidden })
-    #expect(Invitation(OwnerVoiceState.unknown, skipped: false) == .hidden)
-
-    // Thin profiles (exemplars < 3) re-offer; older hosts (exemplars == nil), >= 3, and unavailable do not.
-    #expect(Invitation(OwnerVoiceStatus(state: .ready, exemplars: 1), skipped: false) == .offer)
-    #expect(Invitation(OwnerVoiceStatus(state: .ready, exemplars: 2), skipped: false) == .offer)
-    #expect(Invitation(OwnerVoiceStatus(state: .ready, exemplars: 3), skipped: false) == .hidden)
-    #expect(Invitation(OwnerVoiceStatus(state: .ready, exemplars: nil), skipped: false) == .hidden)
-    #expect(Invitation(OwnerVoiceStatus(state: .unavailable, exemplars: 0), skipped: false) == .waiting)
-    #expect(Invitation(OwnerVoiceStatus(state: .ready, exemplars: 1), skipped: true) == .hidden)
-}
