@@ -392,27 +392,6 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
     expect(mutatedProblem).toContain(".claude/rules/memory.md");
   });
 
-  test("a transcript as v0.10's voice server stored it, plain JSON, reads after the archive's migration", () => {
-    const db = connect(":memory:");
-    migrateDb(db);
-    db.$client.run("pragma foreign_keys = off");
-    const parsed = { languageCode: "en", turns: [], words: [] };
-    const raw = { text: "Hello from v0.10." };
-    db.$client.run(
-      "insert into transcripts (job_id, language_code, parsed, parser_version, raw, created_at) values ('sample', 'en', ?, 1, ?, 1000)",
-      [JSON.stringify(parsed), JSON.stringify(raw)]
-    );
-    const read = (): unknown =>
-      db
-        .select({ parsed: transcripts.parsed, raw: transcripts.raw })
-        .from(transcripts)
-        .all();
-    expect(read).toThrow();
-    migrateDb(db);
-    expect(read()).toEqual([{ parsed, raw }]);
-    db.$client.close(true);
-  });
-
   test("frozen v0.14 watch/voice.sqlite v1 refolds cleanly while preserving Life-owned seen_at and marks", () => {
     using dir = testWorkspace();
     const voicePath = join(dir.path, "voice.sqlite");
@@ -439,6 +418,27 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
     } finally {
       db.close();
     }
+  });
+
+  test("a transcript as v0.10's voice server stored it, plain JSON, reads after the archive's migration", () => {
+    const db = connect(":memory:");
+    migrateDb(db);
+    db.$client.run("pragma foreign_keys = off");
+    const parsed = { languageCode: "en", turns: [], words: [] };
+    const raw = { text: "Hello from v0.10." };
+    db.$client.run(
+      "insert into transcripts (job_id, language_code, parsed, parser_version, raw, created_at) values ('sample', 'en', ?, 1, ?, 1000)",
+      [JSON.stringify(parsed), JSON.stringify(raw)]
+    );
+    const read = (): unknown =>
+      db
+        .select({ parsed: transcripts.parsed, raw: transcripts.raw })
+        .from(transcripts)
+        .all();
+    expect(read).toThrow();
+    migrateDb(db);
+    expect(read()).toEqual([{ parsed, raw }]);
+    db.$client.close(true);
   });
 
   test("stale derived index.sqlite (old PRAGMA user_version) auto-rebuilds cleanly to MEMORY_STORE_VERSION", () => {
