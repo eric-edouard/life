@@ -1,5 +1,6 @@
 import { parentPort } from "node:worker_threads";
 
+import { errorOf } from "../../core/log-line";
 import { screenWordsFound } from "../../memory/search/screen-words-read";
 import type { SearchPhases } from "../../memory/search/search";
 import { search } from "../../memory/search/search";
@@ -24,7 +25,15 @@ export const searchFor = async ({
     situationReadingsNow().extraLiveOf,
     onPhases
   );
-  return seesScreen ? found + screenWordsFound(words, range) : found;
+  if (!seesScreen) {
+    return found;
+  }
+  try {
+    return found + screenWordsFound(words, range);
+  } catch (error) {
+    // A damaged screen store costs its own section, never the chats and mail already found.
+    return `${found}\n\n(what was seen on the owner's screen is unavailable, so this search did not look there: ${errorOf(error).error})`;
+  }
 };
 
 // Only search reads run here; no watcher, connector, or memory writer.

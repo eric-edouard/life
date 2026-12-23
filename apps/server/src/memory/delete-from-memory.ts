@@ -357,7 +357,10 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
   ];
   const whole = named.filter((n) => wholeRefs.includes(n.id));
   const words = resolved.flatMap((r) =>
-    r.text !== undefined && r.text !== "" && wholeRefs.includes(r.named.id)
+    r.text !== undefined &&
+    r.text !== "" &&
+    r.isKnownByRefAlone !== true &&
+    wholeRefs.includes(r.named.id)
       ? [r.text]
       : []
   );

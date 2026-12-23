@@ -32,6 +32,8 @@ export interface DeletionNamed {
 export interface ResolvedTarget {
   text?: string;
   conversation?: string;
+  /** Its text is too little to know a copy by (a window's title alone): copies are found by ref only. */
+  isKnownByRefAlone?: boolean;
   /** Refs the named one stands for (a span's screen words): an answer citing one of them goes too. */
   holds?: string[];
   named: DeletionNamed;
@@ -204,6 +206,7 @@ export async function readResolvedTarget(
     return {
       ...namedTargetOf(id, "screen words", screen.line),
       holds: screen.refs,
+      isKnownByRefAlone: screen.isTitleAlone,
       text: screen.text,
     };
   }

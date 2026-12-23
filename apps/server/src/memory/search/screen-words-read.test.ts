@@ -122,6 +122,58 @@ test("screen-words-cited: an answer on the thread that cites a hit inside a dele
   ]);
 });
 
+test("screen-words-title-alone: deleting a hit that is only a window's title takes what cites it, never what merely says that word", async () => {
+  keepScreenWords(
+    { app: "com.example.days", appName: "Days", lines: [], title: "Calendar" },
+    { dir: ARCHIVE, now: at(8) }
+  );
+  keep(9, ["The Marbeck lease ends in June"]);
+  const said = "I put the dentist in your calendar";
+  const matched = async (ref: string, texts: string[], cited: string[]) => {
+    let isHeld = false;
+    await deleteFromMemory(
+      { refs: [ref], said: "delete it" },
+      {
+        ...HOST,
+        thread: {
+          entryWords: () => undefined,
+          holding: (holds) => {
+            isHeld ||= holds(texts, cited);
+            return [];
+          },
+        },
+      }
+    );
+    return isHeld;
+  };
+  expect(await matched("screen-words:1", [said], [])).toBe(false);
+  expect(await matched("screen-words:1", [said], ["screen-words:1"])).toBe(
+    true
+  );
+  // A row with words still takes an uncited copy of them.
+  expect(
+    await matched(
+      "screen-words:2",
+      ["reader window The Marbeck lease ends in June"],
+      []
+    )
+  ).toBe(true);
+});
+
+test("screen-words-typed: what he had typed so far of a newer hit is not a hit of its own; another day or window is", () => {
+  const typed = "The Marbeck lease ends in June and starts again";
+  keep(1, ["The Marbeck lease"]);
+  for (let n = 1; n <= 14; n += 1) {
+    keep(30 + n / 60, [typed.slice(0, 17 + 2 * n)]);
+  }
+  keep(31, ["The Marbeck lease"], "mail");
+  const found = screenWordsFound("marbeck lease", {});
+  expect(
+    [...found.matchAll(/^- screen-words:(\d+) /gm)].map((m) => m[1])
+  ).toEqual(["16", "15", "1"]);
+  expect(found).not.toContain("the newest 12");
+});
+
 test("screen-words-cut: a phrase cut from one hit is blank everywhere, its other words stay", async () => {
   keep(8, ["The code word is heron", "Bring the blue bag"]);
   await deleted({
