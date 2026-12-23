@@ -575,6 +575,16 @@ public struct HeyLifeAsks: Equatable, Sendable {
         rebuildProjected()
     }
 
+    /// Whether one of his asks sent, or is, the thread's row with this `key` or this `entry`.
+    func holds(key: String, entry: Int?, in ask: UUID? = nil) -> Bool {
+        tracked.contains { item in
+            (ask == nil || item.id == ask)
+                && item.entries.contains {
+                    ($0.entryId != nil && $0.entryId == entry) || (!key.isEmpty && $0.localKey == key)
+                }
+        }
+    }
+
     /// Whether the request of `ask` ended for good because he turned to something else.
     public func isClosed(ask: UUID) -> Bool { tracked.first { $0.id == ask }?.closedAt != nil }
 
