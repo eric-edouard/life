@@ -2,6 +2,7 @@ package com.ericedouard.life.connector
 
 import com.ericedouard.life.PairLink
 import com.ericedouard.life.LifePairing
+import com.ericedouard.life.answers.CallError
 import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.FakeLife.Companion.cutOff
 import kotlinx.coroutines.runBlocking
@@ -12,6 +13,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -106,6 +108,18 @@ class ConnectorTest {
         assertEquals(LifeError.Unreachable, error)
         assertEquals("Your computer cannot be reached.", (error as LifeError).reason)
         assertEquals(2, asked)
+        assertEquals(held, store.held)
+        assertTrue(life.bodies.isEmpty())
+    }
+
+    /** Life itself answers, and fails: the computer is not out of reach, and still nothing was sent. */
+    @Test fun aRefreshAnswered500IsNoUnreachableComputer() {
+        val held = life.pair().let { it.copy(tokens = it.tokens.copy(expiresAt = 0)) }
+        val store = FakeLife.Memory(held)
+        life.token = { exchange, _ -> exchange.answer(500) }
+        val error = failure { MCPClient(store).call(held.pairingId, "answer_request_for_owner", answerKey = "tap-1") }
+        assertFalse((error as LifeError.Failed).hasGone)
+        assertEquals("the tap may go again", CallError.Unreachable, CallError.of(error))
         assertEquals(held, store.held)
         assertTrue(life.bodies.isEmpty())
     }

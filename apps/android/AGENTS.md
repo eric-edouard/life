@@ -51,8 +51,12 @@ more case of `App.openRef`.
   (`LinkAction.isPlain`): Life repeats a ref it does not know, and any page can send one. In Life's words only web, mail, phone and
   `life:` addresses are links, and a pairing link there does nothing.
 - One read that failed says nothing: the second in a row does, by a toast while Life is out of reach
-  (`ThreadModel.outOfReachSince`), else by a line over the page kept (`staleBecause`). Words about it never say which of
-  the phone and the computer is offline.
+  (`ThreadModel.outOfReachSince`), else by a line over the page kept (`staleBecause`). A phone with no network
+  (`PhoneNetwork`; a VPN alone is none) is out of reach at once and says "You’re offline"; with one, it is the computer that isn’t answering.
+  The toast counts his answers that wait, then those that went. Each new network reads the thread at once.
+- With sync on, the service tells him by one notification that his computer stayed silent for 2 minutes with the phone online,
+  and by its replacement that it is back (`ComputerReach`, the iPhone's `MacReach`). A proxy that answers 502, 503, 504 or 530 for it
+  counts as silent. With sync off nothing watches, and what was told is forgotten.
 - `ReadCache` keeps the last answer of a read worth showing before Life answers (the thread, the look), per pairing: another
   pairing's is never read and goes as the pairing does. A pairing unread drops nothing. What waits to be sent never goes there.
 - The look follows his design catalog (`Design`, checked against the iPhone's `design-basics.json`) and the brand
@@ -96,7 +100,7 @@ more case of `App.openRef`.
 - Both pairings live in app-private preferences, sealed by a Keystore key (`PairingStore`, `Kept`, no backup). Life's has a pairing id new on
   each pairing: every call, refresh and clear is bound to the pairing it started under (`TokenStore.swap`), and
   pairing again drops the thread and what was under way.
-- What the Keystore cannot open now, or was written in a shape this version does not know, is `unread`, never "none": nothing is written, erased or called "Not paired" for it. A
+- What the Keystore cannot open now, or was written in a shape or with an address this version does not know (`unknown`), is `unread`, never "none": nothing is written, erased or called "Not paired" for it. A
   key is dropped only as he pairs, when it fails and another key works (`Seal.renewIfBroken`).
 - `api/` is the voice server's client, generated at build time from `apps/voice-server/openapi.json` cut to the one call the
   phone makes, the page upload (`api/build.gradle.kts`, `trimSpec`): the whole contract doesn't compile in Kotlin.

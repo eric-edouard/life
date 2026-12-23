@@ -128,6 +128,7 @@ struct UnlockSheetLook: View {
         case .ready: "Unlock is ready"
         case .noFaceID: "Needs Face ID"
         case .atComputerOnly: "Unlock it at the computer"
+        case .paused: "Unlock is paused"
         case .unknown, .approveOnComputer: "Unlock from iPhone"
         }
     }
@@ -143,6 +144,9 @@ struct UnlockSheetLook: View {
                 ? "Life never sees your computer’s password." : "It works the next time your computer is locked."
         case .noFaceID: "This iPhone has no Face ID, so it can’t hold the key. Unlock at your computer instead."
         case .atComputerOnly: "A Windows computer can’t be unlocked from a phone."
+        case .paused(_, isOnComputer: true):
+            "Life is making it safer. It is still on your computer: remove it in Settings, Computer, Computer setup."
+        case .paused: "Life is making it safer."
         case .unknown, .approveOnComputer: "Life couldn’t read this from your computer."
         }
     }
@@ -155,7 +159,7 @@ struct UnlockSheetLook: View {
         case .sendKey, .broken: ("Finish setup", .setUp)
         case .otherKey: ("Set up again", .setUp)
         case .ready where isLocked: ("Unlock now", .unlock)
-        case .ready, .noFaceID, .atComputerOnly, .unknown, .approveOnComputer: ("Done", .close)
+        case .ready, .noFaceID, .atComputerOnly, .unknown, .approveOnComputer, .paused: ("Done", .close)
         }
     }
 }
@@ -275,7 +279,8 @@ struct UnlockSetupRow: View {
         static let states: [(name: String, state: UnlockState)] = [
             ("Off", .off), ("On, no key sent", .sendKey), ("Another key", .otherKey),
             ("Waiting at the computer", .approveOnComputer(code: "4821-77")), ("Broken", .broken(code: nil)),
-            ("Ready", .ready), ("No Face ID", .noFaceID), ("Windows", .atComputerOnly), ("Unknown", .unknown),
+            ("Ready", .ready), ("Paused", .paused(isOn: true, isOnComputer: true)), ("No Face ID", .noFaceID),
+            ("Windows", .atComputerOnly), ("Unknown", .unknown),
         ]
 
         static func keys(_ state: UnlockState) -> some View {

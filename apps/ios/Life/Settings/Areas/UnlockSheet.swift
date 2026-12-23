@@ -38,6 +38,11 @@ struct UnlockSheet: View {
                         SettingsLiveSwitch(setting: setting)
                     }
                 }
+            } else if case .paused(isOn: true, _) = state,
+                let setting = settings.value?.setting(SettingsMap.unlockFromPhone)
+            {
+                // Paused with his switch still on: he can turn it off.
+                SettingsLiveSwitch(setting: setting)
             }
         }
         .sheetScroll { SheetHeader(close: close) }

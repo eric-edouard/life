@@ -48,6 +48,8 @@ class Answers(
     /** Each card's answer as it stands, by the card's ref. */
     val states: StateFlow<Map<String, ActionState>> get() = runs.states
     val queued: StateFlow<List<AnswerQueue.Entry>> get() = queue.entries
+    /** What became of the answers that waited, once Life was back; `saidCaughtUp` once he was told. */
+    val caughtUp: StateFlow<AnswerQueue.Catchup?> get() = queue.caughtUp
     val savingRefs: StateFlow<Set<String>> get() = queue.savingRefs
     val isOutOfReach: StateFlow<Boolean> get() = outOfReach
     val unsureSends: StateFlow<Map<String, String?>> get() = unsure
@@ -98,6 +100,8 @@ class Answers(
 
     /** Takes back an answer kept for later; refused once it is on its way. */
     fun cancelQueued(ref: String) = queue.cancel(ref)
+
+    fun saidCaughtUp() = queue.saidCaughtUp()
 
     /** Life could not be reached: acts outside are off, his word about himself waits. */
     fun lost() { outOfReach.value = true }

@@ -21,7 +21,6 @@ import {
   readIntegrationReads,
 } from "../integrations/integrations";
 import { hostPlatform } from "../platform/host-platform";
-import { readUnlock } from "../platform/unlock-mac";
 import { makeDisplayProbeCache } from "../settings/display-probes";
 import {
   readAccess,
@@ -118,29 +117,6 @@ export function messagingStepOf(
   return networks.some((n) => n.state === "broken") ? unknown : needed();
 }
 
-/** Unlock from his iPhone: its three states on the Mac, against his switch. Pure. */
-export function unlockStepOf(
-  isWanted: boolean,
-  unlock: Pick<
-    Awaited<ReturnType<typeof readUnlock>>,
-    "hasRule" | "isInstalled" | "pendingCode" | "trustedCode"
-  >
-): SetupStepFact {
-  if (unlock.hasRule && !unlock.isInstalled) {
-    return {
-      reason: "Part of it is missing on your Mac.",
-      state: isWanted ? "broken" : "needed",
-    };
-  }
-  if (!(isWanted && unlock.isInstalled)) {
-    return needed();
-  }
-  return unlock.pendingCode !== undefined &&
-    unlock.pendingCode !== unlock.trustedCode
-    ? needed("Your Mac doesn’t trust this iPhone yet.")
-    : done(true);
-}
-
 /**
  * How far back: a memory with no day picked means he started from today, and is not asked again. No index yet (null) is
  * a new Life; undefined, one that couldn't be read. Pure.
@@ -220,29 +196,20 @@ const readFacts = async (
   current: Settings,
   now: Date
 ): Promise<SetupStepFacts> => {
-  const { asksFullDiskAccess, unlocksFromPhone } = hostPlatform;
+  const { asksFullDiskAccess } = hostPlatform;
   const isPhoneWithoutPendant = current.phone?.noPendant === true;
-  const [
-    integrations,
-    reads,
-    access,
-    power,
-    unlock,
-    backup,
-    ownerVoice,
-    holdings,
-  ] = await Promise.all([
-    tried(() => integrationsNow(now)),
-    tried(() => readIntegrationReads(now)),
-    asksFullDiskAccess ? tried(readAccess) : undefined,
-    tried(() => hostPlatform.power.read()),
-    unlocksFromPhone ? tried(readUnlock) : undefined,
-    tried(() => readBackupStep(current, now)),
-    isPhoneWithoutPendant
-      ? undefined
-      : cached("owner voice state", 30_000, readOwnerVoiceState),
-    tried(readMemoryHoldings),
-  ]);
+  const [integrations, reads, access, power, backup, ownerVoice, holdings] =
+    await Promise.all([
+      tried(() => integrationsNow(now)),
+      tried(() => readIntegrationReads(now)),
+      asksFullDiskAccess ? tried(readAccess) : undefined,
+      tried(() => hostPlatform.power.read()),
+      tried(() => readBackupStep(current, now)),
+      isPhoneWithoutPendant
+        ? undefined
+        : cached("owner voice state", 30_000, readOwnerVoiceState),
+      tried(readMemoryHoldings),
+    ]);
   const integration = (id: string) => integrations?.find((i) => i.id === id);
   const permissionOf = (id: "full_disk_access" | "screen_recording") =>
     access?.statuses[id];
@@ -266,11 +233,7 @@ const readFacts = async (
           : power.isGranted
             ? done(true)
             : needed(),
-    ...(unlocksFromPhone && {
-      unlock: unlock
-        ? unlockStepOf(host?.unlockFromPhone === true, unlock)
-        : unknown,
-    }),
+    // No `unlock`: it is paused, so nothing to set up and nothing broken.
     reach: readReachStep(),
     backup: backup ?? unknown,
     how_far_back: howFarBackStepOf(current.backfillFrom, holdings),

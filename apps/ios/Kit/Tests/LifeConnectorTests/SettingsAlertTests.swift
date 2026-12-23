@@ -423,3 +423,12 @@ private func everySetupStep() throws -> [(id: String, isSkippable: Bool)] {
         #expect(away.state == .noAnswer && away.button(isOpening: false) == "Try again")
     }
 }
+
+@Test func unlocksStepOnlyRemovesItAndIsDoneOnceGone() throws {
+    let there = ComputerStepStage("unlock", view: try view(["unlock": "needed"]), isOutOfReach: false)
+    #expect(
+        there.lead == "Nothing of it stays on your computer." && there.lines.last?.words.hasPrefix("Remove") == true)
+    let gone = ComputerStepStage("unlock", view: try view(), isOutOfReach: false)
+    #expect(gone.state == .done && gone.lead == there.lead)
+    #expect(ComputerStepStage("unlock", view: nil, isOutOfReach: false).state == .unknown)
+}

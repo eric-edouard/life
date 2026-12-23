@@ -14,7 +14,7 @@ import {
   FACE_ID_INLINE_GRACE_MS,
   requestOwnerFaceId,
 } from "../../host/owner-requests/face-id-check";
-import { askOwnerToUnlockHost } from "../../host/owner-requests/unlock-host-ask";
+import { UNLOCK_ASK } from "../../host/owner-requests/unlock-host-ask";
 import { answerSubmittedRequest } from "../../memory/needs-owner/answer-submitted-request";
 import { deliveryOf } from "../../memory/owner-requests/owner-request-delivery";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
@@ -256,17 +256,11 @@ test("the held card refuses every answer but his iPhone's verified one", async (
 
 test("an unlock ask on a phone Ask Life turn is never held inline: no face_id line, delivered at once", async () => {
   const { caller, lines } = mainCallerOf(true);
-  const result = await askOwnerToUnlockHost(
+  const result = await requestOwnerFaceId(
     { why: "Finish the build" },
     caller,
-    {
-      hasPhone: () => true,
-      isMacHost: true,
-      isSwitchOn: () => true,
-      readLock: () => Promise.resolve({ isInstalled: true, isLocked: true }),
-      sleep: () => Promise.resolve(),
-      waitMs: 0,
-    }
+    { hasPhone: () => true, sleep: () => Promise.resolve(), waitMs: 0 },
+    UNLOCK_ASK
   );
   expect(result.status).toBe("pending");
   expect(lines).toEqual([]);

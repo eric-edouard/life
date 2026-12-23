@@ -8,6 +8,7 @@ import {
   adminOutcomeOf,
   grantAnswerOf,
   hasOurRuleOf,
+  hasUnlockToRemove,
   installScriptOf,
   isLockedOf,
   publicKeyOf,
@@ -252,3 +253,9 @@ test.skipIf(process.platform !== "darwin")(
     expect(await readIsAskingPassword("0000-00")).toBe(false);
   }
 );
+test("unlock-to-remove: our rule, or any one file left without it; nothing of ours is nothing to remove", () => {
+  const gone = "/made-up/not-there";
+  expect(hasUnlockToRemove(false, [gone])).toBe(false);
+  expect(hasUnlockToRemove(true, [gone])).toBe(true);
+  expect(hasUnlockToRemove(false, [gone, import.meta.path])).toBe(true);
+});
