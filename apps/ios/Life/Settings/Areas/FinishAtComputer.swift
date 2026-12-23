@@ -134,8 +134,12 @@ struct FinishStageLook: View {
             button: stage.button(isOpening: isOpening),
             isMain: !stage.isTheirs, isBusy: isOpening, id: AID.finishAct, act: act
         ) {
-            FinishPicture(state: stage.state, window: stage.window, system: stage.system)
-                .frame(maxWidth: Metrics.Settings.finishLaptop)
+            // Asked for, its window is what the steps name, a few seconds before the computer says it is open.
+            FinishPicture(
+                state: stage.state == .ask && stage.isTheirs ? .open : stage.state, window: stage.window,
+                system: stage.system
+            )
+            .frame(maxWidth: Metrics.Settings.finishLaptop)
         }
         .motion(Motion.standard, value: stage)
     }

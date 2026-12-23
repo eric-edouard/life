@@ -36,9 +36,9 @@ struct OnboardingPairStage<LivePreview: View>: View {
                     .overlay {
                         GeometryReader { space in
                             let scale = space.size.width / LaptopPicture.box.width
+                            let side = LaptopPicture.glass.height * scale * 0.72
                             CodePicture()
-                                .frame(width: LaptopPicture.glass.height * scale * 0.72)
-                                .aspectRatio(1, contentMode: .fit)
+                                .frame(width: side, height: side)
                                 .position(x: LaptopPicture.glass.midX * scale, y: LaptopPicture.glass.midY * scale)
                         }
                     }
