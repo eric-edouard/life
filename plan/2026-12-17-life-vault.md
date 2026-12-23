@@ -53,6 +53,7 @@ Follow [Life’s invariants](../AGENTS.md), [security inventory](../SECURITY.md)
 - 19 Dec, his words "build the store anyway": 3b is no longer parked. It is built on his phone's Keychain (see 3b).
 
 - 3b landed. 23 Dec: he approved Administrator as section 4 now describes and dropped 3c. Checked the same day: nothing on main runs an admin command for a worker.
+- Section 4's plan review (Opus 5.6, 24 Dec): reshape at 9e5960bd4e, six blockers folded in; recheck at d5821894b1, one blocker left (a run past ten minutes lost its real result), fixed with the reviewer's own wording, and their notes 1 to 4 taken. Left for later: holding Life's own update while an admin command runs.
 
 ## 1. Handoff
 
@@ -138,9 +139,10 @@ Every owner gets saved logins through iOS AutoFill on his phone's form, from wha
 - One attempt: at a second prompt stdin is already closed, so sudo ends there.
 - Refused before anything starts: a password with a newline or other control character (what follows would reach the command), empty, or over 255 bytes.
 - One admin run at a time on the computer, from the check to the end. Output is read until the process ends, whatever Life has already said about it, so Life never breaks an installer's pipe. The last 4 KB is kept, with the password scrubbed from it, from errors and from logs. No route, log, card or event ever carries the password.
-- Life can't stop a root process. After ten minutes the card says it is still running and the worker is woken to look for itself; nothing is stopped.
+- It has ended when the process exits, not when its output closes: a service it left behind may hold the pipe. Two more seconds of output, then the outcome is written. The run closes stdin after 20 seconds with no prompt too, so a command that needs no password and reads stdin can't hang.
+- Life can't stop a root process, and doesn't pretend to. **At ten minutes nothing is stored:** the act's `neverEnded` only makes the card read "No result yet: it may still be running, or Life stopped" and wakes the worker. The one `ran` line is written when the process ends, however late, and then replaces that reading. The late line wakes nobody again, so the wake tells the worker to set its own check and read the card again.
 
-**How it ends.** The run is a new act beside `add`, `send`, `end` and `look` (`actOfOption`, `ACT_RULES`): his answer first, one `ran` line with its outcome, never retried. The password check comes before the answer, so nothing ever has to void one, and `voidedBy` and `lapsedAtOf` don't change. `settledAtOf` holds the worker's wake until the outcome.
+**How it ends.** The run is a new act beside `add`, `send`, `end` and `look` (`actOfOption`, `ACT_RULES`): his answer first, one `ran` line with its outcome, never retried. The password check comes before the answer, so nothing ever has to void one, and `voidedBy` and `lapsedAtOf` don't change. `settledAtOf` holds the worker's wake until the outcome. If the last look at the command, its files or the assignment fails once the answer is in, the `ran` line says nothing ran. The gateway may not import `agent-service/`, so `readAssignmentPower`'s read moves down to `agent-service-reads/` with the constant and type it uses.
 
 | What happened | The card | The password on the phone |
 |---|---|---|
@@ -150,7 +152,7 @@ Every owner gets saved logins through iOS AutoFill on his phone's form, from wha
 | Accepted, running | "Running on <computer>" | kept (saved now if just typed) |
 | Exit 0 | "Done on <computer>" | kept |
 | Another exit code | "It ended with an error", with its last line. Never "it ran": sudo's own refusal of a command looks the same | kept |
-| Life stopped midway, or past ten minutes | "It may have run" / "Still running"; the worker looks before any new ask | kept |
+| Life stopped midway, or ten minutes with no end yet | "No result yet: it may still be running, or Life stopped"; a real ending that comes later replaces it; the worker looks before any new ask | kept |
 | The connection dropped before Life's answer | the phone reads the card again, never sends twice | a typed one is dropped, so he may type it once more |
 
 A run never repeats: a second tap, a second device and a retry find the first answer. Trying again is a new card. Undo is refused once the answer is in.
@@ -176,7 +178,7 @@ A run never repeats: a second tap, a second device and a retry find the first an
 
 ### Proof
 
-- **Tests, no real sudo:** a fake sudo that checks the exact arguments, records its stdin and answers like the real one: accepted, refused (three tries allowed, and one), no password asked, command not allowed, no prompt, huge output, output echoing the password, a run longer than the route's own limit and one longer than ten minutes. Each caller class and each input class above, both allowed and refused. A changed program, file, card or assignment. A deadline passed, an assignment closed, power lowered. Words, a note and a Later's note refused. Two devices at once. A crash between the answer and its outcome. A refused password wakes nobody; a run wakes the worker once, with its exit code. A marker password searched for in every file, log, event and answer after each. On the phone: the item's exact attributes, save only after acceptance, delete on refusal, unpair and swipe.
+- **Tests, no real sudo:** a fake sudo that checks the exact arguments, records its stdin and answers like the real one: accepted, refused (three tries allowed, and one), no password asked, command not allowed, no prompt, huge output, output echoing the password, a run longer than the route's own limit and one longer than ten minutes. Each caller class and each input class above, both allowed and refused. A changed program, file, card or assignment. A deadline passed, an assignment closed, power lowered. Words, a note and a Later's note refused. Two devices at once. A crash between the answer and its outcome. A refused password wakes nobody; a run under ten minutes wakes the worker once, with its exit code; one that ends at minute 14 reads "No result yet" at 11 and its real exit code after. A marker password searched for in every file, log, event and answer after each. On the phone: the item's exact attributes, save only after acceptance, delete on refusal, unpair and swipe.
 - **Real sudo, invented password:** `bun run e2e:admin` on a throwaway GitHub macOS machine with an administrator account made for it: a harmless command whose effect is read back separately; a wrong password (one failed attempt, nothing run); a second command right after, which must need the password again; `sudo -n` from the same user still refused afterwards; a changed file.
 - **Phone:** the real app in a simulator against a paired test Life with that fake sudo, both themes, large text.
 - **His own check, last:** one harmless command on his Mac from his iPhone, together with the 5 minute saved-logins check still open from 3b. Nobody asks for the password in a chat or uses it in a test.
