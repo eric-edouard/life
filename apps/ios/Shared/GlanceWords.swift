@@ -73,6 +73,7 @@ nonisolated public enum GlanceCopy {
     public static let stop = "Stop"
     public static let stopped = "Stopped"
     public static let syncNow = "Sync now"
+    public static let talkToLife = "Talk to Life"
     public static let text = "Text"
     public static let textAndSpacing = "Text and spacing"
     public static let thatIsnTALifePairingCode = "That isn’t a Life pairing code."

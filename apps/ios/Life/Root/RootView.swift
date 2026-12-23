@@ -61,6 +61,8 @@ struct RootView: View {
     @State private var text = ""
     /// Photos and files picked for his next ask (sent with it once Life takes files).
     @State private var attachments: [AskAttachment] = []
+    /// "Talk to Life" opened the app: the main field starts listening once, and takes it back.
+    @State private var startsTalking = false
     @FocusState private var isAsking: Bool
     /// The software keyboard is up (the field's, the search's or a composer's): the compact tabs give it the room.
     @State private var isKeyboardUp = false
@@ -590,7 +592,8 @@ struct RootView: View {
             owner: fieldOwner,
             text: fieldText,
             attachments: $attachments, canAttach: !isNaming,
-            canTakeShares: door.isTopLayer(nil, in: .life), isWorking: thread.canStop && !isNaming,
+            canTakeShares: door.isTopLayer(nil, in: .life), startsTalking: $startsTalking,
+            isWorking: thread.canStop && !isNaming,
             isFocused: $isAsking,
             contextPrompt: isNaming ? "Type or say their name" : activeOverlayContext?.prompt,
             promptSuggestion: thread.offeredPromptSuggestion,
@@ -813,6 +816,12 @@ struct RootView: View {
             toThread(animated: false)
             thread.scroll.go(.bottom)
         case .share: showShare()
+        case .talk:
+            // Onboarding has no field; a draft being edited or a name being typed keeps its own.
+            guard !showsDedicatedOnboarding, cards.draftEdit() == nil, cards.naming == nil else { return }
+            toThread(animated: false)
+            thread.scroll.go(.bottom)
+            startsTalking = true
         case .pendant:
             door.replace(with: .pendant)
         case .voices:

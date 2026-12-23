@@ -103,6 +103,7 @@ private func opens(_ url: URL) -> ScreenLink? {
 
 @Test func anEntryLinkIsOnlyAPositiveIdAndOtherScreensStillParse() {
     #expect(ScreenLink("entry/42") == .entry(42))
+    #expect(ScreenLink("talk") == .talk)
     #expect(ScreenLink("entry/0") == nil)
     #expect(ScreenLink("entry/x") == nil)
     #expect(ScreenLink("entry/") == nil)

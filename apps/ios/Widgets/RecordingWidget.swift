@@ -8,6 +8,7 @@ struct LifeWidgets: WidgetBundle {
     var body: some Widget {
         OpenLifeWidget()
         OpenLifeControl()
+        TalkToLifeControl()
         RecordingWidget()
         RecordingControl()
         LifeActivityWidget()

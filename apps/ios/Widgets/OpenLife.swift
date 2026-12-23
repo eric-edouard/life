@@ -14,7 +14,20 @@ struct OpenLifeControl: ControlWidget {
     }
 }
 
-/// The same under the Lock Screen's clock. It never changes; iOS opens the app on a widget's tap.
+/// The same places: one tap opens Life already listening.
+struct TalkToLifeControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "TalkToLifeControl") {
+            ControlWidgetButton(action: TalkToLifeIntent()) {
+                Label(GlanceCopy.talkToLife, systemImage: "mic.fill")
+            }
+        }
+        .displayName(LocalizedStringResource(stringLiteral: GlanceCopy.talkToLife))
+        .description("Opens Life and starts listening.")
+    }
+}
+
+/// Open Life under the Lock Screen's clock. It never changes; iOS opens the app on a widget's tap.
 struct OpenLifeWidget: Widget {
     private static let mark: CGFloat = 26
 
