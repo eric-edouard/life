@@ -121,7 +121,7 @@ abstract class Pictures {
 
 /** The way to a place, as he would go: by what is on screen. Each step waits for it. */
 class Walk(private val device: UiDevice, private val life: MadeUpLife?) {
-    fun see(words: String) { find(By.textContains(words), words) }
+    fun see(words: String, within: Long = WAIT_MILLIS) { find(By.textContains(words), words, within) }
     fun tap(words: String) = click(By.text(words), words)
 
     /** An icon, by its spoken name. */
@@ -165,8 +165,8 @@ class Walk(private val device: UiDevice, private val life: MadeUpLife?) {
         }
     }
 
-    private fun find(what: BySelector, words: String): UiObject2 =
-        device.wait(Until.findObject(what), WAIT_MILLIS) ?: error("“$words” never showed")
+    private fun find(what: BySelector, words: String, within: Long = WAIT_MILLIS): UiObject2 =
+        device.wait(Until.findObject(what), within) ?: error("“$words” never showed")
 
     private companion object {
         const val WAIT_MILLIS = 15_000L

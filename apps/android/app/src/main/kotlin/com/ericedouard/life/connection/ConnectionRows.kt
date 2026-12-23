@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -22,7 +23,9 @@ import com.ericedouard.life.settings.SettingsHeading
 import com.ericedouard.life.settings.WhileInFront
 import com.ericedouard.life.settings.inset
 import com.ericedouard.life.ui.Pill
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 /** One half of the pairing: whether it works, asked as the page opens and on Check now, where it leads, and what waits
@@ -31,45 +34,47 @@ import kotlinx.coroutines.launch
 fun ConnectionRows(app: App, half: Half) {
     val pairing by app.store.pairing.status.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    var check by remember(pairing.of(half)) { mutableStateOf<ConnectionCheck?>(null) }
-    var isChecking by remember { mutableStateOf(false) }
+    val checks = remember(pairing.of(half)) { ConnectionChecks { app.checkConnection(half) } }
     var isAsked by remember { mutableStateOf(false) }
-
-    suspend fun ask() {
-        if (isChecking) return
-        isChecking = true
-        try {
-            app.checkConnection(half)?.let { check = it }
-        } finally {
-            isChecking = false
-        }
-    }
 
     SettingsHeading(half.title)
     val address = pairing.of(half)
     if (address == null) {
-        PlainRow(pairing.words(half), if (half == Half.Life) "Everything but recording needs Life on your computer." else "Recording goes on; nothing is sent.")
+        PlainRow(
+            pairing.words(half),
+            if (half in pairing.unread) pairing.unreadWords(half)
+            else if (half == Half.Life) "Everything but recording needs Life on your computer." else "Recording goes on; nothing is sent.",
+        )
         return
     }
-    WhileInFront { ask() }
-    val found = check
+    WhileInFront {
+        coroutineScope {
+            launch { checks.ask() }
+            // What the rest of the app learns meanwhile, the computer gone or back, is asked here again at once.
+            snapshotFlow { (app.thread.outOfReachSince == null) to app.thread.isOffline }.drop(1).collect { launch { checks.ask() } }
+        }
+    }
+    val found = checks.last
+    val isChecking = checks.isUnderWay
     // A check under way changes nothing said until it ends.
     PlainRow(
         found?.found?.word ?: "Checking…",
         found?.let { it.reason ?: "Checked ${ago(it.at)}" }, isFlagged = found?.reason != null,
     )
     if (isAsked && isChecking || found != null && (isAsked || found.reason != null)) {
-        Box(Modifier.inset) { PairLines(ConnectionCheck.lines(half, found.takeIf { !isChecking })) }
+        val lines = ConnectionCheck.lines(half, found.takeIf { !isChecking })
+        if (lines.isNotEmpty()) Box(Modifier.inset) { PairLines(lines) }
     }
     PlainRow("Address", address)
     remember(address) { app.fingerprint(half) }?.let { PlainRow("Encrypted link", it) }
     if (half == Half.Life) AnswersWaiting(app) else RecordingsWaiting(app)
     Pill(if (isChecking) "Checking…" else "Check now", primary = found?.reason != null, Modifier.inset.padding(vertical = 4.dp)) {
         isAsked = true
+        if (isChecking) return@Pill
         scope.launch {
-            ask()
+            checks.ask()
             // Life answers again: the rest of the app needn't wait for its own next read.
-            if (half == Half.Life && check?.found == ConnectionCheck.Found.Works) app.refreshSettings()
+            if (half == Half.Life && checks.last?.found == ConnectionCheck.Found.Works) app.refreshSettings()
         }
     }
 }
@@ -95,13 +100,14 @@ internal fun waitingWords(records: Long, isSyncOn: Boolean) = when {
     else -> "${if (records == 1L) "1 record" else "$records records"}. Sync is off, so they stay on this phone."
 }
 
-/** Null: not paired with that half, or the phone cannot read its pairing now. */
+/** Null: no longer paired with that half. */
 private suspend fun App.checkConnection(half: Half): ConnectionCheck? = when (half) {
-    Half.Life -> store.api()?.let { ConnectionCheck.ofLife(it, System::currentTimeMillis) }
+    Half.Life -> store.api()?.let { ConnectionCheck.ofLife(it, { store.network.isThere }, System::currentTimeMillis) }
     Half.Voice -> store.pairing.pairing?.let {
-        ConnectionCheck.ofVoice(it, AppMacLink.of(getApplication()).client(it.macLink), System::currentTimeMillis)
+        ConnectionCheck.ofVoice(it, AppMacLink.of(getApplication()).client(it.macLink), { store.network.isThere }, System::currentTimeMillis)
     }
-}
+} ?: store.pairing.status.value.takeIf { half in it.unread }
+    ?.let { ConnectionCheck(ConnectionCheck.Found.Unopened, System.currentTimeMillis(), it.unreadWords(half)) }
 
 /** The start of the computer's key: the same one each time is the same computer. Null without the encrypted link. */
 private fun App.fingerprint(half: Half): String? =

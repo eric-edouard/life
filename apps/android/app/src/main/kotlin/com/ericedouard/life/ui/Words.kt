@@ -1,6 +1,8 @@
 package com.ericedouard.life.ui
 
 import android.content.ClipData
+import android.content.ClipDescription
+import android.os.PersistableBundle
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -74,23 +76,25 @@ fun SelectableWords(
     }
 }
 
-/** Puts words on the clipboard as they are written. The system itself shows what was copied. */
+/** Puts words on the clipboard as they are written. The system itself shows what was copied, but for a secret. */
 @Composable
-fun copier(): (String) -> Unit {
+fun copier(isSecret: Boolean = false): (String) -> Unit {
     val clipboard = LocalClipboard.current
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     return { words ->
         scope.launch {
-            clipboard.setClipEntry(ClipData.newPlainText("Life", words).toClipEntry())
+            val clip = ClipData.newPlainText("Life", words)
+            if (isSecret) clip.description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
+            clipboard.setClipEntry(clip.toClipEntry())
             haptics.performHapticFeedback(HapticFeedbackType.Confirm)
         }
     }
 }
 
 @Composable
-fun CopyButton(words: String, label: String = "Copy") {
-    val copy = copier()
+fun CopyButton(words: String, label: String = "Copy", isSecret: Boolean = false) {
+    val copy = copier(isSecret)
     IconButton({ copy(words) }) { Icon(painterResource(R.drawable.ic_copy), contentDescription = label, tint = Brand.current.muted) }
 }
 

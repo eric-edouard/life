@@ -55,6 +55,8 @@ fun PairingCodeRows(app: App) {
                 minted = api.mintPairingCode()
             } catch (e: LifeError) {
                 failure = e.reason
+                // The computer may have made a new one: this one may no longer work.
+                if (e.isLost) minted = null
             } finally {
                 isMinting = false
             }
@@ -84,6 +86,6 @@ private fun CodeRow(minted: MintedPairingCode) {
     val until = DateFormat.getTimeFormat(LocalContext.current).format(Date.from(minted.expiresAt))
     PlainRow(
         if (left == null) "Code expired" else "Expires at $until", left?.let { "$it left" },
-        trailing = if (left == null) null else { { CopyButton(minted.code) } },
+        trailing = if (left == null) null else { { CopyButton(minted.code, isSecret = true) } },
     )
 }

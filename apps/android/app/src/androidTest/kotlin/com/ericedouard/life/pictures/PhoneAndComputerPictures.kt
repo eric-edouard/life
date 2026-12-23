@@ -48,8 +48,8 @@ class PhoneAndComputerPictures : Pictures() {
     @Test fun connectionLost() = at("settings-connection-lost", "Settings, Connection, computer out of reach", "The line the check stopped at, and why.", "connector", life = ::reached) {
         see("Checked just now")
         loseTheComputer()
-        tap("Check now")
-        see("Your computer did not answer. It may be asleep")
+        // With no tap: the thread's own reads find out, half a minute apart, and the page asks again.
+        see("Your computer did not answer. It may be asleep", within = 60_000)
     }
 
     @Test fun connectionCode() = at("settings-connection-code", "Settings, Connection, a pairing code", "The assistant's address, then a code with the time it has left.", "connector", life = ::reached) {
