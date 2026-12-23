@@ -1,5 +1,10 @@
 import type { Db } from "@voice/db";
-import { isComputer, transcripts, turns as turnRows } from "@voice/db/schema";
+import {
+  isOwnRecorder,
+  isOwnRecorderSql,
+  transcripts,
+  turns as turnRows,
+} from "@voice/db/schema";
 import { and, asc, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 
 export function jobTurns(db: Db, jobId: string) {
@@ -13,19 +18,19 @@ export const readTurn = (db: Db, jobId: string, turnIndex: number) =>
     .where(and(eq(turnRows.jobId, jobId), eq(turnRows.turnIndex, turnIndex)))
     .get();
 
-/** Which of these jobs a computer recorded, and which computer (`isComputer`): a Pendant's or an import's is not in it. */
-export const computerJobs = (db: Pick<Db, "all">, jobIds: string[]) =>
+/** Which of these jobs a recorder of its own recorded, and which (`isOwnRecorder`): those of the shared timeline are not in it. */
+export const ownRecorderJobs = (db: Pick<Db, "all">, jobIds: string[]) =>
   new Map(
     db
       .all<{ id: string; sourceId: string }>(
         sql`select j.id, j.source_id as "sourceId" from transcription_jobs j
           where j.id in (select value from json_each(${JSON.stringify([...new Set(jobIds)])}))
-            and +j.source_id >= 'computer:' and +j.source_id < 'computer;'`
+            and ${sql.raw(isOwnRecorderSql("+j.source_id"))}`
       )
       .map((j) => [j.id, j.sourceId])
   );
 
-/** The turns a conversation holds, in order (`holdsTurn`'s rule): those starting inside it, of its own computer or of none. */
+/** The turns a conversation holds, in order (`holdsTurn`'s rule): those starting inside it, of its own recorder or of none. */
 export function turnsIn(
   db: Db,
   c: { captureEndedAt: Date; captureStartedAt: Date; sourceId: string | null }
@@ -41,12 +46,12 @@ export function turnsIn(
     )
     .orderBy(asc(turnRows.startAt))
     .all();
-  const computers = computerJobs(
+  const recorders = ownRecorderJobs(
     db,
     rows.map((t) => t.jobId)
   );
-  const own = isComputer(c.sourceId) ? c.sourceId : undefined;
-  return rows.filter((t) => computers.get(t.jobId) === own);
+  const own = isOwnRecorder(c.sourceId) ? c.sourceId : undefined;
+  return rows.filter((t) => recorders.get(t.jobId) === own);
 }
 
 export function storedTranscript(db: Db, jobId: string) {

@@ -149,6 +149,9 @@ import kotlinx.serialization.json.JsonPrimitive
     /** Said under its control while this app does nothing with it, in place of what Life says it does. */
     val notYet: String? get() = SettingNames.NOT_YET.takeIf { key in SettingNames.notOnAndroid }
 
+    /** What Life says it does; null while this app doesn't do it. */
+    val about: Info? get() = info.takeIf { notYet == null }
+
     /** This computer can't have it, or Life couldn't read it: said, never guessed as off. */
     @Transient val isUnavailable: Boolean = saidUnavailable ?: (value == JsonNull && !isChanged && default != JsonNull)
 

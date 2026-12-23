@@ -278,7 +278,7 @@ class SettingsModel(
             .map { held.copy(value = it) to by(it) }.firstOrNull { (setting, to) -> setting.needsConfirm(to) }
             ?: return write(false)
         val change = setting.destructiveChange(to)
-        val effect = setting.info?.effect ?: setting.label
+        val effect = setting.notYet ?: setting.about?.effect ?: setting.label
         val shown = setting.words(if (to == JsonNull) setting.default else to) ?: Setting.NOT_SET
         val (title, message, action) = when (change) {
             Setting.Destructive.Reset -> Triple(

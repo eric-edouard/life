@@ -3,10 +3,12 @@ package com.ericedouard.life
 import android.content.SharedPreferences
 
 /** Preferences in memory: one map, each edit one write. `afterRead` runs once a read is answered, as another thread's
- * write between two reads would. */
+ * write between two reads would. On a full disk (`isFull`) a commit says it failed and every later read sees it all the
+ * same, as on Android. */
 class FakePreferences : SharedPreferences {
     private var values = mapOf<String, Any?>()
     var afterRead: () -> Unit = {}
+    var isFull = false
 
     @Suppress("UNCHECKED_CAST")
     private fun <T> read(key: String?, default: T): T = (values[key] as T? ?: default).also { afterRead() }
@@ -35,7 +37,10 @@ class FakePreferences : SharedPreferences {
         override fun putBoolean(key: String?, value: Boolean) = put(key, value)
         override fun remove(key: String?) = put(key, null)
         override fun clear() = apply { next.clear() }
-        override fun commit() = true.also { values = next.toMap() }
+        override fun commit(): Boolean {
+            values = next.toMap()
+            return !isFull
+        }
         override fun apply() { commit() }
     }
 }

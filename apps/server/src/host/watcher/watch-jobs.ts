@@ -17,7 +17,7 @@ import { afterLinked } from "../bridges/bridges";
 import { hasPairedPhone } from "../connector/oauth-store";
 import type { JobName } from "../health/job-status";
 import { supervisedJob } from "../health/job-status";
-import { recordSignIns } from "../health/networks-to-sign-in";
+import { recordSignIns, wantsSignIn } from "../health/networks-to-sign-in";
 import { offerPausedImportReports } from "../integrations/paused-import-requests";
 import {
   deliverExactAlertPush,
@@ -329,7 +329,7 @@ const WATCH_JOB_DEFINITIONS: {
   {
     every: MIN,
     name: "watch.sign-back-in",
-    run: () => signBackIn(afterLinked),
+    run: () => signBackIn(afterLinked, wantsSignIn),
   },
   { every: MIN, name: "watch.sign-ins", run: recordSignIns },
   {

@@ -1,21 +1,33 @@
 import LifeWire
 import SwiftUI
 
-/// Someone's face: their picture when Life gave one and it is on hand, else their initial in their hue. One size, a disc.
+/// Someone's face: their picture when Life gave one and it is on hand, else their initial in their hue, a person's round
+/// and an organization's a rounded square (`outline`).
 /// A picture on hand at the first draw is simply there; one that comes or changes later cross-fades from what was there.
 public struct Face: View {
     public let name: String
+    /// What they are, which alone shapes the face; nil: a group, or no one Life knows.
+    public let kind: Party.Kind?
     /// Their picture's id, when Life gave one.
     public var pictureID: String?
     public var size: CGFloat = 36
     public init(party: Party, size: CGFloat = 36) {
-        (name, pictureID, self.size) = (party.name, party.picture?.id, size)
+        (name, kind, pictureID, self.size) = (party.name, party.kind, party.picture?.id, size)
     }
     /// Someone Life knows only by a name (a guessed recipient, a mail's addressee): their initial, the same look.
-    /// A chat's or a member's face as Messaging names it, with its picture's id when there is one.
-    public init(name: String, pictureID: String? = nil, size: CGFloat = 36) {
-        (self.name, self.pictureID, self.size) = (name, pictureID, size)
+    /// A chat's or a member's face as Messaging names it, with its picture's id when there is one. The caller says what
+    /// they are, or nil when Life doesn't know.
+    public init(name: String, kind: Party.Kind?, pictureID: String? = nil, size: CGFloat = 36) {
+        (self.name, self.kind, self.pictureID, self.size) = (name, kind, pictureID, size)
     }
+
+    /// The one place that shapes a face: an organization's a rounded square, anyone else's a circle. What sits behind a
+    /// face or is cut around it takes its shape here too.
+    public static func outline(_ kind: Party.Kind?, size: CGFloat) -> AnyShape {
+        kind == .organization
+            ? AnyShape(.rect(cornerRadius: size * Metrics.organizationCorner, style: .continuous)) : AnyShape(.circle)
+    }
+
     @Environment(\.facePictures) private var pictures
     @State private var last = LastDrawn()
 
@@ -45,7 +57,7 @@ public struct Face: View {
             } else {
                 // No picture: the initial in the face's own hue (a brand colour exception), the same for a name
                 // every time, so two faces side by side tell apart.
-                // The initial grows with the disc: a fixed size fills a small one and its neighbour cuts it.
+                // The initial grows with the face: a fixed size fills a small one and its neighbour cuts it.
                 // A name with no letters (a bare number) shows a person instead.
                 let hue = Self.hue(of: name)
                 let initials = SaidWords.initials(name)
@@ -61,7 +73,7 @@ public struct Face: View {
                 .appears(Motion.fade)
             }
         }
-        .frame(width: size, height: size).clipShape(.circle)
+        .frame(width: size, height: size).clipShape(Self.outline(kind, size: size))
         .accessibilityLabel(name)
         .onChange(of: [name, drawn?.id], initial: true) {
             guard let drawn else { return }

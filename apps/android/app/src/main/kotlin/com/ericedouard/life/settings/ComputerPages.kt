@@ -214,8 +214,8 @@ data class ComputerSleep(
     }
 }
 
-/** His choice of when the computer sleeps, on its way: it stands for two switches, so one goes at a time and other taps wait
- * for its end. In the app's scope: leaving the page never leaves it half done. */
+/** His choice of when the computer sleeps, on its way: it stands for two switches, so one goes at a time and a tap on
+ * another meanwhile does nothing. In the app's scope: leaving the page never leaves it half done. */
 class SleepChoices(private val model: SettingsModel, private val scope: CoroutineScope) {
     var pending by mutableStateOf<ComputerSleep.Choice?>(null)
         private set

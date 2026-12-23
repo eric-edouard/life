@@ -1,10 +1,11 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { portalOf } from "../bridges/bridged";
+import { clock } from "../../core/clock";
+import { bridgedSource, portalOf } from "../bridges/bridged";
 import { imessageSource } from "../imessage/imessage-source";
 import { whatsappSource } from "../whatsapp/whatsapp-source";
 import type { ChatOpenFacts, Network } from "./networks";
@@ -180,6 +181,21 @@ test("chat-open-link-exact-or-root: a bridged room's portal is read from the bri
     expect(
       portalOf("instagram", "!none:life.local", 3, bridges)
     ).toBeUndefined();
+    // Read now, so the source answers from these portals: a 1:1 names the other person, a group no one.
+    portalOf("instagram", "", clock().getTime(), bridges);
+    const { portalHandleOf } = bridgedSource(networkNamed("instagram"));
+    expect(
+      ["!a:life.local", "!g:life.local", "!none:life.local"].map((room) =>
+        portalHandleOf?.(room)
+      )
+    ).toEqual(["17841", undefined, undefined]);
+    // A damaged store names no one, and throws nothing.
+    mkdirSync(join(bridges, "line"));
+    writeFileSync(
+      join(bridges, "line", "line.db"),
+      "not a database".repeat(99)
+    );
+    expect(portalOf("line", "!a:life.local", 1, bridges)).toBeUndefined();
   } finally {
     rmSync(bridges, { force: true, recursive: true });
   }

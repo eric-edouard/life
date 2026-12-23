@@ -343,6 +343,12 @@ public struct Onboarding: Codable, Equatable, Sendable {
         return OnboardingStep.allCases.first { !answered.contains($0) && !known.contains($0) }
     }
 
+    /// Whether the thread asks the setup interview: by itself while nothing was said yet, and after his last words when he
+    /// asked for it from Settings.
+    public func asksInterview(isThreadEmpty: Bool, isAskedFor: Bool) -> Bool {
+        next() == .setupInterview && (isThreadEmpty || isAskedFor)
+    }
+
     /// His answer to `step`: Later or Not now is `isLeft`.
     public mutating func answer(_ step: OnboardingStep, isLeft: Bool) {
         if !answered.contains(step) { answered.append(step) }

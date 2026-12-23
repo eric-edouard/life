@@ -14,7 +14,7 @@ import MacRecovery
     /// Read as Life starts (`takeLock`), before anything can replace it.
     private static let launchedFrom: OneLife.FileIdentity? = .init(at: program)
     private static var observers: [any NSObjectProtocol] = []
-    private static var lastShown: OneLife.Ask?
+    private static var lastShown: SecondLaunchAsk?
     private static var isAnswered: Bool = false
 
     /// The app that holds the lock; nil for a number macOS gave to something else since.
@@ -51,14 +51,14 @@ import MacRecovery
         if showsLife, let holder { NSApp.yieldActivation(to: holder) }
         do {
             let json: String = try HelperRead.json(
-                OneLife.Ask(pid: getpid(), showsLife: showsLife, links: links))
+                SecondLaunchAsk(pid: getpid(), showsLife: showsLife, links: links))
             center.postNotificationName(asked, object: json, userInfo: nil, deliverImmediately: true)
         } catch { HelperRead.log(error) }
     }
 
     /// This Life runs: it answers later launches, and `show` brings it forward, once for the same ask.
     internal static func listen(
-        isQuitting: @escaping @MainActor () -> Bool, show: @escaping @MainActor (OneLife.Ask) -> Void
+        isQuitting: @escaping @MainActor () -> Bool, show: @escaping @MainActor (SecondLaunchAsk) -> Void
     ) {
         observers.append(
             center.addObserver(forName: asked, object: nil, queue: .main) { notification in
@@ -67,10 +67,10 @@ import MacRecovery
             })
     }
 
-    private static func hear(_ json: String?, isQuitting: Bool, show: (OneLife.Ask) -> Void) {
+    private static func hear(_ json: String?, isQuitting: Bool, show: (SecondLaunchAsk) -> Void) {
         guard let json else { return }
         do {
-            let ask: OneLife.Ask = try HelperRead.decode(OneLife.Ask.self, from: Data(json.utf8))
+            let ask: SecondLaunchAsk = try HelperRead.decode(SecondLaunchAsk.self, from: Data(json.utf8))
             guard OneLife.answers(isQuitting: isQuitting, launchedFrom: launchedFrom, now: .init(at: program))
             else { return }
             if lastShown != ask { show(ask) }

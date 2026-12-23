@@ -51,12 +51,14 @@ class SettingTest {
         assertEquals(
             setOf(
                 "host.screenOnPhone", "voice.heyLife", "voice.heyLifeThreshold", "voice.heyLifeTranscriber", "phone.dictation",
-                "agentService.promptSuggestions", "openAppAfterMinutes", "phone.pendantLight", "phone.pendantLightOff",
+                "openAppAfterMinutes", "phone.pendantLight", "phone.pendantLightOff",
                 "phone.composerScreenCapture",
             ),
             waits.map { it.key }.toSet(),
         )
         assertTrue(waits.all { it.notYet == "Not on Android yet" })
+        assertTrue("nor what it would do", waits.all { it.info != null && it.about == null })
+        assertNotNull(wireSettings().setting("engine")!!.about)
     }
 
     @Test fun aControlOrEditorLifeAddsLaterIsUnknownNeverAFailedRead() {

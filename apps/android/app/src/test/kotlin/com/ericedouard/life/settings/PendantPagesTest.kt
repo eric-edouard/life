@@ -30,6 +30,17 @@ class PendantPagesTest {
         }
     }
 
+    // Regression case: android-pendant-light-off-claimed.
+    @Test fun theLightIsDrawnAndSaidOffOnlyOnceThisAppSetsIt() {
+        val light = view.setting(SettingsMap.PENDANT_LIGHT)!!
+        for (isOff in listOf(true, false)) assertNull(pendantLight(light, isOff, JsonPrimitive(50)))
+        // The same row under a key this app carries out.
+        val sent = light.copy(key = "sent")
+        assertEquals(0f to "The light is fully off. Developer turns it back on.", pendantLight(sent, true, JsonPrimitive(50)))
+        assertEquals(0.22f to null, pendantLight(sent, false, JsonPrimitive(0)))
+        assertNull("not known", pendantLight(sent, false, null))
+    }
+
     @Test fun speakerNamesReadAsOne() {
         val names = SettingsMap.speakerNames.map { view.setting(it)!! }
         fun line(vararg isOn: Boolean?) = lineOf(names.zip(isOn.map { on -> on?.let(::JsonPrimitive) }).toMap())

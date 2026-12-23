@@ -88,6 +88,28 @@ struct SettingsLiveSwitch: View {
     var title: String?
     var detail: String?
     var isFlagged = false
+
+    var body: some View {
+        Group {
+            if setting.isUnavailable {
+                SettingsFactRow(title: title ?? setting.label, detail: "Unknown")
+            } else {
+                LiveSwitch(setting: setting) { isOn, failure, set in
+                    SettingsSwitchLine(
+                        title: title ?? setting.label, detail: detail, isFlagged: isFlagged, isOn: isOn,
+                        failure: failure, set: set)
+                }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(AID.settingsRow(setting.key))
+    }
+}
+
+/// One of Life's switches however it is drawn: what it is, why his last tap was refused, and the tap that writes.
+struct LiveSwitch<Look: View>: View {
+    let setting: Setting
+    @ViewBuilder let look: (_ isOn: Bool, _ failure: String?, _ set: @escaping (Bool) -> Void) -> Look
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @State private var pending: Bool?
@@ -96,21 +118,10 @@ struct SettingsLiveSwitch: View {
     @State private var picks = 0
 
     var body: some View {
-        Group {
-            if setting.isUnavailable {
-                SettingsFactRow(title: title ?? setting.label, detail: "Unknown")
-            } else {
-                SettingsSwitchLine(
-                    title: title ?? setting.label, detail: detail, isFlagged: isFlagged,
-                    isOn: pending ?? setting.value.isOn, failure: failure, set: change
-                )
-                .disabled(life.isOutOfReach)
-            }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier(AID.settingsRow(setting.key))
-        // An older pick landing while a newer one waits leaves the newer one shown.
-        .onChange(of: setting.value) { _, now in if now.isOn == pending { pending = nil } }
+        look(pending ?? setting.value.isOn, failure, change)
+            .disabled(life.isOutOfReach)
+            // An older pick landing while a newer one waits leaves the newer one shown.
+            .onChange(of: setting.value) { _, now in if now.isOn == pending { pending = nil } }
     }
 
     private func change(_ isOn: Bool) {

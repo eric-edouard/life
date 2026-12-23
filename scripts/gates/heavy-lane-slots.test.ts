@@ -118,6 +118,30 @@ const runPriorityAndFailureScenario = async (
   return await readHistory(statePath);
 };
 
+// Regression case: heavy-one-job-across-lanes (23 Dec 2026): default, sim and mac each had a lock, so three ran at once.
+const runOneHeavyJobScenario = async (
+  statePath: string,
+  track: (...jobs: QueuedJob[]) => void
+): Promise<string[]> => {
+  // An older copy's simulator job holds only its own lane's lock.
+  const older = await liveSlotHolder(statePath, "check.lock.sim");
+  const unknown = queuedJob(statePath, "made-up");
+  track(older, unknown);
+  await readUntil(unknown.stderr, "lane=default, slots=1, slot=check.lock.sim");
+  const sim = queuedJob(statePath, "sim");
+  track(sim);
+  await readUntil(sim.stderr, "lane=sim, slots=1, slot=check.lock.sim");
+  // It joins the queue last and goes next.
+  const mac = queuedJob(statePath, "mac");
+  track(mac);
+  await readUntil(mac.stderr, "lane=mac, slots=1, slot=check.lock.sim");
+  await finishJob(older);
+  for (const job of [mac, unknown, sim]) {
+    await awaitReadyAndFinish(job);
+  }
+  return (await readHistory(statePath)).map((row): string => row.slot);
+};
+
 const runLandDrainScenario = async (
   statePath: string,
   track: (...jobs: QueuedJob[]) => void
@@ -199,6 +223,18 @@ describe("heavy lane slots", (): void => {
         { rc: FAIL_CODE, slot: "check.lock" },
         { rc: 0, slot: "check.lock" },
         { rc: 0, slot: "check.lock" },
+      ]);
+    },
+    SLOT_TEST_TIMEOUT_MS
+  );
+
+  it(
+    "heavy-one-job-across-lanes: default, sim and mac take turns, also behind an older copy's lock",
+    async (): Promise<void> => {
+      expect(await withTrackedJobs(runOneHeavyJobScenario)).toStrictEqual([
+        "check.lock.mac",
+        "check.lock",
+        "check.lock.sim",
       ]);
     },
     SLOT_TEST_TIMEOUT_MS

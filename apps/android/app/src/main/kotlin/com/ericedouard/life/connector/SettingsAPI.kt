@@ -24,6 +24,11 @@ suspend fun LifeAPI.readSettings(held: SettingsView? = null): SettingsView {
     }
 }
 
+/** Opens the setup page `step` on his computer. */
+suspend fun LifeAPI.openComputerSetup(step: String) {
+    call("open_mac_setup_step", buildJsonObject { put("step", step) })
+}
+
 /** His tap on one of his settings, kept by Life (`change_setting`, no words: a tap); `JsonNull` resets it. `confirmed`
  * once he said yes to "Are you sure?". */
 suspend fun LifeAPI.changeSetting(key: String, value: JsonElement, confirmed: Boolean) {

@@ -46,7 +46,8 @@ public struct SetupSettings: Decodable, Sendable {
     }
 
     public struct Backup: Decodable, Sendable {
-        public let repository: String
+        /// None when he chose to go without a backup he never set up.
+        public let repository: String?
     }
 
     public struct Host: Decodable, Sendable {

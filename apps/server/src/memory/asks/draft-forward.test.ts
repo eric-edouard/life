@@ -232,6 +232,7 @@ test("an edit names his own message still in the chat: anyone else's, or one gon
   const line = chatSource("line", () => [
     room,
     { ...room, fromMe: true, id: "mine" },
+    { ...room, fromMe: true, id: "caption", files: message().files },
   ]);
   const edit = (replacesMessage: string) =>
     resolveDraft(
@@ -244,7 +245,9 @@ test("an edit names his own message still in the chat: anyone else's, or one gon
       NOW,
       [line]
     );
+  await expect(edit("caption")).rejects.toThrow("without attachments");
   expect(await edit("mine")).toMatchObject({
+    quoted: { text: room.text },
     replacesMessage: "mine",
     text: "Boat at 7",
   });
@@ -252,7 +255,26 @@ test("an edit names his own message still in the chat: anyone else's, or one gon
   await expect(edit("gone")).rejects.toThrow("isn't a message of his");
 });
 
-test("forwards or replacesMessage on a card that is not typed is refused", async () => {
+test("only an agent proposal needs to quote the full original for approval", async () => {
+  const line = chatSource("line", () => [
+    room,
+    { ...room, fromMe: true, id: "mine", text: "the gate pin is 1234" },
+  ]);
+  const edit = {
+    channel: "line",
+    replacesMessage: "mine",
+    text: "Use the side entrance",
+    to: "!kit:life.local",
+  };
+  await expect(resolveDraft(edit, NOW, [line])).rejects.toThrow(
+    "Not asked: Life can't show the full original"
+  );
+  const typed = await resolveDraft(edit, NOW, [line], undefined, "typed");
+  expect(typed.quoted).toBeUndefined();
+  expect(typed.replacesMessage).toBe("mine");
+});
+
+test("forwards stay phone-only and edits reach target validation", async () => {
   rmSync(OWNER_REQUESTS, { force: true });
   const ask = (draft: object) =>
     submitOwnerRequest(
@@ -270,14 +292,63 @@ test("forwards or replacesMessage on a card that is not typed is refused", async
         question: "Send this to Kit?",
         title: "To Kit",
       },
-      NOW
+      NOW,
+      (d, now) => resolveDraft(d, now, [chatSource("line", () => [room])])
     );
   await expect(ask({ forwards: forward(shown).forwards })).rejects.toThrow(
     "Not asked: a typed card is asked only from his phone's Life app"
   );
   await expect(
     ask({ replacesMessage: "ln-2", text: "Boat at 7" })
-  ).rejects.toThrow(
-    "Not asked: a typed card is asked only from his phone's Life app"
+  ).rejects.toThrow("isn't a message of his");
+});
+
+test("approval rechecks the full original after refresh, ignoring unrelated messages", async () => {
+  const original = `${"x".repeat(320)}six`;
+  let current = { ...room, fromMe: true, id: "mine", text: original };
+  const line = chatSource("line", () => [
+    current,
+    { ...room, at: new Date().toISOString() },
+  ]);
+  const edits: string[] = [];
+  if (!line.send) throw new Error("Missing path");
+  line.send.edit = (_, id, text) => {
+    edits.push(`${id}${text}`);
+    return Promise.resolve();
+  };
+  const draft = await resolveDraft(
+    {
+      channel: "line",
+      to: "!kit:life.local",
+      text: "seven",
+      replacesMessage: "mine",
+    },
+    NOW,
+    [line]
   );
+  expect(draft.quoted?.text).toBe(original);
+  const { sendDraft } = await import("../owner-requests/draft-send");
+  const steps = { since: { at: NOW.toISOString(), id: null, sameSecond: [] } };
+  await expect(
+    sendDraft(
+      draft,
+      "test",
+      {
+        ...steps,
+        freshen: () => {
+          current.text = `${"x".repeat(320)}eight`;
+          return Promise.resolve();
+        },
+      },
+      [line]
+    )
+  ).rejects.toThrow("original message changed");
+  current = { ...current, deleted: true };
+  await expect(sendDraft(draft, "test", steps, [line])).rejects.toThrow(
+    "isn't a message of his"
+  );
+  expect(edits).toEqual([]);
+  current = { ...current, deleted: false, text: original };
+  await sendDraft(draft, "test", steps, [line]);
+  expect(edits).toEqual(["mineseven"]);
 });

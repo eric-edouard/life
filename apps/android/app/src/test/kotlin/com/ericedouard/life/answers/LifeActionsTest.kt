@@ -1,5 +1,6 @@
 package com.ericedouard.life.answers
 
+import com.ericedouard.life.connector.LifeError
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -108,6 +109,29 @@ class LifeActionsTest {
         assertEquals(DraftDelivery.NotSent, DraftDelivery.of(state))
         val cut = run(ScriptedCall({ throw CallError.Unreachable }, { throw CallError.StreamDropped }, { throw CallError.Unreachable }))
         assertEquals(DraftDelivery.MayHaveGone, DraftDelivery.of(cut))
+    }
+
+    /** The refusal is of the repeat: the try that was cut off before it may have run. */
+    @Test fun aRefusalAfterATryThatWasCutOffDoesNotSayNothingWent() {
+        for (error in listOf(CallError.Refused("Not done: it is no longer open."), CallError.NotPaired)) {
+            val state = run(ScriptedCall({ throw CallError.StreamDropped }, { throw error }))
+            assertEquals(error.reason, failure(state).reason)
+            assertEquals(DraftDelivery.MayHaveGone, DraftDelivery.of(state))
+            assertEquals(DraftDelivery.NotSent, DraftDelivery.of(run(ScriptedCall({ throw CallError.Unreachable }, { throw error }))))
+        }
+    }
+
+    /** The Mac link's own refusals: nothing of his left, so his send reads "Not sent", unless an earlier try was cut off. */
+    @Test fun aSendTheMacLinkNeverLetGoIsNotSent() {
+        for ((error, mayAnswerAgain) in listOf(LifeError.UnknownPhone to false, LifeError.KeyUnusable to true)) {
+            val call = ScriptedCall({ throw error })
+            val state = run(call)
+            assertEquals(error.reason, failure(state).reason)
+            assertEquals(DraftDelivery.NotSent, DraftDelivery.of(state))
+            assertEquals(1, call.keys.size)
+            assertEquals(mayAnswerAgain, failure(state).canTryAgain)
+            assertEquals(DraftDelivery.MayHaveGone, DraftDelivery.of(run(ScriptedCall({ throw CallError.StreamDropped }, { throw error }))))
+        }
     }
 
     @Test fun whatLifeRefusesIsFinalAndNotRepeated() {

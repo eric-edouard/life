@@ -60,11 +60,12 @@ internal fun PendantRows(app: App, view: SettingsView, listed: List<Setting>) {
     val model = app.store.settingsModel
     WhileInFront { app.voice.readStatus() }
     listed.firstOrNull { it.key == SettingsMap.PENDANT_LIGHT }?.let { light ->
-        val isOff = view.setting(SettingsMap.PENDANT_LIGHT_OFF)?.let(model::shown)?.isOn == true
         SettingEditorOf(app, view, light, isNamed = true)
-        val level = model.shown(light)?.takeIf(light::isKnown)?.amount
-        if (isOff || level != null) PendantPicture(if (isOff) 0f else 0.22f + 0.78f * (level!!.toFloat() / 100f).coerceIn(0f, 1f))
-        if (isOff) Said("The light is fully off. Developer turns it back on.")
+        val isOff = view.setting(SettingsMap.PENDANT_LIGHT_OFF)?.let(model::shown)?.isOn == true
+        pendantLight(light, isOff, model.shown(light))?.let { (glow, caption) ->
+            PendantPicture(glow)
+            caption?.let { Said(it) }
+        }
     }
     listed.firstOrNull { it.key == SettingsMap.TRANSCRIBER }?.let { SpeechRow(app, it) }
     val drawn = SettingsMap.speechToText + listOf(SettingsMap.PENDANT_LIGHT, SettingsMap.TRANSCRIBER)
@@ -75,6 +76,15 @@ internal fun PendantRows(app: App, view: SettingsView, listed: List<Setting>) {
             app.pages.open(SettingsPathPage(SettingsPath.VoiceRecognition))
         }
     }
+}
+
+/** How bright the pendant glows, 0 to 1, and what to say of it. Null when it can't be told: the level isn't known, or this
+ * app doesn't send the light to the pendant yet. */
+internal fun pendantLight(light: Setting, isOff: Boolean, shown: JsonElement?): Pair<Float, String?>? {
+    if (light.notYet != null) return null
+    if (isOff) return 0f to "The light is fully off. Developer turns it back on."
+    val level = shown?.takeIf(light::isKnown)?.amount ?: return null
+    return 0.22f + 0.78f * (level.toFloat() / 100f).coerceIn(0f, 1f) to null
 }
 
 /** The two rows on top of the pendant's More; its other settings follow. */
