@@ -136,9 +136,6 @@ struct ComputerControls: View {
                             .accessibilityIdentifier("host.sleepNow")
                     }
                 }
-                if let words = unlock.elsewhere {
-                    Text(words).font(.line).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
-                }
             } else if isOutOfReach {
                 Text("This phone can’t reach your computer.").font(.line).foregroundStyle(Palette.muted)
             }

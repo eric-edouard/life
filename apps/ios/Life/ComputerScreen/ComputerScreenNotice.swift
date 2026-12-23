@@ -57,13 +57,16 @@ struct ComputerScreenNotice: View {
     }
 
     /// What Unlock does on a locked computer; nil: only someone at the computer can.
-    private var unlockTap: UnlockState.Tap? { UnlockState.now(settings.value).tap(isLocked: true) }
+    private var unlockTap: UnlockState.Tap? {
+        let state = UnlockState.now(settings.value)
+        return state == .ready || !state.steps.isEmpty ? state.tap(isLocked: true) : nil
+    }
 
     private var lockedLine: String? {
         guard phase == .ended(.locked) else { return nil }
         return switch unlockTap {
         case .unlock: nil
-        case .setUp: "Unlocking from this iPhone isn’t set up. Finish it once at the computer."
+        case .openSheet: "Unlocking from this iPhone isn’t set up. Finish it once at the computer."
         case nil: "Unlock it at the computer to see its screen."
         }
     }

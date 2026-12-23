@@ -4,7 +4,7 @@ import LifeUI
 import LifeWire
 import SwiftUI
 
-/// Unlock on the computer's page: filled when Face ID opens the computer now, quiet with what is missing until then.
+/// Unlock on the computer's page, always there: filled when Face ID opens the computer now, else quiet with why.
 /// How it looks is here and in `UnlockSheetLook` alone; what a tap does is `UnlockState`'s.
 struct UnlockRoundKey: View {
     let state: UnlockState
@@ -14,41 +14,22 @@ struct UnlockRoundKey: View {
     let act: (UnlockState.Tap) -> Void
 
     var body: some View {
-        if let tap = state.tap(isLocked: isLocked) {
-            RoundKey(
-                title: "Unlock", note: note, look: tap == .unlock ? .main : .notReady, isBusy: isBusy,
-                isDisabled: isDisabled
-            ) {
-                act(tap)
-            } mark: {
-                Glyph(.unlock)
-            }
-            .accessibilityIdentifier(AID.unlockNow)
+        let tap = state.tap(isLocked: isLocked)
+        RoundKey(
+            title: "Unlock", note: state.note(isLocked: isLocked), look: tap == .unlock ? .main : .quiet,
+            isBusy: isBusy, isDisabled: isDisabled
+        ) {
+            act(tap)
+        } mark: {
+            Glyph(.unlock)
         }
-    }
-
-    private var note: String? {
-        switch state {
-        case .off, .sendKey, .otherKey: state.word.map { "\($0). Tap to turn on" }
-        case .broken: state.word.map { "\($0). Tap to repair" }
-        default: state.word
-        }
+        .accessibilityIdentifier(AID.unlockNow)
     }
 }
 
-extension UnlockState {
-    /// Why this iPhone will never unlock this computer.
-    var elsewhere: String? {
-        switch self {
-        case .atComputerOnly, .noFaceID: word
-        default: nil
-        }
-    }
-}
-
-/// A round floating key with its name under it, and what is missing when it isn't ready.
+/// A round floating key with its name under it, and a note when there is more to say.
 struct RoundKey<Mark: View>: View {
-    enum Look { case main, plain, notReady }
+    enum Look { case main, plain, quiet }
 
     let title: String
     var note: String?
@@ -62,14 +43,14 @@ struct RoundKey<Mark: View>: View {
         Button(action: action) {
             VStack(spacing: Metrics.Spacing.s) {
                 Group { if isBusy { Spinner() } else { mark } }
-                    .foregroundStyle(look == .main ? Palette.on : look == .notReady ? Palette.muted : Palette.fg)
+                    .foregroundStyle(look == .main ? Palette.on : look == .quiet ? Palette.muted : Palette.fg)
                     .opacity(isDisabled ? Metrics.Opacity.dim : 1)
                     .frame(width: Metrics.Settings.roundKey, height: Metrics.Settings.roundKey)
                     .glassEffect(
                         (look == .main ? Glass.regular.tint(Palette.fg) : .control).interactive(!isDisabled),
                         in: .circle)
                 Text(title).font(.lineStrong)
-                    .foregroundStyle(isDisabled || look == .notReady ? Palette.muted : Palette.fg)
+                    .foregroundStyle(isDisabled || look == .quiet ? Palette.muted : Palette.fg)
                 if let note {
                     Text(note).font(.line).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
@@ -153,7 +134,8 @@ struct UnlockSheetLook<Switch: View>: View {
         case .otherKey: "Your computer trusts another key now. This iPhone’s replaces it, with the computer’s password."
         case .broken: "Part of it is missing on your computer. Repairing it asks for its password once."
         case .ready: "Face ID on this iPhone opens your computer when it is awake and locked."
-        case .unknown, .atComputerOnly, .noFaceID, .approveOnComputer: state.word.map { "\($0)." }
+        case .unknown: "Life couldn’t read this from your computer."
+        case .atComputerOnly, .noFaceID, .approveOnComputer: state.word.map { "\($0)." }
         }
     }
 
@@ -175,7 +157,7 @@ struct UnlockSetupRow: View {
     var body: some View {
         let state = UnlockState.now(settings.value)
         if state != .off, state != .unknown, let word = state.word {
-            SettingsRowButton(title: "Unlock setup", detail: word, isFlagged: state.tap(isLocked: false) == .setUp) {
+            SettingsRowButton(title: "Unlock setup", detail: word, isFlagged: !state.steps.isEmpty) {
                 door.open(.computerUnlock)
             }
         }

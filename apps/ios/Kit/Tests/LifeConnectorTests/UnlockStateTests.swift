@@ -45,34 +45,34 @@ private let whole = #""hasRule":true,"isInstalled":true,"isLocked":true"#
     #expect(UnlockState.of(try read(false, nothing), myCode: nil, hasFaceID: false) == .noFaceID)
 }
 
-@Test func everyStateOfUnlockHasItsTapAndItsWords() {
-    let setUp = UnlockState.Tap.setUp
-    let cases: [(state: UnlockState, locked: UnlockState.Tap?, unlocked: UnlockState.Tap?, steps: [UnlockState.Step])] =
-        [
-            (.ready, .unlock, nil, []),
-            (.off, setUp, setUp, [.turnOn, .sendKey, .openOnComputer]),
-            (.sendKey, setUp, setUp, [.sendKey, .openOnComputer]),
-            (.otherKey, setUp, setUp, [.sendKey, .openOnComputer]),
-            (.broken(code: nil), setUp, setUp, [.sendKey, .openOnComputer]),
-            (.broken(code: mine), setUp, setUp, [.openOnComputer]),
-            (.approveOnComputer(code: mine), setUp, setUp, [.openOnComputer]),
-            (.noFaceID, nil, nil, []),
-            (.atComputerOnly, nil, nil, []),
-            (.unknown, nil, nil, []),
-        ]
-    for (state, locked, unlocked, steps) in cases {
-        #expect(state.tap(isLocked: true) == locked)
-        #expect(state.tap(isLocked: false) == unlocked)
+@Test func everyStateOfUnlockHasItsStepsItsTapAndItsWords() {
+    let cases: [(state: UnlockState, steps: [UnlockState.Step])] = [
+        (.ready, []),
+        (.off, [.turnOn, .sendKey, .openOnComputer]),
+        (.sendKey, [.sendKey, .openOnComputer]),
+        (.otherKey, [.sendKey, .openOnComputer]),
+        (.broken(code: nil), [.sendKey, .openOnComputer]),
+        (.broken(code: mine), [.openOnComputer]),
+        (.approveOnComputer(code: mine), [.openOnComputer]),
+        (.noFaceID, []),
+        (.atComputerOnly, []),
+        (.unknown, []),
+    ]
+    for (state, steps) in cases {
         #expect(state.steps == steps)
-        // A state that doesn't work says so, and a tap that sets it up has something to do.
         #expect((state.word == nil) == (state == .ready))
-        #expect((state.tap(isLocked: true) == .setUp) == !state.steps.isEmpty)
+        // Never gone and never silent: Face ID now, or a tap to its sheet with why under it.
+        for isLocked in [true, false] {
+            let isNow = state == .ready && isLocked
+            #expect(state.tap(isLocked: isLocked) == (isNow ? .unlock : .openSheet))
+            #expect((state.note(isLocked: isLocked) ?? "").isEmpty == isNow)
+        }
     }
 }
 
 @Test func aSwitchOnWithNoKeySentIsSetUpInPlaceNeverUnderMore() throws {
     let view = try read(true, nothing)
-    #expect(UnlockState.of(view, myCode: nil, hasFaceID: true).tap(isLocked: true) == .setUp)
+    #expect(UnlockState.of(view, myCode: nil, hasFaceID: true).tap(isLocked: true) == .openSheet)
     #expect(
         SettingsMap.place(of: SettingsMap.unlockFromPhone, in: view)
             == SettingsMap.Place(path: [.area(.computer)], setting: SettingsMap.unlockFromPhone))

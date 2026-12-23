@@ -38,16 +38,21 @@ public enum UnlockState: Hashable, Sendable {
     public enum Tap: Hashable, Sendable {
         /// Face ID, at once.
         case unlock
-        /// The one sheet that turns it on, finishes it or repairs it.
-        case setUp
+        /// The one sheet that says where it stands, and turns it on, finishes it or repairs it.
+        case openSheet
     }
 
-    /// What a tap on Unlock does; nil draws no key. Ready, it shows only while there is something to unlock.
-    public func tap(isLocked: Bool) -> Tap? {
+    /// What a tap on Unlock does. There is always one: the key never leaves the page (the owner, 23 Dec 2026).
+    public func tap(isLocked: Bool) -> Tap { self == .ready && isLocked ? .unlock : .openSheet }
+
+    /// Under Unlock: why it isn't Face ID right now; nil only when it is.
+    public func note(isLocked: Bool) -> String? {
         switch self {
-        case .ready: isLocked ? .unlock : nil
-        case .off, .sendKey, .otherKey, .broken, .approveOnComputer: .setUp
-        case .unknown, .atComputerOnly, .noFaceID: nil
+        case .ready: isLocked ? nil : "Ready. Works when it’s locked"
+        case .off, .sendKey, .otherKey: word.map { "\($0). Tap to turn on" }
+        case .broken: word.map { "\($0). Tap to repair" }
+        case .atComputerOnly: "Only at the computer"
+        case .unknown, .noFaceID, .approveOnComputer: word
         }
     }
 
