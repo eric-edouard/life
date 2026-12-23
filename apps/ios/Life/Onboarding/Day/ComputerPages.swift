@@ -48,7 +48,10 @@ struct ComputerMomentPage<Picture: View>: View {
     /// Never sleep turned off earlier has no window to open: this tap turns it back on first.
     private func go() {
         let never = step == FinishStep.neverSleep.rawValue ? settings.value?.setting("host.neverSleep") : nil
-        guard let never, never.value.isOn == false else { return isAtComputer = true }
+        guard let never, never.value.isOn == false else {
+            isAtComputer = true
+            return
+        }
         isTurningOn = true
         Task {
             _ = await life.changeSetting(never, to: .bool(true), confirmed: true)

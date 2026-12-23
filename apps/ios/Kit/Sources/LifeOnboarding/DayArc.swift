@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The way of the sun over the day: setup's progress on top of each page, and the day itself at the end. One curve, so
 /// the sun on it is always where its moment is marked.
-public nonisolated struct DayArc: Shape {
+nonisolated public struct DayArc: Shape {
     public static let box = CGSize(width: 353, height: 84)
     private static let points = [
         CGPoint(x: 8, y: 72), CGPoint(x: 90, y: -18), CGPoint(x: 263, y: -18), CGPoint(x: 345, y: 72),

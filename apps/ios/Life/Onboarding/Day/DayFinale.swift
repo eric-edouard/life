@@ -131,7 +131,10 @@ struct DayFinale: View {
     private func play() async {
         guard pages.count > 1 else { return }
         // Back from setting one thing up: straight to what is still off.
-        guard !hasPlayed else { return page = off.first ?? pages[pages.count - 1] }
+        guard !hasPlayed else {
+            page = off.first ?? pages[pages.count - 1]
+            return
+        }
         hasPlayed = true
         if reduceMotion {
             page = off.first ?? pages[0]

@@ -263,7 +263,10 @@ struct OnboardingFlowView: View {
     }
 
     private func goBack() {
-        guard !isFromDay else { return backToDay(-1) }
+        guard !isFromDay else {
+            backToDay(-1)
+            return
+        }
         visited.removeLast()
         guard let page = visited.last else { return }
         onboarding.stands(on: page)
