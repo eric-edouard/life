@@ -10,7 +10,6 @@ import com.ericedouard.life.connector.ReadTo
 import com.ericedouard.life.connector.changeChatMarks
 import com.ericedouard.life.connector.changeChatNotify
 import com.ericedouard.life.connector.readReceipt
-import com.ericedouard.life.connector.sendReadReceipt
 import com.ericedouard.life.connector.sourceOf
 import com.ericedouard.life.connector.target
 import kotlinx.coroutines.async
@@ -94,8 +93,8 @@ data class NotSaved(val mark: ChatMark, val why: String, val isLost: Boolean = f
     val words get() = "${if (isLost) "May not be saved." else "Not saved."} $why"
 }
 
-/** `mark` on these chats, as one change in Life. Throws a `LifeError`. */
-suspend fun LifeAPI.record(mark: ChatMark, chats: List<ReadTo>, receipts: List<ReadReceipt>) {
+/** `mark` on these chats, as one change in Life; `send`: how a receipt goes. Throws a `LifeError`. */
+suspend fun LifeAPI.record(mark: ChatMark, chats: List<ReadTo>, receipts: List<ReadReceipt>, send: suspend (ReadReceipt) -> Unit) {
     // Only a read says how far.
     val named = chats.map { it.copy(message = null) }
     when (mark) {
@@ -103,15 +102,15 @@ suspend fun LifeAPI.record(mark: ChatMark, chats: List<ReadTo>, receipts: List<R
         is ChatMark.Mute -> changeChatMarks(named, "mutedUntil", JsonPrimitive(mark.until))
         is ChatMark.Archive -> changeChatMarks(named, "archived", JsonPrimitive(mark.isOn))
         ChatMark.Unread -> changeChatMarks(named, "markedUnread", JsonPrimitive(true))
-        ChatMark.Read -> recordRead(chats, receipts)
+        ChatMark.Read -> recordRead(chats, receipts, send)
         is ChatMark.Notify -> changeChatNotify(named, mark.level)
     }
 }
 
 /** A receipt records the read in Life too, so each chat is in one call only. One that fails cuts no other short. */
-private suspend fun LifeAPI.recordRead(chats: List<ReadTo>, receipts: List<ReadReceipt>) = coroutineScope {
+private suspend fun LifeAPI.recordRead(chats: List<ReadTo>, receipts: List<ReadReceipt>, send: suspend (ReadReceipt) -> Unit) = coroutineScope {
     val others = chats.filter { chat -> receipts.none { it.chat == chat.chat } }
-    val calls = receipts.map { receipt -> suspend { sendReadReceipt(receipt) } } +
+    val calls = receipts.map { receipt -> suspend { send(receipt) } } +
         listOfNotNull(suspend { changeChatMarks(others, "markedUnread", JsonPrimitive(false)); Unit }.takeIf { others.isNotEmpty() })
     val failed = calls.map { call ->
         async {

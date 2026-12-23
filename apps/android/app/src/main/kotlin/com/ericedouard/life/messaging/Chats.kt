@@ -21,6 +21,7 @@ import com.ericedouard.life.connector.changePersonNotify
 import com.ericedouard.life.connector.pollChatChanges
 import com.ericedouard.life.connector.readChatList
 import com.ericedouard.life.connector.readPictures
+import com.ericedouard.life.connector.sendReadReceipt
 import com.ericedouard.life.connector.target
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -82,8 +83,11 @@ class Chats(
     /** His tap, shown at once wherever the chat is and taken back if Life refuses it. Out of reach nothing is asked, nor kept for later. */
     private suspend fun put(target: ChatTarget, chats: List<ReadTo>, receipts: List<ReadReceipt>, mark: ChatMark) {
         if (chats.isEmpty()) return
-        val isKept = once(target, mark) { api -> api.write(target, chats, receipts, mark) }
-        if (!isKept) return
+        // Refused too: Life may have moved the read before the network said no.
+        if (once(target, mark) { api -> api.write(target, chats, receipts, mark) }) refreshLists()
+    }
+
+    private suspend fun refreshLists() {
         list.refresh()
         if (archived.newest != null) archived.refresh()
     }
@@ -91,7 +95,7 @@ class Chats(
     /** How drafts for this 1:1's person notify, in every chat with them. */
     suspend fun notifyPerson(page: ChatPageModel, level: String?) {
         val was = page.chat?.personNotify ?: return
-        val isKept = once(was.person, ChatMark.Notify(level)) { api ->
+        val isAsked = once(was.person, ChatMark.Notify(level)) { api ->
             page.setPersonNotify(level)
             try {
                 api.changePersonNotify(was.person, level)
@@ -102,10 +106,10 @@ class Chats(
             }
         }
         // It may be told of no one chat.
-        if (isKept) page.refresh()
+        if (isAsked) page.refresh()
     }
 
-    /** One write at a time under `key`, its refusal kept with why. Whether Life took it. */
+    /** One write at a time under `key`, its refusal kept with why. Whether Life was asked. */
     private suspend fun once(key: Any, mark: ChatMark, write: suspend (LifeAPI) -> LifeError?): Boolean {
         if (!marking.add(key)) return false
         try {
@@ -118,19 +122,35 @@ class Chats(
             val error = write(api)
             if (api()?.pairingId != api.pairingId) return false
             if (error != null) refused[key] = NotSaved(mark, error.reason, error.isLost)
-            return error == null
+            return true
         } finally {
             marking -= key
         }
     }
 
-    /** He sees the chat's newest message: read, with no word of it when that fails. Whether that is settled: a receipt
-     * that may have gone is never sent again by itself. */
+    /** The receipts Life answered, or that may have gone: none goes again but by his tap. */
+    private val receiptsGone = mutableSetOf<ReadReceipt>()
+
+    private suspend fun LifeAPI.send(receipt: ReadReceipt) {
+        val isFirst = receiptsGone.add(receipt)
+        try {
+            sendReadReceipt(receipt)
+        } catch (e: LifeError) {
+            // It never reached Life.
+            if (isFirst && !e.isLost && e !is LifeError.Refused) receiptsGone -= receipt
+            throw e
+        }
+    }
+
+    /** He sees the chat's newest message: read, with no word of it when that fails. Whether Life has all of it. A chat whose
+     * receipt went, or may have, is read in Life alone. */
     suspend fun readAsSeen(page: ChatPageModel, chats: List<ReadTo>, receipts: List<ReadReceipt>): Boolean {
         val api = api()
         if (chats.isEmpty() || api == null || isOutOfReach()) return false
-        val error = api.write(page.target, chats, receipts, ChatMark.Read) ?: return true
-        return error.isLost && sent(receipts).isNotEmpty()
+        if (api.write(page.target, chats, receipts - receiptsGone, ChatMark.Read) != null) return false
+        // The tab's count: a read that changes no mark wakes no poll.
+        refreshLists()
+        return true
     }
 
     private suspend fun LifeAPI.write(target: ChatTarget, chats: List<ReadTo>, receipts: List<ReadReceipt>, mark: ChatMark): LifeError? {
@@ -139,7 +159,7 @@ class Chats(
         val shownBy = listOf(list, archived).filter { it.newest != null }.map { it.taps } + listOfNotNull(pages[target]?.taps)
         shownBy.forEach { it.add(target, tap) }
         return try {
-            record(mark, chats, sent(receipts))
+            record(mark, chats, sent(receipts)) { send(it) }
             tap.isSaved = true
             null
         } catch (e: LifeError) {
@@ -262,6 +282,7 @@ class Chats(
         pages.clear()
         typing.clear()
         refused.clear()
+        receiptsGone.clear()
         sources = null
         pickedByPerson = null
         cursor = null

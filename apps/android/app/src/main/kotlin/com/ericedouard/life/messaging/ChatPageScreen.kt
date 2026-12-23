@@ -37,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -126,10 +127,14 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
             .collect { (first) -> if (first <= ROWS_AHEAD && model.hasLater) scope.launch { model.readLater() } }
     }
     val owner = LocalLifecycleOwner.current
-    // In front, not only in view: another window or Android's own question over it is no reading.
-    LaunchedEffect(model, owner) {
+    // In front, with nothing over it: a sheet or a menu of ours is a window of its own, and what comes in under it is not seen.
+    val window = LocalWindowInfo.current
+    LaunchedEffect(model, owner, window) {
         owner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            model.keepRead({ message -> state.layoutInfo.visibleItemsInfo.any { it.key == message } }) { to, receipts -> app.chats.readAsSeen(model, to, receipts) }
+            model.keepRead(
+                // Past the bottom padding, which counts back from 0.
+                { message -> window.isWindowFocused && state.layoutInfo.visibleItemsInfo.any { it.key == message && it.offset + it.size > 0 } },
+            ) { to, receipts -> app.chats.readAsSeen(model, to, receipts) }
         }
     }
     LaunchedEffect(jumpTo) {

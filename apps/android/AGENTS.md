@@ -73,8 +73,8 @@ more case of `App.openRef`.
 - His marks (`messaging/ChatMarking`): one tap is one change in Life, shown at once and taken back with why; the taps lie over what Life said (`Taps`) until
   a read begun after the save, each list and page dropping its own. Out of reach nothing is asked, nor kept for later.
 - A chat is read once its newest message is on screen with the app in front (`ChatPageModel.keepRead`), at most every 2 s. A read receipt goes only where his
-  switch for the network and the chat both allow it (`readReceipt` alone makes one), and is that chat's read in Life too: never both calls for one chat, and
-  one that may have gone is not sent again by itself.
+  switch for the network and the chat both allow it (`readReceipt` alone makes one), and is that chat's read in Life too: never both calls for one chat. One
+  Life answered, or that may have gone, goes again only by his tap (`Chats.receiptsGone`): until the app closes, reading that far again is Life's alone. A sheet or menu over the chat is no reading.
 - A failed read is asked again only by a tap, a wait or a successful read: never by a layout change it caused itself. A poll waits 0 only while something is owed.
 - A face is `ui/Face`; a network's mark comes from `assets/marks/networks`, packed as the app's assets.
 - Life's words are Markdown: `Markdown` reads them (the iPhone's `ContextMarkdown`, same cases), `MarkdownWords` draws them. Their

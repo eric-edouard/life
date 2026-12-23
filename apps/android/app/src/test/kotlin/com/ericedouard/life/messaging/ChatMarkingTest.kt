@@ -41,6 +41,7 @@ class ChatMarkingTest {
     private var receiptsOn = emptySet<String>()
     private var sendsFromHere = true
     private var marksAnswer = """{"marks":[{"scope":"$TELEGRAM"}]}"""
+    private var receiptAnswer = """{"done":true}"""
     private val ben get() = chats.list.rows.first { it.person == "person:ben" }
 
     @After fun stop() = life.close()
@@ -51,7 +52,7 @@ class ChatMarkingTest {
                 "read_chat_list" -> list()
                 "read_messaging_chat_page" -> page()
                 "change_local_chat_state" -> marksAnswer
-                else -> """{"done":true}"""
+                else -> receiptAnswer
             }
         }
     }
@@ -101,7 +102,8 @@ class ChatMarkingTest {
         val was = ben
         var shown: List<ChatRow> = emptyList()
         life.mcp = { exchange, _ ->
-            shown = chats.list.rows
+            // Not the list's own read after it.
+            if (shown.isEmpty()) shown = chats.list.rows
             exchange.refuse("Marks are per chat")
         }
         chats.mark(was, ChatMark.Archive(true))
@@ -235,7 +237,8 @@ class ChatMarkingTest {
         assertEquals(2, changes.size)
     }
 
-    @Test fun aReceiptThatMayHaveGoneIsNotSentAgain() = runBlocking {
+    /** The next read is Life's alone, opened again or not; his own tap may send it again. */
+    @Test fun aReceiptThatMayHaveGoneGoesAgainOnlyByHisTap() = runBlocking {
         receiptsOn = setOf("whatsapp")
         chats.list.refresh()
         val page = chats.page(ChatTarget(chat = WHATSAPP))
@@ -245,7 +248,76 @@ class ChatMarkingTest {
         life.mcp = null
         page.refresh()
         page.look()
-        assertEquals(1, changes.size)
+        assertEquals(listOf("act_in_chat", "change_local_chat_state"), changes.map { it.first })
+        page.close()
+        page.open()
+        page.look()
+        assertEquals(1, changes.count { it.first == "act_in_chat" })
+        chats.mark(page, ChatMark.Read)
+        assertEquals(2, changes.count { it.first == "act_in_chat" })
+    }
+
+    /** Telegram's receipt went, WhatsApp's mark did not: only the mark is asked again. */
+    @Test fun aReceiptThatWentIsNotRepeatedForAnotherChatsFailure() = runBlocking {
+        receiptsOn = setOf("telegram")
+        chats.list.refresh()
+        val page = chats.page(ChatTarget(chat = WHATSAPP))
+        page.open()
+        life.mcp = { exchange, body ->
+            if ("change_local_chat_state" in body) exchange.refuse("Not now")
+            else exchange.answer(200, """{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"{\"done\":true}"}]}}""")
+        }
+        val row = ben
+        assertFalse(chats.readAsSeen(page, row.readTo, row.receipts))
+        assertEquals(setOf("act_in_chat", "change_local_chat_state"), changes.map { it.first }.toSet())
+        life.mcp = null
+        assertTrue(chats.readAsSeen(page, row.readTo, row.receipts))
+        assertEquals(3, changes.size)
+        val (tool, asked) = changes.last()
+        assertEquals("change_local_chat_state", tool)
+        assertEquals("both chats, in Life alone", 2, asked["chats"]!!.jsonArray.size)
+    }
+
+    @Test fun aReceiptThatNeverLeftGoesLater() = runBlocking {
+        receiptsOn = setOf("whatsapp")
+        chats.list.refresh()
+        val page = chats.page(ChatTarget(chat = WHATSAPP))
+        page.open()
+        isOutOfReach = true
+        page.look()
+        assertEquals(0, changes.size)
+        isOutOfReach = false
+        page.refresh()
+        page.look()
+        assertEquals(listOf("act_in_chat"), changes.map { it.first })
+    }
+
+    /** Life's no comes inside an answer that is no error. */
+    @Test fun aRefusedReceiptIsSaidAndNotRepeated() = runBlocking {
+        receiptsOn = setOf("whatsapp")
+        chats.list.refresh()
+        val page = chats.page(ChatTarget(chat = WHATSAPP))
+        page.open()
+        receiptAnswer = fixture("act_in_chat_refused").toString()
+        val reads = life.bodies.size
+        chats.mark(page, ChatMark.Read)
+        assertEquals("Not saved. Not deleted: this chat allows unsending for 2 minutes after it was sent.", chats.notSaved(page.target)?.words)
+        assertEquals("the act, then the list: Life may have moved the read", reads + 2, life.bodies.size)
+        page.look()
+        assertEquals(listOf("act_in_chat", "change_local_chat_state"), changes.map { it.first })
+    }
+
+    /** One it skipped, or is not sure of, is read in Life: no word of it. */
+    @Test fun aSkippedReceiptIsStillARead() = runBlocking {
+        receiptsOn = setOf("whatsapp")
+        chats.list.refresh()
+        val page = chats.page(ChatTarget(chat = WHATSAPP))
+        page.open()
+        for (name in listOf("act_in_chat_skipped", "act_in_chat_unsure")) {
+            receiptAnswer = fixture(name).toString()
+            chats.mark(page, ChatMark.Read)
+            assertNull(name, chats.notSaved(page.target))
+        }
     }
 
     // Hidden messages, notifications, words.

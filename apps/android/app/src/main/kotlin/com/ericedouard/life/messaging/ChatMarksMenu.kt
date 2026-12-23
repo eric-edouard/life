@@ -57,13 +57,13 @@ internal fun SwipeForMarks(row: ChatRow, isOn: Boolean, modifier: Modifier, mark
     SwipeToDismissBox(
         state, modifier = modifier, gesturesEnabled = isOn, onDismiss = swiped,
         backgroundContent = {
-            val to = state.dismissDirection
-            if (to != SwipeToDismissBoxValue.Settled) {
-                val (words, icon) = if (to == SwipeToDismissBoxValue.StartToEnd) (if (row.isUnread) "Read" to R.drawable.ic_tick else "Unread" to R.drawable.ic_chat)
+            val direction = state.dismissDirection
+            if (direction != SwipeToDismissBoxValue.Settled) {
+                val (words, icon) = if (direction == SwipeToDismissBoxValue.StartToEnd) (if (row.isUnread) "Read" to R.drawable.ic_tick else "Unread" to R.drawable.ic_chat)
                 else if (row.marks.archived) "Unarchive" to R.drawable.ic_unarchive else "Archive" to R.drawable.ic_archive
                 Row(
                     Modifier.fillMaxSize().background(brand.card).padding(horizontal = 20.dp),
-                    Arrangement.spacedBy(8.dp, if (to == SwipeToDismissBoxValue.StartToEnd) Alignment.Start else Alignment.End), Alignment.CenterVertically,
+                    Arrangement.spacedBy(8.dp, if (direction == SwipeToDismissBoxValue.StartToEnd) Alignment.Start else Alignment.End), Alignment.CenterVertically,
                 ) {
                     Icon(painterResource(icon), contentDescription = null, tint = brand.ink)
                     BasicText(words, style = small(brand.ink))

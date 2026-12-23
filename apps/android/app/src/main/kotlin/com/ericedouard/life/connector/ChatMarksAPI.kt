@@ -59,11 +59,15 @@ private fun confirm(answer: String, level: String?) {
     @Serializable data class Scope(val notify: String? = null)
 }
 
-/** His read receipt (`act_in_chat`), which moves how far he read in Life with it. Once: it is never sent again by itself. */
+/** His read receipt (`act_in_chat`), which moves how far he read in Life with it. Life says no inside its answer too; one it skipped, or is
+ * not sure of, is his read in Life all the same. */
 suspend fun LifeAPI.sendReadReceipt(receipt: ReadReceipt) {
-    call(
+    val answer = call(
         "act_in_chat",
         JsonObject(mapOf("act" to JsonPrimitive("read"), "chat" to JsonPrimitive(receipt.chat), "message" to JsonPrimitive(receipt.message))),
         isChange = true,
     )
+    failingAsLifeError { LifeAPI.json.decodeFromString<WireActAnswer>(answer) }.refused?.let { throw LifeError.Refused(it.removePrefix("Not done: ")) }
 }
+
+@Serializable private data class WireActAnswer(val refused: String? = null)
