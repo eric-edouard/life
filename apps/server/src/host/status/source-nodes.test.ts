@@ -4,6 +4,7 @@ import { SOURCES } from "../../memory/units/sources";
 import { OverviewNode } from "../../wire/overview";
 import { PHONE_SILENT_WHY } from "../integrations/integration-health";
 import type { Integration } from "../integrations/integrations";
+import { hostPlatformFor } from "../platform/host-platform";
 import { nodeOnThisComputer } from "./overview-words";
 import type { SourcesRead } from "./source-nodes";
 import { MAP_SOURCES, NOT_ON_MAP, sourceNodesOf } from "./source-nodes";
@@ -64,7 +65,7 @@ const read = (own: Partial<SourcesRead> = {}): SourcesRead => ({
   hidden: [],
   holdings: held(),
   integrations: [],
-  isWindows: false,
+  host: hostPlatformFor(false),
   now: NOW,
   today: { bySource: new Map(), unreadable: [] },
   transcriber: "local",
@@ -388,7 +389,7 @@ test("integrations that can't be read leave every source of this computer unchec
 });
 
 test("on Windows: a PC, and no button it can't do", () => {
-  const own = { isWindows: true };
+  const own = { host: hostPlatformFor(true) };
   const nodes = [
     nodeFor(integration("whatsapp", "working"), own),
     nodeFor(integration("notes", "waiting_on_user", FDA), {
@@ -403,7 +404,7 @@ test("on Windows: a PC, and no button it can't do", () => {
       integration("photos", "waiting_on_user", { storeAbsent: true }),
       own
     ),
-  ].map((n) => nodeOnThisComputer(n, true));
+  ].map((n) => nodeOnThisComputer(n, "PC"));
   expect(nodes.map((n) => n.action)).toEqual([null, null, null, null]);
   expect(JSON.stringify(nodes)).not.toMatch(/\bMac\b/);
 });

@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { ComputerHandoff } from "../../memory/asks/computer-handoff";
 import type { IntegrationState } from "../integrations/integration-health";
 import type { Integration } from "../integrations/integrations";
+import type { Diagnostics } from "./diagnostics";
 
 // The Windows tray's menu, as the supervisor works it out and `tray.ps1` draws it: one row per integration that is on, what
 // needs him first, the same order and dots as the Mac's menu bar (apps/mac/Sources/LifeApp/MenuBar.swift). Pure.
@@ -100,17 +101,20 @@ export function trayMenuOf(
   };
 }
 
-/** The menu as the tray reads it: one JSON line on its stdin (`tray.ps1`). */
-export const trayMessageOf = (menu: TrayMenu) => JSON.stringify(menu);
+/** The menu as the tray reads it, with what "Save diagnostics" would save now: one JSON line on its stdin (`tray.ps1`). */
+export const trayMessageOf = (menu: TrayMenu, diagnostics: Diagnostics) =>
+  JSON.stringify({ ...menu, diagnostics });
 
-/** The steps a tray click can ask the supervisor for: the only four `tray.ps1` writes. */
+/** The steps a tray click can ask the supervisor for: the menu's own five. */
 export type TrayClick =
   | "agent-accounts"
   | "pair-an-app"
   | "quit"
-  | "set-up-life";
+  | "set-up-life"
+  | "teach-your-voice";
 
-const CLICK = /^\{"click":"(agent-accounts|pair-an-app|quit|set-up-life)"\}$/;
+const CLICK =
+  /^\{"click":"(agent-accounts|pair-an-app|quit|set-up-life|teach-your-voice)"\}$/;
 
 /** The step a line from the tray asks for, or none when it is not a click of its own. */
 export function clickOf(line: string): TrayClick | undefined {

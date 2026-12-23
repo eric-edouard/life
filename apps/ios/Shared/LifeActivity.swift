@@ -1,0 +1,10 @@
+import ActivityKit
+import Foundation
+import Glance
+
+/// Life's Live Activity: what Life is doing about the newest thing he asked. Its content is the whole snapshot
+/// (`LifeActivityState`), so the Lock Screen and the Dynamic Island draw only `LifeActivityPresentation`. Its type's name
+/// is the push's `attributes-type`: keep them alike (`apps/push-relay/apns-request.ts`).
+nonisolated struct LifeActivityAttributes: ActivityAttributes {
+    typealias ContentState = LifeActivityState
+}

@@ -3,11 +3,13 @@ import { z } from "zod";
 import { SECOND } from "../../core/clock";
 import { readOpenRouterKey } from "../../core/secret";
 import { settings } from "../../core/settings";
+import { readOwnerEntry } from "../../memory/identity/read-truth";
 import { ME } from "../../records/people-file";
 import { changeDirectoryEntry } from "../acts/change-directory-entry";
 import {
   setupLanguageCodesOf,
   setupLanguageModeOf,
+  setupLanguageNamesOf,
 } from "../platform/computer";
 import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
 import { stopVoiceServer } from "../processes/voice";
@@ -15,10 +17,18 @@ import { reconcileVoiceSwitches } from "../processes/voice-switches";
 import { changeSetting } from "../settings/settings-gate";
 
 const writeLanguages = async (names: string[], said: string): Promise<void> => {
+  // A saved language whose pill stays ticked keeps its own code: `pt-BR`, or one only Other stands for.
+  const kept = (readOwnerEntry()?.languages ?? []).filter((code) =>
+    setupLanguageNamesOf([code]).every((name) => names.includes(name))
+  );
+  const added = names.filter(
+    (name) => !setupLanguageNamesOf(kept).includes(name)
+  );
   const languages = [
-    ...new Set(
-      setupLanguageCodesOf(names).filter((code) => code !== undefined)
-    ),
+    ...new Set([
+      ...kept,
+      ...setupLanguageCodesOf(added).filter((code) => code !== undefined),
+    ]),
   ];
   if (languages.length > 0) {
     await changeDirectoryEntry({

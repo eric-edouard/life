@@ -69,10 +69,33 @@ test("removeRunKey treats an already-absent value as removed across Windows loca
 });
 
 describe("trayStepOf", () => {
-  it("windows-tray-pair: setup resumes and pairing always targets its own page, even before start", () => {
-    expect(trayStepOf("set-up-life")).toBeUndefined();
+  const done = {
+    isBackupKeyUnsaved: false,
+    needsSpeechRecheck: false,
+    phonePaired: true,
+    started: true,
+  };
+  it("Set up Life opens where a start would: the unsaved key, then Pair, then the closing screen", () => {
+    const stepOf = (state: Partial<typeof done>) =>
+      trayStepOf("set-up-life", () => ({ ...done, ...state }));
+    expect(stepOf({ phonePaired: false, started: false })).toBeUndefined();
+    expect(stepOf({ phonePaired: false })).toBe("pair");
+    expect(stepOf({ isBackupKeyUnsaved: true, phonePaired: false })).toBe(
+      "backup"
+    );
+    expect(stepOf({ needsSpeechRecheck: true })).toBe("langs");
+    expect(stepOf({})).toBeUndefined();
+    expect(
+      trayStepOf("set-up-life", () => {
+        throw new Error("unreadable settings");
+      })
+    ).toBeUndefined();
+  });
+
+  it("windows-tray-pair: pairing always targets its own page, even before start", () => {
     expect(trayStepOf("pair-an-app")).toBe("pair");
     expect(trayStepOf("agent-accounts")).toBe("agents");
+    expect(trayStepOf("teach-your-voice")).toBe("voice");
   });
 });
 

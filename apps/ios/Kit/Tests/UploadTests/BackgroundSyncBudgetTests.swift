@@ -52,7 +52,7 @@ struct BackgroundSyncBudgetTests {
     try await driver.run(status(at: 400))
     #expect(audioFields.withLock { $0["stopReason"] } == "wall")
     #expect(audioFields.withLock { $0["wallMs"] } == "60000")
-    #expect(try await !fixture.source.queuedJobs(deviceID: "pendant-1").isEmpty)
+    #expect(try await !fixture.source.queuedJobs(deviceID: "limitless-pendant").isEmpty)
     #expect(RebuildServer.requests(host, "GET", "/changes").count == 1)
     #expect(RebuildServer.requests(host, "POST", "/location-history").count == 1)
     #expect(try await fixture.library.unsentLocations(limit: 10).fixes.isEmpty)

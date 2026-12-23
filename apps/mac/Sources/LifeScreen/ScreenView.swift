@@ -122,9 +122,9 @@ import ScreenRules
         Thread.detachNewThread { [weak self] in
             while let line = readLine() {
                 guard let said = try? JSONDecoder().decode(ScreenLine.self, from: Data(line.utf8)) else { continue }
-                DispatchQueue.main.async { self?.take(said) }
+                DispatchQueue.main.async { [weak self] in self?.take(said) }
             }
-            DispatchQueue.main.async { self?.finish(.closed) }
+            DispatchQueue.main.async { [weak self] in self?.finish(.closed) }
         }
     }
 
@@ -160,7 +160,7 @@ import ScreenRules
     private func write(_ frame: Data) {
         output.async { [weak self] in
             do { try FileHandle.standardOutput.write(contentsOf: frame) } catch {
-                DispatchQueue.main.async { self?.finish(.closed) }
+                DispatchQueue.main.async { [weak self] in self?.finish(.closed) }
             }
         }
     }

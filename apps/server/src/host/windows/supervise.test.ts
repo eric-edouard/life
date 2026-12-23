@@ -763,8 +763,18 @@ describe("hygiene regressions", () => {
 
 describe("D2 instant Windows startup setup open and recovery", () => {
   test("startupPageOf maps minimal local startup state to the right page or none", () => {
+    // A key still to save comes before pairing, and stops opening anything once he said he saved it.
     expect(
       startupPageOf({
+        isBackupKeyUnsaved: true,
+        needsSpeechRecheck: true,
+        phonePaired: false,
+        started: true,
+      })
+    ).toEqual({ open: true, step: "backup" });
+    expect(
+      startupPageOf({
+        isBackupKeyUnsaved: false,
         needsSpeechRecheck: false,
         phonePaired: false,
         started: false,
@@ -772,6 +782,7 @@ describe("D2 instant Windows startup setup open and recovery", () => {
     ).toEqual({ open: true, step: undefined });
     expect(
       startupPageOf({
+        isBackupKeyUnsaved: false,
         needsSpeechRecheck: false,
         phonePaired: false,
         started: true,
@@ -779,6 +790,7 @@ describe("D2 instant Windows startup setup open and recovery", () => {
     ).toEqual({ open: true, step: "pair" });
     expect(
       startupPageOf({
+        isBackupKeyUnsaved: false,
         needsSpeechRecheck: true,
         phonePaired: true,
         started: true,
@@ -786,6 +798,7 @@ describe("D2 instant Windows startup setup open and recovery", () => {
     ).toEqual({ open: true, step: "langs" });
     expect(
       startupPageOf({
+        isBackupKeyUnsaved: false,
         needsSpeechRecheck: false,
         phonePaired: true,
         started: true,
@@ -805,6 +818,7 @@ describe("D2 instant Windows startup setup open and recovery", () => {
         return Promise.resolve(true);
       },
       readState: () => ({
+        isBackupKeyUnsaved: false,
         needsSpeechRecheck: false,
         phonePaired: false,
         started: false,
@@ -853,6 +867,7 @@ describe("D2 instant Windows startup setup open and recovery", () => {
 
   test("slow initial read racing with reconcile or manual tray click never opens a duplicate tab", async () => {
     const slow = Promise.withResolvers<{
+      isBackupKeyUnsaved: boolean;
       needsSpeechRecheck: boolean;
       phonePaired: boolean;
       started: boolean;
@@ -872,6 +887,7 @@ describe("D2 instant Windows startup setup open and recovery", () => {
       await opener.onReconcile({ phonePaired: false, started: false })
     ).toBe("opened");
     slow.resolve({
+      isBackupKeyUnsaved: false,
       needsSpeechRecheck: false,
       phonePaired: false,
       started: false,
@@ -881,6 +897,7 @@ describe("D2 instant Windows startup setup open and recovery", () => {
 
     // Manual tray click while a slow initial read is pending suppresses automatic open.
     const slow2 = Promise.withResolvers<{
+      isBackupKeyUnsaved: boolean;
       needsSpeechRecheck: boolean;
       phonePaired: boolean;
       started: boolean;
@@ -896,6 +913,7 @@ describe("D2 instant Windows startup setup open and recovery", () => {
     const initial2 = opener2.attemptInitial();
     opener2.markOpenedManually();
     slow2.resolve({
+      isBackupKeyUnsaved: false,
       needsSpeechRecheck: false,
       phonePaired: false,
       started: false,
@@ -916,6 +934,7 @@ describe("D2 instant Windows startup setup open and recovery", () => {
         return Promise.resolve(false);
       },
       readState: () => ({
+        isBackupKeyUnsaved: false,
         needsSpeechRecheck: false,
         phonePaired: false,
         started: false,
@@ -939,6 +958,7 @@ describe("D2 instant Windows startup setup open and recovery", () => {
         return Promise.resolve(true);
       },
       readState: () => ({
+        isBackupKeyUnsaved: false,
         needsSpeechRecheck: false,
         phonePaired: true,
         started: true,
@@ -971,10 +991,14 @@ describe("D2 instant Windows startup setup open and recovery", () => {
             probed.push(url);
             return Promise.resolve();
           },
+          stepOf: () => "pair",
         })
       ).toBe("activated");
       expect(probed).toEqual(["http://127.0.0.1:41234/"]);
-      expect(opened).toEqual(["http://127.0.0.1:41234/#secret-fragment"]);
+      // It opens where Set up Life would.
+      expect(opened).toEqual([
+        "http://127.0.0.1:41234/#secret-fragment&step=pair",
+      ]);
 
       // Blocked browser during repeated activation never triggers takeover of a live supervisor.
       expect(

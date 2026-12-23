@@ -49,6 +49,14 @@ extension Setup {
     /// The server says the saved pick works. Until a new pick is saved, its state is still the AI before it.
     private var isSavedAIWorking: Bool { aiIntegration?.state == .working && !needsAICommand }
 
+    /// Memory works on the pick he saved: a sign-in or a payment that landed after its failure, whose old words must go.
+    func settleFailedAI() {
+        guard let flow = flows["ai"], flow.failed, !flow.running, supervisor.info?.started == true, isSavedAIWorking
+        else { return }
+        flow.why = nil
+        flow.at = flow.lines.count
+    }
+
     /// Where a provider's card stands. A setup that failed or was cancelled leaves `ai` set, so only a finished flow or a
     /// saved engine that works reads "In use".
     public func aiCardStatus(_ id: String) -> AICardStatus {

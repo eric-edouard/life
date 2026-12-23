@@ -336,6 +336,21 @@ export const handedWorkOfEntry = (db: Database, entry: number) => {
   );
 };
 
+/** Whether an agent works now on something entry `entry` handed over: its assignment has an open turn, or it was handed over after `since` and no turn on it ended yet. Queued or waiting work doesn't count. */
+export const isHandedWorkRunning = (
+  db: Database,
+  entry: number,
+  since: string
+) =>
+  db
+    .query(
+      `select 1 from handed_work h ${HANDED_END_JOINS} where h.entry_id = ?1
+        group by h.ask
+        having (h.handed_at >= ?2 and ${HANDED_END} is null)
+          or exists (select 1 from turn o where o.assignment_id = h.assignment_id and o.ended_at is null and o.${AGENT_SERVICE_RUN})`
+    )
+    .get(entry, since) !== null;
+
 /** The phone needs a begun turn, not the estimate window used for handed work. A delivered update remains visible after later turns. */
 export function handedActivityOf(
   db: Database,

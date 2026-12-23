@@ -6,7 +6,7 @@ import { DAY } from "../../core/clock";
 import { readFileStamp } from "../../core/file-stamp";
 import { digest } from "../../core/hash";
 import { SyncLockTimeout, withSyncLock } from "../../core/lock";
-import { WINDOWS } from "../../core/platform";
+import { canDeleteOpenFiles } from "../../core/platform";
 import { openReadOnly, readOnlyKept } from "../../core/sqlite";
 import type { MatterNow } from "../../records/matter-event";
 import { MatterEvent, sourcesOfMatter } from "../../records/matter-event";
@@ -357,8 +357,8 @@ const readRows = <T>(db: Database, read: (db: Database) => T): T | null =>
 
 /**
  * `read` of an index that already covers the log and `d`, checked in the snapshot it reads: no lock, nothing written. Null
- * when it doesn't cover them or can't be read: the locked read brings it up or rebuilds it. The connection is kept, but
- * not on Windows, which deletes no file any process holds open: a kept one would block another process's rebuild.
+ * when it doesn't cover them or can't be read: the locked read brings it up or rebuilds it. The connection is kept
+ * only where `canDeleteOpenFiles`: elsewhere a kept one would block another process's rebuild.
  */
 const readCovered = <T>(
   d: Deletions,
@@ -368,7 +368,9 @@ const readCovered = <T>(
 ): { rows: T | null } | null => {
   let db: Database | undefined;
   try {
-    const opened = WINDOWS ? openReadOnly(index) : readOnlyKept(index);
+    const opened = canDeleteOpenFiles
+      ? readOnlyKept(index)
+      : openReadOnly(index);
     db = opened;
     if (!opened) {
       return null;
@@ -387,7 +389,7 @@ const readCovered = <T>(
     // Whatever it is, the locked read meets it again and handles or throws it.
     return null;
   } finally {
-    if (WINDOWS) {
+    if (!canDeleteOpenFiles) {
       db?.close();
     }
   }

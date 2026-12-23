@@ -1,7 +1,7 @@
 import { expect, spyOn, test } from "bun:test";
 
 import {
-  notifyHeyLife,
+  notifyLiveActivity,
   notifyPhone,
   readPhonePushFailing,
 } from "./voice-server-push";
@@ -54,23 +54,26 @@ test("phone-push-state-write-never-throws: a push the voice server took but coul
   }
 });
 
-// hey-life-final-pushed (route): the voice server's answer while Apple refuses the final is not taken, so the outcome
-// queue keeps it owed; its answer once Apple takes it is.
+// hey-life-final-pushed (route): the voice server's answer while Apple refuses the final is not taken, so Life
+// keeps it owed; its answer once Apple takes it is.
 test("hey-life-final-pushed: the voice server's `stored: false` is no state taken", async () => {
   const call = await import("../voice-server/voice-server-call");
   const missing = spyOn(call, "voiceServerMissing").mockReturnValue(undefined);
   const write = spyOn(call, "writeVoiceServer");
   const state = {
+    around: { agentCount: 0, agents: [], agentsLead: false },
+    ask: { wakeStart: "2026-10-19T10:00:00.000Z" },
+    isEnd: true,
+    isNews: true,
     phase: { answered: { entry: 9, firstLine: "Yes." } },
-    wakeStart: "2026-10-19T10:00:00.000Z",
   };
   try {
     write.mockResolvedValue({ held: false, sent: false, stored: false });
-    expect(await notifyHeyLife(state)).toBe(false);
+    expect(await notifyLiveActivity(state)).toBe(false);
     write.mockResolvedValue({ held: false, sent: true, stored: true });
-    expect(await notifyHeyLife(state)).toBe(true);
+    expect(await notifyLiveActivity(state)).toBe(true);
     write.mockResolvedValue({ held: true, sent: false, stored: true });
-    expect(await notifyHeyLife(state)).toBe(true);
+    expect(await notifyLiveActivity(state)).toBe(true);
   } finally {
     missing.mockRestore();
     write.mockRestore();

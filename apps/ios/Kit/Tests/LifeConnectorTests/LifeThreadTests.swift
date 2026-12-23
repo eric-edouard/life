@@ -490,10 +490,11 @@ private let replyText = #"{"kind":"reply","entry":4,"text":"Done.","refs":[],"ac
 }
 
 func wireEntry(
-    _ id: Int, words: String, answer: String? = nil, error: String? = nil, at: Date = Date()
+    _ id: Int, words: String, answer: String? = nil, error: String? = nil, at: Date = Date(),
+    handed: [[String: Any]] = []
 ) throws -> ThreadWireEntry {
     var fields: [String: Any] = [
-        "id": id, "at": ISO8601DateFormatter().string(from: at), "words": words, "handed": [], "reactions": [],
+        "id": id, "at": ISO8601DateFormatter().string(from: at), "words": words, "handed": handed, "reactions": [],
         "refs": [],
     ]
     fields["answer"] = answer

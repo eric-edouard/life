@@ -264,7 +264,7 @@ func seconds(_ value: Any?) throws -> Double {
 
 /// The feed's row saying the server withdrew the fragment starting at `page`.
 private func withdrawal(_ page: Int) -> String {
-    #"{"kind":"job","ref":"\#(RebuildServer.fragment(page))","firstPage":\#(page),"sourceId":"pendant-1"}"#
+    #"{"kind":"job","ref":"\#(RebuildServer.fragment(page))","firstPage":\#(page),"sourceId":"limitless-pendant"}"#
 }
 
 /// A feed page bringing the Mac's dictation over `range`, and the fragments the server withdrew.
@@ -311,10 +311,10 @@ func makeUploader(
     try await uploader.run(savedThrough: at(400).date)
     let waiting = try await uploader.status()
     #expect(waiting?.lastError == nil && (waiting?.unsent ?? .zero) > .zero)
-    #expect(RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/").isEmpty)
+    #expect(RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/speech/").isEmpty)
     cool.withLock { $0 = true }
     try await uploader.run(savedThrough: at(400).date)
-    #expect(RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/").count == 1)
+    #expect(RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/speech/").count == 1)
     #expect(try await uploader.status()?.unsent == .zero)
 }
 
@@ -325,11 +325,11 @@ func makeUploader(
     let fixture = try ScannerFixture()
     try await fixture.store(0..<5)
     try await fixture.store(5..<10, shift: 100)
-    try await fixture.source.recordRecordingChange(RecordingChange(.paused, at: at(50)), deviceID: "pendant-1")
+    try await fixture.source.recordRecordingChange(RecordingChange(.paused, at: at(50)), deviceID: "limitless-pendant")
     let uploader = try makeUploader(fixture, host: host)
     try await uploader.run(savedThrough: at(300).date)
 
-    let sent = RebuildServer.requests(host, "PUT", "/sources/pendant-1/timeline")
+    let sent = RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/timeline")
     #expect(sent.count == 1)
     let body = try json(try #require(sent.first).body)
     #expect(try seconds(body["heardThrough"]) == 300)
@@ -344,14 +344,15 @@ func makeUploader(
 
     // Nothing new: nothing sent.
     try await uploader.run(savedThrough: at(300).date)
-    #expect(RebuildServer.requests(host, "PUT", "/sources/pendant-1/timeline").count == 1)
+    #expect(RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/timeline").count == 1)
 
     // A clock sync shows the Pendant ran 2 s fast: both spans go again, 2 s earlier.
     try await fixture.source.recordClockSync(
         ClockSync(firstPageIndex: 10, phoneMillis: base + 400_000, deviceMillisBeforeSet: base + 402_000),
-        deviceID: "pendant-1")
+        deviceID: "limitless-pendant")
     try await uploader.run(savedThrough: at(300).date)
-    let again = try json(try #require(RebuildServer.requests(host, "PUT", "/sources/pendant-1/timeline").last).body)
+    let again = try json(
+        try #require(RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/timeline").last).body)
     let moved = try #require(again["spans"] as? [[String: Any]])
     #expect(moved.count == 2)
     #expect(try seconds(moved[1]["startAt"]) == 103)
@@ -370,7 +371,7 @@ func makeUploader(
     let uploader = try makeUploader(fixture, host: host, rendersAudio: true)
     try await uploader.run(savedThrough: at(400).date)
     #expect(try await uploader.status()?.sentThrough != nil)
-    let speech = "/sources/pendant-1/speech/"
+    let speech = "/sources/limitless-pendant/speech/"
     let first = try #require(RebuildServer.requests(host, "PUT", speech).first)
     #expect(try metadata(first.body)["pages"] as? [[Int]] == [[0, 19], [30, 69]])
     let reopened = try makeUploader(fixture, host: host)
@@ -388,7 +389,7 @@ func makeUploader(
     try await fixture.store(5..<65, shift: 100)
     try await fixture.store(65..<70, shift: 200)
     try await dictation(at(120)..<at(130), into: fixture.library)
-    RebuildServer.hosts.withLock { $0[host, default: .init()].failures["/sources/pendant-1/speech/0"] = [0] }
+    RebuildServer.hosts.withLock { $0[host, default: .init()].failures["/sources/limitless-pendant/speech/0"] = [0] }
 
     var uploader = try makeUploader(fixture, host: host, rendersAudio: true)
     let upload = fixture.directory.appending(path: "upload")
@@ -396,8 +397,8 @@ func makeUploader(
     // The upload loses its connection (the server may have it or not); the next run sends the same again.
     await #expect(throws: URLError.self) { try await uploader.run(savedThrough: at(400).date) }
     try await uploader.run(savedThrough: at(400).date)
-    let sent = RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/")
-    #expect(sent.map(\.path) == ["/sources/pendant-1/speech/0", "/sources/pendant-1/speech/0"])
+    let sent = RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/speech/")
+    #expect(sent.map(\.path) == ["/sources/limitless-pendant/speech/0", "/sources/limitless-pendant/speech/0"])
     let first = try metadata(sent[1].body)
     #expect(first["pages"] as? [[Int]] == [[0, 19], [30, 69]], "the dictation's pages are in no fragment")
     #expect(try metadata(sent[0].body)["audioSha256"] as? String == first["audioSha256"] as? String, "the same one")
@@ -414,7 +415,7 @@ func makeUploader(
     // A relaunch sends nothing again.
     uploader = try makeUploader(fixture, host: host)
     try await uploader.run(savedThrough: at(400).date)
-    #expect(RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/").count == 2)
+    #expect(RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/speech/").count == 2)
 
     // A reinstall: the cursor starts over around the server's pages, and nothing goes up twice.
     try FileManager.default.removeItem(at: upload)
@@ -424,12 +425,12 @@ func makeUploader(
     }
     let reinstalled = try makeUploader(fixture, host: host)
     try await reinstalled.run(savedThrough: at(400).date)
-    #expect(RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/").count == 2)
+    #expect(RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/speech/").count == 2)
     // This install never sent it: the feed's row alone sends its pages again once it is withdrawn.
     RebuildServer.hosts.withLock { $0[host]?.held = #"{"handedOver":true,"blocks":[]}"# }
-    try await reinstalled.withdrawn([("pendant-1", 0)])
+    try await reinstalled.withdrawn([("limitless-pendant", 0)])
     try await reinstalled.run(savedThrough: at(400).date)
-    #expect(RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/").count == 3)
+    #expect(RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/speech/").count == 3)
 }
 
 /// A span begun before the server's `sentThrough` keeps the facts the last install sent: its lost files are never read.
@@ -439,12 +440,12 @@ func makeUploader(
     // One span, two jobs' sidecars: the first lost, sentThrough inside the second.
     try await fixture.store(0..<65)
     try await fixture.store(65..<130)
-    let names = try fixture.derived.sidecarFiles(deviceID: "pendant-1").map(\.name)
+    let names = try fixture.derived.sidecarFiles(deviceID: "limitless-pendant").map(\.name)
         .sorted { Int($0.prefix { $0.isNumber }) ?? 0 < Int($1.prefix { $0.isNumber }) ?? 0 }
     #expect(names.count > 1)
     let last = try #require(names.last.flatMap { UInt64($0.prefix { $0.isNumber }) })
     for name in names.dropLast() {
-        try FileManager.default.removeItem(at: fixture.derived.directory("pendant-1").appending(path: name))
+        try FileManager.default.removeItem(at: fixture.derived.directory("limitless-pendant").appending(path: name))
     }
     RebuildServer.hosts.withLock {
         $0[host, default: .init()].held =
@@ -470,14 +471,15 @@ func makeUploader(
     try await fixture.store(5..<65, shift: 100)
     try await uploader.run(savedThrough: at(400).date)
     #expect(
-        RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/").first?.path == "/sources/pendant-1/speech/5")
+        RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/speech/").first?.path
+            == "/sources/limitless-pendant/speech/5")
 }
 
 /// Removes the device's sidecars whose first page `isLost` picks, as a lost `derived/` does.
 private func lose(_ fixture: ScannerFixture, where isLost: (UInt64) -> Bool) throws {
-    for name in try fixture.derived.sidecarFiles(deviceID: "pendant-1").map(\.name) {
+    for name in try fixture.derived.sidecarFiles(deviceID: "limitless-pendant").map(\.name) {
         guard let pages = DerivedAudioDirectory.pages(ofSidecar: name), isLost(pages.lowerBound) else { continue }
-        try FileManager.default.removeItem(at: fixture.derived.sidecarURL("pendant-1", pages: pages))
+        try FileManager.default.removeItem(at: fixture.derived.sidecarURL("limitless-pendant", pages: pages))
     }
 }
 
@@ -490,15 +492,16 @@ private func lose(_ fixture: ScannerFixture, where isLost: (UInt64) -> Bool) thr
 
     let uploader = try makeUploader(fixture, host: host)
     try await uploader.run(savedThrough: at(400).date)
-    #expect(RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/").isEmpty, "nothing judged unlabelled")
+    #expect(
+        RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/speech/").isEmpty, "nothing judged unlabelled")
     #expect(try await uploader.status()?.lastError == nil)
-    #expect(try await fixture.source.queuedJobs(deviceID: "pendant-1").isEmpty == false, "its rebuild queued")
+    #expect(try await fixture.source.queuedJobs(deviceID: "limitless-pendant").isEmpty == false, "its rebuild queued")
 
     let scanner = try fixture.scanner()
     await fixture.worker.run { try await scanner.index($0) }
     try await fixture.label(speech: [-1e9..<1e9])
     try await uploader.run(savedThrough: at(400).date)
-    #expect(RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/").count == 1)
+    #expect(RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/speech/").count == 1)
 }
 
 /// A rebuild that fails for good lifts the wait: the audio goes as unanalyzed, never held forever.
@@ -514,7 +517,7 @@ private func lose(_ fixture: ScannerFixture, where isLost: (UInt64) -> Bool) thr
         try await fixture.source.failJob(job.id, error: "unreadable", now: .now)
     }
     try await uploader.run(savedThrough: at(400).date)
-    #expect(RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/").count == 1)
+    #expect(RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/speech/").count == 1)
 }
 
 /// A sidecar lost just below the cursor (read for the kept margin) never stops what comes after.
@@ -524,12 +527,12 @@ private func lose(_ fixture: ScannerFixture, where isLost: (UInt64) -> Bool) thr
     try await fixture.store(0..<60)
     let uploader = try makeUploader(fixture, host: host)
     try await uploader.run(savedThrough: at(400).date)
-    #expect(RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/").count == 1)
+    #expect(RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/speech/").count == 1)
     try lose(fixture) { $0 < 60 }
     try await fixture.store(60..<120)
     try await uploader.run(savedThrough: at(400).date)
     #expect(try await uploader.status()?.lastError == nil)
-    #expect(RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/").count == 2)
+    #expect(RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/speech/").count == 2)
 }
 
 /// Facts owed from far back (re-indexing moves them) never widen the rebuild below the cursor: a lost archive stays
@@ -545,7 +548,7 @@ private func lose(_ fixture: ScannerFixture, where isLost: (UInt64) -> Bool) thr
     try await fixture.scanner().startFacts(from: CaptureInstant(millis: .min))
     try await uploader.run(savedThrough: at(400).date)
     try await uploader.run(savedThrough: at(400).date)
-    #expect(try await fixture.source.queuedJobs(deviceID: "pendant-1").filter { $0.lowerBound < 60 }.isEmpty)
+    #expect(try await fixture.source.queuedJobs(deviceID: "limitless-pendant").filter { $0.lowerBound < 60 }.isEmpty)
 }
 
 /// Rule 13 (#3004): rehomes the oversized appended-span test with six pages instead of 195.
@@ -573,8 +576,8 @@ private func lose(_ fixture: ScannerFixture, where isLost: (UInt64) -> Bool) thr
     let host = "stopped-\(UUID().uuidString).test"
     let fixture = try ScannerFixture()
     try await fixture.store(0..<60)
-    let directory = fixture.derived.directory("pendant-1")
-    let names = try fixture.derived.sidecarFiles(deviceID: "pendant-1").map(\.name)
+    let directory = fixture.derived.directory("limitless-pendant")
+    let names = try fixture.derived.sidecarFiles(deviceID: "limitless-pendant").map(\.name)
     let kept = try names.map { try Data(contentsOf: directory.appending(path: $0)) }
     for name in names { try Data("not json".utf8).write(to: directory.appending(path: name)) }
 
@@ -602,8 +605,8 @@ private func lose(_ fixture: ScannerFixture, where isLost: (UInt64) -> Bool) thr
     }
     let uploader = try makeUploader(fixture, host: host)
     try await uploader.run(savedThrough: at(15_000).date)
-    let sent = RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/")
-    #expect(sent.map(\.path) == ["/sources/pendant-1/speech/0", "/sources/pendant-1/speech/65"])
+    let sent = RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/speech/")
+    #expect(sent.map(\.path) == ["/sources/limitless-pendant/speech/0", "/sources/limitless-pendant/speech/65"])
     let old = try metadata(try #require(sent.first).body)
     #expect(old["pages"] as? [[Int]] == [[0, 9], [30, 59]], "the old part's pages are in no fragment")
     #expect(try segments(sent[0].body) == [[base, base + 10_000], [base + 30_000, base + 60_000]], "nor their audio")
@@ -618,31 +621,35 @@ private func lose(_ fixture: ScannerFixture, where isLost: (UInt64) -> Bool) thr
     // Another install already sent pages 0 to 29: the refusal reads the server's pages again.
     let other = RebuildServer.fragment(1)
     RebuildServer.hosts.withLock {
-        $0[host]?.failures["/sources/pendant-1/speech/0"] = [409]
+        $0[host]?.failures["/sources/limitless-pendant/speech/0"] = [409]
         $0[host]?.held = #"{"handedOver":true,"blocks":[{"jobId":"\#(other)","pages":[[0,29]]}]}"#
     }
     try await uploader.run(savedThrough: at(400).date)
     try await uploader.run(savedThrough: at(400).date)
-    let sent = RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/")
-    #expect(sent.map(\.path) == ["/sources/pendant-1/speech/0", "/sources/pendant-1/speech/30"])
+    let sent = RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/speech/")
+    #expect(sent.map(\.path) == ["/sources/limitless-pendant/speech/0", "/sources/limitless-pendant/speech/30"])
     #expect(try metadata(sent[1].body)["pages"] as? [[Int]] == [[30, 59]])
     #expect(try segments(sent[1].body) == [[base + 30_000, base + 60_000]])
-    #expect(RebuildServer.requests(host, "GET", "/sources/pendant-1/blocks").count == 2, "read again once")
+    #expect(RebuildServer.requests(host, "GET", "/sources/limitless-pendant/blocks").count == 2, "read again once")
 }
 
 @Test(arguments: [408, 530, 503, 413]) func aFragmentTheServerCantTakeWaitsAndSaysWhy(status: Int) async throws {
     let host = "failing-\(UUID().uuidString).test"
     let fixture = try ScannerFixture()
     try await fixture.store(0..<60)
-    RebuildServer.hosts.withLock { $0[host, default: .init()].failures["/sources/pendant-1/speech/0"] = [status] }
+    RebuildServer.hosts.withLock {
+        $0[host, default: .init()].failures["/sources/limitless-pendant/speech/0"] = [status]
+    }
     let uploader = try makeUploader(fixture, host: host)
     try await uploader.run(savedThrough: at(400).date)
     try await uploader.run(savedThrough: at(400).date)
-    #expect(RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/").count == 1, "it waits its backoff")
+    #expect(
+        RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/speech/").count == 1, "it waits its backoff")
     let state = try #require(try await uploader.status())
     #expect(state.lastError == "no such conversation", "the server's message")
     #expect(state.unsent == .seconds(60))
-    let timeline = try json(try #require(RebuildServer.requests(host, "PUT", "/sources/pendant-1/timeline").last).body)
+    let timeline = try json(
+        try #require(RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/timeline").last).body)
     #expect(try seconds(timeline["sentThrough"]) == 0, "the server waits for it")
 }
 
@@ -650,7 +657,7 @@ private func lose(_ fixture: ScannerFixture, where isLost: (UInt64) -> Bool) thr
     let host = "recovery-\(UUID().uuidString).test"
     let fixture = try ScannerFixture()
     try await fixture.store(0..<60)
-    let path = "/sources/pendant-1/speech/0"
+    let path = "/sources/limitless-pendant/speech/0"
     RebuildServer.hosts.withLock { $0[host, default: .init()].failures[path] = Array(repeating: status, count: 4) }
     var configuration = Uploader.Configuration()
     configuration.retryMillis = 10
@@ -682,7 +689,7 @@ private func lose(_ fixture: ScannerFixture, where isLost: (UInt64) -> Bool) thr
     let fixture = try ScannerFixture()
     try await fixture.store(0..<60)
     RebuildServer.hosts.withLock {
-        $0[host, default: .init()].failures["/sources/pendant-1/speech/0"] = [status, status, status, status]
+        $0[host, default: .init()].failures["/sources/limitless-pendant/speech/0"] = [status, status, status, status]
     }
     let events = Mutex<[(String, [String: String])]>([])
     var configuration = Uploader.Configuration()
@@ -697,14 +704,14 @@ private func lose(_ fixture: ScannerFixture, where isLost: (UInt64) -> Bool) thr
     let failed = logged.filter { $0.0 == "upload.failed" }.map(\.1)
     #expect(failed.count == (skipped ? 3 : 4))
     #expect(failed.first?["status"] == "\(status)" && failed.first?["last"] == "59")
-    let sent = RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/").map(\.path)
+    let sent = RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/speech/").map(\.path)
     if skipped {
         #expect(logged.filter { $0.0 == "upload.skipped" }.map { $0.1["firstPage"] } == ["0"])
-        #expect(sent.last == "/sources/pendant-1/speech/60", "the speech after it goes")
+        #expect(sent.last == "/sources/limitless-pendant/speech/60", "the speech after it goes")
         #expect(try await uploader.status()?.lastError == nil)
     } else {
         #expect(!logged.contains { $0.0 == "upload.skipped" })
-        #expect(sent == Array(repeating: "/sources/pendant-1/speech/0", count: 4), "an outage holds the cursor")
+        #expect(sent == Array(repeating: "/sources/limitless-pendant/speech/0", count: 4), "an outage holds the cursor")
     }
 }
 
@@ -728,13 +735,13 @@ private func lose(_ fixture: ScannerFixture, where isLost: (UInt64) -> Bool) thr
     #expect(try await uploader.state()?.nextPage == 0, "the cursor waits")
     #expect(try await uploader.status()?.lastError != nil)
     #expect(try await uploader.status()?.lastErrorStatus == nil, "the phone failed, not the server")
-    #expect(RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/").isEmpty)
+    #expect(RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/speech/").isEmpty)
 
     try FileManager.default.removeItem(at: renders)
     try FileManager.default.createDirectory(at: renders, withIntermediateDirectories: true)
     try await uploader.run(savedThrough: at(400).date)
-    let sent = RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/").map(\.path)
-    #expect(sent == ["/sources/pendant-1/speech/0"])
+    let sent = RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/speech/").map(\.path)
+    #expect(sent == ["/sources/limitless-pendant/speech/0"])
     #expect(try await uploader.state()?.nextPage == 60)
 }
 
@@ -753,16 +760,16 @@ private func lose(_ fixture: ScannerFixture, where isLost: (UInt64) -> Bool) thr
             {"handedOver":true,"blocks":[{"jobId":"\#(first)","pages":[[0,19]]},
              {"jobId":"\#(second)","pages":[[40,59]]}]}
             """#
-        $0[host]?.failures["/sources/pendant-1/speech/20"] = [0]
+        $0[host]?.failures["/sources/limitless-pendant/speech/20"] = [0]
     }
     try await fixture.store(20..<40)
     await #expect(throws: URLError.self) { try await uploader.run(savedThrough: at(400).date) }
     // The fragment at 40, past the cursor, is withdrawn: its pages are free again.
     let held = #"{"handedOver":true,"blocks":[{"jobId":"\#(first)","pages":[[0,19]]}]}"#
     RebuildServer.hosts.withLock { $0[host]?.held = held }
-    try await uploader.withdrawn([("pendant-1", 40)])
+    try await uploader.withdrawn([("limitless-pendant", 40)])
     try await uploader.run(savedThrough: at(400).date)
-    let sent = RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/")
+    let sent = RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/speech/")
     #expect(sent.map { $0.path.split(separator: "/").last } == ["0", "40", "20", "20"])
     #expect(try metadata(try #require(sent.last).body)["pages"] as? [[Int]] == [[20, 59]])
     let queries = RebuildServer.hosts.withLock { $0[host]?.requests ?? [] }
@@ -774,13 +781,14 @@ private func lose(_ fixture: ScannerFixture, where isLost: (UInt64) -> Bool) thr
     let host = "withdrawn-\(UUID().uuidString).test"
     let fixture = try ScannerFixture()
     try await fixture.store(0..<60)
-    let ackable = try await fixture.source.ackableIndex(deviceID: "pendant-1", startingAt: 0)
+    let ackable = try await fixture.source.ackableIndex(deviceID: "limitless-pendant", startingAt: 0)
     let uploader = try makeUploader(fixture, host: host)
     // The Mac hasn't reported the dictation at 20 s yet: the fragment holds it (the server's gate waits).
     try await uploader.run(savedThrough: at(400).date)
     #expect(
-        try metadata(try #require(RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/").first).body)[
-            "pages"] as? [[Int]] == [[0, 59]])
+        try metadata(
+            try #require(RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/speech/").first).body)[
+                "pages"] as? [[Int]] == [[0, 59]])
     let driver = Driver(
         library: fixture.library, client: RebuildServer.client(host),
         capture: .init(worker: fixture.worker, uploader: uploader))
@@ -791,17 +799,17 @@ private func lose(_ fixture: ScannerFixture, where isLost: (UInt64) -> Bool) thr
     // One feed page brings the range and says the server withdrew the fragment; the run pulls it first.
     RebuildServer.hosts.withLock { $0[host]?.feed = dictationPage(at(20)..<at(30), withdrawn: [0]) }
     try await driver.run(status(at: 400))
-    let sent = RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/")
+    let sent = RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/speech/")
     #expect(sent.count == 2)
     #expect(try metadata(sent[1].body)["pages"] as? [[Int]] == [[0, 19], [30, 59]], "the dictation stays out")
     #expect(try segments(sent[1].body) == [[base, base + 20_000], [base + 30_000, base + 60_000]])
     // Another source's removal moves nothing.
     try await uploader.withdrawn([("pendant-2", 0)])
     try await uploader.run(savedThrough: at(400).date)
-    #expect(RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/").count == 2)
+    #expect(RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/speech/").count == 2)
     // Uploads and withdrawals never reach the Pendant's pages: ACK reads the store alone.
-    #expect(try await fixture.source.ackableIndex(deviceID: "pendant-1", startingAt: 0) == ackable)
-    #expect(try await fixture.source.pages(deviceID: "pendant-1", from: 0, limit: 100).count == 60)
+    #expect(try await fixture.source.ackableIndex(deviceID: "limitless-pendant", startingAt: 0) == ackable)
+    #expect(try await fixture.source.pages(deviceID: "limitless-pendant", from: 0, limit: 100).count == 60)
 }
 
 @Test func theFirstRunAfterTheHandoverWithNothingHeardYetWaitsForThePendant() async throws {
@@ -811,7 +819,7 @@ private func lose(_ fixture: ScannerFixture, where isLost: (UInt64) -> Bool) thr
     let uploader = try makeUploader(fixture, host: host)
     // No saved-through from the Pendant's status yet: the speech may go on.
     try await uploader.run(savedThrough: nil)
-    #expect(RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/").isEmpty)
+    #expect(RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/speech/").isEmpty)
     #expect(try await uploader.status()?.unsent == .seconds(60))
 }
 
@@ -826,14 +834,14 @@ private func lose(_ fixture: ScannerFixture, where isLost: (UInt64) -> Bool) thr
     // First upload pass runs while pages 0..<10 are stored (`newestStored` = 10s) but unanalyzed.
     // The press posts to the server, no speech uploads yet, and the press MUST stay pending for fragment cutting.
     try await uploader.run(savedThrough: nil)
-    #expect(RebuildServer.requests(host, "POST", "/sources/pendant-1/presses").count == 1)
-    #expect(RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/").isEmpty)
+    #expect(RebuildServer.requests(host, "POST", "/sources/limitless-pendant/presses").count == 1)
+    #expect(RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/speech/").isEmpty)
 
     // Analysis finishes over continuous speech; with `savedThrough: nil`, only a still-pending press cuts page 6.
     await fixture.worker.run { _ in /* finish unanalyzed analysis pass */ }
     try await fixture.label(speech: [0..<10])
     try await uploader.run(savedThrough: nil)
-    let sent: [(path: String, body: Data)] = RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/")
+    let sent: [(path: String, body: Data)] = RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/speech/")
     #expect(sent.count == 1, "press survived unanalyzed pass and cut speech through page 6")
     #expect(try metadata(sent[0].body)["pages"] as? [[Int]] == [[0, 6]])
 }

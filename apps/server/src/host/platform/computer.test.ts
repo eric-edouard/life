@@ -7,6 +7,7 @@ import {
   effectiveVoiceTranscriberOf,
   isCloudVoiceAuthorized,
   setupLanguageModeOf,
+  setupLanguageNamesOf,
 } from "./computer";
 import {
   computerLineOf,
@@ -19,6 +20,15 @@ import {
   readWindowsDisplayName,
   trustedDisplayNameOf,
 } from "./computer-windows";
+
+test("setup-languages-again: saved languages read as setup's own pills, one without a pill as Other", () => {
+  expect(setupLanguageNamesOf(["en", "pt-BR", "sw", "fi"])).toEqual([
+    "English",
+    "Portuguese",
+    "Other",
+  ]);
+  expect(setupLanguageNamesOf([])).toEqual([]);
+});
 
 test("the line names the Mac, its chip without Apple, its memory and its free space", (): void => {
   expect(
