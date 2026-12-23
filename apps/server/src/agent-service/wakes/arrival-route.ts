@@ -86,6 +86,8 @@ const LOOK_BACK = 12 * HOUR;
 
 /** How long a wake on his own promise waits for him to do it himself. */
 const OWN_PROMISE_WAIT = 3 * HOUR;
+const isInOwnPromiseWait = (f: Pick<ArrivalFacts, "at">, now: Date) =>
+  now.getTime() < Date.parse(f.at) + OWN_PROMISE_WAIT;
 
 /**
  * Whether an arrival is his own commitment, its newest line his, still within
@@ -98,7 +100,7 @@ export const isOwnPromiseWaitingOf = (
   now: Date
 ) =>
   events.find((e) => e.id === f.id)?.fromMe === true &&
-  now.getTime() < Date.parse(f.at) + OWN_PROMISE_WAIT;
+  isInOwnPromiseWait(f, now);
 
 /** Facts-only arrival projection from a `Matter` (never passes message words into Agent service wakes). */
 export function matterArrivalFactsOf(
@@ -341,13 +343,15 @@ export function routeMatterWakes(
 
 /**
  * What was written in each arrival's chat from an hour before its confirm (its lines were read minutes before it), or
- * nothing for one whose source can't be read now (`wroteSince`). Non-chat items (`chat === ""`) skip `wroteSince`.
+ * nothing for one whose source can't be read now (`wroteSince`). Non-chat items (`chat === ""`) skip `wroteSince`,
+ * and so does an arrival past `OWN_PROMISE_WAIT`: only that wait reads this, and news no agent took comes back every
+ * poll, so an old one would read its whole channel since then each time.
  */
-function answersOf(facts: ArrivalFacts[], sources?: Descriptor[]) {
+function answersOf(facts: ArrivalFacts[], now: Date, sources?: Descriptor[]) {
   const chatIndices: number[] = [];
   const chatFacts: ArrivalFacts[] = [];
   for (const [i, f] of facts.entries()) {
-    if (!f.chat) {
+    if (!(f.chat && isInOwnPromiseWait(f, now))) {
       continue;
     }
     chatIndices.push(i);
@@ -659,6 +663,7 @@ function routeArrivalNews(
   }
   const wrote = answersOf(
     fresh.map((x) => x.facts),
+    now,
     sources
   );
   const newsWakes = classifyArrivalNews(fresh, wrote, {
