@@ -31,6 +31,7 @@ import {
   marksInLifeOf,
   marksOf,
   personOfChat,
+  previewOf,
 } from "./chat-list";
 import { chatOf, foldedMarksOf, isPast, readIdOf } from "./chat-marks";
 import { pageDraftsOf } from "./chat-page-drafts";
@@ -369,7 +370,11 @@ function replyOf(
   return {
     id,
     kind: parent?.kind ?? null,
-    preview: quote.preview,
+    // Never the sentence a bridge wrote in a message's place.
+    preview:
+      parent?.unavailable && quote.preview !== null
+        ? previewOf(parent)
+        : quote.preview,
     senderName: parent?.fromMe ? "You" : (parent?.senderName ?? null),
   };
 }
@@ -524,6 +529,7 @@ function shownOf(
           : null,
         sticker: shown.sticker,
         text: shown.text,
+        unavailable: shown.unavailable ?? null,
         voice: voiceOf(
           shown,
           isChatMessageCut(stream.source, shown.id, fold.deletions),

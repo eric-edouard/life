@@ -12,7 +12,11 @@ import type {
   ChatSummary,
   ReadThrough,
 } from "../../wire/chat-message";
-import { NO_NETWORK_MARKS, stickerFormatOf } from "../../wire/chat-message";
+import {
+  NO_NETWORK_MARKS,
+  stickerFormatOf,
+  UnavailableContent,
+} from "../../wire/chat-message";
 import { messageDetailsOf } from "../archive/archive-store";
 import {
   ARCHIVE,
@@ -33,6 +37,7 @@ import {
   chatFileKindOf,
   chatListOf,
   fingerprintOf,
+  kindOfFiles,
   pageOf,
   parseChatJson,
   readChatsActive,
@@ -70,6 +75,7 @@ import { readWhatsappTicks } from "./whatsapp-receipts";
 import type { WhatsappRow } from "./whatsapp-window";
 import {
   hasPhoneCallsTable,
+  HIDDEN,
   readWhatsappPage,
   whatsappMessagesSqlOf,
 } from "./whatsapp-window";
@@ -86,7 +92,7 @@ const IN_PLACE_MS = 7 * DAY;
 /** A mute ending further than this is WhatsApp's "always". */
 const ALWAYS_MS = 10 * 365 * DAY;
 
-// Type 1 a photo, 2 a video, 3 a voice note, 7 a link, 8 a document, 11 a GIF, 15 a sticker, 59 a call.
+// What a row of any other type is comes from its file, if any. Type 1 a photo, 2 a video, 3 a voice note, 7 a link, 8 a document, 11 a GIF, 15 a sticker, 59 a call.
 const KINDS: Record<number, ChatMessage["kind"]> = {
   1: "photo",
   2: "video",
@@ -98,6 +104,31 @@ const KINDS: Record<number, ChatMessage["kind"]> = {
   59: "call",
 };
 const STICKER = 15;
+const DOCUMENT = 8;
+const CALL = 59;
+
+/**
+ * Why a row with nothing to draw can't be shown. Type 5 is a location and 12 a message WhatsApp gave only his phone, its
+ * details' kind saying why when the bridge does; the other types' meanings are not proven, so they are not named.
+ */
+function unavailableOf(
+  r: WhatsappRow,
+  reason: string | null | undefined
+): UnavailableContent {
+  if (r.type === STICKER) {
+    return { kind: "sticker", reason: "failed" };
+  }
+  if (r.type === 5) {
+    return { kind: "location", reason: "unsupported" };
+  }
+  return {
+    kind: "message",
+    reason:
+      r.type === 12
+        ? UnavailableContent.shape.reason.catch("withheld").parse(reason)
+        : "unsupported",
+  };
+}
 
 interface Ctx {
   archive: string;
@@ -106,6 +137,7 @@ interface Ctx {
 }
 
 interface Details {
+  kind: string | null;
   preview: string | null;
   replyTo: string | null;
 }
@@ -136,30 +168,35 @@ const withStore = <T>(ctx: Ctx, read: (db: Database) => T, none: T): T =>
       );
 
 /** A row's file as the page serves it, the one `read` makes (`readWhatsapp`), with what the chat page needs beside. */
-function fileOfRow(ctx: Ctx, r: WhatsappRow): ChatFile | undefined {
-  if (!(r.media || r.name || SENT_AS[r.type])) {
-    return;
+function fileOfRow(
+  ctx: Ctx,
+  r: WhatsappRow,
+  isGif = r.type === 11
+): ChatFile | undefined {
+  if (r.media === "" && r.type !== DOCUMENT && !(r.type in SENT_AS)) {
+    return undefined;
   }
   const mime =
     fileMimeOf(r.media ? Bun.file(r.media).type : SENT_AS[r.type]) || "";
-  const path = r.media ? join(ctx.archive, "media", r.media) : undefined;
+  const path = join(ctx.archive, "media", r.media);
+  const present = r.media !== "" && existsSync(path);
   return {
     kind: chatFileKindOf(mime, {
-      gif: r.type === 11,
+      gif: isGif,
       sticker: r.type === STICKER,
       voice: r.type === 3,
     }),
     mime,
     ...(r.name ? { name: r.name } : {}),
-    ...(path && existsSync(path) ? { path } : {}),
-    present: true,
+    ...(present ? { path } : {}),
+    present,
     ref: `whatsapp:${r.chat}/${r.id}`,
   };
 }
 
 /** A message's edit: its text versions counted, at its newest version's copy, approximate when copied too late to be live. */
 function editedOf(r: WhatsappRow, rows: { seenAt: string; text: string }[]) {
-  if (r.type === 8) {
+  if (r.type === DOCUMENT) {
     return null;
   }
   const versions = textVersionsOf(rows);
@@ -176,7 +213,7 @@ function editedOf(r: WhatsappRow, rows: { seenAt: string; text: string }[]) {
 
 /** A call row's line: its length (none when picked up on another device), missed when no one picked up. */
 const callOf = (r: WhatsappRow): ChatMessage["call"] => {
-  if (r.type !== 59) {
+  if (r.type !== CALL) {
     return null;
   }
   const call = r.call ? phoneCallOf(r.call) : { video: false };
@@ -199,10 +236,25 @@ function messageOf(
     StoredChatPreview.nullable(),
     null
   );
-  const file = fileOfRow(ctx, r);
+  const kept = details.find((d) => d.kind !== null)?.kind;
+  const isGif = r.type === 11 || kept === "gif";
+  const file = fileOfRow(ctx, r, isGif);
   const isSticker = r.type === STICKER;
   const format = stickerFormatOf(file?.mime, r.media);
-  const replyTo = details[0]?.replyTo;
+  const replyTo = details.find((d) => d.replyTo !== null)?.replyTo;
+  const files = file && !isSticker ? [file] : [];
+  const link = preview && {
+    description: preview.description,
+    hasImage: preview.image !== null,
+    title: preview.title,
+    url: preview.url,
+  };
+  const kind = isGif
+    ? "gif"
+    : (KINDS[r.type] ?? kindOfFiles(files, link !== null));
+  const isBlank = isSticker
+    ? file?.present !== true
+    : r.text === "" && files.length === 0 && link === null && r.type !== CALL;
   return {
     at: r.at,
     call: callOf(r),
@@ -210,19 +262,11 @@ function messageOf(
     deleted: deletedAt ? { at: deletedAt } : null,
     delivery: null,
     edited: editedOf(r, versions),
-    files: file && !isSticker ? [file] : [],
+    files,
     fromMe: r.fromMe === 1,
     id: archivedMessageId("whatsapp", r.chat, r.id),
-    kind: KINDS[r.type] ?? "text",
-    link:
-      r.type === 7 && preview
-        ? {
-            description: preview.description,
-            hasImage: Boolean(preview.image),
-            title: preview.title,
-            url: preview.url,
-          }
-        : null,
+    kind,
+    link,
     reactions: [],
     replyTo: replyTo ? archivedMessageId("whatsapp", r.chat, replyTo) : null,
     sender: r.fromMe ? "me" : sender(r.sender ?? ""),
@@ -231,6 +275,7 @@ function messageOf(
       ? { alt: null, animated: format !== "image", format }
       : null,
     text: r.text,
+    ...(isBlank ? { unavailable: unavailableOf(r, kept) } : {}),
   };
 }
 
@@ -268,7 +313,7 @@ function messagesOf(
   const details = Map.groupBy(
     db
       .query<Details & { chat: string; id: string }, [string]>(
-        `select d.chat, d.id, d.replyTo, d.preview from json_each(?) w cross join message_details d
+        `select d.chat, d.id, d.replyTo, d.kind, d.preview from json_each(?) w cross join message_details d
       on d.chat = json_extract(w.value, '$.chat') and d.id = json_extract(w.value, '$.id') order by d.stream`
       )
       .all(wanted),
@@ -420,7 +465,7 @@ function readChatList(
           [string]
         >(
           `select rowid as row, chat, id, at from messages where chat = ? and fromMe = 0
-            and type not in (6, 14) order by at desc, rowid asc limit 1`
+            and type not in ${HIDDEN} order by at desc, rowid asc limit 1`
         );
         const incoming = latestChatRowOf(
           keys.flatMap((key) => incomingQuery.get(key) ?? [])
@@ -732,6 +777,21 @@ function readFile(ctx: Ctx, id: string, part: FilePart) {
             where chat is ? and id = ? and type not in (6, 14) order by (media <> '') desc, rowid desc limit 1`
         )
         .get(parts.chat, parts.key);
+      // The bridge's preview picture is the details' own; Desktop's is the link row's media.
+      if (row && part === "preview" && row.type !== 7) {
+        const image = parseChatJson(
+          db
+            .query<{ preview: string }, [string, string]>(
+              "select preview from message_details where chat is ? and id = ? and preview is not null order by rowid desc limit 1"
+            )
+            .get(parts.chat, parts.key)?.preview,
+          StoredChatPreview.partial(),
+          {}
+        ).image;
+        return typeof image === "string"
+          ? fileOfRow(ctx, { ...row, media: image })
+          : undefined;
+      }
       const isPart =
         (part === "preview" && row?.type === 7) ||
         (part === "sticker" && row?.type === STICKER) ||

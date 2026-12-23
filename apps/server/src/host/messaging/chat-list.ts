@@ -23,7 +23,11 @@ import type {
 } from "../../records/chat-mark";
 import { isoDateTime } from "../../records/fields";
 import type { Descriptor } from "../../sources/shared/contract";
-import type { ChatMessage, NetworkMarks } from "../../wire/chat-message";
+import type {
+  ChatMessage,
+  NetworkMarks,
+  UnavailableContent,
+} from "../../wire/chat-message";
 import { NO_NETWORK_MARKS } from "../../wire/chat-message";
 import type { Card } from "./chat-draft-visibility";
 import type {
@@ -51,8 +55,22 @@ const clippedOf = (words: string) =>
     ? `${sliceWellFormedOf(words, PREVIEW_MAX - 1)}…`
     : words.toWellFormed();
 
+/** What the list and a quote say of content only its own app can show. */
+const UNAVAILABLE_WORDS: Record<UnavailableContent["kind"], string> = {
+  file: "File",
+  location: "Location",
+  message: "Unsupported message",
+  photo: "Photo",
+  sticker: "Sticker",
+  video: "Video",
+  voice: "Voice message",
+};
+
 /** A message's preview in the list: its shown text cut at 120 characters, or its kind's word. */
-function previewOf(m: ChatMessage) {
+export function previewOf(m: ChatMessage) {
+  if (m.unavailable) {
+    return UNAVAILABLE_WORDS[m.unavailable.kind];
+  }
   if (m.text.trim()) {
     return clippedOf(m.text);
   }

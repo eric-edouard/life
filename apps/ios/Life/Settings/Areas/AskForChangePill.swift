@@ -49,9 +49,16 @@ extension SettingsArea {
     }
 }
 
+/// The choices' column beside a picture: the field stands under it, not across the page.
+struct AskColumn {
+    let width: CGFloat
+    let trailing: CGFloat
+}
+
 /// The one way to change anything in words, floating at the foot of every Settings page.
 struct AskForChangePill: View {
     let ask: SettingsAsk
+    var column: AskColumn?
     @Environment(OutsideThreadDoor.self) private var door
     @State private var scope = UUID()
 
@@ -68,8 +75,10 @@ struct AskForChangePill: View {
         .glassEffect(.control.interactive(), in: .capsule)
         .pageZoomSource(zoomID(scope))
         .accessibilityIdentifier(AID.settingsAsk)
-        .readingWidth()
-        .padding(.horizontal, Metrics.Spacing.l)
+        .frame(maxWidth: column?.width ?? 540)
+        .frame(maxWidth: .infinity, alignment: column == nil ? .center : .trailing)
+        .padding(.leading, Metrics.Spacing.l)
+        .padding(.trailing, column?.trailing ?? Metrics.Spacing.l)
         .padding(.vertical, Metrics.Spacing.s)
     }
 }
