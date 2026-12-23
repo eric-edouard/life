@@ -840,8 +840,8 @@
       "parent": "remote",
       "label": "Private connection",
       "kind": "feature",
-      "summary": "Connects the iPhone to the computer from any network, with end-to-end encryption and without a VPN.",
-      "details": "The Android app has no such connection yet: it needs a private network or a cable.",
+      "summary": "Connects the phone to the computer from any network, with end-to-end encryption and without a VPN.",
+      "details": "The Android app uses the same connection as the iPhone app.",
       "paths": [
         "apps/server/src/host/http/mac-link.ts",
         "apps/server/src/host/http/tailscale.ts",

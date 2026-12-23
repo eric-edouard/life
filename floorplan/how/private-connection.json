@@ -1,8 +1,8 @@
 {
   "id": "private-connection",
   "label": "Private connection",
-  "summary": "The iPhone reaches the owner’s computer from any network over an encrypted link that only a paired phone can open.",
-  "details": "After one scan of a QR code, the iPhone app reaches the host on the owner’s Mac or PC from home, another Wi-Fi network or mobile data. The owner needs no VPN, no Tailscale, no domain name and no open port on the router.\n\nA computer at home usually has no address that a phone can call. Life uses iroh, an open-source networking library: each device has a key, and the phone asks for the computer by its public key. A relay on the internet carries the encrypted bytes until the two devices reach each other directly. The relay cannot read them.\n\nThe key gives no access by itself. The computer accepts only the ids of phones that proved the secret in the QR code, and every request still needs an access token that the host checks.\n\nThe link is on by default and starts at the first pairing. It depends on a public relay whose address is fixed in the code. Android does not have this link yet.",
+  "summary": "The phone reaches the owner’s computer from any network over an encrypted link that only a paired phone can open.",
+  "details": "After one scan of a QR code, the phone app reaches the host on the owner’s Mac or PC from home, another Wi-Fi network or mobile data. The owner needs no VPN, no Tailscale, no domain name and no open port on the router.\n\nA computer at home usually has no address that a phone can call. Life uses iroh, an open-source networking library: each device has a key, and the phone asks for the computer by its public key. A relay on the internet carries the encrypted bytes until the two devices reach each other directly. The relay cannot read them.\n\nThe key gives no access by itself. The computer accepts only the ids of phones that proved the secret in the QR code, and every request still needs an access token that the host checks.\n\nThe link is on by default and starts at the first pairing. It depends on a public relay whose address is fixed in the code. Android does not have this link yet.",
   "product": [
     "remote.connection",
     "system.setup"
@@ -42,7 +42,7 @@
       "id": "phone-keys",
       "label": "The phone’s keys",
       "runs": "phone",
-      "summary": "The phone makes one secret, keeps it in the iPhone’s Keychain, and derives two keys from it.",
+      "summary": "The phone makes one secret, keeps it in its protected storage, and derives its keys from it.",
       "details": "One key is for the app. The other is for the small extension that fetches a notification’s words. Each process has its own id, so both can be connected at the same time.\n\nThe secret is made once per installation. If the Keychain is still locked after a restart, the phone waits instead of connecting under a new identity.",
       "code": [
         "apps/ios/Kit/Sources/MacLink/MacLinkSecret.swift",
@@ -153,8 +153,8 @@
       "id": "https-path",
       "label": "Without the private link",
       "runs": "phone",
-      "summary": "Android, and iPhones paired before the link existed, reach the computer at a web address instead.",
-      "details": "An older iPhone pairing holds no computer key, so its requests go to the address it was paired with. Scanning a new QR code moves the phone to the private link and replaces the old pairing.\n\nAndroid has no iroh yet. It works with an HTTPS address, such as a Tailscale name or the computer’s web address. If the QR code names only an address that needs the link, the app refuses it and says why. The web address itself needs an iPhone to be created.",
+      "summary": "Phones paired before the link existed reach the computer at a web address instead.",
+      "details": "An older pairing holds no computer key, so its requests go to the address it was paired with. Scanning a new QR code moves the phone to the private link and replaces the old pairing.\n\nThe web address itself needs an iPhone to be created.",
       "code": [
         "apps/android/app/src/main/kotlin/com/ericedouard/life/Pairing.kt",
         "apps/ios/Kit/Sources/LifeTransport/Credentials.swift",

@@ -150,7 +150,7 @@
       "label": "Encrypted iPhone connection",
       "runs": "outside",
       "summary": "Joins iPhone and computer directly or through a public relay, which cannot read the content.",
-      "details": "The two devices encrypt the traffic with their own keys. When they cannot reach each other directly, a public relay passes on the encrypted bytes.\n\nThe relay does see both internet addresses, the device ids, the times and the amount of data. The Android app does not have this connection yet and reaches the computer over HTTPS.",
+      "details": "The two devices encrypt the traffic with their own keys. When they cannot reach each other directly, a public relay passes on the encrypted bytes.\n\nThe relay does see both internet addresses, the device ids, the times and the amount of data. The Android app uses the same connection.",
       "code": [
         "apps/server/src/host/http/mac-link.ts",
         "apps/ios/Kit/Sources/MacLink/MacLinkURLProtocol.swift"
