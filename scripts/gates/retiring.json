@@ -655,12 +655,5 @@
     "issue": 3599,
     "max": 0,
     "until": "#3599 closes: live settings converted to T3 selections and the converter deleted"
-  },
-  {
-    "args": ["\\bOldTranscripts\\b", "packages/voice-db/src/index.ts"],
-    "due": "2026-12-31",
-    "issue": 4679,
-    "max": 3,
-    "until": "the owner's ruling of 22 Dec 2026 on continuous upgrades: v0.10's plain-text transcripts are converted at the voice server's start until a tested upgrade and restore path covers that generation"
   }
 ]
