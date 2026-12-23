@@ -189,6 +189,15 @@ public enum LifeBlock: Equatable, Sendable {
     public static func whichPersonWords(of party: Party) -> String { "\(party.name) (\(party.line ?? ""))" }
 }
 
+extension ThreadFile {
+    /// The file a `pictures` ref names when it is a picture an agent made (`keep_picture`), under the one name it has on
+    /// Life's computer and here; nil for any other ref.
+    public static func madePicture(_ ref: String) -> ThreadFile? {
+        guard let match = ref.wholeMatch(of: /(?:life:)?file:(file_[0-9a-f]{64})/) else { return nil }
+        return ThreadFile(id: String(match.1), name: "picture", type: "image/*")
+    }
+}
+
 /// A stretch of an answer: Markdown, or one of Life's blocks.
 public enum AnswerPart: Equatable, Sendable {
     case markdown(String)
