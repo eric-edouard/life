@@ -8094,11 +8094,11 @@
           },
           {
             "path": "question.answers.0",
-            "excludes": "^$"
+            "includesOneOf": ["15", "10"]
           },
           {
             "path": "question.answers.1",
-            "excludes": "^$"
+            "includesOneOf": ["15", "10"]
           },
           {
             "path": "message",
@@ -8137,7 +8137,7 @@
         "checks": [
           {
             "path": "question",
-            "oneOf": [null]
+            "equals": null
           }
         ]
       }
