@@ -23,6 +23,34 @@ import XCTest
         XCTAssertEqual(calls().filter { $0["tool"] as? String == "ask_life" }.count, 1, "asked once")
     }
 
+    /// Everything was answered when he closed the app, and Life wrote something long meanwhile (asked on his computer):
+    /// the thread rests at its bottom as the first read adds it.
+    internal func testALongEntryReadAfterAColdStartIsOnTheScreen() {
+        launch("LongAnswer")
+        let kept: XCUIElementQuery = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label CONTAINS %@", "Nothing new since this morning"))
+        let showsKept: () -> Bool = { kept.allElementsBoundByIndex.contains { self.isInView($0) } }
+        poll("the thread, all answered", showsKept)
+        // The thread is written to disk just after it is drawn.
+        Thread.sleep(forTimeInterval: 1)
+        app.terminate()
+        step(1)
+        launch("LongAnswer", reset: false)
+        poll("the kept thread at its bottom", showsKept)
+        let answer: XCUIElement = text("Here is your whole week")
+        XCTAssertFalse(answer.exists, "the kept thread is drawn before the read")
+
+        poll("the new entry on the screen, untouched") { self.isInView(answer) }
+        Thread.sleep(forTimeInterval: 3)
+        XCTAssertTrue(isInView(answer), "the new entry, still there")
+        XCTAssertFalse(calls().contains { $0["tool"] as? String == "ask_life" }, "nothing asked here")
+    }
+
+    /// Some of it stands between the top of the screen and the composer: at the bottom, a long answer shows its end.
+    private func isInView(_ row: XCUIElement) -> Bool {
+        row.exists && row.frame.height > 0 && row.frame.maxY > 0 && row.frame.minY < field.frame.minY
+    }
+
     /// Its first line stands between the top of the screen and the composer.
     private func isOnScreen(_ row: XCUIElement) -> Bool {
         row.exists && row.frame.minY > 0 && row.frame.minY < field.frame.minY
