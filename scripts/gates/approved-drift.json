@@ -905,12 +905,10 @@
     "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change. The owner's plan of 22 Dec 2026 (plan/2026-12-22-visual-settings.md, PR 6): lines carry `understood`."
   },
   {
-    "after": [
-      "[\"too_short\",\"overlap\",\"media\",\"someone_else\",\"quiet\",\"no_audio\",\"answered\",\"model_unavailable\",\"identity_unavailable\"]"
-    ],
+    "after": null,
     "before": ["sha256:62f86c9fff8d3dd5"],
     "key": "const:REASONS",
-    "ruling": "Clean v8 replacement (2026-12-15): retired worker-count agentCoverageOf and its REASONS table in favor of obligationsMissingNextStepOf. The name is used again since PR #4680 (22 Dec 2026) for why the voice server can't offer a turn to teach the owner's voice: another table, not the retired one."
+    "ruling": "Clean v8 replacement (2026-12-15): retired worker-count agentCoverageOf and its REASONS table in favor of obligationsMissingNextStepOf."
   },
   {
     "after": ["sha256:af1545f8a7406dba"],
