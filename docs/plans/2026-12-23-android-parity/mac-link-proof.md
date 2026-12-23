@@ -15,7 +15,7 @@ it on one phone, about 30 minutes plus a night. Nothing more is built on the lin
 
 | # | Do | Look for |
 | - | -- | -------- |
-| 1. Pair | On the computer, Life → Pair an app. On the phone: Pair → Scan the code → Pair | "Paired." within 20 s, the thread loads. Log: `connected in … ms`. No `UnsatisfiedLinkError` and no hang |
+| 1. Pair | On the computer, Life → Pair an app. On the phone: Pair → Scan the code → Pair this phone | "Paired" within 20 s, then the thread by itself. Log: `connected in … ms`. No `UnsatisfiedLinkError` and no hang |
 | 2. Away | Phone on mobile data, Wi-Fi off. Reopen the thread | It loads. Log: `answered over relay` or `direct` |
 | 3. Same network | Phone back on the computer's Wi-Fi. Leave the thread open for a minute | Within two refreshes the log says `answered over direct` |
 | 4. Stream | Ask Life something long | The line under the words changes several times before the answer |

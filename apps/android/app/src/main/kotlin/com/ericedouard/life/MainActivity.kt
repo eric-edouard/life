@@ -1,6 +1,7 @@
 package com.ericedouard.life
 
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -38,13 +39,16 @@ class MainActivity : ComponentActivity() {
             if (sheet.value == null && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) store.told.shown(pairingId, page)
         }
     }
-    private val pairing by lazy { PairingModel(store.pairing, AppMacLink.of(this), lifecycleScope, paired = thread::refresh) }
+    private val pairing by lazy { PairingModel(store.pairing, AppMacLink.of(this), lifecycleScope, readThread = { thread.refresh(); thread.problem }) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val sync = SyncSwitch(this, store)
-        offer(intent)
+        // The opening screen fades into the app; with animations off it just goes.
+        splashScreen.setOnExitAnimationListener { it.animate().alpha(0f).withEndAction(it::remove) }
+        // Made again, the activity still holds the link that first opened it: offered once.
+        if (savedInstanceState == null) offer(intent)
         setContent {
             val pendantStatus by store.pendant.status.collectAsStateWithLifecycle()
             val pairingStatus by store.pairing.status.collectAsStateWithLifecycle()
@@ -61,12 +65,18 @@ class MainActivity : ComponentActivity() {
                     OutsideThread(close = { sheet.value = null }) {
                         when (open) {
                             Sheet.Recorder -> PendantRoute(store, sync)
-                            Sheet.Pairing -> PairingRoute(store.pairing, pairing)
+                            Sheet.Pairing -> PairingRoute(store.pairing, pairing, close = { sheet.value = null })
                         }
                     }
                 }
             }
         }
+    }
+
+    /** Dark mode turned on or off with the app open: the system bars follow, as the activity is not made again. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        enableEdgeToEdge()
     }
 
     override fun onNewIntent(intent: Intent) {

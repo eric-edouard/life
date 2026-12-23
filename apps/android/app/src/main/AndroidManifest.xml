@@ -23,9 +23,11 @@
         android:icon="@mipmap/ic_launcher"
         android:label="Life"
         android:networkSecurityConfig="@xml/network_security"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        android:theme="@style/Life">
 
-        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop">
+        <!-- A rotation or dark mode keeps the activity: a pairing under way spends its code once. -->
+        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
