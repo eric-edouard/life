@@ -27,12 +27,13 @@ import XCTest
 
     private func closes(in appearance: XCUIDevice.Appearance) {
         send(in: appearance)
-        let step = text("Reading your asks")
-        appears(step, "Life's step beside it")
-        let place = step.frame
+        appears(text("Reading your asks"), "Life's step beside it")
+        // Life's answer may start before the window closes, so his own words are what must not move.
+        let request = text("Hey Life, plan my week")
+        let place = request.frame
         keep("2 still listening")
         vanishes(line, "Still listening, once the window closed")
-        XCTAssertEqual(step.frame, place)
+        XCTAssertEqual(request.frame, place)
         keep("4 window closed")
     }
 
