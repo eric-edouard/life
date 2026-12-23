@@ -36,10 +36,11 @@ struct ChoiceSelector<Value: Hashable>: View {
         .accessibilityLabel(label ?? "")
     }
 
-    /// How many go side by side before the longest word of a name no longer fits its part of the narrowest phone.
+    /// How many go side by side while each word of a name fits its part of the narrowest phone, on two lines at most.
     private var columns: Int {
-        let words = choices.flatMap { $0.title.split(separator: " ") }
-        let widest = CGFloat(words.map(\.count).max() ?? 0) * letter + Metrics.Spacing.s
+        let words = choices.flatMap { $0.title.split(separator: " ") }.map(\.count).max() ?? 0
+        let lines = (choices.map(\.title.count).max() ?? 0) / 2
+        let widest = CGFloat(max(words, lines)) * letter + Metrics.Spacing.s
         func fits(_ columns: Int) -> Bool { widest <= Metrics.Settings.choiceRoom / CGFloat(columns) }
         if size.isAccessibilitySize || choices.isEmpty { return 1 }
         if choices.count <= 4, fits(choices.count) { return choices.count }
@@ -104,7 +105,7 @@ struct ChoiceSelector<Value: Hashable>: View {
         }
         .font(.lineStrong)
         .foregroundStyle(choice.value == selection ? Palette.on : Palette.fg)
-        .padding(.horizontal, Metrics.Spacing.compact).padding(.vertical, Metrics.Spacing.s)
+        .padding(.horizontal, Metrics.Spacing.tight).padding(.vertical, Metrics.Spacing.s)
         .frame(maxWidth: .infinity, minHeight: height, maxHeight: .infinity)
         // Dimmed inside the glass: a faded glass loses its material.
         .opacity(isEnabled ? 1 : Metrics.Opacity.dim)
