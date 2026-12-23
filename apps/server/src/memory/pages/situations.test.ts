@@ -13,10 +13,12 @@ import { shownKeyOf } from "../corrections/deletions";
 import { OWNER } from "../identity/read-truth";
 import { inputsOf } from "../runs/run";
 import { situationPath } from "../store/memory-paths";
-import { situationBlock } from "./situation-parts";
+import { situationBlock, situationPartsOf } from "./situation-parts";
 import { readSituationNow } from "./situation-reads";
 import {
+  looseFactsOf,
   ownerWordOn,
+  pageWithLooseFacts,
   situationEpisodesOf,
   situationInputOf,
   targetsOf,
@@ -172,6 +174,46 @@ test("each episode of the last ten days comes with its facts, an older one witho
     undefined,
     [{ at: fact.at, by: "Ana", text: "Paid." }],
   ]);
+});
+
+test("a fact in no episode reaches the page it is about, rebuilds it, and may be cited as that page", () => {
+  const settled = {
+    at: "2026-11-12 17:19",
+    by: "Maps alerts",
+    id: "obs_1",
+    refs: ["person:maps-alerts", "person:ana"],
+    text: "The bakery's full name is back since 12 Nov 2026, case 48213.",
+    unit: "unit_1",
+  };
+  const loose = [
+    settled,
+    { ...settled, id: "obs_2", ownerSays: "wrong: it was Ben", refs: [] },
+  ];
+  expect(looseFactsOf(OWNER, loose)).toHaveLength(2);
+  expect(looseFactsOf("person:ana", loose)).toEqual([settled]);
+  expect(looseFactsOf("person:bo", loose)).toEqual([]);
+  const text = pageWithLooseFacts("# Ana", looseFactsOf(OWNER, loose));
+  expect(text).toStartWith("# Ana\n## Facts of these days");
+  expect(text).toContain(`- ${settled.at}, Maps alerts: ${settled.text}\n`);
+  expect(text).toEndWith("(corrected: wrong: it was Ben)");
+  expect(pageWithLooseFacts("# Ana", [])).toBe("# Ana");
+  const list = [ep(1, "2026-11-10", "person:ana")];
+  const digest = (page: string) =>
+    inputsOf(
+      "p",
+      situationInputOf(list, (r) => r, page)
+    );
+  expect(digest(text)).not.toBe(digest("# Ana"));
+  // Its figures are held by the page it came with.
+  const part = {
+    cites: [OWNER],
+    markdown: "The name is back since 12 Nov (case 48213).",
+  };
+  expect(
+    situationPartsOf({ parts: [part] }, new Set([OWNER]), {
+      page: { ref: OWNER, text },
+    })
+  ).toEqual([part]);
 });
 
 test("one fact deleted alone takes its episode's own words, never the other facts read from it, however old", () => {
