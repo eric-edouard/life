@@ -27,16 +27,18 @@ class LimitlessCopiesTest {
     private var settled = 0
     private val uploads = mutableListOf<Boolean>()
 
-    /** One link, until it fails by itself or `whileUp` is through. */
-    private fun link(pendant: FakeLimitless, address: String = "A", whileUp: suspend () -> Unit): Throwable = runBlocking {
+    /** One link, until `whileUp` is through; without it, until the link fails by itself. */
+    private fun link(pendant: FakeLimitless, address: String = "A", whileUp: (suspend () -> Unit)?): Throwable = runBlocking {
         pendant.connect()
         val copies = LimitlessCopies(
             address, store, outbox, alerts, stayAwake = {}, rest = {}, upload = { uploads += it }, phoneFree = { 8L shl 30 },
             watchedMillis = { 10_000 }, waits = LimitlessCopies.Waits(reply = 300, idle = 80, flush = 10),
         )
         val serving = async { runCatching { copies.serve(pendant) { settled++ } }.exceptionOrNull()!! }
-        withTimeout(10_000) { whileUp() }
-        pendant.drop()
+        if (whileUp != null) {
+            withTimeout(10_000) { whileUp() }
+            pendant.drop()
+        }
         withTimeout(10_000) { serving.await() }
     }
 
@@ -44,8 +46,7 @@ class LimitlessCopiesTest {
         while (!isSo()) delay(2)
     }
 
-    /** Until the link fails by itself. */
-    private fun fails(pendant: FakeLimitless) = link(pendant) { delay(600) }
+    private fun fails(pendant: FakeLimitless) = link(pendant, whileUp = null)
 
     private fun waiting(): List<Long> {
         outbox.close()
