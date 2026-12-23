@@ -82,7 +82,7 @@ const isSameWake = (a: number, b: number) =>
  * Where a sent entry's speech starts, when it is a follow-up: he spoke on after an earlier send of the same wake, so
  * its speech starts more than `WAKE_TOLERANCE_MS` after it. Undefined for a wake's first send.
  */
-const followUpStartOf = (e: {
+export const followUpStartOf = (e: {
   speechStart?: string | null;
   wakeStart: string;
 }) => {
