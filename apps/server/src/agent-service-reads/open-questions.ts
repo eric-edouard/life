@@ -3,7 +3,7 @@ import type { Database } from "bun:sqlite";
 import { deletionsNow } from "../memory/corrections/corrections";
 import type { QuestionBody } from "../wire/answer-blocks";
 import { blockSplitter, parseBlock, questionOf } from "../wire/answer-blocks";
-import { isGoneOf, THREAD_PAGE } from "./thread-reads";
+import { isGoneOf } from "./thread-reads";
 
 // Life's questions in his thread that still wait (`question` blocks): derived from the entries at each read, never
 // stored. One goes once his tap answered it (`questionAskKeyOf`) or a later answer of Life's settles it.
@@ -17,7 +17,10 @@ const QUESTION_KEY = "00000000-0000-4000-8000-";
 export const questionAskKeyOf = (entry: number) =>
   `${QUESTION_KEY}${String(entry).padStart(12, "0")}`;
 
-/** Whether an ask's key is his tap on one of Life's questions: words Life wrote. */
+/**
+ * Whether an ask's key is his tap on words Life wrote: a question's answer, or any other tap and its retry
+ * (`LifeThread.tapKey` in the app's Kit: the same start, then no entry's number).
+ */
 export const isQuestionAskKey = (key: string | null) =>
   key?.startsWith(QUESTION_KEY) === true;
 
@@ -27,6 +30,9 @@ export interface OpenQuestion {
   asked: string;
   entry: number;
 }
+
+/** Questions Life asked before they stayed tappable never come back. */
+const QUESTIONS_SINCE = "2026-12-23T00:00:00.000Z";
 
 /** How much of the words before a question is told: a question is their last lines. */
 const ASKED_TAIL = 300;
@@ -54,18 +60,22 @@ function questionsIn(answer: string) {
   return found;
 }
 
-/** Life's open questions among the thread's newest `THREAD_PAGE` entries, oldest first; none he deleted. */
+/**
+ * Life's open questions, oldest first, however long ago it asked: none he deleted. One entry asks once: a tap is keyed by
+ * its entry, so its last question stands.
+ * shortcut: reads every answer since `QUESTIONS_SINCE`; give the answers that ask an index once that takes over 20 ms.
+ */
 export function openQuestionsOf(
   db: Database,
   gone: ReadonlySet<string> = deletionsNow().refs
 ): OpenQuestion[] {
   const rows = db
-    .query<{ answer: string; id: number; refs: string }, [number]>(
+    .query<{ answer: string; id: number; refs: string }, [string]>(
       `select id, answer, refs from thread_entry
-       where id > (select max(id) from thread_entry) - ? and deleted_at is null and answer like '%life:question%'
+       where asked_at >= ? and deleted_at is null and answer like '%life:question%'
        order by id`
     )
-    .all(THREAD_PAGE)
+    .all(QUESTIONS_SINCE)
     .filter((e) => !isGoneOf(gone, e));
   const asked = rows.flatMap((e) =>
     questionsIn(e.answer).map((q) => ({ ...q, entry: e.id }))
@@ -79,7 +89,10 @@ export function openQuestionsOf(
   const isTapped = db.query<{ id: number }, [string]>(
     "select id from thread_entry where ask_key = ?"
   );
-  return asked.flatMap(({ asked: words, body, entry }) =>
+  const lastAsked = new Map(
+    asked.filter((q) => q.body.answers).map((q) => [q.entry, q])
+  );
+  return [...lastAsked.values()].flatMap(({ asked: words, body, entry }) =>
     body.answers === undefined ||
     (settledAt.get(entry) ?? 0) > entry ||
     isTapped.get(questionAskKeyOf(entry)) !== null

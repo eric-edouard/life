@@ -71,9 +71,17 @@ export const turnsIn = (db: AgentService["db"]) => {
   return byTurn;
 };
 
-/** Whether he only tapped the words: Life wrote them, so they say what he picked, never that he asked for a send or a deletion. */
-const isOnlyTapped = (words: TurnState["words"]) =>
-  words.length > 0 && words.every((w) => w.isTap === true);
+/**
+ * Whether the words a quote was found in may be ones he only tapped: Life wrote those, so they say what he picked, never
+ * that he asked for a send or a deletion. Found in a tap and in other words of his too, it proves nothing either, unless
+ * he wrote the very same words himself.
+ */
+const isTapped = (holding: TurnState["words"]) =>
+  holding.some((w) => w.isTap === true) &&
+  !(
+    holding.some((w) => w.isTap !== true) &&
+    new Set(holding.map((w) => foldedOf(w.text))).size === 1
+  );
 const TAPPED_ONLY =
   "he only tapped these words, which you wrote: they approve no send and no deletion. Ask a card for a send; for a deletion, quote where he asked for it in his own words.";
 
@@ -97,8 +105,32 @@ const previousQuoteOf = (
   return undefined;
 };
 
-/** What words are asked for: to act on, to keep as a quote, or as his consent (a deletion), which an answer he only tapped never is. */
+/**
+ * What words are asked for: to act on, to keep as a quote, or as his consent (a deletion), which is always a quote of
+ * words he wrote or spoke: never an answer he only tapped, and never his last words standing in for a paraphrase.
+ */
 type WordsMode = "act" | "consent" | "quote";
+
+/** His words that `said` quotes as his consent, of this turn or a recent ask. */
+function consentIn(
+  db: AgentService["db"],
+  state: TurnState,
+  said: string
+): string {
+  const now = hisWordMatchOf(state, said);
+  const isTapNow = now !== undefined && isTapped(now.holding);
+  const source = isTapNow
+    ? undefined
+    : (now ?? previousQuoteOf(db, state.entry, said, "consent"));
+  if (source) {
+    return source.verbatim;
+  }
+  throw notDone(
+    isTapNow || previousQuoteOf(db, state.entry, said)
+      ? TAPPED_ONLY
+      : "quote in `said` where he asked for this in his own words, from this turn or a recent ask."
+  );
+}
 
 /** Separate the act's arguments from its evidence. A paraphrase can direct an act but never become a quote. */
 export function hisWordsIn(
@@ -112,12 +144,13 @@ export function hisWordsIn(
   if (!state) {
     throw notDone("the main session acts only on a turn of his words.");
   }
+  if (mode === "consent") {
+    return consentIn(agentService.db, state, said);
+  }
   if (said.trim()) {
-    const now = hisWordMatchOf(state, said);
     const source =
-      now && mode === "consent" && isOnlyTapped(now.holding)
-        ? undefined
-        : (now ?? previousQuoteOf(agentService.db, state.entry, said, mode));
+      hisWordMatchOf(state, said) ??
+      previousQuoteOf(agentService.db, state.entry, said);
     if (source) {
       return source.verbatim;
     }
@@ -126,9 +159,6 @@ export function hisWordsIn(
     throw notDone(
       "quote the owner's words from this turn or a recent ask. An agent's answer is not an owner quote."
     );
-  }
-  if (mode === "consent" && isOnlyTapped(state.words.slice(-1))) {
-    throw notDone(TAPPED_ONLY);
   }
   const fallback = state.words.at(-1)?.text.trim();
   if (!fallback) {
@@ -163,7 +193,7 @@ export function hisWordsOfThisTurn(
       "`sendNow` rests on his words of this ask alone: quote in `said` where he asks you to send it. An earlier ask, a paraphrase or nothing sends nothing."
     );
   }
-  if (isOnlyTapped(matched.holding)) {
+  if (isTapped(matched.holding)) {
     throw notDone(TAPPED_ONLY);
   }
   return matched.verbatim;
@@ -272,12 +302,12 @@ export function hisQuotedEntryOf(
     return undefined;
   }
   const holding = hisWordMatchOf(state, said)?.holding;
-  const isHis =
-    holding === undefined
-      ? said.trim() !== "" &&
-        previousQuoteOf(agentService.db, state.entry, said) !== undefined
-      : holding.every((w) => w.isTap !== true);
-  return isHis
+  if (holding === undefined) {
+    return said.trim() === ""
+      ? undefined
+      : previousQuoteOf(agentService.db, state.entry, said, "consent")?.entry;
+  }
+  return holding.every((w) => w.isTap !== true)
     ? (hisWordsEntryOf(agentService, turn, said) ?? undefined)
     : undefined;
 }

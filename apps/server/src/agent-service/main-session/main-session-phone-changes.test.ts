@@ -18,6 +18,7 @@ import {
 } from "../test-support/test-agent-service";
 import { askLife } from "./main-session";
 import {
+  hisQuotedEntryOf,
   hisWordsEntryOf,
   hisWordsIn,
   isSpokenWords,
@@ -95,7 +96,8 @@ describe("earlier owner words", () => {
 });
 
 test("his tap on one of Life's questions is an ask in words Life wrote: it says what he picked, and approves no deletion", async () => {
-  const consent = (words: string, key?: string) => {
+  let quotedEntry: number | undefined;
+  const consent = (words: string, key?: string, said = words) => {
     let heard = "";
     return askedOf(
       t,
@@ -107,8 +109,9 @@ test("his tap on one of Life's questions is an ask in words Life wrote: it says 
           )
           .get()?.id;
         expect(hisWordsIn(t.agentService, turn, words)).toBe(words);
+        quotedEntry = hisQuotedEntryOf(t.agentService, turn, said);
         try {
-          heard = hisWordsIn(t.agentService, turn, words, "consent");
+          heard = hisWordsIn(t.agentService, turn, said, "consent");
         } catch (error) {
           heard = String(error);
         }
@@ -120,7 +123,19 @@ test("his tap on one of Life's questions is an ask in words Life wrote: it says 
   expect(await consent("Delete it", questionAskKeyOf(1))).toContain(
     "he only tapped these words"
   );
+  // Nor one ask later, when his next words are about something else (#4999's review), on a retried tap's key too.
+  const retried = "00000000-0000-4000-8000-f0123456789a";
+  await consent("Yes, delete the photos", retried);
+  for (const tapped of ["Delete it", "Yes, delete the photos"]) {
+    expect(await consent("What is the weather?", undefined, tapped)).toContain(
+      "he only tapped these words"
+    );
+    expect(quotedEntry).toBeUndefined();
+  }
   expect(await consent("Yes, remove them")).toBe("Yes, remove them");
+  // What he asked in his own words stands, one ask later as well.
+  expect(await consent("Thanks", undefined, "remove them")).toBe("remove them");
+  expect(quotedEntry).toBeNumber();
 });
 
 describe("preferences in Ask Life", () => {

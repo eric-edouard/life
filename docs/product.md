@@ -111,7 +111,7 @@ that safe.
     the checked reply stands on its own (16 Dec 2026).
     A question's buttons stay under its answer while the chat goes on, and nothing waits on them (his "ok go" of 23 Dec
     2026, replacing his ask of 5 Dec 2026). They go once he taps one, sent as his reply to that answer, or once a later
-    answer of Life's says the question is settled. Faces to pick from and offers still take a tap on the latest answer
+    answer of Life's says the question is settled, never by age. Faces to pick from and offers still take a tap on the latest answer
     alone. When the keyboard opens while he reads the end, the chat and a page ride
     up with it so their end stays above it; scrolled back to earlier lines, nothing moves (his ask of 6 Dec 2026).
 

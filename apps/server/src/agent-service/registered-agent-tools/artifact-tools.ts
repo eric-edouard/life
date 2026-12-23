@@ -46,9 +46,9 @@ const UpdatePreferencesInput = z.strictObject({
   said: z.string().trim().min(1).max(8000).optional(),
 });
 
-/** Matches an owner quote strictly against the active current turn's words (exact whole ask or folded >=8-char quote). */
+/** Matches an owner quote strictly against the active current turn's words (exact whole ask or folded >=8-char quote), never words he only tapped. */
 function hasCurrentTurnQuote(
-  words: readonly { text: string }[],
+  words: readonly { isTap?: boolean; text: string }[],
   said: string | undefined
 ): boolean {
   const quote = said?.trim();
@@ -61,7 +61,8 @@ function hasCurrentTurnQuote(
   }
   return words.some(
     (w) =>
-      folded(w.text).out.trim() === wanted || locate(quote, [w.text]) !== null
+      w.isTap !== true &&
+      (folded(w.text).out.trim() === wanted || locate(quote, [w.text]) !== null)
   );
 }
 

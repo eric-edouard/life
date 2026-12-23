@@ -15,14 +15,26 @@ const NONE = new Set<string>();
 const fence = (body: unknown) =>
   `\`\`\`life:question\n${JSON.stringify(body)}\n\`\`\`\n`;
 const threadOf = (
-  ...entries: { answer?: string; id: number; key?: string; words?: string }[]
+  ...entries: {
+    answer?: string;
+    at?: string;
+    id: number;
+    key?: string;
+    words?: string;
+  }[]
 ) => {
   const db = new Database(":memory:", { strict: true });
   db.run(SCHEMA);
   for (const e of entries) {
     db.run(
-      "insert into thread_entry (id, ask_key, asked_at, words, answer, answered_at) values (?, ?, '2026-12-01T09:00:00Z', ?, ?, '2026-12-01T09:00:05Z')",
-      [e.id, e.key ?? null, e.words ?? "Plan Saturday", e.answer ?? "Noted."]
+      "insert into thread_entry (id, ask_key, asked_at, words, answer, answered_at) values (?, ?, ?, ?, ?, '2026-12-24T09:00:05Z')",
+      [
+        e.id,
+        e.key ?? null,
+        e.at ?? "2026-12-24T09:00:00Z",
+        e.words ?? "Plan Saturday",
+        e.answer ?? "Noted.",
+      ]
     );
   }
   return db;
@@ -53,8 +65,17 @@ test("his tap answers its own question and no other, an older one's included", (
   // His phone finds no entry by a key it can't name: a UUID, and never one of a random ask.
   expect(questionAskKeyOf(812)).toBe("00000000-0000-4000-8000-000000000812");
   expect(isQuestionAskKey(questionAskKeyOf(812))).toBe(true);
+  // A tap asked again has a key of its own, no entry's.
+  expect(isQuestionAskKey("00000000-0000-4000-8000-f0123456789a")).toBe(true);
   expect(isQuestionAskKey(crypto.randomUUID())).toBe(false);
   expect(isQuestionAskKey(null)).toBe(false);
+});
+
+test("one answer asks once: its last question is the one a tap answers", () => {
+  const answer = `${TRAIN.answer}\nWhen?\n\n${fence({ answers: ["9:00", "11:00"] })}`;
+  expect(
+    openQuestionsOf(threadOf({ answer, id: 5 }), NONE).map((q) => q.answers)
+  ).toEqual([["9:00", "11:00"]]);
 });
 
 test("a later answer settles it, alone or with a question that replaces it; one can't settle itself or a newer one", () => {
@@ -69,14 +90,17 @@ test("a later answer settles it, alone or with a question that replaces it; one 
   expect(openIn({ answer: fence({ settles }), id: 4 }, TRAIN)).toEqual([5]);
 });
 
-test("none he deleted, none past the newest page, none from a fence that is no question", () => {
+test("none he deleted, none from before questions stayed tappable, none from a fence that is no question; age ends none", () => {
   const db = threadOf(TRAIN);
   expect(openQuestionsOf(db, new Set(["thread:5"]))).toEqual([]);
   db.run("update thread_entry set deleted_at = '2026-12-02T09:00:00Z'");
   expect(openQuestionsOf(db, NONE)).toEqual([]);
-  expect(openIn(TRAIN, { id: 5 + THREAD_PAGE - 1 })).toEqual([5]);
-  const page = Array.from({ length: THREAD_PAGE }, (_, i) => ({ id: 6 + i }));
-  expect(openIn(TRAIN, ...page)).toEqual([]);
+  const many = Array.from({ length: 3 * THREAD_PAGE }, (_, i) => ({
+    at: "2027-02-01T09:00:00Z",
+    id: 6 + i,
+  }));
+  expect(openIn(TRAIN, ...many)).toEqual([5]);
+  expect(openIn({ ...TRAIN, at: "2026-12-16T09:00:00Z" })).toEqual([]);
   expect(openIn({ answer: fence({ answers: ["Only one"] }), id: 5 })).toEqual(
     []
   );

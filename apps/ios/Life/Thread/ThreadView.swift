@@ -49,7 +49,7 @@ struct ThreadView: View {
     private var actions: BlockActions {
         BlockActions(say: { words in
             let screen = cards.threadScreen(onTop: door?.askPages ?? [])
-            return thread.ask(words, screen: screen) != nil
+            return thread.ask(words, screen: screen, key: LifeThread.tapKey()) != nil
         })
     }
 

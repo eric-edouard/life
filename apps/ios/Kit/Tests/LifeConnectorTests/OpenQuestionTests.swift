@@ -2,6 +2,7 @@
 @testable import LifeTransport
 @testable import LifeWire
 import Foundation
+import Synchronization
 import Testing
 import Wire
 
@@ -44,7 +45,7 @@ private func record(_ id: Int, words: String, answer: String, askKey: String? = 
     // The second tap of a double tap asks nothing.
     #expect(!thread.canAnswerQuestion(in: asked))
     #expect(thread.answerQuestion(in: asked, with: "Saturday", screen: MainSessionScreen()) == nil)
-    try await until { thread.entries.last?.phase == .answered }
+    try await until { thread.entries.first { $0.words == "Friday" }?.phase == .answered }
     let sent = try #require(life.askedRequests.withLock { $0.last })
     #expect(life.askedRequests.withLock { $0.count } == 1 && sent.words == "Friday")
     #expect(
@@ -68,6 +69,67 @@ private func record(_ id: Int, words: String, answer: String, askKey: String? = 
     let other = try threadWithAQuestion(FakeLife())
     other.setOpenQuestions([])
     #expect(!other.canAnswerQuestion(in: other.entries[0]))
+}
+
+/// Life takes a key with this start for a tap on words it wrote (`isQuestionAskKey`), which approves nothing.
+private let tapStart = "00000000-0000-4000-8000-"
+private let questionKey = tapStart + "000000000004"
+
+@MainActor @Test func askingATappedAnswerAgainIsStillATap() async throws {
+    let life = FakeLife()
+    let thread = try threadWithAQuestion(life)
+    // Life took the tap, then its turn failed.
+    life.asked = { _ in #"{"kind":"error","entry":6,"what":"Couldn't answer"}"# }
+    thread.answerQuestion(in: thread.entries[0], with: "Friday", screen: MainSessionScreen())
+    try await until { thread.entries.first { $0.words == "Friday" }?.phase == .failed }
+    let failed = try #require(thread.entries.first { $0.words == "Friday" })
+    thread.askAgain(failed.id, screen: MainSessionScreen())
+    try await until { life.askedKeys.withLock { $0.count } == 2 }
+    // The same from Life's record alone, as another phone or a relaunch has it.
+    let other = LifeThread(api: life)
+    let kept =
+        #"{"id":6,"at":"2026-12-24T09:00:00Z","words":"Friday","error":"Couldn't answer","askKey":"\#(questionKey)","handed":[],"refs":[],"reactions":[]}"#
+    other.adopt([try JSONDecoder.wire.decode(ThreadWireEntry.self, from: Data(kept.utf8))])
+    other.askAgain(other.entries[0].id, screen: MainSessionScreen())
+    try await until { life.askedKeys.withLock { $0.count } == 3 }
+    let keys = life.askedKeys.withLock { $0 }
+    #expect(keys[0] == questionKey && Set(keys).count == 3)
+    #expect(keys.allSatisfy { $0.hasPrefix(tapStart) && UUID(uuidString: $0) != nil })
+    // His words still show as his.
+    #expect(thread.entries.first { $0.words == "Friday" }?.tap == nil)
+}
+
+@MainActor @Test func goingOnWithAnInterruptedTapIsStillATap() async throws {
+    let life = FakeLife()
+    let thread = try threadWithAQuestion(life)
+    life.asked = { _ in #"{"kind":"error","entry":6,"what":"Interrupted","code":"interrupted"}"# }
+    thread.answerQuestion(in: thread.entries[0], with: "Friday", screen: MainSessionScreen())
+    try await until { thread.entries.first { $0.words == "Friday" }?.isInterrupted == true }
+    let cut = try #require(thread.entries.first { $0.words == "Friday" })
+    thread.continueAsk(cut.id, screen: MainSessionScreen())
+    try await until { life.askedKeys.withLock { $0.count } == 2 }
+    #expect(life.askedKeys.withLock { $0 }.allSatisfy { $0.hasPrefix(tapStart) })
+    #expect(LifeThread.tapKey().hasPrefix(tapStart) && LifeThread.tapKey() != questionKey)
+}
+
+@MainActor @Test func anotherPhonesDifferentAnswerNeitherSwallowsHisNorSticks() async throws {
+    let life = FakeLife()
+    let thread = try threadWithAQuestion(life)
+    life.asked = { _ in throw MCPError.offline }
+    thread.answerQuestion(in: thread.entries[0], with: "Saturday", screen: MainSessionScreen())
+    try await until { thread.entries.first { $0.words == "Saturday" }?.phase == .waiting }
+    // Out of reach, Life never replied: the key stays the question's.
+    thread.adopt([try record(6, words: "Friday", answer: "Booked.", askKey: questionKey)])
+    #expect(Set(thread.entries.map(\.words)).isSuperset(of: ["Friday", "Saturday"]))
+    life.asked = { _ in #"{"kind":"error","what":"Not done: this key asked other words."}"# }
+    await thread.sendWaiting(screen: MainSessionScreen())
+    let refused = try #require(thread.entries.first { $0.words == "Saturday" })
+    #expect(refused.phase == .failed && refused.key == questionKey)
+    life.asked = { _ in #"{"kind":"reply","entry":7,"text":"Moved.","refs":[],"acts":[]}"# }
+    thread.askAgain(refused.id, screen: MainSessionScreen())
+    try await until { thread.entries.first { $0.words == "Saturday" }?.phase == .answered }
+    let last = try #require(life.askedKeys.withLock { $0.last })
+    #expect(last?.hasPrefix(tapStart) == true && last != questionKey)
 }
 
 @Test func theReadNamesItsOpenQuestionsAndASettlingBlockDrawsNothing() throws {

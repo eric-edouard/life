@@ -83,7 +83,7 @@ test("Life's questions still open reach every ask as data, with the entry to set
   );
   const entry = (words: string, answer: string, key: string | null = null) =>
     seeding(db).run(
-      "insert into thread_entry (asked_at, words, answer, ask_key) values ('2026-12-02T08:00:00.000Z', ?, ?, ?)",
+      "insert into thread_entry (asked_at, words, answer, ask_key) values ('2026-12-24T08:00:00.000Z', ?, ?, ?)",
       [words, answer, key]
     );
   const label = "Your questions still open";

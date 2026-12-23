@@ -258,11 +258,36 @@ test("send-on-his-ask: `sendNow` is the main session's alone, on his words of th
     expect(() =>
       hisWordsOfThisTurn(agentService, turn, "Tell Kit I'm on my way")
     ).toThrow("he only tapped these words");
-    for (const said of ["Tell Kit I'm on my way", "Yes, go on"]) {
+    expect(() =>
+      hisWordsIn(agentService, turn, "Tell Kit I'm on my way", "consent")
+    ).toThrow("he only tapped these words");
+    // Typed words steered into the tap's turn lend it nothing: not by standing in for it, nor by holding a part of it.
+    const typed = {
+      ask: "test-typed",
+      isSpoken: false,
+      screen: "null",
+      text: "Kit, on my way or not?",
+    };
+    const state = turnsIn(agentService.db).get(turn);
+    state?.words.push(typed);
+    for (const said of ["Tell Kit I'm on my way", "on my way"]) {
       expect(() => hisWordsIn(agentService, turn, said, "consent")).toThrow(
         "he only tapped these words"
       );
+      expect(() => hisWordsOfThisTurn(agentService, turn, said)).toThrow(
+        "he only tapped these words"
+      );
     }
+    // Consent is a quote: a paraphrase never rests on his last words.
+    expect(() =>
+      hisWordsIn(agentService, turn, "He agreed", "consent")
+    ).toThrow("in his own words");
+    // The very words of the tap, typed by him, are his.
+    typed.text = "Tell Kit I'm on my way";
+    expect(
+      hisWordsOfThisTurn(agentService, turn, "Tell Kit I'm on my way")
+    ).toBe("Tell Kit I'm on my way");
+    state?.words.pop();
     expect(hisWordsIn(agentService, turn, "Tell Kit I'm on my way")).toBe(
       "Tell Kit I'm on my way"
     );
@@ -271,7 +296,6 @@ test("send-on-his-ask: `sendNow` is the main session's alone, on his words of th
       hisWordsIn(agentService, turn, "Tell Kit I'm on my way", "consent")
     ).toBe("Tell Kit I'm on my way");
     // His Stop: nothing is sent on that ask.
-    const state = turnsIn(agentService.db).get(turn);
     if (state) state.isStopped = true;
     expect(() =>
       hisWordsOfThisTurn(agentService, turn, "Tell Kit I'm on my way")
