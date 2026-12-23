@@ -37,6 +37,7 @@ import {
 } from "../matters/matter-scope";
 import {
   isOpenAndNotDormant,
+  isOpenStep,
   matterEndOf,
   matterFinderOf,
   matterOfSteps,
@@ -96,7 +97,7 @@ export interface MatterRow {
   id: string;
   /** Marked important by his word (`MatterView.important`); left out when not. */
   important?: true;
-  /** Its newest step that may be shown (`isMatterRefVisibleSync`: never one cut, deleted or hidden). */
+  /** The last thing that happened: its newest step that may be shown (`isMatterRefVisibleSync`: never one cut, deleted or hidden) and is not open, whose words say what is still to come true. */
   lastStep?: { day: string; text: string };
   lastStepAt?: string;
   name: string;
@@ -148,7 +149,9 @@ function rowOf(
   );
   const end = matterEndOf(v);
   const deletions = deletionsNow();
-  const last = v.steps.findLast((s) => isMatterRefVisibleSync(s, deletions));
+  const last = v.steps.findLast(
+    (s) => !isOpenStep(s) && isMatterRefVisibleSync(s, deletions)
+  );
   return {
     areas: some(v.areas.map((id) => nameIn(truth.areas, id))),
     dueOn: v.openSteps

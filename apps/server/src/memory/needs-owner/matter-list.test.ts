@@ -140,7 +140,8 @@ test("read_matters lists the open matters, of one project when asked; read_matte
     const row = {
       goal: { by: "life", text: "Gran has her watch back" },
       id: "matter_aaaaaaaaaaaa",
-      lastStep: { day: "2026-10-12", text: "Call the shop" },
+      // Never the open promise: its words are still to come true (open-step-told-as-done, 23 Dec 2026).
+      lastStep: { day: "2026-10-02", text: "Gran's watch" },
       lastStepAt: "2026-10-12T10:00:00.000Z",
       name: "Mend Gran's watch",
       newestOpenStep: { day: "2026-10-12", text: "Call the shop" },
