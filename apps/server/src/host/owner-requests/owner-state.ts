@@ -72,7 +72,7 @@ async function phoneSignals(now: Date): Promise<Signal[]> {
   );
   const badUntil = now.getTime() + READ_AGAIN;
   return [
-    ...(beats.some((b) => b.focus)
+    ...(beats.some((b) => b.focus === true)
       ? [
           {
             badUntil,
@@ -80,7 +80,7 @@ async function phoneSignals(now: Date): Promise<Signal[]> {
           },
         ]
       : []),
-    ...(beats.some((b) => b.onCall)
+    ...(beats.some((b) => b.onCall === true)
       ? [{ badUntil, line: "on a phone call" }]
       : []),
   ];

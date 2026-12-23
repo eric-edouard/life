@@ -265,9 +265,10 @@ const pendantFactsOf = (
 ): IntegrationFacts => {
   const pendant = pendantOf(r);
   // Any phone's report: the one that has the Pendant may be put away while he uses another.
-  const phoneAt = r.life?.ok
-    ? r.life.value.phoneHeartbeats?.[0]?.observedAt
-    : undefined;
+  const phoneAt =
+    r.life?.ok === true
+      ? r.life.value.phoneHeartbeats?.[0]?.observedAt
+      : undefined;
   // Silence counts from the start of his waking hours at the earliest (a night is not silence).
   const woke = wokeAt(r.now, systemZone())?.toISOString();
   const spokeAt = r.turn?.ok ? (r.turn.value ?? null) : null;
