@@ -224,19 +224,20 @@ export const whatsappRoomOf = (chat: string, bridges = BRIDGES) =>
 /**
  * The Matrix event of a message id of Life's, `whatsapp:<chat>/<stanza>`: the bridge's one message in that chat's portal
  * whose own id ends `:<stanza>` (it is `<chat>:<sender>:<stanza>`, mautrix-whatsapp's `waid`). None for a `pk:` id (a
- * message with no stanza id), another chat's, or a stanza the bridge holds not once.
+ * message with no stanza id), another chat's, or a stanza the bridge holds not once. The id may name the chat by its phone
+ * or its `@lid`: one chat's messages hold both, since WhatsApp moves chats to `@lid`.
  */
 export function whatsappEventOf(chat: string, id: string, bridges = BRIDGES) {
-  const prefix = `whatsapp:${chat}/`;
-  const stanza = id.startsWith(prefix) ? id.slice(prefix.length) : "";
-  if (!stanza || stanza.includes(":")) {
+  const [, named, stanza] = /^whatsapp:([^/]+)\/([^:]+)$/.exec(id) ?? [];
+  if (named === undefined || stanza === undefined) {
     return undefined;
   }
   return withBridgeDb(
     "whatsapp",
     (db) => {
       const portal = portalOf(db, chat, bridges);
-      if (!portal) return undefined;
+      if (!portal || !whatsappAliases(db, chat).includes(named))
+        return undefined;
       const rows = db
         .query<{ mxid: string; id: string }, [string, string, number, string]>(
           "select mxid,id from message where room_id = ? and room_receiver=? and mxid like '$%' and substr(id, -?) = ? and id not like 'fake:%' limit 2"
@@ -254,7 +255,11 @@ export function whatsappEventOf(chat: string, id: string, bridges = BRIDGES) {
   );
 }
 
-/** Life's id for a message the bridge sent as Matrix event `event`, by its scoped stanza; the event when the bridge doesn't say. */
+/**
+ * Life's id for a message the bridge sent as Matrix event `event`, by its scoped stanza; the event when the bridge doesn't
+ * say. It names the chat as the bridge does, never as the draft did: the archive files the message under that id
+ * (`copyWhatsappBridge`), and a page finds the card that sent it by it (`sentByCard`).
+ */
 export const whatsappIdOf = (chat: string, event: string, bridges = BRIDGES) =>
   withBridgeDb(
     "whatsapp",
@@ -270,7 +275,7 @@ export const whatsappIdOf = (chat: string, event: string, bridges = BRIDGES) =>
         rows.length === 1 &&
         rows[0] &&
         sendStanza(db, chat, rows[0].id, portal.login);
-      return stanza ? `whatsapp:${chat}/${stanza}` : undefined;
+      return stanza ? `whatsapp:${portal.id}/${stanza}` : undefined;
     },
     WHATSAPP_BRIDGE_MESSAGE_SHAPE,
     bridges
