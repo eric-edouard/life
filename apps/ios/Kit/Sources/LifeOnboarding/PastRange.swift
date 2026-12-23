@@ -10,6 +10,11 @@ public enum PastRange {
         } catch { return 0 }
     }
 
+    /// The computer's label at the width of one of three choices.
+    public static func short(_ label: String) -> String {
+        label == "The last year" ? "1 year" : label.replacing("The last ", with: "")
+    }
+
     /// What reading it takes: its time, and its price where the reading is billed.
     public static func words(hours: Double, usd: Double?) -> String {
         let time =

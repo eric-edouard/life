@@ -10,6 +10,13 @@ struct PastRangeTests {
         #expect(PastRange.weeks(since: "soon", now: now) == 0)
     }
 
+    @Test func aChoiceIsShortEnoughForThreeAcross() {
+        #expect(
+            ["The last 3 months", "The last year", "Everything"].map(PastRange.short) == [
+                "3 months", "1 year", "Everything",
+            ])
+    }
+
     @Test func readingSaysItsTimeAndItsPriceOnlyWhenBilled() {
         #expect(PastRange.words(hours: 0.4, usd: nil) == "Less than an hour of reading.")
         #expect(PastRange.words(hours: 1.2, usd: 0.3) == "About 1 hour of reading, less than $1.")

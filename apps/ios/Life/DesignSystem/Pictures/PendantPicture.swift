@@ -9,6 +9,8 @@ struct PendantPicture: View {
     var isHanging = false
     /// The small square one, its light a bar.
     var isSquare = false
+    /// Its light spreads around it, for a page that sets how bright it is.
+    var glows = true
 
     private static let box = CGSize(width: 120, height: 238)
 
@@ -44,7 +46,7 @@ struct PendantPicture: View {
                     Path(ellipseIn: CGRect(x: 60 - radius, y: 176 - radius, width: radius * 2, height: radius * 2)),
                     with: .color(color))
             }
-            disc(20 + 40 * light, Palette.fg.opacity(light * 0.13))
+            if glows { disc(20 + 40 * light, Palette.fg.opacity(light * 0.13)) }
             guard isSquare else {
                 disc(36, Palette.frame)
                 disc(31, Palette.line)

@@ -87,7 +87,7 @@ struct ChatsPage: View {
     }
 
     /// Large text gets two across, so no name breaks.
-    private var isWide: Bool { typeSize.isAccessibilitySize }
+    private var isWide: Bool { typeSize > .large }
 
     /// Four across; a short last row stands in the middle.
     private var rows: [[Integration]] {

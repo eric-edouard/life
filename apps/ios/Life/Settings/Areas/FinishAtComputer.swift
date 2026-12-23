@@ -35,7 +35,7 @@ struct FinishAtComputer: View {
 
     var body: some View {
         let now = FinishStage(
-            step, view: settings.value, isOutOfReach: life.isOutOfReach,
+            step, view: settings.value, isOutOfReach: life.isOutOfReach, hasJustAsked: hasOpened,
             system: ComputerSystem(hostUpdates.platform))
         // Its page of the phone's setup is leaving: it goes as it was.
         let stage = presence.isShown ? now : last ?? now
@@ -130,7 +130,7 @@ struct FinishStageLook: View {
             title: isSetupDay && stage.state == .ask ? "Finish at your computer" : stage.title, lead: stage.lead,
             lines: stage.lines, failure: failure,
             button: stage.button(isOpening: isOpening),
-            isMain: ![.open, .locked].contains(stage.state), isBusy: isOpening, id: AID.finishAct, act: act
+            isMain: !stage.isTheirs, isBusy: isOpening, id: AID.finishAct, act: act
         ) {
             FinishPicture(state: stage.state, window: stage.window, system: stage.system)
                 .frame(maxWidth: Metrics.Settings.finishLaptop)
@@ -194,7 +194,7 @@ struct SetupStage<Picture: View>: View {
 
     @ViewBuilder private var steps: some View {
         if !lines.isEmpty {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
                 ForEach(lines, id: \.words) { FinishLineRow(line: $0) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -229,7 +229,6 @@ private struct FinishLineRow: View {
             }
             .fixedSize(horizontal: false, vertical: true)
         }
-        .frame(minHeight: Metrics.Settings.stepRow, alignment: .top)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(line.words)
         .accessibilityValue([spoken, line.note].compactMap(\.self).joined(separator: ". "))

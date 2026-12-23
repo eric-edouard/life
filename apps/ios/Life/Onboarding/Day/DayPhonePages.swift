@@ -88,7 +88,7 @@ struct AlertsPage: View {
         if !isLit, onboarding.wasNotAsked(.notifications) { return didNotAsk }
         if isLit { return "Only when something needs you.\nThe rest waits in the app." }
         guard isRefused else {
-            return "Life decides what can wait. Most of it can.\niPhone also asks about Focus, to keep quiet then."
+            return "Life decides what can wait.\nMost of it can."
         }
         return showsSettings
             ? "The right page opens.\nLife notices when you’re back." : "You’ll see what’s new when you open Life."

@@ -116,7 +116,7 @@ struct WornPendantPicture: View {
 
     var body: some View {
         DayBeat(animation: Motion.standard) { hasLanded in
-            PendantPicture(light: light, isHanging: true, isSquare: isSquare)
+            PendantPicture(light: light, isHanging: true, isSquare: isSquare, glows: false)
                 .overlay {
                     GeometryReader { space in
                         let one = space.size.width / 120
@@ -180,7 +180,7 @@ struct PendantPicks: View {
             VStack(spacing: Metrics.Spacing.m) {
                 ZStack {
                     if let kind {
-                        PendantPicture(light: 1, isHanging: true, isSquare: kind == .limitless)
+                        PendantPicture(light: 1, isHanging: true, isSquare: kind == .limitless, glows: false)
                     } else {
                         DayDrawing(box: CGSize(width: 120, height: 268), label: title) { context in
                             context.stroke(

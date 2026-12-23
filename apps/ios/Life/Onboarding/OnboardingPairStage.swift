@@ -31,8 +31,18 @@ struct OnboardingPairStage<LivePreview: View>: View {
                         style: StrokeStyle(lineWidth: Metrics.Stroke.reticleIdle, lineCap: .round)
                     )
                     .padding(Metrics.Spacing.l)
-                Glyph(.camera, size: 34)
-                    .foregroundStyle(Palette.muted)
+                // What to look for, where it will be.
+                LaptopPicture(screen: .blank)
+                    .overlay {
+                        GeometryReader { space in
+                            let scale = space.size.width / LaptopPicture.box.width
+                            CodePicture()
+                                .frame(width: LaptopPicture.glass.height * scale * 0.72)
+                                .aspectRatio(1, contentMode: .fit)
+                                .position(x: LaptopPicture.glass.midX * scale, y: LaptopPicture.glass.midY * scale)
+                        }
+                    }
+                    .padding(Metrics.Spacing.xxl)
 
             case .denied:
                 shape.fill(Palette.card)
@@ -48,6 +58,30 @@ struct OnboardingPairStage<LivePreview: View>: View {
         }
         .frame(width: viewfinderSize, height: viewfinderSize)
         .motion(Motion.onboardingStep, value: scannerState)
+    }
+}
+
+/// A code as Life's window shows it, drawn: it holds nothing.
+private struct CodePicture: View {
+    var body: some View {
+        Canvas { context, size in
+            context.scaleBy(x: size.width / 13, y: size.height / 13)
+            func fill(_ x: Int, _ y: Int, _ side: Int, _ color: Color) {
+                context.fill(Path(CGRect(x: x, y: y, width: side, height: side)), with: .color(color))
+            }
+            for (x, y) in [(0, 0), (8, 0), (0, 8)] {
+                fill(x, y, 5, Palette.fg)
+                fill(x + 1, y + 1, 3, Palette.paper)
+                fill(x + 2, y + 2, 1, Palette.fg)
+            }
+            for x in 0..<13 {
+                for y in 0..<13 where (x * 7 + y * 5 + x * y) % 3 == 0 {
+                    let isFinder = x < 6 && y < 6 || x > 6 && y < 6 || x < 6 && y > 6
+                    if !isFinder { fill(x, y, 1, Palette.fg) }
+                }
+            }
+        }
+        .accessibilityHidden(true)
     }
 }
 

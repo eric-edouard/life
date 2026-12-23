@@ -71,7 +71,7 @@ struct PastPage: View {
 
     private var howFar: some View {
         DayPage(
-            title: isLit ? "Reading starts tonight" : "How far back should Life read?",
+            title: isLit ? "Reading starts tonight" : "How far back\nshould Life read?",
             lead: isLit
                 ? "Newest weeks first. Life gets sharper every morning." : "Each dot is a week of your life."
         ) {
@@ -80,7 +80,8 @@ struct PastPage: View {
             if !isLit, let chosen {
                 VStack(spacing: Metrics.Spacing.m) {
                     ChoiceSelector(
-                        label: "How far back", choices: choices.map { ($0.from, $0.label) }, selection: chosen.from
+                        label: "How far back", choices: choices.map { ($0.from, PastRange.short($0.label)) },
+                        selection: chosen.from
                     ) { range = $0 }
                     Text(cost(chosen)).font(.line).foregroundStyle(Palette.muted)
                     SettingsFailure(text: failure)

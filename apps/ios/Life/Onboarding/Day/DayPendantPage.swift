@@ -84,9 +84,8 @@ struct DayPendantPage: View {
                     onboarding.setNoPendant(true)
                     return leave(.next)
                 }
-                kind = picked
+                (kind, isStarting) = (picked, true)
                 if onboarding.record.hasNoPendant { onboarding.setNoPendant(false) }
-                look()
             }
         } foot: {
             EmptyView()
@@ -104,11 +103,16 @@ struct DayPendantPage: View {
         } foot: {
             if isConnected { DayButton(title: "Next") { leave(.next) } } else { ways }
         }
+        // The page is in before Bluetooth asks or the search starts, so neither lands on an empty one.
+        .task { await lookOnceIn() }
     }
+
+    /// Nothing to choose, approve or mend yet: the page only waits.
+    private var isSearching: Bool { pairing == .looking && (isStarting || pairingSince != nil) }
 
     private var help: some View {
         VStack(spacing: Metrics.Spacing.m) {
-            if display.showsPairingBox, let kind {
+            if display.showsPairingBox, !isSearching, let kind {
                 PendantPairingBox(
                     name: "Your \(name)", pairing: pairing, battery: nil,
                     waitsForApproval: {
@@ -142,6 +146,8 @@ struct DayPendantPage: View {
                 DayButton(title: failure?.missedScan == true ? "Look again" : "Try again", isBusy: isStarting) {
                     look()
                 }
+            } else if isSearching {
+                DayWait(words: "Looking")
             } else if pairingSince == nil {
                 // Bluetooth was just allowed in iPhone Settings, or iPhone is asking now.
                 DayButton(title: "Look for it", isBusy: isStarting) { look() }
@@ -173,9 +179,14 @@ struct DayPendantPage: View {
         }
     }
 
+    private func lookOnceIn() async {
+        guard kind != nil, !isConnected, pairingSince == nil else { return }
+        do { try await Task.sleep(for: (Motion.onboardingTimings[.stageSettle] ?? .zero) * 2) } catch { return }
+        look()
+    }
+
     /// Bluetooth's own question first, then the search.
     private func look() {
-        guard !isStarting else { return }
         isStarting = true
         Task {
             await onboarding.allow(.pendant, pick: 0)

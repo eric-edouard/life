@@ -333,7 +333,6 @@ public enum Metrics {
         public static let finishMark: CGFloat = 20
         public static let stepMark: CGFloat = 22
         public static let stepColumn: CGFloat = 28
-        public static let stepRow: CGFloat = 34
     }
 
     /// The Home Screen widget's.
