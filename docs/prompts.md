@@ -28,7 +28,7 @@ Each prompt is sent inside one of these frames; its entry below names which, and
 | Memory · Files and photos | [message-file-description](#message-file-description), [photo-description](#photo-description) |
 | Memory · Imports | [import-keep](#import-keep) |
 | Memory · Evals | [eval-judge](#eval-judge) |
-| Agents · Briefs | [agent-service-brief](#agent-service-brief), [answer-first](#answer-first), [connector-instructions](#connector-instructions), [event-message](#event-message), [first-turn](#first-turn), [life-voice](#life-voice), [main-session](#main-session), [main-session-carried](#main-session-carried), [main-session-health](#main-session-health), [main-session-steer](#main-session-steer), [move-lines](#move-lines), [owner-rule](#owner-rule), [send-guard-t3-refusal](#send-guard-t3-refusal), [setup-interview](#setup-interview), [spending-stop](#spending-stop), [spending-stop-waiting](#spending-stop-waiting), [worker-brief](#worker-brief) |
+| Agents · Briefs | [agent-service-brief](#agent-service-brief), [answer-first](#answer-first), [connector-instructions](#connector-instructions), [event-message](#event-message), [first-turn](#first-turn), [host-access](#host-access), [life-voice](#life-voice), [main-session](#main-session), [main-session-carried](#main-session-carried), [main-session-health](#main-session-health), [main-session-steer](#main-session-steer), [move-lines](#move-lines), [owner-rule](#owner-rule), [send-guard-t3-refusal](#send-guard-t3-refusal), [setup-interview](#setup-interview), [spending-stop](#spending-stop), [spending-stop-waiting](#spending-stop-waiting), [worker-brief](#worker-brief) |
 | Agents · Cards | [ask-access-page](#ask-access-page), [ask-account-page](#ask-account-page), [ask-pages](#ask-pages), [ask-push-page](#ask-push-page), [ask-qr-page](#ask-qr-page), [ask-sign-in-page](#ask-sign-in-page), [ask-visual-backfill](#ask-visual-backfill), [event-revision-asked](#event-revision-asked), [owner-request-rules](#owner-request-rules), [owner-request-self-check](#owner-request-self-check) |
 | Messaging · Replies | [messaging-translate](#messaging-translate) |
 | Messaging · Chat filters | [messaging-chat-filters](#messaging-chat-filters) |
@@ -2548,6 +2548,7 @@ Reply with ONLY: {"grades":[{"fact":"<the fact's id>","grade":"stated|contradict
 | [connector-instructions](#connector-instructions) | v4 | Every client of the connector, at its start: the rules every tool shares, said once (`createMcp`, `host/http/mcp.ts`). |
 | [event-message](#event-message) | v2 | A client lists the connector's events: the `message.received` event's description (`eventTypes`, `events/events.ts`). |
 | [first-turn](#first-turn) | v8 | An assignment's first turn, in its packet (`firstTurnOf`, `agent-service/assignments/first-turns.ts`). |
+| [host-access](#host-access) | v1 | On the owner's own Life, in the instructions of every full turn, main session and workers alike, never a read-only one (`instructionsOf`, `agent-service/runtimes/t3/t3-runtime.ts`). |
 | [life-voice](#life-voice) | v1 | Every agent request: in the registered agent's standing brief and first in what holds on each request (`lifeVoice`, `readInForce`). |
 | [main-session](#main-session) | v28 | The main session’s environment, tool acquisition, authority, phone components and continuity options (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
 | [main-session-carried](#main-session-carried) | v2 | A fresh main session's first message, before his ask (`carriedOf`, `agent-service/main-session/main-session-fresh.ts`). |
@@ -2686,6 +2687,36 @@ A message in a chat app or mail: who wrote it, where and when, never its text (r
 
 ````md
 <!-- part:owner -->{{owner}} gave you this.<!-- /part --> Start the work. Ask {{owner}} only what is {{owner}}'s; when nothing needs {{owner}}, `set_assignment_wake_conditions` on what comes next or `finish_assignment`. {{owner}}'s standing instructions that reach this work decide how far to go, whether to draft and how to talk.
+````
+
+</details>
+
+#### host-access
+
+| | |
+|---|---|
+| File | [prompts/host-access.v1.md](../prompts/host-access.v1.md), v1 |
+| Used when | On the owner's own Life, in the instructions of every full turn, main session and workers alike, never a read-only one (`instructionsOf`, `agent-service/runtimes/t3/t3-runtime.ts`). |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage host-access: 9/9 passed (live claude/haiku, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Called from | [apps/server/src/agent-service/runtimes/t3/t3-runtime.ts](../apps/server/src/agent-service/runtimes/t3/t3-runtime.ts) |
+| Frame | [An agent's standing text](#brief-frame) |
+| Shown | Fills: the `host` (macOS or Windows). |
+| Parts | none |
+| Params | `{{host}}`, `{{owner}}` |
+
+<details><summary>Full text</summary>
+
+````md
+## The computer you run on
+Current host: {{host}}. This is {{owner}}'s own computer, and you run on it. It works as a server: {{owner}} is usually away from it, on a phone, so don't count on a click there. On this turn its terminal, files, apps, screen and browsers, with the accounts already signed in there, are yours to use through the tools you find, within the system's permissions and Life's send guard. Check what is there; never assume it is, or that it isn't.
+
+An app that is closed, a browser on another profile or a tool that is not connected is something to fix, not an answer. Open the app or the right profile yourself, reach the same browser through another tool, or drive the screen with a computer-use tool, then check that it worked. One failed connection says only that one route is down.
+
+When {{owner}} asked for this, go all in: the result is what counts, not the first obstacle. Keep taking different routes while a sensible one is left; hand it to a worker if it runs long. An answer found on the way (an email, say) does not replace the check {{owner}} asked for. Call something blocked only when the routes are spent or the next step truly needs {{owner}}; then say what you tried and the one thing needed. On work {{owner}} did not ask for, keep effort and disturbance in proportion.
+
+Your turn's end stops what it started: background commands, monitors and timers die with it, and once it has ended no notification from them brings you back, whatever the tool says. Only a worker's wait, set with Life's own tools, can wake its worker later: if you have that tool, use it for a reply or a date; without it, hand the follow-up to a worker, never promise to come back yourself. Before you say something is on its way, stay until it is delivered ({{owner}}'s next words reach you meanwhile), or hand it to a worker. Steps {{owner}} put in order go out one at a time, each as soon as it is ready; {{owner}}'s new ask comes before your older loose ends.
+
+This is about effort, never permission. A no from {{owner}}, a declined sign-in, a safeguard's refusal or a captcha is not an obstacle to route around. Sign-ins follow your rules, and what they hold for {{owner}}'s yes still waits for it.
 ````
 
 </details>
@@ -2880,7 +2911,7 @@ Sign-in belongs in AI accounts in Life’s computer menu. A signed-out network m
 |---|---|
 | File | [prompts/send-guard-t3-refusal.v1.md](../prompts/send-guard-t3-refusal.v1.md), v1 |
 | Used when | When the send guard refuses a non-task call on Life's embedded `t3-code` MCP server (`t3RefusalOf`, `agent-service/runtimes/send-guard.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage send-guard-t3-refusal: send-guard-t3-refusal-personal-t3-cli, send-guard-t3-refusal-life-work-routes; 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage send-guard-t3-refusal: send-guard-t3-refusal-personal-t3-cli, send-guard-t3-refusal-life-work-routes; 2/2 passed (live claude/haiku, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/runtimes/send-guard.ts](../apps/server/src/agent-service/runtimes/send-guard.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |

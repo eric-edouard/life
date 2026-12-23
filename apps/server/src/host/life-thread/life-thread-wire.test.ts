@@ -138,9 +138,9 @@ beforeEach(async () => {
       "readPeople"
     ).mockResolvedValue(PEOPLE),
     spyOn(
-      await import("../../memory/needs-owner/owner-request-poll-slices"),
-      "readBaseScoped"
-    ).mockResolvedValue({ matters: [] } as never),
+      await import("../../memory/needs-owner/owner-request-model"),
+      "readRequestMatters"
+    ).mockResolvedValue([]),
     spyOn(
       await import("../../memory/owner-requests/draft-send"),
       "sendDraft"

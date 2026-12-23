@@ -130,9 +130,9 @@ lookup of deferred tool schemas (`ToolSearch`, `tool_search`, by exact name: it 
 it. Web: Claude Code's WebSearch and WebFetch are its own tools, so the guard sees and refuses them; Codex's hosted web
 search is off on a `reads` thread (`hostedWebSearchOffThreads`, Life's T3 patch 0006), so its page opens can't carry
 his data to an address a stranger's words named; Pi has no web tool. It runs on the same T3 instance as a full turn, so,
-by the owner's decision of 19 Dec 2026, its context may carry his instruction files, his skill list and his MCP
-servers' tool lists (those servers start for it), while his own plugins and hooks stay out as for every agent (`personalHooksAndPlugins: false`,
-T3 patch 0006); it is told up front which of its tool servers it can call
+its context carries no more of his own setup than a full turn's: nothing on Claude; on Codex and Pi, by the owner's decision of
+19 Dec 2026, his instruction files, skill list and MCP servers' tool lists (those servers start for it), never his plugins or
+hooks (`personalHooksAndPlugins: false`, T3 patch 0006); it is told up front which of its tool servers it can call
 (`readsLimitOf`: `agent_service`, and `life_connector` on his own Life), and the
 guard refuses the rest. A reads thread is resumed only by a read-only turn (its nudge), never by a full one. If he
 forks a reads thread in his own T3 app, the fork is an ordinary thread with full power: his own act. T3 gives every session its
@@ -197,17 +197,16 @@ that hand facts and never words (a payment's category, the money app's own word,
 
 On the embedded T3 (`agent-service/runtimes/t3/`), a turn is one T3 thread run on one of T3's own provider instances:
 T3 owns their setup, sign-in, installs, updates and catalog (the owner's direction of 19 Dec 2026), and Life writes
-none (it took out once the ones it had written into its old homes, `t3SettingsOf`). They run on native homes: his
-instruction files, skills and MCP servers, as his own sessions see them (the owner's "intelligence parity with
-personal T3", 18 Dec 2026), but none of his own hooks or plugins (his decision of 17 Dec 2026 for Codex, his ruling of
-18 Dec 2026 for Claude, `.claude/rules/agent-service.md`, regression case `main-session-runs-his-hooks`). Life holds
+none (it took out once the ones it had written into its old homes, `t3SettingsOf`). They run signed in as he is
+and otherwise fresh, with only what Life gives them (the owner's ruling of 23 Dec 2026, "fresh context, only what they need from life", which reverses his "intelligence parity with personal T3" of 18 Dec 2026):
+on Claude nothing of his own setup loads: no settings file, instruction file, skill, plugin, hook, MCP server or claude.ai connector, and no memory of Claude's own; on Codex and Pi none of his hooks or plugins, while their instruction files, skills and MCP servers still load until each has a home of Life's own (`plan/2026-12-23-fresh-agents.md`)
+(cases `agents-start-fresh`, `main-session-runs-his-hooks`). Life holds
 T3's `personalHooksAndPlugins: false` (`T3_SETTINGS_LIFE_HOLDS`), and Life's T3 patch 0006 enforces it for every
-driver while T3's own tool hooks keep running: Claude Code gets `disableAllHooks` and each plugin a settings file
-enables off by name; Codex each hook it lists (but T3's own and managed ones) and each installed plugin off by name;
+driver while T3's own tool hooks keep running: Claude Code starts with no settings source and only T3's own MCP servers (`settingSources: []`, `strictMcpConfig`); Codex each hook it lists (but T3's own and managed ones) and each installed plugin off by name;
 Pi starts with `--no-extensions`, its own built-ins and T3's extension loaded by name, in sessions and probes (a Pi
-package's skills and prompt templates still load: Pi has no switch for them). Live: real Claude Code, Codex and Pi on
-the patched pin ran none of a made-up home's hooks, plugins or extensions, and still loaded its instruction file,
-skill and MCP server (`t3-tool-hooks.test.ts`, `t3-pi-parity.test.ts`, 19 Dec 2026). The server runs in his shell's home and PATH, the guard's facts and the agents' mark
+package's skills and prompt templates still load: Pi has no switch for them). Tests start the real programs on a made-up home: Claude
+Code loads none of it (`t3-tool-hooks-personal.test.ts`), Codex and Pi none of its hooks, plugins or extensions, and still its
+instruction file, skill and MCP server (`t3-pi-parity.test.ts`). The server runs in his shell's home and PATH, the guard's facts and the agents' mark
 (`agentEnvOf`), never a secret of Life's. A turn runs only on an instance T3 lists ready, signed in and with every
 host hook (`hostHooks`: the send guard as tool hooks on every call, the agent's instructions on its own thread, his
 hooks and plugins kept out), while T3 runs on the settings Life wrote (its `toolHooks` and `personalHooksAndPlugins:
@@ -233,8 +232,7 @@ other script. Life's two tool servers reach the thread through T3's own MCP
 gateway under a key Life arms for one turn and disarms at its end (`host.armMcpDoors`, T3 patch 0015), so a call
 outliving its turn is refused, never served under the next turn's key. A healthy main session stays loaded between his turns,
 only when T3's own record, read after the turn, shows nothing left that could act by itself (`whyNotKeptWarm`), and no
-Claude session there can schedule a job of its own (`CLAUDE_CODE_DISABLE_CRON`), unless his own Claude settings turn scheduled jobs back
-on: a turn that made one is then unloaded, but one made by a subagent is not seen;
+Claude session there can schedule a job of its own (`CLAUDE_CODE_DISABLE_CRON`; his own Claude settings, which could turn it back on, are not read);
 every worker, `reads` turn and failed or stopped turn is unloaded. A session with no claimed turn gets an empty key, which arms nothing and authenticates nowhere.
 Real Claude Code delegating to real Codex on the embedded T3 (`t3-delegation.test.ts`, 19 Dec 2026): a waited local task
 let through; the child's Life call authenticated as the root's turn with its own key; its send refused by the guard
@@ -762,7 +760,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   (`apps/server/src/agent-service/runtimes/t3/t3-server.ts`, each with its upstream citation) T3's analytics (`T3CODE_TELEMETRY_ENABLED=false`,
   `DO_NOT_TRACK=1`), Playwriter telemetry (`PLAYWRITER_TELEMETRY=0`, inherited by detached Playwriter relays alongside `DO_NOT_TRACK=1`), OTLP export (no address, held at each launch), its update hand-off, background `git fetch`, the
   preview tunnel, guest sharing, the MCP gateway, workflows, prompt suggestions and the continuation of runs cut by a
-  restart; no T3 Connect or relay address is configured. On the owner's own Life (`isOwnLife`), embedded T3 startup also seeds Life's default bundled `web-automation` skill (`assets/default-skills/web-automation/`, Playwriter workflow adapted under MIT) and Anthropic's `frontend-design` skill (`assets/default-skills/frontend-design/`, Apache 2.0, unchanged: text only, no scripts), each once into `~/.agents/skills/<name>` with a single-source link at `~/.claude/skills/<name>`, recorded in `MACHINE_DIR/default-skills.json` with per-file SHA-256 hashes so untouched bundled files fast-forward cleanly while edits, replacements and deletions stick permanently across restarts, checkouts and provider switches (never on a demo/second Life or read-only turn). Seeding makes zero network calls and installs nothing at startup; `t3LaunchOf` and `agentEnvOf` expose Life's bundled `node` (fallback on `PATH`), `LIFE_BUN` (`BUN_BE_BUN=1`) and `~/.bun/bin` on both macOS and Windows. On a full turn when first needed (after checking local Chrome and macOS Safari readiness, including `/usr/bin/safaridriver --mcp` and `osascript` for Safari tabs), an agent may install `playwriter` (`registry.npmjs.org`) and headless Chrome for Testing for public pages under Life's existing full-turn CLI authorization, while installing desktop Google Chrome, adding the Playwriter Chrome extension (`chromewebstore.google.com`), enabling OS/Safari permissions, costs, or sharing private data with a new service still require explicit owner approval. Life's sign-in browsers (`site-sign-in.ts`, `sign-in-browser.ts`) use only publisher-verified desktop Google Chrome installations (never unsigned `~/.playwriter/browsers/` caches). Life's send guard blocks known messaging URLs in any shell command's text (including `playwriter` and `osascript`) and refuses all shell/browser tools on `reads` turns, but (as noted under Agents) cannot inspect already-open Chrome or Safari messaging tabs or dynamically built URLs; the card gate for outward actions still applies across both Chrome and Safari. Its provider upkeep is T3's, as in his own T3 (the owner's
+  restart; no T3 Connect or relay address is configured. Life's own skills, `web-automation` (`assets/default-skills/web-automation/`, Playwriter workflow adapted under MIT) and Anthropic's `frontend-design` (`assets/default-skills/frontend-design/`, Apache 2.0, unchanged: text only, no scripts), are read from Life itself and never copied into a person's home. `t3LaunchOf` and `agentEnvOf` expose Life's bundled `node` (fallback on `PATH`), `LIFE_BUN` (`BUN_BE_BUN=1`) and `~/.bun/bin` on both macOS and Windows. On a full turn when first needed (after checking local Chrome and macOS Safari readiness, including `/usr/bin/safaridriver --mcp` and `osascript` for Safari tabs), an agent may install `playwriter` (`registry.npmjs.org`) and headless Chrome for Testing for public pages under Life's existing full-turn CLI authorization, while installing desktop Google Chrome, adding the Playwriter Chrome extension (`chromewebstore.google.com`), enabling OS/Safari permissions, costs, or sharing private data with a new service still require explicit owner approval. Life's sign-in browsers (`site-sign-in.ts`, `sign-in-browser.ts`) use only publisher-verified desktop Google Chrome installations (never unsigned `~/.playwriter/browsers/` caches). Life's send guard blocks known messaging URLs in any shell command's text (including `playwriter` and `osascript`) and refuses all shell/browser tools on `reads` turns, but (as noted under Agents) cannot inspect already-open Chrome or Safari messaging tabs or dynamically built URLs; the card gate for outward actions still applies across both Chrome and Safari. Its provider upkeep is T3's, as in his own T3 (the owner's
   direction of 19 Dec 2026: T3 owns setup, sign-in, installs and updates): each provider instance he leaves on is
   checked by running its CLI (which may reach its vendor), T3 asks where each provider publishes its versions (its
   package registry `registry.npmjs.org`, its vendor's releases, Homebrew) and fetches its model manifest from GitHub

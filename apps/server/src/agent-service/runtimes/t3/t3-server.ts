@@ -62,6 +62,9 @@ export const T3_ENV_KEYS = [
   "SHELL",
 ] as const;
 
+/** The owner's own Claude Code `autoCompactWindow`, in tokens: his choice, moved here on 23 Dec 2026, not a limit of Life's. */
+const AUTO_COMPACT_WINDOW = "400000";
+
 /** Fresh secrets for one launch, never written to disk or a command line. */
 export interface T3LaunchSecrets {
   /** Derives the rotating desktop bootstrap token the client signs in with (step 1.3). */
@@ -125,8 +128,12 @@ export interface T3Launch {
  * - `desktopAppUpdate: false`: no update handed to a desktop app; no telemetry pipes or OTLP addresses given;
  * - `T3CODE_TELEMETRY_ENABLED=false` and `DO_NOT_TRACK=1`: no product analytics;
  * - `shellEnvironmentPrepared: true`: it doesn't read his login shell's environment;
- * - `MCP_CONNECTION_NONBLOCKING=1`: a resumed Claude session answers at once, as a fresh one does, and his own MCP
- *   servers (his Claude Code config's, claude.ai connectors included) join as they connect. T3 otherwise blocks a resume on all of them
+ * - `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`: Claude reads and writes no memory of its own; Life's is the one memory;
+ * - `CLAUDE_CODE_ENABLE_TODO_TOOLS=1`: Claude keeps its task list, which the turn's plan is read from;
+ * - `CLAUDE_CODE_AUTO_COMPACT_WINDOW`: where Claude compacts a conversation, the owner's own number, which came from his
+ *   settings file until agents stopped reading it (`AUTO_COMPACT_WINDOW`);
+ * - `MCP_CONNECTION_NONBLOCKING=1`: a resumed Claude session answers at once, as a fresh one does, and MCP servers join
+ *   as they connect. T3 otherwise blocks a resume on all of them
  *   (`claudeQueryEnvironment`, `ClaudeAdapter.ts` at the pin; an explicit value wins), 2 to 6 s before every turn
  *   after a session's first. Life's tool bridges are untouched: T3 registers them after the boot and waits for them;
  * - `CLAUDE_CODE_DISABLE_CRON=1`: no Claude session here has its own scheduled jobs (`CronCreate`, `/loop`), which live
@@ -251,7 +258,10 @@ export function t3LaunchOf(
     cwd: path.join(base, "work"),
     env: allowlistEnv(T3_ENV_KEYS, {
       ...baseAgentEnv,
+      CLAUDE_CODE_AUTO_COMPACT_WINDOW: AUTO_COMPACT_WINDOW,
+      CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
       CLAUDE_CODE_DISABLE_CRON: "1",
+      CLAUDE_CODE_ENABLE_TODO_TOOLS: "1",
       DO_NOT_TRACK: "1",
       HOME: agentEnv.HOME ?? home,
       MCP_CONNECTION_NONBLOCKING: "1",

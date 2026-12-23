@@ -277,6 +277,13 @@ test("t3-orchestration-tools-listed: every T3 tool but a local task is refused o
       { ...facts, owner: "Avery" }
     )
   ).toContain("Avery's personal T3");
+  // A wait for a background command says what holds here: it dies with the turn (a promised render did, 23 Dec 2026).
+  expect(
+    sendRefusalOf(
+      { tool_input: {}, tool_name: "mcp__t3-code__t3_background_wait" },
+      facts
+    )
+  ).toContain("Stay in the turn until the command is done");
   for (const [tool, input] of [
     // A task in another environment leaves the Mac; a target the guard can't read might.
     [

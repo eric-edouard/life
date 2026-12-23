@@ -3,7 +3,6 @@ import { join } from "node:path";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 
-import { watchHolds } from "../../core/event-loop";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { isOn, off } from "../../core/outputs";
@@ -27,6 +26,7 @@ import {
 } from "../health/update-checks-policy";
 import { hostPlatform } from "../platform/host-platform";
 import { syncEmbedderModel } from "../watcher/watch-jobs";
+import { watchHolds } from "./gateway-holds";
 import { artifactRoutes } from "./artifact-routes";
 import { askFileRoutes } from "./ask-files-routes";
 import type { Admitted } from "./auth";
