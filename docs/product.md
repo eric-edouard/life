@@ -210,7 +210,7 @@ after the tap reach Life as his continuation, which steers the answer under way.
 While he can still add to it, the thread's working line ends with a quiet "Still listening" and bars at rest; his voice
 moves the bars, his words then show in the composer, and the line fades when Life stops listening. Its room is kept, so nothing moves.
 He needn't tap (his rulings of 21 Dec 2026: hands-free yes, ship live): once his speech ends (2 s of quiet), the paired
-computer checks everything since the wake, waited up to 4 s, and the words go by themselves as Send would send them,
+computer checks everything since the wake, waited up to 12 s, and the words go by themselves as Send would send them,
 but only when "Hey Life" opens them in his voice. A later part that is clearly someone else's is left out. A bystander's
 "Hey Life", a part that could be his or not, one too short to tell, or no answer in time sends nothing, and the
 pendant's ask stays his ask, as before. Speaking on

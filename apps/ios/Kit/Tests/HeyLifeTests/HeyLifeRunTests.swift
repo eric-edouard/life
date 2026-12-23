@@ -334,17 +334,6 @@ private let request: [(String, TimeInterval, TimeInterval)] = [("Hey Life,", 0.1
         #expect(world.sent.count == 1)
     }
 
-    /// The pendant's ask reached Life first and the phone read its entry, with no span to say what it covers.
-    @Test func aYesAfterThePendantsAskStartedSendsNothing() async {
-        let world = World()
-        world.holdsCheck = true
-        await world.askThenQuiet()
-        world.change { $0.answering(entry: 7, wakeStart: t0) }
-        await world.release()
-        #expect(world.sent.isEmpty)
-        #expect(world.asks.shown?.phase == .answering(entry: 7, step: nil))
-    }
-
     @Test func aNewWakeEndsTheOldWait() async {
         let world = World()
         world.holdsCheck = true

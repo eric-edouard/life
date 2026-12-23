@@ -351,6 +351,10 @@ public struct HeyLifeAsks: Equatable, Sendable {
             return
         }
         let targetPhase = HeyLifeState.Phase.answering(entry: entry, step: nil)
+        // The entry is here already (the pendant's ask): the send Life refused gets no id of its own, so it goes.
+        if let localKey, tracked[index].entries.contains(where: { $0.entryId == entry }) {
+            tracked[index].entries.removeAll { $0.entryId == nil && $0.localKey == localKey }
+        }
         if let eIdx = tracked[index].entries.firstIndex(where: {
             $0.entryId == entry || (localKey != nil && $0.localKey == localKey)
                 || (localKey == nil && $0.isTapOrVerified && $0.entryId == nil)
@@ -693,14 +697,6 @@ public struct HeyLifeAsks: Equatable, Sendable {
                 $0.isTapOrVerified && $0.wakeStart.map { Self.isSame($0, activeWake) } == true
             })
         else { return false }
-        // Life already has this wake's entry (the pendant's ask got there first): that entry is what is happening.
-        if tracked[index].entries.contains(where: {
-            $0.entryId != nil && $0.wakeStart.map { Self.isSame($0, activeWake) } == true
-        }) {
-            tracked[index].active = nil
-            rebuildProjected()
-            return false
-        }
         let start = audioStart ?? activeWake
         let end = max(start, audioEnd ?? speechEnd)
         tracked[index].entries.append(

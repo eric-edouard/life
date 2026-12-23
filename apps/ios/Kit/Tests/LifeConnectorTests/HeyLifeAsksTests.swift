@@ -57,6 +57,31 @@ private func entry(
     #expect(asks.nextChange == nil)
 }
 
+/// The pendant's ask reached Life first, cut short of his speech: the phone's late send goes as a follow-up, and Life
+/// refuses it for the wake it already has.
+@Test func aLateSendRefusedForTheWakeLifeHasLeavesThatEntryShown() throws {
+    var asks = HeyLifeAsks()
+    let start = t0
+    asks.heard(wake(0), joinGap: 15)
+    asks.heard(level: 0.8, at: t0.addingTimeInterval(3), joinGap: 15)
+    let end = t0.addingTimeInterval(3)
+    asks.speechEnded(wakeStart: start, at: end)
+    let ask = try #require(asks.shown?.id)
+    asks.received([try entry(7, at: 2, wakeStart: 0, speechStart: 0, speechEnd: 1.5, askKey: "pendant")])
+    #expect(asks.shown?.isContinuation == true)
+    let sends = asks.sentVerifiedContinuation(
+        ask: ask, words: "Made-up ask", speechEnd: end, audioStart: start, audioEnd: end, localKey: "phone")
+    #expect(sends)
+    asks.answering(entry: 7, wakeStart: start, localKey: "phone")
+    #expect(asks.shown?.phase == .answering(entry: 7, step: nil))
+    #expect(asks.shown?.sent == nil)
+    asks.received([
+        try entry(
+            7, at: 2, wakeStart: 0, speechStart: 0, speechEnd: 1.5, askKey: "pendant", answer: "Made-up answer")
+    ])
+    #expect(asks.shown?.phase == .answered(entry: 7, firstLine: "Made-up answer"))
+}
+
 @Test func hisSpeechEndingSaysTranscribingAtOnceAndOnlyForItsOwnListeningWake() throws {
     var asks = HeyLifeAsks()
     asks.heard(wake(0), joinGap: 15)
