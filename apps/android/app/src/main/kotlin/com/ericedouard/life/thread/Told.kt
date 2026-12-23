@@ -47,6 +47,9 @@ data class Told(val entries: Set<String> = emptySet()) {
             )
         }
 
+    /** Whether this very ring was told before: his Undo or a change of its words shows it again, and it never sounds twice. */
+    fun hasRung(ring: Reminder): Boolean = entries.any { it.startsWith("$RING${ring.id}/") && it.endsWith("/${ring.ring}") }
+
     companion object {
         /** How the tag of a thread notification starts: the service's own notification has none. */
         const val TAG = "thread/"
