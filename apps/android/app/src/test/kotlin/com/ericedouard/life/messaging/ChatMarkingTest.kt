@@ -11,6 +11,8 @@ import com.ericedouard.life.connector.ReadReceipt
 import com.ericedouard.life.connector.Receipts
 import com.ericedouard.life.connector.readReceipt
 import com.sun.net.httpserver.HttpExchange
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
@@ -29,6 +31,7 @@ import org.junit.Test
 import java.io.File
 import java.time.Instant
 import java.time.ZoneId
+import java.util.concurrent.CountDownLatch
 
 /** His marks and read receipts, over the real client and a made-up Life: the iPhone's `ChatMarkingTests`. */
 class ChatMarkingTest {
@@ -287,9 +290,54 @@ class ChatMarkingTest {
         page.look()
         assertEquals(0, changes.size)
         isOutOfReach = false
+        // Life refuses the token, and no new one comes: the receipt was asked, and did not run.
+        life.mcp = { exchange, _ -> exchange.answer(401) }
+        life.token = { exchange, _ -> exchange.answer(503) }
+        page.refresh()
+        assertFalse(chats.readAsSeen(page, page.readTo, page.receipts))
+        life.mcp = null
         page.refresh()
         page.look()
-        assertEquals(listOf("act_in_chat"), changes.map { it.first })
+        assertEquals(listOf("act_in_chat", "act_in_chat"), changes.map { it.first })
+    }
+
+    /** The first is stuck, his tap's goes through, then the first proves never to have run: the one that went still counts. */
+    @Test fun aReceiptThatWentOutlivesAnOlderCallThatNeverRan() = runBlocking {
+        receiptsOn = setOf("whatsapp")
+        chats.list.refresh()
+        val page = chats.page(ChatTarget(chat = WHATSAPP))
+        page.open()
+        val arrived = CompletableDeferred<Unit>()
+        val release = CountDownLatch(1)
+        life.mcp = { exchange, _ ->
+            life.mcp = null
+            arrived.complete(Unit)
+            release.await()
+            exchange.answer(401)
+        }
+        life.token = { exchange, _ -> exchange.answer(503) }
+        val first = async { chats.readAsSeen(page, page.readTo, page.receipts) }
+        arrived.await()
+        assertTrue("one on its way is not sent beside itself", chats.readAsSeen(page, page.readTo, page.receipts))
+        chats.mark(page, ChatMark.Read)
+        release.countDown()
+        assertFalse(first.await())
+        assertTrue(chats.readAsSeen(page, page.readTo, page.receipts))
+        assertEquals(listOf("act_in_chat", "change_local_chat_state", "act_in_chat", "change_local_chat_state"), changes.map { it.first })
+    }
+
+    /** Life may have moved the read before the network said no: the lists are read again, with no word of it. */
+    @Test fun aRefusedReadAsSeenReadsTheListsAgain() = runBlocking {
+        receiptsOn = setOf("whatsapp")
+        chats.list.refresh()
+        val page = chats.page(ChatTarget(chat = WHATSAPP))
+        page.open()
+        receiptAnswer = fixture("act_in_chat_refused").toString()
+        val asked = life.bodies.size
+        assertFalse(chats.readAsSeen(page, page.readTo, page.receipts))
+        assertEquals("the act, then the list", asked + 2, life.bodies.size)
+        assertTrue("read_chat_list" in life.bodies.last())
+        assertNull(chats.notSaved(page.target))
     }
 
     /** Life's no comes inside an answer that is no error. */

@@ -130,15 +130,20 @@ class Chats(
 
     /** The receipts Life answered, or that may have gone: none goes again but by his tap. */
     private val receiptsGone = mutableSetOf<ReadReceipt>()
+    /** Those whose answer is awaited, one entry per call: apart, so a call that never left forgets no other's. */
+    private val receiptsOnTheWay = mutableListOf<ReadReceipt>()
 
     private suspend fun LifeAPI.send(receipt: ReadReceipt) {
-        val isFirst = receiptsGone.add(receipt)
+        var hasNeverLeft = false
+        receiptsOnTheWay += receipt
         try {
             sendReadReceipt(receipt)
         } catch (e: LifeError) {
-            // It never reached Life.
-            if (isFirst && !e.isLost && e !is LifeError.Refused) receiptsGone -= receipt
+            hasNeverLeft = !e.isLost && e !is LifeError.Refused
             throw e
+        } finally {
+            receiptsOnTheWay -= receipt
+            if (!hasNeverLeft) receiptsGone += receipt
         }
     }
 
@@ -147,10 +152,10 @@ class Chats(
     suspend fun readAsSeen(page: ChatPageModel, chats: List<ReadTo>, receipts: List<ReadReceipt>): Boolean {
         val api = api()
         if (chats.isEmpty() || api == null || isOutOfReach()) return false
-        if (api.write(page.target, chats, receipts - receiptsGone, ChatMark.Read) != null) return false
-        // The tab's count: a read that changes no mark wakes no poll.
+        val error = api.write(page.target, chats, receipts - receiptsGone - receiptsOnTheWay, ChatMark.Read)
+        // The tab's count: a read that changes no mark wakes no poll. Refused too, as for his tap.
         refreshLists()
-        return true
+        return error == null
     }
 
     private suspend fun LifeAPI.write(target: ChatTarget, chats: List<ReadTo>, receipts: List<ReadReceipt>, mark: ChatMark): LifeError? {
