@@ -3,8 +3,13 @@ import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { WINDOWS } from "../../core/platform";
+import { isMac, WINDOWS } from "../../core/platform";
 import { isCodeFieldNameOf, signInOnSite } from "./site-sign-in";
+
+/** Only macOS has codesign: on Linux the check can't finish, and Chrome is refused all the same. */
+const REFUSED = isMac
+  ? "Chrome failed publisher verification"
+  : "couldn't finish checking that Chrome comes from Google";
 
 const temps: string[] = [];
 const makeTemp = () => {
@@ -58,7 +63,7 @@ describe("a site sign-in's destination and browser guard", () => {
         url: "https://example.com/login",
         windows: false,
       })
-    ).rejects.toThrow("Chrome failed publisher verification");
+    ).rejects.toThrow(REFUSED);
     expect(await Bun.file(marker).exists()).toBe(false);
   });
 });

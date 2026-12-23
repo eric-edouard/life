@@ -74,7 +74,7 @@ private struct AnswerActions: View {
             }
         }
         .motion(Motion.react, value: isCopied)
-        .sensoryFeedback(.success, trigger: isCopied) { _, isCopied in isCopied }
+        .haptic(.success, trigger: isCopied) { _, isCopied in isCopied }
         .task(id: isCopied) {
             guard isCopied else { return }
             do {
