@@ -28,6 +28,10 @@
       "name": "Person page top inputs",
       "description": "Gathers what the top of a person's page is written from, and adds it and the counts to the phone's read."
     },
+    "apps/server/src/host/matters/person-portrait-inputs.ts": {
+      "name": "Person portrait inputs",
+      "description": "Gathers what a person's portrait is told from, on Claude alone, and says when the phone may show it."
+    },
     "apps/server/src/host/matters/running-matters-call.ts": {
       "name": "Running matters request",
       "description": "Fetches running matters and the owner's situation from the gateway for the Ask Life session."

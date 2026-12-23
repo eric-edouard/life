@@ -249,9 +249,9 @@ test("signed out or over the reserve asks nothing, stops the pass and leaves no 
   // Signed out while the first calls run: those fail, no later one starts, none is a try used.
   let isSignedIn = true;
   mayAsk = () => Promise.resolve(isSignedIn);
-  ask.mockImplementation(() => {
+  ask.mockImplementation((): Promise<never> => {
     isSignedIn = false;
-    return Promise.reject<never>(new Error("signed out"));
+    return Promise.reject(new Error("signed out"));
   });
   expect(await pass()).toEqual({ failed: 0, written: 0 });
   expect(ask.mock.calls.length).toBeLessThanOrEqual(2);
@@ -260,6 +260,37 @@ test("signed out or over the reserve asks nothing, stops the pass and leaves no 
   isSignedIn = true;
   ask.mockResolvedValue(said({ text: "All is well." }));
   expect(await pass()).toEqual({ failed: 0, written: 6 });
+});
+
+test("the engine is read once for five minutes of calls, however many pages there are, and again after that", async () => {
+  shown = new Map(
+    Array.from({ length: 6 }, (_, i) => [
+      `person:test-${i}`,
+      inputOf(`Person ${i} is home.`),
+    ])
+  );
+  let reads = 0;
+  mayAsk = () => {
+    reads += 1;
+    return Promise.resolve(true);
+  };
+  ask.mockResolvedValue(said({ text: "All is well." }));
+  expect((await pass()).written).toBe(6);
+  expect(reads).toBe(1);
+
+  shown = new Map([
+    [ANA, inputOf("Ana is home.")],
+    [BEN, inputOf("Ben is home.")],
+    ["person:test-late", inputOf("Late is home.")],
+  ]);
+  reads = 0;
+  const later = new Date(clock().getTime() + 5 * MIN);
+  ask.mockImplementation(() => {
+    setSystemTime(later);
+    return Promise.resolve(said({ text: "All is well." }));
+  });
+  expect((await pass()).written).toBe(3);
+  expect(reads).toBe(2);
 });
 
 test("an engine that can't say whether it is signed in is asked", async () => {
@@ -272,9 +303,7 @@ test("one failure stops no one else; three in a row end the pass, and every call
     [ANA, inputOf("Ana is away for now.")],
     [BEN, inputOf("Ben is moving.")],
   ]);
-  ask.mockImplementationOnce(() =>
-    Promise.reject<never>(new Error("no answer"))
-  );
+  ask.mockRejectedValueOnce(new Error("no answer"));
   ask.mockResolvedValue(said({ text: "All is well." }));
   expect(await pass()).toEqual({ failed: 1, written: 1 });
   expect(ask.mock.calls[0]?.[0].timeoutMs).toBe(3 * MIN);

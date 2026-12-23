@@ -31,7 +31,8 @@ If he needs to find it, it is structured. If he needs to feel it, it is the pict
      The previous portrait is not an input either: it could bring deleted words back.
 2. **The portrait runs on Claude Opus, or not at all.** Same prompt, same four real people, one blind call each, 23 Dec:
    the default OpenRouter model made pictures with layout faults or plain lists in most of 8 tries (about $0.01 each);
-   Opus made 4 sound ones of 4. **Waiting for the owner's yes to spend his Claude plan on it**; P02 does not start before.
+   Opus made 4 sound ones of 4. The owner said yes to
+   using his Claude plan for it on 23 Dec 2026.
    - One setting, `portraitEngine`, unset by default: unset means his main engine, and only when that is Claude. So a
      user who chose another provider sends Claude nothing unless they pick it. Without Claude the page has no portrait.
    - The model is pinned to the `deep` tier past `memoryTier`, which today turns every Claude call into Haiku.
@@ -62,7 +63,8 @@ If he needs to find it, it is structured. If he needs to feel it, it is the pict
 - A quote is one the months already hold with `writer: "them"`, verbatim, or it is dropped (a persona's quotes don't say who wrote them). Numbers of three digits or more
   are in the source (`unsupportedNumbersOf`), or the try fails;
   the date fields are left out of that check. Dates parse and are not in the future for Lately.
-- The picture passes the existing visual contract: no script, no outside address, size cap. Dates are absolute.
+- The picture passes the existing visual contract: no script, no outside address, size cap. Also no `<use>`: a reused shape
+  lost its colours in the one faulty try. Dates are absolute.
 - Nothing is written when he deleted something during the call (`refuseIfDeletedSince`) or an input changed meanwhile.
 - A failed or missing part falls back alone: no `now` shows the situation text, no portrait shows nothing.
 - An open page never moves under his thumb: a newer result shows at the next opening, a hidden one goes at once.
@@ -72,7 +74,7 @@ If he needs to find it, it is structured. If he needs to feel it, it is the pict
 1. #4957: the `person-now` pass returns JSON (headline, text, rows, lately); wire type; Swift decode.
 2. `person-portrait`: the pass in `memory/pages/` with an injected reader (it shares step 1's cache file and loop); months,
    story and persona come through `personal/personal-add-ons.ts`, composed in `host/matters/`; the engine setting; the
-   prompt. First redo the four sample pages without the situation as input and compare.
+   prompt `person-portrait.v1`, tried on the four people without the situation: as good or better (6 tries, 1 fault).
 3. `ProfileView`: native sections and the picture; the facts line (home, age or birthday, first message).
 4. The watcher job, beside `watch.card-visuals`, `unlessOverReserve`. Draw 4 pages live, check, then the rest.
 

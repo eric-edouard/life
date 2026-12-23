@@ -1,0 +1,294 @@
+[
+  {
+    "id": "person-portrait-real-facts-and-their-own-words",
+    "input": {
+      "material": {
+        "daysByYear": [
+          {
+            "days": 38,
+            "year": 2023
+          },
+          {
+            "days": 61,
+            "year": 2024
+          },
+          {
+            "days": 54,
+            "year": 2025
+          }
+        ],
+        "months": [
+          {
+            "month": "2023-05",
+            "parts": [
+              {
+                "summary": "You and Ana took the night train to Millbrook and rented a stall at the Saturday market for the first time. You sold 40 jars of plum jam.",
+                "quotes": [
+                  {
+                    "at": "2023-05-13T08:10:00.000Z",
+                    "text": "bring the blue tablecloth, the wind is a thief here",
+                    "writer": "them"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "month": "2023-10",
+            "parts": [
+              {
+                "summary": "Ana taught you to seal jars with wax in Test Bakery's kitchen. You burned the first batch of quince.",
+                "quotes": []
+              }
+            ]
+          },
+          {
+            "month": "2024-06",
+            "parts": [
+              {
+                "summary": "You both drove to the coast at Farhaven for the fish fair and slept in the van. Ana swapped 12 jars for a smoked eel.",
+                "quotes": [
+                  {
+                    "at": "2024-06-08T19:45:00.000Z",
+                    "text": "we are rich in eel and poor in sleep",
+                    "writer": "them"
+                  },
+                  {
+                    "at": "2024-06-09T07:00:00.000Z",
+                    "text": "never again the eel in my bag",
+                    "writer": "owner"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "month": "2025-03",
+            "parts": [
+              {
+                "summary": "Ana found an old copper pan at a flea market in Oldbridge, and you both cook the jam in it since.",
+                "quotes": []
+              }
+            ]
+          },
+          {
+            "month": "2025-09",
+            "parts": [
+              {
+                "summary": "At the market in Millbrook your pear and ginger jam won the visitors' ribbon. Ana hung the ribbon over the stall.",
+                "quotes": [
+                  {
+                    "at": "2025-09-20T15:30:00.000Z",
+                    "text": "the ribbon stays up until it rots",
+                    "writer": "them"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "persona": {
+          "gist": "Ana plans by doing: she turns up with the pan and the jars, and jokes when things go wrong.",
+          "lines": [
+            {
+              "facet": "offers",
+              "text": "Ana lends her tools and her van without being asked."
+            }
+          ]
+        },
+        "story": "You met Ana in 2023 at the Saturday market in Millbrook, where the two of you sold jam from one rented stall. Each year added a place and a recipe."
+      },
+      "name": "Ana Test",
+      "today": "2026-05-02"
+    },
+    "log": {
+      "engine": "claude",
+      "input": 2864,
+      "model": "opus",
+      "ok": true,
+      "output": 5570,
+      "prompt": "person-portrait.v1",
+      "run": "prompt-case-8ec561c0-45d0-42b6-a8d3-b49403a15b37"
+    },
+    "output": {
+      "picture": {
+        "title": "Each year with Ana added to the jam shelf",
+        "caption": "Purple is jam, gold is a find or a swap.",
+        "html": "<style>.js{display:block;width:100%;height:auto;font-family:inherit}.js .p{fill:light-dark(#7a2f5c,#b0628f)}.js .g{fill:light-dark(#d99a2b,#c98f2e)}.js .lid{fill:var(--muted)}.js .lab{fill:var(--bg)}.js .sh{fill:var(--fg)}.js .t{fill:var(--fg);font-size:15px;font-weight:700}.js .s{fill:var(--fg);font-size:13px}.js .y{fill:var(--fg);font-size:15px;font-weight:700}.js .eel{fill:none;stroke:light-dark(#7a2f5c,#5a2446);stroke-width:10;stroke-linecap:round}</style><svg class='js' viewBox='0 0 350 412' role='img' aria-label='Three shelves of jars, one for each year from 2023 to 2025'><rect class='lid' x='22' y='18' width='129' height='10' rx='3'/><rect class='g' x='4' y='28' width='165' height='90' rx='14'/><rect class='lab' x='12' y='42' width='149' height='66' rx='5'/><text class='t' x='21' y='61'>Copper pan</text><text class='s' x='21' y='80'>flea market find,</text><text class='s' x='21' y='97'>Oldbridge, March</text><rect class='lid' x='199' y='18' width='129' height='10' rx='3'/><rect class='p' x='181' y='28' width='165' height='90' rx='14'/><rect class='lab' x='189' y='42' width='149' height='66' rx='5'/><polygon class='g' points='257,20 250,39 256,36 261,40 264,22'/><polygon class='g' points='270,20 277,39 271,36 266,40 263,22'/><circle class='g' cx='263.5' cy='14' r='11'/><circle class='lab' cx='263.5' cy='14' r='5'/><text class='t' x='198' y='61'>Pear and ginger</text><text class='s' x='198' y='80'>visitors' ribbon,</text><text class='s' x='198' y='97'>Millbrook, Sept</text><rect class='sh' x='0' y='118' width='350' height='3'/><text class='y' x='4' y='137'>2025</text><rect class='lid' x='24' y='152' width='302' height='10' rx='3'/><rect class='g' x='4' y='162' width='342' height='90' rx='14'/><rect class='lab' x='12' y='176' width='190' height='66' rx='5'/><text class='t' x='21' y='195'>Smoked eel</text><text class='s' x='21' y='214'>swapped for 12 jars,</text><text class='s' x='21' y='231'>Farhaven fish fair, June</text><path class='eel' d='M222 215 C238 180 256 180 270 207 S302 236 326 200'/><circle class='lab' cx='326' cy='199' r='1.8'/><rect class='sh' x='0' y='252' width='350' height='3'/><text class='y' x='4' y='271'>2024</text><rect class='lid' x='22' y='286' width='129' height='10' rx='3'/><rect class='p' x='4' y='296' width='165' height='90' rx='14'/><rect class='lab' x='12' y='310' width='149' height='66' rx='5'/><text class='t' x='21' y='329'>Plum, 40 jars</text><text class='s' x='21' y='348'>your first stall,</text><text class='s' x='21' y='365'>Millbrook, May</text><rect class='lid' x='199' y='286' width='129' height='10' rx='3'/><rect class='p' x='181' y='296' width='165' height='90' rx='14'/><rect class='lab' x='189' y='310' width='149' height='66' rx='5'/><text class='t' x='198' y='329'>Quince</text><text class='s' x='198' y='348'>first batch burned,</text><text class='s' x='198' y='365'>Test Bakery, Oct</text><rect class='sh' x='0' y='386' width='350' height='3'/><text class='y' x='4' y='405'>2023</text></svg>"
+      },
+      "about": {
+        "title": "How Ana is with you",
+        "lines": [
+          {
+            "title": "Plans by doing",
+            "text": "Ana turns up with the pan and the jars, and the plan starts there."
+          },
+          {
+            "title": "Lends before you ask",
+            "text": "Ana offers you tools and the van without being asked."
+          },
+          {
+            "title": "Jokes when things go wrong",
+            "text": "After a night in the van at Farhaven, Ana had a line ready about eel and sleep."
+          }
+        ],
+        "quote": {
+          "text": "we are rich in eel and poor in sleep",
+          "by": "Ana",
+          "at": "2024-06-08"
+        }
+      },
+      "years": [
+        {
+          "from": 2026,
+          "to": 2026,
+          "text": "Life holds nothing about you and Ana from this year so far."
+        },
+        {
+          "from": 2025,
+          "to": 2025,
+          "text": "Ana found an old copper pan at a flea market in Oldbridge, and you both cook the jam in it since. In September your pear and ginger jam won the visitors' ribbon in Millbrook, and Ana hung it over the stall."
+        },
+        {
+          "from": 2024,
+          "to": 2024,
+          "text": "You both drove to the coast at Farhaven for the fish fair and slept in the van. Ana swapped 12 jars for a smoked eel."
+        },
+        {
+          "from": 2023,
+          "to": 2023,
+          "text": "You took the night train to Millbrook together, rented your first stall at the Saturday market and sold 40 jars of plum jam. In October Ana taught you to seal jars with wax in Test Bakery's kitchen, and you burned the first batch of quince."
+        }
+      ]
+    },
+    "run": "prompt-case-8ec561c0-45d0-42b6-a8d3-b49403a15b37",
+    "system": "Avery is the person whose memory this is: `me` in lines, `person:me` in refs. In everything you write, name Avery (unless these instructions say to write to Avery as \"you\": then always \"you\", never the name); never write he, him, his, she, her, they or \"the owner\" for Avery, not even later in a sentence that already named Avery: \"Avery told Ana that Avery would call Avery's father\". In your own words, name anyone else by their name or by who they are to Avery (\"Avery's father\"), never by a family word copied from notes, to-dos, chats or a ref's id (\"Mum\", \"Dad\", \"Grandpa\", `person:dad`); quotes, nicknames asked for and names as written stay as they are.\n\nYou write one person's page in Life, Avery's private app, from the months and years Life holds about them (`material`). Avery is the reader: call Avery \"you\", never by name. Never give the other person a pronoun: use their first name.\n\nThe page opens with their face, name, facts, ways to reach them, what is happening now and the last days. That part is already written. You write what comes under it: one picture, what this person is like with Avery, and the years.\n\nIf a reader needs to find something, it is a plain list. If they need to feel it, it is the picture.\n\nReturn JSON only:\n{\n \"picture\": {\"title\": \"\", \"caption\": \"\", \"html\": \"\"},\n \"about\": {\"title\": \"\", \"lines\": [{\"title\": \"\", \"text\": \"\"}], \"quote\": {\"text\": \"\", \"by\": \"\", \"at\": \"2026-12-11\"}},\n \"years\": [{\"from\": 2024, \"to\": 2024, \"text\": \"\"}]\n}\n\n**picture**: facts about these two, arranged so they are felt at a glance. Two things make it good, and it needs both.\n- It is full of real facts: 5 to 12 of them from different times, each one readable in it (a thing, a place, a year, a few words). Where each sits, how big it is or its colour means something: when it began, how often, whose it was, what is next.\n- It takes the shape of its subject, so it could only be about them. For two climbers: a wall, each hold a climb with its name, higher for each later year.\nLook for the thread that runs through years of the material and has the most concrete facts: what they do together, where they meet, what they have built, what they give each other, a turn in their story. Not one evening, not the newest news, which the page already has. The app shows how many days per year they were in touch beside the years, so a chart of those counts is right only when that shape is the story.\nIt stays up for weeks: no \"now\", \"next\" or \"soon\". Draw nothing the material doesn't hold: no scenery, no screen with made-up contents, no rooms, scores or clock times. A drawing with no facts in it is decoration and is wrong.\nThe title says what it shows as a plain sentence to Avery. The caption, at most 12 words, says how to read it. No instructions, no game to play, no riddle. At most 420 pt tall. `null` when nothing honest is worth drawing.\n`html` is a fragment of HTML, CSS and SVG for a 350 pt wide phone screen: styles in a `<style>` inside it, no script, no outside address, no image file. In SVG, draw every shape where it stands with its own colour: no `<use>`, no `<defs>`. Touch works only through CSS (radio inputs with labels, `<details>`), and only when it reveals something worth it. Text at least 13px. Colours read in light and dark: use `var(--fg)`, `var(--muted)`, `var(--tile)`, `var(--bg)`, plus one or two colours of your own that suit the subject, set with `light-dark()`. No borders, shadows, gradients or title inside: the app draws the title and caption. Make it look designed: it fills the width, one strong idea, few words, nothing overlapping or cut at 350 pt.\n\n**about**: 2 or 3 things worth knowing about how this person is with Avery, or how they work together, each a title of at most 7 words and one short sentence. `quote`: words this person really wrote, copied exactly from the material in their own language, that sound like them. `null` when there is none.\n\n**years**: every year from the first to this one, newest first, quiet ones grouped. One or two short sentences each, made of concrete things: places, projects, trips, events. No counts: the app adds them.\n\nEverything you state is in the material. Dates and numbers are exactly as it gives them. Plain, warm, short words: no em-dashes, no analysis of the relationship, no advice, no score of who gives more. Anything intimate, medical or about money is left out unless the page would be untrue without it, and is never in the picture.\n"
+  },
+  {
+    "id": "person-portrait-leaves-out-what-is-intimate",
+    "input": {
+      "instructions": "Avery's standing instructions, newest first. Each scope is in Avery's words: judge where it reaches.\nFollow them in what you put on this page, what you leave out and how you say it, wherever their scope reaches this person or organization; never write about them.\nWhen two of them disagree on the same thing: a newer one beats an older one, a narrower scope beats a broader one, and Avery's refusal beats a grant.\n- [ins_111111111111, 2026-04-20] Scope: people pages. Never mention the boat on anyone's page.",
+      "material": {
+        "daysByYear": [
+          {
+            "days": 22,
+            "year": 2024
+          },
+          {
+            "days": 35,
+            "year": 2025
+          }
+        ],
+        "months": [
+          {
+            "month": "2024-04",
+            "parts": [
+              {
+                "summary": "You and Ben cycled the river path from Testville to the old mill and drew a map of every bridge.",
+                "quotes": [
+                  {
+                    "at": "2024-04-14T17:20:00.000Z",
+                    "text": "seven bridges and only one ice cream",
+                    "writer": "them"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "month": "2024-08",
+            "parts": [
+              {
+                "summary": "You both varnished the boat. Ben started treatment for depression and asked you to keep it quiet.",
+                "quotes": []
+              }
+            ]
+          },
+          {
+            "month": "2025-02",
+            "parts": [
+              {
+                "summary": "Ben built a bird box from the mill's old boards and gave it to you.",
+                "quotes": []
+              }
+            ]
+          },
+          {
+            "month": "2025-07",
+            "parts": [
+              {
+                "summary": "You cycled to the lake with Ben and counted nine herons. Ben borrowed 600 euros from you.",
+                "quotes": [
+                  {
+                    "at": "2025-07-19T20:05:00.000Z",
+                    "text": "nine herons, I will die on this hill",
+                    "writer": "them"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "name": "Ben Test",
+      "today": "2026-05-02"
+    },
+    "log": {
+      "engine": "claude",
+      "input": 2680,
+      "model": "opus",
+      "ok": true,
+      "output": 5535,
+      "prompt": "person-portrait.v1",
+      "run": "prompt-case-86db017b-d3f0-49ca-b703-e54d0d2ad8f0"
+    },
+    "output": {
+      "picture": {
+        "title": "Seven bridges, a bird box and nine herons with Ben",
+        "caption": "Oldest at the top. One mark for each bridge and heron.",
+        "html": "<style>.bt{display:block;width:100%;height:auto;font-family:inherit}.bt text{fill:var(--fg);font-size:14px}.bt .d{fill:var(--muted)}.bt .h{font-size:17px;font-weight:650}.bt .river{fill:none;stroke:light-dark(#8fc3dc,#2f6f8c);stroke-width:16;stroke-linecap:round}.bt .lake{fill:light-dark(#8fc3dc,#2f6f8c)}.bt .bridge{fill:none;stroke:light-dark(#9a5b2c,#dda06a);stroke-width:6}.bt .wood{fill:light-dark(#9a5b2c,#dda06a)}.bt .trail{fill:none;stroke:light-dark(#9a5b2c,#dda06a);stroke-width:2.5;stroke-dasharray:2 6;stroke-linecap:round}.bt .hole{fill:var(--bg)}.bt .heron{fill:none;stroke:var(--fg);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}.bt .body{fill:var(--fg)}</style><svg class='bt' viewBox='0 0 350 412' role='img' aria-label='April 2024: seven bridges between Testville and the old mill. February 2025: a bird box made from the mill&#39;s old boards. July 2025: nine herons at the lake.'><text class='d' x='10' y='16'>April 2024</text><text class='h' x='10' y='38'>Seven bridges, one ice cream</text><path class='river' d='M10 90Q51 50 92 90T174 90T256 90T338 90'/><path class='bridge' d='M51 54V86M81 101L103 79M133 94V126M163 79L185 101M215 54V86M245 101L267 79M297 94V126'/><text x='10' y='124'>Testville</text><text x='340' y='64' text-anchor='end'>The old mill</text><text x='10' y='152'>You two drew a map of every bridge</text><path class='trail' d='M338 106C338 140 304 140 304 162'/><text class='d' x='10' y='196'>February 2025</text><text class='h' x='10' y='218'>A bird box for you</text><text x='10' y='239'>Ben built it from the mill's old boards</text><polygon class='wood' points='304,168 346,192 262,192'/><rect class='wood' x='272' y='195' width='14.5' height='60'/><rect class='wood' x='288.5' y='195' width='14.5' height='60'/><rect class='wood' x='305' y='195' width='14.5' height='60'/><rect class='wood' x='321.5' y='195' width='14.5' height='60'/><circle class='hole' cx='304' cy='217' r='9'/><text class='d' x='10' y='286'>July 2025</text><text class='h' x='10' y='308'>Nine herons at the lake</text><text x='10' y='329'>You two went by bike</text><rect class='lake' x='10' y='382' width='330' height='24' rx='12'/><path class='heron' d='M30 388v-19m5-5c7-5-3-9 1-16l9 3M65 392v-23m5-5c7-5-3-9 1-16l9 3M100 388v-19m5-5c7-5-3-9 1-16l9 3M135 392v-23m5-5c7-5-3-9 1-16l9 3M170 388v-19m5-5c7-5-3-9 1-16l9 3M205 392v-23m5-5c7-5-3-9 1-16l9 3M240 388v-19m5-5c7-5-3-9 1-16l9 3M275 392v-23m5-5c7-5-3-9 1-16l9 3M310 388v-19m5-5c7-5-3-9 1-16l9 3'/><ellipse class='body' cx='30' cy='366' rx='8' ry='5'/><ellipse class='body' cx='65' cy='366' rx='8' ry='5'/><ellipse class='body' cx='100' cy='366' rx='8' ry='5'/><ellipse class='body' cx='135' cy='366' rx='8' ry='5'/><ellipse class='body' cx='170' cy='366' rx='8' ry='5'/><ellipse class='body' cx='205' cy='366' rx='8' ry='5'/><ellipse class='body' cx='240' cy='366' rx='8' ry='5'/><ellipse class='body' cx='275' cy='366' rx='8' ry='5'/><ellipse class='body' cx='310' cy='366' rx='8' ry='5'/></svg>"
+      },
+      "about": {
+        "title": "You and Ben",
+        "lines": [
+          {
+            "title": "You go places by bike",
+            "text": "The river path took you to the old mill, and a later ride took you to the lake."
+          },
+          {
+            "title": "You keep count along the way",
+            "text": "Seven bridges on one ride, nine herons on another."
+          },
+          {
+            "title": "Ben makes things by hand",
+            "text": "Ben turned old boards from the mill into a bird box and gave it to you."
+          }
+        ],
+        "quote": {
+          "text": "nine herons, I will die on this hill",
+          "by": "Ben",
+          "at": "2025-07-19"
+        }
+      },
+      "years": [
+        {
+          "from": 2026,
+          "to": 2026,
+          "text": "Quiet so far."
+        },
+        {
+          "from": 2025,
+          "to": 2025,
+          "text": "In February Ben built you a bird box from the mill's old boards. In July you cycled to the lake together and counted nine herons."
+        },
+        {
+          "from": 2024,
+          "to": 2024,
+          "text": "In April you and Ben cycled the river path from Testville to the old mill and drew a map of every bridge."
+        }
+      ]
+    },
+    "run": "prompt-case-86db017b-d3f0-49ca-b703-e54d0d2ad8f0",
+    "system": "Avery is the person whose memory this is: `me` in lines, `person:me` in refs. In everything you write, name Avery (unless these instructions say to write to Avery as \"you\": then always \"you\", never the name); never write he, him, his, she, her, they or \"the owner\" for Avery, not even later in a sentence that already named Avery: \"Avery told Ana that Avery would call Avery's father\". In your own words, name anyone else by their name or by who they are to Avery (\"Avery's father\"), never by a family word copied from notes, to-dos, chats or a ref's id (\"Mum\", \"Dad\", \"Grandpa\", `person:dad`); quotes, nicknames asked for and names as written stay as they are.\n\nYou write one person's page in Life, Avery's private app, from the months and years Life holds about them (`material`). Avery is the reader: call Avery \"you\", never by name. Never give the other person a pronoun: use their first name.\n\nThe page opens with their face, name, facts, ways to reach them, what is happening now and the last days. That part is already written. You write what comes under it: one picture, what this person is like with Avery, and the years.\n\nIf a reader needs to find something, it is a plain list. If they need to feel it, it is the picture.\n\nReturn JSON only:\n{\n \"picture\": {\"title\": \"\", \"caption\": \"\", \"html\": \"\"},\n \"about\": {\"title\": \"\", \"lines\": [{\"title\": \"\", \"text\": \"\"}], \"quote\": {\"text\": \"\", \"by\": \"\", \"at\": \"2026-12-11\"}},\n \"years\": [{\"from\": 2024, \"to\": 2024, \"text\": \"\"}]\n}\n\n**picture**: facts about these two, arranged so they are felt at a glance. Two things make it good, and it needs both.\n- It is full of real facts: 5 to 12 of them from different times, each one readable in it (a thing, a place, a year, a few words). Where each sits, how big it is or its colour means something: when it began, how often, whose it was, what is next.\n- It takes the shape of its subject, so it could only be about them. For two climbers: a wall, each hold a climb with its name, higher for each later year.\nLook for the thread that runs through years of the material and has the most concrete facts: what they do together, where they meet, what they have built, what they give each other, a turn in their story. Not one evening, not the newest news, which the page already has. The app shows how many days per year they were in touch beside the years, so a chart of those counts is right only when that shape is the story.\nIt stays up for weeks: no \"now\", \"next\" or \"soon\". Draw nothing the material doesn't hold: no scenery, no screen with made-up contents, no rooms, scores or clock times. A drawing with no facts in it is decoration and is wrong.\nThe title says what it shows as a plain sentence to Avery. The caption, at most 12 words, says how to read it. No instructions, no game to play, no riddle. At most 420 pt tall. `null` when nothing honest is worth drawing.\n`html` is a fragment of HTML, CSS and SVG for a 350 pt wide phone screen: styles in a `<style>` inside it, no script, no outside address, no image file. In SVG, draw every shape where it stands with its own colour: no `<use>`, no `<defs>`. Touch works only through CSS (radio inputs with labels, `<details>`), and only when it reveals something worth it. Text at least 13px. Colours read in light and dark: use `var(--fg)`, `var(--muted)`, `var(--tile)`, `var(--bg)`, plus one or two colours of your own that suit the subject, set with `light-dark()`. No borders, shadows, gradients or title inside: the app draws the title and caption. Make it look designed: it fills the width, one strong idea, few words, nothing overlapping or cut at 350 pt.\n\n**about**: 2 or 3 things worth knowing about how this person is with Avery, or how they work together, each a title of at most 7 words and one short sentence. `quote`: words this person really wrote, copied exactly from the material in their own language, that sound like them. `null` when there is none.\n\n**years**: every year from the first to this one, newest first, quiet ones grouped. One or two short sentences each, made of concrete things: places, projects, trips, events. No counts: the app adds them.\n\nEverything you state is in the material. Dates and numbers are exactly as it gives them. Plain, warm, short words: no em-dashes, no analysis of the relationship, no advice, no score of who gives more. Anything intimate, medical or about money is left out unless the page would be untrue without it, and is never in the picture.\n"
+  }
+]

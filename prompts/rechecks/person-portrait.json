@@ -1,0 +1,27 @@
+{
+  "codeSha256": "110ec9762a9cb9c4af3898a1f9312b41141c6b65ad6b0e558dba4be78ae51b2e",
+  "engine": "claude",
+  "file": "person-portrait.v1.md",
+  "mode": "live",
+  "model": "opus",
+  "outcomes": [
+    {
+      "id": "person-portrait-real-facts-and-their-own-words",
+      "inputSha256": "37ddfbe1702345c4e9b5f72914633d955b2a1103922d93aba7e48e5550b3e0be",
+      "outputSha256": "28aaf96b9b34b60f8893f4ab6c10ebe27ce4fec41c426d316ce6aa3a040314cc",
+      "passed": true,
+      "systemSha256": "5c0c79143b698bc3634dd92d84b49bb0a494cce8ddcec6137dd61ffc734ed99b"
+    },
+    {
+      "id": "person-portrait-leaves-out-what-is-intimate",
+      "inputSha256": "52e7ba0d2720e5e23086234defd19dee7b60666cb19e0937c034cd86e942880d",
+      "outputSha256": "1eeee51f4c9ad93e92367344d14c96d9c671722fa77c58db1fc312bd7e3b8b0c",
+      "passed": true,
+      "systemSha256": "5c0c79143b698bc3634dd92d84b49bb0a494cce8ddcec6137dd61ffc734ed99b"
+    }
+  ],
+  "outputs": "prompts/rechecks/person-portrait.calls.json",
+  "outputsSha256": "09ea6a9c3578c48bdaf180bd17cd2303f3305ae8465b9b102270b442a61945df",
+  "promptSha256": "fc58cac128811015af8229f625c6f0371761e4e5d7435855b0fc82e5c5f8ae14",
+  "realCalls": 2
+}

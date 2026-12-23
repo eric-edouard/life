@@ -448,7 +448,14 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   the local setup page. Not choosing Claude sends nothing.
   For its quota reserve, Life asks Claude Code's `/usage` command: the program reads subscription usage from
   Anthropic with its own login, with no model call or memory text. Life never reads its sign-in token or keeps the
-  command's session analytics. Choosing another engine stops these usage reads.
+  command's session analytics. Choosing another engine stops these usage reads, unless portraits run on
+  Claude.
+- The portraits on people's pages (`host/matters/person-portrait-inputs.ts`) are drawn by Claude alone, on his main
+  engine when that is Claude, or when he picked Claude for them (Settings → AI usage → More → Portrait AI,
+  `portraitEngine`). For each person drawn, Anthropic (`api.anthropic.com`) then gets, through his Claude plan and
+  Claude Code: their name, the monthly summaries with short quotes from both sides, their story and description, the days
+  counted per year, and his standing instructions that are words alone or ask for care. With another main engine and no
+  pick, nothing is sent for them. Off: Portrait AI back to Same as Memory AI with another Memory AI, or Histories off.
 - Optional developer reporting to PostHog EU (`eu.i.posthog.com`, `core/developer-reporting.ts`). Settings → Privacy → More → Usage and diagnostics
   has two separate switches, both on by default (the owner's decision of 19 Dec 2026; the iPhone's onboarding shows
   them once, with a switch, on its last step). Share error reports sends the category of a crash, hang, CPU or

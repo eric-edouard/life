@@ -120,6 +120,8 @@ export const Settings = z
       .optional(),
     /** The model runner for imports and historical model backfills; absent, his `engine` (`readBackfillEngine`). */
     backfillEngine: Engine.optional(),
+    /** Who draws the portraits on people's pages; absent, his `engine`, and only when that is Claude (`readPortraitEngine`). No other engine draws one. */
+    portraitEngine: Engine.extract(["claude"]).optional(),
     /**
      * The local day (`YYYY-MM-DD`) the backfill reads his history from: absent means no backfill. His pick of a range in
      * setup is the approval; the month's amount and the quota's reserve bound it (`host/night/backfill.ts`).
