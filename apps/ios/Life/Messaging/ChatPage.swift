@@ -233,11 +233,16 @@ struct ChatPage: View {
         .defaultScrollAnchor(page.keepsBottomOnGrowth ? .bottom : .top, for: .sizeChanges)
         .scrollEdgeEffectStyle(.soft, for: .vertical)
         .onScrollGeometryChange(for: Bool.self) { geometry in
-            // `visibleRect` runs on under the field: its inset is not in view.
-            let bottom = geometry.visibleRect.maxY - geometry.contentInsets.bottom
-            return geometry.contentSize.height - bottom <= Metrics.tapTarget
+            Self.belowSight(geometry) <= Metrics.tapTarget
         } action: { _, isAtFoot in
             footMoved(isInView: isAtFoot)
+        }
+        // At the newest the foot sits right over the field. A page zooming open is laid out before its field has its
+        // height, so where it first lands can hide the draft under the field or leave a gap: put right as soon as seen.
+        .onScrollGeometryChange(for: CGFloat.self) { geometry in
+            Self.belowSight(geometry).rounded()
+        } action: { _, off in
+            if off != 0, phase == .idle, page.isAtNewest, focus == nil { position.scrollTo(edge: .bottom) }
         }
         // Other messages took these ones' place: a new list at its bottom, never this one's offset past their end.
         .id(page.replacements)
@@ -254,6 +259,12 @@ struct ChatPage: View {
             .frame(maxWidth: .infinity).frame(height: Metrics.tapTarget)
     }
 
+    /// How much of the messages is still under the field; less than none past their end. `visibleRect` runs on under the
+    /// field: its inset is not in view.
+    nonisolated private static func belowSight(_ geometry: ScrollGeometry) -> CGFloat {
+        geometry.contentSize.height - (geometry.visibleRect.maxY - geometry.contentInsets.bottom)
+    }
+
     /// A finger on the page, or its fling.
     private static func isHis(_ phase: ScrollPhase) -> Bool {
         switch phase {
@@ -262,8 +273,7 @@ struct ChatPage: View {
         }
     }
 
-    /// The foot came into view or left it. Only his finger takes him from the newest: anything that grew there brings the
-    /// page back down.
+    /// The foot came into view or left it. Only his finger takes him from the newest.
     private func footMoved(isInView: Bool) {
         isAtFoot = isInView
         if isInView {
@@ -272,8 +282,6 @@ struct ChatPage: View {
             Task { await page.readLater() }
         } else if Self.isHis(phase) {
             page.isAtNewest = false
-        } else if phase == .idle, page.isAtNewest {
-            position.scrollTo(edge: .bottom)
         }
     }
 

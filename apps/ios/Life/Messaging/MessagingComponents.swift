@@ -89,7 +89,7 @@ extension View {
 /// Someone typing: three dots that bob in turn round their line's middle, still under Reduce Motion (they fade
 /// instead).
 
-/// A call in the chat (§10.4): one centred muted capsule, as the day's pill sits, a missed one in `flag` ("Missed video
+/// A call in the chat (§10.4): one centred muted line, as the day's, a missed one in `flag` ("Missed video
 /// call · 21:04", "Call · 12 min"). The chat's own lines take it too: a system line, the start of his history.
 
 /// A message its sender deleted (D12): a bubble like any on its side, its words kept, muted and italic, and "Deleted"

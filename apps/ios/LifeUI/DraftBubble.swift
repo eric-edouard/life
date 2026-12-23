@@ -3,8 +3,8 @@ import SwiftUI
 
 /// One of his messages while it is Life's draft: the same view from the tap that asks for it until its message takes its
 /// place. Life's step shimmers in it in the network's colour; the words land and it grows once to hold them; sent, its
-/// dashes and wash give way to the sent fill where it stands. Its insides and its foot are a sent bubble's from the
-/// start (`TextBubble`), so nothing moves when the message replaces it.
+/// dashes and wash give way to the sent fill where it stands. Its insides are a sent bubble's (`TextBubble`) and
+/// its foot joins them at Send, so nothing moves when the message replaces it.
 struct DraftBubble<Content: View>: View {
     let look: ChatLook
     var isFirstOfRun = true
@@ -41,7 +41,7 @@ struct DraftBubble<Content: View>: View {
         .clipShape(shape)
         .contentShape(shape)
         .onTapGesture { tap?() }
-        .accessibilityAddTraits(tap == nil ? [] : .isButton)
+        .accessibilityAddTraits(.isButton).accessibilityRemoveTraits(tap == nil ? .isButton : [])
         .animation(Motion.undrafted, value: isSolid)
         .motion(Motion.standard, value: isChanging)
         .motion(Motion.turn, value: step == nil)
@@ -87,7 +87,7 @@ private struct StepShimmer: View {
 }
 
 /// A drafted message's words with a sent message's foot after their last line, wrapping under them when the line is full
-/// (`TextBubble`). The foot keeps its room from the start and shows once he sends.
+/// (`TextBubble`). A draft has no time, so the bubble fits its words; sent, it grows once to hold the foot.
 struct DraftWords: View {
     let text: Text
     let look: ChatLook
@@ -116,7 +116,7 @@ struct DraftWords: View {
     }
 
     @ViewBuilder private var foot: some View {
-        if let time {
+        if let time, isConfirmed != nil {
             HStack(spacing: Metrics.Spacing.xs) {
                 Text(time).monospacedDigit()
                 ZStack {
@@ -127,8 +127,8 @@ struct DraftWords: View {
             .font(.meta)
             .foregroundStyle(look.ink(.sent).opacity(Metrics.Opacity.dim * 1.4))
             .fixedSize()
-            .opacity(isConfirmed == nil ? 0 : 1)
             .accessibilityHidden(true)
+            .appears(Motion.fade)
         }
     }
 }

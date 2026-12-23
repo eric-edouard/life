@@ -633,10 +633,8 @@ const listPageAnswerOf = (args: {
   const isAsked = (r: ChatRow) =>
     !request.sources ||
     request.sources.includes(r.source) ||
-    Boolean(
-      r.merged?.some((m) =>
-        request.sources?.includes(fold.entries.get(m.ref)?.source ?? "")
-      )
+    (r.merged ?? []).some((m) =>
+      request.sources?.includes(fold.entries.get(m.ref)?.source ?? "")
     );
   const archived = rows.filter((r) => r.marks.archived && isAsked(r));
   const filter = request.filter ?? undefined;
