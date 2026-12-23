@@ -19,6 +19,7 @@ const errorCodes = [
   "page_conflict",
   "payload_too_large",
   "search_unavailable",
+  "send_whole",
   "transcription_failed",
   "transcription_off",
 ] as const;
