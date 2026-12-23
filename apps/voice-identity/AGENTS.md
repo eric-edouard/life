@@ -4,7 +4,7 @@ The speech service (Python): audio in, numbers out, nothing stored. Speaker embe
 voice server's recognition, and a block's speaker turns (Nemotron 3), language scores per turn (VoxLingua107) and words
 (Parakeet Ultra) for its transcription (`docs/voice/processing.md`, "Who transcribes"). Its endpoints are listed at
 the top of `app.py`. With `LIFE_SPEECH_MODE=recognition` it loads, downloads and checks the speaker model alone, and what
-needs words answers 409. Audio stays in memory for one request and is never written or logged; a composer dictation's settled words and a digest of their audio wait in memory for its next request, about a minute at most. Life.app ships these
+needs words answers 409. Audio stays in memory for one request and is never written or logged; a composer dictation's settled words and a digest of their audio wait in memory for its next request, about a minute at most; the voice embeddings of a "Hey Life" heard while he still talks wait there too, by a digest of their samples, for 60 s after their last use (at most 32). Life.app ships these
 files and installs and runs them on the owner's Mac (`apps/server/src/host/processes/voice.ts`); a change to `uv.lock` reaches
 it with the next Life.app build. The server calls it when `IDENTITY_URL` and `IDENTITY_SECRET` are set
 (`docs/voice/providers.md`).

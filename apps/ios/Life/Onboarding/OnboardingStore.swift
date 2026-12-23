@@ -11,17 +11,28 @@ final class OnboardingStore {
     let flow = OnboardingFlowMachine(timings: Motion.onboardingTimings)
 
     private(set) var record = Onboarding.read(.standard)
+    /// Set aside while the computer doesn't answer: until the next launch, nothing kept.
+    var isPutOff = false
     let permissions = PermissionsStore()
     /// Where onboarding and pendant pairing get stuck, for Life's developer.
     @ObservationIgnored let reporter: OnboardingReporter
 
-    private let capture: CaptureStore
-    private let life: LifeStore
+    let capture: CaptureStore
+    let life: LifeStore
 
     init(capture: CaptureStore, life: LifeStore) {
         self.capture = capture
         self.life = life
         reporter = OnboardingReporter(life: life)
+        // A phone set up before its record named the computer takes the one it is paired with.
+        if record.isBegun, record.computer == nil, let computer = life.pairedComputer {
+            change { $0.computer = computer }
+        }
+    }
+
+    func change(_ change: (inout Onboarding) -> Void) {
+        change(&record)
+        record.save(.standard)
     }
 
     /// Phone accesses applicable to this device.
@@ -38,11 +49,6 @@ final class OnboardingStore {
         return live
     }
 
-    /// Only the active phone accesses that are not yet set up.
-    var pendingAccesses: [PhoneAccess] {
-        Self.activeAccesses.filter { PhoneAccess.isPending(status($0)) }
-    }
-
     /// Setup's steps only this phone can tell of, by id: done or not. One he left here, or that it can't tell, is absent.
     var setupFacts: [String: Bool] {
         var facts: [String: Bool] = next == .setupInterview ? ["interview": false] : [:]
@@ -53,7 +59,9 @@ final class OnboardingStore {
         for (id, access) in [
             ("health", PhoneAccess.health), ("notifications", .notifications), ("location", .location),
         ]
-        where Self.activeAccesses.contains(access) && status(access) != .skipped {
+        where Self.activeAccesses.contains(access) && status(access) != .skipped
+            && (access != .health || permissions.hasReadHealth)
+        {
             facts[id] = !access.isLeftToDo(status(access))
         }
         return facts
@@ -64,8 +72,9 @@ final class OnboardingStore {
 
     /// What iOS and Life answer now: the questions that need no asking.
     func refresh() async {
+        async let integrations: Void = life.refreshIntegrations()
         await permissions.refresh(noting: life.thread)
-        await life.refreshIntegrations()
+        await integrations
     }
 
     /// He has no pendant paired and picked "I don't have one": pendant UI and voice-server nags stay hidden.
@@ -73,20 +82,16 @@ final class OnboardingStore {
         !hasKnownPendant && record.hasNoPendant
     }
 
-    /// Marks the dedicated screen-by-screen onboarding flow complete so the user lands cleanly in the thread.
-    func completeFlow() {
-        record.hasCompletedFlow = true
-        record.save(.standard)
-    }
+    /// His "Open Life" at the end of the day: setup never shows again for this computer.
+    func completeFlow() { change { $0.hasCompletedFlow = true } }
 
-    /// A first pairing began it. The end-to-end flows never meet it.
+    /// A pairing began it, `Onboarding.begin` deciding what that means here. The end-to-end flows never meet it.
     func begin() {
         #if DEBUG
             if E2E.isOn { return }
         #endif
-        record.begin()
-        record.hasCompletedFlow = false
-        record.save(.standard)
+        isPutOff = false
+        change { $0.begin(on: life.pairedComputer) }
     }
 
     /// His answer to `step`: Later, or what he allowed.
@@ -106,14 +111,6 @@ final class OnboardingStore {
 
     private func writeNoPendant() { PhoneSettings.setNoPendant(record.hasNoPendant, life: life) }
 
-    /// Leaves a single phone access out of setup (still configurable anytime in Settings).
-    func skip(_ access: PhoneAccess) {
-        record.skippedAccesses.insert(access)
-        if access == .pendant { record.hasNoPendant = true }
-        record.save(.standard)
-        if access == .pendant { writeNoPendant() }
-    }
-
     /// His Allow on a row: the permission iOS prompts for, with his pick under Why?; the pendant's is its pairing
     /// (`OnboardingFlowView`), whose central makes iOS ask for Bluetooth.
     func allow(_ access: PhoneAccess, pick: Int) async {
@@ -122,6 +119,7 @@ final class OnboardingStore {
         } else {
             await capture.askBluetooth()
         }
-        await permissions.refresh(noting: life.thread)
+        // The pendant's search starts on this: it never waits for Health.
+        await permissions.refresh(noting: life.thread, waitsForHealth: access == .health)
     }
 }

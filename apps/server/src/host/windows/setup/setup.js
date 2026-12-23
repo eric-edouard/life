@@ -931,12 +931,8 @@ function watchPhone() {
     return;
   }
   if (notePhoneOnPairStep(S.app)) {
-    // Without voice set up there is no sentence to hear: he meets the step once it is.
-    if (S.app?.transcriptionStatus === "done") {
-      void offerVoiceOr(finish);
-    } else {
-      finish();
-    }
+    // His phone asks for the rest, his voice too: this page never asks for the same thing beside it.
+    finish();
   }
 }
 

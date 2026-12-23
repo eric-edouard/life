@@ -74,6 +74,10 @@ func aStepStandsWhereTheComputerSays(step: FinishStep) throws {
     }
     let before = FinishStage(step, state: .ask).lines
     #expect(before.map(\.mark) == [.now, .next, .next])
+    // The computer takes a few seconds to say its window opened: asked, the step is there, not a second bright tap.
+    let asked = FinishStage(step, state: .ask, hasAsked: true)
+    #expect(asked.isTheirs && asked.button(isOpening: false) == "Open the window again")
+    #expect(!FinishStage(step, state: .ask).isTheirs)
     #expect(before.dropFirst().map(\.words) == Array(words.dropFirst()))
 }
 

@@ -1,4 +1,5 @@
 import LifeMessaging
+import LifeReadState
 import LifeUI
 import LifeWire
 import SwiftUI
@@ -9,6 +10,7 @@ internal struct NetworkReconnectPage: View {
     internal let label: String
 
     @Environment(LifeStore.self) private var life: LifeStore
+    @Environment(ReadStore<IntegrationList>.self) private var integrations
     @Environment(\.dismiss) private var dismiss: DismissAction
     @Environment(\.openURL) private var openURL: OpenURLAction
     @State private var store: NetworkReconnectStore?
@@ -94,7 +96,13 @@ internal struct NetworkReconnectPage: View {
     private var startingRow: some View {
         HStack(spacing: Metrics.Spacing.s) {
             Spinner()
-            Text("Starting \(label) sign-in…").font(.body15).foregroundStyle(Palette.muted)
+            // The first app added downloads its server.
+            Text(
+                integrations.value?.integration("network:\(source)")?.canAddFromPhone == true
+                    ? "Getting \(label) ready on your computer. The first app takes a few minutes."
+                    : "Starting \(label) sign-in…"
+            )
+            .font(.body15).foregroundStyle(Palette.muted)
         }
     }
 

@@ -40,20 +40,19 @@ transfer from the pendant to the phone.
 
 ## Help Life recognize your voice
 
-On your computer, once your phone is paired and voice is set up, setup shows **Teach Life your voice**. Read the
-sentence near your pendant, on your own. When it reaches the computer, usually in about a minute, play it and
-choose **That’s me**. **Not me** saves nothing and listens again. Open it later from **Teach Life your voice…** in
-Life's menu.
+Your iPhone asks for it during setup, on **Teach Life your voice**. Tap **Start reading**. **Later** leaves it for the
+end of setup, and **Settings → Pendant → More → Voice recognition** opens it anytime.
 
-You can also do it on your iPhone:
+You can also do it on your computer: choose **Teach Life your voice…** in Life's menu and read the sentence near your
+pendant, on your own. When it reaches the computer, usually in about a minute, play it and choose **That’s me**.
+**Not me** saves nothing and listens again.
 
-On the last iPhone setup screen, tap **Set up** under **Help Life recognize your voice**.
-If your computer is still getting ready, tap **Open Life** and use **Settings → Pendant → More → Voice recognition** later.
-**Skip** hides the invitation for that computer. Pairing your first pendant can bring it back.
 Life acts on “Hey Life” only in your voice, so until your voice is set up it answers each one with
 **Life hasn’t recognized your voice yet** and says where to teach it: Life’s setup on your computer, or
 **Settings → Pendant → More → Voice recognition** on iPhone.
-Closing voice setup returns you to onboarding. You can try again if you haven’t saved a profile.
+Closing it during setup returns you to the same page. You can try again if you haven’t saved a profile.
+
+On your iPhone:
 
 In **Voice recognition** you can record on the spot: tap **Record your voice**, talk for at least 10 seconds, then
 tap **Stop**. Play it back, and choose **That’s me** to send it to your computer, or **Delete recording**. If Life

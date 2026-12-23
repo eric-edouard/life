@@ -94,7 +94,6 @@ private func freshDefaults() -> UserDefaults {
     #expect(PhoneAccess.pendantName(pick: 0) == "Omi")
     #expect(PhoneAccess.pendantName(pick: 1) == "Limitless")
     #expect(PhoneAccess.pendantName(pick: PhoneAccess.noPendantIndex) == "Omi")
-    #expect(PhoneAccess.pendant.setupButton(pendant: "Limitless") == "Pair Limitless")
 }
 
 /// Regression case: ios-pendant-bluetooth-denied-skip
@@ -133,4 +132,50 @@ private func freshDefaults() -> UserDefaults {
     for status in [PhoneAccess.Status.allowed, .limited(.quiet)] {
         #expect(PhoneAccess.notificationsOff(status) == nil)
     }
+}
+
+/// Regression case: ios-setup-never-again. A phone that finished setup before this build, or that lost its pairing, never
+/// sees it again; only another computer starts it over.
+@Test func aFinishedPhoneIsNeverSentThroughSetupAgain() {
+    let defaults = freshDefaults()
+    // As the build before this one kept it.
+    let kept = """
+        {"isBegun":true,"hasCompletedFlow":true,"answered":["setupInterview"],"left":[],"hasNoPendant":true,
+         "skippedAccesses":["pendant"]}
+        """
+    defaults.set(Data(kept.utf8), forKey: Onboarding.key)
+    var record = Onboarding.read(defaults)
+    #expect(record.isBegun && record.hasCompletedFlow && record.hasNoPendant, "a new field must not drop the record")
+    record.begin(on: "key-a")
+    #expect(!record.showsFlow && record.computer == "key-a")
+    record.begin(on: "key-a")
+    #expect(!record.showsFlow)
+
+    record.laterPages = ["backup"]
+    record.begin(on: "key-b")
+    #expect(record.showsFlow && record.computer == "key-b")
+    #expect(record.laterPages == nil && record.answered.isEmpty)
+    #expect(record.hasNoPendant, "that he has none is about him, not the computer")
+
+    // Paired by address first, then by a code that names the key.
+    var windows = Onboarding()
+    windows.begin(on: "https://life.example")
+    windows.hasCompletedFlow = true
+    windows.begin(on: "key-a")
+    #expect(!windows.showsFlow && windows.computer == "key-a")
+}
+
+@Test func someoneInTheMiddleOfSetupGoesOn() {
+    let defaults = freshDefaults()
+    let kept = """
+        {"isBegun":true,"hasCompletedFlow":false,"answered":[],"left":[],"hasNoPendant":false,
+         "skippedAccesses":["health"]}
+        """
+    defaults.set(Data(kept.utf8), forKey: Onboarding.key)
+    var record = Onboarding.read(defaults)
+    #expect(record.showsFlow)
+    // Their "Not now" waits at the end of the day; the pendant he has none of stays out.
+    record.skippedAccesses.insert(.pendant)
+    record.leaveSkippedForLater()
+    #expect(record.laterPages == ["health"] && record.skippedAccesses == [.pendant])
 }

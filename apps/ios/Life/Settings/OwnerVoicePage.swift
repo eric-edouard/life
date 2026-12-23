@@ -29,13 +29,12 @@ private enum VoiceSetupSkipped {
 }
 
 struct OwnerVoiceInvitation: View {
-    var isOnboarding = false
     @Environment(SyncStore.self) private var sync
     @Environment(CaptureStore.self) private var capture
     var body: some View {
         if let server = sync.pairedServerID {
             let offer = VoiceInvitation(server: server, hasPendant: capture.hasKnownPendant)
-            VoiceOffer(offer: offer, isOnboarding: isOnboarding).id(offer)
+            VoiceOffer(offer: offer).id(offer)
         }
     }
 }
@@ -44,7 +43,6 @@ private struct VoiceOffer: View {
     @Environment(OnboardingStore.self) private var onboarding
     @State private var reports = PhoneReport.Screen()
     let offer: VoiceInvitation
-    let isOnboarding: Bool
     @Environment(SyncStore.self) private var sync
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.scenePhase) private var scene
@@ -68,7 +66,7 @@ private struct VoiceOffer: View {
             let offersSetup =
                 !skipped && status == .offer
                 && (sync.voiceChecks.hasProfile == false || isThinOffer)
-            if offer.hasPendant && !isThinOffer && (isOnboarding || offersSetup) {
+            if offer.hasPendant && !isThinOffer && offersSetup {
                 Text("Ask with “Hey Life”").font(.heading)
                 Text(
                     "Say “Hey Life” and ask your question. Life can reply after your recording syncs. With instant feedback, your iPhone can show “Life is listening…” right away."
@@ -101,27 +99,14 @@ private struct VoiceOffer: View {
                             .onAppear { reportOffer("offered") }
                     }
                 }
-            } else if isOnboarding && !skipped && !isOpen && status == .waiting && sync.voiceChecks.hasProfile != true {
-                Text(
-                    "Voice setup isn’t ready yet. You can continue and check Settings › Pendant › More › Voice recognition later."
-                )
-                .font(.line).foregroundStyle(Palette.muted)
             }
         }
         .onAppear { skipped = VoiceSetupSkipped.isSkipped(server: offer.dismissalID) }
         .task(id: scene == .active && !skipped && !isOpen) { await pollOwnerVoiceNeeded() }
     }
 
-    /// First setup has no tab to push on, so there it is a sheet. Elsewhere the offer stays under the page, which closes
-    /// back into its button.
-    private func openVoice() {
-        if isOnboarding {
-            status = nil
-            door.open(.settings(.ownerVoice))
-        } else {
-            door.openSettings(.ownerVoice, zoomFrom: zoomID(zoomScope))
-        }
-    }
+    /// The offer stays under the page, which closes back into its button.
+    private func openVoice() { door.openSettings(.ownerVoice, zoomFrom: zoomID(zoomScope)) }
 
     private func reportOffer(_ state: String) {
         guard sync.pairedServerID == offer.server, let report = reports.voice(state, practice: false) else { return }

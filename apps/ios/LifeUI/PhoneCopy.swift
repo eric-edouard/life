@@ -25,8 +25,11 @@ nonisolated public enum PhoneCopy {
     public static let paired = "Paired"
     public static let notPaired = "Not paired"
     public static let pairAgainToSend = "Pair again to send from Messaging"
-    /// Sheet title for alternate pairing paths.
-    public static let pairOtherWaysTitle: String = "Other ways to pair"
+    /// Where the pairing code is, for who doesn't see it.
+    public static let pairWhereTitle: String = "It hides behind the L"
+    /// The way to it: the L is Life's own mark in the bar.
+    public static let pairWhereMessage: String =
+        "Click the L in your computer’s menu bar or taskbar, then Pair an app."
     /// Camera pairing option title.
     public static let pairCameraScanTitle: String = "Scan with iPhone Camera"
     /// Camera pairing option explanation.

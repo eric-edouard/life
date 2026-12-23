@@ -248,25 +248,33 @@ struct SetupStepSheet: View {
 }
 
 /// A computer step that has no stage of its own: open it there, and follow it until it is done.
-private struct ComputerStepView: View {
+struct ComputerStepView: View {
     let id: String
     let isRepair: Bool
+    /// His tap that led here already asked for the window.
+    var opensAtOnce = false
     let onDone: () -> Void
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<SettingsView>.self) private var settings
+    @Environment(\.dayPresence) private var presence
+    @State private var last: ComputerStepStage?
     @State private var isOpening = false
     @State private var failure: String?
 
     var body: some View {
-        let stage = ComputerStepStage(
+        let now = ComputerStepStage(
             id, view: settings.value, isRepair: isRepair, isOutOfReach: life.isOutOfReach)
+        // Its page of the phone's setup is leaving: it goes as it was.
+        let stage = presence.isShown ? now : last ?? now
         ComputerStepLook(stage: stage, isOpening: isOpening, failure: stage.state == .noAnswer ? nil : failure) {
             if stage.state == .done { onDone() } else { open() }
         }
-        .onChange(of: stage.state) { _, now in
+        .onChange(of: now, initial: true) { if presence.isShown { last = now } }
+        .onChange(of: now.state) { _, now in
             failure = nil
             if now == .done { Haptics.play(.success) }
         }
+        .task { if opensAtOnce, stage.state == .ask { open() } }
         .task(id: stage.state.isWaiting) { if stage.state.isWaiting { await follow() } }
     }
 
@@ -296,10 +304,12 @@ struct ComputerStepLook: View {
     var isOpening = false
     var failure: String?
     let act: () -> Void
+    @Environment(\.isSetupDay) private var isSetupDay
 
     var body: some View {
         SetupStage(
-            title: stage.title, lead: stage.lead, lines: stage.lines, failure: failure,
+            title: isSetupDay && stage.state == .ask ? "Finish at your computer" : stage.title, lead: stage.lead,
+            lines: stage.lines, failure: failure,
             button: stage.button(isOpening: isOpening), isMain: ![.open, .locked].contains(stage.state),
             isBusy: isOpening, id: AID.finishAct, act: act
         ) {

@@ -123,9 +123,8 @@ Life (`scripts/e2e/demo.ts`) to a temporary folder and runs it as a second Life 
 46500 unless `LIFE_E2E_PORT` says otherwise) and machine folder (`LIFE_MACHINE_DIR`), so the app's Life, ports and locks
 are never touched. Both are refused with his own data (`isOwnLife`: the app's data folder or `~/Life`). It builds the app in Debug, installs it on a fresh simulator
 (the newest iOS runtime's first iPhone), pairs it by its link (loopback HTTP, which the phone takes only for a Life on its own loopback) and drives a
-scenario's steps with agent-device. Two scenarios: `found-to-closed` (the default: the hand-out gives the new matter to an agent, no Start since 4 Dec 2026,
-its work and its card, Mark matter done, the matter and its cards gone) and `onboarding` (the phone's permission asks after
-a first pairing). Each step writes a numbered screenshot and a
+scenario's steps with agent-device. One scenario: `found-to-closed` (the default: the hand-out gives the new matter to an agent, no Start since 4 Dec 2026,
+its work and its card, Mark matter done, the matter and its cards gone). Each step writes a numbered screenshot and a
 PASS or FAIL line to the folder it prints; the services, the agent, the simulator and the transcripts are removed, on
 failure, Ctrl-C or SIGTERM too. A scenario is a list of steps in the script: add one beside it.
 

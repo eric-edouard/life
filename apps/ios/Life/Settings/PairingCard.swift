@@ -152,8 +152,9 @@ import SwiftUI
                 if connection == .life {
                     didPairLife = true
                     checkFirstRead(life: life)
-                    // The questions begin with a first pairing; a re-pairing never begins them again.
-                    if !hadLife { onboarding.begin() }
+                    // Setup begins with a first pairing, and again with another computer. A phone from before setup
+                    // existed is never sent through it.
+                    if !hadLife || onboarding.record.isBegun { onboarding.begin() }
                 } else if life.isPaired {
                     if !didPairLife {
                         PhoneDictationMode.requireFreshConsent(

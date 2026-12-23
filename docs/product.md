@@ -175,8 +175,10 @@ The same Live Activity follows it, started
 by the phone itself while Life is in front, else by the Mac's push the moment his wake reaches it; the Mac pushes each
 later state to it, so it moves on with Life asleep. "Life is listening…" (after the owner's "Hey Life request heard"
 alert; the pendant's live level while Life is in front;
-"You can keep talking." only while Life would still join his speech, two minutes at most), Transcribing… (at once
-when the phone hears his speech end, two seconds of quiet after it), Life is
+"You can keep talking." only while Life would still join his speech, two minutes at most), then, once the phone
+hears his speech end (two seconds of quiet after it), only what is true: "Confirming it’s you…" while the phone's
+own check runs, "Sending it to your computer…" while the pendant's audio is still on its way, "Transcribing…" once
+the computer says it is writing it down or has the audio; the words cross-fade in place. Then Life is
 answering (as above), Life answered you (the answer's first line), or ended with the reason in
 full. One mark
 carries it, changing form: level bars, one writing line, Life's L, a calm tick, or the flag. The whole
@@ -355,10 +357,21 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   ID signs the computer's challenge) and answers the card only once the computer unlocked; a cancel sends nothing, a
   failure shows its reason under the card and sends nothing. Out of reach it reads "Unlocking needs your computer."
 - A phrase shown to someone fills the screen while the field and the top controls fade.
-- The last iPhone onboarding screen offers [voice setup](use/voice.md#help-life-recognize-your-voice) when the
-  paired computer needs a profile. Closing it returns to onboarding and checks again. **Open Life** works throughout
-  the wait. Pendant setup and the final screen distinguish a remembered pairing, a live link and the last completed
-  pendant sync on this iPhone. **Cancel pairing and finish later** stops this attempt. Pair again in Settings.
+- **The phone's setup is one day** (owner's pick of 23 Dec 2026, `docs/design/2026-12-23-phone-onboarding/`): after
+  pairing, one page for each moment, from the night to the evening, with a sun on its way above. A page switches one
+  thing on. `SetupWalk` (Kit) picks the pages from what the computer and this iPhone say now: what is done, chosen off
+  or unreadable is never asked. Scanning the code pairs at once on a phone without Life; a link opened from elsewhere is
+  shown first.
+- **Later** leaves a page for the end, never for good. Closing the app comes back to the same page. The day plays once at
+  the end, each moment lit or dim, with **Set this up** on what is off. While the computer hasn't answered, setup can't
+  end: **Open Life, finish later** sets it aside until the next launch. A phone that finished setup never sees it
+  again, unless it is paired with another computer.
+- What only the computer can do opens there from the phone, which says what to do and moves on by itself. Once a phone
+  is paired, the computer's own setup ends on "Go on with your iPhone" and asks nothing more beside it.
+- The pendant's page looks only for the model he picked and never offers Next before it is paired; its first sync goes on
+  in the background. "I don't have one" is an answer; **Later** isn't.
+- Pages arrive part by part and leave the same way, reversed going back; within a page only the words change. Reduce
+  Motion fades.
 - Once paired, the phone has two tabs, Life and Messaging (no tab bar during onboarding). There is no sidebar. On an iPhone and on the
   Duo open upright they are two small icons centred under the field, the chosen one on a flat quiet pill that turns
   to clear glass only while it moves, Messaging's with its count; they hide while he types and on a chat page. On the Duo open
@@ -475,7 +488,8 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   password, LINE's saved form PIN or email and password, or a non-persistent web view (Instagram, Messenger, LinkedIn),
   with Copy on codes and PINs and a status refresh once connected. A sign-in fix card (`fix:signed-out/…`,
   `fix:not-linked/…`) opens from Home or a notification. "Sign in on this phone" opens the same page without answering the card. A pending PIN takes its place.
-  Only installing a bridge or adding Telegram’s keys appears as computer setup, below the network controls.
+  In the phone's setup a network not added yet is added on his tap (`canAddFromPhone`). Only Telegram’s keys and, on this
+  page, installing a bridge appear as computer setup, below the network controls.
   An optional network never marks the whole Messaging section as needing a computer.
 - An agent's chat-draft card notifies as "Draft for Mai is ready", every bubble whole in its body and its expanded view,
   never a chat strip, with its recipient's picture only when Life knows exactly who it goes to and the phone already

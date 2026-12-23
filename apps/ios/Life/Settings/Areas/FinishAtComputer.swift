@@ -22,6 +22,8 @@ struct FinishAtComputer: View {
     @State private var opened = 0
     /// His tap opened it: an older computer can say "needed" for a while still.
     @State private var hasOpened = false
+    @Environment(\.dayPresence) private var presence
+    @State private var last: FinishStage?
 
     /// Close together while he is likely at the computer, then slower: an hour in all, as long as Life waits there.
     private static let soon = (looks: 120, gap: Duration.seconds(3))
@@ -32,15 +34,20 @@ struct FinishAtComputer: View {
     }
 
     var body: some View {
-        let stage = FinishStage(
-            step, view: settings.value, isOutOfReach: life.isOutOfReach,
+        let now = FinishStage(
+            step, view: settings.value, isOutOfReach: life.isOutOfReach, hasJustAsked: hasOpened,
             system: ComputerSystem(hostUpdates.platform))
+        // Its page of the phone's setup is leaving: it goes as it was.
+        let stage = presence.isShown ? now : last ?? now
         let isWatching = scenePhase == .active && (stage.state.isWaiting || hasOpened && stage.state == .ask)
         FinishStageLook(
             stage: stage, isOpening: isOpening, failure: stage.state == .noAnswer ? nil : failure
         ) { if [.done, .leftOff].contains(stage.state) { onDone() } else { open() } }
-        .onChange(of: stage.state) { _, now in
+        .onChange(of: now, initial: true) { if presence.isShown { last = now } }
+        .onChange(of: now.state) { was, now in
             failure = nil
+            // Nothing waits there any more: opening it is the next thing again.
+            if now == .ask, was.isWaiting { hasOpened = false }
             if now == .done { Haptics.play(.success) }
         }
         .task { if opensAtOnce, stage.state == .ask { open() } }
@@ -118,18 +125,29 @@ struct FinishStageLook: View {
     var isOpening = false
     var failure: String?
     let act: () -> Void
+    @Environment(\.isSetupDay) private var isSetupDay
 
     var body: some View {
         SetupStage(
-            title: stage.title, lead: stage.lead, lines: stage.lines, failure: failure,
+            title: isSetupDay && stage.state == .ask ? "Finish at your computer" : stage.title, lead: stage.lead,
+            lines: stage.lines, failure: failure,
             button: stage.button(isOpening: isOpening),
-            isMain: ![.open, .locked].contains(stage.state), isBusy: isOpening, id: AID.finishAct, act: act
+            isMain: !stage.isTheirs, isBusy: isOpening, id: AID.finishAct, act: act
         ) {
-            FinishPicture(state: stage.state, window: stage.window, system: stage.system)
-                .frame(maxWidth: Metrics.Settings.finishLaptop)
+            // Asked for, its window is what the steps name, a few seconds before the computer says it is open.
+            FinishPicture(
+                state: stage.state == .ask && stage.isTheirs ? .open : stage.state, window: stage.window,
+                system: stage.system
+            )
+            .frame(maxWidth: Metrics.Settings.finishLaptop)
         }
         .motion(Motion.standard, value: stage)
     }
+}
+
+extension EnvironmentValues {
+    /// The stage is a page of the phone's setup: laid out as its other pages, and opened by the tap before it.
+    @Entry var isSetupDay = false
 }
 
 /// A setup's one stage: its picture, what it is, its steps and one button.
@@ -144,8 +162,27 @@ struct SetupStage<Picture: View>: View {
     let id: String
     let act: () -> Void
     @ViewBuilder let picture: Picture
+    @Environment(\.isSetupDay) private var isSetupDay
 
     var body: some View {
+        if isSetupDay {
+            DayPage(title: title, lead: lead) {
+                picture
+            } middle: {
+                VStack(spacing: Metrics.Spacing.m) {
+                    steps
+                    SettingsFailure(text: failure)
+                }
+                .frame(maxWidth: Metrics.Day.lead)
+            } foot: {
+                action
+            }
+        } else {
+            card
+        }
+    }
+
+    private var card: some View {
         VStack(spacing: Metrics.Spacing.l) {
             picture
             VStack(spacing: Metrics.Spacing.s) {
@@ -154,21 +191,29 @@ struct SetupStage<Picture: View>: View {
             }
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
-            if !lines.isEmpty {
-                VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                    ForEach(lines, id: \.words) { FinishLineRow(line: $0) }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
+            steps
             SettingsFailure(text: failure).frame(maxWidth: .infinity, alignment: .leading)
-            if let button {
-                Button(button, action: act)
-                    .buttonStyle(.pill(isMain ? .filled : .quiet, isBusy: isBusy))
-                    .disabled(isBusy)
-                    .accessibilityIdentifier(id)
-            }
+            action
         }
         .frame(maxWidth: .infinity)
+    }
+
+    @ViewBuilder private var steps: some View {
+        if !lines.isEmpty {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+                ForEach(lines, id: \.words) { FinishLineRow(line: $0) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    @ViewBuilder private var action: some View {
+        if let button {
+            Button(button, action: act)
+                .buttonStyle(.pill(isMain ? .filled : .quiet, isBusy: isBusy))
+                .disabled(isBusy)
+                .accessibilityIdentifier(id)
+        }
     }
 }
 
@@ -190,7 +235,6 @@ private struct FinishLineRow: View {
             }
             .fixedSize(horizontal: false, vertical: true)
         }
-        .frame(minHeight: Metrics.Settings.stepRow, alignment: .top)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(line.words)
         .accessibilityValue([spoken, line.note].compactMap(\.self).joined(separator: ". "))

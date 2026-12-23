@@ -425,15 +425,10 @@ const checks: Record<string, () => void> = {
     expect(words).toContain("Text(c.styled(bodyFaces).forText)");
   },
   "inline-qr-pairing": () => {
-    const primitives = [
-      "OnboardingPairStage",
-      "PairMenuBarInstruction",
-      "PairOtherOptionsSheet",
-    ]
+    const primitives = ["OnboardingPairStage", "PairOtherOptionsSheet"]
       .map((name) => app(`Onboarding/${name}`))
       .join("\n");
     expect(primitives).toContain("struct OnboardingPairStage");
-    expect(primitives).toContain("struct PairMenuBarInstruction");
     expect(primitives).toContain("struct PairOtherOptionsSheet");
   },
   "later-asks-when": () => {

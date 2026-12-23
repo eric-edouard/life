@@ -9,7 +9,7 @@
 import { randomUUID } from "node:crypto";
 
 import { clock } from "@life/server/src/core/clock";
-import { digest } from "@life/server/src/core/hash";
+import { digest, sha256Hex } from "@life/server/src/core/hash";
 import type { Db } from "@voice/db";
 
 import { blockKeyterms, record, switches } from "../store/index";
@@ -28,12 +28,77 @@ import {
 const SLOT_WAIT_MS = 60_000;
 // How long a hearing answers the same recording again: past the phone's own wait, in memory only.
 const ANSWER_KEPT_MS = 10 * 60_000;
+// A composer's phone sends every second while he speaks: silent this long, its recording is dropped.
+const HELD_MS = 60_000;
+const HELD_AT_MOST = 4;
+const HELD_BYTES_AT_MOST = 16 * 1024 * 1024;
+
+/**
+ * The composer's recordings as far as their phone sent them, in memory only, so its next request carries only what
+ * follows. `whole` is the recording so far, byte for byte, or null when what is held here isn't the earlier part the
+ * phone counts on (a restart, silence, a lost request): the phone then sends all of it. After `finish` (the final
+ * came) a late preview brings nothing back.
+ */
+export function heldRecordings(heldMs = HELD_MS) {
+  const held = new Map<string, { bytes: Uint8Array; timer: Timer }>();
+  const finished = new Set<string>();
+  const drop = (id: string): void => {
+    clearTimeout(held.get(id)?.timer);
+    held.delete(id);
+  };
+  const keep = (id: string, bytes: Uint8Array): void => {
+    // A late, shorter request never cuts what a newer one brought.
+    if (finished.has(id) || bytes.length < (held.get(id)?.bytes.length ?? 0)) {
+      return;
+    }
+    drop(id);
+    held.set(id, { bytes, timer: setTimeout(drop, heldMs, id).unref() });
+    const oldest = held.keys().next().value;
+    if (held.size > HELD_AT_MOST && oldest !== undefined) {
+      drop(oldest);
+    }
+  };
+  return {
+    finish(id: string): void {
+      drop(id);
+      finished.add(id);
+      setTimeout(() => {
+        finished.delete(id);
+      }, heldMs).unref();
+    },
+    whole(
+      id: string,
+      kept: number,
+      sha256: string,
+      rest: Uint8Array
+    ): Uint8Array | null {
+      const before = held.get(id)?.bytes ?? new Uint8Array();
+      const length = kept + rest.length;
+      const isKept =
+        Number.isInteger(kept) && kept >= 0 && kept <= before.length;
+      if (!isKept || length > HELD_BYTES_AT_MOST) {
+        return null;
+      }
+      const bytes = new Uint8Array(length);
+      bytes.set(before.subarray(0, kept));
+      bytes.set(rest, kept);
+      if (sha256Hex(bytes) !== sha256) {
+        return null;
+      }
+      keep(id, bytes);
+      return bytes;
+    },
+  };
+}
+
 interface DictationOptions {
   isPreview?: boolean;
   /** The composer's own recording, heard on from its last preview; never the pendant's "Hey Life" words. */
   isResumable?: boolean;
   /** What the composer's first hearing said of its phrases, for the event. */
   phrases?: Phrase[];
+  /** What a final's request itself brought and how long its body took, so a slow one names its cause. */
+  received?: { bytes: number; bodyMs: number };
   signal?: AbortSignal;
 }
 type Hearing = (
@@ -134,9 +199,10 @@ export function fieldDictation({
             message: "the speech service is busy or off",
           };
     }
-    // Where the wait went: `totalMs` the request's arrival (its body read included), `speechMs` the
-    // speech service's part, so a slow dictation shows its stage (the Mac's load or the phone's upload).
+    // Where the wait went: `bodyMs` the phone's upload, `totalMs` what followed it, `speechMs` the speech
+    // service's part, so a slow dictation shows its stage (the Mac's load or the phone's upload).
     const timings = {
+      ...options?.received,
       speechMs: Math.round(performance.now() - sentAt),
       totalMs: Math.round(performance.now() - since),
     };
@@ -168,6 +234,7 @@ export function fieldDictation({
         settle: (outcome) => {
           if (outcome.kind === "heard") {
             record(db, "dictation.heard", {
+              ...options?.received,
               billableSeconds: outcome.billableSeconds,
               ...phrases,
               route: said.route,
@@ -234,6 +301,7 @@ export const composerDictation = ({
       }
       const isSupported = phrases.length === 0 || phrases.some(isLocalPhrase);
       record(db, "dictation.heard", {
+        ...options?.received,
         ...(isPreview ? {} : phrasesField(phrases)),
         preview: isPreview,
         route: "local",

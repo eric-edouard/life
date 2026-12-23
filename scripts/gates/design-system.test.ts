@@ -100,9 +100,6 @@ const CAPS: Record<string, Record<string, number>> = {
   "NotificationService/NotificationService.swift": {
     sleep: 1,
   },
-  "Onboarding/OnboardingProgressIndicator.swift": {
-    capsule: 1,
-  },
   "Pendant/CaptureStore.swift": {
     sleep: 2,
   },

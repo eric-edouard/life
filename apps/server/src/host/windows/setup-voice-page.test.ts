@@ -384,22 +384,18 @@ inChrome(
 );
 
 inChrome(
-  "teach-voice-offered: once the phone pairs, only to an owner whose voice Life doesn't know and once voice is set up",
+  "teach-voice-left-to-phone: once the phone pairs, setup ends here and the phone asks for his voice",
   async (b) => {
-    for (const [isKnown, transcriptionStatus, shown] of [
-      [false, "done", WORDS.listen.title],
-      [true, "done", "You’re connected"],
-      [false, "todo", "You’re connected"],
-    ] as const) {
+    for (const transcriptionStatus of ["done", "todo"]) {
       const life = lifeOf();
       Object.assign(life.app, { phonePaired: false, transcriptionStatus });
-      life.isKnown = isKnown;
+      life.isKnown = false;
       const { count, page, title } = await open(b, "pair", life);
       await page.locator("h2.q").waitFor();
       await page.waitForTimeout(500);
       life.app.phonePaired = true;
-      await title(shown);
-      expect(count("owner-state")).toBe(transcriptionStatus === "done" ? 1 : 0);
+      await title("You’re connected");
+      expect(count("owner-state")).toBe(0);
       await page.close();
     }
   }

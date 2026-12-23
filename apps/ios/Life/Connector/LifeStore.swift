@@ -286,6 +286,7 @@ final class LifeStore {
     }
 
     var isPaired: Bool { pairedOrigin != nil }
+    var pairedComputer: String? { tokens.load()?.endpoint.computer }
     /// Whether the phone has a network path at all; back, the reads are made again.
     var hasPath: Bool { path.network != .none }
     /// Why Life cannot be reached now (no internet, or the newest read found the Mac out of reach), nil when it can.

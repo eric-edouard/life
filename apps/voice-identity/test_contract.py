@@ -252,6 +252,50 @@ class Http(unittest.TestCase):
         app.run_next(None)
         self.assertEqual((replies, ran), ([], []))
 
+    def test_an_early_caller_gone_mid_run_leaves_the_worker_to_the_final_comparison(self):
+        steps, running, release = [], threading.Event(), threading.Event()
+
+        class Audio:
+            size = 64_000
+
+            def __getitem__(self, key):
+                return self
+
+        def segments(*args, **kwargs):
+            steps.append("turns")
+            running.set()
+            release.wait(5)
+            return [{"start": 0, "end": 2, "speaker": "0"}]
+
+        fakes = {
+            "read_audio": lambda body: Audio(),
+            "clips_of": lambda samples, ranges: [Audio()],
+            "speaker_segments": segments,
+            "language": lambda *a: steps.append("language") or (None, None),
+            "parakeet_tokens_sliced": lambda *a, **k: steps.append("words") or [],
+            "embed_once": lambda *a, **k: steps.append("comparison") or [0.0],
+            "speaker_pin": lambda: ("made-up", "1"),
+        }
+        with patch.multiple(app, **fakes):
+            worker = threading.Thread(target=lambda: [app.run_next(None) for _ in range(2)], daemon=True)
+            worker.start()
+            early = socket.create_connection(("127.0.0.1", self.server_port), timeout=5)
+            early.sendall((f"POST /transcribe HTTP/1.1\r\nHost: x\r\nX-Identity-Secret: {'s' * 16}\r\n"
+                           "X-Early: 1\r\nContent-Length: 1\r\n\r\nx").encode())
+            self.assertTrue(running.wait(5))
+            early.close()  # he stopped talking: the check drops its early work
+            replies = []
+            final = threading.Thread(
+                target=lambda: replies.append(self.status("/embed-ranges", **{"X-Ranges": "[[0, 2]]"})))
+            final.start()
+            while app.waiting["ordinary"].empty() and final.is_alive():
+                time.sleep(0.01)
+            release.set()
+            final.join(5)
+            worker.join(5)
+        self.assertEqual(replies, [200])
+        self.assertEqual(steps, ["turns", "comparison"])
+
 
 def waiting_handler(replies):
     """A handler with a live connection and no worker: what it queues stays queued."""
@@ -310,6 +354,24 @@ class Admission(unittest.TestCase):
         self.submit("ordinary", lambda models: ran.append("expired"))
         app.run_next(None)
         self.assertEqual(ran, [])
+
+    def test_dropped_work_keeps_no_samples(self):
+        class Samples:
+            pass
+
+        samples = Samples()
+        kept = weakref.ref(samples)
+
+        def dropped(models, samples=samples):
+            raise app.CallerGone
+
+        gc.disable()  # freed at once, not whenever the collector next runs
+        self.addCleanup(gc.enable)
+        future = self.submit("ordinary", dropped)
+        del samples, dropped
+        app.run_next(None)
+        self.assertIsNone(kept())
+        self.assertIsInstance(future.exception(0), app.CallerGone)
 
     def test_the_idle_worker_keeps_no_samples_and_no_answer(self):
         class Samples:
@@ -776,6 +838,47 @@ class ResumedDictation(unittest.TestCase):
         self.assertEqual(after(("vary", 10.1), ("nice", 10.6)), ["nice"])
 
 
+class VoicesAlreadyCompared(unittest.TestCase):
+    def test_the_same_audio_is_compared_once_and_forgotten_after(self):
+        heard = []
+        app.drop_embedded()
+        with patch.object(app, "embed", lambda models, clip: heard.append(clip) or [float(len(heard))]):
+            # A call for no ask keeps nothing.
+            self.assertEqual(app.embed_once(None, b"a background voice", keep=False), [1.0])
+            self.assertEqual(app.embedded, {})
+            self.assertEqual(app.embed_once(None, b"his turn so far..", keep=True), [2.0])
+            self.assertEqual(app.embed_once(None, b"his turn so far..", keep=False), [2.0])
+            # One more sample, anyone's: heard anew.
+            self.assertEqual(app.embed_once(None, b"his turn so far..!", keep=True), [3.0])
+            later = time.monotonic() + app.EMBEDDED_KEPT_SECONDS - 1
+            with patch.object(app.time, "monotonic", lambda: later):
+                app.drop_embedded(app.EMBEDDED_KEPT_SECONDS)
+                self.assertEqual(len(app.embedded), 2)
+            later += 2
+            with patch.object(app.time, "monotonic", lambda: later):
+                app.drop_embedded(app.EMBEDDED_KEPT_SECONDS)
+                self.assertEqual(app.embedded, {})
+            for i in range(app.EMBEDDED_MOST + 3):
+                app.embed_once(None, b"clip %d." % i + b"." * 20, keep=True)
+            self.assertEqual(len(app.embedded), app.EMBEDDED_MOST)
+        app.drop_embedded()
+
+    def test_work_whose_caller_left_stops_at_its_next_step(self):
+        steps, left = [], []
+
+        def segments(models, samples, *args, **kwargs):
+            steps.append("turns")
+            left.append(True)  # hung up while the turns were heard: the final check is waiting behind
+            return [{"start": 0, "end": 2, "speaker": "0"}]
+
+        with (patch.object(app, "speaker_segments", segments),
+              patch.object(app, "language", lambda *a: steps.append("language")),
+              patch.object(app, "parakeet_tokens_sliced", lambda *a, **k: steps.append("words"))):
+            with self.assertRaises(app.CallerGone):
+                app.transcribe(None, b"x" * 64_000, gone=lambda: bool(left))
+        self.assertEqual(steps, ["turns"])
+
+
 class IdleUnload(unittest.TestCase):
     def _fake_models(self, *, runtime="mlx"):
         loads = {"speaker": 0, "voxlingua": 0, "nemotron": 0, "parakeet": 0}
@@ -1196,7 +1299,7 @@ class Check(unittest.TestCase):
 
     def run_check(self, heard=None):
         out, err = io.StringIO(), io.StringIO()
-        with patch.object(app, "transcribe", lambda models, samples: heard or heard_fixture()):
+        with patch.object(app, "transcribe", lambda models, samples, **_: heard or heard_fixture()):
             with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
                 code = app.check(load=object)
         return code, out.getvalue() + err.getvalue()

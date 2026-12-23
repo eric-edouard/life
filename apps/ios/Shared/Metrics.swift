@@ -176,8 +176,6 @@ public enum Metrics {
         public static let xxl: CGFloat = 48
     }
 
-    /// The icon disc of a permission's preview row in onboarding.
-    public static let permissionDisc: CGFloat = 34
     /// A payment code's QR.
     public static let payCode: CGFloat = 168
     /// The Watch remote's buttons, at their smallest.
@@ -345,7 +343,6 @@ public enum Metrics {
         public static let finishMark: CGFloat = 20
         public static let stepMark: CGFloat = 22
         public static let stepColumn: CGFloat = 28
-        public static let stepRow: CGFloat = 34
     }
 
     /// The Home Screen widget's.
@@ -417,6 +414,35 @@ public enum Metrics {
         public static let ambientGlowEnd: CGFloat = 340
         /// An option card's pressed scale.
         public static let optionCardPressScale: CGFloat = 0.98
+    }
+
+    /// The phone's setup, a day from its night to its evening.
+    public enum Day {
+        /// The column on a wide phone, and a page's lead in it.
+        public static let column: CGFloat = 480
+        public static let lead: CGFloat = 330
+        /// The least a page's picture gets, and its foot, so the button stays where it is from page to page.
+        public static let picture: CGFloat = 240
+        public static let foot: CGFloat = 104
+        /// The sun's way on top of a page, and the sun on it.
+        public static let trackWidth: CGFloat = 168
+        public static let track: CGFloat = 4
+        public static let sun: CGFloat = 7
+        /// The whole day at the end: its sun, and a moment on it.
+        public static let bigSun: CGFloat = 12
+        public static let dot: CGFloat = 11
+        public static let dotLine: CGFloat = 2.5
+        /// A chat app to pick, and its mark.
+        public static let app: CGFloat = 76
+        public static let appMark: CGFloat = 62
+        /// A voice's rays: how wide they stand, one ray, how far out it starts, and the disc they stand around.
+        public static let rays: CGFloat = 286
+        public static let ray: CGFloat = 4
+        public static let rayStart: CGFloat = 67
+        public static let key: CGFloat = 96
+        public static let lockScreen: CGFloat = 270
+        /// An iPhone Settings row's drawing.
+        public static let settingsRows: CGFloat = 300
     }
 
     /// A chat voice note bubble.

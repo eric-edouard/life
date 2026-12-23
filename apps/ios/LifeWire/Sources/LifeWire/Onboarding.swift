@@ -59,48 +59,6 @@ public enum PhoneAccess: String, Codable, CaseIterable, Sendable {
         }
     }
 
-    /// The setup page's heading: the row's title, but location's says only "Location" (its choices say Always).
-    public var setupTitle: String { self == .location ? "Location" : title }
-
-    /// The setup page's line under its heading.
-    public var setupLead: String {
-        switch self {
-        case .notifications: "Only for things that need you:\na reply, a payment, or when to leave."
-        case .pendant: "Pick yours to pair over Bluetooth."
-        case .location: "Tags conversations with where\nthey happened."
-        case .microphone: "Hold the mic in the bar to talk.\nOnly your words are kept."
-        case .health: "Sleep and workouts, read only.\nLife never writes to Health."
-        }
-    }
-
-    /// The setup page's button, before, while and once it is asked; `pendant`, the one picked (`pendantName`).
-    public func setupButton(pendant: String) -> String {
-        switch self {
-        case .notifications: "Allow notifications"
-        case .pendant: "Pair \(pendant)"
-        case .location: "Allow location"
-        case .microphone: "Allow microphone"
-        case .health: "Connect Apple Health"
-        }
-    }
-
-    public func setupBusy(pendant: String) -> String {
-        switch self {
-        case .pendant: "Looking for \(pendant)…"
-        case .health: "Connecting…"
-        default: "Allowing…"
-        }
-    }
-
-    public func setupDone(pendant: String) -> String {
-        switch self {
-        case .pendant: "\(pendant) paired"
-        case .health: "Connected"
-        case .location: "Location allowed"
-        default: "Allowed"
-        }
-    }
-
     /// The pendant model a choice index names, without matching display text.
     public enum PendantPick: Equatable, Sendable {
         case omi
@@ -235,6 +193,12 @@ public struct Onboarding: Codable, Equatable, Sendable {
     public var hasNoPendant = false
     /// Phone accesses explicitly dismissed/skipped by the owner (still editable anytime in Settings).
     public var skippedAccesses: Set<PhoneAccess> = []
+    /// The setup pages he left for later, by name. Optional, like all that follows: a record from before them still reads.
+    public var laterPages: [String]?
+    /// The setup page he was on, to come back to.
+    public var page: String?
+    /// The computer it was set up with: its key, or its address where it has none.
+    public var computer: String?
 
     public init() {}
 
@@ -269,8 +233,30 @@ public struct Onboarding: Codable, Equatable, Sendable {
     /// unmounted earlier by what the permissions say.
     public var showsFlow: Bool { isBegun && !hasCompletedFlow }
 
-    /// A first pairing began it.
-    public mutating func begin() { isBegun = true }
+    /// A pairing with `computer` began it. Once finished it never runs again for the same computer, nor for one an older
+    /// record doesn't name; another computer knows nothing of him, so it starts over.
+    public mutating func begin(on computer: String? = nil) {
+        // One kept by its address and now naming its key can't be told apart: the same one.
+        if let known = self.computer, let computer, known != computer,
+            known.contains("://") == computer.contains("://")
+        {
+            let hasNoPendant = hasNoPendant
+            self = Onboarding()
+            self.hasNoPendant = hasNoPendant
+        }
+        isBegun = true
+        self.computer = computer ?? self.computer
+    }
+
+    /// A "Not now" from the setup before this one is a page left for later: offered at the end of the day, and asked as
+    /// any other there.
+    public mutating func leaveSkippedForLater() {
+        for (access, page) in [
+            (PhoneAccess.health, SetupPage.health), (.notifications, .notifications), (.location, .place),
+        ] where skippedAccesses.remove(access) != nil {
+            laterPages = (laterPages ?? []) + [page.rawValue]
+        }
+    }
 
     /// The step to ask now: the first he has not answered and the phone has no answer for; none before it begins.
     public func next(known: Set<OnboardingStep> = []) -> OnboardingStep? {

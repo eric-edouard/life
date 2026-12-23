@@ -129,6 +129,12 @@ enum AID {
     static func personPick(_ ref: String) -> String { "person.pick.\(ref)" }
     static func askRate(_ ref: String, _ mark: String) -> String { "ask.rate.\(ref).\(mark)" }
 
+    // A page of setup's day (`DayPage`): its one button, and what is beside it
+    static let dayAct = "day.act"
+    static let dayQuiet = "day.quiet"
+    static let dayLater = "day.later"
+    static func dayMoment(_ id: String) -> String { "day.moment.\(id)" }
+
     // The setup interview's pills (`ThreadView`), by their word
     static func onboarding(_ answer: String) -> String { "onboarding-\(answer)" }
 }

@@ -4,20 +4,11 @@ import SwiftUI
 
 struct OnboardingPairStage<LivePreview: View>: View {
     let scannerState: InlineScannerState
-    let errorMessage: String?
     @ViewBuilder var livePreview: LivePreview
 
     private let viewfinderSize: CGFloat = Metrics.Onboarding.viewfinder
 
     var body: some View {
-        VStack(spacing: Metrics.Spacing.xl) {
-            viewfinderBox
-            statusLine
-        }
-        .frame(maxWidth: .infinity)
-    }
-
-    private var viewfinderBox: some View {
         let shape = RoundedRectangle(cornerRadius: Metrics.Radius.sheet)
         return ZStack {
             switch scannerState {
@@ -40,8 +31,18 @@ struct OnboardingPairStage<LivePreview: View>: View {
                         style: StrokeStyle(lineWidth: Metrics.Stroke.reticleIdle, lineCap: .round)
                     )
                     .padding(Metrics.Spacing.l)
-                Glyph(.camera, size: 34)
-                    .foregroundStyle(Palette.muted)
+                // What to look for, where it will be.
+                LaptopPicture(screen: .blank)
+                    .overlay {
+                        GeometryReader { space in
+                            let scale = space.size.width / LaptopPicture.box.width
+                            let side = LaptopPicture.glass.height * scale * 0.72
+                            CodePicture()
+                                .frame(width: side, height: side)
+                                .position(x: LaptopPicture.glass.midX * scale, y: LaptopPicture.glass.midY * scale)
+                        }
+                    }
+                    .padding(Metrics.Spacing.xxl)
 
             case .denied:
                 shape.fill(Palette.card)
@@ -58,29 +59,29 @@ struct OnboardingPairStage<LivePreview: View>: View {
         .frame(width: viewfinderSize, height: viewfinderSize)
         .motion(Motion.onboardingStep, value: scannerState)
     }
+}
 
-    @ViewBuilder private var statusLine: some View {
-        if let errorMessage {
-            Text(errorMessage)
-                .font(.lineStrong)
-                .foregroundStyle(Palette.flag)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .transition(.opacity)
-        } else {
-            let caption: String =
-                switch scannerState {
-                case .live: "Point at the QR code on your computer.\nDirect, encrypted link."
-                case .notAsked: "Allow camera to scan the QR code.\nDirect, encrypted link."
-                case .denied: "Turn on Camera in Settings,\nor use Other options below."
+/// A code as Life's window shows it, drawn: it holds nothing.
+private struct CodePicture: View {
+    var body: some View {
+        Canvas { context, size in
+            context.scaleBy(x: size.width / 13, y: size.height / 13)
+            func fill(_ x: Int, _ y: Int, _ side: Int, _ color: Color) {
+                context.fill(Path(CGRect(x: x, y: y, width: side, height: side)), with: .color(color))
+            }
+            for (x, y) in [(0, 0), (8, 0), (0, 8)] {
+                fill(x, y, 5, Palette.fg)
+                fill(x + 1, y + 1, 3, Palette.paper)
+                fill(x + 2, y + 2, 1, Palette.fg)
+            }
+            for x in 0..<13 {
+                for y in 0..<13 where (x * 7 + y * 5 + x * y) % 3 == 0 {
+                    let isFinder = x < 6 && y < 6 || x > 6 && y < 6 || x < 6 && y > 6
+                    if !isFinder { fill(x, y, 1, Palette.fg) }
                 }
-            Text(caption)
-                .font(.line)
-                .foregroundStyle(Palette.muted)
-                .multilineTextAlignment(.center)
-                .lineSpacing(Metrics.Spacing.tight)
-                .fixedSize(horizontal: false, vertical: true)
+            }
         }
+        .accessibilityHidden(true)
     }
 }
 

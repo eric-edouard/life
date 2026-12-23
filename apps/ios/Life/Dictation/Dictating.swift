@@ -161,20 +161,21 @@ struct Dictating: ViewModifier {
         client: ServerClient, mode destinationMode: PhoneDictationMode,
         target destinationTarget: ServerClient.DictationTarget
     ) -> DictationDestination {
-        let begin: Dictation.Begin = DictationCapture.run(
+        let capture: Dictation.Begin = DictationCapture.run(
             library: library, sync: sync, encoding: .oggOpus,
             recovery: recoveryContext(for: destinationMode), preflight: nil)
-        let finalWords: Dictation.Words = { audio in
-            try await client.dictationWords(audio, target: destinationTarget, isPreview: false)
+        guard destinationMode == .pairedHost && destinationTarget == .composer else {
+            return DictationDestination(
+                begin: capture,
+                words: { try await client.dictationWords($0, target: destinationTarget, isPreview: false) })
         }
-        let previewWords: Dictation.Words? =
-            if destinationMode == .pairedHost && destinationTarget == .composer {
-                { @Sendable audio in
-                    try await client.dictationWords(audio, target: destinationTarget, isPreview: true)
-                }
-            } else {
-                nil
-            }
-        return DictationDestination(begin: begin, words: finalWords, previewWords: previewWords)
+        let upload = ComposerUpload(client: client)
+        return DictationDestination(
+            begin: { ended in
+                await upload.begin()
+                return try await capture(ended)
+            },
+            words: { try await upload.words($0, isPreview: false) },
+            previewWords: { try await upload.words($0, isPreview: true) })
     }
 }

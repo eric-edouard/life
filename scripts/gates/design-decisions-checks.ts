@@ -41,12 +41,12 @@ export function extraDesignDecisionChecksOf({
       expect(door).toContain("struct OverlayPage");
       expect(door).not.toContain("zoomOverlayStage");
     },
-    "onboarding-single-stage": () => {
+    "phone-setup-day": () => {
       const flow = app("Onboarding/OnboardingFlowView");
-      expect(flow).toContain(".safeAreaBar(edge: .top");
-      expect(flow).toContain(".safeAreaBar(edge: .bottom");
-      expect(flow).toContain(".scrollEdgeEffectStyle(.soft, for: .vertical)");
-      expect(flow).toContain("AllSetCelebrationMark(");
+      expect(flow).toContain("DayTrack(");
+      expect(flow).toContain("DayFinale(");
+      expect(flow).toContain("walk.next(after:");
+      expect(app("Onboarding/Day/DayPage")).toContain(".stageElement(");
       expect(app("Root/LaunchSplashView")).toContain(
         "struct LaunchSplashOverlay"
       );
@@ -62,12 +62,9 @@ export function extraDesignDecisionChecksOf({
       const macSetup = read(
         "apps/mac/Sources/LifeApp/SetupSteps/PairStep.swift"
       );
-      const iosOnboarding = [
-        "OnboardingPairStage",
-        "PairMenuBarInstruction",
-        "PairOtherOptionsSheet",
-      ]
+      const iosOnboarding = ["OnboardingPairStage", "PairOtherOptionsSheet"]
         .map((name) => app(`Onboarding/${name}`))
+        .concat(ui("PhoneCopy"))
         .join("\n");
       const oauth = read("apps/server/src/host/http/oauth.ts");
       const winTray = read("apps/server/src/host/windows/tray.ps1");

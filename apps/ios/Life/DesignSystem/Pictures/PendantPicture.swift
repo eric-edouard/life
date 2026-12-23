@@ -7,6 +7,10 @@ struct PendantPicture: View {
     var light = 0.75
     /// Hung from the top of the picture, as worn, rather than on its whole cord.
     var isHanging = false
+    /// The small square one, its light a bar.
+    var isSquare = false
+    /// Its light spreads around it, for a page that sets how bright it is.
+    var glows = true
 
     private static let box = CGSize(width: 120, height: 238)
 
@@ -42,12 +46,27 @@ struct PendantPicture: View {
                     Path(ellipseIn: CGRect(x: 60 - radius, y: 176 - radius, width: radius * 2, height: radius * 2)),
                     with: .color(color))
             }
-            disc(20 + 40 * light, Palette.fg.opacity(light * 0.13))
-            disc(36, Palette.frame)
-            disc(31, Palette.line)
-            disc(7, Palette.fg.opacity(light))
+            if glows { disc(20 + 40 * light, Palette.fg.opacity(light * 0.13)) }
+            guard isSquare else {
+                disc(36, Palette.frame)
+                disc(31, Palette.line)
+                disc(7, Palette.fg.opacity(light))
+                return
+            }
+            func plate(_ rect: CGRect, _ radius: Double, _ color: Color) {
+                context.fill(Path(roundedRect: rect, cornerRadius: radius, style: .continuous), with: .color(color))
+            }
+            plate(CGRect(x: 28, y: 142, width: 64, height: 68), 17, Palette.frame)
+            plate(CGRect(x: 33, y: 147, width: 54, height: 58), 13, Palette.line)
+            plate(CGRect(x: 48, y: 192, width: 24, height: 5), 2.5, Palette.fg.opacity(light))
         }
         .aspectRatio(box, contentMode: .fit)
+        // Hanging, its cord comes out of nothing rather than out of a cut.
+        .mask {
+            LinearGradient(
+                stops: [.init(color: isHanging ? .clear : .black, location: 0), .init(color: .black, location: 0.15)],
+                startPoint: .top, endPoint: .bottom)
+        }
         .accessibilityHidden(true)
     }
 }

@@ -22,11 +22,12 @@ final class PermissionsStore {
     private(set) var appleHealth = Status.notAsked
     private(set) var microphone = Status.notAsked
     private(set) var bluetooth = Status.notAsked
-    /// iOS has answered once: before, the values above are guesses.
+    /// iOS has answered once, Health on its own: before, the values above are guesses.
     private(set) var hasRead = false
+    private(set) var hasReadHealth = false
     /// Each Allow's tap: asking iOS, then its answer for 2 s, or why iOS never asked (`RowState.tap`).
     private(set) var asks: [Kind: RowState] = [:]
-    /// Always was asked this run and iOS gave While Using: its provisional Always, which it asks to upgrade later.
+    /// Always was asked this run and iOS put it off: its provisional Always, which it asks to upgrade later.
     /// ponytail: this run only (iOS doesn't say it); after a relaunch it reads "only while the app is open".
     @ObservationIgnored private var isAlwaysPending = false
     /// Kept alive so its authorization prompt stays up.
@@ -60,11 +61,17 @@ final class PermissionsStore {
     }
 
     func refresh() async {
+        await refreshAllButHealth()
+        // Last: Health can take its time to answer, and the others don't wait for it.
         if AppleHealthReader.isAvailable {
             do { appleHealth = try await AppleHealthReader.hasAsked() ? .asked : .notAsked } catch { _ = report(error) }
         } else {
             appleHealth = .off
         }
+        hasReadHealth = true
+    }
+
+    private func refreshAllButHealth() async {
         notifications =
             switch await UNUserNotificationCenter.current().notificationSettings().authorizationStatus {
             case .authorized: .allowed
@@ -96,13 +103,14 @@ final class PermissionsStore {
     }
 
     /// Each permission read again, its state noted on the thread for his next words (`LifeThread.noteState`: only a
-    /// change goes).
-    @MainActor func refresh(noting thread: LifeThread) async {
-        await refresh()
-        let states: [(PhoneChange.Key, Status)] = [
+    /// change goes). `waitsForHealth` false: what comes next needs another answer, and Health's can take minutes.
+    @MainActor func refresh(noting thread: LifeThread, waitsForHealth: Bool = true) async {
+        if waitsForHealth { await refresh() } else { await refreshAllButHealth() }
+        var states: [(PhoneChange.Key, Status)] = [
             (.notifications, notifications), (.location, location), (.microphone, microphone),
-            (.bluetooth, bluetooth), (.appleHealth, appleHealth),
+            (.bluetooth, bluetooth),
         ]
+        if hasReadHealth { states.append((.appleHealth, appleHealth)) }
         for (key, status) in states { thread.noteState(key, PhoneAccess.phoneChangeOf(status)) }
     }
 
@@ -118,6 +126,17 @@ final class PermissionsStore {
         ) { await answer(kind, pick: pick) }
     }
 
+    /// iPhone's prompt over the app, waited until it is gone; false when none came. A refusal changes nothing else.
+    private func answersPrompt() async throws -> Bool {
+        var isUp = false
+        for look in 0..<200 {
+            try await Task.sleep(for: .milliseconds(300))
+            if UIApplication.shared.applicationState != .active { isUp = true } else if isUp { return true }
+            if !isUp, look > 5 { return false }
+        }
+        return isUp
+    }
+
     private func answer(_ kind: Kind, pick: Int) async -> RowState {
         do {
             switch kind {
@@ -130,16 +149,19 @@ final class PermissionsStore {
                     _ = await INFocusStatusCenter.default.requestAuthorization()
                 }
             case .location:
-                if pick == 0 {
-                    locationManager.requestAlwaysAuthorization()
-                } else {
-                    locationManager.requestWhenInUseAuthorization()
-                }
+                let isFirst = locationManager.authorizationStatus == .notDetermined
+                locationManager.requestWhenInUseAuthorization()
                 // ponytail: polls iOS's answer for a minute; a delegate if the 0.3 s step ever shows.
                 for _ in 0..<200 where locationManager.authorizationStatus == .notDetermined {
                     try await Task.sleep(for: .milliseconds(300))
                 }
-                isAlwaysPending = pick == 0 && locationManager.authorizationStatus == .authorizedWhenInUse
+                // Then the one for Always, right after: iPhone asks it once, and only a phone just given While Using.
+                if pick == 0, locationManager.authorizationStatus == .authorizedWhenInUse {
+                    locationManager.requestAlwaysAuthorization()
+                    let wasAsked = try await answersPrompt()
+                    isAlwaysPending =
+                        isFirst && !wasAsked && locationManager.authorizationStatus == .authorizedWhenInUse
+                }
             case .appleHealth: try await AppleHealthReader.claim()
             case .microphone: _ = await AVAudioApplication.requestRecordPermission()
             }
@@ -149,7 +171,7 @@ final class PermissionsStore {
             _ = report(error)
             return .refused("iOS didn’t ask. Try again, or allow it in iOS Settings.")
         }
-        await refresh()
+        if kind == .appleHealth { await refresh() } else { await refreshAllButHealth() }
         let status =
             switch kind {
             case .notifications: notifications

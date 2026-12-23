@@ -4,7 +4,7 @@ Created: 2026-12-23
 Updated: 2026-12-23
 Branch: t3/phone-onboarding
 Design: `docs/design/2026-12-23-phone-onboarding/` (125 states; picked by the owner on 23 December)
-Needs: #4915 (landed, the one list), #4902 (open, `FinishAtComputer`)
+Needs: nothing open (#4902 and #4907 landed)
 
 ## Goal
 
@@ -26,7 +26,7 @@ The owner, 23 December: "whatever information you can get from the Mac onboardin
 iPhone onboarding", with Telegram as the example.
 
 The computer's first pass has six pages: this computer, Full Disk Access (Mac), its screen, you, AI, pair. Sources,
-messaging, how far back, backup, address, agents and unlock are **not** in it; they open afterwards, so they may or may
+messaging, how far back, backup, address and agents are **not** in it; they open afterwards, so they may or may
 not have been done when the phone pairs. Nothing records a "Skip" there. So the phone never guesses from which
 computer's setup ran: it reads what is true now.
 
@@ -92,7 +92,7 @@ phone starts its walk. Both stop doing that and end on "Go on with your iPhone";
 
 **One rule decides the pages.** `SetupWalk` in Kit (pure, tested without a phone) takes the computer's steps, the messaging
 apps, what iPhone says of its own permissions, and what was left in this walk. It returns the ordered pages, each with its
-entry state. Order: pair, awake and unlock, backup, past, answers, health, notifications, Google, place, pendant, voice,
+entry state. Order: pair, awake, backup, past, answers, health, notifications, Google, place, pendant, voice,
 chats, plate, day. It keeps no copy of the computer's state.
 
 **What the phone keeps** is today's `Onboarding` record. New optional fields: `later` (step ids), `at` (the last step) and
@@ -156,9 +156,9 @@ All from the owner's "Yes, to all" on 23 December. Each lands with its `SECURITY
    itself never runs twice. Refused: any other app, an agent, the web address. If saving fails, the key
    stays unsaved on the computer and its page still shows it. New in "What leaves the Mac": the key, end-to-end encrypted by
    Apple, off with "Keep it on my computer".
-4. **One password.** Staying awake and unlocking are one macOS password prompt: one helper verb that installs both under one
-   `administrator privileges` call, each reported apart, so one failing never hides the other. The code comparison of #4902
-   stays.
+4. **One password.** Cut: unlocking no longer needs the computer (#4949 paused it; the owner then chose that the iPhone keeps
+   the password behind Face ID), so staying awake is the only prompt left. Whether setup offers the new Unlock is decided
+   once it ships.
 5. **AI and Google sign-in on the phone.** The sign-in page opens on the phone; its last redirect goes to `localhost`, which a
    small listener in the app catches while the page is up, and hands to the computer over the Mac link. T3 already takes such
    a page (`finish-sign-in`, `callback`). Google: gog's own two-step sign-in. **Proof first**, with a made-up sign-in server
@@ -172,15 +172,17 @@ one-tap renewal stays.
 
 Each is one PR that lands alone.
 
-- [ ] The facts · D00: on the computer, `setup` per messaging app, the two voice steps always listed, the how-far-back rule and
+- [x] The facts · D00 (#4930, `20328610fc`): on the computer, `setup` per messaging app, the two voice steps always listed, the how-far-back rule and
   its prices; in Kit, `setupSteps` decoded, `SetupWalk` and the record, all tested. Changes no screen.
-- [ ] The walk · D01: `SetupStage`, the arc, motion, and the pages that need no new power: pair, awake and unlock
-  through `FinishAtComputer`, past, health, notifications, Google and answers through `FinishAtComputer`, place, pendant,
-  plate, day. Backup through `FinishAtComputer`. Chats: what is started and can finish on the phone. `FinishStep` gains Google and agents, each with its own rule
-  for done. The computers let go. Design folder and product doc land here.
+- [ ] The walk · D01 (branch `t3/phone-walk`, walked end to end in the simulator; main merged 23 Dec, where the questions in the thread are gone too): the arc, motion, and the pages that need no new
+  power. What is done at the computer (awake, backup, answers, Google, speech into words) opens there through #4902's
+  stages. Voice opens today's voice page, a messaging app its own sign-in or its step at the computer. The computers let
+  go. Product doc lands here. Decided while building: no microphone page (iPhone asks when it is first used); no plate
+  page, since the thread asks the interview right after; a scanned code pairs at once on a phone without Life, a link from
+  elsewhere is confirmed; an unanswering computer sets the walk aside until the next launch, never ends it.
 - [ ] Hey Life · D02: the one flow, in the walk, the Pendant screen and Settings.
-- [ ] Chats · D03: powers 1 and 2, and the number filled in.
-- [ ] Fewer trips to the computer · D04: powers 3, 4, 6.
+- [ ] Chats · D03: power 1's computer half landed (#4971, `d000fbf56d`); left: power 2, and the number filled in.
+- [ ] Fewer trips to the computer · D04: powers 3 and 6.
 - [ ] Sign in on the phone · D05: power 5, after its proof.
 - [ ] Leftovers · D06: the `google` Mac step and the Mac window no longer ask to reconnect while offline; `readGoogle`'s
   offline mapping gets its test; the privacy link in the app; App Review's demo path (#1955) still reaches the thread.

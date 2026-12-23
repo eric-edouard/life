@@ -157,9 +157,6 @@ extension CatalogView {
                 ActionPill(isCompact: false, title: "Allow", state: .loading) {}
                 ActionPill(isCompact: false, title: "Allow", state: .approved) {}
             },
-            Sample("SetupExample") {
-                ForEach(PhoneAccess.allCases, id: \.self) { PermissionPreviewCard(access: $0) }
-            },
             Sample("SpringPressStyle") {
                 Button("Press") {}.buttonStyle(SpringPressStyle())
             },
@@ -169,31 +166,14 @@ extension CatalogView {
             Sample("OnboardingAmbientGlow") {
                 OnboardingAmbientGlow().frame(height: Metrics.CatalogFrame.glow)
             },
-            Sample("OnboardingHeroMark") {
-                HStack(spacing: Metrics.Spacing.l) {
-                    OnboardingHeroMark(kind: .pair)
-                    OnboardingHeroMark(kind: .access(.notifications))
-                    OnboardingHeroMark(kind: .access(.microphone))
-                }
-            },
-            Sample("AllSetCelebrationMark") { AllSetCelebrationMark(isPresented: true) },
             Sample("OnboardingQuietButton") {
                 QuietChip(title: "Not yet") {}
                 QuietChip(title: "Other options", look: .pill) {}
             },
-            Sample("OnboardingProgressIndicator") {
-                OnboardingProgressIndicator(currentIndex: 2, totalCount: 6)
-            },
-            Sample("PairMenuBarInstruction") { PairMenuBarInstruction() },
             Sample("OnboardingPairStage") {
-                OnboardingPairStage(scannerState: .notAsked, errorMessage: nil) { Color.clear }
+                OnboardingPairStage(scannerState: .notAsked) { Color.clear }
             },
             Sample("PairOtherOptionsSheet") { PairOtherOptionsSheet {} },
-            Sample("OnboardingCompactPreview") {
-                ForEach([PhoneAccess.notifications, .location, .microphone, .health], id: \.self) {
-                    PermissionPreviewCard(access: $0)
-                }
-            },
             Sample("OptionCard") {
                 OptionCard(title: "Omi", subtitle: "Worn as a necklace", isSelected: true, badge: nil) {}
                 OptionCard(

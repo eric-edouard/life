@@ -2,16 +2,31 @@ import XCTest
 
 @MainActor final class OmiSetupTests: FlowTest {
     private static var pendantOnboardingHex: String {
-        // A fresh onboarding record after the notifications step, scoped to this launch.
+        // Setup left on its pendant page, scoped to this launch.
         let setup = """
             {"isBegun":true,"hasCompletedFlow":false,"answered":[],"left":[],
-             "hasNoPendant":false,"skippedAccesses":["notifications"]}
+             "hasNoPendant":false,"skippedAccesses":["notifications"],"page":"pendant"}
             """
         return setup.utf8.map { String(format: "%02x", $0) }.joined()
     }
 
-    func testReadLightGuideBeforePairing() {
-        launch("S1", extraArguments: ["-onboarding", "<\(Self.pendantOnboardingHex)>", "-fakePendant", "neverSetUp"])
+    /// Setup's pendant page, on the model he picks.
+    private func pickOmi(pendant: String) {
+        launch("S1", extraArguments: ["-onboarding", "<\(Self.pendantOnboardingHex)>", "-fakePendant", pendant])
+        appears(text("Do you wear a pendant?"), "setup comes back to its pendant page")
+        tap(AID.dayMoment("omi"))
+    }
+
+    func testAnOmiPairsInSetup() {
+        pickOmi(pendant: "omiNeverSetUp")
+        appears(text("Your pendant is connected"), "the Omi pairs", within: 30)
+        let next = app.buttons["Next"]
+        appears(next, "Next, once paired")
+        XCTAssertFalse(element(AID.dayLater).exists, "nothing is left for later once it is connected")
+    }
+
+    func testReadLightGuideWhileLooking() {
+        pickOmi(pendant: "lookingForUnknown")
         let guide = "pendant.lightGuide.open"
         tap(guide)
         let clock = app.descendants(matching: .any).matching(
@@ -20,7 +35,7 @@ import XCTest
         poll("the slow red blink is visible inline") { clock.isHittable }
         tap(guide)
         vanishes(clock, "the guide folds away without leaving setup")
-        appears(app.buttons["Pair Omi"], "pairing stays available")
+        appears(text("Looking for your Omi"), "the search goes on")
     }
 
     /// Bluetooth off vs Bluetooth permission denied must show distinct guidance and actions.
@@ -28,6 +43,7 @@ import XCTest
         launch("H1", open: "life://open?screen=pendant", extraArguments: ["-fakePendant", "bluetoothOff"])
         appears(element("pendant.sheet"), "the Pendant sheet")
         tap("pendant.settings.section")
+        tap(AID.settingsMore("pendant"))
         tap("pendant.replace")
         let replaceNow = app.buttons["Replace now"]
         appears(replaceNow, "Replace now confirmation button")
@@ -44,6 +60,7 @@ import XCTest
         appears(element("pendant.sheet"), "the Pendant sheet with Bluetooth denied")
         appears(text("Bluetooth is off for Life"), "Pendant sheet Bluetooth permission denied guidance")
         tap("pendant.settings.section")
+        tap(AID.settingsMore("pendant"))
         tap("pendant.replace")
         let replaceDenied = app.buttons["Replace now"]
         appears(replaceDenied, "Replace now confirmation button (Bluetooth denied)")
@@ -91,19 +108,15 @@ import XCTest
 
     /// Eligible Omi firmware update in onboarding requires explicit consent, shows progress, and verifies install.
     func testOmiUpdateConsentAndProgressInOnboarding() {
-        launch(
-            "S1",
-            extraArguments: ["-onboarding", "<\(Self.pendantOnboardingHex)>", "-fakePendant", "omiOldFirmware"])
-        let pairOmi = app.buttons["Pair Omi"]
-        appears(pairOmi, "Pair Omi button")
-        pairOmi.tap()
+        pickOmi(pendant: "omiOldFirmware")
         appears(element("pendant.omiUpdate.title"), "Omi firmware update card")
         appears(text("3.0.19"), "current Omi firmware version")
         let updateNow = element("pendant.omiUpdate.start")
         appears(updateNow, "explicit Update now consent button")
         updateNow.tap()
         appears(element("pendant.omiUpdate.progress"), "Omi firmware upload progress bar", within: 15)
-        appears(text("Updated to"), "verified post-restart firmware update completion", within: 30)
+        XCTAssertFalse(element(AID.dayLater).exists, "no way out while the pendant is being written")
+        appears(text("Your pendant is connected"), "it comes back updated, and setup goes on", within: 30)
     }
 
     /// Voice setup surfaces live backlog sync progress with immediate iPhone escape, and ready screen shows live wake

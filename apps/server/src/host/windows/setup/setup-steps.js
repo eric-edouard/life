@@ -1082,7 +1082,7 @@ export function createStepsUI(ctx) {
                   : null;
       const heading = isPaired ? "You’re connected" : "Almost ready";
       const lead = isPaired
-        ? "Life is running on this PC and connected to your iPhone."
+        ? "Life is running on this PC. Go on with your iPhone."
         : "Life is running on this PC, and your iPhone isn’t paired yet.";
       const phoneRow = isPaired
         ? ""

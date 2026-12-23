@@ -84,7 +84,8 @@ struct RootView: View {
     @Environment(\.systemRailEdge) private var sideBar
 
     private var showsDedicatedOnboarding: Bool {
-        !life.isPaired || life.pairOffer?.isFirst == true || onboarding.record.showsFlow
+        !life.isPaired || life.pairOffer?.isFirst == true
+            || (onboarding.record.showsFlow && !onboarding.isPutOff)
     }
 
     var body: some View {

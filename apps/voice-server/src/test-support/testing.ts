@@ -284,8 +284,9 @@ export function fakeMai() {
 // /transcribe answers `heard` (500 while `failing`, a 200 cut off mid-body while `cutOff`), after
 // `meanwhile` settles; `blocks` counts its calls.
 // One language per turn: the service judges each phrase, and sound left without words (its own contract test has both).
-const handleDictate = (
+const handleDictate = async (
   fake: {
+    audio: Uint8Array[];
     blocks: number;
     dictates: number;
     failing: boolean;
@@ -298,7 +299,8 @@ const handleDictate = (
     priorities: string[];
   },
   req: Request
-): Response => {
+): Promise<Response> => {
+  fake.audio.push(new Uint8Array(await req.arrayBuffer()));
   fake.blocks += 1;
   fake.dictates += 1;
   const isPreview = req.headers.get("X-Preview") === "1";
@@ -326,6 +328,8 @@ const handleDictate = (
 
 export function fakeSpeechService() {
   const fake: {
+    /** What each /dictate was given. */
+    audio: Uint8Array[];
     blocks: number;
     dictates: number;
     /** What /dictate says of a final's phrases, instead of what `heard`'s turns give. */
@@ -349,6 +353,7 @@ export function fakeSpeechService() {
     /** The calls to load its models (`/warm`), answered as `/transcribe` is. */
     warms: number;
   } = {
+    audio: [],
     blocks: 0,
     dictates: 0,
     phrases: null,
