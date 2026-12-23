@@ -21,7 +21,9 @@ class LimitlessCopiesTest {
     private val store = PendantStore(FakePreferences())
     private var diskFull = false
     private val outbox by lazy { Outbox(folder.root) { _, out -> if (diskFull) throw IOException("No space left") else out.fd.sync() } }
-    private val alerts = PendantAlerts(FakePreferences(), PendantAlertsTest.Shade(), { true }) { PhoneSettings() }
+    private val shade = PendantAlertsTest.Shade()
+    private val alerts = PendantAlerts(FakePreferences(), shade, { true }, { PendantKind.Limitless }, { clock }) { PhoneSettings() }
+    private var clock = 1_800_000_000_000L
     private var settled = 0
     private val uploads = mutableListOf<Boolean>()
 
@@ -94,6 +96,37 @@ class LimitlessCopiesTest {
         assertEquals(0, settled)
         assertTrue(10L in pendant.kept)
     }
+
+    @Test fun aFullPendantJustEmptiedIsNotSaidFull() {
+        val pendant = FakeLimitless().apply { capacity = 40; seal(40) }
+        link(pendant) {
+            until { settled == 1 && store.status.value.omi.storageFree == 1.0 }
+            assertEquals(emptyList<PendantAlert>(), shade.posts)
+        }
+        pendant.seal(39)
+        pendant.before = { if (it == LimitlessCommand.SendPages) throw LinkLost() }
+        fails(pendant)
+        assertEquals("nothing came off it", setOf(PendantAlert.PendantStorageLow), shade.shown.keys)
+    }
+
+    /** It answers, and its first page never comes. */
+    @Test fun oneThatCannotBeReadIsToldAfterADay() {
+        val pendant = FakeLimitless().apply { seal(3) }
+        link(pendant) { until { settled == 1 } }
+        pendant.seal(3)
+        lost(pendant)
+        shade.scheduled.clear()
+        clock += 24 * 3_600_000L
+        assertTrue(fails(pendant) is ProtocolException)
+        assertEquals("its answer is no sync", null, shade.scheduled[PendantAlert.NoContact])
+        alerts.due(PendantAlert.NoContact)
+        assertEquals(setOf(PendantAlert.NoContact), shade.shown.keys)
+        pendant.lost.clear()
+        link(pendant) { until { settled == 2 } }
+        assertEquals(emptySet<PendantAlert>(), shade.shown.keys)
+    }
+
+    private fun lost(pendant: FakeLimitless) = pendant.kept.forEach { pendant.lost[it] = 100 }
 
     @Test fun aFullPhoneFreesNothing() {
         val pendant = FakeLimitless().apply { seal(5) }

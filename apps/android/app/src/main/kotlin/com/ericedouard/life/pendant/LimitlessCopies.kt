@@ -104,7 +104,21 @@ class LimitlessCopies(
             // What came before the link dropped never waits for the next one.
             upload(false)
             alerts.copyEnded()
+            tellStorage()
         }
+    }
+
+    /** Its storage's free share, as it said on this link; told once a copy ended, whole or not. */
+    private var storageFree: Double? = null
+
+    /** Some was freed since it said so. */
+    private var hasFreedSince = false
+
+    private fun tellStorage() {
+        storageFree?.let(alerts::pendantStorage)
+        val free = phoneFree()
+        store.change { it.copy(phoneFree = free) }
+        alerts.phoneStorage(free)
     }
 
     /** Whose pages come, and of which life of its flash: another's never go under numbers already used. */
@@ -165,11 +179,12 @@ class LimitlessCopies(
         store.change { it.copied(now()).copy(queued = outbox.count) }
         upload(hasNew)
         hasNew = false
+        alerts.copied()
         alerts.saved(true)
         alerts.copyEnded()
-        val free = phoneFree()
-        store.change { it.copy(phoneFree = free) }
-        alerts.phoneStorage(free)
+        // How full it was before is no news of one just emptied.
+        if (hasFreedSince) ask(device, LimitlessCommand.DeviceStatus, pages) { (it as? LimitlessMessage.Status)?.status?.storage }
+        tellStorage()
         if (now() - store.status.value.omi.batteryAt !in 0..BATTERY_EVERY_MILLIS) {
             attempt { device.battery() }.getOrNull()?.let {
                 store.batteryRead(OmiBattery(it, isCharging), now())
@@ -210,7 +225,8 @@ class LimitlessCopies(
                     if (pages != null) pages.newest = maxOf(pages.newest, storage.newest)
                     storage.free?.let { free ->
                         store.change { it.copy(omi = it.omi.copy(storageFree = free)) }
-                        alerts.pendantStorage(free)
+                        storageFree = free
+                        hasFreedSince = false
                     }
                 }
                 isCharging = message.status.isCharging
@@ -260,6 +276,8 @@ class LimitlessCopies(
         if (pages.through <= pages.freed) return
         device.send(LimitlessCommand.Free(pages.through))
         pages.freed = pages.through
+        hasFreedSince = true
+        alerts.copied()
     }
 
     private fun report(pages: Pages) {

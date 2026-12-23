@@ -12,7 +12,9 @@ import com.ericedouard.life.pendant.PendantAlert.StorageNotReady
 import com.ericedouard.life.settings.PhoneSettings
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** The iPhone's `IncidentsTests` and `PendantChangesTests`, for what an Omi can say. */
@@ -44,8 +46,9 @@ class PendantAlertsTest {
     private val shade = Shade()
     private var clock = 1_800_000_000_000L
     private var isSyncOn = true
+    private var kind = PendantKind.Omi
     private var phone = PhoneSettings()
-    private fun alerts() = PendantAlerts(prefs, shade, { isSyncOn }, { clock }) { phone }
+    private fun alerts() = PendantAlerts(prefs, shade, { isSyncOn }, { kind }, { clock }) { phone }
     private val alerts = alerts()
 
     private fun pass(minutes: Int) {
@@ -198,8 +201,12 @@ class PendantAlertsTest {
         pass(24 * 60)
         alerts.due(NoContact)
         assertEquals("nothing says its recordings are on it", StorageNotReady.body, shade.shown[NoContact])
+        repeat(5) { alerts.storageNotReady() }
+        assertEquals("its next failures don't take the day back", setOf(StorageNotReady, NoContact), shade.shown.keys)
         alerts.answered(0)
-        assertEquals(setOf(Reconnected), shade.shown.keys)
+        assertEquals("what it says of its ring reads none of it", setOf(StorageNotReady, NoContact), shade.shown.keys)
+        alerts.copied()
+        assertEquals(emptySet<PendantAlert>(), shade.shown.keys)
     }
 
     @Test fun backWithASilentStorageOnlyThatIsSaid() = runBlocking {
@@ -233,18 +240,36 @@ class PendantAlertsTest {
         alerts.due(NoContact)
         assertEquals("before any contact", emptyList<PendantAlert>(), shade.posts)
         alerts.answered(0)
-        assertEquals(PendantAlerts.NO_CONTACT_MILLIS, shade.scheduled.remove(NoContact))
+        assertEquals("the first day begins", PendantAlerts.NO_CONTACT_MILLIS, shade.scheduled.remove(NoContact))
         pass(5)
-        alerts.answered(0)
+        alerts.copied()
         assertNull("counted anew at most every 15 minutes", shade.scheduled[NoContact])
         pass(12)
         alerts.answered(0)
+        assertNull("an answer is no copy", shade.scheduled[NoContact])
+        alerts.copied()
         assertEquals(PendantAlerts.NO_CONTACT_MILLIS, shade.scheduled[NoContact])
         pass(24 * 60)
         alerts.due(NoContact)
         assertEquals(setOf(NoContact), shade.shown.keys)
         alerts.answered(3)
+        assertEquals(setOf(NoContact), shade.shown.keys)
+        alerts.copied()
         assertEquals(emptySet<PendantAlert>(), shade.shown.keys)
+    }
+
+    /** Held too long after a press, a Limitless Pendant resets itself and erases what it holds. */
+    @Test fun eachPendantIsRestartedItsOwnWay() = runBlocking {
+        alerts.answered(0)
+        lose()
+        assertTrue("turn it off and on" in shade.shown.getValue(Disconnected))
+        alerts.forget()
+        kind = PendantKind.Limitless
+        alerts.answered(0)
+        lose()
+        assertFalse("off and on" in shade.shown.getValue(Disconnected))
+        assertTrue("Never hold it until purple" in shade.shown.getValue(Disconnected))
+        for (alert in PendantAlert.entries.filter { it != StorageNotReady }) assertFalse(alert.body, "off and on" in alert.body)
     }
 
     @Test fun syncOffTakesEverythingDownAndNothingSpeaksAfter() = runBlocking {

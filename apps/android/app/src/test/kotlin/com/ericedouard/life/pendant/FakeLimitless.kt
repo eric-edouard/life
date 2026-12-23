@@ -18,6 +18,9 @@ class FakeLimitless(var storageInstance: Long = 1) : LimitlessDevice {
     var isSilent = false
     var saysWhoItIs = true
 
+    /** Its storage is this many pages. */
+    var capacity = 100
+
     /** Runs before each command is answered. */
     var before: (LimitlessCommand) -> Unit = {}
 
@@ -57,7 +60,7 @@ class FakeLimitless(var storageInstance: Long = 1) : LimitlessDevice {
                 message(1) { bytes(2, "LP-1".encodeToByteArray()); bytes(3, "1.1.5".encodeToByteArray()); number(5, storageInstance) }
             }
             LimitlessCommand.DeviceStatus -> say {
-                message(5) { message(5) { number(1, pages.keys.firstOrNull() ?: next); number(2, next); number(4, 90); number(5, 100) } }
+                message(5) { message(5) { number(1, pages.keys.firstOrNull() ?: next); number(2, next); number(4, maxOf(capacity - pages.size, 0).toLong()); number(5, capacity.toLong()) } }
             }
             LimitlessCommand.SendPages -> {
                 isSending = true
