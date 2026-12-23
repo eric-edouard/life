@@ -3515,5 +3515,45 @@
     "before": ["1"],
     "key": "refusal:Not asked: `replacesMessage` ${id} isn't a message of his still in ${name}.",
     "ruling": "Owner, 23 Dec 2026 (#4983): \"Let agents propose edits on a card. Require my approval for every edit.\" The shared edit check refuses the same invalid targets without echoing the message ID or chat name."
+  },
+  {
+    "after": null,
+    "before": ["\"/,/g\""],
+    "key": "const:COMMAS",
+    "ruling": "Owner ruling 23 Dec 2026 (\"yes to both\", then \"yes it's good, go\" to accepting this PR's removals, #4939): the table, document and timeline answer blocks are retired, and with them the check of their numbers."
+  },
+  {
+    "after": null,
+    "before": ["\"/^\\\\d/\""],
+    "key": "const:DIGIT",
+    "ruling": "Owner ruling 23 Dec 2026 (\"yes to both\", then \"yes it's good, go\" to accepting this PR's removals, #4939): the table, document and timeline answer blocks are retired, and with them the check of their numbers."
+  },
+  {
+    "after": null,
+    "before": ["\"/^[^\\\\p{L}\\\\p{N}]+|[^\\\\p{L}\\\\p{N}]+$/gu\""],
+    "key": "const:EDGES",
+    "ruling": "Owner ruling 23 Dec 2026 (\"yes to both\", then \"yes it's good, go\" to accepting this PR's removals, #4939): the table, document and timeline answer blocks are retired, and with them the check of their numbers."
+  },
+  {
+    "after": [
+      "\"/^\\\\d+$/\"",
+      "\"/^\\\\d+(\\\\.\\\\d{1,2})?$/\"",
+      "\"/^\\\\d{7,}$/\""
+    ],
+    "before": ["\"/^-?(?:\\\\d{1,3}(?:,\\\\d{3})+|\\\\d+)(?:\\\\.\\\\d+)?$/\""],
+    "key": "const:NUMBER",
+    "ruling": "Owner ruling 23 Dec 2026 (\"yes to both\", then \"yes it's good, go\" to accepting this PR's removals, #4939): the table, document and timeline answer blocks are retired, and with them the check of their numbers."
+  },
+  {
+    "after": null,
+    "before": ["\"/[-−]$/\""],
+    "key": "const:SIGN",
+    "ruling": "Owner ruling 23 Dec 2026 (\"yes to both\", then \"yes it's good, go\" to accepting this PR's removals, #4939): the table, document and timeline answer blocks are retired, and with them the check of their numbers."
+  },
+  {
+    "after": null,
+    "before": ["Total"],
+    "key": "copy:UICopy.total",
+    "ruling": "Owner ruling 23 Dec 2026 (\"yes to both\", then \"yes it's good, go\" to accepting this PR's removals, #4939): the table, document and timeline answer blocks are retired, and with them the check of their numbers."
   }
 ]

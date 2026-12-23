@@ -96,7 +96,9 @@ export const ReminderChange = z.strictObject({
     .min(1)
     .max(500)
     .optional()
-    .describe("What to do, short, to him, in his language"),
+    .describe(
+      'What to do, short, to him, in his language: "Take your vitamins"'
+    ),
   when: When.optional().describe(
     "When it rings (`set`, `change`), or when a `later` one comes back: `at` or `inMinutes` alone, an hour when he said none"
   ),

@@ -4,7 +4,6 @@ import { render as AskCard } from "./DesignSystem/AskCard.js";
 import { render as CardNotification } from "./Notifications/CardNotification.js";
 import { render as CatalogComponent } from "./DesignSystem/Blocks/CatalogComponent.js";
 import { render as CatalogGallery } from "./DesignSystem/Catalog/CatalogGallery.js";
-import { render as DocumentBlock } from "./DesignSystem/DocumentBlock.js";
 import { render as DraftView } from "./LifeUI/DraftView.js";
 import { render as ItemRow } from "./Items/ItemRow.js";
 import { render as ItemsBlock } from "./Items/ItemsBlock.js";
@@ -14,7 +13,6 @@ import { render as PlaceBlock } from "./DesignSystem/PlaceBlock.js";
 import { render as QuestionBlock } from "./DesignSystem/QuestionBlock.js";
 import { render as SentLine } from "./DesignSystem/SentLine.js";
 import { render as StepsLine } from "./DesignSystem/StepsLine.js";
-import { render as TableBlock } from "./DesignSystem/TableBlock.js";
 import { render as WhichPersonBlock } from "./DesignSystem/WhichPersonBlock.js";
 
 export {
@@ -22,7 +20,6 @@ export {
   CardNotification,
   CatalogComponent,
   CatalogGallery,
-  DocumentBlock,
   DraftView,
   ItemRow,
   ItemsBlock,
@@ -32,6 +29,5 @@ export {
   QuestionBlock,
   SentLine,
   StepsLine,
-  TableBlock,
   WhichPersonBlock,
 };

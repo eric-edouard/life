@@ -93,8 +93,6 @@
       "working"
     ],
     "LatestPage.Item.Said.By": ["him", "them"],
-    "LifeBlock.Timeline.State": ["cancelled", "failure", "success", "waiting"],
-    "LifeBlock.Timeline.Stretch": ["expected", "unclear"],
     "MacStep.Status": ["broken", "done", "needed", "waiting"],
     "MainSessionErrorCode": [
       "agent_service_off",

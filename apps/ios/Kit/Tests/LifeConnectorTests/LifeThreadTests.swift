@@ -15,8 +15,8 @@ import Wire
         ```life:items
         ["life:card/a", "life:card/b"]
         ```
-          ~~~life:table extra
-          {"columns":["Who","€"],"from":"life:x","rows":[["Tomas",240],["Nora",12.5]],"total":252.5}
+          ~~~life:question extra
+          {"answers":["Tomas","Nora"],"recommended":"Nora"}
           ~~~
         ```life:unknown
         {}
@@ -30,8 +30,7 @@ import Wire
     #expect(
         parts == [
             .markdown("You owe two."), .block(.items(["card/a", "card/b"])),
-            .block(
-                .table(.init(columns: ["Who", "€"], rows: [["Tomas", "240"], ["Nora", "12.5"]], total: "252.5"))),
+            .block(.question(.init(answers: ["Tomas", "Nora"], recommended: "Nora"))),
             .markdown("Done."),
         ])
 }
