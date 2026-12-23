@@ -69,6 +69,14 @@ class NewsTest {
         assertEquals("Back" to "caught up", shown().content.title to shown().content.detail)
     }
 
+    /** Life refused this phone (`ThreadModelTest`): it answers, and what waits stays. */
+    @Test fun answersThatDoNotLeaveAreNeverSaidToBeSent() {
+        val toasts = Toasts()
+        toasts.tellConnection("09:12", waiting = 2)
+        toasts.tellConnection(null, waiting = 2, isSending = false)
+        assertEquals("Back online" to null, toasts.stack.shown.single().content.let { it.title to it.detail })
+    }
+
     @Test fun putAwayItSaysNothingMoreAndTheNextOutageSpeaksAgain() {
         val toasts = Toasts()
         toasts.tellConnection("09:12")

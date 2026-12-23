@@ -15,8 +15,10 @@ import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.FakeLife.Companion.cutOff
 import com.ericedouard.life.connector.LifeAPI
+import com.ericedouard.life.connector.LifeOAuth
 import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.connector.answerRequestForOwner
+import com.ericedouard.life.maclink.MacLinkNotPaired
 import com.ericedouard.life.pendant.Uploader
 import com.ericedouard.life.thread.ThreadModel
 import kotlinx.coroutines.CoroutineScope
@@ -40,6 +42,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.Semaphore
@@ -240,6 +243,20 @@ class ThreadModelTest {
             assertNull(model.outOfReachSince)
             assertFalse(model.answers.isOutOfReach.value)
         }
+    }
+
+    /** The computer answers, but not this phone: the outage is over and what waited still waits. */
+    @Test fun aComputerThatForgotThisPhoneEndsTheOutageAndSendsNothing() = runBlocking {
+        var refusal: IOException = IOException("silent")
+        val http = LifeOAuth.defaultHttp.newBuilder().addInterceptor { throw refusal }.build()
+        val refusing = MCPClient(store, { http })
+        val model = ThreadModel({ LifeAPI(refusing, store.held!!.pairingId) }, answers(this), this)
+        repeat(2) { model.refresh() }
+        assertNotNull(model.outOfReachSince)
+        refusal = MacLinkNotPaired()
+        model.refresh()
+        assertNull(model.outOfReachSince)
+        assertTrue("nothing leaves", model.answers.isOutOfReach.value)
     }
 
     /** Life reached but failing: the page kept says it may be old, once a second read failed. */

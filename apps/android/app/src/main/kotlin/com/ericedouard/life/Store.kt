@@ -42,8 +42,8 @@ class Store(context: Context) {
         computerNotice.clear()
     }
     val network = PhoneNetwork(context)
-    val reach = ReachStore(prefs, pairing, computerNotice)
     val pendant = PendantStore(prefs)
+    val reach = ReachStore(prefs, pairing, computerNotice, pendant::isSyncOn)
     val pendantAlerts = PendantAlerts(prefs, SystemPendantNotices(context), pendant::isSyncOn) { settings.phone.value }
     val outbox by lazy { Outbox(context.filesDir) }
     val reads = ReadCache(File(context.filesDir, "reads"), isUnread = { Half.Life in pairing.status.value.unread }) { pairing.load()?.pairingId }

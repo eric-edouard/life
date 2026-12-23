@@ -21,6 +21,8 @@ data class ComputerReach(val silentSince: Long? = null, private val isToldDown: 
                 // Its own refusal is the computer answering.
                 null, is LifeError.Refused, LifeError.UnknownPhone -> Answered
                 LifeError.Unreachable -> if (hasNetwork) Silent else PhoneOffline
+                // A proxy's page in front of a computer that is gone.
+                is LifeError.Failed -> if (error.isGateways) Silent else Unknown
                 else -> Unknown
             }
         }

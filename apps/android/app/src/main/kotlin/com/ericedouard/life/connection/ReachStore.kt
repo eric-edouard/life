@@ -14,17 +14,27 @@ interface ComputerNotice {
 }
 
 /** `ComputerReach` on disk, among what belongs to the pairing (`PairingStore.OF_PAIRING`), under the pairing's lock:
- * what one computer did says nothing of the next. */
-class ReachStore(private val prefs: SharedPreferences, private val pairing: PairingStore, private val notice: ComputerNotice) {
+ * what one computer did says nothing of the next. Kept only while sync is on, as nothing watches after. */
+class ReachStore(
+    private val prefs: SharedPreferences, private val pairing: PairingStore, private val notice: ComputerNotice,
+    private val isSyncOn: () -> Boolean,
+) {
     /** The service's read under `pairingId` ended with `error`, or none. True on a first silence: worth another look in
      * `ComputerReach.DOWN_AFTER_MILLIS`, not at the next turn. */
     fun heard(pairingId: String, error: Throwable?, hasNetwork: Boolean, at: Long): Boolean = synchronized(prefs) {
-        if (pairing.load()?.pairingId != pairingId) return false
+        // A read under way as he turned sync off writes nothing after `forget`.
+        if (!isSyncOn() || pairing.load()?.pairingId != pairingId) return false
         val before = prefs.getString(NAME, null)?.let { runCatching { Json.decodeFromString<ComputerReach>(it) }.getOrNull() } ?: ComputerReach()
         val (reach, change) = before.heard(ComputerReach.Evidence.of(error, hasNetwork), at)
         val now = if (change != null && notice.post(change)) reach.told(change) else reach
         if (now != before) prefs.edit(commit = true) { putString(NAME, Json.encodeToString(now)) }
         before.silentSince == null && now.silentSince != null
+    }
+
+    /** He turned sync off: a "back" weeks later would come from nowhere. */
+    fun forget() = synchronized(prefs) {
+        prefs.edit(commit = true) { remove(NAME) }
+        notice.clear()
     }
 
     companion object {

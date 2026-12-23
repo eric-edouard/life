@@ -115,14 +115,18 @@ class PairingStoreTest {
 
     /** Another version of the app wrote it, in a shape this one does not know: no crash, nothing erased, never "Not paired". */
     @Test fun aPairingInAnotherShapeIsUnreadAndStays() {
-        val other = listOf("not json", """{"later":1}""", "[]")
+        val noHost = listOf("not an address", "https://", "home").map { Json.encodeToString(home.copy(server = it)) } +
+            Json.encodeToString(credentials().let { it.copy(endpoint = it.endpoint.copy(origin = "not an address")) })
+        val other = listOf("not json", """{"later":1}""", "[]") + noHost
         for (value in other) {
             val stored = Base64.getEncoder().encodeToString(seal.close(value.toByteArray()))
             prefs.edit().putString("sealedVoicePairing", stored).putString("sealedLifePairing", stored).commit()
             val started = restarted()
             assertNull(started.pairing)
             assertNull(started.load())
-            assertEquals(PairingStatus(unread = Half.entries.toSet()), started.status.value)
+            val both = Half.entries.toSet()
+            assertEquals(PairingStatus(unread = both, unknown = both), started.status.value)
+            assertFalse("a restart changes nothing", "restart" in started.status.value.unreadWords(Half.Life))
             assertFalse(started.swap("one", null))
             assertEquals(setOf(stored), prefs.all.values.toSet())
         }

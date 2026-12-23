@@ -16,16 +16,20 @@ class ComputerReachTest {
     private val prefs = MemoryPreferences()
     private val posted = mutableListOf<Change>()
     private var isShown = true
+    private var isSyncOn = true
+    private var cleared = 0
     private val notice = object : ComputerNotice {
         override fun post(change: Change) = isShown.also { if (it) posted += change }
-        override fun clear() = Unit
+        override fun clear() { cleared++ }
     }
     private val pairing = PairingStore(prefs, FlipSeal(), left = {})
     private val credentials = FakeLife().use { it.pair() }.also(pairing::save)
 
+    private fun reach() = ReachStore(prefs, pairing, notice) { isSyncOn }
+
     /** A new store each time: the app may start again between two reads. */
     private fun hear(error: Throwable?, seconds: Long, hasNetwork: Boolean = true, pairingId: String = credentials.pairingId) =
-        ReachStore(prefs, pairing, notice).heard(pairingId, error, hasNetwork, 1_800_000_000_000 + seconds * 1000)
+        reach().heard(pairingId, error, hasNetwork, 1_800_000_000_000 + seconds * 1000)
 
     @Test fun silentForTwoMinutesTellsDownOnceThenBackOnce() {
         for (seconds in listOf(0L, 119)) hear(LifeError.Unreachable, seconds)
@@ -65,10 +69,29 @@ class ComputerReachTest {
     }
 
     @Test fun anErrorThatProvesNothingSaysNothing() {
-        for (error in listOf(LifeError.Failed("Life answered 502."), LifeError.StreamDropped, LifeError.KeyUnusable)) {
+        for (error in listOf(LifeError.Failed("Life answered 500.", 500), LifeError.StreamDropped, LifeError.KeyUnusable)) {
             for (seconds in listOf(0L, 300)) hear(error, seconds)
         }
         assertTrue(posted.isEmpty())
+    }
+
+    /** Over HTTPS a proxy answers for a computer that is gone, as the iPhone's test has it. */
+    @Test fun aProxysAnswerForAComputerThatIsGoneIsSilence() {
+        for ((seconds, status) in listOf(0L to 530, 60L to 502, 120L to 503)) hear(LifeError.Failed("Life answered $status.", status), seconds)
+        assertEquals(listOf(Change.Down), posted)
+    }
+
+    @Test fun turningSyncOffForgetsTheOutageAndItsNotification() {
+        for (seconds in listOf(0L, 120)) hear(LifeError.Unreachable, seconds)
+        isSyncOn = false
+        reach().forget()
+        assertEquals(1, cleared)
+        // A read that was under way.
+        hear(LifeError.Unreachable, 130)
+        assertFalse(ReachStore.NAME in prefs.all)
+        isSyncOn = true
+        hear(null, 2_000_000)
+        assertEquals("no back from nowhere", listOf(Change.Down), posted)
     }
 
     @Test fun aDownThePhoneDidNotShowIsAskedAgain() {

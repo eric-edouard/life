@@ -35,15 +35,17 @@ private fun ConnectionNews(app: App) {
     LaunchedEffect(since, isOffline, queued.size, caughtUp) {
         // The hour today, the day before that.
         val words = since?.let { DateUtils.formatDateTime(context, it, if (DateUtils.isToday(it)) DateUtils.FORMAT_SHOW_TIME else WEEKDAY) }
-        app.toasts.tellConnection(words, isOffline, queued.size, caughtUp)
+        app.toasts.tellConnection(words, isOffline, queued.size, caughtUp, isSending = !answers.isOutOfReach.value)
         // Said, or of an earlier time back.
         if (caughtUp != null) answers.saidCaughtUp()
     }
 }
 
 /** Life out of reach since `since`, and whether this phone is the one offline; or answering (null). `waiting`: his
- * answers kept for later; `caughtUp`: what became of them. */
-internal fun Toasts.tellConnection(since: String?, isOffline: Boolean = false, waiting: Int = 0, caughtUp: AnswerQueue.Catchup? = null) = when {
+ * answers kept for later; `caughtUp`: what became of them; `isSending`: they leave now, which a refusal of Life's never starts. */
+internal fun Toasts.tellConnection(
+    since: String?, isOffline: Boolean = false, waiting: Int = 0, caughtUp: AnswerQueue.Catchup? = null, isSending: Boolean = true,
+) = when {
     since != null -> stand(
         Toast(
             if (isOffline) "You’re offline" else "Your computer isn’t answering", detail = "since $since",
@@ -63,7 +65,7 @@ internal fun Toasts.tellConnection(since: String?, isOffline: Boolean = false, w
         CONNECTION,
     )
     stack.stands(CONNECTION) ->
-        post(Toast("Back online", detail = if (waiting == 0) null else "sending ${counted(waiting, "answer", "answers")}", tone = Toast.Tone.Done), CONNECTION)
+        post(Toast("Back online", detail = if (waiting == 0 || !isSending) null else "sending ${counted(waiting, "answer", "answers")}", tone = Toast.Tone.Done), CONNECTION)
     // Being said.
     stack.holds(CONNECTION) -> {}
     // He put it away: the next outage speaks again.
