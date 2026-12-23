@@ -45,6 +45,7 @@
       "words": "Find me a plumber"
     }
   ],
+  "openQuestions": [],
   "opening": {
     "asks": [],
     "greeting": "Hi",

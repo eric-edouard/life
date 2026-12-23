@@ -219,7 +219,9 @@ keys or hashes hooks otherwise opens no session. A provider that declares no hoo
 whether he turns it on or off (setup's Agents page, `t3-provider-setup.ts`: T3's own calls). The send guard runs as
 T3's `toolHooks` (`guardToolHooksOf`) before and after every call whatever its server, subagents' included (a Claude
 Code and a Codex subagent's own call was refused, `t3-tool-hooks.test.ts`); a refusal, or any failure of the hook,
-refuses the call and T3 shows the reason to the model. A provider's hosted tools run at the provider, out of the
+refuses the call and T3 shows the reason to the model. It also refuses a provider's own question tool at once
+(`PROVIDER_ASKS`: Claude Code's AskUserQuestion, Codex's request_user_input), which would hold the turn where nobody
+sees it: a question goes in the main session's answer or on a card. A provider's hosted tools run at the provider, out of the
 hooks' reach: Codex's web search runs at OpenAI (already a recipient, "What leaves the Mac"), outside the send guard, on
 a full turn (the owner's decision of 19 Dec 2026 after the limits inventory, "All as recommended", web search on), never
 on a `reads` turn (Life holds `hostedWebSearchOffThreads: ["life-reads-"]`, which T3 patch 0006 applies per thread); Claude Code's WebSearch stays on (its call passes the

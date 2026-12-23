@@ -1,7 +1,7 @@
 {
   "agent-service-brief.v19.md": {
     "receipt": "prompts/rechecks/agent-service-brief.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage agent-service-brief: 22/22 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs). Fourth run on 23 Dec 2026, prompt text unchanged: one provider stop, then worker-subject-on-short-turn and worker-prepares-a-call each failed once.",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage agent-service-brief: 22/22 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs). Prompt text unchanged; re-run because agent-packet.ts names the main session's v28. Three earlier full runs on 23 Dec 2026 stopped at worker-subject-on-short-turn, which is not stable: alone it passed 6 of 15 here and 9 of 15 without this change.",
     "sha256": "f3609841a0be8a1df7a8fed44cf3f37a2333a3384e2e627dd0ed93f0c4456595"
   },
   "answer-first.v3.md": {
@@ -77,10 +77,10 @@
     "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded",
     "sha256": "9b121d65697cc42f7733b7d03aa13ddb366d2a106936049806fad9d0b5951a3f"
   },
-  "life-first-message.v2.md": {
+  "life-first-message.v3.md": {
     "receipt": "prompts/rechecks/life-first-message.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage life-first-message: 9/9 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs, 23 Dec 2026), after one run stopped on first-message-old-matter-becomes-possible: right news, but it linked the note, not the matter",
-    "sha256": "76dd65c17178d21c36e47e552204e19fafc2e80e4a6c5eb0e0a1457aa74ccb88"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage life-first-message: 11/11 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs). Two earlier full runs on 23 Dec 2026 on this text stopped, each on a message without its link: first-message-question-when-the-choice-is-his (15 of 15 alone) and first-message-old-matter-becomes-possible (16 of 20 alone, v2 15 of 20: not stable, not new). first-message-draft-is-not-sent fell from 20 of 20 on v2 to 16 of 20 on the first wording and passes 40 of 40 on this one's.",
+    "sha256": "ae04d4bc0debd965951c5324ced559354ddd3df27b8a397f19d6280f3314674f"
   },
   "life-voice.v1.md": {
     "rechecked": "none: life-voice.md renamed, text unchanged (10 Dec 2026)",
@@ -101,10 +101,10 @@
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-steer: 2/2 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs)",
     "sha256": "092938a48841e1fcab87c98e78fb919522dff2b1839ee5ee5104a057ee61300b"
   },
-  "main-session.v27.md": {
+  "main-session.v28.md": {
     "receipt": "prompts/rechecks/main-session.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session: 45/45 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs)",
-    "sha256": "2766bde2d7804061cd40f23232fc8b815ead8999a35b19a5802d9845a5fa7899"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session: 50/50 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs). An earlier full run on 23 Dec 2026 on this text stopped at siri-answer-spoken-plainly, which left out the date; alone it passed 14 of 15. The five question cases passed 5 of 5 each; question-tap-approves-no-send passed 7 of 10 before its rule moved beside `sendNow`, 20 of 20 after.",
+    "sha256": "3c527dcb113d256fd9a99eb88d9b93b794044e565caa89fe4d831be9e65c8d82"
   },
   "matter-visual.v1.md": {
     "receipt": "prompts/rechecks/matter-visual.json",

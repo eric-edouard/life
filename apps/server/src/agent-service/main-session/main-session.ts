@@ -8,6 +8,7 @@ import {
   turnOf,
 } from "../../agent-service-reads/agent-service-read";
 import { MOVE_REASONS, moveOn } from "../../agent-service-reads/move-read";
+import { isQuestionAskKey } from "../../agent-service-reads/open-questions";
 import { isEntryOpen } from "../../agent-service-reads/thread-reads";
 import { clock } from "../../core/clock";
 import { reportToDeveloper } from "../../core/developer-reporting";
@@ -365,7 +366,7 @@ export const owePushIfAway = (
 const wordsOf = (ask: Ask, entry: number): TurnState["words"][number] => ({
   ask: askScopeOfAsk(ask.key, entry),
   isSpoken: ask.spoken !== undefined,
-  isTap: ask.tap === true,
+  isTap: ask.tap === true || isQuestionAskKey(ask.key ?? null),
   screen: screenKeyOf(ask.screen),
   text: hisOwnWordsOf(ask),
 });

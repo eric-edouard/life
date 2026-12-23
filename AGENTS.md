@@ -43,7 +43,7 @@ Life's value is what it captures, the memory it builds and the tools it gives ag
 
 ## Model judgment
 
-Apply the `unhobble` skill when designing or changing model behavior, agent capabilities, routing or workflows.
+Load and apply the `unhobble` skill whenever working on agent work, providers, prompts, tools, in-app intelligence, model behavior, capabilities, routing or workflows.
 
 - Give models the context, available actions and product capabilities they need to decide.
 - Put current priorities, standing instructions and decisive context in the agent's input before it chooses what to read. Leave reference details discoverable.
