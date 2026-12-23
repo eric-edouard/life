@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { stringify } from "yaml";
 
 import { forgetCached } from "../../core/cached";
+import { whileBusy } from "../../core/files";
 import { oneAtATimeAcross } from "../../core/lock";
 import { log } from "../../core/log";
 import { LIFE_CODE_DIR, LIFE_STATE_DIR } from "../../core/paths";
@@ -42,6 +43,7 @@ import { forgetBridgeChecks } from "./bridge-check";
 import { ensureOwnerHomeserverToken } from "./bridge-homeserver-token";
 import {
   bridgeProgram,
+  HOMESERVER_ENV,
   HOMESERVER_PYTHON,
   HOMESERVER_REGISTER,
 } from "./bridge-programs";
@@ -303,7 +305,7 @@ export async function restartBridges(signal?: AbortSignal): Promise<void> {
   if (signal?.aborted === true) {
     throw abortError();
   }
-  await keepRunning("bridges", BRIDGES, BRIDGES_JOB);
+  await keepRunning("bridges", BRIDGES, BRIDGES_JOB, signal);
   await untilAnswers(
     () =>
       fetch(`${HOMESERVER_URL}/_matrix/client/versions`, { signal }).then(
@@ -475,7 +477,12 @@ export async function generateHardenedHomeserverConfig(
         "--generate-config",
         "--report-stats=no",
       ],
-      { cwd: SYNAPSE_DIR, group: true, signal: sig }
+      {
+        cwd: SYNAPSE_DIR,
+        env: { ...process.env, ...HOMESERVER_ENV },
+        group: true,
+        signal: sig,
+      }
     )
 ): Promise<void> {
   if (signal?.aborted === true) {
@@ -581,6 +588,29 @@ export function setRegistration(path: string, on: boolean): void {
     ...c,
     app_service_config_files: on ? [...files, path] : files,
   });
+}
+
+/**
+ * Takes `n`'s bridge off: no longer listed nor added, then its programs restarted without it, and only then its folder
+ * deleted, which Windows refuses while the bridge runs. A deletion that fails leaves it removed, its files for a retry.
+ */
+export async function removeBridge(
+  n: Network,
+  restart = restartBridges
+): Promise<void> {
+  const registration = join(BRIDGES, n.name, "registration.yaml");
+  const isServed = existsSync(HOMESERVER_YAML);
+  if (isServed) {
+    setRegistration(registration, false);
+  }
+  rmSync(configPath(n), { force: true });
+  rmSync(registration, { force: true });
+  if (isServed) {
+    await restart();
+  }
+  whileBusy(() =>
+    rmSync(join(BRIDGES, n.name), { force: true, recursive: true })
+  );
 }
 
 /** Its config, the first time: generated to a staging file, hardened via `bridgeConfigOf`, and published atomically. */

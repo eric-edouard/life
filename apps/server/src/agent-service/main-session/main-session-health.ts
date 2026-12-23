@@ -69,7 +69,13 @@ export function refreshMainSessionHealth(
     const failure =
       windowsLink !== null && linked ? readLinkFailure(windowsLink) : undefined;
     const sources = enabled
-      .filter((s) => s.messaging !== undefined && appHere(s))
+      .filter(
+        (s) =>
+          s.messaging !== undefined &&
+          appHere(s) &&
+          // Its own link's failure is already told below, never twice.
+          !(failure && s.name === linked)
+      )
       .map((s) => s.name);
     messaging = [
       ...(linked && failure

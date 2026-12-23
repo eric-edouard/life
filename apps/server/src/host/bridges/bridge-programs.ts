@@ -18,5 +18,8 @@ export const bridgeProgram = (network: string): string =>
 /** The homeserver's own Python. */
 export const HOMESERVER_PYTHON = join(VENV, `python${EXE}`);
 
+/** Its Python reads and writes files as UTF-8: Windows' own code page breaks on a folder named "Zoé". */
+export const HOMESERVER_ENV = { PYTHONUTF8: "1" };
+
 /** Makes his account on the homeserver; there once Synapse is installed. */
 export const HOMESERVER_REGISTER = join(VENV, `register_new_matrix_user${EXE}`);

@@ -188,6 +188,41 @@ test("background evidence reaches ordinary asks, voice and steers as data only, 
   }
 });
 
+test("a failed link of WhatsApp's is told once, even where its reach is published too", async () => {
+  const local = mkdtempSync(join(tmpdir(), "life-link-once-"));
+  const signal = join(local, "health.json");
+  const changes = join(local, "changes.sqlite");
+  const chat = openChatChanges(changes);
+  try {
+    await reachPass(chat, {
+      now: () => at,
+      reaches: () =>
+        Promise.resolve(
+          new Map<string, NetworkReach>([["whatsapp", { state: "down" }]])
+        ),
+      stamp: join(local, "stamp"),
+    });
+    publishLinkFailure("down", signal, at);
+    refreshMainSessionHealth(
+      at,
+      local,
+      changes,
+      { sources: ["whatsapp"], updateChecks: false },
+      signal
+    );
+    expect(mainSessionHealthAt(at)?.networks).toEqual([
+      {
+        recovery: "Life retries automatically",
+        source: "whatsapp",
+        state: "down",
+      },
+    ]);
+  } finally {
+    chat.close();
+    rmSync(local, { force: true, recursive: true });
+  }
+});
+
 test("Windows reports only active linked sync failures without chat-sync, account details or QR", async () => {
   const local = mkdtempSync(join(tmpdir(), "life-windows-link-"));
   const signal = join(local, "health.json");

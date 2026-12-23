@@ -270,8 +270,13 @@ export function supervisorOf(machine: SupervisorMachine) {
       }
     }
     for (const [name, args] of wanted) {
+      if (backingOff.has(name) && isRelaunchDue(name, nextFingerprints[name])) {
+        // Another launch than the one that crashed is asked for: it starts now, never after the old one's delay.
+        backingOff.delete(name);
+        crashes.delete(name);
+        machine.onFailures?.();
+      }
       if (backingOff.has(name)) {
-        // Its next start is the launch as it is now.
         childFingerprints.set(
           name,
           nextFingerprints[name] ?? childFingerprints.get(name)

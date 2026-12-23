@@ -11,9 +11,11 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
+import { whileBusy } from "../../core/files";
 import { releasePath, takeOwned } from "../../core/lock";
 import { MACHINE_DIR, WINDOWS } from "../../core/platform";
 import { matrixService } from "../../sources/matrix/matrix-service";
+import { networkNamed } from "../../sources/shared/networks";
 import {
   readRestartAsked,
   restartBridgeRunner,
@@ -21,7 +23,7 @@ import {
 } from "../platform/bridge-restart";
 import { hostPlatformFor } from "../platform/host-platform";
 import { bridgeProgram, HOMESERVER_PYTHON } from "./bridge-programs";
-import { placeBridge } from "./bridges";
+import { HOMESERVER_YAML, isAdded, placeBridge, removeBridge } from "./bridges";
 import { runBridges } from "./run-bridges";
 
 const { BRIDGES } = matrixService;
@@ -146,6 +148,83 @@ test.skipIf(WINDOWS)(
     );
   }
 );
+
+test("removing a bridge deletes its folder only once its programs restarted without it", async () => {
+  const line = networkNamed("line");
+  const registration = join(LINE, "registration.yaml");
+  mkdirSync(dirname(HOMESERVER_YAML), { recursive: true });
+  writeFileSync(
+    HOMESERVER_YAML,
+    `app_service_config_files: ${JSON.stringify([registration])}\n`
+  );
+  writeFileSync(registration, "made: up\n");
+  writeFileSync(bridgeProgram("line"), "still running");
+  const seen: unknown[] = [];
+  const look = () =>
+    seen.push({
+      isAdded: isAdded(line),
+      isListed: readFileSync(HOMESERVER_YAML, "utf-8").includes("line"),
+      isProgramThere: existsSync(bridgeProgram("line")),
+      isRegistered: existsSync(registration),
+    });
+  const stopped = {
+    isAdded: false,
+    isListed: false,
+    isProgramThere: true,
+    isRegistered: false,
+  };
+  try {
+    // Life closed: no restart, so nothing of a running program is touched, and it is removed all the same.
+    await expect(
+      removeBridge(line, () => {
+        look();
+        return Promise.reject(STOP);
+      })
+    ).rejects.toBe(STOP);
+    look();
+    // The retry finishes it.
+    await removeBridge(line, () => {
+      look();
+      return Promise.resolve();
+    });
+    expect(seen).toEqual([stopped, stopped, stopped]);
+    expect(existsSync(LINE)).toBe(false);
+  } finally {
+    rmSync(HOMESERVER_YAML, { force: true });
+  }
+});
+
+test("Cancel ends the wait for a restart at once, as a cancel", async () => {
+  const cancel = new AbortController();
+  const restart = restartBridgeRunner({
+    every: 5,
+    ms: 60_000,
+    signal: cancel.signal,
+  });
+  cancel.abort();
+  await expect(restart).rejects.toMatchObject({ name: "AbortError" });
+});
+
+test("a file another process has open is tried again, any other failure is not", () => {
+  const refusing = (code: string, times: number) => {
+    let tries = 0;
+    return {
+      act: () => {
+        tries += 1;
+        if (tries <= times) {
+          throw Object.assign(new Error(code), { code });
+        }
+      },
+      tries: () => tries,
+    };
+  };
+  const busy = refusing("EPERM", 2);
+  whileBusy(busy.act);
+  expect(busy.tries()).toBe(3);
+  const full = refusing("ENOSPC", 1);
+  expect(() => whileBusy(full.act)).toThrow("ENOSPC");
+  expect(full.tries()).toBe(1);
+});
 
 test("a restart is a new stamp, done once the runner says it back", async () => {
   expect(readRestartAsked()).toBe("never");

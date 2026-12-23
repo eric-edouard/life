@@ -77,7 +77,15 @@ export interface HostPlatform {
   keepAppsOpen: () => Promise<void>;
   /** Who keeps the voice server running: launchd's jobs, or the host's own supervisor (`supervised`). */
   keepsVoice: "launchd" | "supervisor";
-  launchd: typeof import("./launchd-mac").MAC_JOBS;
+  launchd: Omit<typeof import("./launchd-mac").MAC_JOBS, "keepRunning"> & {
+    /** `signal` ends the wait where keeping a job means waiting for it. */
+    keepRunning: (
+      job: string,
+      dir: string,
+      args: string[],
+      signal?: AbortSignal
+    ) => Promise<void>;
+  };
   listenForWhatsapp: (arrived: () => void) => (() => Promise<void>) | undefined;
   /** Whether local transcription waits for the languages he speaks to be written down. */
   localSpeechNeedsLanguages: boolean;
