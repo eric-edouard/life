@@ -42,7 +42,7 @@ import LifeTransport
 
         /// The stores' clock: from the instant `-e2eClock` gives, ticking (a stopped clock dates every read alike, so the
         /// store never sees a newer one).
-        internal nonisolated static let now: @Sendable () -> Date = {
+        nonisolated internal static let now: @Sendable () -> Date = {
             let start = UserDefaults.standard.string(forKey: "e2eClock").flatMap { try? Date($0, strategy: .iso8601) }
             let launched = Date()
             return { start.map { $0 + Date().timeIntervalSince(launched) } ?? Date() }

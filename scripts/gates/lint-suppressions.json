@@ -9020,9 +9020,6 @@
   "apps/server/src/wire/answer-blocks.ts": {
     "typescript/no-unsafe-type-assertion": {
       "count": 2
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 1
     }
   },
   "apps/server/src/wire/answer-icon.ts": {
@@ -11205,9 +11202,6 @@
     },
     "typescript/no-unsafe-type-assertion": {
       "count": 2
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 20
     }
   },
   "scripts/evals/replay-checks.ts": {
