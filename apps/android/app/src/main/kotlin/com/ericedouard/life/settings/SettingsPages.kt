@@ -12,7 +12,7 @@ import com.ericedouard.life.App
 val SettingsPath.isBuilt: Boolean
     get() = when (this) {
         is SettingsPath.Phone -> page != PhonePage.Diagnostics && page != PhonePage.PhoneBackup
-        is SettingsPath.ReconnectNetwork, SettingsPath.ChatFilters, SettingsPath.MessagingNetworks, SettingsPath.OwnerVoice,
+        is SettingsPath.ReconnectNetwork, SettingsPath.ChatFilters, SettingsPath.OwnerVoice,
         SettingsPath.Updates, SettingsPath.Vault -> false
         else -> true
     }
@@ -56,6 +56,7 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
     SettingsPath.TextAndSpacing -> TextAndSpacingContent(app)
     SettingsPath.History -> SettingsFrame(app, "Earlier instructions", "What you changed or ended", SettingsAsk.of(SettingsArea.Automation)) { EarlierInstructions(app) }
     SettingsPath.Agents -> AgentsContent(app)
+    SettingsPath.MessagingNetworks -> MessagingNetworksContent(app)
     SettingsPath.All -> SettingsFrame(app, "All settings", "A to Z") { AllRows(app, it) }
     SettingsPath.Developer -> SettingsFrame(app, "Developer", "For building and testing Life") { DeveloperRows(app, it) }
     else -> SettingsFrame(app, "Settings") { Said("This page isn’t on Android yet.", isLarge = true) }
@@ -125,6 +126,7 @@ private fun MoreRows(app: App, view: SettingsView, area: SettingsArea) {
     if (area == SettingsArea.Phone) {
         SettingsRow(app, SettingsPath.TextAndSpacing, TEXT_AND_SPACING, TextPart.summary(app.look.shown(app.design)))
         SettingsRow(app, SettingsPath.Phone(PhonePage.Permissions), "Permissions", permissionsSummary())
+        MessagingNetworksRow(app)
     }
     if (area == SettingsArea.Computer) {
         SettingsRow(app, SettingsPath.Phone(PhonePage.Connection), "Connection", app.connectionWord, isFlagged = app.isLifeReached == false)
@@ -133,6 +135,7 @@ private fun MoreRows(app: App, view: SettingsView, area: SettingsArea) {
     if (area == SettingsArea.Automation) AgentsRow(app)
     SettingGroups(app, view, SettingsMap.groups(area, view))
     InstructionDefaultRows(app, area)
+    if (area == SettingsArea.Interruptions) SettingsRow(app, SettingsPath.MessagingNetworks, "Messages", "Alerts from each app")
     if (area == SettingsArea.Automation) SettingsRow(app, SettingsPath.History, "Earlier instructions", "What you changed or ended")
     if (area == SettingsArea.AiUsage) {
         SettingsRow("AI accounts", view.aiOverview?.accounts?.let { "${it.size} signed in" }) { app.pages.open(AiAccountsPage) }

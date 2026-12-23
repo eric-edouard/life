@@ -85,19 +85,19 @@ class PrivacyPagesTest {
     private fun SettingsModel.source(id: String) = DataSource.all(view!!, null, ::shown)!!.first { it.id == id }
     private fun SettingsModel.choose(use: SourceUse, id: String) = choose(use, source(id), view!!)
 
-    private fun line(state: String, needsSignIn: Boolean) =
+    private fun line(state: Integration.State, needsSignIn: Boolean) =
         listOf(Integration("network:line", "LINE", "messaging", needsSignIn = needsSignIn, state = state, source = "line"))
 
     @Test fun aSourceSaysWhetherItIsReadHiddenOrOff() {
         fun all(integrations: List<Integration>?) = DataSource.all(settingsOf(settings()), integrations) { it.value }
-        val signedOut = line("waiting_on_user", needsSignIn = true)
+        val signedOut = line(Integration.State.WaitingOnUser, needsSignIn = true)
         assertEquals(listOf("Hidden", "Signed out", "Off"), all(signedOut)!!.map { it.word })
         assertEquals(listOf(true, true, false), all(signedOut)!!.map { it.isInUse })
-        assertEquals("Needs attention", all(line("broken", needsSignIn = false))!![1].word)
+        assertEquals("Needs attention", all(line(Integration.State.Broken, needsSignIn = false))!![1].word)
         assertEquals("read as it should", null, all(null)!![1].word)
         on = """["notes"]"""
         assertEquals("off does not hide a lost sign-in", "Signed out", all(signedOut)!![1].word)
-        assertEquals("Off", all(line("broken", needsSignIn = false))!![1].word)
+        assertEquals("Off", all(line(Integration.State.Broken, needsSignIn = false))!![1].word)
         assertNull("not known is not off", DataSource.all(settingsOf(settings()), null) { null })
         assertNull(DataSource.all(settingsOf("""{"sections":[],"settings":[]}"""), null) { it.value })
     }

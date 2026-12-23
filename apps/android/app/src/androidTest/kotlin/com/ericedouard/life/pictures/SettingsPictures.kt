@@ -151,6 +151,32 @@ class SettingsPictures : Pictures() {
         see("Spare")
     }
 
+    @Test fun networks() = at("settings-networks", "Settings, Messaging networks", "Each network: signed in, signed out, turned off or never set up.", "messaging", Light, Dark, LargeText, life = ::withNetworks) { see("Telegram") }
+
+    @Test fun network() = at("settings-network", "Settings, one messaging network", "Its sign-in, how its drafts notify him, then what people see.", "messaging", Light, LargeText, life = ::withNetworks) {
+        tap("WhatsApp")
+        see("Send read receipts")
+    }
+
+    private fun withNetworks(): MadeUpLife {
+        fun reach(source: String, label: String, state: String) =
+            """{"source":"$source","label":"$label","unread":0,"state":"$state","notify":"quiet","signals":{"readReceipts":false,"typing":false},"takes":{"readReceipts":true,"typing":true}}"""
+        fun network(source: String, label: String, rest: String) =
+            """{"id":"network:$source","name":"$label","group":"messaging","icon":"$source","requirements":[],$rest}"""
+        return MadeUpLife(
+            mapOf(
+                "read_life_conversation" to MadeUpDay.thread,
+                "read_chat_list" to """{"version":"1","chats":[],"networkReach":[${reach("whatsapp", "WhatsApp", "ready")},${reach("line", "LINE", "signed_out")}]}""",
+                "read_integrations" to "[" + listOf(
+                    network("whatsapp", "WhatsApp", """"state":"working","setup":"connected","holds":"48,000 messages since 2014""""),
+                    network("line", "LINE", """"state":"waiting_on_user","setup":"sign_in_again","needsSignIn":true,"canReconnectFromPhone":true,"why":"LINE signed this computer out.""""),
+                    network("telegram", "Telegram", """"state":"off","setup":"off""""),
+                    network("instagram", "Instagram", """"state":"off","setup":"offered""""),
+                ).joinToString(",") + "]",
+            ),
+        )
+    }
+
     private fun withYesterday() = MadeUpLife(
         mapOf(
             "read_life_conversation" to MadeUpDay.thread,

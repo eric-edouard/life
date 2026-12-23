@@ -1,19 +1,53 @@
 package com.ericedouard.life.settings
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 
-/** Something he connects to Life (`read_integrations`), as far as Settings draws it. */
+/** Something he connects to Life (`read_integrations`), as far as Settings reads it. */
 @Serializable data class Integration(
     val id: String, val name: String, val group: String, val needsSignIn: Boolean? = null,
-    val canReconnectFromPhone: Boolean? = null, val state: String? = null,
+    val canReconnectFromPhone: Boolean? = null, val state: State = State.Unknown,
     /** The source it reads, by Life's name for it; null for the AI and payments. */
     val source: String? = null,
     /** What Life has of it, how far its history is, and why it stopped, each in Life's words. */
     val holds: String? = null, val backfill: String? = null, val why: String? = null,
+    /** What setting a messaging network up asks next; null for anything else, and for one his computer can't offer. */
+    val setup: Setup? = null,
+    val requirements: List<Requirement> = emptyList(), val isHiddenInSetup: Boolean? = null,
 ) {
+    @Serializable enum class State {
+        @SerialName("off") Off,
+        @SerialName("waiting_on_user") WaitingOnUser,
+        @SerialName("connecting") Connecting,
+        @SerialName("working") Working,
+        @SerialName("broken") Broken,
+        @SerialName("unknown") Unknown,
+    }
+
+    @Serializable enum class Setup {
+        @SerialName("connected") Connected,
+        /** Started at his computer, never signed in. */
+        @SerialName("finish") Finish,
+        /** Its own keys are missing, which only the computer takes. */
+        @SerialName("needs_keys") NeedsKeys,
+        /** He turned it off. */
+        @SerialName("off") Off,
+        /** Never touched. */
+        @SerialName("offered") Offered,
+        @SerialName("sign_in_again") SignInAgain,
+        @SerialName("unknown") Unknown,
+    }
+
+    @Serializable data class Requirement(val kind: String? = null, val check: String? = null, val done: Boolean? = null)
+
+    val isOff: Boolean get() = setup == Setup.Off
+    val isNotSetUp: Boolean get() = setup == Setup.Finish || setup == Setup.NeedsKeys || setup == Setup.Offered
+    /** It was signed in and is no longer. */
+    val hasStopped: Boolean get() = needsSignIn == true && !isOff && !isNotSetUp
+    val needsFullDiskAccess: Boolean get() = requirements.any { it.kind == "permission" && it.check == "full_disk_access" && it.done == false }
     /** The messaging network it is; null for anything else. */
     val network: String? get() = id.removePrefix("network:").takeIf { it != id }
 }
@@ -49,7 +83,7 @@ data class SettingsProblem(val kind: Kind, val title: String, val why: String, v
                 )
             }
             integrations?.firstOrNull {
-                it.group == "messaging" && it.network != null && it.canReconnectFromPhone == true && it.needsSignIn == true
+                it.group == "messaging" && it.network != null && it.canReconnectFromPhone == true && it.hasStopped
             }?.let {
                 return SettingsProblem(
                     Kind.Messages, "${it.name} stopped", "Life can’t read or send its messages.",

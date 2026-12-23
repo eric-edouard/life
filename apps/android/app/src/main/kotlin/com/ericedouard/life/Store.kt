@@ -29,6 +29,7 @@ import com.ericedouard.life.settings.AutomationModel
 import com.ericedouard.life.settings.InstructionsModel
 import com.ericedouard.life.settings.AgentsModel
 import com.ericedouard.life.settings.AiAccountActs
+import com.ericedouard.life.settings.NetworksModel
 import com.ericedouard.life.settings.SettingSwitch
 import com.ericedouard.life.settings.SettingsMap
 import com.ericedouard.life.settings.SettingsModel
@@ -81,6 +82,7 @@ class Store(context: Context) {
     val settingsModel by lazy { SettingsModel(::api, scope, settings::follow) }
     val instructions by lazy { InstructionsModel(::api, scope) }
     val automation by lazy { AutomationModel(settingsModel, scope) }
+    val networks by lazy { NetworksModel(::api, scope) }
     val agents by lazy { AgentsModel(::api, scope) }
     val spending by lazy { SpendingModel(::api) }
     val agentSwitch by lazy { SettingSwitch(settingsModel, scope, SettingsMap.AGENT_AI) }
