@@ -8,13 +8,15 @@ const KEY_BLOCK =
   /-----BEGIN [A-Z0-9 ]+-----[\s\S]*?(?:-----END [A-Z0-9 ]+-----|$)/g;
 const CARD = /\b(?:\d[ -]?){13,19}\b/g;
 const IBAN = /\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){3,7}(?:[ ]?[A-Z0-9]{1,4})?\b/g;
-const SECRET_LINE =
+export const SECRET_LINE =
   /^.*\b(?:password|passwd|mot de passe|mdp|pin|cvv|cvc|code secret|otp|passcode|api[ _-]?key|token|seed phrase|recovery (?:key|phrase))\b.*$/gim;
+/** What stands for a line removed as a secret. */
+export const SECRET_LINE_REMOVED = "[line removed: looked like a secret]";
 
 export function redact(text: string): string {
   return text
     .replace(KEY_BLOCK, "[key block removed]")
-    .replace(SECRET_LINE, "[line removed: looked like a secret]")
+    .replace(SECRET_LINE, SECRET_LINE_REMOVED)
     .replace(IBAN, "[IBAN removed]")
     .replace(CARD, (m) => (digitsOf(m).length >= 13 ? "[number removed]" : m));
 }

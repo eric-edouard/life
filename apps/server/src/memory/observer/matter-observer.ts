@@ -62,12 +62,16 @@ export const MATTER_OBSERVER_PROMPT = "memory-matter-observer.v20";
 export const MAX_OBSERVER_ROUNDS = 3;
 export const MAX_READS = 12;
 export const MAX_LOOKED_UP_MATTERS = 8;
-/** An instruction's id where its line starts (`standingInstructionsFor`), never one his words mention. */
-const SHOWN_INSTRUCTION = /^- \[(ins_[0-9a-f]{12}),/gm;
+/**
+ * The id of an instruction that can say what to follow, where its line starts (`standingInstructionsFor`), never one his
+ * words mention. One about everything says how Life acts, never what it follows.
+ */
+const SHOWN_INSTRUCTION =
+  /^- \[(ins_[0-9a-f]{12}),[^\]]*\] Scope: (?!everything\.)/gm;
 
 const ObserverTurn = z.strictObject({
   actions: z.array(z.unknown()).optional(),
-  /** On the night's look: why its one matter is followed, when not judged yet or wrongly judged `none`. A bad value costs only itself. */
+  /** On the night's look: why its one matter is followed, when not judged yet or judged a weaker reason. A bad value costs only itself. */
   followedFor: MatterFollowedFor.optional().catch(undefined),
   /** The standing instruction the look's own `followedFor: "instruction"` rests on. */
   instruction: z.string().max(40).optional().catch(undefined),
@@ -84,7 +88,7 @@ export type ObserverAsk = (input: unknown, round: number) => Promise<unknown>;
 export interface ObserveResult {
   applied: MatterNow[];
   events: MatterEventDraft[];
-  /** Why the one matter of a look is followed, when the look judged it: not judged before, or `none` raised to one of the four. */
+  /** Why the one matter of a look is followed, when the look judged it: not judged before, or a weaker reason raised to one of the four. */
   followedFor?: MatterFollowedFor;
   readInRun: ReadonlyMap<string, FreshRead>;
   rejected: ObserveRejection[];
@@ -583,7 +587,7 @@ function lookJudgementOf(
   };
 }
 
-/** Marks the lines `m` already cited that only the code read again: no new proof that it is over. */
+/** Marks the lines `m` already cited that only the code read again, and the turns its quotes led to beside them: no new proof that it is over. */
 function markStoredLines(
   m: MatterNow,
   readByModel: ReadonlySet<string>,
@@ -604,6 +608,15 @@ function markStoredLines(
       if (read) {
         readInRun.set(ref, { ...read, isStoredLine: true });
       }
+    }
+  }
+  for (const [ref, read] of readInRun) {
+    if (
+      read.foundBeside !== undefined &&
+      !readByModel.has(ref) &&
+      readInRun.get(read.foundBeside)?.isStoredLine
+    ) {
+      readInRun.set(ref, { ...read, isStoredLine: true });
     }
   }
 }

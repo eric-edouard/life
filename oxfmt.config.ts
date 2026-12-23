@@ -9,6 +9,8 @@ export default {
     "apps/ios/**",
     "apps/voice-server/src/voices/plotly-4.0.0.min.js",
     "docs/design/**",
+    // The maps are documentation: no format, lint or dead-code check.
+    "floorplan/**",
     // bun lint writes it; formatting it would make every prune a diff.
     "scripts/gates/lint-suppressions.json",
     "**/*.{md,mdx,yml,yaml,html,toml}",

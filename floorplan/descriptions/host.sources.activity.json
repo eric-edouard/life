@@ -1,0 +1,40 @@
+{
+  "files": {
+    "apps/server/src/sources/health/apple-health-sync.ts": {
+      "name": "Apple Health copy",
+      "description": "Copies health measurements from the voice server into a rebuildable local store."
+    },
+    "apps/server/src/sources/health/apple-health.ts": {
+      "name": "Sleep and workout events",
+      "description": "Turns copied Apple Health measurements into events, merging sleep segments into nights."
+    },
+    "apps/server/src/sources/photos/photos-descriptions.ts": {
+      "name": "Photo description store",
+      "description": "Stores the model-written description of each photo and which photos still need one."
+    },
+    "apps/server/src/sources/photos/photos.ts": {
+      "name": "Photos library reading",
+      "description": "Reads photos and videos with places, scenes, text and named people from the Mac's Photos library."
+    },
+    "apps/server/src/sources/screen/screen-biome.ts": {
+      "name": "Screen Time record types",
+      "description": "Defines the app and website usage records and reads which devices sync them."
+    },
+    "apps/server/src/sources/screen/screen-copy.ts": {
+      "name": "Screen Time record copying",
+      "description": "Copies new app and website records from Apple's Biome files into the archive before they are pruned."
+    },
+    "apps/server/src/sources/screen/screen-segb.ts": {
+      "name": "Biome file parser",
+      "description": "Parses Apple's SEGB segment files into the records they keep."
+    },
+    "apps/server/src/sources/screen/screen.ts": {
+      "name": "Screen time stints",
+      "description": "Turns archived records into periods spent in each app or website on each device."
+    },
+    "apps/server/src/sources/screen/screen-words.ts": {
+      "name": "Screen words source",
+      "description": "Stores the words of the owner's screen on the computer, and leaves out excluded apps and password managers."
+    }
+  }
+}

@@ -33,6 +33,11 @@ import {
   writeConnectorOriginPolicy,
   writeUpdateChecksPolicy,
 } from "../health/update-checks-policy";
+import {
+  chatMarksOf,
+  convertChatMarks,
+  needsChatMarksConversion,
+} from "./convert-chat-marks";
 import { reportParkedUpdate } from "./host-update-report";
 import {
   isParkedPhase,
@@ -70,6 +75,10 @@ export interface AdmissionOptions {
   stateDir?: string;
   version?: string;
 }
+
+/** Held while a start converts what it stores: no update may replace the app then. */
+export const hostMigrationsLockOf = (stateDir = LIFE_STATE_DIR) =>
+  join(stateDir, "host-migrations.lock");
 
 const agentServiceStoreOf = (stateDir: string) =>
   join(stateDir, "agent-service", "agent-service.sqlite");
@@ -175,6 +184,8 @@ async function runAdmissionSteps(
 
   const needSettings = needsSettingsMigration(settingsPath);
   const needInstructions = needsInstructionsMigration(instructionsPath);
+  const chatMarksPath = chatMarksOf(stateDir);
+  const needChatMarks = needsChatMarksConversion(chatMarksPath);
   const storeState = agentServiceStoreStateOf(storePath);
   const needAgentService = storeState === "needs_migration";
   const dailyTodoLimit = readRetiredDailyTodoLimit(settingsPath);
@@ -182,6 +193,7 @@ async function runAdmissionSteps(
     Number(needSettings) +
     Number(dailyTodoLimit !== undefined) +
     Number(needInstructions) +
+    Number(needChatMarks) +
     Number(needAgentService);
 
   if (
@@ -313,7 +325,14 @@ async function runAdmissionSteps(
       heartbeat?.update({ step });
     }
 
-    // 3. Agent service owner (runs store steps + verifies openAgentServiceStore + integrity across CLI boundary).
+    // 3. Messaging owner (in the chat marks' turn, beside a copy).
+    if (needChatMarks) {
+      await convertChatMarks(chatMarksPath);
+      step += 1;
+      heartbeat?.update({ step });
+    }
+
+    // 4. Agent service owner (runs store steps + verifies openAgentServiceStore + integrity across CLI boundary).
     let agentServiceMigrated = false;
     if (needAgentService) {
       agentServiceMigrated = await runAgentMigrate({
@@ -378,7 +397,7 @@ export async function runStartupAdmission(
   options: AdmissionOptions = {}
 ): Promise<AdmissionResult> {
   const stateDir = options.stateDir ?? LIFE_STATE_DIR;
-  const serialized = oneAtATimeAcross(join(stateDir, "host-migrations.lock"));
+  const serialized = oneAtATimeAcross(hostMigrationsLockOf(stateDir));
   return await serialized(() => runAdmissionSteps(options));
 }
 

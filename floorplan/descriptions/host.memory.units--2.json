@@ -1,0 +1,48 @@
+{
+  "files": {
+    "apps/server/src/memory/units/told-life.ts": {
+      "name": "Words told to Life",
+      "description": "Defines the stored words that the owner asked Life to save, and reads them as a source."
+    },
+    "apps/server/src/memory/units/unit-chapters.ts": {
+      "name": "Legacy chapter units",
+      "description": "Keeps stored chapter units unchanged while their conversation still exists on the voice server."
+    },
+    "apps/server/src/memory/units/unit-ids.ts": {
+      "name": "Unit identifiers",
+      "description": "Builds a stable unit id from the source, chat and day."
+    },
+    "apps/server/src/memory/units/unit-lines.ts": {
+      "name": "Unit message lines",
+      "description": "Reads a chat or mail unit's messages again and formats who wrote each line."
+    },
+    "apps/server/src/memory/units/unit-now.ts": {
+      "name": "Unit people as known today",
+      "description": "Maps the people in a stored unit to who they are now, dropping unknown mail senders."
+    },
+    "apps/server/src/memory/units/unit-rules.ts": {
+      "name": "Unit noise filtering",
+      "description": "Drops login codes, automated mail and other noise from units without a model."
+    },
+    "apps/server/src/memory/units/unit-verdicts.ts": {
+      "name": "Unit verdict reads",
+      "description": "Reads the model's latest verdict on a unit's current content."
+    },
+    "apps/server/src/memory/units/unit-words.ts": {
+      "name": "Recorded conversation words",
+      "description": "Fetches transcripts from the voice server for units and formats them as lines."
+    },
+    "apps/server/src/memory/units/unit-writer.ts": {
+      "name": "Unit file writer",
+      "description": "Writes each day's units to memory, keeping those from sources that were not read."
+    },
+    "apps/server/src/memory/units/units.ts": {
+      "name": "Unit text and hashing rules",
+      "description": "Builds a unit's text, title, speakers and content hash, and recognizes Life's own messages."
+    },
+    "apps/server/src/memory/units/voice-units.ts": {
+      "name": "Recorded conversation units",
+      "description": "Turns voice server conversations into one unit per conversation and day."
+    }
+  }
+}

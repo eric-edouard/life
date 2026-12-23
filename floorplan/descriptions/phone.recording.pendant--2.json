@@ -1,0 +1,164 @@
+{
+  "files": {
+    "apps/ios/Kit/Sources/Incidents/RecordingGlance+Snapshot.swift": {
+      "name": "Watch glance from snapshot",
+      "description": "Builds the Watch recording glance from the pendant snapshot, deciding which readings are still current."
+    },
+    "apps/ios/Kit/Sources/PendantProtocol/Command.swift": {
+      "name": "Limitless command encoder",
+      "description": "Encodes the commands the app may send to a Limitless Pendant, numbering fragments and request ids per connection."
+    },
+    "apps/ios/Kit/Sources/PendantProtocol/DeviceKind.swift": {
+      "name": "Pendant kinds and pages",
+      "description": "Defines which pendant model a recording source holds and the decoded page shape used for syncing and timelines."
+    },
+    "apps/ios/Kit/Sources/PendantProtocol/DeviceTraits.swift": {
+      "name": "Per-model device policy",
+      "description": "Sets per-model rules such as how audio arrives, firmware gates, clock anchoring and reply timeouts."
+    },
+    "apps/ios/Kit/Sources/PendantProtocol/Fragment.swift": {
+      "name": "Bluetooth fragment reassembly",
+      "description": "Parses Bluetooth fragment envelopes and reassembles them into messages in sequence order."
+    },
+    "apps/ios/Kit/Sources/PendantProtocol/Message.swift": {
+      "name": "Limitless reply decoding",
+      "description": "Decodes messages from a Limitless Pendant: command replies, flash pages with Opus audio, storage, battery and device status."
+    },
+    "apps/ios/Kit/Sources/PendantProtocol/Omi.swift": {
+      "name": "Omi Bluetooth protocol",
+      "description": "Encodes Omi ring commands and decodes its stored records, live audio frames, button taps and firmware behavior by version."
+    },
+    "apps/ios/Kit/Sources/PendantProtocol/OmiFirmwareUpdate.swift": {
+      "name": "Omi update rules",
+      "description": "Decides which Omi may take the bundled firmware image, parses the image header and tracks one update with bounded waits."
+    },
+    "apps/ios/Kit/Sources/PendantProtocol/PendantProtocol.swift": {
+      "name": "Limitless Bluetooth identifiers",
+      "description": "Lists the service and characteristic ids of the Limitless Pendant and the standard battery ids."
+    },
+    "apps/ios/Kit/Sources/PendantProtocol/Wire.swift": {
+      "name": "Protobuf wire codec",
+      "description": "Reads and writes protobuf fields for the pendant protocol and reports rejected input."
+    },
+    "apps/ios/Life/Pendant/BatteryLine.swift": {
+      "name": "Pendant battery line",
+      "description": "Shows the pendant battery level, its percentage and how long it should last at the current use."
+    },
+    "apps/ios/Life/Pendant/CaptureCondition+Copy.swift": {
+      "name": "Capture problem wording",
+      "description": "Supplies the two lines shown for each capture problem, its meaning and remedy, plus the recovery button."
+    },
+    "apps/ios/Life/Pendant/CaptureStore.swift": {
+      "name": "Pendant capture store",
+      "description": "Runs the local recording store and pendant sync, sends pause, resume and pairing actions, and publishes state to the screens."
+    },
+    "apps/ios/Life/Pendant/CatchUpLine.swift": {
+      "name": "Sync catch-up progress line",
+      "description": "Shows a progress bar for audio still on the pendant, with the amount left and an estimated time."
+    },
+    "apps/ios/Life/Pendant/FakeScenario.swift": {
+      "name": "Simulated pendant scenarios",
+      "description": "Lists the simulated pendant setups, such as low battery or old firmware, selectable in debug builds on the simulator."
+    },
+    "apps/ios/Life/Pendant/IncidentCards.swift": {
+      "name": "Recording incident cards",
+      "description": "Shows open problems in stored recordings as cards, grouping runs of pages with the same fault."
+    },
+    "apps/ios/Life/Pendant/IncidentNotifier.swift": {
+      "name": "Pendant and request notifications",
+      "description": "Posts capture problem alerts and local Hey Life feedback, and processes taps and answers on the app's notifications."
+    },
+    "apps/ios/Life/Pendant/LatestTurnsView.swift": {
+      "name": "Recently heard speech",
+      "description": "Shows the latest passages the pendant heard as a script, with speaker names filled in as the voice server identifies them."
+    },
+    "apps/ios/Life/Pendant/LightGuide.swift": {
+      "name": "Pendant light guide",
+      "description": "Shows what each light color and blink pattern means for the paired pendant model."
+    },
+    "apps/ios/Life/Pendant/LocationRecorder.swift": {
+      "name": "Phone location recorder",
+      "description": "Records a location fix every five minutes while the pendant is not paused, plus the visits iOS reports."
+    },
+    "apps/ios/Life/Pendant/OmiCustodyCard.swift": {
+      "name": "Omi single-copy warning",
+      "description": "Shows a warning that an Omi may hold the only copy of its audio."
+    },
+    "apps/ios/Life/Pendant/OmiFirmwareUpdater.swift": {
+      "name": "Omi firmware upload",
+      "description": "Uploads the bundled firmware image to an Omi over Bluetooth with MCUmgr, erasing its app settings and restarting it."
+    },
+    "apps/ios/Life/Pendant/OmiUpdateCard.swift": {
+      "name": "Omi firmware update screen",
+      "description": "Shows the offer to update an Omi's firmware, then its progress and outcome."
+    },
+    "apps/ios/Life/Pendant/OwnerVoiceConfirmControl.swift": {
+      "name": "Owner voice confirmation control",
+      "description": "Shows an inline control to play a clip and confirm it as the owner's voice, then a success row."
+    },
+    "apps/ios/Life/Pendant/OwnerVoiceRecoveryDemo.swift": {
+      "name": "Voice confirmation demo states",
+      "description": "Shows made-up owner voice confirmation and readiness states for screenshots, chosen by a launch argument."
+    },
+    "apps/ios/Life/Pendant/PairPendantSheet.swift": {
+      "name": "Pendant pairing sheet",
+      "description": "Shows pairing as a sheet: searching, checks, success or failure reason, and a transcription setup prompt when needed."
+    },
+    "apps/ios/Life/Pendant/PendantActions.swift": {
+      "name": "Pendant screen actions",
+      "description": "Connects the Pendant screen's buttons to the capture and sync stores."
+    },
+    "apps/ios/Life/Pendant/PendantChoices.swift": {
+      "name": "Nearby pendant picker",
+      "description": "Shows the pendants heard during pairing, closest first, so the owner can pick one."
+    },
+    "apps/ios/Life/Pendant/PendantDemo.swift": {
+      "name": "Pendant page demo",
+      "description": "Shows the Pendant page over made-up facts when launched with a demo argument."
+    },
+    "apps/ios/Life/Pendant/PendantExercise.swift": {
+      "name": "Voice exercise recording",
+      "description": "Prepares the pendant for a spoken voice sample and reads that sample from its ordinary local recording."
+    },
+    "apps/ios/Life/Pendant/PendantFacts.swift": {
+      "name": "Capture facts snapshot",
+      "description": "Defines the plain values that describe what capture currently knows, as screens read them."
+    },
+    "apps/ios/Life/Pendant/PendantPreviews.swift": {
+      "name": "Pendant screen previews",
+      "description": "Renders debug previews of the pendant screens with made-up connection, battery and sync states."
+    },
+    "apps/ios/Life/Pendant/PendantScreen.swift": {
+      "name": "Pendant status screen",
+      "description": "Lays out the pendant's status, readiness card, sound progress, firmware notices and latest speech from supplied facts."
+    },
+    "apps/ios/Life/Pendant/PendantView.swift": {
+      "name": "Pendant page data loading",
+      "description": "Fetches and caches the data for the full-screen Pendant page and presents it, repainting at once when reopened."
+    },
+    "apps/ios/Life/Pendant/Permissions.swift": {
+      "name": "Phone permission statuses",
+      "description": "Reads and requests notification, location, Apple Health, microphone and Bluetooth access."
+    },
+    "apps/ios/Life/Pendant/ReplaceSheet.swift": {
+      "name": "Pendant replacement sheet",
+      "description": "Shows how much audio is not yet on the computer and offers to upload first or replace the pendant now."
+    },
+    "apps/ios/Life/Pendant/SnapshotPublisher.swift": {
+      "name": "Pendant state sharing",
+      "description": "Shares the pendant's current state with widgets, the control, Shortcuts and the Watch."
+    },
+    "apps/ios/Life/Pendant/SoundJourneyView.swift": {
+      "name": "Sound location diagram",
+      "description": "Shows how much audio the pendant, phone and computer each hold and whether it is moving between them."
+    },
+    "apps/ios/Life/Pendant/WatchRelay.swift": {
+      "name": "iPhone to Watch relay",
+      "description": "Sends the recording glance to the Watch and receives its pause and resume requests."
+    },
+    "apps/ios/Watch/App/LifeWatchApp.swift": {
+      "name": "Watch pendant remote",
+      "description": "Shows pendant status and battery on the Watch with one Record or Pause button that works through the iPhone."
+    }
+  }
+}

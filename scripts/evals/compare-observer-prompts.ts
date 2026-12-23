@@ -36,6 +36,8 @@ import { parseScriptArgs } from "../shared/script-cli";
 
 const AT_ONCE = 30;
 const MOST_FOUND = 20;
+/** As the live read (`readTurnsNear`). */
+const TURNS_NEAR = 8;
 
 const instant = z.iso.datetime({ offset: true });
 const SampleItem = z.strictObject({
@@ -153,6 +155,27 @@ export function readersOf({ records }: SampleItem): ObserverReaders {
     source: ({ ref }) => {
       const r = records.find((x) => x.ref === ref);
       return Promise.resolve(r && readOf(r));
+    },
+    turnsNear: (ref) => {
+      const [recording] = ref.split(":");
+      const turns = records
+        .filter(
+          (r) => r.channel === "voice" && r.ref.startsWith(`${recording}:`)
+        )
+        .toSorted((a, b) => Date.parse(a.at) - Date.parse(b.at));
+      const i = turns.findIndex((r) => r.ref === ref);
+      return Promise.resolve(
+        i === -1
+          ? []
+          : turns
+              .slice(Math.max(0, i - TURNS_NEAR), i + TURNS_NEAR + 1)
+              .map((r) => ({
+                at: r.at,
+                ref: r.ref,
+                // As Life stores a turn: without the clock and the speaker's name.
+                text: r.text.replace(/^\d\d:\d\d [^:]{1,60}: /u, ""),
+              }))
+      );
     },
     unit: (req) =>
       answer(

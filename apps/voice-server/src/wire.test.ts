@@ -522,6 +522,36 @@ describe("apns-wire-fixtures-route", (): void => {
   const byLex = (a: string, b: string): number => a.localeCompare(b);
 
   it("apns-wire-fixtures-route: every Push kind's APNs payload matches fixtures/wire/apns-payloads.json", async (): Promise<void> => {
+    // The phone decodes its `content-state` as `LifeActivityState` (Kit's `LifeActivityPushContractTests`).
+    const voiceAsk = lifeActivityPushOf({
+      around: {
+        agentCount: 2,
+        agents: [
+          {
+            doing: "Comparing three quotes",
+            done: 3,
+            isSilent: false,
+            provider: "claudeAgent",
+            title: "Bike repair",
+            total: 5,
+          },
+          { isSilent: true, provider: "codex", title: "Trip to Lisbon" },
+        ],
+        agentsLead: false,
+        needs: "faceID",
+      },
+      ask: {
+        id: activityIdOf(1_798_000_000_000),
+        wake: { end: 1_798_000_002_500, start: 1_798_000_000_000 },
+      },
+      asked: "What is on tomorrow",
+      event: "update",
+      now: 1_798_000_005_000,
+      phase: { answering: { entry: 4127, step: "Reading the calendar" } },
+    });
+    if (!("heyLife" in voiceAsk.state.lead)) {
+      throw new Error("a voice ask leads as one");
+    }
     const samples: RelayPush[] = [
       { kind: "calendar.added", pushId: calendarId },
       { kind: "exactAlert.matched", pushId: calendarId },
@@ -533,33 +563,13 @@ describe("apns-wire-fixtures-route", (): void => {
       { kind: "thread.heard", pushId: calendarId },
       { kind: "voice.ready" },
       { kind: "voice.waiting" },
-      // The phone decodes its `content-state` as `LifeActivityState` (Kit's `LifeActivityPushContractTests`).
-      lifeActivityPushOf({
-        around: {
-          agentCount: 2,
-          agents: [
-            {
-              doing: "Comparing three quotes",
-              done: 3,
-              isSilent: false,
-              provider: "claudeAgent",
-              title: "Bike repair",
-              total: 5,
-            },
-            { isSilent: true, provider: "codex", title: "Trip to Lisbon" },
-          ],
-          agentsLead: false,
-          needs: "faceID",
-        },
-        ask: {
-          id: activityIdOf(1_798_000_000_000),
-          wake: { end: 1_798_000_002_500, start: 1_798_000_000_000 },
-        },
-        asked: "What is on tomorrow",
+      voiceAsk,
+      // The same ask from a computer on Life 0.17.0 or older (#4806).
+      {
         event: "update",
-        now: 1_798_000_005_000,
-        phase: { answering: { entry: 4127, step: "Reading the calendar" } },
-      }),
+        kind: "heyLife.activity",
+        state: voiceAsk.state.lead.heyLife.state,
+      },
     ];
     const schemaKinds = RelayPush.options
       .map((o): string => o.shape.kind.value)

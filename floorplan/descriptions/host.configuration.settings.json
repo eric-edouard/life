@@ -1,0 +1,56 @@
+{
+  "files": {
+    "apps/server/src/host/http/tools/setting-tools.ts": {
+      "name": "Setting connector tools",
+      "description": "Reads settings and changes them for the owner, the Ask Life session or an agent quoting the owner."
+    },
+    "apps/server/src/host/settings/ai-accounts-overview.ts": {
+      "name": "AI account usage overview",
+      "description": "Builds the list of AI accounts and their limits shown on phone, Mac and Windows, without emails."
+    },
+    "apps/server/src/host/settings/display-probes.ts": {
+      "name": "Settings screen probe cache",
+      "description": "Caches live status checks for the settings screen until a setting changes."
+    },
+    "apps/server/src/host/settings/reporting-consents.ts": {
+      "name": "Error reporting identifier setup",
+      "description": "Creates the random reporting identifier and start time wherever developer reporting is on."
+    },
+    "apps/server/src/host/settings/setting-values.ts": {
+      "name": "Current setting values",
+      "description": "Reads each setting's present value from the settings file, ledger or voice server."
+    },
+    "apps/server/src/host/settings/settings-gate.ts": {
+      "name": "Setting change writer",
+      "description": "Validates every setting change, asks for confirmation where needed and writes it to its store."
+    },
+    "apps/server/src/host/settings/setup-settings.ts": {
+      "name": "Settings allowed during setup",
+      "description": "Lists the settings that setup itself may change."
+    },
+    "apps/server/src/wire/settings/automation-level.ts": {
+      "name": "Automation level mapping",
+      "description": "Maps one level of how much Life does unasked to its four underlying settings."
+    },
+    "apps/server/src/wire/settings/mac-step-catalog.ts": {
+      "name": "Host setup step list",
+      "description": "Defines the sign-ins, keys and permissions that can only be completed on the host computer."
+    },
+    "apps/server/src/wire/settings/setting-definitions.ts": {
+      "name": "Setting definitions",
+      "description": "Lists every changeable setting with its wording, section, validation and default."
+    },
+    "apps/server/src/wire/settings/setting-editor.ts": {
+      "name": "Setting input shape",
+      "description": "Derives the input shape of an editable setting from its validator."
+    },
+    "apps/server/src/wire/settings/setting-sections.ts": {
+      "name": "Settings screen sections",
+      "description": "Lists the sections of the settings screen in order."
+    },
+    "apps/server/src/wire/settings/teach-voice-words.ts": {
+      "name": "Voice training step text",
+      "description": "Holds the on-screen text for the setup step where Life learns the owner's voice."
+    }
+  }
+}

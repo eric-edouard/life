@@ -32,8 +32,13 @@ Moved from the root `AGENTS.md`.
   anyone's words. The agent's done tasks enter only as the agent's source (named by `AGENT_WORD`), as evidence of what was done, never as his
   words or a request.
 
+- **Screen words are never a unit** (his yes to the table `screen_words` in `screen.sqlite`, 23 Dec 2026): one writer, `keepScreenWords`; one
+  read door, `memory/search/screen-words-read.ts`; told only to his own reads and the main session. Never call either from `Descriptor.read`,
+  `search.ts` or any background work: `scripts/gates/screen-words.test.ts` lists who may.
 - The voice server is read through its REST API; the zod shapes accept every null and absent field its contract allows
   (`voice-server/voice-server-contract.test.ts` checks them against `apps/voice-server/openapi.json`).
+
+- **Voice turns are read from `heard_turns`, never `turns`** (`voice-store.ts`): it hides the Pendant's turns of a call the computer heard too, the owner's own only once the computer has them as the owner's, an unknown voice's only under a computer turn that covers half of it. `scripts/gates/heard-turns.test.ts` lists the two raw readers.
 
 - **Every archive reader polled by the agent service must bound `m.at`:** never pass `new Date(0)` or scan unindexed `messages` without a lower time bound (e.g. `CALL_CONTEXT` or a bounded max call age).
   One exemption: the gateway's Messaging reads over the `(chat, at)` index (the chat fold's cold `chatList`, a chat

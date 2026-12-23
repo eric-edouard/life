@@ -1,0 +1,164 @@
+{
+  "files": {
+    "apps/voice-server/src/backup/archive-copy-worker.ts": {
+      "name": "Archive copy worker",
+      "description": "Copies the database in a background thread so the server keeps responding."
+    },
+    "apps/voice-server/src/backup/archive-copy.ts": {
+      "name": "Consistent database copy",
+      "description": "Makes one consistent copy of the archive for exports and daily backups."
+    },
+    "apps/voice-server/src/backup/archive-health.ts": {
+      "name": "Archive integrity check",
+      "description": "Counts broken rules in the archive hourly and emails the owner when a count rises."
+    },
+    "apps/voice-server/src/backup/backup.ts": {
+      "name": "Raw recording backups",
+      "description": "Stores the phone's audio packs and daily snapshots and reports what is already held."
+    },
+    "apps/voice-server/src/backup/export-hashes.ts": {
+      "name": "Export file hashes",
+      "description": "Keeps file hashes for exports so unchanged files are not hashed again."
+    },
+    "apps/voice-server/src/backup/export.ts": {
+      "name": "Archive export and import",
+      "description": "Writes the archive to a folder and restores it into a new install, all or nothing."
+    },
+    "apps/voice-server/src/backup/index.ts": {
+      "name": "Backup exports",
+      "description": "Exposes backup, export, health and audio aging to the rest of the voice server."
+    },
+    "apps/voice-server/src/backup/restic.ts": {
+      "name": "Daily restic backup",
+      "description": "Exports the archive and saves a daily restic snapshot when a repository is configured."
+    },
+    "apps/voice-server/src/backup/tiering.ts": {
+      "name": "Old audio compression",
+      "description": "Re-encodes older recordings at lower bitrates each night to save space."
+    },
+    "apps/voice-server/src/shared/device-reports.ts": {
+      "name": "Phone report shapes",
+      "description": "Defines the accepted shapes and size limits of phone heartbeats and diagnostics."
+    },
+    "apps/voice-server/src/shared/index.ts": {
+      "name": "Shared helper exports",
+      "description": "Exposes the shared helpers to the rest of the voice server."
+    },
+    "apps/voice-server/src/shared/intervals.ts": {
+      "name": "Time interval arithmetic",
+      "description": "Merges and subtracts time intervals."
+    },
+    "apps/voice-server/src/shared/job-map.ts": {
+      "name": "Job audio time map",
+      "description": "Works out where each kept interval begins in a job's prepared audio."
+    },
+    "apps/voice-server/src/shared/ogg-opus.ts": {
+      "name": "Ogg Opus reading",
+      "description": "Reads an Ogg Opus file's packets and duration without decoding."
+    },
+    "apps/voice-server/src/shared/single-flight.ts": {
+      "name": "One run per key",
+      "description": "Runs one task per key at a time and repeats once if called again meanwhile."
+    },
+    "apps/voice-server/src/shared/timeline-span.ts": {
+      "name": "Timeline span shape",
+      "description": "Defines the shape of a captured audio span sent with timeline facts."
+    },
+    "apps/voice-server/src/shared/voice-vectors.ts": {
+      "name": "Voice vector type",
+      "description": "Defines a voice vector as a list of numbers."
+    },
+    "apps/voice-server/src/shared/wire.ts": {
+      "name": "Shared wire formats",
+      "description": "Defines the accepted formats for hashes and timestamps."
+    },
+    "apps/voice-server/src/store/apple-health.ts": {
+      "name": "Apple Health rows",
+      "description": "Stores health measurements, replacing changed ones, and reads them after a cursor."
+    },
+    "apps/voice-server/src/store/archive.ts": {
+      "name": "Archive file operations",
+      "description": "Copies, checks, settles and imports the database file and lists the audio it refers to."
+    },
+    "apps/voice-server/src/store/assignments.ts": {
+      "name": "Speaker assignment rows",
+      "description": "Reads and writes who each speaker or turn is, including split turns."
+    },
+    "apps/voice-server/src/store/audio-store.ts": {
+      "name": "Audio file store",
+      "description": "Saves recording audio to local disk durably under keys and serves byte ranges."
+    },
+    "apps/voice-server/src/store/backups.ts": {
+      "name": "Backup records",
+      "description": "Reads and writes rows about received packs, snapshots and restic backups."
+    },
+    "apps/voice-server/src/store/build-state.ts": {
+      "name": "Server build identifier",
+      "description": "Holds the short build identifier of the running server."
+    },
+    "apps/voice-server/src/store/change-log.ts": {
+      "name": "Change log",
+      "description": "Records changes inside each write so the feed and background passes can follow them."
+    },
+    "apps/voice-server/src/store/conversation-reads.ts": {
+      "name": "Conversation queries",
+      "description": "Reads conversations and the jobs in a time range and classifies conversations."
+    },
+    "apps/voice-server/src/store/conversation-rows.ts": {
+      "name": "Conversation fingerprint write",
+      "description": "Saves the fingerprint of a conversation's turns."
+    },
+    "apps/voice-server/src/store/conversation-state.ts": {
+      "name": "Conversation state queries",
+      "description": "Reads open conversations and the facts behind their state, and saves updates."
+    },
+    "apps/voice-server/src/store/diagnostics.ts": {
+      "name": "Crash and error reports",
+      "description": "Stores phone crash reports, errors and daily metrics, grouping repeats and pruning old ones."
+    },
+    "apps/voice-server/src/store/error-reporting.ts": {
+      "name": "Server error recording",
+      "description": "Records the server's own failures."
+    },
+    "apps/voice-server/src/store/events.ts": {
+      "name": "Processing step events",
+      "description": "Records external calls, connection states and phone events for finding where processing broke."
+    },
+    "apps/voice-server/src/store/feed-rows.ts": {
+      "name": "Change feed queries",
+      "description": "Loads the changed rows, conversations and edits that the feed returns."
+    },
+    "apps/voice-server/src/store/fragments.ts": {
+      "name": "Fragment failure count",
+      "description": "Counts how often a speech fragment failed to become a block."
+    },
+    "apps/voice-server/src/store/grouping.ts": {
+      "name": "Conversation grouping queries",
+      "description": "Reads spans, words and edits for grouping and writes the resulting conversations."
+    },
+    "apps/voice-server/src/store/heartbeats.ts": {
+      "name": "Phone heartbeats",
+      "description": "Stores heartbeats and reads each phone's latest report, pendant recording and the owner's time zone."
+    },
+    "apps/voice-server/src/store/held-jobs.ts": {
+      "name": "Held job condition",
+      "description": "Builds the database condition that says whether a live conversation holds a job."
+    },
+    "apps/voice-server/src/store/hey-life-asks.ts": {
+      "name": "Hey Life request rows",
+      "description": "Stores each spoken request's wakes, state and Live Activity tokens, and prunes old ones."
+    },
+    "apps/voice-server/src/store/in-transaction.ts": {
+      "name": "Transaction wrapper",
+      "description": "Runs a function inside one database transaction."
+    },
+    "apps/voice-server/src/store/index.ts": {
+      "name": "Database access exports",
+      "description": "Exposes every database read and write to the rest of the voice server."
+    },
+    "apps/voice-server/src/store/job-claim.ts": {
+      "name": "Due job claiming",
+      "description": "Claims transcription jobs that are due, ordering by attempts and matching wake marks."
+    }
+  }
+}

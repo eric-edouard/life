@@ -1,0 +1,76 @@
+{
+  "files": {
+    "apps/server/src/agent-service/agent-service-cycle.ts": {
+      "name": "Agent service tick",
+      "description": "Runs each tick after writes or on a timer: poll answers and messages, then start due turns."
+    },
+    "apps/server/src/agent-service/agent-service.ts": {
+      "name": "Agent service startup",
+      "description": "Opens the agent service under its lock, upgrades its database and runs it."
+    },
+    "apps/server/src/agent-service/agent-turns/active-turns.ts": {
+      "name": "In-process turn tracker",
+      "description": "Tracks which turns the current process claimed and is driving."
+    },
+    "apps/server/src/agent-service/agent-turns/failed-standing-ask.ts": {
+      "name": "Failed standing request notice",
+      "description": "Prepares a notice that lasting work the owner asked for ended without a result."
+    },
+    "apps/server/src/agent-service/agent-turns/recover-agent-turns.ts": {
+      "name": "Lost turn recovery",
+      "description": "Ends turns cut by a restart, lost or never begun, and stops turns that were withdrawn or moved."
+    },
+    "apps/server/src/agent-service/agent-turns/run-agent-turn.ts": {
+      "name": "Turn claim and launch",
+      "description": "Claims a turn with its queued events in one transaction, runs it and rolls back a refused start."
+    },
+    "apps/server/src/agent-service/agent-turns/settle-agent-turn.ts": {
+      "name": "Turn result settlement",
+      "description": "Records each turn's outcome, token use and delivered events in one transaction."
+    },
+    "apps/server/src/agent-service/agent-turns/turn-modes.ts": {
+      "name": "Turn cause rules",
+      "description": "Maps what caused a turn to how it ends, including causes a restart always cuts."
+    },
+    "apps/server/src/agent-service/assignments/agent-packet.ts": {
+      "name": "Agent session briefing",
+      "description": "Builds what a fresh agent session starts from: its brief, the tool contract and its assignment."
+    },
+    "apps/server/src/agent-service/assignments/assignment-writes.ts": {
+      "name": "Assignment lifecycle writes",
+      "description": "Registers agents and opens, re-targets, sets waits on, annotates and closes assignments."
+    },
+    "apps/server/src/agent-service/assignments/first-turns.ts": {
+      "name": "First turn instruction",
+      "description": "Loads the prompt telling an agent what its first turn on an assignment does."
+    },
+    "apps/server/src/agent-service/assignments/forwarded-ask.ts": {
+      "name": "Forwarded owner words",
+      "description": "Gives the receiving assignment the owner's exact forwarded quote."
+    },
+    "apps/server/src/agent-service/assignments/held-news.ts": {
+      "name": "Undelivered matter news check",
+      "description": "Checks whether an assignment holds news of its matter that no turn has received."
+    },
+    "apps/server/src/agent-service/assignments/packet-records.ts": {
+      "name": "Briefing matter records",
+      "description": "Adds matter history, working notes, instructions and draft edits to a turn's briefing."
+    },
+    "apps/server/src/agent-service/assignments/reply-assignment.ts": {
+      "name": "Reply drafting eligibility",
+      "description": "Tells whether the owner asked for replies to be drafted on a reply matter."
+    },
+    "apps/server/src/agent-service/assignments/role-agents.ts": {
+      "name": "Standing role registration",
+      "description": "Registers the agent that holds a standing role and loads a new worker's brief."
+    },
+    "apps/server/src/agent-service/assignments/session-agent.ts": {
+      "name": "Agent session setup",
+      "description": "Assembles a turn's title, model choice, rules, power level and tool access."
+    },
+    "apps/server/src/agent-service/life-entry.ts": {
+      "name": "Host program entry point",
+      "description": "Starts Life's command line and helper program, running Windows installer hooks first."
+    }
+  }
+}

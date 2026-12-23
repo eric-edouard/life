@@ -41,6 +41,22 @@ const CLUE = {
   quote: "I think that is sorted",
   ref: "msg:whatsapp|e2",
 };
+/** Two spoken turns; the first one's stored quote runs over both. */
+const turnOf = (n: number, text: string) => ({
+  at: `2026-12-01T09:00:0${n}.000Z`,
+  ref: `00000000-0000-4000-8000-000000000001:${n}@2026-12-01T09:00:0${n}.000Z`,
+  text,
+});
+const TURNS = [
+  turnOf(1, "The shelf needs fixing"),
+  turnOf(2, "before your sister comes over"),
+];
+const ACROSS = {
+  at: TURNS[0]?.at ?? "",
+  channel: "voice",
+  quote: TURNS.map((t) => t.text).join(" "),
+  ref: TURNS[0]?.ref ?? "",
+};
 const readers: ObserverReaders = {
   appointments: () => Promise.resolve(unavailable({ kind: "appointments" })),
   openSteps: () => Promise.resolve(new Map()),
@@ -49,13 +65,17 @@ const readers: ObserverReaders = {
   search: (req) => Promise.resolve(unavailable(req)),
   source: ({ ref }) =>
     Promise.resolve(
-      [RAISED, CLUE].flatMap((r) =>
-        r.ref === ref ? [{ text: r.quote }] : []
-      )[0]
+      [...[RAISED, CLUE].map((r) => ({ ...r, text: r.quote })), ...TURNS]
+        .filter((r) => r.ref === ref)
+        .map(({ text }) => ({ text }))[0]
     ),
+  turnsNear: () => Promise.resolve(TURNS),
   unit: (req) =>
     Promise.resolve({
-      fresh: { [CLUE.ref]: { text: CLUE.quote } },
+      fresh: {
+        [CLUE.ref]: { text: CLUE.quote },
+        ...Object.fromEntries(TURNS.map(({ ref, text }) => [ref, { text }])),
+      },
       payload: CLUE.quote,
       request: req,
       status: "ok",
@@ -390,6 +410,27 @@ describe("why it is followed", () => {
     const read = nightsOf(stepped);
     await read.night(0, {
       ...drop,
+      need: [{ kind: "unit", unitId: "unit_000000000001" }],
+    });
+    expect(read.now().closed?.ending).toBe("dropped");
+  });
+
+  it("sweep-judges-then-lets-go: a turn beside a line it already cites, found only by that line's own quote, proves nothing until the look reads it", async () => {
+    const seed = {
+      followedFor: "money",
+      nextLook: "2026-12-19T09:00:00Z",
+      primary: ACROSS,
+      steps: [{ kind: "to_do", ref: ACROSS.ref }],
+    } as const;
+    const close = {
+      actions: [{ action: "close", ending: "dropped", id: ID, refs: [ACROSS] }],
+    };
+    const m = nightsOf(seed);
+    await m.night(0, close);
+    expect(m.now().lifecycle).toBe("open");
+    const read = nightsOf(seed);
+    await read.night(0, {
+      ...close,
       need: [{ kind: "unit", unitId: "unit_000000000001" }],
     });
     expect(read.now().closed?.ending).toBe("dropped");

@@ -90,9 +90,11 @@ const MUST_LEAVE = [
   "reposFolder",
   "search.semanticModel",
   "sources",
+  "screen.remembersWords",
   "todoList",
   "transcription",
   "voice.ai",
+  "voice.listensToCalls",
   "voice.transcriber",
   "voice.url",
 ];

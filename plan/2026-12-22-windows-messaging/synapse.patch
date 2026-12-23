@@ -1,0 +1,295 @@
+diff --git a/rust/src/logging/context.rs b/rust/src/logging/context.rs
+index d01223e..31bd7e8 100644
+--- a/rust/src/logging/context.rs
++++ b/rust/src/logging/context.rs
+@@ -235,6 +235,7 @@ fn logcontext_error(py: Python<'_>, msg: String) -> PyResult<()> {
+     Ok(())
+ }
+ 
++#[cfg_attr(windows, link(name = "python3", kind = "raw-dylib"))]
+ extern "C" {
+     /// CPython's thread identifier (`pythread.h`) — the exact value
+     /// `threading.get_ident()` returns. Part of the stable ABI, but not bound
+diff --git a/rust/src/twisted_dispatch.rs b/rust/src/twisted_dispatch.rs
+index 158dd0b..7dac43c 100644
+--- a/rust/src/twisted_dispatch.rs
++++ b/rust/src/twisted_dispatch.rs
+@@ -58,10 +58,6 @@
+ use std::{
+     any::Any,
+     io::{ErrorKind, Read, Write},
+-    os::{
+-        fd::{AsRawFd, RawFd},
+-        unix::net::UnixStream,
+-    },
+     panic::{catch_unwind, AssertUnwindSafe},
+     sync::{Arc, Mutex},
+ };
+@@ -72,6 +68,36 @@ use pyo3::prelude::*;
+ 
+ use crate::logging::context::with_logcontext;
+ 
++#[cfg(unix)]
++use std::os::{
++    fd::{AsRawFd, RawFd},
++    unix::net::UnixStream as WakeStream,
++};
++#[cfg(windows)]
++use std::{
++    net::TcpStream as WakeStream,
++    os::windows::io::{AsRawSocket, RawSocket as RawFd},
++};
++
++#[cfg(unix)]
++fn wake_pair() -> std::io::Result<(WakeStream, WakeStream)> {
++    WakeStream::pair()
++}
++
++/// Windows has no socket pair: two ends of one loopback connection, the accepted end checked to be ours.
++#[cfg(windows)]
++fn wake_pair() -> std::io::Result<(WakeStream, WakeStream)> {
++    let listener = std::net::TcpListener::bind(("127.0.0.1", 0))?;
++    let write_end = WakeStream::connect(listener.local_addr()?)?;
++    loop {
++        let (read_end, peer) = listener.accept()?;
++        if peer == write_end.local_addr()? {
++            write_end.set_nodelay(true)?;
++            return Ok((read_end, write_end));
++        }
++    }
++}
++
+ /// A queued closure. Runs on the Twisted reactor thread.
+ type DispatchedCall = Box<dyn FnOnce(Python<'_>) + Send + 'static>;
+ 
+@@ -82,7 +108,7 @@ pub struct TwistedDispatcher {
+     /// the dispatcher has been closed, indicating the homeserver has been
+     /// shutdown.
+     queue: Mutex<Option<Vec<DispatchedCall>>>,
+-    write_end: UnixStream,
++    write_end: WakeStream,
+ }
+ 
+ impl TwistedDispatcher {
+@@ -121,13 +147,16 @@ impl TwistedDispatcher {
+ #[pyclass(frozen)]
+ pub struct TwistedDispatchReader {
+     dispatcher: Arc<TwistedDispatcher>,
+-    read_end: UnixStream,
++    read_end: WakeStream,
+ }
+ 
+ #[pymethods]
+ impl TwistedDispatchReader {
+     fn fileno(&self) -> RawFd {
+-        self.read_end.as_raw_fd()
++        #[cfg(unix)]
++        return self.read_end.as_raw_fd();
++        #[cfg(windows)]
++        return self.read_end.as_raw_socket();
+     }
+ 
+     #[pyo3(name = "logPrefix")]
+@@ -269,7 +298,7 @@ fn panic_payload_as_str(payload: &dyn Any) -> &str {
+ /// Build a connected [`TwistedDispatcher`]/[`TwistedDispatchReader`] pair.
+ pub fn new_pair() -> PyResult<(Arc<TwistedDispatcher>, TwistedDispatchReader)> {
+     let (read_end, write_end) =
+-        UnixStream::pair().context("creating the Tokio wakeup socket pair")?;
++        wake_pair().context("creating the Tokio wakeup socket pair")?;
+ 
+     // Neither end may block. The writer is a Tokio worker and the reader is
+     // the Twisted reactor thread.
+diff --git a/synapse/app/phone_stats_home.py b/synapse/app/phone_stats_home.py
+index cc5ccd0..a5ad0e5 100644
+--- a/synapse/app/phone_stats_home.py
++++ b/synapse/app/phone_stats_home.py
+@@ -20,9 +20,9 @@
+ #
+ import logging
+ import math
+-import resource
++import os
+ import sys
+-from typing import TYPE_CHECKING, Mapping, Sized
++from typing import TYPE_CHECKING, Any, Mapping, Sized
+ 
+ from prometheus_client import Gauge
+ 
+@@ -123,7 +123,7 @@ def phone_stats_home(
+         # Performance statistics. Keep this early in the function to maintain reliability of `test_performance_100` test.
+         #
+         old = stats_process[0]
+-        new = (now, resource.getrusage(resource.RUSAGE_SELF))
++        new = (now, _process_usage())
+         stats_process[0] = new
+ 
+         # Get RSS in bytes
+@@ -214,6 +214,25 @@ def phone_stats_home(
+     )
+ 
+ 
++class _WindowsUsage:
++    """What the stats read of `getrusage`, which Windows does not have."""
++
++    def __init__(self) -> None:
++        times = os.times()
++        self.ru_utime = times.user
++        self.ru_stime = times.system
++        self.ru_maxrss = 0
++
++
++def _process_usage() -> Any:
++    if sys.platform == "win32":
++        return _WindowsUsage()
++
++    import resource
++
++    return resource.getrusage(resource.RUSAGE_SELF)
++
++
+ def start_phone_stats_home(hs: "HomeServer") -> None:
+     """
+     Start the background tasks which report phone home stats.
+@@ -226,7 +245,7 @@ def start_phone_stats_home(hs: "HomeServer") -> None:
+     def performance_stats_init() -> None:
+         _stats_process.clear()
+         _stats_process.append(
+-            (int(hs.get_clock().time()), resource.getrusage(resource.RUSAGE_SELF))
++            (int(hs.get_clock().time()), _process_usage())
+         )
+ 
+     # Rather than update on per session basis, batch up the requests.
+diff --git a/synapse/config/key.py b/synapse/config/key.py
+index bfeeac5..55b7bf8 100644
+--- a/synapse/config/key.py
++++ b/synapse/config/key.py
+@@ -232,7 +232,7 @@ class KeyConfig(Config):
+         generate_secrets: bool = False,
+         **kwargs: Any,
+     ) -> str:
+-        base_key_name = os.path.join(config_dir_path, server_name)
++        base_key_name = os.path.join(config_dir_path, server_name).replace("\\", "/")
+         macaroon_secret_key = ""
+         form_secret = ""
+ 
+diff --git a/synapse/config/logger.py b/synapse/config/logger.py
+index 4af7362..3484b77 100644
+--- a/synapse/config/logger.py
++++ b/synapse/config/logger.py
+@@ -157,7 +157,9 @@ class LoggingConfig(Config):
+     def generate_config_section(
+         self, config_dir_path: str, server_name: str, **kwargs: Any
+     ) -> str:
+-        log_config = os.path.join(config_dir_path, server_name + ".log.config")
++        log_config = os.path.join(
++            config_dir_path, server_name + ".log.config"
++        ).replace("\\", "/")
+         return """\
+         log_config: "%(log_config)s"
+         """ % locals()
+diff --git a/synapse/media/filepath.py b/synapse/media/filepath.py
+index df637f3..4b2aa6e 100644
+--- a/synapse/media/filepath.py
++++ b/synapse/media/filepath.py
+@@ -127,6 +127,10 @@ ALLOWED_CHARACTERS = set(
+     + "_-"
+     + ".[]:"  # Domain names, IPv6 addresses and ports in server names
+ )
++# Names Windows opens as a device, whatever their extension.
++WINDOWS_DEVICE_RE = re.compile(
++    r"^(con|prn|aux|nul|conin\$|conout\$|com[0-9]|lpt[0-9])(\..*)?$", re.IGNORECASE
++)
+ FORBIDDEN_NAMES = {
+     "",
+     os.path.curdir,  # "." for the current platform
+@@ -148,6 +152,10 @@ def _validate_path_component(name: str) -> str:
+     """
+     if not ALLOWED_CHARACTERS.issuperset(name) or name in FORBIDDEN_NAMES:
+         raise ValueError(f"Invalid path component: {name!r}")
++    if os.name == "nt" and (
++        ":" in name or name.endswith(".") or WINDOWS_DEVICE_RE.match(name)
++    ):
++        raise ValueError(f"Invalid path component on Windows: {name!r}")
+ 
+     return name
+ 
+@@ -168,10 +176,10 @@ class MediaFilePaths:
+         # platform.
+         assert os.path.sep not in ALLOWED_CHARACTERS
+         assert os.path.altsep not in ALLOWED_CHARACTERS
+-        # On Windows, paths have all sorts of weirdness which `_validate_path_component`
+-        # does not consider. In any case, the remote media store can't work correctly
+-        # for certain homeservers there, since ":"s aren't allowed in paths.
+-        assert os.name == "posix"
++        # On Windows `_validate_path_component` also refuses streams (":"), devices and
++        # trailing dots. Remote media of a homeserver with a port in its name is refused
++        # there.
++        assert os.name in ("posix", "nt")
+ 
+     @_wrap_with_jail_check(relative=True)
+     def local_media_filepath_rel(self, media_id: str) -> str:
+diff --git a/synapse/replication/tcp/protocol.py b/synapse/replication/tcp/protocol.py
+index 489a2c7..da7b03e 100644
+--- a/synapse/replication/tcp/protocol.py
++++ b/synapse/replication/tcp/protocol.py
+@@ -24,7 +24,6 @@ protocols.
+ An explanation of this protocol is available in docs/tcp_replication.md
+ """
+ 
+-import fcntl
+ import logging
+ import struct
+ from inspect import isawaitable
+@@ -578,6 +577,8 @@ def transport_kernel_read_buffer_size(
+             op = SIOCINQ
+         else:
+             op = SIOCOUTQ
++        import fcntl
++
+         size = struct.unpack("I", fcntl.ioctl(fileno, op, b"\0\0\0\0"))[0]
+         return size
+     return 0
+diff --git a/synapse/util/daemonize.py b/synapse/util/daemonize.py
+index 63e0571..5ae05bf 100644
+--- a/synapse/util/daemonize.py
++++ b/synapse/util/daemonize.py
+@@ -21,7 +21,6 @@
+ #
+ 
+ import atexit
+-import fcntl
+ import logging
+ import os
+ import signal
+@@ -49,6 +48,8 @@ def daemonize_process(pid_file: str, logger: logging.Logger, chdir: str = "/") -
+         with open(pid_file) as pid_fh:
+             old_pid = pid_fh.read()
+ 
++    import fcntl
++
+     # Create a lockfile so that only one instance of this daemon is running at any time.
+     try:
+         lock_fh = open(pid_file, "w")
+diff --git a/synapse/util/rlimit.py b/synapse/util/rlimit.py
+index 40be3ae..e42cf27 100644
+--- a/synapse/util/rlimit.py
++++ b/synapse/util/rlimit.py
+@@ -20,12 +20,17 @@
+ #
+ 
+ import logging
+-import resource
++import sys
+ 
+ logger = logging.getLogger("synapse.app.homeserver")
+ 
+ 
+ def change_resource_limit(soft_file_no: int) -> None:
++    if sys.platform == "win32":
++        return
++
++    import resource
++
+     try:
+         soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+ 

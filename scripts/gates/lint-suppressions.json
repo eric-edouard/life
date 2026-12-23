@@ -2146,11 +2146,6 @@
       "count": 3
     }
   },
-  "apps/server/src/host/backups/import-data.ts": {
-    "typescript/strict-boolean-expressions": {
-      "count": 1
-    }
-  },
   "apps/server/src/host/backups/restore.test.ts": {
     "typescript/no-unsafe-assignment": {
       "count": 1
@@ -4587,7 +4582,7 @@
       "count": 26
     },
     "typescript/no-unsafe-member-access": {
-      "count": 114
+      "count": 105
     },
     "typescript/no-unsafe-return": {
       "count": 3
@@ -4596,7 +4591,7 @@
       "count": 4
     },
     "typescript/strict-boolean-expressions": {
-      "count": 42
+      "count": 38
     }
   },
   "apps/server/src/host/windows/setup/setup.js": {
@@ -4656,7 +4651,7 @@
       "count": 1
     },
     "typescript/no-floating-promises": {
-      "count": 2
+      "count": 1
     }
   },
   "apps/server/src/host/windows/tray.test.ts": {
@@ -7212,7 +7207,7 @@
   },
   "apps/server/src/memory/units/changed-periods.ts": {
     "typescript/no-unsafe-type-assertion": {
-      "count": 5
+      "count": 4
     },
     "typescript/prefer-nullish-coalescing": {
       "count": 1
@@ -9038,9 +9033,6 @@
   },
   "apps/server/src/voice-server/voice-store.ts": {
     "life/no-raw-pragma-user-version": {
-      "count": 1
-    },
-    "typescript/strict-boolean-expressions": {
       "count": 1
     }
   },
@@ -12373,126 +12365,6 @@
   "scripts/gen/product-impact.ts": {
     "typescript/strict-boolean-expressions": {
       "count": 3
-    }
-  },
-  "scripts/gen/product-journeys.mjs": {
-    "typescript/no-unsafe-argument": {
-      "count": 4
-    },
-    "typescript/no-unsafe-assignment": {
-      "count": 23
-    },
-    "typescript/no-unsafe-call": {
-      "count": 30
-    },
-    "typescript/no-unsafe-member-access": {
-      "count": 32
-    },
-    "typescript/no-unsafe-return": {
-      "count": 4
-    },
-    "typescript/restrict-template-expressions": {
-      "count": 2
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 1
-    }
-  },
-  "scripts/gen/product-map.mjs": {
-    "typescript/no-unsafe-argument": {
-      "count": 2
-    },
-    "typescript/no-unsafe-assignment": {
-      "count": 7
-    },
-    "typescript/no-unsafe-call": {
-      "count": 15
-    },
-    "typescript/no-unsafe-member-access": {
-      "count": 15
-    },
-    "typescript/no-unsafe-return": {
-      "count": 2
-    }
-  },
-  "scripts/gen/product-view/architecture.mjs": {
-    "typescript/no-unsafe-assignment": {
-      "count": 22
-    },
-    "typescript/no-unsafe-call": {
-      "count": 5
-    },
-    "typescript/no-unsafe-member-access": {
-      "count": 13
-    },
-    "typescript/no-unsafe-return": {
-      "count": 1
-    }
-  },
-  "scripts/gen/product-view/build.mjs": {
-    "typescript/no-unsafe-argument": {
-      "count": 11
-    },
-    "typescript/no-unsafe-assignment": {
-      "count": 31
-    },
-    "typescript/no-unsafe-call": {
-      "count": 67
-    },
-    "typescript/no-unsafe-member-access": {
-      "count": 72
-    },
-    "typescript/no-unsafe-return": {
-      "count": 10
-    },
-    "typescript/prefer-nullish-coalescing": {
-      "count": 3
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 31
-    }
-  },
-  "scripts/gen/product-view/view-walk.js": {
-    "typescript/no-unsafe-argument": {
-      "count": 1
-    },
-    "typescript/no-unsafe-assignment": {
-      "count": 13
-    },
-    "typescript/no-unsafe-call": {
-      "count": 46
-    },
-    "typescript/no-unsafe-member-access": {
-      "count": 76
-    },
-    "typescript/no-unsafe-return": {
-      "count": 2
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 17
-    }
-  },
-  "scripts/gen/product-view/view.js": {
-    "typescript/no-unsafe-argument": {
-      "count": 22
-    },
-    "typescript/no-unsafe-assignment": {
-      "count": 93
-    },
-    "typescript/no-unsafe-call": {
-      "count": 211
-    },
-    "typescript/no-unsafe-member-access": {
-      "count": 388
-    },
-    "typescript/no-unsafe-return": {
-      "count": 29
-    },
-    "typescript/prefer-nullish-coalescing": {
-      "count": 6
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 64
     }
   },
   "scripts/gen/prompts-doc.test.ts": {

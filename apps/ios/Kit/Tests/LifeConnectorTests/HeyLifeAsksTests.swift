@@ -942,3 +942,18 @@ private func closedAsk() throws -> (asks: HeyLifeAsks, ask: UUID) {
     #expect(isSent && asks.shown?.isContinuation == nil)
     #expect(asks.shown?.acceptsContinuation == true)
 }
+
+/// The Lock Screen showed "[330 metres tall](https://…" (23 Dec 2026): his computer's own first line has the same cases
+/// (`live-activities.test.ts`).
+@Test func anAnswersFirstLineIsItsWords() {
+    #expect(
+        HeyLifeAsks.firstLine("The tower is [330 metres tall](https://example.com/tower), since **2022**.\n\nMore.")
+            == "The tower is 330 metres tall, since 2022.")
+    #expect(HeyLifeAsks.firstLine("## Tomorrow\n\n- Lunch at *noon*") == "Tomorrow")
+    #expect(HeyLifeAsks.firstLine("- Lunch at `noon`\n- Gym") == "Lunch at noon")
+    #expect(HeyLifeAsks.firstLine("- **Thursday**\n  - Lunch at noon\n  - Gym") == "Thursday")
+    #expect(HeyLifeAsks.firstLine("![](https://example.com/a.png)\n\nThat is the tower.") == "That is the tower.")
+    #expect(HeyLifeAsks.firstLine("```\nlet x = 1\n```\n\nThat is the code.") == "That is the code.")
+    #expect(HeyLifeAsks.firstLine("| a | b |\n|---|---|\n| 1 | 2 |") == nil)
+    #expect(HeyLifeAsks.firstLine("Booked for Friday.\nMore.") == "Booked for Friday.")
+}

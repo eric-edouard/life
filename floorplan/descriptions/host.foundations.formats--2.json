@@ -1,0 +1,56 @@
+{
+  "files": {
+    "apps/server/src/records/unresolved.ts": {
+      "name": "Unmatched name record",
+      "description": "Defines a name that matched nobody in the owner's directory."
+    },
+    "apps/server/src/records/verdict.ts": {
+      "name": "Unit importance verdict",
+      "description": "Defines the model's judgement of one unit's content, latest line winning."
+    },
+    "apps/server/src/records/zone.ts": {
+      "name": "Time zone history",
+      "description": "Defines the owner's time zone from a given moment, and how it was found."
+    },
+    "apps/server/src/wire/agent-status.ts": {
+      "name": "Agent activity status",
+      "description": "Shows a stored active agent as running or waiting."
+    },
+    "apps/server/src/wire/answer-blocks.ts": {
+      "name": "Answer component catalog",
+      "description": "Defines the components an answer may embed, splits them from Markdown and checks written values."
+    },
+    "apps/server/src/wire/answer-icon.ts": {
+      "name": "Answer option icons",
+      "description": "Lists the icons allowed on a request's answers, reserving some for Life's own actions."
+    },
+    "apps/server/src/wire/artifact-wire.ts": {
+      "name": "Web page data format",
+      "description": "Defines ids, size limits and messages for web pages that agents draft and publish."
+    },
+    "apps/server/src/wire/chat-message.ts": {
+      "name": "Chat message data format",
+      "description": "Defines the messages, chat summaries and positions that chat sources return."
+    },
+    "apps/server/src/wire/integration.ts": {
+      "name": "Source setup status format",
+      "description": "Defines the shape of sources, networks and services the owner must set up."
+    },
+    "apps/server/src/wire/life-icons.ts": {
+      "name": "Life icon set",
+      "description": "Lists the fixed icons that mark what a matter or request is about."
+    },
+    "apps/server/src/wire/main-session-wire.ts": {
+      "name": "Ask Life message format",
+      "description": "Defines the requests, progress lines and final answers exchanged with the Ask Life session."
+    },
+    "apps/server/src/wire/matter-id.ts": {
+      "name": "Matter id format",
+      "description": "Defines the format of a matter's id, which only code creates."
+    },
+    "apps/server/src/wire/overview.ts": {
+      "name": "Desktop overview format",
+      "description": "Defines the words, states and buttons the host sends to the desktop overview window."
+    }
+  }
+}

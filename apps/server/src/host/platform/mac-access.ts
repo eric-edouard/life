@@ -55,8 +55,12 @@ const PANES: Record<AccessCheck, string> = {
   disk_free: "x-apple.systempreferences:com.apple.settings.Storage",
   full_disk_access:
     "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles",
+  microphone:
+    "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone",
   photos:
     "x-apple.systempreferences:com.apple.preference.security?Privacy_Photos",
+  screen_recording:
+    "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
 };
 /** What the permissions helper reads: the checks with a prompt of their own (Accessibility's is the system's alert, which opens its pane and has no "no", so it is shown again until it is on; the others are asked once, then only their pane turns them on). */
 const HelperStatuses = z
@@ -65,6 +69,7 @@ const HelperStatuses = z
     automation: AccessStatus,
     calendars: AccessStatus,
     contacts: AccessStatus,
+    microphone: AccessStatus,
     photos: AccessStatus,
     screen_recording: AccessStatus,
   })
@@ -102,8 +107,7 @@ export const readFullDiskAccessBootstrap = (
 
 /** The Mac's statuses now, from the helper, the protected file and the disk, written whole to `ACCESS_STATUSES` when they changed (the inbox's key moves with it). */
 export async function readAccessNow(): Promise<AccessStatuses> {
-  // No access card asks for Screen Recording yet: `life-screen` asks for it itself, on his first view.
-  const { screen_recording: _, ...read } = HelperStatuses.parse(
+  const read = HelperStatuses.parse(
     JSON.parse(await execOk([helper(), "access", "status"]))
   );
   const disk = statfsSync(HOME);
@@ -122,13 +126,19 @@ export async function readAccessNow(): Promise<AccessStatuses> {
 
 /**
  * Shows him `check` on the Mac: its prompt while it was never asked (the helper waits for his answer, never awaited
- * here), else its pane in System Settings, where only he turns it on.
+ * here), else its pane in System Settings, where only he turns it on. Screen Recording's prompt shows once ever and only
+ * points at its pane, so it is asked first (which lists Life there), then its pane opens.
  */
 export async function showAccessStepOnMac(
   check: AccessCheck,
   status: z.infer<typeof AccessStatus>
 ) {
-  if (status === "missing" && Object.hasOwn(HelperStatuses.shape, check)) {
+  if (check === "screen_recording") {
+    await execOk([helper(), "access", "ask", `--of=${check}`]);
+  } else if (
+    status === "missing" &&
+    Object.hasOwn(HelperStatuses.shape, check)
+  ) {
     exec([helper(), "access", "ask", `--of=${check}`], {
       timeout: PROMPT_WAIT,
     }).then(

@@ -1,0 +1,20 @@
+{
+  "files": {
+    "apps/mac/Sources/LifeAppWire/SignIn.swift": {
+      "name": "Messaging sign-in messages",
+      "description": "Defines the request and reply exchanged with the local server during a messaging sign-in."
+    },
+    "apps/mac/Sources/LifeAppWire/Status.swift": {
+      "name": "Local status reads",
+      "description": "Defines the status answers read from the host's local port and the key that opens them."
+    },
+    "apps/mac/Sources/LifeAppWire/TeachVoice.swift": {
+      "name": "Voice teaching messages",
+      "description": "Defines the heard sentences, clip and confirmation exchanged while teaching Life the owner's voice."
+    },
+    "apps/mac/Sources/LifeAppWire/WebAddress.swift": {
+      "name": "Web address messages",
+      "description": "Defines the name check, pick stages, refusal reasons and status for the web address."
+    }
+  }
+}

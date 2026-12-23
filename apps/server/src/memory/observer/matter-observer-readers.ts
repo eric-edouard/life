@@ -16,9 +16,14 @@ import type { People } from "../people/read-people";
 import { readPeople } from "../people/read-people";
 import { search } from "../search/search";
 import { dayNow } from "../time/zone-store";
-import type { ObserverReadResult, ReadRequest } from "./matter-reread";
+import type {
+  ObserverReadResult,
+  ReadRequest,
+  SpokenTurn,
+} from "./matter-reread";
 import {
   readSourceAgain,
+  readTurnsNear,
   readUnitForObserver,
   unavailable,
 } from "./matter-reread";
@@ -57,6 +62,8 @@ export interface ObserverReaders {
   source: (cited: Pick<RawRef, "at" | "ref">) => Promise<FreshRead | undefined>;
   /** Each to-do item's own note, by its ledger key. */
   todoNotes?: () => Promise<ReadonlyMap<string, string>>;
+  /** The spoken turns around a cited one, to find which hold the words quoted from it. */
+  turnsNear: (ref: string) => Promise<readonly SpokenTurn[]>;
   unit: (
     req: Extract<ReadRequest, { kind: "unit" }>
   ) => Promise<ObserverReadResult>;
@@ -188,6 +195,7 @@ export function defaultObserverReaders(
     },
     source: readSourceAgain,
     todoNotes: async () => todoNotesOf((await bookNow())?.todoItems ?? []),
+    turnsNear: readTurnsNear,
     unit: readUnitForObserver,
   };
 }

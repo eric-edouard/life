@@ -507,7 +507,7 @@ test("hasStoryNow reflects a real written story file, add-on switch, and a delet
         refs: ["msg:whatsapp|m1"],
         said: "0123456789abcdef",
         schemaVersion: 1,
-        shown: [historyShownKeyOf(ref, "story:2025")],
+        shown: [historyShownKeyOf(ref, "2025-03")],
         withSources: false,
       },
     ]);

@@ -14,7 +14,7 @@ import { ACCESS_CHECKS } from "../../wire/integration";
 
 /** A step as Life sees it: `done`, `missing` (not asked yet, or not on yet), or `refused` (he said no to its prompt). */
 export const AccessStatus = z.enum(["done", "missing", "refused"]);
-type AccessStatus = z.infer<typeof AccessStatus>;
+export type AccessStatus = z.infer<typeof AccessStatus>;
 
 /** The Mac's statuses as last read: each check but `disk_free`, which is the free space against its step's own `freeGb`. */
 export const AccessStatuses = z

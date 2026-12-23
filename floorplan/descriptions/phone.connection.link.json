@@ -1,0 +1,32 @@
+{
+  "files": {
+    "apps/ios/Kit/Sources/MacLink/AppEvents.swift": {
+      "name": "Encrypted link events",
+      "description": "Passes content-free app events from shared code to whatever reporter the app installs."
+    },
+    "apps/ios/Kit/Sources/MacLink/Keychain.swift": {
+      "name": "Device-only Keychain storage",
+      "description": "Stores secrets in the iPhone Keychain, readable after first unlock and never synced."
+    },
+    "apps/ios/Kit/Sources/MacLink/MacLinkAddress.swift": {
+      "name": "Computer address",
+      "description": "Holds the computer's public key and relay address used to reach it."
+    },
+    "apps/ios/Kit/Sources/MacLink/MacLinkSecret.swift": {
+      "name": "Encrypted link secret",
+      "description": "Creates once and reads the shared secret from which the app derives its connection keys."
+    },
+    "apps/ios/Kit/Sources/MacLink/MacLinkURLProtocol.swift": {
+      "name": "Requests over the encrypted link",
+      "description": "Carries the app's web requests to the computer over an iroh connection while callers use normal networking."
+    },
+    "apps/ios/Kit/Sources/MacLink/PairLink.swift": {
+      "name": "iPhone pairing link",
+      "description": "Parses the computer's pairing link and tracks which half already paired during retries."
+    },
+    "apps/ios/Kit/Sources/MacLink/SavedLogins.swift": {
+      "name": "Saved website logins",
+      "description": "Saves website passwords in the iPhone Keychain behind Face ID and offers to save typed ones."
+    }
+  }
+}

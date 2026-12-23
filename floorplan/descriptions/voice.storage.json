@@ -1,0 +1,8 @@
+{
+  "files": {
+    "packages/voice-db/src/migrations/20261223002353_groovy_nomad.sql": {
+      "name": "Separate call jobs from pendant jobs",
+      "description": "Matches a conversation only with jobs of its own kind: computer calls or other recordings."
+    }
+  }
+}

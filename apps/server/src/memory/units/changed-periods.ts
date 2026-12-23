@@ -106,26 +106,52 @@ export interface ChatRow {
   source: string;
 }
 
+/** A chat's other senders, as its row holds them. */
+const sendersOf = (r: Pick<ChatRow, "senders">) =>
+  JSON.parse(r.senders) as string[];
+
 export function readChatPersons(db: Database, resolve: Resolve) {
   const out = new Map<string, string>();
   for (const r of db.query<ChatRow, []>("select * from chats").all()) {
-    const source = r.source as SourceName;
-    const senders = JSON.parse(r.senders) as string[];
-    const who = oneToOnePersonOf(
-      {
-        chat: r.chat,
-        chatName: r.all_calls ? null : r.chat_name,
-        others: new Set(senders.map((s) => resolve(s, source) ?? s)),
-        source,
-      },
-      resolve
-    );
-    if (who && who !== OWNER) {
+    const who = personOf(r, sendersOf(r), resolve);
+    if (who) {
       out.set(`${r.source}|${r.chat}`, who);
     }
   }
   return out;
 }
+
+/** Who a chat's row makes it 1:1 with, were `senders` all who wrote there. */
+function personOf(r: ChatRow, senders: readonly string[], resolve: Resolve) {
+  const source = r.source as SourceName;
+  const who = oneToOnePersonOf(
+    {
+      chat: r.chat,
+      chatName: r.all_calls ? null : r.chat_name,
+      others: new Set(senders.map((s) => resolve(s, source) ?? s)),
+      source,
+    },
+    resolve
+  );
+  return who === OWNER ? null : who;
+}
+
+/**
+ * Everyone each chat is or once was 1:1 with, by `chatGroups`' key: `readChatPersons`' rule as it stood before anyone
+ * replied, and with each sender alone, as a text may have been made then. None for a chat with no one they know.
+ */
+export const readChatPersonsEver = (db: Database, resolve: Resolve) =>
+  new Map(
+    db
+      .query<ChatRow, []>("select * from chats")
+      .all()
+      .map((r) => {
+        const persons = [[], ...sendersOf(r).map((s) => [s])].flatMap(
+          (alone) => personOf(r, alone, resolve) ?? []
+        );
+        return [`${r.source}|${r.chat}`, [...new Set(persons)]];
+      })
+  );
 
 /**
  * Each (person, month)'s cells as tokens, by `ref|month`, folded from the store alone (no source read): the cells of
@@ -189,7 +215,7 @@ export const readChatSenders = (db: Database) =>
         "select source, chat, senders from chats"
       )
       .all()
-      .map((r) => [`${r.source}|${r.chat}`, JSON.parse(r.senders) as string[]])
+      .map((r) => [`${r.source}|${r.chat}`, sendersOf(r)])
   );
 
 /**

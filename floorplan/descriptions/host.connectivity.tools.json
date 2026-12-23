@@ -1,0 +1,80 @@
+{
+  "files": {
+    "apps/server/src/host/http/mcp-tool.ts": {
+      "name": "MCP tool registration",
+      "description": "Registers each MCP tool with argument checks, access annotations, size budgets and a log line per call."
+    },
+    "apps/server/src/host/http/mcp.ts": {
+      "name": "Connector MCP server",
+      "description": "Builds the MCP server from every tool family and serves it over HTTP with OAuth admission and compression."
+    },
+    "apps/server/src/host/http/tools/agent-tools.ts": {
+      "name": "Registered agent tools",
+      "description": "Offers tools that list registered agents, read their work, change them and send a request to Ask Life."
+    },
+    "apps/server/src/host/http/tools/ai-account-tools.ts": {
+      "name": "AI account tool",
+      "description": "Uses a saved limit reset of one AI account, or allows reading its usage, when the owner taps on the phone."
+    },
+    "apps/server/src/host/http/tools/appointment-tools.ts": {
+      "name": "Appointment tools",
+      "description": "Reads one appointment from Life's calendar, and removes or restores it on the owner's tap or words."
+    },
+    "apps/server/src/host/http/tools/design-tools.ts": {
+      "name": "Design tools",
+      "description": "Reads the design catalog of thread text, spacing and bubble styles, and changes it on the owner's words."
+    },
+    "apps/server/src/host/http/tools/directory-tools.ts": {
+      "name": "Directory entry tool",
+      "description": "Changes one entry in the owner's directory of people and projects, only on the owner's words."
+    },
+    "apps/server/src/host/http/tools/event-tools.ts": {
+      "name": "Event tools",
+      "description": "Lists, polls and streams Life's events to clients, and reads those after a cursor."
+    },
+    "apps/server/src/host/http/tools/host-tools.ts": {
+      "name": "Host sleep tool",
+      "description": "Puts the owner's computer to sleep from the phone, lifting the never-sleep setting until it wakes again."
+    },
+    "apps/server/src/host/http/tools/life-status-tools.ts": {
+      "name": "Status and log tools",
+      "description": "Reads Life's health, processing runs, memory changes, action log, integrations, Hey Life readiness and resource use."
+    },
+    "apps/server/src/host/http/tools/matter-tools.ts": {
+      "name": "Matter tools",
+      "description": "Reads the list of matters and the full record of one matter."
+    },
+    "apps/server/src/host/http/tools/memory-read-tools.ts": {
+      "name": "Memory read tools",
+      "description": "Offers the read tools for search, days, people, area pages, chat history, places, observations and pictures."
+    },
+    "apps/server/src/host/http/tools/messaging-tools.ts": {
+      "name": "Messaging tools",
+      "description": "Offers chat lists and pages, message search, voice note transcripts, chat marks, chat acts and bridge reconnection."
+    },
+    "apps/server/src/host/http/tools/money-tools.ts": {
+      "name": "Payment and spending tools",
+      "description": "Reads the owner's payments with totals, and what Life's model use has cost."
+    },
+    "apps/server/src/host/http/tools/owner-request-tools.ts": {
+      "name": "Owner request tools",
+      "description": "Offers tools to submit, read and answer owner requests, read conversations, and ask for Face ID or unlock."
+    },
+    "apps/server/src/host/http/tools/shared-write.ts": {
+      "name": "Shared write definition",
+      "description": "Defines one write tool once for both the connector and agent tool server, with what each shows and may do."
+    },
+    "apps/server/src/host/http/tools/shared-writes.ts": {
+      "name": "Shared write list",
+      "description": "Lists every write tool offered by both the connector and the agent tool server, in order."
+    },
+    "apps/server/src/host/http/tools/submit-request-for-owner.ts": {
+      "name": "Owner request submission",
+      "description": "Checks and submits an owner request from an agent or the phone composer, including withdrawals and keeps."
+    },
+    "apps/server/src/host/http/tools/todo-list-tools.ts": {
+      "name": "To-do tools",
+      "description": "Reads open to-do items, and changes one on the owner's words through the single to-do writer."
+    }
+  }
+}

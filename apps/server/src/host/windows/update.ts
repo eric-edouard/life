@@ -402,6 +402,15 @@ export function updateLoopOf(
   const { phone } = machine;
   let installing: string | undefined;
   const enabled = () => !phone || phone.enabled();
+  type UpdateResult = ReturnType<NonNullable<typeof phone>["result"]>;
+  /**
+   * Whether the last update still bars `version`: one under way bars all. A parked one is over and nothing watches it
+   * any more, so a release newer than the one that failed may repair it, at the computer alone (`mayOffer` stays false).
+   */
+  const isBarred = (result: UpdateResult, version: string) =>
+    result?.phase === "checking" ||
+    (result?.phase === "manual" &&
+      (result.target === undefined || !isNewerVersion(version, result.target)));
   const withdraw = () => {
     if (offer) {
       offer = undefined;
@@ -480,7 +489,7 @@ export function updateLoopOf(
   function publishActiveOffer(
     active: ActiveOffer,
     requested: boolean,
-    result: ReturnType<NonNullable<typeof phone>["result"]>
+    result: UpdateResult
   ) {
     if (!phone) {
       return;
@@ -561,13 +570,15 @@ export function updateLoopOf(
         phone.publish({ phase: "installing", target: installing });
         return;
       }
-      if (
-        !enabled() ||
-        result?.phase === "manual" ||
-        result?.phase === "checking"
-      ) {
+      const isParked = result?.phase === "manual";
+      if (!enabled() || isParked || result?.phase === "checking") {
         showOnLookup = false;
-        withdraw();
+        if (!enabled() || !offer || isBarred(result, offer.asset.Version)) {
+          withdraw();
+        }
+        if (enabled() && isParked && requested) {
+          void look();
+        }
         phone.publish(result ?? { phase: "current" });
         return;
       }
@@ -672,8 +683,7 @@ export function updateLoopOf(
     if (
       !enabled() ||
       asset === undefined ||
-      result?.phase === "checking" ||
-      result?.phase === "manual" ||
+      isBarred(result, asset.Version) ||
       (!showOnLookup && skippedVersions.has(asset.Version))
     ) {
       withdraw();

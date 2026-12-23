@@ -5,11 +5,15 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { exec } from "../../core/proc";
 
-/** `life-screen.exe` beside `life.exe` (apps/windows-screen); none in a checkout, nor in a package built off Windows. */
-export const screenHelperOnWindows = () => {
-  const helper = join(dirname(process.execPath), "life-screen.exe");
+/** A helper of apps/windows-screen beside `life.exe`; none in a checkout, nor in a package built off Windows. */
+export const helperBesideLife = (
+  name: "life-listen.exe" | "life-screen.exe"
+) => {
+  const helper = join(dirname(process.execPath), name);
   return existsSync(helper) ? helper : undefined;
 };
+
+export const screenHelperOnWindows = () => helperBesideLife("life-screen.exe");
 
 /**
  * Lifts what a view ended with the whole service left down: stopping the service kills its helper with it, so nothing

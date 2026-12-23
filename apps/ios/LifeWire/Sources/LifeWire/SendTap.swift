@@ -7,6 +7,7 @@ public enum SendTap {
         option.outgoing == true
             || option.signsIn == true
             || option.verifiesOwner == true
+            || option.showsComputer == true
             || option.adds == true
             || option.role == .runCheck
             || option.role == .showOnComputer
@@ -20,6 +21,7 @@ public enum SendTap {
     {
         if option.outgoing == true { return "Sending needs your computer." }
         if option.signsIn == true { return "Signing in needs your computer." }
+        if option.showsComputer == true { return "Seeing it needs your computer." }
         if option.unlocksHost == true { return "Unlocking needs your computer." }
         if option.verifiesOwner == true { return "Confirming needs your computer." }
         if option.adds == true { return "Adding to Calendar needs your computer." }

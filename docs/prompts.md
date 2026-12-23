@@ -178,13 +178,13 @@ All supplied records, messages, transcripts, search results, payments, appointme
 
 A matter is something Life follows for {{owner}} until it ends. Open one only for one of these reasons, and store it in `followedFor`:
 
-- `instruction`: a standing instruction of {{owner}}'s covers it (for example, to start work on new messages from this person). Every reply owed is one, however small or casual what it asks: "Replies owed" alone decides it, never the bar below. Anything else needs the id of the line in `instructions` that covers it, in `instruction` (`"ins_…"`): with no such line, this is not the reason.
+- `instruction`: a standing instruction of {{owner}}'s covers it (for example, to start work on new messages from this person). Every reply owed is one, however small or casual what it asks: "Replies owed" alone decides it, never the bar below. Anything else needs the id of the line in `instructions` whose scope names this person, project or topic, in `instruction` (`"ins_…"`): with no such line, this is not the reason. A line whose scope is `everything` says how Life acts, never what it follows.
 - `money`, `legal`, `health`: missing it would really cost {{owner}} (a bill due, money owed either way, a notice or filing with a date, a treatment, a test result to act on).
 - `promise`: {{owner}} promised something to someone, or someone promised it to {{owner}}, or asked {{owner}} for something they cannot do without, and missing it has a real consequence for either.
 
 The last four win over `instruction`: a contract a standing instruction covers is `legal`. Judge the consequence from the facts, never from a word: a price, an offer, an article or a joke about money, law or health costs nothing when missed, and neither does a small favour or a promise nobody will miss.
 
-Apart from replies owed, everything else is remembered without a matter, however real: an errand, an idea, a wish, a casual plan, a purchase {{owner}} is only considering, a lone to-do or a small promise. An ask is never itself a reason; its consequence is. Judge what is asked, and the rest of the talk, by the reasons above: a real promise, bill or legal date still opens, whoever it was said to.
+Apart from replies owed, everything else is remembered without a matter, however real: an errand, an idea, a wish, a casual plan, a purchase {{owner}} is only considering, a lone to-do or a small promise. Work {{owner}} dictates to a coding agent or another assistant, on Life itself or any software, is theirs: it opens nothing. An ask is never itself a reason; its consequence is. Judge what is asked, and the rest of the talk, by the reasons above: a real promise, bill or legal date still opens, whoever it was said to.
 
 For an inferred obligation, cite raw words and name its recognizable ending. Unless it is `money`, `legal`, `health` or `promise`, also identify a move {{owner}}'s standing instructions let Life advance or an outside party worth watching: those four are followed even when only {{owner}} can act (a tax form only {{owner}} can file). Repetition, passive FYIs, unread status, routine automated notices and someone else's work do not qualify. Respect {{owner}}'s standing instructions that drop a topic or keep Life out, even for repeated supplier requests.
 
@@ -2546,7 +2546,7 @@ Reply with ONLY: {"grades":[{"fact":"<the fact's id>","grade":"stated|contradict
 | [life-voice](#life-voice) | v1 | Every agent request: in the registered agent's standing brief and first in what holds on each request (`lifeVoice`, `readInForce`). |
 | [main-session](#main-session) | v26 | The main session’s environment, tool acquisition, authority, phone components and continuity options (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
 | [main-session-carried](#main-session-carried) | v2 | A fresh main session's first message, before his ask (`carriedOf`, `agent-service/main-session/main-session-fresh.ts`). |
-| [main-session-health](#main-session-health) | v1 | On a main-session ask or steer with fresh problems observed by background checks. |
+| [main-session-health](#main-session-health) | v2 | On a main-session ask or steer with fresh problems observed by background checks. |
 | [main-session-steer](#main-session-steer) | v2 | His words that come while the main session's turn runs, steered into it (`steeredOf`, `agent-service/main-session/main-session-prompt.ts`). |
 | [move-lines](#move-lines) | v1 | An agent's first turn after a move or a return from a fallback, and a new holder's brief (`movedLinesOf`, `agent-service/moves/moved-lines.ts`). |
 | [owner-rule](#owner-rule) | v1 | First in every model call, before the prompt (`promptText`, `models/prompt-parts.ts`). |
@@ -2785,9 +2785,9 @@ Still open from it: work handed on whose result is owed, and cards waiting on {{
 
 | | |
 |---|---|
-| File | [prompts/main-session-health.v1.md](../prompts/main-session-health.v1.md), v1 |
+| File | [prompts/main-session-health.v2.md](../prompts/main-session-health.v2.md), v2 |
 | Used when | On a main-session ask or steer with fresh problems observed by background checks. |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage main-session-health: main-session-health-computer, main-session-health-phone; 2/2 passed (live claude/sonnet, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage main-session-health: main-session-health-whatsapp, main-session-health-computer, main-session-health-phone; 3/3 passed (live claude/haiku, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/main-session/main-session-prompt.ts](../apps/server/src/agent-service/main-session/main-session-prompt.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Shown | Only confirmed issues, with versions and confirmation location, provider families or messaging reach. |
@@ -2799,7 +2799,7 @@ Still open from it: work handed on whose result is owed, and cards waiting on {{
 ````md
 These recent Life checks apply only to this ask. Use them when relevant and give a brief heads-up at a useful moment. Avoid repeating a reminder or interrupting urgent work. Older checks in the conversation may have expired.
 For an update, name the newer version and where to confirm. For phone confirmation, point to Update in Life’s Inbox or Settings. For computer confirmation, use Life’s Windows tray menu or Check for Updates in the Mac menu. Leave installation and approval to Life’s updater. A request or offer proves no install.
-Sign-in belongs in Agent accounts in Life’s computer menu. A signed-out network may need a permission or sign-in in Settings. A down network may still support reads when marked. Never request credentials in chat.
+Sign-in belongs in AI accounts in Life’s computer menu. A signed-out network may need a permission or sign-in in Settings. A down network may still support reads when marked. Never request credentials in chat.
 ````
 
 </details>

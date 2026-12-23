@@ -1,0 +1,36 @@
+{
+  "files": {
+    "apps/ios/Kit/Sources/Health/DiagnosticUpload.swift": {
+      "name": "Diagnostic report format",
+      "description": "Defines crash, hang, metric and error reports sent to the server, stripping what must stay on the phone."
+    },
+    "apps/ios/Kit/Sources/Health/ErrorReporter.swift": {
+      "name": "Error report queue",
+      "description": "Queues errors shown to the owner as diagnostics, counting repeats within an hour once."
+    },
+    "apps/ios/Kit/Sources/Health/EventReporter.swift": {
+      "name": "App event queue",
+      "description": "Queues app events separately so they cannot push crash reports out."
+    },
+    "apps/ios/Kit/Sources/Health/FirstRenders.swift": {
+      "name": "Screen load timing",
+      "description": "Records how long each screen first took to show its rows after launch."
+    },
+    "apps/ios/Kit/Sources/Health/HealthOutbox.swift": {
+      "name": "Pending report storage",
+      "description": "Keeps unsent reports as files so they survive restarts and lost connections."
+    },
+    "apps/ios/Kit/Sources/Health/Heartbeat.swift": {
+      "name": "Capture health heartbeat",
+      "description": "Defines a content-free snapshot of recording, connection, upload and phone health, and when to send it."
+    },
+    "apps/ios/Life/Health/AppleHealthReader.swift": {
+      "name": "Apple Health sync",
+      "description": "Sends new hourly Apple Health values to the server and remembers how far each kind got."
+    },
+    "apps/ios/Life/Health/HealthReporter.swift": {
+      "name": "Crash and error reporting",
+      "description": "Collects system crash and performance reports, errors and events, and sends them when paired."
+    }
+  }
+}

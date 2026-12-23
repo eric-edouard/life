@@ -1,0 +1,32 @@
+{
+  "files": {
+    "apps/ios/Kit/Sources/DurabilityCrashHelper/main.swift": {
+      "name": "Crash durability test program",
+      "description": "Writes pages to the store and pauses at a chosen write step so a crash test can kill it there."
+    },
+    "apps/ios/Kit/Sources/SourceStore/BatteryLife.swift": {
+      "name": "Battery drain estimate",
+      "description": "Learns how fast the pendant battery drains while recording and while paused from past readings."
+    },
+    "apps/ios/Kit/Sources/SourceStore/DerivedJobs.swift": {
+      "name": "Audio processing job queue",
+      "description": "Records ranges of newly stored pages that still need decoding, segmenting and encoding."
+    },
+    "apps/ios/Kit/Sources/SourceStore/PageSink.swift": {
+      "name": "Page storage contract",
+      "description": "Defines page identity, raw page data and the outcomes capture receives when it saves pages."
+    },
+    "apps/ios/Kit/Sources/SourceStore/SourceStore.swift": {
+      "name": "Raw page store",
+      "description": "Appends pendant pages to pack files, commits durable receipts, repairs crash tails and tracks what may be acknowledged."
+    },
+    "apps/ios/Kit/Sources/SourceStore/SQLite.swift": {
+      "name": "SQLite connection wrapper",
+      "description": "Wraps one SQLite connection for running statements, reading rows and migrating the schema."
+    },
+    "apps/ios/Kit/Sources/SourceStore/StorageIncident.swift": {
+      "name": "Storage incident types",
+      "description": "Defines stored-page problems, which of them block acknowledgement and how the owner can resolve them."
+    }
+  }
+}

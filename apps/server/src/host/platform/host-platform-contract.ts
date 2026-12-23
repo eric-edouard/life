@@ -1,5 +1,5 @@
 import type { LifeCommand } from "../../core/life-processes";
-import type { AccessStatuses } from "../../memory/asks/access";
+import type { AccessStatus, AccessStatuses } from "../../memory/asks/access";
 import type { MacStep } from "../../wire/settings/mac-step-catalog";
 import type { SpeechMode } from "./computer-facts";
 
@@ -46,12 +46,19 @@ export interface ClaudeSignIn {
   stdin: "ignore" | "pipe";
 }
 
+/** The permissions behind his computer's screen on his phone, and his side of a call. */
+export type ScreenCheck = "accessibility" | "microphone" | "screen_recording";
+
 /** Host operations whose implementation belongs to the operating system. */
 export interface HostPlatform {
   /** Whether this computer's apps are read only once he gives Life Full Disk Access, in System Settings. */
   asksFullDiskAccess: boolean;
   bridgeProblem?: { message: string; refusal: string };
   bridges: boolean;
+  /** `life-listen`, which hears his calls (`host/processes/call-sound.ts`); undefined where this install has none. */
+  callListener: () => string | undefined;
+  /** Why calls can't be heard while this computer refuses Life its sound, and where he allows it. */
+  callsNotAllowed: string;
   /** Whether this computer can recognize a voice, transcribing or not. */
   canRecognizeHere: () => boolean;
   /** Installing Claude Code and signing in to it (`setup/provider-sign-in.ts`). */
@@ -101,6 +108,8 @@ export interface HostPlatform {
       }>;
   /** Whether the session is locked now; null when the OS gives no answer (never taken for unlocked). */
   readIsLocked: () => Promise<boolean | null>;
+  /** Whether `life-screen words` reads the front window's words here (`host/processes/remember-screen.ts`): the Mac's alone so far. */
+  readsScreenWords: boolean;
   resources: (helpers: string) => string;
   resticPlatform: "win32" | "darwin";
   runChild: (
@@ -111,6 +120,11 @@ export interface HostPlatform {
   /** Whether searching by meaning runs here, on a model of its own (`syncEmbedderModel`). */
   runsEmbedder: boolean;
   sampleResources: boolean;
+  /** What the screen on his phone and his calls need from him here: read silently, and the one to turn on shown to him. */
+  screenAccess: {
+    ask: (check: ScreenCheck) => Promise<void>;
+    read: () => Promise<Record<ScreenCheck, AccessStatus>>;
+  };
   /** `life-screen`, the computer's screen on his phone; undefined where this install has none. */
   screenHelper: () => string | undefined;
   sectionTitle: (id: string, title: string) => string;
@@ -144,6 +158,7 @@ export interface HostPlatform {
   supervise: (runWindows: () => Promise<number>) => Promise<number>;
   supervised: (host: {
     agentService: boolean;
+    callSound?: boolean;
     canRunVoiceServer: boolean;
     speechMode?: SpeechMode;
   }) => LifeCommand[];

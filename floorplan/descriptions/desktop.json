@@ -1,0 +1,36 @@
+{
+  "files": {
+    "apps/mac/Sources/LifeListen/AudioUses.swift": {
+      "name": "Microphone and speaker use",
+      "description": "Lists which Mac apps use the microphone and the speakers now, without any permission."
+    },
+    "apps/mac/Sources/LifeListen/CallCapture.swift": {
+      "name": "Mac call recording",
+      "description": "Captures both sides of one call on the Mac and mixes them, without reading the screen."
+    },
+    "apps/mac/Sources/LifeListen/Listener.swift": {
+      "name": "Mac call wait loop",
+      "description": "Waits for a call on the Mac, captures it until it ends, then waits for the next one."
+    },
+    "apps/mac/Sources/LifeListen/main.swift": {
+      "name": "Mac call sound helper",
+      "description": "Starts the helper that writes call sound to the host, and stops it when the host closes its input."
+    },
+    "apps/mac/Sources/LifeListen/OpusEncoder.swift": {
+      "name": "Call sound compression",
+      "description": "Compresses the call's sound to Opus in 20 ms packets."
+    },
+    "apps/mac/Sources/ListenRules/CallGate.swift": {
+      "name": "Call detection",
+      "description": "Decides that a call is under way when one app uses the microphone and the speakers at once."
+    },
+    "apps/mac/Sources/ListenRules/CallMixer.swift": {
+      "name": "Call side mixing",
+      "description": "Joins both sides of a call into one track, each placed at the time it was captured."
+    },
+    "apps/mac/Sources/ListenRules/ListenFrame.swift": {
+      "name": "Call sound message format",
+      "description": "Encodes the sound pages and states that the Mac helper writes for the host."
+    }
+  }
+}

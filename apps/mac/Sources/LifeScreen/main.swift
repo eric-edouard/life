@@ -4,7 +4,8 @@ import CoreGraphics
 // life-screen: his computer's screen on his phone, and his hands on it (plan/2026-12-22-computer-reaches-you.md, C1). Run
 // by Life's server, a child of Life.app, so Screen Recording and Accessibility are Life.app's grants, only while his
 // phone watches: `stream` writes frames (`ScreenFrame`) to stdout and reads lines (`ScreenLine`) from stdin until either
-// ends. `release` lets go of a mouse button a killed one left down. It keeps and prints nothing of what is on the screen.
+// ends. `release` lets go of a mouse button a killed one left down. `words` (C5, `WordsReader`) runs only while he lets Life
+// remember his screen: it writes the front window's words to stdout for the server to keep. It stores and logs nothing.
 
 switch CommandLine.arguments.dropFirst().first {
 case "stream":
@@ -15,9 +16,16 @@ case "stream":
     let view = ScreenView()
     view.start()
     app.run()
+case "words":
+    signal(SIGPIPE, SIG_IGN)
+    let app = NSApplication.shared
+    app.setActivationPolicy(.prohibited)
+    let reader = WordsReader(excluding: Array(CommandLine.arguments.dropFirst(2)))
+    reader.start()
+    app.run()
 case "release":
     Hands.letGoOfButtonsLeftDown()
 default:
-    FileHandle.standardError.write(Data("usage: life-screen stream|release\n".utf8))
+    FileHandle.standardError.write(Data("usage: life-screen stream|words|release\n".utf8))
     exit(1)
 }

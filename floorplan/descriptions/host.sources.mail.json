@@ -1,0 +1,36 @@
+{
+  "files": {
+    "apps/server/src/sources/mail/gmail-archive.ts": {
+      "name": "Gmail archive reading",
+      "description": "Reads mail from the Gmail copy, fetches attachments on demand and finds sent mail."
+    },
+    "apps/server/src/sources/mail/gmail-copy.ts": {
+      "name": "Gmail copying",
+      "description": "Copies new and older mail of every signed-in Google account into the archive."
+    },
+    "apps/server/src/sources/mail/mail-lookup.ts": {
+      "name": "Apple Mail index lookups",
+      "description": "Locates Mail's store, parses mailbox addresses and skips junk, trash and drafts."
+    },
+    "apps/server/src/sources/mail/mail-mime.ts": {
+      "name": "Mail body parsing",
+      "description": "Extracts attachments and a message's own words from raw mail, leaving out quoted history."
+    },
+    "apps/server/src/sources/mail/mail-sources.ts": {
+      "name": "Mail source entries",
+      "description": "Lists the Apple Mail and Gmail sources with their privacy notes and requirements."
+    },
+    "apps/server/src/sources/mail/mail.ts": {
+      "name": "Apple Mail reading",
+      "description": "Reads messages, accounts and the owner's own addresses from the Mail app's store."
+    },
+    "apps/server/src/sources/notes/notes-copy.ts": {
+      "name": "Apple Notes version copying",
+      "description": "Archives a new version of each note when its text, attachments or deletion state changes."
+    },
+    "apps/server/src/sources/notes/notes.ts": {
+      "name": "Note change events",
+      "description": "Reads archived note versions as events that show what changed or was deleted."
+    }
+  }
+}
