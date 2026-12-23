@@ -827,8 +827,8 @@ jobs:
           if-no-files-found: warn
 
   # Ask Life in the installed app (plan 2026-12-19-windows-device-free, M5, G5), once per provider: its CLI is installed
-  # and set up the way its own users do (on PATH, its own config with an API key), except that the config's base URL is
-  # a made-up model endpoint on loopback and the key is made up. Life's embedded T3 runs it as T3's own instance, picked
+  # on PATH, with a made-up key and a made-up model endpoint on loopback, put where Life's agents read them: never in the
+  # person's own CLI settings, which they start without (`personalConfig: false`). Life's embedded T3 runs it as T3's own instance, picked
   # in Life's Settings › AI usage; no switch in Life. Setup runs as its first command (M3 drives the page itself). A plain
   # ask must come back answered, and an ask the model answers with a send must come back with the send guard's refusal.
   ask-life:
@@ -868,7 +868,7 @@ jobs:
           path: ${{ runner.temp }}/windows-installer
       # Before Life is installed, as on a PC where the provider was set up first: Life's install inherits this PATH.
       # One CLI per job, so the main session is born on it.
-      - name: Install the provider's CLI; point its own config at the loopback model
+      - name: Install the provider's CLI; point it at the loopback model
         env:
           CLI: ${{ matrix.cli }}
         run: |
@@ -876,15 +876,10 @@ jobs:
           npm install --global --prefix $prefix --no-audit --no-fund $env:CLI
           if ($LASTEXITCODE -ne 0) { throw 'CLI installation failed' }
           $prefix >> $env:GITHUB_PATH
-          # Codex: its home's config and an API key login.
-          $codexHome = Join-Path $env:USERPROFILE '.codex'
-          New-Item -ItemType Directory -Force -Path $codexHome | Out-Null
-          Set-Content -LiteralPath (Join-Path $codexHome 'config.toml') -Value "model = `"gpt-fake`"`nopenai_base_url = `"http://127.0.0.1:$env:FAKE_MODELS_PORT/v1`"`n"
-          Set-Content -LiteralPath (Join-Path $codexHome 'auth.json') -Value '{"OPENAI_API_KEY":"sk-made-up"}'
-          # Claude Code: its user settings' environment, and onboarding done.
-          $claudeHome = Join-Path $env:USERPROFILE '.claude'
+          # Claude Code: the computer's managed settings, which load whatever a person's own say, and onboarding done.
+          $claudeHome = Join-Path $env:ProgramFiles 'ClaudeCode'
           New-Item -ItemType Directory -Force -Path $claudeHome | Out-Null
-          Set-Content -LiteralPath (Join-Path $claudeHome 'settings.json') -Value "{`"env`":{`"ANTHROPIC_BASE_URL`":`"http://127.0.0.1:$env:FAKE_MODELS_PORT`",`"ANTHROPIC_API_KEY`":`"sk-made-up`",`"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`":`"1`"}}"
+          Set-Content -LiteralPath (Join-Path $claudeHome 'managed-settings.json') -Value "{`"env`":{`"ANTHROPIC_BASE_URL`":`"http://127.0.0.1:$env:FAKE_MODELS_PORT`",`"ANTHROPIC_API_KEY`":`"sk-made-up`",`"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`":`"1`"}}"
           Set-Content -LiteralPath (Join-Path $env:USERPROFILE '.claude.json') -Value '{"hasCompletedOnboarding":true}'
       - name: Block life.exe from the internet
         run: |
@@ -897,6 +892,14 @@ jobs:
         run: |
           $version = if ($env:RELEASE) { $env:RELEASE.TrimStart('v') } else { bun -e 'import { DEFAULT_VERSION } from "./apps/server/src/host/windows/update"; console.log(DEFAULT_VERSION)' }
           ./scripts/e2e/windows-install.ps1 -Releases "$env:RUNNER_TEMP/windows-installer" -Version $version.Trim() -Icon apps/server/src/host/windows/tray.ico
+      - name: Point Life's own Codex at the loopback model
+        run: |
+          # Codex: the config and an API key login of Life's own Codex home (`memoryCodexHome`), after the install, which
+          # refuses a computer Life already has a folder on.
+          $codexHome = Join-Path $env:LOCALAPPDATA 'Life/codex'
+          New-Item -ItemType Directory -Force -Path $codexHome | Out-Null
+          Set-Content -LiteralPath (Join-Path $codexHome 'config.toml') -Value "model = `"gpt-fake`"`nopenai_base_url = `"http://127.0.0.1:$env:FAKE_MODELS_PORT/v1`"`n"
+          Set-Content -LiteralPath (Join-Path $codexHome 'auth.json') -Value '{"OPENAI_API_KEY":"sk-made-up"}'
       - name: Set up Life, ask it, then ask it to send
         timeout-minutes: 15
         run: bun scripts/e2e/windows-ask-life.ts "$env:LOCALAPPDATA/Life/setup.url" $env:FAKE_MODELS_PORT ${{ matrix.instance }} "$env:RUNNER_TEMP/ask-life"
@@ -912,7 +915,7 @@ jobs:
             New-Item -ItemType Directory -Force -Path (Split-Path $to) | Out-Null
             Copy-Item -Force $log.FullName $to
           }
-          $codexLog = Join-Path $env:USERPROFILE '.codex/log'
+          $codexLog = Join-Path $env:LOCALAPPDATA 'Life/codex/log'
           if (Test-Path $codexLog) { Copy-Item -Recurse -Force $codexLog (Join-Path $out 'codex-log') }
           Get-Process life -ErrorAction SilentlyContinue | Stop-Process -Force
       - if: always()

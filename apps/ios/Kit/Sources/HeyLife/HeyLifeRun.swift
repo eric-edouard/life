@@ -61,6 +61,8 @@ public final class HeyLifeRun {
         /// His speech ended there. `request`: its words, when he turned to something else, so nothing later joins it.
         public var speechEnded: @MainActor @Sendable (_ wakeStart: Date, _ at: Date, _ request: String?) -> Void
         public var dismissHeld: @MainActor @Sendable (_ ask: UUID) -> Void
+        /// The voice check of this ask began or ended.
+        public var checking: @MainActor @Sendable (_ ask: UUID, _ isChecking: Bool) -> Void
         /// Sends his checked words; false when the ask no longer waits for them.
         public var send:
             @MainActor @Sendable (_ words: HeyLifeLiveWords.VerifiedWords, _ ask: UUID, _ speechEnd: Date) -> Bool
@@ -88,6 +90,7 @@ public final class HeyLifeRun {
             heardWords: @escaping @MainActor @Sendable (HeyLifeLiveWords.Preview) -> Void,
             speechEnded: @escaping @MainActor @Sendable (_ wakeStart: Date, _ at: Date, _ request: String?) -> Void,
             dismissHeld: @escaping @MainActor @Sendable (_ ask: UUID) -> Void,
+            checking: @escaping @MainActor @Sendable (_ ask: UUID, _ isChecking: Bool) -> Void,
             send:
                 @escaping @MainActor @Sendable (_ words: HeyLifeLiveWords.VerifiedWords, _ ask: UUID, _ speechEnd: Date)
                 -> Bool
@@ -109,6 +112,7 @@ public final class HeyLifeRun {
             self.heardWords = heardWords
             self.speechEnded = speechEnded
             self.dismissHeld = dismissHeld
+            self.checking = checking
             self.send = send
         }
     }
@@ -330,14 +334,17 @@ public final class HeyLifeRun {
     ) {
         silenceWatchdog?.cancel()
         silenceWatchdog = nil
-        needs.speechEnded(wake.start, end, request)
         verifyingTask?.cancel()
+        needs.checking(ask, true)
+        needs.speechEnded(wake.start, end, request)
         verifyingTask = Task {
             await sendVerifiedWords(
                 ask: ask, speechEnd: end,
                 // A quiet end keeps the padding the recording's fragment keeps: a word may trail off too softly to count as a voice.
                 through: request == nil ? end.addingTimeInterval(Self.speechPadding) : end,
                 isContinuation: isContinuation)
+            // Cancelled, whatever cancelled it moved the ask on: a newer check keeps its own word.
+            if !Task.isCancelled { needs.checking(ask, false) }
         }
     }
 

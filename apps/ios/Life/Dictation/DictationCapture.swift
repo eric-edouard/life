@@ -215,7 +215,10 @@ final class DictationCapture {
             // The open stretch stays capped, and the next launch closes and queues it: more left out, never less.
             _ = report(error)
         }
-        appEvent("dictation.closed", ["seconds": "\(elapsed.components.seconds)"])
+        // `network`: a slow Send on cellular reads apart from one on Wi-Fi.
+        var fields = ["seconds": "\(elapsed.components.seconds)"]
+        if let network = sync?.path.network { fields["network"] = "\(network)" }
+        appEvent("dictation.closed", fields)
         return try heard.get()
     }
 

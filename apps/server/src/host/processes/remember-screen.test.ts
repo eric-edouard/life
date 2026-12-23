@@ -147,7 +147,7 @@ test("screen-words-left-out-changed: a new app left out starts the helper again 
 test.each([
   ["not-allowed", "Screen Recording is off for Life in System Settings"],
   ["no-language", "this PC has no text recognition for its language"],
-  ["stuck", "the app in front doesn't answer"],
+  ["stuck", "reading the window in front took too long"],
 ])(
   "screen-words-trouble: %s is said in the status in plain words, and it is not asked again at once",
   async (state, why) => {

@@ -204,13 +204,23 @@ struct AskComposer<Plus: View>: View {
                     if isPendantActive, let pendant {
                         let shown = HeyLifePresentation(pendant.ask)
                         HStack(spacing: Metrics.Spacing.s) {
-                            if shown.glyph == .transcribing {
-                                Spinner(size: .small)
-                                    .foregroundStyle(Palette.muted)
-                            } else {
-                                HeyLifeMark(shown, size: 16)
+                            // One square for both marks, so the swap moves nothing.
+                            ZStack {
+                                if shown.glyph == .transcribing {
+                                    Spinner(size: .small)
+                                        .foregroundStyle(Palette.muted)
+                                        .transition(.opacity)
+                                } else {
+                                    HeyLifeMark(shown, size: 16)
+                                        .transition(.opacity)
+                                }
                             }
+                            .frame(width: 16, height: 16)
+                            .animation(Motion.standard, value: shown.glyph)
                             Text(pendantStatusText(shown))
+                                // The old words fade out in place as the new fade in: opacity alone, under Reduce Motion too.
+                                .contentTransition(.opacity)
+                                .animation(Motion.standard, value: pendantStatusText(shown))
                                 .font(.line)
                                 .foregroundStyle(Palette.muted)
                                 .accessibleLineLimit()

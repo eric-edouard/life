@@ -70,6 +70,10 @@ public struct HeyLifeAsks: Equatable, Sendable {
         var isContinuation: Bool
         var uncoveredAfter: Date?
         var needsPreviewRehear: Bool
+        /// The computer's voice check of this speech is in flight.
+        var isChecking = false
+        /// The computer has this speech's audio, or said it is writing it down.
+        var isOnComputer = false
     }
 
     private struct TrackedAsk: Equatable, Sendable {
@@ -152,6 +156,9 @@ public struct HeyLifeAsks: Equatable, Sendable {
                 state.previewSince = active.wakeStart ?? active.uncoveredAfter ?? wakes.first?.start
                 state.needsPreviewRehear = active.needsPreviewRehear ? true : nil
                 state.speechCutoff = cutoff
+                if active.kind == .transcribing {
+                    state.waitingOn = active.isChecking ? .confirming : active.isOnComputer ? nil : .sending
+                }
                 return state
             }
             if let local = entries.last(where: { $0.entryId == nil && $0.isTapOrVerified }) {
@@ -229,7 +236,8 @@ public struct HeyLifeAsks: Equatable, Sendable {
                                 audioEnd: state.wakes.first?.end ?? state.joinsUntil)
                         },
                         isContinuation: state.isContinuation == true, uncoveredAfter: state.previewSince,
-                        needsPreviewRehear: state.needsPreviewRehear == true)
+                        needsPreviewRehear: state.needsPreviewRehear == true,
+                        isOnComputer: state.waitingOn == nil)
                 case .ended(let end):
                     ActiveSpeech(
                         kind: .ended(end),
@@ -299,11 +307,13 @@ public struct HeyLifeAsks: Equatable, Sendable {
             if !last.wakes.contains(where: { Self.isSame($0.start, wake.start) }) {
                 last.wakes.append(wake)
                 noteEnding(of: wake, why: "joined")
+                active.isOnComputer = false
             }
             last.joinsUntil = min(max(last.joinsUntil, joinsUntil), last.listensUntilAtMost)
             last.windowClosed = false
             active.kind = .listening
             active.activeSpeechEnd = nil
+            active.isChecking = false
             last.active = active
             tracked[tracked.count - 1] = last
             rebuildProjected()
@@ -422,6 +432,8 @@ public struct HeyLifeAsks: Equatable, Sendable {
             case .listening:
                 active.level = clamped
                 if isSpeech {
+                    // The computer lacks these new words, whatever it already had.
+                    active.isOnComputer = false
                     active.lastSpeechAt = max(active.lastSpeechAt ?? at, at)
                     last.joinsUntil = min(max(last.joinsUntil, at.addingTimeInterval(joinGap)), last.listensUntilAtMost)
                 }
@@ -430,6 +442,7 @@ public struct HeyLifeAsks: Equatable, Sendable {
                 guard last.acceptsContinuation else { return }
                 active.kind = .listening
                 active.activeSpeechEnd = nil
+                (active.isChecking, active.isOnComputer) = (false, false)
                 active.level = clamped
                 active.lastSpeechAt = max(active.lastSpeechAt ?? at, at)
                 last.joinsUntil = min(max(last.joinsUntil, at.addingTimeInterval(joinGap)), last.listensUntilAtMost)
@@ -476,6 +489,30 @@ public struct HeyLifeAsks: Equatable, Sendable {
             }
         }
         tracked[index].active = active
+        rebuildProjected()
+    }
+
+    /// The voice check of `ask`'s speech began or ended. Told before `speechEnded`, so no other words show between.
+    public mutating func checking(ask: UUID, _ isChecking: Bool) {
+        guard let index = tracked.firstIndex(where: { $0.id == ask }), tracked[index].active != nil else { return }
+        tracked[index].active?.isChecking = isChecking
+        rebuildProjected()
+    }
+
+    /// His computer says it is writing `ask`'s recording down.
+    public mutating func computerTranscribing(ask: UUID) {
+        guard let index = tracked.firstIndex(where: { $0.id == ask }), tracked[index].active?.kind == .transcribing
+        else { return }
+        tracked[index].active?.isOnComputer = true
+        rebuildProjected()
+    }
+
+    /// The phone's uploads reached the computer through `sentThrough`.
+    public mutating func uploaded(through sentThrough: Date) {
+        guard let last = tracked.indices.last, let active = tracked[last].active, active.kind == .transcribing,
+            sentThrough >= (active.activeSpeechEnd ?? tracked[last].joinsUntil).addingTimeInterval(-Self.matchTolerance)
+        else { return }
+        tracked[last].active?.isOnComputer = true
         rebuildProjected()
     }
 

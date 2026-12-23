@@ -319,6 +319,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         sync.onUploadsFailing = { [weak self] sentThrough, since in
             self?.life.thread.uploadsFailing(sentThrough: sentThrough, since: since)
         }
+        sync.onSentThrough = { [weak self] in self?.life.thread.uploadsReached(through: $0) }
+        heyLifeOutside.onComputerTranscribing = { [weak self] in self?.life.thread.computerTranscribingHeyLife(ask: $0)
+        }
         followThreadCached()
         capture.start(client: { [sync] in sync.client })
         appEvent("app.launch", launch)
@@ -418,6 +421,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                         source: CaptureStore.deviceID, wakeStart: wakeStart, at: end, isClosed: request != nil)
                 },
                 dismissHeld: { thread.dismissHeldHeyLife(ask: $0) },
+                checking: { thread.checkingHeyLife(ask: $0, $1) },
                 send: { words, ask, speechEnd in
                     thread.sendHeyLifeWords(
                         words.text, ask: ask, speechEnd: speechEnd, audioStart: words.audioStart,

@@ -1,0 +1,40 @@
+{
+  "deleted": [],
+  "earlier": "2026-11-17T08:00:00.000Z",
+  "items": [
+    {
+      "answer": "Done. Your cards wait while you are on a call.",
+      "answeredAt": "2026-11-17T17:45:00.000Z",
+      "at": "2026-11-17T17:45:00.000Z",
+      "error": null,
+      "files": [],
+      "follows": null,
+      "handed": [],
+      "id": 1,
+      "kind": "entry",
+      "reactions": [],
+      "refs": [],
+      "timeZone": "UTC",
+      "words": "Remember I like window seats, and keep quiet",
+      "memoryReceipt": {
+        "rows": [
+          {
+            "what": "New instruction",
+            "savedWords": "Keep quiet",
+            "ref": "ins_000000000001"
+          },
+          {
+            "what": "Saved to memory",
+            "savedWords": "I like window seats",
+            "ref": "msg:told-life|told-life:2026-11-17T17:45:00.000Z"
+          },
+          {
+            "what": "Added to-do \"Book the train\""
+          }
+        ]
+      }
+    }
+  ],
+  "askJoinGapMs": 15000,
+  "version": "long"
+}

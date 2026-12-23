@@ -58,6 +58,8 @@ final class SyncStore {
     /// Uploads are failing, sent only before this instant, since the second: a "Hey Life" ask whose words are among
     /// those not sent ends once that held a while (`HeyLifeAsks.uploadsFailing`). Told on every read while they fail.
     @ObservationIgnored var onUploadsFailing: ((Date?, Date) -> Void)?
+    /// Told on every read how far the uploads reached the computer (`UploadStatus.sentThrough`).
+    @ObservationIgnored var onSentThrough: ((Date) -> Void)?
     /// Since when uploads have failed, read by read (`UploadStatus.failingSince`); nil while they go through.
     private(set) var uploadsFailingSince: Date?
     /// Called on server forget or pairing change so any cached wake model is cleared.
@@ -613,6 +615,7 @@ final class SyncStore {
             uploads = (try? await uploader.status()) ?? uploads
             uploadsFailingSince = uploads?.failingSince(was: uploadsFailingSince, now: .now)
             if let since = uploadsFailingSince { onUploadsFailing?(uploads?.sentThrough, since) }
+            if let through = uploads?.sentThrough { onSentThrough?(through) }
             backup = (try? await uploader.backupStatus()) ?? backup
             if let uploads {
                 var failedJobs = 0

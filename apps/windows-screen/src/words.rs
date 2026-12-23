@@ -3,9 +3,9 @@
 
 use std::io::{Write, sink, stdin, stdout};
 use std::process::exit;
-use std::sync::{Mutex, PoisonError};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::thread::{sleep, spawn};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use windows::Media::Ocr::OcrEngine;
 use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, LRESULT, RECT, WPARAM};
@@ -37,8 +37,8 @@ use crate::rules::{SettledWindows, WordsLine, WordsState, grey, is_left_out};
 const EVERY: Duration = Duration::from_secs(3);
 /// No key, click or scroll for this long is a PC nobody is using: no display Windows turned off by itself is read.
 const IDLE_AFTER_MS: u32 = 60_000;
-/// A look that lasts longer than this waits for an app that will not answer.
-const LONGEST_LOOK: Duration = Duration::from_secs(20);
+/// A look and the wait after it take a few seconds: longer than this, and the look will not end by itself.
+const LONGEST_TURN_SECONDS: u32 = 20;
 /// How long the window in front has to answer before a look.
 const ANSWERS_WITHIN_MS: u32 = 1000;
 /// The small picture a change is judged on, in points per pixel.
@@ -60,9 +60,8 @@ pub fn run(left_out: &[String]) {
     let mut windows = SettledWindows::default();
     let mut is_watching = false;
     loop {
-        looking_since(Some(Instant::now()));
+        TURN_SECONDS.store(0, Ordering::Relaxed);
         let look = look(&engine, &automation, left_out, &mut windows);
-        looking_since(None);
         // Said once a look ended, not on starting: it is what clears the trouble of one that never did.
         if !is_watching {
             say(&WordsLine::State { state: WordsState::Watching });
@@ -75,18 +74,14 @@ pub fn run(left_out: &[String]) {
     }
 }
 
-static LOOKING: Mutex<Option<Instant>> = Mutex::new(None);
-
-fn looking_since(since: Option<Instant>) {
-    *LOOKING.lock().unwrap_or_else(PoisonError::into_inner) = since;
-}
+/// How long this turn has lasted, in seconds the PC was awake: a clock would count its sleep too.
+static TURN_SECONDS: AtomicU32 = AtomicU32::new(0);
 
 /// `PrintWindow` waits for the app without a limit (measured): one that freezes just then would hold the helper for good.
 fn leave_when_stuck() {
     loop {
         sleep(Duration::from_secs(1));
-        let since = *LOOKING.lock().unwrap_or_else(PoisonError::into_inner);
-        if since.is_some_and(|since| since.elapsed() > LONGEST_LOOK) {
+        if TURN_SECONDS.fetch_add(1, Ordering::Relaxed) >= LONGEST_TURN_SECONDS {
             say(&WordsLine::State { state: WordsState::Stuck });
             exit(0);
         }

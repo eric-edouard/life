@@ -26,6 +26,21 @@ import XCTest
         keep("5 cancelled")
     }
 
+    /// The ring turns in place while the field around it grows (his report of 23 Dec 2026): the film shows it.
+    internal func testConfirmingItsHimLight() { confirms(in: .light) }
+    internal func testConfirmingItsHimDark() { confirms(in: .dark) }
+
+    private func confirms(in appearance: XCUIDevice.Appearance) {
+        launch(
+            "HL1", extraArguments: ["-e2eHeyLife", "YES", "-appearance", appearance == .light ? "Light" : "Dark"])
+        appears(field, "the thread")
+        step(4)
+        appears(text("Confirming it’s you…"), "Life checking his voice")
+        settles(text("Hey Life, plan my week"), "his words")
+        Thread.sleep(forTimeInterval: 2)
+        keep("6 confirming")
+    }
+
     private func send(in appearance: XCUIDevice.Appearance) {
         XCUIDevice.shared.appearance = appearance
         launch("HL1", extraArguments: ["-e2eHeyLife", "YES"])

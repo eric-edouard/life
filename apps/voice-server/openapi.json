@@ -142,6 +142,7 @@
               "page_conflict",
               "payload_too_large",
               "search_unavailable",
+              "send_whole",
               "transcription_failed",
               "transcription_off"
             ]
@@ -1595,6 +1596,9 @@
       "DictationWords": {
         "type": "object",
         "properties": {
+          "held": {
+            "type": "integer"
+          },
           "text": {
             "type": "string"
           }
@@ -5784,7 +5788,7 @@
     },
     "/dictation/composer": {
       "post": {
-        "description": "Life composer (Mac host mode). Streaming previews (`X-Preview: 1`) always use loopback Parakeet Ultra with full voice-pipeline priority and no cloud fallback. Finals stay on it too, heard on from the last preview; only one with a stretch in a language Parakeet doesn't have follows the `hybrid` boundary when both `voice.transcriber` and `LIFE_CLOUD_SPEECH_SCOPE` are `hybrid` (MAI via OpenRouter on Azure only for identified nonlocal turns of at least one second). Device token only.",
+        "description": "Life composer (Mac host mode). Streaming previews (`X-Preview: 1`) always use loopback Parakeet Ultra with full voice-pipeline priority and no cloud fallback. Finals stay on it too, heard on from the last preview; only one with a stretch in a language Parakeet doesn't have follows the `hybrid` boundary when both `voice.transcriber` and `LIFE_CLOUD_SPEECH_SCOPE` are `hybrid` (MAI via OpenRouter on Azure only for identified nonlocal turns of at least one second). Device token only. A request may carry only what is new: with `X-Recording` (an id for one recording), `X-Kept` (how many of its first bytes this computer holds) and `X-Sha256` (of the whole recording so far), the body is the bytes after those. A preview's `held` says how many are now kept, in memory, until the final or a minute of silence. 409 `send_whole` when what is kept doesn't match: nothing was heard, send it all.",
         "requestBody": {
           "required": true,
           "content": {
@@ -5809,6 +5813,16 @@
           },
           "400": {
             "description": "Not Ogg Opus, or longer than 10 minutes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`send_whole`: the earlier part isn't kept here",
             "content": {
               "application/json": {
                 "schema": {
@@ -5878,6 +5892,16 @@
           },
           "400": {
             "description": "Not Ogg Opus, or longer than 10 minutes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`send_whole`: the earlier part isn't kept here",
             "content": {
               "application/json": {
                 "schema": {

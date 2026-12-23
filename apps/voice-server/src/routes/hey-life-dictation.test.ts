@@ -66,14 +66,20 @@ const postPreview = (
   {
     continuation = false,
     from = FROM,
+    seconds = SECONDS,
     to = TO,
-  }: { continuation?: boolean; from?: string; to?: string } = {}
+  }: {
+    continuation?: boolean;
+    from?: string;
+    seconds?: number;
+    to?: string;
+  } = {}
 ): Promise<Response> =>
   Promise.resolve(
     createApp(services).request(
       `/dictation/hey-life?from=${from}&to=${to}${continuation ? "&continuation=1" : ""}`,
       {
-        body: new Blob([pendantOgg(SECONDS).slice()]),
+        body: new Blob([pendantOgg(seconds).slice()]),
         headers: {
           Authorization: `Bearer ${OWNER_TOKEN}`,
           "Content-Type": "audio/ogg",
@@ -208,6 +214,20 @@ describe("Hey Life live words", (): void => {
         expect(res.status).toBe(HTTP_OK);
         expect(await res.json()).toStrictEqual({ text: "", words: [] });
       }
+    });
+  });
+
+  it("starts hearing a long ask early, for its voices", async (): Promise<void> => {
+    await world(async (_, speech, services): Promise<void> => {
+      await postPreview(services, {
+        seconds: 12,
+        to: "2026-01-05T10:00:12.000Z",
+      });
+      // Not waited for by the answer.
+      for (let i = 0; i < 100 && speech.priorities.length < 2; i += 1) {
+        await Bun.sleep(5);
+      }
+      expect(speech.priorities).toStrictEqual(["interactive", "ordinary"]);
     });
   });
 

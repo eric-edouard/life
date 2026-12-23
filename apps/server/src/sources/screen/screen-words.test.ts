@@ -143,8 +143,18 @@ test("screen-words-own-pages: Life's own pages in any browser leave no words; ea
       for (const tail of [
         "",
         " - Google Chrome",
+        " - Google Chrome (Incognito)",
+        " - Personal - Microsoft\u200B Edge",
+        " and 1 more page - Personal - Microsoft\u200B Edge",
+        " et 2 pages de plus - Personnel - Microsoft\u200B Edge",
+        " und 3 weitere Seiten – Persönlich – Microsoft\u200B Edge",
+        " 외 페이지 3개 - 개인 - Microsoft\u200B Edge",
+        " and 3 more pages - Personal - Microsoft\u200B Edge Beta",
+        "\u200E - Personal - Microsoft\u200B Edge",
         " and 3 more pages - Personal - Microsoft\u200B Edge",
         " — Mozilla Firefox",
+        " — Mozilla Firefox Private Browsing",
+        " — Private Browsing",
       ]) {
         const title = `${page}${tail}`;
         expect(
@@ -155,7 +165,10 @@ test("screen-words-own-pages: Life's own pages in any browser leave no words; ea
     }
     for (const [at, title] of [
       "Still · Lifeboats - Chrome",
-      "Set up Life360 on a new phone - Chrome",
+      "Set up Life360 on a new phone - Google Chrome",
+      "Set up Life360 on 2 new phones - Personal - Microsoft\u200B Edge",
+      "Set up Life insurance - Allianz - Google Chrome",
+      "Opinion · Life & Style — Mozilla Firefox",
     ].entries()) {
       expect(keep(dir, look([`Heron ${title}`], { title }), at), title).toBe(
         true

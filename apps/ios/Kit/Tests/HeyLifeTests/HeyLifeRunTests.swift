@@ -84,6 +84,7 @@ private let request: [(String, TimeInterval, TimeInterval)] = [("Hey Life,", 0.1
                     change { $0.speechEnded(wakeStart: wakeStart, at: end, request: request) }
                 },
                 dismissHeld: { [self] ask in change { $0.dismissHeld(ask: ask) } },
+                checking: { [self] ask, isChecking in change { $0.checking(ask: ask, isChecking) } },
                 send: { [self] words, ask, speechEnd in
                     var took = false
                     change {
@@ -295,6 +296,29 @@ private let request: [(String, TimeInterval, TimeInterval)] = [("Hey Life,", 0.1
         #expect(world.sent.isEmpty)
         #expect(world.reasons() == ["not_his"])
         #expect(world.asks.shown?.phase == .transcribing)
+    }
+
+    /// The words on screen say a check only while one is in flight, whatever ends it.
+    @Test(arguments: ["not_his", "request_failed"])
+    func theCheckIsSaidOnlyWhileItRuns(why: String) async {
+        let world = World()
+        world.holdsCheck = true
+        world.verdict = .init(text: nil, why: why)
+        await world.askThenQuiet()
+        #expect(world.asks.shown?.waitingOn == .confirming)
+        await world.release()
+        #expect(world.asks.shown?.waitingOn == .sending)
+    }
+
+    @Test func speakingOnSaysNoCheckAndTheNextQuietSaysItAgain() async {
+        let world = World()
+        world.holdsCheck = true
+        await world.askThenQuiet()
+        await world.page(at: 5, .init(repeating: loud, count: 10))
+        #expect(world.asks.shown?.phase == .listening && world.asks.shown?.waitingOn == nil)
+        await world.page(at: 6, .init(repeating: silent, count: 20))
+        #expect(world.asks.shown?.waitingOn == .confirming)
+        await world.release()
     }
 
     @Test func aNewWakeIsHeardFromItsOwnStart() async {
