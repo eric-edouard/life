@@ -1,5 +1,6 @@
 @testable import LifeThreadState
 import Foundation
+import Glance
 import Testing
 
 @Test func scrollJumpsCarryUniqueTokensEvenForTheSameEntry() throws {
