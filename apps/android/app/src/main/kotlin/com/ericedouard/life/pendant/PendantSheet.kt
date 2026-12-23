@@ -1,6 +1,9 @@
 package com.ericedouard.life.pendant
 
 import android.text.format.DateUtils
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -11,8 +14,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import com.ericedouard.life.SCAN_MILLIS
-import com.ericedouard.life.nearbyOmis
 import com.ericedouard.life.pairing.Half
 import com.ericedouard.life.pairing.PairingStatus
 import com.ericedouard.life.ui.Brand
@@ -45,6 +46,7 @@ fun PendantSheet(status: PendantStatus, pairing: PairingStatus, store: PendantSt
         Line("Voice server", if (pairing.server != null) brand.ok else brand.muted, pairing.words(Half.Voice))
     }
     val context = LocalContext.current
+    val confirm = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {}
     var saved by remember { mutableStateOf(store.recorder) }
     if (status.syncing && saved == null) {
         var devices by remember { mutableStateOf(setOf<String>()) }
@@ -62,6 +64,7 @@ fun PendantSheet(status: PendantStatus, pairing: PairingStatus, store: PendantSt
             Pill("Use Omi $address", primary = false, Modifier.fillMaxWidth()) {
                 store.recorder = address
                 saved = address
+                PendantPresence.watch(context, address) { confirm.launch(IntentSenderRequest.Builder(it).build()) }
             }
         }
         if (scanning) BasicText("Looking for your Omi…", style = title(brand.muted))

@@ -46,6 +46,18 @@ class PairingStoreTest {
     }
 
     /** A phone paired before the pairings were sealed stays paired, and its plain tokens go. */
+    @Test fun pairingWithTheVoiceServerIsToldOnceItIsKept() {
+        var told = 0
+        val store = PairingStore(prefs, seal, paired = { told++ }, left = {})
+        store.save(credentials())
+        assertEquals("Life's half sends no recordings", 0, told)
+        store.pairing = home
+        store.pairing = home
+        assertEquals("the same computer again, with a new token", 2, told)
+        store.pairing = null
+        assertEquals(2, told)
+    }
+
     @Test fun aPlainPairingIsSealedOnce() {
         prefs.edit().putString("server", home.server).putString("token", home.token)
             .putString("lifeCredentials", Json.encodeToString(credentials())).commit()

@@ -12,8 +12,6 @@
     "floorplan/**",
     "fixtures/**",
     "**/*.min.js",
-    "scripts/gen/product-*",
-    "scripts/gen/product-view/**",
     "apps/voice-server/fixtures/**",
     "apps/windows-screen/tests/**",
     "**/*_test.py",
@@ -180,7 +178,8 @@
       "paths": [
         "apps/ios/Kit/Sources/SourceStore/**",
         "apps/ios/Kit/Sources/DurabilityCrashHelper/**"
-      ]
+      ],
+      "details": "Exception: Omi firmware 3.0.21 to 3.0.23 erases sound as soon as the iPhone receives it."
     },
     {
       "id": "phone.recording.upload",
@@ -308,7 +307,7 @@
       "parent": "phone",
       "label": "Android app",
       "kind": "ui",
-      "summary": "Offers the conversation with Life, request answers and Omi recording. It does not receive Life’s notifications.",
+      "summary": "Offers the conversation with Life, request answers and Omi recording. It notifies only answers to the owner’s questions.",
       "paths": [
         "apps/android/**"
       ]
@@ -379,7 +378,7 @@
       "parent": "host.connectivity",
       "label": "Remote access",
       "kind": "service",
-      "summary": "Connects the phone from any network, and gives the computer a web address for paired assistants.",
+      "summary": "Connects the phone from any network, and gives the computer a web address for paired assistants and published pages.",
       "details": "The web relay is a small service hosted on Fly. It forwards encrypted traffic for the web address, which is created after the first phone is paired, and cannot read it. The phone’s encrypted link does not use it: that link goes through a public iroh relay until a direct path opens.",
       "paths": [
         "apps/server/src/host/http/mac-link.ts",
@@ -394,7 +393,7 @@
       "label": "Phone notifications",
       "kind": "service",
       "summary": "Requests a notification for the phone. The voice server and the push relay deliver it.",
-      "details": "The push relay is a small service hosted on Fly that forwards identifiers to Apple. Live Activities are the exception: they carry readable text.",
+      "details": "A notification carries only ids. The iPhone reads the words from the host and then shows them. A Live Activity is the exception: its text passes through the relay and Apple.",
       "paths": [
         "apps/server/src/phone-push/**",
         "apps/push-relay/**",
@@ -569,7 +568,7 @@
       "parent": "host.memory",
       "label": "Pages and situations",
       "kind": "feature",
-      "summary": "Writes cited pages about people and areas, and short summaries of where things stand.",
+      "summary": "Writes cited pages about people and areas, and short summaries of where things and projects stand.",
       "paths": [
         "apps/server/src/memory/pages/**"
       ]
@@ -644,18 +643,20 @@
         "apps/server/src/memory/needs-owner/matter-list.ts",
         "apps/server/src/memory/ledger/icon-picks.ts",
         "apps/server/src/memory/ledger/pick-icons.ts"
-      ]
+      ],
+      "details": "Each change is added to a log that is never rewritten. An index that can be rebuilt from the log answers every read."
     },
     {
       "id": "host.commitments.updates",
       "parent": "host.commitments",
       "label": "Matter updates",
       "kind": "feature",
-      "summary": "Reads new messages, then opens, changes or closes matters.",
+      "summary": "Reads new messages, mail and recordings, then opens, changes or closes matters.",
       "paths": [
         "apps/server/src/memory/observer/**",
         "apps/server/src/memory/replies/**"
-      ]
+      ],
+      "details": "Code checks each change against its source. Matters are also compared with finished episodes every half hour, and reviewed every night."
     },
     {
       "id": "host.commitments.appointments",
@@ -814,7 +815,8 @@
       "summary": "Runs agents on the embedded T3 server and starts that server.",
       "paths": [
         "apps/server/src/agent-service/runtimes/**"
-      ]
+      ],
+      "details": "T3 also holds the AI accounts and their sign-in. Life ships a fixed version of T3 with its own patches."
     },
     {
       "id": "host.agents.limits",
@@ -822,7 +824,7 @@
       "label": "Agent permissions",
       "kind": "feature",
       "summary": "Refuses tool calls that would send a message, and restricts what agents can read and spend.",
-      "details": "The check reads each tool call before it runs. It cannot recognize every script or program that could send.",
+      "details": "The check runs before each tool call, including the calls of helper agents. Each turn has its own key, which ends with the turn.",
       "paths": [
         "apps/server/src/agent-service/runtimes/send-guard*.ts",
         "apps/server/src/agent-service/assignments/assignment-power.ts",
@@ -918,7 +920,7 @@
       "parent": "host.jobs",
       "label": "Nightly run",
       "kind": "worker",
-      "summary": "Runs all memory steps once a night and some of them during the day, and starts the daily backup.",
+      "summary": "Runs all memory steps once a night, updates today about every half hour, reads older history, and starts the backup.",
       "paths": [
         "apps/server/src/host/night/**"
       ]
@@ -1028,7 +1030,8 @@
       "summary": "Checks an update, converts stored data, and records whether the start succeeded.",
       "paths": [
         "apps/server/src/host/updates/**"
-      ]
+      ],
+      "details": "Before the host starts, each data store is converted in a fixed order. During this time a small gateway still answers the iPhone."
     },
     {
       "id": "host.operations.backups",
@@ -1184,7 +1187,7 @@
       "parent": "voice",
       "label": "Hey Life",
       "kind": "feature",
-      "summary": "Checks a spoken request, and improves detection of “Hey Life”.",
+      "summary": "Checks the owner’s voice in a spoken request, and finds “Hey Life” in recordings.",
       "paths": [
         "apps/voice-server/src/wake/**",
         "apps/voice-server/src/naming/hey-life*.ts"
@@ -1205,7 +1208,7 @@
       "parent": "voice",
       "label": "Notification delivery",
       "kind": "service",
-      "summary": "Sends every Life notification to the push relay, which forwards it to Apple.",
+      "summary": "Sends iPhone notifications through the push relay to Apple, or directly to Apple when an Apple key is set.",
       "paths": [
         "apps/voice-server/src/push/**"
       ]
@@ -1215,7 +1218,7 @@
       "parent": "voice",
       "label": "Recording storage",
       "kind": "data",
-      "summary": "Stores the sound, the location history and the voice database, and backs them up.",
+      "summary": "Stores the sound, the location history and the voice database, and backs them up. Older sound is compressed after 30 and 90 days.",
       "paths": [
         "apps/voice-server/src/store/**",
         "apps/voice-server/src/backup/**",
@@ -1284,7 +1287,7 @@
       "parent": "desktop",
       "label": "Update recovery",
       "kind": "infra",
-      "summary": "Restores the previous Mac app when an update fails to start.",
+      "summary": "Restores the previous version when an update fails to start. It is active on Windows only; on the Mac it is built but turned off.",
       "paths": [
         "apps/mac/Sources/{LifeRecovery,MacRecovery}/**"
       ]
@@ -1336,7 +1339,8 @@
         "scripts/{release,packaging,doors}/**",
         "tools/**",
         "apps/voice-server/scripts/build-server.ts"
-      ]
+      ],
+      "details": "A promoter tests a snapshot of main on hosted computers, starts agents to repair failures, and then moves production forward."
     },
     {
       "id": "development.evaluation",

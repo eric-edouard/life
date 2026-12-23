@@ -1,0 +1,276 @@
+{
+  "id": "deletion",
+  "label": "Deletion and correction",
+  "summary": "Hides what the owner deletes everywhere in Life, by adding one record. The original words stay in the source app, archive and backups.",
+  "details": "The owner can remove a message, a whole conversation, a fact or a few words from what Life knows. Life then stops showing it, searching it and using it. The owner can also correct a fact, or hide a whole source.\n\nLife's memory files are only added to, never rewritten. One deletion can also concern many other records: the message, the facts taken from it, a matter, a to-do item, a summary. Editing them one by one could miss some. Life therefore adds a single record that says what is deleted, and every part of Life that reads memory applies it.\n\nThis is not an erasure of the original. The words remain in the app they came from, in Life's message archive, in the recordings, and in the history and backups of the data folder. No part of Life removes them there.\n\nNothing is deleted without a preview first. Only the owner can delete: a request from an agent is refused.",
+  "product": [
+    "memory.corrections",
+    "privacy.hidden",
+    "privacy.data",
+    "capture.archive"
+  ],
+  "technical": [
+    "host.memory.corrections",
+    "host.memory.reads",
+    "host.memory.store",
+    "host.sources.archive"
+  ],
+  "steps": [
+    {
+      "id": "ask",
+      "label": "Request to delete",
+      "runs": "owner",
+      "summary": "The owner names what to remove: a conversation, a message, a fact, a file, a matter, or some words in a line.",
+      "details": "The request is made in a conversation with Life. One request can name up to 200 records and 50 passages of words. If only a few words are private, such as an address, those words can be cut out while the rest of the message stays.",
+      "code": [
+        "apps/server/src/host/http/tools/memory-correction-tools.ts",
+        "apps/server/src/host/acts/deletion-door.ts"
+      ]
+    },
+    {
+      "id": "preview",
+      "label": "Preview of the effects",
+      "runs": "computer",
+      "summary": "Finds everything made from the chosen words, and lists what will disappear. Nothing is written yet.",
+      "details": "From a message, Life follows the links to its facts, then to matters, owner requests, to-do items, situations and other texts written from them. It also finds later reactions that repeat the message.\n\nWhen only some words are cut, other records may merely contain the same words. Life lists them as staying, so that the owner can include them too.",
+      "code": [
+        "apps/server/src/memory/delete-from-memory.ts",
+        "apps/server/src/memory/deletion-targets.ts"
+      ]
+    },
+    {
+      "id": "confirm",
+      "label": "Confirmation of that list",
+      "runs": "computer",
+      "summary": "The deletion must carry a code calculated from the exact list. If the list has changed, a new preview is needed.",
+      "details": "New messages can arrive between the preview and the confirmation. The code makes sure that what is deleted is exactly what was shown. If it does not match, nothing is written.",
+      "code": [
+        "apps/server/src/memory/delete-from-memory.ts",
+        "apps/server/src/host/acts/deletion-door.ts"
+      ]
+    },
+    {
+      "id": "correct",
+      "label": "Correction of a fact",
+      "runs": "owner",
+      "summary": "The owner can say that a fact is wrong, unimportant or over, or that someone is another person.",
+      "details": "A wrong or unimportant fact is hidden. A fact that is over stays as history. When the owner says who someone is, all earlier facts follow without being read again.\n\nThe owner's words are stored with the correction. They are shown to the model that writes summaries, so that it does not repeat the mistake.",
+      "code": [
+        "apps/server/src/memory/corrections/record-corrections.ts",
+        "apps/server/src/records/correction.ts",
+        "apps/server/src/memory/corrections/status-folds.ts"
+      ],
+      "see": "pages"
+    },
+    {
+      "id": "line",
+      "label": "One added record",
+      "runs": "stored",
+      "summary": "Adds one line that says what is deleted. For words that were cut, it stores their position and a fingerprint, not the words.",
+      "details": "If the line contained the deleted words, the deletion itself would keep them in memory. The fingerprint is enough to check later that the text at that position is still the same.\n\nAsking twice for the same deletion adds nothing. Right after the line is written, open owner requests about the content are withdrawn, and its to-do items are removed from the owner's list.",
+      "code": [
+        "apps/server/src/memory/corrections/deletions.ts",
+        "apps/server/src/records/correction.ts",
+        "apps/server/src/memory/delete-from-memory.ts"
+      ]
+    },
+    {
+      "id": "twin",
+      "label": "Second copy of a call",
+      "runs": "computer",
+      "summary": "Finds the same moment in the other recording, when the computer and the pendant both recorded a call, and hides it too.",
+      "details": "The two copies are matched by time only, before anyone is recognized. The rule therefore also works for a copy that arrives later.\n\nThe two transcripts rarely have the same words. If the owner cuts a few words in one copy, the whole speaking turn is hidden in the other. This hides a little too much rather than too little.",
+      "code": [
+        "apps/server/src/memory/units/twin-deletions.ts"
+      ],
+      "see": "calls"
+    },
+    {
+      "id": "hidden",
+      "label": "Hidden source",
+      "runs": "owner",
+      "summary": "The owner can hide a whole source from memory. Life goes on collecting it, and showing it again takes effect at once.",
+      "details": "No source is hidden by default. A hidden source is left out of days, search, people, facts and matters. It is still read and archived, which is what makes the choice reversible.\n\nThis is weaker than a deletion. A summary written earlier may still mention the source, and its chats and emails can still be opened directly.",
+      "code": [
+        "apps/server/src/memory/corrections/hidden-sources.ts",
+        "apps/server/src/core/settings.ts"
+      ]
+    },
+    {
+      "id": "sender",
+      "label": "Deletion by the sender",
+      "runs": "outside",
+      "summary": "Another person deletes or edits a message in a chat app. This is not a deletion in Life.",
+      "details": "The app removes the text on the owner's devices. Life learns that the message was deleted, but keeps what it had already received.",
+      "code": [
+        "apps/server/src/sources/bridges/bridged-reads.ts",
+        "apps/server/src/sources/whatsapp/whatsapp.ts"
+      ]
+    },
+    {
+      "id": "archive",
+      "label": "Message archive",
+      "runs": "stored",
+      "summary": "Every 5 seconds, copies new messages of connected chat networks to the owner's computer, with their later versions.",
+      "details": "A message that its sender deleted keeps its text. An edited message shows its last version. On a Mac, earlier versions of Apple Notes are kept as well.\n\nA message that was deleted before Life could copy it is lost, for example while the computer was off. iMessage is not copied: Life reads it where Apple stores it. Life's code never deletes this archive.",
+      "code": [
+        "apps/server/src/host/processes/archive.ts",
+        "apps/server/src/sources/archive/archive-store.ts",
+        "apps/server/src/sources/bridges/bridged-reads.ts",
+        "apps/server/src/sources/notes/notes.ts"
+      ]
+    },
+    {
+      "id": "reads",
+      "label": "Applied at every reading",
+      "runs": "computer",
+      "summary": "Each part of Life that shows, searches or uses memory leaves out what is deleted and blanks the words that were cut.",
+      "details": "Because the rule is applied when something is read, it works at once and for every screen, tool and agent. No file has to be rewritten first.\n\nWords are blanked only if the text at that position still matches the fingerprint. A phone without a connection learns about the deletion the next time it refreshes.",
+      "code": [
+        "apps/server/src/memory/corrections/deletions.ts",
+        "apps/server/src/memory/units/read-units.ts",
+        "apps/server/src/memory/search/index-rows.ts",
+        "apps/server/src/memory/corrections/corrections.ts"
+      ]
+    },
+    {
+      "id": "derived",
+      "label": "Texts made from it",
+      "runs": "computer",
+      "summary": "Hides summaries that were written from the deleted words, until a new version is written without them.",
+      "details": "This covers situations, episode texts, writing styles, monthly histories and the record of a day. The deletion names each text that had been given the words, because code cannot tell which of its sentences came from them.\n\nA page is made of separate lines with sources, so only the lines that rest on a deleted fact are left out.",
+      "code": [
+        "apps/server/src/memory/pages/situation-parts.ts",
+        "apps/server/src/memory/pages/situations.ts",
+        "apps/server/src/memory/search/index-rows.ts",
+        "apps/server/src/memory/corrections/deletions.ts"
+      ],
+      "see": "pages"
+    },
+    {
+      "id": "rerun",
+      "label": "Days read again",
+      "runs": "computer",
+      "summary": "Rebuilds the affected days and the search index without the deleted content.",
+      "details": "This normally starts right after the deletion. If another program is writing to memory, the owner is told that it will be done in the next nightly run. What is deleted is already hidden in the meantime.",
+      "code": [
+        "apps/server/src/memory/delete-from-memory.ts",
+        "apps/server/src/memory/units/build-units.ts",
+        "apps/server/src/memory/search/index-writer.ts"
+      ]
+    },
+    {
+      "id": "remains",
+      "label": "Copies that remain",
+      "runs": "stored",
+      "summary": "The words stay in the source app, the archive, the recordings, the history of the data folder and the backups.",
+      "details": "Life keeps these copies so that an error, a lost disk or a mistaken deletion does not destroy the owner's past. They are on the owner's computer and in the backup place the owner chose.\n\nSomeone with access to those files could still find the words. To erase them completely, the owner must also delete them in the source app and in each of these places.",
+      "code": [
+        "apps/server/src/memory/store/commit-memory.ts",
+        "apps/server/src/host/backups/backup.ts",
+        "apps/server/src/sources/archive/archive-store.ts"
+      ],
+      "see": "backups"
+    }
+  ],
+  "lines": [
+    {
+      "from": "ask",
+      "to": "preview",
+      "label": "the chosen records"
+    },
+    {
+      "from": "preview",
+      "to": "confirm",
+      "label": "the exact list"
+    },
+    {
+      "from": "confirm",
+      "to": "line",
+      "label": "confirmed list"
+    },
+    {
+      "from": "correct",
+      "to": "line",
+      "label": "what is wrong or over"
+    },
+    {
+      "from": "line",
+      "to": "twin",
+      "label": "deleted moments"
+    },
+    {
+      "from": "twin",
+      "to": "reads",
+      "label": "both copies to hide"
+    },
+    {
+      "from": "hidden",
+      "to": "reads",
+      "label": "sources to leave out"
+    },
+    {
+      "from": "sender",
+      "to": "archive",
+      "label": "notice of deletion"
+    },
+    {
+      "from": "archive",
+      "to": "reads",
+      "label": "the kept text"
+    },
+    {
+      "from": "reads",
+      "to": "derived",
+      "label": "texts that used the words"
+    },
+    {
+      "from": "derived",
+      "to": "rerun",
+      "label": "days to rebuild"
+    },
+    {
+      "from": "rerun",
+      "to": "remains",
+      "label": "originals not touched"
+    }
+  ],
+  "walk": [
+    {
+      "step": "ask",
+      "note": "During a call, Mia tells the owner something private about her health. Later the owner says: “Delete what Mia said about her health.”"
+    },
+    {
+      "step": "preview",
+      "note": "Life finds the part of the call and two facts taken from it. The short situation of Mia was written from them. All are listed."
+    },
+    {
+      "step": "confirm",
+      "note": "The owner agrees. Nothing changed since the preview, so the code matches."
+    },
+    {
+      "step": "line",
+      "note": "One line is added to the corrections. It says which moments and facts are deleted, and does not contain what Mia said."
+    },
+    {
+      "step": "twin",
+      "note": "The pendant had recorded the same call. The same moments are hidden in that recording too."
+    },
+    {
+      "step": "reads",
+      "note": "From now on, search, the day's record and every agent read the call without this part."
+    },
+    {
+      "step": "derived",
+      "note": "The situation of Mia is hidden, because it was written from the deleted words."
+    },
+    {
+      "step": "rerun",
+      "note": "The day is read again and the search index is rebuilt. A later pass writes a new situation without the topic."
+    },
+    {
+      "step": "remains",
+      "note": "The sound file, the earlier version of the data folder and last night's backup still contain the words. The owner is told that originals and backups stay."
+    }
+  ]
+}

@@ -567,6 +567,9 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   what it reads of Life itself: no push service sees them. Android keeps them until he opens the thread, dismisses them
   or pairs again; what was notified is kept as entry ids, never words. Off: Android's notification settings
   for Life, or sync off.
+- When he chooses his Omi in the Android app, Android asks him to let Life use it as this phone's companion device: Android then watches for that Omi's Bluetooth
+  address and wakes Life when it is near (`apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/PendantPresence.kt`).
+  It stays on the phone; nothing is sent. Off: refuse it, or remove Life's companion device in Android's settings.
 - Claude Code and Codex, when Life runs them on his subscription (its model calls), send Anthropic and
   OpenAI their own usage telemetry besides the calls themselves. Off: turn telemetry off in that CLI's own settings.
 - To a registered agent's runtime on the embedded T3: Codex, which sends its turns to OpenAI on his ChatGPT sign-in, or

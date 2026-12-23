@@ -1,0 +1,284 @@
+{
+  "id": "assistant-access",
+  "label": "Assistant access",
+  "summary": "Claude, ChatGPT and other assistants reach the owner’s computer at a public address, after the owner approves each one.",
+  "details": "The owner can connect Life to an assistant such as Claude or ChatGPT. The assistant can then search the owner’s memory and act in Life on the owner’s words.\n\nThese assistants call from their makers’ servers, so they need a public web address. Life gives the computer one, such as name.hostedbyme.app. A web relay passes the traffic on without opening it: the encryption ends on the owner’s computer, which alone holds the certificate’s key.\n\nA public address can be found by anyone, so the address gives no access. Each assistant must be approved with a code that lasts 5 minutes and works once, and the owner can revoke it at any time.\n\nThe address is created after an iPhone is paired. New addresses are limited to 10 a week for all of Life. The connector is on by default, but no assistant is paired until the owner does it. What an assistant reads also goes to the company that runs it.",
+  "product": [
+    "remote.assistants"
+  ],
+  "technical": [
+    "assistants",
+    "host.connectivity.remote",
+    "host.connectivity.pairing",
+    "host.connectivity.tools"
+  ],
+  "steps": [
+    {
+      "id": "app-proof",
+      "label": "Proof from the iPhone app",
+      "runs": "phone",
+      "summary": "The paired iPhone gets a statement from Apple that a genuine copy of the app asks for this computer’s address.",
+      "details": "The web relay first gives a challenge that is valid for one day and for one computer. Apple’s App Attest signs it together with the computer’s id. The proof names no person and no device.\n\nWithout this, anyone could take names in bulk. The phone does it silently after pairing and when the app opens, and asks Apple at most once a day.",
+      "code": [
+        "apps/ios/Life/Connector/LifeStore+WebAddress.swift",
+        "apps/ios/Kit/Sources/LifeTransport/WebAddressProof.swift",
+        "apps/web-relay/app-attest.ts"
+      ]
+    },
+    {
+      "id": "name",
+      "label": "Name of the address",
+      "runs": "outside",
+      "summary": "The web relay checks the proof and reserves a name: a random one, or one the owner chose.",
+      "details": "Life’s developer runs the web relay, on Fly. It refuses names that look like a sign-in page or another company. A name is never given to a second computer. It allows 10 new names a week in total, and its operator can retire one.\n\nThe relay writes a DNS record that lets only this computer’s Let’s Encrypt account obtain a certificate for the name. It stores the name, the computer’s id, that account and dates, never an IP address.",
+      "code": [
+        "apps/web-relay/signup.ts",
+        "apps/web-relay/names.ts",
+        "apps/web-relay/dns.ts",
+        "apps/web-relay/store.ts"
+      ]
+    },
+    {
+      "id": "certificate",
+      "label": "Certificate on the computer",
+      "runs": "computer",
+      "summary": "The host makes its own key and gets a certificate from Let’s Encrypt. The key never leaves the computer.",
+      "details": "Let’s Encrypt asks the address for a one-time answer. The web relay passes that question to the host, which answers from memory. The host renews the certificate after two thirds of its life and tries again within minutes if the first one fails.\n\nThe name becomes public in the certificate logs. Once a day the host searches those logs through Cert Spotter for a certificate made with another key, because the owner of the domain could in theory obtain one.",
+      "code": [
+        "apps/server/src/host/http/web-address.ts",
+        "apps/server/src/host/http/web-address-rules.ts"
+      ]
+    },
+    {
+      "id": "origin",
+      "label": "Address in use",
+      "runs": "computer",
+      "summary": "The new address becomes the one assistants use, unless the owner already set another address.",
+      "details": "Life never replaces a Tailscale address, a tunnel or a domain that the owner set. A random name can be replaced once by a chosen one. Both names then stay valid on the same certificate, so the old address still leads to the computer.\n\nThe host restarts its gateway after a change of address. Tokens name the address they were made for, so an app must renew its token, and some apps may ask the owner to sign in again.",
+      "code": [
+        "apps/server/src/host/http/web-address-rules.ts",
+        "apps/server/src/host/http/web-address.ts",
+        "apps/server/src/host/http/tailscale.ts",
+        "apps/server/src/host/status/app-answer.ts"
+      ]
+    },
+    {
+      "id": "add",
+      "label": "Adding Life to an assistant",
+      "runs": "owner",
+      "summary": "The owner copies the address from the phone or the computer into Claude, ChatGPT or another assistant.",
+      "details": "MCP is the open protocol that these assistants use to call tools. The app finds the sign-in page by itself from the address.\n\nA registering app may only send its sign-in answer to Claude’s or ChatGPT’s own addresses, or to a program on the same computer as the browser. An assistant hosted on any other website is refused.",
+      "code": [
+        "apps/ios/Life/Settings/ConnectorAddress.swift",
+        "apps/server/src/host/http/oauth.ts",
+        "docs/use/connect.md"
+      ]
+    },
+    {
+      "id": "web-relay",
+      "label": "The web relay",
+      "runs": "outside",
+      "summary": "The relay reads only the name a visitor asks for, then passes the encrypted bytes to that computer.",
+      "details": "The start of an encrypted web connection names the site it wants. The relay looks up that name and opens a stream to the computer over the same iroh network that the phone uses. It passes everything else unopened, and closes connections for unknown names.\n\nIt can see IP addresses, the requested name, times and amounts. If the computer is off, there is no copy elsewhere to answer, so the assistant cannot use Life.",
+      "code": [
+        "apps/web-relay/relay.ts",
+        "apps/web-relay/sni.ts",
+        "apps/web-relay/WIRE.md"
+      ],
+      "see": "private-connection"
+    },
+    {
+      "id": "tls-end",
+      "label": "Decryption on the computer",
+      "runs": "computer",
+      "summary": "The host recognises the web relay by its fixed id, then decrypts the traffic with its own key.",
+      "details": "The relay may use only two doors on the computer: this encrypted port and the certificate question. It cannot use the phone’s protocol.\n\nAfter decryption, the gateway handles the request like any other. The sign-in pages, the brand files and published pages are open to visitors. Everything else needs a token.",
+      "code": [
+        "apps/server/src/host/http/mac-link.ts",
+        "apps/server/src/host/http/server.ts",
+        "apps/server/src/host/http/auth.ts"
+      ],
+      "see": "published-pages"
+    },
+    {
+      "id": "code",
+      "label": "Pairing code",
+      "runs": "phone",
+      "summary": "The owner taps “Get a pairing code” on the phone, or reads one on the computer.",
+      "details": "The code has 6 characters, lasts 5 minutes, works once and stops after 5 wrong tries. A new code replaces the last one. Only the owner’s phone app can make one remotely, never an assistant.\n\nA typed code approves an ordinary app. It can never give the rights of the owner’s phone, which need the secret inside the QR code.",
+      "code": [
+        "apps/server/src/host/http/tools/pairing-tools.ts",
+        "apps/server/src/host/http/oauth.ts",
+        "apps/ios/Life/Settings/ConnectorAddress.swift"
+      ]
+    },
+    {
+      "id": "approval",
+      "label": "Approval page",
+      "runs": "computer",
+      "summary": "Life’s own page names the app and where the answer goes. The owner types the code to approve it.",
+      "details": "The sign-in is OAuth with PKCE: the app must later prove that it is the one that started the sign-in, so an intercepted answer is useless.\n\nA wrong or expired code shows the page again. The page asks the owner to type the code only if the owner started the connection. An app that nobody approves is kept only in memory.",
+      "code": [
+        "apps/server/src/host/http/oauth.ts"
+      ]
+    },
+    {
+      "id": "tokens",
+      "label": "Access tokens",
+      "runs": "computer",
+      "summary": "The host signs a token for one hour, and gives the app a second one to renew it.",
+      "details": "The renewal token lasts 90 days and is replaced at each use. It works once more within a minute, for an app that lost the answer. The host stores only its hash.\n\nLife is the only issuer of these tokens. Each token names one address and one app, so a token from another service is refused.",
+      "code": [
+        "apps/server/src/host/http/oauth.ts",
+        "apps/server/src/host/connector/oauth-store.ts"
+      ]
+    },
+    {
+      "id": "call-check",
+      "label": "Check on every call",
+      "runs": "computer",
+      "summary": "For each call, the host checks the signature, the end time, the address and that the app is still paired.",
+      "details": "A call without a valid token gets a refusal that says where to sign in. No memory is read before this check.\n\nThe host also knows whether the token belongs to an ordinary app, to the owner’s phone, or to an app paired under an agent’s name. That decides which tools it may use.",
+      "code": [
+        "apps/server/src/host/http/auth.ts",
+        "apps/server/src/host/http/mcp-tool.ts"
+      ],
+      "see": "security"
+    },
+    {
+      "id": "tools",
+      "label": "What an assistant can use",
+      "runs": "computer",
+      "summary": "It can search memory, chats and payments, and carry out the owner’s words. Phone-only actions are refused.",
+      "details": "An ordinary paired assistant can change to-do items, correct memory, propose a draft and record the owner’s answer to a request. Choosing the send option of a draft sends it exactly as shown. The tool’s instructions allow this only after the owner’s explicit answer in that chat, so the owner relies on the assistant to follow them.\n\nOnly the owner’s phone can show the screen, unlock a Mac, make pairing codes, act inside a chat, or confirm “Are you sure?”.\n\nAn app paired under an agent’s name has less: tools reserved for the owner are refused, and its reads are cut to a fixed size.",
+      "code": [
+        "apps/server/src/host/http/mcp.ts",
+        "apps/server/src/host/http/mcp-tool.ts",
+        "apps/server/src/host/http/tools/owner-request-tools.ts",
+        "apps/server/src/host/http/tools/shared-write.ts"
+      ],
+      "see": "approved-send"
+    },
+    {
+      "id": "revoke",
+      "label": "Revocation",
+      "runs": "owner",
+      "summary": "The owner revokes one app on the phone. Its tokens stop working from its next call.",
+      "details": "The host removes the app and its renewal tokens together, and records the change. Even a token with time left is refused, because every call checks that the app is still paired. Pairing it again needs a new code.\n\nTurning off the connector stops the address for all assistants, and disconnects the phone too. What an assistant already read stays with the company that runs it.",
+      "code": [
+        "apps/server/src/host/connector/oauth-store.ts",
+        "apps/server/src/host/http/tools/pairing-tools.ts",
+        "apps/ios/Life/Settings/Areas/ConnectedAppsPage.swift"
+      ]
+    }
+  ],
+  "lines": [
+    {
+      "from": "app-proof",
+      "to": "name",
+      "label": "Apple’s statement"
+    },
+    {
+      "from": "name",
+      "to": "certificate",
+      "label": "reserved name"
+    },
+    {
+      "from": "certificate",
+      "to": "origin",
+      "label": "working HTTPS address"
+    },
+    {
+      "from": "origin",
+      "to": "add",
+      "label": "address to copy"
+    },
+    {
+      "from": "add",
+      "to": "web-relay",
+      "label": "sign-in request"
+    },
+    {
+      "from": "web-relay",
+      "to": "tls-end",
+      "label": "unopened encrypted bytes"
+    },
+    {
+      "from": "tls-end",
+      "to": "approval",
+      "label": "first sign-in"
+    },
+    {
+      "from": "code",
+      "to": "approval",
+      "label": "typed code"
+    },
+    {
+      "from": "approval",
+      "to": "tokens",
+      "label": "approval"
+    },
+    {
+      "from": "tls-end",
+      "to": "call-check",
+      "label": "tool call"
+    },
+    {
+      "from": "tokens",
+      "to": "call-check",
+      "label": "signed token"
+    },
+    {
+      "from": "call-check",
+      "to": "tools",
+      "label": "allowed call"
+    },
+    {
+      "from": "tools",
+      "to": "revoke",
+      "label": "access no longer wanted"
+    }
+  ],
+  "walk": [
+    {
+      "step": "app-proof",
+      "note": "Tom pairs an iPhone. In the background, Apple confirms that the app is genuine."
+    },
+    {
+      "step": "name",
+      "note": "Tom kept a random name, and the web relay reserves it for Tom's Mac."
+    },
+    {
+      "step": "certificate",
+      "note": "Tom’s Mac makes a key and receives a certificate for that name."
+    },
+    {
+      "step": "origin",
+      "note": "The address appears in Settings on Tom’s phone."
+    },
+    {
+      "step": "add",
+      "note": "Tom adds the address to Claude as a connector and presses Connect."
+    },
+    {
+      "step": "web-relay",
+      "note": "The relay reads the requested name and passes the encrypted bytes to Tom’s Mac."
+    },
+    {
+      "step": "tls-end",
+      "note": "The Mac decrypts the request and finds a new app that wants to sign in."
+    },
+    {
+      "step": "approval",
+      "note": "Tom types the code from the phone on Life’s page. The Mac approves Claude."
+    },
+    {
+      "step": "tokens",
+      "note": "Claude receives a token for one hour and a renewal token."
+    },
+    {
+      "step": "call-check",
+      "note": "Tom asks about the last meeting with Mia. The Mac checks Claude’s token before it searches."
+    }
+  ]
+}

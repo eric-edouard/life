@@ -44,6 +44,7 @@ dependencies {
     implementation(libs.iroh.android)
     implementation(libs.coroutines.android)
     implementation(libs.coroutines.play)
+    implementation(libs.work)
     testImplementation(libs.junit)
     // The tests run the real link: iroh's desktop library is in its jar, its loader here.
     testRuntimeOnly(libs.jna)
