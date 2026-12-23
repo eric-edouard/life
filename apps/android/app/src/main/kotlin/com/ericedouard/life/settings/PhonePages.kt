@@ -144,7 +144,8 @@ internal fun PermissionsContent(app: App) {
         allowed = PhonePermission.entries.filter { it.isAllowed(context) }
         val permission = PhonePermission.entries.firstOrNull { it.names.first() in answers } ?: return@rememberLauncherForActivityResult
         // Refused twice, Android asks no more and answers no by itself: only its settings can allow it.
-        if (permission !in allowed && !wasExplained && !explains(permission)) openSettings()
+        val isForGood = app.store.refusals.isForGood(permission.names.last(), permission in allowed, explains(permission))
+        if (isForGood && !wasExplained) openSettings()
     }
     PageFrame(app, "Permissions") { padding ->
         SettingsColumn(padding) {
@@ -158,6 +159,7 @@ internal fun PermissionsContent(app: App) {
                             openSettings()
                         } else {
                             wasExplained = explains(permission)
+                            app.store.refusals.asking(permission.names.last(), wasExplained)
                             asking.launch(permission.names.toTypedArray())
                         }
                     },
