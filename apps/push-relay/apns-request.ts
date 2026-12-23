@@ -18,7 +18,7 @@ import type {
   RelayPush,
 } from "./push";
 
-/** The phone's push token, hex: what the app uploads (`routes/health.ts`) and what the relay accepts on the wire. */
+/** An Apple device's push token, hex: what the app uploads (`routes/health.ts`) and what the relay accepts on the wire. */
 export const PUSH_TOKEN = /^[0-9a-f]{16,512}$/;
 
 export interface PushRequest {
@@ -32,8 +32,8 @@ export interface PushResponse {
   /** How many requests it took (transport retries and the other host included), when this process sent it itself. */
   attempts?: number | undefined;
   body: string;
-  /** The APNs host that gave this answer, when this process sent it itself. */
-  host?: ApnsHost | undefined;
+  /** The APNs host that gave this answer, or Google, when this process sent it itself. */
+  host?: ApnsHost | "google" | undefined;
   status: number;
 }
 export type Transport = (
