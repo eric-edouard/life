@@ -110,7 +110,7 @@ jobs:
       matrix:
         mode: [desktop, recovery]
     runs-on: windows-latest
-    timeout-minutes: 65
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -141,9 +141,13 @@ jobs:
       - name: Test the recovery script
         if: matrix.mode == 'recovery'
         run: bun test --timeout 120000 apps/server/src/host/windows/windows-recovery.test.ts
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: dist/windows-cache/bridges-bin
+          key: windows-bridges-${{ hashFiles('apps/server/src/sources/shared/networks.ts', 'scripts/packaging/bundled-tools.ts', 'scripts/packaging/windows-bridges.ts') }}
       # N, then N+1 beside it: each build starts from an empty dist/windows, so N's release is moved out first.
       - name: Package N and N+1 without signing or publishing
-        timeout-minutes: 25
+        timeout-minutes: 35
         shell: bash
         run: |
           command -v vpk >/dev/null || dotnet tool install -g vpk --version 1.2.161
@@ -177,7 +181,7 @@ jobs:
     name: Verify Windows Codex signature & loopback
     if: inputs.release == ''
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
       PINNED_CLI: node_modules/@openai/codex-win32-x64/vendor/x86_64-pc-windows-msvc/bin/codex.exe
     steps:
@@ -261,6 +265,11 @@ jobs:
           $errors = $null
           [void][System.Management.Automation.Language.Parser]::ParseFile("$PWD\apps\server\src\host\windows\tray.ps1", [ref]$null, [ref]$errors)
           if ($errors) { $errors | ForEach-Object { Write-Error $_.Message }; exit 1 }
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: "!cancelled() && steps.dotnet.outcome == 'success'"
+        with:
+          path: dist/windows-cache/bridges-bin
+          key: windows-bridges-${{ hashFiles('apps/server/src/sources/shared/networks.ts', 'scripts/packaging/bundled-tools.ts', 'scripts/packaging/windows-bridges.ts') }}
       - name: Package Life without signing or publishing
         id: package
         env:
@@ -311,6 +320,10 @@ jobs:
             if (Get-ChildItem $dir -Recurse -Force -File -Filter 'codex.exe') { throw 'Found bundled Codex' }
           }
           Write-Host 'Verified installed Life without Codex'
+      - name: Scan, start and restart the installed messaging bridges
+        if: "!cancelled() && steps.package.outcome == 'success'"
+        timeout-minutes: 10
+        run: bun scripts/packaging/check-windows-bridges.ts "$env:LOCALAPPDATA/LifeApp/current/bridges"
       # Regression case: windows-guard-any-shell. Every shell Codex may run a hook in on Windows refuses a send through
       # T3's tool hook command (Life's T3 patch 0004) and the installed guard, lets a read through, and refuses when the
       # guard or T3's runner is missing; T3's runner started with no shell (Claude Code's and Pi's form) does the same.
@@ -610,7 +623,7 @@ jobs:
     needs: [t3-lookup, t3-stage]
     if: "!cancelled() && needs.t3-lookup.result == 'success' && (needs.t3-stage.result == 'success' || needs.t3-stage.result == 'skipped')"
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -644,6 +657,10 @@ jobs:
         with:
           path: dist/synapse-windows
           key: synapse-windows-${{ hashFiles('scripts/packaging/synapse-windows.patch', 'scripts/packaging/windows-synapse.ts', 'apps/server/src/core/pinned.ts') }}
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: dist/windows-cache/bridges-bin
+          key: windows-bridges-${{ hashFiles('apps/server/src/sources/shared/networks.ts', 'scripts/packaging/bundled-tools.ts', 'scripts/packaging/windows-bridges.ts') }}
       - name: Package Life as a release builds it, less signing and the Google client
         env:
           LIFE_WINDOWS_LOCAL_SPEECH: "1"

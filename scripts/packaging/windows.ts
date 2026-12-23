@@ -33,6 +33,7 @@ import { copyGoogleClient } from "./google-client";
 import { buildResources, COMPILE_FLAGS } from "./helper";
 import { REPORTING_FLAGS } from "./reporting-flags";
 import { writeRollbackShape } from "./rollback-shape";
+import { stageWindowsBridges } from "./windows-bridges";
 import { windowsFeedWith } from "./windows-feed";
 import { stageWindowsSynapse } from "./windows-synapse";
 import { copyWindowsT3 } from "./windows-t3";
@@ -447,6 +448,7 @@ async function build(version: string) {
   if (isWindows) {
     await stageScreen(APP);
     await stageWindowsSynapse(APP, TAR);
+    await stageWindowsBridges(APP, join(OUT, "bridge-tools"), unpackArchive);
   }
   await buildServer(join(APP, "resources", "voice-server"));
 
