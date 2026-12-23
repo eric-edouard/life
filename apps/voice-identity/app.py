@@ -84,7 +84,9 @@ from typing import NamedTuple
 
 MODEL_DIR = os.environ.get("MODEL_DIR", "/models")
 RUNTIME = os.environ.get("SPEECH_RUNTIME", "mlx" if sys.platform == "darwin" else "onnx")
-THREADS = int(os.environ.get("THREADS", "0")) or os.cpu_count() or 1
+# 0 leaves the count to torch and onnxruntime, as on Windows, where they take one per physical core: on a PC with two
+# threads a core that was no slower than one per logical processor, at half the processor time, and left the PC usable.
+THREADS = int(os.environ.get("THREADS", "0")) or (0 if sys.platform == "win32" else os.cpu_count() or 1)
 if os.environ.get("LIFE_SPEECH_MODE", "") not in ("", "recognition"):
     raise ValueError("LIFE_SPEECH_MODE must be recognition or unset")
 # False when it runs voice recognition alone: the speaker model is then the only one it knows.
@@ -357,7 +359,8 @@ def _ensure_torch_threads():
         if not _torch_threads_set:
             import torch
 
-            torch.set_num_threads(THREADS)
+            if THREADS:
+                torch.set_num_threads(THREADS)
             _torch_threads_set = True
 
 
