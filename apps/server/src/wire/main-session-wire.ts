@@ -732,8 +732,7 @@ export const MainSessionAsk = MainSessionAskFields.refine(
   })
   .refine(
     ({ key: _key, reminder, ...rest }) =>
-      reminder === undefined ||
-      Object.values(rest).every((v) => v === undefined),
+      reminder === undefined || Object.keys(rest).length === 0,
     { message: "`reminder` goes alone" }
   )
   .refine((a) => a.speechStart === undefined || a.wakeStart !== undefined, {

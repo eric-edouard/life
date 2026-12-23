@@ -20,11 +20,11 @@ const stored = (value: Fields[keyof Fields]): SQLQueryBindings => {
 
 /** Sets `fields` on reminder `id`, unless his deletion blanked it. */
 export const updateReminder = (db: Database, id: string, fields: Fields) => {
-  const names = Object.keys(fields) as (keyof Fields)[];
+  const entries = Object.entries(fields);
   runWrite(
     db,
-    `update reminder set ${names.map((n) => `${n} = ?`).join(", ")} where id = ? and deleted_at is null`,
-    [...names.map((n) => stored(fields[n])), id]
+    `update reminder set ${entries.map(([name]) => `${name} = ?`).join(", ")} where id = ? and deleted_at is null`,
+    [...entries.map(([, value]) => stored(value)), id]
   );
 };
 
@@ -103,10 +103,7 @@ export const ringReminder = (
   });
 
 /** Takes the ring of `r` off the thread when nobody answered it and it stopped mattering; tried again while it is the newest entry. */
-export const clearRing = (
-  db: Database,
-  r: Pick<Reminder, "entry_id" | "id">
-) =>
+export const clearRing = (db: Database, r: Pick<Reminder, "entry_id" | "id">) =>
   writing(db, () => {
     if (r.entry_id !== null && removeRingEntry(db, r.entry_id)) {
       updateReminder(db, r.id, { again_at: null, entry_id: null });

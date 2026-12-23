@@ -2,8 +2,8 @@ import type { Database } from "bun:sqlite";
 
 import { DAY, MIN } from "../core/clock";
 import { parseJsonWith } from "../core/json";
-import { pushIdOf } from "../core/push-id";
 import { systemZone } from "../core/platform";
+import { pushIdOf } from "../core/push-id";
 import { deletionsNow } from "../memory/corrections/corrections";
 import { zoneNow } from "../memory/time/zone-store";
 import { hasTable } from "./agent-service-shape";
@@ -72,8 +72,7 @@ const readRows = (
     : [];
 
 /** The reminders still waiting to ring or to be answered, oldest first. */
-export const openRemindersOf = (db: Database) =>
-  readRows(db, "state = 'open'");
+export const openRemindersOf = (db: Database) => readRows(db, "state = 'open'");
 
 /** The open ones, and those that ended in the last day, so "put it back" finds its reminder. */
 export const remindersTold = (db: Database, now: Date) =>

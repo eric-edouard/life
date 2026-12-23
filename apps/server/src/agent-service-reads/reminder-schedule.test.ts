@@ -13,7 +13,7 @@ const PARIS = "Europe/Paris";
 const BANGKOK = "Asia/Bangkok";
 const at = (wall: string, zone = PARIS) =>
   Temporal.PlainDateTime.from(wall).toZonedDateTime(zone);
-const next = (s: unknown, last: string, zone = PARIS, lastZone = zone) =>
+const ringAfter = (s: unknown, last: string, zone = PARIS, lastZone = zone) =>
   nextRingOf(ReminderSchedule.parse(s), zone, at(last, lastZone))
     ?.toPlainDateTime()
     .toString();
@@ -35,14 +35,18 @@ const daily = (hm: string) => ({
 });
 
 test("once, daily, on named days, every other week, the first Monday, the last day, twice a day", () => {
-  expect(next({ at: "2026-12-24T09:00" }, "2026-12-23T10:00")).toBe(
+  expect(ringAfter({ at: "2026-12-24T09:00" }, "2026-12-23T10:00")).toBe(
     "2026-12-24T09:00:00"
   );
-  expect(next({ at: "2026-12-24T09:00" }, "2026-12-24T09:00")).toBeUndefined();
-  expect(next(daily("09:00"), "2026-12-23T10:00")).toBe("2026-12-24T09:00:00");
+  expect(
+    ringAfter({ at: "2026-12-24T09:00" }, "2026-12-24T09:00")
+  ).toBeUndefined();
+  expect(ringAfter(daily("09:00"), "2026-12-23T10:00")).toBe(
+    "2026-12-24T09:00:00"
+  );
   // Not on weekends: Friday's is followed by Monday's.
   expect(
-    next(
+    ringAfter(
       { ...daily("09:00"), days: ["mon", "tue", "wed", "thu", "fri"] },
       "2026-12-25T09:00"
     )
@@ -71,7 +75,7 @@ test("once, daily, on named days, every other week, the first Monday, the last d
     ).map((r) => r.slice(0, 10))
   ).toEqual(["2027-01-04", "2027-02-01"]);
   expect(
-    next(
+    ringAfter(
       {
         at: "2027-01-01T09:00",
         every: { n: 1, unit: "month" },
@@ -81,7 +85,7 @@ test("once, daily, on named days, every other week, the first Monday, the last d
     )
   ).toBe("2027-02-28T09:00:00");
   expect(
-    next(
+    ringAfter(
       { at: "2027-01-31T09:00", every: { n: 1, unit: "month" } },
       "2027-02-01T10:00"
     )
@@ -94,7 +98,7 @@ test("once, daily, on named days, every other week, the first Monday, the last d
     "2026-12-24T21:00+01:00",
   ]);
   expect(
-    next(
+    ringAfter(
       { at: "2024-02-29T09:00", every: { n: 1, unit: "year" } },
       "2026-12-23T10:00"
     )
@@ -106,7 +110,7 @@ test("every minute has no cap; between hours it starts again each day; it stops 
     at: "2026-12-23T10:00:00Z",
     every: { n: 1, unit: "minute" },
   };
-  expect(next(minute, "2026-12-23T11:00")).toBe("2026-12-23T11:01:00");
+  expect(ringAfter(minute, "2026-12-23T11:00")).toBe("2026-12-23T11:01:00");
   const office = {
     at: "2026-12-23T00:00",
     between: { from: "09:00", to: "17:00" },
@@ -119,7 +123,7 @@ test("every minute has no cap; between hours it starts again each day; it stops 
     "2026-12-28T09:00+01:00",
   ]);
   expect(
-    next(
+    ringAfter(
       { ...daily("09:00"), until: "2026-12-24T23:59" },
       "2026-12-24T09:00:03"
     )
@@ -185,9 +189,9 @@ test("a trip the same day: no second nine going west; a nine passed over going e
     "2026-12-23T09:00:00+07:00[Asia/Bangkok]"
   );
   const inTwenty = { at: "2026-12-23T03:20:00.000Z" };
-  expect(
-    nextRingOf(inTwenty, BANGKOK, paris)?.toInstant().toString()
-  ).toBe("2026-12-23T03:20:00Z");
+  expect(nextRingOf(inTwenty, BANGKOK, paris)?.toInstant().toString()).toBe(
+    "2026-12-23T03:20:00Z"
+  );
 });
 
 test("after a long sleep only the newest missed ring is due", () => {
@@ -202,7 +206,11 @@ test("after a long sleep only the newest missed ring is due", () => {
   ).toBe("2026-12-23T10:00:00");
   expect(performance.now() - started).toBeLessThan(200);
   expect(
-    dueRingOf(ReminderSchedule.parse(daily("09:00")), at("2026-12-10T09:00"), now)
+    dueRingOf(
+      ReminderSchedule.parse(daily("09:00")),
+      at("2026-12-10T09:00"),
+      now
+    )
       ?.toPlainDate()
       .toString()
   ).toBe("2026-12-23");
@@ -224,7 +232,7 @@ test("a schedule that means nothing is refused; one that never rings has no next
     expect(ReminderSchedule.safeParse(bad).success).toBe(false);
   }
   expect(
-    next(
+    ringAfter(
       {
         at: "2026-02-01T09:00",
         every: { n: 12, unit: "month" },

@@ -126,7 +126,12 @@ const scheduleOf = (
   if (at === undefined && inMinutes === undefined && !when.every) {
     throw notDone("say when it rings: `at` or `inMinutes`.");
   }
-  if (at === undefined && inMinutes === undefined && !isByTheClock && !when.times) {
+  if (
+    at === undefined &&
+    inMinutes === undefined &&
+    !isByTheClock &&
+    !when.times
+  ) {
     throw notDone("say the time of day: `at` or `times`.");
   }
   const instant = instantIn(inMinutes ?? 0, now);
@@ -372,13 +377,15 @@ function answerInWords(
   }
   if (c.action === "done" && r.schedule.every === undefined) {
     // Done before it rang: its one time is behind it.
-    finishRing(db, { ...r, last: nextRingOf(r.schedule, zone, r.last) ?? r.last }, now);
+    finishRing(
+      db,
+      { ...r, last: nextRingOf(r.schedule, zone, r.last) ?? r.last },
+      now
+    );
     return;
   }
   if (!isStanding(r, now)) {
-    throw notDone(
-      "no ring of it waits for his answer: `change` moves it."
-    );
+    throw notDone("no ring of it waits for his answer: `change` moves it.");
   }
   if (c.action === "done") {
     finishRing(db, r, now);

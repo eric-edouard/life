@@ -77,7 +77,7 @@ public struct ThreadNotification: Sendable, Equatable {
             return Self(
                 kind: "thread.answered", entryId: entry.id, title: reminder.title,
                 body: clipped(plainPreview(of: rest), to: previewLimit),
-                reminder: (try? JSONEncoder().encode(reminder)).map { String(decoding: $0, as: UTF8.self) })
+                reminder: (try? JSONEncoder().encode(reminder)).flatMap { String(bytes: $0, encoding: .utf8) })
         }
 
         // Direct answer or own error always takes precedence over a shared steered reply.

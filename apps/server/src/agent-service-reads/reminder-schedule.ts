@@ -15,7 +15,8 @@ const WALL_DATE = 11;
 
 const isWall = (s: string) => {
   try {
-    return WALL.test(s) && Temporal.PlainDateTime.from(s) !== null;
+    Temporal.PlainDateTime.from(s);
+    return WALL.test(s);
   } catch {
     return false;
   }
@@ -126,28 +127,21 @@ const isRepeatDay = (
   }
   const isNamed = s.days !== undefined || s.monthDays !== undefined;
   const months = (d.year - from.year) * 12 + d.month - from.month;
-  switch (every.unit) {
-    case "day":
-      return from.until(d).days % every.n === 0;
-    case "week":
-      return isNamed
-        ? (mondayOf(from).until(mondayOf(d)).days / DAYS_IN_WEEK) % every.n ===
-            0
-        : from.until(d).days % (DAYS_IN_WEEK * every.n) === 0;
-    case "month":
-      return (
-        months % every.n === 0 &&
-        (isNamed || d.day === Math.min(from.day, d.daysInMonth))
-      );
-    case "year":
-      return (
-        months % (12 * every.n) === 0 &&
-        (isNamed || d.day === Math.min(from.day, d.daysInMonth))
-      );
-    case "hour":
-    case "minute":
-      return true;
+  if (every.unit === "day") {
+    return from.until(d).days % every.n === 0;
   }
+  if (every.unit === "week") {
+    return isNamed
+      ? (mondayOf(from).until(mondayOf(d)).days / DAYS_IN_WEEK) % every.n === 0
+      : from.until(d).days % (DAYS_IN_WEEK * every.n) === 0;
+  }
+  if (every.unit === "month" || every.unit === "year") {
+    return (
+      months % (every.unit === "year" ? 12 * every.n : every.n) === 0 &&
+      (isNamed || d.day === Math.min(from.day, d.daysInMonth))
+    );
+  }
+  return true;
 };
 
 const startOf = (s: Fields, zone: string): Zoned =>
@@ -163,7 +157,10 @@ const ringsOfDay = (
   d: Temporal.PlainDate
 ): Zoned[] => {
   const at = (hm: string) =>
-    d.toZonedDateTime({ plainTime: Temporal.PlainTime.from(hm), timeZone: zone });
+    d.toZonedDateTime({
+      plainTime: Temporal.PlainTime.from(hm),
+      timeZone: zone,
+    });
   if (s.between === undefined) {
     const times = s.times ?? [s.at.slice(WALL_DATE)];
     return times.map(at).toSorted(compare);

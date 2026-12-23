@@ -63,7 +63,10 @@ function advance(db: Database, r: Reminder, now: Date): number | undefined {
     Date.parse(at) + r.stale_minutes * MIN <= now.getTime();
   const dueAt = scheduled?.toInstant().toString() ?? again;
 
-  if (dueAt !== undefined && !isStale(scheduled ? dueAt : (r.due_at ?? dueAt))) {
+  if (
+    dueAt !== undefined &&
+    !isStale(scheduled ? dueAt : (r.due_at ?? dueAt))
+  ) {
     const isLate =
       now.getTime() - Date.parse(dueAt) > LATE_AFTER_MS &&
       (scheduled !== undefined || r.answered === "later");
@@ -109,7 +112,7 @@ function advance(db: Database, r: Reminder, now: Date): number | undefined {
 export function ringDueReminders({ db }: Pick<AgentService, "db">) {
   blankDeletedReminders(db);
   const now = clock();
-  let failed: unknown;
+  let failed: Error | undefined;
   for (const r of openRemindersOf(db)) {
     try {
       const entry = advance(db, r, now);
@@ -119,11 +122,11 @@ export function ringDueReminders({ db }: Pick<AgentService, "db">) {
         startThreadPushRetries(db, entry);
       }
     } catch (error) {
-      failed ??= error;
+      failed ??= error instanceof Error ? error : new Error(String(error));
     }
   }
   // The tick says it once a day (`runPhases`), and tries again at the next.
-  if (failed !== undefined) {
+  if (failed) {
     throw failed;
   }
 }
@@ -176,7 +179,10 @@ export const answerReminder = (
     if (!r || ring > r.ring) {
       return GONE;
     }
-    if (ring < r.since_ring || (ring === r.ring && r.answered === answer && at === undefined)) {
+    if (
+      ring < r.since_ring ||
+      (ring === r.ring && r.answered === answer && at === undefined)
+    ) {
       return undefined;
     }
     if (answer === "done" && (r.answered === "done" || r.state === "stopped")) {
@@ -193,18 +199,14 @@ export const answerReminder = (
       if ((r.answered ?? "later") !== "later" || isRingOver(r, now)) {
         return CHANGED;
       }
-      if (at !== undefined && isPastDue(at, now)) {
+      const due =
+        at === undefined
+          ? now.getTime() + (minutes ?? LATER_MINUTES) * MIN
+          : Date.parse(at);
+      if (due <= now.getTime()) {
         return PASSED;
       }
-      putOffRing(
-        db,
-        r,
-        new Date(
-          at === undefined
-            ? now.getTime() + (minutes ?? LATER_MINUTES) * MIN
-            : Date.parse(at)
-        ).toISOString()
-      );
+      putOffRing(db, r, new Date(due).toISOString());
       return undefined;
     }
     finishRing(db, r, clock());
@@ -223,8 +225,12 @@ export const reminderLineOf = (r: Reminder) => {
     said: r.said,
     schedule: r.schedule,
     zone: r.zone ?? "where he is",
-    ...(r.again_minutes === null ? {} : { ringsAgainEveryMinutes: r.again_minutes }),
-    ...(r.stale_minutes === null ? {} : { stopsMatteringAfterMinutes: r.stale_minutes }),
+    ...(r.again_minutes === null
+      ? {}
+      : { ringsAgainEveryMinutes: r.again_minutes }),
+    ...(r.stale_minutes === null
+      ? {}
+      : { stopsMatteringAfterMinutes: r.stale_minutes }),
     state: r.state,
     ...(next ? { next: wallOf(next) } : {}),
     ...(r.entry_id === null
