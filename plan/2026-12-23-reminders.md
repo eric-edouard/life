@@ -147,7 +147,7 @@ Each PR is something he can use.
 4. **Meaning waits**, through the observer.
 5. **Android alarms.**
 
-What he sees uses the blocks that exist until he picks a design; then it is drawn as picked. Overlap to watch: #4918 and #4873 (first message), #4735, #4908, and the Android thread and notification PRs.
+The approved design is drawn right after 1, as its own PR. Overlap to watch: #4918 and #4873 (first message), #4735, #4908, and the Android thread and notification PRs.
 
 ## Done when
 
@@ -167,7 +167,11 @@ What he sees uses the blocks that exist until he picks a design; then it is draw
 ## His call
 
 - "Remind me" stays in Life, not Apple Reminders: settled, 23 Dec.
-- The designs: open.
+- The designs: approved, 23 Dec ("I really like the designs that you did, it's all really great"), after the open choices were listed to him with a recommendation each. Taken as those: Later asks when; several waiting show together in one message, a row each (this replaces "each answer belongs to its own message"); the reminder row, "Not things like this" and the setup label are kept. Source: `docs/design/2026-12-23-reminders/` on `design/reminders`.
+
+## With the context thread (ad41a35d)
+
+It owns what Life knows: his page, the injected matter lines, the order of the night (#4931). This one owns when Life speaks. Open reminders are their own short section for the main session, never on the page. A judged wake opens the source before telling him: a wrong fact on the page would become a wrong notification. One re-read, not two, if both change the observer.
 
 ## Review
 
