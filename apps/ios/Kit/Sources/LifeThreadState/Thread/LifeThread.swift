@@ -1202,6 +1202,15 @@ public final class LifeThread {
         heyLife.speechEnded(wakeStart: wakeStart, at: end, request: request)
     }
 
+    /// The voice check of the ask `ask` began or ended (`HeyLifeAsks.checking`).
+    public func checkingHeyLife(ask: UUID, _ isChecking: Bool) { heyLife.checking(ask: ask, isChecking) }
+
+    /// His computer says it is writing the ask's recording down (`HeyLifeAsks.computerTranscribing`).
+    public func computerTranscribingHeyLife(ask: UUID) { heyLife.computerTranscribing(ask: ask) }
+
+    /// The phone's uploads reached the computer through `sentThrough` (`HeyLifeAsks.uploaded`).
+    public func uploadsReached(through sentThrough: Date) { heyLife.uploaded(through: sentThrough) }
+
     /// The pendant's live level (0 to 1) now, while an ask listens (`HeyLifeAsks.heard(level:at:joinGap:)`).
     public func heardLevel(_ level: Double, at: Date) {
         guard heyLife.shown?.isHearing(at: at) == true else { return }

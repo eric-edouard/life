@@ -73,10 +73,14 @@ final class HeyLifeLiveActivity {
         }
     }
 
+    /// Told when his computer pushed that it is writing an ask's recording down.
+    var onComputerTranscribing: ((UUID) -> Void)?
+
     /// His live words are merged back into each state his computer pushes (`HeyLifeOutside.pushed`).
     private func pushed(_ state: LifeActivityState) {
         guard case .heyLife(let ask) = state.lead else { return }
         run(outside.pushed(ask, now: .now))
+        if ask.phase == .transcribing { onComputerTranscribing?(ask.id) }
     }
 
     private func run(_ commands: [HeyLifeOutside.Command]) {

@@ -175,8 +175,10 @@ The same Live Activity follows it, started
 by the phone itself while Life is in front, else by the Mac's push the moment his wake reaches it; the Mac pushes each
 later state to it, so it moves on with Life asleep. "Life is listening…" (after the owner's "Hey Life request heard"
 alert; the pendant's live level while Life is in front;
-"You can keep talking." only while Life would still join his speech, two minutes at most), Transcribing… (at once
-when the phone hears his speech end, two seconds of quiet after it), Life is
+"You can keep talking." only while Life would still join his speech, two minutes at most), then, once the phone
+hears his speech end (two seconds of quiet after it), only what is true: "Confirming it’s you…" while the phone's
+own check runs, "Sending it to your computer…" while the pendant's audio is still on its way, "Transcribing…" once
+the computer says it is writing it down or has the audio; the words cross-fade in place. Then Life is
 answering (as above), Life answered you (the answer's first line), or ended with the reason in
 full. One mark
 carries it, changing form: level bars, one writing line, Life's L, a calm tick, or the flag. The whole

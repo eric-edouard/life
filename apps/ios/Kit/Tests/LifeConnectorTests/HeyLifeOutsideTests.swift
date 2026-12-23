@@ -1,5 +1,6 @@
 import Foundation
 import Glance
+import LifeThreadState
 import Testing
 
 // What the phone does outside Life for its newest "Hey Life" ask: the commands `HeyLifeLiveActivity` carries out.
@@ -135,6 +136,44 @@ private func ask(id: UUID = UUID(), _ phase: HeyLifeState.Phase, level: Double? 
     #expect(outside.pushed(ask(id: listening.id, .answering(entry: 3, step: nil)), now: t0) == [])
     // Another ask's state is not this one's.
     #expect(outside.pushed(ask(.transcribing), now: t0) == [])
+}
+
+@Test func aPushArrivingMidCheckKeepsTheCheckSaid() {
+    var outside = HeyLifeOutside()
+    var checking = ask(.transcribing)
+    checking.waitingOn = .confirming
+    _ = outside.follow(checking, now: t0)
+    _ = outside.adopted(now: t0)
+    let pushed = ask(id: checking.id, .transcribing)
+    #expect(outside.pushed(pushed, now: t0) == [.update(checking)])
+    // No check in flight: the computer's "transcribing" replaces "sending".
+    var sending = checking
+    sending.waitingOn = .sending
+    _ = outside.follow(sending, now: t0.addingTimeInterval(1))
+    #expect(outside.pushed(pushed, now: t0.addingTimeInterval(1)) == [])
+}
+
+@Test func eachWaitHasItsOwnWords() {
+    var waiting = ask(.transcribing)
+    let titles = [HeyLifeWait.confirming, .sending, nil].map { wait in
+        waiting.waitingOn = wait
+        return HeyLifePresentation(waiting).title
+    }
+    #expect(titles == ["Confirming it’s you…", "Sending it to your computer…", "Transcribing…"])
+}
+
+@Test func sendingEndsWhenTheUploadsReachThePastOfHisSpeechOrTheComputerSaysSo() {
+    var asks = HeyLifeAsks()
+    asks.heard(.init(start: t0, end: t0.addingTimeInterval(1)), joinGap: 15)
+    asks.speechEnded(wakeStart: t0, at: t0.addingTimeInterval(4))
+    #expect(asks.shown?.waitingOn == .sending)
+    asks.uploaded(through: t0.addingTimeInterval(2))
+    #expect(asks.shown?.waitingOn == .sending)
+    var byUpload = asks
+    byUpload.uploaded(through: t0.addingTimeInterval(4))
+    #expect(byUpload.shown?.phase == .transcribing && byUpload.shown?.waitingOn == nil)
+    asks.computerTranscribing(ask: HeyLifeState.id(wakeStart: t0))
+    #expect(asks.shown?.waitingOn == nil)
 }
 
 @Test func stalePushAndRemoteEndNeverKillActiveContinuationOrNewerSpeech() {

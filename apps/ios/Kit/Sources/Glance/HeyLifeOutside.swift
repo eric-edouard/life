@@ -195,9 +195,10 @@ public struct HeyLifeOutside: Equatable, Sendable {
             sentAt = now
             return [.update(current)]
         }
-        guard state.words == nil, let words = current.words else { return [] }
         var merged = state
-        merged.words = words
+        merged.words = state.words ?? current.words
+        // Its "transcribing" says nothing of the check this phone still has in flight.
+        if state.phase == .transcribing, current.waitingOn == .confirming { merged.waitingOn = .confirming }
         guard HeyLifePresentation(merged) != HeyLifePresentation(state) else { return [] }
         (sent, sentAt) = (merged, now)
         return [.update(merged)]
