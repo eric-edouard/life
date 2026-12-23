@@ -32,7 +32,9 @@ public enum DraftReadyNotification {
     /// from the kept card) for a mail, a reaction, a reply or a draft with files, whose notification would not show all
     /// it sends.
     public static func words(of draft: RequestForOwner.Draft) -> [String] {
-        guard !draft.isMail, draft.reaction == nil, draft.quoted == nil, draft.files?.isEmpty != false else {
+        guard draft.replacesMessage == nil, !draft.isMail, draft.reaction == nil, draft.quoted == nil,
+            draft.files?.isEmpty != false
+        else {
             return []
         }
         return draft.bubbleWords
@@ -82,6 +84,11 @@ public enum DraftReadyNotification {
     public static func isUnchanged(_ bubbles: [String], kept: Kept) -> Bool { digest(of: bubbles) == kept.digest }
 
     public static func title(to name: String) -> String { "Draft for \(name) is ready" }
+
+    /// His own title over the usual one: it cannot displace the recipient from the start of a sendable preview.
+    public static func title(_ own: String, over usual: String, to name: String) -> String {
+        own.hasPrefix(usual) ? own : "\(name) · \(own)"
+    }
 
     /// Who the draft is for, read back from a title shown (`title(to:)`): the name is kept nowhere else. Nil for any
     /// other title.

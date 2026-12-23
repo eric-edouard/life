@@ -42,6 +42,22 @@ final class OnboardingStore {
         Self.activeAccesses.filter { PhoneAccess.isPending(status($0)) }
     }
 
+    /// Setup's steps only this phone can tell of, by id: done or not. One he left here, or that it can't tell, is absent.
+    var setupFacts: [String: Bool] {
+        var facts: [String: Bool] = next == .setupInterview ? ["interview": false] : [:]
+        if record.answered.contains(.setupInterview), !record.left.contains(.setupInterview) {
+            facts["interview"] = true
+        }
+        guard permissions.hasRead else { return facts }
+        for (id, access) in [
+            ("health", PhoneAccess.health), ("notifications", .notifications), ("location", .location),
+        ]
+        where Self.activeAccesses.contains(access) && status(access) != .skipped {
+            facts[id] = !access.isShownInCard(status(access))
+        }
+        return facts
+    }
+
     /// The step to ask now: the setup interview once onboarding has begun.
     var next: OnboardingStep? { record.next() }
 

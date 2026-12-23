@@ -96,13 +96,13 @@ private struct HeadFace: View {
             if faces.count > 1 {
                 let small = size * 0.64
                 let step = size - small
-                Face(name: faces[0].name, pictureID: faces[0].pictureID, size: small)
-                    .cutUnder(size: small, at: CGSize(width: step, height: step))
+                faces[0].drawn(size: small)
+                    .cutUnder(faces[1].kind, size: small, at: CGSize(width: step, height: step))
                     .frame(width: size, height: size, alignment: .topLeading)
-                Face(name: faces[1].name, pictureID: faces[1].pictureID, size: small)
+                faces[1].drawn(size: small)
                     .frame(width: size, height: size, alignment: .bottomTrailing)
             } else {
-                Face(name: faces.first?.name ?? name, pictureID: faces.first?.pictureID, size: size)
+                (faces.first ?? ChatFace(name: name, kind: nil)).drawn(size: size)
             }
         }
         .frame(width: size, height: size)

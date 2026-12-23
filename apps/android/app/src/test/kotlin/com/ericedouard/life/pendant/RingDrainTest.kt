@@ -156,6 +156,28 @@ class RingDrainTest {
         assertEquals("copied again, it stays in its life", Band.base(1), store.lifeBase)
     }
 
+    /** The app is updated in the middle of a copy, from the one source to a source per Omi: what the old one stored stays in
+     * its source, copied again or not, and only what follows goes to the new one. */
+    @Test fun anUpdateMidCopySplitsTheLifeOnceAndRepeatsNothing() {
+        val omi = FakeOmi(ringId = 7).apply { record(300) }
+        store.newLife("A", 7)
+        store.lastSeq = 59
+        store.sharedThrough = null
+        drain(omi)
+        fun bySource() = outbox.files().groupBy({ Outbox.sourceOf(it) }) { file -> Outbox.records(file).map { it.first - store.lifeBase }.toList() }
+            .mapValues { it.value.flatten() }
+        assertEquals(mapOf("android-omi" to (0L..59).toList(), "android-omi-a" to (60L..299).toList()), bySource())
+        omi.record(10)
+        drain(omi)
+        assertEquals((60L..309).toList(), bySource()["android-omi-a"])
+        // A cleared ring is a new life, all in its own source.
+        omi.clear(newId = 8)
+        omi.record(5)
+        drain(omi)
+        assertEquals(60, bySource()["android-omi"]?.size)
+        assertEquals(255, bySource()["android-omi-a"]?.size)
+    }
+
     /** What the first Omi still brings as he chooses the other is freed on it already: it stays in its own life. */
     @Test fun anotherOmiChosenDuringACopyMixesNothing() {
         store.recorder = "AA"

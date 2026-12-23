@@ -71,6 +71,7 @@
         "mutedUntil": null,
         "pinned": null
       },
+      "partyKind": "person",
       "person": "person:ben",
       "picture": {
         "id": "p_ben"

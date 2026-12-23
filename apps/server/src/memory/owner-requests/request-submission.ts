@@ -81,8 +81,8 @@ export const CHANGES = [
 /** Whether `changed` says the card is a redraft (`edit:tap` or `edit:words`). */
 export const isRedraftOf = (changed: readonly string[] | undefined) =>
   changed?.some((c) => c.startsWith("edit:")) === true;
-/** Draft parts only his typed card carries, for good: a forward, an edit of his own message. */
-const TYPED_ONLY = ["forwards", "replacesMessage"] as const;
+/** Draft parts only his typed card carries, for good: a forward. */
+const TYPED_ONLY = ["forwards"] as const;
 
 /** Why a card can't carry its draft's parts (`TYPED_ONLY`), in whole words; none when it can, and never for his typed card (`isTyped`). */
 export function draftPartsRefusalOf(

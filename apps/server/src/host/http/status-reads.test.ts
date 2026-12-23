@@ -1,10 +1,13 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
+import { Worker } from "node:worker_threads";
 
 import { notDone } from "../../core/refused";
 import type { readEngineCheck } from "../../models/llm";
+import { seedMatterEvents } from "../../test-data/test-matters";
 import { LOCAL_PORT } from "../connector/connector-http";
 import { keyRefusal, localKey } from "../connector/local-key";
 import { integrationsNow } from "../integrations/integrations";
+import { readMatterRowsNow } from "../matters/matter-rows";
 import {
   callOwnerSituation,
   callRunningMatters,
@@ -656,16 +659,34 @@ test("agent-service-blocked-by-matter-rows: the agent service gets the running m
     hostname: "127.0.0.1",
     port: 0,
   });
+  seedMatterEvents([
+    {
+      at: new Date().toISOString(),
+      goal: "Gran has her watch back",
+      id: "matter_aaaaaaaaaaaa",
+      matterKey: "matter_aaaaaaaaaaaa",
+      title: "Mend Gran's watch",
+    },
+  ]);
+  const posted = spyOn(Worker.prototype, "postMessage");
   try {
-    const { matters } = await callRunningMatters(
-      new URL("/running-matters", gateway.url).href
-    );
-    expect(Array.isArray(matters)).toBe(true);
+    const url = new URL("/running-matters", gateway.url).href;
+    const [{ matters }] = await Promise.all([
+      callRunningMatters(url),
+      callRunningMatters(url),
+    ]);
+    // gateway-frozen-by-matter-rows (23 Dec 2026): read on the gateway's own thread, his mic's first words waited 2 to 4 s.
+    // One worker read answers both asks.
+    expect(posted).toHaveBeenCalledTimes(1);
+    const rows = await readMatterRowsNow();
+    expect(matters.map((m) => m.id)).toEqual(["matter_aaaaaaaaaaaa"]);
+    expect(matters.map((m) => m.id)).toEqual(rows.matters.map((m) => m.id));
     // No situation written yet: nothing to tell.
     expect(
       await callOwnerSituation(new URL("/owner-situation", gateway.url).href)
     ).toEqual({ built: "", text: "" });
   } finally {
+    posted.mockRestore();
     await gateway.stop(true);
   }
 });

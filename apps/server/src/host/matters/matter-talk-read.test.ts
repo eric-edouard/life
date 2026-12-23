@@ -174,6 +174,28 @@ it("matter-wire-v2: a closed matter reads closed, with its ending and its proof"
   });
 });
 
+it("closed-proof-once: a closing that cites one record by two quotes gives it once", () => {
+  const id = "matter_00000000aa0a";
+  storedMatter(id, { heldSince: undefined, watch: undefined });
+  const at = "2026-12-04T09:58:00Z";
+  appendMatterEvent({
+    at: "2026-12-04T10:00:00.000Z",
+    by: "code",
+    ending: "done",
+    kind: "closed",
+    matterId: id,
+    refs: [
+      { at, quote: "Is it paid yet?", ref: "msg:whatsapp|asked" },
+      { at, quote: "Yes, all paid.", ref: "msg:whatsapp|paid" },
+      { at, quote: "Paid in cash.", ref: "msg:whatsapp|paid" },
+    ],
+  });
+  expect(readMatterTalk(id).closed?.refs.map((r) => r.ref)).toEqual([
+    "msg:whatsapp|asked",
+    "msg:whatsapp|paid",
+  ]);
+});
+
 it("junked-mail-closes-matter: a close because its mail went to junk reads why, in its history too", () => {
   const id = "matter_00000000aa09";
   storedMatter(id, {
