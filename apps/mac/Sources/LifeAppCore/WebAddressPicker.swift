@@ -39,6 +39,8 @@ public final class WebAddressPicker {
     public var readyAddress: String?
     /// Whether the current random address can still be renamed once via `changeWebAddress`.
     public var canChange = false
+    /// His earlier pick, while it waits on the phone: Continue asks for it by its name, or a random one would replace it.
+    public private(set) var customPick: String?
     /// A one-time rename currently finishing on the relay/certificate.
     public var pendingName: String?
     /// His own name rather than the shown one.
@@ -102,6 +104,7 @@ public final class WebAddressPicker {
         readyAddress = answer.readyAddress
         canChange = answer.canChange == true
         pendingName = answer.pendingName
+        customPick = answer.customPick
         if let address = answer.address {
             let label =
                 address
@@ -135,6 +138,17 @@ public final class WebAddressPicker {
         check = .none
         refused = nil
         requestedRenameAddress = nil
+    }
+
+    /// His earlier pick waits and nothing is claimed yet: a random name can still take its place.
+    public var canUseRandom: Bool { currentAddress == nil && customPick != nil }
+
+    /// "Use random name": his earlier pick is let go, and Life asks for a random one.
+    public func pickRandom() async {
+        customPick = nil
+        shown = nil
+        keepShown()
+        await pick()
     }
 
     static let checkDebounce: Duration = .milliseconds(450)
@@ -179,6 +193,15 @@ public final class WebAddressPicker {
 
     /// Continue goes: the shown name, an empty field, or a name the relay said is free.
     public var canContinue: Bool { !isOwn || name.isEmpty || check == .answered(.free) }
+
+    /// The words that go back to the shown name.
+    public var keepWords: String {
+        currentAddress != nil
+            ? "Keep current address" : customPick.map { "Keep \($0)" } ?? "Use random name"
+    }
+
+    /// Nothing was read yet: there is no address to show, and none to keep.
+    public var isUnread: Bool { (lastReadFailed || isReading) && shown == nil && currentAddress == nil }
 
     /// The name Continue takes, as the plate shows it.
     public var picked: String? { isOwn && !name.isEmpty ? name : shown }
@@ -254,7 +277,7 @@ public final class WebAddressPicker {
             end?(.failed)
             return
         }
-        await status.pickWebAddress(isOwn && !name.isEmpty ? name : nil) { [self] line in
+        await status.pickWebAddress(isOwn && !name.isEmpty ? name : customPick) { [self] line in
             switch line {
             case .stage(let s): passed.insert(s)
             case .done(let address): phase = .ready(address: address)

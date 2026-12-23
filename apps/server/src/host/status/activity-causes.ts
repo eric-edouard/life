@@ -1,3 +1,4 @@
+import type { HostPlatform } from "../platform/host-platform-contract";
 import { onThisComputer } from "./overview-words";
 
 // Why something failed, as Activity says it: one of a few plain causes, read from the error's own words. Those words are
@@ -24,9 +25,12 @@ const CAUSES: readonly (readonly [RegExp, string])[] = [
 /** What is said when no plain cause fits. */
 const OPEN_IT = "Open it for the details";
 
-export const causeOf = (error: unknown, isWindows: boolean): string =>
+export const causeOf = (
+  error: unknown,
+  computer: HostPlatform["computerWord"]
+): string =>
   onThisComputer(
     CAUSES.find(([is]) => typeof error === "string" && is.test(error))?.[1] ??
       OPEN_IT,
-    isWindows
+    computer
   );

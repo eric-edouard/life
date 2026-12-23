@@ -43,9 +43,12 @@ func answer(
     started: Bool = true, paired: Bool = true, login: Bool = false, checks: Bool = false,
     wanted: [[String]] = [["archive"]],
     fingerprint: String = "initial", gateway: String = "initial",
-    fullDiskAccess: Bool? = true, importRunning: Bool = false
+    fullDiskAccess: Bool? = true, backupKeyUnsaved: Bool = false, languages: [String]? = nil,
+    importRunning: Bool = false
 ) throws -> Info {
     let commands = String(decoding: try JSONEncoder().encode(wanted), as: UTF8.self)
+    // An array of plain words prints as JSON.
+    let owner = languages.map { #"{"name":"Sample Owner","languages":\#($0)}"# } ?? "null"
     let setup = String(decoding: try JSONEncoder().encode(try setupCatalog()), as: UTF8.self)
     let fdaJson: String = fullDiskAccess.map { $0 ? "true" : "false" } ?? "null"
     return
@@ -56,6 +59,7 @@ func answer(
                 {"started":\(started),"phonePaired":\(paired),"fullDiskAccess":\(fdaJson),"nightlyEveryMinutes":30,"restartAfterSeconds":5,
                  "gatewayCommand":["gateway"],"nightlyCommand":["memory","nightly"],
                  "supervised":\(commands),"status":{"url":"http://invalid.test/","key":"made-up"},
+                 "backupKeyUnsaved":\(backupKeyUnsaved),"owner":\(owner),
                  "openAtLogin":\(login),"importRunning":\(importRunning),"updateChecks":\(checks),"settingsFingerprint":"\(fingerprint)","gatewayFingerprint":"\(gateway)",
                  "setup":\(setup)}
                 """.utf8))
@@ -571,6 +575,15 @@ func secondaryOperationsSurfaceAndRecover() async throws {
     await supervisor.retry("voiceRefresh")
     #expect(!supervisor.failures.contains { $0.id == "voiceRefresh" })
     #expect(supervisor.failures.contains { $0.id == "voiceExport" && !$0.canRetry })
+    // Its place already holds something: what to do, and no "Try again", which can't work.
+    await supervisor.perform(.voiceExport) { 3 }
+    await supervisor.perform(.voiceImport) { 3 }
+    #expect(
+        supervisor.failures.filter { !$0.canRetry && $0.canDismiss }.map(\.reason) == [
+            "Choose an empty folder.", "This computer already has recordings.",
+        ])
+    await supervisor.perform(.voiceExport) { 1 }
+    #expect(supervisor.failures.contains { $0.reason == "Life couldn't export these recordings." })
     await supervisor.perform(.voiceImport) { 0 }
     #expect(supervisor.failures.map(\.id) == ["voiceExport"])
     await supervisor.perform(.voiceExport) { 0 }

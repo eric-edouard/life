@@ -102,7 +102,8 @@ import {
 
 /** How many days of the thread a page holds. */
 const PAGE_DAYS = 3;
-const ASK_UUID = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/iu;
+/** An ask's key as his phone names it. */
+export const ASK_UUID = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/iu;
 
 /** A thread item's state, the only place that names one. The phone alone adds `queued` (answered while offline). */
 export const ITEM_STATES = [
@@ -315,18 +316,30 @@ export function spokenAsksOf(
   return asks;
 }
 
+/** The error entry `e` reads with: its own, or `STALLED` once nothing works on it any more. */
+export const threadErrorOf = (
+  db: Database,
+  e: {
+    answer: string | null;
+    asked_at: string;
+    error: string | null;
+    id: number;
+  },
+  now: Date
+) =>
+  e.error ??
+  (e.answer === null &&
+  now.getTime() - Date.parse(e.asked_at) > UNDER_WAY_FOR &&
+  !isEntryUnderWay(db, e.id)
+    ? STALLED
+    : null);
+
 /** Shapes raw thread_entry rows with files, handed work, and grounded in-flight progress. */
 function shapeEntries(db: Database, rows: ThreadEntryRow[], now: Date) {
   const spoken = spokenAsksOf(rows);
   return rows.map((e) => {
     const source = e.askKey === null ? undefined : spoken.get(e.askKey);
-    const error =
-      e.error ??
-      (e.answer === null &&
-      now.getTime() - Date.parse(e.asked_at) > UNDER_WAY_FOR &&
-      !isEntryUnderWay(db, e.id)
-        ? STALLED
-        : null);
+    const error = threadErrorOf(db, e, now);
     const progress =
       e.answer === null && error === null
         ? threadEntryProgressOf(db, e.id)

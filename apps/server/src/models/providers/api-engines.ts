@@ -127,9 +127,10 @@ const Credits = z.object({
   data: z.object({ total_credits: z.number(), total_usage: z.number() }),
 });
 
-/** OpenRouter's balance, or null with no key set or a call that failed. Privacy: only that key goes to OpenRouter (SECURITY.md, "What leaves the Mac"); off with another engine. */
-export async function creditsNow() {
-  const key = process.env[ROUTERS.openrouter.key];
+/** OpenRouter's balance, or null with no key set or a call that failed. Privacy: only that key goes to OpenRouter (SECURITY.md, "What leaves the Mac"); off with another engine, but while he is choosing OpenRouter (`waitForOpenRouterCredits`). */
+export async function creditsNow(
+  key: string | undefined = process.env[ROUTERS.openrouter.key]
+) {
   if (!key) {
     return null;
   }

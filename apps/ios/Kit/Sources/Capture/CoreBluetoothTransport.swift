@@ -99,7 +99,7 @@ public actor CoreBluetoothTransport: PendantTransport {
     public func scan(for kind: DeviceKind?) {
         guard central.state == .poweredOn else { return }
         // Background scans must name a service; foreground ones do too, to save power.
-        let kinds: [DeviceKind] = kind.map { [$0] } ?? [.limitless, .omi]
+        let kinds: [DeviceKind] = kind.map { [$0] } ?? DeviceKind.allCases
         endPicking()
         central.scanForPeripherals(withServices: kinds.map { CBUUID(string: $0.advertisedService) })
     }
@@ -232,7 +232,9 @@ public actor CoreBluetoothTransport: PendantTransport {
 
     fileprivate func didDiscoverServices(_ target: CBPeripheral, error: (any Error)?) {
         guard error == nil, let services = target.services else { drop(target); return }
-        kind = services.contains { $0.uuid == omiStorageUUID } ? .omi : .limitless
+        // A device with neither service is no pendant this build knows: `reportReady` never hands it over.
+        let found = Set(services.map(\.uuid))
+        kind = found.contains(omiStorageUUID) ? .omi : found.contains(serviceUUID) ? .limitless : nil
         for service in services {
             switch service.uuid {
             case serviceUUID: target.discoverCharacteristics([controlUUID, dataUUID], for: service)

@@ -8,8 +8,6 @@ public struct HeyLifeOutside: Equatable, Sendable {
     public enum Command: Equatable, Sendable {
         /// End every activity running now but the one showing this ask (nil: every one), at once.
         case endAll(except: UUID?)
-        /// End every activity past its stale date: one an earlier run left, that no push moved on.
-        case endStale
         /// Start an activity for it, or take the one the Mac pushed for it; the owner answers `started`, `adopted` or
         /// `refused`.
         case start(HeyLifeState)
@@ -33,18 +31,46 @@ public struct HeyLifeOutside: Equatable, Sendable {
     private var sent: HeyLifeState?
     private var sentAt: Date?
     private var endsAt: Date?
+    /// The newest state his computer pushed of an entry of the followed ask.
+    private var computers: HeyLifeState?
 
     public init() {}
 
-    /// The app launched: the notification and the stale activities an earlier run left go. A live activity stays: the
-    /// Mac's pushes move it on and end it, and one it just started may be what woke the app.
-    public func launched() -> [Command] { [.endStale, .clearNotification] }
+    /// What the phone can tell of an answer now. `isWorkRunning`: what its entry handed over is still to be done (nil: no
+    /// read says). `isInFront`: he looks at Life, so its thread is up to date.
+    public struct Sight: Equatable, Sendable {
+        public var isWorkRunning: Bool?
+        public var isInFront: Bool
+
+        public init(isWorkRunning: Bool? = false, isInFront: Bool = true) {
+            (self.isWorkRunning, self.isInFront) = (isWorkRunning, isInFront)
+        }
+    }
+
+    /// Whether his computer ends the activity of an answered ask, never the phone: its work goes on, or his computer has
+    /// the entry and the phone, away or without a read of it, can't know whether any does.
+    private func isComputersToEnd(_ ask: HeyLifeState, _ sight: Sight) -> Bool {
+        guard let entry = ask.entry else { return false }
+        if sight.isWorkRunning == true { return true }
+        guard !sight.isInFront || sight.isWorkRunning == nil, let known = computers?.entry else { return false }
+        return entry <= known
+    }
+
+    /// His computer's last state shows again, and leads from here: what the phone alone made of speech that came to
+    /// nothing never stands over an answer, nor ends it.
+    private mutating func handBack(to state: HeyLifeState, now: Date) -> [Command] {
+        endsAt = nil
+        guard sent != state else { return [] }
+        (sent, sentAt) = (state, now)
+        return [.update(state)]
+    }
 
     /// The newest ask moved (nil: the thread started over).
-    public mutating func follow(_ ask: HeyLifeState?, now: Date) -> [Command] {
+    public mutating func follow(_ ask: HeyLifeState?, sight: Sight = Sight(), now: Date) -> [Command] {
         guard let ask else { return stop() }
         guard ask.id == followed else {
             (followed, dismissed, revived, sent, sentAt, endsAt, mode) = (ask.id, nil, nil, ask, now, nil, .starting)
+            computers = nil
             return [.endAll(except: ask.id), .start(ask)]
         }
         if dismissed == ask.id {
@@ -53,11 +79,25 @@ public struct HeyLifeOutside: Equatable, Sendable {
         }
         // Active speech resumed under the same wake after an earlier answer ended its activity: start a fresh one.
         if mode == .idle, ask != sent, ask.isBeforeEntry, ask.sent == nil {
-            (sent, sentAt, endsAt, mode) = (ask, now, nil, .starting)
+            (sent, sentAt, endsAt, computers, mode) = (ask, now, nil, nil, .starting)
             return [.endAll(except: nil), .start(ask)]
         }
         let step = ask.activityStep(after: sent, at: sentAt, now: now)
         guard step != .skip else { return [] }
+        if case .ended = ask.phase, mode == .activity, let computers { return handBack(to: computers, now: now) }
+        if mode == .activity, !sight.isInFront, let computers, let known = computers.entry {
+            // Away, the phone's word on an entry is old: his computer's outcome, or its newer entry, stands.
+            if let entry = ask.entry, entry < known || (entry == known && computers.isFinal) {
+                return handBack(to: computers, now: now)
+            }
+            // A join window that merely closed says nothing new, unless the phone is ahead of his computer.
+            var last = sent
+            last?.acceptsContinuation = ask.acceptsContinuation
+            if (ask.entry ?? known) == known, last == ask, !ask.isFinal {
+                sent = ask
+                return []
+            }
+        }
         let isNewPhase = sent?.phase != ask.phase
         (sent, sentAt) = (ask, now)
         switch mode {
@@ -74,7 +114,9 @@ public struct HeyLifeOutside: Equatable, Sendable {
                 endsAt = at
                 return [.update(ask), .expireAt(at)]
             case .end(let stays):
-                (mode, endsAt) = (.idle, nil)
+                endsAt = nil
+                if isComputersToEnd(ask, sight) { return [.update(ask)] }
+                mode = .idle
                 return [.end(ask, stays: stays)]
             }
         }
@@ -99,7 +141,8 @@ public struct HeyLifeOutside: Equatable, Sendable {
         return (wasNotified ? [.clearNotification] : []) + started(now: now)
     }
 
-    /// The owner deliberately dismissed the Live Activity for `id`: stay idle and never revive it for this ask.
+    /// The owner deliberately dismissed the Live Activity for `id`, or a newer ask took its place: stay idle and never
+    /// revive it for this ask.
     public mutating func activityDismissed(id: UUID) -> [Command] {
         guard followed == id else { return [] }
         dismissed = id
@@ -122,7 +165,7 @@ public struct HeyLifeOutside: Equatable, Sendable {
             return []
         }
         revived = id
-        (mode, endsAt, sentAt) = (.starting, nil, now)
+        (mode, endsAt, sentAt, computers) = (.starting, nil, now, nil)
         return [.start(current)]
     }
 
@@ -131,11 +174,12 @@ public struct HeyLifeOutside: Equatable, Sendable {
     /// words are merged back in so they never blank.
     public mutating func pushed(_ state: HeyLifeState, now: Date) -> [Command] {
         guard mode == .activity, state.id == followed, let current = sent else { return [] }
+        if let entry = state.entry, entry >= computers?.entry ?? 0 { computers = state }
         // Never let a push for an earlier entry overwrite active listening, an active continuation, or a newer entry.
         let isActiveContinuation = current.isContinuation == true && current.isBeforeEntry
         let isActivelyListening = current.phase == .listening && current.sent == nil
         let isOlderEntryPush: Bool = {
-            guard let pushedEntry = Self.entryID(of: state.phase), let currentEntry = Self.entryID(of: current.phase)
+            guard let pushedEntry = state.entry, let currentEntry = current.entry
             else { return false }
             return pushedEntry < currentEntry
         }()
@@ -152,13 +196,6 @@ public struct HeyLifeOutside: Equatable, Sendable {
         return [.update(merged)]
     }
 
-    private static func entryID(of phase: HeyLifeState.Phase) -> Int? {
-        switch phase {
-        case .answering(let id, _), .answered(let id, _), .entryEnded(let id, _, _): id
-        case .listening, .transcribing, .ended: nil
-        }
-    }
-
     /// iOS refused it an activity (the app in the background): the notification carries it.
     public mutating func refused() -> [Command] {
         mode = .notification
@@ -166,9 +203,14 @@ public struct HeyLifeOutside: Equatable, Sendable {
     }
 
     /// Its time came (`expireAt`): an answered activity whose join window closed ends with its normal Lock Screen stay;
-    /// an activity nothing moved on goes, as it shows when stale.
-    public mutating func expire(now: Date) -> [Command] {
+    /// an activity nothing moved on goes, as it shows when stale. One his computer is to end stays.
+    public mutating func expire(sight: Sight = Sight(), now: Date) -> [Command] {
         guard mode == .activity, let endsAt, now >= endsAt, let sent else { return [] }
+        if isComputersToEnd(sent, sight) {
+            self.endsAt = nil
+            return []
+        }
+        if !sent.hasEntry, let computers { return handBack(to: computers, now: now) }
         (mode, self.endsAt) = (.idle, nil)
         switch sent.phase {
         case .answered: return [.end(sent, stays: HeyLifeActivityStep.answerStays)]
@@ -185,6 +227,7 @@ public struct HeyLifeOutside: Equatable, Sendable {
             case .idle, .starting: []
             }
         (mode, followed, dismissed, sent, sentAt, endsAt) = (.idle, nil, nil, nil, nil, nil)
+        computers = nil
         return commands
     }
 }

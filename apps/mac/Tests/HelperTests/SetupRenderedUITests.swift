@@ -1282,7 +1282,7 @@ internal struct SetupRenderedUITests {
         #expect(setup.languageReadFailure != nil)
         #expect(RenderedSetupHarness.findButton(named: "Try again", in: hosting) != nil)
         #expect(RenderedSetupHarness.findButton(named: "Set up later", in: hosting) != nil)
-        #expect(RenderedSetupHarness.findButton(named: "Skip, I don't have a pendant", in: hosting) != nil)
+        #expect(RenderedSetupHarness.findButton(named: "Skip for now", in: hosting) != nil)
 
         // 8. BackupStep offers Stop waiting while startingBackup is in flight, View progress afterward, blocks overlapping retries, and preserves a late recovery key.
         setup.openFromClosing(.backup)

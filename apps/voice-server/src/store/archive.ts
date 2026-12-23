@@ -134,6 +134,9 @@ export function knownOwnerTables(): ReadonlySet<string> {
   return cachedOwnerTables;
 }
 
+/** An import or export refused because its place already holds something: trying again can't work. */
+export class OccupiedError extends Error {}
+
 export function assertEmptyArchive(file: string) {
   if (!existsSync(file)) {
     return;
@@ -157,7 +160,7 @@ export function assertEmptyArchive(file: string) {
       (name) => !(isMetadataTable(name) || known.has(name))
     );
     if (unexpected.length > 0) {
-      throw new Error(
+      throw new OccupiedError(
         `${file} (unexpected tables: ${unexpected.join(", ")}) holds an archive already`
       );
     }
@@ -172,7 +175,7 @@ export function assertEmptyArchive(file: string) {
       }
     }
     if (occupied.length > 0) {
-      throw new Error(
+      throw new OccupiedError(
         `${file} (${occupied.join(", ")}) holds an archive already`
       );
     }
