@@ -231,6 +231,7 @@
     "store/memory-lock.ts",
     "store/memory-paths.ts",
     "store/page-cursor.ts",
+    "store/projection.ts",
     "store/read-index.ts",
     "time/note-zones.ts",
     "time/zone-store.ts",

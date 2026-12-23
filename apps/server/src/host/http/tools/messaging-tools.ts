@@ -212,8 +212,8 @@ export function messagingToolsOf(
       isHisOnly: true,
       isOffered,
       name: "read_messaging_chat_page",
-      run: async ({ watch, ...a }) => {
-        const page = await readPage(a);
+      run: async ({ watch, ...a }, { isHisPhone }) => {
+        const page = await readPage(a, isHisPhone === true);
         // The page is open on his phone: its lease drives what only an open chat gets (iMessage typing).
         if (watch && a.chat) {
           takeChatLease(a.chat);
