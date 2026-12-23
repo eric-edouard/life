@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
@@ -19,7 +19,7 @@ import { createPromotableGateway } from "./minimal-gateway";
 // is told to a file, shows two pictures, and leaves as its first line says.
 
 const HELPER = `
-import { appendFileSync } from "node:fs";
+import { appendFileSync, existsSync } from "node:fs";
 const [log, verb] = process.argv.slice(2);
 const say = (line) => appendFileSync(log, line + "\\n");
 const frame = (kind, content) => {
@@ -37,6 +37,7 @@ process.stdout.on("error", () => undefined);
 if (verb === "release") { say("release"); process.exit(0); }
 if (verb === "still") { say("still"); frame(7, Buffer.from("a small picture")); process.exit(0); }
 say("start");
+while (existsSync(log + ".late")) { await Bun.sleep(5); }
 picture(1);
 let rest = "";
 for await (const chunk of process.stdin) {
@@ -233,6 +234,9 @@ function rig(change: Partial<ComputerScreenDeps> = {}) {
     at,
     exchange,
     helper: () => readFileSync(log, "utf8").trim().split("\n"),
+    /** Its helper holds its first picture back, until `false`. */
+    isLate: (is: boolean) =>
+      is ? writeFileSync(`${log}.late`, "") : rmSync(`${log}.late`),
     port,
     post,
     recorded,
@@ -462,7 +466,7 @@ describe("computer-screen-ends: every way a view ends ends its helper, and the p
   });
 });
 
-test("computer-screen-opening: the phone's ten seconds start with the helper, and the wait before it has its own end", async () => {
+test("computer-screen-opening: the phone's ten seconds don't start before the helper, and the wait before it has its own end", async () => {
   const lock = Promise.withResolvers<boolean>();
   const asked = Promise.withResolvers<void>();
   const isLocked = () => {
@@ -497,10 +501,43 @@ test("computer-screen-opening: the phone's ten seconds start with the helper, an
   await reached.promise;
   never.at.now = 15_001;
   never.tick();
-  expect(await (await waiting).why()).toBe("closed");
+  expect(await (await waiting).why()).toBe("failed");
   stuck.resolve(false);
   await helperGone(never);
   expect(never.helper()).toEqual([""]);
+});
+
+test("computer-screen-slow-start: a computer slow to its first picture is waited for, and one that gives none says it failed", async () => {
+  const hasStarted = async (r: ReturnType<typeof rig>) => {
+    while (r.helper()[0] !== "start") {
+      await Bun.sleep(5);
+    }
+  };
+  const slow = rig();
+  slow.isLate(true);
+  const opening = slow.view();
+  await hasStarted(slow);
+  slow.at.now = 14_900;
+  slow.tick();
+  slow.isLate(false);
+  const view = await opening;
+  // The phone's ten seconds start with that picture.
+  slow.at.now = 24_800;
+  slow.tick();
+  expect(await slow.post({ ack: 1, batch: 1, view: view.id })).toBe(200);
+  slow.at.now = 34_801;
+  slow.tick();
+  expect(await view.why()).toBe("closed");
+
+  const none = rig();
+  none.isLate(true);
+  const waiting = none.view();
+  await hasStarted(none);
+  none.at.now = 15_001;
+  none.tick();
+  expect(await (await waiting).why()).toBe("failed");
+  none.isLate(false);
+  await helperGone(none);
 });
 
 test("computer-screen-no-capture: a locked screen, one that can't be read, and a computer with no helper start nothing", async () => {
