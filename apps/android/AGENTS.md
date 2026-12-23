@@ -184,6 +184,10 @@ more case of `App.openRef`.
 - `voice/` is what his computer knows of his voice: `OwnerVoiceAPI` calls the voice server's `/owner-voice` routes by hand, over
   the pairing's own way (`Store.ownerVoice`), `OwnerVoice` keeps the answers for every page, `ClipPlayer` plays a clip from
   memory. Recording his voice needs the microphone, which this app doesn't ask for yet.
+- `dictation/` ports the iPhone's `FieldDictation`; no screen uses it yet. `DictationConsent` holds his yes to sending sound off the phone, for one
+  pairing only: anything unclear is the phone alone. `Dictation` is one field's run; its recording stays in `DictationRecordings` until its words are in the
+  field, he discards it, or a day after he was told it goes. A recording names the pairing it was made under and goes to no other computer.
+  It differs from the iPhone on purpose: a wider choice counts once Life took it, dropping a run leaves earlier recordings, and none goes unannounced.
 - Sync on is his setting on the Mac (`phone.androidSyncOn`), read and changed through `SettingsModel`: the app follows
   Life's on every foreground resume without echoing the value back. What he sets here holds at once and is owed to Life
   (`PendantStore.syncOwed`) until Life has it, as is a sync already on before Life held the switch;
