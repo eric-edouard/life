@@ -38,7 +38,7 @@ def parquet(path, label, most):
 
 def clips(source):
     if source.startswith("accented"):
-        return parquet(f"en_accented/test-0000{source[-1]}-of-00002.parquet", "accented:", 25)
+        return parquet(f"en_accented/test-0000{source[-1]}-of-00002.parquet", "accented:", 10)
     return parquet("fr/test-00000-of-00001.parquet", "voxfr", N) if source == "voxfr" else fleurs(source)
 
 
