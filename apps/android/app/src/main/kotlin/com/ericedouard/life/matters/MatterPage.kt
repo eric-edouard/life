@@ -182,6 +182,10 @@ private fun Opens(words: String, onClick: () -> Unit) {
     )
 }
 
+/** A matter in a list, its name once known. A tap opens its page. */
+@Composable
+fun MatterRow(app: App, id: String, name: String?) = Opens(name ?: "Matter") { app.pages.open(MatterPage(id, name)) }
+
 /** Who moves it next is his to change, and so is its end, each asked first. Nothing goes while his computer is out of reach. */
 @Composable
 private fun Holder(app: App, matter: Matter) {

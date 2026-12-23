@@ -88,6 +88,15 @@ class AnswerPartTest {
         for (text in listOf("```\nlife:place\n```", "Draft ready: [Kyoto Guide](life:artifact:art_1/rev_1).", "``life:place``")) assertEquals(listOf(Words(text)), AnswerPart.of(text))
     }
 
+    /** Read under the words that link to it: a record. Cards, people and matters have a page, and a web link is the phone's. */
+    @Test fun onlyARecordOpensInPlace() {
+        for (ref in listOf("obs_0123456789ab", "msg:whatsapp|1", "ep_0123456789ab", "matter_0123456789ab/thread")) assertEquals(ref, recordOf("life:$ref"))
+        assertEquals("msg:whatsapp|1", recordOf("life:msg:whatsapp%7C1"))
+        for (link in listOf(
+            "life:dec_0123456789ab", "life:person:ana", "life:matter_0123456789ab", "life://open?screen=thread", "life://pair?code=1", "https://a.test/obs_0123456789ab",
+        )) assertNull(link, recordOf(link))
+    }
+
     @Test fun aFenceInAQuoteIsABlockToo() =
         assertEquals(listOf(Block(LifeBlock.Place("Clinic", "1 Made Up Road"))), AnswerPart.of("> ```life:place\n> {\"name\":\"Clinic\",\"address\":\"1 Made Up Road\"}\n> ```"))
 

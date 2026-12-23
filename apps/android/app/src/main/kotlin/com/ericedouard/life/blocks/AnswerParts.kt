@@ -48,7 +48,6 @@ import com.ericedouard.life.people.PicturesBlock
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.CopyButton
 import com.ericedouard.life.ui.Face
-import com.ericedouard.life.ui.MarkdownWords
 import com.ericedouard.life.ui.Panel
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
@@ -63,14 +62,14 @@ import com.ericedouard.life.ui.title
 @Composable
 fun AnswerParts(app: App, parts: List<AnswerPart>, say: ((String) -> Boolean)?) = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
     for (part in parts) when (part) {
-        is AnswerPart.Words -> MarkdownWords(part.markdown, isAnswer = true)
+        is AnswerPart.Words -> AnswerWords(app, part.markdown)
         is AnswerPart.Block -> when (val block = part.block) {
             is LifeBlock.Phrase -> PhraseBlock(block, app.toasts::say)
             is LifeBlock.Place -> PlaceBlock(block, app.toasts::say)
             is LifeBlock.Question -> QuestionBlock(block, say)
             is LifeBlock.WhichPerson -> WhichPersonBlock(block, say)
-            is LifeBlock.Visual -> MarkdownWords(block.fallback, isAnswer = true)
-            is LifeBlock.Items -> QuietNote("Life lists cards here. They show in Inbox: lists in answers aren’t on Android yet.")
+            is LifeBlock.Visual -> AnswerWords(app, block.fallback)
+            is LifeBlock.Items -> ItemsBlock(app, block.refs)
             is LifeBlock.Pictures -> PicturesBlock(app, block.refs)
             LifeBlock.Settings -> QuietNote("Life shows settings here. Find them in Settings: here isn’t on Android yet.")
         }

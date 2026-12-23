@@ -1,14 +1,11 @@
 package com.ericedouard.life.people
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
@@ -20,8 +17,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -38,7 +33,7 @@ import com.ericedouard.life.cards.CardRow
 import com.ericedouard.life.connector.AskedFrom
 import com.ericedouard.life.connector.PersonNow
 import com.ericedouard.life.evidence.Evidence
-import com.ericedouard.life.matters.MatterPage
+import com.ericedouard.life.matters.MatterRow
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScrollingColumn
@@ -102,11 +97,7 @@ private fun Known(app: App, read: PersonNow) {
             SectionHeading("Active matters")
             BasicText("Quiet matters aren’t shown.", style = small(brand.muted))
             read.open.take(MATTERS_SHOWN).forEach { matter ->
-                Box(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(Brand.block)).background(brand.card)
-                        .clickable(role = Role.Button) { app.pages.open(MatterPage(matter.id, matter.name)) }.heightIn(min = 48.dp).padding(16.dp),
-                    Alignment.CenterStart,
-                ) { BasicText(matter.name, style = body(brand.ink)) }
+                MatterRow(app, matter.id, matter.name)
             }
         }
     }

@@ -456,19 +456,9 @@ class App(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** A `life:` ref tapped in Life's words, or linked. A kind with a page of its own is one more case here. */
+    /** A `life:` ref tapped in Life's words, or linked. */
     fun openRef(ref: String) {
-        val kind = LifeRef.of(ref).kind
-        val person = People.pageOf(ref)
-        pages.open(
-            when {
-                kind == "requestForOwner" -> CardPage(ref)
-                kind == "chat" -> ChatPage(ChatTarget(chat = ref), name = null)
-                person != null -> PersonPage(person)
-                Matters.hasPage(ref) -> MatterPage(ref)
-                else -> EvidencePage(ref)
-            },
-        )
+        pages.open(pageOf(ref))
     }
 
     private fun open(screen: ScreenLink) = when (screen) {
@@ -488,5 +478,18 @@ class App(application: Application) : AndroidViewModel(application) {
         const val DESIGN = "design"
         const val FULL_BYTES = 1L shl 20
         const val ADDING = "adding"
+    }
+}
+
+/** The page a `life:` ref opens. A kind with a page of its own is one more case here; any other is read in Life's words. */
+fun pageOf(ref: String): Page {
+    val kind = LifeRef.of(ref).kind
+    val person = People.pageOf(ref)
+    return when {
+        kind == "requestForOwner" -> CardPage(ref)
+        kind == "chat" -> ChatPage(ChatTarget(chat = ref), name = null)
+        person != null -> PersonPage(person)
+        Matters.hasPage(ref) -> MatterPage(ref)
+        else -> EvidencePage(ref)
     }
 }
