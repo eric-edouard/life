@@ -49,19 +49,23 @@ class PendantReadingTest {
         assertTrue(old.means, "3.0.19" in old.means)
     }
 
-    @Test fun settingsHomeSaysWhatThePageSays() {
+    @Test fun settingsHomeAndTheTabsSayWhatThePageSays() {
         fun home(status: PendantStatus, isSyncOn: Boolean = true, access: NearbyAccess = NearbyAccess.Allowed) =
-            read(status, isSyncOn = isSyncOn, access = access).onHome(status.uploadError, isSyncOn) { "9:41" }
+            read(status, isSyncOn = isSyncOn, access = access).inShort(status.uploadError, isSyncOn) { "9:41" }
         val failed = copied.copy(uploadError = "Made up")
-        assertEquals(PendantReading.OnHome("Synced to this phone at 9:41", needsHim = false), home(copied))
-        assertEquals(PendantReading.OnHome("Synced to this phone at 9:41. The last upload failed.", needsHim = true), home(failed))
-        assertEquals("a pause he chose", PendantReading.OnHome("Sync is off", needsHim = false), home(failed.copy(syncing = false), isSyncOn = false))
+        assertEquals(PendantReading.InShort("Synced to this phone at 9:41", needsHim = false, isOn = true), home(copied))
+        assertEquals(PendantReading.InShort("Synced to this phone at 9:41. The last upload failed.", needsHim = true, isOn = true), home(failed))
+        assertEquals("a pause he chose", PendantReading.InShort("Sync is off", needsHim = false, isOn = false), home(failed.copy(syncing = false), isSyncOn = false))
         assertEquals(
-            PendantReading.OnHome("Out of range. Bring it within a few metres.", needsHim = true), home(copied.after(LinkState.Waiting, NOW - 120_000)),
+            PendantReading.InShort("Out of range. Bring it within a few metres.", needsHim = true, isOn = true), home(copied.after(LinkState.Waiting, NOW - 120_000)),
         )
         assertEquals(
-            "taken back, with sync still on", PendantReading.OnHome("Not connected. Allow Nearby devices for Life.", needsHim = true),
+            "taken back, with sync still on", PendantReading.InShort("Not connected. Allow Nearby devices for Life.", needsHim = true, isOn = true),
             home(copied.copy(syncing = false), access = NearbyAccess.NotAsked),
+        )
+        assertEquals(
+            "a pause, refused for good", PendantReading.InShort("Sync is off", needsHim = false, isOn = false),
+            home(copied, isSyncOn = false, access = NearbyAccess.Refused),
         )
     }
 

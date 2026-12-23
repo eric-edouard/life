@@ -67,8 +67,8 @@ private fun connectionWord(isReached: Boolean?) = when (isReached) { true -> "Co
 internal val App.computerState: ComputerState get() = ComputerState.of(store.settingsModel.view, isLifeReached, sleptComputer.isAsleep)
 
 /**
- * Whether his computer sleeps since his Sleep now: until Life answers again. It still answers while it goes to sleep, and
- * those answers don't count. `answers` is another number after each answer of Life's.
+ * Whether his computer sleeps since his Sleep now: until its settings are read again, so what is said next is how it woke. It
+ * still answers while it goes to sleep, and those answers don't count. `answers` is another number after each read.
  */
 class SleptComputer(private val scope: CoroutineScope, private val goingMillis: Long = 10_000, private val answers: () -> Int) {
     private var sleptAt by mutableStateOf<Int?>(null)
