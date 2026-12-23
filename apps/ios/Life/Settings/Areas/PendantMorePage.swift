@@ -38,7 +38,10 @@ private struct PendantMoreContent: View {
 
     var body: some View {
         NamedPlacePage(area: .pendant) {
-            PlaceTileGrid { tiles }
+            VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
+                LastKnownLine()
+                PlaceTileGrid { tiles }
+            }
         } rows: {
             if wearsPendant, capture.hasKnownPendant {
                 SettingsRowButton(
