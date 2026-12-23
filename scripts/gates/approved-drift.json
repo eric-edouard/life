@@ -1726,10 +1726,10 @@
     "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
   },
   {
-    "after": ["sha256:011551117851854f"],
+    "after": ["sha256:ec3bb2374b913f5b"],
     "before": ["sha256:e0fc1d6ab3763b06"],
     "key": "tool:read_settings",
-    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Omitted control metadata on reads without key in read_settings (PR #4398, noted in coordinator update 9). The owner's plan of 22 Dec 2026 (plan/2026-12-22-visual-settings.md, PR 2 and PR 7; #4702 and #4717): the help lists the facts the settings pictures read."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Omitted control metadata on reads without key in read_settings (PR #4398, noted in coordinator update 9). The owner's plan of 22 Dec 2026 (plan/2026-12-22-visual-settings.md, PR 2 and PR 7; #4702 and #4717): the help lists the facts the settings pictures read. Owner, 23 Dec 2026, 06:59 UTC, the Settings thread (e00b8bcb): \"I think there should be a global thing like finish your setup if they haven't finished their setup\" (#4915): the help names `setupSteps`, what setup still lacks."
   },
   {
     "after": null,
@@ -2012,10 +2012,10 @@
     "ruling": "Owner, 17 Dec 2026, on #3316's business filter: \"good default is probably not hide business, it's hide ADS\" and \"We should have good defaults but allow user to do what they want\"; asked about the chat filter reader, answered \"Yes, on by default (Recommended)\": the tool takes one change of his chat filters (`filter`) in place of archiveKinds."
   },
   {
-    "after": ["sha256:7749c92c4b5261b9"],
+    "after": ["sha256:80e94e2f70c426d4"],
     "before": ["sha256:eb25e5d692fde9a7"],
     "key": "tool:read_chat_list",
-    "ruling": "Owner, 17 Dec 2026, on #3316's business filter: \"good default is probably not hide business, it's hide ADS\" and \"We should have good defaults but allow user to do what they want\"; asked about the chat filter reader, answered \"Yes, on by default (Recommended)\": the list answer carries his chat filters and why each caught chat is out, in place of archiveKinds, and `filter` lists what one keeps out."
+    "ruling": "Owner, 17 Dec 2026, on #3316's business filter: \"good default is probably not hide business, it's hide ADS\" and \"We should have good defaults but allow user to do what they want\"; asked about the chat filter reader, answered \"Yes, on by default (Recommended)\": the list answer carries his chat filters and why each caught chat is out, in place of archiveKinds, and `filter` lists what one keeps out. Owner, 23 Dec 2026, 06:13 UTC, thread \"Chat UI overhaul\" (63233384): \"when people react to our messages, how is that surfaced? only on the chat list row, like XXX? Uh, reacted this emoji to your message?\" (#4882): the help names the row's new `reaction`."
   },
   {
     "after": ["5"],
@@ -2713,10 +2713,10 @@
     "ruling": "Owner ruling 18 Dec 2026, \"Old agents are nuked\": tool-result rewriting had no runtime caller on the embedded T3 and was removed."
   },
   {
-    "after": ["sha256:3dd1f0f97039eef3"],
+    "after": ["sha256:98f08f33175d83c8"],
     "before": ["sha256:2a4402a4cc002d50"],
     "key": "tool:read_integrations",
-    "ruling": "Owner authorized the reviewed #4458 repair on 21 Dec 2026. Shorter setup summary for the tool list. The full page and permissions are unchanged. The owner said yes on 23 Dec 2026 (\"Yes to all six decisions\"): the credits requirement names `isUnread`, a balance that couldn’t be read (#4778)."
+    "ruling": "Owner authorized the reviewed #4458 repair on 21 Dec 2026. Shorter setup summary for the tool list. The full page and permissions are unchanged. The owner said yes on 23 Dec 2026 (\"Yes to all six decisions\"): the credits requirement names `isUnread`, a balance that couldn’t be read (#4778). Approved by the Unblocker (thread 3e4de0be) under the owner's delegation of 23 Dec 2026 (\"Feel free to make recommended decisions on my behalf\"), not the owner's own ruling (#4930): `howFarBack` choices show no price while a source just turned on is still counted. Undo: restore the old help text and drop this part."
   },
   {
     "after": ["sha256:d63f41cecbdb11e8"],
@@ -3439,10 +3439,10 @@
     "ruling": "Owner approved on 22 Dec 2026 (\"yes\" to the four-part voice naming plan, plan/2026-12-22-voice-naming-sure.md): the model judges its own confidence, and is told the recorder splits one person into several voices."
   },
   {
-    "after": ["[\"computer\",\"omi\"]"],
+    "after": ["[\"computer\",\"limitless\",\"omi\"]"],
     "before": ["[\"omi\"]"],
     "key": "const:PROCESSED_CODECS",
-    "ruling": "Owner ruling 22 Dec 2026 (\"Full send\", plan/2026-12-22-computer-reaches-you.md, Sound): a computer's calls arrive as pages under a `computer` codec."
+    "ruling": "Owner ruling 22 Dec 2026 (\"Full send\", plan/2026-12-22-computer-reaches-you.md, Sound): a computer's calls arrive as pages under a `computer` codec. Owner, 23 Dec 2026, 02:09 UTC, thread \"ANDROID\" (f280addf): \"migrate the ios app to android with full 1-1 parity\" (#4884): the computer reads the Limitless pages an Android phone sends, a format the iPhone app already decodes itself."
   },
   {
     "after": null,
@@ -3485,5 +3485,17 @@
     ],
     "key": "const:PERMISSION_STEPS",
     "ruling": "The owner approved setup's page \"Let your computer reach you\" and \"See my computer\" on a card on 23 Dec 2026 (plan/2026-12-22-computer-reaches-you.md, C2): their Mac steps."
+  },
+  {
+    "after": ["\"/\\\\.(tgs|was|lottie)$/i\""],
+    "before": ["\"/\\\\.(tgs|was)$/i\""],
+    "key": "const:LOTTIE",
+    "ruling": "Owner, 23 Dec 2026, 06:06 UTC, thread \"Chat UI overhaul\" (63233384), on what chat apps send: \"let's do like some proper scouting of all of the different content that can be rendered and that could not be rendered within the app\" and \"we would need to be able to show them like properly\" (#4881): an animated sticker that arrives as a .lottie file is drawn too."
+  },
+  {
+    "after": ["780"],
+    "before": ["512"],
+    "key": "const:THUMB_PX",
+    "ruling": "Approved by the Unblocker (thread 3e4de0be) on the owner's delegation, 23 Dec 2026; the number is the builder's (260 pt at 3x, #4877). Not the owner's own ruling. His words on chat photos and videos, 23 Dec 2026, 06:09 UTC, thread \"Chat UI overhaul\" (63233384): \"And then the media should just show beautifully.\""
   }
 ]

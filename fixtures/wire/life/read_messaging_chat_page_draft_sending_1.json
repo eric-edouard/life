@@ -52,6 +52,7 @@
       "sentByCard": "dec_000000000001",
       "sticker": null,
       "text": "Perfect, see you there",
+      "unavailable": null,
       "voice": null
     },
     {
@@ -77,6 +78,7 @@
       "sentByCard": null,
       "sticker": null,
       "text": "Dinner at 8 tonight?",
+      "unavailable": null,
       "voice": null
     }
   ],
