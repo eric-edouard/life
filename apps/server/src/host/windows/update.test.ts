@@ -2,6 +2,8 @@ import { expect, spyOn, test } from "bun:test";
 import {
   mkdirSync,
   mkdtempSync,
+  readdirSync,
+  readFileSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -557,6 +559,110 @@ test("readFeed checks res.ok and both readFeed and downloadUpdate pass an AbortS
     expect(seenSignals.every((s) => s instanceof AbortSignal)).toBe(true);
   } finally {
     rmSync(tmp, { force: true, recursive: true });
+  }
+});
+
+/** A server sending `chunks` pieces, one every `everyMs`, and then either ending or going quiet. */
+const slowServer = (chunks: number, everyMs: number, isEnding: boolean) =>
+  Bun.serve({
+    fetch: () =>
+      new Response(
+        new ReadableStream<Uint8Array>({
+          async start(controller) {
+            for (let i = 0; i < chunks; i += 1) {
+              controller.enqueue(new Uint8Array(1024).fill(i));
+              await Bun.sleep(everyMs);
+            }
+            if (isEnding) {
+              controller.close();
+            }
+          },
+        })
+      ),
+    hostname: "127.0.0.1",
+    idleTimeout: 0,
+    port: 0,
+  });
+
+test("windows-update-slow-download: a slow but steady download finishes, however long the whole takes", async () => {
+  const packages = mkdtempSync(join(tmpdir(), "life-update-slow-"));
+  using server = slowServer(10, 300, true);
+  const bytes = Buffer.concat(
+    Array.from({ length: 10 }, (_, i) => new Uint8Array(1024).fill(i))
+  );
+  const good = asset({
+    SHA256: new Bun.CryptoHasher("sha256").update(bytes).digest("hex"),
+    Size: bytes.length,
+  });
+  try {
+    // 3 seconds in all, over the 2 allowed without a byte: a busy computer has room between two pieces.
+    const file = await downloadUpdate(good, server.url.href, packages, 2000);
+    expect(readFileSync(file)).toEqual(bytes);
+  } finally {
+    rmSync(packages, { force: true, recursive: true });
+  }
+});
+
+test("windows-update-slow-download: one that goes quiet fails, says so, and leaves no file", async () => {
+  const packages = mkdtempSync(join(tmpdir(), "life-update-quiet-"));
+  using midway = slowServer(2, 1, false);
+  // Quiet from the start: not even an answer.
+  using mute = Bun.serve({
+    fetch: () => Promise.withResolvers<Response>().promise,
+    hostname: "127.0.0.1",
+    idleTimeout: 0,
+    port: 0,
+  });
+  const large = asset({ SHA256: "0".repeat(64), Size: 1024 * 1024 });
+  try {
+    for (const server of [midway, mute]) {
+      const errors: unknown[] = [];
+      const loop = updateLoopOf(
+        {
+          isIdle: () => true,
+          onError: (error) => {
+            errors.push(error);
+          },
+          quit: () => {
+            throw new Error("nothing to install");
+          },
+        },
+        {
+          check: () => Promise.resolve(large),
+          download: (wanted) =>
+            downloadUpdate(wanted, server.url.href, packages, 200),
+          handoffOf: () => undefined,
+        }
+      );
+      await loop.look();
+      await loop.accept(large.Version);
+      expect(String(errors[0])).toContain("nothing arrived for 200 ms");
+      expect(loop.trayUpdate()).toMatchObject({
+        error: UPDATE_DOWNLOAD_ERROR,
+        state: "error",
+      });
+      expect(readdirSync(packages)).toEqual([]);
+    }
+  } finally {
+    rmSync(packages, { force: true, recursive: true });
+  }
+});
+
+test("windows-update-slow-download: one larger than the feed says stops there and is refused", async () => {
+  const packages = mkdtempSync(join(tmpdir(), "life-update-large-"));
+  using server = slowServer(3, 1, false);
+  try {
+    await expect(
+      downloadUpdate(
+        asset({ SHA256: "0".repeat(64), Size: 1500 }),
+        server.url.href,
+        packages,
+        5000
+      )
+    ).rejects.toThrow("is not the file the feed names");
+    expect(readdirSync(packages)).toEqual([]);
+  } finally {
+    rmSync(packages, { force: true, recursive: true });
   }
 });
 

@@ -1,5 +1,5 @@
 import { existsSync, statSync } from "node:fs";
-import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, open, readFile, rm } from "node:fs/promises";
 import { basename, dirname, join, win32 } from "node:path";
 
 import { sliceWellFormedOf } from "../../core/clip-words";
@@ -29,7 +29,8 @@ export const PACKAGE_ID = "LifeApp";
 /** The feed's name in the release (`scripts/packaging/windows.ts` packs it there). */
 export const FEED_FILE = "releases.win.json";
 const FEED_TIMEOUT_MS = 30 * SECOND;
-const DOWNLOAD_TIMEOUT_MS = 5 * MIN;
+/** How long a download may bring nothing before it fails. The whole file has no limit: a slow connection finishes. */
+const DOWNLOAD_SILENCE_MS = MIN;
 const MAX_VERSION_LEN = 32;
 const MAX_NOTES_CHARS = 2000;
 const MAX_NOTES_LINES = 40;
@@ -175,6 +176,44 @@ export async function readFeed(source: string) {
     : [];
 }
 
+/** The package at `from` into `file` as it comes, never more than one chunk past the `size` it should have. */
+async function download(
+  from: string,
+  file: string,
+  size: number,
+  silenceMs: number
+) {
+  const silence = new AbortController();
+  const timer = setTimeout(() => {
+    silence.abort(new Error(`${from}: nothing arrived for ${silenceMs} ms`));
+  }, silenceMs);
+  try {
+    const res = await fetch(from, { signal: silence.signal });
+    if (!(res.ok && res.body)) {
+      throw new Error(`${from}: ${res.status}`);
+    }
+    const out = await open(file, "w");
+    try {
+      let written = 0;
+      for await (const chunk of res.body) {
+        timer.refresh();
+        await out.writeFile(chunk);
+        written += chunk.byteLength;
+        if (written > size) {
+          break;
+        }
+      }
+    } finally {
+      await out.close();
+    }
+  } catch (error) {
+    await rm(file, { force: true });
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * `asset`'s package into `packages` (Velopack's own folder), copied from the feed's folder or downloaded beside it, its
  * sha256 and size checked: a file that is not the one the feed names is removed and refused, never installed.
@@ -182,7 +221,8 @@ export async function readFeed(source: string) {
 export async function downloadUpdate(
   asset: FeedAsset,
   source: string,
-  packages: string
+  packages: string,
+  silenceMs = DOWNLOAD_SILENCE_MS
 ): Promise<string> {
   if (!isSafePackageFileName(asset.FileName)) {
     throw new Error(`unsafe package file name: ${asset.FileName}`);
@@ -190,17 +230,9 @@ export async function downloadUpdate(
   const file = join(packages, asset.FileName);
   const from = inFeed(source, asset.FileName);
   await mkdir(packages, { recursive: true });
-  if (from.includes("://")) {
-    const res = await fetch(from, {
-      signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
-    });
-    if (!res.ok) {
-      throw new Error(`${from}: ${res.status}`);
-    }
-    await writeFile(file, Buffer.from(await res.arrayBuffer()));
-  } else {
-    await copyFile(from, file);
-  }
+  await (from.includes("://")
+    ? download(from, file, asset.Size, silenceMs)
+    : copyFile(from, file));
   const { size } = statSync(file);
   const sum = await sha256Of(file);
   if (size !== asset.Size || sum !== asset.SHA256.toLowerCase()) {
