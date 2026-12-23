@@ -170,6 +170,8 @@ public protocol LifeAPI: Sendable {
     /// His computer's screen until it ends, told frame by frame (`GET /computer-screen`). A cancel ends it here; the
     /// computer hears of it from a batch that says `end`.
     func viewComputerScreen(_ hear: @escaping @Sendable (ComputerScreen.Heard) -> Void) async throws
+    /// One small picture of it as it is now (`GET /computer-screen/still`), or why there is none.
+    func readComputerStill() async throws -> ComputerScreen.Still
     /// One batch of his hands on it (`POST /computer-screen/input`); `refused` once its view is over.
     func sendComputerScreenInput(_ batch: ComputerScreen.Batch) async throws
 }
@@ -544,6 +546,8 @@ public struct MCPLifeAPI: LifeAPI {
     public func viewComputerScreen(_ hear: @escaping @Sendable (ComputerScreen.Heard) -> Void) async throws {
         try await client.viewComputerScreen(hear)
     }
+
+    public func readComputerStill() async throws -> ComputerScreen.Still { try await client.readComputerStill() }
 
     public func sendComputerScreenInput(_ batch: ComputerScreen.Batch) async throws {
         try await client.sendComputerScreenInput(batch)
