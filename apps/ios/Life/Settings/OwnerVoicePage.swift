@@ -103,7 +103,7 @@ private struct VoiceOffer: View {
                 }
             } else if isOnboarding && !skipped && !isOpen && status == .waiting && sync.voiceChecks.hasProfile != true {
                 Text(
-                    "Voice setup isn’t ready yet. You can continue and check Settings › Pendant › More › Voice recognition later."
+                    "Voice setup isn’t ready yet. You can continue and check Settings › Pendant › Voice and alerts › Voice recognition later."
                 )
                 .font(.line).foregroundStyle(Palette.muted)
             }

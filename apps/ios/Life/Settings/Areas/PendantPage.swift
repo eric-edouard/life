@@ -65,10 +65,7 @@ private struct PendantPageContent: View {
                         isFlagged: true
                     ) { door.openSettings(.voiceRecognition) }
                 }
-                SettingsRowButton(
-                    title: "More", detail: "Voice, names, custom words, alerts",
-                    id: AID.settingsMore(SettingsArea.pendant.rawValue)
-                ) { door.openSettings(.more(.pendant)) }
+                NamedPlaceRow(area: .pendant)
             }
         }
     }

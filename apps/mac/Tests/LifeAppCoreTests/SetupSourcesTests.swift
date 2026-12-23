@@ -479,7 +479,7 @@ func menuIntegrationStatus() throws {
         [
             "state": "waiting_on_user", "id": "network:whatsapp", "needsSignIn": true,
             "requirements": [["kind": "sign_in", "with": "network", "done": false]],
-            "why": "On your phone, open Life → Settings → Phone → More → Messaging networks.",
+            "why": "On your phone, open Life → Settings → Phone → Text and messaging → Messaging networks.",
         ])
     #expect(!waSignedOut.menuOpensDiskAccess)
     #expect(waSignedOut.menuShowsSignIn)

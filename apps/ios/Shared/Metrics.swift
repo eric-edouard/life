@@ -307,9 +307,11 @@ public enum Metrics {
         public static let receiptColumn: CGFloat = 46
         public static let receiptColumnMost: CGFloat = 64
         public static let receiptColumnRadius: CGFloat = 16
-        /// Connection and setup: a picture tile, and the narrowest one.
-        public static let setupTile: CGFloat = 178
-        public static let setupTileMin: CGFloat = 130
+        /// A named place: a tile's least height, and its picture's width on a tile as wide as two.
+        public static let placeTile: CGFloat = 178
+        public static let placePictureWide: CGFloat = 132
+        /// "Changed by you": one setting.
+        public static let changedRow: CGFloat = 84
         /// "Finish at your computer": its laptop, the Life window drawn on it before it is scaled to the laptop's own
         /// size, a step's mark and its column.
         public static let finishLaptop: CGFloat = 276

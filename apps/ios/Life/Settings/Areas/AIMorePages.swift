@@ -4,8 +4,29 @@ import LifeUI
 import LifeWire
 import SwiftUI
 
-/// More's first rows of AI usage: every account, the agents' backup, the spending limit.
-struct AIAccountRows: View {
+/// AI usage's named place.
+struct AIMorePage: View {
+    @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settings
+    @Environment(ReadStore<InstructionsView>.self) private var instructions
+
+    var body: some View {
+        SettingsPageScaffold(title: SettingsArea.aiUsage.placeTitle, ask: .aiUsage) {
+            if settings.value != nil {
+                AIAccountRows()
+                NamedPlaceRest(area: .aiUsage)
+                AILimitsRow()
+                ChangedByYouRow(area: .aiUsage)
+            } else {
+                ReadWait(state: settings[""])
+            }
+        }
+        .task { if instructions.value == nil { await life.refreshInstructions() } }
+    }
+}
+
+/// Its first rows: every account, the agents' backup, the spending limit.
+private struct AIAccountRows: View {
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
 
@@ -29,8 +50,8 @@ struct AIAccountRows: View {
     }
 }
 
-/// More's way to the limits on background and agent work.
-struct AILimitsRow: View {
+/// The way to the limits on background and agent work.
+private struct AILimitsRow: View {
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
 
@@ -121,7 +142,7 @@ struct AIModelsPage: View {
 }
 
 #if DEBUG
-    #Preview("More") { AIPreview.page(.normal) { SettingsMorePage(area: .aiUsage) } }
+    #Preview("Accounts and models") { AIPreview.page(.normal) { AIMorePage() } }
     #Preview("Limits") { AIPreview.page(.normal) { AILimitsPage() } }
     #Preview("Limits, not read yet") { AIPreview.page(.empty) { AILimitsPage() } }
     #Preview("Models") { AIPreview.page(.long) { AIModelsPage() } }
