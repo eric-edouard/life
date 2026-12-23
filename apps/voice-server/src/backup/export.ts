@@ -403,12 +403,11 @@ export async function runCommand(
     console.log(JSON.stringify({ ok: true, ...result }));
     return 0;
   } catch (error) {
-    const isOccupied = [error, (error as Error).cause].some(
-      (e) => e instanceof OccupiedError
-    );
+    const { cause, message } = error as Error;
+    const isOccupied = [error, cause].some((e) => e instanceof OccupiedError);
     console.log(
       JSON.stringify({
-        error: (error as Error).message,
+        error: message,
         ...(isOccupied && { occupied: true }),
         ok: false,
       })

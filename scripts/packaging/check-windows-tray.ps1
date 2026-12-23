@@ -25,6 +25,9 @@ public static class ProbeMouse {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int max);
   [DllImport("user32.dll")] static extern IntPtr GetDlgItem(IntPtr h, int id);
   [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, string l);
+  // A text field's words (WM_SETTEXT).
+  public static void Write(IntPtr field, string words) { SendMessage(field, 0xC, IntPtr.Zero, words); }
   // Windows' own dialogs: button 1 is OK or Save, button 2 Cancel (BM_CLICK).
   public static bool Press(IntPtr dialog, int button) { var b = GetDlgItem(dialog, button); return b != IntPtr.Zero && PostMessage(b, 0xF5, IntPtr.Zero, IntPtr.Zero); }
   static bool IsDialog(IntPtr h) { var s = new System.Text.StringBuilder(64); GetClassName(h, s, 64); return s.ToString() == "#32770"; }
@@ -49,7 +52,8 @@ using Accessibility;
 public static class ProbeAcc {
   [DllImport("oleacc.dll")] static extern int AccessibleObjectFromWindow(IntPtr h, uint id, ref Guid iid, [MarshalAs(UnmanagedType.IUnknown)] out object o);
   [DllImport("oleacc.dll")] static extern int AccessibleChildren(IAccessible a, int start, int count, [Out] object[] kids, out int got);
-  static IEnumerable<KeyValuePair<string, Action>> Items(IntPtr h) {
+  // The items of a window, each with what is done to it: its default action, or its selection.
+  static IEnumerable<KeyValuePair<string, Action>> Items(IntPtr h, bool select = false) {
     var iid = new Guid("618736E0-3C3D-11CF-810C-00AA00389B71");
     object o;
     if (AccessibleObjectFromWindow(h, 0xFFFFFFFC, ref iid, out o) != 0) yield break;
@@ -59,11 +63,12 @@ public static class ProbeAcc {
     AccessibleChildren(acc, 0, kids.Length, kids, out got);
     for (int i = 0; i < got; i++) {
       var child = kids[i] as IAccessible;
-      if (child != null) { var c = child; yield return new KeyValuePair<string, Action>(c.get_accName(0), () => c.accDoDefaultAction(0)); }
-      else if (kids[i] is int) { var id = (int)kids[i]; yield return new KeyValuePair<string, Action>(acc.get_accName(id), () => acc.accDoDefaultAction(id)); }
+      if (child != null) { var c = child; yield return new KeyValuePair<string, Action>(c.get_accName(0), () => { if (select) c.accSelect(3, 0); else c.accDoDefaultAction(0); }); }
+      else if (kids[i] is int) { var id = (int)kids[i]; yield return new KeyValuePair<string, Action>(acc.get_accName(id), () => { if (select) acc.accSelect(3, id); else acc.accDoDefaultAction(id); }); }
     }
   }
   public static string[] Names(IntPtr h) { var n = new List<string>(); foreach (var i in Items(h)) n.Add(i.Key); return n.ToArray(); }
+  public static bool Select(IntPtr h, string name) { foreach (var i in Items(h, true)) if (i.Key == name) { i.Value(); return true; } return false; }
   public static bool Do(IntPtr h, string name) { foreach (var i in Items(h)) if (i.Key == name) { i.Value(); return true; } return false; }
 }
 "@
@@ -212,10 +217,15 @@ try {
     if (-not [ProbeMouse]::Press($h, $button)) { throw "The folder window has no button $button" }
     WaitFor 'the folder window to close' 15 { [ProbeMouse]::DialogsOf($tray.Id).Count -eq 0 } | Out-Null
   }
-  # A window's element by its type and a property, or what the window holds, printed.
-  function Element($h, $type, $property, [string]$value) {
-    $where = New-Object System.Windows.Automation.AndCondition((New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, $type)), (New-Object System.Windows.Automation.PropertyCondition($property, $value)))
-    try { return WaitFor "'$value' in the folder window" 15 { $AE::FromHandle($h).FindFirst('Descendants', $where) } } catch {
+  # One of the folder window's own controls, by its class and what it holds, or everything in the window, printed. UIA shows
+  # Windows' own dialog controls as plain panes, so they are driven by their window's handle.
+  function Control($h, [string]$class, [scriptblock]$is) {
+    $where = New-Object System.Windows.Automation.PropertyCondition($AE::ClassNameProperty, $class)
+    try {
+      return WaitFor "the $class in the folder window" 15 {
+        $AE::FromHandle($h).FindAll('Descendants', $where) | ForEach-Object { [IntPtr]$_.Current.NativeWindowHandle } | Where-Object $is | Select-Object -First 1
+      }
+    } catch {
       foreach ($e in $AE::FromHandle($h).FindAll('Descendants', $all)) { Write-Host "  $($e.Current.ControlType.ProgrammaticName) '$($e.Current.Name)' id=$($e.Current.AutomationId)" }
       throw
     }
@@ -234,10 +244,10 @@ try {
   [void](New-Item -ItemType Directory -Force -Path $folder)
   $exported = Join-Path $folder ('Copies d' + [char]0x2019 + [char]0xE9 + 't' + [char]0xE9)
   $window = OpenFolderWindow 'Voice' $export
-  (Element $window ([System.Windows.Automation.ControlType]::Edit) $AE::AutomationIdProperty '1001').GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($exported)
+  [ProbeMouse]::Write((Control $window 'Edit' { $AE::FromHandle($_).Current.Name -like 'Voice export*' }), $exported)
   CloseFolderWindow $window 1
   $window = OpenFolderWindow 'Imports' $import
-  (Element $window ([System.Windows.Automation.ControlType]::TreeItem) $AE::NameProperty $accented).GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+  if (-not [ProbeAcc]::Select((Control $window 'SysTreeView32' { [ProbeAcc]::Names($_) -contains $accented }), $accented)) { throw "The folder window lost '$accented'" }
   Start-Sleep -Seconds 1
   Shot 'folder-picked'
   CloseFolderWindow $window 1

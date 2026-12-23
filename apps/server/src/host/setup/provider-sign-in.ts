@@ -15,7 +15,7 @@ import { sha256Hasher } from "../../core/hash";
 import { linesFrom } from "../../core/line-stream";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { exec, sleepAbortable } from "../../core/proc";
+import { exec, isAbortError, sleepAbortable } from "../../core/proc";
 import { readOpenRouterKey, writeSignInKey } from "../../core/secret";
 import { engineKeys } from "../../models/llm";
 import {
@@ -198,7 +198,13 @@ export async function waitForOpenRouterCredits(
     if (((await read()) ?? 0) > 0) {
       return { ok: !signal.aborted };
     }
-    await sleepAbortable(everyMs, signal).catch(() => undefined);
+    try {
+      await sleepAbortable(everyMs, signal);
+    } catch (error) {
+      if (!isAbortError(error)) {
+        throw error;
+      }
+    }
   }
   return { ok: false };
 }

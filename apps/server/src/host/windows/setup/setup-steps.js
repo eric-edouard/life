@@ -600,7 +600,7 @@ export function createStepsUI(ctx) {
    * @param {boolean} isInAccounts */
   const memoryControls = (isInAccounts) => {
     const { aiInterrupted, app, flows, keepsAI, needsAI } =
-      /** @type {{ aiInterrupted: string, app: { started?: boolean } | null, flows: { ai?: Flow }, keepsAI: boolean, needsAI: boolean }} */ (
+      /** @type {{ aiInterrupted?: string, app: { started?: boolean } | null, flows: { ai?: Flow }, keepsAI: boolean, needsAI: boolean }} */ (
         /** @type {unknown} */ (S)
       );
     const running = flows.ai?.running === true;
