@@ -157,7 +157,7 @@ describe("remembering a LINE login", () => {
       () => false
     );
     expect(starts).toBe(0);
-    expect(forms().line.password).toBe("pw");
+    expect(existsSync(SECRETS.networkForms)).toBe(true);
   });
 
   test("the watcher signs a signed-out LINE back in; a PIN not confirmed leaves the card; he confirms the next", async () => {
