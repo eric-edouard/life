@@ -89,9 +89,10 @@ fun deliveryOf(ask: RequestThreadItem, state: ActionState?, given: AnswerRequest
     if (ask.closed?.sent != null) return DraftDelivery.Sent
     val card = ask.card ?: ask.asked ?: return DraftDelivery.NotSent
     val isOfThese = given != null && given.cardVersion == card.cardVersion && card.isSend(given)
-    val own = if (isOfThese && state != null) DraftDelivery.of(state) else DraftDelivery.NotSent
+    val send = state.takeIf { isOfThese }
+    val own = send?.let { DraftDelivery.of(it) } ?: DraftDelivery.NotSent
     val isDoubted = ask.isSendUnconfirmed || unsureSends[ask.ref]?.cardVersion == card.cardVersion
-    return if (own == DraftDelivery.NotSent && state?.isRunning != true && isDoubted) DraftDelivery.MayHaveGone else own
+    return if (own == DraftDelivery.NotSent && send?.isRunning != true && isDoubted) DraftDelivery.MayHaveGone else own
 }
 
 /** The word on the button of `option`: a send whose last try surely sent nothing is tried again. */

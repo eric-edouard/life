@@ -458,6 +458,7 @@ class AnswersTest {
         assertTrue(sentElsewhere.isSendUnconfirmed)
         assertEquals("May have gone", deliveryOf(sentElsewhere, notSent, send, emptyMap()).spoken(0))
         assertEquals("one still going says so", "Sending", deliveryOf(sentElsewhere, first, send, emptyMap()).spoken(0))
+        assertEquals("his Undo under way is no send", "May have gone", deliveryOf(sentElsewhere, ActionState.Running(), AnswerRequest.undoing("dec_1"), emptyMap()).spoken(0))
         assertEquals("a running send not handed over yet", "Draft", deliveryOf(sentElsewhere, ActionState.Running(), send, emptyMap()).spoken(0))
         assertEquals(listOf("Send", "Try again", "Send"), listOf(label(null, null), label(notSent), label(mayHaveGone)))
         // Another answer's end, or a send of other words, says nothing of this draft.
