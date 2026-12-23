@@ -77,6 +77,10 @@ dependencies {
     implementation(libs.code.scanner)
     // The scanner brings 1.1, too old for the way this app asks for permissions.
     constraints { implementation(libs.fragment) }
+    implementation(libs.commonmark)
+    implementation(libs.commonmark.strikethrough)
+    implementation(libs.commonmark.tables)
+    implementation(libs.commonmark.tasks)
     implementation(libs.iroh.android)
     implementation(libs.coroutines.android)
     implementation(libs.coroutines.play)

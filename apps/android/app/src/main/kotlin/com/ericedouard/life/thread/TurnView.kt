@@ -55,6 +55,7 @@ import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.DesignBasic
 import com.ericedouard.life.ui.LocalDesign
 import com.ericedouard.life.ui.LocalOpenLink
+import com.ericedouard.life.ui.MarkdownWords
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
 import com.ericedouard.life.ui.SelectableWords
@@ -171,8 +172,7 @@ private fun Answer(entry: ThreadEntry, app: App, isLatest: Boolean, drawn: () ->
     SideEffect(drawn)
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (live != null) {
-            val style = answerStyle()
-            live.runs.forEach { Text(it, style = style) }
+            live.runs.forEach { MarkdownWords(it, isAnswer = true, isLive = true) }
         } else if (!entry.answer.isNullOrBlank()) {
             SettledWords(entry, app)
         }
@@ -195,11 +195,6 @@ private fun questionStyle() = LocalDesign.current.let {
     body(Brand.current.ink).sized(it[DesignBasic.OwnerSize], it[DesignBasic.OwnerLineSpacing], it[DesignBasic.OwnerWeight])
 }
 
-@Composable
-private fun answerStyle() = LocalDesign.current.let {
-    body(Brand.current.ink).sized(it[DesignBasic.AnswerSize], it[DesignBasic.AnswerLineSpacing], it[DesignBasic.AnswerWeight])
-}
-
 /** A question and its answer as the thread draws them, with nothing to tap: Settings' example of his text and spacing. */
 @Composable
 internal fun ExampleTurn(question: String, answer: String) {
@@ -212,13 +207,13 @@ internal fun ExampleTurn(question: String, answer: String) {
                 .padding(horizontal = design[DesignBasic.OwnerHorizontalPadding].dp, vertical = design[DesignBasic.OwnerVerticalPadding].dp),
             style = questionStyle(),
         )
-        BasicText(answer, style = answerStyle())
+        MarkdownWords(answer, isAnswer = true, isLive = true)
     }
 }
 
 /** An answer that ended, with Copy and Reply under it. Life knows an answer by its number: one with none yet can't be named. */
 @Composable
-private fun SettledWords(entry: ThreadEntry, app: App) = SelectableWords(entry.answer.orEmpty(), answerStyle(), copy = "Copy the answer") {
+private fun SettledWords(entry: ThreadEntry, app: App) = SelectableWords(entry.answer.orEmpty(), isAnswer = true, copy = "Copy the answer") {
     if (entry.entry != null) {
         IconButton({ app.reply(entry) }) {
             Icon(painterResource(R.drawable.ic_reply), contentDescription = "Reply to this answer", tint = Brand.current.muted)

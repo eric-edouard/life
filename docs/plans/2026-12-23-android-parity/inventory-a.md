@@ -119,8 +119,8 @@ In the same change, stop reading `pending`, "may have gone" and a stopped run as
 
 | Id | Feature | iPhone source | Calls; fixtures | Android today | On Android | Assumes an iPhone |
 | --- | --- | --- | --- | --- | --- | --- |
-| A076 | Markdown: headings, lists, bold, code, tables, quotes, links | `U/MarkdownView`, `K/ContextMarkdown/ContextMarkdown` | – | missing: plain text | Port the parser to AnnotatedString; no new library needed | – |
-| A077 | Select any part of an answer; Copy the whole answer | `U/SelectableText`, `L/Thread/AnswerActions` | – | missing | SelectionContainer | – |
+| A076 | Markdown: headings, lists, bold, code, tables, quotes, links | `U/MarkdownView`, `K/ContextMarkdown/ContextMarkdown` | – | present (`ui/Markdown`, `ui/MarkdownWords`), in answers and card contexts, with the four list rules of e912f63461 | commonmark-java, a composable per block | – |
+| A077 | Select any part of an answer; Copy the whole answer | `U/SelectableText`, `L/Thread/AnswerActions` | – | present; a selection leaves out the list marks, Copy keeps them | SelectionContainer | – |
 | A078 | React to an answer from its menu; the same emoji again takes it back | `L/Thread/AnswerActions`, `L/DesignSystem/ReactionMark` | ask_life (`react`) | missing | Popup row | – |
 | A079 | Life's reaction to his words shows on his bubble | `L/Thread/ThreadTurnQuestion` | read_life_conversation, ask_life; *ask_life* | missing | Badge on the bubble | – |
 | A080 | What Life wrote on his words shows as receipts, three first, then Show more; a row opens the instruction, saved words or record it changed | `L/Thread/WriteReceiptRow`, `L/Thread/SavedWordsSheet`, `W/Thread/MemoryReceipt` | read_life_conversation; *read_life_conversation* | missing | Expandable rows | – |
