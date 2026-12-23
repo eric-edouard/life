@@ -7,9 +7,10 @@ import {
   activityIdOf,
   activityWordsOf,
   apnsPusher,
+  apnsRequestOf,
   lifeActivityPushOf,
 } from "./apns-request";
-import { RelayPush } from "./push";
+import { HeyLifeActivityPush, LifeActivityState, RelayPush } from "./push";
 
 const APP_TOPIC = "com.example.app";
 
@@ -208,6 +209,64 @@ test("a Hey Life activity push goes as a Live Activity: its own push type and to
       ? undefined
       : end.aps["dismissal-date"] - end.aps.timestamp
   ).toBe(300);
+});
+
+// The relay serves every install at once: on 23 Dec 2026 it refused every state a computer on 0.17.0 pushed.
+test("a voice ask's state reads on a phone and from a computer of either side of 0.17.0", () => {
+  const Sent = z.object({
+    aps: z
+      .object({
+        "attributes-type": z.string().optional(),
+        "content-state": z.looseObject({}),
+        "dismissal-date": z.number().optional(),
+        timestamp: z.number(),
+      })
+      .loose(),
+  });
+  const sentOf = (push: RelayPush) =>
+    Sent.parse(JSON.parse(apnsRequestOf(push, APP_TOPIC).body)).aps;
+  const stateOf = (words: string) =>
+    lifeActivityPushOf({
+      ask: { ...TYPED, wake: WAKE },
+      asked: words,
+      event: "update",
+      now: WAKE.end,
+      phase: { answering: { entry: 10, step: words } },
+    });
+  const today = stateOf("Check my flight");
+  if (!("heyLife" in today.state.lead)) {
+    throw new Error("a voice ask leads as one");
+  }
+  const old = today.state.lead.heyLife.state;
+  // Today's computer: an older phone finds its own keys, today's finds the whole state.
+  expect(sentOf(today)["content-state"]).toEqual({ ...old, ...today.state });
+
+  // An older computer: the same two readers, and the activity it starts is the one its phone knows.
+  const older = (event: "start" | "end") => {
+    const push = { event, kind: "heyLife.activity", state: old } as const;
+    expect(HeyLifeActivityPush.safeParse(push).success).toBe(true);
+    return sentOf(RelayPush.parse(push));
+  };
+  const start = older("start");
+  expect(start["attributes-type"]).toBe("HeyLifeActivityAttributes");
+  expect(start["content-state"]).toMatchObject(old);
+  const {
+    asked: _asked,
+    joinsUntil: _until,
+    phase: _phase,
+    wakes: _wakes,
+    ...rest
+  } = start["content-state"];
+  expect(LifeActivityState.safeParse(rest).success).toBe(true);
+  const end = older("end");
+  expect((end["dismissal-date"] ?? 0) - end.timestamp).toBe(900);
+
+  // Too long to say twice within Apple's 4 KB: today's alone.
+  const long = stateOf("ค".repeat(300));
+  expect(sentOf(long)["content-state"]).toEqual(long.state);
+  expect(Buffer.byteLength(apnsRequestOf(long, APP_TOPIC).body)).toBeLessThan(
+    4096
+  );
 });
 
 test("an answer that may still move stays an update that turns stale; an end stays up 5 minutes, a reason 15", () => {

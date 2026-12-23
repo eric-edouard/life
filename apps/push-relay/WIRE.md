@@ -51,6 +51,10 @@ the push's own `priority` (10 for news, 5 for agents alone or a sign of life), o
 }
 ```
 
+A computer on Life 0.17.0 or older sends `heyLife.activity` instead (`{event, kind, state, staleAt?}`, `state` being the
+ask by voice alone). The relay turns it into the state above. Whichever computer sent it, an ask by voice reaches the
+phone with the older app's keys beside today's, when both fit, so either app draws it.
+
 A caller is held by the `fly-client-ip` header Fly's proxy stamps. The relay sends to Apple's production host with its
 key and topic (`APNS_TOPIC`), and answers what Apple answered.
 
