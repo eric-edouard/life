@@ -285,8 +285,8 @@ private fun SharedWithMicrosoft(app: App, view: SettingsView) {
 /** Read again as he comes back: he may have turned notifications off in Android's settings. */
 @Composable
 private fun rememberPushed(app: App): Boolean {
-    var isPushed by remember { mutableStateOf(app.store.pushToken.isOn()) }
-    WhileInFront { isPushed = app.store.pushToken.isOn() }
+    var isPushed by remember { mutableStateOf(app.store.pushToken.isKnownToGoogle()) }
+    WhileInFront { isPushed = app.store.pushToken.isKnownToGoogle() }
     return isPushed
 }
 

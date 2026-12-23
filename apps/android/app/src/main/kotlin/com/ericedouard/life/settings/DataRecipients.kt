@@ -37,7 +37,7 @@ data class DataRecipient(
         /** Who draws the portraits where he picked one: only Claude does. Not picked, only a memory on Claude draws them. */
         const val PORTRAITS = "portraitEngine"
 
-        /** `isPushed`: Google brings this phone Life’s notifications (`PushToken.isOn`). */
+        /** `isPushed`: Google brings this phone Life’s notifications (`PushToken.isKnownToGoogle`). */
         fun all(view: SettingsView, agents: RegisteredAgents?, isPushed: Boolean = false, shown: (Setting) -> JsonElement?): Everyone {
             fun held(key: String) = view.setting(key)?.let { setting -> shown(setting)?.takeIf(setting::isKnown) }
             val overview = view.aiOverview
