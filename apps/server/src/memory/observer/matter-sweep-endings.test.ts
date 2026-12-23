@@ -465,13 +465,18 @@ describe("why it is followed", () => {
     expect(m.now()).toMatchObject({ followedFor: "legal", lifecycle: "open" });
   });
 
-  it("sweep-instruction-raised: one followed for an instruction is stored as legal once a look says so", async () => {
-    const m = nightsOf({
-      followedFor: "instruction",
-      nextLook: "2026-12-19T09:00:00Z",
-    });
-    await m.night(0, { actions: [], followedFor: "legal" });
-    expect(m.now().followedFor).toBe("legal");
+  it("sweep-instruction-raised: one followed for an instruction is stored as legal once a look says so, and not dropped by that answer", async () => {
+    for (const actions of [[], dropOnRaisingLine.actions]) {
+      const m = nightsOf({
+        followedFor: "instruction",
+        nextLook: "2026-12-19T09:00:00Z",
+      });
+      await m.night(0, { actions, followedFor: "legal" });
+      expect(m.now()).toMatchObject({
+        followedFor: "legal",
+        lifecycle: "open",
+      });
+    }
   });
 
   it("sweep-asked-is-never-none: what he asked for, himself or through an agent, is never judged optional, nor looked at forever for a reason", async () => {

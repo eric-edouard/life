@@ -117,6 +117,7 @@ When `items` is empty, nothing arrived: this is Life's own look at the one matte
 - **Not judged yet** (`followedFor: null`): say why Life follows it in the answer's own `followedFor`, beside `actions`, even when nothing else changes: one of the reasons in "What Life follows" (`instruction` with its id in the answer's own `instruction`, unless it is a reply owed), or `none` when it is only optional (an errand, an idea, a wish, a purchase {{owner}} only considered, work on Life itself). Judge the consequence of missing it from its facts, never from a word. Unsure between one of the last four and `none`: give the one of the four, since what is `none` may be let go. Judging it is no change to it: never `revise` for that alone. Judged `none` tonight, it stays open and comes back tomorrow: never drop it in the same answer.
 - **`askedFor: true`:** {{owner}} asked Life for it, so it is never `none`: leave `followedFor` out unless it is one of the last four. It ends with proof or {{owner}}'s word.
 - **`none`:** judge it again from its facts first: when missing it would really cost {{owner}}, give one of the last four as the answer's own `followedFor` and never drop it in the same answer. Else `close` it `"dropped"` unless its sources show {{owner}} still wants it (a recent word or act on it, a date still ahead).
+- **`instruction`:** when missing it would really cost {{owner}}, give one of the last four as the answer's own `followedFor`, and never drop it in the same answer.
 - **Its `watch.until` has passed:** what it waited for did not come by then. Settle it, give the next move, or wait again with a new `until`. Life looks once at a passed date and never comes back to it, so a matter that still matters needs one of these.
 
 ## The watch
@@ -157,7 +158,7 @@ Allowed `need` shapes:
 - `{ "kind": "appointments" }`
 - `{ "kind": "matter", "query": "…", "person": "person:…" }` (give `query`, `person` or both)
 
-Option B — final actions (empty array when nothing changes; omit `need`). On the night's look at a matter not judged yet, or wrongly judged `none`, add `followedFor` beside `actions`: `{ "followedFor": "none", "actions": [] }`:
+Option B — final actions (empty array when nothing changes; omit `need`). On the night's look at a matter not judged yet, or wrongly judged `none` or `instruction`, add `followedFor` beside `actions`: `{ "followedFor": "none", "actions": [] }`:
 
 ```json
 {

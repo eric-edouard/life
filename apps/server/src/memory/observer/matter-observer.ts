@@ -725,7 +725,7 @@ export async function observeMatter(
         });
         // Nothing is let go on the answer that raises it, or that first judges it optional.
         ctx.isJustJudged =
-          looked.followedFor === "none" || followedFor === "none";
+          looked.followedFor !== undefined || followedFor === "none";
       }
       return judged.isUnfounded;
     };
