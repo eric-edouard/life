@@ -45,7 +45,8 @@ extension ServerClient {
         }
 
         public var text: String
-        public var words: [Word]
+        /// None from a computer on Life 0.17 or older: the words show, untimed.
+        public var words: [Word]?
     }
 
     /// A "Hey Life" ask's live words: the pendant's Ogg Opus from `from` to `to`, previewed by the paired computer's
