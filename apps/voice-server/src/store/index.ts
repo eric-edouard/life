@@ -210,6 +210,7 @@ export {
   commitPages,
   firstPieceFrom,
   heldWindowPages,
+  hasEveryPage,
   highestLabeledPage,
   ingestState,
   labeledUntil,
