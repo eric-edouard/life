@@ -1,3 +1,5 @@
+import Foundation
+
 /// What an AI setting picks: an account, and its model and options when he chose them. No model: the account's own.
 public struct AISelection: Equatable, Sendable {
     public let instanceId: String
