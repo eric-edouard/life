@@ -24,6 +24,8 @@ import com.ericedouard.life.pairing.PairingModel
 import com.ericedouard.life.pairing.PairingStatus
 import com.ericedouard.life.pendant.PendantPage
 import com.ericedouard.life.pendant.PendantStep
+import com.ericedouard.life.people.People
+import com.ericedouard.life.people.PersonPage
 import com.ericedouard.life.settings.LookChanges
 import com.ericedouard.life.settings.PairPage
 import com.ericedouard.life.settings.PhoneSettings
@@ -127,6 +129,7 @@ class App(application: Application) : AndroidViewModel(application) {
     private val waitingLink = WaitingLink()
 
     val evidence = EvidenceReads(store::api)
+    val people = People(store::api)
     val chats = Chats(store::api) { store.settings.phone.value.messagingRows == PhoneSettings.MessagingRows.Person }
     val laterVersion = LaterVersion(installedVersion(application), store::api)
 
@@ -201,6 +204,7 @@ class App(application: Application) : AndroidViewModel(application) {
         fields.clear()
         evidence.words.clear()
         chats.forget()
+        people.forget()
         entryToShow = null
         design = Design.builtIn
         laterVersion.forget()
@@ -306,7 +310,8 @@ class App(application: Application) : AndroidViewModel(application) {
 
     /** A `life:` ref tapped in Life's words, or linked. A kind with a page of its own is one more case here. */
     fun openRef(ref: String) {
-        pages.open(if (LifeRef.of(ref).kind == "requestForOwner") CardPage(ref) else EvidencePage(ref))
+        val person = People.pageOf(ref)
+        pages.open(if (LifeRef.of(ref).kind == "requestForOwner") CardPage(ref) else if (person != null) PersonPage(person) else EvidencePage(ref))
     }
 
     private fun open(screen: ScreenLink) = when (screen) {
