@@ -93,5 +93,5 @@ class SiteSignIns(
         else -> copy(said = error.reason)
     }
 
-    private fun change(ref: String, to: (Flow) -> Flow) = held.update { flows -> flows[ref]?.let { flows + (ref to to(it)) } ?: flows }
+    private fun change(ref: String, next: (Flow) -> Flow) = held.update { flows -> flows[ref]?.let { flows + (ref to next(it)) } ?: flows }
 }

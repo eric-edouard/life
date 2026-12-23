@@ -116,6 +116,7 @@ class AnswerWordsTest {
         fun site(url: String) = decoded<Need>("""{"kind":"signin","url":"$url","account":"work","line":"x"}""").signInSite
         assertEquals("accounts.example.com:8443", site("https://accounts.example.com:8443/login"))
         assertNull(site("http://a.example.com/"))
+        assertEquals("a look-alike shows itself", "exampie.com", site("https://exampIe.com/login"))
     }
 
     /** A check of him is never a notification's tap, never queued, and only a check that passed puts `ownerVerified` on

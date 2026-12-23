@@ -20,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.platform.LocalAutofillManager
@@ -40,6 +41,7 @@ import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.small
+import kotlinx.coroutines.flow.drop
 
 /**
  * A sign-in card's own form (the iPhone's `SignInForm`): his account and password, then a one-use code if the site asks
@@ -56,10 +58,11 @@ fun SignInForm(ref: String, need: Need, flow: Flow, signIns: SiteSignIns, isOutO
     var password by remember(ref) { mutableStateOf(TextFieldState()) }
     var code by remember(ref) { mutableStateOf(TextFieldState()) }
     OutOfRecents()
+    OutOfPasswordManager(listOf(password, code), beside = account)
     DisposableEffect(ref) { onDispose { signIns.left(ref) } }
     LaunchedEffect(flow.isSignedIn, flow.said) { if (flow.isSignedIn || flow.said != null) refresh() }
 
-    /** What was typed, out of the form. The phone's password manager is not asked to keep it: it would be as Life's own. */
+    /** What was typed, out of the form. */
     fun taken(typed: TextFieldState): String? {
         val words = typed.text.toString()
         if (words.isBlank() || isOutOfReach) return null
@@ -114,6 +117,19 @@ fun SignInForm(ref: String, need: Need, flow: Flow, signIns: SiteSignIns, isOutO
             }
         }
         BasicText("Your password goes only to $site, through your computer. Life doesn’t keep it.", style = small(brand.muted))
+    }
+}
+
+/** The phone's password manager may fill `secrets`, and is never asked to keep them: it would be as Life's own. Compose
+ * asks it by itself as the fields leave the screen, before anything here is told, so each change ends its session. */
+@Composable
+internal fun OutOfPasswordManager(secrets: List<TextFieldState>, beside: TextFieldState? = null) {
+    val autofill = LocalAutofillManager.current
+    LaunchedEffect(autofill, secrets, beside) {
+        snapshotFlow { (secrets + listOfNotNull(beside)).map { it.text } }.drop(1).collect {
+            // While he only types his account, it may still offer his logins.
+            if (secrets.any { it.text.isNotEmpty() }) autofill?.cancel()
+        }
     }
 }
 

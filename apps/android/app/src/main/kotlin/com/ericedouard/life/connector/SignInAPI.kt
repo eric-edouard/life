@@ -29,7 +29,7 @@ suspend fun LifeAPI.enterSignInCode(ref: String, code: String): SiteSignInAnswer
 
 /** Sent once. A refusal comes back in Life's own words (`sign-in-routes.ts`). */
 private suspend fun LifeAPI.signInStep(path: String, body: JsonObject): SiteSignInAnswer {
-    val reply = exchange(path, body.toString(), seconds = SITE_SECONDS)
+    val reply = exchange(path, body.toString(), SITE_SECONDS, isSecret = true)
     return when (reply.code) {
         200 -> runCatching { LifeAPI.json.decodeFromString<SiteSignInAnswer>(reply.text) }.getOrNull()
             ?: throw LifeError.Failed("Life's answer is not readable.")

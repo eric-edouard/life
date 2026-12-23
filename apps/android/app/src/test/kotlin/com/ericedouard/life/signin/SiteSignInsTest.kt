@@ -92,6 +92,18 @@ class SiteSignInsTest {
         assertEquals("Your computer didn’t answer. If it did sign in, this card closes by itself.", signIns.settled().said)
     }
 
+    @Test fun aPasswordNeverLeavesOutsideTheEncryptedLink() = FakeLife().use { life ->
+        val held = life.pair()
+        // Reached directly, as by a web address: no Mac link.
+        val direct = held.copy(endpoint = held.endpoint.copy(origin = "https://life.example.com"))
+        runBlocking {
+            val signIns = SiteSignIns({ LifeAPI(MCPClient(FakeLife.Memory(direct)), it) }, { direct.pairingId }, this) {}
+            signIns.open(card)
+            signIns.signIn("dec_1", null, "hunter2")
+            assertEquals(MCPClient.NOT_ENCRYPTED, signIns.settled().said)
+        }
+    }
+
     @Test fun startOverAndAnotherPairingLeaveNothing() = with { _, signIns, says ->
         signIns.open(card)
         says(200, """{"outcome":"codeNeeded"}""")
