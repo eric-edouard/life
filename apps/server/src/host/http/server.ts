@@ -46,10 +46,10 @@ import {
   createPromotableGateway,
   minimalGatewayRoutes,
 } from "./minimal-gateway";
-import { notificationsTestRoute } from "./notifications-test-route";
 import type { IssuerState } from "./oauth";
 import { createIssuer, createIssuerState } from "./oauth";
 import { phoneReportingRoute } from "./phone-reporting-route";
+import { notificationsTestRoute } from "./prove-notifications-route";
 import { signInRoutes } from "./sign-in-routes";
 import { createStatusReads } from "./status-reads";
 import { warmChatFold } from "./tools/messaging-tools";
