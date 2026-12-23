@@ -49,8 +49,26 @@ import XCTest
         let oldest = text("Where did I park?")
         for _ in 0..<25 where !isInView(oldest) { app.swipeDown(velocity: .fast) }
         XCTAssertTrue(isInView(oldest), "the oldest turn")
+        // His computer stops answering: his scrolling asks it again, nothing else does.
+        step(2)
+        app.swipeDown(velocity: .fast)
+        Thread.sleep(forTimeInterval: 1)
+        let failed = calls().filter { $0["unreachable"] != nil }.count
+        Thread.sleep(forTimeInterval: 3)
+        let more = calls().filter { $0["unreachable"] != nil }.count - failed
+        XCTAssertLessThan(more, 10, "a failed read of earlier turns never repeats by itself")
         app.buttons["Scroll to bottom"].tap()
         poll("the newest turn again") { self.isInView(self.kept) }
+    }
+
+    /// A late reply takes him to the question it answers, far above every turn drawn at launch.
+    internal func testALateReplyReachesItsOldQuestion() {
+        launch("LongAnswer")
+        poll("the thread read") { self.isInView(self.kept) }
+        app.buttons["Where did I park?"].firstMatch.tap()
+        poll("his old question") { self.isInView(self.app.staticTexts["Where did I park?"]) }
+        Thread.sleep(forTimeInterval: 2)
+        XCTAssertTrue(isInView(app.staticTexts["Where did I park?"]), "and it stays there")
     }
 
     /// The last question of the thread as it was kept.

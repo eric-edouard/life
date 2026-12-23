@@ -6,7 +6,7 @@ import SwiftUI
 import UIKit
 import WebKit
 
-/// Process-wide cached `WKContentRuleList` so `LazyVStack` remounts never re-compile rules asynchronously.
+/// Process-wide cached `WKContentRuleList` so a turn drawn again never compiles its rules again.
 @MainActor
 private enum RichVisualRuleCache {
     static var cached: WKContentRuleList?
@@ -188,7 +188,7 @@ enum VisualSlotState: Equatable {
 /// Isolated offline WebKit renderer for `LifeBlock.Visual` across all Life surfaces.
 /// Sole owner of `VisualLoadingCanvas`, height+paint synchronization, per-visual `.nonPersistent()` isolation,
 /// fail-closed `WKContentRuleList` + CSP + WebRTC lockdown, `.defaultClient` height & trusted-link bridges,
-/// width-bucketed snapshot backing for zero-blink `LazyVStack` scrolling, and literal fallback on failure, or in the kept room while slow.
+/// width-bucketed snapshot backing so a turn drawn again never blinks, and literal fallback on failure, or in the kept room while slow.
 struct RichVisualView: View {
     let state: VisualSlotState
 
@@ -260,7 +260,7 @@ struct RichVisualView: View {
                     // Show the width-matched snapshot only while WebKit is painting/reloading (never underneath a
                     // live painted visual, which would ghost interactive updates). Reserve the animated blur
                     // `VisualLoadingCanvas` for live streaming turns; settled visuals entering during scroll use a
-                    // zero-animation static card so `LazyVStack` scrolling incurs zero GPU blur cost.
+                    // zero-animation static card so scrolling incurs zero GPU blur cost.
                     if visual == nil || !lifecycle.hasPainted {
                         if let snapshot = cachedSnapshot {
                             Color.clear

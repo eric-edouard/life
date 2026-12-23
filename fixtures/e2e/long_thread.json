@@ -573,19 +573,19 @@
       "words": "Did the parcel arrive?"
     },
     {
-      "answer": "The day has three fixed points. The first is a call at ten, which should take half an hour. The second is lunch with Morgan near the station, so leave by noon.\n\nThe last one is the parcel: it needs a signature, and the courier passes between four and six. Everything else can wait until tomorrow.",
+      "answer": "The car is on the second floor.",
       "answeredAt": "2026-11-17T17:30:00.000Z",
       "at": "2026-11-17T17:30:00.000Z",
       "error": null,
       "files": [],
-      "follows": null,
+      "follows": 10,
       "handed": [],
       "id": 48,
       "kind": "entry",
       "reactions": [],
       "refs": [],
       "timeZone": "UTC",
-      "words": "Who is coming on Friday?"
+      "words": ""
     },
     {
       "answer": "Nothing new since this morning.",
