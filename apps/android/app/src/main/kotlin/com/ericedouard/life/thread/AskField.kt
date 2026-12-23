@@ -42,7 +42,8 @@ import com.ericedouard.life.R
 import com.ericedouard.life.connector.AskedFrom
 import com.ericedouard.life.dictation.DictationKey
 import com.ericedouard.life.dictation.DictationLine
-import com.ericedouard.life.dictation.rememberAskDictation
+import com.ericedouard.life.dictation.dictated
+import com.ericedouard.life.dictation.rememberDictation
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.isLargeText
@@ -81,7 +82,7 @@ fun AskField(app: App, from: AskedFrom, prompt: String = "Ask Life anything", se
             sent()
         }
     }
-    val dictation = rememberAskDictation(app, from.open.orEmpty(), draft, ::send)
+    val dictation = rememberDictation(app, from.open.orEmpty(), draft.dictated(), ::send)
 
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
         // It fills the field and leaves the keyboard down: nothing moves under a second tap, and nothing is sent.

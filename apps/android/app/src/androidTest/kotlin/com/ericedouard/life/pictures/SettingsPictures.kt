@@ -1,5 +1,7 @@
 package com.ericedouard.life.pictures
 
+import android.Manifest
+import androidx.test.platform.app.InstrumentationRegistry
 import com.ericedouard.life.pictures.Look.Dark
 import com.ericedouard.life.pictures.Look.LargeText
 import com.ericedouard.life.pictures.Look.Light
@@ -40,6 +42,15 @@ class SettingsPictures : Pictures() {
     }
 
     @Test fun structured() = at("settings-structured", "Settings, Computer alerts", "A value of two parts, each in its field.", "mail") { see("From") }
+
+    @Test fun dictating() {
+        InstrumentationRegistry.getInstrumentation().run { uiAutomation.grantRuntimePermission(targetContext.packageName, Manifest.permission.RECORD_AUDIO) }
+        at("settings-dictating", "Settings, Vocabulary", "A word spoken into a setting's field: the time left over it, and Stop at its end.", "vocabulary", Light, Dark, LargeText) {
+            tapIcon("Dictate")
+            see(" left")
+            seeIcon("Stop dictating")
+        }
+    }
 
     @Test fun date() = at("settings-date", "Settings, Photo descriptions", "A day picked in a calendar.", "describePhotos.from", Light, LargeText) { see("Photo descriptions") }
 

@@ -20,12 +20,21 @@ import okhttp3.RequestBody.Companion.toRequestBody
 /** The voice server's routes for what he dictates, on the computer of `pairing` and no other, over the pairing's own way to it. */
 class DictationAPI(private val pairing: Pairing, http: OkHttpClient) {
     enum class Route(val path: String) {
-        /** Heard as the computer's own Speech to text says: for a recording the phone could not hear. */
+        /** Heard as the computer's own Speech to text says: for a recording the phone could not hear, and for every field but Ask Life's. */
         Field("dictation/transcript"),
         /** Ask Life, on the computer. */
         Composer("dictation/composer"),
         /** Ask Life, through the computer to the cloud. */
-        Cloud("dictation/composer/remote"),
+        Cloud("dictation/composer/remote");
+
+        companion object {
+            /** Where a recording goes when his choice is `mode`, off the phone or once the phone could not hear it. */
+            fun of(mode: DictationMode, isComposer: Boolean): Route = when {
+                !isComposer || mode == DictationMode.Phone -> Field
+                mode == DictationMode.Computer -> Composer
+                else -> Cloud
+            }
+        }
     }
 
     // Ten minutes of his voice take their time; the field's own bound is shorter (`Dictation`).

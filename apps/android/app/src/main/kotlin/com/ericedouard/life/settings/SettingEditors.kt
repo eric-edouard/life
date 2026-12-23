@@ -1,5 +1,6 @@
 package com.ericedouard.life.settings
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -36,6 +37,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.App
+import com.ericedouard.life.dictation.DictationInField
+import com.ericedouard.life.dictation.DictationKey
+import com.ericedouard.life.dictation.DictationLine
+import com.ericedouard.life.dictation.FieldDictations
+import com.ericedouard.life.dictation.dictated
+import com.ericedouard.life.dictation.rememberDictation
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.body
@@ -79,15 +86,15 @@ private fun Control(app: App, setting: Setting, shown: JsonElement) {
         else -> when (setting.control.kind) {
             SettingControl.Kind.Switch -> SwitchRow(setting.label, isOn = shown.isOn) { model.change(setting, JsonPrimitive(it)) }
             SettingControl.Kind.Stepper -> Stepper(model, setting, shown)
-            SettingControl.Kind.Text, SettingControl.Kind.Number -> Typed(model, setting, shown)
+            SettingControl.Kind.Text, SettingControl.Kind.Number -> Typed(app, setting, shown)
             SettingControl.Kind.Date -> Day(model, setting, shown)
-            SettingControl.Kind.List -> Items(model, setting, shown)
+            SettingControl.Kind.List -> Items(app, setting, shown)
             SettingControl.Kind.Multi -> setting.control.options.forEach { option ->
                 CheckRow(setting.words(JsonPrimitive(option)) ?: option, JsonPrimitive(option) in shown.items) { isOn ->
                     model.changePart(setting) { setting.withOption(it, option, isOn) }
                 }
             }
-            SettingControl.Kind.Page -> setting.control.editor?.let { Structured(model, setting, it, shown) } ?: Now(setting, shown)
+            SettingControl.Kind.Page -> setting.control.editor?.let { Structured(app, setting, it, shown) } ?: Now(setting, shown)
             SettingControl.Kind.Pills, SettingControl.Kind.Unknown -> Now(setting, shown)
         }
     }
@@ -190,11 +197,16 @@ internal fun StepperRow(title: String, detail: String?, of: String, canStep: (In
 
 /** Words or a number. What he typed stays until Life holds another value, so a refusal loses nothing. */
 @Composable
-private fun Typed(model: SettingsModel, setting: Setting, shown: JsonElement) {
+private fun Typed(app: App, setting: Setting, shown: JsonElement) {
+    val model = app.store.settingsModel
     val field = rememberSaveable(setting.value, saver = TextFieldState.Saver) { TextFieldState(wordsOf(shown).orEmpty()) }
     val isNumber = setting.control.kind == SettingControl.Kind.Number
-    SettingField(field, setting.unit?.let { "${setting.label} (${it.word})" } ?: setting.label, isNumber)
-    Save { model.change(setting, setting.typed(field.text.toString())) }
+    fun save() = model.change(setting, setting.typed(field.text.toString()))
+    SettingField(
+        field, setting.unit?.let { "${setting.label} (${it.word})" } ?: setting.label, isNumber,
+        dictation = if (isNumber) null else rememberDictation(app, FieldDictations.ofField(setting.key), field.dictated(), ::save),
+    )
+    Save(::save)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -213,7 +225,8 @@ internal fun dayOfMillis(millis: Long): String = Instant.ofEpochMilli(millis).at
 
 /** Free words, one row each. */
 @Composable
-private fun Items(model: SettingsModel, setting: Setting, shown: JsonElement) {
+private fun Items(app: App, setting: Setting, shown: JsonElement) {
+    val model = app.store.settingsModel
     if (shown.items.isEmpty()) Said("None yet")
     for (item in shown.items) {
         val words = setting.words(item).orEmpty()
@@ -224,33 +237,47 @@ private fun Items(model: SettingsModel, setting: Setting, shown: JsonElement) {
         })
     }
     val added = rememberTextFieldState()
-    SettingField(added, "Add to ${setting.label}")
-    val word = added.text.trim().toString()
-    if (word.isNotEmpty()) {
-        Pill("Add", primary = true, Modifier.inset.padding(vertical = 4.dp)) {
-            // The word stays in the field until Life keeps it.
-            model.changePart(setting, kept = { if (added.text.trim().toString() == word) added.clearText() }) { it.with(JsonPrimitive(word), isIn = true) }
-        }
+    fun add() {
+        val word = added.text.trim().toString()
+        if (word.isEmpty()) return
+        // The word stays in the field until Life keeps it.
+        model.changePart(setting, kept = { if (added.text.trim().toString() == word) added.clearText() }) { it.with(JsonPrimitive(word), isIn = true) }
     }
+    SettingField(added, "Add to ${setting.label}", dictation = rememberDictation(app, FieldDictations.ofField("${setting.key}/add"), added.dictated(), ::add))
+    if (added.text.isNotBlank()) Pill("Add", primary = true, Modifier.inset.padding(vertical = 4.dp), onClick = ::add)
 }
 
 @Composable
 fun Save(save: () -> Unit) = Pill("Save", primary = true, Modifier.inset.padding(vertical = 8.dp), onClick = save)
 
+/** `dictation`: null where he only types, as a number or a search. */
 @Composable
-fun SettingField(state: TextFieldState, label: String, isNumber: Boolean = false, isOneLine: Boolean = isNumber) = TextField(
-    state, Modifier.fillMaxWidth().inset.padding(vertical = 4.dp), label = { Text(label) },
-    lineLimits = if (isOneLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
-    keyboardOptions = KeyboardOptions(keyboardType = if (isNumber) KeyboardType.Decimal else KeyboardType.Text),
-    shape = RoundedCornerShape(Brand.panel), colors = fieldColors(),
-)
+fun SettingField(
+    state: TextFieldState, label: String, isNumber: Boolean = false, isOneLine: Boolean = isNumber, dictation: DictationInField? = null,
+) = FieldBox(dictation) { microphone ->
+    TextField(
+        state, Modifier.fillMaxWidth(), label = { Text(label) }, trailingIcon = microphone,
+        lineLimits = if (isOneLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
+        keyboardOptions = KeyboardOptions(keyboardType = if (isNumber) KeyboardType.Decimal else KeyboardType.Text), colors = fieldColors(),
+    )
+}
 
-/** A quiet fill, no line under it. */
+/** One field's fill: what its dictation says, then the field, which draws the microphone it is given at its end. */
+@Composable
+internal fun FieldBox(dictation: DictationInField?, field: @Composable (microphone: (@Composable () -> Unit)?) -> Unit) =
+    Column(Modifier.fillMaxWidth().inset.padding(vertical = 4.dp).background(Brand.current.tint, RoundedCornerShape(Brand.panel))) {
+        if (dictation == null) field(null)
+        else {
+            DictationLine(dictation.app, dictation)
+            field { DictationKey(dictation.app, dictation) }
+        }
+    }
+
+/** No fill of its own (`FieldBox`), no line under it. */
 @Composable
 internal fun fieldColors(): TextFieldColors {
-    val brand = Brand.current
     return TextFieldDefaults.colors(
-        focusedContainerColor = brand.tint, unfocusedContainerColor = brand.tint,
+        focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
         focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
     )
 }

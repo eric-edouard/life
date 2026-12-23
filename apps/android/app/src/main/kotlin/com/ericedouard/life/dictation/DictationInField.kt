@@ -81,8 +81,18 @@ import com.ericedouard.life.ui.small
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** Dictation in one Ask Life field: what its microphone and its top line share. */
-class AskDictation(private val app: App, private val target: String, private val draft: TextFieldState) {
+/** A text field as dictation needs it: its text and his caret, and how the words get in. */
+class DictatedField(val caret: () -> DictatedText.Caret, val put: (DictatedText.Landing) -> Unit)
+
+fun TextFieldState.dictated() = DictatedField({ DictatedText.Caret(text.toString(), selection.min, selection.max) }) {
+    edit {
+        replace(0, length, it.text)
+        selection = TextRange(it.caret)
+    }
+}
+
+/** Dictation in one text field: what its microphone and its top line share. `canSend`: the field has one submit, which Send does. */
+class DictationInField(internal val app: App, private val target: String, internal val canSend: Boolean, private val field: () -> DictatedField) {
     val run = app.store.dictations.of(target)
     private var caret: DictatedText.Caret? = null
 
@@ -93,27 +103,27 @@ class AskDictation(private val app: App, private val target: String, private val
     val isWriting get() = run.phase == Phase.Writing
 
     fun start() {
-        caret = DictatedText.Caret(draft.text.toString(), draft.selection.min, draft.selection.max)
+        caret = field().caret()
         app.store.dictations.start(target)
     }
 
-    /** His words go where the caret was; the recording only once the field's words are on disk. */
+    /** His words go where the caret was; the recording only then, and in Ask Life once the field's words are on disk. */
     internal fun land(landed: LandedWords) {
-        DictatedText.inserting(landed.words, draft.text.toString(), caret)?.let {
-            draft.edit {
-                replace(0, length, it.text)
-                selection = TextRange(it.caret)
-            }
+        val field = field()
+        DictatedText.inserting(landed.words, field.caret().text, caret)?.let {
+            field.put(it)
             app.keepWords()
         }
         run.confirm(landed)
     }
 }
 
-/** `send` sends the field, as its key does: only for words he let go by a Send of his. */
+/** `target` names the field on this phone, for good (`FieldDictations`). `send` submits it, as its own button does: only for
+ * words he let go by a Send of his; null where it has no single submit. */
 @Composable
-fun rememberAskDictation(app: App, target: String, draft: TextFieldState, send: () -> Unit): AskDictation {
-    val dictation = remember(app, target, draft) { AskDictation(app, target, draft) }
+fun rememberDictation(app: App, target: String, field: DictatedField, send: (() -> Unit)?): DictationInField {
+    val now by rememberUpdatedState(field)
+    val dictation = remember(app, target, send != null) { DictationInField(app, target, canSend = send != null) { now } }
     val sends by rememberUpdatedState(send)
     val haptics = LocalHapticFeedback.current
     val view = LocalView.current
@@ -121,7 +131,8 @@ fun rememberAskDictation(app: App, target: String, draft: TextFieldState, send: 
         val landed = dictation.run.landed ?: return@LaunchedEffect
         dictation.land(landed)
         view.readOut(landed.words)
-        if (landed.shouldSend) sends() else haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+        val submit = sends?.takeIf { landed.shouldSend }
+        if (submit != null) submit() else haptics.performHapticFeedback(HapticFeedbackType.Confirm)
     }
     LaunchedEffect(dictation, dictation.run.problem) {
         if (dictation.run.problem != null) haptics.performHapticFeedback(HapticFeedbackType.Reject)
@@ -143,12 +154,12 @@ private fun View.readOut(words: String) = announceForAccessibility(words)
 
 /** The microphone: a tap talks until the next one, a hold while it is held, a hold slid up sends. */
 @Composable
-fun DictationKey(app: App, dictation: AskDictation) {
+fun DictationKey(app: App, dictation: DictationInField) {
     val brand = Brand.current
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val run = dictation.run
-    val press = remember(dictation) { DictationPress(canSend = true) }
+    val press = remember(dictation) { DictationPress(dictation.canSend) }
     val activity = LocalActivity.current
     fun isExplained() = activity?.shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO) == true
     val ask = rememberLauncherForActivityResult(RequestPermission()) { isGranted ->
@@ -223,7 +234,7 @@ fun DictationKey(app: App, dictation: AskDictation) {
                     if (run.phase == Phase.Rest) start() else run.tap()
                     true
                 }
-                if (dictation.isListening) customActions = listOf(CustomAccessibilityAction("Send") { run.send(); true })
+                if (dictation.isListening && dictation.canSend) customActions = listOf(CustomAccessibilityAction("Send") { run.send(); true })
             }
             .offset(y = -press.lift.dp).scale(if (press.isHolding) 1.2f else 1f).padding(4.dp)
             .background(if (isOn) brand.ink else brand.tint, CircleShape),
@@ -239,13 +250,13 @@ fun DictationKey(app: App, dictation: AskDictation) {
 
 /** Over the field's words: that it listens and for how long still, or why nothing was written and what to do. Nothing at rest. */
 @Composable
-fun DictationLine(app: App, dictation: AskDictation) {
+fun DictationLine(app: App, dictation: DictationInField) {
     val run = dictation.run
     if (run.phase != Phase.Rest) Listening(dictation) else run.problem?.let { Problem(app, dictation, it) }
 }
 
 @Composable
-private fun Listening(dictation: AskDictation) {
+private fun Listening(dictation: DictationInField) {
     val brand = Brand.current
     val run = dictation.run
     val view = LocalView.current
@@ -296,7 +307,7 @@ private fun Listening(dictation: AskDictation) {
 internal fun wordsOf(millis: Long): String = (millis + 999).div(1_000).let { "${it / 60}:${(it % 60).toString().padStart(2, '0')}" }
 
 @Composable
-private fun Problem(app: App, dictation: AskDictation, problem: DictationProblem) {
+private fun Problem(app: App, dictation: DictationInField, problem: DictationProblem) {
     val brand = Brand.current
     val context = LocalContext.current
     val run = dictation.run

@@ -184,7 +184,7 @@ more case of `App.openRef`.
 - `voice/` is what his computer knows of his voice: `OwnerVoiceAPI` calls the voice server's `/owner-voice` routes by hand, over
   the pairing's own way (`Store.ownerVoice`), `OwnerVoice` keeps the answers for every page, `ClipPlayer` plays a clip from
   memory. Recording a sample of his voice isn't built yet.
-- `dictation/` ports the iPhone's `FieldDictation`, in Ask Life's field so far (`AskDictation`, over `FieldDictations`). `DictationConsent` holds his yes to sending sound off the phone, for one
+- `dictation/` ports the iPhone's `FieldDictation`, in every field of free words (`DictationInField`, over `FieldDictations`): a new one passes `rememberDictation` to `SettingField`, under a target that never changes. Numbers and searches are typed. `DictationConsent` holds his yes to sending sound off the phone, for one
   pairing only: anything unclear is the phone alone. `PairingStore` ends it as a half changes, `DictationChoice` joins it to Settings. `Dictation` is one field's run; its recording stays in `DictationRecordings` until its words are in the
   field, he discards it, or a day after he was told it goes. A recording names the pairing it was made under and goes to no other computer.
   It differs from the iPhone on purpose: a wider choice counts once Life took it, dropping a run leaves earlier recordings, and none goes unannounced.

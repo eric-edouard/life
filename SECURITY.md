@@ -572,7 +572,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
 - The Android app asks Android itself to check it is him (`BiometricPrompt`, the `USE_BIOMETRIC` permission) before it answers
   a Face ID check card. Android keeps his fingerprint, his face and his screen lock to itself: Life hears only that the check passed
   or why it did not, and sends only `ownerVerified: true` to his own computer.
-- The Android app's dictation in Ask Life follows the same `phone.dictation` choice, held for the pairing he made it under: another choice or another
+- The Android app's dictation, in Ask Life and in its other text fields, follows the same `phone.dictation` choice, held for the pairing he made it under: another choice or another
   computer ends it at once (`apps/android/app/src/main/kotlin/com/ericedouard/life/dictation/`). It listens only while the app is on screen and he holds or has tapped the
   microphone, 10 minutes at most, with no background service.
   - On the phone (the default), after he stops: only Android's on-device recognizer hears it (`SpeechRecognizer.createOnDeviceSpeechRecognizer`), a system app of the
@@ -583,7 +583,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   - When it can't hear a recording (an error, nothing in a second or more, or words below 0.5 confidence), and only then, that one recording goes once to the paired
     computer's `POST /dictation/transcript`, which hears it as its own `transcriber` switch says, so in the cloud when he chose that there, as on the iPhone.
   - On his computer or in the cloud (`host`, `remote`): the whole recording after he stops, to the same routes as the iPhone's (`POST /dictation/composer`,
-    `POST /dictation/composer/remote`). With his computer alone, also what he said so far, about five times a second while he speaks, for live words
+    `POST /dictation/composer/remote`). A field other than Ask Life's sends it to
+    `POST /dictation/transcript` under either choice, as the iPhone's, and gets no live words. In Ask Life with his computer alone, also what he said so far, about five times a second while he speaks, for live words
     (`X-Preview: 1`), heard as the iPhone's are: by the computer's own speech service, never a provider. The cloud and the phone get no live sound.
   - The recording waits in the app's own files, never backed up, until its words are in the field or he discards it. One never written goes after 7 days, a day after
     he was told at the earliest.

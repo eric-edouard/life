@@ -53,6 +53,14 @@ class DictationAPITest {
         assertEquals(listOf("1"), previews)
     }
 
+    @Test fun `only Ask Life has routes of its own, and only it can ask for the cloud`() {
+        fun routes(target: String) = DictationMode.entries.map { DictationAPI.Route.of(it, FieldDictations.isComposer(target)) }
+        val askLife = listOf(DictationAPI.Route.Field, DictationAPI.Route.Composer, DictationAPI.Route.Cloud)
+        assertEquals(askLife, routes(""))
+        assertEquals(askLife, routes("settings/vocabulary"))
+        assertEquals(List(3) { DictationAPI.Route.Field }, routes(FieldDictations.ofField("vocabulary/add")))
+    }
+
     @Test fun `its refusals are its own, and a silent one was never reached`() {
         assertTrue(failure(503, """{"error":"identity_busy","message":"the speech service is busy"}""").isBusy)
         val failed = failure(502, """{"error":"transcription_failed","message":"Some of its words are missing."}""") as ComputerSpeechError.Refused

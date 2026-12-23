@@ -17,8 +17,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * The dictation of each Ask Life field, by what the field speaks to: what `Dictation` runs on this phone. Who hears it is his
- * choice under the pairing held now (`DictationConsent`), followed the moment either changes, on screen or not.
+ * The dictation of each text field, by its target: what an Ask Life field speaks to, or `ofField` for any other. It is what
+ * `Dictation` runs on this phone. Who hears it is his choice under the pairing held now (`DictationConsent`), followed the moment
+ * either changes, on screen or not.
  */
 class FieldDictations(
     private val context: Context,
@@ -43,7 +44,7 @@ class FieldDictations(
     }
 
     fun of(target: String): Dictation = fields.getOrPut(target) {
-        Dictation(scope, destination(target), isComposer = true, recordings, isRefused = { !isAllowed })
+        Dictation(scope, destination(target), isComposer = isComposer(target), recordings, isRefused = { !isAllowed })
     }
 
     val isAllowed get() = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
@@ -90,13 +91,13 @@ class FieldDictations(
     private fun destination(target: String): DictationDestination {
         val mode = mode
         val to = pairing.dictationPairing
+        val isComposer = isComposer(target)
         return DictationDestination(isOnPhone = mode == DictationMode.Phone, open = { open(target, mode, to, it) }, words = { recording ->
             when (mode) {
                 DictationMode.Phone -> PhoneThenComputer(recognizer::hear, computer = to?.let(::ear)).words(recording)
-                DictationMode.Computer -> ask(recording, mode, to, DictationAPI.Route.Composer)
-                DictationMode.Cloud -> ask(recording, mode, to, DictationAPI.Route.Cloud)
+                DictationMode.Computer, DictationMode.Cloud -> ask(recording, mode, to, DictationAPI.Route.of(mode, isComposer))
             }
-        }, live = if (mode == DictationMode.Computer) ({ Live(recordings.sound(it.recordingId!!), to) }) else null)
+        }, live = if (isComposer && mode == DictationMode.Computer) ({ Live(recordings.sound(it.recordingId!!), to) }) else null)
     }
 
     private suspend fun open(target: String, mode: DictationMode, to: DictationPairing?, run: OpeningRun): OpenMicrophone {
@@ -189,5 +190,14 @@ class FieldDictations(
         override fun close() {
             encoder?.close()
         }
+    }
+
+    companion object {
+        private const val FIELD = "field/"
+
+        /** The target of a field that is not Ask Life's: no live words, and only his computer hears what the phone doesn't, as on the iPhone. */
+        fun ofField(name: String) = FIELD + name
+
+        internal fun isComposer(target: String) = !target.startsWith(FIELD)
     }
 }

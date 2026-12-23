@@ -18,6 +18,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.App
+import com.ericedouard.life.dictation.FieldDictations
+import com.ericedouard.life.dictation.dictated
+import com.ericedouard.life.dictation.rememberDictation
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.heading
@@ -107,8 +110,8 @@ data class WordingKindPage(val id: String) : SettingsPlace {
             model(app).changePart(setting, isConfirmed = true, kept = ::close) { it.with(id, kept) }
         }
         kind.shown(title.text.toString(), text.text.toString()).takeIf { it.isNotEmpty() }?.let { Banner(it) }
-        SettingField(title, "Title", isOneLine = true)
-        if (kind.hasText) SettingField(text, "Text")
+        SettingField(title, "Title", isOneLine = true, dictation = rememberDictation(app, FieldDictations.ofField("${setting.key}/$id/title"), title.dictated(), send = null))
+        if (kind.hasText) SettingField(text, "Text", dictation = rememberDictation(app, FieldDictations.ofField("${setting.key}/$id/body"), text.dictated(), send = null))
         Said("Write {original} where the usual text should go. Empty means the usual text.")
         if (isTooLong) Said("${WordingKind.LONGEST} letters is the most.", isProblem = true)
         model(app).refusal(setting.key)?.let { Said(it, isProblem = true) }
