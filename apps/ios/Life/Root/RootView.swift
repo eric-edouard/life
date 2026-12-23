@@ -311,7 +311,7 @@ struct RootView: View {
         .onChange(of: life.isOutOfReach, initial: true) { life.noteReach() }
         // `life://pair?...` opens Pair inside Settings when already paired, else first-run onboarding;
         // `life://open?ref=...` or `life://open?screen=...` replaces any open modal/overlay directly with zero flash.
-        .onOpenURL(perform: openAppURL)
+        .onOpenURL { openAppURL($0) }
         #if DEBUG
             .onChange(of: scenePhase == .active, initial: true) { _, isActive in
                 if isActive, let link = E2E.takeOpenURL() { openAppURL(link) }
