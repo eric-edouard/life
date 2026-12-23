@@ -16,7 +16,7 @@ struct ThreadView: View {
     @State private var screensAbove = 0
     @State private var phase = ScrollPhase.idle
     @State private var place = ThreadPlace()
-    private static let space = "thread"
+    private nonisolated static let space = "thread"
     @State private var sentBubbleID: UUID?
     @State private var viewportHeight: CGFloat = 0
     /// The oldest turn drawn. The thread opens on its newest turns and draws earlier ones as he scrolls up, all of them for
@@ -385,7 +385,9 @@ struct ThreadView: View {
                     .onGeometryChange(for: CGRect.self) {
                         $0.frame(in: .named(Self.space))
                     } action: { frame in
-                        place.laidOut(item.turnID, at: frame, holds: !scrollState.anchorsBottomOnSizeChanges && phase != .animating)
+                        place.laidOut(
+                            item.turnID, at: frame,
+                            holds: !scrollState.anchorsBottomOnSizeChanges && phase != .animating)
                     }
                 }
                 if !lines.isEmpty, asksInterview(isThreadEmpty: false) { interview }
