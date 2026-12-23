@@ -120,8 +120,8 @@ class SharedInboxTest {
     }
 
     @Test fun filesWaitWithTheWordsInTheirOrder() = runBlocking {
-        assertTrue(inbox.add("Look") { home -> for (n in 0..1) item(home, n) })
-        assertTrue(inbox.add(null) { home -> item(home, 2) })
+        assertTrue(inbox.add("Look", now = 1) { home -> for (n in 0..1) item(home, n) })
+        assertTrue(inbox.add(null, now = 2) { home -> item(home, 2) })
         val (both, alone) = inbox.waiting()
         assertEquals("Look", both.words)
         assertEquals(listOf("0", "1"), both.files.map { it.read()!!.name })
