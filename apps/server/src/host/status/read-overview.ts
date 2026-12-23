@@ -247,7 +247,10 @@ export const connectionsOf = (
   sources: readonly Descriptor[] = SOURCES
 ) => ({
   checking: sources.flatMap((s) =>
-    s.bridge?.hasOwnArchive === true && !checks.has(s.bridge.name)
+    s.bridge?.hasOwnArchive === true &&
+    // Without a check there, Windows holds an import alone: nothing is being checked.
+    s.linked === undefined &&
+    !checks.has(s.bridge.name)
       ? [s.name as string]
       : []
   ),
@@ -619,7 +622,9 @@ export function createOverview(
               s.integration !== undefined &&
               s.retired !== true &&
               appHere(s) &&
-              (s.bridge === undefined || host.bridges)
+              (s.bridge === undefined ||
+                s.linked !== undefined ||
+                host.bridges)
           )
           .map((s) => s.name as string)
       )
