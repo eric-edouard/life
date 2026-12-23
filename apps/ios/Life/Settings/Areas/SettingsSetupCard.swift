@@ -256,16 +256,21 @@ struct ComputerStepView: View {
     let onDone: () -> Void
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<SettingsView>.self) private var settings
+    @Environment(\.dayPresence) private var presence
+    @State private var last: ComputerStepStage?
     @State private var isOpening = false
     @State private var failure: String?
 
     var body: some View {
-        let stage = ComputerStepStage(
+        let now = ComputerStepStage(
             id, view: settings.value, isRepair: isRepair, isOutOfReach: life.isOutOfReach)
+        // Its page of the phone's setup is leaving: it goes as it was.
+        let stage = presence.isShown ? now : last ?? now
         ComputerStepLook(stage: stage, isOpening: isOpening, failure: stage.state == .noAnswer ? nil : failure) {
             if stage.state == .done { onDone() } else { open() }
         }
-        .onChange(of: stage.state) { _, now in
+        .onChange(of: now, initial: true) { if presence.isShown { last = now } }
+        .onChange(of: now.state) { _, now in
             failure = nil
             if now == .done { Haptics.play(.success) }
         }

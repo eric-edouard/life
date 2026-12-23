@@ -22,6 +22,8 @@ struct FinishAtComputer: View {
     @State private var opened = 0
     /// His tap opened it: an older computer can say "needed" for a while still.
     @State private var hasOpened = false
+    @Environment(\.dayPresence) private var presence
+    @State private var last: FinishStage?
 
     /// Close together while he is likely at the computer, then slower: an hour in all, as long as Life waits there.
     private static let soon = (looks: 120, gap: Duration.seconds(3))
@@ -32,14 +34,17 @@ struct FinishAtComputer: View {
     }
 
     var body: some View {
-        let stage = FinishStage(
+        let now = FinishStage(
             step, view: settings.value, isOutOfReach: life.isOutOfReach,
             system: ComputerSystem(hostUpdates.platform))
+        // Its page of the phone's setup is leaving: it goes as it was.
+        let stage = presence.isShown ? now : last ?? now
         let isWatching = scenePhase == .active && (stage.state.isWaiting || hasOpened && stage.state == .ask)
         FinishStageLook(
             stage: stage, isOpening: isOpening, failure: stage.state == .noAnswer ? nil : failure
         ) { if [.done, .leftOff].contains(stage.state) { onDone() } else { open() } }
-        .onChange(of: stage.state) { _, now in
+        .onChange(of: now, initial: true) { if presence.isShown { last = now } }
+        .onChange(of: now.state) { _, now in
             failure = nil
             if now == .done { Haptics.play(.success) }
         }

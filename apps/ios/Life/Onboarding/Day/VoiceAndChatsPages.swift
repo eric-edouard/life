@@ -51,6 +51,7 @@ struct ChatsPage: View {
     let isLit: Bool
     let leave: (DayLeave) -> Void
     @Environment(OutsideThreadDoor.self) private var door
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     /// Those turned off at the computer only when there is nothing else to offer.
     private var apps: [Integration] {
@@ -85,10 +86,14 @@ struct ChatsPage: View {
         }
     }
 
+    /// Large text gets two across, so no name breaks.
+    private var isWide: Bool { typeSize.isAccessibilitySize }
+
     /// Four across; a short last row stands in the middle.
     private var rows: [[Integration]] {
         let all = apps
-        return stride(from: 0, to: all.count, by: 4).map { Array(all[$0..<min($0 + 4, all.count)]) }
+        let across = isWide ? 2 : 4
+        return stride(from: 0, to: all.count, by: across).map { Array(all[$0..<min($0 + across, all.count)]) }
     }
 
     private func tile(_ app: Integration) -> some View {
@@ -107,7 +112,7 @@ struct ChatsPage: View {
                 }
                 .multilineTextAlignment(.center)
             }
-            .frame(width: Metrics.Day.app)
+            .frame(width: isWide ? Metrics.Day.app * 2 : Metrics.Day.app)
             .contentShape(.rect)
         }
         .buttonStyle(SpringPressStyle(pressedScale: 0.97))

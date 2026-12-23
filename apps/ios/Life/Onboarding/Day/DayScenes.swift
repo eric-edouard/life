@@ -75,9 +75,9 @@ struct BackupPicture: View {
                     with: .color(color))
             }
             for dot in 0..<3 {
-                disc(190 + Double(dot) * 14, 140, 4, Palette.fg.opacity(isOn ? 1 : Metrics.Opacity.earlier))
+                disc(184 + Double(dot) * 13, 140, 4, Palette.fg.opacity(isOn ? 1 : Metrics.Opacity.earlier))
             }
-            context.translateBy(x: 236, y: 74)
+            context.translateBy(x: 223, y: 74)
             disc(28, 72, 26, Palette.line)
             disc(58, 48, 34, Palette.line)
             disc(98, 68, 30, Palette.line)
@@ -182,7 +182,7 @@ struct PendantPicks: View {
                     if let kind {
                         PendantPicture(light: 1, isHanging: true, isSquare: kind == .limitless)
                     } else {
-                        DayDrawing(box: CGSize(width: 120, height: 268), label: "") { context in
+                        DayDrawing(box: CGSize(width: 120, height: 268), label: title) { context in
                             context.stroke(
                                 Path(ellipseIn: CGRect(x: 25, y: 171, width: 70, height: 70)),
                                 with: .color(Palette.frame),
@@ -197,9 +197,7 @@ struct PendantPicks: View {
             .contentShape(.rect)
         }
         .buttonStyle(SpringPressStyle(pressedScale: 0.97))
-        .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
-        .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier(
             kind.map { AID.dayMoment($0 == .omi ? "omi" : "limitless") } ?? AID.dayQuiet)
     }

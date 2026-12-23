@@ -37,7 +37,7 @@ struct DayFinale: View {
             DayMomentPicture(page: page, isOn: isOn(page), walk: walk)
                 .opacity(isOn(page) ? 1 : Metrics.Opacity.dim)
                 .saturation(isOn(page) ? 1 : 0)
-                .id(page).transition(Motion.fade)
+                .id(page).transition(Motion.nextPicture)
                 .frame(maxWidth: .infinity, minHeight: Metrics.Day.picture, maxHeight: .infinity)
                 .dayPart(0)
             VStack(spacing: Metrics.Spacing.xs) {

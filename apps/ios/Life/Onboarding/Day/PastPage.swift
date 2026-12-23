@@ -35,7 +35,7 @@ struct PastPage: View {
 
     private var sources: some View {
         DayPage(
-            title: "What may Life read?", lead: "\(onboarding.memoryAI) turns it into your memory, night by night."
+            title: "What may Life read?", lead: "\(onboarding.memoryAI) turns it into your memory,\nnight by night."
         ) {
             VStack(spacing: Metrics.Spacing.s) { ForEach(offered) { row($0) } }
         } middle: {

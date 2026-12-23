@@ -312,6 +312,9 @@ extension Motion {
     /// The notification dropping onto the lock screen, and a voice's rays blooming.
     public static let drops = Animation.timingCurve(0.22, 1, 0.36, 1, duration: 0.62)
     public static let blooms = Animation.timingCurve(0.22, 1, 0.36, 1, duration: 0.6)
+    /// One picture after the other in the same place, never both at once.
+    public static let nextPicture = AnyTransition.asymmetric(
+        insertion: .opacity.animation(onboardingEnter.delay(0.18)), removal: .opacity.animation(onboardingExit))
 }
 
 private struct Swing {
