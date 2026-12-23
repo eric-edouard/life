@@ -283,6 +283,7 @@ export function fakeMai() {
 // /embed-ranges, `cut` says what each range holds (null: unusable), and `ranges` records every call.
 // /transcribe answers `heard` (500 while `failing`, a 200 cut off mid-body while `cutOff`), after
 // `meanwhile` settles; `blocks` counts its calls.
+// One language per turn: the service judges each phrase, and sound left without words (its own contract test has both).
 const handleDictate = (
   fake: {
     blocks: number;

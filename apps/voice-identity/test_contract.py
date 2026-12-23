@@ -645,6 +645,10 @@ class ResumedDictation(unittest.TestCase):
         original = app.language
         app.language = lambda models, samples: (judged.append(len(samples) / app.SAMPLE_RATE) or "en", {})
         self.addCleanup(setattr, app, "language", original)
+        levels = app.levels_of
+        app.levels_of = lambda samples: self.levels(len(samples) // (app.SAMPLE_RATE // 10))
+        self.levels = lambda count: [0.0] * count
+        self.addCleanup(setattr, app, "levels_of", levels)
         app.drop_settled()
         self.addCleanup(app.drop_settled)
 
@@ -666,7 +670,7 @@ class ResumedDictation(unittest.TestCase):
         self.assertEqual([w["start"] for w in out["words"]], sorted(w["start"] for w in out["words"]))
         self.assertLess(self.heard[0], 25)
         self.assertEqual(set(out["languages"]), {"en"})
-        self.assertTrue(all(8 <= s <= 15 for s in self.judged))
+        self.assertTrue(all(3 <= s <= 15 for s in self.judged), self.judged)
         self.assertEqual(app.settled, app.Settled())  # the final leaves nothing behind
 
     def test_another_recording_is_heard_whole(self):
@@ -691,9 +695,60 @@ class ResumedDictation(unittest.TestCase):
         self.dictate(self.recording(30), preview=True)
         self.assertEqual(app.settled, app.Settled())
 
-    def test_a_short_rest_is_judged_with_what_came_before_it(self):
-        app.languages_of(self.models, self.recording(32), 0, 32 * app.SAMPLE_RATE)
-        self.assertEqual(self.judged, [15, 15, 15])
+    def judge(self, sounds, seconds, words=None):
+        """The lengths judged when there is sound during `sounds` alone, with a word every second of it or `words`."""
+        self.judged.clear()
+        self.levels = lambda count: [float(any(a <= (i + 0.5) / 10 < b for a, b in sounds)) for i in range(count)]
+        starts = words if words is not None else [a + i for a, b in sounds for i in range(int(b - a))]
+        words = [{"start": s, "end": s + 0.8, "text": "w"} for s in starts]
+        app.languages_of(self.models, self.recording(seconds), words, 0, seconds * app.SAMPLE_RATE)
+        return [round(s, 1) for s in self.judged]
+
+    def test_each_phrase_is_judged_alone_and_a_short_one_with_its_neighbor(self):
+        self.assertEqual(self.judge([(0, 9), (10, 13)], 13), [9, 3])  # 9 s of English, 3 s of Thai
+        self.assertEqual(self.judge([(0, 1), (2, 6), (7, 8)], 8), [8])
+        self.assertEqual(self.judge([(0, 32)], 32), [15, 15, 15])
+        self.assertEqual(self.judge([(0, 5)], 5, words=[]), [5])
+
+    def test_a_words_time_over_a_pause_joins_no_phrases(self):
+        self.assertEqual(self.judge([(0, 9), (10, 13), (14, 20)], 20, words=[*range(20)]), [9, 3, 6])
+
+    def test_sound_without_words_is_judged_and_quiet_is_not(self):
+        spoken = [*range(9), *range(13, 20)]
+        self.assertEqual(self.judge([(0, 9), (13, 20)], 20, words=spoken), [9, 7])
+        self.assertEqual(self.judge([(0, 9), (10, 11.5), (13, 20)], 20, words=spoken), [9, 1.5, 7])
+
+    def test_sound_without_words_across_a_settled_pause_is_judged_whole(self):
+        """The widest pause is where words settle, and where a sentence Parakeet wrote nothing for is."""
+        words = [(f"w{i}", i, i + 0.9) for i in range(40) if i not in (12, 13, 14)]
+
+        def tokens(samples):
+            # The window's place: its first whole second, by the recording's own values.
+            origin = samples[-1] + 1 - len(samples) / app.SAMPLE_RATE
+            return [(f" {t}", a - origin, b - origin) for t, a, b in words if a >= origin and b <= samples[-1] + 1]
+
+        self.models.parakeet.tokens = tokens
+        # Quiet, a second of sound with no words, quiet.
+        app.levels_of = lambda samples: [
+            float(samples[i] not in (12, 14)) for i in range(0, len(samples) - 1599, 1600)]
+        self.dictate(self.recording(21), preview=True, resumable=True)
+        self.assertAlmostEqual(app.settled.samples / app.SAMPLE_RATE, 13.45, 2)
+        self.assertAlmostEqual(app.settled.judged / app.SAMPLE_RATE, 11.9, 2)
+        self.judged.clear()
+        said, _ = self.dictate(self.recording(22), resumable=True)
+        self.assertEqual(said, [t for t, _, b in words if b <= 22])
+        self.assertIn(1.0, [round(s, 1) for s in self.judged])
+
+    def test_a_word_whose_time_moves_over_the_settled_point_lands_once(self):
+        def words(*said):
+            return [{"text": t, "start": a, "end": a + 0.4} for t, a in said]
+
+        settled = app.Settled(samples=int(10.5 * app.SAMPLE_RATE), words=tuple(words(("so", 9.6), ("very", 10.25))))
+        after = lambda *said: [w["text"] for w in app.words_after(settled, words(*said))]
+        self.assertEqual(after(("Very,", 10.2), ("nice", 10.42)), ["nice"])  # a filter by time would lose "nice"
+        self.assertEqual(after(("very", 10.52), ("nice", 10.9)), ["nice"])  # and here say "very" twice
+        self.assertEqual(after(("very", 10.25), ("very", 10.65), ("nice", 11.0)), ["very", "nice"])
+        self.assertEqual(after(("vary", 10.1), ("nice", 10.6)), ["nice"])
 
 
 class IdleUnload(unittest.TestCase):
