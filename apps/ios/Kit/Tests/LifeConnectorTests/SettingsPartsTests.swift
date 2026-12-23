@@ -106,6 +106,14 @@ import Wire
     #expect(words.isAll && words.subject == "all" && words.from == "the shop's supplier orders")
 }
 
+/// A rule added on someone's page carries no effect: it is still theirs, by the page it was added on.
+@Test func aRuleAddedOnAPageIsAboutThatPage() throws {
+    let json =
+        #"{"id":"i9","scope":"person:test-ana","label":"x","text":"Write in French","said":"t","at":"2026-11-18T10:00:00Z"}"#
+    let words = try JSONDecoder.wire.decode(Instruction.self, from: Data(json.utf8))
+    #expect(words.subject == "person:test-ana" && !words.isAll)
+}
+
 /// "Applies now" is said only of a control in force and "Ended" only past its end; words alone say neither.
 @Test func aLineSaysItAppliesOnlyWhereLifeKnows() throws {
     func standing(_ more: String) throws -> String? {

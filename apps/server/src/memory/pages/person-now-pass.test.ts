@@ -25,10 +25,16 @@ import {
 
 const ANA = "person:test-ana";
 const BEN = "person:test-ben";
+const UNDER = {
+  addOns: [],
+  hiddenSources: [],
+  projects: [],
+  situationPrompt: "memory-situation.v6",
+};
 const inputOf = (markdown: string): PersonNowInput => ({
   kind: "person",
   name: "Test Ana",
-  shownUnder: { addOns: [], hiddenSources: [] },
+  shownUnder: UNDER,
   texts: [
     {
       label: "situation",
@@ -48,10 +54,14 @@ const fileOf = (ref: string) =>
   join(PERSON_NOW_DIR, `${ref.slice("person:".length)}.json`);
 
 let shown = new Map<string, PersonNowInput | Error>();
+let citesStand = (_ref: string, _cites: string[]) => true;
+const readKept = (ref: string, input: PersonNowInput) =>
+  readPersonNow(ref, input, citesStand);
 let mayAsk = () => Promise.resolve(true);
 let onRead = () => {};
 const pass = (isEveryone = true) =>
   writePersonNow({
+    citesStand: (ref, cites) => citesStand(ref, cites),
     isEveryone,
     mayAsk: () => mayAsk(),
     readInput: (ref) => {
@@ -67,6 +77,7 @@ const pass = (isEveryone = true) =>
 let ask = spyOn(models, "askOnce");
 beforeEach(() => {
   shown = new Map([[ANA, inputOf(TEXT)]]);
+  citesStand = () => true;
   mayAsk = () => Promise.resolve(true);
   onRead = () => {};
   ask = spyOn(models, "askOnce").mockResolvedValue(said());
@@ -85,45 +96,57 @@ test("unchanged text asks nothing, and changed text is written again", async () 
   const changed = inputOf(`${TEXT} You meet on 3 March.`);
   shown.set(ANA, changed);
   // News alone never empties the page: the last one stays until the next is written.
-  expect(readPersonNow(ANA, changed)?.headline).toBe(
-    "The stall is nearly yours"
-  );
+  expect(readKept(ANA, changed)?.headline).toBe("The stall is nearly yours");
   mayAsk = () => Promise.resolve(false);
   await pass();
-  expect(readPersonNow(ANA, changed)).toBeDefined();
+  expect(readKept(ANA, changed)).toBeDefined();
   mayAsk = () => Promise.resolve(true);
   ask.mockResolvedValue(said({ headline: "You meet soon" }));
   await pass();
   await pass();
   expect(ask).toHaveBeenCalledTimes(2);
-  expect(readPersonNow(ANA, changed)?.headline).toBe("You meet soon");
+  expect(readKept(ANA, changed)?.headline).toBe("You meet soon");
 });
 
-test("once the text moved on, a deletion, a correction or any changed rule takes the last one away at once", async () => {
+test("once the text moved on, a deletion, a source no longer theirs or any changed rule takes the last one away at once", async () => {
   await pass();
   const moved = inputOf(`${TEXT} You meet on 3 March.`);
+  // Text that did not move is still exactly what it was written from, whatever he switched.
+  expect(
+    readKept(ANA, {
+      ...inputOf(TEXT),
+      shownUnder: { ...UNDER, hiddenSources: ["telegram"] },
+    })
+  ).toBeDefined();
   for (const [why, input] of Object.entries({
     instructions: { ...moved, instructions: "Never mention the stall." },
     "an add-on": {
       ...moved,
-      shownUnder: { addOns: ["histories"], hiddenSources: [] },
+      shownUnder: { ...UNDER, addOns: ["histories"] },
+    },
+    "a project gone": { ...moved, shownUnder: { ...UNDER, projects: ["x"] } },
+    "what Life may keep": {
+      ...moved,
+      shownUnder: { ...UNDER, situationPrompt: "memory-situation.v6+keep" },
     },
     "a hidden source": {
       ...moved,
-      shownUnder: { addOns: [], hiddenSources: ["whatsapp"] },
+      shownUnder: { ...UNDER, hiddenSources: ["whatsapp"] },
     },
   })) {
-    expect(readPersonNow(ANA, input), why).toBeUndefined();
+    expect(readKept(ANA, input), why).toBeUndefined();
   }
-  const corrected = spyOn(corrections, "hasCorrectedSince").mockReturnValue(
-    true
-  );
+  expect(readKept(ANA, moved)).toBeDefined();
+  citesStand = (_, cites) => !cites.includes("ep_111222333444");
+  expect(readKept(ANA, moved)).toBeUndefined();
+  citesStand = () => true;
+  const corrected = spyOn(corrections, "hasDeletedSince").mockReturnValue(true);
   try {
-    expect(readPersonNow(ANA, moved)).toBeUndefined();
-    // The same text, read after the correction: it stands, and for a newer text too from then on.
+    expect(readKept(ANA, moved)).toBeUndefined();
+    // The same text, read after the deletion: it stands.
     await pass();
     expect(ask).toHaveBeenCalledTimes(1);
-    expect(readPersonNow(ANA, inputOf(TEXT))).toBeDefined();
+    expect(readKept(ANA, inputOf(TEXT))).toBeDefined();
     shown.set(ANA, moved);
     mayAsk = () => Promise.resolve(false);
     await pass();
@@ -161,6 +184,7 @@ test("words deleted before the call are never sent, and words deleted during it 
   let deletedOnce = false;
   ask.mockResolvedValue(said({ text: "All is well." }));
   await writePersonNow({
+    citesStand: (ref, cites) => citesStand(ref, cites),
     isEveryone: true,
     mayAsk: () => Promise.resolve(true),
     readInput: (ref) => {
@@ -398,7 +422,7 @@ test("a page with nothing to show, or no longer there, loses its file; one that 
   shown.delete(BEN);
   await pass();
   expect(existsSync(fileOf(BEN))).toBe(false);
-  expect(readPersonNow(ANA, inputOf(TEXT))?.text).toBe("All is well.");
+  expect(readKept(ANA, inputOf(TEXT))?.text).toBe("All is well.");
   // Writing one alone removes no one else's.
   shown = new Map([[BEN, inputOf("Ben has moved.")]]);
   await pass(false);

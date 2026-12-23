@@ -140,7 +140,7 @@ public struct Instruction: Decodable, Hashable, Sendable, Identifiable {
 
     public var context: String? {
         if effect != nil { return isAll ? label : "\(from) · \(label)" }
-        return Self.isGlobalScope(scope) ? nil : scope
+        return Self.isGlobalScope(scope) ? nil : from
     }
 
     /// Whether it holds, said only where Life knows: "Applies now" for a control in force, "Ended 14 Dec" past its end;
@@ -150,16 +150,19 @@ public struct Instruction: Decodable, Hashable, Sendable, Identifiable {
         return effect != nil && deciding == true ? "Applies now" : nil
     }
 
-    /// The subject a line is held to: its code effect's, else everything (his words reach where a model judges).
-    public var subject: String { about ?? "all" }
+    /// The subject a line is held to: its code effect's, else the page it was added on (its scope is that key), else
+    /// everything (his words reach where a model judges).
+    public var subject: String {
+        let isKey = ["person:", "project:", "matter:", "channel:"].contains { scope.hasPrefix($0) }
+        return about ?? (isKey ? scope : "all")
+    }
     public var isAll: Bool { subject == "all" }
     /// Where a broader line comes from, as he reads it: Everything, its scope's name, a network's, else "that chat".
     public var from: String {
-        guard let about else { return scope }
-        if isAll { return "Everything" }
+        if isAll { return about == nil ? scope : "Everything" }
         if let name { return name }
-        guard about.hasPrefix("channel:") else { return about }
-        let channel = String(about.dropFirst("channel:".count))
+        guard subject.hasPrefix("channel:") else { return subject }
+        let channel = String(subject.dropFirst("channel:".count))
         return NetworkName.isNetwork(channel) ? NetworkName.name(channel) : "that chat"
     }
     /// A line's effect label when it has none (`NO_EFFECT_LABEL`, `memory/instructions.ts`).

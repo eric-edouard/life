@@ -9,6 +9,7 @@ import { withoutHiddenEpisodes } from "../../memory/index/hidden-source-reads";
 import { readEpisodesByIds } from "../../memory/index/memory-reads";
 import { standingInstructionsFor } from "../../memory/matters/instructions";
 import type {
+  CitesStand,
   PersonNow,
   PersonNowInput,
   PersonNowText,
@@ -18,8 +19,13 @@ import {
   writePersonNow,
 } from "../../memory/pages/person-now-pass";
 import {
+  promptNameNow,
+  SITUATION_PROMPT,
+} from "../../memory/pages/situation-parts";
+import {
   readSituationNow,
   readSituationRefs,
+  standingPartsOf,
 } from "../../memory/pages/situation-reads";
 import { readCards } from "../../memory/people/details";
 import {
@@ -51,15 +57,28 @@ const situationShownNow = (ref: string, people: People) =>
     situationReadingsNow().extraLiveOf
   );
 
+/** Whether all of `cites` may show on `ref`'s page now, as their situation's own would (`situationShownNow`). */
+const citesStandWith =
+  (people: People): CitesStand =>
+  (ref, cites) =>
+    standingPartsOf(
+      ref,
+      [{ cites, markdown: "" }],
+      withoutHiddenEpisodes(readEpisodesByIds(cites, readCorrections())),
+      people.refOf,
+      situationReadingsNow().extraLiveOf
+    ).length === 1;
+
+const projectIdsOf = (ref: string, { truth }: People) =>
+  truth.organizations.find((o) => `person:${o.id}` === ref)?.projects ?? [];
+
 /** Where each project of organization `ref` stands, as its page shows it: deletions and hidden sources already out. */
 async function projectTextsOf(
   ref: string,
-  { truth }: People
+  people: People
 ): Promise<PersonNowText[]> {
-  const ids =
-    truth.organizations.find((o) => `person:${o.id}` === ref)?.projects ?? [];
   const texts: PersonNowText[] = [];
-  for (const id of ids) {
+  for (const id of projectIdsOf(ref, people)) {
     const { project } = await readMatterRowsNow({ project: id });
     if (project && project.situation.length > 0) {
       texts.push({
@@ -99,6 +118,8 @@ export async function personNowInputNow(
     shownUnder: {
       addOns: addOnInputsNow().on,
       hiddenSources: hiddenSourcesNow(),
+      projects: projectIdsOf(ref, people),
+      situationPrompt: promptNameNow(SITUATION_PROMPT),
     },
     texts: [
       ...(situation.length > 0
@@ -117,8 +138,10 @@ export async function writePersonNowPages({
   mayAsk = mayAskEngine,
   only,
 }: { mayAsk?: () => Promise<boolean>; only?: string } = {}) {
-  const { truth } = await readPeople();
+  const people = await readPeople();
+  const { truth } = people;
   return await writePersonNow({
+    citesStand: citesStandWith(people),
     isEveryone: only === undefined,
     mayAsk,
     readInput: async (ref) => await personNowInputNow(ref, await readPeople()),
@@ -150,8 +173,9 @@ async function personNowOfRead({
   PersonNow | undefined
 > {
   try {
-    const input = await personNowInputNow(ref, await readPeople(), situation);
-    const kept = input && readPersonNow(ref, input);
+    const people = await readPeople();
+    const input = await personNowInputNow(ref, people, situation);
+    const kept = input && readPersonNow(ref, input, citesStandWith(people));
     const today = dayNow();
     return (
       kept && {

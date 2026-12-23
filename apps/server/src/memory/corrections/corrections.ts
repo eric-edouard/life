@@ -143,12 +143,6 @@ export const hasDeletedSince = (since: Date) => {
   return last !== undefined && Date.parse(last.at) >= since.getTime();
 };
 
-/** Whether he corrected or deleted anything at or after `since`. */
-export const hasCorrectedSince = (since: Date) => {
-  const last = readCorrections().at(-1);
-  return last !== undefined && Date.parse(last.at) >= since.getTime();
-};
-
 /**
  * Refuses a write resting on words read before `since` (an instant) when he deleted something meanwhile: the words could
  * be among them, and a deletion hides only what was already stored. The next run reads again without them.
