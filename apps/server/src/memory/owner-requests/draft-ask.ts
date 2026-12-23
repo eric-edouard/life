@@ -392,7 +392,9 @@ export async function withoutNeedlessTranslation(
   recent: StoredDraft["recent"],
   languages = readOwnerLanguages()
 ): Promise<MessageDraft> {
-  if (!(draft.translation || draft.translations) || !languages) {
+  const isTranslated =
+    draft.translation !== undefined || draft.translations !== undefined;
+  if (!(isTranslated && languages)) {
     return draft;
   }
   const readabilityOf = await loadReadability();

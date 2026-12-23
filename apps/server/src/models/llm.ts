@@ -124,7 +124,9 @@ export function mainSessionLlm(service = settings().agentService): Llm {
     picked?.model ??
     service?.instanceDefaults?.[picked?.instanceId ?? ""]?.model;
   const judge = llmFor("judge", engine);
-  return engine && model && !llmOverride() ? { ...judge, model } : judge;
+  return engine && model !== undefined && !llmOverride()
+    ? { ...judge, model }
+    : judge;
 }
 
 /** Recorded on everything a model made; the engine stays out of the cache key, so switching engines re-runs nothing. */

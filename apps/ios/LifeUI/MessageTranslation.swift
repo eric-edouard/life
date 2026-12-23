@@ -86,7 +86,7 @@ extension EnvironmentValues {
 
 /// Messages translated on the phone, each once, kept in memory for the app's run: a row that comes back shows its
 /// translation at once. Bounded; the system empties it under memory pressure.
-@MainActor public enum MessageTranslations {
+@preconcurrency @MainActor public enum MessageTranslations {
     /// One message's words and the two languages.
     struct Pair: Hashable, Sendable {
         let text: String

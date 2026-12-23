@@ -607,7 +607,7 @@ test("a draft in a language he reads keeps no translation, whatever its agent ga
       },
     ];
     const left = await withoutNeedlessTranslation(draft, recent, ["en", "fr"]);
-    return Boolean(left.translation || left.translations);
+    return !(left.translation === undefined && left.translations === undefined);
   };
   expect(
     await kept({ text: "Merci, bien vu ! Je regarde ça avec elle demain." })
