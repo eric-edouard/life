@@ -19,6 +19,7 @@ import {
   restartBridgeRunner,
   writeRestartRunning,
 } from "../platform/bridge-restart";
+import { hostPlatformFor } from "../platform/host-platform";
 import { bridgeProgram, HOMESERVER_PYTHON } from "./bridge-programs";
 import { placeBridge } from "./bridges";
 import { runBridges } from "./run-bridges";
@@ -171,10 +172,14 @@ test("a heal replaces an older bridge on the Mac, and on Windows only fills in a
   const built = join(dir, "packaged");
   const bin = join(dir, "bridge");
   writeFileSync(built, "new");
-  expect(placeBridge(built, bin, true)).toBe(true);
+  expect(placeBridge(built, bin, hostPlatformFor(true).bridgeFiles)).toBe(true);
   writeFileSync(bin, "old");
-  expect(placeBridge(built, bin, true)).toBe(false);
+  expect(placeBridge(built, bin, hostPlatformFor(true).bridgeFiles)).toBe(
+    false
+  );
   expect(readFileSync(bin, "utf-8")).toBe("old");
-  expect(placeBridge(built, bin, false)).toBe(true);
+  expect(placeBridge(built, bin, hostPlatformFor(false).bridgeFiles)).toBe(
+    true
+  );
   expect(readFileSync(bin, "utf-8")).toBe("new");
 });

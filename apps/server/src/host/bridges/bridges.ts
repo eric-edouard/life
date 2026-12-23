@@ -18,7 +18,7 @@ import { oneAtATimeAcross } from "../../core/lock";
 import { log } from "../../core/log";
 import { LIFE_CODE_DIR, LIFE_STATE_DIR } from "../../core/paths";
 import { SYNAPSE_VERSION, UV_MANAGED_PYTHON_ENV } from "../../core/pinned";
-import { bundledBridge, WINDOWS } from "../../core/platform";
+import { bundledBridge } from "../../core/platform";
 import {
   abortError,
   execOk,
@@ -340,9 +340,9 @@ export function syncBundledBridge(built: string, bin: string): boolean {
 export const placeBridge = (
   built: string,
   bin: string,
-  isWindows = WINDOWS
+  { canReplaceRunning } = hostPlatform.bridgeFiles
 ): boolean =>
-  isWindows && existsSync(bin) ? false : syncBundledBridge(built, bin);
+  !canReplaceRunning && existsSync(bin) ? false : syncBundledBridge(built, bin);
 
 /**
  * The daily heal, when the homeserver is set up: each added bridge updated from the app's bundled binary when it differs,

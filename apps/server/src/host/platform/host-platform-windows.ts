@@ -48,6 +48,7 @@ const WINDOWS_PAGES = new Set([
 ]);
 export const WINDOWS_HOST: HostPlatform = {
   asksFullDiskAccess: false,
+  bridgeFiles: { canReplaceRunning: false, exe: ".exe", scripts: "Scripts" },
   callListener: () => helperBesideLife("life-listen.exe"),
   callsNotAllowed:
     "Life can't hear calls: this PC keeps the microphone from apps. In Windows Settings, open Privacy & security, then Microphone, and turn on Let desktop apps access your microphone",

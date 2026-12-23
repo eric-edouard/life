@@ -53,6 +53,8 @@ export type ScreenCheck = "accessibility" | "microphone" | "screen_recording";
 export interface HostPlatform {
   /** Whether this computer's apps are read only once he gives Life Full Disk Access, in System Settings. */
   asksFullDiskAccess: boolean;
+  /** How the messaging programs sit in his data folder: their suffix, the Python scripts folder, and whether a running one can be replaced. */
+  bridgeFiles: { canReplaceRunning: boolean; exe: string; scripts: string };
   /** `life-listen`, which hears his calls (`host/processes/call-sound.ts`); undefined where this install has none. */
   callListener: () => string | undefined;
   /** Why calls can't be heard while this computer refuses Life its sound, and where he allows it. */
