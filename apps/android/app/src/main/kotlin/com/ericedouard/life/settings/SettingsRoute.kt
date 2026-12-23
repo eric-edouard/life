@@ -2,6 +2,9 @@ package com.ericedouard.life.settings
 
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
+import androidx.compose.material3.adaptive.layout.calculatePaneScaffoldDirective
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -19,6 +22,7 @@ import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScrollingColumn
 import com.ericedouard.life.shell.Tab
+import com.ericedouard.life.shell.word
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.title
@@ -60,7 +64,9 @@ private fun Home(app: App) {
         model.refreshIntegrations()
         isReading = false
     }
-    PageFrame(app, "Settings", field = { AskForChange(app, SettingsAsk.home) }) { padding ->
+    val pendant by app.store.pendant.status.collectAsStateWithLifecycle()
+    // A page beside it asks about itself.
+    PageFrame(app, "Settings", field = if (isBesideAnother(app)) null else { { AskForChange(app, SettingsAsk.home) } }) { padding ->
         SettingsColumn(padding) {
             val view = model.view
             // What was read stands while Life is out of reach: that comes first.
@@ -85,20 +91,34 @@ private fun Home(app: App) {
                 }
             }
             for (area in SettingsArea.entries) {
-                SettingsRow(app, SettingsPath.Area(area), area.title, view?.homeLine(area, model::shown))
+                val line = when (area) {
+                    SettingsArea.Pendant -> pendant.word
+                    SettingsArea.Computer -> ComputerState.of(view, app.isLifeReached).words ?: app.connectionWord
+                    else -> view?.homeLine(area, model::shown)
+                }
+                SettingsRow(app, SettingsPath.Area(area), area.title, line, isFlagged = area == SettingsArea.Pendant && pendant.needsHim)
             }
             SettingsRow(app, SettingsPath.All, "All settings", "A to Z")
         }
     }
 }
 
+/** Whether Settings' home shows with one of its pages at its side, on a wide window. */
+@OptIn(ExperimentalMaterial3AdaptiveApi::class)
+@Composable
+private fun isBesideAnother(app: App): Boolean =
+    app.pages.top.page != SettingsPage && calculatePaneScaffoldDirective(currentWindowAdaptiveInfoV2()).maxHorizontalPartitions > 1
+
 /** One setting, or a few read as one, on a page of their own. */
 data class SettingDetailPage(val title: String, val keys: List<String>) : SettingsPlace {
-    @Composable override fun Content(app: App) = SettingsFrame(app, title) { view ->
+    @Composable override fun Content(app: App) = SettingsFrame(app, title, ask = askOf(app.store.settingsModel.view)) { view ->
         val settings = keys.mapNotNull(view::setting)
         settings.forEach { SettingEditorOf(app, view, it, isNamed = settings.size > 1) }
         if (settings.isEmpty()) Said("Your computer doesn’t have this setting.")
     }
+
+    private fun askOf(view: SettingsView?): SettingsAsk? =
+        keys.firstNotNullOfOrNull { view?.setting(it) }?.let { SettingsAsk.of(SettingsMap.home(it.key, it.section).inArea) }
 }
 
 /** Any other page Settings pushes, by its path. */

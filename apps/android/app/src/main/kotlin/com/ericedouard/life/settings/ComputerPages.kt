@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -57,9 +56,9 @@ internal val App.isLifeReached: Boolean?
         else -> null
     }
 
-internal val App.connectionWord get() = when (isLifeReached) { true -> "Connected"; false -> "Not connected"; null -> Setting.UNKNOWN }
+internal val App.connectionWord: String? get() = when (isLifeReached) { true -> "Connected"; false -> "Not connected"; null -> null }
 
-/** What the phone knows of his computer now. What no read says is `Unknown`, never guessed. */
+/** What the phone knows of his computer now, never guessed. */
 data class ComputerState(
     val power: Power = Power.Unknown,
     /** Null where Life can't tell: Windows, or nothing read yet. */
@@ -68,10 +67,11 @@ data class ComputerState(
 ) {
     enum class Power { Awake, Asleep, Unknown }
 
-    val words: String
+    /** Null when Life didn't say. */
+    val words: String?
         get() = when (power) {
             Power.Asleep -> "Asleep"
-            Power.Unknown -> "State unknown"
+            Power.Unknown -> null
             Power.Awake -> "Awake" + when (isLocked) { true -> " and locked"; false -> " and unlocked"; null -> "" } +
                 (battery?.let { ", $it% battery" } ?: "")
         }
@@ -91,7 +91,7 @@ internal fun ComputerArea(app: App) {
     val answers = model.landed + app.thread.pagesRead
     var sleptAt by rememberSaveable { mutableStateOf<Int?>(null) }
     val state = if (sleptAt == answers) ComputerState(ComputerState.Power.Asleep) else ComputerState.of(model.view, app.isLifeReached)
-    SettingsFrame(app, SettingsArea.Computer.title, state.words, SettingsAsk.of(SettingsArea.Computer)) { view ->
+    SettingsFrame(app, SettingsArea.Computer.title, state.words ?: app.connectionWord, SettingsAsk.of(SettingsArea.Computer)) { view ->
         LaptopPicture(state)
         when (state.power) {
             ComputerState.Power.Awake -> SleepNow(app) { sleptAt = model.landed + app.thread.pagesRead }
@@ -180,7 +180,7 @@ data class ComputerSleep(
         System("System default", (0..6).toSet() + setOf(13, 14, 23)),
     }
 
-    val line: String get() = if (needsSetup) "Setup not finished" else choice?.title ?: Setting.UNKNOWN
+    val line: String? get() = if (needsSetup) "Setup not finished" else choice?.title
 
     /** What really holds: Never does nothing until its setup is done. */
     val inEffect: Choice? get() = if (needsSetup) (if (keepsAwake) Choice.WhenIdle else Choice.System) else choice
@@ -251,7 +251,7 @@ internal fun SleepRows(app: App, view: SettingsView) {
     val choices = app.store.sleepChoices
     val sleep = ComputerSleep.of(view, model::shown)
     if (sleep.choice == null) {
-        Said(Setting.UNKNOWN)
+        Said(Setting.CANT_TELL)
         TryAgain(app, "Check again")
     }
     Column(Modifier.selectableGroup()) {
@@ -316,7 +316,7 @@ internal fun ConnectionContent(app: App) {
         SettingsColumn(padding) {
             Said("How this phone reaches Life", isLarge = true)
             val isReached = app.isLifeReached
-            PlainRow(app.connectionWord, if (isReached == false) model.problem ?: app.thread.problem else null, isFlagged = true)
+            PlainRow(app.connectionWord ?: "One moment", if (isReached == false) model.problem ?: app.thread.problem else null, isFlagged = true)
             if (isReached == false) TryAgain(app, "Try again")
             SettingsRow("Pairing", "What this phone is paired with") { app.pages.open(PairPage) }
             model.view?.let { ConnectionRows(app, it) }

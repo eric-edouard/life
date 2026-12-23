@@ -126,7 +126,7 @@ private fun SettingsPlace.WordingFrame(
     val setting = view.setting(SettingsMap.NOTIFICATION_WORDING)
     val shown = setting?.let(model(app)::shown)?.takeIf(setting::isKnown)
     if (setting == null || shown == null) {
-        Said(Setting.UNKNOWN)
+        Said(Setting.CANT_TELL)
         TryAgain(app, "Check again")
     } else {
         content(this@WordingFrame, setting, shown)

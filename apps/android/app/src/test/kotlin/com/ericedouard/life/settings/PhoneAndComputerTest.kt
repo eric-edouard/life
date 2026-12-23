@@ -35,7 +35,7 @@ class PhoneAndComputerTest {
         assertEquals(Choice.System, sleep(never = false, keep = false).choice)
         assertEquals(listOf(24, 19, 14), Choice.entries.map { 24 - it.asleep.size })
         // A value not known is never guessed at.
-        assertEquals(Setting.UNKNOWN, sleep(never = null, keep = true).line)
+        assertNull(sleep(never = null, keep = true).line)
         assertNull(sleep(never = false, keep = null).choice)
     }
 
@@ -51,14 +51,14 @@ class PhoneAndComputerTest {
     @Test fun theComputerIsSaidAsLastReadAndNeverGuessed() {
         assertEquals("Awake and unlocked, 80% battery", ComputerState.of(view, isReached = true).words)
         assertEquals("Awake", ComputerState.of(view.copy(hostUnlock = null, hostPower = null), isReached = true).words)
-        assertEquals("State unknown", ComputerState.of(view, isReached = false).words)
-        assertEquals("State unknown", ComputerState.of(null, isReached = null).words)
+        assertNull(ComputerState.of(view, isReached = false).words)
+        assertNull(ComputerState.of(null, isReached = null).words)
     }
 
     @Test fun setupSaysHowManyStepsAreLeft() {
         fun steps(vararg statuses: MacStep.Status) = statuses.map { MacStep("a", "A", section = "host", status = it, canOpen = true) }
-        assertEquals("Unknown", MacStep.summary(emptyList()))
-        assertEquals("Unknown", MacStep.summary(steps(MacStep.Status.Done, MacStep.Status.Unknown)))
+        assertNull(MacStep.summary(emptyList()))
+        assertNull(MacStep.summary(steps(MacStep.Status.Done, MacStep.Status.Unknown)))
         assertEquals("Done", MacStep.summary(steps(MacStep.Status.Done)))
         assertEquals("2 steps left", MacStep.summary(steps(MacStep.Status.Broken, MacStep.Status.Waiting)))
         val backup = view.macStep("backup")!!

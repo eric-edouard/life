@@ -2,7 +2,6 @@ package com.ericedouard.life.settings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -66,13 +65,13 @@ fun WhileInFront(read: suspend () -> Unit) {
     LaunchedEffect(owner) { owner.repeatOnLifecycle(Lifecycle.State.STARTED) { read() } }
 }
 
-/** Rows bring their own 16 points at each side (`ListItem`); everything else takes `inset`. */
+/** Rows bring their own 16 points at each side and their own room above and below; everything else takes `inset`. */
 @Composable
 fun SettingsColumn(padding: PaddingValues, content: @Composable ColumnScope.() -> Unit) {
     Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding), contentAlignment = Alignment.TopCenter) {
         Column(
             Modifier.widthIn(max = READING_WIDTH).fillMaxWidth().padding(horizontal = 4.dp).padding(bottom = 24.dp),
-            Arrangement.spacedBy(4.dp), content = content,
+            content = content,
         )
     }
 }
@@ -97,7 +96,7 @@ fun TryAgain(app: App, words: String) =
 fun Said(words: String, isProblem: Boolean = false, isLarge: Boolean = false) {
     val brand = Brand.current
     val color = if (isProblem) brand.flag else brand.muted
-    BasicText(words, Modifier.inset.padding(vertical = 4.dp), style = if (isLarge) body(color) else small(color))
+    BasicText(words, Modifier.inset.padding(vertical = 6.dp), style = if (isLarge) body(color) else small(color))
 }
 
 /** The way to change anything in words, at the foot of a page of Settings. */

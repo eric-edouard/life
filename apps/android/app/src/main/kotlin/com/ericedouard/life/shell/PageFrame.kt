@@ -38,6 +38,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.pendant.PendantPage
+import com.ericedouard.life.pendant.PendantStatus
 import com.ericedouard.life.pendant.recorderTone
 import com.ericedouard.life.settings.SettingsPage
 import com.ericedouard.life.ui.Brand
@@ -81,17 +82,20 @@ fun PageFrame(
     ) { padding -> Box(Modifier.fillMaxSize().consumeWindowInsets(padding)) { content(padding) } }
 }
 
+/** How the pendant's sync is, in a word. */
+val PendantStatus.word: String
+    get() = when {
+        needsHim -> "Needs you"
+        syncing -> "Syncing"
+        else -> "Sync off"
+    }
+
 /** The recorder and Settings, one tap from every tab. The recorder's dot is said, not only drawn. */
 @Composable
 private fun PhoneActions(app: App) {
     val brand = Brand.current
     val pendant by app.store.pendant.status.collectAsStateWithLifecycle()
-    val state = when {
-        pendant.needsHim -> "Needs you"
-        pendant.syncing -> "Syncing"
-        else -> "Sync off"
-    }
-    IconButton({ app.pages.open(PendantPage) }, Modifier.semantics { stateDescription = state }) {
+    IconButton({ app.pages.open(PendantPage) }, Modifier.semantics { stateDescription = pendant.word }) {
         Icon(painterResource(R.drawable.ic_pendant), contentDescription = "Pendant", tint = recorderTone(pendant, brand))
     }
     IconButton({ app.pages.open(SettingsPage) }) {

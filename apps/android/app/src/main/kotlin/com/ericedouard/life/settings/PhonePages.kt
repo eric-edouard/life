@@ -10,11 +10,9 @@ import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
@@ -35,7 +33,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -45,7 +42,6 @@ import com.ericedouard.life.App
 import com.ericedouard.life.settings.PhoneSettings.Appearance
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.ui.Brand
-import com.ericedouard.life.ui.small
 import kotlinx.serialization.json.JsonElement
 
 /** Life light, dark, or as the phone is: his pick at once, what this phone kept while Life is out of reach. Android
@@ -146,23 +142,21 @@ internal fun PermissionsContent(app: App) {
         // Refused twice, Android asks no more and answers no by itself: only its settings can allow it.
         if (permission !in allowed && !wasExplained && !explains(permission)) openSettings()
     }
-    PageFrame(app, "Permissions") { padding ->
+    PageFrame(app, "Permissions", field = { AskForChange(app, SettingsAsk.of(SettingsArea.Phone)) }) { padding ->
         SettingsColumn(padding) {
             Said("What this phone lets Life do", isLarge = true)
             for (permission in PhonePermission.entries) {
                 val isAllowed = permission in allowed
-                PlainRow(
-                    permission.title, "${if (isAllowed) "On" else "Off"}\n${permission.why}",
-                    Modifier.clickable(onClickLabel = if (isAllowed) "Open Android settings" else "Allow", role = Role.Button) {
+                PlainRow(permission.title, "${if (isAllowed) "On" else "Off"}\n${permission.why}", trailing = {
+                    RowButton(if (isAllowed) "Change" else "Allow", permission.title) {
                         if (isAllowed) {
                             openSettings()
                         } else {
                             wasExplained = explains(permission)
                             asking.launch(permission.names.toTypedArray())
                         }
-                    },
-                    trailing = { Text(if (isAllowed) "Change" else "Allow", style = small(Brand.current.ink)) },
-                )
+                    }
+                })
             }
         }
     }

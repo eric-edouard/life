@@ -93,7 +93,7 @@ internal fun PendantMoreRows(app: App, view: SettingsView) {
     WhileInFront { app.voice.readStatus() }
     SettingsRow(
         app, SettingsPath.VoiceRecognition, "Voice recognition",
-        when (app.voice.status?.isConfirmed) { true -> "Knows your voice"; false -> "Not confirmed"; null -> Setting.UNKNOWN },
+        when (app.voice.status?.isConfirmed) { true -> "Knows your voice"; false -> "Not confirmed"; null -> null },
     )
     val alerts = view.listed.filter { it.key in SettingsMap.pendantAlerts }
     if (alerts.isNotEmpty()) {
@@ -153,8 +153,8 @@ enum class SpeechPlace {
             return choices.firstOrNull { it.value == shown } ?: of(shown)?.let { place -> choices.firstOrNull { of(it.value) == place } }
         }
 
-        fun now(setting: Setting, shown: JsonElement?): String =
-            if (shown == null || !setting.isKnown(shown)) Setting.UNKNOWN else choice(setting, shown)?.label ?: setting.now(shown)
+        fun now(setting: Setting, shown: JsonElement?): String? =
+            if (shown == null || !setting.isKnown(shown)) null else choice(setting, shown)?.label ?: setting.now(shown)
 
         /** The button that sends his pick: it says who hears him once more of it leaves his computer than now. */
         fun action(now: SpeechPlace?, to: SpeechPlace?): String =
@@ -174,7 +174,7 @@ private fun SpeechChoice(app: App, view: SettingsView, setting: Setting) {
     val model = app.store.settingsModel
     val held = model.shown(setting)?.takeIf(setting::isKnown)
     if (held == null) {
-        Said(Setting.UNKNOWN)
+        Said(Setting.CANT_TELL)
         TryAgain(app, "Check again")
         return
     }
@@ -269,17 +269,17 @@ internal fun VoiceRecognitionRows(app: App, view: SettingsView) {
     }
     val status = voice.status
     val clipsLearned = status?.exemplars?.takeIf { status.isConfirmed != null }
-    PlainRow(
-        when (status?.isConfirmed) {
+    if (status != null) PlainRow(
+        when (status.isConfirmed) {
             true -> "Your voice is confirmed"
             false -> "Your voice isn’t confirmed"
-            null -> Setting.UNKNOWN
+            null -> "Your computer can’t check your voice now"
         },
         when {
-            status?.state == OwnerVoiceStatus.State.Unavailable ->
+            status.state == OwnerVoiceStatus.State.Unavailable ->
                 if (status.takesRecordings == false) "Teach it your voice in Life’s setup on your computer."
                 else "Voice setup needs local speech recognition running on your computer."
-            status?.state == OwnerVoiceStatus.State.Busy -> "Your computer is busy. Try again in a moment."
+            status.state == OwnerVoiceStatus.State.Busy -> "Your computer is busy. Try again in a moment."
             clipsLearned != null -> if (clipsLearned == 1) "1 training clip" else "$clipsLearned training clips"
             else -> null
         },
