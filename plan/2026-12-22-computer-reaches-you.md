@@ -155,6 +155,12 @@ The helper also answers `lock`, behind the host platform's `readIsLocked`. One f
 is out of reach). What a hosted runner cannot show, a real graphics card (its HEVC and its video processor), a locked
 session and an administrator's prompt, waits for a real PC.
 
+C4 on Windows as built (23 Dec 2026): `life-listen.exe`, a second program of `apps/windows-screen`, with the Mac's frames and
+rules, so `call-sound.ts` stays one. It hears the microphone and speakers the call's app uses, which Windows tells and
+macOS does not, rather than the defaults. Microsoft documents no Opus encoder in Windows, so it carries the Opus library.
+One state is new, `no-speakers`: the other side is not heard. A hosted runner has no sound device: a real call waits
+for a real PC.
+
 ## Checks that would expose a wrong result
 
 - Routes: an agent, another paired app and an unpaired caller are each refused both routes; so is his

@@ -199,10 +199,14 @@ test("a full spool keeps what it has and leaves no hole; a folder gone back in t
   expect(files(dir)).toEqual([]);
 });
 
-test("no permission shows as the job's failure, and a frame Life can't read ends the helper", async () => {
+test.each([
+  ["not-allowed", "Screen Recording is off"],
+  ["no-microphone", "the owner's side"],
+  ["no-speakers", "the other side"],
+])("a helper that says %s shows as the job's failure", async (state, words) => {
   const dir = tmp("life-call-sound-");
   const sound = callSound({
-    command: helperOf([frame(2, Buffer.from("not-allowed"))], dir),
+    command: helperOf([frame(2, Buffer.from(state))], dir),
     dir: join(dir, "spool"),
     isOn: () => true,
   });
@@ -214,7 +218,10 @@ test("no permission shows as the job's failure, and a frame Life can't read ends
     await Bun.sleep(20);
   }
   await sound.stop();
-  expect(why).toContain("Screen Recording is off");
+  expect(why).toContain(words);
+});
+
+test("a frame Life can't read ends the reading", async () => {
   const read = readCallFrames(
     new Blob([new Uint8Array([0, 0, 0, 2, 9, 9])]).stream(),
     { page: () => undefined, state: () => undefined }

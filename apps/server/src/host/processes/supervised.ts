@@ -21,7 +21,7 @@ export const NIGHTLY_COMMAND: LifeCommand = ["memory", "nightly"];
  */
 export const supervisedOf = (host: {
   agentService: boolean;
-  /** Calls are listened to, or some heard before still have to go (`wantsCallSound`); the Mac alone. */
+  /** Calls are listened to, or some heard before still have to go (`wantsCallSound`). */
   callSound?: boolean;
   canRunVoiceServer: boolean;
   speechMode?: SpeechMode;

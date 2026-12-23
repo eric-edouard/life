@@ -4,7 +4,11 @@ version = "0.0.0"
 edition = "2024"
 license = "MIT"
 publish = false
-description = "The PC's screen on its owner's paired phone, and their hands on it"
+description = "The PC's screen on its owner's paired phone and their hands on it, and the calls they take on it"
+
+[[bin]]
+name = "life-listen"
+path = "src/listen/main.rs"
 
 [features]
 # Hosted runners have no graphics card: with this, the same path runs on Windows' own renderer and H.264 encoder. Never in the package.
@@ -13,6 +17,10 @@ h264-for-tests = []
 [dependencies]
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
+
+[target.'cfg(windows)'.dependencies]
+# The Opus library itself, built from the source the crate carries: Windows documents no Opus encoder of its own.
+opus = "0.4.0"
 
 [target.'cfg(windows)'.dependencies.windows]
 version = "0.101.0"
@@ -27,12 +35,14 @@ features = [
   "Win32_Graphics_Dxgi",
   "Win32_Graphics_Dxgi_Common",
   "Win32_Graphics_Gdi",
+  "Win32_Media_Audio",
   "Win32_Media_MediaFoundation",
   "Win32_Security",
   "Win32_System_Com",
   "Win32_System_Com_StructuredStorage",
   "Win32_System_LibraryLoader",
   "Win32_System_Ole",
+  "Win32_System_Performance",
   "Win32_System_Power",
   "Win32_System_RemoteDesktop",
   "Win32_System_StationsAndDesktops",

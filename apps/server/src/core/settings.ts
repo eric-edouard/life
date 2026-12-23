@@ -443,7 +443,7 @@ export const Settings = z
         heyLifeTranscriber: z.enum(["local", "mai"]).optional(),
         /**
          * Whether Life listens to the owner's calls on this computer, both sides (`host/processes/call-sound.ts`): off
-         * unless `true`, and off nothing records and macOS asks nothing.
+         * unless `true`, and off nothing records and the computer asks nothing.
          */
         listensToCalls: z.boolean().optional(),
         speakers: z.boolean().optional(),

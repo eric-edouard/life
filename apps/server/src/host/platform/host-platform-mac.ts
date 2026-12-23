@@ -18,9 +18,18 @@ import { readIsLocked } from "./unlock-mac";
 
 const SETUP_LINK = "life-setup";
 
+/** Beside the permissions helper in Life.app; none outside it. */
+const helperInApp = (name: string) => {
+  const helper = permissionsHelperPath();
+  return helper === undefined ? undefined : join(dirname(helper), name);
+};
+
 export const MAC_HOST: HostPlatform = {
   asksFullDiskAccess: true,
   bridges: true,
+  callListener: () => helperInApp("life-listen"),
+  callsNotAllowed:
+    "Life can't hear calls: Microphone or Screen Recording is off for Life in System Settings",
   canRecognizeHere,
   cloudFolders: macCloudFolders,
   computerWord: "Mac",
@@ -82,13 +91,7 @@ export const MAC_HOST: HostPlatform = {
     return Promise.resolve(1);
   },
   sampleResources: true,
-  // Beside the permissions helper in Life.app; none outside it.
-  screenHelper: () => {
-    const helper = permissionsHelperPath();
-    return helper === undefined
-      ? undefined
-      : join(dirname(helper), "life-screen");
-  },
+  screenHelper: () => helperInApp("life-screen"),
   sectionTitle: (_id, title) => title,
   setTerminalEcho: (isOn: boolean): void => {
     Bun.spawnSync(["stty", isOn ? "echo" : "-echo"], { stdin: "inherit" });
