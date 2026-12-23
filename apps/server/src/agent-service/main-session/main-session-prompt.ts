@@ -329,7 +329,7 @@ export const healthLinesOf = (
 ) =>
   health
     ? [
-        briefText("main-session-health.v1"),
+        briefText("main-session-health.v2"),
         asDataOf("life_health", JSON.stringify(health)),
       ]
     : [];

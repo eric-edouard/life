@@ -15,6 +15,10 @@ on:
         description: The version to build, sign and notarize; nothing is published.
         required: true
         type: string
+      rehearse_recovery:
+        description: Only rehearse an update from the phone on signed Mac builds; the version is not used.
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -23,7 +27,7 @@ jobs:
   prepare:
     name: Verify the release and select changed platforms
     if: >-
-      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/production') ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/production' && !inputs.rehearse_recovery) ||
       (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && !github.event.deleted)
     environment: ${{ github.event_name == 'push' && 'release-tags' || 'release-manual' }}
     runs-on: ubuntu-latest
@@ -210,6 +214,73 @@ jobs:
         if: always()
         run: |
           security delete-keychain "$HOME/Library/Keychains/life-signing.keychain-db" || true
+
+  # Updates from the phone, rehearsed on signed builds (docs/releasing.md). Nothing is notarized, uploaded or published:
+  # these builds have the recovery switch on and die with the runner.
+  rehearse-recovery:
+    name: Rehearse the phone's Mac update, signed
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/production' && inputs.rehearse_recovery
+    environment: release-manual
+    concurrency:
+      group: mac-slot-recovery
+      queue: max
+    runs-on: macos-15
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+      GOTOOLCHAIN: local
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version: "1.27.4"
+          cache: false
+      - run: bun scripts/packaging/rehearse-mac-update.ts feed "$RUNNER_TEMP"
+      - run: HOMEBREW_NO_AUTO_UPDATE=1 brew install librsvg
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/Library/Caches/app.life.build
+          key: release-mac-build-${{ github.sha }}
+          restore-keys: |
+            release-mac-build-
+      # As in `release`, and gone before anything built here starts.
+      - name: Release keychain
+        env:
+          DEVELOPER_ID_P12_BASE64: ${{ secrets.DEVELOPER_ID_P12_BASE64 }}
+          DEVELOPER_ID_P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+        run: |
+          KEYCHAIN="$HOME/Library/Keychains/life-signing.keychain-db"
+          PASSWORD=$(openssl rand -hex 24)
+          mkdir -p "$(dirname "$KEYCHAIN")"
+          security create-keychain -p "$PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$PASSWORD" "$KEYCHAIN"
+          echo "$DEVELOPER_ID_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/id.p12"
+          security import "$RUNNER_TEMP/id.p12" -k "$KEYCHAIN" -P "$DEVELOPER_ID_P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$PASSWORD" "$KEYCHAIN"
+          # The runner's own keychains stay in the search list beside it.
+          security list-keychains -d user > "$RUNNER_TEMP/keychains"
+          xargs security list-keychains -d user -s "$KEYCHAIN" < "$RUNNER_TEMP/keychains"
+          rm -f "$RUNNER_TEMP/id.p12"
+
+      - name: Build and sign the versions to update between
+        run: |
+          LIFE_SIGN_IDENTITY=$(security find-identity -v -p codesigning "$HOME/Library/Keychains/life-signing.keychain-db" |
+            sed -n 's/.*"\(Developer ID Application: [^"]*\)".*/\1/p' | head -n 1)
+          test -n "$LIFE_SIGN_IDENTITY"
+          echo "::add-mask::$LIFE_SIGN_IDENTITY"
+          export LIFE_SIGN_IDENTITY
+          scripts/packaging/mac-rehearsal-builds.sh "$RUNNER_TEMP/builds"
+      - name: Remove the release keychain
+        if: always()
+        run: |
+          security delete-keychain "$HOME/Library/Keychains/life-signing.keychain-db"
+      - run: bun scripts/packaging/rehearse-mac-update.ts update "$RUNNER_TEMP/builds"
+      - run: bun scripts/packaging/rehearse-mac-update.ts before "$RUNNER_TEMP/builds"
 
   # The staged Windows T3 of exactly this commit, from release-cache.yml's warm-up: on a hit `stage` is skipped.
   t3-lookup:

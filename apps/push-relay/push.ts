@@ -183,9 +183,25 @@ export const Push = z.discriminatedUnion("kind", [
 
 export type Push = z.infer<typeof Push>;
 
+/**
+ * What a computer on Life 0.17.0 or older pushes for a "Hey Life" ask. One relay serves every install, so it takes this
+ * until none runs those: `asLifeActivity` (`apns-request.ts`) turns it into the state above.
+ * shortcut: goes once every install is past 0.17.0.
+ */
+export const HeyLifeActivityPush = z
+  .object({
+    event: z.enum(["start", "update", "end"]),
+    kind: z.literal("heyLife.activity"),
+    staleAt: z.number().int().positive().optional(),
+    state: HeyLifeLead,
+  })
+  .strict();
+export type HeyLifeActivityPush = z.infer<typeof HeyLifeActivityPush>;
+
 /** What the relay forwards and the APNs builder composes: an ids-only push, or the Live Activity's state. */
 export const RelayPush = z.discriminatedUnion("kind", [
   LifeActivityPush,
+  HeyLifeActivityPush,
   ...Push.options,
 ]);
 

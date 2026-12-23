@@ -176,6 +176,8 @@ const RUNS_A_PROCESS = /\bProcess\(\)|\brestic\b/;
 const MAC_EXCEPTIONS: Record<string, RegExp> = {
   // The helper is the app's one door to processes and to the tools Life runs.
   "apps/mac/Sources/LifeApp/Helper.swift": RUNS_A_PROCESS,
+  // `launchctl` for Life's own jobs: the recovery program uses it too, with no app or helper to go through.
+  "apps/mac/Sources/MacRecovery/LifeProcesses.swift": /\bProcess\(\)/,
 };
 
 /** A Mac source's broken rules: Life's answers are decoded only in `LifeAppWire` (each shape pinned by a fixture), and
