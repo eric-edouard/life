@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { rm } from "node:fs/promises";
 
 import { createMcpHandler } from "@modelcontextprotocol/server";
+import { z } from "zod";
 
 import { insideDataTagOf } from "../../../core/data-tag";
 import { rowsOf } from "../../../core/jsonl";
@@ -91,6 +92,10 @@ test("settings-reads-budget: read_settings stays under the reads server's 30 KB 
     mayKeep: null,
   });
   expect(connectorRead.settings[0].info).toBeDefined();
+  const stepIds = SetupRead.parse(connectorRead).setupSteps.map((s) => s.id);
+  for (const id of ["ai", "google", "notifications", "interview"]) {
+    expect(stepIds).toContain(id);
+  }
 
   const reads = createMcpHandler(() => buildServer("reads").mcp);
   const callReads = async (args: object) => {
@@ -119,6 +124,7 @@ test("settings-reads-budget: read_settings stays under the reads server's 30 KB 
   const whole = JSON.parse(wholeText);
   expect(whole.cut).toBeUndefined();
   expect(whole.profile).toBeUndefined();
+  expect(wholeText).not.toContain("setupSteps");
   expect(
     whole.settings.every((s: { info?: unknown }) => s.info === undefined)
   ).toBe(true);
@@ -221,4 +227,36 @@ describe("paired agent setting words", (): void => {
     expect(taken.isError).toBe(false);
     expect(readSettings().preferences?.minInterruptImpact).toBe("high");
   });
+});
+
+const SetupRead = z.object({
+  settings: z.array(z.object({ key: z.string() })),
+  setupSteps: z.array(
+    z.object({
+      id: z.string(),
+      state: z.string(),
+      undo: z.object({ key: z.string(), value: z.unknown() }).optional(),
+    })
+  ),
+});
+
+test("setup-step-skip-and-undo: a step he doesn't need is skipped for every phone, and its undo asks for it again; no list of settings shows it", async () => {
+  const token = await his();
+  const read = async () => {
+    const view = SetupRead.parse(
+      JSON.parse((await call(token, "read_settings", {})).text)
+    );
+    expect(view.settings.some((s) => s.key === "setupSkipped")).toBe(false);
+    return view.setupSteps.find((s) => s.id === "interview");
+  };
+  expect((await read())?.state).toBe("unknown");
+  await call(token, "change_setting", {
+    changes: [{ key: "setupSkipped", value: ["interview"] }],
+  });
+  const step = await read();
+  expect(step?.state).toBe("skipped");
+  const undone = await call(token, "change_setting", { changes: [step?.undo] });
+  expect(undone.isError).toBe(false);
+  expect(readSettings().setupSkipped).toBeUndefined();
+  expect((await read())?.state).toBe("unknown");
 });
