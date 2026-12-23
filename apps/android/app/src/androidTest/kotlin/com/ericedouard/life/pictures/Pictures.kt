@@ -132,6 +132,8 @@ abstract class Pictures {
 /** The way to a place, as he would go: by what is on screen. Each step waits for it. */
 class Walk(private val device: UiDevice, private val life: MadeUpLife?) {
     fun see(words: String, within: Long = WAIT_MILLIS) { find(By.textContains(words), words, within) }
+    /** In what a row or a drawing says as one, when spoken. */
+    fun seeSpoken(words: String) { find(By.descContains(words), words) }
     fun tap(words: String) = click(By.text(words), words)
 
     /** An icon, by its spoken name. */

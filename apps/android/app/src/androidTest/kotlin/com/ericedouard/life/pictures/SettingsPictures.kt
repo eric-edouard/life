@@ -91,7 +91,7 @@ class SettingsPictures : Pictures() {
     @Test fun memoryAi() = at("settings-memory-ai", "Settings, Memory AI", "Which AI builds his memory: what each keeps and costs, side by side.", "engine", Light, Dark, LargeText) { see("OpenRouter") }
 
     @Test fun spendingLimit() = at("settings-spending-limit", "Settings, Spending limit", "What this month cost against the limit, quick amounts, then any amount.", "budget.monthlyUsd", Light, Dark, LargeText, Wide, life = { withAccounts(62) }) {
-        see("\$5.80 spent")
+        seeSpoken("\$5.80 spent")
     }
 
     @Test fun limit() = at("settings-limit", "Settings, one limit", "Its number to step or type, its default, and what it does.", "subscriptionReservePercent") { see("Any number") }
@@ -125,7 +125,7 @@ class SettingsPictures : Pictures() {
     }
 
     @Test fun aiUsage() = at("settings-ai-usage", "Settings, AI usage", "What is left on each account with its pace, then what Life itself used.", "ai-usage", Light, Dark, LargeText, Wide, life = { withAccounts(62) }) {
-        see("38% left")
+        seeSpoken("38% left")
     }
 
     @Test fun aiUsedUp() = at("settings-ai-used-up", "Settings, AI usage, one account used up", "What is paused, and the one tap to another account.", "ai-usage", Light, LargeText, life = { withAccounts(100) }) {
@@ -135,6 +135,20 @@ class SettingsPictures : Pictures() {
     @Test fun aiAccount() = at("settings-ai-account", "Settings, one AI account", "Each of its limits, when it resets, and its saved resets.", "ai-usage", Light, Dark, life = { withAccounts(62) }) {
         tapSpoken("Work, Ask Life and agents")
         see("Saved resets")
+    }
+
+    @Test fun aiReset() = at("settings-ai-reset", "Settings, using a saved reset", "What it does and how many are left, before anything is sent.", "ai-usage", Light, LargeText, life = { withAccounts(62) }) {
+        tapSpoken("Work, Ask Life and agents")
+        scrollTo("Saved resets")
+        tapIcon("Use, 2 saved resets")
+        see("Use it")
+    }
+
+    @Test fun aiAccounts() = at("settings-ai-accounts", "Settings, AI accounts", "Every account, whose work it does and what is left.", "ai-usage", life = { withAccounts(62) }) {
+        scrollTo("More")
+        tap("More")
+        tap("AI accounts")
+        see("Spare")
     }
 
     private fun withYesterday() = MadeUpLife(
