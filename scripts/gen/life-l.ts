@@ -119,8 +119,11 @@ const PLACEMENTS: Record<
   launch: { scale: 1, x: 0, y: 625 },
   /** `Glyph(.life)` on the phone, on its 24 grid. */
   phoneGlyph: { scale: GLYPH_L_HEIGHT / OUTLINE_HEIGHT, x: 3.337, y: 23 },
-  /** `life.mark`, the custom symbol iOS draws on its controls, about the middle of the template's capital height. */
-  phoneSymbol: { scale: 0.1457, x: 1411.3, y: 1136.3 },
+  /**
+   * `life.mark`, the symbol iOS draws on its controls: at the brand's size the L stands exactly on the outer edges of
+   * the template's capital line and baseline, as a capital letter does.
+   */
+  phoneSymbol: { scale: 0.14556, x: 1411.319, y: 1136.258 },
   /** The iPhone's Life tab, in its padded box (`-20 -20 532 665`). */
   tab: { scale: 1, x: 0, y: 625 },
   /** The Windows tray, on its 512 square. */
