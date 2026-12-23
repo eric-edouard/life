@@ -20,6 +20,10 @@
       "name": "Agent tool server protocol",
       "description": "Defines the agent tool server's paths, URLs and spending-stop answers shared with its callers."
     },
+    "apps/server/src/core/browser-pipe.ts": {
+      "name": "Browser control pipe",
+      "description": "Sends DevTools commands to a sign-in browser over a private pipe with time limits."
+    },
     "apps/server/src/core/cached.ts": {
       "name": "Bounded timed caches",
       "description": "Keeps read results for a set time within entry and byte limits, optionally refreshing in the background."

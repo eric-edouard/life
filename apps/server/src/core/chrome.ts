@@ -116,7 +116,7 @@ export function findSignInBrowser(
 /** What to do when `findSignInBrowser` finds none. */
 export const NO_SIGN_IN_BROWSER = WINDOWS
   ? "Signing in needs Google Chrome or Microsoft Edge. Install one, then try again."
-  : "Chrome is not installed on this computer";
+  : "Signing in needs Google Chrome. Install it, then try again.";
 
 export interface ChromeEnvOptions {
   env?: Record<string, string | undefined>;
@@ -204,7 +204,9 @@ function requireVerified(name: BrowserName, status: number | null) {
     );
   }
   if (status !== 0) {
-    throw new Error(`${name} failed publisher verification`);
+    throw new Error(
+      `${name} isn't signed by ${BROWSERS[name].publisher}, so Life didn't open it. Reinstall ${name}, then try again.`
+    );
   }
 }
 
