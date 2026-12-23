@@ -9,6 +9,7 @@ import { oneAtATimeAcross } from "../core/lock";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { LIFE_STATE_DIR } from "../core/paths";
+import { withReadOnlyDb } from "../core/sqlite";
 import type { Correction, Cut } from "../records/correction";
 import { sourcesOfMatter } from "../records/matter-event";
 import type { Unit } from "../records/unit";
@@ -43,6 +44,7 @@ import { readUnmergedMatters } from "./matters/matter-index-reads";
 import { withdrawRequestsForDeletedSources } from "./needs-owner/submit-owner-request";
 import { readSubmittedRequestsForRefs } from "./owner-requests/submitted-requests";
 import { readShownSituations } from "./pages/situation-parts";
+import { pagedNow } from "./people/closeness";
 import { readPeople } from "./people/read-people";
 import { lifeRefsOf } from "./refs/refs";
 import { reindex } from "./search/index-writer";
@@ -50,14 +52,15 @@ import { locked } from "./store/memory-lock";
 import { SITUATIONS } from "./store/memory-paths";
 import { localDate } from "./time/zone-store";
 import { contiguousDayWindows } from "./time/zone-time";
+import { PERIOD_CURSORS, readChatPersons } from "./units/changed-periods";
 import { gather, readVoiceHashes } from "./units/gather";
 import { locate } from "./units/quote-check";
 import { readUnitDays } from "./units/read-units";
-import { kindOf } from "./units/sources";
+import { isDirect, isWithPeople, kindOf } from "./units/sources";
 import { readTwinsOfDeleted } from "./units/twin-deletions";
 import { unitNow } from "./units/unit-now";
 import { publishUnits } from "./units/unit-writer";
-import { isFrozen } from "./units/units";
+import { conversationKeyOf, isFrozen } from "./units/units";
 
 // A deletion's door (docs/glossary.md, "deletion"): what he would lose, as a preview he reads first, then the one write
 // of it, which also reads the days it touched again. Nothing of the words goes in the record: a cut keeps its places and
@@ -233,7 +236,47 @@ async function readShownDerived(
   );
 }
 
-/** How many later days' records are shown a day's own (`dayRecords`, `earlier`), so may repeat its words. */
+/**
+ * `units` with everyone whose stored text their words could be in: who each names, as they are now (`unitNow`: a stored
+ * unit names its people as its source does), and who its 1:1 chat or thread is with, which a day only he wrote doesn't
+ * say. Where nothing tells whom he wrote to, everyone with a page: one hidden too many costs a call, one too few shows
+ * words he deleted.
+ */
+async function readUnitsWithWhom(units: readonly Unit[]) {
+  if (units.length === 0) {
+    return [];
+  }
+  const people = await readPeople();
+  const withWhom = withReadOnlyDb(
+    PERIOD_CURSORS,
+    (db) => readChatPersons(db, people.resolve),
+    new Map<string, string>()
+  );
+  const paged = await pagedNow(people);
+  return units.map((u) => {
+    const now = unitNow(u, people.refOf);
+    if (!isWithPeople(kindOf(u.source))) {
+      return now;
+    }
+    const who = withWhom.get(conversationKeyOf(u));
+    const isUnsaid =
+      who === undefined &&
+      isDirect(u.source, u.key, 0) &&
+      !u.people.some((p) => p !== OWNER);
+    return {
+      ...now,
+      people: [
+        ...new Set([
+          ...now.people,
+          ...(who === undefined ? [] : [who]),
+          ...(isUnsaid ? paged : []),
+        ]),
+      ],
+    };
+  });
+}
+
+/** How many later days' records are shown a day's own (`dayRecords`, `earlier`), so may repeat its words; one shown only those is not followed. */
 const RECORDS_AFTER = 3;
 
 /** The records of `days`, and of the days after each that were shown it. */
@@ -438,12 +481,10 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
       reaches.facts.includes(o.id) ? [o.unit] : []
     ),
   ]);
-  // A stored unit names its people as its source does: who they are is read now, or no one's page would match.
-  const { refOf } = await readPeople();
-  const toldUnits = units
-    .filter((u) => told.has(u.id))
-    .map((u) => unitNow(u, refOf));
-  const shown = await readShownDerived(toldUnits, host.addOnShownDerivedOf);
+  const shown = await readShownDerived(
+    await readUnitsWithWhom(units.filter((u) => told.has(u.id))),
+    host.addOnShownDerivedOf
+  );
   const episodes = readEpisodeLinesForUnits({ unitIds: [...told] });
   const reachedMatters = new Set([...reaches.matters, ...asked]);
   const recordDays = [

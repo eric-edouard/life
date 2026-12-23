@@ -9,11 +9,9 @@ import { storedRecordOf } from "../../records/fields";
 import type { Unit } from "../../records/unit";
 import { deletionsNow } from "../corrections/corrections";
 import { isHiddenUntilRedone, shownKeyOf } from "../corrections/deletions";
-import { OWNER } from "../identity/read-truth";
 import { chatRefOf } from "../refs/refs";
 import { COMMUNICATION_STYLES } from "../store/memory-paths";
-import { kindOf } from "../units/sources";
-import { PERSON } from "../units/units";
+import { isWithPeople, kindOf } from "../units/sources";
 import { REBUILD_AFTER } from "./style-samples";
 import type { StyleRef } from "./style-targets";
 import { readCanonicalChatRef } from "./style-targets";
@@ -48,38 +46,35 @@ export const readStyleOf = (ref: StyleRef) => {
 };
 
 /**
- * Whether the style of `page` could have been read from `unit` (its people as they are now, `unitNow`). A mail, or a
- * chat-day naming no one he knows (his own messages alone don't say to whom), could be any person's: one hidden too
- * many costs a call, one too few shows words he deleted.
+ * The stored styles' keys (`shownKeyOf`) that `units` could have been read into: a person's by the unit's people (who
+ * they are now, `readUnitsWithWhom`), a chat's by its key, and an address's by any mail, which names no address.
  */
-export function couldStyleHoldUnit(page: StyleRef, unit: Unit) {
-  const kind = kindOf(unit.source);
-  if (kind === "mail") {
-    return !page.startsWith("chat:");
+export async function readStylesHolding(units: readonly Unit[]) {
+  const written = units.filter((u) => isWithPeople(kindOf(u.source)));
+  if (written.length === 0) {
+    return [];
   }
-  if (kind !== "chat") {
-    return false;
-  }
-  return page.startsWith("chat:")
-    ? page === readCanonicalChatRef(chatRefOf(unit.source, unit.key))
-    : PERSON.test(page) &&
-        (unit.people.includes(page) ||
-          !unit.people.some((p) => PERSON.test(p) && p !== OWNER));
+  const people = new Set(written.flatMap((u) => u.people));
+  const hasMail = written.some((u) => kindOf(u.source) === "mail");
+  const chats = new Set(
+    written
+      .filter((u) => kindOf(u.source) === "chat")
+      .map((u) => chatRefOf(u.source, u.key))
+  );
+  const canonical = new Set([...chats].map((c) => readCanonicalChatRef(c)));
+  return (await filesIn(COMMUNICATION_STYLES, ".json")).flatMap((f) => {
+    const page = storedRecordOf(
+      CommunicationStyle,
+      readJson(join(COMMUNICATION_STYLES, f))
+    )?.page;
+    return page !== undefined &&
+      (people.has(page) ||
+        canonical.has(page) ||
+        (hasMail && page.startsWith("mail:")))
+      ? [shownKeyOf.communicationStyle(page)]
+      : [];
+  });
 }
-
-/** The stored styles' keys (`shownKeyOf`) that `units` could have been read into. */
-export const readStylesHolding = async (units: readonly Unit[]) =>
-  units.length === 0
-    ? []
-    : (await filesIn(COMMUNICATION_STYLES, ".json")).flatMap((f) => {
-        const style = storedRecordOf(
-          CommunicationStyle,
-          readJson(join(COMMUNICATION_STYLES, f))
-        );
-        return style && units.some((u) => couldStyleHoldUnit(style.page, u))
-          ? [shownKeyOf.communicationStyle(style.page)]
-          : [];
-      });
 
 /** A style's digest: what an agent's draft names (`styleDigest`), changed whenever its lines change. */
 export const styleDigestOf = (lines: readonly CommunicationStyleLine[]) =>
