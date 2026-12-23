@@ -13,8 +13,14 @@ import UIKit
     /// Each drawn message's frame in the content, as last laid out.
     var frames: [MessageRef: CGRect] = [:]
 
-    /// Moves what is in view, at once.
-    func move(by distance: CGFloat) { scroll?.contentOffset.y += distance }
+    /// Puts the foot right over the field, at once. By the offset: `scrollTo` does nothing to a position already set to
+    /// the bottom. By UIKit's own measures: SwiftUI's leave out the room it keeps over a chat shorter than the screen.
+    func moveToFoot() {
+        guard let scroll else { return }
+        let inSight = scroll.contentOffset.y + scroll.bounds.height - scroll.adjustedContentInset.bottom
+        let off = scroll.contentSize.height - inSight
+        if abs(off) >= 1 { scroll.contentOffset.y += off }
+    }
 
     /// `change` puts older messages in above; `order`: every message held, once it has.
     func keep(through change: () async -> Void, order: () -> [MessageRef]) async {

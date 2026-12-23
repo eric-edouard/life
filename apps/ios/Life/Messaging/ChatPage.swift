@@ -266,13 +266,11 @@ struct ChatPage: View {
         }
         // At the newest the foot sits right over the field. A page zooming open is laid out before its field has its
         // height, so where it first lands can hide the draft under the field or leave a gap: put right as soon as seen,
-        // and only until his first scroll. By the distance itself: `scrollTo` does nothing to a position already set to
-        // the bottom, so only the first of these would be put right.
+        // and only until his first scroll.
         .onScrollGeometryChange(for: CGFloat.self) { geometry in
             Self.belowSight(geometry).rounded()
-        } action: { _, off in
-            let opens: Bool = !hasScrolled && phase == .idle && page.isAtNewest && focus == nil
-            if off != 0, opens { place.move(by: off) }
+        } action: { _, _ in
+            if !hasScrolled, phase == .idle, page.isAtNewest, focus == nil { place.moveToFoot() }
         }
         // Other messages took these ones' place: a new list at its bottom, never this one's offset past their end.
         .id(page.replacements)
