@@ -7,7 +7,7 @@ import { SCHEMA } from "./agent-service-schema";
 // `openAgentServiceStore` and readers (`NOT_MIGRATED`) until explicitly converted. A table `SCHEMA` no longer names is ignored.
 
 /** The store's current schema epoch version. */
-export const STORE_VERSION = 27;
+export const STORE_VERSION = 28;
 
 /** The store's `pragma user_version`: 0 for one never stamped. */
 export const storeVersionOf = (db: Database): number =>

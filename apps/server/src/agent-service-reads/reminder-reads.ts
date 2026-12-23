@@ -16,6 +16,8 @@ import { repeatWordsOf } from "./reminder-words";
 // before the agent service blanks it (`blankDeletedReminders`).
 
 interface ReminderRow {
+  /** 1: it rings as an alarm on his iPhone, not a notification. */
+  alarm: number | null;
   /** When it rings again before its next time: his Later, or nobody answered (`again_minutes`). */
   again_at: string | null;
   again_minutes: number | null;

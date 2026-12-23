@@ -56,7 +56,12 @@ import { changeReminder } from "./change-reminder";
 import { carriedOf } from "./main-session-fresh";
 import { messageOf } from "./main-session-prompt";
 import { type TurnState, turnsIn } from "./main-session-turn-state";
-import { answerReminder, ringDueReminders, tapReminder } from "./reminders";
+import {
+  answerReminder,
+  reminderLineOf,
+  ringDueReminders,
+  tapReminder,
+} from "./reminders";
 import { startThreadPushRetries } from "./thread-pushes";
 
 // His reminders from his words to his Done: set, rung by code, answered, put off, changed, stopped, late, travelled with and
@@ -1658,4 +1663,193 @@ test("a late Later never reopens what he finished elsewhere", () => {
   at("2026-11-19T08:40:00Z");
   expect(answer(db, id, "later", later)).toBeDefined();
   expect(reminderById(db, id)).toMatchObject({ state: "done" });
+});
+
+/** Regression case `reminder-done-after-a-long-later-rang-again`: `due_at` stayed ahead, so a Done on the next time read as old. */
+test("Done on a put-off ring leaves the next time's Done to count", () => {
+  const { agentService } = setup();
+  const { db } = agentService;
+  at("2026-11-19T06:00:00Z");
+  const { id } = change(db, {
+    action: "set",
+    said: "every hour from 8, stretch",
+    title: "Stretch",
+    when: { at: "2026-11-19T08:00", every: { n: 1, unit: "hour" } },
+  });
+  at("2026-11-19T07:00:00Z");
+  ringDueReminders(agentService);
+  answer(db, id, "later", { at: "2026-11-19T09:30:00Z" });
+  answer(db, id, "done");
+  // The computer is off at 09:00 his time; his iPhone rings it and he says Done.
+  at("2026-11-19T08:05:00Z");
+  expect(
+    answer(db, id, "done", { due: "2026-11-19T08:00:00Z" })
+  ).toBeUndefined();
+  at("2026-11-19T08:30:00Z");
+  ringDueReminders(agentService);
+  expect(reminderById(db, id)).toMatchObject({ answered: "done" });
+});
+
+/** An alarm is only what he asked for, and Life never says it is set before a phone holds it. */
+test("an alarm reaches the plan and reads as set only once a phone holds it", () => {
+  const { agentService } = setup();
+  const { db } = agentService;
+  at("2026-11-18T10:00:00Z");
+  const made = changeReminder(
+    db,
+    { ...ONCE, alarm: true },
+    ONCE.said,
+    null
+  ).result;
+  expect(made.tellHim).toContain("not that it is set");
+  expect(made.alarm).toBe("not yet confirmed by his iPhone");
+  const [ring] = phoneRingsOf(db);
+  expect(ring).toMatchObject({ alarm: true });
+  recordRinging("phone", {
+    held: [{ alarm: true, at: ring?.at ?? "", id: made.id, revision: 1 }],
+    // Notifications off: the alarm still holds its ring.
+    isAllowed: false,
+    pushToken: "made-up",
+  });
+  const r = reminderById(db, made.id);
+  expect(r && reminderLineOf(r)).toMatchObject({
+    alarm: "set as an alarm on his iPhone",
+  });
+  expect(r && phonesHolding(r, ring?.at ?? "", true)).toHaveLength(1);
+  // He asks for a notification again: the plan says so.
+  change(db, {
+    action: "change",
+    alarm: false,
+    reminder: made.id,
+    said: "no alarm",
+  });
+  expect(phoneRingsOf(db)[0]).not.toHaveProperty("alarm");
+});
+
+test("a refused alarm is said to ring as a notification, and a minute one never is an alarm", () => {
+  const { agentService } = setup();
+  const { db } = agentService;
+  at("2026-11-18T10:00:00Z");
+  recordRinging("phone", { isAlarmRefused: true, isAllowed: true });
+  const made = changeReminder(
+    db,
+    { ...ONCE, alarm: true },
+    ONCE.said,
+    null
+  ).result;
+  expect(made.tellHim).toContain("doesn't allow");
+  const woof = changeReminder(
+    db,
+    {
+      action: "set",
+      alarm: true,
+      said: "woof every minute, as an alarm",
+      title: "Woof",
+      when: { every: { n: 1, unit: "minute" } },
+    },
+    "woof every minute, as an alarm",
+    null
+  ).result;
+  expect(woof.tellHim).toContain("can't repeat every minute");
+  const rings = phoneRingsOf(db).filter((ring) => ring.id === woof.id);
+  expect(rings.some((ring) => ring.alarm)).toBe(false);
+});
+
+test("an alarm is said set only for the next ring a phone holds", () => {
+  const { agentService } = setup();
+  const { db } = agentService;
+  at("2026-11-18T10:00:00Z");
+  const made = changeReminder(
+    db,
+    { ...ONCE, alarm: true },
+    ONCE.said,
+    null
+  ).result;
+  const [ring] = phoneRingsOf(db);
+  recordRinging("phone", {
+    held: [{ alarm: true, at: ring?.at ?? "", id: made.id, revision: 1 }],
+    isAllowed: true,
+  });
+  const line = () => {
+    const r = reminderById(db, made.id);
+    return r && reminderLineOf(r);
+  };
+  expect(line()).toMatchObject({ alarm: "set as an alarm on his iPhone" });
+  // It rang, and he puts it off: the alarm the phone held is for a moment that has passed.
+  at(ring?.at ?? "");
+  ringDueReminders(agentService);
+  change(db, {
+    action: "later",
+    reminder: made.id,
+    when: { inMinutes: 20 },
+    said: "in 20 min",
+  });
+  expect(line()).toMatchObject({ alarm: "not yet confirmed by his iPhone" });
+  // Held as a notification: that is what it rings as.
+  recordRinging("phone", {
+    held: [{ at: phoneRingsOf(db)[0]?.at ?? "", id: made.id, revision: 1 }],
+    isAllowed: true,
+  });
+  expect(line()).toMatchObject({
+    alarm: "rings as a notification: his iPhone holds it, not as an alarm",
+  });
+  recordRinging("phone", { isAlarmRefused: true, isAllowed: false });
+  expect(line()).toMatchObject({
+    alarm:
+      "won't ring on his iPhone: it lets neither Life's alarms nor its notifications through",
+  });
+});
+
+// What is kept from before the answer is itself ahead after a second Later, or a change made while put off.
+for (const second of [
+  { action: "later", at: "2026-11-19T09:45:00Z" },
+  { action: "change", title: "Stretch a lot" },
+] as const) {
+  test(`Done after a Later then a ${second.action} leaves the next time's Done to count`, () => {
+    const { agentService } = setup();
+    const { db } = agentService;
+    at("2026-11-19T06:00:00Z");
+    const { id } = change(db, {
+      action: "set",
+      said: "every hour from 8, stretch",
+      title: "Stretch",
+      when: { at: "2026-11-19T08:00", every: { n: 1, unit: "hour" } },
+    });
+    at("2026-11-19T07:00:00Z");
+    ringDueReminders(agentService);
+    answer(db, id, "later", { at: "2026-11-19T09:30:00Z" });
+    if (second.action === "later") {
+      answer(db, id, "later", { at: second.at });
+    } else {
+      change(db, { ...second, reminder: id, said: "call it that" });
+    }
+    answer(db, id, "done");
+    at("2026-11-19T08:05:00Z");
+    expect(
+      answer(db, id, "done", { due: "2026-11-19T08:00:00Z" })
+    ).toBeUndefined();
+    at("2026-11-19T08:30:00Z");
+    ringDueReminders(agentService);
+    expect(reminderById(db, id)).toMatchObject({ answered: "done" });
+  });
+}
+
+// 06:30 the day before the clocks go forward, 07:00 tomorrow is 23 and a half hours ahead, yet not the next 07:00.
+test("a daily reminder starting tomorrow isn't set to repeat from today when the day is 23 hours", () => {
+  const { agentService } = setup();
+  const { db } = agentService;
+  at("2027-03-27T05:30:00Z");
+  const { id } = change(db, {
+    action: "set",
+    said: "every day at 7 from tomorrow",
+    title: "Stretch",
+    when: { at: "2027-03-28T07:00", every: { n: 1, unit: "day" } },
+  });
+  expect(phoneRingsOf(db).find((ring) => ring.id === id)).not.toHaveProperty(
+    "repeat"
+  );
+  at("2027-03-27T06:30:00Z");
+  expect(phoneRingsOf(db).find((ring) => ring.id === id)).toMatchObject({
+    repeat: "day",
+  });
 });

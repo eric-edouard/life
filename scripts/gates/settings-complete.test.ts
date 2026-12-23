@@ -323,7 +323,9 @@ const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
   webAddressDone: "pairings whose one-time web-address setup completed",
   webAddressTried: "retry timing for one-time web-address setup",
   reminderAnswers: "his reminder answers waiting to reach Life",
-  reminderPlan: "the reminder rings this phone last set",
+  reminderPlan: "reminder rings no longer set, for a Later after one sounded",
+  reminderPlanToSet: "the reminder rings this phone is to have set",
+  reminderAlarms: "which reminder alarms this phone set",
 };
 
 const PHONE_DEFAULTS_KEY = /^.*\bforKey:\s*(.+?)\s*$/s;

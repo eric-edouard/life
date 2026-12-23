@@ -60,7 +60,8 @@ import XCTest
 
     private func ask(_ scenario: String, in appearance: XCUIDevice.Appearance, extraArguments: [String] = []) {
         XCUIDevice.shared.appearance = appearance
-        launch(scenario, extraArguments: extraArguments)
+        launch(
+            scenario, extraArguments: extraArguments + ["-appearance", appearance == .light ? "Light" : "Dark"])
         askLife("Help me plan the move")
         appears(button("Small"), "the first question")
     }

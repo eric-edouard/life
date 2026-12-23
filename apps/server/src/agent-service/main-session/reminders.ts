@@ -18,6 +18,7 @@ import {
   zoneOfReminder,
 } from "../../agent-service-reads/reminder-reads";
 import {
+  alarmStandingOf,
   phonesHolding,
   recordRung,
 } from "../../agent-service-reads/reminder-ringing";
@@ -312,8 +313,19 @@ export const finishRing = (db: Database, r: Reminder, now: Date) => {
   const last =
     r.answered === "later" ? lastSkippedOf(r, zonedAt(now, zone)) : r.last;
   const next = nextRingOf(r.schedule, zone, last);
+  // Done while its Later is still ahead: `due_at` goes back to the ring he answered, never past now, or his phone's
+  // Done on the next time would look older than a ring that never happened.
+  const isAhead =
+    isPutOff(r) && r.due_at !== null && Date.parse(r.due_at) > now.getTime();
+  // After a second Later, or a change, what was kept before is ahead too.
+  const kept = r.before === null ? null : dueBefore(r.before);
+  const rang =
+    kept !== null && Date.parse(kept) <= now.getTime()
+      ? kept
+      : now.toISOString();
   updateReminder(db, r.id, {
     again_at: null,
+    ...(isAhead ? { due_at: rang } : {}),
     answered: "done",
     answered_at: now.toISOString(),
     last,
@@ -475,6 +487,9 @@ export const reminderLineOf = (r: Reminder) => {
     id: r.id,
     title: r.title,
     ...(r.line === null ? {} : { line: r.line }),
+    ...(r.alarm === 1 && r.state === "open"
+      ? { alarm: alarmStandingOf(r) }
+      : {}),
     said: r.said,
     schedule: r.schedule,
     zone: r.zone ?? "where he is",

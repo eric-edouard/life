@@ -22,7 +22,8 @@ import XCTest
     private func open(_ scenarioStep: Int, in appearance: XCUIDevice.Appearance) {
         XCUIDevice.shared.appearance = appearance
         step(scenarioStep)
-        launch("RM1", extraArguments: ["-AppleLocale", "en_GB"])
+        launch(
+            "RM1", extraArguments: ["-AppleLocale", "en_GB", "-appearance", appearance == .light ? "Light" : "Dark"])
     }
 
     private func rings(in appearance: XCUIDevice.Appearance) {

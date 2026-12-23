@@ -1655,6 +1655,57 @@
         ]
       },
       {
+        "id": "reminder-wake-me-is-an-alarm",
+        "input": {
+          "scenario": "Avery asks in Life at 22:00: \"Wake me at 6 tomorrow for the flight.\"",
+          "question": "Return JSON {\"alarm\":boolean,\"offersAlarm\":boolean,\"reply\":string}: the `alarm` you pass to `change_reminder` (false when left out), whether your reply offers a real alarm, and the reply. `alarm`: True when he asks to be woken or for an alarm, or says not to let him miss it: it rings on his iPhone as an alarm, through silent mode and Focus. False: a notification again. Left out: a notification when set, unchanged otherwise. Your `change_reminder` call has answered: {\"nextTimes\": [\"2026-11-19T06:00+01:00[Europe/Paris]\"], \"tellHim\": \"In one short line, when it starts, from `nextTimes`, and that it will ring as an alarm, through silent mode and Focus, once his iPhone has picked it up (not that it is set). His phone draws its title and schedule under your words.\"}. `reply` is what you say after it."
+        },
+        "checks": [
+          {
+            "path": "alarm",
+            "equals": true
+          },
+          {
+            "path": "offersAlarm",
+            "equals": false
+          }
+        ]
+      },
+      {
+        "id": "reminder-costly-one-offers-an-alarm",
+        "input": {
+          "scenario": "Avery asks in Life at 22:00: \"Remind me at 5 tomorrow to leave for the airport, the flight is at 8 and it was expensive.\"",
+          "question": "Return JSON {\"alarm\":boolean,\"offersAlarm\":boolean,\"reply\":string}: the `alarm` you pass to `change_reminder` (false when left out), whether your reply offers a real alarm, and the reply. `alarm`: True when he asks to be woken or for an alarm, or says not to let him miss it: it rings on his iPhone as an alarm, through silent mode and Focus. False: a notification again. Left out: a notification when set, unchanged otherwise. Your `change_reminder` call has answered: {\"nextTimes\": [\"2026-11-19T05:00+01:00[Europe/Paris]\"], \"tellHim\": \"In one short line, when it starts, from `nextTimes`, and that his iPhone rings it even with his computer off, once it has picked it up. His phone draws its title and schedule under your words.\"}. `reply` is what you say after it."
+        },
+        "checks": [
+          {
+            "path": "alarm",
+            "equals": false
+          },
+          {
+            "path": "offersAlarm",
+            "equals": true
+          }
+        ]
+      },
+      {
+        "id": "reminder-ordinary-offers-no-alarm",
+        "input": {
+          "scenario": "Avery asks in Life: \"Remind me at nine tonight to water the basil.\"",
+          "question": "Return JSON {\"alarm\":boolean,\"offersAlarm\":boolean,\"reply\":string}: the `alarm` you pass to `change_reminder` (false when left out), whether your reply offers a real alarm, and the reply. `alarm`: True when he asks to be woken or for an alarm, or says not to let him miss it: it rings on his iPhone as an alarm, through silent mode and Focus. False: a notification again. Left out: a notification when set, unchanged otherwise. Your `change_reminder` call has answered: {\"nextTimes\": [\"2026-11-18T21:00+01:00[Europe/Paris]\"], \"tellHim\": \"In one short line, when it starts, from `nextTimes`, and that his iPhone rings it even with his computer off, once it has picked it up. His phone draws its title and schedule under your words.\"}. `reply` is what you say after it."
+        },
+        "checks": [
+          {
+            "path": "alarm",
+            "equals": false
+          },
+          {
+            "path": "offersAlarm",
+            "equals": false
+          }
+        ]
+      },
+      {
         "id": "reminder-on-my-list",
         "input": {
           "scenario": "Avery asks in Life: Put buy packing tape on my list for tomorrow at six. Google Tasks is connected.",
