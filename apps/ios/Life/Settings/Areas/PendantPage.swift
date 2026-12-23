@@ -11,7 +11,7 @@ extension SettingsAsk {
         examples: ["Make the pendant light dimmer", "Only use my computer for transcription"])
 }
 
-/// The pendant: how bright its light is, then how Life hears it.
+/// The pendant: how bright its light is, then how Life hears it. With none paired yet it is where he pairs one.
 struct PendantPage: View {
     @Environment(LifeStore.self) private var life
     @Environment(SyncStore.self) private var sync
@@ -25,7 +25,7 @@ struct PendantPage: View {
             heyLife: HeyLifeSetup(
                 sync: sync, capture: capture, life: life, readiness: readiness,
                 isPendantAway: facts.isAway(facts.reading(at: .now))),
-            isReading: isReading, isFull: capture.isPendantFull
+            isReading: isReading, isPaired: capture.hasKnownPendant, isFull: capture.isPendantFull
         )
         .task {
             async let settings: Void = life.refreshSettings()
@@ -41,18 +41,48 @@ private struct PendantPageContent: View {
     /// Where Hey Life stands; its row leads to the step still missing.
     let heyLife: HeyLifeSetup
     var isReading = false
+    var isPaired = true
     /// Its storage is full, heard from it now.
     var isFull = false
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
     @State private var pending: SettingValue?
+    /// He asked to pair one here, and hasn't said "Done" yet.
+    @State private var isPairing = false
 
     var body: some View {
+        if isPaired, !isPairing { paired } else { pairing }
+    }
+
+    private var pairing: some View {
+        PicturePage(title: SettingsArea.pendant.title) {
+            PairPendant(hasStarted: $isPairing) { isPairing = false }
+        } choices: {
+            if !isPairing {
+                if let setting = settings.value?.setting("phone.noPendant") {
+                    SettingsLiveSwitch(setting: setting, detail: "Life works from your phone and computer")
+                }
+                speechToText
+                NamedPlaceRow(area: .pendant)
+                if settings.value == nil { ReadWait(state: settings[""]) }
+            }
+        }
+    }
+
+    @ViewBuilder private var speechToText: some View {
+        if let setting = settings.value?.setting(SettingsMap.transcriber) {
+            SettingsRowButton(
+                title: setting.label, detail: SpeechPlace.now(setting), id: AID.settingsRow(setting.key)
+            ) { door.openSettings(.speechToText) }
+        }
+    }
+
+    private var paired: some View {
         let view = settings.value
         let light = view.flatMap { view in
             view.setting(SettingsMap.light).flatMap { isVisibleSetting($0, view: view) ? $0 : nil }
         }
-        PicturePage(title: SettingsArea.pendant.title) {
+        return PicturePage(title: SettingsArea.pendant.title) {
             if let light {
                 AreaChoice(setting: light, pending: $pending)
             } else if view == nil {
@@ -64,11 +94,7 @@ private struct PendantPageContent: View {
             if isFull { SettingsAlertCard(alert: .pendantFull, isOwn: true) }
             RemindAgain(ids: ["pendantFull"], about: "When it’s full")
             if let view {
-                if let setting = view.setting(SettingsMap.transcriber) {
-                    SettingsRowButton(
-                        title: setting.label, detail: SpeechPlace.now(setting), id: AID.settingsRow(setting.key)
-                    ) { door.openSettings(.speechToText) }
-                }
+                speechToText
                 SettingsRowButton(
                     title: "Hey Life", detail: heyLife.line(isReading: isReading), isFlagged: heyLife.next.needsHim,
                     id: AID.settingsRow(SettingsMap.heyLife)
@@ -104,13 +130,17 @@ private struct PendantPageContent: View {
 #if DEBUG
     extension PendantPageContent {
         /// Over a made-up Hey Life, all well unless said.
-        init(_ voice: HeyLifeSetup.Voice? = .known) {
-            self.init(heyLife: .preview(voice))
+        init(_ voice: HeyLifeSetup.Voice? = .known, isPaired: Bool = true) {
+            self.init(heyLife: .preview(voice), isPaired: isPaired)
         }
     }
 
     #Preview("Pendant") { PendantPageContent().areaPreview() }
     #Preview("Pendant, dark") { PendantPageContent().areaPreview().preferredColorScheme(.dark) }
+    #Preview("Pendant, none paired yet") { PendantPageContent(isPaired: false).areaPreview() }
+    #Preview("Pendant, none paired yet, dark") {
+        PendantPageContent(isPaired: false).areaPreview().preferredColorScheme(.dark)
+    }
     #Preview("Pendant, voice not confirmed") {
         PendantPageContent(.unknown).areaPreview(["voice.heyLife": "true"])
     }

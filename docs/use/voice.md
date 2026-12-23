@@ -54,8 +54,8 @@ Closing it during setup returns you to the same page. You can try again if you h
 
 On your iPhone:
 
-In **Voice recognition** you can record on the spot: tap **Record your voice**, talk for at least 10 seconds, then
-tap **Stop**. Play it back, and choose **That’s me** to send it to your computer, or **Delete recording**. If Life
+In **Voice recognition** you can record on the spot: tap **Record your voice**, then **Start**, and read aloud for at
+least 10 seconds. Tap **Stop**, play the sample, then choose **Only my voice, save it** or **Record again**. If Life
 has clips to check, play each one and choose **That’s me** or **Not me**. **Record with your pendant** opens these steps:
 
 1. Wear your pendant as usual and tap **Start reading**. If it is still sending older recordings, reading starts by itself

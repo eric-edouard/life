@@ -32,9 +32,18 @@ extension OwnerVoiceStatus {
 
 /// What Voice recognition says about where his voice stands. A count shows only when his computer gave one.
 public enum VoiceRecognitionWords {
-    /// What he reads for his first sample, long enough for his computer.
+    /// What he reads for a sample, long enough for his computer.
     public static let lines =
-        "“This morning I took the long way home through the park. The air was cool, the streets were quiet, and the bakery had just opened. I stopped for some bread and walked home in the sunshine.”"
+        "“This morning I took the long way home through the park. The air was cool, the streets were quiet, and the bakery had just opened.”"
+
+    /// Once a sample is saved: whether Life knows him now, or how many more it needs.
+    public static func saved(_ status: OwnerVoiceStatus) -> (title: String, detail: String) {
+        guard status.isConfirmed != true else {
+            return ("Life knows your voice", "It gets better with each clip you confirm.")
+        }
+        let left = OwnerVoiceStatus.readyExemplars - (status.samples ?? 0)
+        return ("Your sample is saved", left > 0 ? "\(left) more and Life knows your voice." : "Life learns from it.")
+    }
 
     public static func samples(_ count: Int) -> String { count == 1 ? "1 sample" : "\(count) samples" }
 
