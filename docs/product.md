@@ -400,6 +400,12 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   computer offers. Its key goes into his Keychain by itself; "Show backup key", behind Face ID or his passcode, is in
   Settings → Backup and in the pairing page's help, so it works with no computer. With no folder to offer, or on "Do it on
   my computer", the computer's window does it. Once he allows notifications, one real one arrives: "Notifications work".
+- **Signing in happens here** (his "Yes, to all" of 23 Dec 2026): for an AI account or Google, "Sign in" opens the
+  sign-in page in the system's sheet on the phone, in setup and wherever Settings or an answer asked for the computer to
+  do only that. One account is one button; several are one each, by name; Google asks its address, filled in. "Finish at
+  my computer" is always under it, and takes over by itself where the page can't end on a phone (a code to paste or
+  type). A page closed, left too long or in the way of another app says so in one line and can be tried again. Memory's
+  AI still signs in at the computer.
 - Once paired, the phone has two tabs, Life and Messaging (no tab bar during onboarding). There is no sidebar. On an iPhone and on the
   Duo open upright they are two small icons centred under the field, the chosen one on a flat quiet pill that turns
   to clear glass only while it moves, Messaging's with its count; they hide while he types and on a chat page. On the Duo open
@@ -674,6 +680,8 @@ Settings → Computer draws his computer as it is, awake, locked, asleep or unkn
 Setup asks "Let your computer reach you" right after Full Disk Access on a Mac, and right after Welcome on Windows: a small scene (a check on the computer, solved from the phone; still under Reduce Motion), three rows (Screen and computer sound, Microphone, Control), and one main button that asks for what is missing, one permission at a time (Turn it on, Next: Microphone, Next: Control), then Continue. A row is ticked once it is allowed, says "Waiting for you to allow Life…" while he is asked, and else what its "off" costs, with Open again. Quit & Reopen comes back to it. Not now leaves it all off and it is never asked again; a computer set up before finds it at Settings → Computer → Connection and setup → Computer setup, where it ends with Done, which leaves his calls and screen words as he had them unless he just turned it on.
 
 An agent's card that needs his hands on the computer can offer "See my computer", which opens the computer's screen over the card; closing it returns to the card, still open.
+
+Under Connected apps, "Privacy policy" opens Life's published page (`hostedbyme.app/privacy`) in the browser.
 
 Settings → Privacy → Connected apps lists what is paired with Life, one row per name, each pairing revoked after "Are you sure?". Connect an app shows the address Claude, ChatGPT or any MCP app adds (the connector's `/mcp` on Life's web address) with a copy button, and a "Get a pairing code" button (`mint_pairing_code`, his phone's token only) that mints a fresh one-use 5-minute code for an ordinary app right on the phone, shown large with Copy and its expiry, disabled while out of reach. With no web address yet it says assistants can't reach Life.
 

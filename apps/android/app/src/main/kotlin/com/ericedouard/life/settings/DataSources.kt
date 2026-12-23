@@ -157,6 +157,7 @@ private fun Source(app: App, view: SettingsView, source: DataSource) {
     // One change at a time: a tap while one is on its way does nothing.
     fun change(run: () -> Unit) { if (keys.none(model::isBusy)) run() }
     source.holds?.let { Said(it, isLarge = true) }
+    RemindAgain(app, "When ${source.name} is signed out", "network:${source.id}")
     source.problem?.let { problem -> Said(source.why?.takeIf { source.isOn } ?: problem, isProblem = true) }
     Column(Modifier.selectableGroup()) {
         SourceUse.entries.forEach { use ->

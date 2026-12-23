@@ -21,7 +21,7 @@ Pictures of the screens, for a person to look at: `gh workflow run android-pictu
 Add one with a `picture(name, screen, shows) { the taps to it }` test in a class of `Pictures` (`app/src/androidTest`, as `ShellPictures`); what Life answers is `MadeUpLife(mapOf(tool to json))`, else its shared fixture.
 
 The release build is minified (`app/proguard-rules.pro`): a class reached by name, reflection or native code needs a keep rule there,
-and only `release/try.sh`, on the run's emulator, shows a missing one. Its version is Life's (`LIFE_VERSION`), and only GitHub signs it
+and only `release/try.sh`, on the run's emulator, shows a missing one. `LIFE_FIREBASE_KEY` in the environment gives a build its pushes; without it there are none. Its version is Life's (`LIFE_VERSION`), and only GitHub signs it
 (`docs/releasing.md`, "The Android app").
 
 ## Where things go
@@ -29,7 +29,7 @@ and only `release/try.sh`, on the run's emulator, shows a missing one. Its versi
 One package per feature under `com.ericedouard.life`, so a feature is added as files, not as edits to shared ones:
 
 - `<feature>/`: its `…Route.kt` (its pages, wired to `App`), its screen, its model, its `…Store.kt`. Today `thread`, `cards`,
-  `messaging`, `onboarding`, `evidence` (what a `life:` ref names, in Life's words), `share` (what another app shared), `files` (what he puts in a field for his next ask, up to Life and back), `pairing`, `pendant` (with what drains
+  `messaging`, `onboarding`, `evidence` (what a `life:` ref names, in Life's words), `people` and `matters` (a person's, an organization's or a matter's page, kept in memory only), `share` (what another app shared), `files` (what he puts in a field for his next ask, up to Life and back), `pairing`, `pendant` (with what drains
   and uploads its records) and `settings`. `Pairing.kt` stands beside `Store`, in no package of its own.
 - `answers/` decides what is sent in his name, and draws nothing: a card's shapes and rules, its answer, the queue, its words.
   Every screen and notification answers through `Answers` (`Store.answers`), the only caller of `answerRequestForOwner`.
@@ -43,7 +43,7 @@ One package per feature under `com.ericedouard.life`, so a feature is added as f
 - `connector/<Feature>API.kt`: a feature's calls, as extensions of `LifeAPI`, and the shapes it reads.
 
 A new page is a class of `Page` in its feature, opened with `app.pages.open`; a `life:` kind with a page of its own is one
-more case of `App.openRef`.
+more case of `pageOf` (`App.kt`).
 
 ## The shell
 
@@ -79,7 +79,9 @@ more case of `App.openRef`.
 - A face is `ui/Face`; a network's mark comes from `assets/marks/networks`, packed as the app's assets.
 - Life's words are Markdown: `Markdown` reads them (the iPhone's `ContextMarkdown`, same cases), `MarkdownWords` draws them. Their
   links are made by `linkTo` alone (`Words.kt`), which says where each really goes; HTML is text and an image a link, never fetched. What someone else wrote (`evidence`) is drawn by
-  `WrittenWords`, every character as written.
+  `WrittenWords`, as written but for the marks that turn text around.
+- Words Life wrote and he taps go under a tapped key (`AskKey`): by its start Life never takes them as his word to send, delete or publish. A
+  question's key is its entry's, the same on each phone, so it is answered once. A new tap that sends words uses one.
 - The look follows his design catalog (`Design`, checked against the iPhone's `design-basics.json`) and the brand
   (`Brand`, checked against `assets/brand/tokens.css`); colours are never Material's own.
 - Every icon button has a spoken name, every heading is one, a gesture has a spoken action too, and what stands side by
@@ -262,8 +264,12 @@ more case of `App.openRef`.
   before the recordings (`Uploader`, again before each file) and copies a few times while his last words land on the pendant. A press
   that can't be sent holds no recording back. An Omi's taps go to their own listener (`GattLink.hear`), never among the ring's answers.
 - It takes one Bluetooth bond at a time: `BondLost` when this phone has none, `NoAnswer` when another device holds it.
-- Android gets no push yet (Life's pushes go through Apple). Every few minutes the service reads his thread and posts one
-  local notification per answer to his asks he was not told of (`Told`, `ToldStore`), never an agent's own notice, and one per card
+- `push/` receives Google's pushes, which hold a kind, a level and ids, never a word (`Push`; never log more). `PushWake` does what the
+  service does every few minutes: it reads his thread (`Store.tellNews`), which notifies what he was not told, so a push that comes twice or late tells nothing twice.
+  No answer in 8 s of Google's 10: the kind's fixed words stand in (`StandIns`), until a later read takes their place without a second sound. With his thread in front, that
+  reads and nothing is notified. `PushToken` is the one use of Firebase: no token before he is paired and lets Life notify, deleted when either
+  ends, before another computer gets one, and never on a phone without Play services. A push counts only while the token held is this pairing's. Firebase starts nothing by itself (the manifest), and no other product of it is added.
+- The read posts one local notification per answer to his asks he was not told of (`Told`, `ToldStore`), never an agent's own notice, and one per card
   Life lets ring by its `pushLevel` (`CardsTold`: `none` is seen and never rings, no level is not decided yet and not seen). The screen in
   front tells too. A first look notifies nothing. What he was told belongs to the pairing, and pairing again takes the
   old one's notifications down. The app and the service share one connector client (`Store.api`): two refreshing apart

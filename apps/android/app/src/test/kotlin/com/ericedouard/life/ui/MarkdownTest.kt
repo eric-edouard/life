@@ -218,7 +218,6 @@ class MarkdownTest {
         )
     }
 
-    /** Words from anywhere: marks nested without end are read, never a crash. */
     /** CommonMark reads `[x]: y` as a link's address and draws nothing. */
     @Test fun aNameInBracketsAndWhatFollowsItAreNeverLost() {
         assertEquals(listOf(words("[Ana]: ok")), Markdown.blocks("[Ana]: ok"))
@@ -238,6 +237,7 @@ class MarkdownTest {
         for (label in listOf("", " ")) assertEquals(listOf(Words(listOf(Inline("https://a.test/x", link = "https://a.test/x")))), Markdown.blocks("[$label](https://a.test/x)"))
     }
 
+    /** Words from anywhere: marks nested without end are read, never a crash. */
     @Test fun endlessNestingIsRead() {
         for (mark in listOf("> ", "- ", "*a **b ", "[", "![")) Markdown.blocks(mark.repeat(20_000) + "end")
     }

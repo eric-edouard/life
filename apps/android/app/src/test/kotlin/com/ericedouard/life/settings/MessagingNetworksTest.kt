@@ -137,10 +137,11 @@ class MessagingNetworksTest {
 
     @Test fun oneHeTurnedOffIsNoProblemOfSettings() {
         val view = SettingsView(sections = emptyList(), settings = emptyList())
-        fun problem(setup: Integration.Setup) =
-            SettingsProblem.first(null, view, listOf(line(setup, needsSignIn = true).copy(canReconnectFromPhone = true)))
-        assertEquals("LINE stopped", problem(Integration.Setup.SignInAgain)?.title)
-        for (setup in listOf(Integration.Setup.Off, Integration.Setup.Offered, Integration.Setup.NeedsKeys)) assertNull(problem(setup))
+        fun alerts(setup: Integration.Setup) = SettingsAlert.inOrder(
+            SettingsFacts(view, listOf(line(setup, needsSignIn = true).copy(canReconnectFromPhone = true, holds = "12 messages"))), now = 0,
+        )
+        assertEquals("LINE is signed out", alerts(Integration.Setup.SignInAgain).single().title)
+        for (setup in listOf(Integration.Setup.Off, Integration.Setup.Offered, Integration.Setup.NeedsKeys)) assertEquals(emptyList<SettingsAlert>(), alerts(setup))
     }
 
     @Test fun lifesOwnAnswersRead() {

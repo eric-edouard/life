@@ -34,8 +34,9 @@ import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.title
 import com.ericedouard.life.update.NewVersion
+import kotlinx.coroutines.awaitCancellation
 
-/** Settings' first page: whether all is well, the one thing that needs him, and the areas. */
+/** Settings' first page: what needs him, one card in place of the title, or whether all is well; then the areas. */
 data object SettingsPage : SettingsPlace {
     override val isList get() = true
 
@@ -65,43 +66,38 @@ data object PairPage : Page {
 @Composable
 private fun Home(app: App) {
     val model = app.store.settingsModel
-    // Whether both were asked for: until then nothing is unknown, only on its way.
+    // Until both ended since the page came to the front: what was read before then may be old.
     var isReading by remember { mutableStateOf(true) }
     WhileInFront {
-        model.refresh()
-        model.refreshIntegrations()
-        isReading = false
+        try {
+            model.refresh()
+            model.refreshIntegrations()
+            isReading = false
+            awaitCancellation()
+        } finally {
+            isReading = true
+        }
     }
     val pendant = pendantInShort(app)
     PageFrame(app, "Settings", field = if (isAskBeside(app)) null else { { AskForChange(app, SettingsAsk.home) } }) { padding ->
         SettingsColumn(padding) {
             if (app.laterVersion.offered != null) Box(Modifier.inset) { NewVersion(app) }
             val view = model.view
-            // What was read stands while Life is out of reach: that comes first.
-            val outOfReach = app.thread.outOfReachSince?.let { app.thread.problem ?: model.problem }
-                ?: model.problem.takeIf { view == null }
-            val problem = SettingsProblem.first(outOfReach, view, model.integrations)
-            BasicText(
-                problem?.title ?: SettingsProblem.calmTitle(view, model.integrations, isReading),
-                Modifier.inset.padding(vertical = 8.dp).semantics { heading() }, style = title(Brand.current.ink),
-            )
-            problem?.let {
-                Said(it.why, isLarge = true)
-                when (val fix = it.fix) {
-                    is SettingsProblem.Fix.OnComputer -> OnComputer(app, fix.step, fix.button, isPrimary = true)
-                    is SettingsProblem.Fix.Page -> if (fix.path.isBuilt) {
-                        Pill(fix.button, primary = true, Modifier.inset.padding(vertical = 4.dp)) { app.openSettings(SettingsOpening(listOf(fix.path))) }
-                    }
-                    null -> TryAgain(app, "Try again")
-                }
-                if (it.kind == SettingsProblem.Kind.OutOfReach) {
-                    SettingsRow(app, SettingsPath.Phone(PhonePage.Connection), "Connection", "How this phone reaches Life")
-                }
+            val facts = settingsFacts(app)
+            val needs = needsNow(app, facts)
+            // Broken by its card in the thread, and by no alert here. What was said before the computer went away may no longer be so.
+            val page = app.thread.page.takeUnless { facts.isOutOfReach }
+            val broken = SettingsAlert.unsaid(page?.brokenSetup.orEmpty().map { it.ref }, needs.all).mapNotNull { page?.card(it) }
+            if (needs.alerts.isNotEmpty() || needs.setup != null) {
+                NeedsHim(app, facts, needs)
+            } else if (broken.isEmpty()) {
+                val (calm, line) = facts.calm(needs, isReading)
+                BasicText(calm, Modifier.inset.padding(vertical = 8.dp).semantics { heading() }, style = title(Brand.current.ink))
+                line?.let { Said(it, isLarge = true) }
             }
-            // All that is broken, each opening its fix, and setup left to finish: the thread's one line leads here.
-            val page = app.thread.page
+            // The rest of what is broken, each opening its fix, and setup left to finish: the thread's one line leads here.
             Column(Modifier.inset, Arrangement.spacedBy(8.dp)) {
-                page?.brokenSetup.orEmpty().mapNotNull { page?.card(it.ref) }.forEach { CardRow(it, app.store.answers) { app.pages.open(CardPage(it.ref)) } }
+                broken.forEach { CardRow(it, app.store.answers) { app.pages.open(CardPage(it.ref)) } }
                 SetupRow(app.setup)
             }
             for (area in SettingsArea.entries) {
@@ -156,7 +152,7 @@ fun App.openSettings(opening: SettingsOpening) {
     }
     when (val sheet = opening.sheet) {
         is SettingsSheet.Detail -> pages.open(SettingDetailPage(sheet.title, sheet.keys))
-        is SettingsSheet.Own -> pages.open(SettingDetailPage(store.settingsModel.view?.setting(sheet.key)?.label.orEmpty(), listOf(sheet.key)))
+        is SettingsSheet.Own -> pages.open(if (sheet.key == BACKUP) BackupPage else SettingDetailPage(store.settingsModel.view?.setting(sheet.key)?.label.orEmpty(), listOf(sheet.key)))
         null -> {}
     }
 }

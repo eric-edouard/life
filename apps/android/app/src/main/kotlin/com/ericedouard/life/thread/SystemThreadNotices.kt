@@ -11,24 +11,28 @@ import android.net.Uri
 import androidx.core.net.toUri
 import com.ericedouard.life.MainActivity
 import com.ericedouard.life.R
+import com.ericedouard.life.blocks.AnswerPart
 import com.ericedouard.life.connector.ReminderAnswer
+import com.ericedouard.life.push.PushKind
+import com.ericedouard.life.push.StandIns
 import com.ericedouard.life.shell.ScreenLink
-import com.ericedouard.life.ui.Markdown
 import java.time.Instant
 
 /** The thread's notifications in Android's shade. A tap opens the thread. Reply opens it with his words sent; a reminder
  * takes Done and Later where it stands. All three ask for the unlocked phone. */
-class SystemThreadNotices(private val context: Context, private val pairingId: () -> String?) : ThreadNotices {
+class SystemThreadNotices(private val context: Context, private val standIns: StandIns, private val pairingId: () -> String?) : ThreadNotices {
     private val manager = context.getSystemService(NotificationManager::class.java)
 
     override fun post(news: Told.News, alerts: Boolean) {
         val pairingId = pairingId() ?: return
         val reminder = news.reminder
-        val words = if (reminder == null) Markdown.plainText(news.text) else news.text
+        val words = if (reminder == null) AnswerPart.plainText(AnswerPart.of(news.text)).ifEmpty { "Life answered." } else news.text
         val notification = builder(isReminder = reminder != null).setContentTitle(news.title).setContentText(words)
             .setStyle(Notification.BigTextStyle().bigText(words))
+        // Its push was heard already, in fixed words.
+        val isHeard = standIns.take { it.kind.about == PushKind.About.Answer }
         // The one way to post on a channel without its sound.
-        if (!alerts) notification.setGroup(news.tag).setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY)
+        if (!alerts || isHeard) notification.setGroup(news.tag).setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY)
         if (reminder != null) {
             notification.setCategory(Notification.CATEGORY_REMINDER)
             // It stops mattering then, seen or not.
@@ -49,20 +53,26 @@ class SystemThreadNotices(private val context: Context, private val pairingId: (
     }
 
     override fun remove(tag: String) = manager.cancel(tag, 0)
-    override fun clearAnswers() = clear { it.startsWith(Told.TAG) }
-    override fun clear() = clear { it.startsWith(Told.TAG) || it.startsWith(Told.RING) }
+    override fun clearAnswers() {
+        standIns.take { it.kind.isInThread }
+        clear { it.startsWith(Told.TAG) }
+    }
+
+    override fun clear() {
+        standIns.take { true }
+        clear { it.startsWith(Told.TAG) || it.startsWith(Told.RING) }
+    }
 
     private fun clear(isOne: (String) -> Boolean) = manager.activeNotifications.filter { it.tag?.let(isOne) == true }.forEach { manager.cancel(it.tag, it.id) }
 
     private fun builder(isReminder: Boolean): Notification.Builder {
         // A reminder comes at its time: it shows over what he does.
-        val channel = if (isReminder) NotificationChannel("reminders", "Reminders", NotificationManager.IMPORTANCE_HIGH)
-        else NotificationChannel("thread", "Answers", NotificationManager.IMPORTANCE_DEFAULT)
-        manager.createNotificationChannel(channel)
+        val channel = if (isReminder) "reminders".also { manager.createNotificationChannel(NotificationChannel(it, "Reminders", NotificationManager.IMPORTANCE_HIGH)) }
+        else threadChannel(manager)
         // The thread's own link: it closes what he left open over it. Whatever stands over the app goes too (the scanner).
         val thread = Intent(Intent.ACTION_VIEW, ScreenLink.THREAD_LINK.toUri(), context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        return Notification.Builder(context, channel.id).setSmallIcon(R.drawable.ic_mark).setAutoCancel(true)
+        return Notification.Builder(context, channel).setSmallIcon(R.drawable.ic_mark).setAutoCancel(true)
             .setContentIntent(PendingIntent.getActivity(context, 0, thread, PendingIntent.FLAG_IMMUTABLE))
     }
 
@@ -85,3 +95,6 @@ class SystemThreadNotices(private val context: Context, private val pairingId: (
             .addRemoteInput(RemoteInput.Builder(ReplyActivity.WORDS).setLabel("Reply to Life").build()).build()
     }
 }
+
+internal fun threadChannel(manager: NotificationManager): String =
+    "thread".also { manager.createNotificationChannel(NotificationChannel(it, "Answers", NotificationManager.IMPORTANCE_DEFAULT)) }

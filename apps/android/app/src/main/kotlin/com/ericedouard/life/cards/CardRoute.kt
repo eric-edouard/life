@@ -28,6 +28,7 @@ import com.ericedouard.life.answers.UnsureSend
 import com.ericedouard.life.answers.isDiscarded
 import com.ericedouard.life.connector.AskedFrom
 import com.ericedouard.life.evidence.Evidence
+import com.ericedouard.life.people.NetworkIdentityRow
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScrollingColumn
@@ -69,6 +70,7 @@ data class CardPage(val ref: String) : Page {
                             else if (hasFailed) haptics.performHapticFeedback(HapticFeedbackType.Reject)
                         }
                 }
+                ask.card?.networkIdentity?.let { NetworkIdentityRow(app, it) }
                 RequestCard(
                     ask, app.store.answers, cardNow = { app.thread.page.cardToAnswer(ref) }, check = { app.check(ref) },
                     discard = { option -> ask.card?.let { app.discard(option, it) } },

@@ -93,6 +93,7 @@ private fun SignIns(app: App, view: SettingsView, section: String) =
 @Composable
 private fun MemoryChoice(app: App, view: SettingsView) {
     val visit = rememberSaveable { Random.nextLong() }
+    RemindAgain(app, "When Life can’t learn", SettingsAlert.MEMORY_AI)
     val setting = view.setting(SettingsMap.MEMORY_AI)
     val shown = app.store.settingsModel.known(setting)
     if (setting == null || shown == null) NotKnown(app)

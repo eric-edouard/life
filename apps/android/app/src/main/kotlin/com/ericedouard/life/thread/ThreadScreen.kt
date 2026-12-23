@@ -163,6 +163,7 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
     val gone by app.discards.gone.collectAsStateWithLifecycle()
     val pinned = scroll.pinned(lines.last().key)
     val lastAsk = remember(lines) { lines.lastOrNull { it is Line.Turn && it.origin == null }?.key }
+    val newest = remember(lines) { lines.lastOrNull { it is Line.Turn }?.key }
     Box(
         Modifier.fillMaxSize().onSizeChanged { room.intValue = it.height }
             // A tap beside the rows puts the keyboard away.
@@ -186,7 +187,7 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
                         .then(if (line.key == pinned) Modifier.atLeast { room.intValue - bars } else Modifier),
                 ) {
                     when (line) {
-                        is Line.Turn -> Turn(line, app, isLatest = line.key == lastAsk, drawn = keepBottom)
+                        is Line.Turn -> Turn(line, app, isLatest = line.key == lastAsk, isNewest = line.key == newest, drawn = keepBottom)
                         is Line.Card -> CardRow(line.card, model.answers, line.card.isDiscarded(gone)) { app.pages.open(CardPage(line.card.ref)) }
                     }
                     if (staleBecause != null && index == lines.lastIndex) Stale(staleBecause, Modifier.padding(top = turnGap), app::refresh)

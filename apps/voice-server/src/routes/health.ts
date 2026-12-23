@@ -332,7 +332,7 @@ export function healthRoutes(
           "which the phone routes on and rewrites the notification from; `level` is Apple's interruption " +
           "level (`passive` makes no sound). Words and a badge are refused. `except`, a comma list of push token " +
           "digests, leaves out phones that need none (`reason` `excepted` when none is left). Sent once, recorded as an " +
-          "`apns.*` event of kind `notice`; `stored` is true even when no push is sent; `sent` says whether Apple took it.",
+          "`apns.*` event of kind `notice`; `stored` is true even when no push is sent; `sent` says whether Apple or Google took it.",
         method: "post",
         path: "/notifications",
         request: {

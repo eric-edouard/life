@@ -3,14 +3,12 @@ package com.ericedouard.life.ui
 import android.content.ClipData
 import android.content.ClipDescription
 import android.os.PersistableBundle
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.offset
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -28,18 +26,9 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 /** Opens a link of Life's words: a page of the app for `life:`, else the phone's own app for it. */
 val LocalOpenLink = staticCompositionLocalOf<(String) -> Unit> { {} }
 
-/** Life's words, drawn from their Markdown, with Copy under them (issue #4654) and `more` beside it. */
+/** The icons under Life's words: they, not their tap targets, line up with the words. */
 @Composable
-fun SelectableWords(words: String, isAnswer: Boolean = false, copy: String = "Copy", more: @Composable RowScope.() -> Unit = {}) {
-    Column {
-        MarkdownWords(words, isAnswer)
-        // The icons, not their tap targets, line up with the words above.
-        Row(Modifier.offset(x = (-12).dp)) {
-            CopyButton(remember(words) { Markdown.plainText(words) }, copy)
-            more()
-        }
-    }
-}
+fun UnderWords(icons: @Composable RowScope.() -> Unit) = Row(Modifier.offset(x = (-12).dp), content = icons)
 
 /** Puts words on the clipboard as they are written. The system itself shows what was copied, but for a secret. */
 @Composable

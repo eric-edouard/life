@@ -47,6 +47,7 @@ const BOOLEAN_FLAGS = new Set([
   "--force",
   "--force-consent",
   "--ids-only",
+  "--manual",
   "--no-reminders",
   "--readonly",
   "--show-completed",
@@ -61,7 +62,7 @@ export const gogClient = () => process.env.GOG_CLIENT?.trim() || "life";
  * The one way Life runs `gog` (his accounts, the calendar, Gmail, Google Tasks, Contacts): its command line and
  * environment, as `exec`'s two arguments. The keyring is a file (`GOG_KEYRING_BACKEND`), never a Keychain item: the
  * app's helper has no shell profile, and macOS blocks on the prompt a new item raises. `account` is left out for a call
- * that names none (`auth list`); `auth add` keeps its prompts, since it opens his browser for the sign-in.
+ * that names none (`auth list`); `auth add` keeps its prompts, since it opens his browser (or, `--manual`, reads the redirect on stdin) for the sign-in.
  */
 export function gogCall(
   kind: GogKind,

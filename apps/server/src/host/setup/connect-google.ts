@@ -6,6 +6,7 @@ import { MIN } from "../../core/clock";
 import type { GogRunner } from "../../core/gog";
 import {
   CONTACTS_SCOPE,
+  gogCall,
   gogClient,
   gogJson,
   gogKeyringPassword,
@@ -45,12 +46,27 @@ interface ConnectOptions {
   run?: GogRunner;
 }
 
+/** What `gog auth add` is asked for one address, whether his browser opens here or on his phone. */
+const googleAddArgs = (address: string): string[] => [
+  "add",
+  address,
+  "--services=gmail,calendar,tasks",
+  "--gmail-scope=read-send",
+  `--extra-scopes=${CONTACTS_SCOPE}`,
+  "--force-consent",
+  "--timeout=5m",
+];
+
+/** The sign-in's command and environment with its browser on another device: `--manual` reads the redirect on stdin. */
+export const googleManualCall = (address: string) =>
+  gogCall("auth", undefined, [...googleAddArgs(address), "--manual"]);
+
 /**
- * Signs `address` in: gog holds a keyring password (made here once, if Life has none yet) and an OAuth client under
- * Life's own name (`gogClient`, from this build's JSON unless he stored his own), then gog opens his browser for
- * Google's consent. Everything goes through `gogJson`, so `core/gog.ts` stays the one place naming gog.
+ * What a sign-in needs before it starts: gog holds a keyring password (made here once, if Life has none yet) and an
+ * OAuth client under Life's own name (`gogClient`, from this build's JSON unless he stored his own). Everything goes
+ * through `gogJson`, so `core/gog.ts` stays the one place naming gog.
  */
-export async function connectGoogle(
+export async function prepareGoogleSignIn(
   address: string,
   o: ConnectOptions = {}
 ): Promise<void> {
@@ -58,8 +74,8 @@ export async function connectGoogle(
     throw new Error(`"${address}" isn't a mail address.`);
   }
   /** One `gog auth` call, its JSON answer; a failure is gog's own words. */
-  const call = <T>(args: string[], timeout = MIN) =>
-    gogJson<T>("auth", undefined, args, o.run, timeout);
+  const call = <T>(args: string[]) =>
+    gogJson<T>("auth", undefined, args, o.run, MIN);
   // The keyring's password is made once and read later as `gogCall` finds it: a second one would lose the tokens.
   if (!gogKeyringPassword()) {
     writeSecret("gogKeyring", randomBytes(32).toString("base64url"));
@@ -79,32 +95,37 @@ export async function connectGoogle(
     }
     await call(["credentials", "set", file, `--client=${client}`]);
   }
-  // His sign-in, in his own browser on a loopback port: no `--no-input`, which would stop gog from opening it.
-  try {
-    await call(
-      [
-        "add",
-        address,
-        "--services=gmail,calendar,tasks",
-        "--gmail-scope=read-send",
-        `--extra-scopes=${CONTACTS_SCOPE}`,
-        "--force-consent",
-        "--timeout=5m",
-      ],
-      AUTH_MS
-    );
-  } catch (error) {
-    const words = error instanceof Error ? error.message : String(error);
-    throw new Error(signInWhyOf(words), { cause: error });
-  }
+}
+
+/** After gog took the sign-in: his consent is recorded, and a scope he left unticked refuses it. */
+export async function confirmGoogleSignIn(
+  address: string,
+  run?: GogRunner
+): Promise<void> {
   recordGoogleConsentRevision();
   // His consent screen lets him untick boxes: signed in short of a scope is no sign-in Life can read with.
-  const refused = await readRefusedScopes(address, o.run);
+  const refused = await readRefusedScopes(address, run);
   if (refused.length > 0) {
     throw new Error(
       `Google didn't grant everything for ${address} (${refused.join(", ")}): connect again and tick every box.`
     );
   }
+}
+
+/** Signs `address` in: `gog` opens his browser on this computer for Google's consent. */
+export async function connectGoogle(
+  address: string,
+  o: ConnectOptions = {}
+): Promise<void> {
+  await prepareGoogleSignIn(address, o);
+  // His sign-in, in his own browser on a loopback port: no `--no-input`, which would stop gog from opening it.
+  try {
+    await gogJson("auth", undefined, googleAddArgs(address), o.run, AUTH_MS);
+  } catch (error) {
+    const words = error instanceof Error ? error.message : String(error);
+    throw new Error(signInWhyOf(words), { cause: error });
+  }
+  await confirmGoogleSignIn(address, o.run);
 }
 
 /**

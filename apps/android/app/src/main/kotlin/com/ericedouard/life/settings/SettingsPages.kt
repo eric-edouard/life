@@ -34,6 +34,10 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
         SettingsFrame(app, PrivacyPage.Sources.title, "What can Life read?", SettingsAsk.of(SettingsArea.Privacy)) { DataSourcesRows(app, it) }
     SettingsPath.Privacy(PrivacyPage.ConnectedApps) ->
         SettingsFrame(app, PrivacyPage.ConnectedApps.title, "What can reach Life?", SettingsAsk.of(SettingsArea.Privacy)) { ConnectedAppsRows(app, it) }
+    SettingsPath.Privacy(PrivacyPage.AboutYou) ->
+        SettingsFrame(app, PrivacyPage.AboutYou.title, ask = SettingsAsk.of(SettingsArea.Privacy)) { AboutYouRows(app, it) }
+    SettingsPath.Privacy(PrivacyPage.Diagnostics) ->
+        SettingsFrame(app, PrivacyPage.Diagnostics.title, "What can Life’s developer see?", SettingsAsk.of(SettingsArea.Privacy)) { DiagnosticsRows(app, it) }
     is SettingsPath.Privacy -> SettingsFrame(app, path.page.title, ask = SettingsAsk.of(SettingsArea.Privacy)) {
         Editors(app, it, SettingsMap.keysOn(path.page))
         SettingGroups(app, it, SettingsMap.groups(path.page, it))
@@ -107,13 +111,17 @@ internal fun AreaRows(app: App, view: SettingsView, area: SettingsArea) {
         SettingsArea.Interruptions -> lines(except = listOf(SettingsMap.INTERRUPTION_LEVEL))
         // Its choice, drawn by `AutomationArea`.
         SettingsArea.Automation -> {}
-        SettingsArea.Privacy -> PrivacyPage.entries.forEach {
-            val line = when (it) {
-                PrivacyPage.Sources -> sourcesLine(view, model)
-                PrivacyPage.ConnectedApps -> connectedAppsLine(view.pairedApps)
-                else -> null
+        SettingsArea.Privacy -> {
+            DataSharing(app, view)
+            PrivacyPage.entries.forEach {
+                val line = when (it) {
+                    PrivacyPage.Sources -> sourcesLine(view, model)
+                    PrivacyPage.ConnectedApps -> connectedAppsLine(view.pairedApps)
+                    else -> null
+                }
+                SettingsRow(app, SettingsPath.Privacy(it), it.title, line)
             }
-            SettingsRow(app, SettingsPath.Privacy(it), it.title, line)
+            SettingsRow("Other services", "Connection, updates, downloads") { app.pages.open(OtherServicesPage) }
         }
         // Its rows stand under the picture of `AiUsageArea`.
         SettingsArea.AiUsage -> {}

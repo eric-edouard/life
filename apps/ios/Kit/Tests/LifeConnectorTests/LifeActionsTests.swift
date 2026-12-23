@@ -308,6 +308,10 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func readHostBackup() -> HostBackup { HostBackup(folders: []) }
     func startHostBackup(_: String) -> String { "made-up" }
     func saidBackupKeyKept() { /* nothing to answer */  }
+    func readComputerSignIn() -> ComputerSignInOffer { ComputerSignInOffer(accounts: []) }
+    func startComputerSignIn(_: [String: String]) -> ComputerSignInStart { ComputerSignInStart(atComputer: true) }
+    func finishComputerSignIn(flow _: String, callback _: String) { /* nothing to answer */  }
+    func cancelComputerSignIn(flow _: String) { /* nothing to answer */  }
     func sendTestNotification() -> Bool { true }
     func reportToDeveloper(_: PhoneReport) {}
     func setLiveActivityToken(_: String, askId _: UUID?) {

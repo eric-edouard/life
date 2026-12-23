@@ -27,6 +27,7 @@ internal class Shade : CardNotices {
     val asks = linkedMapOf<String, String>()
     val said = mutableListOf<SaidOutcome>()
     val heard = mutableListOf<String>()
+    val removed = mutableSetOf<String>()
     val removals = mutableListOf<Set<String>>()
     override fun post(ask: RequestThreadItem, alerts: Boolean) {
         asks[ask.ref] = ask.card!!.cardVersion
@@ -37,6 +38,7 @@ internal class Shade : CardNotices {
         said += outcome
     }
     override fun asking() = asks.toMap()
+    override fun removePushed(pushIds: Set<String>) { removed += pushIds }
     override fun remove(refs: Set<String>) {
         asks -= refs
         removals += refs

@@ -4,7 +4,7 @@ import type { AuthInfo } from "@modelcontextprotocol/server";
 import { Hono } from "hono";
 
 import type { Admitted } from "./auth";
-import { notificationsTestRoute } from "./notifications-test-route";
+import { notificationsTestRoute } from "./prove-notifications-route";
 
 test("notifications-test-phone-only: his phone's tap sends one; nobody else's call does", async () => {
   let sent = 0;

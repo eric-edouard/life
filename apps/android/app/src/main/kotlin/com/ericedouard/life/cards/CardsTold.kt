@@ -23,6 +23,9 @@ interface CardNotices {
     /** Takes down those of `refs`, together: what heads their stack goes with the last of it. */
     fun remove(refs: Set<String>)
 
+    /** A push says the cards of these push ids are answered or withdrawn: those that still ask go. */
+    fun removePushed(pushIds: Set<String>)
+
     /** Takes all of them down. */
     fun clear()
 

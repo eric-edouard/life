@@ -124,21 +124,21 @@ In the same change, stop reading `pending`, "may have gone" and a stopped run as
 | A078 | React to an answer from its menu; the same emoji again takes it back | `L/Thread/AnswerActions`, `L/DesignSystem/ReactionMark` | ask_life (`react`) | missing | Popup row | – |
 | A079 | Life's reaction to his words shows on his bubble | `L/Thread/ThreadTurnQuestion` | read_life_conversation, ask_life; *ask_life* | missing | Badge on the bubble | – |
 | A080 | What Life wrote on his words shows as receipts, three first, then Show more; a row opens the instruction, saved words or record it changed | `L/Thread/WriteReceiptRow`, `L/Thread/SavedWordsSheet`, `W/Thread/MemoryReceipt` | read_life_conversation; *read_life_conversation* | missing | Expandable rows | – |
-| A081 | A `life:` link to a card, matter or person opens its page; any other opens in place under the answer | `L/Thread/AnswerView`, `L/Thread/LinkUnfold`, `L/Thread/FetchedLinkBody` | fetch; *ref_kinds* | missing | LinkAnnotation, AnimatedVisibility | – |
+| A081 | A `life:` link to a card, matter or person opens its page; any other opens in place under the answer | `L/Thread/AnswerView`, `L/Thread/LinkUnfold`, `L/Thread/FetchedLinkBody` | fetch; *ref_kinds* | present | LinkAnnotation, AnimatedVisibility | – |
 | A082 | A `chat:` or `msg:` link opens Messaging at that message | `L/Root/RootView`, `W/Messaging/ChatRef` | read_messaging_chat_page (`around`); *read_messaging_chat_page_around* | partial: a `chat:` link opens its chat; not a `msg:` one | Navigation argument | – |
 | A083 | A cited recording plays above its words | `L/Playback/RecordingPlayer`, `L/Playback/ConversationPlayer`, `L/Playback/ClipAudio` | GET /turns/clip, /conversations/{id}, /transcripts/{id}/audio | missing | Media3 ExoPlayer | Needs more of the voice API than Android generates today |
 | A084 | A web link shows as a card with its site's name, else opens the browser | `L/Items/LinkCard`, `W/Models/LinkHost` | – | missing | Custom Tabs | – |
-| A085 | Block, list of cards and matters | `L/Thread/BlockView`, `L/Items/CardList` | ask_life; *ask_blocks* | missing: shows the fence as text | Column | – |
-| A086 | Block, faces; a tap opens the profile. Also a made picture (`life:file:file_…`) as a large photo, tap for full screen | `L/Items/PicturesBlock` | ask_life; *ask_blocks* | missing | FlowRow | – |
-| A089 | Block, phrase: said aloud in its language, or shown full screen to someone with the controls hidden | `L/Blocks/PhraseBlock` | –; *ask_blocks* | missing | TextToSpeech; full-screen dialog | – |
-| A090 | Block, place: opens in the maps apps on the phone | `L/Blocks/PlaceBlock`, `L/Thread/PlaceAnswer` | –; *ask_blocks* | missing | `geo:` intent; the system asks which app | Block names Apple and Google Maps on the phone side only |
-| A091 | Block, question: tap an answer; only the latest answer's stay live | `L/Blocks/QuestionBlock` | ask_life (`tap`); *ask_blocks* | missing | Buttons | – |
-| A092 | Block, which person: a tap picks one, once | `L/Blocks/WhichPersonBlock`, `L/People/PersonCards` | ask_life (`tap`); *ask_blocks* | missing | Cards | – |
+| A085 | Block, list of cards and matters | `L/Thread/BlockView`, `L/Items/CardList` | ask_life; *ask_blocks* | present | Column | – |
+| A086 | Block, faces; a tap opens the profile. Also a made picture (`life:file:file_…`) as a large photo, tap for full screen | `L/Items/PicturesBlock` | ask_life; *ask_blocks* | faces present: each `ref` read, one Life has no page for left out; a made picture missing: not shown | FlowRow | – |
+| A089 | Block, phrase: said aloud in its language, or shown full screen to someone with the controls hidden | `L/Blocks/PhraseBlock` | –; *ask_blocks* | present; only a voice that is on the phone speaks. Left with A074: what it says is still in the pendant's transcription | TextToSpeech; full-screen dialog | – |
+| A090 | Block, place: opens in the maps apps on the phone | `L/Blocks/PlaceBlock`, `L/Thread/PlaceAnswer` | –; *ask_blocks* | present | `geo:` intent; the system asks which app | Block names Apple and Google Maps on the phone side only |
+| A091 | Block, question: tap an answer; it stays tappable while the chat goes on, until answered or settled | `L/Blocks/QuestionBlock` | ask_life (the question's own key); *ask_blocks* | present | Buttons for one question; several questions or picks stand as words he answers by typing | – |
+| A092 | Block, which person: a tap picks one, once | `L/Blocks/WhichPersonBlock`, `L/People/PersonCards` | ask_life (`tap`); *ask_blocks* | present | Cards | – |
 | A094 | Block, visual: a small sealed web page with no network, only tapped `life:` links leave it, plain words when it fails | `L/Blocks/RichVisualView`, `K/LifeNavigation/Navigation/RichVisualWebKit` | –; *ask_blocks* | missing | Android System WebView, `blockNetworkLoads`, no JS bridge but a message port | Host shell and CSP were written for WebKit; test on Chromium |
 | A095 | Block, settings: change a setting from the answer | `L/Settings/SettingsAnswerBlock` | read_settings, change_setting; *read_settings, change_setting* | missing | Same rows | Rows in inventory B |
 | A096 | A setting Life changed on his words applies on the phone once | `K/LifeThreadState/Thread/LifeThread` | read_settings; *change_setting* | missing | Same rule | – |
 | A097 | A Face ID check during an answer is confirmed in place, with Try again | `L/Thread/InlineFaceIDRow`, `K/LifeThreadState/Thread/InlineFaceID` | ask_life (its `face_id` line), answer_request_for_owner (`ownerVerified`); *ask_life* | missing | BiometricPrompt with device credential | Server takes `ownerVerified` from any phone token |
-| A098 | Unknown blocks and fields are skipped, never shown as code or a failed answer | `W/Thread/AnswerBlocks`, `KT/LifeConnectorTests/LifesEnumsTests` | –; *server_enums* | missing | Tolerant decoding | – |
+| A098 | Unknown blocks and fields are skipped, never shown as code or a failed answer | `W/Thread/AnswerBlocks`, `KT/LifeConnectorTests/LifesEnumsTests` | –; *server_enums* | present | Tolerant decoding | – |
 | A099 | Private artifact preview: checked digest, sealed page, scripts only for HTML drafts | `L/Items/ArtifactPreviewPage`, `K/LifeNavigation/Navigation/ArtifactPreviewWebKit`, `W/Models/ArtifactPreview` | GET /artifacts/<id>/revisions/<rev>/… | missing | WebView with intercepted requests | Phone token only |
 | A100 | Search inside the thread: there is none on the iPhone (Android needs none for parity) | `L/Thread/ThreadView` | – | present: nothing to build | – | – |
 
@@ -238,27 +238,27 @@ In the same change, stop reading `pending`, "may have gone" and a stopped run as
 
 | Id | Feature | iPhone source | Calls; fixtures | Android today | On Android | Assumes an iPhone |
 | --- | --- | --- | --- | --- | --- | --- |
-| A173 | A matter's page: status, project, due date, goal, overview | `L/Items/MatterFullScreenView`, `W/Models/Matter` | read_matter; *read_matter, read_matter_found* | missing | Destination | – |
-| A174 | Its cards and its draft are answered there | `L/Items/MatterFullScreenView`, `L/Items/DraftCard` | read_matter, answer_request_for_owner; *read_matter* | missing | Same components | – |
-| A175 | Who moves next: "I'm handling it" or "Let Life handle it" | `L/Items/MatterControlBar`, `L/Connector/LifeStore+Actions` | correct_memory (`matter-holder`); *correct_memory* | missing | Button | – |
-| A176 | Mark matter done, or Drop it, each confirmed first | `L/Items/MatterControlBar`, `L/Root/OutsideThread` | correct_memory; *correct_memory* | missing | AlertDialog | – |
+| A173 | A matter's page: status, project, due date, goal, overview | `L/Items/MatterFullScreenView`, `W/Models/Matter` | read_matter; *read_matter, read_matter_found* | present | Destination | – |
+| A174 | Its cards and its draft are answered there | `L/Items/MatterFullScreenView`, `L/Items/DraftCard` | read_matter, answer_request_for_owner; *read_matter* | present; a card without a draft opens on its own page | Same components | – |
+| A175 | Who moves next: "I'm handling it" or "Let Life handle it" | `L/Items/MatterControlBar`, `L/Connector/LifeStore+Actions` | correct_memory (`matter-holder`); *correct_memory* | present | Button | – |
+| A176 | Mark matter done, or Drop it, each confirmed first | `L/Items/MatterControlBar`, `L/Root/OutsideThread` | correct_memory; *correct_memory* | present | AlertDialog | – |
 | A177 | Briefing as a visual, with Sources and Details | `L/Items/MatterFullScreenView`, `L/Blocks/RichVisualView` | read_matter; *read_matter* | missing | WebView | – |
-| A178 | What it waits for and since when | `L/Items/MatterWaitStrip` | read_matter; *read_matter* | missing | Row | – |
-| A179 | The agent's work: step, branch, result, link | `L/Items/MatterCodingStrip` | read_matter; *read_matter* | missing | Row | – |
-| A180 | Talk to the matter: his words go to its worker and show in its conversation | `L/Items/MatterConversationList`, `K/LifeThreadState/Thread/LifeThread` | ask_life (`matter`); *fetch_matter_thread* | missing | The field | – |
-| A181 | Steps with who does each, ticks and quotes | `L/Items/MatterStepRow` | read_matter; *read_matter* | missing | Row | – |
-| A182 | Evidence rows open or play their source | `L/Items/MatterEvidenceRow` | fetch; *read_matter* | missing | Row | – |
-| A183 | Closed matter: what proves it ended | `L/Items/MatterProof` | read_matter; *read_matters_closed* | missing | Column | – |
+| A178 | What it waits for and since when | `L/Items/MatterWaitStrip` | read_matter; *read_matter* | present | Row | – |
+| A179 | The agent's work: step, branch, result, link | `L/Items/MatterCodingStrip` | read_matter; *read_matter* | present; its program is not named | Row | – |
+| A180 | Talk to the matter: his words go to Life about it and show in its conversation | `L/Items/MatterConversationList`, `K/LifeThreadState/Thread/LifeThread` | ask_life (`matter`); *fetch_matter_thread* | present | The field | – |
+| A181 | Steps with who does each, ticks and quotes | `L/Items/MatterStepRow` | read_matter; *read_matter* | present | Row | – |
+| A182 | Evidence rows open or play their source | `L/Items/MatterEvidenceRow` | fetch; *read_matter* | opens the source in Life’s words; playing waits for A083 | Row | – |
+| A183 | Closed matter: what proves it ended | `L/Items/MatterProof` | read_matter; *read_matters_closed* | present | Column | – |
 | A184 | How Life handles this matter: his instructions, added or changed here | `L/Settings/HowLifeHandles` | read_instructions, apply_owner_instruction; *read_instructions, apply_owner_instruction* | missing | Editor | – |
 
 ## 11. People and agent work
 
 | Id | Feature | iPhone source | Calls; fixtures | Android today | On Android | Assumes an iPhone |
 | --- | --- | --- | --- | --- | --- | --- |
-| A185 | A person's page: face, line, their cards, open matters, Life's reading, details | `L/Profile/ProfileView`, `L/Profile/ProfileFullScreenView`, `W/Models/People` | read_people_and_organizations; *read_people_and_organizations_now, read_people_and_organizations_organization* | missing | Destination | – |
-| A186 | Reach them in each app they use | `L/Profile/ProfileView` | –; *read_people_and_organizations_now* | missing | View intents; package visibility queries | – |
+| A185 | A person's page: face, line, their cards, open matters, Life's reading, details | `L/Profile/ProfileView`, `L/Profile/ProfileFullScreenView`, `W/Models/People` | read_people_and_organizations; *read_people_and_organizations_now, read_people_and_organizations_organization* | present | Destination | – |
+| A186 | Reach them in each app they use | `L/Profile/ProfileView` | –; *read_people_and_organizations_now* | present; a chat Life’s Messaging holds opens in Life’s words until chats open | View intents, no visibility query: a link nothing opens says so | – |
 | A187 | How Life handles this person: his instructions | `L/Settings/HowLifeHandles` | apply_owner_instruction; *apply_owner_instruction* | missing | Editor | – |
-| A188 | Someone Life does not know yet shows as the network names them, with Open chat | `L/People/NetworkIdentityRow` | –; *read_pending_owner_requests* | missing | Row | – |
+| A188 | Someone Life does not know yet shows as the network names them, with Open chat | `L/People/NetworkIdentityRow` | –; *read_pending_owner_requests* | present; the chat opens in its app | Row | – |
 | A189 | A pill shows how many agents work now, with their provider's mark and step | `L/AgentWork/AgentWorkPill`, `L/DesignSystem/WorkRing`, `W/Models/AgentWork` | read_agent_work; *read_agent_work* | missing | Chip above the field | – |
 | A190 | "Working on": each agent's task, step, time and model; then Just finished for ten minutes; a row opens its matter | `L/AgentWork/AgentWorkPage` | read_agent_work; *read_agent_work* | missing | LazyColumn with item animations | – |
 

@@ -103,6 +103,15 @@ internal fun pendantReading(app: App, now: Long): PendantReading {
     return PendantReading.of(status, hasPendant = chosen != null, isSyncOn, LocalSyncSwitch.current.access, settings, now)
 }
 
+/** Whether a pendant connected now has no room left; null: none is, or it hasn't said. */
+@Composable
+internal fun isPendantFull(app: App): Boolean? {
+    val status by app.store.pendant.status.collectAsStateWithLifecycle()
+    val isSyncOn by app.store.pendant.syncOn.collectAsStateWithLifecycle()
+    if (!isSyncOn || status.link == PendantLink.Away || status.link == PendantLink.BluetoothOff || status.omi.storageFree == null) return null
+    return PendantProblem.PendantFull in pendantReading(app, tickingNow()).problems
+}
+
 /** The pendant's line on Settings' home, and its icon over the tabs. */
 @Composable
 internal fun pendantInShort(app: App): PendantReading.InShort {

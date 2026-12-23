@@ -13,6 +13,9 @@ import com.ericedouard.life.pairing.FlipSeal
 import com.ericedouard.life.pairing.PairingStore
 import java.io.File
 import java.time.Instant
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -182,6 +185,18 @@ class ToldStoreTest {
         var waits = 0
         val saved = mutableListOf<ReminderAnswer>()
         tap(isLocked = { waits < 5 }, pause = { waits++ }) { saved.add(it) }
+        assertEquals(listOf(done), saved)
+        assertEquals(0, shade.size)
+    }
+
+    @Test fun `Later tapped while his Done is on its way does nothing`() = runBlocking {
+        pair("A")
+        val saving = CompletableDeferred<Boolean>()
+        val saved = mutableListOf<ReminderAnswer>()
+        val first = launch(start = CoroutineStart.UNDISPATCHED) { told.answer(ReminderTap("A", done), { false }) { saved += it; saving.await() } }
+        told.answer(ReminderTap("A", done.copy(answer = ReminderAnswer.Word.LATER)), { false }) { saved += it; false }
+        saving.complete(true)
+        first.join()
         assertEquals(listOf(done), saved)
         assertEquals(0, shade.size)
     }

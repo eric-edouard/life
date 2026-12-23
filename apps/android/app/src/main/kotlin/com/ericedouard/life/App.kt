@@ -28,6 +28,8 @@ import com.ericedouard.life.files.FileIntake
 import com.ericedouard.life.files.FileTray
 import com.ericedouard.life.files.OPENED
 import com.ericedouard.life.maclink.AppMacLink
+import com.ericedouard.life.matters.MatterPage
+import com.ericedouard.life.matters.Matters
 import com.ericedouard.life.messaging.ChatPage
 import com.ericedouard.life.messaging.Chats
 import com.ericedouard.life.onboarding.Setup
@@ -36,6 +38,8 @@ import com.ericedouard.life.pairing.PairingModel
 import com.ericedouard.life.pairing.PairingStatus
 import com.ericedouard.life.pendant.PendantPage
 import com.ericedouard.life.pendant.PendantStep
+import com.ericedouard.life.people.People
+import com.ericedouard.life.people.PersonPage
 import com.ericedouard.life.settings.LookChanges
 import com.ericedouard.life.settings.NetworkSignIn
 import com.ericedouard.life.settings.PairPage
@@ -96,6 +100,10 @@ class App(application: Application) : AndroidViewModel(application) {
             store.told.shown(pairingId, page)
             store.cardsTold.shown(pairingId, page)
         }
+    }
+    /** A push came: he reads it here, when his thread is in front. */
+    private val showInFront: suspend () -> Boolean = {
+        withContext(Dispatchers.Main) { thread.isInFront && thread.refresh() && pages.isThreadInFront && !setup.record.isOpen }
     }
     val pairing = PairingModel(store.pairing, AppMacLink.of(application), viewModelScope, readThread = ::paired)
 
@@ -226,6 +234,8 @@ class App(application: Application) : AndroidViewModel(application) {
     private val waitingLink = WaitingLink()
 
     val evidence = EvidenceReads(store::api)
+    val people = People(store::api)
+    val matters = Matters(store::api, viewModelScope)
     val chats = Chats(store::api, isOutOfReach = { thread.outOfReachSince != null }) { store.settings.phone.value.messagingRows == PhoneSettings.MessagingRows.Person }
     val laterVersion = LaterVersion(installedVersion(application), store::api)
 
@@ -243,6 +253,7 @@ class App(application: Application) : AndroidViewModel(application) {
     val look = LookChanges(store::api, viewModelScope, ::tookLook)
 
     init {
+        store.showInFront = showInFront
         if (store.pairing.status.value.let { it.life != null || Half.Life in it.unread }) setup.beginClosed()
         // Life no longer knows this phone: nothing of it stays, on screen or on disk.
         viewModelScope.launch {
@@ -288,6 +299,11 @@ class App(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    override fun onCleared() {
+        // Another one may have taken its place.
+        if (store.showInFront === showInFront) store.showInFront = null
+    }
+
     /** Paired with Life, perhaps another: every page of the last one closes but the pairing page, which says how pairing goes.
      * Why his thread did not read, or null. */
     private suspend fun paired(): String? {
@@ -323,6 +339,8 @@ class App(application: Application) : AndroidViewModel(application) {
         tray.open()
         evidence.words.clear()
         chats.forget()
+        people.forget()
+        matters.forget()
         entryToShow = null
         design = Design.builtIn
         laterVersion.forget()
@@ -330,6 +348,7 @@ class App(application: Application) : AndroidViewModel(application) {
         voice.forget()
         sleptComputer.forget()
         store.pairedApps.forget()
+        store.profileChanges.forget()
         withContext(Dispatchers.IO) {
             store.reads.dropOthers()
             store.files.dropOthers()
@@ -367,11 +386,13 @@ class App(application: Application) : AndroidViewModel(application) {
 
     /** He asks for his settings again. */
     fun refreshSettings() {
-        viewModelScope.launch {
-            thread.refresh()
-            store.settingsModel.refresh()
-            store.settingsModel.refreshIntegrations()
-        }
+        viewModelScope.launch { readSettings() }
+    }
+
+    suspend fun readSettings() {
+        thread.refresh()
+        store.settingsModel.refresh()
+        store.settingsModel.refreshIntegrations()
     }
 
     /** Check, on the card `ref`: Life reads it again and says whether his answer came. */
@@ -445,10 +466,9 @@ class App(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** A `life:` ref tapped in Life's words, or linked. A kind with a page of its own is one more case here. */
+    /** A `life:` ref tapped in Life's words, or linked. */
     fun openRef(ref: String) {
-        val kind = LifeRef.of(ref).kind
-        pages.open(if (kind == "requestForOwner") CardPage(ref) else if (kind == "chat") ChatPage(ChatTarget(chat = ref), name = null) else EvidencePage(ref))
+        pages.open(pageOf(ref))
     }
 
     private fun open(screen: ScreenLink) = when (screen) {
@@ -468,5 +488,18 @@ class App(application: Application) : AndroidViewModel(application) {
         const val DESIGN = "design"
         const val FULL_BYTES = 1L shl 20
         const val ADDING = "adding"
+    }
+}
+
+/** The page a `life:` ref opens. A kind with a page of its own is one more case here; any other is read in Life's words. */
+fun pageOf(ref: String): Page {
+    val kind = LifeRef.of(ref).kind
+    val person = People.pageOf(ref)
+    return when {
+        kind == "requestForOwner" -> CardPage(ref)
+        kind == "chat" -> ChatPage(ChatTarget(chat = ref), name = null)
+        person != null -> PersonPage(person)
+        Matters.hasPage(ref) -> MatterPage(ref)
+        else -> EvidencePage(ref)
     }
 }
