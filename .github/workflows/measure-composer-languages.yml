@@ -1,0 +1,40 @@
+name: Measure composer languages
+on:
+  push:
+    branches: [measure/composer-languages]
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        sources:
+          - en_us accented:0
+          - fr_fr accented:1
+          - voxfr de_de es_419
+          - it_it pt_br nl_nl
+          - th_th vi_vn km_kh lo_la
+          - id_id ms_my fil_ph my_mm
+          - cmn_hans_cn yue_hant_hk ja_jp ko_kr
+          - ar_eg hi_in ru_ru tr_tr
+          - pl_pl ro_ro ca_es sv_se
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: pipx install uv
+      - run: uv sync --frozen
+        working-directory: apps/voice-identity
+      - run: uv run --frozen --with pyarrow --with fsspec --with aiohttp --with requests python measure_languages.py ${{ matrix.sources }}
+        working-directory: apps/voice-identity
+        env:
+          MODEL_DIR: ${{ runner.temp }}/models
+          SPEECH_RUNTIME: onnx
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rows-${{ strategy.job-index }}
+          path: apps/voice-identity/rows.jsonl
