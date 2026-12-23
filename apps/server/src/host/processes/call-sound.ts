@@ -4,7 +4,7 @@ import { SECOND } from "../../core/clock";
 import { sha256Hex } from "../../core/hash";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { isMac, MACHINE_DIR, permissionsHelperPath } from "../../core/platform";
+import { MACHINE_DIR, permissionsHelperPath } from "../../core/platform";
 import { allowlistEnv } from "../../core/proc";
 import { settings } from "../../core/settings";
 import { writeVoiceServer } from "../../voice-server/voice-server-call";
@@ -37,10 +37,10 @@ const STATE = 2;
 const HELPER_STATES = ["waiting", "listening", "not-allowed"] as const;
 type HelperState = (typeof HELPER_STATES)[number];
 
-const listensToCalls = () => isMac && settings().voice?.listensToCalls === true;
-/** Whether the host keeps this process: listening is on, or pages of a call heard before still have to go. */
+const listensToCalls = () => settings().voice?.listensToCalls === true;
+/** Whether a host that has this process (the Mac: `supervised`) keeps it: listening is on, or pages of a call heard before still have to go. */
 export const wantsCallSound = (dir = DIR) =>
-  listensToCalls() || (isMac && hasCallSoundToSend(dir));
+  listensToCalls() || hasCallSoundToSend(dir);
 
 /** The helper's output, read as it comes: each page and state, however it is cut into chunks; throws on anything else. */
 export async function readCallFrames(

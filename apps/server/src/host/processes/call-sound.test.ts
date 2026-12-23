@@ -96,7 +96,7 @@ test("off, nothing starts: no helper, no process kept, whatever the setting's fi
   const { voice: before } = settings();
   setSettings({ voice: { ...before, listensToCalls: true } });
   try {
-    expect(wantsCallSound(dir)).toBe(process.platform === "darwin");
+    expect(wantsCallSound(dir)).toBe(true);
   } finally {
     setSettings({ voice: before ?? null });
   }
@@ -210,8 +210,7 @@ test("no permission shows as the job's failure, and a frame Life can't read ends
   await sound.stop();
   expect(why).toContain("Screen Recording is off");
   const read = readCallFrames(
-    new Response(new Uint8Array([0, 0, 0, 2, 9, 9]))
-      .body as ReadableStream<Uint8Array>,
+    new Blob([new Uint8Array([0, 0, 0, 2, 9, 9])]).stream(),
     { page: () => undefined, state: () => undefined }
   );
   await expect(read).rejects.toThrow("can't read");

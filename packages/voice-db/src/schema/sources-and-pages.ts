@@ -119,9 +119,12 @@ export const pagePieces = sqliteTable(
 // in the same room, so whatever places turns, quiet ranges or paid audio by time asks which of the two it reads.
 export const isComputer = (sourceId: string | null | undefined) =>
   sourceId?.startsWith("computer:") ?? false;
-// The computer a source id (a column, or any SQL text) names, else null; by range, so an index on it can seek.
+// `isComputer` of a source id column, in raw SQL; by range, so an index on it can seek.
+export const isComputerSql = (sourceId: string) =>
+  `${sourceId} >= 'computer:' and ${sourceId} < 'computer;'`;
+// The computer a source id column names, else null.
 export const computerOfSql = (sourceId: string) =>
-  `case when ${sourceId} >= 'computer:' and ${sourceId} < 'computer;' then ${sourceId} end`;
+  `case when ${isComputerSql(sourceId)} then ${sourceId} end`;
 
 // A source that is a Pendant: not an old-app recording (`import:<id>`), nor a computer.
 export const isPendant = sql`(${sources.id} not like 'import:%' and ${sources.id} not like 'computer:%')`;

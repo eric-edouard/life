@@ -21,7 +21,7 @@ import {
   uuid,
   vector,
 } from "./columns";
-import { computerOfSql } from "./sources-and-pages";
+import { isComputerSql } from "./sources-and-pages";
 
 // Rebuild (docs/sync.md).
 export const conversationKinds = [
@@ -122,8 +122,9 @@ export const settled = (c = "c") =>
 export const holdsTurn = (c = "c", t = "t") =>
   sql.raw(
     `${t}.start_at >= ${c}.capture_started_at and ${t}.start_at < ${c}.capture_ended_at
-      and (${computerOfSql(`${c}.source_id`)}) is (select ${computerOfSql("held_by.source_id")}
-        from transcription_jobs held_by where held_by.id = ${t}.job_id)`
+      and case when ${isComputerSql(`${c}.source_id`)}
+        then (${t}.job_id, ${c}.source_id) in (select id, source_id from transcription_jobs where ${isComputerSql("source_id")})
+        else ${t}.job_id not in (select id from transcription_jobs where ${isComputerSql("source_id")}) end`
   );
 
 export const touchesJob = (c = "c", j = "j") =>

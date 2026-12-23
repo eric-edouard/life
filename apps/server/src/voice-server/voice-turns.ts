@@ -406,7 +406,7 @@ export const turnsBegun = (store: Store, from: string, to: string) =>
 export const conversationsHeldIn = (store: Store) =>
   dbOf(store)
     .query<{ count: number; earliest: string | null }, []>(
-      `select count(*) as count, min(c.start_at) as earliest from conversations c where ${HEARD}`
+      `select count(*) as count, min(c.start_at) as earliest from conversations c where ${LIVE}`
     )
     .get() ?? { count: 0, earliest: null };
 
