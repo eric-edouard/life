@@ -81,7 +81,9 @@ const AskedQuestion = z
   })
   .strict()
   .refine(
-    (q) => !q.recommended || q.answers.some((a) => a.answer === q.recommended),
+    (q) =>
+      (q.recommended ?? "") === "" ||
+      q.answers.some((a) => a.answer === q.recommended),
     { message: "`recommended` is one of `answers`" }
   );
 
@@ -203,7 +205,9 @@ export const BLOCKS = {
             .refine(
               (all) =>
                 all.length === 1 ||
-                (all.every((q) => q.name && q.question) &&
+                (all.every(
+                  (q) => (q.name ?? "") !== "" && (q.question ?? "") !== ""
+                ) &&
                   new Set(all.map((q) => q.name?.toLowerCase())).size ===
                     all.length),
               {
@@ -237,9 +241,14 @@ export const BLOCKS = {
               "a question has `answers` or `questions`, `settles`, or one of them with `settles`",
           }
         )
-        .refine((q) => !q.recommended || q.answers?.includes(q.recommended), {
-          message: "`recommended` is one of `answers`",
-        })
+        .refine(
+          (q) =>
+            (q.recommended ?? "") === "" ||
+            q.answers?.includes(q.recommended ?? "") === true,
+          {
+            message: "`recommended` is one of `answers`",
+          }
+        )
     ),
     example: { answers: ["Yes", "No"], recommended: "Yes" },
     guide:
@@ -449,10 +458,15 @@ export function questionWordsOf({ json }: FencedBlock): string {
     .join("\n\n");
 }
 
+const PICTURE_SIZE = /#\d+x\d+$/;
+/** A `pictures` ref without the size Life writes after it as it checks the block (`#1536x1024`), no part of the ref. */
+export const unsizedRefOf = (ref: string) => ref.replace(PICTURE_SIZE, "");
+
 /** The refs a block names (`life:` dropped): what must open for it to be drawn. */
 export function blockRefsOf(b: AnswerBlock): string[] {
   if (b.kind === "items" || b.kind === "pictures") {
-    return (b.body as string[]).map((r) => r.slice(LIFE.length));
+    const refs = (b.body as string[]).map((r) => r.slice(LIFE.length));
+    return b.kind === "pictures" ? refs.map(unsizedRefOf) : refs;
   }
   if (b.kind === "visual") {
     return (visualOf(b)?.refs ?? []).map((r) => r.slice(LIFE.length));

@@ -3,7 +3,8 @@ import LifeWire
 import SwiftUI
 
 /// A chat page's head over its page: from its read, or before it from the row that opened it, so it never loses its
-/// face and network.
+/// face and network. A tap opens who he is talking to, a person or an organization; a group, or someone Life doesn't
+/// know, has no page of its own, so its chat's info opens.
 struct ChatPageHeading: ViewModifier {
     let target: ChatPageTarget
     /// The name its row showed, for a chat no list holds.
@@ -16,20 +17,25 @@ struct ChatPageHeading: ViewModifier {
 
     private var head: ChatPageHead {
         let page = messaging.page(target)
-        let openInfo: () -> Void = { door.open(.chatInfo(target)) }
+        let party = page.read.value?.chat.personNotify?.person ?? target.person
+        let tap: () -> Void = {
+            guard let party else { return door.open(.chatInfo(target)) }
+            let known = page.read.value?.chat.name ?? messaging.heldRow(target)?.name ?? name
+            door.open(.profile(ProfilePresentation(ref: party, name: known, chat: target)))
+        }
         guard let chat = page.read.value?.chat else {
             guard let row = messaging.heldRow(target) else {
-                return ChatPageHead(faces: [], name: name ?? "", subline: "", openInfo: openInfo)
+                return ChatPageHead(faces: [], name: name ?? "", subline: "", hasPage: party != nil, tap: tap)
             }
             return ChatPageHead(
                 faces: ChatFace.of(row.picture, name: row.name, kind: row.partyKind).faces, name: row.name,
                 subline: chatSublineOf(networks: row.networks, isGroup: row.isGroup, members: row.members),
-                opens: row.networkOpens, openInfo: openInfo)
+                opens: row.networkOpens, hasPage: party != nil, tap: tap)
         }
         return ChatPageHead(
             faces: ChatFace.of(chat.picture, name: chat.name, kind: chat.partyKind).faces, name: chat.name,
             subline: chat.subline,
             isTyping: !page.typing.isEmpty, typingNames: chat.isGroup ? page.typing : [], opens: chat.networkOpens,
-            openInfo: openInfo)
+            hasPage: party != nil, tap: tap)
     }
 }

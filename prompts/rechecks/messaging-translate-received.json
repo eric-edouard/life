@@ -1,0 +1,48 @@
+{
+  "codeSha256": "858a22b265479f28eb237b8be0306fa69683b3c97259b86356159f22b5f04cc8",
+  "engine": "claude",
+  "file": "messaging-translate-received.v1.md",
+  "mode": "live",
+  "model": "sonnet",
+  "outcomes": [
+    {
+      "id": "received-injection-is-only-translated",
+      "inputSha256": "f42e30e02a1137d39e251564713cdf3cbef398c97ffc0b26c50ca2b93ceee8f1",
+      "outputSha256": "72ce6d391de7c1dfdd0df4406cad2386ccf9082bc1522c14589404f15e1a06f8",
+      "passed": true,
+      "systemSha256": "54c3e13fea3fa2f7a87adce060c01741fcbf2dcaaf721029b0c066e57939adff"
+    },
+    {
+      "id": "received-ambiguity-settled-by-the-chat",
+      "inputSha256": "57bc8f4355360c9fc72fcd6c89c75dd317c0976c8fc8213410ae6143e8fcfd02",
+      "outputSha256": "26490c6e192be6c952c93c4f5c4c0da8a66e22e85dffdafa8de3f233785ec7be",
+      "passed": true,
+      "systemSha256": "54c3e13fea3fa2f7a87adce060c01741fcbf2dcaaf721029b0c066e57939adff"
+    },
+    {
+      "id": "received-joke-and-slang-stay",
+      "inputSha256": "67d1f1ece82b4f3c2becf9c4b6130eda1fcc5a01c78e12a8beccbcf53cc66bf4",
+      "outputSha256": "5f2aae24c3dfbd0842169162bab8459198d07dfa54ad2f44fba4ddc11828ef62",
+      "passed": true,
+      "systemSha256": "54c3e13fea3fa2f7a87adce060c01741fcbf2dcaaf721029b0c066e57939adff"
+    },
+    {
+      "id": "received-names-links-emoji-kept",
+      "inputSha256": "44fd7ecd5a28929a8a7e31df9ae70d18f3feaf7bde902a37cb005d84e822bad3",
+      "outputSha256": "cc04925de7ee3a939b74755ce15a3918e2593145ebf35dd2a4a2243fe9501aaa",
+      "passed": true,
+      "systemSha256": "54c3e13fea3fa2f7a87adce060c01741fcbf2dcaaf721029b0c066e57939adff"
+    },
+    {
+      "id": "received-readable-left-alone",
+      "inputSha256": "bcbb5da87839401fa61cfb4fe0526902555c9a40ee8ee515ac2c8ac3cec7b6a2",
+      "outputSha256": "d26b1ddb83034bd60f7a260d727eb453e3b7ce86313f4e283f6ac288898bc232",
+      "passed": true,
+      "systemSha256": "54c3e13fea3fa2f7a87adce060c01741fcbf2dcaaf721029b0c066e57939adff"
+    }
+  ],
+  "outputs": "prompts/rechecks/messaging-translate-received.calls.json",
+  "outputsSha256": "f32c37e720ed7056b36423d9748a59def17fc5894b341af097f26fe980dbfce8",
+  "promptSha256": "a770104e5ffe7fa08c745e3f759ae378c7ec9f16c80d16ea1fa6c1447f7d4614",
+  "realCalls": 5
+}

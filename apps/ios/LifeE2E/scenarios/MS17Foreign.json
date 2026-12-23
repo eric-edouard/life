@@ -1,0 +1,20 @@
+{
+  "name": "A chat in another language, opened on what was read ahead",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_life_conversation": "e2e/opening/chat-quote.json",
+        "read_chat_list": "e2e/chat_foreign_list.json",
+        "read_messaging_chat_page": "e2e/chat_foreign_page.json"
+      }
+    }
+  ],
+  "answers": [],
+  "items": [],
+  "slow": {
+    "read_messaging_chat_page": 2
+  }
+}

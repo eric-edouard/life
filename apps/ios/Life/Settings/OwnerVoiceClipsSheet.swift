@@ -33,8 +33,8 @@ struct OwnerVoiceClipsSheet: View {
     }
 
     /// Lifted dark-mode contrast for upcoming (unspoken) words while keeping the spoken-word `Palette.fg` highlight clear.
-    private var upcomingWordInk: AnyShapeStyle {
-        AnyShapeStyle(colorScheme == .dark ? Palette.fg.opacity(0.66) : Palette.muted)
+    private var upcomingWordInk: Color {
+        colorScheme == .dark ? Palette.fg.opacity(0.66) : Palette.muted
     }
 
     private var showsCloseHeader: Bool {

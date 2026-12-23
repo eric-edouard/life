@@ -160,7 +160,9 @@ const personal = async (pathspecs: string[], ref?: string): Promise<void> => {
       "--",
       ...pathspecs,
     ],
-    `${pattern}\n`
+    `${pattern}\n`,
+    // Without a UTF-8 locale git matches bytes, and a name right before ’ or – is no match.
+    { LC_ALL: "C.UTF-8" }
   );
   if (grep.exitCode !== 0 && grep.exitCode !== 1) {
     throw new Error("scrub: git grep failed");

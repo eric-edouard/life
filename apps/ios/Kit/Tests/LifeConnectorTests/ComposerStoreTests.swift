@@ -34,42 +34,29 @@ private typealias Store = ComposerStore<String>
     #expect(store.chats.isEmpty && store[mira].text.isEmpty)
 }
 
-/// Regression case `outgoing-translation-exact` (pure half): exactly what is shown is what goes. Send is muted while a
-/// bubble translates or after his words changed since its translation; an edited translation goes exactly, with its
-/// back-translation as `translation`; each bubble on its own.
+/// Regression case `outgoing-translation-exact` (pure half): exactly what his review showed is what goes, with his words
+/// as `translation`. Nothing goes before a message is translated, nor after his words changed since; each on its own.
 @Test func whatGoesIsExactlyWhatIsShown() {
     typealias Row = ComposerBubble
     var slot = Store.Slot()
     slot.bubbles = [Row(words: "On my way"), Row(words: "  ")]
     #expect(slot.outgoing(isTranslated: false) == [.init(text: "On my way", translation: nil)])
-
-    let done = Row(words: "On my way", translated: "Je suis en route", translatedFrom: "On my way")
-    slot.bubbles = [done, Row(words: "See you soon", isTranslating: true)]
     #expect(slot.outgoing(isTranslated: true) == nil)
 
-    // His words changed since: muted until translated again.
+    let done = Row(
+        words: "On my way", translated: "Je suis en route", translatedFrom: "On my way",
+        backTranslation: "I am on the way")
     slot.bubbles = [done, Row(words: "See you soon!", translated: "À bientôt", translatedFrom: "See you soon")]
     #expect(slot.outgoing(isTranslated: true) == nil)
+    // Until then its draft shows what he wrote, never an older translation.
+    #expect(slot.bubbles[1].shown(isTranslated: true) == .init(text: "See you soon!", translation: nil))
 
-    // He edited a translation: muted until its back-translation is made; then it goes exactly, with it as
-    // `translation`, the other bubble untouched.
-    var reworded = Row(words: "See you soon", translated: "À tout à l'heure", translatedFrom: "See you soon")
-    reworded.isReworded = true
-    slot.bubbles = [done, reworded]
-    #expect(slot.outgoing(isTranslated: true) == nil)
-    let edited = Row(
-        words: "See you soon", translated: "À tout à l'heure", translatedFrom: "See you soon",
-        backTranslation: "See you in a bit")
-    slot.bubbles = [done, edited]
-    #expect(
-        slot.outgoing(isTranslated: true) == [
-            .init(text: "Je suis en route", translation: "On my way"),
-            .init(text: "À tout à l'heure", translation: "See you in a bit"),
-        ])
+    slot.bubbles = [done]
+    #expect(slot.outgoing(isTranslated: true) == [.init(text: "Je suis en route", translation: "On my way")])
 }
 
 /// Regression case `typed-in-chat-language-goes-as-typed`: French typed in a French chat goes as typed, with no
-/// translation line; and an owner who speaks English and French gets no translation row in a French chat.
+/// translation line; and an owner who speaks English and French is never asked to review a translation in a French chat.
 @Test func wordsAlreadyInTheChatsLanguageGoAsTyped() {
     var slot = Store.Slot()
     slot.bubbles = [
@@ -112,71 +99,78 @@ private typealias Store = ComposerStore<String>
     #expect(ComposerOwner.chat(mira).canSend && ComposerOwner.chat(ben).canSend && ComposerOwner.thread.canSend)
 }
 
-/// Superseded work and a pairing reset cannot restore an old translation or overwrite newly typed words.
-@Test @MainActor func composerTranslationAndRewordingRespectTheirSlotGeneration() async throws {
-    let store = Store(sleep: { _ in })
-    let old = Held<String>()
+/// Superseded work and a pairing reset cannot restore an old translation or write over newly typed words.
+@Test @MainActor func aTranslationNeverLandsOnNewerWordsOrAnotherPairing() async throws {
+    let store = Store()
+    let old = Held<TranslatedText>()
+    let held: @MainActor (String) async -> Result<TranslatedText, MCPError> = { _ in
+        do { return .success(try await old.wait()) } catch { return .failure(.cancelled) }
+    }
     store[mira].text = "Please send the note"
-    let first = Task { await store.translate(in: mira, into: "de", his: "en") { _, _, _ in try await old.wait() } }
+    let first = Task { await store.translate(in: mira, into: "de", using: held) }
     try await until { old.waiting == 1 }
     store[mira].text = "The newer note is ready"
-    _ = await store.translate(in: mira, into: "de", his: "en") { _, _, _ in "Neue Nachricht" }
-    old.give(.success("Old translation"))
-    _ = await first.value
-    #expect(store[mira].bubbles.first?.translated == "Neue Nachricht")
-    let held = Held<Result<String, MCPError>>()
-    let wording = Task { await store.betterWording(in: mira) { _ in (try? await held.wait()) ?? .failure(.cancelled) } }
-    try await until { held.waiting == 1 }
+    #expect(await store.translate(in: mira, into: "de") { _ in says("Die neue Notiz ist fertig") } == nil)
+    old.give(.success(TranslatedText(text: "Alte Notiz", back: "Old note")))
+    #expect(await first.value == nil)
+    #expect(store[mira].bubbles.first?.translated == "Die neue Notiz ist fertig")
+
+    store[mira].text = "One more thing about the note"
+    let second = Task { await store.translate(in: mira, into: "de", using: held) }
+    try await until { old.waiting == 1 }
     store.startOver()
     store[mira].text = "Another pairing’s words"
-    held.give(.success(.success("Old wording")))
-    _ = await wording.value
-    #expect(store[mira].text == "Another pairing’s words")
-    #expect(store[mira].bubbles.first?.translated == nil && store.rewording.isEmpty)
+    old.give(.success(TranslatedText(text: "Alte Notiz", back: "Old note")))
+    _ = await second.value
+    #expect(store[mira].bubbles.map(\.words) == ["Another pairing’s words"])
+    #expect(store[mira].bubbles.first?.translated == nil)
 }
 
-/// Regression: a failed "Better wording" call preserves the existing translated bubble so Send still uses it,
-/// while an unavailable translation sends the owner's typed words when `isTranslated` is false.
-@Test @MainActor internal func failedBetterWordingKeepsExistingTranslationAndUnavailableFallsBackToTyped() async throws
-{
-    let store = Store { _ in () }
+/// A translation is asked for once: a second look opens on the kept one. A failure says why, keeps his words, and with
+/// the switch off they go as typed.
+@Test @MainActor func aReviewKeepsItsTranslationAndAFailureKeepsHisWords() async throws {
+    let store = Store()
     let chat = ChatRef(source: "whatsapp", key: "mira")
     store[mira].text = "See you at 10"
-    let issue: Store.TranslationIssue? = await store.translate(in: mira, into: "th", his: "en") { _, _, _ in
-        "เจอกันสิบโมง"
-    }
-    #expect(issue == nil)
-    let wordingError: MCPError? = await store.betterWording(in: mira) { _ in .failure(.unreachable) }
-    #expect(wordingError != nil)
-    #expect(store[mira].bubbles.first?.translated == "เจอกันสิบโมง")
-    let translatedCard: OwnerComposedMessage = try #require(
-        store[mira].ownerComposedMessage(into: chat, isTranslated: true, files: [], newest: nil))
-    #expect(translatedCard.words == ["เจอกันสิบโมง"])
-
-    // When on-device translation is unavailable (`isTranslated: false`), Send falls back to typed words.
-    let typedCard: OwnerComposedMessage = try #require(
+    #expect(await store.translate(in: mira, into: "th") { _ in .failure(.unreachable) } == .unreachable)
+    #expect(store[mira].bubbles.map(\.translated) == [nil])
+    let typed = try #require(
         store[mira].ownerComposedMessage(into: chat, isTranslated: false, files: [], newest: nil))
-    #expect(typedCard.words == ["See you at 10"])
+    #expect(typed.words == ["See you at 10"])
+
+    var asked = 0
+    for _ in 1...2 {
+        _ = await store.translate(in: mira, into: "th") { _ in
+            asked += 1
+            return says("เจอกันสิบโมง", back: "See you at ten", differs: "Thai doesn’t say morning or evening.")
+        }
+    }
+    #expect(asked == 1)
+    let bubble = try #require(store[mira].bubbles.first)
+    #expect(bubble.backTranslation == "See you at ten" && bubble.differs == "Thai doesn’t say morning or evening.")
 }
 
-/// Better wording on a draft's message rewords that one alone, never the others he did not open.
-@Test @MainActor func betterWordingTouchesOnlyTheMessageInTheField() async {
-    let store = Store { _ in () }
-    store[mira].bubbles = [.init(drafted: "Bien reçu"), .init(drafted: "Je signe")]
-    #expect(await store.betterWording(in: mira, only: 1) { _ in .success("Je signe ce soir") } == nil)
-    #expect(store[mira].bubbles.map(\.translated) == ["Bien reçu", "Je signe ce soir"])
-    #expect(store[mira].bubbles.map(\.isReworded) == [false, true])
+/// Regression case `typed-in-chat-language-goes-as-typed`: nothing to translate never waits on a model nor a review.
+@Test @MainActor func wordsWithNothingToTranslateNeverAskForOne() async {
+    #expect(ChatLanguage.isWritten("👍", in: "th") && ChatLanguage.isWritten("10:30", in: "th"))
+    #expect(ChatLanguage.isWritten("พรุ่งนี้เจอกันสิบโมงนะ", in: "th"))
+    #expect(!ChatLanguage.isWritten("See you tomorrow at ten", in: "th"))
+    let store = Store()
+    store[mira].text = "👍"
+    #expect(await store.translate(in: mira, into: "th") { _ in .failure(.unreachable) } == nil)
+    #expect(store[mira].outgoing(isTranslated: true) == [.init(text: "👍", translation: nil)])
+}
+
+private func says(_ text: String, back: String = "", differs: String? = nil) -> Result<TranslatedText, MCPError> {
+    .success(TranslatedText(text: text, back: back, differs: differs))
 }
 
 /// Regression: two bubbles with the same words both translate, so Send is not muted for good.
 @Test @MainActor func twoBubblesWithTheSameWordsBothTranslate() async throws {
-    let store = Store { _ in () }
+    let store = Store()
     let chat = ChatRef(source: "whatsapp", key: "mira")
     store[mira].bubbles = [.init(words: "See you at 10"), .init(words: "See you at 10")]
-    let issue: Store.TranslationIssue? = await store.translate(in: mira, into: "th", his: "en") { _, _, _ in
-        "เจอกันสิบโมง"
-    }
-    #expect(issue == nil)
+    #expect(await store.translate(in: mira, into: "th") { _ in says("เจอกันสิบโมง") } == nil)
     #expect(store[mira].bubbles.map(\.translatedFrom) == ["See you at 10", "See you at 10"])
     let card: OwnerComposedMessage = try #require(
         store[mira].ownerComposedMessage(into: chat, isTranslated: true, files: [], newest: nil))

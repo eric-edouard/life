@@ -156,6 +156,17 @@ test("once the text moved on, a deletion, a source no longer theirs or any chang
   }
 });
 
+test("a switch that took nothing of it is taken in by the next pass, so the news after it keeps it up", async () => {
+  await pass();
+  const switched = { ...UNDER, hiddenSources: ["telegram"] };
+  shown.set(ANA, { ...inputOf(TEXT), shownUnder: switched });
+  await pass();
+  expect(ask).toHaveBeenCalledTimes(1);
+  expect(
+    readKept(ANA, { ...inputOf("Ana is well."), shownUnder: switched })
+  ).toBeDefined();
+});
+
 test("any text, whose it is, the name, the kind and his instructions are all in the key; the clock is not", async () => {
   const base = inputOf(TEXT);
   const keys = [
@@ -254,7 +265,7 @@ test("a day of Lately is private unless the reply says it is not", () => {
   expect(isPrivate({})).toBe(true);
 });
 
-test("dates are real, Lately is never ahead, and what is coming has its day", () => {
+test("dates are real, Lately is never ahead, and what is coming may have no day", () => {
   const check = (more: object) => () =>
     checkedPersonNow(said(more), inputOf(TEXT), "2026-05-02");
   const day = (date: string) => ({ date, text: "", title: "The stall" });
@@ -266,13 +277,16 @@ test("dates are real, Lately is never ahead, and what is coming has its day", ()
   for (const more of [
     { lately: [day("2026-02-30")] },
     { lately: [day("2026-05-03")] },
-    { rows: [row("coming", null)] },
     { rows: [row("todo", "soon")] },
     { rows: [row("later", null)] },
     { headline: " " },
   ]) {
     expect(check(more), JSON.stringify(more)).toThrow();
   }
+  // One row told by its month alone cost a whole page its text (23 Dec 2026).
+  expect(check({ rows: [row("coming", null)] })().rows).toEqual([
+    { date: null, kind: "coming", text: "", title: "The stall" },
+  ]);
   const kept = check({
     lately: [day("2026-04-28"), day("2026-05-02"), day("2026-04-30")],
     rows: [

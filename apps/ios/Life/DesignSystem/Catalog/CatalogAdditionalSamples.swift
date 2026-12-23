@@ -105,11 +105,6 @@ extension CatalogView {
             Sample("CloseItem") {
                 SheetRouter { Color.clear.toolbar { CloseItem {} } }.frame(height: Metrics.CatalogFrame.toolbar)
             },
-            Sample("BarSearchField") {
-                BarSearchField(prompt: "Search chats and messages", words: .constant("")).allowsHitTesting(false)
-                BarSearchField(prompt: "Search chats and messages", words: .constant("Lunch")).allowsHitTesting(
-                    false)
-            },
             Sample("TintPill") { TintPill(title: "Later") },
             Sample("DurationText") {
                 ForEach([40, 3480, 7080], id: \.self) { seconds in

@@ -767,10 +767,12 @@ public final class LifeThread {
     @ObservationIgnored var timelineCache: (Calendar, Set<UUID>, [RequestThreadItem], ThreadTimeline)?
     @ObservationIgnored private var lateCache: [Int: [ThreadEntry]]?
     @ObservationIgnored private var answerParts: [UUID: (String, [AnswerPart])] = [:]
+    @ObservationIgnored private var shownFilesCache: Set<String>?
 
     private func invalidateTimeline() {
         threadRevision &+= 1
         (entriesCache, timelineCache, lateCache, answerParts) = (nil, nil, nil, [:])
+        shownFilesCache = nil
     }
 
     public func timeline(
@@ -839,10 +841,10 @@ public final class LifeThread {
 
     private func forgetDeleted() {
         guard !deletedIDs.isEmpty else { return }
-        var files = wire.filter { deletedIDs.contains($0.id) }.flatMap { $0.files ?? [] }
+        var files = wire.filter { deletedIDs.contains($0.id) }.flatMap { Self.files($0.files, answer: $0.answer) }
         wire.removeAll { deletedIDs.contains($0.id) }
         for item in pending where deletedKeys.contains(item.key) || item.entry.map(deletedIDs.contains) == true {
-            files += item.files ?? []
+            files += Self.files(item.files, answer: item.answer, live: live[item.id]?.parts ?? [])
             live[item.id] = nil
             stopped.remove(item.id)
             traces[item.key] = nil
@@ -853,8 +855,37 @@ public final class LifeThread {
 
     public func holdsFile(_ file: ThreadFile) -> Bool {
         func matches(_ f: ThreadFile) -> Bool { f.id == file.id && f.name == file.name }
-        return wire.contains { $0.files?.contains(where: matches) == true }
-            || pending.contains { $0.files?.contains(where: matches) == true }
+        return wire.contains { Self.files($0.files, answer: $0.answer).contains(where: matches) }
+            || pending.contains {
+                Self.files($0.files, answer: $0.answer, live: live[$0.id]?.parts ?? []).contains(where: matches)
+            }
+    }
+
+    /// The ids of every file and made picture the thread shows, late replies' too: the phone keeps their copies. A
+    /// picture still streaming is left out, so reading this never follows each word of an answer.
+    public var shownFileIDs: Set<String> {
+        _ = threadRevision
+        if let cached = shownFilesCache { return cached }
+        let files =
+            wire.flatMap { Self.files($0.files, answer: $0.answer) }
+            + pending.flatMap { Self.files($0.files, answer: $0.answer) }
+        let ids = Set(files.map(\.id))
+        shownFilesCache = ids
+        return ids
+    }
+
+    /// An entry's files: his own, and the pictures its answer's `pictures` blocks show, those still streaming too.
+    private static func files(_ his: [ThreadFile]?, answer: String?, live: [LivePart] = []) -> [ThreadFile] {
+        var blocks: [LifeBlock] = []
+        for case .block(let block) in live { blocks.append(block) }
+        // Most answers show none: only one that names a kept file is read into its parts.
+        if let answer, answer.contains("file:file_") {
+            for case .block(let block) in AnswerPart.parts(of: answer) { blocks.append(block) }
+        }
+        return (his ?? [])
+            + blocks.flatMap { block in
+                if case .pictures(let refs) = block { refs.compactMap(ThreadFile.madePicture) } else { [ThreadFile]() }
+            }
     }
 
     /// Absence from a page never proves deletion. Keys also cover sends whose first response was lost.

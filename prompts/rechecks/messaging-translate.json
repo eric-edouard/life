@@ -1,0 +1,48 @@
+{
+  "codeSha256": "378c7084beec6cded7926c3586a5422013f60f89667fe0bcf02b737d11521e47",
+  "engine": "claude",
+  "file": "messaging-translate.v2.md",
+  "mode": "live",
+  "model": "sonnet",
+  "outcomes": [
+    {
+      "id": "translation-keeps-meaning",
+      "inputSha256": "0515ac377c29fb29740d8c6a49f1cbcfbd64b3eb90b24590a66a9604e399b920",
+      "outputSha256": "e8e7b195ae07a254172f8f73b866228d437f6212308d77ea816266fd057aa774",
+      "passed": true,
+      "systemSha256": "f95cd1cc7715956f3a82b5f0e34e69ab07a6032380e8f783d2c9897c73556f63"
+    },
+    {
+      "id": "translation-keeps-names-amounts",
+      "inputSha256": "f22f12387438abc9723bf896ea0e3cda9c7d13fcc7d8bec75b4e36bc98ef41f8",
+      "outputSha256": "229a781dbd96c1e42d307afa9c7a7b83190e283efe486623de05dee068cc2b6a",
+      "passed": true,
+      "systemSha256": "f95cd1cc7715956f3a82b5f0e34e69ab07a6032380e8f783d2c9897c73556f63"
+    },
+    {
+      "id": "translation-says-a-joke-is-lost",
+      "inputSha256": "03515a4e57d133de5d43211256ab250adb79460b2fef06d9134765728c21247b",
+      "outputSha256": "d110201cb1cf0d079443dc1394deaceeb70197497ca6b105d51ebc1989ed0812",
+      "passed": true,
+      "systemSha256": "f95cd1cc7715956f3a82b5f0e34e69ab07a6032380e8f783d2c9897c73556f63"
+    },
+    {
+      "id": "translation-settled-by-the-chat",
+      "inputSha256": "bac4aaa5dcdc8b8d523aba59fc393bc7bf9253b21c046e1c39e1a85eeed4c151",
+      "outputSha256": "339f02146e400544dc80ef4b1c32dab715666fe01eafa0d345f8e69a8a954661",
+      "passed": true,
+      "systemSha256": "f95cd1cc7715956f3a82b5f0e34e69ab07a6032380e8f783d2c9897c73556f63"
+    },
+    {
+      "id": "translation-sounds-like-the-chat",
+      "inputSha256": "6aee05cf579e4fbf6679a2153bf99ed8a34107456c79fd2d0b0b7b898f979580",
+      "outputSha256": "39d37dc72a2215ea6d195c26e22e7a5dc01865cfbcef8677179bebadf0d088a2",
+      "passed": true,
+      "systemSha256": "f95cd1cc7715956f3a82b5f0e34e69ab07a6032380e8f783d2c9897c73556f63"
+    }
+  ],
+  "outputs": "prompts/rechecks/messaging-translate.calls.json",
+  "outputsSha256": "41fff507a731bb5fe465ce523d0c542bbf7d2f471d7d679cf74ae42ea10f59f8",
+  "promptSha256": "0651cf1bf79d125d42a7f7307f81aba30a357d7806e50b19aa08a9be8bcb53dd",
+  "realCalls": 5
+}

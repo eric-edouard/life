@@ -153,6 +153,11 @@ class FlowTest: XCTestCase {
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
     }
 
+    /// The element that says exactly `words`: a draft's message is a button while a tap on it edits, else plain text.
+    func saying(_ words: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", words)).firstMatch
+    }
+
     static let settled = "Settled"
     /// `UICopy.queued`: an answer taken while Life is out of reach.
     static let queued = "Waiting for your computer…"

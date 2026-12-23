@@ -519,7 +519,7 @@ struct CatalogView: View {
             Sample("AskFoot") { AskFoot(text: "Yes: I move the booking to Sunday.") },
             Sample("SaidMessage") { SaidMessage(text: "Les papiers du chat sont prêts.", line: "LINE, Thu 8 Oct") },
             Sample("MessageTranslation") {
-                MessageTranslation(text: "สวัสดีครับ วันนี้เป็นอย่างไรบ้าง", languages: ["en", "fr"], translateInto: "en")
+                TranslationInset(ink: Palette.fg) { Text("Hello, how is it going today?") }
             },
             Sample("PersonCards") { PersonCards(people: Self.people) },
             Sample("PersonChips") { PersonChips(people: Self.people + [.owner]) },

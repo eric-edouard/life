@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, test as it, spyOn } from "bun:test";
 import { rmSync } from "node:fs";
 
+import { z } from "zod";
+
 import {
   deletionsNow,
   readCorrections,
@@ -31,6 +33,12 @@ afterEach(() => {
   rmSync(INSTRUCTIONS, { force: true });
   rmSync(CORRECTIONS, { force: true });
   rmSync(MATTER_LOG, { force: true });
+});
+
+const Line = z.object({ id: z.string() }).loose();
+const Added = z.object({ line: Line });
+const Grouped = z.object({
+  groups: z.array(z.object({ lines: z.array(Line) })),
 });
 
 /** An open matter of `title`, as the observer would write it. */
@@ -345,6 +353,22 @@ it("a later narrower line overrides a broader one for its scope, and History kee
     { name: "Test Ana", scope: "person:test-ana" },
   ]);
   await cli("end", direct.json.line.id, "--said", "Stop that");
+  // A rule added on her page, his words alone, reads by her name there and nowhere by her id.
+  const words = await cli(
+    "add",
+    "--scope",
+    "person:test-ana",
+    "--text",
+    "Write in French",
+    "--said",
+    "Write in French"
+  );
+  const { id: wordsId } = Added.parse(words.json).line;
+  const named = Grouped.parse(await read())
+    .groups.flatMap((g) => g.lines)
+    .find((l) => l.id === wordsId);
+  expect(named).toMatchObject({ name: "Test Ana", scope: "person:test-ana" });
+  await cli("end", wordsId, "--said", "Stop that");
   // The verb comes first, where the agent service's refusal and the send guard read it: flags before it write nothing.
   expect(
     (await cli("--said", "x", "--scope", "all", "--text", "x", "add")).code

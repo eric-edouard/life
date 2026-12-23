@@ -18,13 +18,13 @@ struct StickerView: View {
     let alt: String
     /// The file's token: its page's temp file for a video sticker.
     let token: String
-    /// "21:04" in its corner, as `MediaTime`, just outside the sticker's box; nil shows none.
-    var time: String? = nil
     /// Reads one form of the file (`full`, `playable`, `lottie`).
     let read: (ChatFileForm) async throws -> Data
 
     @Environment(\.pageID) private var pageID
     @Environment(\.accessibilityPlayAnimatedImages) private var playsAnimated
+    @Environment(\.isInSight) private var isInSight
+    private var plays: Bool { playsAnimated && isInSight }
     @State private var shown: Shown?
 
     private enum Shown {
@@ -36,11 +36,11 @@ struct StickerView: View {
         ZStack {
             switch shown {
             case .image(let data, let still):
-                AnimatedImage(data: data, still: still, plays: playsAnimated).transition(.opacity)
+                AnimatedImage(data: data, still: still, plays: plays).transition(.opacity)
             case .video(let url): LoopingVideo(url: url).transition(.opacity)
             case .lottie(let animation):
                 LottieView(animation: animation)
-                    .playbackMode(playsAnimated ? .playing(.toProgress(1, loopMode: .loop)) : .paused(at: .progress(0)))
+                    .playbackMode(plays ? .playing(.toProgress(1, loopMode: .loop)) : .paused(at: .progress(0)))
                     .transition(.opacity)
             case .alt: altView.transition(.opacity)
             case nil: Color.clear
@@ -52,7 +52,6 @@ struct StickerView: View {
         .motion(Motion.standard, value: shown == nil)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Sticker \(alt)")
-        .overlay(alignment: .bottomTrailing) { if let time { MediaTime(time: time).padding(-Metrics.Spacing.s) } }
         .task(id: token) { shown = await load() }
     }
 

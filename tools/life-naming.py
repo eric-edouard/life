@@ -704,6 +704,7 @@ def main():
         "change_ai_account",
         "create_web_page_draft",
         "end_matter_steps",
+        "keep_picture",
         "mint_pairing_code",
         "publish_web_page",
         "read_agent_work",

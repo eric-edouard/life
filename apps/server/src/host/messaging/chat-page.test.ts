@@ -583,6 +583,19 @@ describe("chat-page-guessed-recipient", () => {
   });
 });
 
+// Case `quote-says-who-he-knows`: a quote named someone by their own nickname there, over messages under their real name.
+test("a quote names who wrote it as Life knows them", async (): Promise<void> => {
+  wa.add(WA, {
+    at: at(1),
+    id: waId(1),
+    sender: "+33600000001",
+    senderName: "✿",
+  });
+  wa.add(WA, { at: at(2), fromMe: true, id: waId(2), replyTo: waId(1) });
+  const page = await read()({ chat: `chat:whatsapp|${WA}` });
+  expect(page.messages[0]?.replyTo).toMatchObject({ senderName: "Ben" });
+});
+
 // Regression (ios-screens audit #7): the chat page's copy of a card said nothing of a debt, the card page did.
 test("a draft card that asks him to pay says so on the page, as on its card", async (): Promise<void> => {
   wa.add(WA, { at: at(1), id: waId(1), sender: "+33600000001" });

@@ -29,6 +29,8 @@ import {
   CHAT_CHANGES_WRITTEN,
   CHAT_FILTER_READINGS,
   CHAT_LEASES,
+  MESSAGE_TRANSLATIONS,
+  MESSAGE_TRANSLATIONS_WRITTEN,
   EMBEDDED_T3_BASE,
   EXPORT_UPLOADS_DIR,
   FIRST_MESSAGE_STATE,
@@ -65,7 +67,7 @@ export const FORMAT = 1;
 export const pathIn = (dir: string, p: string) => slashed(relative(dir, p));
 
 /**
- * In Life's state but never exported: rebuilt (every store memory derives, `DERIVED_STORES`, the chat files' cache, `chat-sync`'s changes and their stamp, what his chat filters made of each chat, open-chat leases, `imessage-cli`), an unfinished import's unpacked export (`IMPORTS_DIR`: his file is still where he chose it), the watcher's store (copied whole on its own), the
+ * In Life's state but never exported: rebuilt (every store memory derives, `DERIVED_STORES`, the chat files' cache, `chat-sync`'s changes and their stamp, what his chat filters made of each chat, the messages translated for him and their stamp, open-chat leases, `imessage-cli`), an unfinished import's unpacked export (`IMPORTS_DIR`: his file is still where he chose it), the watcher's store (copied whole on its own), the
  * secrets and the embedded T3 server's whole base folder (its settings, sign-ins, provider homes, journals; named in `leftOut`).
  */
 /** Ephemeral updater, recovery, and migration-backup folders inside Life's state: never exported or restored. */
@@ -85,6 +87,8 @@ const KEPT_OUT = [
   CHAT_CHANGES_WRITTEN,
   CHAT_FILTER_READINGS,
   CHAT_LEASES,
+  MESSAGE_TRANSLATIONS,
+  MESSAGE_TRANSLATIONS_WRITTEN,
   IMESSAGE_CLI_DIR,
   FIRST_MESSAGE_STATE,
   VISUALS_STATE_DIR,

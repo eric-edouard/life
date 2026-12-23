@@ -15,6 +15,8 @@ struct DraftAnswerBar: View {
     let destination: DraftDestination
     var look: ChatLook = .of(nil)
     let state: DraftBarState
+    /// What Life is doing to the draft while it rewrites it, beside Stop.
+    var step = Self.rewriting
     /// Send names who it goes to: Life only guesses it, or nothing else on the page says it.
     var isMessageEdit = false
     var namesRecipient = false
@@ -40,6 +42,10 @@ struct DraftAnswerBar: View {
     /// words as stored, not his edit).
     var isEditing = false
 
+    static let rewriting = "Rewriting your draft…"
+    /// The most of the row its step takes: Stop always stands beside it.
+    private static let stepRoom: CGFloat = 260
+
     var body: some View {
         VStack(alignment: .trailing, spacing: Metrics.Spacing.s) {
             if let line {
@@ -52,6 +58,10 @@ struct DraftAnswerBar: View {
                 // One container, no closer than they stand: neighbours never melt into each other.
                 GlassEffectContainer(spacing: Metrics.Spacing.zero) {
                     RightFlow(spacing: Metrics.Spacing.zero, lineSpacing: Metrics.Spacing.zero) {
+                        if state == .redrafting {
+                            rewritingStep.appears(
+                                .asymmetric(insertion: Motion.fade, removal: .opacity.animation(Motion.yields)))
+                        }
                         ForEach(state.controls, id: \.self) { control(for: $0).appears(Motion.fade) }
                     }
                 }
@@ -66,6 +76,18 @@ struct DraftAnswerBar: View {
         .frame(maxWidth: .infinity, alignment: .trailing)
         .motion(Motion.standard, value: state)
         .motion(Motion.standard, value: line?.words)
+    }
+
+    /// Life's step, one cross-fading into the next, in the row that is already there: nothing moves.
+    private var rewritingStep: some View {
+        ZStack(alignment: .trailing) {
+            ShimmerText(text: Text(step)).id(step).transition(.opacity)
+        }
+        .font(.line).lineLimit(1)
+        .frame(maxWidth: Self.stepRoom, minHeight: Metrics.tapTarget, alignment: .trailing)
+        .motion(Motion.standard, value: step)
+        .accessibilityElement(children: .ignore).accessibilityLabel(step)
+        .accessibilityAddTraits(.updatesFrequently)
     }
 
     // MARK: The one line
@@ -203,24 +225,26 @@ struct DraftAnswerBar: View {
 /// One of a draft's answers: a small glass capsule inside its 44 pt target (the owner, 23 Dec 2026), the bars' own
 /// glass, or Send's in the network's colour. The glass answers his touch itself. Off, its words dim and Send's colour
 /// goes, never the glass's opacity (glass fades to a flat pane).
-private struct DraftPill: ButtonStyle {
+struct DraftPill: ButtonStyle {
     static let margin = (Metrics.tapTarget - Metrics.chip) / 2
     var filled: ChatLook?
     /// A mark alone, in a circle: all but Send (the owner, 23 Dec 2026).
     var isRound = false
+    /// A whole screen's answer, its label as wide as its place (`TranslationReviewOverlay`).
+    var isLarge = false
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.lineStrong).accessibleLineLimit(1, accessibility: 1)
+            .font(isLarge ? .bodyStrong : .lineStrong).accessibleLineLimit(1, accessibility: 1)
             .foregroundStyle(isEnabled ? filled?.text ?? Palette.fg : Palette.muted)
             .padding(.horizontal, isRound ? Metrics.Spacing.zero : Metrics.Spacing.content)
-            .frame(minWidth: Metrics.chip, minHeight: Metrics.chip)
+            .frame(minWidth: Metrics.chip, minHeight: isLarge ? Metrics.askDisc : Metrics.chip)
             .glassEffect(glass.interactive(isEnabled), in: .capsule)
             .glassEffectTransition(.materialize)
             .motion(Motion.standard, value: isEnabled)
             // The room a round mark's target keeps around it, so every gap in the row is the same.
-            .padding(.leading, isRound ? Metrics.Spacing.zero : Self.margin)
+            .padding(.leading, isRound || isLarge ? Metrics.Spacing.zero : Self.margin)
             .frame(minWidth: Metrics.tapTarget, minHeight: Metrics.tapTarget).contentShape(.rect)
     }
 

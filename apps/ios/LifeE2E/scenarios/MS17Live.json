@@ -1,0 +1,32 @@
+{
+  "name": "A chat where messages and a reaction land one by one under his eyes",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_life_conversation": "e2e/opening/chat-quote.json",
+        "read_chat_list": "e2e/chat_short_list.json",
+        "read_messaging_chat_page": "e2e/chat_short_page.json"
+      }
+    },
+    {
+      "reads": {
+        "read_chat_list": "e2e/chat_live1_list.json",
+        "read_messaging_chat_page": "e2e/chat_live1_page.json"
+      },
+      "poll": "wire/life/events_poll_chat_changed_reread.json"
+    },
+    {
+      "reads": {
+        "read_chat_list": "e2e/chat_live2_list.json",
+        "read_messaging_chat_page": "e2e/chat_live2_page.json"
+      },
+      "poll": "wire/life/events_poll_chat_changed_reread.json"
+    }
+  ],
+  "answers": [],
+  "items": [],
+  "slow": {}
+}

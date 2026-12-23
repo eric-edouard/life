@@ -122,8 +122,6 @@ public protocol LifeAPI: Sendable {
         _ target: ChatPageTarget?, before: String?, after: String?, around: MessageRef?, limit: Int?
     )
         async throws -> ChatPage
-    /// His messages matching `q` (`search_chat_messages`), as `ChatSearch`, before `earlier`, only these networks.
-    func searchChatMessages(q: String, before: String?, sources: [String]?) async throws -> ChatSearch
     /// Every version of an edited message (`read_message_versions`), as `MessageVersions`.
     func readMessageVersions(message: MessageRef) async throws -> VersionedReadResponse<MessageVersions>
     /// His Life-only marks changed (`change_local_chat_state`), as `ChatMarksResult`.
@@ -138,7 +136,7 @@ public protocol LifeAPI: Sendable {
     func reconnectMessagingNetwork(_ request: NetworkReconnectRequest) async throws -> NetworkReconnectReply
     /// A chat voice note's words with their times (`read_voice_note_transcript`), as `VoiceNoteWords`.
     func readVoiceNoteTranscript(message: MessageRef) async throws -> VoiceNoteWords
-    /// His `text` in `into` (BCP 47) as he writes in `chat` (`adapt_message_to_chat_language`, his provider), as `TranslatedText`.
+    /// His `text` in `into` (BCP 47) as he writes in `chat` (`adapt_message_to_chat_language`, his provider), with what it says back.
     func adaptMessageToChatLanguage(_ text: String, into: String, chat: ChatRef) async throws -> TranslatedText
     /// Submit the owner's message to the chosen pairing and return its reference and version.
     func submitOwnerComposedMessage(_ card: OwnerComposedMessage, for target: PairingTarget) async throws
@@ -479,12 +477,6 @@ public struct MCPLifeAPI: LifeAPI {
         return try await decodeWire(try await client.call("read_messaging_chat_page", arguments), as: ChatPage.self)
     }
 
-    public func searchChatMessages(q: String, before: String?, sources: [String]?) async throws -> ChatSearch {
-        try await decodeWire(
-            try await client.call("search_chat_messages", ChatSearchArguments(q: q, before: before, sources: sources)),
-            as: ChatSearch.self)
-    }
-
     public func readMessageVersions(message: MessageRef) async throws -> VersionedReadResponse<MessageVersions> {
         try await VersionedReadResponse.decoded(
             try await client.call("read_message_versions", ["message": message]), parse: MessageVersions.parsed)
@@ -628,13 +620,6 @@ private struct SignalChange: Encodable {
     }
 
     let changes: [Change]
-}
-
-/// `search_chat_messages`' arguments.
-private struct ChatSearchArguments: Encodable {
-    let q: String
-    let before: String?
-    let sources: [String]?
 }
 
 /// `correct_memory`'s arguments for a correction on a whole matter.

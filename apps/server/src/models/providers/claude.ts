@@ -14,7 +14,7 @@ import { AI_VALUE, imageBlock, leftMs } from "../model-call";
 import { CLI_CALLS_AT_ONCE, runModelCli, tokenCountOf } from "./cli-engines";
 
 const QUOTA_LINE =
-  /^Current (?:session|week \(all models\)): ([\d.]+)% used · resets (\w+ \d+) at (\d+)(?::(\d+))?(am|pm) \(UTC\)$/gm;
+  /^Current (?:session|week \(all models\)): ([\d.]+)% used(?: · day \d+ of \d+)? · resets (\w+ \d+) at (\d+)(?::(\d+))?(am|pm) \(UTC\)$/gm;
 const MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
 
 /** Subscription limits read by Claude Code itself, never an OAuth token read by Life. */
@@ -123,7 +123,8 @@ async function readClaudeQuota() {
     {
       env: { ...claudeEnvOf(readClaudeLoginDir()), LC_ALL: "C", TZ: "UTC" },
       stdin: "",
-      timeoutMs: 15_000,
+      // It counts every local session first: 37 s on a busy Mac.
+      timeoutMs: 90_000,
     }
   );
   return claudeQuotaOf(text);

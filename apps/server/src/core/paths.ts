@@ -121,6 +121,12 @@ export const CHAT_CHANGES = stateFile("chat-changes.sqlite");
 export const CHAT_CHANGES_WRITTEN = stateFile("chat-changes.stamp");
 /** What a model made of each chat against his chat filters (`host/messaging/chat-filters.ts`); rebuildable, never exported. */
 export const CHAT_FILTER_READINGS = stateFile("chat-filter-readings.json");
+/** Received messages in his language (`host/messaging/message-translations.ts`): kept translations and those still to make; rebuildable, never exported. */
+export const MESSAGE_TRANSLATIONS = stateFile("message-translations.sqlite");
+/** Rewritten after a commit to `MESSAGE_TRANSLATIONS` that its worker or `chat-sync` must hear. No content. */
+export const MESSAGE_TRANSLATIONS_WRITTEN = stateFile(
+  "message-translations.stamp"
+);
 /** The chats his phone has open now: `{<chat ref>: <until ms>}`, a 60 s lease each `read_messaging_chat_page {watch: true}` takes (`host/messaging/chat-leases.ts`, the gateway its one writer), read by `chat-sync` for iMessage typing. Rebuildable. */
 export const CHAT_LEASES = stateFile("chat-leases.json");
 /** Agents' acts beyond reading, one line each (`core/agent-acts.ts`). */

@@ -4,9 +4,16 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import { digest } from "../../../core/hash";
+import {
+  MESSAGE_TRANSLATIONS,
+  MESSAGE_TRANSLATIONS_WRITTEN,
+} from "../../../core/paths";
 import { setSettings, settings } from "../../../core/settings";
 import { cutOf, NO_DELETIONS } from "../../../memory/corrections/deletions";
+import * as languages from "../../../memory/identity/languages";
 import { toAppleNs } from "../../../sources/imessage/imessage";
 import { imessageMessaging } from "../../../sources/imessage/imessage-chats";
 import { expectWire } from "../../../test-data/connector/wire-fixture";
@@ -15,15 +22,19 @@ import {
   ARGS,
   BEN,
   callTool,
+  HIS_APP,
   id,
+  REF,
   SHORT,
   set,
   sources,
+  steadyTokens,
   toolAnswerOf,
   translated,
   useMessagingToolsSetup,
   wa,
 } from "../../../test-data/messaging-tools-test-harness";
+import { writeTranslations } from "../../messaging/message-translations";
 import { notHis } from "../mcp-tool";
 
 useMessagingToolsSetup();
@@ -189,4 +200,73 @@ test("adapt_message_to_chat_language writes his words in the chat's language fro
     text: "I sent it",
   });
   expectWire("adapt_message_to_chat_language", answer);
+});
+
+test("a chat page carries each received message's translation: there once made, pending while it is, none for one he reads", async () => {
+  const phone = { ...HIS_APP, extra: { phone: true } };
+  const his = spyOn(languages, "readOwnerLanguages").mockReturnValue(["en"]);
+  const Called = z.object({ content: z.array(z.object({ text: z.string() })) });
+  const Page = z.looseObject({
+    messages: z.array(z.looseObject({ translation: z.unknown().optional() })),
+  });
+  const page = async (isHisPhone = true) => {
+    const answer = Called.parse(
+      await callTool(
+        "read_messaging_chat_page",
+        { chat: REF },
+        isHisPhone ? phone : HIS_APP
+      )
+    );
+    return Page.parse(JSON.parse(answer.content[0]?.text ?? ""));
+  };
+  const translations = (read: z.infer<typeof Page>) =>
+    read.messages.slice(0, 3).map((m) => m.translation);
+  try {
+    for (const [n, text] of [
+      ["6", "Are you coming to the dinner tomorrow night?"],
+      ["7", "พรุ่งนี้ไปกินข้าวกันไหม"],
+      ["8", "ขอโทษนะ วันนี้ฉันมาสาย"],
+    ] as const) {
+      wa.add(BEN, {
+        at: `2026-12-09T09:2${n}:00.000Z`,
+        id: id(n),
+        sender: "+33600000001",
+        senderName: "Ben",
+        text,
+      });
+    }
+    const pending = { into: "en", pending: true };
+    // An app that is not his phone asks for nothing.
+    expect(translations(await page(false))).toStrictEqual([
+      undefined,
+      undefined,
+      undefined,
+    ]);
+    await Bun.sleep(5);
+    expect(await Bun.file(MESSAGE_TRANSLATIONS).exists()).toBe(false);
+    expect(translations(await page())).toStrictEqual([
+      pending,
+      pending,
+      undefined,
+    ]);
+    await Bun.sleep(20);
+    writeTranslations((db) => {
+      db.query(
+        "update translations set state = 'translated', text = ? where id = ?"
+      ).run("Shall we have dinner tomorrow?", id("7"));
+    });
+    const read = await page();
+    expect(translations(read)).toStrictEqual([
+      pending,
+      { into: "en", text: "Shall we have dinner tomorrow?" },
+      undefined,
+    ]);
+    expectWire("read_messaging_chat_page_translated", steadyTokens(read));
+  } finally {
+    his.mockRestore();
+    for (const f of ["", "-shm", "-wal"]) {
+      rmSync(`${MESSAGE_TRANSLATIONS}${f}`, { force: true });
+    }
+    rmSync(MESSAGE_TRANSLATIONS_WRITTEN, { force: true });
+  }
 });
