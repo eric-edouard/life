@@ -31,7 +31,8 @@ data class ThreadEntry(
     val why: String? = null,
     val code: String? = null,
     val action: String? = null,
-    /** It failed with no word from Life about it, which may have it: asked again, it keeps its key. */
+    /** A try under its key may have reached Life, which has not said how it ended: true from before a call leaves, and
+     * until Life's own result. Asked again it keeps its key, and it can be stopped, never let go. */
     val mayHaveGone: Boolean = false,
     val screen: AskedFrom? = null,
     val matter: String? = null,
@@ -41,7 +42,7 @@ data class ThreadEntry(
     val progress: WireEntry.Progress? = null,
     val isSpoken: Boolean = false,
 ) {
-    /** `Sending` while its call runs or is taken up again; `Waiting`: it never reached Life and goes once Life is back. */
+    /** `Sending` from its tap to its end, a cut one included; `Waiting`: it never reached Life and goes once Life is back. */
     enum class Phase { Sending, Waiting, Answered, Failed, Stopped }
 
     val isUnsettled: Boolean get() = phase == Phase.Sending || phase == Phase.Waiting
@@ -77,7 +78,7 @@ data class ThreadEntry(
 @Stable
 class LiveAnswer {
     /** Where his ask stands, as Life said it: never Thinking before something thinks. */
-    enum class Stage { Sending, Received, Reconnecting, Offline, Queued, Thinking }
+    enum class Stage { Sending, Received, Reconnecting, OutOfReach, Queued, Thinking }
 
     val stage: Stage get() = connection ?: progress
     var step by mutableStateOf<MainSessionLine.Step?>(null)
@@ -92,6 +93,8 @@ class LiveAnswer {
     /** How many lines are drawn: Life sends them all again to each try. */
     internal var lineCount = 0
     internal var hasBegun = false
+    /** Life said a line about it: it has the ask, and later ones no longer wait for it. */
+    internal var isTaken = false
     private var startsRun = false
 
     internal fun draw(line: MainSessionLine) {

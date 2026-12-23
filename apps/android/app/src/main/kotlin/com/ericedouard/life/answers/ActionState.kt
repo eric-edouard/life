@@ -56,7 +56,7 @@ data class ActionFailure(
         const val LIFES_WORD = "life"
 
         /** Life's read shows the card still open, so it holds no answer to it. */
-        val neverCame = ActionFailure("Life never got it. Nothing was sent.", isRetryAllowed = true)
+        val neverCame = ActionFailure("Life has no answer to this card.", isRetryAllowed = true)
 
         /** His computer said nothing for `MacSilence.NO_ANSWER_AFTER`: the same tap may be tried again, with its key. */
         val noAnswer = ActionFailure(MacSilence.NO_ANSWER, isRetryAllowed = true, isSameTap = true, kind = "silent")

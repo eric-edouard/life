@@ -131,7 +131,7 @@ private val LiveAnswer.line: String
         LiveAnswer.Stage.Received -> "Life has it…"
         LiveAnswer.Stage.Queued -> "Waiting for your last ask…"
         LiveAnswer.Stage.Reconnecting -> "Reconnecting…"
-        LiveAnswer.Stage.Offline -> "Waiting for a connection"
+        LiveAnswer.Stage.OutOfReach -> "Waiting for a connection"
         LiveAnswer.Stage.Thinking -> step?.let { "${it.verb} ${it.what}…" } ?: "Thinking…"
     }
 

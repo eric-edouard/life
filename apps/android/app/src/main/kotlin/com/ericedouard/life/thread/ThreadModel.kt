@@ -90,8 +90,6 @@ class ThreadModel(
     private val asks: List<ThreadEntry> get() = phone?.asks.orEmpty()
     /** The row of an ask of this phone that Life's record took over, by Life's number. */
     private var rows by mutableStateOf(emptyMap<Int, String>())
-    /** Failed entries of Life's record he asked again: the new ask stands for them. */
-    private var retried by mutableStateOf(emptySet<Int>())
 
     /** The answers under way, by row. */
     val live: Map<String, LiveAnswer> get() = streams
@@ -101,7 +99,7 @@ class ThreadModel(
     val entries: List<ThreadEntry> by derivedStateOf {
         val held = asks.mapNotNull { it.entry }.toSet()
         val keys = asks.map { it.key }.toSet()
-        val recorded = history.entries.filter { it.follows == null && it.id !in held && it.id !in retried && it.askKey !in keys }
+        val recorded = history.entries.filter { it.follows == null && it.id !in held && it.askKey !in keys && phone?.hasRetired(it) != true }
         (recorded.map { ThreadEntry.of(it, rowOf(it.id)) } + asks).sortedBy { it.at }
     }
     private val lateReplies: Map<Int, List<ThreadEntry>> by derivedStateOf {
@@ -188,6 +186,8 @@ class ThreadModel(
         if (api?.pairingId != phone?.pairingId) {
             startOver()
             phone = api?.pairingId?.let { PhoneSide.read(records, it) }
+            // Cut off by the app's end: joined again under its key at the first read that finds Life.
+            for (ask in asks) if (ask.phase == Phase.Sending) streams[ask.id] = LiveAnswer().apply { connection = LiveAnswer.Stage.Reconnecting }
         }
         return api
     }
@@ -197,7 +197,7 @@ class ThreadModel(
 
     private fun startOver() {
         page = null; problem = null; failuresInARow = 0; missedSince = null
-        history = History(); rows = emptyMap(); retried = emptySet()
+        history = History(); rows = emptyMap()
         streams.clear(); stopped.clear(); flying.clear(); pausing.clear(); tried.clear()
         suggestion = null; replyingTo = null; jump = null
         asksSent = 0; answersBegun = 0; answersLanded = 0; asksFailed = 0
@@ -301,6 +301,8 @@ class ThreadModel(
                 ask.phase == Phase.Answered -> if (record.isSettled) take(ask, record.id)
                 // Life has it after all.
                 ask.phase == Phase.Failed && ask.mayHaveGone -> take(ask, record.id)
+                // His Stop never came, or came late: Life answered.
+                ask.phase == Phase.Stopped && record.isSettled && record.error == null -> take(ask, record.id)
                 // Its answer came by the record: the stream it was asked on had broken. Never by its words or its time.
                 ask.isUnsettled && record.isSettled -> {
                     val hadBegun = streams.remove(ask.id)?.hasBegun == true
@@ -397,14 +399,16 @@ class ThreadModel(
         val api = current() ?: return
         val failed = entries.firstOrNull { it.id == row }?.takeIf { it.canAskAgain } ?: return
         if (asks.none { it.id == row }) {
-            retried = retried + (failed.entry ?: return)
+            val entry = failed.entry ?: return
+            change { it.copy(retiredEntries = it.retiredEntries + entry) }
             ask(failed.words)
             return
         }
+        if (!failed.mayHaveGone) change { it.copy(retiredKeys = it.retiredKeys + failed.key, retiredEntries = it.retiredEntries + setOfNotNull(failed.entry)) }
         update(row) {
             it.copy(
                 phase = Phase.Sending, key = if (it.mayHaveGone) it.key else UUID.randomUUID().toString(), entry = null, replyEntry = null,
-                why = null, code = null, action = null, mayHaveGone = false,
+                why = null, code = null, action = null,
             )
         }
         send(api, row)
@@ -420,8 +424,12 @@ class ThreadModel(
     private fun send(api: LifeAPI, row: String) {
         asksSent++
         go(Jump.Target.Pin(row))
+        // Words before it still wait for Life: it goes after them.
+        val isBehind = asks.any { it.id != row && it.isUnsettled && it.id !in flying && streams[it.id]?.isTaken != true }
+        if (isBehind) update(row) { it.copy(phase = if (it.mayHaveGone) Phase.Sending else Phase.Waiting) }
+        if (asks.any { it.id == row && it.phase == Phase.Sending }) streams.getOrPut(row) { LiveAnswer() }
         save()
-        scope.launch { deliver(api, row) }
+        sendWaiting(api)
     }
 
     /** Lets go of an ask that waits for Life, which never got it. */
@@ -449,24 +457,33 @@ class ThreadModel(
         scope.launch { quietly { api.askLife(AskRequest(stop = true), key) } }
     }
 
-    /** Sends what waited for Life, in the order he wrote it: each once the one before is Life's. */
+    /** Sends what is still to go, in the order he wrote it, each once the one before is Life's: the one door of an ask. */
     private fun sendWaiting(api: LifeAPI) {
         if (isFlushing) return
-        val waiting = asks.filter { it.isUnsettled && it.id !in flying && it.id !in pausing }.map { it.id }
-        if (waiting.isEmpty()) return
         isFlushing = true
         scope.launch {
-            for (row in waiting) {
+            val gone = mutableSetOf<String>()
+            while (holds(api)) {
+                // Those Life has hold back nothing; one of them whose connection was lost is joined again in its turn.
+                val next = asks.firstOrNull { it.isUnsettled && !(streams[it.id]?.isTaken == true && (it.id in flying || it.id in pausing || it.id in gone)) }?.id
+                    ?: break
+                // Under way another way, or out of reach again: what follows would only overtake it.
+                if (next in flying || next in pausing || !gone.add(next)) break
                 val taken = CompletableDeferred<Unit>()
                 launch {
-                    deliver(api, row) { taken.complete(Unit) }
+                    deliver(api, next) { taken.complete(Unit) }
                     taken.complete(Unit)
                 }
                 taken.await()
-                // Out of reach again: the rest would only overtake it.
-                if (!holds(api) || asks.any { it.id == row && it.phase == Phase.Waiting }) break
             }
-            if (holds(api)) isFlushing = false
+            if (!holds(api)) return@launch
+            isFlushing = false
+            // What it held back waits, and says so.
+            for (ask in asks) if (ask.phase == Phase.Sending && !ask.mayHaveGone && ask.id !in flying) {
+                streams.remove(ask.id)
+                update(ask.id) { it.copy(phase = Phase.Waiting) }
+            }
+            save()
         }
     }
 
@@ -477,7 +494,9 @@ class ThreadModel(
         if (!flying.add(row)) return
         pausing -= row
         tried += ask.key
-        if (ask.phase == Phase.Waiting) update(row) { it.copy(phase = Phase.Sending) }
+        // On disk before it leaves: the app's end mid-call leaves an ask Life may have.
+        update(row) { it.copy(phase = Phase.Sending, mayHaveGone = true) }
+        save()
         val answer = streams.getOrPut(row) { LiveAnswer() }
         answer.attempt++
         if (answer.connection != null) answer.connection = LiveAnswer.Stage.Reconnecting
@@ -491,8 +510,12 @@ class ThreadModel(
                 var position = 0
                 for (line in lines) {
                     if (!holds(api) || streams[row] !== answer) break
-                    taken()
                     lostAsks = 0
+                    if (!answer.isTaken) {
+                        answer.isTaken = true
+                        if (isInFront) sendWaiting(api)
+                    }
+                    taken()
                     if (line is MainSessionLine.Thinking && line.entry != null) update(row) { it.copy(entry = line.entry, replyEntry = line.replyEntry) }
                     position++
                     // Each try hears every line again: only the ones after the last drawn are new.
@@ -515,19 +538,26 @@ class ThreadModel(
         flying -= row
         // Paired again, or he deleted it: nothing of it is drawn or kept.
         if (!holds(api) || streams[row] !== answer) return
-        settle(api, row, answer, outcome, sent, backoff)
+        settle(api, row, answer, outcome, sent, backoff, mayHaveGone = ask.mayHaveGone || answer.isTaken)
         if (asks.none { it.id == row && it.phase == Phase.Sending }) streams.remove(row)
         save()
+        if (isInFront && asks.none { it.id == row && it.isUnsettled }) sendWaiting(api)
     }
 
-    private fun settle(api: LifeAPI, row: String, answer: LiveAnswer, outcome: Result<AskResult>, sent: List<PhoneChange>, backoff: Long) {
+    /** `mayHaveGone`: Life may have the ask whatever this try met. Only its own result, which names its entry, says it ended. */
+    private fun settle(
+        api: LifeAPI, row: String, answer: LiveAnswer, outcome: Result<AskResult>, sent: List<PhoneChange>, backoff: Long, mayHaveGone: Boolean,
+    ) {
         val wasStopped = stopped.remove(row) != null
         val error = outcome.exceptionOrNull()
         when (val result = outcome.getOrNull()) {
             is AskResult.Reply -> {
                 // Answered on its own it keeps its answer; with none, it shares the earlier ask's.
                 update(row) {
-                    it.copy(phase = Phase.Answered, entry = result.entry, answer = result.text, replyEntry = if (result.text.isEmpty()) it.replyEntry else null)
+                    it.copy(
+                        phase = Phase.Answered, entry = result.entry, answer = result.text, mayHaveGone = false,
+                        replyEntry = if (result.text.isEmpty()) it.replyEntry else null,
+                    )
                 }
                 if (result.text.isNotEmpty()) began(answer, row)
                 if (asks.any { it.id == row && it.replyEntry == null }) answersLanded++
@@ -536,21 +566,24 @@ class ThreadModel(
                 scope.launch { refresh() }
             }
             is AskResult.Error if result.code != AskCode.SERVICE_UNREACHABLE -> end(row, wasStopped) {
-                it.copy(why = result.what, code = result.code, entry = result.entry, action = result.action)
+                it.copy(
+                    why = result.what, code = result.code, entry = result.entry, action = result.action,
+                    mayHaveGone = mayHaveGone && result.entry == null,
+                )
             }
             else -> when {
                 error == LifeError.Unreachable && !wasStopped -> {
-                    // With lines drawn Life has it: the row stays, and hears the rest once Life is back.
-                    if (answer.lineCount > 0) answer.connection = LiveAnswer.Stage.Offline
-                    else update(row) { it.copy(phase = Phase.Waiting) }
+                    // Life may have it: the row stays, to stop or to hear once Life is back, never to let go.
+                    if (mayHaveGone) answer.connection = LiveAnswer.Stage.OutOfReach
+                    else update(row) { it.copy(phase = Phase.Waiting, mayHaveGone = false) }
                     readSoon(api)
                 }
                 error == null || error == LifeError.Unreachable || error is LifeError.StreamDropped || error is LifeError.TimedOut ->
-                    if (wasStopped) end(row, true) { it } else takeUpAgain(api, row, answer, backoff)
+                    if (wasStopped) end(row, true) { it.copy(mayHaveGone = mayHaveGone || error != LifeError.Unreachable) } else takeUpAgain(api, row, answer, backoff)
                 else -> end(row, wasStopped) {
                     it.copy(
                         why = if ((error as? LifeError.Refused)?.isInvalid == true) INVALID else (error as LifeError).reason,
-                        code = null, action = null, mayHaveGone = error is LifeError.Failed,
+                        code = null, action = null, mayHaveGone = mayHaveGone || error is LifeError.Failed,
                     )
                 }
             }

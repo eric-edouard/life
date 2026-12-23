@@ -84,7 +84,9 @@ more case of `App.openRef`.
   the iPhone's cases as its tests, run over the real client against a scripted Life (`ThreadKit`). Never test it on an error
   the client cannot make.
 - An ask is on disk before it leaves (`PhoneSide`) and keeps one key through every repeat and restart; Life's word on it makes the
-  next try a new ask. One that never reached Life waits and goes in the order he wrote them. Nothing is tried again while the app
+  next try a new ask. From before its call leaves until Life's own result it may have gone (`ThreadEntry.mayHaveGone`), whatever a
+  later try meets: it keeps its key, and is stopped, never let go. One that never reached Life waits. All go through one door, in the
+  order he wrote them (`ThreadModel.sendWaiting`), each once the one before is Life's. Nothing is tried again while the app
   is behind: the read of his coming back sends it. Life's record takes an ask over in the same row, matched by its key, never by
   its words or its time.
 - What Life is at work on for another phone is seen only by reading again: every 10 seconds while `isFollowing`.
