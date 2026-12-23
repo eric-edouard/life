@@ -47,11 +47,13 @@ sealed class SettingsAlert(
         SettingsAlert(MEMORY_AI, "Memory AI", "Memory AI", "Fix Memory AI", Landing.Page(SettingsPath.Ai(AiPage.Memory)), "Memory AI")
     data object AccessGone : SettingsAlert("access", "Access", "access", "Allow it again", Landing.ComputerStep(FULL_DISK_ACCESS), "Computer setup")
     data object BackupStopped : SettingsAlert("backup", "Backup", "backup", "Fix backup", Landing.ComputerStep("backup"), "Backup")
-    /** A messaging app Life is signed out of. */
-    data class SignedOut(val source: String, val app: String) : SettingsAlert(
-        "network:$source", app, app, if (signsInOnItsSite(source)) "Open" else "Sign in",
+    /** A messaging app Life is signed out of; `fromPhone`: a phone can sign it in again. */
+    data class SignedOut(val source: String, val app: String, val fromPhone: Boolean = true) : SettingsAlert(
+        "network:$source", app, app, if (fromPhone && !signsInOnItsSite(source)) "Sign in" else "Open",
         // One that finishes on his computer says so on its page first.
-        Landing.Page(if (signsInOnItsSite(source)) SettingsPath.MessagingNetworks else SettingsPath.ReconnectNetwork(source, app)), "Data sources",
+        Landing.Page(
+            if (fromPhone && !signsInOnItsSite(source)) SettingsPath.ReconnectNetwork(source, app) else SettingsPath.MessagingNetworks,
+        ), "Data sources",
     )
     data object PendantFull : SettingsAlert("pendantFull", "Pendant", "pendant", "Sync now", Landing.SyncPendant, "Pendant")
     /** Any other step that worked and broke. */
@@ -137,7 +139,8 @@ sealed class SettingsAlert(
             // What the computer said before it went away may no longer be so.
             if (facts.isOutOfReach) return listOf(if (facts.isOffline) Offline else OutOfReach) + pendant
             val on = facts.integrations.orEmpty().filter { it.state != Integration.State.Off && !it.isOff }
-            val signedOut = on.filter { it.isSignedOut && it.holds != null && it.network != null }.map { SignedOut(it.network!!, it.name) }
+            val signedOut = on.filter { it.hasStopped && it.holds != null && it.network != null }
+                .map { SignedOut(it.network!!, it.name, fromPhone = it.canReconnectFromPhone == true) }
             val view = facts.view ?: return listOfNotNull(facts.problem?.let(::NotLetIn)) + signedOut + pendant
             // Each of these has its own card.
             val said = setOf("ai", "full_disk_access", "backup") + if (signedOut.isEmpty()) emptySet() else setOf("messaging")

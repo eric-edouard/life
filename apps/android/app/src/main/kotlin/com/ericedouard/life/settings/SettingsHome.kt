@@ -55,8 +55,6 @@ import kotlinx.serialization.json.JsonPrimitive
     val needsFullDiskAccess: Boolean get() = requirements.any { it.kind == "permission" && it.check == "full_disk_access" && it.done == false }
     /** The messaging network it is; null for anything else. */
     val network: String? get() = id.removePrefix("network:").takeIf { it != id }
-    /** Stopped, and a phone can sign it in again. */
-    val isSignedOut: Boolean get() = hasStopped && canReconnectFromPhone == true
 
     fun isMissing(kind: String, with: String? = null) = requirements.any { it.kind == kind && it.done == false && (with == null || it.with == with) }
 

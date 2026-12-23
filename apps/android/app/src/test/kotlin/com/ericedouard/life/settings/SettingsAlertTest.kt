@@ -147,6 +147,13 @@ class SettingsAlertTest {
         assertTrue(off.needs(SettingsReminders(), now).isSettled)
     }
 
+    @Test fun aSignedOutAppThisPhoneCannotSignInIsStillSaid() {
+        val whatsapp = Integration("network:whatsapp", "WhatsApp", "messaging", needsSignIn = true, state = Integration.State.WaitingOnUser, holds = "12 messages")
+        val alert = facts(view(), whatsapp).alerts().single() as SettingsAlert.SignedOut
+        assertEquals("Open" to Landing.Page(SettingsPath.MessagingNetworks), alert.button to alert.landing)
+        assertEquals(emptyList<String>(), facts(view(), whatsapp.copy(setup = Integration.Setup.Off)).ids())
+    }
+
     @Test fun theUnknownIsNeverBroken() {
         assertEquals(emptyList<String>(), facts(null).ids())
         val odd = facts(view(mapOf("backup" to "newer than this app", "newer step" to "needed")))
