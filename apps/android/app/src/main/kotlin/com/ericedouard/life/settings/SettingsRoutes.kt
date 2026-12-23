@@ -3,14 +3,19 @@ package com.ericedouard.life.settings
 import kotlinx.serialization.Serializable
 
 /** One of Settings' seven areas, each with its page. */
-@Serializable enum class SettingsArea(val id: String, val title: String) {
-    Pendant("pendant", "Pendant"),
-    Phone("phone", "Phone"),
-    Computer("computer", "Computer"),
-    Interruptions("interruptions", "Interruptions"),
-    Automation("automation", "Automation"),
-    Privacy("privacy", "Privacy"),
-    AiUsage("ai-usage", "AI usage"),
+@Serializable enum class SettingsArea(
+    val id: String,
+    val title: String,
+    /** The page one level under it, named for what it holds. */
+    val placeTitle: String,
+) {
+    Pendant("pendant", "Pendant", "Voice and alerts"),
+    Phone("phone", "Phone", "Text and messaging"),
+    Computer("computer", "Computer", "Connection and setup"),
+    Interruptions("interruptions", "Interruptions", "Alerts and wording"),
+    Automation("automation", "Automation", "Agents and apps"),
+    Privacy("privacy", "Privacy", "People and services"),
+    AiUsage("ai-usage", "AI usage", "Accounts and models"),
 }
 
 @Serializable enum class PhonePage(val id: String) {
