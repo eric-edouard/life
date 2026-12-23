@@ -1168,6 +1168,83 @@ internal func claudeSignInCancel() async throws {
     #expect(setup.flows["ai"]?.why == "Cancelled." && !setup.isAIRunning && setup.aiAnswer == nil)
 }
 
+/// Life running on Claude, which works, with `ai <pick>` changing what `life settings` answers.
+@MainActor private func replayOnClaude() throws -> Replay {
+    let replay: Replay = try Replay(started: true)
+    replay.integrations = [try fixtureIntegration("ai", ["state": "working"])]
+    replay.replies["settings"] = (0, #"{"engine":"claude"}"#, "")
+    replay.holdRun = { args in
+        if args.first == "ai" { replay.replies["settings"] = (0, #"{"engine":"\#(args[1])"}"#, "") }
+    }
+    return replay
+}
+
+@MainActor
+@Test("ai-change-kept: a working AI stays until the new one is signed in; a cancel or a quit halfway saves nothing")
+internal func aiChangeKeepsTheWorkingOne() async throws {
+    let replay: Replay = try replayOnClaude()
+    let (gate, release): (AsyncStream<Void>, AsyncStream<Void>.Continuation) = AsyncStream<Void>.makeStream()
+    var isHeld = true
+    let stream: @MainActor ([String], @escaping @MainActor (String) -> Void) async -> Int32 = { args, _ in
+        if isHeld, args == ["sign-in", "codex"] { for await _ in gate { break } }
+        return 0
+    }
+    let setup: Setup = replay.setup(step: .ai, streamHandler: stream)
+    defer { release.finish(); replay.supervisor.stop(); setup.pause() }
+    await setup.readSettings()
+    await setup.refresh()
+
+    // Halfway: nothing is saved yet, so a Life that quits here opens again on Claude.
+    let picked: Task<Void, Never> = Task { await setup.pick(.codexCLI) }
+    try await eventually { replay.streamed.contains(["sign-in", "codex"]) }
+    #expect(!replay.ran.contains { $0.first == "ai" })
+    let reopened: Setup = replay.setup(step: .ai)
+    defer { reopened.pause() }
+    await reopened.readSettings()
+    await reopened.refresh()
+    #expect(reopened.configuredEngine == "claude" && reopened.aiCardStatus("claude") == .inUse)
+
+    // Cancelled, even if the sign-in ends well just after.
+    setup.cancelFlow("ai")
+    release.finish()
+    await picked.value
+    #expect(setup.flows["ai"]?.why == "Cancelled." && !replay.ran.contains { $0.first == "ai" })
+    #expect(setup.aiReadiness?.memory == .ready("Claude") && setup.aiAnswer == "Continue")
+    setup.changeAIAccount()
+    #expect(setup.aiCardStatus("claude") == .inUse && setup.aiCardStatus("codex") == .setUp)
+
+    // Signed in, it is saved.
+    isHeld = false
+    await setup.pick(.codexCLI)
+    #expect(replay.ran.contains(["ai", "codex"]) && setup.configuredEngine == "codex" && !setup.needsAICommand)
+    #expect(setup.flows["ai"]?.done == true && setup.aiAnswer == "Continue")
+}
+
+@MainActor @Test("ai-change-credits: a change to DeepSeek is saved once his credits are in, before its first word")
+internal func aiChangeWaitsForCredits() async throws {
+    let replay: Replay = try replayOnClaude()
+    var hasCredits = false
+    let setup: Setup = replay.setup(step: .ai) { args, _ in
+        args == ["sign-in", "openrouter", "credits"] && !hasCredits ? 1 : 0
+    }
+    defer { replay.supervisor.stop(); setup.pause() }
+    await setup.readSettings()
+    await setup.refresh()
+    await setup.pick(.openrouter)
+    #expect(setup.flows["ai"]?.at == 1 && setup.flows["ai"]?.failed == true)
+    #expect(!replay.ran.contains { $0.first == "ai" } && setup.configuredEngine == "claude")
+
+    hasCredits = true
+    replay.integrations = [
+        try fixtureIntegration(
+            "ai",
+            ["state": "working", "requirements": [["with": "openrouter", "kind": "credits", "done": true]]])
+    ]
+    await setup.runFlow("ai")
+    #expect(replay.ran.contains(["ai", "openrouter"]) && setup.configuredEngine == "openrouter")
+    #expect(setup.flows["ai"]?.done == true)
+}
+
 @MainActor @Test("codex-setup-update-remove-models: update, remove and compatible model selection")
 internal func codexUpdateRemoveAndModels() async throws {
     let replay: Replay = try Replay(started: true)

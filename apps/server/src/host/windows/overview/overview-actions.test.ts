@@ -58,9 +58,9 @@ test("WhatsApp tried again: with no archive to hold it the archive starts and th
   };
   const press = overviewActions({
     onMutate: undefined,
-    restart: (part) => {
+    retry: (part) => {
       restarted.push(part);
-      return true;
+      return Promise.resolve(true);
     },
     run: () => Promise.resolve({ code: 0 }),
     whatsapp: live,

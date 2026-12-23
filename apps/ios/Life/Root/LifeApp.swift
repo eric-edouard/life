@@ -574,5 +574,17 @@ extension View {
         environment(app.capture).environment(\.library, app.library).environment(app.sync).environment(app.life)
             .environment(app.playback).environment(app.appleHealth).environment(app.onboarding)
             .environment(\.facePictures, (app.life.parties.pictures).images)
+            .stores(in: app.life)
+    }
+
+    /// What Life says, each kind in its own store, read from here and never through `LifeStore`
+    /// (`scripts/gates/ios-life-store.test.ts`): each is one instance, for as long as `life` is.
+    private func stores(in life: LifeStore) -> some View {
+        environment(life.cards).environment(life.messaging).environment(life.thread).environment(life.composers)
+            .environment(life.hostUpdates).environment(life.parties).environment(life.toasts)
+            .environment(life.designReadStore).environment(life.settingsStore).environment(life.instructionsStore)
+            .environment(life.integrationsStore).environment(life.agentsStore).environment(life.agentWorkStore)
+            .environment(life.peopleStore).environment(life.personStore).environment(life.mattersStore)
+            .environment(life.linksStore)
     }
 }

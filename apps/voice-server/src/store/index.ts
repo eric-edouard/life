@@ -5,6 +5,7 @@ export {
   archiveFile,
   assertEmptyArchive,
   lastArchiveCheck,
+  OccupiedError,
   readArchiveCounts,
   readLiveRanges,
   readReferencedAudioKeys,

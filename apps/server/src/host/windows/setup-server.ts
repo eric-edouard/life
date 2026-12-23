@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 
 import { AddressLabel } from "@life/web-relay/wire";
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { renderSVG } from "uqr";
 import { z } from "zod";
 
@@ -41,7 +42,7 @@ import type { SetupReporter } from "../setup/setup-reporting";
 import { createSetupReporter } from "../setup/setup-reporting";
 import { appAnswer, setupCatalogOf } from "../status/app-answer";
 import { overviewFileOf, overviewRoutes } from "./overview/overview-page";
-import type { OverviewHost } from "./overview/overview-page";
+import type { OverviewPageHost } from "./overview/overview-page";
 import setupHtml from "./setup/index.html" with { type: "file" };
 import setupActionsJs from "./setup/setup-actions.js" with { type: "file" };
 import setupAddressJs from "./setup/setup-address.js" with { type: "file" };
@@ -203,6 +204,7 @@ const WHOLE_COMMANDS = new Set([
   "sign-in claude",
   "sign-in claude install",
   "sign-in openrouter",
+  "sign-in openrouter credits",
   "voice status",
 ]);
 
@@ -290,7 +292,10 @@ const isSetupLanguagesCommand = (
 ): boolean => {
   if (
     rest.length !== 2 ||
-    !(rest[1] === "mai" || (rest[1] === "local" && bundled()))
+    !(
+      rest[1] === "mai" ||
+      ((rest[1] === "local" || rest[1] === "hybrid") && bundled())
+    )
   ) {
     return false;
   }
@@ -600,7 +605,7 @@ export function serveSetup(
   reporter: SetupReporter = createSetupReporter(),
   whatsapp?: ReturnType<typeof whatsappLive>,
   isAdmitted: () => boolean = () => true,
-  overviewHost?: OverviewHost
+  overviewHost?: OverviewPageHost
 ): SetupServer {
   const key = keyRefusal();
   const speech = speechInstallation(run, reporter, onMutate);
@@ -633,6 +638,15 @@ export function serveSetup(
       await next();
       return undefined;
     })
+    // What the page asks is small. An upload counts its own bytes (`whatsapp-import.ts`, `export-upload.ts`).
+    .on(
+      "POST",
+      ["/run", "/event", "/overview/press", "/overview/import"],
+      bodyLimit({
+        maxSize: 1024 * 1024,
+        onError: () => text("too large", 413),
+      })
+    )
     .get("/whatsapp", () => {
       const { state, qr } = whatsapp?.status() ?? { state: "idle", qr: "" };
       return Response.json(
@@ -712,7 +726,7 @@ export function serveSetup(
     hostname: "127.0.0.1",
     // A command can be silent for minutes (a sign-in waiting for his browser, a backup): never cut it.
     idleTimeout: 0,
-    // An assistant's export has its own limit (`export-upload.ts`).
+    // Each route has its own limit: an assistant's export is far over Bun's.
     maxRequestBodySize: Number.MAX_SAFE_INTEGER,
     port: 0,
   });

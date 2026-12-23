@@ -211,6 +211,7 @@ test("setup runs these commands and no others", () => {
     ["sign-in", "claude", "install"],
     ["sign-in", "claude"],
     ["sign-in", "openrouter"],
+    ["sign-in", "openrouter", "credits"],
     ["voice", "status"],
     ["setup-languages", JSON.stringify(["English", "Thai"]), "mai"],
     ["connect-google", "sam@example.com"],

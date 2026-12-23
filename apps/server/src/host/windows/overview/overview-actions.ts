@@ -41,14 +41,14 @@ const ADDRESS = /^[^\s-]\S*@\S+$/u;
 export function overviewActions({
   onMutate,
   open = openInBrowser,
-  restart = () => false,
+  retry = () => Promise.resolve(false),
   run,
   whatsapp,
 }: {
   onMutate: (() => void) | undefined;
   open?: (url: string) => Promise<boolean>;
-  /** Starts one of the supervisor's children again; false when it runs none of that name. */
-  restart?: (part: string) => boolean;
+  /** Starts one of the supervisor's children again; false when it runs none of that name, or keeps it stopped. */
+  retry?: (part: string) => Promise<boolean>;
   run: SetupRunner;
   whatsapp:
     | Pick<ReturnType<typeof whatsappLive>, "command" | "hasArchive" | "status">
@@ -63,7 +63,7 @@ export function overviewActions({
       return false;
     }
     return (await whatsapp.command("sync"))
-      ? whatsapp.hasArchive() || restart("archive")
+      ? whatsapp.hasArchive() || (await retry("archive"))
       : ["connected", "starting"].includes(whatsapp.status().state);
   }
 
@@ -149,7 +149,7 @@ export function overviewActions({
       case "retry": {
         // Windows links WhatsApp itself; every other part is a child of the supervisor's.
         return (
-          does.part === "whatsapp" ? await linkAgain() : restart(does.part)
+          does.part === "whatsapp" ? await linkAgain() : await retry(does.part)
         )
           ? {}
           : { why: "Life couldn’t start this again." };
@@ -162,7 +162,8 @@ export function overviewActions({
         return end;
       }
       default: {
-        // `activity` and `import` are the page's own. `permission` is macOS's, and a browser gives no recordings' folder.
+        // `activity` and `import` are the page's own. `permission` is macOS's. A browser gives no
+        // recordings' folder: the tray's Imports asks for it.
         return NOT_HERE;
       }
     }

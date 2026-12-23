@@ -1,3 +1,4 @@
+import LifeMessaging
 import LifeNavigation
 import LifeReadState
 import LifeWire
@@ -10,10 +11,11 @@ import SwiftUI
 struct SettingsSectionPage: View {
     let id: String
     @Binding var path: [SettingsPath]
-    @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settings
+    @Environment(ReadStore<InstructionsView>.self) private var instructions
 
     var body: some View {
-        let view = life.settings.value
+        let view = settings.value
         let isMessaging = id == MessagingSettings.section
         SettingsScroll(spacing: Metrics.Spacing.xl + Metrics.Spacing.xs) {
             if isMessaging {
@@ -23,7 +25,7 @@ struct SettingsSectionPage: View {
             if !isMessaging { setupSteps }
             SettingsSectionParts(id: id, isBefore: true, path: $path)
             // His defaults on Everything lead their section, written as his instructions.
-            ForEach(life.instructions.value?.defaults?.filter { $0.section == id } ?? []) { row in
+            ForEach(instructions.value?.defaults?.filter { $0.section == id } ?? []) { row in
                 LiveSettingRow(setting: row.setting, instruction: row.pick)
             }
             ForEach(
@@ -49,7 +51,7 @@ struct SettingsSectionPage: View {
     }
 
     @ViewBuilder private var setupSteps: some View {
-        if let view = life.settings.value, let words = view.macStepWords, !view.macSteps(in: id).isEmpty {
+        if let view = settings.value, let words = view.macStepWords, !view.macSteps(in: id).isEmpty {
             MacStepRows(steps: view.macSteps(in: id), words: words)
         }
     }
@@ -58,11 +60,12 @@ struct SettingsSectionPage: View {
 private struct MessagingRefreshable: ViewModifier {
     let enabled: Bool
     @Environment(LifeStore.self) private var life
+    @Environment(MessagingStore.self) private var messaging
 
     func body(content: Content) -> some View {
         if enabled {
             content.refreshes {
-                async let chats: Void = life.messaging.list.refresh()
+                async let chats: Void = messaging.list.refresh()
                 async let integrations: Void = life.refreshIntegrations()
                 _ = await (chats, integrations)
             }

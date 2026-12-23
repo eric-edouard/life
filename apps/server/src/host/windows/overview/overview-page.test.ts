@@ -123,9 +123,9 @@ const setup = serveSetup(
       }
       return Response.json(host.lines);
     },
-    restart: (part) => {
+    retry: (part) => {
       host.restarted.push(part);
-      return part !== "chat-sync";
+      return Promise.resolve(part !== "chat-sync");
     },
     uploads: { dir, most: 2000 },
   }
@@ -191,6 +191,25 @@ test("the page runs its own files alone, and everything but its files wants the 
       ).status
     ).toBe(403);
   }
+  expect(host.ran).toEqual([]);
+});
+
+test("a request that holds more than 1 MiB is refused before it is read, told its size or not", async () => {
+  const body = "x".repeat(1024 * 1024 + 1);
+  for (const path of [
+    "/run",
+    "/event",
+    "/overview/press",
+    "/overview/import",
+  ]) {
+    expect((await post(path, body)).status).toBe(413);
+    expect(
+      (await fetch(`${origin}${path}`, { body, method: "POST" })).status
+    ).toBe(401);
+  }
+  // Sent in pieces, with no size: never run either.
+  const pieces = await post("/run", new Blob([body]).stream());
+  expect(pieces.ok).toBe(false);
   expect(host.ran).toEqual([]);
 });
 

@@ -653,7 +653,10 @@ private func lose(_ fixture: ScannerFixture, where isLost: (UInt64) -> Bool) thr
     #expect(try seconds(timeline["sentThrough"]) == 0, "the server waits for it")
 }
 
-@Test(arguments: [408, 530, 503]) func repeatedOutagesNeverLengthenTheRetryWaitOrSkipSpeech(status: Int) async throws {
+/// 502 is the gateway's own answer while the voice server is stopped (an import of voice recordings, for one).
+@Test(arguments: [408, 502, 530, 503]) func repeatedOutagesNeverLengthenTheRetryWaitOrSkipSpeech(status: Int)
+    async throws
+{
     let host = "recovery-\(UUID().uuidString).test"
     let fixture = try ScannerFixture()
     try await fixture.store(0..<60)
@@ -682,7 +685,8 @@ private func lose(_ fixture: ScannerFixture, where isLost: (UInt64) -> Bool) thr
 
 /// A refusal of the fragment itself is skipped after three tries, so the speech after it goes; an outage or a refused
 /// token never is.
-@Test(arguments: [(413, true), (503, false), (401, false)]) func aFragmentRefusedForItselfIsSkippedAfterThreeTries(
+@Test(arguments: [(413, true), (502, false), (503, false), (401, false)])
+func aFragmentRefusedForItselfIsSkippedAfterThreeTries(
     status: Int, skipped: Bool
 ) async throws {
     let host = "skip-\(UUID().uuidString).test"

@@ -92,6 +92,9 @@ public final class Setup {
     /// Whether the AI's pick still has to be started: the command `pick` chose, run before its flow's first line and again
     /// by that line's fix, cleared once the command worked.
     public var needsAICommand = false
+    /// Life has an AI already: the new pick is saved only once its sign-in worked, so a cancel or a quit keeps the old
+    /// one.
+    public internal(set) var savesAIAfterSignIn = false
     /// Engine configured in `settings.json`, when read.
     public internal(set) var configuredEngine: String?
     /// Where voice is transcribed (`voice.transcriber`), once chosen.

@@ -244,7 +244,7 @@ internal struct AIMemoryControls: View {
     @ViewBuilder
     private func flowTile(_ flow: Flow) -> some View {
         Tile {
-            if setup.needsAICommand {
+            if setup.needsAICommand && !setup.savesAIAfterSignIn {
                 StepLine(number: 1, words: "Set up Life on this Mac", state: flow.failed ? .failed : .now)
                 if let why = flow.why {
                     HStack {

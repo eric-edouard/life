@@ -22,7 +22,7 @@ jobs:
     name: Windows tray desktop probe
     if: inputs.release == ''
     runs-on: windows-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -35,7 +35,7 @@ jobs:
         run: go test -mod=readonly ./...
       # Runs without the dependencies: it starts tray.ps1 from the checkout.
       - name: Probe the tray on the interactive desktop
-        timeout-minutes: 5
+        timeout-minutes: 8
         shell: powershell
         run: ./scripts/packaging/check-windows-tray.ps1 -Out "$env:RUNNER_TEMP\tray-probe"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -215,6 +215,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Unit tests failed' }
           bun test src/memory/matters/matter-index.test.ts -t 'matter-index-rebuild-while-held|matter-index-recovers'
           if ($LASTEXITCODE -ne 0) { throw 'The matter index was not rebuilt' }
+          # A voice import's process killed on Windows frees the archive for the voice server.
+          Set-Location ../voice-server
+          bun test src/db.test.ts -t 'an archive lock dies with its process'
+          if ($LASTEXITCODE -ne 0) { throw 'The archive lock outlived its process' }
       - name: Install silently and compare the installed files
         if: "!cancelled() && steps.package.outcome == 'success'"
         timeout-minutes: 5

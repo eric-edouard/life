@@ -1,3 +1,4 @@
+import LifeReadState
 import LifeWire
 import LifeUI
 import SwiftUI
@@ -6,12 +7,14 @@ import SwiftUI
 /// can be hidden from memory and shown again (`memory.hiddenSources`), his tap alone after "Are you sure?".
 struct YourDataRows: View {
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settings
+    @Environment(ReadStore<IntegrationList>.self) private var integrations
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @State private var failure: String?
 
     var body: some View {
-        let sources = Self.sourcesOf(life.integrations.value)
-        let setting = life.settings.value?.setting(HiddenSources.key)
+        let sources = Self.sourcesOf(integrations.value)
+        let setting = settings.value?.setting(HiddenSources.key)
         let hidden = HiddenSources.of(setting?.value)
         // A VStack, never a Group: an empty Group has no view to hang `.task` on, so a cold open would load nothing.
         VStack(spacing: Metrics.Spacing.zero) {
@@ -46,7 +49,7 @@ struct YourDataRows: View {
         }
         .task {
             await life.refreshIntegrations()
-            if life.settings.value == nil { await life.refreshSettings() }
+            if settings.value == nil { await life.refreshSettings() }
         }
     }
 

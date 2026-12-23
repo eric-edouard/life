@@ -92,13 +92,13 @@ const readGateway = (path: string) =>
     signal: AbortSignal.timeout(READ_MS),
   });
 
-/** What the window needs of this PC beyond setup's page: the supervisor gives `restart`, a test the rest. */
-export interface OverviewHost {
+/** What the window needs of this PC beyond setup's page: the supervisor gives `retry`, a test the rest. */
+export interface OverviewPageHost {
   isKeyUnsaved?: () => boolean;
   open?: typeof openInBrowser;
   /** One of the gateway's local reads. */
   read?: (path: string) => Promise<Response>;
-  restart?: (part: string) => boolean;
+  retry?: (part: string) => Promise<boolean>;
   uploads?: { dir?: string; most?: number; waitsMs?: number };
 }
 
@@ -121,7 +121,7 @@ export function overviewRoutes({
     isKeyUnsaved = isBackupKeyUnsaved,
     open,
     read = readGateway,
-    restart,
+    retry,
     uploads,
   } = {},
   isOwnPage,
@@ -129,7 +129,7 @@ export function overviewRoutes({
   run,
   whatsapp,
 }: {
-  host?: OverviewHost | undefined;
+  host?: OverviewPageHost | undefined;
   isOwnPage: (req: Request) => boolean;
   onMutate: (() => void) | undefined;
   run: SetupRunner;
@@ -140,7 +140,7 @@ export function overviewRoutes({
     run,
     whatsapp,
     ...(open && { open }),
-    ...(restart && { restart }),
+    ...(retry && { retry }),
   });
   const exports = exportUploads({ ...uploads, run });
   const app = new Hono();

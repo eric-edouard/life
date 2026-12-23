@@ -65,9 +65,13 @@ export const createClaudeLines = ({ command, draw }) => {
       if (controller.signal.aborted || out.aborted) {
         return { ok: false, why: CANCELLED };
       }
+      const { error } = /** @type {{ error?: string }} */ (out);
       return out.code === 0
         ? { ok: true }
-        : { ok: false, why: out.error || line.why };
+        : {
+            ok: false,
+            why: error === undefined || error === "" ? line.why : error,
+          };
     } finally {
       if (line.controller === controller) {
         line.controller = undefined;
@@ -111,9 +115,11 @@ export async function runFlowSteps(flow, { before, draw, onStartLine }) {
         ? outcome.ok === true
         : Boolean(outcome);
     if (!isOk) {
-      flow.why =
-        (typeof outcome === "object" && outcome !== null && outcome.why) ||
-        line.why;
+      const why =
+        typeof outcome === "object" && outcome !== null && "why" in outcome
+          ? outcome.why
+          : "";
+      flow.why = typeof why === "string" && why !== "" ? why : (line.why ?? "");
       flow.running = false;
       draw();
       return false;
@@ -203,7 +209,57 @@ const backupAnswerOf = (S) => {
   return "Back up here";
 };
 
+/** The ticked languages this PC's own speech doesn't cover.
+ * @param {unknown} rawState */
+const cloudOnlyLanguagesOf = (rawState) => {
+  const { computer, langs } =
+    /** @type {{ computer?: { localLanguages?: string[] } | false | null, langs: Record<string, boolean | undefined> }} */ (
+      rawState
+    );
+  const local = (computer || undefined)?.localLanguages ?? [];
+  return Object.keys(langs).filter(
+    (name) => langs[name] === true && !local.includes(name)
+  );
+};
+
+/** Where recordings are transcribed on the choice shown. The mixed one is his own tap, and only while a language he
+ * ticked needs it: this PC alone never becomes the cloud.
+ * @param {unknown} rawState
+ * @returns {"local" | "hybrid" | "mai"} */
+export const speechScopeOf = (rawState) => {
+  const { computer, isCloudForOthers, speechChoice } =
+    /** @type {{ computer?: { speech?: unknown } | false | null, isCloudForOthers?: boolean, speechChoice: string }} */ (
+      rawState
+    );
+  if (!(computer || undefined)?.speech || speechChoice === "mai") {
+    return "mai";
+  }
+  return isCloudForOthers === true && cloudOnlyLanguagesOf(rawState).length > 0
+    ? "hybrid"
+    : "local";
+};
+
+/** The mixed choice's words: which languages leave this PC, and which stay.
+ * @param {unknown} rawState */
+const mixedSpeechHtml = (rawState) => {
+  const { computer } =
+    /** @type {{ computer: { localLanguages: string[] } }} */ (rawState);
+  const list = new Intl.ListFormat("en");
+  const named = cloudOnlyLanguagesOf(rawState).filter((l) => l !== "Other");
+  const cloud =
+    named.length === 0
+      ? "Unsupported languages"
+      : `${list.format(named)} and other unsupported languages`;
+  return `<div class="say"><b>${esc(cloud)}</b> use cloud transcription, even if not selected. <b>${esc(list.format(computer.localLanguages))}</b> stay on this PC.</div><div class="priv">Sent to Microsoft Azure via OpenRouter with zero retention required, charged by use. Vocabulary hints may include names.</div>`;
+};
+
 const langsAnswerOf = (S) => {
+  if (speechScopeOf(S) === "hybrid") {
+    if (!S.voiceKeySet) {
+      return null;
+    }
+    return S.saveWhy ? "Try again" : "Use local and cloud transcription";
+  }
   if (S.computer?.speech && S.speechChoice !== "mai") {
     if (S.saveWhy) {
       return "Try again";
@@ -241,7 +297,7 @@ const aiStepAnswerOf = ({ S, aiIntegration }) => {
   if (
     S.app?.started === true &&
     S.flows.ai?.running !== true &&
-    (S.needsAI !== true || !S.flows.ai?.why) &&
+    (S.needsAI !== true || S.keepsAI === true || !S.flows.ai?.why) &&
     aiIntegration?.()?.state === "working"
   ) {
     return "Continue";
@@ -267,6 +323,9 @@ const STEP_ANSWERS = {
 export function stepAnswerOf(id, ctx) {
   if ((id === "pair" || id === "agents") && ctx.S.app?.started === false) {
     return "Set up Life…";
+  }
+  if (id === "agents" && ctx.S.flows?.ai?.running === true) {
+    return null;
   }
   return STEP_ANSWERS[id]?.(ctx) ?? null;
 }
@@ -494,6 +553,11 @@ const aiCard = (pick, status, isCollapsed) => {
   });
 };
 
+/** The first three AI cards, and the rest under More options, as on the Mac.
+ * @param {string[]} cards */
+const aiCardsHtml = (cards) =>
+  `<div class="opts">${cards.slice(0, 3).join("")}</div>${cards.length > 3 ? `<details class="more-opts"><summary>More options</summary><div class="opts">${cards.slice(3).join("")}</div></details>` : ""}`;
+
 /** An option card: a radio (but on an AI card), optional provider/storage mark, its name, one line of facts and what it costs.
  * @param {{ chosen?: string, data: string, fig?: string, figSmall?: string, iconUrl?: string, isInUse?: boolean, pick?: boolean, providerId?: string, text: string, title: string, words?: string }} o */
 export function optionCard(o) {
@@ -531,84 +595,102 @@ export function createStepsUI(ctx) {
     voicePage,
   } = ctx;
   const S = ctx.S ?? ctx.state;
+  /** The memory AI's cards and what the picked one runs: setup's own step, and part of AI accounts once Life is set up,
+   * where every card stays in sight.
+   * @param {boolean} isInAccounts */
+  const memoryControls = (isInAccounts) => {
+    const { aiInterrupted, app, flows, keepsAI, needsAI } =
+      /** @type {{ aiInterrupted?: string, app: { started?: boolean } | null, flows: { ai?: Flow }, keepsAI: boolean, needsAI: boolean }} */ (
+        /** @type {unknown} */ (S)
+      );
+    const running = flows.ai?.running === true;
+    const isSigningIn = isInAccounts && AGENTS.signIn !== undefined;
+    const picks =
+      /** @type {{ id: string, fig?: string, figSmall?: string, line: string, name: string }[]} */ (
+        /** @type {unknown} */ (
+          typeof aiPicks === "function" ? aiPicks() : (AI_PICKS ?? [])
+        )
+      );
+    const selected =
+      S.confirmingDeepSeek === true
+        ? "openrouter"
+        : (S.ai ?? (app?.started === true ? S.settings?.engine : null));
+    const readAiIntegration =
+      /** @type {(() => { problem?: string, state?: string } | undefined) | undefined} */ (
+        /** @type {unknown} */ (aiIntegration)
+      );
+    /** @param {string} id */
+    const statusOf = (id) =>
+      aiCardStatusOf(S, readAiIntegration?.()?.state, id);
+    const activePick =
+      S.confirmingDeepSeek === true
+        ? picks.find((p) => p.id === "openrouter")
+        : !isInAccounts &&
+            flows.ai !== undefined &&
+            S.ai !== null &&
+            S.ai !== ""
+          ? picks.find((p) => p.id === S.ai)
+          : undefined;
+    const cards =
+      activePick !== undefined
+        ? aiCardsHtml([aiCard(activePick, statusOf(activePick.id), true)])
+        : aiCardsHtml(
+            picks.map((pick) =>
+              aiCard(pick, statusOf(pick.id), running || isSigningIn)
+            )
+          );
+    const changeAccount =
+      activePick !== undefined && S.confirmingDeepSeek !== true && !running
+        ? '<div class="chips chips-start"><button type="button" class="chip sm quiet" data-ai-change>Change account</button></div>'
+        : "";
+    const confirmDeepSeek =
+      S.confirmingDeepSeek === true
+        ? `<div class="tile" data-deepseek-disclosure><div class="kv"><b>DeepSeek covers memory only</b><span>OpenRouter</span></div><div class="say">Ask Life and agents need a separate agent account, which you can add in AI accounts any time without a second subscription.</div><div class="say">Typical usage is $5 to $20 a month billed through OpenRouter. Separately, Life sets a $20 spending cap on your key (adjustable on OpenRouter any time) and uses zero data retention providers only.</div><div class="chips">${isInAccounts ? '<button type="button" class="chip sm" data-ai-confirm="openrouter">Continue with DeepSeek</button>' : ""}<button type="button" class="chip sm quiet" data-ai-cancel-confirm>Cancel</button></div></div>`
+        : "";
+    const interruptedLabel =
+      aiInterrupted === "codex"
+        ? "ChatGPT"
+        : aiInterrupted === "openrouter"
+          ? "DeepSeek"
+          : aiInterrupted === "claude"
+            ? "Claude"
+            : aiInterrupted === "both"
+              ? "Claude and DeepSeek"
+              : "AI";
+    const interrupted =
+      (aiInterrupted ?? "") !== "" && flows.ai === undefined
+        ? `<div class="tile" data-ai-interrupted><div class="why">${esc(interruptedLabel)} sign-in was interrupted when this page reloaded.</div><div class="chips"><button type="button" class="chip sm" data-resume-ai="${esc(aiInterrupted)}">Try again</button></div></div>`
+        : "";
+    const flow =
+      flows.ai !== undefined
+        ? `<div class="tile">${isInAccounts ? flowLines(S, "ai").replace("press Change account", "pick another account") : flowLines(S, "ai")}</div>`
+        : "";
+    const readiness =
+      isInAccounts || S.confirmingDeepSeek === true
+        ? ""
+        : aiReadinessTileOf(S, readAiIntegration?.());
+    const later =
+      activePick !== undefined &&
+      app?.started === true &&
+      (flows.ai?.why ?? "") !== "" &&
+      !running &&
+      (!needsAI || keepsAI) &&
+      readAiIntegration?.()?.state !== "working"
+        ? `<div class="chips"><button type="button" class="chip" data-skip>Set up ${esc(activePick.name)} later</button></div><div class="priv">You can pair your phone now. ${keepsAI ? "" : `Memory needs ${esc(activePick.name)}. `}Return to setup from the Life tray icon to sign in.</div>`
+        : "";
+    const codex = codexControls(S);
+    const privacy =
+      selected === "openrouter" || selected === "both"
+        ? `<div class="priv">OpenRouter keeps no copy, and Life only uses providers that promise to keep nothing (zero data retention). Life caps your key at $20; change it on OpenRouter any time.</div>`
+        : "";
+    return `${cards}${changeAccount}${confirmDeepSeek}${interrupted}${flow}${readiness}${later}${codex}${privacy}`;
+  };
   return {
     /** The voice step keeps its own state (`setup-voice.js`). */
     voice: () => /** @type {() => string} */ (voicePage)(),
-    agents: () => agentsPage(S),
-    ai() {
-      const running = S.flows.ai?.running === true;
-      const picks =
-        /** @type {{ id: string, fig?: string, figSmall?: string, line: string, name: string }[]} */ (
-          /** @type {unknown} */ (
-            typeof aiPicks === "function" ? aiPicks() : (AI_PICKS ?? [])
-          )
-        );
-      const selected =
-        S.confirmingDeepSeek === true
-          ? "openrouter"
-          : (S.ai ?? (S.app?.started ? S.settings?.engine : null));
-      const readAiIntegration =
-        /** @type {(() => { problem?: string, state?: string } | undefined) | undefined} */ (
-          /** @type {unknown} */ (aiIntegration)
-        );
-      /** @param {string} id */
-      const statusOf = (id) =>
-        aiCardStatusOf(S, readAiIntegration?.()?.state, id);
-      const activePick =
-        S.confirmingDeepSeek === true
-          ? picks.find((p) => p.id === "openrouter")
-          : S.flows.ai !== undefined && S.ai !== null && S.ai !== ""
-            ? picks.find((p) => p.id === S.ai)
-            : undefined;
-      const cards =
-        activePick !== undefined
-          ? aiCard(activePick, statusOf(activePick.id), true)
-          : picks
-              .map((pick) => aiCard(pick, statusOf(pick.id), running))
-              .join("");
-      const changeAccount =
-        activePick !== undefined && S.confirmingDeepSeek !== true && !running
-          ? '<div class="chips chips-start"><button type="button" class="chip sm quiet" data-ai-change>Change account</button></div>'
-          : "";
-      const confirmDeepSeek =
-        S.confirmingDeepSeek === true
-          ? '<div class="tile" data-deepseek-disclosure><div class="kv"><b>DeepSeek covers memory only</b><span>OpenRouter</span></div><div class="say">Ask Life and agents need a separate agent account, which you can add in AI accounts any time without a second subscription.</div><div class="say">Typical usage is $5 to $20 a month billed through OpenRouter. Separately, Life sets a $20 spending cap on your key (adjustable on OpenRouter any time) and uses zero data retention providers only.</div><div class="chips"><button type="button" class="chip sm quiet" data-ai-cancel-confirm>Cancel</button></div></div>'
-          : "";
-      const interruptedLabel =
-        S.aiInterrupted === "codex"
-          ? "ChatGPT"
-          : S.aiInterrupted === "openrouter"
-            ? "DeepSeek"
-            : S.aiInterrupted === "claude"
-              ? "Claude"
-              : "AI";
-      const interrupted =
-        S.aiInterrupted && !S.flows.ai
-          ? `<div class="tile" data-ai-interrupted><div class="why">${esc(interruptedLabel)} sign-in was interrupted when this page reloaded.</div><div class="chips"><button type="button" class="chip sm" data-resume-ai="${esc(S.aiInterrupted)}">Try again</button></div></div>`
-          : "";
-      const flow = S.flows.ai
-        ? `<div class="tile">${flowLines(S, "ai")}</div>`
-        : "";
-      const readiness =
-        S.confirmingDeepSeek === true
-          ? ""
-          : aiReadinessTileOf(S, readAiIntegration?.());
-      const later =
-        activePick !== undefined &&
-        S.app?.started &&
-        S.flows.ai?.why &&
-        !running &&
-        !S.needsAI &&
-        readAiIntegration?.()?.state !== "working"
-          ? `<div class="chips"><button type="button" class="chip" data-skip>Set up ${esc(activePick.name)} later</button></div><div class="priv">You can pair your phone now. Memory needs ${esc(activePick.name)}. Return to setup from the Life tray icon to sign in.</div>`
-          : "";
-      const codex = codexControls(S);
-      const privacy =
-        selected === "openrouter"
-          ? `<div class="priv">OpenRouter keeps no copy, and Life only uses providers that promise to keep nothing (zero data retention). Life caps your key at $20; change it on OpenRouter any time.</div>`
-          : "";
-      return `${mark()}<h2 class="q">Which AI should Life use for memory?</h2><p class="lead">Your agents send work and context to the ChatGPT or Claude subscription you choose here unless you’ve already picked an agent account. DeepSeek alone is for memory only.</p><div class="opts">${cards}</div>${changeAccount}${confirmDeepSeek}${interrupted}${flow}${readiness}${later}${codex}${privacy}`;
-    },
+    agents: () => agentsPage(S, memoryControls(true)),
+    ai: () =>
+      `${mark()}<h2 class="q">Which AI should Life use for memory?</h2><p class="lead">Your agents send work and context to the ChatGPT or Claude subscription you choose here unless you’ve already picked an agent account. DeepSeek alone is for memory only.</p>${memoryControls(false)}`,
     backup() {
       const { checkedBackup, hasBackup, saveWhy, settings } =
         /** @type {{ checkedBackup: boolean, hasBackup: boolean, saveWhy: string, settings: { backup?: { repository: string } | null } }} */ (
@@ -739,13 +821,17 @@ export function createStepsUI(ctx) {
       if (S.computer?.speech) {
         const selected = S.speechChoice || "ultra";
         const isLocal = selected !== "mai";
+        const scope = speechScopeOf({ ...S, speechChoice: selected });
         const topOptions = [
-          [isLocal ? selected : "ultra", "On this PC", isLocal],
-          ["mai", "Cloud", !isLocal],
+          [isLocal ? selected : "ultra", "On this PC", "local"],
+          ...(cloudOnlyLanguagesOf(S).length > 0
+            ? [["hybrid", "On this PC and cloud", "hybrid"]]
+            : []),
+          ["mai", "Cloud", "mai"],
         ]
           .map(
-            ([value, label, pressed]) =>
-              `<button type="button" class="val" data-speech="${value}" aria-pressed="${Boolean(pressed)}">${label}</button>`
+            ([value, label, of]) =>
+              `<button type="button" class="val" data-speech="${value}"${of === "local" ? " data-only-here" : ""} aria-pressed="${scope === of}">${label}</button>`
           )
           .join("");
         const modelPicker = isLocal
@@ -777,7 +863,8 @@ export function createStepsUI(ctx) {
             : "Other languages aren’t";
         const local = `<div class="say">Life transcribes ${esc(listOf(covered))} on this PC. ${esc(others)} supported here yet: what’s said in them may come out wrong or missing. No audio leaves this PC.</div>${modelPicker}<div class="priv">${selected === S.computer.speech.model ? "Installed on this PC." : "Keep 12 GB free for setup. Life installs speech in the background. You can continue or close setup."}</div><div class="chips"><button type="button" class="chip" data-skip>Skip for now</button></div>`;
         const cloud = `<div class="say">Life sends whole recordings to Microsoft Azure via OpenRouter.</div><div class="priv">Zero retention required. Charged by use. Vocabulary hints may include names.</div>${key}`;
-        return `${mark()}<h2 class="q">Which languages are spoken around you?</h2><div class="vals">${pills}</div>${notice}<p class="lead">Choose how Life transcribes recordings.</p><div class="vals">${topOptions}</div><div class="tile">${selected === "mai" ? cloud : local}</div>${whyLine(S.saveWhy)}`;
+        const mixed = `${mixedSpeechHtml(S)}${modelPicker}${selected === S.computer.speech.model ? "" : '<div class="priv">Keep 12 GB free for setup. Life installs speech in the background. You can continue or close setup.</div>'}${key}`;
+        return `${mark()}<h2 class="q">Which languages are spoken around you?</h2><div class="vals">${pills}</div>${notice}<p class="lead">Choose how Life transcribes recordings.</p><div class="vals">${topOptions}</div><div class="tile">${{ hybrid: mixed, local, mai: cloud }[scope]}</div>${whyLine(S.saveWhy)}`;
       }
       return `${mark()}<h2 class="q">Which languages are spoken around you?</h2><p class="lead">So Life hears your day right. Tick every one, even the occasional.</p><div class="vals">${pills}</div><div class="tile"><div class="say">This build offers cloud transcription only. If you choose it, Life sends whole recordings.</div>${key}<div class="priv">Sent to Microsoft Azure via OpenRouter with zero retention required, charged by use. Vocabulary hints may include names.</div></div>${whyLine(S.saveWhy)}`;
     },
@@ -892,7 +979,9 @@ export function createStepsUI(ctx) {
           ? "Voice notes are transcribed here on this PC."
           : transcriber === "mai"
             ? "Voice notes are transcribed in the cloud, as you chose."
-            : "Voice notes are transcribed as you chose in setup.";
+            : transcriber === "hybrid"
+              ? "Voice notes are transcribed here on this PC, and other languages in the cloud, as you chose."
+              : "Voice notes are transcribed as you chose in setup.";
       const webReadyAddress =
         typeof state.web?.address === "string" &&
         state.web.address !== "" &&
