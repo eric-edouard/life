@@ -7,7 +7,7 @@ Thread: 18421423-69a8-409d-9e6a-b3ad65a6acde
 
 ## Goal
 
-Life is quiet by default. It follows what he chose to follow and what would hurt to miss. When he opens the app, it says the one to three things that matter now, or nothing. The Inbox goes once the thread has replaced it.
+Life is quiet by default. It follows what he chose to follow and what would hurt to miss. When he opens the app, it says the one to three things that matter now, or nothing. The Inbox goes now.
 
 **Done when:** a week of real use shows (1) most matters opened were asked for or consequential, (2) he acts on most of what Life says first, (3) nothing consequential was missed, checked against the week's sources, and (4) the Inbox tab is deleted.
 
@@ -98,7 +98,7 @@ Three levels. A thing moves up only by his word or by consequence.
 - Never clears, scrolls or covers the thread. No push. At most once a day.
 
 ### PR 5 · The Inbox goes
-Detailed after PR 4 has run for a week. Needs a home first for: held and your-move cards, "Looks done" checks, Undo and Rate on settled cards, computer updates, sign-ins, unfinished onboarding, voice names, both badges, and links that open the tab. Follows #4708.
+The owner, 23 Dec 2026: he doesn't use the Inbox, "it's gonna be nuked". No week of waiting; broken setup lands first, #4735 is absorbed. Needs a home for: held and your-move cards, "Looks done" checks, Undo and Rate on settled cards, computer updates, sign-ins, unfinished onboarding, voice names, both badges, and links that open the tab. Follows #4708.
 
 ## What reaches him, and when (23 Dec, approved)
 
@@ -162,7 +162,7 @@ The line reuses the phone's existing notice for an unreachable computer. Several
 2. Broken setup: the line and the notification.
 3. The first message sees agents' open cards.
 4. "Tell now", on the path reminders use.
-5. A week of real use, then the Inbox goes.
+5. The Inbox goes, right after 2 (the owner, 23 Dec: no waiting).
 
 ### His call (answered, 23 Dec)
 
@@ -202,4 +202,4 @@ Third review on `fe6837e1a8`: one blocking, for PR 2 only (his own tick or remov
 - [x] Follow less · A02 (#4745)
 - [x] Stronger endings judge · A03 (#4754)
 - [x] Life speaks first · A04 (#4751)
-- [ ] Inbox deleted · A05 (after a week of A04)
+- [ ] Inbox deleted · A05 (now, after broken setup reaches him)
