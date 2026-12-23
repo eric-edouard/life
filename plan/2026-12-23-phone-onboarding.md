@@ -187,7 +187,11 @@ Each is one PR that lands alone.
   number filled in are here. Left: the owner registers Life with Telegram, then the secret `LIFE_TELEGRAM_APP_JSON`.
 - [x] Fewer trips to the computer · D04 (branch `t3/backup-from-phone`): powers 3 and 6. Decided while building: the test
   notification goes to every phone this person paired, by itself once notifications are allowed.
-- [ ] Sign in on the phone · D05: power 5, after its proof.
+- [x] Sign in on the phone · D05 (branch `t3/sign-in-on-the-phone`; no real account or real iPhone yet): power 5.
+  Decided while building: the computer replays the caught redirect to whatever waits for it, for every AI provider, so
+  the code never passes through T3's calls; a device code, a pasted code or a key stays on the computer; memory's own AI
+  stays there too, since it signs in apart from the agent accounts; the Google address is a field, filled in; the sheet is
+  `ASWebAuthenticationSession`.
 - [ ] Leftovers · D06: the `google` Mac step and the Mac window no longer ask to reconnect while offline; `readGoogle`'s
   offline mapping gets its test; the privacy link in the app; App Review's demo path (#1955) still reaches the thread.
 

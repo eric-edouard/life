@@ -323,7 +323,7 @@ key`, on stdin, never an argument).
 
 The one list; nothing else leaves. A setting that widens it (`leaves`, `wire/settings/setting-definitions.ts`) changes only on
 typed words or a tap, and only after his "Are you sure?"; his keys and sign-ins are never settings: they are set on his
-Mac only, never through Ask Life or a phone field (exceptions: a card's site sign-in from his phone's own sign-in form, and the logins he saves from it on his phone, below). The voice server (`apps/voice-server`), its own process, keeps its own in
+Mac only, never through Ask Life or a phone field (exceptions: a card's site sign-in from his phone's own sign-in form, and the logins he saves from it on his phone, below; signing in to an AI account or Google from his phone, below). The voice server (`apps/voice-server`), its own process, keeps its own in
 [docs/voice/SECURITY.md](docs/voice/SECURITY.md).
 
 - On Mac one WhatsApp linked device receives messages and sends approved drafts. Disconnect it from Linked Devices on the phone. The optional Desktop import reads local history only after a request and checks the account before copying. Opening the Mac App Store sends Apple the public WhatsApp app ID, with no chat or account details.
@@ -405,6 +405,13 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   23 Dec 2026). His computer hands it to his phone's app alone, over the end-to-end encrypted Mac link alone (`host/http/backup-routes.ts`:
   never the web address, a connector tool, an agent or another paired app), until the phone says it has it, then never again; it is never logged.
   iCloud Keychain off: it stays on that iPhone. Off: start the backup on the computer and keep the key oneself.
+- To the sign-in page of his AI account's provider or of Google, from his phone, when he taps Sign in there (his "Yes, to
+  all" of 23 Dec 2026): his computer starts the sign-in and hands the phone app alone, over the Mac link alone, the
+  page's URL (`host/http/computer-sign-in-routes.ts`); the page opens in iOS's sign-in sheet
+  (`ASWebAuthenticationSession`, sharing Safari's cookies), and its last redirect, which carries a one-time code, ends on
+  a loopback listener in the app and goes back over the Mac link. The computer finishes the sign-in as it would there; the
+  provider learns nothing it would not, but the phone's IP address. The code is never logged or kept, on either side, and
+  Google's goes to gog on stdin. Off: finish at the computer.
 - To the model provider he chose: the text Life reads, only through the hosts he chose and never one that keeps
   prompts (`docs/operations.md`, "Model engines"): his Claude (Anthropic, `api.anthropic.com`) or Codex (OpenAI, `chatgpt.com`) subscription through its own CLI, or with his
   key OpenRouter (`openrouter.ai`) or allmodels.io (`api.allmodels.io`). Phone & FaceTime call lines reach the model exactly as WhatsApp
@@ -951,7 +958,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   a basic (undone). Nothing leaves the Mac; the notification is the Mac's own.
 - **Keys and sign-ins are Mac steps only**: no connector argument, Ask Life's words or phone field ever takes one (a model
   provider reads Ask Life's words). A key is entered on the Mac, in setup, where the helper verbs keep it. Exceptions: a
-  sign-in card's form (`POST /sign-in`, `POST /sign-in/code`, D1 of 17 Dec 2026, keeps nothing), his backup's key going the other way,
+  sign-in card's form (`POST /sign-in`, `POST /sign-in/code`, D1 of 17 Dec 2026, keeps nothing), the one-time code that ends a
+  sign-in he made on his phone (`POST /computer-sign-in/finish`, above), his backup's key going the other way,
   to his phone (`POST /backup/start`, above), and `POST /vault/1password/connect`
   (his ruling D4 of 18 Dec 2026: the token is pasted on his phone, `host/http/vault-connect-route.ts`;
   keeps `{token, vaultId, vaultName}` in `SECRETS.onePassword`, mode 0600, out of exports and backups, under the same Mac-user boundary
