@@ -9,50 +9,10 @@ import java.nio.ByteOrder
 /** A recording as his computer takes it: one Ogg Opus stream (RFC 7845), mono, 24 kbit/s, as the iPhone's. */
 object OggOpus {
     /** Encodes 16 kHz mono 16-bit PCM, faster than it plays; never on the main thread. */
-    fun encode(pcm: ByteArray): ByteArray {
-        val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_OPUS)
-        try {
-            val format = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_OPUS, 16_000, 1)
-            format.setInteger(MediaFormat.KEY_BIT_RATE, 24_000)
-            codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-            codec.start()
-            val packets = mutableListOf<ByteArray>()
-            var preSkip = USUAL_PRE_SKIP
-            // The encoder answers late by its pre-skip: silence after his last word pushes it out.
-            val whole = pcm.copyOf(pcm.size - pcm.size % 2 + TAIL)
-            val info = MediaCodec.BufferInfo()
-            var given = 0
-            var isEnded = false
-            while (true) {
-                if (!isEnded) {
-                    val input = codec.dequeueInputBuffer(WAIT_MICROS)
-                    if (input >= 0) {
-                        // One packet's worth at a time, so each output is one packet.
-                        val size = minOf(FRAME, whole.size - given)
-                        codec.getInputBuffer(input)!!.put(whole, given, size)
-                        isEnded = given + size == whole.size
-                        codec.queueInputBuffer(input, 0, size, given / 2 * 1_000_000L / 16_000, if (isEnded) MediaCodec.BUFFER_FLAG_END_OF_STREAM else 0)
-                        given += size
-                    }
-                }
-                val output = codec.dequeueOutputBuffer(info, if (isEnded) WAIT_MICROS else 0)
-                if (output == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
-                    codec.outputFormat.getByteBuffer("csd-0")?.let { preSkipIn(it.bytes()) }?.let { preSkip = it }
-                }
-                if (output < 0) continue
-                val bytes = codec.getOutputBuffer(output)!!.run {
-                    position(info.offset).limit(info.offset + info.size)
-                    bytes()
-                }
-                if (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0) preSkipIn(bytes)?.let { preSkip = it }
-                else if (bytes.isNotEmpty()) packets += bytes
-                codec.releaseOutputBuffer(output, false)
-                if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
-            }
-            return file(packets, preSkip, samples = pcm.size / 2 * 3L)
-        } finally {
-            codec.release()
-        }
+    fun encode(pcm: ByteArray): ByteArray = OpusEncoder().use {
+        it.add(pcm)
+        it.finish()
+        file(it.packets, it.preSkip, samples = pcm.size / 2 * 3L)
     }
 
     /** The stream of `packets`, 20 ms each, holding `samples` at 48 kHz: always the same bytes for the same packets, so his
@@ -91,15 +51,6 @@ object OggOpus {
 
     private val CRC = IntArray(256) { at -> (0 until 8).fold(at shl 24) { crc, _ -> (crc shl 1) xor (if (crc < 0) 0x04C11DB7 else 0) } }
 
-    /** The encoder's own header, alone or among others, holds its pre-skip. */
-    private fun preSkipIn(config: ByteArray): Int? {
-        val head = String(config, Charsets.ISO_8859_1).indexOf("OpusHead")
-        if (head < 0 || config.size < head + 12) return null
-        return ByteBuffer.wrap(config).order(ByteOrder.LITTLE_ENDIAN).getShort(head + 10).toInt() and 0xFFFF
-    }
-
-    private fun ByteBuffer.bytes() = ByteArray(remaining()).also { duplicate().get(it) }
-
     private fun little(size: Int, write: ByteBuffer.() -> Unit): ByteArray = ByteBuffer.allocate(size).order(ByteOrder.LITTLE_ENDIAN).apply(write).array()
 
     private const val BEGINS = 2
@@ -109,11 +60,102 @@ object OggOpus {
     private const val PACKETS_A_PAGE = 50
     /** 20 ms at 48 kHz, in which Ogg Opus counts. */
     private const val PACKET = 960L
-    /** 20 ms of PCM, in bytes. */
-    private const val FRAME = 640
-    /** 60 ms, more than any encoder's pre-skip. */
-    private const val TAIL = 3 * FRAME
-    /** 6.5 ms at 48 kHz, libopus's at 16 kHz. */
-    private const val USUAL_PRE_SKIP = 312
-    private const val WAIT_MICROS = 10_000L
+}
+
+/** Android's own Opus encoder, given a recording in pieces of any size. One thread at a time, never the main one. */
+internal class OpusEncoder : AutoCloseable {
+    private val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_OPUS)
+    private val info = MediaCodec.BufferInfo()
+    private var given = 0L
+    private var rest = ByteArray(0)
+    private var isOver = false
+
+    /** 20 ms each. */
+    val packets = mutableListOf<ByteArray>()
+    /** How late it answers, in 48 kHz samples; until it says, libopus's own at 16 kHz. */
+    var preSkip = 312
+        private set
+
+    init {
+        try {
+            val format = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_OPUS, 16_000, 1)
+            format.setInteger(MediaFormat.KEY_BIT_RATE, 24_000)
+            codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            codec.start()
+        } catch (e: Exception) {
+            codec.release()
+            throw e
+        }
+    }
+
+    fun add(pcm: ByteArray) {
+        val all = rest + pcm
+        val whole = all.size - all.size % FRAME
+        for (at in 0 until whole step FRAME) give(all, at)
+        rest = all.copyOfRange(whole, all.size)
+    }
+
+    /** The rest, and the silence that pushes his last word out. */
+    fun finish() {
+        add(ByteArray(3 * FRAME))
+        give(rest.copyOf(FRAME), 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+        waitFor { take(WAIT_MICROS); isOver }
+    }
+
+    /** One packet's worth at a time, so each output is one packet. */
+    private fun give(pcm: ByteArray, at: Int, flags: Int = 0) {
+        var input = -1
+        waitFor {
+            input = codec.dequeueInputBuffer(WAIT_MICROS)
+            take(0)
+            input >= 0
+        }
+        codec.getInputBuffer(input)!!.put(pcm, at, FRAME)
+        codec.queueInputBuffer(input, 0, FRAME, given++ * 20_000, flags)
+    }
+
+    /** What it has ready. */
+    private fun take(waitMicros: Long) {
+        while (true) {
+            val output = codec.dequeueOutputBuffer(info, waitMicros)
+            if (output == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) codec.outputFormat.getByteBuffer("csd-0")?.let { header(it.bytes()) }
+            if (output == MediaCodec.INFO_TRY_AGAIN_LATER) return
+            if (output < 0) continue
+            val bytes = codec.getOutputBuffer(output)!!.run {
+                position(info.offset).limit(info.offset + info.size)
+                bytes()
+            }
+            codec.releaseOutputBuffer(output, false)
+            if (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0) header(bytes) else if (bytes.isNotEmpty()) packets += bytes
+            if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) {
+                isOver = true
+                return
+            }
+        }
+    }
+
+    /** Its own `OpusHead`, alone or among others. */
+    private fun header(config: ByteArray) {
+        val head = String(config, Charsets.ISO_8859_1).indexOf("OpusHead")
+        if (head < 0 || config.size < head + 12) return
+        preSkip = ByteBuffer.wrap(config).order(ByteOrder.LITTLE_ENDIAN).getShort(head + 10).toInt() and 0xFFFF
+    }
+
+    private fun ByteBuffer.bytes() = ByteArray(remaining()).also { duplicate().get(it) }
+
+    /** A codec that stopped answering never holds his recording: it ends as a failure, and he may try again. */
+    private inline fun waitFor(isThere: () -> Boolean) {
+        repeat(TRIES) { if (isThere()) return }
+        error("The encoder stopped answering")
+    }
+
+    override fun close() = codec.release()
+
+    private companion object {
+        /** 20 ms of PCM, in bytes. */
+        const val FRAME = 640
+        const val WAIT_MICROS = 10_000L
+        /** At least 5 seconds without an answer. */
+        const val TRIES = 500
+    }
 }
