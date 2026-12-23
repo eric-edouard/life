@@ -260,6 +260,24 @@ public final class LifeThread {
         let isSuperseded = wire.contains { $0.at > anchor } || pending.contains { $0.at > anchor }
         return isSuperseded ? nil : ask
     }
+    /// Whether `row` is one of this phone's "Hey Life" asks: its working line then keeps room for "Still listening".
+    public func isHeyLifeRow(_ row: ThreadEntry) -> Bool { heyLife.holds(key: row.key, entry: row.entry) }
+
+    /// Whether what he says now, with no "Hey Life", still goes with the ask in `row`: his words went, and the reducer
+    /// takes more until its own window closes. Not once he tapped Stop, the pendant was lost or Hey Life went off
+    /// (`stopSayingStillListening`), nor while new words of his show in the composer.
+    public func isStillListening(on row: ThreadEntry) -> Bool {
+        guard let ask = heyLife.shown, heyLifeBubble == nil, ask.id != notStillListening else { return false }
+        return ask.isHearing(at: now()) && heyLife.holds(key: row.key, entry: row.entry, in: ask.id)
+    }
+
+    /// The pendant's level while a voice is heard in that window, before its words show; nil at rest.
+    public var stillListeningLevel: Double? { heyLife.shown?.phase == .listening ? heyLife.shown?.level : nil }
+
+    /// The ask that no longer says "Still listening", whatever its window says.
+    private var notStillListening: UUID?
+    public func stopSayingStillListening() { notStillListening = heyLife.shown?.id }
+
     /// The newest "Hey Life" ask while Life has no entry for it: what the thread's bubble and the listening toast
     /// stand in for. Once its entry lands, the entry's own row shows it.
     public var heyLifeBeforeEntry: HeyLifeState? { heyLife.shown.flatMap(Self.beforeEntry) }
@@ -893,6 +911,7 @@ public final class LifeThread {
 
     /// What carried his words stopped while the newest ask listened (`HeyLifeAsks.interrupted`).
     public func interruptSpokenWake(_ end: HeyLifeEnd) {
+        stopSayingStillListening()
         heyLife.interrupted(end)
     }
 
@@ -1283,6 +1302,7 @@ public final class LifeThread {
 
     /// Stop the first active ask, including during backoff.
     public func stop() async {
+        stopSayingStillListening()
         let pairing = currentPairing
         if let running = pending.first(where: { $0.phase == .sending && !stopped.contains($0.id) }) {
             if flying.contains(running.id) {

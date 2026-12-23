@@ -19,6 +19,9 @@ class LifeAPI(private val client: MCPClient, val pairingId: String) {
         onProgress: ((String) -> Unit)? = null,
     ): String = client.call(pairingId, tool, arguments, answerKey, isChange, onProgress)
 
+    /** One header of what Life answers at `path` (`MCPClient.header`). */
+    internal suspend fun header(path: String, name: String): String? = client.header(pairingId, path, name)
+
     companion object {
         /** A null where a default stands reads as the default: one never drops a whole card. */
         val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }

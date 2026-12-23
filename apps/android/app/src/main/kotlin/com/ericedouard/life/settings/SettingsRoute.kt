@@ -1,5 +1,6 @@
 package com.ericedouard.life.settings
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -22,6 +23,7 @@ import com.ericedouard.life.shell.Tab
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.title
+import com.ericedouard.life.update.NewVersion
 
 /** Settings' first page: whether all is well, the one thing that needs him, and the areas. */
 data object SettingsPage : SettingsPlace {
@@ -62,6 +64,7 @@ private fun Home(app: App) {
     }
     PageFrame(app, "Settings", field = { AskForChange(app, SettingsAsk.home) }) { padding ->
         SettingsColumn(padding) {
+            if (app.laterVersion.offered != null) Box(Modifier.inset) { NewVersion(app) }
             val view = model.view
             // What was read stands while Life is out of reach: that comes first.
             val outOfReach = app.thread.outOfReachSince?.let { app.thread.problem ?: model.problem }

@@ -804,8 +804,11 @@ private struct EntryView: View {
                 let showsThinking = thread.activityID == entry.id && !live.isVisualLoading
                 let showsConnectionIssue = live.stage == .reconnecting || live.stage == .offline
                 if showsThinking {
-                    StepsLine(verb: live.step?.verb, what: live.step?.what ?? "", stage: live.stage)
-                        .appears(Motion.fade)
+                    WorkingLine(
+                        entry: entry, thread: thread,
+                        line: StepsLine(verb: live.step?.verb, what: live.step?.what ?? "", stage: live.stage)
+                    )
+                    .appears(Motion.fade)
                 }
                 InlineFaceIDRow(live: live)
                 if showsConnectionIssue && !showsThinking {
@@ -885,9 +888,13 @@ private struct EntryView: View {
                 } else if entry.phase == .stopped {
                     Text(GlanceCopy.stopped).font(.threadCaption).foregroundStyle(Palette.muted)
                 } else if thread.activityID == entry.id {
-                    StepsLine(verb: entry.progress?.verb, what: entry.progress?.what ?? "", stage: .thinking)
-                        .appears(Motion.fade)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    WorkingLine(
+                        entry: entry, thread: thread,
+                        line: StepsLine(
+                            verb: entry.progress?.verb, what: entry.progress?.what ?? "", stage: .thinking)
+                    )
+                    .appears(Motion.fade)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 if hasRunningHanded {
                     TimelineView(.everyMinute) { _ in handedRows }

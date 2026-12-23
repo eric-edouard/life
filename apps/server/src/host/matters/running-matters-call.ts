@@ -15,7 +15,11 @@ const RunningMatters = z.object({
       lastStep: z.object({ day: z.string(), text: z.string() }).optional(),
       lastStepAt: z.string().optional(),
       lastWords: z
-        .object({ by: z.string().optional(), day: z.string(), text: z.string() })
+        .object({
+          by: z.string().optional(),
+          day: z.string(),
+          text: z.string(),
+        })
         .optional(),
       name: z.string(),
       needsYou: z.boolean(),

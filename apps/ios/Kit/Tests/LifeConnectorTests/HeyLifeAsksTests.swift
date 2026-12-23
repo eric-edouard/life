@@ -65,7 +65,7 @@ private func entry(
     #expect(asks.shown?.phase == .listening)
     asks.speechEnded(wakeStart: t0)
     #expect(asks.shown?.phase == .transcribing, "long before the join gap closes at 16 s")
-    #expect(asks.nextChange == t0.addingTimeInterval(16 + HeyLifeState.noNewsAfter))
+    #expect(asks.nextChange == t0.addingTimeInterval(16), "the window still closes on time")
     // A quiet page changes nothing; Life's entry still moves it on.
     asks.heard(level: 0.1, at: t0.addingTimeInterval(5), joinGap: 15)
     #expect(asks.shown?.phase == .transcribing)

@@ -186,6 +186,8 @@ his tap sends the words he sees, verbatim, as his ask now, without waiting for h
 transcription. The bubble gives way to his question at once, and the Lock Screen and the toast say "Life is answering"
 with those words. Life asks it once per wake: the pendant's later ask of that wake opens nothing, and words he says
 after the tap reach Life as his continuation, which steers the answer under way. A new "Hey Life" is a new ask.
+While he can still add to it, the thread's working line ends with a quiet "Still listening" and bars at rest; his voice
+moves the bars, his words then show in the composer, and the line fades when Life stops listening. Its room is kept, so nothing moves.
 He needn't tap (his rulings of 21 Dec 2026: hands-free yes, ship live): once his speech ends (2 s of quiet), the paired
 computer checks everything since the wake, waited up to 4 s, and the words go by themselves as Send would send them,
 but only when "Hey Life" opens them in his voice. A later part that is clearly someone else's is left out. A bystander's

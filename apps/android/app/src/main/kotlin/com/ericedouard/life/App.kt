@@ -46,6 +46,8 @@ import com.ericedouard.life.thread.add
 import com.ericedouard.life.toasts.Toast
 import com.ericedouard.life.toasts.Toasts
 import com.ericedouard.life.ui.Design
+import com.ericedouard.life.update.LaterVersion
+import com.ericedouard.life.update.installedVersion
 import com.ericedouard.life.voice.OwnerVoice
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -123,6 +125,7 @@ class App(application: Application) : AndroidViewModel(application) {
     private val waitingLink = WaitingLink()
 
     val evidence = EvidenceReads(store::api)
+    val laterVersion = LaterVersion(installedVersion(application), store::api)
 
     /** The entry a link asked for: the thread shows it once it holds it. */
     var entryToShow by mutableStateOf<EntryToShow?>(null)
@@ -166,6 +169,7 @@ class App(application: Application) : AndroidViewModel(application) {
         forget(kept = PairPage)
         viewModelScope.launch { store.settingsModel.refresh() }
         viewModelScope.launch { readLook() }
+        viewModelScope.launch { laterVersion.read() }
         return if (thread.refresh()) null else thread.problem
     }
 
@@ -192,6 +196,7 @@ class App(application: Application) : AndroidViewModel(application) {
         evidence.words.clear()
         entryToShow = null
         design = Design.builtIn
+        laterVersion.forget()
         look.forget()
         voice.forget()
         withContext(Dispatchers.IO) { store.reads.dropOthers() }

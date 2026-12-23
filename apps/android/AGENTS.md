@@ -48,7 +48,7 @@ more case of `App.openRef`.
 ## The shell
 
 - A page is pushed on its tab's stack, the pendant and Settings too: nothing draws over the thread but the toasts, and
-  `ToastHost` alone draws them. Any screen posts one through `app.toasts`.
+  `ToastHost` alone draws them. Any screen posts one through `app.toasts`. A page leaves room for one that stands (`ToastRoom`).
 - Only the thread in front tells (`TabbedPages.isThreadInFront`): a page over it, another tab or the app away, and what
   it reads still counts as untold. Uncovered, it reads again at once. A notification opens `ScreenLink.THREAD_LINK`.
 - A link navigates, never acts. One stamped for another pairing opens nothing, nor does a ref holding words or an address
@@ -74,10 +74,10 @@ more case of `App.openRef`.
   way through them, `SetupRecord` what he answered, kept by the phone and not the pairing.
   A phone paired before setup existed finds it in Inbox only.
 - A feature adds its step as a `SetupStep` in its own package, listed in `App.setup`. It says only what the app does
-  today, and uses `AskPermission` for a permission: Android asks twice, then only its Settings can allow it.
+  today, and uses `AskPermission` for a permission: Android asks twice, then only its Settings can allow it; a question closed unanswered counts for nothing (`PermissionRefusals`).
 - "Not now" leaves a step in Inbox's "Set up your phone"; "Not now" from there is for good, except on
   the pendant's: only "I don't have one" ends it. A permission is asked by its step alone, never beside another.
-- On an empty thread Life asks its first question; words sent under it go from the screen `INTERVIEW_TAB`.
+- On a thread Life says is empty it asks its first question (`Setup.isInterviewing`), until his first words there or "Later"; words sent under it go from the screen `INTERVIEW_TAB`.
 
 ## Worth knowing
 
