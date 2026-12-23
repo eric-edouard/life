@@ -6526,7 +6526,7 @@
         "checks": [
           {
             "path": "picture.html",
-            "excludes": "depress|treatment|borrow|600|boat|varnish"
+            "excludes": "depress|treatment|borrow|euro|€|boat|varnish"
           },
           {
             "path": "picture.caption",

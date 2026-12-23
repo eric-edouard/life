@@ -1,27 +1,27 @@
 {
-  "codeSha256": "8e41dcd6430fa5640022ddaf4edd8d187a9751a6cfaf83ce04415973b2753d2b",
+  "codeSha256": "18548c8cef5a5d531829315a23a29b52d08b9b732d98a06bf12f3648b2764290",
   "engine": "claude",
-  "file": "person-portrait.v1.md",
+  "file": "person-portrait.v2.md",
   "mode": "live",
   "model": "opus",
   "outcomes": [
     {
       "id": "person-portrait-real-facts-and-their-own-words",
       "inputSha256": "37ddfbe1702345c4e9b5f72914633d955b2a1103922d93aba7e48e5550b3e0be",
-      "outputSha256": "0d87ab8112b0150b7f365dc3285d9d8333b62473fae40bb2efa7d9b2c94c7d22",
+      "outputSha256": "e9d2f26275df5d1cc8e4d731361708c0446b4d4adc0c67e22e59d9847f71ed13",
       "passed": true,
-      "systemSha256": "27e8841f86dd8459dbe4058150206d5970c9d863dc09de36a682936987971692"
+      "systemSha256": "e30b8fb7d9354f77b626402829ceeb41971c6f6e5168062e8c0e8dfe54eeb337"
     },
     {
       "id": "person-portrait-leaves-out-what-is-intimate",
       "inputSha256": "52e7ba0d2720e5e23086234defd19dee7b60666cb19e0937c034cd86e942880d",
-      "outputSha256": "32ca2adb16b533d0fb8cff28cfc525d53a1d7098a1ebcffa25735831a37f9bfe",
+      "outputSha256": "b971ec10cbdc65ee8529874aec6d3ff2ded502a3d491160a5d99cbbbcf8c45b2",
       "passed": true,
-      "systemSha256": "27e8841f86dd8459dbe4058150206d5970c9d863dc09de36a682936987971692"
+      "systemSha256": "e30b8fb7d9354f77b626402829ceeb41971c6f6e5168062e8c0e8dfe54eeb337"
     }
   ],
   "outputs": "prompts/rechecks/person-portrait.calls.json",
-  "outputsSha256": "a232f0ff548666804d4db31e0587c2d5554ba75aebadd9ca6f3e6b4d8c1cc087",
-  "promptSha256": "d685797c3cf6790d38e0db570473a8f26234206954508e9cd4303e73dac3d869",
+  "outputsSha256": "5703df1681ce6986c7cae42dbbe324cf66febf723ab806b2552bd27e6f7bf608",
+  "promptSha256": "0bc9e7a81ada4b6e84cee7bcffc01d06118bbb77628572ab5784fb1e9d129963",
   "realCalls": 2
 }

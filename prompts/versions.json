@@ -250,10 +250,10 @@
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage person-now: 4/4 passed (live claude/haiku, fabricated inputs, 23 Dec 2026)",
     "sha256": "8782664c8c1af9587009432c1b51ac6bcb1391c056092f444aa0d58736196ca1"
   },
-  "person-portrait.v1.md": {
+  "person-portrait.v2.md": {
     "receipt": "prompts/rechecks/person-portrait.json",
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage person-portrait: 2/2 passed (live claude/opus, fabricated inputs, 23 Dec 2026)",
-    "sha256": "d685797c3cf6790d38e0db570473a8f26234206954508e9cd4303e73dac3d869"
+    "sha256": "0bc9e7a81ada4b6e84cee7bcffc01d06118bbb77628572ab5784fb1e9d129963"
   },
   "photo-description.v2.md": {
     "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded",
