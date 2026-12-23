@@ -156,7 +156,10 @@ class SyncService : Service() {
                 val read = attempt { api.readLifeConversation() }
                 val isInDoubt = store.reach.heard(api.pairingId, read.exceptionOrNull(), store.network.isThere, System.currentTimeMillis())
                 if (isInDoubt) next = ComputerReach.DOWN_AFTER_MILLIS
-                read.onSuccess { page -> attempt { store.told.notify(api.pairingId, page) } }
+                read.onSuccess { page ->
+                    attempt { store.told.notify(api.pairingId, page) }
+                    attempt { store.cardsTold.notify(api.pairingId, page) }
+                }
                 awake.release()
             }
             delay(next)

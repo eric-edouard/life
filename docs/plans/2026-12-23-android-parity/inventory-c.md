@@ -158,25 +158,25 @@ equivalents come from platform knowledge, not a docs check: confirm each API aga
 | C101 | A push arrives with the app closed | `SyncStore.swift` (`uploadPushToken`) | `PUT /notifications/push-token` | missing | FCM high-priority data message, ids only | **S2** |
 | C102 | A new card shows its real title, question or draft, read from the computer | `apps/ios/NotificationService`, `Wire/OwnerRequestNotification.swift` | `read_pending_owner_requests` | missing | The app builds the notification itself, no extension | S2, S7 |
 | C103 | Falls back to safe generic words if the computer does not answer in time | `NotificationService` | | missing | Same, generic first and then replace | S7 |
-| C104 | Send, straight from the notification, only the version it showed | `OwnerRequestNotification.swift` (`bound`) | `answer_request_for_owner` | missing | Action with `setAuthenticationRequired(true)` | |
-| C105 | Reply in own words | same (`replyAction`) | same | missing | `RemoteInput`, authentication required | |
-| C106 | Later | same (`laterAction`) | same | missing | Action | |
-| C107 | The card's own answers as buttons, the main one first | same (`actions`) | same | missing | Up to 3 standard actions. iPhone shows 4, so use a custom expanded view for the fourth | |
-| C108 | No Later on "who is this?", no Reply on a sign-in | same (categories) | same | missing | Choose actions per card | |
-| C109 | Expanded view of the draft, mail, QR or payment | `apps/ios/NotificationContent` | same | missing | `BigTextStyle`, `MessagingStyle`, `BigPictureStyle`, or `RemoteViews` | |
+| C104 | Send, straight from the notification, only the version it showed | `OwnerRequestNotification.swift` (`bound`) | `answer_request_for_owner` | built | `cards/CardTap.kt`: the card is read again, only the version shown goes. Not with files or while the words do not fit: the card opens | |
+| C105 | Reply in own words | same (`replyAction`) | same | built | `RemoteInput`, authentication required. When three buttons leave no room, on the card | |
+| C106 | Later | same (`laterAction`) | same | built | Action, with the phone locked too, as on the iPhone | |
+| C107 | The card's own answers as buttons, the main one first | same (`actions`) | same | partial: 3 of 4 | Android shows three buttons at most: the card's own first, then Later. The rest on the card | |
+| C108 | No Later on "who is this?", no Reply on a sign-in | same (categories) | same | built | `CardNotification.actions` | |
+| C109 | Expanded view of the draft, mail, QR or payment | `apps/ios/NotificationContent` | same | partial: words | `BigTextStyle`: a draft or mail whole, a question with what he needs in hand. No picture or QR yet | |
 | C110 | A notification leaves once its card is answered anywhere | `NotificationRoute.swift` (`removed`) | `requestsForOwner.removed` | missing | Data message, cancel by id | S2 |
-| C111 | The result of an action replaces the notification quietly | `IncidentNotifier.swift` | | missing | Update same id, `setOnlyAlertOnce` | |
+| C111 | The result of an action replaces the notification quietly | `IncidentNotifier.swift` | | built | Same tag, quiet channel | |
 | C112 | "Life heard you", replaced by the answer or the reason it failed | `Wire/ThreadNotification.swift` | `read_life_conversation` by `pushId` | missing | One id per exchange | S2 |
 | C113 | Reply to, or stop, an ask from its notification | same | `ask_life`, stop | missing | `RemoteInput`, action | |
 | C114 | An appointment Life added: open it, or remove it | `Wire/Appointment.swift` (`CalendarNotification`) | `read_life_calendar_appointment`, `remove_or_restore_life_appointment` | missing | Actions, calendar intent | S2 |
 | C115 | An exact alert matched, opening that message | `NotificationRoute.swift` | `fetch` | missing | Deep link | S2 |
 | C116 | An update is ready for the computer | same | | missing | Deep link to Updates | S2 |
 | C117 | "Your Pendant has audio waiting to sync" | same (`voice.waiting`) | | missing | Mostly moot with a service, keep as the safety net | **S8** |
-| C118 | Quiet, normal and urgent levels are kept, urgent ones through Do Not Disturb if allowed | `apps/push-relay/apns-request.ts` | | missing | Channel importance. Bypassing DND is the user's channel setting | S2 |
-| C119 | App icon badge follows the open cards | `NotificationService` | `read_pending_owner_requests` | missing | Launcher dot, automatic. A number depends on the launcher | |
-| C120 | No notification for what is already on screen | `IncidentNotifier.swift` | | missing | Check process and route before posting | |
-| C121 | Cards of one matter stack together | `OwnerRequestNotification.swift` (`thread`) | | missing | Notification groups | |
-| C122 | Notifications of another pairing can do nothing | same (`PairingStamp`) | | missing | Same stamp in the intent extras | |
+| C118 | Quiet, normal and urgent levels are kept, urgent ones through Do Not Disturb if allowed | `apps/push-relay/apns-request.ts` | | partial: local | Three channels, by Life's `pushLevel`. Bypassing DND is the user's channel setting. Push later | S2 |
+| C119 | App icon badge follows the open cards | `NotificationService` | `read_pending_owner_requests` | built | Launcher dot, Android's own: it follows the notifications. No number | |
+| C120 | No notification for what is already on screen | `IncidentNotifier.swift` | | partial: cards | The thread in front tells its new cards | |
+| C121 | Cards of one matter stack together | `OwnerRequestNotification.swift` (`thread`) | | built | One notification group per matter | |
+| C122 | Notifications of another pairing can do nothing | same (`PairingStamp`) | | built | The pairing's id in each button, its stamp in each link; a new pairing takes them down | |
 | C123 | The owner's chosen wording for notifications | `Areas/NotificationWordingPage.swift`, `NotificationService` | `read_settings` | missing | Same settings | |
 
 ## 10. Live Activity and Dynamic Island

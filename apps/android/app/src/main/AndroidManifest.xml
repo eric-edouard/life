@@ -82,6 +82,9 @@
         <activity android:name=".shell.SyncNowActivity" android:exported="false" android:excludeFromRecents="true" android:taskAffinity=""
             android:theme="@android:style/Theme.NoDisplay" />
 
+        <!-- The buttons of a card's notification. -->
+        <receiver android:name=".cards.CardTapReceiver" android:exported="false" />
+
         <service android:name=".pendant.SyncService" android:exported="false"
             android:foregroundServiceType="connectedDevice" />
 

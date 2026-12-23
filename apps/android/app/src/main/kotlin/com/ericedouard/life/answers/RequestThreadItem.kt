@@ -5,6 +5,9 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
 import java.time.Instant
 
+/** How loud Life lets a card notify (`host/owner-requests/owner-request-push.ts`). A word this app does not know notifies nothing. */
+enum class PushLevel(val wire: String) { PASSIVE("passive"), ACTIVE("active"), TIME_SENSITIVE("time-sensitive") }
+
 /** An ask in the thread (`host/life-thread.ts`): an open card, or one closed that his Undo may still reach. Life works
  * out its state; the phone adds only an answer it holds for later (`AnswerQueue`). */
 data class RequestThreadItem(
@@ -19,6 +22,8 @@ data class RequestThreadItem(
     val closed: Closed? = null,
     /** A closed card as he was asked it, when Life still gives it whole. */
     val asked: RequestForOwner? = null,
+    /** How loud its notification may be; null: it may not notify. */
+    val pushLevel: PushLevel? = null,
 ) {
     @Serializable(with = State.Reader::class)
     enum class State(override val wire: String) : WireWord {
@@ -78,6 +83,7 @@ data class RequestThreadItem(
                 isOpen, card.takeIf { isOpen },
                 request?.takeIf { !isOpen }?.let { runCatching { wireJson.decodeFromJsonElement<Closed>(it) }.getOrNull() },
                 card.takeIf { !isOpen },
+                PushLevel.entries.firstOrNull { it.wire == o.orNull<String>("pushLevel") },
             )
         }
 

@@ -4,13 +4,18 @@ import android.content.Context
 import com.ericedouard.life.answers.AnswerStore
 import com.ericedouard.life.answers.Answers
 import com.ericedouard.life.answers.HostUnlock
+import com.ericedouard.life.cards.CardTaps
+import com.ericedouard.life.cards.CardsTold
 import com.ericedouard.life.cards.OwnerPrompt
+import com.ericedouard.life.cards.SystemCardNotices
 import com.ericedouard.life.connection.PhoneNetwork
 import com.ericedouard.life.connection.ReachStore
 import com.ericedouard.life.connection.SystemComputerNotice
 import com.ericedouard.life.connector.LifeAPI
+import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.connector.answerRequestForOwner
+import com.ericedouard.life.connector.readLifeConversation
 import com.ericedouard.life.files.PhoneFiles
 import com.ericedouard.life.maclink.AppMacLink
 import com.ericedouard.life.maclink.KeystoreSeal
@@ -55,6 +60,7 @@ class Store(context: Context) {
     private val prefs = context.getSharedPreferences("life", Context.MODE_PRIVATE)
 
     private val notices = SystemThreadNotices(context)
+    private val cardNotices = SystemCardNotices(context) { pairing.load() }
     private val computerNotice = SystemComputerNotice(context)
     val pairing = PairingStore(prefs, KeystoreSeal("pairing"), paired = { UploadWorker.start(context, now = true, hasPaired = true) }, left = ::left)
     val network = PhoneNetwork(context)
@@ -70,6 +76,7 @@ class Store(context: Context) {
     ) { pairing.load()?.pairingId }
     val shares = SharedInbox(File(context.filesDir, "shares"))
     val told = ToldStore(prefs, pairing, notices)
+    val cardsTold = CardsTold(prefs, pairing, cardNotices)
     val settings = SettingsStore(prefs)
 
     /** Work that outlives a screen: a turned one never loses his change. */
@@ -99,6 +106,7 @@ class Store(context: Context) {
     /** A pairing with Life ended, the app open or not: its notifications and its kept pages go. */
     private fun left() {
         notices.clear()
+        cardNotices.clear()
         computerNotice.clear()
         reads.dropOthers()
         files.dropOthers()
@@ -123,6 +131,11 @@ class Store(context: Context) {
             check = ownerPrompt,
             unlock = { HostUnlock.Outcome.Cancelled },
         )
+    }
+
+    /** His taps on a card's notification. */
+    val cardTaps by lazy {
+        CardTaps(answers, { pairing.load()?.pairingId }, { (api() ?: throw LifeError.NotPaired).readLifeConversation() }, cardNotices, cardNotices::clock)
     }
 
     /** His asks to Life not answered yet, on disk like his answers. */

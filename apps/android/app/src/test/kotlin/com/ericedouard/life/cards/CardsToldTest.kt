@@ -1,0 +1,118 @@
+package com.ericedouard.life.cards
+
+import com.ericedouard.life.FakePreferences
+import com.ericedouard.life.answers.PushLevel
+import com.ericedouard.life.answers.RequestThreadItem
+import com.ericedouard.life.answers.RequestThreadItem.State
+import com.ericedouard.life.answers.SaidOutcome
+import com.ericedouard.life.answers.card
+import com.ericedouard.life.connector.FakeLife
+import com.ericedouard.life.connector.LifeAPI
+import com.ericedouard.life.connector.ThreadPage
+import com.ericedouard.life.connector.parseThread
+import com.ericedouard.life.pairing.FlipSeal
+import com.ericedouard.life.pairing.PairingStore
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+internal fun ask(ref: String, version: String = "v1", level: PushLevel? = PushLevel.ACTIVE, state: State = State.NEEDS_YOU, options: String = "[]") =
+    RequestThreadItem(ref, state = state, card = card(options, ref = ref, version = version), pushLevel = level)
+
+internal fun page(vararg asks: RequestThreadItem) = ThreadPage(emptyList(), asks.toList())
+
+/** The shade: the version each card asks with, or what its answer did. `heard`: those that made a sound. */
+internal class Shade : CardNotices {
+    val asks = linkedMapOf<String, String>()
+    val said = mutableListOf<SaidOutcome>()
+    val heard = mutableListOf<String>()
+    override fun post(ask: RequestThreadItem, isUpdate: Boolean) {
+        asks[ask.ref] = ask.card!!.cardVersion
+        if (!isUpdate) heard += ask.ref
+    }
+    override fun say(ref: String, outcome: SaidOutcome) { asks -= ref; said += outcome }
+    override fun asking() = asks.toMap()
+    override fun remove(ref: String) { asks -= ref }
+    override fun clear() = asks.clear()
+}
+
+class CardsToldTest {
+    private val life = FakeLife()
+    private val shade = Shade()
+    private val prefs = FakePreferences()
+    private val pairing = PairingStore(prefs, FlipSeal(), left = shade::clear)
+    private val told = CardsTold(prefs, pairing, shade)
+
+    @After fun stop() = life.close()
+
+    private fun pair(id: String) = pairing.save(life.pair().copy(pairingId = id))
+    private fun read(vararg asks: RequestThreadItem) = told.notify("A", page(*asks))
+
+    @Test fun `a first look is the baseline, then each marked card is told once`() {
+        pair("A")
+        read(ask("old"), ask("unmarked", level = null))
+        read(ask("old"), ask("unmarked"), ask("new"), ask("quiet", level = null))
+        assertEquals(listOf("new"), shade.heard)
+        shade.asks.clear() // He dismissed it.
+        read(ask("old"), ask("unmarked"), ask("new"), ask("quiet", level = null))
+        assertEquals(listOf("new"), shade.heard)
+    }
+
+    @Test fun `a notification leaves with its card, and one Life could not mark this once stays without ringing again`() {
+        pair("A")
+        read()
+        read(ask("a"), ask("b"), ask("c"))
+        read(ask("a", level = null), ask("b", state = State.SETTLED))
+        assertEquals(setOf("a"), shade.asks.keys)
+        read(ask("a"), ask("c"))
+        assertEquals(listOf("a", "b", "c"), shade.heard)
+    }
+
+    @Test fun `a card that changed is shown as it is now, without a sound`() {
+        pair("A")
+        read()
+        read(ask("a", "v1"))
+        read(ask("a", "v2"))
+        assertEquals(mapOf("a" to "v2"), shade.asks)
+        assertEquals(listOf("a"), shade.heard)
+    }
+
+    @Test fun `a card back from Later is told again`() {
+        pair("A")
+        read()
+        read(ask("a"))
+        read(ask("a", state = State.LATER, level = null))
+        assertEquals(emptyMap<String, String>(), shade.asks)
+        read(ask("a"))
+        assertEquals(listOf("a", "a"), shade.heard)
+    }
+
+    @Test fun `the thread in front tells its cards, and those in the shade wait for their answer`() {
+        pair("A")
+        read()
+        read(ask("a"))
+        told.shown("A", page(ask("a"), ask("b")))
+        read(ask("a"), ask("b"))
+        assertEquals(listOf("a"), shade.heard)
+        assertEquals(setOf("a"), shade.asks.keys)
+    }
+
+    @Test fun `pairing again takes them down, and a late page of the old pairing tells nothing`() {
+        pair("A")
+        read()
+        read(ask("a"))
+        pair("B")
+        assertEquals(emptyMap<String, String>(), shade.asks)
+        read(ask("a"), ask("b"))
+        told.notify("B", page(ask("c")))
+        assertEquals(listOf("a"), shade.heard)
+    }
+
+    @Test fun `a level this app does not know, or none, notifies nothing`() {
+        fun level(said: String) = LifeAPI.parseThread("""{"items":[{"kind":"ask","ref":"dec_1","state":"needs_you","isOpen":true$said}]}""").card("dec_1")!!.pushLevel
+        assertEquals(PushLevel.TIME_SENSITIVE, level(""","pushLevel":"time-sensitive""""))
+        assertNull(level(""","pushLevel":"critical""""))
+        assertNull(level(""))
+    }
+}

@@ -53,6 +53,9 @@ data class ThreadPage(
 ) {
     private val byRef = cards.associateBy { it.ref }
 
+    /** Every card it holds, those only the opening names too. */
+    val everyCard: Collection<RequestThreadItem> get() = byRef.values
+
     fun card(ref: String): RequestThreadItem? = byRef[ref]
 
     /** What waits on him right now, still answerable: the badge's count, never every open card. */
