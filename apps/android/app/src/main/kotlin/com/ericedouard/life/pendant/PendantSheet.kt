@@ -94,6 +94,7 @@ fun PendantSheet(
             if (status.uploadError != null) brand.flag else if (status.lastUpload != null) brand.ok else brand.muted,
             status.uploadError ?: status.lastUpload?.let { moment(context, it) } ?: "None yet",
         )
+        if (status.awaitsNextPage) BasicText(AWAITS_NEXT_PAGE, style = small(brand.muted))
         Line("Voice server", if (pairing.server != null) brand.ok else brand.muted, pairing.words(Half.Voice))
     }
     SyncRow(isSyncOn, setSync)
@@ -139,6 +140,9 @@ private fun Firmware(omi: OmiFacts) {
         )
     }
 }
+
+/** Paused, silent or lost, it may take long: he sees why nothing goes. */
+internal const val AWAITS_NEXT_PAGE = "Some of it waits for your pendant’s next recording. Only that tells Life when it was recorded."
 
 private const val BATTERY_LOW = 20
 

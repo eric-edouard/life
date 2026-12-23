@@ -76,6 +76,24 @@ class OutboxTest {
     }
 
     /** Files written before records were checked: a drain that broke off left the same ones twice. */
+    /** Killed between writing and fsync, the app finds the file whole in the phone's memory: the pendant's copy may still be the only one. */
+    @Test fun whatAKilledAppLeftIsForcedToDiskBeforeItCountsAsDurable() {
+        Outbox(folder.root).put(page(1), page(2))
+        val forced = mutableListOf<File>()
+        var fails = true
+        val outbox = Outbox(folder.root) { file, _ ->
+            if (fails) throw IOException("I/O error")
+            forced.add(file)
+        }
+        assertEquals("counted on the page meanwhile", 2L, outbox.count)
+        assertThrows(IOException::class.java) { outbox.append(SOURCE, listOf(page(1))) }
+        fails = false
+        assertEquals(2, outbox.append(SOURCE, listOf(page(1), page(2))))
+        assertEquals(outbox.files(), forced)
+        outbox.append(SOURCE, listOf(page(1)))
+        assertEquals("once", 1, forced.size)
+    }
+
     @Test fun aRecordKeptTwiceCountsOnce() {
         val outbox = Outbox(folder.root)
         outbox.put(page(1), page(2), page(3))
@@ -154,6 +172,8 @@ class OutboxTest {
                 Pairing("http://127.0.0.1:${server.address.port}", "test"), outbox, folder.root, LifeOAuth.defaultHttp, LimitlessClock(store),
             ) { error("Unexpected reband") }.upload()
             store.pendantBoot = 3
+            store.lifeOmi = "A"
+            store.recorder = "A"
             assertEquals("its clock is not known yet", false, upload())
             store.clockAnchors = listOf(ClockAnchor(page = 4, boot = 3, uptime = 4_000, openedAt = RECORDED_AT + 4_000))
             assertEquals(true, upload())
