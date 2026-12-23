@@ -357,13 +357,13 @@ export function elapsedOf(ms) {
 }
 
 /** A clock the page ticks every second (`setup.js`), counting from `since`. */
-export const clock = (since) =>
+export const elapsedClock = (since) =>
   since ? `<span class="clock" data-since="${Number(since)}"></span>` : "";
 
 /** A long step's progress: its frame is fixed for the whole run, and `setup.js` fills the label and the bar from each
  * line in place, so a new line never redraws the block or restarts its bar. */
 export const progressBlock = (since) =>
-  `<div class="tile progress" id="progress" role="status" aria-live="polite"><div class="plabel"></div><div class="bar indet"><i></i></div><div class="pmeta"><span class="ppct"></span>${clock(since)}</div></div>`;
+  `<div class="tile progress" id="progress" role="status" aria-live="polite"><div class="plabel"></div><div class="bar indet"><i></i></div><div class="pmeta"><span class="ppct"></span>${elapsedClock(since)}</div></div>`;
 
 /**
  * @param {{ state?: string, line?: string, since?: number } | null | undefined} job
@@ -413,7 +413,7 @@ const flowLineHtml = (flow, id, line, i) => {
       : "";
   const right =
     now && !flow.why
-      ? `<small><span class="spin"></span>${esc(line.wait)}${clock(line.since)}${cancel}</small>`
+      ? `<small><span class="spin"></span>${esc(line.wait)}${elapsedClock(line.since)}${cancel}</small>`
       : "";
   const why =
     now && flow.why
@@ -771,7 +771,7 @@ export function createStepsUI(ctx) {
         const isCheckingFar =
           /** @type {{ checkingFar?: boolean }} */ (S).checkingFar === true;
         const slow = `<div class="say" hidden data-show-after="${S.farSince + 90_000}">This is taking longer than usual.</div>`;
-        return `${mark()}<h2 class="q">How far back should Life read?</h2><p class="lead">Life reads in the background, newest first.</p><div class="num"><span class="spin"></span>Reading what your sources hold…${clock(S.farSince)}</div>${slow}<div class="say">Or skip now so Life starts from today. You can add older history later.</div><div class="chips chips-start"><button type="button" class="chip" data-skip>Skip to start from today</button><button type="button" class="chip quiet" data-check-far${isCheckingFar ? " disabled" : ""}>${isCheckingFar ? "Checking…" : "Check again"}</button></div>`;
+        return `${mark()}<h2 class="q">How far back should Life read?</h2><p class="lead">Life reads in the background, newest first.</p><div class="num"><span class="spin"></span>Reading what your sources hold…${elapsedClock(S.farSince)}</div>${slow}<div class="say">Or skip now so Life starts from today. You can add older history later.</div><div class="chips chips-start"><button type="button" class="chip" data-skip>Skip to start from today</button><button type="button" class="chip quiet" data-check-far${isCheckingFar ? " disabled" : ""}>${isCheckingFar ? "Checking…" : "Check again"}</button></div>`;
       }
       const held = S.ints.filter(
         (x) => x.group === "sources" && x.state !== "off" && x.holds
@@ -918,7 +918,7 @@ export function createStepsUI(ctx) {
       const waiting =
         isPairedAtEntry || !hasLink
           ? ""
-          : `<div class="kv"><div class="num"><span class="spin"></span>${state.checkingPair === true ? "Checking pairing…" : "Waiting for your phone…"}${clock(state.pairSince)}</div><div class="chips"><button type="button" class="chip sm" data-check-pair${state.checkingPair === true ? " disabled" : ""}>Check again</button><button type="button" class="chip sm quiet" data-pair-later${state.checkingPair === true ? " disabled" : ""}>Pair later</button></div></div><div class="say">${esc(checkNote)}</div>${late}`;
+          : `<div class="kv"><div class="num"><span class="spin"></span>${state.checkingPair === true ? "Checking pairing…" : "Waiting for your phone…"}${elapsedClock(state.pairSince)}</div><div class="chips"><button type="button" class="chip sm" data-check-pair${state.checkingPair === true ? " disabled" : ""}>Check again</button><button type="button" class="chip sm quiet" data-pair-later${state.checkingPair === true ? " disabled" : ""}>Pair later</button></div></div><div class="say">${esc(checkNote)}</div>${late}`;
       const codeLine = hasCode
         ? `<div class="code-row"><span class="code">Pairing code: <b>${esc(state.code)}</b></span><button type="button" class="chip sm" data-copy-text="${esc(state.code)}">Copy</button></div>`
         : "";

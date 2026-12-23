@@ -86,8 +86,9 @@ One small native helper per platform, `life-screen`, does what only native code 
   a bounded disk spool emptied only after a 200. Life's token gains this one upload route.
 - A computer is its own kind of source (an id prefix), checked at every `isPendant` caller. Quiet ranges are scoped by source.
 - While a call is captured, Life reads the computer's transcript and hides the pendant's overlapping turns. Both raw
-  recordings stay. `alreadyBought` (`store/jobs.ts`): a pendant's job never covers a computer fragment, while a computer's
-  still covers the pendant's. One read door in Life hides pendant turns bought first. Both arrival orders are tested.
+  recordings stay. `alreadyBought` (`store/jobs.ts`): a pendant's job and a computer's never cover each other (changed in
+  review, 23 Dec 2026: a computer that heard only the caller lost his words). One read door in Life hides pendant turns
+  heard twice. Both arrival orders are tested.
 - Echo from speakers is tested on real speakers. Echo cancellation is added only if words double.
 
 ### Screen words

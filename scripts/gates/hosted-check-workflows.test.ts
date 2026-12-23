@@ -270,6 +270,7 @@ describe("hosted workflow wiring and macOS concurrency bounds", () => {
     audit.nonPromoteMacGroups.delete(RELEASE_STAGE_GROUP);
     expect([...audit.nonPromoteMacGroups].sort(compare)).toStrictEqual([
       "mac-slot-main",
+      "mac-slot-phone",
       // Update rehearsals, by hand: one Mac at most.
       "mac-slot-recovery",
       "mac-slot-release",

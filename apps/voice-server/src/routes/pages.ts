@@ -1,5 +1,7 @@
 // Page ingest: a thin phone's raw pages (pages.ts) and what the server holds of them.
 import { createRoute, z } from "@hono/zod-openapi";
+import { isComputer } from "@voice/db/schema";
+import { HTTPException } from "hono/http-exception";
 
 import type { Services } from "../services";
 import { OffsetInstant } from "../shared/index";
@@ -57,7 +59,7 @@ export function pageRoutes({
           "order. Idempotent: a page already stored with the same bytes is accepted and kept once. " +
           "Any 200 means every page of the batch is with the server. The server decides what gets " +
           "transcribed: it labels the speech of an Omi source's pages and cuts it into speech " +
-          "fragments itself, as the iPhone would.",
+          "fragments itself, as the iPhone would, and a computer's the same way. Life's token uploads to a `computer:` source alone.",
         method: "put",
         middleware: [sizeLimit(64 * 1024 * 1024)] as const,
         path: "/sources/{sourceId}/pages/{firstPage}",
@@ -105,6 +107,12 @@ export function pageRoutes({
       }),
       async (c) => {
         const { firstPage, sourceId } = c.req.valid("param");
+        // Life's own token sends its computer's calls and nothing of the phone's.
+        if (c.get("isLifeToken") === true && !isComputer(sourceId)) {
+          throw new HTTPException(403, {
+            message: "This token uploads a computer's sound alone.",
+          });
+        }
         const form = c.req.valid("form");
         const parsed = PageBatch.safeParse(safeJson(form.metadata));
         if (!parsed.success) {

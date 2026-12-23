@@ -33,6 +33,7 @@ The macOS app (SwiftUI, macOS 14+) that installs and runs Life, in the Dock and 
   (`SetupFlowTests`).
   - `Supervisor.swift`: keeps the helper commands a host keeps running (`supervised`), starts the nightly tick at its
     interval, and reads `life app` and the integrations every minute. Failed commands use one capped exponential backoff, suspended during sleep and rechecked on wake; failures stay visible in the menu without clearing the last integrations read. Secondary failures can be dismissed; the same operation succeeding clears its status too. Setup read failures also clear when its window closes.
+- `Sources/LifeListen`: `life-listen`, which hears the owner's calls for `life call-sound`, only while Listens to calls is on; when it counts as a call, how the two sides are mixed and what it writes are `Sources/ListenRules`.
 - `Sources/LifeEventKit`: `life-eventkit`, the permissions helper: one-shot commands for an access card (`access status|ask`) and the Past calendar through EventKit.
 - `Sources/LifeScreen`: `life-screen`, his computer's screen on his phone and his hands on it, run by Life's server only while
   his phone watches (`stream`; `release` lets go of a button a killed one left down). It draws the menu bar sign with Stop,

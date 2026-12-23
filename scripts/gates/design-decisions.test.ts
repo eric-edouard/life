@@ -362,7 +362,9 @@ const checks: Record<string, () => void> = {
     expect(words).toContain('bubbles.joined(separator: "\\n")');
     const landing = app("Messaging/DraftLandingPage");
     expect(landing).toContain("PageLoading(since: began)");
-    expect(landing).toContain("ChatPageHead(faces: [], name: name");
+    expect(landing).toContain(
+      "ChatPageHead(faces: ChatFace.of(nil, name: name).faces, name: name"
+    );
     expect(landing).toContain("door.replace(with: .chatPage(");
     expect(app("Root/RootView")).toContain(".draftLanding(");
   },

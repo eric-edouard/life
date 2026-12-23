@@ -3237,10 +3237,16 @@
     "ruling": "Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Lint upper-case hex escape change only; no behaviour change."
   },
   {
-    "after": ["sha256:9dfa22a4ac578441"],
+    "after": ["sha256:6ea0599e6fc82a7c"],
+    "before": ["sha256:c94719534a176b62"],
+    "key": "const:APP_ENTITLEMENTS",
+    "ruling": "The owner's \"Full send\" of 22 Dec 2026 (plan/2026-12-22-computer-reaches-you.md, Sound): the microphone, for the owner's calls on the Mac, asked for only once Listens to calls is on."
+  },
+  {
+    "after": ["sha256:3353d6c241abefbb"],
     "before": ["sha256:10886c8ca1444f39"],
     "key": "const:VOICE_SERVER_WRITES",
-    "ruling": "Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Updated voice server write routes in shipped main PRs. Owner approved plan/2026-12-21-revoke-live-activity-tokens.md Option A on 2026-12-21 (PR #4497): added PUT /notifications/live-activity-token and DELETE /notifications/live-activity-tokens to VOICE_SERVER_WRITES. Then the owner's pick of 22 Dec 2026 (setup teaches the voice through the pendant, option A; plan/2026-12-22-onboarding-unblock-pilots.md, section E): the owner-voice confirm. Then the owner's \"Let's go with all\" of 22 Dec 2026 (plan/2026-12-22-live-activity-overview.md): he approved the Live Activity covering all Life does, not this line itself; the plan renames POST /notifications/hey-life to POST /notifications/live-activity for it. One path for one, nothing added."
+    "ruling": "Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Updated voice server write routes in shipped main PRs. Owner approved plan/2026-12-21-revoke-live-activity-tokens.md Option A on 2026-12-21 (PR #4497): added PUT /notifications/live-activity-token and DELETE /notifications/live-activity-tokens to VOICE_SERVER_WRITES. Then the owner's pick of 22 Dec 2026 (setup teaches the voice through the pendant, option A; plan/2026-12-22-onboarding-unblock-pilots.md, section E): the owner-voice confirm. Then the owner's \"Let's go with all\" of 22 Dec 2026 (plan/2026-12-22-live-activity-overview.md): he approved the Live Activity covering all Life does, not this line itself; the plan renames POST /notifications/hey-life to POST /notifications/live-activity for it. One path for one, nothing added. Then the owner's \"Full send\" of 22 Dec 2026 (plan/2026-12-22-computer-reaches-you.md, Sound): the computer's calls."
   },
   {
     "after": null,
@@ -3427,6 +3433,12 @@
     "before": ["sha256:0adc3ca6c559b557"],
     "key": "prompt:prompts/memory-voice-naming.v5.md",
     "ruling": "Owner approved on 22 Dec 2026 (\"yes\" to the four-part voice naming plan, plan/2026-12-22-voice-naming-sure.md): the model judges its own confidence, and is told the recorder splits one person into several voices."
+  },
+  {
+    "after": ["[\"computer\",\"omi\"]"],
+    "before": ["[\"omi\"]"],
+    "key": "const:PROCESSED_CODECS",
+    "ruling": "Owner ruling 22 Dec 2026 (\"Full send\", plan/2026-12-22-computer-reaches-you.md, Sound): a computer's calls arrive as pages under a `computer` codec."
   },
   {
     "after": null,

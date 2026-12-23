@@ -35,6 +35,8 @@ Moved from the root `AGENTS.md`.
 - The voice server is read through its REST API; the zod shapes accept every null and absent field its contract allows
   (`voice-server/voice-server-contract.test.ts` checks them against `apps/voice-server/openapi.json`).
 
+- **Voice turns are read from `heard_turns`, never `turns`** (`voice-store.ts`): it hides the Pendant's turns of a call the computer heard too, the owner's own only once the computer has them as the owner's, an unknown voice's only under a computer turn that covers half of it. `scripts/gates/heard-turns.test.ts` lists the two raw readers.
+
 - **Every archive reader polled by the agent service must bound `m.at`:** never pass `new Date(0)` or scan unindexed `messages` without a lower time bound (e.g. `CALL_CONTEXT` or a bounded max call age).
   One exemption: the gateway's Messaging reads over the `(chat, at)` index (the chat fold's cold `chatList`, a chat
   page's calls range, `host/messaging/chat-fold.ts`, `host/messaging/chat-page.ts`). A reader polled by the agent service is never exempt.

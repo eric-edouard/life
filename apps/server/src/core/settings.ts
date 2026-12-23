@@ -441,6 +441,11 @@ export const Settings = z
          * granted to the voice server by `LIFE_WAKE_CLIP_GRANTED` with the key (`host/processes/voice.ts`).
          */
         heyLifeTranscriber: z.enum(["local", "mai"]).optional(),
+        /**
+         * Whether Life listens to the owner's calls on this computer, both sides (`host/processes/call-sound.ts`): off
+         * unless `true`, and off nothing records and macOS asks nothing.
+         */
+        listensToCalls: z.boolean().optional(),
         speakers: z.boolean().optional(),
         /**
          * His explicit transcription mode (`voice.transcriber`): `local` (on this computer only), `hybrid` (six local

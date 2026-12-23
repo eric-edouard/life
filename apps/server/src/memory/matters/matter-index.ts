@@ -458,7 +458,7 @@ export const syncAndRead = <T>(
   read: (db: Database) => T,
   busyMs = DEFAULT_BUSY_MS
 ): T | null => {
-  const covered = readLogStamp(file) && readCovered(d, file, index, read);
+  const covered = readCovered(d, file, index, read);
   if (covered) {
     return readLogStamp(file) ? covered.rows : null;
   }
