@@ -51,6 +51,8 @@ android {
             systemImageSource = "google_apis"
         }
     }
+    // The networks' marks, the one copy every app draws.
+    sourceSets.getByName("main").assets.directories.add("../../../assets/marks/networks")
     // The design basics (`design-basics.json`), the one copy every app reads.
     sourceSets.getByName("main").resources.directories += "../../ios/LifeWire/Sources/LifeWire/Resources"
 
