@@ -53,22 +53,22 @@ class DictationDestination(
 )
 
 /** Words that came back, once each: the field puts them at its caret, then says so (`Dictation.landed`). */
-class LandedWords(val words: String, val recordingId: String?, private val sends: Boolean, private val isComposer: Boolean) {
-    /** He stopped the run by Send. A composer's empty run never sends the draft that was there. */
-    val shouldSend get() = sends && (!isComposer || words.isNotBlank())
-}
+class LandedWords(
+    val words: String, val recordingId: String?,
+    /** He stopped the run by Send. A run with no words never lands, so it never sends what the field held before. */
+    val shouldSend: Boolean,
+)
 
 /**
  * One field's dictation, the iPhone's `Dictation`: one microphone at a time, one recording per run, its words asked once.
  * A recording on disk goes only once its words are in the field (`confirm`) or he drops it (`cancel`).
  *
  * All on the main thread, `scope` too, which outlives the screen: a microphone still opening as he leaves must be closed.
- * `isComposer`: a field whose empty run is a failure (Ask Life, a chat), not nothing.
+ * A run nothing was written of is a failure in every field, never nothing (the iPhone says so in Ask Life and chats alone).
  */
 class Dictation(
     private val scope: CoroutineScope,
     destination: DictationDestination,
-    private val isComposer: Boolean,
     private val recordings: DictationRecordings?,
     private val isRefused: () -> Boolean,
     private val clock: () -> Long = SystemClock::elapsedRealtime,
@@ -272,13 +272,13 @@ class Dictation(
             return
         }
         if (run != current) return
-        if (isComposer && words.isBlank()) {
+        if (words.isBlank()) {
             // A quick stop with nothing heard is no alarm.
             if (!isRetry && recording.pcm.size < HALF_A_SECOND) cancel()
             else fail(if (recording.pcm.isEmpty()) DictationProblem.NotWritten else DictationProblem.NotWrittenSaved)
             return
         }
-        landed = LandedWords(words, heldId, isSending, isComposer)
+        landed = LandedWords(words, heldId, isSending)
         live = ""
         phase = Phase.Rest
         isSending = false

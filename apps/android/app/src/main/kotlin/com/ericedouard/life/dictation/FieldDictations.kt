@@ -44,7 +44,7 @@ class FieldDictations(
     }
 
     fun of(target: String): Dictation = fields.getOrPut(target) {
-        Dictation(scope, destination(target), isComposer = isComposer(target), recordings, isRefused = { !isAllowed })
+        Dictation(scope, destination(target), recordings, isRefused = { !isAllowed })
     }
 
     val isAllowed get() = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED

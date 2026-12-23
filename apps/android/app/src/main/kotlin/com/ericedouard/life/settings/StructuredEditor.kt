@@ -12,6 +12,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
@@ -66,11 +67,21 @@ private fun Shape(app: App, at: String, editor: SettingEditor, label: String, va
         SettingEditor.Kind.Map -> MapPart(app, at, editor, value, change)
         SettingEditor.Kind.List -> {
             val item = editor.items ?: return
+            var kept by rememberSaveable { mutableStateOf(ArrayList(rowNames(value.items))) }
+            val names: List<String> = if (kept.size == value.items.size) kept else rowNames(value.items)
             value.items.forEachIndexed { index, held ->
-                Shape(app, "$at/$index", item, "$label ${index + 1}", held) { next -> change(JsonArray(value.items.toMutableList().also { it[index] = next })) }
-                Small("Remove $label ${index + 1}") { change(JsonArray(value.items.filterIndexed { at, _ -> at != index })) }
+                key(names[index]) {
+                    Shape(app, "$at/${names[index]}", item, "$label ${index + 1}", held) { next -> change(JsonArray(value.items.toMutableList().also { it[index] = next })) }
+                    Small("Remove $label ${index + 1}") {
+                        kept = ArrayList(names - names[index])
+                        change(JsonArray(value.items.filterIndexed { at, _ -> at != index }))
+                    }
+                }
             }
-            Small("Add") { change(JsonArray(value.items + item.emptyValue)) }
+            Small("Add") {
+                kept = ArrayList(names + rowName(item.emptyValue, names))
+                change(JsonArray(value.items + item.emptyValue))
+            }
         }
         SettingEditor.Kind.Union -> {
             val now = editor.variants.firstOrNull { it.acceptsVariant(value) } ?: editor.variants.firstOrNull() ?: return
@@ -83,6 +94,15 @@ private fun Shape(app: App, at: String, editor: SettingEditor, label: String, va
         }
         SettingEditor.Kind.Unknown -> Said("This part can’t be changed here. Ask Life to change it.")
     }
+}
+
+/** Names a list's rows by what they hold as the page opens, never by their place: what he dictated for one is not offered in the
+ * one that took its place. No two are the same. */
+internal fun rowNames(rows: List<JsonElement>): List<String> = rows.fold(emptyList<String>()) { names, row -> names + rowName(row, names) }
+
+internal fun rowName(row: JsonElement, taken: List<String>): String {
+    val name = row.toString().hashCode().toString(16)
+    return generateSequence(1) { it + 1 }.map { if (it == 1) name else "$name+$it" }.first { it !in taken }
 }
 
 private val DRAWS_ITS_LABEL = setOf(SettingEditor.Kind.Text, SettingEditor.Kind.Number, SettingEditor.Kind.Boolean)

@@ -18,4 +18,12 @@ class SettingEditorsTest {
         assertEquals(JsonPrimitive("a few"), partOf("a few", isNumber = true))
         assertEquals(JsonPrimitive("3"), partOf("3", isNumber = false))
     }
+
+    @Test fun aListsRowsAreNamedByWhatTheyHoldAndNeverTwiceTheSame() {
+        val rows = listOf("lavender", "", "lavender").map(::JsonPrimitive)
+        val names = rowNames(rows)
+        assertEquals(3, names.toSet().size)
+        assertEquals("another place, the same name", names[1], rowNames(rows.drop(1))[0])
+        assertEquals(4, (names + rowName(JsonPrimitive(""), names)).toSet().size)
+    }
 }

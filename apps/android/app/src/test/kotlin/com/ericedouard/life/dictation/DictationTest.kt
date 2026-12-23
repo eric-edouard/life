@@ -35,7 +35,7 @@ class DictationTest {
         val answer = CompletableDeferred<String>()
     }
 
-    private inner class Rig(scope: CoroutineScope, isComposer: Boolean, keeps: Boolean, answersWithin: Duration, isOnPhone: Boolean) {
+    private inner class Rig(scope: CoroutineScope, keeps: Boolean, answersWithin: Duration, isOnPhone: Boolean) {
         var now = 0L
         var isRefused = false
         var sound = ByteArray(40_000)
@@ -65,7 +65,7 @@ class DictationTest {
             }
         }, words = { Asked(it).also(asks::add).answer.await() })
 
-        val dictation = Dictation(scope, destination(isOnPhone), isComposer, recordings, { isRefused }, { now }, answersWithin)
+        val dictation = Dictation(scope, destination(isOnPhone), recordings, { isRefused }, { now }, answersWithin)
 
         suspend fun listen() {
             dictation.start()
@@ -91,11 +91,11 @@ class DictationTest {
     private suspend fun until(condition: () -> Boolean) = withTimeout(30.seconds) { while (!condition()) delay(1) }
 
     private fun rig(
-        isComposer: Boolean = true, keeps: Boolean = true, answersWithin: Duration = 30.seconds, isOnPhone: Boolean = false,
+        keeps: Boolean = true, answersWithin: Duration = 30.seconds, isOnPhone: Boolean = false,
         test: suspend Rig.() -> Unit,
     ) = runBlocking {
         val work = Job()
-        Rig(CoroutineScope(coroutineContext + work), isComposer, keeps, answersWithin, isOnPhone).test()
+        Rig(CoroutineScope(coroutineContext + work), keeps, answersWithin, isOnPhone).test()
         work.cancelAndJoin()
     }
 
@@ -247,29 +247,34 @@ class DictationTest {
         assertFalse(dictation.landed!!.shouldSend)
     }
 
-    @Test fun `Send sends the words that landed, and an empty composer sends nothing`() {
-        rig {
-            listen()
-            dictation.send()
-            until { asks.size == 1 }
-            asks[0].answer.complete("hello")
-            until { dictation.landed != null }
-            assertTrue(dictation.landed!!.shouldSend)
-        }
-        assertFalse(LandedWords(" ", null, sends = true, isComposer = true).shouldSend)
-        assertTrue(LandedWords("", null, sends = true, isComposer = false).shouldSend)
+    @Test fun `Send sends the words that landed, and never a field no words came for`() = rig {
+        listen()
+        dictation.send()
+        until { asks.size == 1 }
+        asks[0].answer.complete("hello")
+        until { dictation.landed != null }
+        assertTrue(dictation.landed!!.shouldSend)
+        dictation.confirm(dictation.landed!!)
+        listen()
+        dictation.send()
+        until { asks.size == 2 }
+        asks[1].answer.complete(" ")
+        until { dictation.problem == DictationProblem.NotWrittenSaved }
+        assertNull(dictation.landed)
+        assertFalse(dictation.isSending)
     }
 
-    @Test fun `nothing written in a composer keeps the recording, a quick stop only rests`() = rig {
+    @Test fun `nothing written keeps the recording, a quick stop only rests`() = rig {
         ask().answer.complete(" ")
         until { dictation.problem == DictationProblem.NotWrittenSaved }
         assertNull(dictation.landed)
+        assertEquals("a second he spoke is never dropped in silence", 1, recordings!!.waiting().size)
         dictation.cancel()
         sound = ByteArray(15_998)
         ask().answer.complete("")
         until { dictation.phase == Phase.Rest }
         assertNull(dictation.problem)
-        assertTrue(recordings!!.waiting().isEmpty())
+        assertTrue(recordings.waiting().isEmpty())
     }
 
     @Test fun `another choice takes over nothing of what was said before it`() = rig {
