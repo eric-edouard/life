@@ -84,7 +84,9 @@ test("one event per closed conversation, none while it is open; facts only, neve
     [{ channels: ["voice"], text_matches: "boat" }],
     people
   );
-  expect(events.map((x) => x.eventId)).toEqual([`j1:0@${at(0)}`]);
+  expect(events.map((x) => [x.eventId, x.ref])).toEqual([
+    [`j1:0@${at(0)}..${at(10)}`, `j1:0@${at(0)}`],
+  ]);
   const [e] = events;
   expect(e?.at).toBe(at(10));
   expect(Object.keys(e?.payload ?? {}).sort()).toEqual([
@@ -167,7 +169,7 @@ test("a bare filter on voice is refused as too wide; a person, words or a window
   );
 });
 
-test("conversation.recorded on the connector: a closed conversation with the words named comes once", async () => {
+test("conversation.recorded on the connector: a closed conversation with the words named comes once, and once more if it went on", async () => {
   setSystemTime(START);
   const before = settings();
   setSettings({ ...before, sources: [...before.sources, "voice"] });
@@ -198,9 +200,20 @@ test("conversation.recorded on the connector: a closed conversation with the wor
     setSystemTime(START + HOUR);
     said("c1", "j1", 10, 20);
     const second = await poll(first.cursor);
-    expect(second.events.map((e) => e.eventId)).toEqual([`j1:0@${at(10)}`]);
+    expect(second.events.map((e) => e.data.turn)).toEqual([`j1:0@${at(10)}`]);
     expect(JSON.stringify(second.events)).not.toContain("boat");
-    expect((await poll(second.cursor)).events).toEqual([]);
+    const third = await poll(second.cursor);
+    expect(third.events).toEqual([]);
+    // More of it came, so it is open again: nothing until it closes, then the same one, longer.
+    said("c1", "j1", 10, 30, false);
+    const open = await poll(third.cursor);
+    expect(open.events).toEqual([]);
+    said("c1", "j1", 10, 30);
+    const grown = await poll(open.cursor);
+    expect(grown.events.map((e) => [e.data.turn, e.data.until])).toEqual([
+      [`j1:0@${at(10)}`, at(30)],
+    ]);
+    expect((await poll(grown.cursor)).events).toEqual([]);
   } finally {
     setSettings(before);
   }
