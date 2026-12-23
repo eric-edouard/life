@@ -754,7 +754,7 @@ export function createT3ToolHooksHarness() {
           Bun.sleep(TURN_WAIT_MS),
         ]);
         unfollow();
-        if (!end?.ok) {
+        if (end?.ok !== true) {
           throw new Error(
             `${provider} ${scenario}: ${end ? `the turn failed: ${end.why}` : "the turn never ended"}`
           );
