@@ -18,7 +18,13 @@ import kotlinx.serialization.Serializable
     val month: Money? = null,
 ) {
     @Serializable data class OpenRouter(val creditLeft: Money? = null, val memoryAndVoice: MemoryAndVoice) {
-        @Serializable data class MemoryAndVoice(val meteredUsageCost: Money)
+        @Serializable data class MemoryAndVoice(
+            val meteredUsageCost: Money,
+            /** About what the month ends at; null in its first days. */
+            val monthEnd: Money? = null,
+            /** False: a charge came without its amount. */
+            val hasCompleteCostData: Boolean = true,
+        )
     }
 
     /** `night` and `daytime` build the memory, `agents` are Ask Life and the others. `tokens` null: none were counted. */

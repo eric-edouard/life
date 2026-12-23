@@ -109,17 +109,21 @@ internal fun SwitchOutcome(switch: SettingSwitch, visit: Long) {
 @Composable
 private fun AiUsageRows(app: App, view: SettingsView) {
     val model = app.store.settingsModel
-    val overview = view.aiOverview
     view.setting(SettingsMap.MEMORY_AI)?.let { SettingsRow(app, SettingsPath.Ai(AiPage.Memory), it.label, it.now(model.shown(it))) }
     view.setting(SettingsMap.AGENT_AI)?.let { SettingsRow(app, SettingsPath.Ai(AiPage.Agents), it.label, view.agentAiWords(model::shown)) }
     val limit = view.setting(SettingsMap.SPENDING_LIMIT) ?: return
     val spending = app.store.spending.now
-    val providers = listOf(SettingsMap.MEMORY_AI, "backfillEngine").map { view.setting(it)?.value?.text } +
-        overview?.users.orEmpty().map { (_, user) -> user.instanceId?.let { overview?.account(it) }?.driver }
     // With plans alone a limit counts nothing.
-    if (isPaidByUse(providers, spending) == false && !limit.isChanged) return
+    if (view.isSpendingCounted(spending) == false && !limit.isChanged) return
     val shown = model.shown(limit)?.takeIf(limit::isKnown)
     SettingsRow(app, SettingsPath.Ai(AiPage.SpendingLimit), limit.label, shown?.let { spendingWords(spending?.month, it.amount) })
+}
+
+/** Whether a spending limit counts anything with the AIs he uses now; null when that isn't known. */
+internal fun SettingsView.isSpendingCounted(spending: ModelSpending?): Boolean? {
+    val providers = listOf(SettingsMap.MEMORY_AI, "backfillEngine").map { setting(it)?.value?.text } +
+        aiOverview?.users.orEmpty().map { (_, user) -> user.instanceId?.let { aiOverview?.account(it) }?.driver }
+    return isPaidByUse(providers, spending)
 }
 
 /** "Claude, Opus, high effort", then Ask Life's when it has its own; null when it isn't known. */
@@ -154,7 +158,7 @@ private fun AccountUse(share: AccountShare, isReading: Boolean, open: () -> Unit
 
 /** A name with a line under it, and a figure with one under it; stacked in large text. */
 @Composable
-private fun Beside(name: String, under: String?, figure: String, foot: String?, color: Color) {
+internal fun Beside(name: String, under: String?, figure: String, foot: String?, color: Color) {
     val brand = Brand.current
     val strong = body(color).copy(fontWeight = FontWeight.SemiBold)
     if (isLargeText) {
@@ -181,7 +185,7 @@ private fun Beside(name: String, under: String?, figure: String, foot: String?, 
 /** What is left, as a flat bar with the pace marked across it. Not known or used up, the track stays empty: the words beside it
  * tell the two apart. Ahead of pace, the stretch he went too far is tinted. */
 @Composable
-private fun UsageBar(left: Double?, color: Color, pace: UsagePace?) {
+internal fun UsageBar(left: Double?, color: Color, pace: UsagePace?) {
     val brand = Brand.current
     Canvas(Modifier.fillMaxWidth().height(18.dp).clearAndSetSemantics {}) {
         val bar = 10.dp.toPx()

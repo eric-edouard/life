@@ -100,7 +100,7 @@ private fun Now(setting: Setting, shown: JsonElement) {
 }
 
 @Composable
-private fun Default(model: SettingsModel, setting: Setting, shown: JsonElement) {
+internal fun Default(model: SettingsModel, setting: Setting, shown: JsonElement) {
     val differs = setting.differs(shown)
     if (!differs && setting.menuChoices != null) return
     Column {
@@ -133,7 +133,7 @@ private fun Choices(model: SettingsModel, setting: Setting, shown: JsonElement) 
     }
 }
 
-/** Provider, then model, then thinking effort: a draft until Save. */
+/** An account, its model and how hard it thinks: a draft until Save, for Life takes one whole choice. */
 @Composable
 private fun AgentChoices(model: SettingsModel, setting: Setting, choices: List<Setting.Choice>, shown: JsonElement) {
     var draft by remember(setting.value, choices) { mutableStateOf<AgentMenu?>(null) }
@@ -148,30 +148,60 @@ private fun AgentChoices(model: SettingsModel, setting: Setting, choices: List<S
             }
         }
     }
-    if (menu.account != null) {
-        SettingsHeading("Model")
-        Column(Modifier.selectableGroup()) {
-            menu.models.forEach { ChoiceRow(it.model, it.modelId == menu.model) { draft = menu.chooseModel(it.modelId) } }
-        }
+    ModelChoices(menu) { draft = it }
+    val picked = draft?.draft?.let { if (setting.key == SettingsMap.ASK_LIFE_AI) AISelection.forAskLife(it) else it } ?: return
+    if (picked != shown) Save { model.change(setting, picked) }
+}
+
+/** The model of `menu`'s account and how hard it thinks. What he leaves open stays the account's own. */
+@Composable
+internal fun ModelChoices(menu: AgentMenu, edit: (AgentMenu) -> Unit) {
+    val account = menu.account ?: return
+    SettingsHeading("Model")
+    Column(Modifier.selectableGroup()) {
+        ChoiceRow("Default model", menu.model == null) { edit(menu.chooseDefaultModel(account)) }
+        menu.models.forEach { ChoiceRow(it.model, it.modelId == menu.model) { edit(menu.chooseModel(it.modelId)) } }
+        // One he chose and the account no longer offers.
+        menu.model?.takeIf { held -> menu.models.none { it.modelId == held } }?.let { ChoiceRow(it, isPicked = true) {} }
     }
-    if (menu.efforts.any { it.agent?.effort != null }) {
-        SettingsHeading("Thinking effort")
-        Column(Modifier.selectableGroup()) {
-            menu.efforts.forEach { ChoiceRow(it.agent?.effort ?: "Default", it.value == menu.selected) { draft = menu.chooseEffort(it.value) } }
-        }
+    val model = menu.model ?: return
+    val efforts = menu.efforts.filter { it.agent?.effort != null }
+    if (efforts.isEmpty()) return
+    SettingsHeading("Thinking effort")
+    Column(Modifier.selectableGroup()) {
+        if (menu.efforts.size > 1) ChoiceRow("Default", efforts.none { it.value == menu.selected }) { edit(menu.chooseModel(model)) }
+        efforts.forEach { ChoiceRow(it.agent?.effort.orEmpty(), it.value == menu.selected) { edit(menu.chooseEffort(it.value)) } }
     }
-    val picked = menu.selected
-    if (draft == null || picked == shown) return
-    if (picked == null) Said("Choose a model${if (menu.model != null) " effort" else ""} to save this.")
-    else Save { model.change(setting, picked) }
 }
 
 @Composable
 private fun Stepper(model: SettingsModel, setting: Setting, shown: JsonElement) {
     val range = setting.numbers ?: return Now(setting, shown)
     val number = shown.amount ?: 0.0
-    StepperRow(setting.words(settingNumber(number)) ?: Setting.NOT_SET, null, setting.label, { number + it in range }) {
-        model.change(setting, settingNumber(number + it))
+    StepperRow(setting.words(settingNumber(number)) ?: Setting.NOT_SET, null, setting.label, { stepped(number, it, range) != number }) {
+        model.change(setting, settingNumber(stepped(number, it, range)))
+    }
+    if (range.endInclusive - range.start >= MANY_STEPS) AnyNumber("Any number", setting, number) { model.change(setting, it) }
+}
+
+/** From here on a number is typed too, not only stepped to. */
+private const val MANY_STEPS = 100
+
+/** A number of his own, within what `setting` takes; what is wrong with it is said before anything is sent. */
+@Composable
+internal fun AnyNumber(label: String, setting: Setting, now: Double?, send: (JsonElement) -> Unit) {
+    val held = now?.let { settingNumber(it).content }.orEmpty()
+    val field = rememberSaveable(held, saver = TextFieldState.Saver) { TextFieldState(held) }
+    SettingField(field, setting.unit?.let { "$label (${it.word})" } ?: label, isNumber = true)
+    val words = field.text.trim().toString()
+    if (words.isEmpty() || words == held) return
+    val number = typedNumber(words)
+    val range = setting.numbers
+    when {
+        number == null -> Said("Type a number, like 20 or 12.50.", isProblem = true)
+        range != null && number !in range ->
+            Said("Between ${settingNumber(range.start).content} and ${settingNumber(range.endInclusive).content}.", isProblem = true)
+        else -> Save { send(settingNumber(number)) }
     }
 }
 
