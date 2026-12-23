@@ -60,3 +60,13 @@ Issue: [#4669](https://github.com/eric-edouard/life/issues/4669), Mac section. W
 - GitHub Mac runners: runs 51141289724 and 51154709464 ran no step (`The job was not acquired by Runner`). A run can wait an hour or fail the same way; the build and the modes are separate jobs, so a retry repeats only what is missing.
 - Sleep counts against the watcher's limits. A Mac asleep mid-check may roll back or park a good update. Both are safe and clear by themselves, so this stays.
 - The first release that can be updated from the phone is the one after the switch ships: the installed version is the one that arms.
+
+## Standby checkpoint, 23 Dec 2026 13:20
+On standby by the owner's order; nothing runs. The switch is off on main and in 0.18.0. **No failed update has yet been shown to roll back on a Mac.**
+
+- **Landed:** recovery #4720, rehearsal #4755, upgrade proof #4819, #4857, #4859, rehearsal fixes #4970 and #5003 (8f139b2f5a). Both fixes are to the test, not the app.
+- **Shown:** signed run 51287576723, `update` passed; `before` stopped in the test before the rollback. Unsigned run 51294860618, `before` stopped the same way. `never` and `after` have never run.
+- **Ready to run:** run 51312304318 (695cfc97f0, has both fixes) built its apps, then waited for Macs and was cancelled for this standby. Until 26 Dec 11:41 UTC `gh run rerun 51312304318 --failed` runs the four modes without rebuilding; after that, `gh workflow run mac-recovery.yml --ref main`.
+- **Then:** once all four pass and production carries #5003, the signed run: `gh workflow run release.yml --ref production -f version=1.0.0 -f rehearse_recovery=true`.
+- **Then the switch:** this branch, `t3/mac-phone-updates-on`, deletes it. `git rebase --onto origin/main 679156e577`, a fresh review of the result, then the owner's word.
+- **Stays unproven even then:** a tap on a real iPhone, permissions and Keychain items on a Mac in use.
