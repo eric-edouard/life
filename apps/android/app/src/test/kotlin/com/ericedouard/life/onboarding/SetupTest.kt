@@ -129,6 +129,8 @@ class SetupTest {
             setup.goOn(last)
             assertEquals(listOf(SetupStage.AllSet), setup.stages.toList())
             assertEquals(listOf(pendant, last), setup.left)
+            // The app made again asks only what he has not answered.
+            assertEquals(listOf(last), setup().asked)
             setup.close()
         }
         setup.setNoPendant(true)

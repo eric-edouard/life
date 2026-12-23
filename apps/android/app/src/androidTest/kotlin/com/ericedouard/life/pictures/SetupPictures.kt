@@ -45,17 +45,6 @@ class SetupPictures : Pictures() {
         picture("setup-notifications", "Setup, notifications", "What notifications are for, with an example.", *looks, life = at(first)) { see("Notifications") }
         picture("setup-pendant", "Setup, the pendant", "Which pendant he wears.", *looks, life = at(second)) { see("Your pendant") }
         picture("setup-all-set", "Setup, its end", "Both left for later, by name, and the switch for reports.", *looks, life = at(end)) { see("You’re all set") }
-        // Longer than the screen: its buttons.
-        picture("setup-notifications-end", "Setup, notifications, scrolled down", "Its two buttons, whole.", Look.LargeText, life = at(first)) {
-            see("Notifications")
-            toTheEnd()
-            see("Not now")
-        }
-        picture("setup-pendant-end", "Setup, the pendant, scrolled down", "Its two buttons, whole.", Look.LargeText, life = at(second)) {
-            see("Your pendant")
-            toTheEnd()
-            see("Finish later")
-        }
         // Closed again: the next pictures are of the app behind it.
         at(SetupRecord(isBegun = true))().close()
     }

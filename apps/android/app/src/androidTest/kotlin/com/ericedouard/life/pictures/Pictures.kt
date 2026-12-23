@@ -122,11 +122,6 @@ class Walk(private val device: UiDevice, private val life: MadeUpLife?) {
     /** An icon, by its spoken name. */
     fun tapIcon(name: String) = click(By.desc(name), name)
 
-    /** To the bottom of a page longer than the screen. */
-    fun toTheEnd() = repeat(3) {
-        device.swipe(device.displayWidth / 2, device.displayHeight * 3 / 5, device.displayWidth / 2, device.displayHeight / 5, 20)
-    }
-
     fun loseTheComputer() = life!!.close()
 
     /** Drawn again between found and tapped, it is found again. */

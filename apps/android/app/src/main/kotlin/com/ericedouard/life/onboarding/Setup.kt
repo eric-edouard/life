@@ -93,13 +93,13 @@ class Setup(
     /** His tap on "Set up your phone": what is left, asked again. Already open, a pairing link stands before it: it goes on after. */
     fun reopen() {
         if (record.isOpen) return
-        record = record.copy(isOpen = true, isAgain = true)
+        record = record.copy(isOpen = true, isAgain = true, later = emptySet())
         start()
     }
 
-    /** The first time, stopped halfway, what he already said "Not now" to waits for Inbox. */
+    /** Stopped halfway, what he already said "Not now" to waits for Inbox. */
     private fun start() {
-        asked = left.filter { record.isAgain || it.id !in record.later }
+        asked = left.filter { it.id !in record.later }
         show(null)
     }
 

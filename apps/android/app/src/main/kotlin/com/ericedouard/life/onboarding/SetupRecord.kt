@@ -14,7 +14,7 @@ data class SetupRecord(
     val isOpen: Boolean = false,
     /** He opened it again from Inbox: it can be put away, and "Not now" is for good (`left`). */
     val isAgain: Boolean = false,
-    /** Said "Not now" the first time: it stays in Inbox's "Set up your phone". */
+    /** Said "Not now" since setup was opened: it stays in Inbox's "Set up your phone", which asks it again. */
     val later: Set<String> = emptySet(),
     /** Said "Not now" from there: setup never asks it again. */
     val dismissed: Set<String> = emptySet(),
