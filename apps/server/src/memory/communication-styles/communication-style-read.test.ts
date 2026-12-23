@@ -299,9 +299,15 @@ test("deletion-hides-derived: a style read from words he deletes meanwhile is no
         withSources: false,
       },
     ]);
-    return Promise.resolve({
-      lines: [{ kind: "chat", quotes: [], text: "Short.", writer: "owner" }],
-    });
+    return Promise.resolve(
+      JSON.parse(
+        JSON.stringify({
+          lines: [
+            { kind: "chat", quotes: [], text: "Short.", writer: "owner" },
+          ],
+        })
+      )
+    );
   });
   try {
     expect(await makeCommunicationStyle({ ref, sample: ref }, SENT, NOW)).toBe(

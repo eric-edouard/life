@@ -323,7 +323,9 @@ test("a deletion while a month is being read refuses that month: it was read fro
   };
   const ask = spyOn(models, "askOnce").mockImplementation(() => {
     appendJsonl(CORRECTIONS, Correction, [line]);
-    return Promise.resolve({ quotes: [], summary: "The secret beacon." });
+    return Promise.resolve(
+      JSON.parse(JSON.stringify({ quotes: [], summary: "The secret beacon." }))
+    );
   });
   const pending = {
     commit: () => undefined,
