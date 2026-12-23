@@ -322,6 +322,33 @@ public enum Metrics {
         public static let stepRow: CGFloat = 34
     }
 
+    /// The Home Screen widget's.
+    public enum HomeWidget {
+        /// The face in medium and large, and its app's badge; small takes a chat row's (`Chat.rowFace`).
+        public static let face: CGFloat = 64
+        public static let badge: CGFloat = 20
+        /// What fills a face's disc when it is no person: its share of the disc.
+        public static let markShare: CGFloat = 0.5
+        /// Life's L where nothing waits.
+        public static let mark: CGFloat = 22
+        public static let pill: CGFloat = 34
+        /// The microphone in "Ask Life".
+        public static let mic: CGFloat = 34
+        public static let micGlyph: CGFloat = 17
+        public static let row: CGFloat = 42
+        public static let rowFace: CGFloat = 28
+        /// The pixels a face's picture is decoded to: the largest face on a 3x screen.
+        nonisolated public static let picturePixels = 192
+        /// How wide the minutes to an event may go, by size: "60 min" fits and "1 minute" does not, so iOS never
+        /// spells the unit out nor cuts it to "m".
+        public static let minutesSmall: CGFloat = 120
+        public static let minutes: CGFloat = 180
+        public static let minutesLarge: CGFloat = 270
+        /// Line heights, as a share of the type size: a title's lines, and the minutes alone on theirs.
+        public static let titleLine: CGFloat = 1.08
+        public static let minutesLine: CGFloat = 1
+    }
+
     /// Life's compact tab bar under the field.
     public enum CompactTab {
         /// The pill behind the selected tab, as ChatGPT's app draws it (owner, 23 Dec 2026).

@@ -161,6 +161,7 @@ const STAGE_RECEIPT_CODE: Record<string, readonly string[]> = {
     "apps/server/src/test-data/agent-prompt-context.json",
     "apps/server/src/agent-service/assignments/first-turns.ts",
   ],
+  "host-access": [],
   "main-session": ["apps/server/src/wire/answer-blocks.ts"],
   "main-session-carried": [
     "apps/server/src/agent-service/main-session/main-session-fresh.ts",
@@ -178,6 +179,7 @@ const STAGE_RECEIPT_CODE: Record<string, readonly string[]> = {
     "apps/server/src/memory/owner-requests/owner-request-preview.ts",
     ...OWNER_REQUEST_RULES_CODE,
   ],
+  "person-now": [],
   "send-guard-t3-refusal": [
     "apps/server/src/agent-service/runtimes/send-guard.ts",
   ],

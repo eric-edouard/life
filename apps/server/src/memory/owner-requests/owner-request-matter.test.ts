@@ -160,7 +160,13 @@ test("a matter made from messages names its one other party by who wrote them, a
     const matters = matterBookOf(
       [
         matterNowFixture({
-          ...(isClosing && primary ? { closingRefs: [primary] } : {}),
+          ...(isClosing
+            ? {
+                closingRefs: [
+                  { at: "2026-12-02T09:00:00.000Z", ref: "msg:whatsapp|end" },
+                ],
+              }
+            : {}),
           goal: "The quote is sent",
           id: "matter_aaaaaaaaaaaa",
           people,

@@ -16,7 +16,7 @@ import { openById } from "../../../memory/reads/open-by-id";
 import { area } from "../../../memory/reads/read-area-page";
 import { DAY_SECTIONS, day } from "../../../memory/reads/read-day";
 import { offersOf } from "../../../memory/reads/read-person-page";
-import { chatRefOf, deepLinkOf } from "../../../memory/refs/refs";
+import { chatRefOf, deepLinkOf, parseRef } from "../../../memory/refs/refs";
 import { openScreenWords } from "../../../memory/search/screen-words-read";
 import { personalParts } from "../../../personal/person-parts";
 import { situationDescriptionSuffix } from "../../../personal/personal-add-ons";
@@ -28,6 +28,7 @@ import {
   readExactAlerts,
 } from "../../matters/exact-alerts";
 import { readPeopleAndOrganizations } from "../../matters/matter-rows";
+import { withPhoneParts } from "../../matters/person-now-inputs";
 import { messagingNow } from "../../messaging/chat-marks";
 import { readPublishedMeeting } from "../../outputs/appointments-calendar";
 import { searchInWorker } from "../../search/search-in-worker";
@@ -94,14 +95,21 @@ const answersHim = ({
 }: Pick<Caller<LifeServer>, "can" | "server">) =>
   can.isHisRead || server.isMainSession === true;
 
+/** Whether `id` is a person's or organization's `now`, linked as `life:` or not. */
+const isPersonNow = (id: string) => {
+  const ref = parseRef(id.startsWith("life:") ? id.slice(5) : id);
+  return !("error" in ref) && ref.kind === "person" && ref.read.part === "now";
+};
+
 /**
  * Opens any `fetch` ref with per-request appointment calendar bounds, the server's tool pages among the ask pages. A
  * drawn answer of his Ask Life conversation (`visual:…`) is found for him and his main session alone, as the
- * conversation is (`read_life_conversation`): for any other agent there is none.
+ * conversation is (`read_life_conversation`): for any other agent there is none. A person's `now` carries what its page
+ * starts with, its counts and a home's city to his phone's app alone (`withPhoneParts`): everyone else reads the text.
  */
 const openFetched = async (
   { at, fromTurn, id, limit, until }: z.infer<typeof FetchArgs>,
-  caller: Pick<Caller<LifeServer>, "can" | "server">
+  caller: Pick<Caller<LifeServer>, "can" | "isHisPhone" | "server">
 ) => {
   const { server } = caller;
   if (id === "guide:personal") {
@@ -118,7 +126,7 @@ const openFetched = async (
   if (screen !== undefined) {
     return screen;
   }
-  return await openById(
+  const opened = await openById(
     id,
     fromTurn,
     limit,
@@ -130,6 +138,9 @@ const openFetched = async (
     { at, until, spokenEvidence: server.spokenEvidence },
     server.pages
   );
+  return caller.isHisPhone === true && isPersonNow(id)
+    ? await withPhoneParts(opened)
+    : opened;
 };
 
 /** What `read_people_and_organizations` returns (its page): the parts on offer are only those whose add-on is on (`personalParts()`), so a client is never told of one that is not there. */
@@ -200,7 +211,7 @@ export const MEMORY_READ_TOOLS = [
         "to-do item and Life's change carry `step` instead, their matter step's id); the newest 30 lines by whole days, `nextBefore` pages back with `<id>/thread/before/<day>`), an observation (`obs_…`), an episode (`ep_…`, its line, what came of it and its units to fetch), an appointment Life added to his calendar (`apt_…`, as `read_life_calendar_appointment` gives it), a message (`msg:<source>|<message id>`, as `read_chat_history` gives them), a chat (`chat:<source>|<chat>`: its name, source and `read_chat_history`' newest page of it),",
         "what Life read off a file (`file:<ref>`), or his payments of some days (`payments-days:<from>/<to>`, as `read_payments` shows",
         "them), or a paid payment card's slip (`payment-slip:<card id>`, JSON: `slips`, the images in his Photos that may be its bank's slip, each `{path, at, amount, savedBy?}`, and `why` when there are none yet), or what was seen on his computer's screen (`screen-words:<number>` from `search`, or `screen-words:<from>/<to>`, two instants with their offset, `/<app's bundle id>` after them for one app: what he had in front of him then, newest first), each opened with `id` alone (no `fromTurn`, no `limit`). A card's `life:<ref>` links are these refs. To link the owner straight into his Life app from outside Life, use the returned `deepLink` or `life://open?ref=<url-encoded ref>[&kind=<kind>]` (or a screen link:",
-        `\`life://open?screen=<screen>\`, which also works as a link's destination in a message to him: \`thread\`, \`messaging\`, \`voices\`, \`agent-work\`, \`computer-screen\`, \`pendant\`, \`pendant/pair\`, \`pendant/light\`, \`settings\`, or \`settings/<place>\`: a setting's key from \`read_settings\`, or a page: ${SETTINGS_LINKS.pages.join(", ")}; or one agent, chat filter, network (its source) or data recipient by its URL-encoded id: ${SETTINGS_LINKS.listed.map((l) => `${l}/<id>`).join(", ")}).`,
+        `\`life://open?screen=<screen>\`, which also works as a link's destination in text for him: \`thread\`, \`messaging\`, \`voices\`, \`agent-work\`, \`computer-screen\`, \`pendant\`, \`pendant/pair\`, \`pendant/light\`, \`settings\`, or \`settings/<place>\`: a setting's key from \`read_settings\`, or a page: ${SETTINGS_LINKS.pages.join(", ")}; or one agent, chat filter, network (its source) or data recipient by its URL-encoded id: ${SETTINGS_LINKS.listed.map((l) => `${l}/<id>`).join(", ")}).`,
         "`at` and `until` cut a recording (a conversation, a voice unit or a turn ref, which then opens at their first turn) to that span, such as a call's exact one: the turns that overlap it, a turn crossing an edge kept to its words wholly inside (by the voice server's word timings; none without them).",
       ].join(" "),
     ],

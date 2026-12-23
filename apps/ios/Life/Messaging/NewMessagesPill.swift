@@ -26,7 +26,7 @@ struct NewMessagesPill: View {
         .accessibilityHint(count == nil ? "Goes to the draft" : "Goes to the newest")
     }
 
-    private var words: String { count.map { "\($0) new" } ?? "Draft ready" }
+    private var words: String { count.map { "\($0) new" } ?? GlanceCopy.draftReady }
 
     private var label: String {
         guard let count else { return words }

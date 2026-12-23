@@ -133,7 +133,7 @@ and `histories/` never remove a file.
   The door records reached event ids among its refs; taking an opening hides its matter, another event alone does not.
   A rejected-closure pin keeps its other refs when one is deleted; the index tracks every ref for invalidation.
   Old version keys and `keptMatterVersions` stay parseable only; a deletion never reads version history.
-- Its one door is `deleteFromMemory` (his token, the main session on his words, `bun life memory delete`): a preview,
+- Its one door is `deleteFromMemory` (his token, the main session on his words, `bun life memory delete`, one of `OWNER_WRITES`: never a registered agent): a preview,
   then the write only on its digest.
 - One of his instructions he deletes (`ins_…`, a bare ref like `obs_`) is one `deleted` correction naming its id, hidden
   at read (`isGone`, `instructionsNow`), its line never rewritten and nothing cut from other layers; it reads no day

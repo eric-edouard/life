@@ -7,6 +7,7 @@
   },
   "ref": "person:test-ana",
   "deepLink": "life://open?kind=person&ref=person%3Atest-ana",
+  "lastExchangeAt": "2026-11-17T09:14:00.000Z",
   "needsYou": true,
   "communicationStyle": [],
   "communicationStyleState": {
@@ -71,7 +72,19 @@
       "pushId": "666b54da6e5315ad"
     }
   ],
-  "details": [],
+  "details": [
+    {
+      "from": "contacts",
+      "kind": "home",
+      "text": "12 rue Neuve, 44000 Nantes, France (Home)",
+      "city": "Nantes"
+    },
+    {
+      "from": "contacts",
+      "kind": "home",
+      "text": "7 rue Basse, France"
+    }
+  ],
   "episodes": [],
   "knows": [],
   "open": [],
@@ -107,5 +120,44 @@
       "cites": ["person:test-ana"],
       "markdown": "Ana bakes for Test Bakery; you have known her since 2019, when she made the bread for your first market stall."
     }
-  ]
+  ],
+  "exchangeCounts": {
+    "daysByYear": [
+      {
+        "days": 1,
+        "year": 2019
+      },
+      {
+        "days": 1,
+        "year": 2026
+      }
+    ],
+    "firstAt": "2019-04-02T09:14:00.000Z"
+  },
+  "personNow": {
+    "headline": "Her stall opens in spring",
+    "lately": [
+      {
+        "date": "2026-11-16",
+        "isPrivate": true,
+        "text": "She showed you the plan.",
+        "title": "The plan"
+      }
+    ],
+    "rows": [
+      {
+        "date": "2099-03-02",
+        "kind": "coming",
+        "text": "",
+        "title": "The stall opens"
+      },
+      {
+        "date": null,
+        "kind": "todo",
+        "text": "She asked twice.",
+        "title": "Send the photos"
+      }
+    ],
+    "text": "You wrote yesterday."
+  }
 }

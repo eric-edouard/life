@@ -50,10 +50,12 @@ nonisolated enum AppGroup {
 
     /// People's pictures (`PictureCache`), in the group's caches, where they have always been kept; the target's own
     /// caches where the group isn't provisioned.
-    static var pictures: URL {
-        let caches = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: id)?
-            .appending(path: "Library/Caches")
-        return (caches ?? URL.cachesDirectory).appending(path: "person-pictures")
+    static var pictures: URL { caches.appending(path: "person-pictures") }
+
+    /// The group's caches: in no backup.
+    static var caches: URL {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: id)?
+            .appending(path: "Library/Caches") ?? URL.cachesDirectory
     }
 
     /// What he shared to Life from another app, until the composer takes it (Kit's `SharedInbox`).

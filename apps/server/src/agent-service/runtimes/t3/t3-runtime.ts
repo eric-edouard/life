@@ -21,9 +21,10 @@ import {
   ROOT_SESSIONS,
   TURN_RECIPIENTS,
 } from "../../../core/paths";
-import { WINDOWS, isMac } from "../../../core/platform";
+import { WINDOWS, isMac, isOwnLife } from "../../../core/platform";
 import { settings } from "../../../core/settings";
 import { AGENT_TOOL_PORT } from "../../../host/connector/connector-http";
+import { briefText } from "../../../models/prompt-parts";
 import type { PrePromptRefusal } from "../../../wire/main-session-wire";
 import { holdTurnSessionInStore } from "../../store/agent-session-writes";
 import { recordTurnPlanInStore } from "../../store/turn-writes";
@@ -196,21 +197,26 @@ const LIFE_SKILLS = `Life's skills, each a file to read before that work: browsi
 /**
  * A turn's own instructions: the agent's standing rules, then what holds on every request (`Agent.inForce`: Life's
  * voice, his standing instructions), then a read-only turn's limit (`readsLimitOf` its
- * tool servers, `toolBridgesOf`'s) or, on a full turn, what holds for its delegated tasks and where Life's skills are, then which instances its
- * scope lets see its work (`Agent.recipients`). All go at instruction priority,
+ * tool servers, `toolBridgesOf`'s) or, on a full turn, what holds for its delegated tasks, where Life's skills are and, on the
+ * owner's own Life, the computer it runs on (`host-access`), then which instances its scope lets see its work (`Agent.recipients`). All go at instruction priority,
  * never into the message as quoted text. Pure.
  */
 export const instructionsOf = (
   agent: Pick<Agent, "inForce" | "power" | "recipients" | "rules">,
   servers: string[],
-  host: string = WINDOWS ? "Windows" : isMac ? "macOS" : "unknown"
+  host: string = WINDOWS ? "Windows" : isMac ? "macOS" : "unknown",
+  isOwn = isOwnLife()
 ) =>
   [
     agent.rules?.trim(),
     agent.inForce?.trim(),
     agent.power === "reads"
       ? readsLimitOf(servers)
-      : `${DELEGATED_TASKS}\nCurrent host: ${host}. Within the tools permitted for this session, verify availability and account access as needed.\n${LIFE_SKILLS}`,
+      : `${DELEGATED_TASKS}\n${LIFE_SKILLS}`,
+    // A second Life's owner is not whose computer this is.
+    agent.power !== "reads" && isOwn
+      ? briefText("host-access.v1", [], { host })
+      : undefined,
     agent.recipients &&
       `This work's scope lets only these agent programs see it: ${agent.recipients.join(", ")}. A task you delegate names one of them as \`target.providerInstanceId\`; any other is refused.`,
   ]
