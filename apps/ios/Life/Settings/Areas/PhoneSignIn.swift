@@ -98,18 +98,14 @@ struct PhoneSignIn: View {
 
     var body: some View {
         SetupStage(
-            title: stage.title, lead: isIn ? "You’re signed in." : stage.lead, failure: failure,
+            title: stage.title, lead: isIn ? "You’re signed in." : stage.lead,
+            address: isGoogle && offer != nil && !isIn ? $address : nil, failure: failure,
             button: isIn ? "Done" : button, isBusy: !isIn && (offer == nil || isSigningIn), id: AID.finishAct,
             act: { if isIn { onDone() } else { signInToFirst() } }, others: isIn ? [] : others
         ) {
-            VStack(spacing: Metrics.Spacing.l) {
-                LaptopPicture(screen: .life)
-                    .frame(maxWidth: Metrics.Settings.finishLaptop)
-                    .accessibilityHidden(true)
-                if isGoogle, offer != nil, !isIn {
-                    SignInField(prompt: "Your Google address", text: $address, content: .emailAddress)
-                }
-            }
+            LaptopPicture(screen: .life)
+                .frame(maxWidth: Metrics.Settings.finishLaptop)
+                .accessibilityHidden(true)
         }
         .task { await read() }
         .onDisappear { signing?.cancel() }

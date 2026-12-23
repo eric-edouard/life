@@ -20,7 +20,7 @@ struct ComputerSetupPage: View {
 
     var body: some View {
         SettingsPageScaffold(
-            title: "Computer setup", question: "These steps finish at the computer", ask: .computer
+            title: "Computer setup", question: "What your computer still needs", ask: .computer
         ) {
             if let view = settings.value {
                 RemindAgain(

@@ -191,7 +191,8 @@ Each is one PR that lands alone.
   Decided while building: the computer replays the caught redirect to whatever waits for it, for every AI provider, so
   the code never passes through T3's calls; a device code, a pasted code or a key stays on the computer; memory's own AI
   stays there too, since it signs in apart from the agent accounts; the Google address is a field, filled in; the sheet is
-  `ASWebAuthenticationSession`.
+  `ASWebAuthenticationSession`. Seen in the simulator against a made-up page and computer: its `http://127.0.0.1`
+  redirect reaches the phone's listener.
 - [x] Leftovers · D06: the `google` Mac step and the Mac window no longer ask to reconnect while offline; `readGoogle`'s
   offline mapping gets its test; the privacy link in the app; App Review's demo path (#1955) still reaches the thread.
   Decided while building: an account Google couldn't be asked about reads "not checked", not waiting on anyone; the

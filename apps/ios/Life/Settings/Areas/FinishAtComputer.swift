@@ -158,6 +158,8 @@ struct SetupStage<Picture: View>: View {
     let title: String
     let lead: String
     var lines: [FinishLine] = []
+    /// What he types first: his Google address, under what the stage is.
+    var address: Binding<String>?
     var failure: String?
     let button: String?
     var isMain = true
@@ -204,6 +206,9 @@ struct SetupStage<Picture: View>: View {
     }
 
     @ViewBuilder private var steps: some View {
+        if let address {
+            SignInField(prompt: "Your Google address", text: address, content: .emailAddress)
+        }
         if !lines.isEmpty {
             VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
                 ForEach(lines, id: \.words) { FinishLineRow(line: $0) }
