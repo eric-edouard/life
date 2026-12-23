@@ -607,6 +607,43 @@ await check(
 );
 
 await check(
+  "a network removed by Life's command is gone, and comes back when added again",
+  8 * MIN,
+  async () => {
+    const network = "line";
+    const folder = join(bridges, network);
+    const oldKey = registrationOf(network).as_token;
+    const listed = () =>
+      /\bline\\+registration\.yaml/u.test(
+        readFileSync(join(synapse, "homeserver.yaml"), "utf-8")
+      );
+    must(listed(), "the server never listed it");
+    await lifeOk(["bridge", "remove", network], 3 * MIN);
+    must(!existsSync(folder), "its folder is still there");
+    must(!listed(), "the server still lists it");
+    const without = await oneSet(2 * MIN);
+    must(
+      without.bridges.length === names.length - 1,
+      `after removing it: ${describe(without)}`
+    );
+    await keptMessageAndFile();
+    must(archivedWords() === 1, "the archive changed");
+    await lifeOk(["bridge", "add", network], 3 * MIN);
+    const again = await oneSet(2 * MIN);
+    must(
+      again.bridges.length === names.length,
+      `after adding it again: ${describe(again)}`
+    );
+    must((await logins(network)) === 0, "a login no one made");
+    must(
+      registrationOf(network).as_token !== oldKey,
+      "it came back with its old key"
+    );
+    return "folder, listing and process gone, the others kept; added again, it answers with a new key";
+  }
+);
+
+await check(
   "killing only the runner leaves one server and one of each bridge",
   5 * MIN,
   async () => {
