@@ -14,7 +14,6 @@ import { readSettings, setSettings } from "../../core/settings";
 import { BRIDGES } from "../../sources/matrix/matrix-homeserver";
 import { readLogins } from "../../sources/matrix/matrix-login";
 import { expectWire } from "../../test-data/connector/wire-fixture";
-import { ensureBridgeAdded, HOMESERVER_YAML } from "./bridges";
 import { HOLD, NetworkSignIn, signInToNetwork } from "./network-sign-in";
 
 // Local host messaging sign-in (`host/bridges/network-sign-in.ts`): auto-adds missing bridges, handles Telegram app_keys

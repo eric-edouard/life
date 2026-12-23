@@ -30,9 +30,9 @@ it("every network's bridge has a pinned ref and a line in the notice", () => {
   }
   expect(bundledNotice()).not.toContain("changed in");
   const windows = bridgeNotices({ line: "with one line changed" });
-  expect(windows.filter((l) => l.includes("one line changed"))).toEqual([
-    expect.stringContaining("LINE bridge"),
-  ]);
+  const changed = windows.filter((l) => l.includes("one line changed"));
+  expect(changed).toHaveLength(1);
+  expect(changed[0]).toContain("LINE bridge");
 });
 
 it.skipIf(process.platform !== "darwin")(

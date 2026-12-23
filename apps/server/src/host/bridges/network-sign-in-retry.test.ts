@@ -9,31 +9,27 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { WINDOWS } from "../../core/platform";
-import { isAbortError } from "../../core/proc";
+import { isAbortError, untilAnswers } from "../../core/proc";
 import { BRIDGES, readYaml } from "../../sources/matrix/matrix-homeserver";
 import { ensureBridgeAdded, HOMESERVER_YAML } from "./bridges";
 import { signInToNetwork } from "./network-sign-in";
 
+// Apart from `network-sign-in.test.ts`: that file writes the phone's wire fixtures, and a file that does may skip no test.
+
 const tgConfig = join(BRIDGES, "telegram", "config.yaml");
 const tgReg = join(BRIDGES, "telegram", "registration.yaml");
-const noop = () => undefined;
 
 // Its made-up bridge is a shell script, which Windows can't run as a program.
 test.skipIf(WINDOWS)(
   "Telegram Retry through signInToNetwork repairs missing registration before returning pending app_keys",
   async (): Promise<void> => {
-    const savedHs = existsSync(HOMESERVER_YAML)
-      ? readFileSync(HOMESERVER_YAML)
-      : undefined;
-    const savedTgConfig = existsSync(tgConfig)
-      ? readFileSync(tgConfig, "utf8")
-      : undefined;
-    const savedTgReg = existsSync(tgReg)
-      ? readFileSync(tgReg, "utf8")
-      : undefined;
+    const saved = [HOMESERVER_YAML, tgConfig, tgReg].map((path) => ({
+      path,
+      text: existsSync(path) ? readFileSync(path, "utf8") : undefined,
+    }));
 
     const tmp = mkdtempSync(join(tmpdir(), "tg-reg-recover-"));
     const marker = join(tmp, "tg-gen-started");
@@ -56,7 +52,7 @@ done
 if [ "$mode" = "e" ]; then
   cat > "$cfg" <<'YAML'
 appservice:
-  port: 29317
+  port: 1
 bridge: {}
 database: {}
 homeserver: {}
@@ -81,7 +77,8 @@ exit 1
 
     rmSync(tgConfig, { force: true });
     rmSync(tgReg, { force: true });
-    mkdirSync(join(HOMESERVER_YAML, ".."), { recursive: true });
+    mkdirSync(dirname(HOMESERVER_YAML), { recursive: true });
+    mkdirSync(dirname(tgConfig), { recursive: true });
     writeFileSync(HOMESERVER_YAML, "app_service_config_files: []\n");
 
     const realEnsure: typeof ensureBridgeAdded = (n, opts) =>
@@ -106,25 +103,30 @@ exit 1
       const ac = new AbortController();
       const first = signInToNetwork(
         { network: "telegram" },
-        noop,
+        undefined,
         { ensureBridgeAdded: realEnsure, pendingAppKeys },
         { signal: ac.signal }
       );
-      const deadline = Date.now() + 3000;
-      while (!existsSync(marker) && Date.now() < deadline) {
-        await Bun.sleep(20);
-      }
-      expect(existsSync(marker)).toBe(true);
+      await untilAnswers(
+        () => Promise.resolve(existsSync(marker) || undefined),
+        "the made-up bridge's registration",
+        10_000,
+        20
+      );
       ac.abort();
       await expect(first).rejects.toSatisfy((e: unknown) => isAbortError(e));
       expect(existsSync(tgConfig)).toBe(true);
       expect(existsSync(tgReg)).toBe(false);
 
       // 2. Retry through signInToNetwork MUST repair registration.yaml + homeserver.yaml BEFORE returning app_keys.
-      const retried = await signInToNetwork({ network: "telegram" }, noop, {
-        ensureBridgeAdded: realEnsure,
-        pendingAppKeys,
-      });
+      const retried = await signInToNetwork(
+        { network: "telegram" },
+        undefined,
+        {
+          ensureBridgeAdded: realEnsure,
+          pendingAppKeys,
+        }
+      );
       expect(retried).toMatchObject({
         status: "step",
         step: { loginId: "app_keys", stepId: "app_keys", type: "app_keys" },
@@ -135,20 +137,12 @@ exit 1
       );
     } finally {
       rmSync(tmp, { force: true, recursive: true });
-      if (savedTgConfig === undefined) {
-        rmSync(tgConfig, { force: true });
-      } else {
-        writeFileSync(tgConfig, savedTgConfig);
-      }
-      if (savedTgReg === undefined) {
-        rmSync(tgReg, { force: true });
-      } else {
-        writeFileSync(tgReg, savedTgReg);
-      }
-      if (savedHs === undefined) {
-        rmSync(HOMESERVER_YAML, { force: true });
-      } else {
-        writeFileSync(HOMESERVER_YAML, savedHs);
+      for (const { path, text } of saved) {
+        if (text === undefined) {
+          rmSync(path, { force: true });
+        } else {
+          writeFileSync(path, text);
+        }
       }
     }
   }

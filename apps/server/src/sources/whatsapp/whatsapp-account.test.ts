@@ -6,7 +6,7 @@ import {
   NOW,
   PN,
   SELF,
-  text,
+  textMessageOf,
   whatsappBridgeFixture,
 } from "../../test-data/whatsapp-bridge-fixture";
 import { adoptWhatsappArchive, askedWhatsappLogin } from "./whatsapp-account";
@@ -33,7 +33,7 @@ function moving() {
       f.dir
     );
   const bridge = (id: string, said: string, own = false, at = NOW) => {
-    f.event(`$${id}`, text(said), own ? SELF : undefined, "!dm", at);
+    f.event(`$${id}`, textMessageOf(said), own ? SELF : undefined, "!dm", at);
     f.map(`$${id}`, id, own, at);
   };
   const copy = (now = NOW) =>
@@ -121,7 +121,7 @@ test("No: with that account signed out nothing is written, and the right one is 
 
 test("with no saved chats the bridge starts by itself: nothing to ask", () => {
   const f = whatsappBridgeFixture();
-  f.event("$a", text("first"));
+  f.event("$a", textMessageOf("first"));
   f.map("$a", "A");
   expect(copyWhatsappBridge(f.dir, NOW, f.synapse, f.root, true).messages).toBe(
     1

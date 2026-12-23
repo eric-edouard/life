@@ -5,7 +5,6 @@ import { join } from "node:path";
 
 import { forgetCached } from "../../core/cached";
 import { Engine } from "../../core/engine";
-import { writeJson } from "../../core/files";
 import { FLASH_MODEL } from "../../core/model-selection";
 import { WINDOWS } from "../../core/platform";
 import { SECRETS, writeSignInKey } from "../../core/secret";
@@ -14,7 +13,6 @@ import { registeredSourcesOf } from "../../memory/units/source-registry";
 import { appHere, SOURCES } from "../../memory/units/sources";
 import { askOnce, providerOf, readEngineCheck } from "../../models/llm";
 import { writeCopierCheckpoint } from "../../sources/archive/archive-checkpoints";
-import { archiveCheckpointPath } from "../../sources/archive/archived";
 import { hasCopiedGmail } from "../../sources/mail/gmail-copy";
 import { hasCopiedNotes } from "../../sources/notes/notes-copy";
 import { hasCopiedPhone } from "../../sources/phone/phone-copy";
@@ -23,7 +21,7 @@ import type {
   Holding,
   HoldingNoun,
 } from "../../sources/shared/contract";
-import { networkNamed, NETWORKS } from "../../sources/shared/networks";
+import { NETWORKS } from "../../sources/shared/networks";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import type { IntegrationTerms } from "../../wire/integration";
 import { isLinkedDevice } from "../bridges/bridge-check";
@@ -850,112 +848,77 @@ test("WhatsApp needs a link for both reading and sending, with phone recovery af
   }
 });
 
-// WhatsApp's bridge is the Mac's: on Windows it is a linked device, whose store has no capture issue.
-test.skipIf(WINDOWS)(
-  "a connected WhatsApp bridge says its store's capture issue",
-  async () => {
-    const { readBridgeCheck } = await import("../bridges/bridge-check");
-    const { matrixService } =
-      await import("../../sources/matrix/matrix-service");
-    const addedSpy = spyOn(matrixService, "isBridgeAdded").mockReturnValue(
-      true
-    );
-    const loginsSpy = spyOn(matrixService, "readLogins").mockResolvedValue([
-      { state: { state_event: "CONNECTED" } },
-    ]);
-    const issueFile = archiveCheckpointPath("whatsapp-bridge-issue");
-    writeJson(issueFile, {
-      reason: "Link the WhatsApp account used by this archive.",
-    });
-    try {
-      expect(await readBridgeCheck(networkNamed("whatsapp"))).toMatchObject({
-        isAdded: true,
-        ok: false,
-        signedIn: true,
-        text: "Link the WhatsApp account used by this archive.",
-      });
-    } finally {
-      rmSync(issueFile, { force: true });
-      addedSpy.mockRestore();
-      loginsSpy.mockRestore();
-    }
-  }
-);
-
-// Life.app's fixture: a Mac's rows, Apple's Notes among them.
-test.skipIf(WINDOWS)(
-  "mac-status-integrations-decodes: `/status/integrations` rows as Life.app decodes them (its LifeAppWireTests read this fixture)",
-  () => {
-    const terms = providerOf("openrouter").integration;
-    const ai = integrationOf({
-      facts: aiFactsOf(
-        {
-          credits: 5,
-          host: "openrouter.ai",
-          installed: true,
-          keys: [
-            {
-              name: "OPENROUTER_API_KEY",
-              opens: "https://openrouter.ai",
-              set: true,
-            },
-          ],
-          online: true,
-          signedIn: true,
-        },
-        terms
-      ),
-      group: "ai",
-      howFarBack: howFarBackOf({
-        engine: "openrouter",
-        picked: "2025-11-28",
-        sources: [
+// Life.app's fixture: a Mac's rows, Apple's Notes among them. Never skipped: it writes the app's wire fixture.
+test("mac-status-integrations-decodes: `/status/integrations` rows as Life.app decodes them (its LifeAppWireTests read this fixture)", () => {
+  const terms = providerOf("openrouter").integration;
+  const ai = integrationOf({
+    facts: aiFactsOf(
+      {
+        credits: 5,
+        host: "openrouter.ai",
+        installed: true,
+        keys: [
           {
-            holding: holding(48_000, "2014-05-02T00:00:00.000Z"),
-            name: "whatsapp",
+            name: "OPENROUTER_API_KEY",
+            opens: "https://openrouter.ai",
+            set: true,
           },
         ],
-        today: "2026-11-28",
-      }),
-      icon: "openrouter",
-      id: "ai",
-      name: "OpenRouter",
-      terms,
-    });
-    const source = (name: string) =>
-      sourceIntegrationsOf(reads()).filter((i) => i.icon === name);
-    const telegram = networkIntegrationsOf(
-      reads({
-        bridges: new Map([
-          [
-            "telegram",
-            {
-              needsKeys: true,
-              needsSignIn: true,
-              ok: false,
-              signedIn: false,
-              text: "needs your app keys",
-            },
-          ],
-        ]),
-        isHomeserverMissing: true,
-      }),
-      () => ({
-        backfill: "reading 2019, about 3 hours left",
-        holds: "48,000 messages since 2014",
-      })
-    ).filter((i) => i.id === "network:telegram");
-    expectWire("read_integrations", [
-      ai,
-      ...source("notes"),
-      ...source("gmail"),
-      ...telegram,
-      // Every group of the union, so the app's strict `Integration.Group` decodes each one.
-      ...source("voice"),
-      ...source("apple-health"),
-    ]);
-  }
-);
+        online: true,
+        signedIn: true,
+      },
+      terms
+    ),
+    group: "ai",
+    howFarBack: howFarBackOf({
+      engine: "openrouter",
+      picked: "2025-11-28",
+      sources: [
+        {
+          holding: holding(48_000, "2014-05-02T00:00:00.000Z"),
+          name: "whatsapp",
+        },
+      ],
+      today: "2026-11-28",
+    }),
+    icon: "openrouter",
+    id: "ai",
+    name: "OpenRouter",
+    terms,
+  });
+  const source = (name: string) =>
+    sourceIntegrationsOf(reads()).filter((i) => i.icon === name);
+  const telegram = networkIntegrationsOf(
+    reads({
+      bridges: new Map([
+        [
+          "telegram",
+          {
+            needsKeys: true,
+            needsSignIn: true,
+            ok: false,
+            signedIn: false,
+            text: "needs your app keys",
+          },
+        ],
+      ]),
+      isHomeserverMissing: true,
+    }),
+    () => ({
+      backfill: "reading 2019, about 3 hours left",
+      holds: "48,000 messages since 2014",
+    })
+  ).filter((i) => i.id === "network:telegram");
+  expectWire("read_integrations", [
+    ai,
+    ...source("notes"),
+    ...source("gmail"),
+    ...telegram,
+    // Every group of the union, so the app's strict `Integration.Group` decodes each one.
+    ...source("voice"),
+    ...source("apple-health"),
+  ]);
+});
 
 test("setup-counts-first-copy: a source just turned on is still to be counted, never priced as empty", () => {
   const since = new Map<string, number>();

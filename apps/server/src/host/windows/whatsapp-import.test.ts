@@ -1,12 +1,25 @@
-import { afterEach, expect, spyOn, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, expect, spyOn, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { readSettings, SETTINGS, writeSettings } from "../../core/settings";
+import { registeredSourcesOf } from "../../memory/units/source-registry";
+import { SOURCES } from "../../memory/units/sources";
 import { whatsappExportDoor } from "../../sources/whatsapp/whatsapp-export";
 import { whatsappCopiesDir } from "../../sources/whatsapp/whatsapp-export-files";
 import * as gate from "../settings/settings-gate";
 import { importWhatsappUpload } from "./whatsapp-import";
+
+// Only Windows takes an upload: these run on any host, so its WhatsApp source gets Windows' door for their time.
+const source = SOURCES.find(({ name: n }) => n === "whatsapp");
+const doorHere = source?.linked;
+beforeAll(() => {
+  const onWindows = registeredSourcesOf(true).find(({ linked }) => linked);
+  Object.assign(source ?? {}, { linked: onWindows?.linked });
+});
+afterAll(() => {
+  Object.assign(source ?? {}, { linked: doorHere });
+});
 
 const before = readSettings();
 const off = {
