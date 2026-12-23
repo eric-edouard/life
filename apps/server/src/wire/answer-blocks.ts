@@ -134,7 +134,7 @@ export const BLOCKS = {
       }),
     example: { answers: ["Yes", "No"], recommended: "Yes" },
     guide:
-      "the question itself in your words just before it, then 2 to 4 short `answers` he may tap, each sent as his words, optional `recommended`, one of them; one question an answer. Nothing waits on it: it stays tappable while the conversation goes on, until he taps or you settle it. `settles`, `[{entry, how}]`: open questions of yours whose answer you now know, from his words or your own reading, or that no longer matter, `how` a few words on how you know; a block with `settles` alone shows nothing",
+      "the question itself in the words just before it, then 2 to 4 short `answers` he may tap, each sent as his words, optional `recommended`, one of them; one question an answer. It stays tappable while the conversation goes on. `settles`, `[{entry, how}]`: Life's open questions whose answer is now known, or that no longer matter, `how` a few words on how Life knows; a block with `settles` alone shows nothing",
     since: 1,
   },
   /**
