@@ -14,6 +14,7 @@ import {
   readNetworkIdentities,
   withNetworkIdentity,
 } from "./network-identity";
+import { holdersIn } from "./who";
 
 // Made-up people, phones and chats only.
 
@@ -140,6 +141,7 @@ test("in a group, their newest message names the group as the chat, their handle
 
 /** Who the identities name: Kit, by his WhatsApp number; Dana is the owner. */
 const kitPeople = {
+  holdersOf: (): string[] => [],
   nameOf: () => "Dana",
   partyOf: (ref: string) => ({ kind: "person" as const, name: "Kit", ref }),
   resolve: (h: string) => (h === "+33600000001" ? "person:inf_kit" : null),
@@ -462,4 +464,76 @@ test("chat-header-known-name: a draft whose stored recipient is a phone number o
       to: "Kit Moreau",
     }).head
   ).toEqual({ name: "Kit Moreau", network: "WhatsApp" });
+});
+
+test("a mail draft names who holds its one address, beside `networkIdentity`, and no one when unsure", () => {
+  interface Card {
+    confirm: Card[];
+    draft?: { cc?: string; channel: string; to: string };
+    mailParty?: { ref: string };
+    networkIdentity?: NetworkIdentity | null;
+    ref: string;
+  }
+  const holders: Record<string, string[]> = {
+    "kit@example.com": ["person:kit"],
+    "me@example.com": ["person:me"],
+    "office@example.com": ["person:kit", "person:noor"],
+    "ruled-out@example.com": ["person:kit"],
+  };
+  const people = {
+    ...kitPeople,
+    holdersOf: (h: string) => holders[h] ?? [],
+    // As the real one: the first of several holders, a guess for one no one holds.
+    resolve: (h: string) =>
+      h === "ruled-out@example.com"
+        ? null
+        : (holders[h]?.[0] ?? "person:inf_kit"),
+  };
+  const shown = (to: string, cc?: string, confirm: Card[] = []) => {
+    const card: Card = {
+      confirm,
+      draft: { channel: "gmail", to, ...(cc ? { cc } : {}) },
+      ref: "dec_mail",
+    };
+    const read = withNetworkIdentity(card, new Map(), people as never);
+    // Never a chat: what reads `networkIdentity` as one stays right.
+    expect(read.networkIdentity).toBeNull();
+    return read.mailParty?.ref;
+  };
+  expect(shown("kit@example.com")).toBe("person:kit");
+  expect(shown("stranger@example.com")).toBeUndefined();
+  expect(shown("office@example.com")).toBeUndefined();
+  expect(shown("ruled-out@example.com")).toBeUndefined();
+  expect(shown("me@example.com")).toBeUndefined();
+  expect(shown("kit@example.com", "noor@example.com")).toBeUndefined();
+  expect(shown("kit@example.com, noor@example.com")).toBeUndefined();
+  expect(
+    shown("kit@example.com", undefined, [
+      { confirm: [], ref: "person:inf_kit" },
+    ])
+  ).toBeUndefined();
+});
+
+test("an address's holders are counted across the directory and Contacts, one person's two records as one", () => {
+  const party = (id: string, email: string[]) => ({
+    handles: { email, phone: [], whatsapp: [] },
+    id,
+  });
+  const holdersOf = holdersIn(
+    [
+      party("kit", ["Kit@Example.com", "office@example.com"]),
+      party("noor", ["noor@example.com"]),
+    ],
+    [
+      { handles: ["kit@example.com"], id: "con_kit" },
+      { handles: ["office@example.com"], id: "con_ari" },
+    ],
+    (ref) => (ref === "person:con_kit" ? "person:kit" : ref)
+  );
+  expect(holdersOf("kit@example.com")).toEqual(["person:kit"]);
+  expect(holdersOf("office@example.com")).toEqual([
+    "person:kit",
+    "person:con_ari",
+  ]);
+  expect(holdersOf("stranger@example.com")).toEqual([]);
 });

@@ -62,6 +62,12 @@ private func cornerAlpha(_ image: CGImage) throws -> UInt8 {
     let guess = #","confirm":[\#(requestForOwnerJSON(pushId: "1111111111111111"))]"#
     #expect(try note(draft() + identity + guess).face == nil)
     #expect(try note(draft()).face == nil)
+    // A mail to one address only one party holds; Life names no one for any other mail.
+    let mail = #","draft":{"to":"mai@example.com","from":"me@example.com","subject":"Friday","text":"Hello"}"#
+    let addressee = #","mailParty":\#(party())"#
+    #expect(try note(mail + addressee).face?.ref == "person:mai")
+    #expect(try note(mail + addressee + guess).face == nil)
+    #expect(try note(mail).face == nil)
     // Never the matter's person on a draft that goes to someone else.
     #expect(try note(draft() + matter(#","onlyParty":\#(party("person:noor"))"#)).face == nil)
 }

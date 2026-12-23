@@ -85,7 +85,7 @@ extension PersonNow: ParsedRead {}
 
 extension RequestForOwner: NamesParties {
     public var parties: [Party] {
-        namingSuggestions + [networkIdentity?.party, matter?.onlyParty].compactMap(\.self)
+        namingSuggestions + [networkIdentity?.party, mailParty, matter?.onlyParty].compactMap(\.self)
             + (confirm ?? []).flatMap(\.parties)
     }
 }

@@ -460,6 +460,8 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
     /// Who a person check is about, or the chat a request's draft goes into, as the network shows it; nil for other kinds,
     /// when none was found, or from a Life that predates it.
     public let networkIdentity: NetworkIdentity?
+    /// Who a mail draft goes to, when one party alone holds its one address; nil otherwise, or from a Life that predates it.
+    public let mailParty: Party?
     /// A Contacts card's own name and handles; nil for every other kind, or from a Life that predates it.
     public let contactsCard: ContactsCard?
     /// A request whose draft goes to someone Life only guesses: that guess, asked beside it. A request holding one is a RequestForOwner itself, so it is an array.
@@ -822,10 +824,11 @@ extension RequestForOwner {
     /// Its draft goes to someone Life only guesses: the guess is asked beside it (`confirm`).
     public var isRecipientGuessed: Bool { !(confirm ?? []).isEmpty }
 
-    /// Who its draft goes to, as Life resolved its chat: nil for a group, a mail, and a recipient Life only guesses.
+    /// Who its draft goes to, as Life resolved its chat or its mail address: nil for a group, several addresses, and a
+    /// recipient Life only guesses.
     public var draftParty: Party? {
         guard let draft, draft.people == nil, !isRecipientGuessed else { return nil }
-        return networkIdentity?.party
+        return networkIdentity?.party ?? mailParty
     }
 
     /// The one person or organization it directly concerns, whose picture its notification shows: who its draft goes to,
