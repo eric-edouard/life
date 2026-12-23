@@ -15,12 +15,13 @@ import UIKit
 
     /// Puts the foot right over the `field`'s room, at once. By the offset: `scrollTo` does nothing to a position already
     /// set to the bottom. From UIKit's offset: SwiftUI's leaves out the room it keeps over a chat shorter than the
-    /// screen; over the taller of SwiftUI's `field` and UIKit's inset: UIKit's is a beat late when the field grows,
-    /// SwiftUI's can leave out the strip under it.
+    /// screen. Over SwiftUI's `field`: UIKit's inset is a beat late when the field grows. Only on a chat shorter than the
+    /// screen does SwiftUI's leave out the strip under the field, so there the taller of both.
     func moveToFoot(over field: CGFloat) {
         guard let scroll else { return }
-        let inSight = scroll.contentOffset.y + scroll.bounds.height - max(field, scroll.adjustedContentInset.bottom)
-        let off = scroll.contentSize.height - inSight
+        let isShort = scroll.contentSize.height < scroll.bounds.height - scroll.adjustedContentInset.top
+        let room = isShort ? max(field, scroll.adjustedContentInset.bottom) : field
+        let off = scroll.contentSize.height - (scroll.contentOffset.y + scroll.bounds.height - room)
         if abs(off) >= 1 { scroll.contentOffset.y += off }
     }
 
