@@ -74,14 +74,14 @@ It has no folder and no descriptor of its own.
 2. **Describe it**: one entry in `NETWORKS` (`shared/networks.ts`). A missing required field does not compile.
 3. **Write the lists**: `bun scripts/gen/source-lists.ts` fills Settings and the names on the iPhone, the Mac and Android.
 4. **Add its mark**: `assets/marks/networks/` and `apps/ios/Life/Marks.xcassets/`.
-5. **Add it to the lists that must be written by hand**: the Windows window's marks (`overview-draw.js`,
-   `overview-page.ts`), the release's bridges (`release.yml`) and the links the iPhone may open (`project.yml`,
+5. **Add it to the lists that must be written by hand**: the Windows window's marks (`overview-draw.js` and
+   `../host/windows/overview/overview-page.ts`), the release's bridges (`release.yml`) and the links the iPhone may open (`project.yml`,
    and `Info.plist`, which XcodeGen writes from it). `scripts/gates/network-lists.test.ts` names each one it is missing from.
-6. **Update what two tests expect**: the send guard's patterns (`send-guard.test.ts`) and the order of the chats
-   (`sources.test.ts`).
+6. **Update what two tests expect**: the send guard's patterns (`../agent-service/runtimes/send-guard.test.ts`) and the order of the chats
+   (`../memory/units/sources.test.ts`).
 7. **Say what it reads** in `docs/sources.md`, `docs/use/bridges.md` and `SECURITY.md`.
 
-Optional, each with a fallback: its sign-in words (`messaging-words.ts`), and on the phone its colour, receipt sign and
+Optional, each with a fallback: its sign-in words (`../wire/settings/messaging-words.ts`), and on the phone its colour, receipt sign and
 reconnect words.
 
 Life refuses to start while steps 1 and 2 disagree. The rest of Life doesn't compare anything with a network's name:
