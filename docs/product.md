@@ -521,6 +521,15 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
 - A spoken ask has one notification: "heard" at once, then the answer, or what went wrong, in its place (his "Replace with
   answer", 17 Dec 2026). A tap on an exact alert opens the message it matched. "Open in Calendar" on an appointment Life
   can't read says why and offers to open Calendar.
+- Broken setup (the owner, 23 Dec 2026): when the AI, Full Disk Access, voice, Life's checking, a messaging network, Google
+  or the backup worked and stopped, and Life's own repair did not bring it back within 10 minutes, he gets one
+  notification ("WhatsApp is signed out"; the backup's only after a day) and one line at the top of the chat until it works.
+  A tap opens the fix. Several are one line, "2 things need you", which opens Settings. Fixed, the line says so with a tick
+  and goes. No Later. Only a clear "it is broken" raises it and only a clear "it works", or turning it off, clears it: a
+  read that failed, or one made offline, changes nothing. Never set up is not broken; what worked before Life first looked
+  is, by what it left in memory. Several networks signed out at once are one notification that names them. Voice and
+  Life's checking are mended on the computer, and say so: "Open Life on your computer". It writes nothing in the chat, so
+  it never uses up Life's first message. With voice stopped no push can leave: the line says it alone. Out of reach keeps its own toast.
 - When his Mac stops answering the phone's syncs for 2 minutes while the phone has a network, one notification says
   so ("Your computer isn't answering"), and its next answer replaces it with "Your computer is back" (his ask of 8 Dec 2026). The
   phone watches because a Mac that is down can't speak; it judges only when it runs, so without the Pendant waking it,

@@ -33,6 +33,13 @@
     }
   ],
   "openQuestions": [],
+  "setupTurnedOff": [
+    "fix:signed-out/instagram",
+    "fix:signed-out/messenger",
+    "fix:signed-out/telegram",
+    "fix:signed-out/linkedin",
+    "fix:broken/google"
+  ],
   "opening": {
     "asks": [],
     "greeting": "Hi",

@@ -11,6 +11,7 @@ import {
   readGoogleAccounts,
   readGoogleConsentRevision,
 } from "../../core/gog";
+import { isOn } from "../../core/outputs";
 import { systemZone } from "../../core/platform";
 import { settings } from "../../core/settings";
 import { readMemoryHoldings } from "../../memory/reads/memory-holdings";
@@ -42,6 +43,7 @@ import { newestTurn } from "../../voice-server/voice-store";
 import type { IntegrationTerms, Requirement } from "../../wire/integration";
 import { latestBridgeChecks } from "../bridges/bridge-check";
 import { isHomeserverInstalled } from "../bridges/bridges";
+import { wantsSignIn } from "../health/networks-to-sign-in";
 import { safe } from "../health/safe-read";
 import { hostPlatform } from "../platform/host-platform";
 import { readFullDiskAccess } from "../platform/mac-access";
@@ -499,7 +501,7 @@ const GOOGLE_TERMS: IntegrationTerms = {
 };
 
 /** Whether anything of Life's reads Google: the Gmail source, his appointments calendar, a Google past calendar or a Google to-do list. */
-function isGoogleSet(on: ReadonlySet<string>) {
+export function isGoogleSet(on: ReadonlySet<string>) {
   const s = settings();
   return (
     SOURCES.some((g) => g.googleAccount && on.has(g.name)) ||
@@ -507,6 +509,25 @@ function isGoogleSet(on: ReadonlySet<string>) {
     !!s.pastCalendar?.account ||
     s.todoList?.backend === "google"
   );
+}
+
+export const needsAccess = (d: Parameters<typeof requirementsOf>[0]) =>
+  requirementsOf(d).some((r) => r.kind === "permission");
+
+/** The broken setup he switched off himself, by the fix ask's ref: one that ends this way was not fixed. */
+export function turnedOffSetupOf(): string[] {
+  const on = enabledSources();
+  return [
+    ...NETWORKS.filter((n) => !wantsSignIn(n)).map(
+      (n) => `fix:signed-out/${n.name}`
+    ),
+    ...(on.some(needsAccess) ? [] : ["fix:broken/access"]),
+    ...(isOn("backup") ? [] : ["fix:broken/backup"]),
+    ...(isGoogleSet(new Set(on.map((d) => d.name)))
+      ? []
+      : ["fix:broken/google"]),
+    ...(on.some((d) => d.kind === "voice") ? [] : ["fix:broken/voice"]),
+  ];
 }
 
 const COUNT = new Intl.NumberFormat("en-US");

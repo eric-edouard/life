@@ -49,6 +49,9 @@ private func decodeFixCard(
         #expect(!card.options.contains { $0.role == .showOnComputer })
         #expect(card.recommended == nil)
     }
+    // Broken setup takes no answer, only its fix; what was never connected still offers Later.
+    #expect(messenger.isBrokenSetup && whatsapp.isBrokenSetup && !instagram.isBrokenSetup)
+    #expect(messenger.options.isEmpty && whatsapp.options.isEmpty)
     #expect(messenger.phoneSignInNetwork == "messenger")
     #expect(instagram.phoneSignInNetwork == "instagram")
     #expect(whatsapp.phoneSignInNetwork == nil)

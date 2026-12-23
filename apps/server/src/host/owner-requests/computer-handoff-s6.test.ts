@@ -196,7 +196,8 @@ test("S6 PR 1 end-to-end: Show on my computer only puts permission steps in Life
     throw new Error("expected fix and access cards in inbox");
   }
 
-  expect(messengerCard.options.map((o) => o.role)).toEqual(["later"]);
+  // Only the fix ends it: no Later on broken setup.
+  expect(messengerCard.options).toEqual([]);
   expect(messengerCard.context).not.toContain("computer");
   expect(messengerCard.desktopSurface).toBeUndefined();
   expect(openAccessCard.options[0]).toMatchObject({

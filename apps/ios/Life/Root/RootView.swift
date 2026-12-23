@@ -402,7 +402,15 @@ struct RootView: View {
     }
 
     @ViewBuilder private var topControls: some View {
-        if !hasControlsInSystemBar, !isPhraseShown { buttons }
+        if !isPhraseShown {
+            if hasControlsInSystemBar {
+                SetupLineView()
+                    .padding(.horizontal, Metrics.Spacing.l)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                buttons
+            }
+        }
     }
 
     private var activeOverlayContext: OverlayContext? {
@@ -810,6 +818,11 @@ struct RootView: View {
         replaceAll: Bool = false
     ) {
         dismissKeyboard()
+        if let request = cards.ask(ref)?.requestForOwner, request.isBrokenSetup {
+            if replaceAll { toThread(animated: false) }
+            door.openFix(of: request)
+            return
+        }
         let destination: OutsideThread
         switch LifeRefPage.forLink(ref, kind: kind, hasHeldAsk: cards.ask(ref) != nil) {
         case .artifact:
@@ -1003,6 +1016,7 @@ struct RootView: View {
     /// Never in a `GlassEffectContainer`: the system finds no zoom source in one, and the page grows from the screen's middle.
     private var buttons: some View {
         HStack(spacing: Metrics.Spacing.m) {
+            SetupLineView()
             Spacer(minLength: 0)
             if !hasOnlyPhone {
                 PendantButton(scope: Self.lifeScope)
@@ -1042,6 +1056,12 @@ struct RootView: View {
             if card == nil {
                 let draft = DraftLandingPresentation.Subject.draft(pushId: pushId, name: name)
                 door.replace(with: .draftLanding(.init(subject: draft, life: origin, client: client)))
+            } else if let request = OwnerRequestNotification.decodeRequestForOwner(
+                card, pushId: pushId, life: origin, client: client, pairedWith: life.pairedLife?.target),
+                request.isBrokenSetup
+            {
+                toThread()
+                door.openFix(of: request)
             } else {
                 door.replace(with: .ask(.notification(pushId: pushId, kept: card, origin: origin, client: client)))
             }

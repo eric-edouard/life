@@ -346,7 +346,7 @@ reads the rest of its settings. How the report and the alerts go out:
   with distinct opaque push IDs. A [Pendant press](voice/pendant.md) gets local feedback first. An empty press gets
   only a timed status from Life, without starting an agent. The push payload never carries his words. Voice asks come only from the voice server, so without it there is none to push.
 - Each agent's card the gate delivers: its own push, `requestForOwner.new` with its `pushId` (`pushNewRequestsForOwner`, `host/owner-requests/owner-request-push.ts`);
-  Life's own requests wait in the inbox and push nothing. Each kind's level is his `notifications` setting (off sends
+  Life's own requests wait in the inbox and push nothing, except a broken setup's one push (`lookForBrokenSetup`). Each kind's level is his `notifications` setting (off sends
   nothing), and no push carries a badge: the app counts its own inbox. The first run pushes nothing. Never a title,
   name, question or ref: his phone reads the card and writes the notification's text.
 - With Draft my replies (`messaging.agentReplies`) enabled, a reply matter (`reply:<chat key>`) opened by the arrival

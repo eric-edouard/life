@@ -25,6 +25,7 @@ import {
   writeUpdateChecksPolicy,
 } from "../health/update-checks-policy";
 import { hostPlatform } from "../platform/host-platform";
+import { watchBrokenSetup } from "../status/look-for-broken-setup";
 import { syncEmbedderModel } from "../watcher/watch-jobs";
 import { artifactRoutes } from "./artifact-routes";
 import { askFileRoutes } from "./ask-files-routes";
@@ -206,6 +207,7 @@ export function serve(options: ServeOptions = {}): ServedGateway | undefined {
         mirrorTrustedPolicy();
         // Off the start's own turn: the fold's whole read (~2 s) never holds the ports before they answer once.
         setTimeout(warmChatFold, 0);
+        watchBrokenSetup();
       }
       options.onPromoted?.();
       return true;

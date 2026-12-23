@@ -1,5 +1,6 @@
 import { clock, isMeasuredCopy, MIN, SECOND } from "../../core/clock";
 import { fileAt, onFileChange } from "../../core/file-trigger";
+import { writeJson } from "../../core/files";
 import { hold } from "../../core/lock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
@@ -114,6 +115,9 @@ export function afterPoll(
     lastPollAt: at.toISOString(),
   };
 }
+
+const writeHealth = (health: WatcherHealth) =>
+  writeJson(WATCHER_HEALTH, health);
 
 /** How often today's units from every source but the voice server are built (`gather`) without news: a message archived (`MESSAGES_ARRIVED`) builds them sooner. */
 const TODAY_EVERY = 5 * MIN;
@@ -589,7 +593,7 @@ async function listen(
     if ("error" in result && health.consecutiveErrors === 1) {
       log("run.error", { ...failure, step: "watch" });
     }
-    await Bun.write(WATCHER_HEALTH, `${JSON.stringify(health, null, 2)}\n`);
+    writeHealth(health);
     if ("error" in result) {
       await Bun.sleep(RETRY_MS);
     }
@@ -598,12 +602,25 @@ async function listen(
   return { state: "restarting" };
 }
 
+/** With no voice to poll, the health record still says the watcher runs: a stopped one is noticed all the same (`look-for-broken-setup.ts`). */
+export const beatQuiet = () => {
+  const health = readWatcherHealth();
+  const cursor = health?.cursor ?? "0";
+  writeHealth(afterPoll(health, clock(), { cursor }));
+};
+
 /** No voice source: nothing to hear or fold; the to-do minute runs on its timer until new code. */
 async function quiet(
   running: string,
   emit: (event: "quiet" | "restarting") => void
 ): Promise<{ state: "restarting" }> {
   emit("quiet");
-  await untilNewCode(running, LIFE_CODE_DIR);
+  beatQuiet();
+  const beat = setInterval(beatQuiet, MIN);
+  try {
+    await untilNewCode(running, LIFE_CODE_DIR);
+  } finally {
+    clearInterval(beat);
+  }
   return { state: "restarting" };
 }
