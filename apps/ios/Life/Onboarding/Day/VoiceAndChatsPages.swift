@@ -4,45 +4,25 @@ import LifeUI
 import LifeWire
 import SwiftUI
 
-/// His voice: speech into words at the computer where it needs a service, then a few lines read aloud.
+/// His voice: speech into words at the computer where it needs a service, then Hey Life's own page.
 struct VoicePage: View {
     let walk: SetupWalk
     let isLit: Bool
     let leave: (DayLeave) -> Void
-    @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
         DaySwap(id: needsWords, value: needsWords) { needsWords in
-            if needsWords { words } else { reading }
+            if needsWords {
+                ComputerMomentPage(words: .speech, step: "transcription", isLit: false, leave: leave) { _ in
+                    LaptopPicture().frame(maxWidth: Metrics.Settings.finishLaptop)
+                }
+            } else {
+                HeyLifePage(leave: leave, isUntaught: !isLit)
+            }
         }
     }
 
     private var needsWords: Bool { !isLit && walk.isToDo("transcription") }
-
-    private var words: some View {
-        ComputerMomentPage(
-            words: .init(
-                title: "Turn speech into words",
-                lead: "Your computer needs a service for this.\nPick one there, once.",
-                done: "Speech becomes words", doneLead: "Next, your voice."),
-            step: "transcription", isLit: false, leave: leave
-        ) { _ in LaptopPicture().frame(maxWidth: Metrics.Settings.finishLaptop) }
-    }
-
-    private var reading: some View {
-        DayPage(
-            title: isLit ? "Life knows your voice" : "Teach Life your voice",
-            lead: isLit
-                ? "It can tell your words from everyone else’s."
-                : "Read a few lines aloud, so Life knows\nwhich words are yours."
-        ) {
-            KnownVoicePicture(isKnown: isLit)
-        } foot: {
-            DayButton(title: isLit ? "Next" : "Start reading") {
-                if isLit { leave(.next) } else { door.open(.settings(.ownerVoice)) }
-            }
-        }
-    }
 }
 
 /// The apps people write in, those begun at the computer first; each opens its own sign-in.

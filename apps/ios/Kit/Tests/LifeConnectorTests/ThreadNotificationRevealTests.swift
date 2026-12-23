@@ -265,3 +265,16 @@ private func threadNotificationRead(answer: String = "null", error: String = "nu
         #expect(await thread.actOnNotification(.stop, route: route, paired: paired) == false)
     }
 }
+
+/// Regression case `reminder-reply-offline-lost-his-words`.
+@MainActor @Test internal func aReplyWithNoEntryToReadIsKeptInTheChat() async throws {
+    let api = FakeLife()
+    let thread = LifeThread(api: api) { Date() }
+    let paired = PairedLife(origin: lifeA, clientID: "one", generation: 1)
+    let route = NotificationRoute.thread(
+        pushId: "0123456789abcdef", entryId: nil, life: lifeA.absoluteString, client: "one")
+    #expect(
+        await thread.actOnNotification(.reply("Make it 11", about: "Call the bakery"), route: route, paired: paired))
+    #expect(thread.entries.last?.words == "Make it 11")
+    #expect(thread.entries.last?.screen?.title == "Reply to the reminder: Call the bakery")
+}

@@ -24,7 +24,7 @@ class SetupPictures : Pictures() {
         }
         picture("setup-pendant", "Setup, the pendant", "Which pendant he wears, and what pairing does with its recordings.") {
             tap("Not now")
-            see("Look for my Omi")
+            see("Pair a pendant")
         }
         picture("setup-all-set", "Setup, its end", "The pendant left for later, by name, and the one switch for reports.") {
             tap("Finish later")
@@ -52,6 +52,8 @@ class SetupPictures : Pictures() {
         see("Tell me who matters most")
         write("Ana, and the move")
         tapIcon("Send")
+        // Until then the words could be the field's own.
+        waitUntilUnsaid("Tell me who matters most")
         see("Ana, and the move")
         check(Store.of(InstrumentationRegistry.getInstrumentation().targetContext).setup.record.isInterviewDone) { "the interview would come back" }
     }

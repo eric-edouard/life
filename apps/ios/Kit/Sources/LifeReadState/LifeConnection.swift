@@ -7,7 +7,7 @@ public struct LifeConnection: Sendable, Equatable {
     /// How the newest settled read found no way to Life (`.offline` or `.unreachable`); nil once Life answered one.
     public private(set) var lost: MCPError?
     /// When that read was asked: reads of different kinds overlap, so an older one landing late changes nothing.
-    private var asked = Date.distantPast
+    public private(set) var asked = Date.distantPast
 
     public init() {}
 

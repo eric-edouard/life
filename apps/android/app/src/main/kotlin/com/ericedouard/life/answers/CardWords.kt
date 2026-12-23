@@ -1,8 +1,5 @@
 package com.ericedouard.life.answers
 
-import java.time.DateTimeException
-import java.time.ZoneId
-
 /** What a card's body reads by its group, one rule for the app and the notification. */
 sealed interface CardWord {
     /** One sentence of Life's, `**bold**` honoured. */
@@ -80,7 +77,7 @@ val RequestForOwner.needParts: List<NeedPart> get() {
 
 /** Who to whom, where and when, over the words said: "Camille, WhatsApp, Sat 14 Nov". What Life does not know is left out. */
 fun RequestForOwner.Said.line(clock: HisClock): String {
-    val there = timeZone?.let { try { clock.copy(zone = ZoneId.of(it)) } catch (_: DateTimeException) { null } } ?: clock
+    val there = clock.at(timeZone)
     return listOfNotNull(
         by, to?.takeIf { it != by }?.let { "to $it" }, channel?.let(NetworkName::of),
         at?.let(there::parse)?.let { (said, _) -> there.day(said) },

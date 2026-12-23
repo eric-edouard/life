@@ -145,7 +145,7 @@ public struct SetupWalk: Equatable, Sendable {
 }
 
 extension ListedSetupStep.State {
-    fileprivate var isToDo: Bool { self == .needed || self == .waiting || self == .broken }
+    public var isToDo: Bool { self == .needed || self == .waiting || self == .broken }
 }
 
 extension Integration {

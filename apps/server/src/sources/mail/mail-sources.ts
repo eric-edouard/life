@@ -50,6 +50,14 @@ export const mailSource: Descriptor = {
   },
   kind: "mail",
   label: "Mail",
+  onMap: {
+    about: "The accounts in Apple Mail.",
+    group: 1,
+    noun: "email",
+    order: 2,
+  },
+  settingsLabel: "Apple Mail",
+  activity: { saved: "Mail conversation" },
   macOnly: true,
   messageAt: (id) => readMailAt(id),
   missing: (): "Full Disk Access for Life" | undefined => {
@@ -105,6 +113,13 @@ export const gmailSource: Descriptor = {
   },
   kind: "mail",
   label: "Gmail",
+  onMap: {
+    about: "Your Gmail accounts, sent and received.",
+    group: 1,
+    noun: "email",
+    order: 1,
+  },
+  activity: { saved: "Gmail conversation" },
   messageAt: (id) => readArchivedMessageAt("gmail", id),
   name: "gmail",
   newest: newestGmail,

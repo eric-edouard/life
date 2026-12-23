@@ -27,6 +27,8 @@ private let request: [(String, TimeInterval, TimeInterval)] = [("Hey Life,", 0.1
     var voice = HeyLifeVoice(load: { throw CocoaError(.fileNoSuchFile) }, failed: { _ in /* As meant. */ })
     /// Holds the paired computer's answer until `release()`.
     var holdsCheck = false
+    /// How long the paired computer takes to answer; past what the run waits, the phone has given up.
+    var checkTakes: Duration = .zero
     var verdict = HeyLifeRun.Verdict(text: "Hey Life, call the bank", why: nil)
     var checks = 0
     var continuations: [Bool] = []
@@ -61,7 +63,11 @@ private let request: [(String, TimeInterval, TimeInterval)] = [("Hey Life,", 0.1
                 frames: { [self] in voice.hear($0, start: $1).frames },
                 followWords: { _, _, _, _ in /* No live words here. */ },
                 requestEnd: { [self] in await requestEndAnswer($0) },
-                verifiedWords: { [self] _, through, _, onSkip, verify in
+                verifiedWords: { [self] _, through, within, onSkip, verify in
+                    if await MainActor.run(body: { checkTakes >= within }) {
+                        onSkip("timeout")
+                        return nil
+                    }
                     await MainActor.run { checkedThrough.append(through) }
                     guard let text = await verify(Data(), t0, t0) else {
                         onSkip("server_empty")
@@ -319,6 +325,23 @@ private let request: [(String, TimeInterval, TimeInterval)] = [("Hey Life,", 0.1
         await world.page(at: 6, .init(repeating: silent, count: 20))
         #expect(world.asks.shown?.waitingOn == .confirming)
         await world.release()
+    }
+
+    @Test func aYesSixSecondsLateStillGoesOnce() async {
+        let world = World()
+        world.checkTakes = .seconds(6)
+        await world.askThenQuiet()
+        #expect(world.sent.count == 1)
+    }
+
+    @Test func aNewWakeEndsTheOldWait() async {
+        let world = World()
+        world.holdsCheck = true
+        await world.askThenQuiet()
+        world.wake(at: 20)
+        await world.release()
+        #expect(world.sent.isEmpty)
+        #expect(world.asks.shown?.phase == .listening)
     }
 
     @Test func aNewWakeIsHeardFromItsOwnStart() async {

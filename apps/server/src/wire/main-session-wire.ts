@@ -99,6 +99,9 @@ const PhoneChanges = z
 /** What his tap on a "Hey Life" bubble's Send hears when that wake is already an entry (an earlier tap, or the spoken ask). */
 export const WAKE_ALREADY_ASKED = "Life already has this request.";
 
+/** What his tap in a notification hears when that question no longer waits for it. */
+export const QUESTION_CLOSED = "That question is closed.";
+
 /** What he sees when an ask's turn ended before its answer because its runtime failed. */
 export const COULD_NOT_FINISH =
   "Life was interrupted. Continue to check what finished.";
@@ -632,14 +635,41 @@ export const isAskOf = (a: { files?: unknown[]; words?: string }) =>
 /** A reaction: one emoji. */
 const Reaction = z.string().min(1).max(16);
 
+/** A ring his phone has set: its reminder at that revision and when it sounds (`PhoneRing`); `repeat`: every time from then on. */
+export const HeldRing = z.strictObject({
+  /** Set as an alarm, not a notification. */
+  alarm: z.literal(true).optional(),
+  at: z.iso.datetime({ offset: true }),
+  id: z.string().min(1).max(40),
+  repeat: z.literal(true).optional(),
+  revision: z.number().int().min(1),
+  /** Set by his wall clock, as `PhoneRing.wall`: it follows him to a new zone. */
+  wall: z.string().max(16).optional(),
+});
+
+export type HeldRing = z.infer<typeof HeldRing>;
+
+/** A phone asking what to ring by itself: whether it may show notifications, and, once it has set them, what it holds. */
+export const PhoneRinging = z.strictObject({
+  held: z.array(HeldRing).max(64).optional(),
+  /** Whether he refused Life's alarms; left out: iOS hasn't asked him. */
+  isAlarmRefused: z.boolean().optional(),
+  isAllowed: z.boolean(),
+  /** Its push token, so a ring it holds is not pushed to it. */
+  pushToken: z.string().max(512).optional(),
+});
+export type PhoneRinging = z.infer<typeof PhoneRinging>;
+
 /** His tap on a reminder: Done or Later on its ring, Stop, or Undo of the newest of these or of his change. It names the reminder as his phone showed it, so a repeat or a late tap changes nothing else. */
 export const ReminderAnswer = z
   .strictObject({
     answer: z.enum(["done", "later", "stop", "undo"]),
-    /** The answer an Undo saw, as its reminder gives it: a newer one is never taken back. */
+    /** The answer an Undo saw, as its reminder gives it: a newer one is never taken back. With a Later: when he said it. */
     answeredAt: z.iso.datetime({ offset: true }).optional(),
     /** When a Later rings again, or `minutes` from now; neither: an hour. */
     at: z.iso.datetime({ offset: true }).optional(),
+    /** The time the ring was for, when his phone rang it by itself: Life may not have rung it yet, its `ring` unknown. */
+    due: z.iso.datetime({ offset: true }).optional(),
     id: z.string().min(1).max(40),
     minutes: z.number().int().min(1).optional(),
     revision: z.number().int().min(1),
@@ -653,8 +683,13 @@ export const ReminderAnswer = z
     "`at` or `minutes`, one of them, goes with `later` alone"
   )
   .refine(
-    (r) => r.answeredAt === undefined || r.answer === "undo",
-    "`answeredAt` goes with `undo` alone"
+    (r) => r.due === undefined || r.answer === "done" || r.answer === "later",
+    "`due` goes with `done` and `later`"
+  )
+  .refine(
+    (r) =>
+      r.answeredAt === undefined || r.answer === "undo" || r.answer === "later",
+    "`answeredAt` goes with `undo` and `later`"
   );
 export type ReminderAnswer = z.infer<typeof ReminderAnswer>;
 
@@ -670,6 +705,8 @@ export const MainSessionAskFields = z
     closed: z.literal(true).optional(),
     continues: z.number().int().min(1).optional(),
     files: z.array(AskFile).min(1).optional(),
+    /** His tap on an answer to Life's question in a notification, under that question's key: nobody watches the chat, so its ending always owes his phone a push, and a question that no longer waits refuses it. */
+    fromNotification: z.literal(true).optional(),
     key: z.string().min(1).max(200).optional(),
     matter: MatterId.optional(),
     opened: z.literal(true).optional(),
@@ -679,6 +716,7 @@ export const MainSessionAskFields = z
       .strict()
       .optional(),
     reminder: ReminderAnswer.optional(),
+    ringing: PhoneRinging.optional(),
     screen: MainSessionScreen.optional(),
     siri: z.literal(true).optional(),
     /** Captured audio start of a tapped or verified "Hey Life" ask (may precede `wakeStart` by pre-roll); only with `wakeStart`. Over `WAKE_TOLERANCE_MS` after it, the ask is a follow-up of that wake. */
@@ -742,6 +780,11 @@ export const MainSessionAsk = MainSessionAskFields.refine(
       reminder === undefined || Object.keys(rest).length === 0,
     { message: "`reminder` goes alone" }
   )
+  .refine(
+    ({ key: _key, ringing, ...rest }) =>
+      ringing === undefined || Object.keys(rest).length === 0,
+    { message: "`ringing` goes alone" }
+  )
   .refine((a) => a.speechStart === undefined || a.wakeStart !== undefined, {
     message: "`speechStart` goes only with `wakeStart`",
   })
@@ -750,6 +793,12 @@ export const MainSessionAsk = MainSessionAskFields.refine(
       a.closed === undefined ||
       (a.wakeStart !== undefined && a.words !== undefined),
     { message: "`closed` goes only with `wakeStart` and `words`" }
+  )
+  .refine(
+    (a) =>
+      a.fromNotification === undefined ||
+      (a.key !== undefined && a.words !== undefined),
+    { message: "`fromNotification` goes only with `words` and a key" }
   );
 export type MainSessionAsk = z.infer<typeof MainSessionAsk>;
 
@@ -888,6 +937,7 @@ export type MainSessionAnswer =
         | "agent_service_unreachable"
         | "interrupted"
         | "blocked"
+        | "question_closed"
         | "wake_already_asked";
       entry?: number;
       kind: "error";

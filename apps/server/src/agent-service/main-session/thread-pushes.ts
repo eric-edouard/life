@@ -3,6 +3,7 @@ import {
   reminderOfEntry,
   reminderPushIdOf,
 } from "../../agent-service-reads/reminder-reads";
+import { tokensRungFor } from "../../agent-service-reads/reminder-ringing";
 import {
   isEntryOpen,
   threadEntryOf,
@@ -39,9 +40,13 @@ type ThreadPush = UnsentThreadPush["kind"] | "thread.heard";
 async function pushThread(
   stage: ThreadPush,
   entryId: number,
-  pushId = threadPushIdOf(entryId)
+  pushId = threadPushIdOf(entryId),
+  except?: string[]
 ) {
-  const accepted = await notifyPhone({ kind: stage, pushId });
+  const push = { kind: stage, pushId };
+  const accepted = await (except !== undefined && except.length > 0
+    ? notifyPhone(push, except)
+    : notifyPhone(push));
   if (accepted) {
     log("thread.accepted", { entryId, stage });
   }
@@ -118,7 +123,9 @@ function sendOutcome(db: Store, id: number) {
         (await pushThread(
           item.kind,
           id,
-          reminder && reminderPushIdOf(reminder.id)
+          reminder && reminderPushIdOf(reminder.id),
+          // A phone that set this ring itself has rung it.
+          reminder && tokensRungFor(id)
         ))
           ? undefined
           : { ...item, attempts, nextAt }

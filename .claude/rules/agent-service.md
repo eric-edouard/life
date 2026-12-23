@@ -80,7 +80,7 @@ Every agent service turn, a worker's or the main session's, goes through one pat
    started differs in both (`failed-standing-ask.ts`, below).
 6. **Recover** (`recover-agent-turns.ts`): a turn this process no longer drives (a restart, a park on `SessionLive`) is
    reconciled or cut (`endLostTurns`, `endTurnsCutByRestart`); a run never begun is stopped (`endUnbegunTurns`). At the
-   helper's start `reconcileAgentService` also withdraws, once, the cards a crash left after an assignment ended or an agent
+   helper's start `reconcileAgentService` also ends his asks from a notification that no turn had taken, and withdraws, once, the cards a crash left after an assignment ended or an agent
    stopped, derived from the store, never queued; it sweeps no matter's watch (the observer's and a stopped agent's stay).
 7. **End** (`endAssignment`, `assignment-writes.ts`): the one close of an assignment, its row in one transaction, then
    what follows it (`clearEndedAssignmentWork`). A first turn that never began closes with nothing after: it set no wait
@@ -140,7 +140,7 @@ The dated rulings below say what each step may and may not do.
 
 ## Every incoming message is screened, and news for a matter always reaches someone who can act
 
-what the arrival gate holds, the night screens (`screenHeldArrivals`); a stopped agent holds no news: its
+what the arrival gate holds, the night screens (`screenHeldArrivals`), each once: changed instructions reopen none; a stopped agent holds no news: its
 matter is marked offered for automatic assignment (`pollMatterWakes`).
 
 ## Life starts and wakes his registered agents, and nothing else of Life does
@@ -239,7 +239,7 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
 - The main session (`agent-service/main-session/main-session.ts`, one at most) wakes only on his words, never the clock, an
   event or automatic assignment; low-confidence words run no turn. His words are its prompt as he sent them (a fresh
   session's opens with his last exchanges, as data). Its conversation is its runtime's to keep and compact, whatever its length or idle time (his word of 17 Dec 2026, "unhobble this and give max freedom to native/default implementation"); never add a size, idle or compaction rule of Life's. Where Claude compacts it stays the owner's own number (400,000 tokens), held in `t3LaunchOf` since agents no longer read his settings file. The one exception is a T3 setting, no timer of Life's: T3 keeps the main session's idle process loaded 20 minutes after a turn instead of its own 2 (`MAIN_SESSION_READY_MS`, `t3-settings.ts`: change it there; T3 patch 0017, by thread id prefix, so workers, `reads` and delegated threads keep T3's 2; decided on the owner's behalf on 23 Dec 2026 under his "Feel free to make recommended decisions on my behalf", not his own ruling). It loses nothing: past it, his next words resume the same conversation, more slowly. Only a gone or full session or a deletion since it began starts a fresh one, told his last 12 exchanges whole, a bounded tail of his older words and the open work, as data (`main-session-fresh.ts`). A changed brief starts none (his yes of 22 Dec 2026): every turn gives the thread its instructions as they are now, on a warm session and after a compaction too (T3 patches 0003 and 0016). Each ask carries, as data (`main-session-digest.ts`), his situation whole when the session is fresh, compacted or it changed (his "go" of 22 Dec 2026), and the running matters digest: the 20 most pressing, a line each, whole on a fresh session or after a compaction, then what changed; a slow or failed read never holds his ask. The gateway reads both (`GET /owner-situation`, `GET /running-matters`), never the agent service, and the matters in a worker (`runningMattersInWorker`): a cold read holds its thread for seconds, and the phone's requests (dictation's live words) pass through the gateway's. It stays quick (glossary, "main session"):
-  it starts as fresh as any agent ("Running agents on the embedded T3", above), and MCP servers join as they connect while Life's bridges are still awaited (`t3LaunchOf`),
+  it starts as fresh as any agent ("Running agents on the embedded T3", above), and MCP servers join as they connect while Life's tool doors are still awaited (`t3LaunchOf`),
   never Life's embedded T3 servers but its task tools (no agent starts or steers Life's internal T3 threads except through Life; the send guard
   refuses them, while a full-power turn keeps normal local access to his personal T3 on the machine, e.g. via the `t3` CLI — the owner's ruling of 20 Dec 2026) (the web for a public fact he asks, his word of 8 Dec 2026).
   Its agent tool server's extra writers (`SECURITY.md`, "Agents"; also `read_assignment`) are no other agent's.

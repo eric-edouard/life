@@ -18,8 +18,12 @@ import type {
   RelayPush,
 } from "./push";
 
-/** The phone's push token, hex: what the app uploads (`routes/health.ts`) and what the relay accepts on the wire. */
+/** An Apple device's push token, hex: what the app uploads (`routes/health.ts`) and what the relay accepts on the wire. */
 export const PUSH_TOKEN = /^[0-9a-f]{16,512}$/;
+
+/** A push token as Life names it to the voice server (`POST /notifications`, `except`): never itself in a path. */
+export const pushTokenDigest = (token: string): string =>
+  new Bun.CryptoHasher("sha256").update(token).digest("hex").slice(0, 32);
 
 export interface PushRequest {
   body: string;
@@ -32,8 +36,8 @@ export interface PushResponse {
   /** How many requests it took (transport retries and the other host included), when this process sent it itself. */
   attempts?: number | undefined;
   body: string;
-  /** The APNs host that gave this answer, when this process sent it itself. */
-  host?: ApnsHost | undefined;
+  /** The APNs host that gave this answer, or Google, when this process sent it itself. */
+  host?: ApnsHost | "google" | undefined;
   status: number;
 }
 export type Transport = (
@@ -329,6 +333,10 @@ const ALERTS: Record<
     body: "Tap to see what's new and update your computer.",
     title: "Life update ready",
   },
+  "notifications.test": {
+    body: "This is how Life reaches you.",
+    title: "Notifications work",
+  },
   "requestForOwner.new": {
     body: "Tap to see what it asks.",
     category: "life.requestForOwner",
@@ -500,6 +508,8 @@ export const apnsRequestOf = (
           ? { "content-available": 1 }
           : {}),
         "mutable-content": 1,
+        // An answer may have set or moved a reminder: the app is woken to take its rings (`ringing`).
+        ...(push.kind === "thread.answered" ? { "content-available": 1 } : {}),
         ...(category ? { category } : {}),
         ...(thread ? { "thread-id": thread } : {}),
         ...(level ? { "interruption-level": level } : {}),

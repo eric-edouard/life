@@ -63,7 +63,7 @@ data class CardPage(val ref: String) : Page {
                         }
                 }
                 RequestCard(
-                    ask, app.store.answers, cardNow = { app.thread.page?.card(ref)?.takeIf { it.isAnswerable }?.card }, check = { app.check(ref) },
+                    ask, app.store.answers, cardNow = { app.thread.page.cardToAnswer(ref) }, check = { app.check(ref) },
                 )
             }
         }

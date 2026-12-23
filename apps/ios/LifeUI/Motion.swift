@@ -114,8 +114,10 @@ extension Motion {
 extension Motion {
     /// Setup's sun going on to its next moment of the day.
     public static let sun = Animation.smooth(duration: 0.9)
-    /// Words exchanged on a page that stays.
-    public static let words = AnyTransition(.blurReplace)
+    /// Words exchanged on a page that stays: the old are gone before the new come, never both at once.
+    public static let words = AnyTransition.asymmetric(
+        insertion: AnyTransition(.blurReplace).animation(onboardingEnter.delay(leaving)),
+        removal: AnyTransition(.blurReplace).animation(onboardingExit))
 
     /// `withAnimation` that changes at once under Reduce Motion (then runs `completion` at once): the one way to
     /// animate a state change from code.

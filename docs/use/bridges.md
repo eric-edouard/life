@@ -45,7 +45,7 @@ On Home, open the card or tap its notification, then tap **Sign in on this phone
 You can also choose the network in **Settings → Phone → More → Messaging networks**, even if it has no chats yet.
 If LINE is waiting for confirmation, tap **Show PIN** to open the existing card and enter the code in LINE.
 
-Your iPhone can add a network by itself. The first one takes a few minutes while your computer gets ready. Life uses a pairing code or QR for WhatsApp and Telegram, Telegram’s two-step password if needed, a PIN or email and password for LINE, and a private web view for Instagram, Messenger and LinkedIn. Only your paired phone can call `reconnect_messaging_network`. Telegram’s one-time app keys still need your computer.
+Your iPhone can add a network by itself. The first one takes a few minutes while your computer gets ready. Life uses a pairing code or QR for WhatsApp and Telegram, Telegram’s two-step password if needed, a PIN or email and password for LINE, and a private web view for Instagram, Messenger and LinkedIn. Only your paired phone can call `reconnect_messaging_network`. If your copy of Life carries no Telegram registration of its own, Telegram’s app keys still need your computer once.
 
 ## Desktop setup
 
@@ -54,7 +54,7 @@ Your iPhone can add a network by itself. The first one takes a few minutes while
 Open the setup page's **Any messaging apps?**, after **What should Life read?**. Each app shows how it signs in and one
 button: **Connect**, **Sign back in** when the network signed you out, or **Retry** when its bridge stopped.
 
-- **Telegram**: your two app keys once, then a QR code. **Use phone number instead** signs in without scanning.
+- **Telegram**: a QR code. **Use phone number instead** signs in without scanning.
 - **LINE**: your email and password, then a PIN to enter on your phone.
 - **Instagram, Messenger, LinkedIn**: a private browser window opens. Sign in there with your password or a code; it
   closes by itself. Life deletes the window's profile, and the setup page never sees your session.
@@ -68,7 +68,7 @@ choose the app's button to carry on. If a step fails, the page says why and offe
 
 During Mac setup ("Any messaging apps?") or later from Life's menu bar ("Sign back in"), Life signs a bridge in locally
 on your Mac (`POST /network/sign-in` on `LOCAL_PORT`), one step at a time: a QR code (with phone fallback for WhatsApp
-and Telegram), Telegram's API keys, a short form and phone PIN (LINE), or a non-persistent web window (Instagram,
+and Telegram), Telegram's API keys (only in a build without Life's registration), a short form and phone PIN (LINE), or a non-persistent web window (Instagram,
 Messenger, LinkedIn: password autofill and passkeys don't work there, so sign in with your password or a code; the
 session is never written to disk). The first sign-in downloads the Matrix server first and says so ("First time:
 downloading the messaging server, a few minutes…", from the integration's `isHomeserverMissing`); the window waits 30
@@ -90,7 +90,7 @@ Life can keep a message it received before someone deleted it. It may miss a del
 For other networks, while a bridge was signed out, its network keeps your messages: once it is back, the bridge catches up on them (up to
 500 a chat), and Life copies them as usual. They arrive late; one from a day already read is read at night.
 
-Telegram needs two keys of your own first, once: at https://my.telegram.org (log in with your phone number) open
+Life comes with its own Telegram registration. A copy built without one needs two keys of your own first, once: at https://my.telegram.org (log in with your phone number) open
 "API development tools" and make an app; `link telegram` asks for its `api_id` and `api_hash` (the hash hidden as you
 type) and writes them into the bridge's config. Until then the bridge isn't running, and `add` and the daily heal don't
 wait for it. Then it logs in with your phone number and the code Telegram sends you (a QR code is the other way).

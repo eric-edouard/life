@@ -47,8 +47,8 @@ data class DataSource(
         }
 
         private fun problem(from: Integration, isOn: Boolean): String? = when {
-            from.network != null && from.needsSignIn == true -> "Signed out"
-            isOn && (from.state == "broken" || from.state == "waiting_on_user") -> "Needs attention"
+            from.network != null && from.hasStopped -> "Signed out"
+            isOn && (from.state == Integration.State.Broken || from.state == Integration.State.WaitingOnUser) -> "Needs attention"
             else -> null
         }
     }

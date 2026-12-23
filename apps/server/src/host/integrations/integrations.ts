@@ -41,6 +41,7 @@ import { NETWORKS } from "../../sources/shared/networks";
 import { readVoiceServerStatus } from "../../voice-server/voice-server-status";
 import { newestTurn } from "../../voice-server/voice-store";
 import type { IntegrationTerms, Requirement } from "../../wire/integration";
+import { takesOwnKeys } from "../bridges/app-keys";
 import {
   isLinkedDevice,
   isReadByOldLink,
@@ -186,7 +187,7 @@ export function requirementsOf(d: Descriptor): readonly Requirement[] {
   const n = d.bridge;
   return [
     ...(d.integration?.requirements ?? []),
-    ...(n?.appKeys
+    ...(n?.appKeys && takesOwnKeys(n)
       ? [{ kind: "key" as const, name: n.name, opens: n.appKeys.opens }]
       : []),
     ...(n ? [{ kind: "sign_in" as const, with: "network" as const }] : []),
@@ -263,6 +264,11 @@ const pendantFactsOf = (
   r: FactReads
 ): IntegrationFacts => {
   const pendant = pendantOf(r);
+  // Any phone's report: the one that has the Pendant may be put away while he uses another.
+  const phoneAt =
+    r.life?.ok === true
+      ? r.life.value.phoneHeartbeats?.[0]?.observedAt
+      : undefined;
   // Silence counts from the start of his waking hours at the earliest (a night is not silence).
   const woke = wokeAt(r.now, systemZone())?.toISOString();
   const spokeAt = r.turn?.ok ? (r.turn.value ?? null) : null;
@@ -271,8 +277,7 @@ const pendantFactsOf = (
     heardAt: spokeAt && woke && woke > spokeAt ? woke : spokeAt,
     kind: "pendant",
     now: r.t,
-    phoneSilent:
-      !!pendant?.knownAt && r.t - Date.parse(pendant.knownAt) > PHONE_SILENT_MS,
+    phoneSilent: !!phoneAt && r.t - Date.parse(phoneAt) > PHONE_SILENT_MS,
     readable: r.turn?.ok === true,
     recording: pendant?.recording === "recording",
     silentAfter: woke ? d.silentAfter : Number.POSITIVE_INFINITY,
@@ -814,7 +819,7 @@ export const networkIntegrationsOf = (
           hasMessages: lines.holds !== undefined,
           isLinkedDevice: isLinkedDevice(d) && b?.isAdded !== true,
           isOn: facts.on,
-          takesOwnKeys: n.appKeys !== undefined,
+          takesOwnKeys: takesOwnKeys(n),
         });
         return integrationOf({
           ...lines,

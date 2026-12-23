@@ -172,6 +172,16 @@ internal struct NetworkReconnectPage: View {
         }
     }
 
+    /// What iOS can fill in by itself: the person's own number, their address, or the code just texted to them.
+    private static func content(of field: BridgeSignInStep.Field) -> UITextContentType? {
+        switch field.type?.lowercased() {
+        case "email": .emailAddress
+        case "phone_number": .telephoneNumber
+        case "2fa_code": .oneTimeCode
+        default: field.id.lowercased() == "email" ? .emailAddress : nil
+        }
+    }
+
     private func fieldRow(_ field: BridgeSignInStep.Field, isSending: Bool) -> some View {
         let binding: Binding<String> = Binding(get: { values[field.id] ?? "" }, set: { values[field.id] = $0 })
         return VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
@@ -179,8 +189,8 @@ internal struct NetworkReconnectPage: View {
             if field.isSecret {
                 SignInField(prompt: field.name, text: binding, content: .password, isSecret: true)
                     .disabled(isSending || life.isOutOfReach)
-            } else if (field.type ?? "").lowercased() == "email" || field.id.lowercased() == "email" {
-                SignInField(prompt: field.name, text: binding, content: .emailAddress, isSecret: false)
+            } else if let content = Self.content(of: field) {
+                SignInField(prompt: field.name, text: binding, content: content)
                     .disabled(isSending || life.isOutOfReach)
             } else {
                 Field(prompt: field.name, text: binding, surface: .sheet)

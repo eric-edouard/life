@@ -1,9 +1,8 @@
-// Composer dictation has two explicit paths: host mode (`/dictation/composer`) with full
-// pipeline priority (local Parakeet Ultra for streaming previews and finals; under `hybrid`, a final
-// with a stretch in a language Parakeet doesn't have is heard again through the `hybrid` routing, when both
-// `voice.transcriber` and `LIFE_CLOUD_SPEECH_SCOPE` are `hybrid`), and remote Microsoft MAI (`/dictation/composer/remote`) gated by
-// `LIFE_REMOTE_DICTATION_GRANTED`. Other fields retain the configured language routing.
-// Final requests keep only successful non-empty results in separate in-memory retry caches;
+// A dictation the phone doubted, heard by this computer (`/dictation/composer`): local Parakeet Ultra for previews and
+// finals; under `hybrid`, a final with a stretch in a language Parakeet doesn't have is heard again turn by turn, MAI
+// hearing those turns; under `mai`, a final goes to MAI whole. Either only when `voice.transcriber` and
+// `LIFE_CLOUD_SPEECH_SCOPE` both say so, and never a preview.
+// Final requests keep only successful non-empty results in in-memory retry caches;
 // previews, errors, and empty results are never cached. Nothing persists recordings or text.
 
 import { randomUUID } from "node:crypto";
@@ -12,11 +11,11 @@ import { clock } from "@life/server/src/core/clock";
 import { digest, sha256Hex } from "@life/server/src/core/hash";
 import type { Db } from "@voice/db";
 
-import { blockKeyterms, record, switches } from "../store/index";
+import { blockKeyterms, record } from "../store/index";
 import type { TranscriptionConfig } from "./config";
+import { effectiveTranscriber } from "./config";
 import { hearFirst, hearRouted, textFrom } from "./hear-routed";
 import type { JobWorker } from "./jobs";
-import { transcribeComposerRemote } from "./mai";
 import { isLocalPhrase, phrasesField } from "./route-turns";
 import {
   transcribeComposer,
@@ -28,7 +27,7 @@ import {
 const SLOT_WAIT_MS = 60_000;
 // How long a hearing answers the same recording again: past the phone's own wait, in memory only.
 const ANSWER_KEPT_MS = 10 * 60_000;
-// A composer's phone sends every second while he speaks: silent this long, its recording is dropped.
+// A composer's phone sends every few seconds while he speaks: silent this long, its recording is dropped.
 const HELD_MS = 60_000;
 const HELD_AT_MOST = 4;
 const HELD_BYTES_AT_MOST = 16 * 1024 * 1024;
@@ -155,16 +154,19 @@ export interface HeardWord {
   text: string;
 }
 
-/** What a recording says; a composer preview also gives the timed `words` its text is made of. */
+/**
+ * What a recording says; a composer preview also gives the timed `words` its text is made of. `unsure`: a stretch in a
+ * language Parakeet doesn't have was still heard by it, so some words may be wrong.
+ */
 export type Said =
-  | { text: string; words?: HeardWord[] }
+  | { text: string; unsure?: true; words?: HeardWord[] }
   | {
       error: "identity_busy" | "invalid_audio" | "transcription_failed";
       message: string;
     };
 
-/** A field's dictation heard, once per recording: made once with the routes, its hearings are kept in memory. */
-export function fieldDictation({
+/** A final heard turn by turn, or whole by MAI under `mai`, once per recording: its hearings are kept in memory. */
+function routedDictation({
   config,
   db,
   worker,
@@ -213,7 +215,11 @@ export function fieldDictation({
         route: "local",
         seconds,
       });
-      return { text: said.text };
+      // A phrase in another language brought it here, but every turn was judged local: Parakeet's words for it.
+      return {
+        text: said.text,
+        ...(options?.phrases ? { unsure: true as const } : {}),
+      };
     }
     const required = said.route === "mai" ? "mai" : "hybrid";
     const heard = await hearRouted(
@@ -236,6 +242,7 @@ export function fieldDictation({
             record(db, "dictation.heard", {
               ...options?.received,
               billableSeconds: outcome.billableSeconds,
+              totalMs: Math.round(performance.now() - since),
               ...phrases,
               route: said.route,
               seconds,
@@ -268,10 +275,13 @@ export const composerDictation = ({
   db: Db;
   worker?: JobWorker;
 }): Hearing => {
-  const hybridFinal = worker ? fieldDictation({ config, db, worker }) : null;
+  const routedFinal = worker ? routedDictation({ config, db, worker }) : null;
   return oncePerRecording(
     async (bytes, seconds, since, options): Promise<Said> => {
       const isPreview = options?.isPreview === true;
+      if (routedFinal && !isPreview && effectiveTranscriber(config) === "mai") {
+        return await routedFinal(bytes, seconds, since, options);
+      }
       const start = performance.now();
       const result = await transcribeComposer(config, bytes, {
         isPreview,
@@ -289,12 +299,11 @@ export const composerDictation = ({
       const { phrases, words } = result.answer;
       // One stretch in another language is enough for the turn by turn hearing, where MAI hears it.
       if (
-        hybridFinal &&
+        routedFinal &&
         !phrases.every(isLocalPhrase) &&
-        switches().transcriber === "hybrid" &&
-        config.LIFE_CLOUD_SPEECH_SCOPE === "hybrid"
+        effectiveTranscriber(config) === "hybrid"
       ) {
-        return await hybridFinal(bytes, seconds, since, {
+        return await routedFinal(bytes, seconds, since, {
           ...options,
           phrases,
         });
@@ -317,43 +326,10 @@ export const composerDictation = ({
               .trim()
           : "",
         ...(isPreview ? { words } : {}),
+        ...(!isPreview && isSupported && !phrases.every(isLocalPhrase)
+          ? { unsure: true as const }
+          : {}),
       };
     }
   );
 };
-
-export const composerRemoteDictation = ({
-  config,
-  db,
-  worker,
-}: {
-  config: TranscriptionConfig;
-  db: Db;
-  worker: JobWorker;
-}): Hearing =>
-  oncePerRecording(async (bytes, seconds, since, options): Promise<Said> => {
-    const keyterms = blockKeyterms(db);
-    const sent = await worker.paidComposerSend(
-      `dictation-remote:${randomUUID()}`,
-      { signal: options?.signal, waitMs: SLOT_WAIT_MS },
-      () =>
-        transcribeComposerRemote(config, new Blob([bytes.slice()]), keyterms, {
-          signal: options?.signal,
-        })
-    );
-    if ("unsent" in sent) {
-      return { error: "identity_busy", message: sent.unsent };
-    }
-    if (sent.kind !== "done") {
-      return sent.later
-        ? { error: "identity_busy", message: sent.error }
-        : { error: "transcription_failed", message: sent.error };
-    }
-    record(db, "dictation.heard", {
-      billableSeconds: sent.billableSeconds,
-      route: "remote-mai",
-      seconds,
-      totalMs: Math.round(performance.now() - since),
-    });
-    return { text: sent.text };
-  });

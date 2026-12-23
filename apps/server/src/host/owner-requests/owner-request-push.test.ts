@@ -36,6 +36,7 @@ import { scriptedWatch } from "../../test-data/file-trigger-test-watch";
 import { seedMatterEvents } from "../../test-data/test-matters";
 import { CHAT_MARKS } from "../messaging/chat-marks";
 import {
+  cardPushLevelsNow,
   OWNER_REQUESTS_TRIGGER,
   pushLevelOf,
   pushNewRequestsForOwner,
@@ -506,6 +507,83 @@ test("an agent's card pushes once the gate delivered it, never before, and never
   expect(
     push.mock.calls.map(([p]) => ("pushId" in p ? p.pushId : null))
   ).toEqual([pushIdOf(a.id)]);
+});
+
+test("card-push-level: a phone that notifies from its own read gets the push's own rule: none before the gate, put off or of Life's own, `none` when silent or of a muted chat", async () => {
+  rmSync(CHAT_MARKS, { force: true });
+  const asked = async (chat: string, verdict?: { silent?: true }) => {
+    const { id } = await chatCard(`${chat}@s.whatsapp.net`);
+    recordDelivered(
+      id,
+      verdict
+        ? { ...verdict, verdict: "deliver" }
+        : { until: later(1).toISOString(), verdict: "hold" }
+    );
+    return {
+      ...card(9),
+      draft: {
+        channel: "whatsapp",
+        chat: `${chat}@s.whatsapp.net`,
+        text: "Friday works",
+        to: "Kit",
+      },
+      pushId: pushIdOf(id),
+      ref: id,
+    } as checks.OpenRequestForOwner;
+  };
+  marked({
+    "chat:whatsapp|155@s.whatsapp.net": { notify: "off" },
+    "chat:whatsapp|157@s.whatsapp.net": { notify: "quiet" },
+  });
+  const [heldNow, silent, off, quiet, rings, putAway] = [
+    await asked("158"),
+    await asked("159", { silent: true }),
+    await asked("155", {}),
+    await asked("157", {}),
+    await asked("160", {}),
+    await asked("161", {}),
+  ];
+  putOff(putAway.ref);
+  try {
+    expect(
+      await cardPushLevelsNow(
+        [card(1, "voice"), heldNow, silent, off, quiet, rings, putAway],
+        clock()
+      )
+    ).toEqual(
+      new Map([
+        [silent.ref, "none"],
+        [off.ref, "none"],
+        [quiet.ref, "passive"],
+        [rings.ref, "active"],
+      ])
+    );
+  } finally {
+    rmSync(CHAT_MARKS, { force: true });
+  }
+});
+
+test("card-push-level-changes: a card edited by hand stays quiet, a deleted or an answered one says nothing, and one near its deadline is urgent", async () => {
+  const id = await deliveredDraftCard();
+  const shown = { ...card(9), pushId: pushIdOf(id), ref: id };
+  const levelAt = async (now: Date) =>
+    (await cardPushLevelsNow([shown], now)).get(id);
+  expect(await levelAt(clock())).toBe("active");
+  const due = Date.parse(shown.deadline ?? "");
+  expect(await levelAt(new Date(due - 3 * HOUR - 1))).toBe("active");
+  expect(await levelAt(new Date(due - 3 * HOUR))).toBe("time-sensitive");
+  await editDraftByHand(id, { bubbles: [{ i: 0, text: "See you at eight" }] });
+  expect(await levelAt(clock())).toBe("none");
+  const gone = spyOn(corrections, "deletionsNow").mockReturnValue({
+    ...NO_DELETIONS,
+    refs: new Set([id]),
+  });
+  expect(await levelAt(clock())).toBeUndefined();
+  gone.mockRestore();
+  // The thread's cards are read before the gate: one no longer open there has no level.
+  expect(
+    await cardPushLevelsNow([{ ...shown, ref: "req_answered" }], clock())
+  ).toEqual(new Map());
 });
 
 /** A delivered draft card into the made-up climbing group, as the gate leaves it: not silent. */

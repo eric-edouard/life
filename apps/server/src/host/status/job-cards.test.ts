@@ -92,6 +92,12 @@ describe("status job-cards failures", (): void => {
     expect(headline("failed", JOB_FAILURE_LOOP)).toBe(
       "A background task keeps stopping."
     );
+    // night-cut-short-is-seen: each restart starts the night again, so it is running whenever it is read.
+    expect(headline("running", JOB_FAILURE_LOOP)).toBe(
+      "A background task keeps stopping."
+    );
+    expect(headline("running", 2)).toBeUndefined();
+    expect(headline("off", JOB_FAILURE_LOOP)).toBeUndefined();
     expect(headline("stuck", JOB_FAILURE_LOOP)).toBe(
       "A background task is taking longer than expected."
     );

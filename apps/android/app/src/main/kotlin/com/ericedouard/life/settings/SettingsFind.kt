@@ -64,12 +64,23 @@ data class SettingsFind(
 }
 
 /** "Ask for any change" on a page: his words go to Life as an ordinary ask, with `screen` as what was on his screen. */
-data class SettingsAsk(val screen: String, val examples: List<String>) {
+data class SettingsAsk(
+    val screen: String, val examples: List<String>, val title: String = PROMPT, val prompt: String = PROMPT, val lead: String? = null,
+    /** Typing also finds settings, by any of their names. */
+    val findsSettings: Boolean = true,
+) {
     companion object {
         const val PROMPT = "Ask for any change"
 
         val home = SettingsAsk(
             "settings", listOf("Leave me alone at dinner", "Never spend more than $10", "Only use my computer for transcription"),
+        )
+
+        /** An exception to when Life notifies him, in his words. */
+        val exception = SettingsAsk(
+            "settings/interruptions",
+            listOf("Quiet at dinner", "Quiet until I’m back from my run, unless it’s about the wedding", "When I say goblin, no notifications about Robin until I say castle"),
+            title = "Add exception", prompt = "When should Life act differently?", lead = "Say it in your own words.", findsSettings = false,
         )
 
         fun of(area: SettingsArea) = SettingsAsk(

@@ -20,7 +20,16 @@ class OmiLink(private val link: GattLink) : OmiDevice {
 
     suspend fun listen() = link.subscribe(OmiGatt.storageService, OmiGatt.storageControl)
 
+    /** Calls `tapped` at each single tap of its button, on Android's own thread. One without a button never does. */
+    suspend fun hearTaps(tapped: () -> Unit) =
+        link.hear(OmiGatt.buttonService, OmiGatt.button) { if (isSingleTap(it)) tapped() }
+
     override suspend fun send(command: OmiCommand) = link.write(OmiGatt.storageService, OmiGatt.storageControl, command.bytes)
 
     override suspend fun next() = OmiNotification.decode(link.notification())
+
+    internal companion object {
+        /** A little-endian number: 2 and up are a double tap, a hold, down and up. */
+        fun isSingleTap(value: ByteArray) = value.size >= 4 && value.take(4) == listOf<Byte>(1, 0, 0, 0)
+    }
 }

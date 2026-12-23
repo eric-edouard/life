@@ -542,7 +542,7 @@ jobs:
     concurrency:
       group: ${{ needs.plan.outputs.mac_packaged_concurrency || format('unbounded-{0}-mac-packaged', github.run_id) }}
       queue: max
-    runs-on: macos-15
+    runs-on: macos-26
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
       GOTOOLCHAIN: local

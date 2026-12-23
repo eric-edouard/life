@@ -59,7 +59,11 @@ function verifiedAskOf(
     return {
       at: clock().toISOString(),
       origin: "ask",
-      sourceRef: askLifeRefOf(agentService, turn?.id, "open_matter", { words }),
+      // One ask can open several (what its look back found): the name tells them apart.
+      sourceRef: askLifeRefOf(agentService, turn?.id, "open_matter", {
+        name: o.name?.trim().toLowerCase(),
+        words,
+      }),
       words,
     };
   }
@@ -82,8 +86,8 @@ function verifiedAskOf(
 
 /**
  * `create_matter`: opens a durable matter directly from the owner's verbatim words (`verifiedAskOf`) via
- * `appendMatterEvent` (single matter-log writer). Idempotent per `sourceRef`: repeating the same ask returns the
- * existing open matter. Never writes `truth/` and never starts or registers an agent.
+ * `appendMatterEvent` (single matter-log writer). Idempotent per `sourceRef`: repeating the same ask (and name, from
+ * the main session) returns the existing open matter. Never writes `truth/` and never starts or registers an agent.
  */
 export async function createMatter(
   agentService: AgentService,

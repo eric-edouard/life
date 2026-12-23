@@ -33,15 +33,12 @@ struct PendantView: View {
     @Environment(CaptureStore.self) private var capture
     @Environment(SyncStore.self) private var sync
     @Environment(LifeStore.self) private var life
-    @Environment(ReadStore<IntegrationList>.self) private var integrations
-    @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.pageID) private var pageID: UUID?
     /// The voice server's last answer, kept while a read fails.
     @State private var latest: LatestTurns?
     /// Local Hey Life readiness from `read_hey_life_readiness`; `nil` on older hosts without the tool.
     @State private var readiness: HeyLifeReadiness?
-    @State private var isReadinessActionBusy = false
+    @State private var isReading = true
     /// Whether it answers, and when the last read ended.
     @State private var health = PullHealth()
     @State private var readAt = Date.now
@@ -55,12 +52,10 @@ struct PendantView: View {
         PendantScreen(
             capture: CaptureFacts(capture, uploads: sync.uploads),
             latest: latest ?? cachedLatest, journey: journey,
-            readiness: readiness ?? cachedReadiness,
+            heyLife: HeyLifeSetup(sync: sync, capture: capture, life: life, readiness: readiness ?? cachedReadiness),
+            isReadingHeyLife: isReading,
             isVoiceServerReachable: !health.hasFailed,
-            isAIAccountExpired: HeyLifeReadinessModel.isAIAccountExpired(integrations: integrations.value),
-            isReadinessActionBusy: isReadinessActionBusy,
-            onReadinessAction: triggerReadinessAction,
-            actions: PendantActions(capture: capture, sync: sync), offersVoiceSetup: capture.hasKnownPendant,
+            actions: PendantActions(capture: capture, sync: sync),
             firmwareBusy: capture.omiUpdate.holdsPairing
         )
         // Refresh live evidence and resume interrupted Omi transfers only while this screen is active.
@@ -78,9 +73,7 @@ struct PendantView: View {
                 return
             }
             PendantCache.sync(to: sync.pairedServerID)
-            let loaded = await HeyLifeReadinessModel.load(using: life.api)
-            readiness = loaded
-            if PendantCache.serverID == sync.pairedServerID { PendantCache.readiness = loaded }
+            await readHeyLife()
         }
         .notesOpening(.pendant)
     }
@@ -99,47 +92,18 @@ struct PendantView: View {
         return false
     }
 
-    private func triggerReadinessAction(_ blocker: HeyLifeReadinessModel.Blocker) {
-        Task { await handleReadinessAction(blocker) }
-    }
-
-    private func handleReadinessAction(_ blocker: HeyLifeReadinessModel.Blocker) async {
-        guard !isReadinessActionBusy else { return }
-        switch blocker {
-        case .voiceOftenMissed:
-            isReadinessActionBusy = true
-            defer { isReadinessActionBusy = false }
-            guard let client = sync.client else {
-                door?.openSettings(.ownerVoice, zoomFrom: HeyLifeReadinessCard.zoomID(pageID))
-                return
-            }
-            let turns = (readiness?.missedWakeTurns ?? []).map {
-                OwnerVoiceTurnInput(jobId: $0.jobId, turnIndex: $0.turnIndex)
-            }
-            let clips = (try? await client.ownerVoiceCandidates(turns: turns)) ?? []
-            guard !clips.isEmpty else {
-                door?.openSettings(.ownerVoice, zoomFrom: HeyLifeReadinessCard.zoomID(pageID))
-                return
-            }
-            let status = try? await client.readOwnerVoice()
-            door?.open(
-                .ownerVoiceClips(
-                    OwnerVoiceClipsPresentation(
-                        clips: clips,
-                        initialExemplars: status?.exemplars ?? 0,
-                        confirm: { clip in
-                            try await client.confirmOwnerVoice(
-                                jobId: clip.jobId, turnIndex: clip.turnIndex, start: clip.start, end: clip.end)
-                        },
-                        readStatus: { try await client.readOwnerVoice() },
-                        onFinished: { _ in
-                            Task { readiness = await HeyLifeReadinessModel.load(using: life.api) }
-                        }
-                    )
-                )
-            )
-        case .pendantDisconnected, .computerUnreachable, .aiAccountExpired:
-            break
+    /// Setup can finish at the computer after the phone pairs: asked again until his computer said how Hey Life stands and
+    /// whether it knows his voice.
+    private func readHeyLife() async {
+        for delay in [0, 5, 15, 30, 60, 120, 240] {
+            do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+            async let voice = sync.readVoice()
+            let loaded = await HeyLifeSetup.readReadiness(using: life.api)
+            _ = await voice
+            guard !Task.isCancelled else { return }
+            (readiness, isReading) = (loaded, false)
+            if PendantCache.serverID == sync.pairedServerID { PendantCache.readiness = loaded }
+            if loaded != nil, sync.voiceChecks.hasProfile != nil { return }
         }
     }
 

@@ -22,10 +22,16 @@ import Foundation
 
             internal func collectFinal() async throws -> AppleSpeechDictation.Heard {
                 var parts: [String] = []
-                var confidences: [Double] = []
+                var words: [AppleSpeechDictation.Word] = []
                 func keep(_ text: AttributedString) {
                     parts.append(String(text.characters))
-                    for run in text.runs { if let value = run.transcriptionConfidence { confidences.append(value) } }
+                    for run in text.runs {
+                        guard let confidence = run.transcriptionConfidence, let range = run.audioTimeRange else {
+                            continue
+                        }
+                        words.append(
+                            .init(start: range.start.seconds, end: range.end.seconds, confidence: confidence))
+                    }
                 }
                 switch self {
                 case .dictation(let transcriber):
@@ -33,9 +39,7 @@ import Foundation
                 case .speech(let transcriber):
                     for try await result in transcriber.results where result.isFinal { keep(result.text) }
                 }
-                return AppleSpeechDictation.Heard(
-                    text: AppleSpeechDictation.joinFinalParts(parts),
-                    confidence: confidences.isEmpty ? nil : confidences.reduce(0, +) / Double(confidences.count))
+                return AppleSpeechDictation.Heard(text: AppleSpeechDictation.joinFinalParts(parts), words: words)
             }
         }
 
@@ -132,82 +136,101 @@ import Foundation
             !(await DictationTranscriber.supportedLocales).isEmpty
         }
 
-        internal func transcribeWithSpeechTranscriber(
-            pcm16kMono: Data, locale: Locale
-        ) async throws -> AppleSpeechDictation.Heard {
-            let preset: SpeechTranscriber.Preset = .transcription
-            let transcriber: SpeechTranscriber = .init(
-                locale: locale, transcriptionOptions: preset.transcriptionOptions,
-                reportingOptions: preset.reportingOptions,
-                attributeOptions: preset.attributeOptions.union([.transcriptionConfidence]))
-            try await ensureAssetsInstalled(for: [transcriber], locale: locale)
-            return try await runAnalyzer(module: .speech(transcriber), pcm16kMono: pcm16kMono)
-        }
-
-        internal func transcribeWithDictationTranscriber(
-            pcm16kMono: Data, locale: Locale
-        ) async throws -> AppleSpeechDictation.Heard {
-            let preset: DictationTranscriber.Preset = .longDictation
-            let transcriber: DictationTranscriber = .init(
-                locale: locale, contentHints: preset.contentHints, transcriptionOptions: preset.transcriptionOptions,
-                reportingOptions: preset.reportingOptions,
-                attributeOptions: preset.attributeOptions.union([.transcriptionConfidence]))
-            try await ensureAssetsInstalled(for: [transcriber], locale: locale)
-            return try await runAnalyzer(module: .dictation(transcriber), pcm16kMono: pcm16kMono)
-        }
-
-        /// Ensures the system's on-device speech model asset for `modules` is installed via `AssetInventory`.
-        /// Downloading an asset fetches Apple's model file only; no user audio leaves the device.
-        private func ensureAssetsInstalled(for modules: [any SpeechModule], locale: Locale) async throws {
-            let status: AssetInventory.Status = await AssetInventory.status(forModules: modules)
-            switch status {
-            case .installed:
-                return
-            case .unsupported:
-                throw SpeechTranscriber.isAvailable
-                    ? AppleDictationError.unsupportedLanguage : .unsupportedDevice
-            case .supported, .downloading:
-                try await installAssets(for: modules, locale: locale)
-            @unknown default:
-                throw AppleDictationError.modelUnavailable
+        private static func module(_ recognizer: AppleSpeechDictation.Recognizer) -> Module {
+            switch recognizer {
+            case .speech(let locale):
+                let preset: SpeechTranscriber.Preset = .transcription
+                return .speech(
+                    SpeechTranscriber(
+                        locale: locale, transcriptionOptions: preset.transcriptionOptions,
+                        reportingOptions: preset.reportingOptions,
+                        attributeOptions: preset.attributeOptions.union([.transcriptionConfidence, .audioTimeRange])))
+            case .dictation(let locale):
+                let preset: DictationTranscriber.Preset = .longDictation
+                return .dictation(
+                    DictationTranscriber(
+                        locale: locale, contentHints: preset.contentHints,
+                        transcriptionOptions: preset.transcriptionOptions, reportingOptions: preset.reportingOptions,
+                        attributeOptions: preset.attributeOptions.union([.transcriptionConfidence, .audioTimeRange])))
             }
         }
 
-        private func installAssets(for modules: [any SpeechModule], locale: Locale) async throws {
+        internal func ready(
+            _ recognizers: [AppleSpeechDictation.Recognizer]
+        ) async throws -> [AppleSpeechDictation.Recognizer] {
+            try await releaseOthers(than: recognizers)
+            var installed: [AppleSpeechDictation.Recognizer] = []
+            var missing: [AppleSpeechDictation.Recognizer] = []
+            for recognizer in recognizers {
+                switch await AssetInventory.status(forModules: [Self.module(recognizer).raw]) {
+                case .installed: installed.append(recognizer)
+                case .supported, .downloading: missing.append(recognizer)
+                case .unsupported: break
+                @unknown default: break
+                }
+            }
+            if installed.isEmpty {
+                guard let first: AppleSpeechDictation.Recognizer = missing.first else {
+                    throw SpeechTranscriber.isAvailable
+                        ? AppleDictationError.unsupportedLanguage : .unsupportedDevice
+                }
+                try await install(first)
+                installed = [missing.removeFirst()]
+            }
+            // One already on its way is left alone: this runs for every stretch heard while he speaks.
+            for recognizer in missing where await !isDownloading(recognizer) {
+                Task(priority: .utility) {
+                    do { try await install(recognizer) } catch { /* the next hearing asks again */  }
+                }
+            }
+            return installed
+        }
+
+        private func isDownloading(_ recognizer: AppleSpeechDictation.Recognizer) async -> Bool {
+            await AssetInventory.status(forModules: [Self.module(recognizer).raw]) == .downloading
+        }
+
+        /// The system holds at most `maximumReservedLocales` languages for an app, across its launches: one he took out
+        /// of his list gives its place back.
+        private func releaseOthers(than recognizers: [AppleSpeechDictation.Recognizer]) async throws {
+            let kept: [String] = recognizers.map { recognizer in
+                switch recognizer {
+                case .dictation(let locale), .speech(let locale): locale.identifier(.bcp47)
+                }
+            }
+            for reserved in await AssetInventory.reservedLocales
+            where !kept.contains(reserved.identifier(.bcp47)) {
+                _ = await AssetInventory.release(reservedLocale: reserved)
+            }
             try Task.checkCancellation()
-            let targetID: String = locale.identifier(.bcp47)
-            let reserved: [Locale] = await AssetInventory.reservedLocales
-            if !reserved.contains(where: { $0.identifier(.bcp47) == targetID }),
-                reserved.count >= AssetInventory.maximumReservedLocales,
-                let oldest: Locale = reserved.first
-            {
-                _ = await AssetInventory.release(reservedLocale: oldest)
-            }
+        }
+
+        /// Downloads Apple's model file for one language; no user audio leaves the device.
+        private func install(_ recognizer: AppleSpeechDictation.Recognizer) async throws {
             do {
                 guard
                     let request: AssetInstallationRequest = try await AssetInventory.assetInstallationRequest(
-                        supporting: modules)
-                else {
-                    return
-                }
+                        supporting: [Self.module(recognizer).raw])
+                else { return }
                 try await withTaskCancellationHandler {
                     try await request.downloadAndInstall()
                 } onCancel: {
                     request.progress.cancel()
                 }
-            } catch is CancellationError {
-                throw CancellationError()
             } catch {
-                if Task.isCancelled { throw CancellationError() }
+                if Task.isCancelled || error is CancellationError { throw CancellationError() }
                 throw Self.mapError(error, defaultTo: .modelUnavailable)
             }
         }
 
-        private func runAnalyzer(module: Module, pcm16kMono: Data) async throws -> AppleSpeechDictation.Heard {
+        internal func hear(
+            pcm16kMono: Data, with recognizers: [AppleSpeechDictation.Recognizer]
+        ) async throws -> [AppleSpeechDictation.Heard] {
             try Task.checkCancellation()
+            let modules: [Module] = recognizers.map(Self.module)
             guard
                 let analyzerFormat: AVAudioFormat = await SpeechAnalyzer.bestAvailableAudioFormat(
-                    compatibleWith: [module.raw])
+                    compatibleWith: modules.map(\.raw))
             else {
                 throw AppleDictationError.transcriptionFailed
             }
@@ -215,19 +238,20 @@ import Foundation
                 (
                     AsyncStream<AnalyzerInput>, AsyncStream<AnalyzerInput>.Continuation
                 ) = AsyncStream.makeStream(of: AnalyzerInput.self)
+            defer { inputContinuation.finish() }
             do {
                 try Self.enqueuePCM(pcm16kMono, as: analyzerFormat, into: inputContinuation)
                 inputContinuation.finish()
             } catch is CancellationError {
-                inputContinuation.finish()
                 throw CancellationError()
             } catch {
-                inputContinuation.finish()
                 throw AppleDictationError.transcriptionFailed
             }
 
-            let analyzer: SpeechAnalyzer = .init(modules: [module.raw])
-            let collect: Task<AppleSpeechDictation.Heard, any Error> = Task { try await module.collectFinal() }
+            let analyzer: SpeechAnalyzer = .init(modules: modules.map(\.raw))
+            let collects: [Task<AppleSpeechDictation.Heard, any Error>] = modules.map { module in
+                Task { try await module.collectFinal() }
+            }
             do {
                 return try await withTaskCancellationHandler {
                     let lastTime: CMTime? = try await analyzer.analyzeSequence(inputSequence)
@@ -237,19 +261,17 @@ import Foundation
                     } else {
                         await analyzer.cancelAndFinishNow()
                     }
-                    return try await collect.value
+                    var heard: [AppleSpeechDictation.Heard] = []
+                    for collect in collects { heard.append(try await collect.value) }
+                    return heard
                 } onCancel: {
-                    collect.cancel()
+                    for collect in collects { collect.cancel() }
                     Task { await analyzer.cancelAndFinishNow() }
                 }
-            } catch is CancellationError {
-                collect.cancel()
-                await analyzer.cancelAndFinishNow()
-                throw CancellationError()
             } catch {
-                collect.cancel()
+                for collect in collects { collect.cancel() }
                 await analyzer.cancelAndFinishNow()
-                if Task.isCancelled { throw CancellationError() }
+                if Task.isCancelled || error is CancellationError { throw CancellationError() }
                 throw Self.mapError(error, defaultTo: .transcriptionFailed)
             }
         }

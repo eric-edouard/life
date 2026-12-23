@@ -10,12 +10,12 @@
     import SwiftUI
     import Upload
 
-    /// Synthetic screenshot poses for lane 4 owner-voice recovery and readiness (`-ownerVoiceRecoveryDemo <state>`):
-    /// `refusalBefore`, `refusalClip`, `refusalAfter`, `maybeYou`, `readinessReady`, `readinessAttention`.
+    /// Synthetic screenshot poses for lane 4 owner-voice recovery (`-ownerVoiceRecoveryDemo <state>`):
+    /// `refusalBefore`, `refusalClip`, `refusalAfter`, `maybeYou`.
     /// Uses made-up data and a quiet local tone only.
     struct OwnerVoiceRecoveryDemo: View {
         enum State: String {
-            case refusalBefore, refusalClip, refusalAfter, maybeYou, readinessReady, readinessAttention
+            case refusalBefore, refusalClip, refusalAfter, maybeYou
         }
 
         let state: State
@@ -78,10 +78,6 @@
                     threadPose(controlState: .added)
                 case .maybeYou:
                     maybeYouPose
-                case .readinessReady:
-                    readinessPose(isReady: true)
-                case .readinessAttention:
-                    readinessPose(isReady: false)
                 }
             }
             .preferredColorScheme(CatalogView.scheme)
@@ -165,44 +161,6 @@
                     },
                     confirmOwnerVoice: { _ in OwnerVoiceConfirmation(state: .added) }
                 )
-                .padding(.horizontal, Metrics.gutter)
-                .padding(.vertical, Metrics.Spacing.xl)
-                .readingWidth()
-            }
-            .background(Palette.sheet.ignoresSafeArea())
-        }
-
-        private func readinessPose(isReady: Bool) -> some View {
-            let now = Self.fixedNow
-            let readiness =
-                isReady
-                ? HeyLifeReadiness(
-                    observedAt: now,
-                    missedWakeTurns: [],
-                    wakes: .init(verified: 18, refusedForVoice: 1, windowDays: 7),
-                    provider: .init(lastAnswerAt: now.addingTimeInterval(-240), lastFailureAt: nil),
-                    voiceServerReachable: true
-                )
-                : HeyLifeReadiness(
-                    observedAt: now,
-                    missedWakeTurns: [],
-                    wakes: .init(verified: 1, refusedForVoice: 3, windowDays: 7),
-                    provider: .init(lastAnswerAt: now.addingTimeInterval(-3600), lastFailureAt: nil),
-                    voiceServerReachable: true
-                )
-            let model = HeyLifeReadinessModel(
-                readiness: readiness,
-                isPendantDisconnected: false
-            )
-            return ScrollView {
-                VStack(alignment: .leading, spacing: Metrics.gutter) {
-                    Text(GlanceCopy.pendant)
-                        .font(.profileName)
-                        .frame(maxWidth: .infinity)
-                    if let model {
-                        HeyLifeReadinessCard(model: model)
-                    }
-                }
                 .padding(.horizontal, Metrics.gutter)
                 .padding(.vertical, Metrics.Spacing.xl)
                 .readingWidth()

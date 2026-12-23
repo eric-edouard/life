@@ -134,6 +134,11 @@ enum AID {
     static let dayAct = "day.act"
     static let dayQuiet = "day.quiet"
     static let dayLater = "day.later"
+
+    // Hey Life's page, and its row on the Pendant screen and in Settings
+    static let heyLifeRow = "heyLife.row"
+    static let heyLifePendantWait = "heyLife.pendantWait"
+    static let heyLifeNotifications = "heyLife.notifications"
     static func dayMoment(_ id: String) -> String { "day.moment.\(id)" }
 
     // The setup interview's pills (`ThreadView`), by their word

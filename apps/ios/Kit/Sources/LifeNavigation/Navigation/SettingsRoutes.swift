@@ -16,7 +16,6 @@ public enum SettingsPlace: Hashable, Sendable {
     /// A messaging network's reconnect page, by its source (a sign-in fix's Sign in on this phone).
     case reconnectNetwork(String)
     case setting(String)
-    case ownerVoice
 
     public init(_ raw: String) {
         self = PhonePage(rawValue: raw).map(Self.phone) ?? .setting(raw)
@@ -49,6 +48,8 @@ public enum SettingsPath: Hashable, Sendable {
     case ownerVoice
     /// The same setup, straight to its recording: he asked for another sample.
     case ownerVoiceRecording
+    /// The same setup, straight to its practice.
+    case ownerVoicePractice
     case voiceRecognition
     case speechToText
     case textAndSpacing

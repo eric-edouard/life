@@ -11,7 +11,7 @@ struct PendantMorePage: View {
     @Environment(SyncStore.self) private var sync
 
     var body: some View {
-        PendantMoreContent(knowsVoice: sync.voiceChecks.hasProfile.map { $0 && !sync.voiceChecks.isThin })
+        PendantMoreContent(knowsVoice: sync.voiceChecks.hasProfile)
             .task {
                 async let settings: Void = life.refreshSettings()
                 async let voice = sync.readVoice()

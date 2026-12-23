@@ -24,7 +24,7 @@ internal val clock12 = HisClock(ZoneOffset.UTC, is24Hour = false)
 internal class MemoryRecords : AnswerRecords {
     val held = mutableMapOf<String, String>()
     override fun read(name: String) = held[name]
-    override fun write(name: String, text: String) { held[name] = text }
+    override fun write(name: String, text: String) = true.also { held[name] = text }
 }
 
 /** A Life whose answers a test scripts, each one hearing how to report progress. */
@@ -54,6 +54,9 @@ internal fun card(
     """{"ref":"$ref","cardVersion":"$version","group":"$group","title":"$title","question":"$question","asker":"$asker",
     "options":$options,"clips":[],"likelyPeople":[],"links":[]${if (more.isEmpty()) "" else ",$more"}}""",
 )
+
+@OptIn(SaysItIsHim::class) internal fun passed(): OwnerCheck.Outcome.Passed = OwnerCheck.Outcome.Passed()
+@OptIn(SaysItIsHim::class) internal fun unlocked(): HostUnlock.Outcome.Unlocked = HostUnlock.Outcome.Unlocked()
 
 internal fun RequestForOwner.option(id: String) = options.first { it.id == id }
 

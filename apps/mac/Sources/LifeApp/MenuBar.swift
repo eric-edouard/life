@@ -245,7 +245,11 @@ struct MenuBar: View {
             setupButton("Set up Life…", step: Setup.startPage(supervisor.info))
             setupButton("Pair an app…", step: .pair)
             if supervisor.info?.started == true { setupButton("Teach Life your voice…", step: .voice) }
-            if let updates { UpdateRow(updates: updates) }
+            if let updates {
+                UpdateRow(updates: updates)
+            } else if let main = MainUpdate.script() {
+                MainUpdateRow(script: main)
+            }
             Button("Save diagnostics") { exportDiagnostics() }
                 .buttonStyle(.plain)
                 .menuRow()

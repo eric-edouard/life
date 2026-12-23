@@ -1,6 +1,7 @@
 package com.ericedouard.life.cards
 
 import com.ericedouard.life.answers.OwnerCheck.Outcome
+import com.ericedouard.life.answers.passed
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
@@ -27,8 +28,8 @@ class OwnerPromptTest {
     @Test fun itsOwnSuccessPasses() = runBlocking {
         val check = async { prompt.check("Confirm") }
         yield()
-        screen.prompts.single()(Outcome.Passed)
-        assertEquals(Outcome.Passed, check.await())
+        screen.prompts.single()(passed())
+        assertTrue(check.await() is Outcome.Passed)
     }
 
     @Test fun aScreenMadeAgainEndsItsPromptAndALateSuccessCountsForNothing() = runBlocking {
@@ -37,13 +38,13 @@ class OwnerPromptTest {
         prompt.left(screen)
         val again = MadeUpScreen()
         prompt.came(again)
-        screen.prompts.single()(Outcome.Passed)
+        screen.prompts.single()(passed())
         assertEquals(OwnerPrompt.stopped, check.await())
         assertEquals(1, screen.closed)
         // Nor for the next check, which has its own prompt; and the old screen going late ends nothing of the new one.
         val next = async { prompt.check("Confirm") }
         yield()
-        screen.prompts.single()(Outcome.Passed)
+        screen.prompts.single()(passed())
         prompt.left(screen)
         yield()
         assertTrue(next.isActive)

@@ -351,6 +351,10 @@ public struct HeyLifeAsks: Equatable, Sendable {
             return
         }
         let targetPhase = HeyLifeState.Phase.answering(entry: entry, step: nil)
+        // The entry is here already (the pendant's ask): the send Life refused gets no id of its own, so it goes.
+        if let localKey, tracked[index].entries.contains(where: { $0.entryId == entry }) {
+            tracked[index].entries.removeAll { $0.entryId == nil && $0.localKey == localKey }
+        }
         if let eIdx = tracked[index].entries.firstIndex(where: {
             $0.entryId == entry || (localKey != nil && $0.localKey == localKey)
                 || (localKey == nil && $0.isTapOrVerified && $0.entryId == nil)
@@ -776,9 +780,11 @@ public struct HeyLifeAsks: Equatable, Sendable {
         rebuildProjected()
     }
 
-    /// The phone's uploads have failed `since` (`now`), sent only before `sentThrough`.
+    /// The phone's uploads have failed `since` (`now`), sent only before `sentThrough`. A failure from before the newest
+    /// wake counts from that wake: it may not have been retried since.
     public mutating func uploadsFailing(sentThrough: Date?, since: Date, now: Date) {
-        guard now.timeIntervalSince(since) >= HeyLifeEnd.holds, let last = tracked.indices.last,
+        guard let last = tracked.indices.last, let wake = tracked[last].wakes.last,
+            now.timeIntervalSince(max(since, wake.start)) >= HeyLifeEnd.holds,
             var active = tracked[last].active, active.kind == .listening || active.kind == .transcribing,
             (sentThrough ?? .distantPast) < tracked[last].joinsUntil
         else { return }
@@ -789,9 +795,12 @@ public struct HeyLifeAsks: Equatable, Sendable {
         rebuildProjected()
     }
 
-    /// Life has been out of reach `since` (`now`).
-    public mutating func outOfReach(isOffline: Bool, since: Date, now: Date) {
-        guard now.timeIntervalSince(since) >= HeyLifeEnd.holds else { return }
+    /// Life has been out of reach `since` (`now`), as last tried at `triedAt`: a try from before the newest wake says
+    /// nothing of it, as his computer may be back.
+    public mutating func outOfReach(isOffline: Bool, since: Date, triedAt: Date, now: Date) {
+        guard now.timeIntervalSince(since) >= HeyLifeEnd.holds,
+            let wake = tracked.last?.wakes.last, triedAt >= wake.start
+        else { return }
         ended(isOffline ? .offline : .macNotAnswering)
     }
 

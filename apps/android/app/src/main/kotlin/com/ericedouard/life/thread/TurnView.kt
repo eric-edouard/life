@@ -48,11 +48,14 @@ import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.connector.FailureAction
 import com.ericedouard.life.connector.Handed
+import com.ericedouard.life.files.FilePage
+import com.ericedouard.life.files.SentFiles
 import com.ericedouard.life.settings.SettingsPage
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.DesignBasic
 import com.ericedouard.life.ui.LocalDesign
 import com.ericedouard.life.ui.LocalOpenLink
+import com.ericedouard.life.ui.MarkdownWords
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
 import com.ericedouard.life.ui.SelectableWords
@@ -114,7 +117,8 @@ private fun Question(entry: ThreadEntry, app: App, isLatest: Boolean) {
         Modifier.fillMaxWidth().padding(start = design[DesignBasic.OwnerInset].dp),
         verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.End,
     ) {
-        Box {
+        if (entry.files.isNotEmpty()) SentFiles(entry.files, app.tray) { app.pages.open(FilePage(it)) }
+        if (entry.words.isNotEmpty()) Box {
             BasicText(
                 entry.words,
                 Modifier.clip(RoundedCornerShape(Brand.block)).background(brand.tint)
@@ -148,9 +152,9 @@ private fun Caption(icon: Int, words: String) = Row(horizontalArrangement = Arra
 /** An agent's late reply: his ask as a quiet line, which takes him back to it, then the reply. */
 @Composable
 private fun LateReply(origin: ThreadEntry, late: ThreadEntry, app: App) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-    if (origin.words.isNotEmpty()) {
+    if (origin.isAsked) {
         BasicText(
-            origin.words,
+            origin.words.ifEmpty { origin.files.joinToString { it.name } },
             Modifier.fillMaxWidth().clip(RoundedCornerShape(Brand.control))
                 .clickable(onClickLabel = "Go to your question") { app.thread.go(Jump.Target.Row(origin.id)) }
                 .heightIn(min = 48.dp).padding(vertical = 12.dp),
@@ -168,8 +172,7 @@ private fun Answer(entry: ThreadEntry, app: App, isLatest: Boolean, drawn: () ->
     SideEffect(drawn)
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (live != null) {
-            val style = answerStyle()
-            live.runs.forEach { Text(it, style = style) }
+            live.runs.forEach { MarkdownWords(it, isAnswer = true, isLive = true) }
         } else if (!entry.answer.isNullOrBlank()) {
             SettledWords(entry, app)
         }
@@ -181,6 +184,7 @@ private fun Answer(entry: ThreadEntry, app: App, isLatest: Boolean, drawn: () ->
             )
         }
         if (live == null) {
+            entry.reminder?.let { ReminderAnswers(it, app) }
             Ending(entry, app, isLatest)
             HandedRows(entry.handed)
         }
@@ -190,11 +194,6 @@ private fun Answer(entry: ThreadEntry, app: App, isLatest: Boolean, drawn: () ->
 @Composable
 private fun questionStyle() = LocalDesign.current.let {
     body(Brand.current.ink).sized(it[DesignBasic.OwnerSize], it[DesignBasic.OwnerLineSpacing], it[DesignBasic.OwnerWeight])
-}
-
-@Composable
-private fun answerStyle() = LocalDesign.current.let {
-    body(Brand.current.ink).sized(it[DesignBasic.AnswerSize], it[DesignBasic.AnswerLineSpacing], it[DesignBasic.AnswerWeight])
 }
 
 /** A question and its answer as the thread draws them, with nothing to tap: Settings' example of his text and spacing. */
@@ -209,13 +208,13 @@ internal fun ExampleTurn(question: String, answer: String) {
                 .padding(horizontal = design[DesignBasic.OwnerHorizontalPadding].dp, vertical = design[DesignBasic.OwnerVerticalPadding].dp),
             style = questionStyle(),
         )
-        BasicText(answer, style = answerStyle())
+        MarkdownWords(answer, isAnswer = true, isLive = true)
     }
 }
 
 /** An answer that ended, with Copy and Reply under it. Life knows an answer by its number: one with none yet can't be named. */
 @Composable
-private fun SettledWords(entry: ThreadEntry, app: App) = SelectableWords(entry.answer.orEmpty(), answerStyle(), copy = "Copy the answer") {
+private fun SettledWords(entry: ThreadEntry, app: App) = SelectableWords(entry.answer.orEmpty(), isAnswer = true, copy = "Copy the answer") {
     if (entry.entry != null) {
         IconButton({ app.reply(entry) }) {
             Icon(painterResource(R.drawable.ic_reply), contentDescription = "Reply to this answer", tint = Brand.current.muted)

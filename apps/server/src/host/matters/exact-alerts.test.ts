@@ -81,6 +81,7 @@ const fakeSource = (events: readonly SourceEvent[]): ListenedSource => ({
         Date.parse(e.at) >= since.getTime() &&
         (before === undefined || Date.parse(e.at) < before.getTime())
     ),
+  onMap: false,
   silentAfter: 3600,
 });
 

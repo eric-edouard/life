@@ -1,3 +1,4 @@
+import { SECOND } from "../../core/clock";
 import { log } from "../../core/log";
 import { readPeople } from "../../memory/people/read-people";
 import { hasTruthChanged, reindex } from "../../memory/search/index-writer";
@@ -15,6 +16,12 @@ import { embedEvery } from "./watch-jobs";
 
 export const earliest = (a: Date | null, b: Date | null) =>
   a && b && b < a ? b : (a ?? b);
+
+/** While he talks a page lands every few seconds, and each sync costs over a second of processor: at most one this often. */
+const VOICE_SYNC_EVERY = 30 * SECOND;
+/** How long the next voice sync still waits after one at `last` (ms since the epoch); none after the clock was set back. */
+export const voiceSyncWait = (last: number, now: number) =>
+  now < last ? 0 : Math.max(0, last + VOICE_SYNC_EVERY - now);
 
 export const syncVoiceIndex = async (
   store: Store,

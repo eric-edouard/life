@@ -7,6 +7,7 @@ import {
   LOCAL_PORT,
   MAIN_SESSION_PATH,
   PROVIDER_SETUP_PATH,
+  T3_OWNER_PAIRING_PATH,
 } from "../host/connector/connector-http";
 import { localKey } from "../host/connector/local-key";
 import type { AgentToolPortRoute } from "./agent-tool-port";
@@ -16,7 +17,6 @@ import {
 } from "./agent-tool-port";
 import { agentToolRequestHandler } from "./registered-agent-tools/agent-tool-server";
 import { T3_RUNTIMES } from "./runtimes/t3/t3-runtime";
-import { T3_OWNER_PAIRING_PATH } from "./runtimes/t3/t3-tool-wire";
 import type { AgentService } from "./store/agent-service-writes";
 import { openAgentServiceStore } from "./store/agent-service-writes";
 import { fakeRuntime } from "./test-support/fake-runtime";

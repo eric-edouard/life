@@ -376,8 +376,13 @@ for (const [i, network] of names.filter((n) => n !== FIRST).entries()) {
       try {
         const done = await lifeOk(["bridge", "add", network], 3 * MIN);
         must(
-          !wantsKeys || done.said.includes("needs your own keys first"),
-          `it did not ask for its keys: ${whyOf(done.said)}`
+          !wantsKeys ||
+            done.said.includes(
+              existsSync(join(app, "resources", "telegram-app.json"))
+                ? "Link it in a terminal"
+                : "needs your own keys first"
+            ),
+          `it did not say what is next: ${whyOf(done.said)}`
         );
         await Bun.sleep(5 * SECOND);
       } finally {

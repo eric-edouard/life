@@ -488,7 +488,7 @@ voice:{t:'11:30',n:'Hey Life',off:'Life doesn’t know which voice is yours.',st
   say:{pic:ring(24,'',ear(1),'Your pendant, listening'),title:'Now say “Hey Life”',lead:'Out loud, the way you’d call a friend.',wait:'Listening',auto:['heard',3000],skip:S.from!='page'},
   heard:{pic:ring(24,'talk',ear(),'Heard'),title:'“Hey Life”',lead:'Your pendant heard you.',auto:['match',1300]},
   match:{pic:ring(24,'talk',`<span class="key">${spin}</span>`,'Checking the voice'),title:'“Hey Life”',lead:'Is that you?',auto:['done',1300]},
-  miss:{pic:ring(10,'',ear(),'Voice not recognised'),title:'Life wasn’t sure it’s you',lead:'One more sample makes it certain.',cta:['Read a few lines more','voicego'],quiet:['Say it again','to:say']},
+  miss:{pic:ring(10,'',ear(),'Voice not recognised'),title:'Life wasn’t sure it’s you',lead:'One more sample helps.',cta:['Read a few lines more','voicego'],quiet:['Say it again','to:say']},
   nohear:{pic:ring(24,'',ear(),'Nothing heard'),title:'Life didn’t hear it',lead:'Wear the pendant on your chest, outside your coat.',cta:['Try again','to:say'],skip:S.from!='page'},
   away:{pic:P.hang({off:1}),title:'Your pendant is out of reach',lead:'Bring it close. Life carries on by itself.',wait:'Waiting for it',auto:['say',4200],skip:S.from!='page'},
   noai:{pic:P.talk(0),title:'Life hears you, but can’t answer',lead:`${aiN()} signed you out.`,cta:['Sign in again','reai'],skip:S.from!='page'},

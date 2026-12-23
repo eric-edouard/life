@@ -116,6 +116,7 @@ const stubChatSource = (at: string, id: string): ListenedSource => ({
       text: "Confirmed for noon",
     },
   ],
+  onMap: false,
   silentAfter: 1,
 });
 
@@ -352,6 +353,7 @@ const stubTextSource = (
       text,
     },
   ],
+  onMap: false,
   silentAfter: 1,
 });
 
@@ -561,6 +563,7 @@ const makeOverPageSource = (baseMs: number): ListenedSource => {
     name: "whatsapp",
     read: (since: Date) =>
       events.filter((e) => Date.parse(e.at) >= since.getTime()),
+    onMap: false,
     silentAfter: 1,
   };
 };

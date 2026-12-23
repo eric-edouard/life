@@ -46,7 +46,7 @@ struct DayFinale: View {
                 Text(isOn(page) ? page.whenOn : page.whenOff).font(.onboardingLead).foregroundStyle(Palette.muted)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: Metrics.Day.lead, minHeight: Metrics.tapTarget, alignment: .top)
-                    .id(page).appears(Motion.words)
+                    .id(page).appears(Motion.words, reduced: Motion.replaces)
             }
             .dayPart(1)
             DayScrubber(
@@ -75,13 +75,16 @@ struct DayFinale: View {
     private var foot: some View {
         let isSettingUp = !isPlaying && !isOn(page)
         return VStack(spacing: Metrics.Spacing.xs) {
-            DayButton(title: isSettingUp ? "Set this up" : "Open Life") {
-                if isSettingUp { setUp(page) } else { finish() }
+            if off.isEmpty {
+                DayButton(title: "Open Life", act: finish)
+            } else {
+                DayButton(title: isSettingUp ? "Set this up" : "See what’s off") {
+                    if isSettingUp { setUp(page) } else if let next = off.first { page = next }
+                }
+                .modifier(Kept(isShown: !isPlaying))
+                // Always here: a tap that comes late still opens Life.
+                DayQuiet(title: "Open Life", act: finish)
             }
-            DayQuiet(title: isSettingUp ? "Open Life" : "See what’s off") {
-                if isSettingUp { finish() } else if let next = off.first { page = next }
-            }
-            .modifier(Kept(isShown: isSettingUp || !isPlaying && !off.isEmpty))
             reporting.modifier(Kept(isShown: !isPlaying))
         }
         .frame(maxWidth: .infinity, minHeight: Metrics.Day.foot, alignment: .top)
@@ -151,15 +154,6 @@ struct DayFinale: View {
     }
 }
 
-/// Keeps its room while it is not there.
-private struct Kept: ViewModifier {
-    let isShown: Bool
-
-    func body(content: Content) -> some View {
-        content.opacity(isShown ? 1 : 0).allowsHitTesting(isShown).accessibilityHidden(!isShown)
-    }
-}
-
 /// A moment's own picture, as its page drew it.
 struct DayMomentPicture: View {
     let page: SetupPage
@@ -170,7 +164,7 @@ struct DayMomentPicture: View {
         switch page {
         case .awake: NightPicture(isAwake: isOn)
         case .backup: BackupPicture(isOn: isOn)
-        case .past: PastPicture(weeks: isOn ? 260 : 0)
+        case .past: PastPicture(weeks: isOn ? 260 : 0, unlit: isOn ? 0.13 : 0.4)
         case .answers: AnswerPicture(isAnswered: isOn)
         case .health: SleepPicture().padding(.horizontal, Metrics.Spacing.m)
         case .notifications:

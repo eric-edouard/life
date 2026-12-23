@@ -59,6 +59,7 @@ export const source = (
     send,
     takes: () => TAKES_ALL,
   },
+  onMap: false,
   silentAfter: 0,
 });
 

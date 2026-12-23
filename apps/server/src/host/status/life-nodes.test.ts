@@ -134,13 +134,13 @@ test("AI: waiting on credit alone, with the balance unread, is unknown, never no
 });
 
 test("the phone: connected only once it reported, and outside access only when proven", () => {
-  const paired = { apps: ["Notes Helper"], isPaired: true, now };
+  const paired = { isPaired: true, now };
   expect(
     [
       phoneNodeOf({ ...paired, heardAt: ago(1), remote: "on" }),
       phoneNodeOf({ ...paired, heardAt: null }),
       phoneNodeOf({ ...paired, heardAt: ago(1), remote: "stopped" }),
-      phoneNodeOf({ apps: [], isPaired: false, now }),
+      phoneNodeOf({ isPaired: false, now }),
       phoneNodeOf({ now }),
     ].map(looks)
   ).toEqual([
@@ -153,7 +153,6 @@ test("the phone: connected only once it reported, and outside access only when p
   expect(phoneNodeOf(paired).facts).toEqual([
     { label: "Last heard from", value: "Unknown" },
     { label: "Remote access", value: "Unknown" },
-    { label: "Connected apps", value: "Notes Helper" },
   ]);
 });
 

@@ -24,7 +24,9 @@ import com.ericedouard.life.answers.SendTap
 import com.ericedouard.life.answers.answer
 import com.ericedouard.life.answers.canSend
 import com.ericedouard.life.answers.isHandOver
+import com.ericedouard.life.answers.whyNotSend
 import com.ericedouard.life.ui.Brand
+import com.ericedouard.life.ui.MarkdownWords
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.heading
@@ -54,10 +56,10 @@ fun RequestCard(ask: RequestThreadItem, answers: Answers, cardNow: () -> Request
     ) {
         BasicText(ask.title ?: ask.question ?: ask.ref, style = heading(brand.ink))
         ask.question?.takeIf { it != ask.title }?.let { BasicText(it, style = body(brand.ink)) }
-        ask.context?.let { BasicText(it, style = body(brand.muted)) }
+        ask.context?.let { MarkdownWords(it) }
         // Handing over hands the agent this goal: he sees it before he does.
         card?.goal?.takeIf { card.options.any(card::isHandOver) }?.let { BasicText(it, style = body(brand.ink)) }
-        ask.draft?.let { DraftBlock(it) }
+        ask.draft?.let { DraftBlock(it, card ?: ask.asked, clock, deliveryOf(ask, state, given, unsure)) }
         if (!ask.isAnswerable || card == null) {
             Line(closedLine(ask, state, given, clock))
             return@Column
@@ -73,7 +75,7 @@ fun RequestCard(ask: RequestThreadItem, answers: Answers, cardNow: () -> Request
         val oneTap = card.oneTapOptions
         val options = card.offered(state, given, unsure, isOutOfReach)
         if (card.options.any { it.outgoing } && !card.canSend(DRAWN_DRAFT_FIELDS)) {
-            Line(CardLine("Review and send on iPhone or Mac"))
+            card.whyNotSend(DRAWN_DRAFT_FIELDS)?.let { Line(CardLine(it)) }
         } else if (card.options.size > oneTap.size) {
             Line(CardLine("More answers on your iPhone or Mac"))
         }
@@ -86,7 +88,7 @@ fun RequestCard(ask: RequestThreadItem, answers: Answers, cardNow: () -> Request
             }
             Unit
         }
-        fun label(option: Option) = if (option.outgoing && card.draft?.replacesMessage != null) "Approve edit" else option.label
+        fun label(option: Option) = card.buttonLabel(option, state, given)
         recommended?.let { Pill(label(it), primary = true, Modifier.fillMaxWidth()) { tap(it) } }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             options.filter { it != recommended }.forEach {

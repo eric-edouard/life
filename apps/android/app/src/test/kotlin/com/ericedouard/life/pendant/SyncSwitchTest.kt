@@ -69,7 +69,7 @@ class SyncSwitchTest {
         val settings = SettingsModel({ LifeAPI(client, credentials.pairingId) }, this)
         val sync = SyncSwitch(
             pendant, settings, this, start = { isRunning = true }, stop = { isRunning = false }, isGranted = { isGranted },
-            askPermissions = { asks++ }, watch = {},
+            askPermissions = { asks++ },
         )
         return App(pendant, settings, sync)
     }
@@ -280,9 +280,23 @@ class SyncSwitchTest {
         settled()
         app.sync.look()
         app.sync.answered(isGranted = true)
-        app.sync.pair("AA:BB:CC:DD:EE:FF")
+        app.sync.pair(PendantKind.Omi, "AA:BB:CC:DD:EE:FF")
         app.sync.stopLooking()
         settled()
+        assertTrue(isRunning && app.pendant.isSyncOn)
+    }
+
+    /** An Omi picked after a Limitless Pendant was forgotten is an Omi, and sync goes on with it. */
+    @Test fun whatHePicksIsKeptAsWhatItIs() = runBlocking<Unit> {
+        lifeOn = false
+        val app = app()
+        app.pendant.kind = PendantKind.Limitless
+        app.sync.askToLook()
+        assertTrue("Nearby devices is allowed: nothing to ask, nothing on yet", asks == 0 && !app.pendant.isSyncOn)
+        app.sync.pair(PendantKind.Omi, "AA:BB:CC:DD:EE:FF")
+        settled()
+        assertEquals(PendantKind.Omi, app.pendant.kind)
+        assertEquals("AA:BB:CC:DD:EE:FF", app.pendant.recorder)
         assertTrue(isRunning && app.pendant.isSyncOn)
     }
 
@@ -341,7 +355,7 @@ class SyncSwitchTest {
     @Test fun aSwitchMadeAgainKeepsHisTaps() = runBlocking<Unit> {
         lifeOn = true
         val app = app()
-        val again = SyncSwitch(app.pendant, app.settings, this, start = {}, stop = { isRunning = false }, isGranted = { true }, askPermissions = {}, watch = {})
+        val again = SyncSwitch(app.pendant, app.settings, this, start = {}, stop = { isRunning = false }, isGranted = { true }, askPermissions = {})
         app.sync.release()
         app.settings.refresh()
         app.settings.change(app.settings.view!!.setting(ANDROID_SYNC_ON)!!, JsonPrimitive(false))

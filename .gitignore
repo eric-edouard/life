@@ -30,3 +30,4 @@ docs/design/2026-11-23-chat-first/parity/
 DerivedData/
 xcuserdata/
 research-fixtures/
+/telegram-app.json

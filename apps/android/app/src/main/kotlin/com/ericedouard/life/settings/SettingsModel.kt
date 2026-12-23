@@ -95,6 +95,20 @@ class SettingsModel(
 
     fun isBusy(key: String): Boolean = saves.isBusy(key)
 
+    /** A change of several settings under one name (the automation level): `send`, once, then what Life holds after it, null
+     * when it can't be told. Null altogether once another Life is paired. */
+    suspend fun <T> changeTogether(send: suspend (LifeAPI) -> T): Pair<Result<T>, SettingsView?>? {
+        val api = current() ?: return null
+        val sent = try {
+            Result.success(send(api))
+        } catch (e: LifeError) {
+            Result.failure(e)
+        }
+        if (!holds(api)) return null
+        answered++
+        return sent to read(api)
+    }
+
     /** Reads the settings again: when a page opens, and when the app comes forward. What Life holds now, or null when it
      * can't be told: Life didn't answer, or a change went meanwhile and its own read is still to come. */
     suspend fun refresh(): SettingsView? {

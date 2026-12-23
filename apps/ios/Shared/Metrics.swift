@@ -440,6 +440,8 @@ public enum Metrics {
         public static let ray: CGFloat = 4
         public static let rayStart: CGFloat = 67
         public static let key: CGFloat = 96
+        /// The same rays, small, under the lines being read.
+        public static let smallRays: CGFloat = 120
         public static let lockScreen: CGFloat = 270
         /// An iPhone Settings row's drawing.
         public static let settingsRows: CGFloat = 300

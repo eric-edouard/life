@@ -17,6 +17,7 @@ import {
   apnsPusher,
   apnsRequestOf,
   http2Post,
+  pushTokenDigest,
 } from "@life/push-relay/apns-request";
 import { Push, RelayPush } from "@life/push-relay/push";
 import { sha256Hex } from "@life/server/src/core/hash";
@@ -270,8 +271,91 @@ test("an install without the app's own key sends through the push relay, and rec
   expect(names).toContain("apns.token_dropped");
 });
 
-test("only the device token stores a push token, and only hex", async () => {
+const GOOGLE_TOKEN = `${"c".repeat(22)}:APA91b${"x-_".repeat(40)}`;
+
+/** Waits for what goes on after the answer, a second at most: the test's own check then says what is missing. */
+const until = async (isDone: () => boolean) => {
+  for (let i = 0; i < 200 && !isDone(); i += 1) {
+    await Bun.sleep(5);
+  }
+};
+
+test("an Android phone's pushes go through the relay even with the app's own key, an iPhone's never there, and it gets no sync nudge", async () => {
+  const forwarded: { push: RelayPush; token: string }[] = [];
+  let status = 200;
+  const server = serveRelay((token, push) => {
+    forwarded.push({ push, token });
+    return Promise.resolve({ body: "", status });
+  });
+  const both = pusherFor(
+    { ...config, pushRelayUrl: `http://127.0.0.1:${server.port}/push` },
+    (origin, request) => {
+      sent.push({ origin, request });
+      return Promise.resolve({ body: "", status: 200 });
+    }
+  );
+  const app = appWith(both);
+  expect((await putToken(app, PUSH_TOKEN)).status).toBe(200);
+  expect((await putToken(app, GOOGLE_TOKEN)).status).toBe(200);
+  await phoneNudger(env.db, both)("summary");
+  expect([sent.length, forwarded.length]).toEqual([1, 0]);
+  const card = { kind: "requestForOwner.new", pushId: PUSH_ID } as const;
+  await phoneNotice(env.db, both)(card);
+  expect(sent).toHaveLength(2);
+  await until(() => forwarded.length > 0);
+  expect(forwarded).toEqual([{ push: card, token: GOOGLE_TOKEN }]);
+  // Google calls it gone: it alone is dropped, after the iPhone's yes has answered.
+  status = 410;
+  await phoneNotice(env.db, both)(card);
+  await until(() => listPushTokens(env.db).length === 1);
+  await server.stop(true);
+  expect(listPushTokens(env.db)).toEqual([PUSH_TOKEN]);
+});
+
+test("a slow Google never holds up the iPhone's yes, and a refused iPhone waits for the Android phone's", async () => {
+  storePushToken(env.db, PUSH_TOKEN);
+  storePushToken(env.db, GOOGLE_TOKEN);
+  const heard = { kind: "thread.heard", pushId: PUSH_ID } as const;
+  const google = Promise.withResolvers<{ body: string; status: number }>();
+  let apple = 200;
+  const slow: Pusher = (token) =>
+    token === GOOGLE_TOKEN
+      ? google.promise
+      : Promise.resolve({ body: "", status: apple });
+  expect(await phoneNotice(env.db, slow)(heard)).toEqual({ sent: true });
+  apple = 500;
+  const waiting = phoneNotice(env.db, slow)(heard);
+  google.resolve({ body: "", status: 200 });
+  expect(await waiting).toEqual({ sent: true });
+});
+
+test("a reminder an iPhone rings by itself still goes to the Android phone, and never to that iPhone", async () => {
+  storePushToken(env.db, PUSH_TOKEN);
+  storePushToken(env.db, GOOGLE_TOKEN);
+  const asked: string[] = [];
+  const taking: Pusher = (token) => {
+    asked.push(token);
+    return Promise.resolve({ body: "", status: 200 });
+  };
+  const ring = { kind: "thread.answered", pushId: PUSH_ID } as const;
+  expect(
+    await phoneNotice(env.db, taking)(ring, [pushTokenDigest(PUSH_TOKEN)])
+  ).toEqual({ sent: true });
+  expect(asked).toEqual([GOOGLE_TOKEN]);
+});
+
+test("a sync nudge with only an Android phone paired is not called a missing token", async () => {
+  storePushToken(env.db, GOOGLE_TOKEN);
+  const never: Pusher = () => Promise.reject(new Error("nothing goes"));
+  expect(await phoneNotice(env.db, never)({ kind: "voice.ready" })).toEqual({
+    reason: "not_for_android",
+    sent: false,
+  });
+});
+
+test("only the device token stores a push token, and only one of Apple's or Google's shape", async () => {
   const app = appWith(pusher());
+  expect((await putToken(app, "abc:short")).status).toBe(400);
   expect((await putToken(app, "not hex")).status).toBe(400);
   expect((await putToken(app, PUSH_TOKEN, "not-a-token")).status).toBe(401);
 });
@@ -375,6 +459,7 @@ test("every kind's push: the words, the category, and no id or word of ours besi
     aps: {
       alert: { body: "Tap to read the answer.", title: "Life answered you" },
       category: "life.thread",
+      "content-available": 1,
       "mutable-content": 1,
       sound: "default",
       "thread-id": "life-thread",
@@ -419,6 +504,17 @@ test("every kind's push: the words, the category, and no id or word of ours besi
     },
     kind: "hostUpdate.available",
   });
+  expect(payload({ kind: "notifications.test" })).toEqual({
+    aps: {
+      alert: {
+        body: "This is how Life reaches you.",
+        title: "Notifications work",
+      },
+      "mutable-content": 1,
+      sound: "default",
+    },
+    kind: "notifications.test",
+  });
   // Local wording needs the kind, never an id for this alert.
   expect(payload({ kind: "voice.waiting" })).toEqual({
     aps: {
@@ -457,6 +553,35 @@ test("every kind's push: the words, the category, and no id or word of ours besi
       "apns-topic": TOPIC,
     });
   }
+});
+
+test("a phone named in `except` gets nothing; with none left the notice is done", async () => {
+  const app = appWith(pusher());
+  const other = "c".repeat(64);
+  await putToken(app, PUSH_TOKEN);
+  await putToken(app, other);
+  const notify = async (...tokens: string[]) => {
+    const response = await app.request(
+      `/notifications?except=${tokens.map(pushTokenDigest).join(",")}`,
+      {
+        body: JSON.stringify({ kind: "thread.answered", pushId: PUSH_ID }),
+        headers: {
+          Authorization: "Bearer test-life-token",
+          "Content-Type": "application/json",
+        },
+        method: "POST",
+      }
+    );
+    const body: unknown = await response.json();
+    return body;
+  };
+  expect(await notify(PUSH_TOKEN)).toMatchObject({ sent: true });
+  expect(sent.map((s) => s.request.path.endsWith(other))).toEqual([true]);
+  expect(await notify(PUSH_TOKEN, other)).toMatchObject({
+    reason: "excepted",
+    sent: false,
+  });
+  expect(sent).toHaveLength(1);
 });
 
 test("the route takes a kind and its id, and refuses any word or a badge", async () => {

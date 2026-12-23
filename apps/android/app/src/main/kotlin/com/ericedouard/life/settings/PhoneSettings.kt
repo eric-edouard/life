@@ -13,8 +13,6 @@ import kotlinx.serialization.json.JsonNull
 /**
  * The settings the phone itself carries out (`phone.*`), as Life last gave them; null where Life holds no value. The
  * phone holds none of its own: each is changed in Life (`SettingsModel.change`) and followed from its next read.
- * Dictation (`phone.dictation`) is not here: sending his voice away is a yes to one computer, never kept past its
- * pairing (the iPhone's `PhoneDictationMode`), so dictation reads it from the view of the pairing it runs under.
  */
 @Serializable data class PhoneSettings(
     val appearance: Appearance? = null,

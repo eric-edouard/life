@@ -81,7 +81,12 @@ import {
 } from "./hearing-queue";
 import { endSilentMarkedWakes } from "./marked-wake-ends";
 import { startTodoListRead } from "./todo-list-read";
-import { earliest, publishToday, syncVoiceIndex } from "./watch-index";
+import {
+  earliest,
+  publishToday,
+  syncVoiceIndex,
+  voiceSyncWait,
+} from "./watch-index";
 import { appointmentsEvery, receivedMessages, WATCH_JOBS } from "./watch-jobs";
 
 // `bun life watch` (kept running by the app): long-polls the voice server's change feed into the store and, when a page changed
@@ -582,6 +587,7 @@ async function listen(
   let owed: Date | null = new Date(0);
   // The first poll answers at once, so health and units are fresh at start; later ones hold for news.
   let more = true;
+  let syncedAt = 0;
   const pollJob = supervisedJob({
     every: MIN,
     name: "watch.poll",
@@ -592,6 +598,11 @@ async function listen(
       if (!more) {
         const held = holdFor(pending, clock().getTime(), speech);
         waitS = pendingPresses.size > 0 ? Math.min(2, held) : held;
+        // Units owed are written on time though nothing more is said; a night holding the lock is waited for as ever.
+        if (owed && !isLocked()) {
+          const wait = voiceSyncWait(syncedAt, clock().getTime());
+          waitS = Math.min(waitS, Math.max(1, Math.ceil(wait / SECOND)));
+        }
       }
       const page = await poll(store, waitS);
       const nextMore = page.more;
@@ -600,9 +611,11 @@ async function listen(
       owed = await hearPage(store, pending, pendingPresses, page, owed);
       // The nightly rewrites the same unit files and index: while it holds the lock (`isLocked` spares the log a line
       // each poll), `owed` keeps the sync due.
-      if (!(more || isLocked())) {
+      const isSyncDue = voiceSyncWait(syncedAt, clock().getTime()) === 0;
+      if (isSyncDue && !(more || isLocked())) {
         const afterSync = await syncVoiceIndex(store, owed);
         owed = afterSync;
+        syncedAt = clock().getTime();
       }
       return { cursor: page.cursor };
     },

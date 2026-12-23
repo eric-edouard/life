@@ -1,0 +1,438 @@
+package com.ericedouard.life.pictures
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Shader
+import com.ericedouard.life.pictures.Look.Dark
+import com.ericedouard.life.pictures.Look.LargeText
+import com.ericedouard.life.pictures.Look.Light
+import com.ericedouard.life.pictures.Look.Wide
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
+import org.junit.Test
+import java.io.ByteArrayOutputStream
+import java.util.Base64
+
+class MessagingPictures : Pictures() {
+    @Test fun chats() = picture(
+        "chats", "Messaging", "His chats, pinned first: pictures, a group, two networks on one person, a draft, muted and unread ones, and what is wrong with a network.",
+        Light, Dark, LargeText, Wide, life = ::withChats,
+    ) {
+        tap("Messaging")
+        see("Inês Carvalho")
+    }
+
+    @Test fun filtered() = picture(
+        "chats-filtered", "Messaging, one network picked", "Telegram picked over the list: its chats alone, whichever network a person wrote on last.",
+        Light, LargeText, life = ::withChats,
+    ) {
+        tap("Messaging")
+        see("Inês Carvalho")
+        tap("Telegram")
+        see("Building 12, second staircase and garage")
+    }
+
+    @Test fun nothingOnThatNetwork() = picture("chats-filtered-none", "Messaging, one network picked", "No chat on the network he picked.", life = { life(MadeUpChats.oneChat) }) {
+        tap("Messaging")
+        see("Marta Lindqvist")
+        tap("Telegram")
+        see("No chats on Telegram yet")
+    }
+
+    @Test fun typing() = picture(
+        "chats-typing", "Messaging", "Two of them are typing: by name in a group, without one alone.",
+        life = { withChats(MadeUpLife.CHAT_CHANGES to MadeUpChats.typing) },
+    ) {
+        tap("Messaging")
+        see("Rui is typing")
+    }
+
+    @Test fun olderChats() = picture("chats-older", "Messaging, scrolled down", "Older chats, a bare number, and the way to the archived ones.", life = ::withChats) {
+        tap("Messaging")
+        see("Inês Carvalho")
+        scrollTo("Archived (1)")
+    }
+
+    @Test fun archived() = picture("chats-archived", "Messaging, archived chats", "The chats he archived in Life, on their own page.", life = ::withChats) {
+        tap("Messaging")
+        see("Inês Carvalho")
+        scrollTo("Archived (1)")
+        tap("Archived (1)")
+        see("Padel on Sundays")
+    }
+
+    @Test fun noNetwork() = picture("chats-no-network", "Messaging", "No network connected yet.", life = { life(MadeUpLife.fixture("read_chat_list_no_source")!!) }) {
+        tap("Messaging")
+        see("Connect your chats")
+    }
+
+    @Test fun outOfReach() = picture("chats-out-of-reach", "Messaging", "The computer went out of reach: the chats read last stay.", life = ::withChats) {
+        tap("Messaging")
+        see("Inês Carvalho")
+        loseTheComputer()
+        see("Your computer isn’t answering")
+        see("Inês Carvalho")
+    }
+
+    @Test fun chat() = picture(
+        "chat", "A chat", "Two people on one chat: a quoted reply, an edit, a deleted message, reactions, a link, a call, days and what is new.",
+        Light, Dark, LargeText, Wide, life = { withChats(PAGE to MadeUpChats.martas) },
+    ) {
+        tap("Messaging")
+        tapRow("Marta Lindqvist")
+        see("Friday it is")
+    }
+
+    @Test fun olderMessages() = picture("chat-start", "A chat, scrolled up", "The first message Life has, and since when.", life = { withChats(PAGE to MadeUpChats.martas) }) {
+        tap("Messaging")
+        tapRow("Marta Lindqvist")
+        scrollUp()
+        scrollUp()
+        scrollUp()
+        see("Start of your iMessage history")
+    }
+
+    @Test fun groupChat() = picture("chat-group", "A group", "Faces and names over what each wrote in a row.", Light, Dark, life = { withChats(PAGE to MadeUpChats.familia) }) {
+        tap("Messaging")
+        tapRow("Família")
+        see("And there is no bus back")
+    }
+
+    @Test fun mergedChat() = picture(
+        "chat-person", "One person's chats as one", "WhatsApp and Telegram read as one, with a mark where it changes network.",
+        life = { withChats(PAGE to MadeUpChats.inesOnTwo) },
+    ) {
+        tap("Messaging")
+        tapRow("Inês Carvalho")
+        see("Did you see the forecast?")
+    }
+
+    @Test fun editedMessage() = picture(
+        "chat-edited", "An edited message", "Every text it had, and when.",
+        life = { withChats(PAGE to MadeUpChats.martas, "read_message_versions" to MadeUpChats.versions) },
+    ) {
+        tap("Messaging")
+        tapRow("Marta Lindqvist")
+        tap("Edited")
+        see("Version 1")
+    }
+
+    @Test fun chatMenu() = picture(
+        "chats-menu", "Messaging, a chat held", "What he can do to a chat: read, pin, mute, archive, and how its drafts notify.", Light, Dark, LargeText, life = ::withChats,
+    ) {
+        tap("Messaging")
+        holdRow("Marta Lindqvist")
+        see("Only in Life")
+    }
+
+    @Test fun chatNotSaved() = picture(
+        "chats-not-saved", "Messaging, a mark refused", "He picked how a chat notifies and Life kept the earlier choice: the chat says so.",
+        life = { withChats("change_local_chat_state" to """{"marks":[{"scope":"chat:imessage|Marta Lindqvist"}]}""") },
+    ) {
+        tap("Messaging")
+        holdRow("Marta Lindqvist")
+        tap("Notifications…")
+        tap("Quiet")
+        see("Not saved")
+    }
+
+    @Test fun chatInfo() = picture(
+        "chat-info", "A chat's info", "What Life alone keeps about a chat, for it and for its person.", Light, Dark, LargeText,
+        life = { withChats(PAGE to MadeUpChats.martas) },
+    ) {
+        tap("Messaging")
+        tapRow("Marta Lindqvist")
+        see("Friday it is")
+        tap("iMessage")
+        see("Notifications for this chat")
+    }
+
+    @Test fun hiddenMessages() = picture(
+        "chat-hidden", "A chat, hidden messages shown", "A message he hid in Life, dimmed, while he asks to see them.", life = { withChats(PAGE to MadeUpChats.withHidden) },
+    ) {
+        tap("Messaging")
+        tapRow("Marta Lindqvist")
+        see("Tuesday then")
+        tap("iMessage")
+        scrollTo("Show hidden messages")
+        tap("Show hidden messages")
+        back()
+        see("Hidden in Life")
+    }
+
+    @Test fun chatOutOfReach() = picture("chat-out-of-reach", "A chat never read", "The computer is out of reach: the last message known, and when the chat opens.", life = ::withChats) {
+        tap("Messaging")
+        see("Marta Lindqvist")
+        loseTheComputer()
+        see("Your computer isn’t answering")
+        tapRow("Marta Lindqvist")
+        see("This chat opens when your computer answers")
+    }
+
+    private fun withChats(vararg more: Pair<String, String>) = life(
+        MadeUpChats.list, MadeUpLife.ARCHIVED_CHATS to MadeUpChats.archived, "read_people_and_organization_pictures" to MadeUpChats.pictures, *more,
+    )
+
+    private fun life(chats: String, vararg more: Pair<String, String>) =
+        MadeUpLife(mapOf("read_life_conversation" to MadeUpDay.thread, "read_chat_list" to chats) + more)
+}
+
+private const val PAGE = "read_messaging_chat_page"
+
+/** Nobody here exists. */
+private object MadeUpChats {
+    private val INES = "a".repeat(32)
+    private val THEO = "b".repeat(32)
+    private val BAKERY = "c".repeat(32)
+
+    val list = list(
+        archivedCount = 1,
+        chat("Inês Carvalho", "09:31", "Perfect, 13:30 at Café Moinho. I’ll book the table outside if the rain waits", picture = one(INES), pinned = 1, unread = 2, networks = listOf("whatsapp", "telegram")),
+        chat("Família", "09:12", "Who picks up Theo from swimming tonight?", from = "Rui", isGroup = true, picture = stack(INES, THEO, more = 2), pinned = 2, unread = 14),
+        chat("Marta Lindqvist", "08:55", "Friday between 9 and 11, will you be home?", draft = "Yes, I’m home until noon. The boiler is in the kitchen, second door", network = "imessage"),
+        chat("Oficina Azul", "2026-12-16T17:20", "Voice message", kind = "voice", isOrganization = true),
+        chat("Padaria do Largo", "2026-12-16T09:05", "Your order is ready", isOrganization = true, picture = one(BAKERY), network = "messenger", isMarkedUnread = true),
+        chat("Theo", "2026-12-15T20:44", "Photo", kind = "photo", isFromMe = true, picture = one(THEO)),
+        chat("Building 12, second staircase and garage", "2026-12-14T11:00", "The lift is repaired, thank you all for your patience", from = "Álvaro", isGroup = true, unread = 1204, isMuted = true, network = "telegram"),
+        chat("Nadia Okafor", "2026-12-12T18:30", "Thanks!", network = "linkedin", isFromMe = true),
+        chat("+351 900 000 001", "2026-12-08T10:12", "Your parcel arrives tomorrow", network = "whatsapp"),
+        chat("Yuki", "2026-11-30T08:00", "See you in spring 🌸", network = "line"),
+        chat("Studio Norte", "2025-12-20T08:00", "Happy holidays from all of us", network = "instagram", isOrganization = true),
+    )
+
+    val martas = page(
+        "Marta Lindqvist",
+        message("Hello, it’s Marta from the boiler company", "2026-12-15T15:02"),
+        message("The part is here. Details: https://example.com/boilers/part-12", "2026-12-15T15:03"),
+        message("Great, thank you", "2026-12-15T15:20", from = null, delivery = "read") { reaction("👍", "Marta") },
+        message("I could come on Thursday", "2026-12-16T11:40") { putJsonObject("deleted") { put("at", "2026-12-16T11:42:00.000Z") } },
+        message("", "2026-12-16T12:05", kind = "call") { putJsonObject("call") { put("missed", true) } },
+        message("Friday would suit me better", "2026-12-16T18:20", from = null, delivery = "read") { putJsonObject("edited") { put("at", "2026-12-16T18:21:00.000Z") } },
+        message("Friday it is", "2026-12-17T08:54") { quote(6, "You", "Friday would suit me better") },
+        message("Friday between 9 and 11, will you be home?", "2026-12-17T08:55"),
+        network = "imessage", isStart = true, mine = 7,
+    )
+
+    val withHidden = page(
+        "Marta Lindqvist",
+        message("Monday or Tuesday?", "2026-12-17T08:30"),
+        message("Wrong chat, sorry", "2026-12-17T08:31") { put("hidden", true) },
+        message("Tuesday then", "2026-12-17T08:33", from = null, delivery = "read"),
+        network = "imessage", isStart = true, mine = 3,
+    )
+
+    val familia = page(
+        "Família",
+        message("Theo has swimming until six today", "2026-12-17T08:40", from = "Inês Carvalho", picture = INES),
+        message("And there is no bus back", "2026-12-17T08:41", from = "Inês Carvalho", picture = INES),
+        message("I’m in a meeting until half past five, so I can be there at six if nobody is nearer", "2026-12-17T09:02", from = null, delivery = "delivered"),
+        message("", "2026-12-17T09:05", from = "Theo", kind = "photo", picture = THEO) { putJsonArray("files") { addJsonObject { put("kind", "photo") } } },
+        message("Who picks up Theo from swimming tonight?", "2026-12-17T09:12", from = "Rui"),
+        network = "whatsapp", isGroup = true, mine = 4,
+    )
+
+    val inesOnTwo = page(
+        "Inês Carvalho",
+        message("Did you see the forecast?", "2026-12-17T08:30", from = "Inês Carvalho", network = "telegram"),
+        message("Rain until noon, then sun", "2026-12-17T08:31", from = null, delivery = "read", network = "telegram"),
+        message("Lunch then? 13:30?", "2026-12-17T09:20", from = null, delivery = "read"),
+        message("Perfect, 13:30 at Café Moinho. I’ll book the table outside if the rain waits", "2026-12-17T09:31", from = "Inês Carvalho"),
+        network = "whatsapp", networks = listOf("whatsapp", "telegram"), mine = 4,
+    )
+
+    val versions = buildJsonObject {
+        putJsonArray("versions") {
+            for ((at, text) in listOf("2026-12-16T18:20:00.000Z" to "Thursday would suit me better", "2026-12-16T18:21:00.000Z" to "Friday would suit me better")) addJsonObject {
+                put("at", at)
+                put("text", text)
+            }
+        }
+    }.toString()
+
+    /** `messages` oldest first, numbered from 1; he had read up to `mine`. */
+    private fun page(
+        name: String, vararg messages: (Int, String) -> JsonObject, network: String, mine: Int, isGroup: Boolean = false, isStart: Boolean = false,
+        networks: List<String>? = null,
+    ) = buildJsonObject {
+        putJsonObject("chat") {
+            put("ref", if (networks == null) "chat:$network|$name" else null)
+            put("person", if (networks == null) null else "person:$name")
+            put("name", name)
+            put("isGroup", isGroup)
+            put("members", if (isGroup) 5 else 2)
+            if (!isGroup) putJsonObject("personNotify") {
+                put("person", "person:$name")
+                put("notify", "quiet")
+            }
+            if (networks != null) putJsonArray("merged") {
+                networks.forEach { source ->
+                    addJsonObject {
+                        put("ref", "chat:$source|$name")
+                        putJsonObject("last") {
+                            put("id", "msg:$source|$name/1")
+                            put("at", "2026-12-17T09:31:00.000Z")
+                        }
+                    }
+                }
+            }
+        }
+        put("messages", JsonArray(messages.mapIndexed { index, message -> message(index + 1, name) }.reversed()))
+        put("earlier", JsonNull)
+        put("later", JsonNull)
+        put("isStart", isStart)
+        putJsonObject("readThrough") { put("mine", "msg:$mine") }
+    }.toString()
+
+    /** `from` null: his own; else its writer, the chat's own name by default. */
+    private fun message(
+        words: String, at: String, from: String? = "", kind: String = "text", delivery: String? = null, picture: String? = null, network: String? = null,
+        more: JsonObjectBuilder.() -> Unit = {},
+    ) = { number: Int, chat: String ->
+        buildJsonObject {
+            put("id", "msg:$number")
+            put("chat", "chat:${network ?: if (chat == "Marta Lindqvist") "imessage" else "whatsapp"}|$chat")
+            put("at", "$at:00.000Z")
+            put("fromMe", from == null)
+            if (from != null) putJsonObject("sender") {
+                put("name", from.ifEmpty { chat })
+                if (picture != null) put("picture", one(picture))
+            }
+            put("kind", kind)
+            put("text", words)
+            put("delivery", delivery)
+            more()
+        }
+    }
+
+    private fun JsonObjectBuilder.reaction(key: String, from: String) = putJsonArray("reactions") {
+        addJsonObject {
+            put("key", key)
+            putJsonArray("names") { add(JsonPrimitive(from)) }
+        }
+    }
+
+    private fun JsonObjectBuilder.quote(number: Int, sender: String, words: String) = putJsonObject("replyTo") {
+        put("id", "msg:$number")
+        put("senderName", sender)
+        put("preview", words)
+    }
+
+    val oneChat = list(archivedCount = 0, chat("Marta Lindqvist", "08:55", "Friday between 9 and 11, will you be home?"))
+
+    val typing = buildJsonObject {
+        put("cursor", "made-up")
+        putJsonArray("events") {
+            for ((chat, name) in listOf("chat:whatsapp|Família" to "Rui", "chat:telegram|Inês Carvalho" to "Inês")) addJsonObject {
+                putJsonObject("data") {
+                    put("chat", chat)
+                    put("changes", JsonArray(listOf(JsonPrimitive("typing"))))
+                    put("typing", JsonArray(listOf(JsonPrimitive(name))))
+                }
+            }
+        }
+    }.toString()
+
+    val archived = list(archivedCount = 1, chat("Padel on Sundays", "2026-12-06T21:10", "Court 3 at ten?", from = "Bruno", isGroup = true))
+
+    val pictures = buildJsonObject {
+        putJsonArray("missing") {}
+        putJsonArray("pictures") {
+            listOf(INES to (0xFFE2A76F to 0xFF7A3B69), THEO to (0xFF6FB7E2 to 0xFF1F4E5F), BAKERY to (0xFFF0D9A8 to 0xFFB5651D)).forEach { (id, colours) ->
+                addJsonObject {
+                    put("id", id)
+                    put("mime", "image/jpeg")
+                    put("data", drawn(colours.first.toInt(), colours.second.toInt()))
+                }
+            }
+        }
+    }.toString()
+
+    private fun drawn(from: Int, to: Int): String {
+        val picture = Bitmap.createBitmap(216, 216, Bitmap.Config.ARGB_8888)
+        Canvas(picture).apply {
+            drawPaint(Paint().apply { shader = LinearGradient(0f, 0f, 216f, 216f, from, to, Shader.TileMode.CLAMP) })
+            val light = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(180, 255, 255, 255) }
+            drawCircle(108f, 86f, 38f, light)
+            drawCircle(108f, 206f, 76f, light)
+        }
+        return Base64.getEncoder().encodeToString(ByteArrayOutputStream().also { picture.compress(Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray())
+    }
+
+    private fun one(id: String) = buildJsonObject { put("id", id) }
+    private fun stack(vararg ids: String, more: Int) = buildJsonObject {
+        put("stack", JsonArray(ids.map(::JsonPrimitive)))
+        put("more", more)
+    }
+
+    private fun list(archivedCount: Int, vararg chats: JsonObject) = buildJsonObject {
+        put("version", "made-up")
+        put("chats", JsonArray(chats.toList()))
+        put("earlier", JsonNull)
+        put("unreadChats", 3)
+        put("archivedCount", archivedCount)
+        putJsonArray("networkReach") {
+            for ((source, label, state) in listOf(
+                Triple("whatsapp", "WhatsApp", "ready"), Triple("telegram", "Telegram", "ready"), Triple("instagram", "Instagram", "signed_out"),
+                Triple("linkedin", "LinkedIn", "ready"),
+            )) addJsonObject {
+                put("source", source)
+                put("label", label)
+                put("state", state)
+                put("reads", state == "signed_out")
+            }
+        }
+    }.toString()
+
+    /** `at`: an hour of the made-up day, or another day's. */
+    private fun chat(
+        name: String, at: String, words: String, from: String? = null, kind: String = "text", isFromMe: Boolean = false, isGroup: Boolean = false,
+        isOrganization: Boolean = false, picture: JsonObject? = null, pinned: Int? = null, unread: Int = 0, isMarkedUnread: Boolean = false,
+        isMuted: Boolean = false, draft: String? = null, network: String = "whatsapp", networks: List<String>? = null,
+    ) = buildJsonObject {
+        val moment = if ('T' in at) "$at:00.000Z" else "2026-12-17T$at:00.000Z"
+        put("ref", if (networks == null) "chat:$network|$name" else null)
+        put("person", if (networks == null) null else "person:$name")
+        put("source", networks?.first() ?: network)
+        put("name", name)
+        put("partyKind", if (isGroup) null else if (isOrganization) "organization" else "person")
+        put("picture", picture ?: JsonNull)
+        put("isGroup", isGroup)
+        put("unread", unread)
+        putJsonObject("last") {
+            put("id", "msg:$network|$name/1")
+            put("at", moment)
+            put("fromMe", isFromMe)
+            put("kind", kind)
+            put("preview", words)
+            put("senderName", from)
+        }
+        putJsonObject("marks") {
+            put("pinned", pinned)
+            put("mutedUntil", if (isMuted) "always" else null)
+            put("markedUnread", isMarkedUnread)
+        }
+        if (networks != null) putJsonArray("merged") {
+            networks.forEachIndexed { index, source ->
+                addJsonObject {
+                    put("ref", "chat:$source|$name")
+                    putJsonObject("last") {
+                        put("id", "msg:$source|$name/1")
+                        put("at", if (index == 0) moment else "2026-12-10T08:00:00.000Z")
+                    }
+                }
+            }
+        }
+        if (draft != null) putJsonObject("draft") { put("preview", draft) }
+    }
+}

@@ -10,7 +10,6 @@ import {
   writeSettings,
 } from "../../core/settings";
 import { TRUTH } from "../../memory/identity/read-truth";
-import type { MacStepStatus } from "../../wire/settings/mac-step-catalog";
 import { readSettingsView } from "../setup/settings-view";
 import { mintReportingConsents } from "./reporting-consents";
 import { changeSetting } from "./settings-gate";
@@ -73,44 +72,6 @@ describe("developer reporting", (): void => {
     expect(readSettings().reporting?.setup).toBe(false);
     await set(key, true);
     expect(readSettings().reporting?.setup).toBeUndefined();
-  });
-});
-
-describe("phone dictation", (): void => {
-  it("ios-apple-local-dictation: defaults to apple, requires typed words and switches to host", async (): Promise<void> => {
-    const {
-      settings: [before],
-    } = await readSettingsView({ key: "phone.dictation" });
-    expect(before).toMatchObject({
-      default: "phone",
-      isChanged: false,
-      section: "general",
-      value: "phone",
-    });
-    await expect(
-      changeSetting([{ key: "phone.dictation", value: "host" }], "t", "spoken")
-    ).rejects.toThrow("typed words");
-    await expect(set("phone.dictation", "cloud")).rejects.toThrow(NOT_DONE);
-    await set("phone.dictation", "host");
-    expect(readSettings().phone?.dictation).toBe("host");
-    await set("phone.dictation", undefined);
-    expect(readSettings().phone).toBeUndefined();
-  });
-
-  it("ios-apple-local-dictation: says nothing of a Mac on Windows", async (): Promise<void> => {
-    const {
-      settings: [win],
-    } = await readSettingsView(
-      { key: "phone.dictation" },
-      () => Promise.resolve(new Map<string, MacStepStatus>()),
-      true
-    );
-    expect(win?.choices?.map((c) => c.label)).toStrictEqual([
-      "On your phone",
-      "On your computer",
-      "Cloud",
-    ]);
-    expect(JSON.stringify(win)).not.toContain("Mac");
   });
 });
 

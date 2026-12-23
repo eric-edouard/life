@@ -33,6 +33,18 @@ class ThreadPictures : Pictures() {
         seeIcon("Stop")
     }
 
+    @Test fun markdown() = picture(
+        "thread-answer-markdown", "Life", "An answer with a heading, lists numbered under bold lines, boxes, a quote with its source, code and a table.", Light, Dark, LargeText,
+        life = {
+            life(MadeUpDay.thread(listOf(MadeUpDay.turn(
+                2, "08:31", "What’s left for the move?",
+                "### Before Friday\n**Calls**\n1. Ask the *movers* for a time.\n2. Water, see [their page](https://water.example/move).\n**Papers**\n" +
+                    "9. Sign the lease, both pages, and keep the copy.\n10. Send it back.\n    - By mail\n\n- [x] Boxes\n- [ ] Keys\n\n" +
+                    "> The van fits in the yard.\n\n*Marta, WhatsApp, 14 Dec*\n\n| Day | What |\n|---|---|\n| Fri | Van at 9 |\n| Sat | Keys back |\n\nThe door code is `4417`.",
+            ))))
+        },
+    ) { see("The door code") }
+
     @Test fun failed() = picture("thread-failed", "Life", "An ask that failed: why, and Try again.", Light, Dark, life = {
         life(MadeUpDay.thread(listOf(
             BOILER, MadeUpDay.turn(3, "09:20", MadeUpDay.WORKING, answer = null) + ("error" to JsonPrimitive("The search did not finish. Nothing was booked.")),
@@ -61,6 +73,22 @@ class ThreadPictures : Pictures() {
         see(SUGGESTION)
         seeIcon("Send")
     }
+
+    @Test fun shared() = picture(
+        "thread-shared", "Life", "A page shared from the browser: its link is in the field, not sent.", Light, Dark, shared = "https://example.com/boilers",
+    ) {
+        see("https://example.com/boilers")
+        seeIcon("Send")
+    }
+
+    /** 200,000 letters, near the most Android lets an app share as text. */
+    @Test fun sharedLong() = picture("thread-shared-long", "Life", "A very long text shared: the field scrolls, and he can still send or change it.", shared = "Boiler notes. ".repeat(14_286)) {
+        seeIcon("Send")
+    }
+
+    @Test fun sharedNotPaired() = picture(
+        "shared-not-paired", "Life", "A link shared to a phone paired with nothing yet: it waits, and he is told.", life = { null }, shared = "https://example.com/boilers",
+    ) { see("What you shared waits") }
 
     /** He is at the very top as older messages come in over it: what he reads does not move. */
     @Test fun long() = picture("thread-long", "Life", "A long thread, scrolled up while older messages came in: the button back to the newest words.", Light, Wide, life = {

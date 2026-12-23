@@ -1,6 +1,8 @@
 import type { Database } from "bun:sqlite";
 
+import { readCursor } from "../../agent-service-reads/agent-service-read";
 import { SPOKEN_KEY } from "../../agent-service-reads/thread-reads";
+import { clock } from "../../core/clock";
 import { requestedWorkSince } from "../../core/settings";
 import { runWrite, writing } from "./agent-service-writes";
 import { oweThreadPush } from "./thread-push-queue";
@@ -37,6 +39,15 @@ export const markRequestClosed = (db: Database, id: number) =>
     "1",
   ]);
 
+const FROM_NOTIFICATION = "thread_from_notification:";
+
+/** Marks his ask in `thread_entry` `id` as tapped in a notification: every ending of it owes his phone a push. */
+export const markFromNotification = (db: Database, id: number) =>
+  runWrite(db, "insert or replace into cursor (name, value) values (?, ?)", [
+    `${FROM_NOTIFICATION}${id}`,
+    "1",
+  ]);
+
 /** What `isRequestClosed` reads of `thread_entry` `id`: its closed mark, wake and ask key. */
 export const requestCloseOf = (db: Database, id: number) =>
   db
@@ -54,6 +65,7 @@ export function insertThreadEntryWithFiles(
   e: {
     askedAt: string;
     files?: readonly { id: string; name: string; type: string }[];
+    isFromNotification?: boolean;
     key: string | null;
     screen: string | null;
     /** His tap on a "Hey Life" bubble's Send: its wake's start, optional captured audio start, and when he tapped (his phone's clock). */
@@ -85,6 +97,9 @@ export function insertThreadEntryWithFiles(
   }
   if (e.wake?.isClosed === true) {
     markRequestClosed(db, id);
+  }
+  if (e.isFromNotification === true) {
+    markFromNotification(db, id);
   }
   for (const [position, f] of (e.files ?? []).entries()) {
     runWrite(
@@ -188,7 +203,10 @@ export const unlinkThreadEntryTurn = (db: Database, entryId: number) =>
     [entryId]
   );
 
-/** Writes an answer or error outcome onto non-deleted `thread_entry` `entryId` and clears any live progress. */
+/**
+ * Writes an answer or error outcome onto non-deleted `thread_entry` `entryId` and clears any live progress. An ask from
+ * a notification ends on any error, never left open for a retry: nobody is there to see it.
+ */
 export function recordThreadEntryOutcome(
   db: Database,
   entryId: number,
@@ -200,6 +218,10 @@ export function recordThreadEntryOutcome(
     runWrite(db, "delete from cursor where name = ?", [
       `thread_progress:${entryId}`,
     ]);
+    const isFromNotification =
+      readCursor(db, `${FROM_NOTIFICATION}${entryId}`) !== null;
+    const answeredAt =
+      outcome.answeredAt ?? (isFromNotification ? clock().toISOString() : null);
     const row = db
       .query<
         { key: string | null; wakeStart: string | null },
@@ -211,20 +233,22 @@ export function recordThreadEntryOutcome(
         "answer" in outcome ? outcome.answer : null,
         "answer" in outcome ? JSON.stringify(outcome.refs) : "[]",
         "error" in outcome ? outcome.error : null,
-        outcome.answeredAt,
+        answeredAt,
         entryId
       );
-    // A spoken ask, or a wake's live words his tap sent: its Live Activity and his phone hear how it ended.
+    // A spoken ask, a wake's live words his tap sent, or a tap in a notification: his phone hears how it ended.
     if (
-      outcome.answeredAt !== null &&
-      (SPOKEN_KEY.test(row?.key ?? "") ||
-        (row?.wakeStart !== null && row?.wakeStart !== undefined))
+      row &&
+      answeredAt !== null &&
+      (isFromNotification ||
+        SPOKEN_KEY.test(row.key ?? "") ||
+        row.wakeStart !== null)
     ) {
       oweThreadPush(
         db,
         "answer" in outcome ? "thread.answered" : "thread.failed",
         entryId,
-        new Date(outcome.answeredAt)
+        new Date(answeredAt)
       );
     }
   });
@@ -258,6 +282,22 @@ export const endUnansweredEntriesOfTurn = (
     recordThreadEntryOutcome(db, id, { answeredAt: at, error });
   }
   return open.map(({ id }) => id);
+};
+
+/** Ends each ask from a notification still waiting with `error`: at a start, once the cut turns ended theirs, nothing else will. */
+export const endWaitingNotificationAsks = (
+  db: Database,
+  error: string,
+  at: string
+): void => {
+  const waiting = db
+    .query<{ id: number }, [string]>(
+      "select e.id from cursor c join thread_entry e on e.id = cast(substr(c.name, length(?1) + 1) as integer) where c.name glob ?1 || '*' and e.answered_at is null and e.deleted_at is null order by e.id"
+    )
+    .all(FROM_NOTIFICATION);
+  for (const { id } of waiting) {
+    recordThreadEntryOutcome(db, id, { answeredAt: at, error });
+  }
 };
 
 /** Stores the latest grounded tool step for an active thread entry so notification reads show real progress. */

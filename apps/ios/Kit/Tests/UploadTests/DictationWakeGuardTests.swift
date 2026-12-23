@@ -619,61 +619,27 @@ private final class InFlightVerifyGate: Sendable {
 }
 
 @MainActor
-@Test(arguments: [PhoneDictationMode.appleOnDevice, .pairedHost, .remote])
-func allDictationProvidersGuardHeyLifeDuringActiveRunCancelAndDelayedOverlap(mode: PhoneDictationMode) async throws {
+@Test func dictationGuardsHeyLifeDuringActiveRunCancelAndDelayedOverlap() async throws {
     let library = try makeLibrary()
     var gate = HeyLifeWakeGate()
     let isQuiet = wakeQuietCheck(for: library)
-
-    let target: ServerClient.DictationTarget =
-        switch mode {
-        case .appleOnDevice, .pairedHost: .composer
-        case .remote: .composerRemote
-        }
-
     let nowBox = Mutex<CaptureInstant>(at(100))
-    let beginCount = Mutex<Int>(0)
-    let wordsCount = Mutex<Int>(0)
-
-    let makeDest: (PhoneDictationMode) -> DictationDestination = { destMode in
-        DictationDestination(
-            begin: { _ in
-                beginCount.withLock { $0 += 1 }
-                let start = nowBox.withLock { $0 }
-                try await library.setQuiet(
-                    .dictation, paddedRange(start: start, end: start.advanced(by: dictationCapMillis)), open: true)
-                let previewAudio: (@MainActor @Sendable () throws -> Data?)? =
-                    destMode == .pairedHost ? { @MainActor @Sendable in Data([1, 2, 3]) } : nil
-                return DictationRun(
-                    level: { 0.4 },
-                    previewAudio: previewAudio,
-                    finish: {
-                        let end = nowBox.withLock { $0 }
-                        try await library.closeDictation(paddedRange(start: start, end: end), at: end.date)
-                        return Data("audio-\(destMode.rawValue)".utf8)
-                    })
-            },
-            words: { _ in
-                wordsCount.withLock { $0 += 1 }
-                return "dictated via \(destMode.rawValue)"
-            },
-            previewWords: destMode == .pairedHost ? { @Sendable _ in "preview" } : nil)
-    }
 
     let dictation = Dictation(
-        begin: { _ in throw Dictation.StartFailure.notStarted },
-        words: { _ in "" },
+        begin: { _ in
+            let start = nowBox.withLock { $0 }
+            try await library.setQuiet(
+                .dictation, paddedRange(start: start, end: start.advanced(by: dictationCapMillis)), open: true)
+            return DictationRun(
+                level: { 0.4 },
+                finish: {
+                    let end = nowBox.withLock { $0 }
+                    try await library.closeDictation(paddedRange(start: start, end: end), at: end.date)
+                    return Data("audio".utf8)
+                })
+        },
+        words: { _ in .init(text: "dictated") },
         refused: { false })
-    dictation.route(
-        to: mode,
-        apple: makeDest(.appleOnDevice),
-        host: makeDest(.pairedHost),
-        remote: makeDest(.remote),
-        target: target)
-
-    // Verify provider routing and preview switches stay preserved per mode.
-    #expect(dictation.isLocal == (mode == .appleOnDevice))
-    #expect(dictation.hasLivePreview == (mode == .pairedHost))
 
     // Start dictation at t = 100 s -> wait until listening (setQuiet open=true committed).
     dictation.start()
@@ -681,16 +647,15 @@ func allDictationProvidersGuardHeyLifeDuringActiveRunCancelAndDelayedOverlap(mod
         try? await Task.sleep(for: .milliseconds(5))
     }
     #expect(dictation.phase == .listening)
-    #expect(beginCount.withLock { $0 } == 1)
     #expect(library.hasActiveDictation(at: at(101).date))
 
-    // Wake overlapping active dictation is suppressed for this provider.
+    // Wake overlapping active dictation is suppressed .
     let whileDictating = await evaluateWake(
         &gate, score: 0.99, threshold: 0.94,
         deviceTimeMillis: at(101).millis, packetCount: 50,
         receivedAt: at(102).date, now: at(102).date, isQuiet: isQuiet)
     guard case .suppressed = whileDictating else {
-        Issue.record("Expected active \(mode.rawValue) dictation to suppress wake, got \(whileDictating)")
+        Issue.record("Expected active dictation to suppress wake, got \(whileDictating)")
         return
     }
 
@@ -700,8 +665,7 @@ func allDictationProvidersGuardHeyLifeDuringActiveRunCancelAndDelayedOverlap(mod
     for _ in 0..<200 where dictation.phase != .rest {
         try? await Task.sleep(for: .milliseconds(5))
     }
-    #expect(dictation.landed?.words == "dictated via \(mode.rawValue)")
-    #expect(wordsCount.withLock { $0 } == 1)
+    #expect(dictation.landed?.words == "dictated")
     #expect(!library.hasActiveDictation(at: at(104.5).date))
 
     // Delayed wake from during dictation is still suppressed.
@@ -710,7 +674,7 @@ func allDictationProvidersGuardHeyLifeDuringActiveRunCancelAndDelayedOverlap(mod
         deviceTimeMillis: at(102).millis, packetCount: 50,
         receivedAt: at(110).date, now: at(110).date, isQuiet: isQuiet)
     guard case .suppressed = delayed else {
-        Issue.record("Expected delayed \(mode.rawValue) wake to stay suppressed, got \(delayed)")
+        Issue.record("Expected delayed wake to stay suppressed, got \(delayed)")
         return
     }
 
@@ -720,7 +684,7 @@ func allDictationProvidersGuardHeyLifeDuringActiveRunCancelAndDelayedOverlap(mod
         deviceTimeMillis: at(106.5).millis, packetCount: 50,
         receivedAt: at(107.5).date, now: at(107.5).date, isQuiet: isQuiet)
     guard case .fire = nextWake else {
-        Issue.record("Expected genuine wake after \(mode.rawValue) dictation to fire, got \(nextWake)")
+        Issue.record("Expected genuine wake after dictation to fire, got \(nextWake)")
         return
     }
 
@@ -743,7 +707,7 @@ func allDictationProvidersGuardHeyLifeDuringActiveRunCancelAndDelayedOverlap(mod
         deviceTimeMillis: at(204.5).millis, packetCount: 50,
         receivedAt: at(205.5).date, now: at(205.5).date, isQuiet: isQuiet)
     guard case .fire = afterCancel else {
-        Issue.record("Expected genuine wake after cancelled \(mode.rawValue) dictation to fire, got \(afterCancel)")
+        Issue.record("Expected genuine wake after cancelled dictation to fire, got \(afterCancel)")
         return
     }
 }

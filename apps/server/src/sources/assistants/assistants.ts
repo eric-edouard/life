@@ -152,6 +152,7 @@ export function newestAssistant(source: Assistant): Newest {
 
 // His claude.ai and ChatGPT history, imported from their exports (memory/intake/imports.ts): it gets new items only when he
 // imports a newer export, so its card is never amber; its newest is his newest imported message.
+const MAP_ORDER = { chatgpt: 1, claude: 2 } as const;
 export const assistantSources = (["claude", "chatgpt"] as const).map(
   (name): Descriptor => {
     const { label } = FORMATS[name];
@@ -170,6 +171,13 @@ export const assistantSources = (["claude", "chatgpt"] as const).map(
       },
       kind: "own_writing",
       label,
+      onMap: {
+        about: `Your past conversations with ${label}.`,
+        group: 3,
+        noun: "conversation",
+        order: MAP_ORDER[name],
+      },
+      activity: { saved: `${label} conversation` },
       missing: () => (hasExportCopy(name) ? undefined : "not imported"),
       name,
       newest: () => newestAssistant(name),

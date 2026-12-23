@@ -63,6 +63,7 @@ const scopedDesc = (
     send: (): Promise<string[]> => Promise.resolve(["sent_scoped"]),
     takes: (): typeof TAKES_ALL => TAKES_ALL,
   },
+  onMap: false,
   silentAfter: 0,
 });
 
@@ -636,6 +637,7 @@ const imessageDescOf = (
   name: "imessage",
   read: (since: Date, before?: Date): SourceEvent[] =>
     readImessage(since, before, { names: names ?? new Map(), path }),
+  onMap: false,
   silentAfter: 1,
 });
 

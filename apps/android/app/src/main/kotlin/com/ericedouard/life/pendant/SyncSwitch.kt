@@ -5,7 +5,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import androidx.activity.ComponentActivity
 import androidx.activity.result.ActivityResultLauncher
-import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,8 +30,6 @@ class SyncSwitch(
     private val isGranted: () -> Boolean,
     /** Ends in `answered`. */
     private val askPermissions: () -> Unit,
-    /** Has Android watch for the Omi at this address. */
-    private val watch: (String) -> Unit,
 ) {
     /** Nearby devices, for the Pendant page and setup alike. Read again as he comes back: he may have changed it in
      * Android's Settings. */
@@ -70,7 +67,12 @@ class SyncSwitch(
         if (on) askPermissions() else hold(false)
     }
 
-    /** Setup's "Look for my Omi": on, as his switch is. Only this is undone by `stopLooking`, so not where sync was on
+    /** Before looking for a pendant: asks for Nearby devices when it must. Else nothing changes until he picks one. */
+    fun askToLook() {
+        if (access != NearbyAccess.Allowed) look()
+    }
+
+    /** Asked to look for a pendant: on, as his switch is. Only this is undone by `stopLooking`, so not where sync was on
      * already, here or in Life, or where nobody knows what Life has. */
     fun look() {
         val lifes = settings.view?.setting(ANDROID_SYNC_ON)?.let(settings::shown)
@@ -95,14 +97,17 @@ class SyncSwitch(
         if (isGranted()) access = NearbyAccess.Allowed else if (access == NearbyAccess.Allowed) access = NearbyAccess.NotAsked
     }
 
-    /** The Omi he picked: the only one ever copied from. */
-    fun pair(address: String) {
-        pendant.recorder = address
+    /** The pendant he picked: the only one ever copied from. */
+    fun pair(kind: PendantKind, address: String) {
         pendant.isOnToLook = false
-        watch(address)
+        // The service connects as soon as the address is there: as what it is.
+        pendant.kind = kind
+        pendant.recorder = address
+        // Found, so Nearby devices is allowed: nothing to ask.
+        if (pendant.isSyncOn) start() else hold(true)
     }
 
-    /** He stops before picking an Omi: sync, turned on by `look`, goes off again. */
+    /** He stops before picking a pendant: sync, turned on by `look`, goes off again. */
     fun stopLooking() {
         if (pendant.isSyncOn && pendant.isOnToLook) set(false)
     }
@@ -128,9 +133,8 @@ class SyncSwitch(
 
         /** For `activity`, made in its `onCreate`: a permission request is registered before the activity starts. */
         fun of(activity: ComponentActivity, store: Store): SyncSwitch {
+            var wasExplained = false
             lateinit var permissions: ActivityResultLauncher<Array<String>>
-            // The activity's, not a page's: the page he picked on may be gone when Android asks.
-            val confirm = activity.registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {}
             val sync = SyncSwitch(
                 store.pendant, store.settingsModel, store.scope,
                 start = {
@@ -146,21 +150,17 @@ class SyncSwitch(
                 isGranted = { nearbyDevices.all { activity.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED } },
                 askPermissions = {
                     // Notifications are setup's to ask (`NotificationsStep`): the service runs without its own showing.
-                    store.refusals.asking(ASKED, activity.shouldShowRequestPermissionRationale(ASKED))
+                    wasExplained = activity.shouldShowRequestPermissionRationale(ASKED)
+                    store.refusals.asking(ASKED, wasExplained)
                     permissions.launch(nearbyDevices)
-                },
-                watch = { address ->
-                    PendantPresence.watch(activity, address) {
-                        if (activity.lifecycle.currentState.isAtLeast(Lifecycle.State.CREATED)) confirm.launch(IntentSenderRequest.Builder(it).build())
-                    }
                 },
             )
             permissions = activity.registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
                 val isGranted = nearbyDevices.all { name -> it[name] == true }
                 val isExplained = activity.shouldShowRequestPermissionRationale(ASKED)
                 val isForGood = store.refusals.isForGood(ASKED, isGranted, isExplained)
-                // Android explains after a refusal and never after a question he closed.
-                sync.answered(isGranted, isForGood, isClosed = !isGranted && !isForGood && !isExplained)
+                // Each refusal changes what Android would explain; a question he closed changes nothing.
+                sync.answered(isGranted, isForGood, isClosed = !isGranted && !isForGood && isExplained == wasExplained)
             }
             activity.lifecycle.addObserver(LifecycleEventObserver { _, event ->
                 if (event == Lifecycle.Event.ON_START) cameForward(activity, store)

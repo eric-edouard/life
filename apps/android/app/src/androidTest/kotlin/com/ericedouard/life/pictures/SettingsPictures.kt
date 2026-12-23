@@ -4,6 +4,8 @@ import com.ericedouard.life.pictures.Look.Dark
 import com.ericedouard.life.pictures.Look.LargeText
 import com.ericedouard.life.pictures.Look.Light
 import com.ericedouard.life.pictures.Look.Wide
+import java.time.Instant
+import java.time.temporal.ChronoUnit
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -32,7 +34,45 @@ class SettingsPictures : Pictures() {
         see("Search settings")
     }
 
-    @Test fun choice() = at("settings-choice", "Settings, Interruptions", "One of a few choices, then its other settings.", "interruptions") { see("More") }
+    @Test fun choice() = at("settings-choice", "Settings, Interruptions", "One of a few choices, what it would have made of yesterday, then what waits quietly.", "interruptions", Light, Dark, LargeText, Wide, life = ::withYesterday) { see("Pick a time") }
+
+    @Test fun exceptions() = at("settings-exceptions", "Settings, Interruptions, exceptions", "His exceptions in his words, a way to add one, and what the choice leaves out.", "interruptions", Light, LargeText, life = ::withYesterday) {
+        scrollTo("Add exception")
+    }
+
+    @Test fun addException() = at("settings-add-exception", "Add exception", "What he can say, before he types.", "interruptions") {
+        scrollTo("Add exception")
+        tap("Add exception")
+        see("Quiet at dinner")
+    }
+
+    @Test fun ownWords() = at("settings-own-words", "One exception", "In his words, how Life understands it, then Save and Remove.", "interruptions", Light, LargeText) {
+        scrollTo("“Always”")
+        tap("“Always”")
+        see("How Life understands it")
+    }
+
+    @Test fun automation() = at("settings-automation", "Settings, Automation", "The one choice, his parts in a sentence, then who does what of three example tasks.", "automation", Light, Dark, LargeText, Wide) { see("Part by part") }
+
+    @Test fun automationQuestion() = at("settings-automation-question", "Settings, Automation, before a change", "What the choice would set, before it is sent.", "automation") {
+        tap("Does small tasks")
+        see("This sets")
+    }
+
+    @Test fun addInstruction() = at("settings-add-instruction", "Add instruction", "A field for his own words.", "automation") {
+        scrollTo("Add instruction")
+        tap("Add instruction")
+        see("In your words")
+    }
+
+    @Test fun earlier() = at("settings-earlier", "Earlier instructions", "What he replaced, with its way back and the question before it.", "automation", Light, Dark) {
+        scrollTo("More")
+        tap("More")
+        scrollTo("Earlier instructions")
+        tap("Earlier instructions")
+        tap("Restore")
+        see("This replaces")
+    }
 
     @Test fun question() = at("settings-question", "Settings, a question before a change", "What turning App connections off does, before it is sent.", "connector", Light, Dark) {
         tap("App connections")
@@ -43,11 +83,158 @@ class SettingsPictures : Pictures() {
 
     @Test fun date() = at("settings-date", "Settings, Photo descriptions", "A day picked in a calendar.", "describePhotos.from", Light, LargeText) { see("Photo descriptions") }
 
-    @Test fun agents() = at("settings-agent", "Settings, Agent AI", "Whose AI runs agents, its model, then how hard it thinks.", "agentService.defaultSelection", Light, LargeText, life = ::withAgents) {
+    @Test fun agentAi() = at("settings-agent-ai", "Settings, Agent AI", "Each account with what it keeps and costs, one marked and not in use yet, then the backup.", "agentService.defaultSelection", Light, Dark, LargeText, Wide, life = { withAccounts(62) }) {
+        tap("Home account")
+        see("Use Home account")
+    }
+
+    @Test fun memoryAi() = at("settings-memory-ai", "Settings, Memory AI", "Which AI builds his memory: what each keeps and costs, side by side.", "engine", Light, Dark, LargeText) { see("OpenRouter") }
+
+    @Test fun spendingLimit() = at("settings-spending-limit", "Settings, Spending limit", "What this month cost against the limit, quick amounts, then any amount.", "budget.monthlyUsd", Light, Dark, LargeText, Wide, life = { withAccounts(62) }) {
+        seeSpoken("\$5.80 spent")
+    }
+
+    @Test fun limit() = at("settings-limit", "Settings, one limit", "Its number to step or type, its default, and what it does.", "subscriptionReservePercent") { see("Any number") }
+
+    @Test fun modelsByAccount() = at("settings-models", "Settings, the model one account starts with", "Its models, each picked with one tap, then Save.", "agentService.instanceDefaults", life = { withAccounts(62) }) {
+        tap("Work account")
+        tap("Large")
+        see("Save")
+    }
+
+    @Test fun agents() = at("settings-agent", "Settings, the agents’ model and effort", "Whose AI runs agents, its model, then how hard it thinks.", "agentService.defaultSelection", Light, LargeText, life = ::withAgents) {
+        tap("Model and effort")
         tap("Work account")
         tap("Large")
         see("High")
     }
+
+    @Test fun workingAgents() = at("settings-agents", "Settings, Agents", "Who works for him, what each is on and where it runs.", "automation", Light, LargeText) {
+        scrollTo("More")
+        tap("More")
+        tap("Agents")
+        see("Active")
+    }
+
+    @Test fun workingAgent() = at("settings-agent-page", "Settings, one agent", "Whether it works, its AI account, model and effort.", "automation", Light, Dark, life = ::onStudio) {
+        scrollTo("More")
+        tap("More")
+        tap("Agents")
+        tap("Get Gran's watch mended")
+        see("Effort")
+    }
+
+    @Test fun aiUsage() = at("settings-ai-usage", "Settings, AI usage", "What is left on each account with its pace, then what Life itself used.", "ai-usage", Light, Dark, LargeText, Wide, life = { withAccounts(62) }) {
+        seeSpoken("38% left")
+    }
+
+    @Test fun aiUsedUp() = at("settings-ai-used-up", "Settings, AI usage, one account used up", "What is paused, and the one tap to another account.", "ai-usage", Light, LargeText, life = { withAccounts(100) }) {
+        see("Use Spare")
+    }
+
+    @Test fun aiAccount() = at("settings-ai-account", "Settings, one AI account", "Each of its limits, when it resets, and its saved resets.", "ai-usage", Light, Dark, life = { withAccounts(62) }) {
+        tapSpoken("Work, Ask Life and agents")
+        see("Saved resets")
+    }
+
+    @Test fun aiReset() = at("settings-ai-reset", "Settings, using a saved reset", "What it does and how many are left, before anything is sent.", "ai-usage", Light, LargeText, life = { withAccounts(62) }) {
+        tapSpoken("Work, Ask Life and agents")
+        scrollTo("Saved resets")
+        tapIcon("Use, 2 saved resets")
+        see("Use it")
+    }
+
+    @Test fun aiAccounts() = at("settings-ai-accounts", "Settings, AI accounts", "Every account, whose work it does and what is left.", "ai-usage", life = { withAccounts(62) }) {
+        scrollTo("More")
+        tap("More")
+        tap("AI accounts")
+        see("Spare")
+    }
+
+    @Test fun networks() = at("settings-networks", "Settings, Messaging networks", "Each network: signed in, signed out, turned off or never set up.", "messaging", Light, Dark, LargeText, life = ::withNetworks) { see("Telegram") }
+
+    @Test fun network() = at("settings-network", "Settings, one messaging network", "Its sign-in, how its drafts notify him, then what people see.", "messaging", Light, LargeText, life = ::withNetworks) {
+        tap("WhatsApp")
+        see("Send read receipts")
+    }
+
+    @Test fun networkSignIn() = at("settings-network-sign-in", "Signing in to a network", "What it asks, in its own words, and another way to sign in.", "messaging", Light, Dark, LargeText, life = { withNetworks("reconnect_messaging_network_step") }) {
+        tap("LINE")
+        tap("Reconnect")
+        see("Phone number")
+    }
+
+    @Test fun networkCode() = at("settings-network-code", "Signing in to a network, a code to type elsewhere", "The code to copy, and that his computer waits.", "messaging", Light, LargeText, life = { withNetworks("reconnect_messaging_network_display") }) {
+        tap("LINE")
+        tap("Reconnect")
+        see("ABCD-EFGH")
+    }
+
+    @Test fun networkQr() = at("settings-network-qr", "Signing in to a network, a QR code", "The code another phone scans, black on white in dark mode too.", "messaging", Light, Dark, life = { withNetworks("network_sign_in_step_display") }) {
+        tap("LINE")
+        tap("Reconnect")
+        seeSpoken("LINE sign-in QR code")
+    }
+
+    @Test fun chatFilters() = at("settings-chat-filters", "Settings, Chat filters", "Each filter in his words, with what it keeps out.", "phone", Light, LargeText, life = ::withChatFilters) {
+        scrollTo("More")
+        tap("More")
+        scrollTo("Chat filters")
+        tap("Chat filters")
+        see("Football groups")
+    }
+
+    @Test fun chatFilter() = at("settings-chat-filter", "One chat filter", "Its words, its switch, the chats it keeps out with why, and Remove.", "phone", Light, Dark, LargeText, life = ::withChatFilters) {
+        scrollTo("More")
+        tap("More")
+        scrollTo("Chat filters")
+        tap("Chat filters")
+        tap("Football groups")
+        see("Keep in my list")
+    }
+
+    private fun withChatFilters(): MadeUpLife {
+        fun chat(ref: String, name: String, why: String) =
+            """{"ref":"chat:whatsapp|$ref","name":"$name","source":"whatsapp","caught":[{"filter":"cf_a","why":"$why"}]}"""
+        return MadeUpLife(
+            mapOf(
+                "read_life_conversation" to MadeUpDay.thread,
+                "read_chat_list" to """{"version":"1","networkReach":[],"filters":[{"id":"cf_a","words":"Football groups","on":true,"caught":2,"toRead":12},{"id":"cf_b","words":"Delivery updates","on":false,"caught":0,"toRead":0}],"chats":[${chat("1", "Sunday five-a-side", "A group that plans football matches.")},${chat("2", "Cup final bets", "A group about football scores.")}],"earlier":null}""",
+            ),
+        )
+    }
+
+    private fun withNetworks() = withNetworks("reconnect_messaging_network_step")
+
+    private fun withNetworks(signIn: String): MadeUpLife {
+        fun reach(source: String, label: String, state: String) =
+            """{"source":"$source","label":"$label","unread":0,"state":"$state","notify":"quiet","signals":{"readReceipts":false,"typing":false},"takes":{"readReceipts":true,"typing":true}}"""
+        fun network(source: String, label: String, rest: String) =
+            """{"id":"network:$source","name":"$label","group":"messaging","icon":"$source","requirements":[],$rest}"""
+        return MadeUpLife(
+            mapOf(
+                "read_life_conversation" to MadeUpDay.thread,
+                "read_chat_list" to """{"version":"1","chats":[],"networkReach":[${reach("whatsapp", "WhatsApp", "ready")},${reach("line", "LINE", "signed_out")}]}""",
+                "reconnect_messaging_network" to MadeUpLife.fixture(signIn)!!,
+                "read_integrations" to "[" + listOf(
+                    network("whatsapp", "WhatsApp", """"state":"working","setup":"connected","holds":"48,000 messages since 2014""""),
+                    network("line", "LINE", """"state":"waiting_on_user","setup":"sign_in_again","needsSignIn":true,"canReconnectFromPhone":true,"why":"LINE signed this computer out.""""),
+                    network("telegram", "Telegram", """"state":"off","setup":"off""""),
+                    network("instagram", "Instagram", """"state":"off","setup":"offered""""),
+                ).joinToString(",") + "]",
+            ),
+        )
+    }
+
+    private fun withYesterday() = MadeUpLife(
+        mapOf(
+            "read_life_conversation" to MadeUpDay.thread,
+            "read_settings" to JsonObject(
+                Json.parseToJsonElement(MadeUpLife.fixture("read_settings")!!).jsonObject +
+                    ("yesterday" to Json.parseToJsonElement(MadeUpLife.fixture("read_settings_yesterday")!!)),
+            ).toString(),
+        ),
+    )
 
     private fun withAgents() = MadeUpLife(
         mapOf(
@@ -72,5 +259,40 @@ class SettingsPictures : Pictures() {
         put("label", "$account, $name, $effort")
         putJsonObject("agent") { put("account", account); put("instanceId", id); put("modelId", model); put("model", name); put("effort", effort) }
         putJsonObject("value") { put("instanceId", id); put("model", model); putJsonArray("options") { add(effort) } }
+    }
+
+    /** The shared fixture's agents, on the account it offers. */
+    private fun onStudio() = MadeUpLife(
+        mapOf(
+            "read_life_conversation" to MadeUpDay.thread,
+            "read_registered_agents" to MadeUpLife.fixture("read_registered_agents")!!.replace("\"runtime\": \"claude\"", "\"runtime\": \"studio\""),
+        ),
+    )
+
+    /** Two made-up accounts, the first `used` percent used. */
+    private fun withAccounts(used: Int): MadeUpLife {
+        fun at(hours: Long) = Instant.now().plusSeconds(hours * 3600).truncatedTo(ChronoUnit.HOURS).toString()
+        fun window(id: String, label: String, used: Int, hours: Long, minutes: Int) =
+            """{"id":"$id","kind":"other","label":"$label","usedPercent":$used,"resetsAt":"${at(hours)}","windowDurationMins":$minutes}"""
+        val overview = """
+            {"memory":{"provider":"OpenRouter","engine":"openrouter"},
+             "askLife":{"effective":"Work · Large","instanceId":"work"},"agents":{"effective":"Work · Large","instanceId":"work"},
+             "accounts":[
+               {"instanceId":"work","driver":"claudeAgent","label":"Work","checkedAt":"${at(0)}","savedResets":{"count":2,"nextExpiresAt":"${at(300)}"},
+                "windows":[${window("s", "Session", used, 3, 300)},${window("w", "Week", 20, 70, 10080)}]},
+               {"instanceId":"home","driver":"codex","label":"Spare","checkedAt":"${at(0)}","windows":[${window("w", "Week", 12, 70, 10080)}]}]}
+        """
+        val settings = Json.parseToJsonElement(MadeUpLife.fixture("read_settings")!!).jsonObject
+        val rows = JsonArray(settings.getValue("settings").jsonArray.map(::offeringAgents))
+        val spending = """
+            {"byKind":[{"kind":"night","tokens":18000000},{"kind":"agents","tokens":9000000}],"month":{"amount":5.8,"currency":"USD"},
+             "openRouter":{"creditLeft":{"amount":14.2,"currency":"USD"},"memoryAndVoice":{"meteredUsageCost":{"amount":5.8,"currency":"USD"}}}}
+        """
+        return MadeUpLife(
+            mapOf(
+                "read_life_conversation" to MadeUpDay.thread, "read_model_spending" to spending,
+                "read_settings" to JsonObject(settings + mapOf("settings" to rows, "aiOverview" to Json.parseToJsonElement(overview))).toString(),
+            ),
+        )
     }
 }

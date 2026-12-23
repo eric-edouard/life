@@ -165,39 +165,6 @@ describe("voice cloud launch gating", (): void => {
   });
 });
 
-describe("remote dictation launch gating", (): void => {
-  const remoteEnvKey = "LIFE_REMOTE_DICTATION_GRANTED";
-  it("fresh host without local speech or archive can launch for remote dictation without widening Pendant cloud scope", (): void => {
-    const host = inputs({
-      capable: false,
-      extra: { ...extra, [remoteEnvKey]: "1" },
-      openRouterKey: "sk-or-remote",
-      phoneDictation: "remote",
-      transcriber: "local",
-    });
-    expect(canRunVoiceServerOf(host)).toBe(true);
-    const launch = VOICE_LAUNCHES.server(host);
-    if (typeof launch !== "object") {
-      throw new TypeError("remote dictation server unavailable");
-    }
-    expect(launch.env.OPENROUTER_API_KEY).toBe("sk-or-remote");
-    expect(launch.env[remoteEnvKey]).toBe("1");
-    expect(launch.env.LIFE_CLOUD_SPEECH_SCOPE).toBeUndefined();
-
-    const localEnv = serverEnvOf(
-      inputs({
-        capable: true,
-        extra: { ...extra, [remoteEnvKey]: "1" },
-        openRouterKey: "sk-or-remote",
-        phoneDictation: "host",
-        transcriber: "local",
-      })
-    );
-    expect(localEnv[remoteEnvKey]).toBeUndefined();
-    expect(localEnv.OPENROUTER_API_KEY).toBeUndefined();
-  });
-});
-
 describe("Hey Life wake clip gating", (): void => {
   const grantKey = "LIFE_WAKE_CLIP_GRANTED";
   it("grants the wake clip's MAI send, with the key, only on his `mai` choice and a key; never from server.env", (): void => {

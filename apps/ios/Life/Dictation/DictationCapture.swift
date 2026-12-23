@@ -107,26 +107,23 @@ final class DictationCapture {
     /// Crash-safe recovery destination metadata for one composer capture run.
     struct RecoveryContext: Sendable {
         let store: DictationRecoveryStore
-        let mode: PhoneDictationMode
         let target: String
-        let pairingScope: String?
     }
 
     private struct RunRequest {
         let library: LibraryStore?
         let sync: SyncStore?
-        let encoding: DictationRecording.Encoding
         let recovery: RecoveryContext?
         let preflight: (@Sendable () async throws -> Void)?
     }
 
     /// One run of a field's dictation (`Dictation`), its start's failures in the field's words.
     static func run(
-        library: LibraryStore?, sync: SyncStore?, encoding: DictationRecording.Encoding,
+        library: LibraryStore?, sync: SyncStore?,
         recovery: RecoveryContext?, preflight: (@Sendable () async throws -> Void)?
     ) -> Dictation.Begin {
         let request = RunRequest(
-            library: library, sync: sync, encoding: encoding, recovery: recovery, preflight: preflight)
+            library: library, sync: sync, recovery: recovery, preflight: preflight)
         return { ended in
             try await startRun(request, ended: ended)
         }
@@ -138,8 +135,7 @@ final class DictationCapture {
         let recoveryEntry: (recording: DictationRecoveryStore.PendingRecording, pcmURL: URL)?
         if let recovery = request.recovery {
             do {
-                recoveryEntry = try recovery.store.begin(
-                    mode: recovery.mode, target: recovery.target, pairingScope: recovery.pairingScope, createdAt: .now)
+                recoveryEntry = try recovery.store.begin(target: recovery.target, createdAt: .now)
             } catch {
                 recoveryEntry = nil
             }
@@ -149,7 +145,7 @@ final class DictationCapture {
         let capture: DictationCapture
         do {
             capture = try await begin(
-                library: request.library, sync: request.sync, encoding: request.encoding,
+                library: request.library, sync: request.sync, encoding: .pcm16kMono,
                 journalURL: recoveryEntry?.pcmURL, preflight: request.preflight, ended: ended)
         } catch {
             if let id: UUID = recoveryEntry?.recording.id { request.recovery?.store.delete(id: id) }
@@ -157,7 +153,7 @@ final class DictationCapture {
         }
         return DictationRun(
             level: capture.level,
-            previewAudio: { try capture.mic.recording.previewAudio() },
+            audioSoFar: { try capture.mic.recording.previewAudio() },
             recoveryID: recoveryEntry?.recording.id,
             finish: capture.finish
         )

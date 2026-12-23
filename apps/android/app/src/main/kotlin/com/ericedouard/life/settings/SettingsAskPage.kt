@@ -23,13 +23,14 @@ data class SettingsAskPage(val ask: SettingsAsk) : SettingsPlace {
     @Composable override fun Content(app: App) {
         val draft = app.draft(ask.screen)
         PageFrame(
-            app, SettingsAsk.PROMPT,
-            field = { AskField(app, AskedFrom(open = ask.screen, tab = "settings"), SettingsAsk.PROMPT) { app.pages.closeAll(Tab.Life) } },
+            app, ask.title,
+            field = { AskField(app, AskedFrom(open = ask.screen, tab = "settings"), ask.prompt) { app.pages.closeAll(Tab.Life) } },
         ) { padding ->
             SettingsColumn(padding) {
                 val view = app.store.settingsModel.view
                 val typed = draft.text.trim().toString()
                 if (typed.isEmpty()) {
+                    ask.lead?.let { Said(it, isLarge = true) }
                     ask.examples.forEach { example ->
                         BasicText(
                             example,
@@ -39,8 +40,8 @@ data class SettingsAskPage(val ask: SettingsAsk) : SettingsPlace {
                             style = body(Brand.current.ink),
                         )
                     }
-                    SettingsRow(app, SettingsPath.All, "All settings", "A to Z")
-                } else {
+                    if (ask.findsSettings) SettingsRow(app, SettingsPath.All, "All settings", "A to Z")
+                } else if (ask.findsSettings) {
                     val found = remember(view, typed) { SettingsFind.matching(typed, view) }
                     if (found.isNotEmpty()) Found(app, view, found)
                 }

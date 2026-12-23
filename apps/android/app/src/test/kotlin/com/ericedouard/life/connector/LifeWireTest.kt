@@ -1,5 +1,6 @@
 package com.ericedouard.life.connector
 
+import com.ericedouard.life.answers.ActionFailure
 import com.ericedouard.life.answers.ActionState
 import com.ericedouard.life.answers.AnswerOutcome
 import com.ericedouard.life.answers.AnswerRequest
@@ -15,7 +16,9 @@ import com.ericedouard.life.answers.clock24
 import com.ericedouard.life.answers.failed
 import com.ericedouard.life.answers.heldAnswerWords
 import com.ericedouard.life.answers.succeeded
+import com.ericedouard.life.answers.whyNotSend
 import com.ericedouard.life.cards.DRAWN_DRAFT_FIELDS
+import com.ericedouard.life.cards.cardToAnswer
 import com.ericedouard.life.cards.closedLine
 import com.ericedouard.life.cards.offered
 import com.ericedouard.life.cards.oneTapOptions
@@ -148,14 +151,35 @@ class LifeWireTest {
         // Not even this phone's own "sent" stands in for Life's record.
         val sentHere = succeeded(LifeAPI.json.decodeFromString(fixture("answer_request_for_owner_sent.json")))
         for (state in listOf(refused, sentHere)) assertEquals("Not confirmed as sent. Check the chat." to true, line(unsure, state))
+        // It stopped partway: exactly what went, and where the rest is, until Life's record says it all went.
+        val stopped = failed(CallError.Refused("Not sent")).let {
+            it.copy(failure = it.failure.copy(stopped = AnswerResult.Stopped(sent = 1, of = 3, why = "Kit wrote since", remainder = "dec_2")))
+        }
+        assertEquals("1 of 3 sent. The rest did not go: Kit wrote since. It waits on a card of its own." to true, line(unsure, stopped))
+        assertEquals("Sent" to false, line(closed(send, """{"at":"$at"}"""), stopped))
         // Life saw it go: an earlier failure on this phone never covers that.
         assertEquals("Sent" to false, line(closed(send, """{"at":"$at"}"""), refused))
         // Closed elsewhere while he tapped Send here: he is told his tap did nothing.
         assertEquals(refused.failure.reason to true, line(closed(wait, "null"), refused))
         assertEquals("Settled" to false, line(closed(wait, "null"), null))
+        // Never left this phone (a check he cancelled), then answered from another: what came of it, not the cancel.
+        val cancelled = ActionState.Failed(ActionFailure("You cancelled.", isRetryAllowed = true, kind = CallError.UNSENT), emptyList())
+        assertEquals("Settled" to false, line(closed(wait, "null"), cancelled))
         assertTrue(!closed(send, """{"at":"$at"}""").isSendUnconfirmed)
         assertTrue(!closed("""{"options":["send"],"note":"make it shorter"}""", "null").isSendUnconfirmed)
         assertTrue(!closed(wait, "null").isSendUnconfirmed)
+    }
+
+    /** What a check of him is held against (`Answers.answer`'s `cardNow`), by the thread read last. */
+    @Test fun theCardToAnswerIsGoneOnceItClosedElsewhereWentOrWaits() {
+        val open = fixture("read_life_conversation_draft.json")
+        val ref = "dec_000000000001"
+        assertEquals("0000000000000001", LifeAPI.parseThread(open).cardToAnswer(ref)?.cardVersion)
+        for (gone in listOf(
+            open.replace("\"isOpen\": true", "\"isOpen\": false").replace("needs_you", "settled"),
+            open.replace("needs_you", "settled"), open.replace("needs_you", "later"), """{"items":[]}""",
+        )) assertNull(LifeAPI.parseThread(gone).cardToAnswer(ref))
+        assertNull(null.cardToAnswer(ref))
     }
 
     @Test fun aGuessedRecipientOffersNoSend() {
@@ -224,8 +248,14 @@ class LifeWireTest {
     @Test fun aDraftNotShownWholeOffersNoSend() {
         for (fields in listOf(
             """"text":"Here","files":[{"mime":"image/png","name":"a.png","path":"/a.png","sha256":"${"0".repeat(64)}","size":1}]""",
-            """"text":"@Kit hi","mentions":[{"name":"Kit","sender":"kit"}]""",
+            // A mention the words do not hold, two kinds of words, copies outside a mail: something would go unseen.
+            """"text":"Kit, hi","mentions":[{"name":"Kit","sender":"kit"}]""",
+            """"text":"Hi","bubbles":["Hello","there"]""",
+            """"text":"Hi","cc":"ana@example.com"""",
             """"text":"Yes","onMessage":"m1"""",
+            // An edit without the words it replaces, and a mention with more than Life's name check covers.
+            """"text":"Yes","replacesMessage":"m1"""",
+            """"text":"@Kit hi","mentions":[{"name":"Kit","sender":"kit","role":"admin"}]""",
             """"text":"Hi","sendBlocked":"WhatsApp isn't on this Mac"""",
             """"text":"Hi","somethingNew":"x"""",
         )) {
@@ -233,6 +263,24 @@ class LifeWireTest {
             assertTrue(fields, !card.draft!!.isShownWhole(DRAWN_DRAFT_FIELDS))
             assertEquals(fields, listOf("wait"), card.oneTapOptions.map { it.id })
         }
+    }
+
+    @Test fun severalMessagesAndAMentionShowWhole() {
+        for (fields in listOf(
+            """"bubbles":["@Kit hi","See you at 8"],"mentions":[{"name":"Kit","sender":"kit"}],"translations":["Salut","À 8 h"]""",
+            """"text":"@Kit hi","mentions":[{"name":"Kit","sender":"kit"}]""",
+        )) assertEquals(fields, listOf("send", "wait"), cardWith(fields).oneTapOptions.map { it.id })
+    }
+
+    @Test fun aSendThatIsOffSaysWhy() {
+        val whole = cardWith(""""text":"Hi"""")
+        fun why(card: RequestForOwner) = card.whyNotSend(DRAWN_DRAFT_FIELDS)
+        assertNull(why(whole))
+        assertTrue(why(whole.copy(wroteSince = RequestForOwner.WroteSince("2026-11-18T10:05:00Z")))!!.startsWith("They wrote since."))
+        assertTrue(why(whole.copy(confirm = listOf(card(group = "guessed person"))))!!.startsWith("Life isn’t sure who"))
+        assertEquals("Review and send on iPhone or Mac", why(cardWith(""""text":"Hi","somethingNew":"x"""")))
+        // The draft itself says Life's reason.
+        assertNull(why(cardWith(""""text":"Hi","sendBlocked":"WhatsApp isn't on this Mac"""")))
     }
 
     @Test fun aMailDraftShowsEveryFieldThatGoes() {

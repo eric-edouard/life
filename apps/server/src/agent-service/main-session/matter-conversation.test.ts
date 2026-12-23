@@ -96,6 +96,7 @@ const benChat = (at: Date) =>
         reply: true,
       }),
     },
+    onMap: false,
     silentAfter: 0,
   }) as unknown as Descriptor;
 const draftCard = (to: string, text: string) => ({

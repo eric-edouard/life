@@ -409,8 +409,9 @@ public final class HeyLifeRun {
     }
 
     /// How long his ask waits at its speech end for the paired computer's verdict before the pendant's ask stays his
-    /// ask: a verdict (turns, then one embedding per turn) takes well under it.
-    private static let verdictWait: Duration = .seconds(4)
+    /// ask. A refusal or an error ends the wait at once. A busy computer has said yes after 7 s (23 Dec 2026), and the
+    /// pendant's ask takes 10 s or more, so a late yes still goes. Never twice: the computer keeps one entry a wake.
+    private static let verdictWait: Duration = .seconds(12)
 
     /// His speech ended (the owner's rulings of 21 Dec 2026: hands-free yes, ship live): everything heard since the wake
     /// goes once to the paired computer, which gives his words only when the wake phrase opens them and every turn

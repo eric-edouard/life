@@ -1,0 +1,128 @@
+package com.ericedouard.life.settings
+
+import com.ericedouard.life.answers.HisClock
+import com.ericedouard.life.answers.WireInstant
+import java.time.Instant
+import kotlinx.serialization.Serializable
+
+/** Life's answer to `read_instructions`: how he told Life to behave, in force now by scope, then what he replaced or
+ * ended, newest first (the iPhone's `InstructionsView`). */
+@Serializable data class InstructionsView(
+    val version: String? = null,
+    val groups: List<Group>,
+    val history: List<Instruction> = emptyList(),
+    /** His defaults on everything, drawn as rows of settings. */
+    val defaults: List<InstructionDefault> = emptyList(),
+) {
+    @Serializable data class Group(val lines: List<Instruction> = emptyList())
+
+    val inForce: List<Instruction> get() = groups.flatMap { it.lines }
+
+    fun line(id: String): Instruction? = inForce.firstOrNull { it.id == id }
+}
+
+@Serializable data class Instruction(
+    val id: String,
+    /** Where it holds, in his words. */
+    val scope: String,
+    /** What its code effect holds on (`all`, `person:<id>`); null for his words alone. */
+    val about: String? = null,
+    val name: String? = null,
+    val label: String,
+    val effect: String? = null,
+    val text: String,
+    /** How Life understood it, when recorded. */
+    val understood: String? = null,
+    val said: String = "",
+    val at: WireInstant,
+    val until: WireInstant? = null,
+    val deciding: Boolean? = null,
+    /** The version a restore replaces; null when restoring isn't safe. */
+    val restoreTarget: String? = null,
+) {
+    /** What he said, or Life's wording when his was not kept. */
+    val ownWords: String get() = said.ifEmpty { text }
+
+    /** Whether it changes when Life notifies him, rather than how it works. */
+    val isException: Boolean get() = effect in EXCEPTIONS
+
+    /** How Life understands it, where that says more than his own words. */
+    val understanding: String? get() = understood ?: text.takeIf { it != ownWords }
+
+    /** Whether it applies now or ended, where, and until when: only what Life knows. */
+    fun status(now: Instant, clock: HisClock): String? {
+        val isOver = until != null && until <= now
+        return listOfNotNull(
+            when {
+                isOver -> "Ended ${clock.day(until!!)}"
+                effect != null && deciding == true -> "Applies now"
+                else -> null
+            },
+            name?.takeIf { about != null && about != "all" }?.let { "About $it" },
+            until?.takeIf { !isOver }?.let { "Until ${clock.moment(it)}" },
+        ).joinToString(". ").ifEmpty { null }
+    }
+
+    /** His new words for it. Null for one with an effect or an end: both were read from the old words, so only Life can say what
+     * the new ones mean. */
+    fun rewritten(words: String): InstructionRequest? =
+        if (effect != null || until != null) null else InstructionRequest(scope = scope, text = words, said = words, replaces = id)
+
+    /** As it was, put back; null when that isn't safe. */
+    fun restoration(now: Instant): InstructionRequest? = restoreTarget?.let {
+        InstructionRequest(
+            scope = scope, about = about.takeIf { effect != null && effect != "none" }, text = text, said = ownWords, effect = effect,
+            until = until?.takeIf { end -> end > now }?.toString(), replaces = it, restore = id,
+        )
+    }
+}
+
+/** The effects that change when Life notifies him. */
+private val EXCEPTIONS = setOf("alert", "batch", "interrupt", "later", "quiet")
+
+/** One of his defaults on everything (`loudness`): Life's words, its choices (one with no effect: no line) and his pick. */
+@Serializable data class InstructionDefault(
+    val family: String,
+    val section: String,
+    val label: String,
+    val caption: String? = null,
+    val info: Setting.Info,
+    val choices: List<Choice>,
+    /** His pick now; null: the default. */
+    val effect: String? = null,
+    /** The line that holds his pick. */
+    val line: String? = null,
+) {
+    @Serializable data class Choice(val effect: String? = null, val label: String)
+
+    val key: String get() = "instruction.$family"
+    val now: String? get() = choices.firstOrNull { it.effect == effect }?.label
+
+    /** His pick, as an instruction on everything: an effect replaces the line, the default ends it on Life's clock. Null
+     * when there is nothing to end. */
+    fun pick(choice: Choice): InstructionRequest? = when {
+        choice.effect != null ->
+            InstructionRequest("all", choice.label, choice.label, "all", choice.effect, InstructionRequest.NEVER, line)
+        line != null && effect != null -> InstructionRequest("all", choice.label, choice.label, "all", effect, InstructionRequest.NOW, line)
+        else -> null
+    }
+}
+
+/** What his tap asks of `apply_owner_instruction`. */
+@Serializable data class InstructionRequest(
+    val scope: String,
+    val text: String,
+    /** His words, as he typed them, or the line's own. */
+    val said: String,
+    val about: String? = null,
+    val effect: String? = null,
+    /** An instant, or `NOW` and `NEVER`, on Life's clock. */
+    val until: String? = null,
+    val replaces: String? = null,
+    val restore: String? = null,
+) {
+    companion object {
+        const val NOW = "now"
+        const val NEVER = "never"
+    }
+}

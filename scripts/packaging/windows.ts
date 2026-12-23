@@ -33,6 +33,7 @@ import { copyGoogleClient } from "./google-client";
 import { buildResources, COMPILE_FLAGS } from "./helper";
 import { REPORTING_FLAGS } from "./reporting-flags";
 import { writeRollbackShape } from "./rollback-shape";
+import { copyTelegramApp } from "./telegram-app";
 import { stageWindowsBridges } from "./windows-bridges";
 import { windowsFeedWith } from "./windows-feed";
 import { stageWindowsSynapse } from "./windows-synapse";
@@ -415,6 +416,7 @@ async function build(version: string) {
   await buildResources(join(APP, "resources"));
   const shape = writeRollbackShape(join(APP, "resources"));
   await copyGoogleClient(join(APP, "resources"));
+  await copyTelegramApp(join(APP, "resources"));
   await copyFile(
     join(ROOT, "apps", "voice-server", "scripts", "retrain-wake-model.py"),
     join(APP, "resources", "retrain-wake-model.py")

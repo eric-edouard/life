@@ -13,7 +13,8 @@ export const MESSAGING_WORDS = {
     linkedin: WINDOW_METHOD,
     messenger: WINDOW_METHOD,
     other: "Connects locally through a bridge on this {computer}.",
-    telegram: "Uses your Telegram API keys and a QR code (or phone number).",
+    telegram:
+      "Scan a QR code with Telegram on your phone, or link with your phone number.",
     whatsapp:
       "Scan a QR code with WhatsApp on your phone, or link with your phone number.",
   } satisfies Record<string, string>,

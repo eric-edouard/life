@@ -176,6 +176,8 @@ export const bridgedSource = (network: Network): Descriptor => {
     integration: network.integration,
     kind: "chat",
     label,
+    onMap: network.onMap,
+    activity: { saved: `${label} conversation` },
     messageAt: (id) => readArchivedMessageAt(name, id),
     name,
     newest: () => newestBridged(name),

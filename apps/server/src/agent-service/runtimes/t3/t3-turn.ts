@@ -78,8 +78,6 @@ export interface ActiveT3Turn {
   dropSteered: (messageId: string) => void;
   /** T3's id of the turn's run under way, once T3 named it; none while the turn waits for a task's result. */
   runId: () => string | undefined;
-  /** T3's ids of every run of the turn so far (the one its message started, then each a task's result woke). */
-  runIds: () => string[];
   /** A run of the waiting turn is being started: its end waits for that run, until `settle(false)` says none came. */
   starting: () => (isTaken: boolean) => void;
   /** Life stops the turn: it ends with its run under way, or at once while it waits for a task's result. */
@@ -839,8 +837,6 @@ export async function runT3Turn(
       steeredMessages.add(id);
     },
     runId,
-    runIds: () =>
-      followers.flatMap((f) => (f.runId !== undefined ? [f.runId] : [])),
     starting: () => {
       const from = followers.length - 1;
       startingFrom = from;

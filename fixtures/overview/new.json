@@ -269,10 +269,6 @@
         {
           "label": "Remote access",
           "value": "On"
-        },
-        {
-          "label": "Connected apps",
-          "value": "None"
         }
       ],
       "group": 1,

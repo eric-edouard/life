@@ -174,15 +174,19 @@ Each is one PR that lands alone.
 
 - [x] The facts · D00 (#4930, `20328610fc`): on the computer, `setup` per messaging app, the two voice steps always listed, the how-far-back rule and
   its prices; in Kit, `setupSteps` decoded, `SetupWalk` and the record, all tested. Changes no screen.
-- [ ] The walk · D01 (branch `t3/phone-walk`, walked end to end in the simulator; main merged 23 Dec, where the questions in the thread are gone too): the arc, motion, and the pages that need no new
+- [x] The walk · D01 (#5180, `535d42f0c7`): the arc, motion, and the pages that need no new
   power. What is done at the computer (awake, backup, answers, Google, speech into words) opens there through #4902's
   stages. Voice opens today's voice page, a messaging app its own sign-in or its step at the computer. The computers let
   go. Product doc lands here. Decided while building: no microphone page (iPhone asks when it is first used); no plate
   page, since the thread asks the interview right after; a scanned code pairs at once on a phone without Life, a link from
   elsewhere is confirmed; an unanswering computer sets the walk aside until the next launch, never ends it.
-- [ ] Hey Life · D02: the one flow, in the walk, the Pendant screen and Settings.
-- [ ] Chats · D03: power 1's computer half landed (#4971, `d000fbf56d`); left: power 2, and the number filled in.
-- [ ] Fewer trips to the computer · D04: powers 3 and 6.
+- [x] Hey Life · D02 (branch `t3/hey-life-one-flow`; a real pendant and microphone still to try): the one flow, in the walk, the Pendant screen
+  and Settings. Decided while building: the page never waits for "was it you", since the computer says so a minute or
+  more later; "Ready" turns into "It's you" or "Life wasn't sure" when its count moves.
+- [x] Chats · D03 (branch `t3/telegram-for-everybody`): power 1's computer half landed (#4971, `d000fbf56d`); power 2 and the
+  number filled in are here. Left: the owner registers Life with Telegram, then the secret `LIFE_TELEGRAM_APP_JSON`.
+- [x] Fewer trips to the computer · D04 (branch `t3/backup-from-phone`): powers 3 and 6. Decided while building: the test
+  notification goes to every phone this person paired, by itself once notifications are allowed.
 - [ ] Sign in on the phone · D05: power 5, after its proof.
 - [ ] Leftovers · D06: the `google` Mac step and the Mac window no longer ask to reconnect while offline; `readGoogle`'s
   offline mapping gets its test; the privacy link in the app; App Review's demo path (#1955) still reaches the thread.

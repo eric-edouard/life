@@ -93,6 +93,8 @@ public protocol LifeAPI: Sendable {
     func stopNotifiedAsk(key: String, for target: PairingTarget) async throws -> Bool
     /// His tap on a reminder, on `target`: whether it stands, and how the reminder does. Safe to repeat.
     func answerReminder(_ answer: ReminderAnswer, for target: PairingTarget) async throws -> ReminderAnswered
+    /// What this phone is to ring by itself on `target`, or which rings it holds (`ask_life`'s `ringing`).
+    func ringing(_ ringing: PhoneRinging, for target: PairingTarget) async throws -> PhoneRings
     /// His words for Life to remember (`save_owner_words_to_memory`), exactly as he confirmed them.
     func saveOwnerWordsToMemory(_ said: String) async throws -> String
     /// One to-do added to his list (`change_todo_item`): its JSON answer, `line` (what changed) and `result`.
@@ -164,6 +166,14 @@ public protocol LifeAPI: Sendable {
     func connectOnePassword(_ connect: VaultOnePassword.Connect) async throws -> VaultOnePassword.Status
     /// Disconnect 1Password (`POST /vault/1password/disconnect`).
     func disconnectOnePassword() async throws -> VaultOnePassword.Status
+    /// The computer's backup and the cloud folders it could go in (`GET /backup`), over the Mac link only.
+    func readHostBackup() async throws -> HostBackup
+    /// Starts it in one of them and answers its key, the same one until this phone says it has it (`POST /backup/start`).
+    func startHostBackup(_ folder: String) async throws -> String
+    /// This phone keeps the key: the computer never tells it again (`POST /backup/key-saved`).
+    func saidBackupKeyKept() async throws
+    /// One real notification with fixed words, to prove they arrive: whether Apple took it (`POST /notifications-test`).
+    func sendTestNotification() async throws -> Bool
     /// One onboarding or pendant pairing step for Life's developer (`POST /reporting/phone`).
     func reportToDeveloper(_ report: PhoneReport) async throws
     /// A Live Activity push token (hex): push-to-start when `askId` is nil, else one ask's (`PUT /live-activity-token`).
@@ -407,6 +417,11 @@ public struct MCPLifeAPI: LifeAPI {
         return try ReminderAnswered.parsed(text)
     }
 
+    public func ringing(_ ringing: PhoneRinging, for target: PairingTarget) async throws -> PhoneRings {
+        try PhoneRings.parsed(
+            await client.call("ask_life", MainSessionRequest.ringing(ringing), answerKey: nil, for: target))
+    }
+
     private static func done(_ text: String) throws -> Bool {
         struct Result: Decodable { let done: Bool }
         return try JSONDecoder().decode(Result.self, from: Data(text.utf8)).done
@@ -576,6 +591,14 @@ public struct MCPLifeAPI: LifeAPI {
     public func sendComputerScreenInput(_ batch: ComputerScreen.Batch) async throws {
         try await client.sendComputerScreenInput(batch)
     }
+
+    public func readHostBackup() async throws -> HostBackup { try await client.readHostBackup() }
+
+    public func startHostBackup(_ folder: String) async throws -> String { try await client.startHostBackup(folder) }
+
+    public func saidBackupKeyKept() async throws { try await client.saidBackupKeyKept() }
+
+    public func sendTestNotification() async throws -> Bool { try await client.sendTestNotification() }
 
     public func reportToDeveloper(_ report: PhoneReport) async throws {
         try await client.reportToDeveloper(report)

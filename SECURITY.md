@@ -151,10 +151,11 @@ another is refused by `delegationRefusalOf`, as is any task from a child thread 
 on or not (its instructions, and the hook beside each `delegate_task` result, say a task still running at the turn's
 end is stopped and its result lost), never in a linked environment (an `environmentId` set, or a `target` the guard
 can't read: it would leave the Mac). The child thread
-is T3's: it gets no agent instructions, the same send guard on every call, and Life's tools only by a key of its own:
-T3's MCP gateway (patch 0015) admits a thread only when T3's own record (its `subagent` lineage and its parent's task
-row) shows the live turn's own run made it, and Life's server answers it under a key bound to that turn's power and
-revoked with it (`issueChildTurnCredential`); nothing under a later turn. Life's Stop reaches every descendant
+is T3's: it gets no agent instructions, the same send guard on every call, and Life's tools only through T3's MCP gateway
+(patch 0015): it admits a thread only when T3's own record (its `subagent` lineage and its parent's task row) shows the
+live turn's own run made it, then sends the turn's key, which the child never sees, with `x-t3-child-thread`, and Life's
+server makes the child's own key from it, bound to that turn's power and revoked with it (`issueChildTurnCredential`);
+nothing under a later turn. Life's Stop reaches every descendant
 (T3's `stopDelegatedTasks`). A turn stays open until every task its runs delegated has delivered its result: T3 brings
 each result to the root thread as a new run, which Life follows as the same turn (its key armed, its usage and tool calls
 counted in the turn's spending stop), and the turn ends once a run ends with no task still owing one (T3's task status and
@@ -400,6 +401,10 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   Never stored, logged or shown to a model; his card is answered only once the site shows him signed in; the browser
   closes 30 minutes after his sign-in began, and his Undo (even after the worker took his answer) closes it sooner. Off: nothing goes unless he submits a card's sign-in form or taps a saved login himself, and he can always pick another option; with no Chrome on the Mac (`canSignInNow`) no sign-in card is asked.
 - To his 1Password account's servers, through his own installed `op` CLI (version 2.18 or later, never bundled in Life.app; his ruling of 18 Dec 2026, `host/site-sign-in/one-password-op.ts`, `host/site-sign-in/one-password-vault.ts`): when he connected a read-only 1Password service account scoped to one vault (`SECRETS.onePassword`, mode 0600, out of every export and backup), Life runs `op` directly (no shell, stdin closed, bounded timeout, clean environment with `OP_SERVICE_ACCOUNT_TOKEN`, `OP_BIOMETRIC_UNLOCK_ENABLED=false`, a throwaway `OP_CONFIG_DIR`/`HOME` removed after, `OP_CACHE=false`, `PATH` and `TMPDIR` only, never reaching his desktop app's vaults) to verify the vault on Connect (`POST /vault/1password/connect`, phone-only, his ruling D4), list Login summaries when his full-screen sign-in card opens (`POST /sign-in/matches`, cached 60 s in gateway memory, never in `read_pending_owner_requests`, `read_matter`, pushes, iOS cache or agent tools), and reveal one login he tapped (`POST /sign-in/1password`, handed straight to Life's sign-in browser for the card's exact HTTPS origin and dropped after fill; nothing is written to 1Password). Status (`GET /vault/1password`, never in `read_settings`) and Disconnect (`POST /vault/1password/disconnect`) are phone-only (`isHisPhone`). Off: Disconnect in Settings → Privacy → More → Saved logins deletes `SECRETS.onePassword` and closes every 1Password-started sign-in.
+- To his iCloud Keychain, end-to-end encrypted by Apple: his backup's key, when he starts the backup from his phone (his "Yes, to all" of
+  23 Dec 2026). His computer hands it to his phone's app alone, over the end-to-end encrypted Mac link alone (`host/http/backup-routes.ts`:
+  never the web address, a connector tool, an agent or another paired app), until the phone says it has it, then never again; it is never logged.
+  iCloud Keychain off: it stays on that iPhone. Off: start the backup on the computer and keep the key oneself.
 - To the model provider he chose: the text Life reads, only through the hosts he chose and never one that keeps
   prompts (`docs/operations.md`, "Model engines"): his Claude (Anthropic, `api.anthropic.com`) or Codex (OpenAI, `chatgpt.com`) subscription through its own CLI, or with his
   key OpenRouter (`openrouter.ai`) or allmodels.io (`api.allmodels.io`). Phone & FaceTime call lines reach the model exactly as WhatsApp
@@ -554,13 +559,10 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   spoken answer, the words he tells Life, the names of up to 100 people marked Close or Regular each time Siri looks for someone, and, for the one person he asks to see, how close they are, their last exchange and their picture. Apple's software handles them on the phone or on
   Apple's servers: Siri AI's tools through its Private Cloud Compute (`Life/Siri/SiriIntents.swift`), the ordinary "Ask Life" shortcut, which carries only the question and the answer, through Siri itself (`AskLifeShortcut.swift`). Nothing is added to Spotlight. Turn it off there and the Mac refuses Siri's
   asks at once.
-- Phone field dictation defaults to Apple on-device Speech (`phone.dictation`: `phone`, `SpeechAnalyzer` after stop with no live streaming). No audio goes to Apple's servers. When Apple can't hear a recording (an `AppleDictationError`, an empty result, or words below 0.5 mean confidence, as another language than the phone's gives), and only then, the phone sends that one recording once, in memory, to the paired computer's `POST /dictation/transcript`, which hears it as its own `transcriber` switch says: locally under `local`, with its nonlocal turns sent to Microsoft MAI via OpenRouter under `hybrid`, or wholly to MAI under `mai` (`AppleThenHost`, the owner's ruling of 21 Dec 2026). An empty result under one second never goes; with no paired computer Apple's own result or error stands. Apple's system `AssetInventory` may download the locale's on-device speech model asset from Apple once when not yet installed; no user audio is sent. While recording, raw 16 kHz PCM is persisted to a local recovery file on the iPhone (`lifelog/dictation-recovery/`, excluded from iCloud backup) until transcribed words land in the draft or the user discards it, and at most 7 days.
-- When `phone.dictation` is set to `host` in Settings → Pendant → Speech to text → Dictation:
-  - Life and Messaging composers stream accumulated Ogg Opus audio to the paired Mac during recording for live previews (`X-Preview: 1`), then send the complete recording after stop (`POST /dictation/composer`). Each request carries only the audio the Mac doesn't hold yet; the voice server keeps the recording in memory, never on disk, until the final arrives or a minute of silence. Live previews always go only to the loopback Parakeet Ultra service (`POST /dictate`) with full priority over background voice-pipeline work and no provider fallback. Finals go there too, checked for language phrase by phrase; between two requests the service keeps only the words already settled and a digest of their audio in memory, about a minute at most, never audio. Only a final with a phrase of 2 s or more, or a second of sound left without words, outside the six local languages, when both `voice.transcriber` and `LIFE_CLOUD_SPEECH_SCOPE` are `hybrid`, follows `hybrid` routing (Parakeet locally; identified nonlocal turns of at least one second sent to Microsoft MAI on Azure via OpenRouter with zero data retention); otherwise a recording with no supported stretch returns no words while preserving the recovery audio for retry.
-- When `phone.dictation` is set to `remote` in Settings → Pendant → Speech to text → Dictation:
-  - Life and Messaging composers send the complete recording after stop, with no live preview (`POST /dictation/composer/remote`), and vocabulary hints that can name people, through the paired voice server to Microsoft MAI (`microsoft/mai-transcribe-2.5`) on Azure via OpenRouter (`zdr: true`, `data_collection: "deny"`, no redirects). Authorized solely by `LIFE_REMOTE_DICTATION_GRANTED=1` + `OPENROUTER_API_KEY` (never widening Pendant cloud transcription scope). Other phone fields remain on `POST /dictation/transcript`.
-  - Other phone field dictation goes to the voice server once recording stops (`POST /dictation/transcript`). No live audio is streamed.
-    It follows the same audio scope and vocabulary rules as pendant recordings. Turning transcription off stops processing.
+- Dictation in the iPhone app is heard on the iPhone by Apple's on-device speech (`SpeechAnalyzer`, in up to three languages of the iPhone's own list). No audio goes to Apple's servers; `AssetInventory` may download a language's speech model from Apple. When that hearing is doubtful (`Doubt`: Apple's error, no words where someone speaks, a mean word confidence under 0.75, or over 2 s of voice under no sure word), and only then, the recording goes, in memory, to the paired computer's `POST /dictation/composer` (`AppleThenHost`, the owner's rulings of 21 and 23 Dec 2026). With no paired computer it never leaves the iPhone.
+  - It may go before he stops: every 4 s the last 4 s are heard, and from the first doubtful ones on the recording so far is sent (`X-Preview: 1`) until he stops, also when he then cancels. The computer keeps those bytes in memory, never on disk, until the final or a minute without a request, and hears them with its loopback Parakeet alone, never the cloud.
+  - The final is heard as the computer's own `voice.transcriber` says: by loopback Parakeet under `local`; with identified nonlocal turns of at least one second sent to Microsoft MAI on Azure via OpenRouter (zero data retention, collection denied) under `hybrid`; whole to MAI under `mai`. Vocabulary hints, which can name people, go with what MAI hears. Set `voice.transcriber` to `local`, or turn transcription off, to stop those sends.
+  - While recording, raw 16 kHz PCM is kept in a recovery file on the iPhone (`lifelog/dictation-recovery/`, excluded from iCloud backup) until the words land or the user discards it, at most 7 days. The iPhone's `dictation.written` event says who heard it, the wait and the length, never words.
     See [Voice security](docs/voice/SECURITY.md).
 - While a "Hey Life" ask listens (the `heyLife` switch on), the phone sends the pendant's frames since the wake, about once a second, to the paired computer's `POST /dictation/hey-life` for his live words. Only its loopback Parakeet (`POST /dictate`, preview) hears them; never MAI, nothing kept, the words shown only on his phone (never in a push). Held while a quiet range touches any of it. A computer with no local speech service (Windows) gives no live words.
 - While a "Hey Life" ask listens, the words heard since "Hey Life", as text, go to the AI provider Life already uses, until the request is over: its fastest model says which line is the last still said to Life (`read_hey_life_request_end`, his phone alone, `host/status/hey-life-request-end.ts`). They may hold a few words from people nearby. No memory, date or id goes with them; the instructions name the owner, as in every model call. Life keeps none of it, neither the words nor the reply, and logs only counts, times and the outcome (the owner agreed on 22 Dec 2026). Off with Hey Life itself (Settings → Pendant).
@@ -578,12 +580,26 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   answers again (`apps/android/app/src/main/kotlin/com/ericedouard/life/ReadCache.kt`), his words not sent yet, and his asks until Life's record holds
   them (`thread/ThreadRecord.kt` beside it): in the app's own files, never backed up, deleted as the pairing ends (if Android
   stops the app at that very moment, when it next opens).
+  The photos and files he puts in a field, or shares into it, are kept there too (`files/PhoneFiles.kt` beside it) and go at once
+  to his own computer, before he sends. Nothing reads them there until his ask carries them. One he removes, or never sends, is
+  deleted there about a day after its upload. A copy of those he sent stays in the app's cache while his thread shows them.
+  What he shares from another app waits in the app's own files too, until the thread's field holds it, paired or not
+  (`apps/android/app/src/main/kotlin/com/ericedouard/life/share/SharedInbox.kt`).
   What he deletes goes from the entries kept at the next read. A link he taps in Life's words opens in the phone's app for it (a browser, mail, the
   dialer), which then sees its address.
-- The Android app's notifications of his thread (the words of an answer to his ask, never a card) are made on the phone, from
-  what it reads of Life itself: no push service sees them. Android keeps them until he opens the thread, dismisses them
-  or pairs again; what was notified is kept as entry ids, never words. Off: Android's notification settings
-  for Life, or sync off.
+  In the Android app, a file of his thread that he opens goes to the phone's app for it on his tap: that app reads a copy of
+  that one file while its page is open, and may keep what it read.
+- The Android app's notifications of his thread (the words of an answer to his ask or of a reminder he set, and a card Life marks as one that may
+  notify: its title, who asks, its question or its draft whole) are made on the phone, from what it reads of Life itself:
+  no push service sees them. How an answer from a card's notification went takes its place, with the words he typed until
+  they went. Any app he gave Android's notification access (a watch's companion, a car's, an automation) can read them all
+  whole and press their buttons as he would; Life marks a card's as not for other devices, which Android's own watch link follows and such
+  an app need not. He sees and stops those apps in Android's Settings, Notifications, Device and app notifications. An answer tapped on a card's
+  notification goes to his computer as one tapped in the app does: only for the version it showed, and, but for Later, only
+  while the phone is unlocked, whoever pressed it. So does his Done or Later on a reminder, and a reply he types on an answer, sent as his words
+  in the thread: only while the phone is unlocked too. Android keeps them until he opens or dismisses them, the card or the reminder is
+  answered, the reminder's time is over or he pairs again;
+  what was notified is kept as entry and card ids, never words. Off: Android's notification settings for Life, or sync off.
 - The Android app asks Android itself to check it is him (`BiometricPrompt`, the `USE_BIOMETRIC` permission) before it answers
   a Face ID check card. Android keeps his fingerprint, his face and his screen lock to itself: Life hears only that the check passed
   or why it did not, and sends only `ownerVerified: true` to his own computer.
@@ -693,8 +709,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   phone, ids only (his yes of 28 Nov 2026; `apps/push-relay/push.ts`): a push kind from a fixed list (a new card or a broken setup's fix, an appointment
   added to his calendar, a voice ask heard, answered or failed, a reminder of his ringing (sent as an answer), cards no longer open, the
   Pendant's audio waiting or processed, a new Life for his computer ready to install: its kind alone, never the version,
-  off with `updateChecks`; under his Only what I ask neither the appointment nor the update is pushed), a push level (passive, active or time-sensitive) and opaque push ids of 16 hex characters made with a
-  key that never leaves the Mac. Never a word of his or Life's, a ref, a name, a title or a count, and no badge: the
+  off with `updateChecks`, setup's one test notification, sent once by itself right after he allows notifications there; under his Only what I ask neither the appointment nor the update is pushed), a push level (passive, active or time-sensitive) and opaque push ids of 16 hex characters made with a
+  key that never leaves the Mac. A ring an iPhone of his holds as its own notification is not pushed to it (the phone hands Life its push token for that, and Life names it to the voice server by a digest); that notification's title and line are read over the connector and stay on his phone. Never a word of his or Life's, a ref, a name, a title or a count, and no badge: the
   phone counts what waits on him itself. An alert's words are fixed per kind ("Life needs your answer", "Added to your calendar", "Life heard
   you"…), the same for everyone, written where it is sent (`apps/push-relay/apns-request.ts`); his phone then reads the card or the
   event from the connector and writes the notification's text itself, on his lock screen and his Watch. When cards
@@ -702,14 +718,21 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   removes their notifications.
 - To Apple's push service (`api.push.apple.com`; `api.sandbox.push.apple.com` for a development build), from an
   install holding the app's own APNs key: the same pushes as above, ids only.
+- To Google's push service (`fcm.googleapis.com`, Firebase Cloud Messaging; the relay signs in at `oauth2.googleapis.com`),
+  once an Android phone has given its push token: the same
+  pushes as to Apple, ids only: a kind, a level and opaque push ids, never a word, a name, a title or a count, not even an
+  alert's fixed words, and never the Live Activity's. They go through Life's push relay from every install, which alone
+  holds the sending key, limited to sending messages; the relay sees the phone's Google push token as it sees Apple's.
+  Life's Android app gives no token yet, so nothing goes to Google until a version that does, which says here what Google
+  sees of the phone itself and how to turn it off.
 - To Life's push relay (`life-push.fly.dev`, `apps/push-relay`), from any install without the app's
-  own APNs key: the same pushes, ids only, plus the phone's push token, which is where they go. It sees one push's
-  kind, its ids and its level and the token, signs them with that key and sends them to Apple's push service, keeping
+  own APNs key, and from every install for an Android phone: the same pushes, ids only, plus the phone's push token, which is where they go. It sees one push's
+  kind, its ids and its level and the token, signs them with that key and sends them to Apple's push service (or Google's), keeping
   none of them but, in memory only, which Apple host last accepted each token (at most 10,000 tokens, the oldest
   forgotten first, gone on restart) so the next push goes there first; a log line has the kind, the token's first 8
   characters, the host that answered and its number of requests. Fly, and the relay's hourly limit per
   caller (in memory), see the Mac's IP address. It stops when no phone app is paired, or when the app is removed from
-  the phone: Apple then refuses its token, which is dropped.
+  the phone: Apple, or Google, then refuses its token, which is dropped.
 - Life's Live Activity, the one exception to ids only (the owner's rulings of 21 Dec 2026, for "Hey Life": "privacy
   not an issue, it's literally their phone and they decided to talk to it", and of 22 Dec 2026, for what he types in
   the app and for his agents' work): for an ask he spoke after "Hey Life" or typed in the phone's app, Life composes
@@ -754,6 +777,14 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   and requested files. The offline check uses a bundled sample. Inference uses local files.
   Skip the speech step to avoid these downloads. Cloud transcription requires its own selection. A Mac under 16 GB
   fetches the same software and the speaker model from the same hosts once cloud transcription is chosen.
+- ONNX Runtime reports its use to Microsoft (`mobile.events.data.microsoft.com`) unless told not to. Life turns that off in the
+  three places that load a build able to: the speech service on Windows and Linux (`apps/voice-identity/app.py`; on macOS
+  it doesn't use it), the "Hey Life" trainer on macOS and Windows (`apps/voice-server/scripts/retrain-wake-model.py`), and
+  the embedded T3 server on macOS and Windows (`t3-server.ts`). `ORT_DISABLE_TELEMETRY=1`, set before it loads, stops the
+  builds that send the reports themselves. The speech service's and the trainer's Windows build hands them to Windows
+  instead: Life calls `disable_telemetry_events()` right after loading it. One start event may come first, and Windows can
+  turn the events back on when a trace session starts or changes. Windows' diagnostic data setting decides whether any
+  of it leaves.
 - Downloads, which carry nothing of his but the Mac's IP address: the local semantic search model (EmbeddingGemma-300M,
   ~318 MB, `EMBEDDER_FILE`, `host/processes/embedder-model.ts`) downloaded on demand on macOS as soon as setup is
   complete and a phone is paired (`isSetUp() && hasPairedPhone()`) from Hugging Face
@@ -807,7 +838,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   bridge (with cookie steps running in a non-persistent `WKWebsiteDataStore` torn down on close); Life logs none and
   stores none but LINE's email and password (`SECRETS.networkForms`, mode 600, beside the bridges), with which it signs
   LINE back in itself on loopback once LINE signs it out, so he only confirms the PIN its card shows (his yes of 4 Dec 2026); the bridge keeps its session as when he links via the CLI (his yes of 26 Nov 2026; moved to host-only on
-  2 Dec 2026). From his phone's Life app alone (`reconnect_messaging_network`, the `phone` claim, his decisions of 17, 19 & 23 Dec 2026): signing in to a network that needs it, adding its bridge first where it isn't yet (the same install as at the Mac, only on his tap), over the end-to-end encrypted Mac link, supporting phone-number pairing code, QR code, one-time login code, Telegram 2FA password, LINE email/password + PIN (auto-submitting LINE's remembered Mac form when present, or remembering a newly entered form mode 600 on loopback), and isolated non-persistent WebView cookie sign-in for Instagram, Messenger, and LinkedIn (in memory only, never written to disk); never swaps an active login, and refuses app keys (those stay a Mac step on `LOCAL_PORT`).
+  2 Dec 2026). From his phone's Life app alone (`reconnect_messaging_network`, the `phone` claim, his decisions of 17, 19 & 23 Dec 2026): signing in to a network that needs it, adding its bridge first where it isn't yet (the same install as at the Mac, only on his tap), over the end-to-end encrypted Mac link, supporting phone-number pairing code, QR code, one-time login code, Telegram 2FA password, LINE email/password + PIN (auto-submitting LINE's remembered Mac form when present, or remembering a newly entered form mode 600 on loopback), and isolated non-persistent WebView cookie sign-in for Instagram, Messenger, and LinkedIn (in memory only, never written to disk); never swaps an active login, and refuses app keys (those stay a Mac step on `LOCAL_PORT`). Telegram knows the app by Life's own registration, the same `api_id` and `api_hash` in every release build (`telegram-app.json`), saved in the bridge's config on his own computer; it names Life, never him, and gives Life no access to any account. Keys he made himself are kept instead.
 - From the maintainer's phone install page (`scripts/release/ota-server.ts`, a checkout's tool on his own tailnet, not
   part of Life.app), once he turns its notifications on from the Home Screen copy: a web push per new phone build to
   Apple's web push service (`web.push.apple.com`, the only one it accepts), encrypted end to end to that phone (RFC 8291) and signed with a key kept
@@ -942,7 +973,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   a basic (undone). Nothing leaves the Mac; the notification is the Mac's own.
 - **Keys and sign-ins are Mac steps only**: no connector argument, Ask Life's words or phone field ever takes one (a model
   provider reads Ask Life's words). A key is entered on the Mac, in setup, where the helper verbs keep it. Exceptions: a
-  sign-in card's form (`POST /sign-in`, `POST /sign-in/code`, D1 of 17 Dec 2026, keeps nothing), and `POST /vault/1password/connect`
+  sign-in card's form (`POST /sign-in`, `POST /sign-in/code`, D1 of 17 Dec 2026, keeps nothing), his backup's key going the other way,
+  to his phone (`POST /backup/start`, above), and `POST /vault/1password/connect`
   (his ruling D4 of 18 Dec 2026: the token is pasted on his phone, `host/http/vault-connect-route.ts`;
   keeps `{token, vaultId, vaultName}` in `SECRETS.onePassword`, mode 0600, out of exports and backups, under the same Mac-user boundary
   as Life's other state files). And his word of 19 Dec 2026 (Vault 3b): a login he typed on a sign-in card is kept in

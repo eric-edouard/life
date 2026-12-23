@@ -64,6 +64,8 @@ public struct TypeStep: Equatable {
     public static let onboardingTitle = TypeStep(
         size: 30, weight: 650, style: .largeTitle, isDisplay: true, lineSpacing: 2)
     public static let onboardingLead = TypeStep(size: 17, weight: 450, style: .body, lineSpacing: 5)
+    /// The lines he reads aloud, held at arm's length.
+    public static let onboardingRead = TypeStep(size: 19, weight: 600, style: .title3, lineSpacing: 9)
     /// An unfolded header, words he or someone said.
     public static let header = TypeStep(size: 19, weight: 650, style: .title3)
     /// Spoken clip transcript (`--text-header` at reading weight, comfortable line spacing).
