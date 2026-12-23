@@ -63,7 +63,7 @@ export function requestsWithoutMatterByPartyOf<
   return by;
 }
 
-/** Currently-future `askAgainAt` timestamps across open matters, steps, and submitted requests so the inbox cache key rotates once the earliest shown `askAgainAt` passes. */
+/** Currently-future `askAgainAt` timestamps across open matters, steps, and submitted requests so the open requests cache key rotates once the earliest shown `askAgainAt` passes. */
 export const activeAskAgainKeyOf = (
   storedMatters: readonly BaseProjection["storedMatters"][number][],
   requestsForOwner: readonly SubmittedRequestForOwner[],

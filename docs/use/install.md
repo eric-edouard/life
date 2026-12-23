@@ -46,7 +46,7 @@ Life for Android isn't out yet. If you were given a test version, follow the [An
 
 ## On your iPhone
 
-You need an iPhone on iOS 26.5 or later. Siri needs iOS 27.3.
+You need an iPhone on iOS 26.5 or later. To ask through Siri, say "Ask Life", then your question.
 
 1. Install TestFlight, Apple's app for trying apps before they are released, from the App Store.
 2. Open the TestFlight link the person who gave you Life sent you, or the email invitation from TestFlight if they
@@ -65,7 +65,7 @@ If an older copy has no update button, wait for its update prompt or download th
 [latest release](https://github.com/eric-edouard/life/releases/latest). Quit Life, replace Life in Applications
 and open it again.
 
-On your iPhone, **Inbox** tells you which device needs an update. **Settings** shows your installed
+On your iPhone, **Settings** tells you which device needs an update. It shows your installed
 build and compatibility when the paired computer supports checks. Older versions need their first
 update by hand.
 

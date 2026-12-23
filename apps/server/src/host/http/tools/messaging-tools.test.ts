@@ -68,11 +68,12 @@ test("read_chat_list says sendsFromHere only to his phone's token (the `phone` c
   expect(again.owner.sendsFromHere).toBe(true);
 });
 
-test("chat-list-offered-with-no-source: with no messaging source only read_chat_list is offered, and it answers no chats", async () => {
+test("chat-list-offered-with-no-source: with no messaging source only read_chat_list and adding an app from his phone are offered, and the list answers no chats", async () => {
   set.sources([]);
   const listed = await callTool("tools/list", {});
   expect(listed.tools.map((t: { name: string }) => t.name)).toEqual([
     "read_chat_list",
+    "reconnect_messaging_network",
   ]);
   const answer = await toolAnswerOf("read_chat_list", {});
   expect(answer).toMatchObject({

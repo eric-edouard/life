@@ -4,6 +4,7 @@ import { dirname, isAbsolute, join } from "node:path";
 import { z } from "zod";
 
 import { AgentRole } from "./agent-role";
+import { clock } from "./clock";
 import { Reporting } from "./developer-reporting";
 import { Engine } from "./engine";
 import { keptReader } from "./file-read-cache";
@@ -119,6 +120,8 @@ export const Settings = z
       .optional(),
     /** The model runner for imports and historical model backfills; absent, his `engine` (`readBackfillEngine`). */
     backfillEngine: Engine.optional(),
+    /** Who draws the portraits on people's pages; absent, his `engine`, and only when that is Claude (`readPortraitEngine`). No other engine draws one. */
+    portraitEngine: Engine.extract(["claude"]).optional(),
     /**
      * The local day (`YYYY-MM-DD`) the backfill reads his history from: absent means no backfill. His pick of a range in
      * setup is the approval; the month's amount and the quota's reserve bound it (`host/night/backfill.ts`).
@@ -748,7 +751,7 @@ export function migrateSettingsFile(
     if (changed) {
       copyFileSync(
         path,
-        `${path}.before-conversion-${new Date().toISOString().slice(0, 10)}-${crypto.randomUUID()}`,
+        `${path}.before-conversion-${clock().toISOString().replaceAll(/[T:]/g, "-")}-${crypto.randomUUID()}`,
         constants.COPYFILE_EXCL
       );
       writeSettings(path, raw);

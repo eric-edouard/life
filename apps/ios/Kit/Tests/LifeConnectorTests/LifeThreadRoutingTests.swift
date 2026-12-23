@@ -13,7 +13,7 @@ import Testing
     var setup = Onboarding()
     setup.begin()
     let screen = Onboarding.screen(
-        MainSessionScreen(tab: "thread"), asking: setup.next(known: []), isOpeningShown: false)
+        MainSessionScreen(tab: "thread"), asking: setup.next(known: []), isQuestionShown: false)
     #expect(screen.tab == "thread")
     #expect(thread.ask("settings", screen: screen) != nil)
     #expect(thread.ask("How does this work?", screen: screen) != nil)

@@ -3,7 +3,7 @@ import type { AgentRole } from "../../core/agent-role";
 import type { OpenedBy } from "../../records/registered-agent";
 
 // Which matters registered agents hold, and which worker profile takes a matter (#2443, docs/tasks.md): the rules,
-// pure, for automatic assignment (`nextMatterAssignmentsOf`), Start, and the new matter check alike. Keyed by `matterId` alone. The facts come from the agent service's store (host's
+// pure, for automatic assignment (`nextMatterAssignmentsOf`), and Start alike. Keyed by `matterId` alone. The facts come from the agent service's store (host's
 // `heldByAgents`, `standingAgents`), which memory cannot read.
 
 /** How the agent service ends an agent whose matter looks over (no longer running) on a model's reading: it holds nothing after. */

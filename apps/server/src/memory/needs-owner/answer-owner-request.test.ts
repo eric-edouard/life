@@ -5,9 +5,6 @@ import { clock, DAY } from "../../core/clock";
 import type { RequestForOwnerGroup } from "../../core/request-for-owner-group";
 import type { NamingQueueItem } from "../../voice-server/voice-server-speakers";
 import { readCorrections } from "../corrections/corrections";
-import { readMatterLog } from "../matters/matter-events";
-import { readDismissedMatterIds } from "../matters/matter-index-reads";
-import { appendMatterEvent } from "../matters/matter-writer";
 import { laterUntilOf } from "../owner-requests/defer-owner-request";
 import { isLaterOptions } from "../owner-requests/owner-request-version";
 import type { RequestForOwner } from "../owner-requests/requests-for-owner";
@@ -22,7 +19,7 @@ import {
   answerRequestForOwner as answerWith,
   LATER,
 } from "./answer-owner-request";
-import type { InboxRequestForOwner } from "./owner-request-model";
+import type { OpenRequestForOwner } from "./owner-request-model";
 import { submitOwnerRequest } from "./submit-owner-request";
 import { agentQuestionVersionOf } from "./submitted-request-summary";
 
@@ -45,7 +42,7 @@ const requestOf = (
     group,
     kind: group,
     ref,
-  }) as unknown as InboxRequestForOwner;
+  }) as unknown as OpenRequestForOwner;
 const guess = requestOf("person:inf_kit", "guessed person", [
   "Kit",
   "+33600000001",
@@ -588,69 +585,6 @@ test("a voice's answer goes to lifelog for every turn of it: a known person is a
   }
 });
 
-test("a new matter: Dismiss writes control: dismissed in the log, Start asks the agent service with his words and writes nothing itself", async () => {
-  const steps = ["obs_000000000071", "unit_000000000072"];
-  const matter = requestOf("matter_000000000007", "new matter");
-  const view = (text: string) => ({
-    goal: { at: "2026-11-17T02:00:00Z", by: "life" as const, text },
-    id: matter.ref,
-    steps: steps.map((ref) => ({ ref })),
-  });
-  const people = spyOn(readPeopleModule, "readPeople").mockResolvedValue(
-    {} as never
-  );
-  const book = spyOn(
-    await import("../matters/matters"),
-    "readMatterBook"
-  ).mockResolvedValue([view("The boiler is serviced")] as never);
-  try {
-    const at = "2026-11-17T02:00:00.000Z";
-    appendMatterEvent({
-      at,
-      by: "owner",
-      goal: "The boiler is serviced",
-      kind: "opened",
-      matterId: matter.ref,
-      origin: "inferred",
-      people: [],
-      primary: { at, ref: "msg:whatsapp|m1" },
-      projects: [],
-      title: "Boiler service",
-    });
-    await answerRequest(matter, { options: ["dismiss"] });
-    expect(started).toEqual([]);
-    expect(
-      readMatterLog().some(
-        (e) =>
-          e.matterId === matter.ref &&
-          e.kind === "control" &&
-          e.action === "dismissed"
-      )
-    ).toBe(true);
-    expect(readDismissedMatterIds().has(matter.ref)).toBe(true);
-    // Only his app's tap starts an agent: a session's answer (the CLI) cannot.
-    await expect(
-      answerWith(matter, { cardVersion: VER, options: ["start"] }, "session")
-    ).rejects.toThrow("his own answer_request_for_owner");
-    const { done } = await answerRequest(matter, { options: ["start"] });
-    expect(done).toEqual([{ ask: "entry_000000000001" }]);
-    // His words sent with his tap reach the agent as `said` verbatim.
-    book.mockResolvedValue([view("Re-drafted since")] as never);
-    await answerRequest(matter, {
-      note: "The boiler is serviced",
-      options: ["start"],
-    });
-    expect(started).toEqual([
-      "The boiler is serviced",
-      "The boiler is serviced",
-    ]);
-    expect(said()).toEqual([]);
-  } finally {
-    book.mockRestore();
-    people.mockRestore();
-  }
-});
-
 test("your move: Mark step done closes the matter only after the last open step, Not yet keeps the step open without deferring the matter, Later holds the matter whole, Hand to an agent only while offered", async () => {
   const steps: [string, string] = ["obs_000000000081", "obs_000000000082"];
   const move = {
@@ -659,7 +593,7 @@ test("your move: Mark step done closes the matter only after the last open step,
     matter: { id: "matter_000000000081", name: "Garden fence" },
     options: [{ id: "done" }, { id: "start" }, { id: "not-yet" }],
     subject: steps[0],
-  } as unknown as InboxRequestForOwner;
+  } as unknown as OpenRequestForOwner;
   const people = spyOn(readPeopleModule, "readPeople").mockResolvedValue(
     {} as never
   );

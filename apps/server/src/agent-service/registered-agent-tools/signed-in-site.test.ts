@@ -10,7 +10,7 @@ import type {
 import { assignmentOf } from "../../agent-service-reads/agent-service-read";
 import { DAY } from "../../core/clock";
 import { SIGN_IN_FILES } from "../../core/paths";
-import { readOpenRequestForOwner } from "../../host/inbox/inbox";
+import { readOpenRequestForOwner } from "../../host/open-requests/open-requests";
 import { undoAnswer } from "../../host/owner-requests/answer-undo";
 import type { SiteRead } from "../../host/site-sign-in/sign-in-by-his-word";
 import {

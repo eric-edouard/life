@@ -9,7 +9,7 @@ import UniformTypeIdentifiers
 @Observable final class ShareRun {
     enum Step: Equatable {
         case adding
-        /// In the inbox, but iOS would not open Life.
+        /// In `SharedInbox`, but iOS would not open Life.
         case added
         /// Items that stayed out, each with why; whether any other went in.
         case leftOut([String], isSomeAdded: Bool)

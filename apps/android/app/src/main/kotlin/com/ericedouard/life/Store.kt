@@ -4,6 +4,7 @@ import android.content.Context
 import com.ericedouard.life.answers.AnswerStore
 import com.ericedouard.life.answers.Answers
 import com.ericedouard.life.answers.HostUnlock
+import com.ericedouard.life.cards.OwnerPrompt
 import com.ericedouard.life.connection.PhoneNetwork
 import com.ericedouard.life.connection.ReachStore
 import com.ericedouard.life.connection.SystemComputerNotice
@@ -12,6 +13,7 @@ import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.connector.answerRequestForOwner
 import com.ericedouard.life.maclink.AppMacLink
 import com.ericedouard.life.maclink.KeystoreSeal
+import com.ericedouard.life.onboarding.PermissionRefusals
 import com.ericedouard.life.onboarding.SetupStore
 import com.ericedouard.life.pairing.Half
 import com.ericedouard.life.pairing.PairingStore
@@ -20,6 +22,7 @@ import com.ericedouard.life.pendant.PendantAlerts
 import com.ericedouard.life.pendant.PendantStore
 import com.ericedouard.life.pendant.SystemPendantNotices
 import com.ericedouard.life.pendant.UploadWorker
+import com.ericedouard.life.settings.PairedApps
 import com.ericedouard.life.settings.SettingsModel
 import com.ericedouard.life.settings.SettingsStore
 import com.ericedouard.life.settings.SleepChoices
@@ -45,6 +48,7 @@ class Store(context: Context) {
     val network = PhoneNetwork(context)
     val pendant = PendantStore(prefs)
     val setup = SetupStore(prefs)
+    val refusals = PermissionRefusals(prefs)
     val reach = ReachStore(prefs, pairing, computerNotice, pendant::isSyncOn)
     val pendantAlerts = PendantAlerts(prefs, SystemPendantNotices(context), pendant::isSyncOn) { settings.phone.value }
     val outbox by lazy { Outbox(context.filesDir) }
@@ -61,6 +65,7 @@ class Store(context: Context) {
 
     val settingsModel by lazy { SettingsModel(::api, scope, settings::follow) }
     val sleepChoices by lazy { SleepChoices(settingsModel, scope) }
+    val pairedApps by lazy { PairedApps(settingsModel, scope) { pairing.load()?.endpoint?.clientId } }
 
     private val macLink by lazy { AppMacLink.of(context) }
     private val client by lazy { MCPClient(pairing, macLink::client) }
@@ -78,15 +83,17 @@ class Store(context: Context) {
     /** What his computer knows of his voice, under the pairing held now; null when not paired with its voice server. */
     fun ownerVoice(): OwnerVoiceAPI? = pairing.pairing?.let { OwnerVoiceAPI(it, macLink.client(it.macLink)) }
 
-    /** His answers, for as long as the app lives. Its two checks of him have no prompt yet: until then neither passes,
-     * so no answer that needs one leaves. */
+    /** Android's prompt that it is him, over `MainActivity`. */
+    val ownerPrompt = OwnerPrompt()
+
+    /** His answers, for as long as the app lives. Unlocking his computer from this phone is not built: it never passes. */
     val answers by lazy {
         Answers(
             call = { request, key, pairingId, onProgress -> LifeAPI(client, pairingId).answerRequestForOwner(request, key, onProgress) },
             records = AnswerStore(prefs),
             pairing = { pairing.load()?.pairingId },
             scope = scope,
-            check = { false },
+            check = ownerPrompt,
             unlock = { HostUnlock.Outcome.Cancelled },
         )
     }

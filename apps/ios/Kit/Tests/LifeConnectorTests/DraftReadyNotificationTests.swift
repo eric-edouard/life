@@ -55,7 +55,7 @@ import Testing
         extra: #","draft":{"to":"Mai","channel":"whatsapp","bubbles":["On my way","Ten minutes"]},"#
             + #""networkIdentity":{"network":"WhatsApp","handle":"+66000000000"}"#)
     let note: OwnerRequestNotification = try #require(
-        OwnerRequestNotification.of(pushId: "0123456789abcdef", inbox: inbox([card])))
+        OwnerRequestNotification.of(pushId: "0123456789abcdef", in: pendingRequests([card])))
     #expect(note.title == DraftReadyNotification.title(to: "Mai"))
     let suite: String = "draft-wording-\(UUID())"
     let defaults: UserDefaults = try #require(UserDefaults(suiteName: suite))

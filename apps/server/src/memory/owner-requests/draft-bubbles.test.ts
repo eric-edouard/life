@@ -254,7 +254,7 @@ test("multi-bubble-stops-on-new-message: Mai writing on the network between bubb
   expect(remainder?.delivered).toMatchObject({ silent: true });
 });
 
-test("multi-bubble-remainder-never-resends: answering the remainder sends only the unsent bubble, unblocked by the message that stopped the loop and its same-second sibling; it is typed, out of his inbox, its deadline the stop + 1 h; a next bubble that may have gone makes none", async () => {
+test("multi-bubble-remainder-never-resends: answering the remainder sends only the unsent bubble, unblocked by the message that stopped the loop and its same-second sibling; it is typed, out of the open requests, its deadline the stop + 1 h; a next bubble that may have gone makes none", async () => {
   const card = await typedBubbles();
   afterSend = (n) => {
     if (n === 2) {

@@ -4,6 +4,7 @@ import androidx.compose.runtime.snapshots.Snapshot
 import com.ericedouard.life.answers.Answers
 import com.ericedouard.life.answers.CallError
 import com.ericedouard.life.answers.HostUnlock
+import com.ericedouard.life.answers.OwnerCheck
 import com.ericedouard.life.answers.MemoryRecords
 import com.ericedouard.life.answers.answer
 import com.ericedouard.life.answers.card
@@ -59,7 +60,7 @@ class ThreadModelTest {
     /** Life's client and the phone's records as they stay when the app starts again. */
     private fun answers(scope: CoroutineScope) = Answers(
         { request, key, pairingId, onProgress -> LifeAPI(client, pairingId).answerRequestForOwner(request, key, onProgress) },
-        records, { store.held?.pairingId }, scope, check = { false }, unlock = { HostUnlock.Outcome.Cancelled }, pause = {},
+        records, { store.held?.pairingId }, scope, check = { OwnerCheck.Outcome.NotPassed("") }, unlock = { HostUnlock.Outcome.Cancelled }, pause = {},
     )
     private fun model(scope: CoroutineScope, reads: ReadCache? = null) = ThreadModel(api, answers(scope), scope, records, reads)
 
@@ -309,7 +310,7 @@ class ThreadModelTest {
     @Test fun aDamagedKeptPageIsNoPage() {
         val dir = createTempDirectory().toFile()
         val reads = ReadCache(dir) { store.held?.pairingId }
-        for (damaged in listOf("", "{\"items\":[{\"kind\"", "[]", "{\"opening\":{\"parts\":3}}")) {
+        for (damaged in listOf("", "{\"items\":[{\"kind\"", "[]", "{\"items\":3}")) {
             reads.write(store.held!!.pairingId, "thread", damaged)
             life.mcp = { exchange, _ -> exchange.answer(502) }
             runBlocking {
@@ -333,17 +334,6 @@ class ThreadModelTest {
         val arguments = Json.parseToJsonElement(body).jsonObject["params"]!!.jsonObject["arguments"]!!.jsonObject
         assertEquals("About Ask Kit: Why him?", arguments["words"]!!.jsonPrimitive.content)
         assertEquals(Json.parseToJsonElement("""{"open":"dec_000000000001","title":"Ask Kit"}"""), arguments["screen"])
-    }
-
-    @Test fun openingDecodesGreetingAndOptionalSubtitle() {
-        lateinit var model: ThreadModel
-        runBlocking {
-            model = model(this)
-            life.answer = { fixture("read_life_conversation.json") }
-            model.refresh()
-        }
-        assertEquals("Hi", model.page?.opening?.greeting)
-        assertEquals("Nothing's waiting on you.", model.page?.opening?.subtitle)
     }
 
     @Test fun askDispatchesProgressOnScopeThreadInOrderWithoutOverwritingCompletion() {

@@ -516,6 +516,8 @@ body{margin:0}main{padding-block:20px!important;flex-direction:row!important;ali
 <script type="module">
 import * as L from "../system/index.js";
 import { pie } from "../system/parts.js";
+import { DocumentBlock } from "../2026-12-01-thread-items/document.js";
+import { TableBlock } from "./app-v4-table.js";
 (function(){
 var PHRASE='Show me the dentist matter', MIC='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg>', UP='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 14 6-6 6 6"/><path d="M12 8v10"/></svg>', X='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>', STOP='<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3"/></svg>';
 var ph=document.getElementById('ph'), edgeEl=ph.querySelector('.edge'), cmp=document.getElementById('cmp'), thread=document.getElementById('thread');
@@ -1037,9 +1039,9 @@ var XB={
  text:function(v){return '<div class="xmd">'+v+'</div>';},
  items:function(v){return L.ItemsBlock({rows:v.map(function(r){return {face:r[0],line:r[2],person:r[3],title:r[1]};})});},
  pictures:function(v){var cls=['xp1','xp2','xp3'];return '<div class="xpics">'+v.shown.map(function(c,i){return '<button type="button" class="xpic '+cls[i]+'" data-xfull="pic" aria-label="Photo">'+(i===2&&v.more?'<span class="xmore">+'+v.more+'</span>':'<span class="xcap">'+c+'</span>')+'</button>';}).join('')+'</div>';},
- table:function(v){return L.TableBlock({groups:v.groups,unit:v.unit,total:v.total});},
+ table:function(v){return TableBlock({groups:v.groups,unit:v.unit,total:v.total});},
  phrase:function(v){return hook(L.PhraseBlock(v),'.xib:last-child',function(b){b.dataset.xfull='say';});},
- document:function(v){return L.DocumentBlock({kind:v.src,title:v.title,lines:v.lines,total:v.total});},
+ document:function(v){return DocumentBlock({kind:v.src,title:v.title,lines:v.lines,total:v.total});},
  day:function(v){return dayTL(v);},
  card:function(id){return cardHTML(id);},
  can:function(v){return '<div class="a-can">'+v.map(function(t){return '<button type="button" data-can>'+t+'</button>';}).join('')+'</div>';},

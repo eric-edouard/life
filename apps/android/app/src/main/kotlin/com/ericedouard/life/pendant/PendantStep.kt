@@ -52,7 +52,7 @@ object PendantStep : SetupStep {
                 when {
                     sync.access.needsSettings(isSyncOn) -> OpenSettings("nearby devices")
                     isSyncOn -> OmiPicker(sync, picked = app.setup::refresh)
-                    else -> Pill("Look for my Omi", primary = true, Modifier.fillMaxWidth()) { sync.set(true) }
+                    else -> Pill("Look for my Omi", primary = true, Modifier.fillMaxWidth()) { sync.look() }
                 }
             }
         }

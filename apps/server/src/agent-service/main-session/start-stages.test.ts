@@ -172,8 +172,11 @@ test("start-words-brief-not-goal: a start on a matter reports its stages, passes
   expect(
     openAssignmentOfMatter(agentService.db, "matter_00000000c001")?.said
   ).toBe("Test: watch matter 1");
+  // The receipt names its work, so what the owner adds later reaches it (`forward_owner_ask_to_agent` `to`).
   expect(result).toMatchObject({
     action: "start",
+    assignment: openAssignmentOfMatter(agentService.db, "matter_00000000c001")
+      ?.id,
     failed: null,
     nothingRunning: false,
     state: "started",

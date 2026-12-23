@@ -20,7 +20,7 @@ struct AIStep: View {
                     "Your agents send work and context to the ChatGPT or Claude subscription you choose here unless you’ve already picked an agent account. DeepSeek alone is for memory only."
                 )
             }
-            Part(at: Self.controlsPartIndex) { AIMemoryControls(setup: setup, showsLinkControls: false) }
+            Part(at: Self.controlsPartIndex) { AIMemoryControls(setup: setup, isAccountsPage: false) }
             if let note = setup.neverSleepNote {
                 Part(at: Self.controlsPartIndex + 1) {
                     Text(note)
@@ -31,7 +31,6 @@ struct AIStep: View {
             }
         }
         .task {
-            if setup.showsCodexControls { await setup.readCodexScope() }
             if setup.supervisor.info?.started == true { await setup.readAgents() }
         }
     }

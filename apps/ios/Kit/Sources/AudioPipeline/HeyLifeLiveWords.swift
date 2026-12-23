@@ -182,6 +182,9 @@ public final class HeyLifeLiveWords: Sendable {
         let receiptFrom: Date
         let receivedAt: Date
         let pageStamp: PageStamp?
+        /// Which boot of the pendant wrote it, and that boot's uptime when it starts.
+        let boot: UInt64?
+        let uptimeMs: Int64?
         let data: Data
     }
 
@@ -263,8 +266,11 @@ public final class HeyLifeLiveWords: Sendable {
 
     /// Each live pendant page (`StoredAudioPage`), retained in the bounded volatile pre-roll tail while enabled and
     /// appended to an active listening ask when intersecting its wake window. Rejects missing or unbounded timestamps.
+    /// `boot` and `uptimeMillis`: the pendant's own count at the first packet, which tells lost sound from a clock set
+    /// between two pages.
     public func observe(
-        packets: [Data], deviceTimeMillis: Int64, receivedAt: Date, pageIndex: UInt64? = nil
+        packets: [Data], deviceTimeMillis: Int64, receivedAt: Date, pageIndex: UInt64? = nil, boot: UInt64? = nil,
+        uptimeMillis: Int64? = nil
     ) {
         guard !packets.isEmpty, receivedAt.timeIntervalSince1970.isFinite else { return }
         let (durationMs, mulOverflow) = Int64(packets.count).multipliedReportingOverflow(
@@ -289,7 +295,8 @@ public final class HeyLifeLiveWords: Sendable {
             return
         }
         let allTimed = Self.timedPackets(
-            packets: packets, deviceTimeMillis: deviceTimeMillis, receivedAt: receivedAt, pageStamp: pageStamp)
+            packets: packets, deviceTimeMillis: deviceTimeMillis, receivedAt: receivedAt, pageStamp: pageStamp,
+            boot: boot, uptimeMillis: uptimeMillis)
         let timed = Self.nonQuiet(allTimed, guard: quiet)
         let kept = Set(timed.map(\.startMs))
         let quietDrop = allTimed.first { !kept.contains($0.startMs) }?.startMs
@@ -506,7 +513,9 @@ public final class HeyLifeLiveWords: Sendable {
             // Muxing joins packets without silence. A missing word can reverse an instruction.
             // Allow one packet of clock jitter, then leave the request to the ordinary spoken path.
             for (left, right) in zip(packets, packets.dropFirst()) {
-                let gap = right.startMs - left.endMs
+                guard let gap = Self.lostMillis(between: left, and: right) else {
+                    return .failure(.init("pendant_restarted"))
+                }
                 guard gap <= DeviceKind.packetMillis else {
                     return .failure(.init("packet_gap_\(gap)ms"))
                 }
@@ -864,13 +873,27 @@ public final class HeyLifeLiveWords: Sendable {
         let latest = Int64((at.timeIntervalSince1970 * 1000).rounded()) + DeviceKind.packetMillis
         let start = packets.indices.dropFirst().last {
             packets[$0].startMs <= latest
-                && packets[$0].startMs - packets[$0 - 1].endMs > DeviceKind.packetMillis
+                && lostMillis(between: packets[$0 - 1], and: packets[$0]) ?? .max > DeviceKind.packetMillis
         }
         return Array(packets[(start ?? 0)...])
     }
 
+    /// How much sound is missing between two packets; `nil` when the pendant restarted between them, so nothing tells.
+    /// Pages whose indexes follow each other are timed by the pendant's uptime: a clock set between them moves their
+    /// stamps, not their sound. With an index missing, stamps and uptime must both show none.
+    private static func lostMillis(between left: TimedPacket, and right: TimedPacket) -> Int64? {
+        if let before = left.boot, let after = right.boot, before != after { return nil }
+        let stamped = right.startMs - left.endMs
+        guard let before = left.uptimeMs, let after = right.uptimeMs, let leftPage = left.pageStamp?.pageIndex,
+            let rightPage = right.pageStamp?.pageIndex
+        else { return stamped }
+        let elapsed = Int64(clamping: (after &- before &- DeviceKind.packetMillis).magnitude)
+        return rightPage == leftPage || rightPage == leftPage + 1 ? elapsed : max(stamped, elapsed)
+    }
+
     private static func timedPackets(
-        packets: [Data], deviceTimeMillis: Int64, receivedAt: Date, pageStamp: PageStamp?
+        packets: [Data], deviceTimeMillis: Int64, receivedAt: Date, pageStamp: PageStamp?, boot: UInt64?,
+        uptimeMillis: Int64?
     ) -> [TimedPacket] {
         var result: [TimedPacket] = []
         result.reserveCapacity(packets.count)
@@ -885,6 +908,8 @@ public final class HeyLifeLiveWords: Sendable {
                     receiptFrom: receivedAt.addingTimeInterval(-remaining),
                     receivedAt: receivedAt,
                     pageStamp: pageStamp,
+                    boot: boot,
+                    uptimeMs: uptimeMillis.map { $0 &+ Int64(index) * DeviceKind.packetMillis },
                     data: data))
         }
         return result

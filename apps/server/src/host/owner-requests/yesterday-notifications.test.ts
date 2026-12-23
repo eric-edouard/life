@@ -170,7 +170,7 @@ describe("yesterday's notifications", () => {
     expect(over({ answer: { at: "2026-12-22T09:00:00.000Z" } })).toBe("held");
   });
 
-  test("a Face ID check he settled in place was never in his inbox", () => {
+  test("a Face ID check he settled in place was never in the open requests", () => {
     const inline = [
       line("2026-12-21T17:00:00.000Z", {
         rules: ["face id inline"],

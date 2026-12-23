@@ -104,8 +104,6 @@ public enum Motion {
     public static let pillLoading = Animation.spring(duration: 0.34, bounce: 0.14)
     public static let pillApproved = Animation.spring(duration: 0.44, bounce: 0.28)
     public static let pillIdle = Animation.spring(duration: 0.36, bounce: 0.12)
-    public static let setupList = Animation.spring(duration: 0.42, bounce: 0.08)
-    public static let setupAllSet = Animation.spring(duration: 0.46, bounce: 0.14)
 }
 
 extension Motion {
@@ -284,9 +282,6 @@ extension Motion {
     public static let onboardingTimings: [OnboardingBeat: Duration] = [
         .initialReveal: .milliseconds(30), .stageExit: .milliseconds(280),
         .stageHidden: .milliseconds(25), .stageSettle: .milliseconds(360),
-        .declinedReset: .milliseconds(180),
-        .allowPreDelay: .milliseconds(280), .settingsPreDelay: .milliseconds(300),
-        .allSet: .milliseconds(750),
     ]
 }
 

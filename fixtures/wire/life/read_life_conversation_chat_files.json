@@ -116,24 +116,21 @@
         "lifeLinks": [],
         "confirm": [],
         "matter": null,
-        "openingPart": null,
+        "isWaitingOnOwner": true,
         "pushId": "0123456789abcdef"
       },
       "state": "needs_you",
       "timeZone": "Africa/Lagos"
     }
   ],
-  "opening": {
-    "asks": [],
-    "greeting": "Hi",
-    "parts": [
-      {
-        "part": "now",
-        "refs": ["dec_000000000001"],
-        "says": "Here's what's waiting on you right now:"
-      }
-    ]
-  },
+  "openQuestions": [],
+  "setupTurnedOff": [
+    "fix:signed-out/instagram",
+    "fix:signed-out/messenger",
+    "fix:signed-out/telegram",
+    "fix:signed-out/linkedin",
+    "fix:broken/google"
+  ],
   "askJoinGapMs": 15000,
   "version": "fixed"
 }

@@ -149,6 +149,8 @@ const DONE: Record<string, string> = {
   "memory.matter-visual": "Made a picture for a task",
   "memory.nightly": "Finished the nightly review",
   "memory.pages": "Updated notes about people",
+  "memory.person-now": "Updated a person's page",
+  "memory.person-portrait": "Drew a person's portrait",
   "memory.persona": "Updated your profile",
   "memory.project-situation": "Updated project status",
   "memory.situation": "Updated your current situation",
@@ -179,6 +181,8 @@ const TRIED: Record<string, string> = {
   nightly: "finish the nightly review",
   "owner-step-look": "check your next steps",
   past: "copy past events to your calendar",
+  "person-now": "update a person's page",
+  "person-portrait": "draw a person's portrait",
   persona: "update your profile",
   poll: "check your sources",
   "project-situation": "update project status",
@@ -315,6 +319,7 @@ const WORD_OF_KIND: Record<LogKind, Word> = {
   "agent-service.move": upkeep("Moved an agent"),
   "agent-service.net": upkeep("Agents’ background work"),
   "agent-service.queued": upkeep("Told an agent about news"),
+  "agent-service.reminder": upkeep("Rang a reminder"),
   "agent-service.runtime": (line) =>
     isFailedLine(line)
       ? "An agent had a problem"

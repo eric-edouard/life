@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
 import { agentOf } from "../../agent-service-reads/agent-service-read";
+import { lifeSkillFileOf } from "../../core/paths";
 import { notDone } from "../../core/refused";
 import {
   publicPagePathOf,
@@ -27,7 +28,10 @@ import {
 import { turnsIn } from "../main-session/main-session-turn-state";
 import { activeTurnCredentialOf } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
-import { readForwardedOwnerAsk } from "../store/forwarded-ask-reads";
+import {
+  isTappedEntry,
+  readForwardedOwnerAsk,
+} from "../store/forwarded-ask-reads";
 import type { RegisteredAgentTool } from "./registered-agent-tool";
 import {
   agentToolCapabilitiesOf,
@@ -46,9 +50,9 @@ const UpdatePreferencesInput = z.strictObject({
   said: z.string().trim().min(1).max(8000).optional(),
 });
 
-/** Matches an owner quote strictly against the active current turn's words (exact whole ask or folded >=8-char quote). */
+/** Matches an owner quote strictly against the active current turn's words (exact whole ask or folded >=8-char quote), never words he only tapped. */
 function hasCurrentTurnQuote(
-  words: readonly { text: string }[],
+  words: readonly { isTap?: boolean; text: string }[],
   said: string | undefined
 ): boolean {
   const quote = said?.trim();
@@ -61,7 +65,8 @@ function hasCurrentTurnQuote(
   }
   return words.some(
     (w) =>
-      folded(w.text).out.trim() === wanted || locate(quote, [w.text]) !== null
+      w.isTap !== true &&
+      (folded(w.text).out.trim() === wanted || locate(quote, [w.text]) !== null)
   );
 }
 
@@ -94,7 +99,8 @@ const OwnerRequestInput = {
 
 /**
  * Refuses unless the owner asked: the main session quotes his words of this turn (`said`); a worker names an ask handed
- * to it from his thread (`ask`). A told ask without a thread entry is a tapped Start, whose words are Life's goal text.
+ * to it from his thread (`ask`). A tap is no ask of his: its words are Life's, whether an answer to its question or a
+ * Start (told without a thread entry).
  */
 function requireOwnerRequest(
   agentService: AgentService,
@@ -114,10 +120,11 @@ function requireOwnerRequest(
     return;
   }
   requireFullTurn(agentService, turn);
-  if (
-    ask === undefined ||
-    readForwardedOwnerAsk(agentService, s, ask).entry === undefined
-  ) {
+  const entry =
+    ask === undefined
+      ? undefined
+      : readForwardedOwnerAsk(agentService, s, ask).entry;
+  if (entry === undefined || isTappedEntry(agentService.db, entry)) {
     throw notDone(
       "Name in `ask` the ask of the owner's that was handed to you (`read_forwarded_owner_ask`) and asks for it. Without one, return the private preview."
     );
@@ -243,9 +250,9 @@ export function artifactToolsOf(
         }
       },
       says: [
-        "Store a private draft of a web page (`markdown` or `html`; `life:artifact:<id>/<rev>`), then `publish_web_page` when the owner asked for a page. Making a page takes minutes: the main session hands it to a worker, which publishes it too, and does only a quick fix itself. Before writing `html`, load the `frontend-design` skill, unless the owner asked for another skill or look.",
+        "Store a private draft of a web page (`markdown` or `html`; `life:artifact:<id>/<rev>`), then `publish_web_page` when the owner asked for a page. Making a page takes minutes: the main session hands it to a worker, which publishes it too, and does only a quick fix itself. Before writing `html`, read Life's `frontend-design` skill, unless the owner asked for another skill or look.",
         [
-          "Looks: the owner's own words and standing instructions win over the skill and over this (no skill tool: read `~/.agents/skills/frontend-design/SKILL.md`). Design for this very subject, from a phone's width up, in light and dark, by touch and by keyboard. Life's own look is the ground to start from (its colours, type and spacing as CSS variables, body padding, headings, links, tables): keep its calm where the subject asks for nothing else, and override what the design does not want, like the padding on a full-bleed page or a game that must fit the screen. Life adds the footer after the page, its mark included: never draw another, and leave it room.",
+          `Looks: the owner's own words and standing instructions win over the skill (\`${lifeSkillFileOf("frontend-design")}\`) and over this. Design for this very subject, from a phone's width up, in light and dark, by touch and by keyboard. Life's own look is the ground to start from (its colours, type and spacing as CSS variables, body padding, headings, links, tables): keep its calm where the subject asks for nothing else, and override what the design does not want, like the padding on a full-bleed page or a game that must fit the screen. Life adds the footer after the page, its mark included: never draw another, and leave it room.`,
           "Use the project's own brand when the page is for one of the owner's projects, with `useLifeTheme` off in `style`. `style` changes this page only, never the owner's defaults.",
           "`html` runs its own inline scripts, canvas and Web Audio: games, calculators and charts all work. It is one self-contained page: nothing loads from the network (scripts, fonts, images, fetch), and it can't save anything between visits (no storage, cookies, forms or alert dialogs). Put scripts and styles inline and pass images in `assets`, used by their `path` in `<img src>`. `warnings` names each thing that will not load: fix it and draft again with the same `artifactId`.",
           "`markdown` is for reports: links work, scripts do not run.",

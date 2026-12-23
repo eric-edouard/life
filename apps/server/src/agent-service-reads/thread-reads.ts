@@ -41,6 +41,7 @@ export const deletedThreadEntriesOf = (
     .all(JSON.stringify([...gone]));
 
 interface OwnerAskRow {
+  askKey: string | null;
   id: number;
   screen: string | null;
   words: string;
@@ -216,7 +217,7 @@ export const recentOwnerAsksBefore = (
 ): OwnerAskRow[] =>
   db
     .query<OwnerAskRow, [number]>(
-      `select id, words, screen from thread_entry where id < ? and deleted_at is null and turn_id is not null and words != '' order by id desc limit 10`
+      `select id, ask_key as askKey, words, screen from thread_entry where id < ? and deleted_at is null and turn_id is not null and words != '' order by id desc limit 10`
     )
     .all(entry);
 
@@ -235,7 +236,7 @@ export interface Exchange {
   words: string | null;
 }
 
-/** The `limit` newest exchanges before entry `entry` that ended, newest first, not deleted. */
+/** The `limit` newest exchanges before entry `entry` that ended, newest first, not deleted; a reminder's ring is none (`remindersTold`). */
 export const exchangesBefore = (
   db: Database,
   entry: number,
@@ -243,7 +244,7 @@ export const exchangesBefore = (
 ): Exchange[] =>
   db
     .query<Exchange, [number, number]>(
-      `select e.id, e.ask_key as askKey, e.words, e.answer, e.error, e.refs, e.follows, e.kind, e.acts, ${askFileNamesSqlOf("e")} as files from thread_entry e where e.id < ? and e.deleted_at is null and ((e.answered_at is not null and ${isAskSqlOf("e")}) or (e.words is null and e.answer is not null)) order by e.id desc limit ?`
+      `select e.id, e.ask_key as askKey, e.words, e.answer, e.error, e.refs, e.follows, e.kind, e.acts, ${askFileNamesSqlOf("e")} as files from thread_entry e where e.id < ? and e.deleted_at is null and e.kind is not 'reminder' and ((e.answered_at is not null and ${isAskSqlOf("e")}) or (e.words is null and e.answer is not null)) order by e.id desc limit ?`
     )
     .all(entry, limit);
 

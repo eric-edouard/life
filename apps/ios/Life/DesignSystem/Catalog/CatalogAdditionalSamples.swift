@@ -157,34 +157,6 @@ extension CatalogView {
                 ActionPill(isCompact: false, title: "Allow", state: .loading) {}
                 ActionPill(isCompact: false, title: "Allow", state: .approved) {}
             },
-            Sample("NumberedSteps") { NumberedSteps(steps: ["Open Settings", "Allow location"]) },
-            Sample("ChoiceCards") {
-                ForEach([-1, 0], id: \.self) { chosen in
-                    OptionCardGroup(
-                        options: [
-                            ("On your computer", "Words appear when you pause."),
-                            ("Instant", "Words appear as you speak."),
-                        ],
-                        chosen: chosen
-                    ) { _ in }
-                }
-            },
-            Sample("SetupExample") {
-                ForEach(PhoneAccess.allCases, id: \.self) { PermissionPreviewCard(access: $0) }
-            },
-            Sample("SetupDismissButton") { SetupDismissButton(label: "Dismiss") {} },
-            Sample("AllSetInlineCard") { AllSetInlineCard {} },
-            Sample("AirySetupRow") {
-                Row(
-                    access: .notifications,
-                    subtitle: "Get a tap when something needs you",
-                    isFlagged: false,
-                    isApproved: false,
-                    onToggle: {}
-                ) {
-                    ActionPill(title: "Allow") {}
-                }
-            },
             Sample("SpringPressStyle") {
                 Button("Press") {}.buttonStyle(SpringPressStyle())
             },
@@ -202,11 +174,6 @@ extension CatalogView {
                 OnboardingPairStage(scannerState: .notAsked) { Color.clear }
             },
             Sample("PairOtherOptionsSheet") { PairOtherOptionsSheet {} },
-            Sample("OnboardingCompactPreview") {
-                ForEach([PhoneAccess.notifications, .location, .microphone, .health], id: \.self) {
-                    PermissionPreviewCard(access: $0)
-                }
-            },
             Sample("OptionCard") {
                 OptionCard(title: "Omi", subtitle: "Worn as a necklace", isSelected: true, badge: nil) {}
                 OptionCard(

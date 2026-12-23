@@ -11,6 +11,7 @@ import { HEADERS, text } from "../connector/connector-http";
 import { isPhoneClient, readOAuthState } from "../connector/oauth-store";
 import { isUpdateChecksAllowed } from "../health/update-checks-policy";
 import { hostPlatform } from "../platform/host-platform";
+import { androidVersion } from "../status/android-version";
 import { pilotBuild } from "../status/pilot-build";
 import type { HostUpdateStatus } from "../updates/host-update-status";
 import { OFFER, readHostUpdateStatus } from "../updates/host-update-status";
@@ -162,6 +163,7 @@ function fallbackMigrationStatus(
 }
 
 const local = {
+  android: (dir: string, now: number) => androidVersion(dir, now),
   dir: DIR,
   enabled: () => isUpdateChecksAllowed(),
   now: realTime,
@@ -202,9 +204,16 @@ export function hostUpdateRoutes(host = local): Hono<Admitted> {
         const now = host.now();
         const rawStatus = readHostUpdateStatus(host.dir, now)?.status;
         if (!parsed) {
-          const build = host.pilot(host.dir, now);
-          if (build !== undefined && build !== "") {
-            headers.set("Life-Pilot-Build", build);
+          // Each phone's own newest version: GitHub is asked for no other's.
+          const isAndroid = c.req.query("phone") === "android";
+          const newest = isAndroid
+            ? host.android(host.dir, now)
+            : host.pilot(host.dir, now);
+          if (newest !== undefined && newest !== "") {
+            headers.set(
+              isAndroid ? "Life-Android-Version" : "Life-Pilot-Build",
+              newest
+            );
           }
           const status = rawStatus
             ? withMigrationOverlay(host.dir, rawStatus)

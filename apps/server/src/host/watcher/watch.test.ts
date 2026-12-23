@@ -32,6 +32,7 @@ import * as todoList from "../../todo-list/backend";
 import { apply, markPressHandled } from "../../voice-server/voice-server-feed";
 import { readJobStatuses } from "../health/job-status";
 import type { WatcherHealth } from "../health/watcher-health";
+import { readWatcherHealth, WATCHER_HEALTH } from "../health/watcher-health";
 import * as report from "../outputs/report";
 import * as runningCode from "../processes/running-code";
 import { hearPress, recordTranscriptUnavailablePress } from "./hear-press";
@@ -42,6 +43,7 @@ import * as todoListChanges from "./todo-list-changes";
 import { startTodoListRead } from "./todo-list-read";
 import {
   afterPoll,
+  beatQuiet,
   drainPendingPresses,
   fileDescriptions,
   hearPage,
@@ -72,6 +74,30 @@ test("a successful poll resets the errors and the lag; a failed one keeps the la
   expect(up.consecutiveErrors).toBe(0);
   expect(up.lagSec).toBe(0);
   expect(up.lastError).toBeNull();
+});
+
+test("quiet-watcher-beats: with no voice to poll, its record still says it runs, and keeps the voice server's cursor", async () => {
+  // Regression (#4994): a stopped watcher was never noticed without a voice source.
+  const was = readWatcherHealth();
+  try {
+    await Bun.write(
+      WATCHER_HEALTH,
+      JSON.stringify(afterPoll(null, at(0), ok("7"), at(0)))
+    );
+    setSystemTime(at(16));
+    beatQuiet();
+    expect(readWatcherHealth()).toMatchObject({
+      cursor: "7",
+      lastPollAt: at(16).toISOString(),
+    });
+  } finally {
+    setSystemTime();
+    if (was) {
+      await Bun.write(WATCHER_HEALTH, JSON.stringify(was));
+    } else {
+      rmSync(WATCHER_HEALTH, { force: true });
+    }
+  }
 });
 
 test("a watcher that never succeeded counts its lag from its start", (): void => {

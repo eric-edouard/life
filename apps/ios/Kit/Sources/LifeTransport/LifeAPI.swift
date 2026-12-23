@@ -65,6 +65,8 @@ public protocol LifeAPI: Sendable {
     func readRegisteredAgents(ifNot: String?) async throws -> VersionedReadResponse<RegisteredAgents>
     /// What his workers are doing now, besides Ask Life (`read_agent_work`): the pill and its page.
     func readAgentWork(ifNot: String?) async throws -> VersionedReadResponse<AgentWorkNow>
+    /// The next event of the calendar Life is given (`read_next_calendar_event`), for the Home Screen widget.
+    func readNextCalendarEvent() async throws -> NextCalendarEvent
     func changeRegisteredAgent(_ change: AgentSettingChange) async throws -> String
 
     /// His answer, to the Life it was decided for (`target`) and no other.
@@ -86,6 +88,8 @@ public protocol LifeAPI: Sendable {
         _ request: MainSessionRequest, answerKey: String?, onProgress: @escaping @Sendable (Data) -> Void
     ) async throws -> String
     func stopNotifiedAsk(key: String, for target: PairingTarget) async throws -> Bool
+    /// His tap on a reminder, on `target`: whether it stands, and how the reminder does. Safe to repeat.
+    func answerReminder(_ answer: ReminderAnswer, for target: PairingTarget) async throws -> ReminderAnswered
     /// His words for Life to remember (`save_owner_words_to_memory`), exactly as he confirmed them.
     func saveOwnerWordsToMemory(_ said: String) async throws -> String
     /// One to-do added to his list (`change_todo_item`): its JSON answer, `line` (what changed) and `result`.
@@ -115,7 +119,7 @@ public protocol LifeAPI: Sendable {
     ) async throws -> VersionedReadResponse<ChatList>
     /// One chat page (`read_messaging_chat_page`), as `ChatPage`: the newest, or before or after a cursor, or around a message.
     func readMessagingChatPage(
-        _ target: ChatPageTarget, before: String?, after: String?, around: MessageRef?, limit: Int?
+        _ target: ChatPageTarget?, before: String?, after: String?, around: MessageRef?, limit: Int?
     )
         async throws -> ChatPage
     /// His messages matching `q` (`search_chat_messages`), as `ChatSearch`, before `earlier`, only these networks.
@@ -191,7 +195,7 @@ public struct MCPLifeAPI: LifeAPI {
 
     public init(client: MCPClient) { self.client = client }
 
-    /// Only the card a push names (none once answered), with the inbox's counts: what a notification reads.
+    /// Only the card a push names (none once answered), with the counts: what a notification reads.
     public func readPendingOwnerRequests(pushId: String, for target: PairingTarget) async throws -> String {
         try await readPendingOwnerRequests(pushId: pushId, for: target, timeout: nil)
     }
@@ -345,6 +349,9 @@ public struct MCPLifeAPI: LifeAPI {
         try await VersionedReadResponse.decoded(
             try await client.call("read_agent_work", ReadPageRequest(ifNot: ifNot)), parse: AgentWorkNow.parsed)
     }
+    public func readNextCalendarEvent() async throws -> NextCalendarEvent {
+        try NextCalendarEvent.parsed(try await client.call("read_next_calendar_event", [String: String]()))
+    }
     public func changeRegisteredAgent(_ change: AgentSettingChange) async throws -> String {
         try await client.call("change_registered_agent", change)
     }
@@ -389,8 +396,17 @@ public struct MCPLifeAPI: LifeAPI {
     }
 
     public func stopNotifiedAsk(key: String, for target: PairingTarget) async throws -> Bool {
+        try Self.done(await client.call("ask_life", MainSessionRequest.stop, answerKey: key, for: target))
+    }
+
+    public func answerReminder(_ answer: ReminderAnswer, for target: PairingTarget) async throws -> ReminderAnswered {
+        let text = try await client.call(
+            "ask_life", MainSessionRequest.reminder(answer), answerKey: UUID().uuidString, for: target)
+        return try ReminderAnswered.parsed(text)
+    }
+
+    private static func done(_ text: String) throws -> Bool {
         struct Result: Decodable { let done: Bool }
-        let text = try await client.call("ask_life", MainSessionRequest.stop, answerKey: key, for: target)
         return try JSONDecoder().decode(Result.self, from: Data(text.utf8)).done
     }
 
@@ -451,12 +467,13 @@ public struct MCPLifeAPI: LifeAPI {
     }
 
     public func readMessagingChatPage(
-        _ target: ChatPageTarget, before: String?, after: String?, around: MessageRef?, limit: Int?
+        _ target: ChatPageTarget?, before: String?, after: String?, around: MessageRef?, limit: Int?
     ) async throws -> ChatPage {
         var arguments = ChatPageArguments(before: before, after: after, around: around, limit: limit)
         switch target {
-        case .chat(let chat): arguments.chat = chat
-        case .person(let person): arguments.person = person
+        case .chat(let chat)?: arguments.chat = chat
+        case .person(let person)?: arguments.person = person
+        case nil: break  // `around` alone: Life names the chat holding the message
         }
 
         return try await decodeWire(try await client.call("read_messaging_chat_page", arguments), as: ChatPage.self)

@@ -25,7 +25,7 @@ public enum LifeRefPage: Sendable, Equatable {
         ref.hasSuffix("/now") ? String(ref.dropLast("/now".count)) : ref
     }
 
-    /// Tapped `life:` or deep link (`RootView.open`): whole matter links keep `.matter` past held ending/new-matter asks.
+    /// Tapped `life:` or deep link (`RootView.open`): whole matter links keep `.matter` past a held "looks done" check.
     public static func forLink(_ ref: String, kind: String? = nil, hasHeldAsk: Bool = false) -> Self {
         let read: LifeRef = .init(ref)
         let isMatter: Bool = (kind == "matter" || (kind == nil && read.kind == .matter)) && !read.isThread

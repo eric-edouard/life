@@ -41,7 +41,7 @@ data class ActionFailure(
     val canTryAgain: Boolean get() = isRetryAllowed && !mayHaveHappened
 
     /** No byte of any try left this phone (`MCPClient` tells such a call from one cut off), so nothing can have gone. */
-    val hasNeverLeft: Boolean get() = kind == CallError.Unreachable.kind
+    val hasNeverLeft: Boolean get() = kind == CallError.Unreachable.kind || kind == CallError.UNSENT
 
     /** The line a failed answer shows, as is: who wrote since, else its reason, then, on a send that may have gone, where
      * to look before sending again (`channel`, else "the chat"). */
@@ -176,11 +176,15 @@ sealed class CallError(val reason: String, val kind: String) : Exception(reason)
     data object KeyUnusable : CallError(LifeError.KeyUnusable.reason, "key")
     data class Refused(val why: String) : CallError(why, "refused")
     data class Failed(val why: String) : CallError(why, "failed")
+    /** Life answered, but not to this call: it never left this phone, and goes again under the same key. */
+    data class Unsent(val why: String) : CallError(why, UNSENT)
 
     /** A drop worth repeating with the same key. */
-    val isTransient: Boolean get() = this == Unreachable || this == StreamDropped
+    val isTransient: Boolean get() = this == Unreachable || this == StreamDropped || this is Unsent
 
     companion object {
+        const val UNSENT = "unsent"
+
         /** An error as the machine names it. One it does not know keeps the tap's key: it may have come after the call left. */
         fun of(error: Exception): CallError = when (error) {
             is CallError -> error
@@ -193,8 +197,7 @@ sealed class CallError(val reason: String, val kind: String) : Exception(reason)
             LifeError.UnknownPhone -> Refused(LifeError.UnknownPhone.reason)
             LifeError.KeyUnusable -> KeyUnusable
             is LifeError.Refused -> Refused(error.reason)
-            // Never left: it may go again, under the same key.
-            is LifeError.Failed -> if (error.hasGone) Failed(error.reason) else Unreachable
+            is LifeError.Failed -> if (error.hasGone) Failed(error.reason) else Unsent(error.reason)
             else -> Failed(error.message ?: "Life ran into a problem.")
         }
     }

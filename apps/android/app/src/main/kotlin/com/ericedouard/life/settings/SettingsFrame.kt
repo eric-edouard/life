@@ -2,14 +2,16 @@ package com.ericedouard.life.settings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -45,12 +47,12 @@ interface SettingsPlace : Page
  * page comes to the front. `ask` is what "Ask for any change" at its foot speaks about. */
 @Composable
 fun SettingsFrame(
-    app: App, title: String, question: String? = null, ask: SettingsAsk? = null,
+    app: App, title: String, question: String? = null, ask: SettingsAsk = SettingsAsk.home,
     content: @Composable ColumnScope.(SettingsView) -> Unit,
 ) {
     val model = app.store.settingsModel
     WhileInFront { model.refresh() }
-    PageFrame(app, title, field = ask?.let { { AskForChange(app, it) } }) { padding ->
+    PageFrame(app, title, field = { AskForChange(app, ask) }) { padding ->
         SettingsColumn(padding) {
             question?.let { Said(it, isLarge = true) }
             val view = model.view
@@ -66,13 +68,13 @@ fun WhileInFront(read: suspend () -> Unit) {
     LaunchedEffect(owner) { owner.repeatOnLifecycle(Lifecycle.State.STARTED) { read() } }
 }
 
-/** Rows bring their own 16 points at each side (`ListItem`); everything else takes `inset`. */
+/** Rows bring their own 16 points at each side and their own room above and below; everything else takes `inset`. */
 @Composable
 fun SettingsColumn(padding: PaddingValues, content: @Composable ColumnScope.() -> Unit) {
     Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding), contentAlignment = Alignment.TopCenter) {
         Column(
             Modifier.widthIn(max = READING_WIDTH).fillMaxWidth().padding(horizontal = 4.dp).padding(bottom = 24.dp),
-            Arrangement.spacedBy(4.dp), content = content,
+            content = content,
         )
     }
 }
@@ -97,12 +99,14 @@ fun TryAgain(app: App, words: String) =
 fun Said(words: String, isProblem: Boolean = false, isLarge: Boolean = false) {
     val brand = Brand.current
     val color = if (isProblem) brand.flag else brand.muted
-    BasicText(words, Modifier.inset.padding(vertical = 4.dp), style = if (isLarge) body(color) else small(color))
+    BasicText(words, Modifier.inset.padding(vertical = 6.dp), style = if (isLarge) body(color) else small(color))
 }
 
-/** The way to change anything in words, at the foot of a page of Settings. */
+/** The way to change anything in words, at the foot of a page of Settings. It makes room while he types in a field of the page. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AskForChange(app: App, ask: SettingsAsk) {
+    if (WindowInsets.isImeVisible) return
     val brand = Brand.current
     Box(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)

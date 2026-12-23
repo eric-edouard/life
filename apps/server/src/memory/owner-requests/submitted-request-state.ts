@@ -513,7 +513,7 @@ export const stateOf = (
   const delivery = deliveryOf(d, now);
   if (
     delivery.state === "sent_back" ||
-    (delivery.state === "held" && !delivery.visibleInInbox)
+    (delivery.state === "held" && !delivery.visibleInLife)
   ) {
     return delivery.state;
   }

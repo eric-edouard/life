@@ -1,4 +1,9 @@
 import {
+  isRingOver,
+  reminderOfEntry,
+  reminderPushIdOf,
+} from "../../agent-service-reads/reminder-reads";
+import {
   isEntryOpen,
   threadEntryOf,
 } from "../../agent-service-reads/thread-reads";
@@ -31,8 +36,11 @@ export const threadPushIdOf = (entryId: number): string =>
 type ThreadPush = UnsentThreadPush["kind"] | "thread.heard";
 
 // Apple accepting the push says nothing about whether the phone displayed it.
-async function pushThread(stage: ThreadPush, entryId: number) {
-  const pushId = threadPushIdOf(entryId);
+async function pushThread(
+  stage: ThreadPush,
+  entryId: number,
+  pushId = threadPushIdOf(entryId)
+) {
   const accepted = await notifyPhone({ kind: stage, pushId });
   if (accepted) {
     log("thread.accepted", { entryId, stage });
@@ -88,9 +96,14 @@ function sendOutcome(db: Store, id: number) {
       return;
     }
     const row = threadEntryOf(db, id);
+    const reminder = reminderOfEntry(db, id);
     if (
       !row ||
       isGoneOf(deletionsNow().refs, row) ||
+      (reminder &&
+        (reminder.answered !== null ||
+          reminder.state !== "open" ||
+          isRingOver(reminder, clock()))) ||
       now - Date.parse(item.at) >= UNSENT_THREAD_PUSH_FOR_MS
     ) {
       replaceUnsentThreadPush(db, item);
@@ -102,7 +115,11 @@ function sendOutcome(db: Store, id: number) {
       replaceUnsentThreadPush(
         db,
         item,
-        (await pushThread(item.kind, id))
+        (await pushThread(
+          item.kind,
+          id,
+          reminder && reminderPushIdOf(reminder.id)
+        ))
           ? undefined
           : { ...item, attempts, nextAt }
       );

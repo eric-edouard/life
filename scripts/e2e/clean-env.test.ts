@@ -202,7 +202,6 @@ test("signInCodex drives real marker-emitting codex shim through cancel, retry, 
     const controller = new AbortController();
     const cancelRun = signInCodex({
       codexHome,
-      isOwn: false,
       resolveBinary: fakeResolve,
       signal: controller.signal,
     });
@@ -233,7 +232,6 @@ test("signInCodex drives real marker-emitting codex shim through cancel, retry, 
     expect(
       await signInCodex({
         codexHome,
-        isOwn: false,
         resolveBinary: fakeResolve,
       })
     ).toBe(0);
@@ -242,7 +240,7 @@ test("signInCodex drives real marker-emitting codex shim through cancel, retry, 
     const loginStarts = markers.filter(
       (m) => m.argv.length === 1 && m.argv[0] === "login"
     );
-    expect(markers.length).toBeGreaterThanOrEqual(4);
+    expect(markers).toHaveLength(3);
     expect(loginStarts).toHaveLength(1);
   } finally {
     clean.cleanup();

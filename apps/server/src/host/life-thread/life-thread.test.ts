@@ -7,7 +7,7 @@ import {
   test as it,
   spyOn,
 } from "bun:test";
-import { mkdirSync, rmSync } from "node:fs";
+import { appendFileSync, mkdirSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
 
 import { z } from "zod";
@@ -21,11 +21,15 @@ import { AGENT_SERVICE_STORE } from "../../core/paths";
 import { pushIdOf } from "../../core/push-id";
 import { setSettings } from "../../core/settings";
 import { StoredDraft } from "../../memory/asks/draft";
-import { HOW_ASKED } from "../../memory/asks/opening-part";
+import { HOW_ASKED } from "../../memory/asks/what-waits";
+import { ICON_PICKS } from "../../memory/ledger/icon-picks";
 import { answerSubmittedRequest } from "../../memory/needs-owner/answer-submitted-request";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import { agentQuestionCheckOf } from "../../memory/needs-owner/submitted-request-summary";
-import { rateSubmittedRequest } from "../../memory/owner-requests/owner-request-after-answer";
+import {
+  rateSubmittedRequest,
+  withdrawAnswer,
+} from "../../memory/owner-requests/owner-request-after-answer";
 import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
@@ -64,9 +68,10 @@ beforeEach(async () => {
   const who = await import("../../memory/people/read-people");
   const people = await who.readPeople();
   spies.push(
-    spyOn(await import("../inbox/inbox"), "readOpenRequests").mockResolvedValue(
-      []
-    ),
+    spyOn(
+      await import("../open-requests/open-requests"),
+      "readOpenRequests"
+    ).mockResolvedValue([]),
     spyOn(who, "readPeople").mockResolvedValue(people),
     spyOn(
       await import("../../memory/matters/matters"),
@@ -170,72 +175,40 @@ it("a thread item's one state: open needs him unless his Later holds it; answere
   ).toBe("outdated");
 });
 
-// His opening screen in three parts (his words of 4 Dec 2026): what waits on him now, Life's questions, done or still on.
-it("the opening screen: a plain greeting, and each part's asks in the inbox's order; the cards the thread lacks ride with it", async () => {
-  const check = (ref: string, group: string, isBlocking?: boolean) =>
-    ({
-      at: null,
-      group,
-      matter: null,
-      onMatters: [],
-      ref,
-      ...(isBlocking !== undefined && {
-        [HOW_ASKED]: { isBlocking, isMoveHidden: false },
-      }),
-    }) as never;
+// Nothing he has waiting may become unreachable (the owner, 23 Dec 2026): the first page holds every open request, so a
+// link, an answer's items block, a matter or a person's page can draw any of them.
+it("the first page holds every open request of Life's own, his steps and endings included; one an agent asked only once delivered; an older page none", async () => {
   spies.push(
-    spyOn(await import("../inbox/inbox"), "readOpenRequests").mockResolvedValue(
-      [
-        check("fix:signed-out/line", "fix"),
-        // Not delivered yet (the gate holds it): on no part.
-        check("dec_b", "agent question"),
-        check("move:due", "your move", true),
-        check("move:later", "your move", false),
-        check("voice:v1", "voice"),
-        check("new:m1", "new matter"),
-        check("ending:m2", "ending"),
-      ]
-    )
+    spyOn(
+      await import("../open-requests/open-requests"),
+      "readOpenRequests"
+    ).mockResolvedValue([
+      check("fix:signed-out/line", "fix", null),
+      // Not delivered yet: the gate holds it.
+      check("dec_b", "agent question", null),
+      check("move:due", "your move", null),
+      check("voice:v1", "voice", null),
+      check("ending:m2", "ending", null),
+      {
+        ...(check("move:hidden", "your move", null) as object),
+        [HOW_ASKED]: { isMoveHidden: true },
+      } as never,
+    ])
   );
-  const first = (await readLifeConversation()) as {
-    items: { ref?: string }[];
-    opening: { asks: { ref: string }[] };
-  };
-  expect(first).toMatchObject({
-    opening: {
-      greeting: "Hi",
-      parts: [
-        {
-          part: "now",
-          refs: ["fix:signed-out/line", "move:due"],
-          says: "Here's what's waiting on you right now:",
-        },
-        {
-          part: "questions",
-          refs: ["voice:v1", "new:m1"],
-          says: "When you have a moment, I have a few questions:",
-        },
-        {
-          part: "done",
-          // What Life has evidence is done first, then his step not due (his pick of 6 Dec 2026).
-          refs: ["ending:m2", "move:later"],
-          says: "Done, or still on?",
-        },
-      ],
-    },
-  });
-  expect((first.opening as { subtitle?: string }).subtitle).toBeUndefined();
-  // His steps and endings stay out of the thread; the phone draws them from `opening.asks`.
-  const inThread = first.items.map((i) => i.ref);
-  expect(inThread).not.toContain("move:due");
-  expect(inThread).not.toContain("ending:m2");
-  expect(first.opening.asks.map((a) => a.ref)).toEqual([
-    "move:due",
+  const refsOf = (page: unknown) =>
+    (page as { items: { ref?: string }[] }).items
+      .map((i) => i.ref ?? "")
+      .toSorted((a, b) => a.localeCompare(b));
+  const first = await readLifeConversation();
+  expect(refsOf(first)).toEqual([
     "ending:m2",
-    "move:later",
+    "fix:signed-out/line",
+    "move:due",
+    "voice:v1",
   ]);
+  expect(first).not.toHaveProperty("opening");
   const older = await readLifeConversation({ before: clock().toISOString() });
-  expect((older as { opening?: unknown }).opening).toBeUndefined();
+  expect(refsOf(older)).toEqual([]);
 });
 
 it("an entry whose answer cites what he deleted is hidden; a blanked entry is gone; the rest show, oldest first", async () => {
@@ -567,7 +540,7 @@ it("an old open card shows only on the first page; after it closes it belongs to
   );
   recordDelivered(id, { rules: ["good moment"], verdict: "deliver" }, asked);
   const checks = spyOn(
-    await import("../inbox/inbox"),
+    await import("../open-requests/open-requests"),
     "readOpenRequests"
   ).mockResolvedValue([
     {
@@ -580,10 +553,8 @@ it("an old open card shows only on the first page; after it closes it belongs to
   ] as never);
   const first = (await readLifeConversation()) as {
     items: { ref?: string }[];
-    opening: { parts: { refs: string[] }[] };
   };
   expect(first.items.map((i) => i.ref)).toContain(id);
-  expect(first.opening.parts[0]?.refs).toEqual([id]);
   const before = new Date(asked.getTime() + 86_400_000).toISOString();
   const older = (await readLifeConversation({ before })) as typeof first;
   expect(older.items.map((i) => i.ref)).not.toContain(id);
@@ -602,6 +573,18 @@ it("an old open card shows only on the first page; after it closes it belongs to
   ]);
 });
 
+const Page = z.object({
+  items: z.array(
+    z.object({
+      isOpen: z.boolean().optional(),
+      ref: z.string().optional(),
+      requestForOwner: z.unknown(),
+    })
+  ),
+});
+const pageItemOf = async (ref: string) =>
+  Page.parse(await readLifeConversation()).items.find((i) => i.ref === ref);
+
 const check = (ref: string, group: string, at: string | null) =>
   ({
     about: [],
@@ -612,43 +595,262 @@ const check = (ref: string, group: string, at: string | null) =>
     ref,
   }) as never;
 
-it("an open fix check is on the first page with 100 older asks; ending checks are no ask at all", async () => {
+it("an open fix check is on the first page with 100 older asks", async () => {
   const checks = [
     ...Array.from({ length: 100 }, (_, i) =>
       check(`name:p${i}`, "name", "2026-11-20T10:00:00.000Z")
     ),
     check("fix:signed-out/line", "fix", null),
-    ...["a", "b", "c"].map((m) => check(`ending:${m}`, "ending", null)),
   ];
-  spyOn(await import("../inbox/inbox"), "readOpenRequests").mockResolvedValue(
-    checks
-  );
+  spyOn(
+    await import("../open-requests/open-requests"),
+    "readOpenRequests"
+  ).mockResolvedValue(checks);
   const { items } = (await readLifeConversation()) as {
     items: { ref?: string; state: string }[];
   };
   expect(items.some((i) => i.ref === "fix:signed-out/line")).toBe(true);
-  expect(items.some((i) => i.ref?.startsWith("ending:"))).toBe(false);
   expect(items.filter((i) => i.state === "needs_you")).toHaveLength(101);
 });
 
-// Regression case home-lost-your-move (4 Dec 2026): his urgent your move cards left his opening screen with the thread;
-// they ride in `opening` (its part and its card), never in the thread.
-it("a due your move card opens his screen, never the thread", async () => {
-  entry("Who drives me tomorrow?", []);
-  spyOn(await import("../inbox/inbox"), "readOpenRequests").mockResolvedValue([
-    check("voice:v1", "voice", null),
+// Regression case thread-page-builds-matters-twice (23 Dec 2026): the page built the whole book again for its icons, holding his dictation meanwhile.
+it("thread-page-builds-matters-twice: a page takes its matters from the open requests' read, never a second one", async () => {
+  const { readMatterBook } = await import("../../memory/matters/matters");
+  // A blank line moves the looks' key, so an earlier test's kept looks never answer.
+  appendFileSync(ICON_PICKS, "\n");
+  await readLifeConversation();
+  expect(readMatterBook).not.toHaveBeenCalled();
+});
+
+const deletionOf = (refs: string[]) => ({
+  at: new Date().toISOString(),
+  cuts: [],
+  kind: "deleted" as const,
+  oldHashes: [],
+  refs,
+  said: "0123456789abcdef",
+  schemaVersion: 1 as const,
+  shown: [],
+  withSources: false as const,
+});
+
+/** The open requests' first read, with `act` landing just before it ends: what he does while a page is being read. */
+const whileOpenRequestsAreRead = async (cards: never[], act: () => unknown) => {
+  let isFirst = true;
+  return spyOn(
+    await import("../open-requests/open-requests"),
+    "readOpenRequests"
+  ).mockImplementation(async () => {
+    if (isFirst) {
+      isFirst = false;
+      await act();
+      return cards;
+    }
+    return [];
+  });
+};
+
+// Regression case deleted-mid-read-still-sent (23 Dec 2026): a page held what it read before its waits, so a deletion landing in one still sent the words.
+describe("deleted-mid-read-still-sent", () => {
+  afterEach(() => rmSync(CORRECTIONS, { force: true }));
+
+  it("an entry he deletes while its page is read is not on it, by thread or by push", async () => {
+    entry("Where is the spare key?", []);
+    await whileOpenRequestsAreRead([], () =>
+      appendJsonl(CORRECTIONS, Correction, [deletionOf(["thread:1"])])
+    );
+    const page = JSON.stringify(await readLifeConversation());
+    expect(page).not.toContain("spare key");
+    rmSync(CORRECTIONS, { force: true });
+
+    appendFileSync(ICON_PICKS, "\n");
+    spyOn(
+      await import("../../memory/matters/matters"),
+      "readMatterBook"
+    ).mockImplementationOnce(() => {
+      appendJsonl(CORRECTIONS, Correction, [deletionOf(["thread:1"])]);
+      return Promise.resolve([]);
+    });
+    const pushed = await readLifeConversation({ pushId: pushIdOf("thread:1") });
+    expect(JSON.stringify(pushed)).not.toContain("spare key");
+  });
+
+  it("Life's own card read before his deletion is read again", async () => {
+    const reads = await whileOpenRequestsAreRead(
+      [check("voice:v1", "voice", null)],
+      () => appendJsonl(CORRECTIONS, Correction, [deletionOf(["unit_a"])])
+    );
+    expect(JSON.stringify(await readLifeConversation())).not.toContain(
+      "voice:v1"
+    );
+    expect(reads).toHaveBeenCalledTimes(2);
+  });
+
+  it("a your move card he ended leaves the page when he deletes it mid-read", async () => {
+    const controls = await import("../../memory/matters/matter-controls");
+    spies.push(spyOn(controls, "isMoveEndBack").mockReturnValue(true));
+    appendJsonl(CORRECTIONS, Correction, [
+      {
+        at: new Date().toISOString(),
+        items: [],
+        kind: "move-ended",
+        matter: "matter_gate",
+        ref: "move:matter_gate/step",
+        schemaVersion: 1,
+        steps: ["obs_gate"],
+        title: "Fix the gate",
+      },
+    ]);
+    expect(JSON.stringify(await readLifeConversation())).toContain(
+      "Fix the gate"
+    );
+    await whileOpenRequestsAreRead([], () =>
+      appendJsonl(CORRECTIONS, Correction, [deletionOf(["obs_gate"])])
+    );
+    expect(JSON.stringify(await readLifeConversation())).not.toContain(
+      "Fix the gate"
+    );
+  });
+});
+
+// Regression case answered-mid-read (23 Dec 2026): the cards were read before the open ones, so one he answered meanwhile showed closed with no answer.
+it("answered-mid-read: a card he answers and rates while the page is read shows closed, with his answer and his mark", async () => {
+  const now = new Date(Date.now() - 3_600_000);
+  const { id } = await submitOwnerRequest(
+    "agent_service",
     {
-      ...(check("move:m1/step", "your move", null) as object),
-      [HOW_ASKED]: { isBlocking: true, isMoveHidden: false },
+      agent: "agt_0123456789ab",
+      ask: "Pick a day for the plumber",
+      context: "A made-up reason to ask.",
+      deadline: new Date(Date.now() + 2 * DAY).toISOString(),
+      onSilence: null,
+      options: [
+        { id: "tue", label: "Tuesday" },
+        { id: "wed", label: "Wednesday" },
+      ],
+      question: "Which day suits you?",
+      title: "Book the plumber",
     },
-  ] as never);
-  const { items, opening } = (await readLifeConversation()) as {
-    items: { at: string; kind: string; ref?: string }[];
-    opening: { asks: { ref: string }[]; parts: { refs: string[] }[] };
+    now
+  );
+  recordDelivered(id, { rules: ["good moment"], verdict: "deliver" }, now);
+  for (const cards of [[], [check(id, "agent question", now.toISOString())]]) {
+    await whileOpenRequestsAreRead(cards, async () => {
+      if (cards.length === 0) {
+        await answerSubmittedRequest(id, ["tue"], undefined, {
+          now,
+          via: "connector",
+        });
+        rateSubmittedRequest(id, "good", now);
+      }
+    });
+    expect(await pageItemOf(id)).toMatchObject({
+      isOpen: false,
+      requestForOwner: {
+        answer: { options: ["tue"] },
+        rate: { mark: "good" },
+      },
+    });
+  }
+});
+
+/** The open requests as the cards say when their read starts, `act` landing just before the first one ends. */
+const whileCardsAreReadOpen = async (act: () => unknown) => {
+  let isFirst = true;
+  return spyOn(
+    await import("../open-requests/open-requests"),
+    "readOpenRequests"
+  ).mockImplementation(async () => {
+    const open = agentQuestionsNow()
+      .filter((d) => d.state === "open")
+      .map((d) => check(d.id, "agent question", d.at));
+    if (isFirst) {
+      isFirst = false;
+      await act();
+    }
+    return open;
+  });
+};
+
+/** A made-up card of `agent`, delivered, its draft into one group chat when `text` is given. */
+const askedCard = async (agent: string, text?: string) => {
+  const now = new Date();
+  const draft = {
+    channel: "whatsapp" as const,
+    styleDigest: "none",
+    text: text ?? "",
+    to: "Climbing group",
   };
-  expect(opening.parts[0]?.refs).toEqual(["move:m1/step"]);
-  expect(opening.asks.map((a) => a.ref)).toEqual(["move:m1/step"]);
-  expect(items.map((i) => i.ref).filter(Boolean)).toEqual(["voice:v1"]);
+  const isDraft = text !== undefined;
+  const { id } = await submitOwnerRequest(
+    "agent_service",
+    {
+      agent,
+      context: "A made-up reason to ask.",
+      deadline: new Date(Date.now() + 2 * DAY).toISOString(),
+      ...(isDraft ? { draft } : {}),
+      options: [
+        {
+          id: "send",
+          label: "Send it",
+          ...(isDraft ? { outgoing: true } : {}),
+        },
+        { id: "skip", label: "Skip" },
+      ],
+      question: "Send this?",
+      title: "Reply to the group",
+    },
+    now,
+    () => Promise.resolve({ ...draft, chat: "120363@g.us" })
+  );
+  recordDelivered(id, { rules: ["good moment"], verdict: "deliver" }, now);
+  return id;
+};
+
+// Regression case opened-mid-read-shows-closed (23 Dec 2026): only a deletion made the page read the open cards again.
+describe("opened-mid-read-shows-closed", () => {
+  const skip = (id: string) =>
+    answerSubmittedRequest(id, ["skip"], undefined, { via: "connector" });
+
+  it("a card released by his answer while the page is read shows open", async () => {
+    const held = await askedCard("agt_0a0a", "See you at seven");
+    const waiting = await askedCard("agt_0b0b", "See you at eight");
+    expect(agentQuestionsNow().find((d) => d.id === waiting)?.state).toBe(
+      "waiting"
+    );
+    await whileCardsAreReadOpen(() => skip(held));
+    expect(await pageItemOf(waiting)).toMatchObject({ isOpen: true });
+  });
+
+  it("a card whose answer he undoes while the page is read shows open", async () => {
+    const id = await askedCard("agt_0a0a");
+    await skip(id);
+    await whileCardsAreReadOpen(() => withdrawAnswer(id));
+    expect(await pageItemOf(id)).toMatchObject({ isOpen: true });
+  });
+});
+
+// Regression case thread-never-unchanged (23 Dec 2026): each read stamped an undated request with its own instant, so his phone took the whole page every time.
+it("an undated request leaves the version alone: a later read with nothing new is unchanged", async () => {
+  const open = spyOn(
+    await import("../open-requests/open-requests"),
+    "readOpenRequests"
+  );
+  const undated = [
+    check("voice:v1", "voice", null),
+    check("move:m1/step", "your move", null),
+  ];
+  open.mockResolvedValue(undated);
+  const first = (await readLifeConversation()) as { version: string };
+  await Bun.sleep(5);
+  expect(await readLifeConversation({ ifNot: first.version })).toEqual({
+    unchanged: true,
+    version: first.version,
+  });
+  open.mockResolvedValue([...undated, check("voice:v2", "voice", null)]);
+  expect(
+    await readLifeConversation({ ifNot: first.version })
+  ).not.toHaveProperty("unchanged");
 });
 
 it("a card carries its matters' icons for the row's face; a matter with none stays as it was", () => {
@@ -726,14 +928,14 @@ it("other-message-files-open: read_life_conversation mints recent and quoted cha
     throw new Error("Missing fixture card");
   }
   const open = spyOn(
-    await import("../inbox/inbox"),
+    await import("../open-requests/open-requests"),
     "readOpenRequests"
   ).mockResolvedValue([
     {
       ...shownCardOf(agentQuestionCheckOf(asked, { statuses: {} })),
       confirm: [],
       matter: null,
-      openingPart: null,
+      isWaitingOnOwner: true,
       pushId: "0123456789abcdef",
     },
   ]);

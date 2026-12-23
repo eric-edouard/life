@@ -73,9 +73,9 @@ equivalents come from platform knowledge, not a docs check: confirm each API aga
 
 | Id | Feature | iOS source | Calls | Now | Android way | iPhone assumption |
 | --- | --- | --- | --- | --- | --- | --- |
-| C44 | Offers the bundled update only to versions it is safe on | `Kit/PendantProtocol/OmiFirmwareUpdate.swift` | | missing | Same rules, same pinned SHA-256 | |
-| C45 | Needs 30% battery or a charger | same | | missing | Same | |
-| C46 | Warns that recordings from 3.0.19 and older cannot be read afterwards | `OmiUpdateCard.swift` | | missing | Dialog | |
+| C44 | Offers the bundled update only to versions it is safe on | `Kit/PendantProtocol/OmiFirmwareUpdate.swift` | | partial: the rules, tested; nothing on screen yet | Same rules, same pinned SHA-256 | |
+| C45 | Needs 30% battery or a charger | same | | partial: the rule, tested; nothing on screen yet | Same | |
+| C46 | Warns that recordings from 3.0.19 and older cannot be read afterwards | `OmiUpdateCard.swift` | | partial: it can’t start without his yes to the loss; no dialog yet | Dialog | |
 | C47 | Shows upload progress and restart, and cannot be dismissed while running | `OmiUpdateCard.swift`, `Life/Pendant/OmiFirmwareUpdater.swift` | | missing | Nordic `mcumgr-android`, inside the foreground service | |
 | C48 | Says installed only after reading the new version back. Offers one more try | same | | missing | Same | |
 | C49 | Sync holds off during the update and resumes after | `DrainCoordinator.swift` (`holdForFirmwareUpdate`) | | missing | Same hold | |

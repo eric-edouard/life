@@ -459,7 +459,7 @@
         }
       ],
       "contactsCard": null,
-      "openingPart": "now",
+      "isWaitingOnOwner": true,
       "pushId": "a23260946067d0fe",
       "head": {
         "name": "Kit",
@@ -574,7 +574,7 @@
       },
       "confirm": [],
       "contactsCard": null,
-      "openingPart": "done",
+      "isWaitingOnOwner": false,
       "pushId": "e52ca6decc8abd30",
       "networkIdentity": null,
       "deepLink": "life://open?kind=requestForOwner&ref=matter_aaaaaaaaaaaa"
@@ -638,7 +638,7 @@
       "cardVersion": "95b5f55dd281bf4f",
       "matter": null,
       "confirm": [],
-      "openingPart": "questions",
+      "isWaitingOnOwner": false,
       "pushId": "e17351fad95db35b",
       "networkIdentity": null,
       "deepLink": "life://open?kind=requestForOwner&ref=at%3Aperson%3Atest-bakery%7Eperson%3Ainf_kit%7E89ff3122"
@@ -709,7 +709,7 @@
       "cardVersion": "a92b33a2ed67b568",
       "matter": null,
       "confirm": [],
-      "openingPart": "questions",
+      "isWaitingOnOwner": false,
       "pushId": "a789ea3107eed39b",
       "networkIdentity": {
         "chat": "33600000001@s.whatsapp.net",
@@ -790,7 +790,7 @@
       "cardVersion": "d55907e1f9be5684",
       "matter": null,
       "confirm": [],
-      "openingPart": "questions",
+      "isWaitingOnOwner": false,
       "pushId": "87f3c9ef6bcd1334",
       "networkIdentity": null,
       "deepLink": "life://open?kind=requestForOwner&ref=same%3Aperson%3Ainf_kit%7Eperson%3Apartner"

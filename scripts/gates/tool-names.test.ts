@@ -372,7 +372,7 @@ describe("shipped calls", () => {
         registered
       )
     ).toStrictEqual(["read_inbx"]);
-    // The live calls are read at all: the phone's inbox.
+    // The live calls are read at all: the phone's open requests.
     expect(
       unregisteredCallsOf(
         'client.call("read_pending_owner_requests", [:])',

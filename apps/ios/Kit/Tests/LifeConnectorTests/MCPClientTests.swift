@@ -153,8 +153,8 @@ func aMacOutOfReachIsUnreachable(code: URLError.Code) async throws {
     #expect(!Stub.requested(host))
 }
 
-/// A large inbox arriving in 16 KB chunks must use the whole-body read, never the per-byte progress loop.
-@Test func aBigInboxReadsOneWholeBody() async throws {
+/// A large reply arriving in 16 KB chunks must use the whole-body read, never the per-byte progress loop.
+@Test func aBigReplyReadsOneWholeBody() async throws {
     let card =
         #"{"ref":"dec_000000000001","group":"agent question","title":"t","question":"q","asker":"a","options":[],"context":"> \#(String(repeating: "word ", count: 120))\n\n*someone*\n\n\#(String(repeating: "more ", count: 200))"}"#
     let text =

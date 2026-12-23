@@ -22,6 +22,16 @@ data class PendantReading(val line: Line, val problems: List<PendantProblem>) {
         data object Full : Line
     }
 
+    /** On Settings' home and over the tabs: the page's own line, and what he can do about it, if anything. A pause is his choice,
+     * and a pendant left in another room is nothing to fix: neither needs him. */
+    internal fun inShort(uploadError: String?, isSyncOn: Boolean, clock: (Long) -> String): InShort {
+        val todo = if (!isSyncOn) null else problems.firstOrNull { it != PendantProblem.OutOfRange }?.todo ?: "The last upload failed.".takeIf { uploadError != null }
+        val said = line.words(clock)
+        return InShort(if (todo == null) said else "$said. $todo", needsHim = todo != null, isOn = isSyncOn)
+    }
+
+    data class InShort(val words: String, val needsHim: Boolean, val isOn: Boolean)
+
     companion object {
         /** A shorter loss stays quiet. */
         const val OUT_OF_RANGE_MILLIS = 2 * 60_000L

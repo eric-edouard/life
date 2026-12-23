@@ -18,6 +18,7 @@ import {
 } from "../../core/imessage-automation";
 import { LIFE_STATE_DIR, TEST_SHARES_COPY } from "../../core/paths";
 import { HOME } from "../../core/platform";
+import { readSettings, setSettings } from "../../core/settings";
 import { ACCESS_STATUSES } from "../../memory/asks/access";
 import {
   COMPUTER_HANDOFFS,
@@ -34,7 +35,7 @@ import { LOCAL_PORT } from "../connector/connector-http";
 import { keyRefusal, localKey } from "../connector/local-key";
 import { forgetSignIn } from "../health/networks-to-sign-in";
 import { createStatusReads } from "../http/status-reads";
-import { readPendingOwnerRequests } from "../inbox/inbox";
+import { readPendingOwnerRequests } from "../open-requests/open-requests";
 import {
   acknowledgeComputerHandoffs,
   putComputerHandoff,
@@ -112,12 +113,16 @@ const callAnswer = (
 const readCards = async () => {
   const res = await readPendingOwnerRequests(50, { his: true });
   if ("unchanged" in res) {
-    throw new Error("expected full inbox");
+    throw new Error("expected full read");
   }
   return res.requestsForOwner;
 };
 
+// Only an app he uses asks to be signed in again (`wantsSignIn`).
+const { sources } = readSettings();
+
 beforeEach(() => {
+  setSettings({ sources: [...new Set([...sources, "messenger" as const])] });
   rmSync(OWNER_REQUESTS, { force: true });
   rmSync(ACCESS_STATUSES, { force: true });
   rmSync(COMPUTER_HANDOFFS, { force: true });
@@ -140,6 +145,7 @@ afterEach(() => {
 });
 
 afterAll(() => {
+  setSettings({ sources });
   rmSync(OWNER_REQUESTS, { force: true });
   rmSync(ACCESS_STATUSES, { force: true });
   rmSync(COMPUTER_HANDOFFS, { force: true });
@@ -187,10 +193,11 @@ test("S6 PR 1 end-to-end: Show on my computer only puts permission steps in Life
   );
   const openAccessCard = beforeCards.find((c) => c.ref === accessCard.id);
   if (!(messengerCard && openAccessCard)) {
-    throw new Error("expected fix and access cards in inbox");
+    throw new Error("expected fix and access cards");
   }
 
-  expect(messengerCard.options.map((o) => o.role)).toEqual(["later"]);
+  // Only the fix ends it: no Later on broken setup.
+  expect(messengerCard.options).toEqual([]);
   expect(messengerCard.context).not.toContain("computer");
   expect(messengerCard.desktopSurface).toBeUndefined();
   expect(openAccessCard.options[0]).toMatchObject({

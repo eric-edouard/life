@@ -114,7 +114,7 @@ private fun TypedPart(editor: SettingEditor, label: String, value: JsonElement, 
         { words = it; change(partOf(it, isNumber)) },
         Modifier.fillMaxWidth().inset.padding(vertical = 4.dp), label = { Text(label) },
         keyboardOptions = KeyboardOptions(keyboardType = if (isNumber) KeyboardType.Decimal else KeyboardType.Text),
-        shape = RoundedCornerShape(Brand.control), colors = fieldColors(),
+        shape = RoundedCornerShape(Brand.panel), colors = fieldColors(),
     )
 }
 

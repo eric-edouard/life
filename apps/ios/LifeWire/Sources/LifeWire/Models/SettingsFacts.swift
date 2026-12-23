@@ -123,7 +123,7 @@ public struct AccountPlanUsage: Decodable, Sendable, Equatable, Identifiable {
 /// What Life asked or told him yesterday, `read_settings`' `yesterday`: only on a read of the `notifications` section.
 public struct YesterdayNotifications: Decodable, Sendable, Equatable {
     public struct Notification: Decodable, Sendable, Equatable, Identifiable {
-        /// `silent`: it reached his inbox and no push will come; `held`: no push yet at the day's end, and one may still come.
+        /// `silent`: Life has it and no push will come; `held`: no push yet at the day's end, and one may still come.
         public enum Result: String, UnknownTolerant, Sendable {
             case pushed, silent, held
             case unknown

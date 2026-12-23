@@ -82,6 +82,22 @@ public enum Metrics {
         public static let stateDot: CGFloat = 4
     }
 
+    /// Life's questions in the thread (`QuestionsBlock`).
+    public enum Question {
+        /// An answer's circle or square, at his default text size, and its ring.
+        public static let mark: CGFloat = 24
+        public static let ring: CGFloat = 2
+        /// A square's corner and the tick inside, as parts of the mark's side.
+        public static let squareCorner: CGFloat = 0.29
+        public static let tick: CGFloat = 0.62
+        /// A name's column on the answered lines, so their answers align.
+        public static let name: CGFloat = 76
+        /// How far an answered line's tick sits under its words' baseline, as a part of its height.
+        public static let tickDrop: CGFloat = 0.12
+        /// An answer under his finger.
+        public static let pressed: CGFloat = 0.98
+    }
+
     /// Stroke widths and quote rules.
     public enum Stroke {
         /// A draft quote's leading rule width.
@@ -320,6 +336,33 @@ public enum Metrics {
         public static let stepMark: CGFloat = 22
         public static let stepColumn: CGFloat = 28
         public static let stepRow: CGFloat = 34
+    }
+
+    /// The Home Screen widget's.
+    public enum HomeWidget {
+        /// The face in medium and large, and its app's badge; small takes a chat row's (`Chat.rowFace`).
+        public static let face: CGFloat = 64
+        public static let badge: CGFloat = 20
+        /// What fills a face's disc when it is no person: its share of the disc.
+        public static let markShare: CGFloat = 0.5
+        /// Life's L where nothing waits.
+        public static let mark: CGFloat = 22
+        public static let pill: CGFloat = 34
+        /// The microphone in "Ask Life".
+        public static let mic: CGFloat = 34
+        public static let micGlyph: CGFloat = 17
+        public static let row: CGFloat = 42
+        public static let rowFace: CGFloat = 28
+        /// The pixels a face's picture is decoded to: the largest face on a 3x screen.
+        nonisolated public static let picturePixels = 192
+        /// How wide the minutes to an event may go, by size: "60 min" fits and "1 minute" does not, so iOS never
+        /// spells the unit out nor cuts it to "m".
+        public static let minutesSmall: CGFloat = 120
+        public static let minutes: CGFloat = 180
+        public static let minutesLarge: CGFloat = 270
+        /// Line heights, as a share of the type size: a title's lines, and the minutes alone on theirs.
+        public static let titleLine: CGFloat = 1.08
+        public static let minutesLine: CGFloat = 1
     }
 
     /// Life's compact tab bar under the field.

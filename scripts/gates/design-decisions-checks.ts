@@ -62,10 +62,7 @@ export function extraDesignDecisionChecksOf({
       const macSetup = read(
         "apps/mac/Sources/LifeApp/SetupSteps/PairStep.swift"
       );
-      const iosOnboarding = [
-        "OnboardingPairStage",
-        "PairOtherOptionsSheet",
-      ]
+      const iosOnboarding = ["OnboardingPairStage", "PairOtherOptionsSheet"]
         .map((name) => app(`Onboarding/${name}`))
         .concat(ui("PhoneCopy"))
         .join("\n");
@@ -228,9 +225,6 @@ export function extraDesignDecisionChecksOf({
       const view = app("Thread/ThreadView");
       expect(view).toContain(".scrollPosition($position)");
       expect(view).not.toContain("ScrollViewReader");
-      const setup = app("Onboarding/OnboardingView");
-      expect(setup).not.toContain("ScrollViewReader");
-      expect(setup).not.toContain("scrollTo(");
       const rootView = app("Root/RootView");
       expect(rootView).toContain(".safeAreaBar(edge: .bottom");
       expect(rootView).not.toContain("fieldHeight");

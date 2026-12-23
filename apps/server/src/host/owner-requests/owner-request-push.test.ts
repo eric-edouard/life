@@ -58,7 +58,7 @@ const card = (
     ref: `dec_${n}`,
     subject: null,
     title: "It is due.",
-  }) as checks.InboxRequestForOwner;
+  }) as checks.OpenRequestForOwner;
 const cards = (
   n: number,
   kind?: "agent question" | "voice" | "person" | "name"
@@ -119,7 +119,7 @@ describe("an accepted push's log line", () => {
   });
 });
 
-test("migrated history keeps a whole inbox quiet and pushes a new request only once", async () => {
+test("migrated history keeps every open request quiet and pushes a new request only once", async () => {
   open = cards(1);
   files.writeJson(SEEN, {
     open: [card(1).pushId],
@@ -220,7 +220,7 @@ test("a delivered card's push: time-sensitive within 3 hours of its deadline, un
   expect(pushLevelOf({ deadline: null }, [], now)).toBe("active");
 });
 
-test("a card that left the inbox (answered, withdrawn, lapsed) is removed from his phone; nothing changed is nothing", async () => {
+test("a card that left the open requests (answered, withdrawn, lapsed) is removed from his phone; nothing changed is nothing", async () => {
   open = cards(3);
   await pushNewRequestsForOwner();
   open = cards(2);
@@ -280,7 +280,7 @@ const forget = async () => {
   held.mockReturnValue(false);
 };
 
-test("the watcher's minute reads the inbox (`readRequestsForOwner` decides whether to read it again), never while a run holds the lock", async () => {
+test("the watcher's minute reads the open requests (`readRequestsForOwner` decides whether to read it again), never while a run holds the lock", async () => {
   await forget();
   await pushNewRequestsIfChanged();
   held.mockReturnValue(true);
@@ -294,10 +294,10 @@ test("the watcher's minute reads the inbox (`readRequestsForOwner` decides wheth
 test("requests-push-fails-out-loud: a look that fails reaches the job that runs it, never only the log", async () => {
   await forget();
   look.mockImplementationOnce(() => {
-    throw new Error("made-up inbox failure");
+    throw new Error("made-up read failure");
   });
   await expect(pushNewRequestsIfChanged()).rejects.toThrow(
-    "made-up inbox failure"
+    "made-up read failure"
   );
 });
 
@@ -327,7 +327,7 @@ test("while a run holds the lock a new request still pushes, from its own lines 
       pushId: pushIdOf(id),
       ref: id,
     },
-  ] as checks.InboxRequestForOwner[];
+  ] as checks.OpenRequestForOwner[];
   held.mockReturnValue(false);
   await pushNewRequestsIfChanged();
   expect(push).toHaveBeenCalledTimes(1);
@@ -382,7 +382,7 @@ test("typed-card-never-pushes: his typed card is asked and silently delivered in
   held.mockReturnValue(false);
   await pushNewRequestsIfChanged();
   expect(push).not.toHaveBeenCalled();
-  // Every default reader (Ask Life's prompt, read_life_conversation, his inbox, the push) reads `agentQuestionsNow` as is.
+  // Every default reader (Ask Life's prompt, read_life_conversation, the open requests, the push) reads `agentQuestionsNow` as is.
   expect(agentQuestionsNow().map((d) => d.id)).not.toContain(id);
   expect(
     agentQuestionsNow(clock(), { includeOwnerComposedMessages: true }).find(
@@ -496,7 +496,7 @@ test("an agent's card pushes once the gate delivered it, never before, and never
       ...card(9),
       pushId: pushIdOf(id),
       ref: id,
-    }) as checks.InboxRequestForOwner;
+    }) as checks.OpenRequestForOwner;
   open = [...cards(1), shown(a.id), shown(b.id)];
   await pushNewRequestsForOwner();
   expect(push).not.toHaveBeenCalled();
@@ -543,8 +543,8 @@ async function deliveredDraftCard() {
   return id;
 }
 
-/** `id` as the inbox shows it, beside `cards(1)`. */
-const shownWith = (id: string): checks.InboxRequestForOwner[] => [
+/** `id` as the open requests show it, beside `cards(1)`. */
+const shownWith = (id: string): checks.OpenRequestForOwner[] => [
   ...cards(1),
   { ...card(9), pushId: pushIdOf(id), ref: id },
 ];
@@ -638,7 +638,7 @@ test('a project\'s "never push" reaches the push of a card on a matter of that p
     {
       ...card(7),
       matter: { id: "matter_00000000c701" },
-    } as checks.InboxRequestForOwner,
+    } as checks.OpenRequestForOwner,
   ];
   await pushNewRequestsForOwner();
   expect(push.mock.calls.map(([p]) => p)).toEqual([
@@ -705,7 +705,7 @@ const marked = (
     sources: {},
   });
 
-// draft-ready-off-for-muted-chat: an agent's draft into a chat he set to `off` (or muted in Life) stays in his inbox and
+// draft-ready-off-for-muted-chat: an agent's draft into a chat he set to `off` (or muted in Life) stays in the open requests and
 // never pushes; a `quiet` chat's pushes passive. Both card paths: the whole look and, while a run holds the lock, the
 // requests’ own lines.
 for (const lock of ["free", "held"] as const) {

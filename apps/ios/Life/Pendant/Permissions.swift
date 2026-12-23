@@ -9,7 +9,7 @@ import SwiftUI
 import UserNotifications
 
 /// The permissions the phone asks for and shows, as `PhoneAccess` statuses: notifications, location, Apple Health, the
-/// microphone and Bluetooth. The setup list asks each (`OnboardingView`), Settings shows them; Bluetooth is asked by
+/// microphone and Bluetooth. The setup list asks each (`OnboardingFlowView`), Settings shows them; Bluetooth is asked by
 /// `CaptureStore`, which builds the central. Read fresh whenever the screen comes forward.
 @Observable
 final class PermissionsStore {

@@ -135,6 +135,7 @@ const partsOf = (name: string, episode: Partial<Episode> = {}): DayParts => {
       },
     ],
     facts: [`- obs_000000000001 ${DAY} todo: Dinner with ${name} "come at 8"`],
+    open: [],
     payments: [],
     refs: {
       episodes: [id],

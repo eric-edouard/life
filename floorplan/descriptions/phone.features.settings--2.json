@@ -28,10 +28,6 @@
       "name": "Phone diagnostics screen",
       "description": "Shows connection, pendant and pending upload health, plus debug tools in debug builds."
     },
-    "apps/ios/Life/Settings/HostUpdateRow.swift": {
-      "name": "Computer update row",
-      "description": "Shows a compact computer update row in the Inbox."
-    },
     "apps/ios/Life/Settings/HowLifeHandles.swift": {
       "name": "Rules for a matter or chat",
       "description": "Lists the standing instructions applying to one matter or chat and lets the owner add one."

@@ -12,7 +12,6 @@ import com.ericedouard.life.App
 val SettingsPath.isBuilt: Boolean
     get() = when (this) {
         is SettingsPath.Phone -> page != PhonePage.Diagnostics && page != PhonePage.PhoneBackup
-        is SettingsPath.Privacy -> page != PrivacyPage.ConnectedApps
         is SettingsPath.ReconnectNetwork, SettingsPath.Agents, SettingsPath.ChatFilters,
         SettingsPath.History, SettingsPath.MessagingNetworks, SettingsPath.OwnerVoice,
         SettingsPath.Updates, SettingsPath.Vault -> false
@@ -23,13 +22,17 @@ val SettingsPath.isBuilt: Boolean
 internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
     SettingsPath.Area(SettingsArea.Computer) -> ComputerArea(app)
     is SettingsPath.Area -> SettingsFrame(app, path.area.title, ask = SettingsAsk.of(path.area)) { AreaRows(app, it, path.area) }
-    is SettingsPath.More -> SettingsFrame(app, "More", path.area.title, SettingsAsk.of(path.area)) { MoreRows(app, it, path.area) }
+    is SettingsPath.More -> SettingsFrame(app, "${path.area.title}, more", ask = SettingsAsk.of(path.area)) { MoreRows(app, it, path.area) }
     is SettingsPath.Defaults -> SettingsFrame(app, "Defaults", path.area.title, SettingsAsk.of(path.area)) { view ->
         val changed = SettingsMap.changed(path.area, view)
         if (changed.isEmpty()) Said(view.unreadLine ?: "Everything here is as Life came.")
         changed.forEach { SettingEditorOf(app, view, it, isNamed = true) }
     }
     is SettingsPath.Ai -> SettingsFrame(app, path.page.title, ask = SettingsAsk.of(SettingsArea.AiUsage)) { Editors(app, it, SettingsMap.keysOn(path.page)) }
+    SettingsPath.Privacy(PrivacyPage.Sources) ->
+        SettingsFrame(app, PrivacyPage.Sources.title, "What can Life read?", SettingsAsk.of(SettingsArea.Privacy)) { DataSourcesRows(app, it) }
+    SettingsPath.Privacy(PrivacyPage.ConnectedApps) ->
+        SettingsFrame(app, PrivacyPage.ConnectedApps.title, "What can reach Life?", SettingsAsk.of(SettingsArea.Privacy)) { ConnectedAppsRows(app, it) }
     is SettingsPath.Privacy -> SettingsFrame(app, path.page.title, ask = SettingsAsk.of(SettingsArea.Privacy)) {
         Editors(app, it, SettingsMap.keysOn(path.page))
         SettingGroups(app, it, SettingsMap.groups(path.page, it))
@@ -111,9 +114,14 @@ internal fun AreaRows(app: App, view: SettingsView, area: SettingsArea) {
             lines(except = SettingsMap.sleep + SettingsMap.connection)
         }
         SettingsArea.Interruptions -> lines(SettingsMap.INTERRUPTION_LEVEL)
-        SettingsArea.Automation -> Said("Now: ${view.automation?.title ?: Setting.UNKNOWN}", isLarge = true)
+        SettingsArea.Automation -> view.automation?.title?.let { Said("Now: $it", isLarge = true) }
         SettingsArea.Privacy -> PrivacyPage.entries.forEach {
-            if (SettingsPath.Privacy(it).isBuilt) SettingsRow(app, SettingsPath.Privacy(it), it.title)
+            val line = when (it) {
+                PrivacyPage.Sources -> sourcesLine(view, model)
+                PrivacyPage.ConnectedApps -> connectedAppsLine(view.pairedApps)
+                else -> null
+            }
+            SettingsRow(app, SettingsPath.Privacy(it), it.title, line)
         }
         SettingsArea.AiUsage -> {
             page(SettingsPath.Ai(AiPage.Memory), AiPage.Memory.title, SettingsMap.MEMORY_AI)

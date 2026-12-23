@@ -132,7 +132,7 @@ private fun Question(entry: ThreadEntry, app: App, isLatest: Boolean) {
         }
         if (entry.isSpoken || entry.isFromWake) Caption(R.drawable.ic_wave, "From the pendant")
         if (entry.phase == ThreadEntry.Phase.Waiting) {
-            Caption(R.drawable.ic_clock, "Waiting for a connection")
+            Caption(R.drawable.ic_clock, app.thread.waitsFor(entry))
             Pill("Don’t send", primary = false) { app.thread.drop(entry.id) }
         }
     }

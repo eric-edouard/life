@@ -1,6 +1,6 @@
 import { expect, spyOn, test } from "bun:test";
 
-import type { InboxRequestForOwner } from "../../memory/needs-owner/owner-request-model";
+import type { OpenRequestForOwner } from "../../memory/needs-owner/owner-request-model";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { answerWithResult } from "./answer-result";
 
@@ -37,7 +37,7 @@ test("fix-at-mac-answer-decodes: the Messages fix's Check Messages again (run-ch
       pushId: "",
       ref,
     } as never,
-  ] as InboxRequestForOwner[]);
+  ] as OpenRequestForOwner[]);
   const macAccess = await import("../platform/mac-access");
   const check = spyOn(
     macAccess,

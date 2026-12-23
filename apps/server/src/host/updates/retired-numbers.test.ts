@@ -29,6 +29,7 @@ const Frozen = z.object({
   settings: z.object({
     withOptionalFields: z.looseObject({
       agentService: z.record(z.string(), z.unknown()),
+      phone: z.record(z.string(), z.unknown()),
       preferences: z.record(z.string(), z.unknown()),
     }),
   }),
@@ -448,7 +449,7 @@ for (const { kept, version, written } of PUBLIC_VERSIONS) {
             workSpendingStopPercent: 20,
           }),
           // The rename of 23 Dec 2026: the same choice, under its new name.
-          phone: { ...kept.phone, dictation: "phone" },
+          phone: { ...V0_17.phone, dictation: "phone" },
         });
         const [line] = life.instructions();
         expect(line?.text).toContain("at most 5 to-dos a day");

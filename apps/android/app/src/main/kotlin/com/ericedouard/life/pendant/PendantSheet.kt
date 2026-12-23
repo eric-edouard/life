@@ -140,12 +140,6 @@ private fun Firmware(omi: OmiFacts) {
     }
 }
 
-fun recorderTone(status: PendantStatus, brand: Brand) = when {
-    status.needsHim -> brand.flag
-    status.syncing -> brand.ok
-    else -> brand.muted
-}
-
 private const val BATTERY_LOW = 20
 
 private fun batteryTone(omi: OmiFacts, brand: Brand) = when {
@@ -210,7 +204,7 @@ internal fun roughWords(millis: Long): String {
 }
 
 /** The hour, and the day when it isn't today. */
-private fun moment(context: Context, at: Long): String {
+internal fun moment(context: Context, at: Long): String {
     val hour = DateFormat.getTimeFormat(context).format(Date(at))
     return if (DateUtils.isToday(at)) hour else "$hour, ${DateFormat.getMediumDateFormat(context).format(Date(at))}"
 }

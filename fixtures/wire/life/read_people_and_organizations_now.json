@@ -7,6 +7,7 @@
   },
   "ref": "person:test-ana",
   "deepLink": "life://open?kind=person&ref=person%3Atest-ana",
+  "lastExchangeAt": "2026-11-17T09:14:00.000Z",
   "needsYou": true,
   "communicationStyle": [],
   "communicationStyleState": {
@@ -67,13 +68,31 @@
       "cardVersion": "97dc2ddcb59345c5",
       "matter": null,
       "confirm": [],
-      "openingPart": "questions",
+      "isWaitingOnOwner": false,
       "pushId": "666b54da6e5315ad"
     }
   ],
-  "details": [],
+  "details": [
+    {
+      "from": "contacts",
+      "kind": "home",
+      "text": "12 rue Neuve, 44000 Nantes, France (Home)",
+      "city": "Nantes"
+    },
+    {
+      "from": "contacts",
+      "kind": "home",
+      "text": "7 rue Basse, France"
+    }
+  ],
   "episodes": [],
-  "knows": [],
+  "knows": [
+    {
+      "first": "Past months between them and Test (Life's history: each closed month of their one-to-one chats and mail and the summaries of the conversations recorded in person where their voice was named, summarised by a model, quotes checked; not groups or what was said on calls)",
+      "part": "story",
+      "ref": "person:test-ana/story"
+    }
+  ],
   "open": [],
   "pictures": [
     {
@@ -107,5 +126,73 @@
       "cites": ["person:test-ana"],
       "markdown": "Ana bakes for Test Bakery; you have known her since 2019, when she made the bread for your first market stall."
     }
-  ]
+  ],
+  "exchangeCounts": {
+    "daysByYear": [
+      {
+        "days": 1,
+        "year": 2019
+      },
+      {
+        "days": 1,
+        "year": 2026
+      }
+    ],
+    "firstAt": "2019-04-02T09:14:00.000Z"
+  },
+  "personNow": {
+    "headline": "Her stall opens in spring",
+    "lately": [
+      {
+        "date": "2026-11-16",
+        "isPrivate": true,
+        "text": "She showed you the plan.",
+        "title": "The plan"
+      }
+    ],
+    "rows": [
+      {
+        "date": "2099-03-02",
+        "kind": "coming",
+        "text": "",
+        "title": "The stall opens"
+      },
+      {
+        "date": null,
+        "kind": "todo",
+        "text": "She asked twice.",
+        "title": "Send the photos"
+      }
+    ],
+    "text": "You wrote yesterday."
+  },
+  "portrait": {
+    "about": {
+      "lines": [
+        {
+          "text": "Hers is above the oven.",
+          "title": "Hangs every ribbon"
+        }
+      ],
+      "quote": {
+        "at": "2026-10-14",
+        "by": "Test Ana",
+        "text": "the ribbon stays up until it rots"
+      },
+      "title": "Keeps what you win"
+    },
+    "picture": {
+      "caption": "Hung above the oven",
+      "html": "<svg><text>Jam</text></svg>",
+      "title": "Your ribbon"
+    },
+    "years": [
+      {
+        "from": 2026,
+        "text": "The fair, and the ribbon.",
+        "to": 2026
+      }
+    ],
+    "shownSince": "2026-11-17T04:00:00.000Z"
+  }
 }

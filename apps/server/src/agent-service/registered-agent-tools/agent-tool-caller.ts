@@ -80,7 +80,7 @@ export function agentToolCallerOf(
   const { word } = can;
   const hisWords = (
     said: string | undefined,
-    mode?: "act" | "quote"
+    mode?: "act" | "consent" | "quote"
   ): string =>
     word === "his"
       ? hisWordsIn(agentService, turn?.id, said ?? "", mode)

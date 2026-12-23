@@ -152,7 +152,7 @@
       "asker": "life",
       "at": null,
       "clips": [],
-      "context": "Messenger signed Life out. Sign back in to receive new messages.",
+      "context": "Sign in again to receive new messages.",
       "deadline": null,
       "draft": null,
       "goal": null,
@@ -163,16 +163,8 @@
       "notSent": null,
       "onMatters": [],
       "onSilence": null,
-      "options": [
-        {
-          "icon": "later",
-          "id": "later",
-          "label": "Later",
-          "takes": null,
-          "role": "later"
-        }
-      ],
-      "question": "Sign Messenger back in?",
+      "options": [],
+      "question": "Its messages don’t reach Life. WhatsApp is signed out too.",
       "ref": "fix:signed-out/messenger",
       "ridesOn": {
         "matterIds": [],
@@ -181,7 +173,7 @@
         "pages": 0
       },
       "subject": null,
-      "title": "Sign Messenger back in",
+      "title": "Messenger is signed out",
       "lifeLinks": [],
       "cardVersion": "0000000000000004",
       "matter": null,
@@ -214,15 +206,7 @@
       "notSent": null,
       "onMatters": [],
       "onSilence": null,
-      "options": [
-        {
-          "icon": "later",
-          "id": "later",
-          "label": "Later",
-          "takes": null,
-          "role": "later"
-        }
-      ],
+      "options": [],
       "question": "Open WhatsApp on your phone and enter this PIN.",
       "ref": "fix:signed-out/whatsapp",
       "ridesOn": {
@@ -232,7 +216,7 @@
         "pages": 0
       },
       "subject": null,
-      "title": "Sign WhatsApp back in",
+      "title": "WhatsApp is signed out",
       "lifeLinks": [],
       "cardVersion": "0000000000000005",
       "matter": null,

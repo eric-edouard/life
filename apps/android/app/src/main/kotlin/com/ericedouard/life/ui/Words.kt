@@ -1,6 +1,8 @@
 package com.ericedouard.life.ui
 
 import android.content.ClipData
+import android.content.ClipDescription
+import android.os.PersistableBundle
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -74,23 +76,25 @@ fun SelectableWords(
     }
 }
 
-/** Puts words on the clipboard as they are written. The system itself shows what was copied. */
+/** Puts words on the clipboard as they are written. The system itself shows what was copied, but for a secret. */
 @Composable
-fun copier(): (String) -> Unit {
+fun copier(isSecret: Boolean = false): (String) -> Unit {
     val clipboard = LocalClipboard.current
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     return { words ->
         scope.launch {
-            clipboard.setClipEntry(ClipData.newPlainText("Life", words).toClipEntry())
+            val clip = ClipData.newPlainText("Life", words)
+            if (isSecret) clip.description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
+            clipboard.setClipEntry(clip.toClipEntry())
             haptics.performHapticFeedback(HapticFeedbackType.Confirm)
         }
     }
 }
 
 @Composable
-fun CopyButton(words: String, label: String = "Copy") {
-    val copy = copier()
+fun CopyButton(words: String, label: String = "Copy", isSecret: Boolean = false) {
+    val copy = copier(isSecret)
     IconButton({ copy(words) }) { Icon(painterResource(R.drawable.ic_copy), contentDescription = label, tint = Brand.current.muted) }
 }
 
@@ -125,7 +129,7 @@ fun wordPieces(written: String, hasLinks: Boolean = true): List<WordPiece> = if 
         plain(match.range.first)
         val label = match.groupValues[1].ifEmpty { address }
         val goesTo = when {
-            host != null -> host.takeIf { label != address || !startsWithHost(address, it) }
+            host != null -> host.takeIf { label != address || !startsWithHost(address, it) || mayTurn(address) }
             label == address -> null
             else -> reached(address)
         }
@@ -142,6 +146,13 @@ private fun startsWithHost(address: String, host: String): Boolean {
     return shown.startsWith(host) && (shown.length == host.length || shown[host.length] in "/:?#")
 }
 
+/** Whether a right-to-left letter or digit in `address` may have what follows it drawn before the host. */
+private fun mayTurn(address: String) = address.codePoints().anyMatch {
+    Character.getDirectionality(it) in listOf(
+        Character.DIRECTIONALITY_RIGHT_TO_LEFT, Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC, Character.DIRECTIONALITY_ARABIC_NUMBER,
+    )
+}
+
 /** Whom a mail or a call reaches: every address a mail goes to, wherever it is written, a call's number. Life's own refs
  * stay in the app: nothing to say. */
 private fun reached(address: String): String? {
@@ -156,6 +167,6 @@ private fun reached(address: String): String? {
 /** A bare address without the punctuation of its sentence: a closing parenthesis stays when the address opened it. */
 private fun withoutTail(address: String): String {
     var end = address
-    while (end.last() in ".,;:!?'\"*_”’" || (end.last() == ')' && end.count { it == ')' } > end.count { it == '(' })) end = end.dropLast(1)
+    while (end.last() in ".,;:!?'\"*_`”’" || (end.last() == ')' && end.count { it == ')' } > end.count { it == '(' })) end = end.dropLast(1)
     return end
 }

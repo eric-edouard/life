@@ -61,7 +61,6 @@ public final class HostUpdates {
     private var handoff: PhoneHandoff?
     private var showSuccess = false
     private var completedWasCoordinated = false
-    private var visitedCompletedVersion: String?
     private var lostSince: Date?
     private var later: (offer: String, until: Date)?
     public private(set) var lastContactAt: Date?
@@ -80,7 +79,6 @@ public final class HostUpdates {
         revision += 1
         showSuccess = false
         completedWasCoordinated = false
-        visitedCompletedVersion = nil
         pairing = nil
         phone = nil
         status = nil
@@ -241,29 +239,6 @@ public final class HostUpdates {
         )
     }
 
-    /// Badge discipline: 1 when any decision or genuine recovery action is required (even if both devices need updating),
-    /// 0 while active progress is running (downloading, restarting, migrating, verifying, waiting) or while disconnected.
-    public var inboxWaitingCount: Int {
-        if isInProgress { return 0 }
-        let computerNeedsAction =
-            lostSince == nil && ((showsComputerInInbox && canChoose) || needsRecoveryAttention)
-        let phoneNeedsAction = phone?.advice != nil
-        return (computerNeedsAction || phoneNeedsAction) ? 1 : 0
-    }
-
-    public var showsInInbox: Bool { phone?.advice != nil || showsComputerInInbox }
-
-    public var showsComputerInInbox: Bool {
-        if attempt != nil || sending { return true }
-        guard let status else { return false }
-        switch status.phase {
-        case .current: return false
-        case .updated: return showSuccess && visitedCompletedVersion != status.current
-        case .available, .desktop: return status.deferred != true && (later == nil || status.offer != later?.offer)
-        default: return true
-        }
-    }
-
     public func disconnectStage(at now: Date = Date(), isPhoneOffline: Bool = false) -> DisconnectStage {
         if isPhoneOffline { return .phoneOffline }
         guard let lostSince else { return .connected }
@@ -283,12 +258,9 @@ public final class HostUpdates {
         return "Check"
     }
 
-    /// Quietly clears the Inbox completion notice after the owner visits the confirmation screen.
+    /// Clears the completion notice once the owner saw the confirmation screen.
     public func markCompletedVisited() {
-        if let current = status?.current, status?.phase == .updated {
-            visitedCompletedVersion = current
-            showSuccess = false
-        }
+        if status?.phase == .updated { showSuccess = false }
     }
 
     /// Persists handoff to TestFlight / App Store across app relaunch so return verifies the installed build honestly.

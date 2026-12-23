@@ -6,5 +6,4 @@ public enum OnboardingStage: Hashable, Sendable {
 /// Named beats are supplied by the UI's Motion tokens; this package owns no second timing scale.
 public enum OnboardingBeat: CaseIterable, Hashable, Sendable {
     case initialReveal, stageExit, stageHidden, stageSettle
-    case declinedReset, allowPreDelay, settingsPreDelay, allSet
 }

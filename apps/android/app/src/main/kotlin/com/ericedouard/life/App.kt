@@ -29,6 +29,7 @@ import com.ericedouard.life.settings.PhoneSettings
 import com.ericedouard.life.settings.SettingSave
 import com.ericedouard.life.settings.SettingsMap
 import com.ericedouard.life.settings.SettingsPage
+import com.ericedouard.life.settings.SleptComputer
 import com.ericedouard.life.settings.openSettings
 import com.ericedouard.life.shell.LifeRef
 import com.ericedouard.life.shell.LinkAction
@@ -46,6 +47,8 @@ import com.ericedouard.life.thread.add
 import com.ericedouard.life.toasts.Toast
 import com.ericedouard.life.toasts.Toasts
 import com.ericedouard.life.ui.Design
+import com.ericedouard.life.update.LaterVersion
+import com.ericedouard.life.update.installedVersion
 import com.ericedouard.life.voice.OwnerVoice
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -123,6 +126,7 @@ class App(application: Application) : AndroidViewModel(application) {
     private val waitingLink = WaitingLink()
 
     val evidence = EvidenceReads(store::api)
+    val laterVersion = LaterVersion(installedVersion(application), store::api)
 
     /** The entry a link asked for: the thread shows it once it holds it. */
     var entryToShow by mutableStateOf<EntryToShow?>(null)
@@ -130,6 +134,7 @@ class App(application: Application) : AndroidViewModel(application) {
     var design by mutableStateOf(Design.builtIn)
         private set
     val voice = OwnerVoice(store::ownerVoice, store::api, store.scope)
+    val sleptComputer = SleptComputer(viewModelScope) { store.settingsModel.landed }
     val look = LookChanges(store::api, viewModelScope, ::tookLook)
 
     init {
@@ -138,6 +143,8 @@ class App(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             store.pairing.status.map { it.isPairedWithLife }.distinctUntilChanged().drop(1).collect { if (!it) forget() }
         }
+        // His thread was read after Sleep now: the computer may be awake, and its settings say how.
+        viewModelScope.launch { snapshotFlow { thread.pagesRead }.collect { if (sleptComputer.isAsleep) store.settingsModel.refresh() } }
         // Said on another phone, or in Settings.
         viewModelScope.launch {
             store.settings.phone.map { it.hasNoPendant }.distinctUntilChanged().collect { it?.let(setup::setNoPendant) }
@@ -166,6 +173,7 @@ class App(application: Application) : AndroidViewModel(application) {
         forget(kept = PairPage)
         viewModelScope.launch { store.settingsModel.refresh() }
         viewModelScope.launch { readLook() }
+        viewModelScope.launch { laterVersion.read() }
         return if (thread.refresh()) null else thread.problem
     }
 
@@ -192,8 +200,11 @@ class App(application: Application) : AndroidViewModel(application) {
         evidence.words.clear()
         entryToShow = null
         design = Design.builtIn
+        laterVersion.forget()
         look.forget()
         voice.forget()
+        sleptComputer.forget()
+        store.pairedApps.forget()
         withContext(Dispatchers.IO) { store.reads.dropOthers() }
     }
 
