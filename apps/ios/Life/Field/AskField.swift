@@ -91,8 +91,8 @@ struct AskField: View {
     var pendantNotice: PendantNotice? = nil
     /// Active hand-edit of a draft in the same persistent field.
     var draftEdit: DraftEdit?
-    /// A hand edit's bubbles before the field's own text (`ThreadRequests.draftEditRows`), one row each above it.
-    var draftRows: Binding<[String]> = .constant([])
+    /// Messages of his that did not go, before the field's own words: one row each above it.
+    var givenBack: Binding<[String]> = .constant([])
     let send: (String) -> Void
     let stop: () -> Void
     var cancelDraftEdit: () -> Void = {}
@@ -105,8 +105,7 @@ struct AskField: View {
     var network: ComposerNetwork?
     /// A chat's sparkle, in Send's slot while the field is empty.
     var sparkle: ComposerSparkle?
-    /// The open draft's quick edits ("Shorter"), as chips while he says what to change; and what a tap on one does.
-    var quickEdits: [String] = []
+    /// A tap on one of the open draft's quick edits ("Shorter"), shown as chips while he says what to change.
     var pickQuickEdit: (String) -> Void = { _ in /* no draft, no chips */ }
 
     @Environment(OutsideThreadDoor.self) private var door
@@ -117,12 +116,16 @@ struct AskField: View {
     @State private var dictationResetToken = 0
     private var isAttaching: Bool { canAttach && draftEdit == nil }
 
+    private var act: SendKey.Act { draftEdit.map { $0.isByHand ? .save : .askLife } ?? .send }
+    /// What he writes about in the draft: one of its messages, or what to change.
+    private var draftKey: String? { draftEdit.map { "\($0.ref):\($0.isByHand ? "\($0.bubble)" : "change")" } }
+
     private var hasBar: Bool { draftEdit != nil || messageTarget != nil }
 
     private var prompt: String {
         switch draftEdit?.kind {
         case .byHand: return "Your message"
-        case .byWords: return "What do you want to change?"
+        case .byWords: return "What should Life change?"
         case nil: break
         }
         return contextPrompt
@@ -143,9 +146,9 @@ struct AskField: View {
             if let draftEdit {
                 FieldBar(kind: .init(draftEdit), isBusy: isDraftEditBusy, cancel: cancelDraftEdit)
                     .transition(.identity)
-                if draftEdit.kind == .byWords, !quickEdits.isEmpty {
+                if !draftEdit.isByHand, !draftEdit.quickEdits.isEmpty {
                     // Off once he writes his own change: a tap would drop his words.
-                    EditChips(edits: quickEdits, pick: pickQuickEdit)
+                    EditChips(edits: draftEdit.quickEdits, pick: pickQuickEdit)
                         .disabled(isDraftEditBusy || !text.isEmpty)
                         .padding(.horizontal, Metrics.Spacing.m)
                         .padding(.bottom, Metrics.Spacing.s)
@@ -155,8 +158,8 @@ struct AskField: View {
                 FieldBar(kind: messageTarget, cancel: cancelMessageTarget)
                     .transition(.identity)
             }
-            if !draftRows.wrappedValue.isEmpty {
-                DraftBubbleRows(rows: draftRows, isBusy: isDraftEditBusy)
+            if !givenBack.wrappedValue.isEmpty {
+                GivenBackRows(rows: givenBack)
                     .padding(.horizontal, Metrics.Spacing.xs)
                     .padding(.bottom, Metrics.Spacing.s)
                     .transition(.identity)
@@ -171,13 +174,14 @@ struct AskField: View {
                 pendantNotice: pendantNotice,
                 text: $text, focused: isFocused,
                 keys: Composer.keys(
-                    isWorking: isWorking, isEditingDraft: draftEdit != nil && !isDraftEditBusy, text: text,
+                    isWorking: isWorking, isEditingDraft: draftEdit != nil && !isDraftEditBusy && isSendReady,
+                    text: text,
                     filesUp: attachments.map { $0.sent != nil }, takesFiles: isAttaching,
                     canSend: owner.canSend && !isDraftEditBusy && isSendReady),
                 send: send, stop: stop, plus: isAttaching ? attachMenu : nil, network: network,
-                sparkle: sparkle,
-                resetKey: "\(life.cards.pairing):\(draftEdit?.ref ?? ""):\(dictationResetToken)",
-                recoveryTarget: draftEdit.map { "composer:draft:\($0.ref)" } ?? owner.recoveryTargetKey,
+                sparkle: sparkle, act: act,
+                resetKey: "\(life.cards.pairing):\(draftKey ?? ""):\(dictationResetToken)",
+                recoveryTarget: draftKey.map { "composer:draft:\($0)" } ?? owner.recoveryTargetKey,
                 textFieldID: draftEdit?.ref ?? "composer",
                 beganComposing: {
                     switch owner {
@@ -192,7 +196,7 @@ struct AskField: View {
                 draftEdit.map { edit in edit.kind == .byWords ? AID.askChange(edit.ref) : AID.askHandEdit(edit.ref) }
             )
             .font(.ownerMessage).foregroundStyle(Palette.fg)
-            .padding(.leading, isAttaching || network != nil ? Metrics.Spacing.s : Metrics.Spacing.l)
+            .padding(.leading, isAttaching || network != nil || act == .askLife ? Metrics.Spacing.s : Metrics.Spacing.l)
             .padding(.trailing, Metrics.Spacing.s)
             .background(hasBar ? Palette.tint : .clear, in: .rect(cornerRadius: Metrics.Radius.sheet))
             .padding(.horizontal, hasBar ? Metrics.Spacing.xs : Metrics.Spacing.zero)

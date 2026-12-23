@@ -613,7 +613,7 @@ struct CatalogView: View {
             }
         }
         let bubbles = draft("whatsapp", hasBubbles: true)
-        DraftView(requestForOwner: bubbles, context: .card, edit: sampleTap)
+        DraftView(requestForOwner: bubbles, context: .card, edit: { _ in sampleTap() })
         DraftView(requestForOwner: bubbles, context: .card, delivery: .partlySent(sent: 1, of: 3))
     }
 
@@ -623,11 +623,11 @@ struct CatalogView: View {
     @ViewBuilder private static var draftsByPlace: some View {
         let bubbles = draft("whatsapp", hasBubbles: true)
         ForEach([DraftView.Context.chat, .matter, .notification], id: \.self) { context in
-            DraftView(requestForOwner: bubbles, context: context, edit: sampleTap)
+            DraftView(requestForOwner: bubbles, context: context, edit: { _ in sampleTap() })
         }
         DraftView(requestForOwner: bubbles, context: .card, isRedrafting: true)
         // A draft with a photo: its thumbnail, at its final size while it loads.
-        DraftView(requestForOwner: photoDraft(), context: .card, edit: sampleTap)
+        DraftView(requestForOwner: photoDraft(), context: .card, edit: { _ in sampleTap() })
         DraftView(requestForOwner: mentionedDraft(), context: .card, delivery: .sent)
         // Drafts to copy: Life can't send into the chat, so each bubble (a mail's words) has its copy mark.
         DraftView(requestForOwner: draft("whatsapp", hasBubbles: true, isToCopy: true), context: .card)
@@ -655,7 +655,7 @@ struct CatalogView: View {
             answers: DraftAnswers(options: draftOptions, askAgainAt: Date(timeIntervalSinceNow: 3600 * 20)),
             destination: DraftDestination(name: "Lena", network: "WhatsApp"), look: .of("whatsapp"), state: state,
             namesRecipient: context == .matter, whyNotSend: nil, now: Date(), pick: { _ in tap() }, later: tap,
-            edit: tap, stop: tap, check: tap)
+            edit: tap, change: tap, stop: tap, check: tap)
     }
 
     /// A sample's tap: the catalog answers nothing.

@@ -55,7 +55,7 @@
   "DictationKeys": "Dictation/DictationKeys.swift",
   "DictationMic": "Dictation/DictationMic.swift",
   "DictationStream": "Dictation/DictationStream.swift",
-  "DraftBubbleRows": "Messaging/DraftBubbleRows.swift",
+  "GivenBackRows": "Messaging/GivenBackRows.swift",
   "DraftLandingPage": "Messaging/DraftLandingPage.swift",
   "EarlierDraftRow": "Thread/EarlierDraftRow.swift",
   "EditChips": "Items/EditChips.swift",

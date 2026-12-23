@@ -67,7 +67,7 @@ struct DraftCard: View {
 
     var body: some View {
         VStack(spacing: Metrics.Spacing.zero) {
-            if let draft = card.draft, !isDiscarded { content(draft).appears(Motion.fade) }
+            if let draft = shownDraft, !isDiscarded { content(draft).appears(Motion.fade) }
         }
         .motion(Motion.turn, value: isDiscarded)
         .onChange(of: card.cardVersion, initial: true) { old, new in
@@ -106,6 +106,20 @@ struct DraftCard: View {
     }
 
     // MARK: Where it stands
+
+    /// The field his edit opens in: the chat's on its page, else Life's.
+    private var field: ChatPageTarget? { context == .chat ? card.chatTarget : nil }
+    /// This draft in the field: he writes in one of its messages, or says what Life should change.
+    private var inField: DraftEdit? { life.cards.draftEdit(in: field).flatMap { $0.ref == card.ref ? $0 : nil } }
+    private var editing: Int? { inField.flatMap { $0.isByHand ? $0.bubble : nil } }
+    private var isAsking: Bool { inField?.isByHand == false }
+    /// The draft as he has it: his edit as he types, then as saved, until Life's read has it.
+    private var shownDraft: RequestForOwner.Draft? {
+        guard let draft = card.draft, card.active == nil,
+            let edited = life.cards.editedWords(of: card.ref, cardVersion: card.cardVersion, in: field)
+        else { return card.draft }
+        return RequestForOwner.Draft(draft, edited: edited)
+    }
 
     private var answers: DraftAnswers {
         DraftAnswers(options: card.options, askAgainAt: card.askAgainAt, isDebt: card.isDebt)
@@ -187,7 +201,10 @@ struct DraftCard: View {
             note: card.note, isHandEdited: card.isHandEdited, isSending: state == .sending,
             confirmed: ChatPageSends.confirmedCount(of: action, total: draft.bubbleWords.count), step: card.step,
             reveal: reveal, time: isInChat ? chatTimeOf(life.now(), calendar: .autoupdatingCurrent) : nil,
-            isRedrafting: isRedrafting, edit: isOpen && card.canHandEdit ? { beginEdit() } : nil,
+            isRedrafting: isRedrafting,
+            // While he says what to change, its bubbles only show what that is about.
+            edit: isOpen && card.canHandEdit && !isAsking && !life.isOutOfReach ? { beginEdit($0) } : nil,
+            editing: editing, isAside: isAsking,
             thumbnails: life.draftThumbnails, landed: isInChat ? sends?.landed(actionRef) ?? 0 : 0,
             continuesRun: continuesRun, openChat: isInChat ? nil : openChat,
             section: context == .card && (isDuoSplitPane || card.activeVisual != nil) ? .outgoing : .all,
@@ -206,10 +223,17 @@ struct DraftCard: View {
             namesRecipient: card.isGuessed || context == .matter,
             notice: taps.refusal(of: card.ref, cardVersion: card.cardVersion) ?? (isNotChanged ? "Not changed" : nil),
             whyNotSend: whyNotSend(draft), now: life.now(),
-            pick: { pick($0) }, later: { later() }, edit: card.canHandEdit ? { beginEdit() } : nil,
+            pick: { pick($0) }, later: { later() }, edit: card.canHandEdit ? { beginEdit(0) } : nil,
+            change: card.canRevise ? { beginChange() } : nil,
+            canEdit: editing == nil && !life.isOutOfReach,
+            // His words still translating can't be saved yet, and the change is asked of what is saved.
+            canChange: !isAsking && !life.isOutOfReach
+                && life.cards.captureDraftEditSubmission(in: field)?.isTranslating != true,
             stop: { stop() }, check: opensNetworkApp,
-            // Only his edit open here: one left in a chat never dims this card's Send on its card or matter page.
-            isEditing: life.cards.isEditingDraft(card.ref, in: context == .chat ? card.chatTarget : nil))
+            // Only his edit open here: one left in a chat never dims this card's Send on its card or matter page. One on
+            // its way holds Send everywhere: what goes is what Life has.
+            isEditing: inField != nil
+                || life.cards.isSavingEdit(of: card.ref, cardVersion: card.cardVersion))
     }
 
     /// Send waits on the draft's own network (`canSendDraft`); mail only on Life. Off, it says why.
@@ -222,6 +246,7 @@ struct DraftCard: View {
 
     private func pick(_ option: RequestForOwner.Option) {
         if option.isDiscard {
+            if inField != nil { life.cards.cancelDraftEdit(in: field) }
             life.discardDraft(card.ref, cardVersion: card.cardVersion, option: option.id, in: card.chatTarget)
             answered?(option.id)
             return
@@ -285,16 +310,34 @@ struct DraftCard: View {
         }
     }
 
-    /// His hand edit: in the chat's composer on the chat page, else in Ask Life's field.
-    private func beginEdit() {
-        guard let words = card.draft?.bubbleWords else { return }
+    /// His hand edit of message `bubble`: in the chat's composer on the chat page, else in Ask Life's field. Already
+    /// editing here, that message takes the last one's place there.
+    private func beginEdit(_ bubble: Int) {
+        guard let words = shownDraft?.bubbleWords, bubble != editing else { return }
+        if editing != nil {
+            Motion.animate(Motion.standard) { life.cards.editDraftBubble(bubble, in: field) }
+            return
+        }
         taps.forget(card.ref)
         Motion.animate(Motion.keyboard) {
             life.cards.beginDraftEdit(
                 .init(
                     ref: card.ref, title: card.title, matter: card.matter, kind: .byHand(original: words),
-                    cardVersion: card.cardVersion),
-                in: context == .chat ? card.chatTarget : nil)
+                    cardVersion: card.cardVersion, bubble: bubble),
+                in: field)
+        }
+    }
+
+    /// What Life should change, in the same field. What he had changed himself is saved first: Life changes that.
+    private func beginChange() {
+        taps.forget(card.ref)
+        Motion.animate(Motion.keyboard) {
+            let left = life.cards.askForChange(
+                .init(
+                    ref: card.ref, title: card.title, matter: card.matter, kind: .byWords,
+                    cardVersion: card.cardVersion, quickEdits: card.quickEdits),
+                in: field)
+            if let left { life.saveDraftEdit(left, in: field) }
         }
     }
 
@@ -432,6 +475,20 @@ extension DraftCard {
             case .request(let card): card.isRecipientGuessed
             case .page(let draft, _, _, _): draft.isRecipientGuessed
             case .writing: false
+            }
+        }
+        var canRevise: Bool {
+            switch self {
+            case .request(let card): card.canRevise
+            case .page(let draft, _, _, _): draft.canRevise
+            case .writing: false
+            }
+        }
+        var quickEdits: [String] {
+            switch self {
+            case .request(let card): card.edits ?? []
+            case .page(let draft, _, _, _): draft.edits
+            case .writing: []
             }
         }
         var canHandEdit: Bool { draft.map { !$0.bubbleWords.isEmpty && $0.reaction == nil } ?? false }

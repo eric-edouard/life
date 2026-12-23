@@ -258,7 +258,7 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
         /// with the first). Read through `bubbleWords`.
         public let bubbles: [String]?
         /// `translation` for `bubbles`, one per bubble. Read through `bubbleTranslations`.
-        public let translations: [String]?
+        public let translations: [String?]?
         public let reaction: String?
         public let files: [File]?
         public let quoted: Quoted?

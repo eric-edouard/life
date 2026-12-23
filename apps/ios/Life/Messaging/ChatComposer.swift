@@ -40,9 +40,15 @@ struct ChatComposer: View {
     private var owner: ChatList.Owner? { life.messaging.list.read.value?.owner }
     private var slot: ComposerStore<AskAttachment>.Slot { life.composers[target] }
     private var draftEdit: DraftEdit? { life.cards.draftEdit(in: target) }
+    /// The draft whose message he rewrites here; nil while he only says what to change.
+    private var handEdit: DraftEdit? { draftEdit.flatMap { $0.isByHand ? $0 : nil } }
 
     /// The chat a new send goes into: the page's own, or on a merged page the network shown in the field.
     private var into: ChatRef? {
+        if let handEdit {
+            let channel = page.draftCard(handEdit.ref)?.draft?.channel
+            return target.chatRef ?? chat?.sendVia?.first { $0.source == channel }
+        }
         switch slot.target {
         case .editMessage(_, let own): return own
         case .reply(let id): return page.messages.first { $0.id == id }?.chat
@@ -63,41 +69,41 @@ struct ChatComposer: View {
 
     /// Editing one of his messages, its words as they were: nothing to translate until he changes them.
     private var isEditUnchanged: Bool {
-        guard case .editMessage(let id, _)? = slot.target else { return false }
+        guard handEdit == nil, case .editMessage(let id, _)? = slot.target else { return false }
         return slot.text == page.messages.first { $0.id == id }?.text
     }
 
-    /// Every bubble he wrote is already in the chat's language: nothing to translate, so no row and Send takes his words.
-    /// The one check both use, so they never disagree.
-    private var isAllInChatLanguage: Bool {
-        guard let language else { return false }
-        let written = slot.bubbles.filter { !$0.words.isEmpty }
-        return !written.isEmpty
-            && written.allSatisfy { bubble in
-                bubble.translatedFrom == bubble.words
-                    ? bubble.translated == bubble.words && !bubble.isReworded
-                    : ChatLanguage.detect(bubble.words).map {
-                        ChatLanguage.isSame($0, language)
-                    } == true
-            }
+    /// Every message whose words he may have changed: the draft's he edits, else his own.
+    private var bubbles: [ComposerBubble] { handEdit == nil ? slot.bubbles : life.cards.draftEditBubbles(in: target) }
+
+    /// Where the ones that show over the field are in `bubbles`: the message he edits, else each with words.
+    private var translatedOver: [Int] {
+        bubbles.indices.filter { (handEdit == nil || $0 == handEdit?.bubble) && !bubbles[$0].words.isEmpty }
     }
+
+    /// The words are already in the chat's language: nothing to translate, so no row and they go as he wrote them.
+    /// The one check both use, so they never disagree.
+    private func isInChatLanguage(_ bubble: ComposerBubble) -> Bool {
+        guard let language else { return false }
+        if bubble.translatedFrom == bubble.words { return bubble.translated == bubble.words && !bubble.isReworded }
+        return ChatLanguage.detect(bubble.words).map { ChatLanguage.isSame($0, language) } == true
+    }
+    private var isAllInChatLanguage: Bool {
+        let written = bubbles.filter { !$0.words.isEmpty }
+        return !written.isEmpty && written.allSatisfy(isInChatLanguage)
+    }
+    /// What goes now is a translation of his words.
+    private var goesTranslated: Bool { translates && !isTranslationLacking && !isAllInChatLanguage }
 
     private var canSend: Bool { into.map { life.messaging.canSend(in: target, through: $0.source) } ?? false }
     private var draftRevision: String {
         page.drafts.map { "\($0.requestForOwner):\($0.cardVersion)" }.joined(separator: ",")
     }
-    /// The option that sends the draft `ref` of this page (`DraftAnswers`, by its role); nil: it can't be sent.
-    private func sendOption(of ref: String) -> String? {
-        page.draftCard(ref).flatMap { DraftAnswers(options: $0.options).send?.id }
-    }
-    private var activeDraftSendOption: String? { draftEdit.flatMap { sendOption(of: $0.ref) } }
-    private var isDraftEditSendReady: Bool {
+    private var isDraftEditReady: Bool {
         guard let submission = life.cards.captureDraftEditSubmission(in: target) else { return false }
-        // A change sends nothing: Life alone.
-        let reachable: Bool =
-            submission.edit.isByHand && activeDraftSendOption != nil
-            ? life.messaging.canSendDraftEdit(submission.edit.ref, in: target) : !life.isOutOfReach
-        return reachable && submission.isComplete && !sends.answeringDrafts.contains(submission.edit.ref)
+        // Nothing to save: Done only closes it.
+        if submission.edit.isByHand, submission.changed.isEmpty { return true }
+        return !life.isOutOfReach && submission.isComplete && !sends.answeringDrafts.contains(submission.edit.ref)
     }
 
     var body: some View {
@@ -111,6 +117,9 @@ struct ChatComposer: View {
         .padding(.vertical, Metrics.Spacing.s)
         .motion(Motion.standard, value: showsTranslation)
         .task(id: translationKey) { await translate() }
+        .onChange(of: [handEdit?.ref ?? "", goesTranslated ? "translated" : ""], initial: true) {
+            life.cards.setDraftEditTranslated(goesTranslated, in: target)
+        }
         .downloadsTranslation(download) {
             // Asked; the words translate again, downloaded or not.
             download = nil
@@ -136,41 +145,49 @@ struct ChatComposer: View {
             sends.clearRefusal()
             if edit != nil {
                 isFocused = true
+                // One Life did not take opens again: on the draft as it is now.
+                followDraft()
             } else if old != nil {
                 isFocused = false
             }
         }
         .onChange(of: draftRevision) {
             sends.redrafted(page.drafts)
-            guard page.read.value != nil,
-                let submission = life.cards.captureDraftEditSubmission(in: target),
-                !sends.answeringDrafts.contains(submission.edit.ref)
-            else { return }
-            // His edit stands while its card is on the page at the version he opened.
-            let shown: LifeWire.ChatPage.DraftCard? = page.draftCard(submission.edit.ref)
-            guard shown?.cardVersion != submission.edit.cardVersion else { return }
-            // What to change stays his while the draft he sees moves: it names the version now on screen.
-            if !submission.edit.isByHand, let shown, shown.canRevise {
-                let edit = submission.edit
-                life.cards.beginDraftEdit(
-                    .init(
-                        ref: edit.ref, title: edit.title, matter: edit.matter, kind: .byWords,
-                        cardVersion: shown.cardVersion),
-                    in: target)
-                life.cards.setDraftEditWords(submission.words.first ?? "", in: target)
-                return
-            }
-            life.cards.cancelDraftEdit(in: target)
-            if submission.edit.isByHand, submission.hasHandEditChanges {
-                life.composers[target].giveBack(
-                    [ReturnedSend(bubbles: submission.words.map { ComposerBubble(words: $0) })],
-                    file: AskAttachment.init(returned:))
-            }
+            followDraft()
         }
         .onDisappear {
             typing?.stop()
             sends.stopHolding()
         }
+    }
+
+    /// His edit stands while its card is on the page in the words he opened: on a new version of them (his last Done) it
+    /// goes on, naming that one. The words changed under it, or the card went: what he wrote is his own message now.
+    private func followDraft() {
+        guard page.read.value != nil, let submission = life.cards.captureDraftEditSubmission(in: target) else { return }
+        let shown: LifeWire.ChatPage.DraftCard? = page.draftCard(submission.edit.ref)
+        guard shown?.cardVersion != submission.edit.cardVersion,
+            // Not read yet: the page still has the version his last Done replaced.
+            !life.cards.isSavingEdit(of: submission.edit.ref, cardVersion: shown?.cardVersion)
+        else { return }
+        let stands: Bool =
+            switch submission.edit.kind {
+            case .byHand(let original): shown?.draft?.bubbleWords == original
+            // What to change stays his while the draft he sees moves.
+            case .byWords: shown?.canRevise == true
+            }
+        if stands {
+            var edit = submission.edit
+            edit.cardVersion = shown?.cardVersion
+            life.cards.beginDraftEdit(edit, in: target)
+            return
+        }
+        life.cards.cancelDraftEdit(in: target)
+        let isThere: Bool = shown?.draft?.bubbleWords == submission.going?.map(\.text)
+        guard !submission.changed.isEmpty, !isThere else { return }
+        life.composers[target].giveBack(
+            [ReturnedSend(bubbles: submission.changed.map { ComposerBubble(words: submission.words[$0]) })],
+            file: AskAttachment.init(returned:))
     }
 
     // MARK: Over the field
@@ -239,33 +256,13 @@ struct ChatComposer: View {
 
     private var reply: DraftReply { DraftReply(life: life, target: target) }
 
-    /// Send's place while he has nothing here: a draft from Life, or a change to the one that is open.
+    /// Send's place while he has nothing here: a draft from Life. With one open, its own row has the sparkle.
     private var sparkle: ComposerSparkle {
-        let sparkle = ChatSparkle.of(
-            canDraft: reply.chat != nil, isDrafting: reply.isDrafting, drafts: reply.openDrafts,
-            isAnswering: { sends.answeringDrafts.contains($0) }, isOutOfReach: life.isOutOfReach)
+        let hasDraft = !reply.openDrafts.isEmpty
+        let canDraft = reply.chat != nil && !reply.isDrafting && !hasDraft && !life.isOutOfReach
         return ComposerSparkle(
-            label: reply.openDrafts.isEmpty ? DraftReplyAsk.words : "Change the draft",
-            isShown: draftEdit == nil && slot.isEmpty, act: sparkle.map { sparkle in { act(on: sparkle) } })
-    }
-
-    private func act(on sparkle: ChatSparkle) {
-        switch sparkle {
-        case .draft: reply.start()
-        case .change(let draft): beginChange(of: draft)
-        }
-    }
-
-    /// What to change, in the field; his own words stay in their slot and are back once it is sent or closed.
-    private func beginChange(of draft: LifeWire.ChatPage.DraftCard) {
-        sends.clearRefusal()
-        Motion.animate(Motion.keyboard) {
-            life.cards.beginDraftEdit(
-                .init(
-                    ref: draft.requestForOwner, title: draft.title ?? "Draft", matter: draft.matter, kind: .byWords,
-                    cardVersion: draft.cardVersion),
-                in: target)
-        }
+            label: DraftReplyAsk.words, isShown: draftEdit == nil && slot.isEmpty && !hasDraft,
+            holdsSlot: !hasDraft || draftEdit != nil, act: canDraft ? { reply.start() } : nil)
     }
 
     /// "Shorter", "Warmer": the change he would have written, sent at once.
@@ -275,8 +272,8 @@ struct ChatComposer: View {
     }
 
     private var showsTranslation: Bool {
-        isTranslated && draftEdit == nil && !isEditUnchanged && !isAllInChatLanguage
-            && (!slot.text.isEmpty || !slot.rows.isEmpty)
+        isTranslated && (draftEdit == nil || handEdit != nil) && !isEditUnchanged
+            && translatedOver.contains { !isInChatLanguage(bubbles[$0]) }
     }
 
     /// In the composer's glass, tinted with the page so what scrolls under it never shows through as a blob.
@@ -285,12 +282,10 @@ struct ChatComposer: View {
             from: languageName(hisLanguage), to: languageName(language),
             isOn: Binding(get: { !sendsAsTyped }, set: { sendsAsTyped = !$0 }),
             going: Binding(
-                get: { slot.bubbles.filter { !$0.words.isEmpty }.compactMap(\.translated) },
+                get: { translatedOver.compactMap { bubbles[$0].translated } },
                 set: { edited in rewordBubbles(edited) }),
-            backTranslations: slot.bubbles.filter { !$0.words.isEmpty }.map {
-                $0.isReworded ? $0.backTranslation : nil
-            },
-            isTranslating: slot.bubbles.contains { !$0.words.isEmpty && $0.translatedFrom != $0.words },
+            backTranslations: translatedOver.map { bubbles[$0].isReworded ? bubbles[$0].backTranslation : nil },
+            isTranslating: translatedOver.contains { bubbles[$0].translatedFrom != bubbles[$0].words },
             isUnavailable: isTranslationLacking,
             failure: translationFailure,
             fixes: isTranslationLacking ? translationFixes : [], look: .of(into?.source),
@@ -336,31 +331,40 @@ struct ChatComposer: View {
             contextPrompt: "Message",
             pendantNotice: composerNotice,
             draftEdit: draftEdit,
-            draftRows: Binding(
-                get: { draftEdit != nil ? life.cards.draftEditRows(in: target) : slot.rows },
-                set: { rows in
-                    if draftEdit != nil {
-                        rows.enumerated().forEach { life.cards.setDraftEditRow($0, $1, in: target) }
-                    } else {
-                        life.composers[target].rows = rows
-                    }
-                }),
+            givenBack: Binding(
+                get: { draftEdit == nil ? slot.rows : [] }, set: { life.composers[target].rows = $0 }),
             send: { completed in
                 guard text.wrappedValue == completed else { return }
                 send()
             }, stop: {},
-            cancelDraftEdit: {
-                isFocused = false
-                Motion.animate(Motion.keyboard) { life.cards.cancelDraftEdit(in: target) }
-            },
+            cancelDraftEdit: cancelDraftEdit,
             messageTarget: messageTarget, cancelMessageTarget: cancelMessageTarget,
             isSendReady: draftEdit != nil
-                ? isDraftEditSendReady
+                ? isDraftEditReady
                 : (canSend && card.map { $0.editedMessage != nil || $0.seenUpTo != nil } == true),
             network: network, sparkle: sparkle,
-            quickEdits: draftEdit.flatMap { page.draftCard($0.ref)?.edits } ?? [], pickQuickEdit: quickEdit
+            pickQuickEdit: quickEdit
         )
         .accessibilityIdentifier(AID.chatComposer)
+    }
+
+    /// ✕ over the field: the message is as it was. Others he changed are saved, as Done would; while they can't be, he
+    /// goes to the first of them, so nothing he wrote is lost.
+    private func cancelDraftEdit() {
+        guard handEdit != nil else {
+            isFocused = false
+            Motion.animate(Motion.keyboard) { life.cards.cancelDraftEdit(in: target) }
+            return
+        }
+        Motion.animate(Motion.keyboard) { life.cards.undoDraftBubble(in: target) }
+        guard let left = life.cards.captureDraftEditSubmission(in: target), let first = left.changed.first else {
+            return
+        }
+        if isDraftEditReady {
+            life.saveDraftEdit(left, in: target)
+        } else {
+            Motion.animate(Motion.standard) { life.cards.editDraftBubble(first, in: target) }
+        }
     }
 
     /// The message his Send replies to or edits, over the field.
@@ -419,7 +423,7 @@ struct ChatComposer: View {
         let files = slot.attachments.compactMap(\.sent)
         guard let into, files.count == slot.attachments.count else { return nil }
         return slot.ownerComposedMessage(
-            into: into, isTranslated: translates && !isTranslationLacking && !isAllInChatLanguage, files: files,
+            into: into, isTranslated: goesTranslated, files: files,
             newest: page.newest(in: into))
     }
 
@@ -428,64 +432,13 @@ struct ChatComposer: View {
     private func send() {
         typing?.stop()
         if let submission = life.cards.captureDraftEditSubmission(in: target) {
-            sendDraft(submission)
+            submission.edit.isByHand ? life.saveDraftEdit(submission, in: target) : changeDraft(submission)
             return
         }
         guard let card, card.editedMessage != nil || card.seenUpTo != nil else { return }
         sentInto = into
         life.composers[target].clear()
         Task { await sends.send(card) }
-    }
-
-    /// An agent's draft he opened here: as drafted, its card answered; changed, one edit then Send on the copy it
-    /// returned (or edit-only when the draft has no outgoing option). If a new message or stale version blocks it,
-    /// keep his edited words as his own draft and release any held matter.
-    private func sendDraft(_ submission: DraftEditSubmission) {
-        guard submission.isComplete else { return }
-        if !submission.edit.isByHand {
-            changeDraft(submission)
-            return
-        }
-        let ref = submission.edit.ref
-        let channel = page.draftCard(ref)?.draft?.channel
-        sentInto = chat?.sendVia?.first { $0.source == channel }
-        let sendOption: String? = sendOption(of: ref)
-        let isChanged: Bool = submission.hasHandEditChanges
-        guard let option = sendOption else {
-            if !isChanged {
-                life.cards.cancelDraftEdit(in: target)
-                return
-            }
-            Task {
-                let end: ChatAnswerEnd = await sends.answerDraft(.editOnly(submission), ref: ref)
-                if case .notAsked = end, life.cards.draftEdit(in: target) == nil {
-                    life.composers[target].giveBack(
-                        [ReturnedSend(bubbles: submission.words.map { ComposerBubble(words: $0) })],
-                        file: AskAttachment.init(returned:))
-                    if let matter = submission.edit.matter { await life.cards.handBackMatter(matter) }
-                }
-            }
-            return
-        }
-        if !isChanged { life.cards.cancelDraftEdit(in: target) }
-        let shown: LifeWire.ChatPage.DraftCard? = page.draftCard(ref)
-        Task {
-            let end = await sends.answerDraft(
-                isChanged
-                    ? .editThenSend(submission, option: option)
-                    : .card(
-                        AnswerRequest(ref: ref, options: [option], cardVersion: submission.edit.cardVersion)),
-                ref: ref, shown: shown)
-            if end == .outOfReach, !isChanged {
-                // Nothing went: his draft opens here again, as it was.
-                life.cards.beginDraftEdit(submission.edit, in: target)
-            } else if case .notAsked = end, isChanged, life.cards.draftEdit(in: target) == nil {
-                life.composers[target].giveBack(
-                    [ReturnedSend(bubbles: submission.words.map { ComposerBubble(words: $0) })],
-                    file: AskAttachment.init(returned:))
-                if let matter = submission.edit.matter { await life.cards.handBackMatter(matter) }
-            }
-        }
     }
 
     /// "Change something…" sent: its words revise the draft's own card (`answer_request_for_owner` `revise`), never Ask
@@ -499,12 +452,9 @@ struct ChatComposer: View {
                 let shown = page.draftCard(submission.edit.ref), shown.canRevise,
                 life.cards.draftEdit(in: target) == nil
             else { return }
-            let edit = submission.edit
-            life.cards.beginDraftEdit(
-                .init(
-                    ref: edit.ref, title: edit.title, matter: edit.matter, kind: .byWords,
-                    cardVersion: shown.cardVersion),
-                in: target)
+            var edit = submission.edit
+            edit.cardVersion = shown.cardVersion
+            life.cards.beginDraftEdit(edit, in: target)
             if !isQuick { life.cards.setDraftEditWords(submission.words.first ?? "", in: target) }
         }
     }
@@ -525,7 +475,15 @@ struct ChatComposer: View {
     /// What the translation follows: each bubble's words, and each reworded one awaiting what it says back.
     private var translationKey: [String] {
         guard translates else { return [] }
-        return [language ?? ""] + slot.bubbles.map { "\($0.words)|\($0.isReworded && $0.backTranslation == nil)" }
+        return [language ?? ""] + bubbles.map { "\($0.words)|\($0.isReworded && $0.backTranslation == nil)" }
+    }
+
+    /// Where the words to translate are, when they are a draft's.
+    private var editedWords: ComposerStore<AskAttachment>.Words? {
+        guard handEdit != nil else { return nil }
+        return .init(
+            read: { [life, target] in life.cards.draftEditBubbles(in: target) },
+            write: { [life, target] in life.cards.setDraftEditBubble($0, $1, in: target) })
     }
 
     /// Each bubble whose words changed, into the chat's language on the phone; each reworded one, back into his.
@@ -533,7 +491,9 @@ struct ChatComposer: View {
     private func translate() async {
         guard translates, let language else { return }
         (translationFailure, missing, isTranslationLacking) = (nil, nil, false)
-        let issue = await life.composers.translate(in: target, into: language, his: hisLanguage ?? "en") {
+        let issue = await life.composers.translate(
+            in: target, of: editedWords, into: language, his: hisLanguage ?? "en"
+        ) {
             text, from, to in
             try await OnDeviceTranslation.translate(
                 text, from: Locale.Language(identifier: from), to: Locale.Language(identifier: to))
@@ -550,16 +510,16 @@ struct ChatComposer: View {
 
     /// He changed what goes: kept exactly, and said back in his language before it may go.
     private func rewordBubbles(_ edited: [String]) {
-        var slot = life.composers[target]
-        var i = 0
-        for j in slot.bubbles.indices where !slot.bubbles[j].words.isEmpty && slot.bubbles[j].translated != nil {
-            if i < edited.count, edited[i] != slot.bubbles[j].translated {
-                slot.bubbles[j].translated = edited[i]
-                (slot.bubbles[j].isReworded, slot.bubbles[j].backTranslation) = (true, nil)
+        for (i, words) in zip(translatedOver.filter { bubbles[$0].translated != nil }, edited)
+        where bubbles[i].translated != words {
+            var bubble = bubbles[i]
+            (bubble.translated, bubble.isReworded, bubble.backTranslation) = (words, true, nil)
+            if handEdit != nil {
+                life.cards.setDraftEditBubble(i, bubble, in: target)
+            } else {
+                life.composers[target].bubbles[i] = bubble
             }
-            i += 1
         }
-        life.composers[target] = slot
     }
 
     /// "Better wording": each bubble from his provider, as he writes in this chat.
@@ -567,7 +527,7 @@ struct ChatComposer: View {
         guard let into, let language else { return }
         if !isTranslationLacking { translationFailure = nil }
         Task {
-            let error = await life.composers.betterWording(in: target) { words in
+            let error = await life.composers.betterWording(in: target, of: editedWords) { words in
                 await life.messaging.betterWording(words, into: language, in: into)
             }
             if let error { translationFailure = "No better wording: \(error.reason)" }

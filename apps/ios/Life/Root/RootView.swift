@@ -161,7 +161,8 @@ struct RootView: View {
         // Focus the single persistent AskField when entering draft-edit mode, and dismiss keyboard when leaving it.
         .onChange(of: life.cards.draftEdit()) { old, edit in
             if edit != nil {
-                isAsking = true
+                // One Life did not take opens again even where he has left its page: no keyboard for it there.
+                if activeDraftEdit != nil { isAsking = true }
             } else if old != nil {
                 isAsking = false
             }
@@ -510,6 +511,10 @@ struct RootView: View {
     }
 
     private func askRef(of page: OutsideThread, fallbackAskPages: [UUID] = []) -> String? {
+        if case .matter(let presentation) = page {
+            // The draft its page draws (`MatterFullScreenView`).
+            return life.matters[presentation.matterId]?.value?.requestsForOwner.first { $0.draft != nil }?.ref
+        }
         guard case .ask(let presentation) = page else { return nil }
         return switch presentation.kind {
         case .ref(let id, _, _), .evidence(let id, _, _): id
@@ -519,7 +524,7 @@ struct RootView: View {
         }
     }
 
-    /// The active draft edit only when its owning Ask page is on top of the selected tab, so an inactive Inbox draft
+    /// The active draft edit only when its Ask or matter page is on top of the selected tab, so an inactive Inbox draft
     /// edit never hijacks Life's own chat field while staying preserved across tab switches.
     private var activeDraftEdit: DraftEdit? {
         guard let edit = life.cards.draftEdit(), let top = door.topField,
@@ -559,18 +564,19 @@ struct RootView: View {
             pendant: pendantComposer,
             pendantNotice: activeDraftEdit == nil ? pendantNotice : nil,
             draftEdit: activeDraftEdit,
-            draftRows: Binding(
-                get: { life.cards.draftEditRows() },
-                set: { rows in rows.enumerated().forEach { life.cards.setDraftEditRow($0, $1) } }),
             send: isNaming
                 ? { _ in
                     let target = life.pairedLife
                     Task { await life.nameTyped(for: target) }
                 } : send,
             stop: { Task { await thread.stop() } },
-            cancelDraftEdit: { life.cards.cancelDraftEdit() },
+            cancelDraftEdit: cancelDraftEdit,
             messageTarget: replyBar,
-            cancelMessageTarget: { Motion.animate { thread.replyTarget = nil } }
+            cancelMessageTarget: { Motion.animate { thread.replyTarget = nil } },
+            pickQuickEdit: { label in
+                life.cards.setDraftEditWords(label)
+                send(label)
+            }
         )
         .frame(maxWidth: door.topField == nil ? Metrics.cardReadingWidth : .infinity)
         .frame(maxWidth: .infinity)
@@ -804,6 +810,19 @@ struct RootView: View {
         thread.scroll.go(.bottom)
     }
 
+    /// ✕ over the field: the message is as it was; others he changed are saved, or, while they can't be, he goes to the
+    /// first of them.
+    private func cancelDraftEdit() {
+        guard life.cards.draftEdit()?.isByHand == true else { return life.cards.cancelDraftEdit() }
+        life.cards.undoDraftBubble()
+        guard let left = life.cards.captureDraftEditSubmission(), let first = left.changed.first else { return }
+        if left.isComplete, !life.isOutOfReach, !life.state(of: .answer(ref: left.edit.ref)).isRunning {
+            life.saveDraftEdit(left)
+        } else {
+            life.cards.editDraftBubble(first)
+        }
+    }
+
     private func send(_ words: String) {
         // Hand-editing a draft in the same persistent field updates the draft and stays on the Ask; capture the
         // session and exact visible words at Send tap time so nothing entered after the tap is ever consumed or cleared.
@@ -811,8 +830,7 @@ struct RootView: View {
             guard submission.isComplete,
                 !life.state(of: .answer(ref: submission.edit.ref)).isRunning
             else { return }
-            let target = life.pairedLife
-            Task { await life.commitDraftEdit(submission, for: target) }
+            life.saveDraftEdit(submission)
             return
         }
         // Wait until an opening Ask, Matter, or Profile overlay resolves before routing Send so words never leak into

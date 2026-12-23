@@ -57,9 +57,18 @@ extension RequestForOwner.Draft {
 
     /// The same draft in the words he gave it by hand: what it answers and who it goes to stay.
     public init(_ draft: Self, inHisWords words: [String]) {
+        self.init(draft, edited: words.map { .init(text: $0, translation: nil) })
+    }
+
+    /// The same, each message with its translation: one he left as it was keeps the draft's.
+    public init(_ draft: Self, edited: [ComposerBubble.Outgoing]) {
+        let (old, was) = (draft.bubbleWords, draft.bubbleTranslations)
         (self.to, self.channel, self.text, self.translation) = (draft.to, draft.channel, nil, nil)
         (self.bubbles, self.translations, self.reaction, self.files, self.quoted, self.mentions) = (
-            words, nil, draft.reaction, draft.files, draft.quoted, draft.mentions
+            edited.map(\.text),
+            edited.enumerated().map { i, one in
+                one.translation ?? (old.indices.contains(i) && old[i] == one.text ? was[i] : nil)
+            }, draft.reaction, draft.files, draft.quoted, draft.mentions
         )
         (self.from, self.cc, self.subject, self.recent, self.people, self.sendBlocked) = (
             draft.from, draft.cc, draft.subject, draft.recent, draft.people, draft.sendBlocked

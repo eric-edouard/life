@@ -266,7 +266,6 @@ final class LifeStore {
         messaging.commitDraftEdit = { [weak self] submission, life in
             await self?.commitDraftEdit(submission, for: life)
         }
-        messaging.handBackMatter = { [weak self] in await self?.cards.handBackMatter($0) }
         warmFaces()
     }
 

@@ -64,12 +64,9 @@ struct ChatPageSends: View {
         .combined(with: .offset(y: Metrics.Spacing.xxl)).combined(with: .opacity).animation(Motion.turn)
 
     /// The drafts he sent from here that the page no longer lists, its open drafts in their order (each network's on a
-    /// person's page), then the one being written until its draft takes its bubble. Never one he rewrites by hand in the
-    /// field (its words are there).
+    /// person's page), then the one being written until its draft takes its bubble.
     private func slots(_ reply: DraftReply) -> [Slot] {
         let open = reply.openDrafts
-        let edit = life.cards.draftEdit(in: target)
-        let editing: String? = edit?.isByHand == true ? edit?.ref : nil
         let active = sends.activeDrafts.values.sorted { $0.originalRef < $1.originalRef }
         let gone = active.filter { sent in
             !open.contains { [sent.originalRef, sent.activeRef].contains($0.requestForOwner) }
@@ -82,7 +79,6 @@ struct ChatPageSends: View {
                     id: sends.slot(of: sent?.originalRef ?? draft.requestForOwner, in: open),
                     draft: sent?.draft ?? draft, active: sent)
             }
-        slots.removeAll { $0.active == nil && $0.draft?.requestForOwner == editing }
         if let writing = reply.writing,
             !open.contains(where: { sends.slot(of: $0.requestForOwner, in: open) == writing.id })
         {
@@ -94,12 +90,8 @@ struct ChatPageSends: View {
     /// One view whatever its slot holds, so the bubble stays the same one.
     private func draftCard(_ slot: Slot, joins: Bool, stop: @escaping () -> Void) -> DraftCard {
         if let draft = slot.draft {
-            // The draft he is saying what to change in the field stays in view, its answers off meanwhile.
-            let edit = life.cards.draftEdit(in: target)
-            let isChanging: Bool = edit?.isByHand == false && edit?.ref == draft.requestForOwner
             return DraftCard(
-                pageDraft: draft, chat: chat, target: target, active: slot.active, isAnswerable: !isChanging,
-                continuesRun: joins)
+                pageDraft: draft, chat: chat, target: target, active: slot.active, continuesRun: joins)
         }
         let writing = slot.writing ?? DraftReply.Writing(id: slot.id, channel: nil, step: UICopy.thinking)
         return DraftCard(writing: writing, chat: chat, target: target, stop: stop)

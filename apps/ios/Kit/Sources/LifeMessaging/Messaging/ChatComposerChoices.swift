@@ -34,21 +34,3 @@ extension ChatRef {
         message.source == source && message.id.hasPrefix("\(source):\(key)/")
     }
 }
-
-/// What the sparkle in a chat's empty field does; nil: nothing now, so it is dim.
-public enum ChatSparkle: Equatable, Sendable {
-    /// Life drafts a reply.
-    case draft
-    /// He tells Life what to change in this draft.
-    case change(ChatPage.DraftCard)
-
-    /// `isAnswering`: an answer to the card with this ref is on its way.
-    public static func of(
-        canDraft: Bool, isDrafting: Bool, drafts: [ChatPage.DraftCard], isAnswering: (String) -> Bool,
-        isOutOfReach: Bool
-    ) -> Self? {
-        guard !isOutOfReach, !isDrafting else { return nil }
-        if let open = drafts.first(where: { $0.canRevise && !isAnswering($0.requestForOwner) }) { return .change(open) }
-        return canDraft && drafts.isEmpty ? .draft : nil
-    }
-}

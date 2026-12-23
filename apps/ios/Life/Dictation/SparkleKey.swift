@@ -1,12 +1,15 @@
 import LifeUI
 import SwiftUI
 
-/// What a chat's field holds in Send's slot while the field is empty: Life drafts a reply, or changes the open draft.
+/// What a chat's field holds in Send's slot while the field is empty: Life drafts a reply. A draft open, the sparkle is
+/// in that draft's own row (`DraftAnswerBar`), never in two places.
 struct ComposerSparkle {
     /// What a tap does, for VoiceOver.
     let label: String
     /// False once the field holds something of his: Send takes the slot, dim until it may go.
     let isShown: Bool
+    /// Send's slot stays though the field is empty.
+    let holdsSlot: Bool
     /// Nil: nothing to do now, or Life is out of reach. The sparkle is dim and off.
     let act: (() -> Void)?
 }

@@ -1,0 +1,41 @@
+{
+  "name": "A three-message draft on Ben's chat page: he writes in one message at a time and Done saves it to the same card, then asks Life to change it, his own words saved first",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_life_conversation": "e2e/opening/chat-quote.json",
+        "read_chat_list": "wire/life/read_chat_list_draft_send.json",
+        "read_messaging_chat_page": "wire/life/read_messaging_chat_page_draft_quick_edits.json"
+      }
+    },
+    {
+      "reads": {
+        "read_messaging_chat_page": "wire/life/read_messaging_chat_page_draft_edited.json"
+      },
+      "poll": "wire/life/events_poll_chat_changed_reread.json"
+    }
+  ],
+  "answers": [
+    {
+      "ref": "dec_000000000001",
+      "options": [],
+      "revise": "Mention Friday",
+      "then": "wire/life/answer_request_for_owner_revising.json"
+    },
+    {
+      "ref": "dec_000000000001",
+      "options": [],
+      "advance": true,
+      "then": "wire/life/answer_request_for_owner_edited.json"
+    },
+    {
+      "ref": "dec_000000000001",
+      "options": ["send"],
+      "then": "wire/life/answer_request_for_owner_sent.json"
+    }
+  ],
+  "items": []
+}

@@ -51,8 +51,6 @@ public final class MessagingStore {
     /// His hand edit of an agent's draft (`LifeStore.commitDraftEdit`, `.sendNow`): the copy's ref and version, or nil.
     @ObservationIgnored public var commitDraftEdit:
         @MainActor (DraftEditSubmission, PairedLife) async -> AnswerResult.EditedCard? = { _, _ in nil }
-    /// Hands a matter back to Life (`ThreadRequests.handBackMatter`): a changed draft a new message stopped.
-    @ObservationIgnored public var handBackMatter: @MainActor (String) async -> Void = { _ in }
 
     @ObservationIgnored private let event: @Sendable (String, [String: String]) -> Void
     @ObservationIgnored private let api: any LifeAPI
@@ -169,8 +167,7 @@ public final class MessagingStore {
         touch(target)
         if let sends = chatSends[target] { return sends }
         let sends = ChatSends(
-            now: now, newest: { [weak self] in self?.pages[target]?.newest(in: $0) },
-            handBackMatter: { [weak self] in await self?.handBackMatter($0) }
+            now: now, newest: { [weak self] in self?.pages[target]?.newest(in: $0) }
         ) { [weak self] answer, channel, asked in
             await self?.answerSend(answer, in: target, channel: channel, asked: asked) ?? .outOfReach
         }
@@ -202,12 +199,6 @@ public final class MessagingStore {
         return state == nil || state == .ready || state == .connecting
     }
 
-    /// Whether his edit of the draft card `ref` on `target` can go: reach on the draft's own network, never the
-    /// composer's `into` (a person page merges several networks).
-    public func canSendDraftEdit(_ ref: String, in target: ChatPageTarget) -> Bool {
-        canSendDraft(through: page(target).draftCard(ref)?.draft?.channel, in: target)
-    }
-
     /// Why a draft card's Send can't go now, in one plain line under it (nil: it can): Send is never off unexplained.
     public func whyNotSendDraft(through channel: String?, in target: ChatPageTarget? = nil) -> String? {
         guard !canSendDraft(through: channel, in: target) else { return nil }
@@ -228,9 +219,7 @@ public final class MessagingStore {
     /// The one client send of a draft card, wherever it shows (plan 2026-12-18-unified-draft, decision 7): the card's
     /// answer by its ref, never queued. Reach is checked again before acting: a typed card on its chat's network; a
     /// draft card's outgoing answer on the draft's own `channel` (nil: mail, Life's reach alone), else on the chat
-    /// page's network; an answer that sends nothing on Life alone. Edit then Send is two calls: the hand edit (which
-    /// keeps the card's ref and gives its new `cardVersion`), then the send naming that version, which Life refuses
-    /// cleanly (`card_moved`) if the card moved between them. `asked` hears the typed or edited card's ref first.
+    /// page's network; his edit and any answer that sends nothing on Life alone. `asked` hears the typed card's ref first.
     @preconcurrency
     public func answerSend(
         _ answer: ChatAnswer, in target: ChatPageTarget?, channel: String? = nil,
@@ -238,10 +227,10 @@ public final class MessagingStore {
     ) async -> ChatAnswerEnd {
         func isReachable() -> Bool {
             switch answer {
-            case .sendsNothing, .editOnly: return !isOutOfReach()
+            case .sendsNothing, .edit: return !isOutOfReach()
             case .typed(let card):
                 return target.map { canSend(in: $0, through: card.draft.channel) } ?? false
-            case .card, .editThenSend:
+            case .card:
                 if let channel { return canSendDraft(through: channel, in: target) }
                 guard let target else { return canSendDraft(through: nil) }
                 let chat: ChatPageChat? = pages[target]?.read.value?.chat
@@ -267,17 +256,13 @@ public final class MessagingStore {
             }
         case .card(let card), .sendsNothing(let card):
             request = card
-        case .editOnly(let submission), .editThenSend(let submission, _):
+        case .edit(let submission):
             guard let edited = await commitDraftEdit(submission, paired) else {
                 await refreshDraft(in: target)
                 return isReachable() ? .notAsked("Your change wasn’t kept. Nothing was sent.") : .outOfReach
             }
-            guard case .editThenSend(_, let option) = answer else {
-                await refreshDraft(in: target)
-                return .answered(ref: edited.ref, .idle)
-            }
-            asked(edited.ref, edited.cardVersion)
-            request = AnswerRequest(ref: edited.ref, options: [option], cardVersion: edited.cardVersion)
+            await refreshDraft(in: target)
+            return .answered(ref: edited.ref, .idle)
         }
         guard isReachable() else { return .outOfReach }
         let outcome: ActionState<ActionProof> = await self.answer(request, paired)

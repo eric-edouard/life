@@ -12,20 +12,23 @@ struct DictationKeys: View {
     var isCard = false
     var isDictating: Bool? = nil
     var stop: (() -> Void)?
-    /// A chat's sparkle: Send's slot is then always held, so the microphone never moves. Nil: Send comes and goes.
+    /// A chat's sparkle: while it has the slot the microphone never moves. Else Send comes and goes.
     var sparkle: ComposerSparkle?
+    var act = SendKey.Act.send
 
     @State private var press: DictationPress
 
     init(
         dictation: Dictation, hasWords: Bool, send: (() -> Void)?, start: @escaping () -> Void, isCard: Bool = false,
-        isDictating: Bool? = nil, stop: (() -> Void)? = nil, sparkle: ComposerSparkle? = nil
+        isDictating: Bool? = nil, stop: (() -> Void)? = nil, sparkle: ComposerSparkle? = nil,
+        act: SendKey.Act = .send
     ) {
         (self.dictation, self.hasWords, self.send, self.start) = (dictation, hasWords, send, start)
         self.isCard = isCard
         self.isDictating = isDictating
         self.stop = stop
         self.sparkle = sparkle
+        self.act = act
         _press = State(initialValue: DictationPress(canSend: send != nil))
     }
 
@@ -36,7 +39,7 @@ struct DictationKeys: View {
             let slot = sparkle != nil ? Metrics.tapTarget : Metrics.Dictation.cardDiscMin
             let hasStop = stop != nil && dictation.phase == .rest
             let showsSparkle = sparkle?.isShown == true && !hasStop && !showsSend
-            let showsTrailing = hasStop || sparkle != nil || (send != nil && showsSend)
+            let showsTrailing = hasStop || sparkle?.holdsSlot == true || (send != nil && showsSend)
             ZStack(alignment: .trailing) {
                 DictationMic(dictation: dictation, press: $press, start: start, isCard: true)
                     .frame(width: slot, height: Metrics.tapTarget)
@@ -51,7 +54,7 @@ struct DictationKeys: View {
                             SendKey(
                                 dictation: dictation,
                                 isLit: (isRunning || hasWords && dictation.phase == .rest) && !press.isArmed,
-                                send: send, isCard: true, width: slot
+                                send: send, isCard: true, act: act, width: slot
                             )
                         }
                     }

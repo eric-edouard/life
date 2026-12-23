@@ -15,6 +15,8 @@ struct DraftBubble<Content: View>: View {
     var step: String?
     /// Life changes these words: they stand, dimmed, until the new ones land.
     var isChanging = false
+    /// He edits another message of the draft: this one steps back.
+    var isAside = false
     /// A tap on it: his edit.
     var tap: (() -> Void)?
     @ViewBuilder var content: Content
@@ -43,7 +45,9 @@ struct DraftBubble<Content: View>: View {
         .onTapGesture { tap?() }
         .accessibilityAddTraits(.isButton).accessibilityRemoveTraits(tap == nil ? .isButton : [])
         .animation(Motion.undrafted, value: isSolid)
+        .opacity(isAside ? Metrics.Opacity.pending : 1)
         .motion(Motion.standard, value: isChanging)
+        .motion(Motion.standard, value: isAside)
         .motion(Motion.turn, value: step == nil)
     }
 }
@@ -116,7 +120,7 @@ struct DraftWords: View {
     }
 
     private var words: some View {
-        SweptText(text, from: reveal.start).opacity(reveal == .waiting ? 0 : 1)
+        SweptText(text, from: reveal.start).contentTransition(.identity).opacity(reveal == .waiting ? 0 : 1)
     }
 
     @ViewBuilder private var foot: some View {

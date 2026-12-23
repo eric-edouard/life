@@ -219,7 +219,8 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   links or texts, copies to the phone, then Life opens on the main chat with it in the composer, after anything he
   had typed there. Nothing is sent until he taps Send. What Life can't take (a folder) is named
   before Life opens. A draft he is editing keeps its page, and the share waits.
-- A draft's Edit opens it in that same field, holding the matter while open and handing it back if cancelled unchanged.
+- A draft's pencil and sparkle use that same field (below, "A draft is one card"). Writing in one holds its matter while
+  open and hands it back if cancelled unchanged.
 - An ask's answers sit right under its draft or card. Only the tapped button shows progress ("Sending…",
   "Confirming…", then a calm "✓ Sent" or "✓ Done"), the others fade, and the screen goes back on its own after a
   second; the row then stays settled in place. A failure shows Life's reason, never goes away on its own, and a send
@@ -317,14 +318,22 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   chats with unread, read while Life is in front too; while Messaging is in front one held poll keeps the list and the
   open chat live. Messaging sends the exact draft shown on his Send; replies, reactions and edits use the same card flow.
 - A draft is one card wherever it shows (`DraftCard`): the chat page (every draft of its chats, a person's page every
-  network's), the card page and the matter page draw the same bubble and one row under it: Discard, Edit, Send, Send
-  alone filled in the network's colour. Discard removes this draft at once, with Undo for a few seconds; the reply stays
-  owed and Life drafts there again only when they write or he asks. Edit, or a tap on the bubble, puts its words in the
-  field; closing it brings the draft back unchanged. While Life writes or changes one the row is Stop; one that didn't go
+  network's), the card page and the matter page draw the same bubble and one row under it: a trash, a pencil, a
+  sparkle, then Send, the one word, filled in the network's colour. The trash removes this draft at once, with Undo for a few seconds; the reply stays
+  owed and Life drafts there again only when they write or he asks. The pencil means he writes, the sparkle
+  that Life does (his ask of 23 Dec 2026).
+  - Pencil, or a tap on a message: that one message is in the field, the draft stays where it is and follows his typing,
+    the others a little dimmed. "Editing message 2 of 3" says which; a tap on another moves there and keeps what he
+    wrote. The key is a tick: Done saves every message he changed to the card and sends nothing, then Send sends the
+    draft as shown. ✕ brings the message back as it was. An emptied message can't be saved.
+  - Sparkle, only where Life can change the draft: the field is empty, a sparkle in the +'s place, "What should Life
+    change?" and the draft's quick edits as chips; its key is the sparkle. It answers the draft's own card, never Ask
+    Life. What he had written himself is saved first, so Life changes that.
+  - Either opens straight from the other.
+  While Life writes or changes one the row is Stop; one that didn't go
   says why and offers Try again. Away from his computer only Send is off ("Your computer is offline"), and a Send never
   waits in a queue. Later (one tap, with when it comes back) is on the card and matter page, "No reply needed" on the
-  card. On the chat page, the sparkle in its composer opens what to change, with its quick edits as chips, and asks the
-  draft's own card to be redone, never Ask Life. His edit anywhere is the draft everywhere, and takes back the
+  card. His edit anywhere is the draft everywhere, and takes back the
   notification that showed the old words.
 - Where a draft shows follows one rule (`DRAFT_READERS`): the chat page hides a card he put off; its matter's page
   keeps it and says when it comes back, its matter's row still counts it, and his conversation keeps it as put off;
@@ -337,7 +346,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   message, so the page never jumps and no words show twice. One that may have gone offers only "Check in <app>", never a
   second Send. A draft sent from another page or a notification still leaves the page once answered.
 - A chat's composer is one row: on a merged chat the network it sends on, the words, the microphone, and a sparkle that
-  drafts a reply and becomes Send once he writes.
+  drafts a reply and becomes Send once he writes. With a draft open the sparkle is in the draft's row alone.
 - A chat page has its composer and a failed send stays as "Not sent" with Try again. Long press lifts a message with
   its reaction bar; swipe replies, and the menu offers Forward and Translate. Voice notes light their words as they play.
 - Above the composer, “Pair again to send from Messaging” appears when this phone is not paired to send, with Pair again opening pairing in Settings.

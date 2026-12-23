@@ -65,8 +65,12 @@ public struct DraftView: View {
     public var check: String?
     /// Life changes it: the words it has stand, dimmed, until the new ones land.
     public var isRedrafting: Bool
-    /// His hand edit, on a tap on the bubble; nil: a tap does nothing.
-    public var edit: (() -> Void)?
+    /// His hand edit, on a tap on bubble `i`; nil: a tap does nothing.
+    public var edit: ((Int) -> Void)?
+    /// The bubble he edits now, its words as he types them: the others stand aside.
+    public var editing: Int?
+    /// He says what Life should change: every bubble stands aside, whole.
+    public var isAside: Bool
     /// The image of each photo or video, or a loader of it; none draws each as its tile, waiting.
     public var thumbnails: DraftThumbnails?
     /// On the chat page, how many of its bubbles the page already shows as messages: those leave the draft.
@@ -92,9 +96,10 @@ public struct DraftView: View {
         card: String, draft: RequestForOwner.Draft, recipient: Recipient, context: Context,
         delivery: DraftDelivery = .notSent, note: String? = nil, isHandEdited: Bool = false, isSending: Bool = false,
         confirmed: Int = 0, step: String? = nil, reveal: DraftReveal = .still, time: String? = nil,
-        check: String? = nil, isRedrafting: Bool = false, edit: (() -> Void)? = nil, thumbnails: DraftThumbnails? = nil,
-        landed: Int = 0, continuesRun: Bool = false, isBoxed: Bool = false,
-        maxChatHeight: CGFloat? = nil, openChat: (() -> Void)? = nil, section: Section = .all, isGuessed: Bool = false
+        check: String? = nil, isRedrafting: Bool = false, edit: ((Int) -> Void)? = nil, editing: Int? = nil,
+        isAside: Bool = false, thumbnails: DraftThumbnails? = nil, landed: Int = 0, continuesRun: Bool = false,
+        isBoxed: Bool = false, maxChatHeight: CGFloat? = nil, openChat: (() -> Void)? = nil, section: Section = .all,
+        isGuessed: Bool = false
     ) {
         (self.card, self.draft, self.recipient, self.context) = (card, draft, recipient, context)
         self.isGuessed = isGuessed
@@ -103,13 +108,14 @@ public struct DraftView: View {
         (self.isHandEdited, self.isSending, self.confirmed) = (isHandEdited, isSending, confirmed)
         (self.step, self.reveal, self.time) = (step, reveal, time)
         (self.edit, self.thumbnails, self.landed, self.isBoxed) = (edit, thumbnails, landed, isBoxed)
+        (self.editing, self.isAside) = (editing, isAside)
         (self.continuesRun, self.maxChatHeight, self.openChat) = (continuesRun, maxChatHeight, openChat)
     }
 
     /// A card's draft, its head and note from the card; nil for a card with no draft.
     public init?(
         requestForOwner: RequestForOwner, context: Context, delivery: DraftDelivery = .notSent,
-        isRedrafting: Bool = false, edit: (() -> Void)? = nil, thumbnails: DraftThumbnails? = nil,
+        isRedrafting: Bool = false, edit: ((Int) -> Void)? = nil, thumbnails: DraftThumbnails? = nil,
         isBoxed: Bool = false, maxChatHeight: CGFloat? = nil, section: Section = .all,
         openChat: (() -> Void)? = nil
     ) {
@@ -514,8 +520,12 @@ public struct DraftView: View {
         return DraftBubble(
             look: look, isFirstOfRun: i == 0 && !continuesRun, isLastOfRun: i >= draft.bubbleWords.count - 1,
             isSolid: isConfirmed != nil,
-            step: i == 0 ? step : nil, isChanging: isRedrafting, tap: edit
+            step: i == 0 ? step : nil, isChanging: isRedrafting, isAside: isAside || editing.map { $0 != i } ?? false,
+            tap: edit.map { edit in { edit(i) } }
         ) { content.font(.body15) }
+        // As he types the bubble grows and shrinks softly; its words are there at once.
+        .motion(Motion.standard, value: editing == i ? words : nil)
+        .accessibilityAddTraits(editing == i ? .isSelected : [])
         .accessibilityElement(children: said == nil ? .contain : .ignore)
         .accessibilityLabel(said ?? "", isEnabled: said != nil)
     }

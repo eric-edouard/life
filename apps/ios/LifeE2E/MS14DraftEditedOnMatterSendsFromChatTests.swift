@@ -16,14 +16,16 @@ import XCTest
         appears(opens, "the row that opens its matter")
         opens.tap()
         appears(text("Life’s draft · not sent"), "the matter's draft, its minimal header")
-        // His hand edit, from the matter: the one field takes the draft's words.
+        // His hand edit, from the matter: the one field takes the message he taps.
         tap(AID.draftEdit(Self.card))
         let rows: XCUIElement = element(AID.askHandEdit(Self.card))
         appears(rows, "the draft's words in the field")
+        app.staticTexts["Table is at 8"].firstMatch.tap()
+        poll("the message he tapped, in the field") { rows.value as? String == "Table is at 8" }
         app.typeText(" Thanks!")
-        let send: XCUIElement = app.buttons["Send"]
-        appears(send, "the field's Send")
-        send.tap()
+        let done: XCUIElement = app.buttons["Done"]
+        appears(done, "the field's Done, never a Send")
+        done.tap()
         poll("his edit, one answer on the same card") {
             self.answers().contains {
                 $0["ref"] as? String == Self.card && ($0["options"] as? [String])?.isEmpty == true

@@ -247,7 +247,7 @@ extension CatalogView {
             Sample("FieldBar", route: ("messaging", 23)) {
                 FieldBar(kind: .replying(to: "Lena", quote: "Are you coming Sunday?")) {}
                 FieldBar(kind: .editingMessage(original: "See you at 10")) {}
-                FieldBar(kind: .editingDraft(title: "Reply to Sara about dinner")) {}
+                FieldBar(kind: .editingDraft(message: 2, of: 3)) {}
                 FieldBar(kind: .changingDraft(title: "Reply to Sara about dinner"), isBusy: true) {}
             },
             Sample("ChatListEmpty", route: ("messaging", 16)) {
@@ -418,10 +418,9 @@ extension CatalogView {
                     DeliveryTicks(delivery: .read)
                 }
             },
-            Sample("DraftBubbleRows", route: ("messaging", 29)) {
-                // A hand edit of a two-message draft, then the same while another answer runs.
-                DraftBubbleRows(rows: .constant(["Got it", "I'll sign tonight"]))
-                DraftBubbleRows(rows: .constant(["Got it", "I'll sign tonight"]), isBusy: true)
+            Sample("GivenBackRows", route: ("messaging", 29)) {
+                // Two messages of his that did not go, back over the field.
+                GivenBackRows(rows: .constant(["Got it", "I'll sign tonight"]))
             },
             Sample("ReadAlongWords", route: ("messaging", 30)) {
                 // Timed words, not playing (dim); then words with no timings, current (whole and lit).

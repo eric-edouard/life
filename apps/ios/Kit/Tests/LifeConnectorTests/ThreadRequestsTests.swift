@@ -705,7 +705,7 @@ private func cache() -> ReadCache {
     #expect(cards.commitDraftEdit(" ") == nil && cards.draftEdit() != nil)
     #expect(cards.commitDraftEdit("Make it warmer") == .revising("dec_1", "Make it warmer"))
     #expect(cards.draftEdit() == nil && cards.sentChange == .init(ref: "dec_1", words: "Make it warmer"))
-    cards.changeSettled("dec_1")
+    cards.changeSettled("dec_1", isTaken: true)
     #expect(cards.sentChange == nil && held.isEmpty)
 }
 

@@ -18,7 +18,7 @@ import XCTest
     func testAShareWaitsForTheDraftHeIsEditing() {
         launch("C3", extraArguments: ["-e2eShare", "away"])
         openTheAsk()
-        tapAtRest(app.buttons["Edit"])
+        tapAtRest(app.buttons["Edit the words"])
         let words = element(AID.askHandEdit(Self.ask))
         appears(words, "the draft's words in the field")
         appears(app.keyboards.firstMatch, "the keyboard")
@@ -27,7 +27,7 @@ import XCTest
         appears(text("What you shared waits"), "why the share is not there yet")
         XCTAssertFalse(picture.exists)
         // The field gives up the keyboard, which hides the tabs.
-        app.staticTexts["Editing draft"].swipeDown()
+        app.staticTexts["Editing the draft"].swipeDown()
         tap(AID.messagingTab)
         vanishes(text("What you shared waits"), "the first notice")
         leaveAndComeBack()

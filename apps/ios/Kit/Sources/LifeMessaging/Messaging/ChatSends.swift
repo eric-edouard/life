@@ -5,8 +5,8 @@ import Observation
 /// A typed message, a draft edit or an answer to an existing request.
 public enum ChatAnswer: Sendable, Equatable {
     case card(AnswerRequest)
-    case editOnly(DraftEditSubmission)
-    case editThenSend(DraftEditSubmission, option: String)
+    /// His hand edit of a draft, saved to its card. It sends nothing.
+    case edit(DraftEditSubmission)
     /// Needs Life, even if the recipient network is down.
     case sendsNothing(AnswerRequest)
     case typed(OwnerComposedMessage)
@@ -155,18 +155,16 @@ public final class ChatSends {
     private let taps: DraftTaps
     private let now: @Sendable () -> Date
     private let newest: @MainActor (ChatRef) -> MessageRef?
-    private let handBackMatter: @MainActor (String) async -> Void
     private var landedByCard: [String: Int] = [:]
     private var shownTexts: [MessageRef: String] = [:]
     @ObservationIgnored public var giveBack: @MainActor ([ReturnedSend]) -> Void = { _ in }
 
     init(
         now: @escaping @Sendable () -> Date, newest: @escaping @MainActor (ChatRef) -> MessageRef?,
-        handBackMatter: @escaping @MainActor (String) async -> Void = { _ in /* no matter held */ },
         taps: DraftTaps = .shared,
         answerSend: @escaping AnswerSend
     ) {
-        (self.now, self.newest, self.handBackMatter, self.answerSend) = (now, newest, handBackMatter, answerSend)
+        (self.now, self.newest, self.answerSend) = (now, newest, answerSend)
         self.taps = taps
     }
 
@@ -288,7 +286,7 @@ public final class ChatSends {
         await go(id, after: failure)
     }
 
-    /// Fence double taps per card. If the chat moved, restore his edits and release the matter. An outgoing answer
+    /// Fence double taps per card. An outgoing answer
     /// keeps `shown`, the card as he saw it, standing in for its messages (`activeDrafts[ref]`) from his tap until
     /// they land.
     /// The draft a send stands in for as his sent bubbles (`answerDraft`'s `shown`): only from the chat page itself. Sent
@@ -306,26 +304,17 @@ public final class ChatSends {
         (refusal, movedBy) = (nil, nil)
         redrafting.remove(ref)
         // Only words stand in as his sent bubbles; a file or a reaction stays its draft, which says where its send stands.
-        if let shown, let draft = shown.draft, draft.isWordsOnly {
-            let words = draft.bubbleWords
-            switch answer {
-            case .card:
-                activeDrafts[ref] = ActiveDraftSend(originalRef: ref, activeRef: ref, draft: shown, words: words)
-            case .editThenSend(let submission, _):
-                activeDrafts[ref] = ActiveDraftSend(
-                    originalRef: ref, activeRef: ref, draft: shown, words: submission.words)
-            case .editOnly, .sendsNothing, .typed:
-                break
-            }
+        if case .card = answer, let shown, let draft = shown.draft, draft.isWordsOnly {
+            activeDrafts[ref] = ActiveDraftSend(
+                originalRef: ref, activeRef: ref, draft: shown, words: draft.bubbleWords)
         }
         if case .card(let request) = answer {
             taps.tap(request.options.first ?? OwnerComposedMessage.send, on: ref, cardVersion: request.cardVersion)
         } else {
             taps.forget(ref)
         }
-        let end = await answerSend(answer, channel ?? shown?.draft?.channel) { [weak self, taps] newRef, cardVersion in
+        let end = await answerSend(answer, channel ?? shown?.draft?.channel) { [weak self] newRef, _ in
             self?.activeDrafts[ref]?.activeRef = newRef
-            if case .editThenSend(_, let option) = answer { taps.tap(option, on: newRef, cardVersion: cardVersion) }
         }
         switch end {
         case let .answered(sentRef, state):
@@ -334,13 +323,10 @@ public final class ChatSends {
                 // One that may have gone stays as he sent it: he looks in its app, never sends it again.
                 if ![.sent, .mayHaveGone].contains(DraftDelivery(state)) { activeDrafts[ref] = nil }
             }
-            if case .failed(let failure, _) = state, failure.isWroteSince {
+            // His own words are never redrafted: they stand with the reason and Try again.
+            if case .failed(let failure, _) = state, failure.isWroteSince, shown?.handEditedAt == nil {
                 movedBy = failure.wrote?.by
                 redrafting.insert(ref)
-                if case .editThenSend(let submission, _) = answer {
-                    giveBack([ReturnedSend(bubbles: submission.words.map { ComposerBubble(words: $0) })])
-                    if let matter = submission.edit.matter { await handBackMatter(matter) }
-                }
             }
             dropShown()
         case .notAsked(let why):

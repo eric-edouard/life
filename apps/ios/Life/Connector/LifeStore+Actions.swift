@@ -228,6 +228,29 @@ extension LifeStore {
         await answerNaming(ownerRequest, request, who: who, for: target)
     }
 
+    /// What he wrote in a draft, saved to its card (or what to change, asked of Life), from a chat's field or Life's.
+    /// Nothing is sent. Not taken, it opens again as he had it.
+    func saveDraftEdit(_ submission: DraftEditSubmission, in chat: ChatPageTarget? = nil) {
+        let (edit, target) = (submission.edit, pairedLife)
+        guard !edit.isByHand || !submission.changed.isEmpty else {
+            Motion.animate(Motion.keyboard) { cards.cancelDraftEdit(in: chat) }
+            return
+        }
+        guard submission.isComplete else { return }
+        Task {
+            let isTaken: Bool
+            if let chat {
+                let end = await messaging.sends(chat).answerDraft(.edit(submission), ref: edit.ref)
+                isTaken = if case .answered = end { true } else { false }
+            } else {
+                let edited = await commitDraftEdit(submission, for: target)
+                let isRefused = if case .failed = state(of: .answer(ref: edit.ref)) { true } else { false }
+                isTaken = edit.isByHand ? edited != nil : !isRefused
+            }
+            if !isTaken { cards.reopenDraftEdit(submission, in: chat) }
+        }
+    }
+
     /// His change of a draft sent: by hand, Life replaces the card with his exact text (ordered after any in-flight
     /// matter hand-back); by words, its agent redoes it. Bound to the edit session and exact visible words captured at
     /// Send tap time so typing more words, cancelling/reopening the same card, or a competing answer during hand-back
@@ -245,7 +268,12 @@ extension LifeStore {
                 submission, isCardBusy: { self.state(of: .answer(ref: submission.edit.ref)).isRunning })
         else { return nil }
         let outcome = await answer(request, for: target, delivery: .sendNow)
-        cards.changeSettled(request.ref)
+        if case .succeeded(let proof, _) = outcome {
+            let made: String? = if case .answered(let result) = proof { result.editedCard?.cardVersion } else { nil }
+            cards.changeSettled(request.ref, isTaken: true, made: made)
+        } else {
+            cards.changeSettled(request.ref, isTaken: false)
+        }
         guard case .succeeded(.answered(let result), _) = outcome else { return nil }
         // The push showed the words before his edit: it goes, so no Send there names the old version (plan
         // 2026-12-18-unified-draft, decision 7).

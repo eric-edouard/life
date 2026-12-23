@@ -2,8 +2,8 @@ import LifeUI
 import LifeWire
 import SwiftUI
 
-/// What he can do with a draft, one row under its bubble on his side, the same on every page: Discard, Edit and Send,
-/// Send alone filled, in its network's colour. Where the draft stands picks the row (`DraftBarState.controls`): Stop while
+/// What he can do with a draft, one row under its bubble on his side, the same on every page: a trash discards it, the
+/// pencil lets him write in it, the sparkle asks Life to change it, and Send, the one word, filled, in its network's colour. Where the draft stands picks the row (`DraftBarState.controls`): Stop while
 /// Life writes, Try again once it did not go, the network's app once it may have. Under it, quieter and never in the
 /// chat, Later (Life's own return time beside it), and on the card what else its asker offers. Which answer is which is
 /// the option's role, never its words (`DraftAnswers`). Value inputs and closures only: the store and the send are
@@ -26,6 +26,11 @@ struct DraftAnswerBar: View {
     var later: () -> Void = { /* no Later in a chat */  }
     /// His hand edit; nil where the draft has no words to edit.
     var edit: (() -> Void)?
+    /// Life changes it on his words; nil where Life can't.
+    var change: (() -> Void)?
+    /// Off while he already does that, or while Life is out of reach.
+    var canEdit = true
+    var canChange = true
     var stop: () -> Void = { /* nothing is being written */  }
     /// Opens the chat in its network's app, to look whether it went.
     var check: (() -> Void)?
@@ -74,7 +79,7 @@ struct DraftAnswerBar: View {
         }
     }
 
-    // MARK: Discard, Edit, Send
+    // MARK: Discard, edit, change, Send
 
     private var busyOption: String? { if case .busy(let option) = state { option } else { nil } }
     private var isBusy: Bool { busyOption != nil }
@@ -86,15 +91,18 @@ struct DraftAnswerBar: View {
                 .accessibilityIdentifier(AID.askAnswer(ref, "stop"))
         case .discard:
             if let discard = answers.discard {
-                Button(discard.label) { pick(discard) }.buttonStyle(DraftPill())
-                    .disabled(isBusy)
+                mark(.trash, discard.label) { pick(discard) }.disabled(isBusy)
                     .accessibilityIdentifier(AID.askAnswer(ref, discard.id))
             }
         case .edit:
             if let edit {
-                Button(GlanceCopy.edit, action: edit).buttonStyle(DraftPill())
-                    .disabled(isBusy || isEditing)
+                mark(.pencil, "Edit the words", act: edit).disabled(isBusy || !canEdit)
                     .accessibilityIdentifier(AID.draftEdit(ref))
+            }
+        case .change:
+            if let change {
+                mark(.sparkle, "Ask Life to change it", act: change).disabled(isBusy || !canChange)
+                    .accessibilityIdentifier(AID.draftChange(ref))
             }
         case .send: send(namesRecipient ? destination.sendLabel : "Send")
         case .tryAgain: send(PhoneCopy.tryAgain)
@@ -105,6 +113,11 @@ struct DraftAnswerBar: View {
                     .accessibilityIdentifier(AID.askAnswer(ref, "check"))
             }
         }
+    }
+
+    private func mark(_ glyph: Glyph.Mark, _ label: String, act: @escaping () -> Void) -> some View {
+        Button(action: act) { Glyph(glyph, size: Metrics.Spacing.l) }
+            .buttonStyle(DraftPill(isRound: true)).accessibilityLabel(label)
     }
 
     @ViewBuilder private func send(_ label: String) -> some View {
@@ -181,24 +194,26 @@ struct DraftAnswerBar: View {
     }
 }
 
-/// One of a draft's three answers: a small glass capsule inside its 44 pt target (the owner, 23 Dec 2026), the bars' own
+/// One of a draft's answers: a small glass capsule inside its 44 pt target (the owner, 23 Dec 2026), the bars' own
 /// glass, or Send's in the network's colour. The glass answers his touch itself. Off, its words dim and Send's colour
 /// goes, never the glass's opacity (glass fades to a flat pane).
 private struct DraftPill: ButtonStyle {
     static let margin = (Metrics.tapTarget - Metrics.chip) / 2
     var filled: ChatLook?
+    /// A mark alone, in a circle: all but Send (the owner, 23 Dec 2026).
+    var isRound = false
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.lineStrong).lineLimit(1)
             .foregroundStyle(isEnabled ? filled?.text ?? Palette.fg : Palette.muted)
-            .padding(.horizontal, Metrics.Spacing.content)
-            .frame(minHeight: Metrics.chip)
+            .padding(.horizontal, isRound ? Metrics.Spacing.zero : Metrics.Spacing.content)
+            .frame(minWidth: Metrics.chip, minHeight: Metrics.chip)
             .glassEffect(glass.interactive(isEnabled), in: .capsule)
             .glassEffectTransition(.materialize)
             .motion(Motion.standard, value: isEnabled)
-            .frame(minHeight: Metrics.tapTarget).contentShape(.rect)
+            .frame(minWidth: Metrics.tapTarget, minHeight: Metrics.tapTarget).contentShape(.rect)
     }
 
     private var glass: Glass {

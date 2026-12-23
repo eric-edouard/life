@@ -54,13 +54,13 @@ public enum DraftBarState: Sendable, Equatable {
     }
 
     /// What the row under the draft offers, in order.
-    public enum Control: Sendable, Hashable { case stop, discard, edit, send, tryAgain, check }
+    public enum Control: Sendable, Hashable { case stop, discard, edit, change, send, tryAgain, check }
 
     public var controls: [Control] {
         switch self {
         case .writing, .redrafting: [.stop]
-        case .open, .busy: [.discard, .edit, .send]
-        case .notSent: [.discard, .edit, .tryAgain]
+        case .open, .busy: [.discard, .edit, .change, .send]
+        case .notSent: [.discard, .edit, .change, .tryAgain]
         case .mayHaveGone: [.check]
         case .later, .sending, .done: []
         }

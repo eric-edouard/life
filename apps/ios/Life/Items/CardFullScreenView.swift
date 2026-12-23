@@ -562,7 +562,7 @@ struct CardFullScreenView: View {
                 // The draft and its answers, the same card the chat and matter pages draw (`DraftCard`).
                 DraftCard(
                     requestForOwner: card, context: .card,
-                    isAnswerable: (ask.isAnswerable || isAnswered) && !isQueued && !isEditingThisDraft,
+                    isAnswerable: (ask.isAnswerable || isAnswered) && !isQueued,
                     isSent: ask.closed?.sent != nil
                 ) { picked in
                     // Discarded, nothing is left here: on he goes, its Undo in the toast.

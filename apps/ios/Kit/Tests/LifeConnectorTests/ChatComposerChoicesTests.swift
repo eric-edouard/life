@@ -15,12 +15,6 @@ private func benPage(_ swaps: [String: String] = [:]) throws -> ChatPageChat {
     return try JSONDecoder.wire.decode(ChatPage.self, from: Data(text.utf8)).chat
 }
 
-private func drafts(isRevisable: Bool = true) throws -> [ChatPage.DraftCard] {
-    let text = try wireText("life/read_messaging_chat_page_draft_quick_edits.json")
-        .replacingOccurrences(of: #""isRevisable": true"#, with: #""isRevisable": \#(isRevisable)"#)
-    return try JSONDecoder.wire.decode(ChatPage.self, from: Data(text.utf8)).drafts
-}
-
 @Test func theNetworkShowsOnlyWhereHeCanPickOne() throws {
     #expect(try benPage().sendChoices == [telegram, whatsapp])
     let single = try JSONDecoder.wire.decode(
@@ -46,28 +40,6 @@ private func drafts(isRevisable: Bool = true) throws -> [ChatPage.DraftCard] {
     // A message of a chat he can't send through decides nothing.
     let elsewhere = try #require(MessageRef("msg:whatsapp|whatsapp:33600000002@s.whatsapp.net/3"))
     #expect(chat.sendsThrough(begun: elsewhere) == telegram)
-}
-
-@Test func theSparkleDraftsThenChangesTheOpenDraft() throws {
-    func sparkle(
-        canDraft: Bool = false, isDrafting: Bool = false, drafts: [ChatPage.DraftCard] = [], isAnswering: Bool = false,
-        isOutOfReach: Bool = false
-    ) -> ChatSparkle? {
-        ChatSparkle.of(
-            canDraft: canDraft, isDrafting: isDrafting, drafts: drafts, isAnswering: { _ in isAnswering },
-            isOutOfReach: isOutOfReach)
-    }
-    let open = try drafts()
-    let draft = try #require(open.first)
-    #expect(sparkle(canDraft: true) == .draft)
-    #expect(sparkle(drafts: open) == .change(draft))
-    // Dim: nothing to draft, already drafting, out of reach, an answer on its way, or a draft Life can't change.
-    #expect(sparkle() == nil)
-    #expect(sparkle(canDraft: true, isDrafting: true) == nil)
-    #expect(sparkle(canDraft: true, isOutOfReach: true) == nil)
-    #expect(sparkle(drafts: open, isOutOfReach: true) == nil)
-    #expect(sparkle(drafts: open, isAnswering: true) == nil)
-    #expect(try sparkle(drafts: drafts(isRevisable: false)) == nil)
 }
 
 /// The list's row and the page answer alike, so the network in the field stays put when the page is read.
