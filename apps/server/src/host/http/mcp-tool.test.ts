@@ -448,12 +448,18 @@ test("gateway-freeze-names-its-read: a call over a second says its processor tim
       await Promise.resolve();
       at += ms;
       lap("matters", 12);
-      return {};
+      at += 60;
+      return {
+        toJSON: () => {
+          at += 200;
+          return {};
+        },
+      };
     },
     says: "A made-up read.",
   });
   try {
-    for (const ms of [900, 1500]) {
+    for (const ms of [700, 1500]) {
       const response = await createMcpHandler(() => server.mcp).fetch(
         new Request("https://life.example.test/mcp", {
           body: JSON.stringify({
@@ -478,10 +484,17 @@ test("gateway-freeze-names-its-read: a call over a second says its processor tim
     logFileOf(clock().toISOString()),
     "mcp.call"
   ).filter((e) => e.tool === "made_up_slow_read");
-  expect(quick).toMatchObject({ ms: 920 });
+  // What the read named no part of, then its answer turned into text.
+  expect(slow).toMatchObject({ "ms.text": 200 });
+  expect(quick).toMatchObject({ ms: 980 });
   expect(quick).not.toHaveProperty("cpuMs");
   expect(quick).not.toHaveProperty(["ms.matters"]);
-  expect(slow).toMatchObject({ ms: 1520, "ms.matters": 1500, "n.matters": 12 });
+  expect(slow).toMatchObject({
+    ms: 1780,
+    "ms.read": 60,
+    "ms.matters": 1500,
+    "n.matters": 12,
+  });
   expect(slow?.cpuMs).toBeNumber();
   expect(slow).not.toHaveProperty(["ms.quick"]);
 });

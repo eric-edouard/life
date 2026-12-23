@@ -26,7 +26,7 @@ import {
   refusalKindOf,
 } from "../../core/refused";
 import { recordIntent } from "../../core/replay";
-import { measureLaps } from "../../core/trace";
+import { lap, measureLaps } from "../../core/trace";
 import type { Reader } from "../../memory/corrections/visibility";
 import type { FetchOptions } from "../../memory/lookups/words";
 import { dayNow } from "../../memory/time/zone-store";
@@ -155,7 +155,7 @@ const logMcpCall = (params: {
   args: unknown;
   authInfo: AuthInfo | undefined;
   body: string;
-  /** The processor time the process used since the call began, and the call's parts that took the longest (`lap`). */
+  /** The processor time the process used since the call began (every call's, not this one's alone), and this call's parts that took the longest (`lap`). */
   cost: () => Record<string, number>;
   name: string;
   read: boolean;
@@ -225,6 +225,8 @@ async function answer(
   const shown = (text: string) => (dataOf ? asDataOf(dataOf, text) : text);
   try {
     const a = await run();
+    // What the read itself named no part of.
+    lap("read");
     if (a === null) {
       return respond("Give more to look for.", true);
     }
@@ -714,7 +716,7 @@ export function tool<S extends z.ZodObject>(
             isBudgeted ? budget : Number.POSITIVE_INFINITY,
             isDataCall ? name : undefined,
             { field: def.paged, cursor: caller.page?.cursor }
-          )
+          ).finally(() => lap("text"))
         )
         .finally(() => clearInterval(heartbeat));
       await flush();

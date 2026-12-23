@@ -757,6 +757,7 @@ export async function readLifeConversation(
   );
   const running =
     runningRead.state === "ok" ? runningRead.value : new Set<string>();
+  lap("cards", cards.length);
   const looks = await matterLooks();
   lap("matter_looks", looks.size);
   const closed = cards.filter((d) => !open.has(d.id));
@@ -810,14 +811,20 @@ export async function readLifeConversation(
         }
       : item;
   const isOlderCard = all.some((d) => d.at < from);
+  const shownItems = items.map(withFiles);
+  const shownOpening = opening && {
+    ...opening,
+    asks: opening.asks.map(withFiles),
+  };
+  lap("files");
   return {
     deleted: deleted.length ? deleted : undefined,
     earlier: isOlder || isOlderCard ? from : null,
     ...(nextEntryId === undefined
       ? {}
       : { nextEntries: { beforeId: nextEntryId, before: to } }),
-    items: items.map(withFiles),
-    opening: opening && { ...opening, asks: opening.asks.map(withFiles) },
+    items: shownItems,
+    opening: shownOpening,
     ...(promptSuggestion ? { promptSuggestion } : {}),
     askJoinGapMs: ASK_JOIN_GAP_MS,
     version,
