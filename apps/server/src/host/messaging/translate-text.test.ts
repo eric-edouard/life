@@ -146,5 +146,5 @@ test("an empty warning is none; one that isn't words fails, never dropped unseen
     );
   expect((await answering("")).differs).toBeUndefined();
   expect((await answering(null)).differs).toBeUndefined();
-  expect(answering(["It no longer says where."])).rejects.toThrow();
+  await expect(answering(["It no longer says where."])).rejects.toThrow();
 });
