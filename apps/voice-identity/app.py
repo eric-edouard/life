@@ -152,9 +152,11 @@ PARAKEET_OVERLAP_SECONDS = 2.0
 # But one Parakeet wrote no words for is always judged: that is what it does with many languages it doesn't have.
 LANGUAGE_PIECE_SECONDS = 15.0
 PHRASE_MIN_SECONDS = 2.0
-# Loudness is read in frames this long; under this share of his words' usual loudness is quiet.
+# Loudness is read in frames this long; under this share of the way from the room's own noise (its quietest
+# NOISE_SHARE of frames) to his words' usual loudness is quiet.
 LEVEL_SECONDS = 0.1
 QUIET_LEVEL = 0.25
+NOISE_SHARE = 0.05
 # A resumable dictation settles its words once more than this is unsettled, at the widest pause that leaves at least
 # SETTLE_LEAST_SECONDS before it and SETTLE_TAIL_SECONDS after it; the next request hears SETTLE_CONTEXT_SECONDS before that pause again, for context.
 SETTLE_SECONDS = 20.0
@@ -740,7 +742,8 @@ def phrases_of(samples, words: list[dict], start: float, end: float) -> list[lis
     levels = levels_of(samples[int(start * SAMPLE_RATE) : int(end * SAMPLE_RATE)])
     at = lambda second: int((second - start) / LEVEL_SECONDS)
     spoken = sorted(x for w in words for x in levels[at(w["start"]) : at(w["end"]) + 1])
-    least = spoken[len(spoken) // 2] * QUIET_LEVEL if spoken else 0.0
+    noise = sorted(levels)[int(len(levels) * NOISE_SHARE)] if levels else 0.0
+    least = noise + (spoken[len(spoken) // 2] - noise) * QUIET_LEVEL if spoken else 0.0
     sounds: list[list[float]] = []
     for i, level in enumerate(levels):
         a, b = start + i * LEVEL_SECONDS, start + (i + 1) * LEVEL_SECONDS
@@ -751,15 +754,16 @@ def phrases_of(samples, words: list[dict], start: float, end: float) -> list[lis
         else:
             sounds.append([a, b])
     phrases: list[list[float]] = []
-    joins = False
+    joins = alone = last_unheard = False  # the last phrase takes the next one; the one before it takes none
     for a, b in sounds:
         unheard = b - a >= LANGUAGE_MIN_SECONDS and not any(a <= w["start"] < b for w in words)
         if joins and not unheard:
             phrases[-1][1] = b
         else:
             phrases.append([a, b])
+            alone, last_unheard = last_unheard, unheard
         joins = not unheard and phrases[-1][1] - phrases[-1][0] < PHRASE_MIN_SECONDS
-    if joins and len(phrases) > 1:
+    if joins and len(phrases) > 1 and not alone:
         last = phrases.pop()
         phrases[-1][1] = last[1]
     return phrases

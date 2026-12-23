@@ -695,10 +695,10 @@ class ResumedDictation(unittest.TestCase):
         self.dictate(self.recording(30), preview=True)
         self.assertEqual(app.settled, app.Settled())
 
-    def judge(self, sounds, seconds, words=None):
+    def judge(self, sounds, seconds, words=None, noise=0.0):
         """The lengths judged when there is sound during `sounds` alone, with a word every second of it or `words`."""
         self.judged.clear()
-        self.levels = lambda count: [float(any(a <= (i + 0.5) / 10 < b for a, b in sounds)) for i in range(count)]
+        self.levels = lambda count: [1.0 if any(a <= (i + 0.5) / 10 < b for a, b in sounds) else noise for i in range(count)]
         starts = words if words is not None else [a + i for a, b in sounds for i in range(int(b - a))]
         words = [{"start": s, "end": s + 0.8, "text": "w"} for s in starts]
         app.languages_of(self.models, self.recording(seconds), words, 0, seconds * app.SAMPLE_RATE)
@@ -717,6 +717,11 @@ class ResumedDictation(unittest.TestCase):
         spoken = [*range(9), *range(13, 20)]
         self.assertEqual(self.judge([(0, 9), (13, 20)], 20, words=spoken), [9, 7])
         self.assertEqual(self.judge([(0, 9), (10, 11.5), (13, 20)], 20, words=spoken), [9, 1.5, 7])
+        # A short last phrase never joins it.
+        self.assertEqual(self.judge([(0, 9), (10, 11.2), (12, 13.5)], 14, words=[*range(9), 12]), [9, 1.2, 1.5])
+
+    def test_a_pause_in_a_noisy_room_still_parts_phrases(self):
+        self.assertEqual(self.judge([(0, 9), (10, 13), (14, 20)], 20, noise=0.5), [9, 3, 6])
 
     def test_sound_without_words_across_a_settled_pause_is_judged_whole(self):
         """The widest pause is where words settle, and where a sentence Parakeet wrote nothing for is."""
