@@ -6,7 +6,9 @@ import XCTest
 /// server's (`read_messaging_chat_page_draft_quick_edits`, `_edited`: his words end the last message).
 @MainActor internal final class MS16DraftEditedInItsChatTests: FlowTest {
     private static let card = "dec_000000000001"
-    private var words: XCUIElement { element(AID.askHandEdit(Self.card)) }
+    /// The open edit; its words are in the chat's one field.
+    private var edit: XCUIElement { element(AID.askHandEdit(Self.card)) }
+    private var field: XCUIElement { app.textFields.matching(identifier: AID.chatComposer).firstMatch }
 
     private var sent: [[String: Any]] { sends().filter { ($0["options"] as? [String]) == ["send"] } }
 
@@ -22,13 +24,13 @@ import XCTest
     private func writeInTwoMessages() {
         tap(AID.draftEdit(Self.card))
         appears(text("Editing message 1 of 3"), "which message he writes in")
-        poll("the first message in the field") { self.words.value as? String == "Perfect, see you there" }
+        poll("the first message in the field") { self.field.value as? String == "Perfect, see you there" }
         XCTAssertFalse(element(AID.askAnswer(Self.card, "send")).isEnabled, "the draft's Send waits for Done")
-        app.staticTexts["Table is at 8"].firstMatch.tap()
+        saying("Table is at 8").tap()
         appears(text("Editing message 3 of 3"), "the message he tapped")
         app.typeText(" Thanks!")
-        appears(app.staticTexts["Table is at 8 Thanks!"], "the message in the chat follows his typing")
-        XCTAssertTrue(app.staticTexts["I'll bring the wine"].exists, "the others never leave the chat")
+        appears(saying("Table is at 8 Thanks!"), "the message in the chat follows his typing")
+        XCTAssertTrue(saying("I'll bring the wine").exists, "the others never leave the chat")
     }
 
     private func savesHisWords() {
@@ -43,7 +45,7 @@ import XCTest
         writeInTwoMessages()
         app.buttons["Done"].tap()
         savesHisWords()
-        vanishes(words, "the edit, closed")
+        vanishes(edit, "the edit, closed")
         let send: XCUIElement = element(AID.askAnswer(Self.card, "send"))
         poll("the draft's Send, back") { send.isEnabled }
         send.tap()
@@ -57,7 +59,7 @@ import XCTest
         let ask: XCUIElement = element(AID.askChange(Self.card))
         appears(ask, "the field, asking what Life should change")
         savesHisWords()
-        XCTAssertTrue(app.staticTexts["Table is at 8 Thanks!"].exists, "his words stay in the draft")
+        XCTAssertTrue(saying("Table is at 8 Thanks!").exists, "his words stay in the draft")
         app.typeText("Mention Friday")
         app.buttons["Ask Life"].tap()
         poll("one revise, on the version his words made") {

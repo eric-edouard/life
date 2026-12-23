@@ -325,6 +325,7 @@ struct OverlayPage: View {
         .id(page.id)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Palette.bg.ignoresSafeArea())
+        .toastsUnderHeader()
         .environment(\.isTopLayer, door.isTopLayer(page.id, in: page.tab))
         .environment(\.pageID, page.id)
         // Not over their own pages, nor a file's or web page's, whose bar is its own.

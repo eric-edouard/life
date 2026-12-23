@@ -7,7 +7,11 @@ import { isSameStamp, readFileStamp } from "../../core/file-stamp";
 import { fileAt, foldersOf, onFileChange } from "../../core/file-trigger";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { CHAT_CHANGES, CHAT_CHANGES_WRITTEN } from "../../core/paths";
+import {
+  CHAT_CHANGES,
+  CHAT_CHANGES_WRITTEN,
+  MESSAGE_TRANSLATIONS_WRITTEN,
+} from "../../core/paths";
 import type { SourceName } from "../../core/source-name";
 import { openWritable } from "../../core/sqlite";
 import { deletionsNow } from "../../memory/corrections/corrections";
@@ -46,6 +50,7 @@ import { CHANGES_FILE_ID, CHAT_CHANGES_SCHEMA } from "./chat-changes";
 import { drainChanged } from "./chat-fold";
 import { readChatLeases } from "./chat-leases";
 import { chatOf } from "./chat-marks";
+import { readLandedChats } from "./message-translations";
 import type { NetworkReach } from "./network-reach";
 import { networkReachesOf, recordNetworkReaches } from "./network-reach";
 
@@ -58,6 +63,7 @@ import { networkReachesOf, recordNetworkReaches } from "./network-reach";
 // - Each source's `changed`, on the archive's stamps; an in-place store's (`inPlaceFiles`) read by stat, its `changed`
 //   and `inPlace` fingerprints diffed against the stored ones.
 // - What Life read off files (`memory/files.jsonl`): a voice note heard, so its chat's open page shows its words.
+// - The messages translated for him (`message-translations.ts`): the chats whose translations landed.
 // - Network reach on a 30 s timer; the search index's build on its own, sliced, never awaited by the `/sync` loop.
 // After each commit it rewrites `CHAT_CHANGES_WRITTEN`, the stamp the held poll waits on.
 
@@ -91,6 +97,8 @@ export interface ChatSyncDeps {
   stamp: string;
   /** One `/sync` from `since`; none while he has no homeserver account. */
   sync: (since: string | undefined) => Promise<SyncAnswer | undefined>;
+  /** The chats whose messages' translations moved past `after`, and where that news ends (`readLandedChats`). */
+  translations: (after: number) => { chats: string[]; to: number };
 }
 
 const {
@@ -166,6 +174,7 @@ export const chatSyncDepsNow = (): ChatSyncDeps => ({
     const at = account();
     return at ? readMatrixSync(since, at) : Promise.resolve(undefined);
   },
+  translations: (after) => readLandedChats(after),
 });
 
 /** The `cursors` row of the `/sync` position. */
@@ -623,6 +632,35 @@ export function filesPass(
   return heard;
 }
 
+/** The `cursors` row of the translations told. */
+const TRANSLATIONS = "message-translations";
+/**
+ * The chats whose messages' translations landed (or won't come for now): an `edit` fact each, as a message a page holds
+ * already now draws otherwise; never `message`, which is news and re-reads only what is new.
+ */
+export function translationsPass(
+  db: Database,
+  deps: Pick<ChatSyncDeps, "now" | "stamp" | "translations">
+): void {
+  const after = Number(cursorOf(db, TRANSLATIONS) ?? 0);
+  const { chats, to } = deps.translations(after);
+  if (to === after) {
+    return;
+  }
+  recordChatChanges(
+    db,
+    deps,
+    chats.map((chat) => ({
+      changes: ["edit"],
+      chat,
+      source: chatOf(chat).source,
+    })),
+    () => {
+      setCursor(db, TRANSLATIONS, String(to));
+    }
+  );
+}
+
 /** Each messaging source's network reach now; a source whose reach moved gets one `networkReach` fact. */
 export async function reachPass(
   db: Database,
@@ -741,6 +779,14 @@ export function startChatSync(deps: ChatSyncDeps = chatSyncDepsNow()) {
       heard = filesPass(db, deps, heard);
     },
   }).run;
+  const translated = supervisedJob({
+    every: MIN,
+    name: "chat-sync.translations",
+    persistRuns: false,
+    run: (): void => {
+      translationsPass(db, deps);
+    },
+  }).run;
   const stops = [
     ...foldersOf([MESSAGES_ARRIVED, CHATS_CHANGED]).map((f) =>
       onFileChange({
@@ -760,6 +806,15 @@ export function startChatSync(deps: ChatSyncDeps = chatSyncDepsNow()) {
       ...fileAt(FILES),
       run: async (): Promise<void> => {
         await filesRead();
+      },
+    }),
+    onFileChange({
+      debounceMs: 50,
+      fallbackMs: MIN,
+      job: "chat-sync.translations",
+      ...fileAt(MESSAGE_TRANSLATIONS_WRITTEN),
+      run: async (): Promise<void> => {
+        await translated();
       },
     }),
     // ponytail: the in-place stores are those on at start; a source turned on later is read at the next restart.

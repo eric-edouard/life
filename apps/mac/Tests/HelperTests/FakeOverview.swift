@@ -172,8 +172,24 @@ internal struct DrawnOverview {
         }
     }
 
+    /// A switch by its name: macOS reads it as a checkbox.
+    internal func toggle(_ name: String, in part: AnyObject) -> AnyObject? {
+        RenderedSetupHarness.accessibilityTree(of: part).first { element in
+            element.accessibilityRole?() == .checkBox
+                && (element.accessibilityLabel?() == name || element.accessibilityTitle?() == name)
+        }
+    }
+
+    /// What VoiceOver says a switch is set to: a number or a word, by how macOS keeps it; nil when it says neither.
+    internal func isOn(_ name: String, in part: AnyObject) -> Bool? {
+        let raw: Any? = self.toggle(name, in: part)?.accessibilityValue?()
+        if let number = raw as? NSNumber { return number.boolValue }
+        return ["On": true, "Off": false][raw as? String ?? ""]
+    }
+
     internal func press(_ words: String, in part: AnyObject) throws {
-        let found = try #require(self.button(words, in: part), "no \(words) button here")
+        let found = try #require(
+            self.button(words, in: part) ?? self.toggle(words, in: part), "no \(words) button here")
         #expect(found.accessibilityPerformPress?() == true)
     }
 }

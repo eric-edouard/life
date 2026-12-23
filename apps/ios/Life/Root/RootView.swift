@@ -361,6 +361,7 @@ struct RootView: View {
                 OnboardingAmbientGlow()
                 ThreadView(thread: thread, isInterviewShown: $isInterviewShown)
                     .id(parties.generation.current)
+                    .toastsUnderHeader()
                     .environment(\.isTopLayer, door.isTopLayer(nil, in: .life))
                     .environment(\.isInThread, true)
                 scrollToBottomButton
@@ -488,9 +489,8 @@ struct RootView: View {
     }
     private var isResolvingOverlay: Bool { !fieldOwner.canSend }
 
-    /// The Life tab's bottom bar, on the thread or under `page`: the field, the compact tabs under it. Behind the
-    /// field content softens in the scroll's own edge, as on a chat page (owner, 17 Dec 2026); behind the bare tabs it
-    /// is blurred into the page (`CompactTabsSlot`, 23 Dec 2026). The floating scroll-to-bottom button lives in
+    /// The Life tab's bottom bar, on the thread or under `page`: the field, the compact tabs under it. Behind both,
+    /// content softens in the scroll's own edge, as on a chat page (owner, 17 and 23 Dec 2026). The floating scroll-to-bottom button lives in
     /// `lifeStack`'s `ZStack(alignment: .bottom)` so it stays inside hit-testable bounds without ever changing
     /// `safeAreaBar`'s measured height (`docs/design/thread-scroll-acceptance.md` #4).
     private func bottomBar(under page: OutsideThread? = nil) -> some View {
@@ -1029,11 +1029,14 @@ struct RootView: View {
 
     private static let lifeScope = "life"
 
-    /// The thread's top bar where no vertical bar holds them (`PhoneControls`): the Pendant and Settings, in the order every tab
-    /// keeps, each its own glass circle (with no pendant, one: Settings). The component gallery lives in Settings → Computer → Connection and setup → Developer, never here.
+    /// The thread's top bar where no vertical bar holds them (`PhoneControls`): Settings at the left and the Pendant at
+    /// the right, as on every tab, each its own glass circle (with no pendant, one: Settings). The component gallery lives in Settings → Computer → Connection and setup → Developer, never here.
     /// Never in a `GlassEffectContainer`: the system finds no zoom source in one, and the page grows from the screen's middle.
     private var buttons: some View {
         HStack(spacing: Metrics.Spacing.m) {
+            SettingsButton(scope: Self.lifeScope)
+                .buttonStyle(FloatingDisc())
+                .pageZoomSource(SettingsButton.zoomID(Self.lifeScope))
             SetupLineView()
             Spacer(minLength: 0)
             if !hasOnlyPhone {
@@ -1041,9 +1044,6 @@ struct RootView: View {
                     .buttonStyle(FloatingDisc())
                     .pageZoomSource(PendantButton.zoomID(Self.lifeScope))
             }
-            SettingsButton(scope: Self.lifeScope)
-                .buttonStyle(FloatingDisc())
-                .pageZoomSource(SettingsButton.zoomID(Self.lifeScope))
         }
         .padding(.horizontal, Metrics.Spacing.l)
         // None above: the discs stand where the system's bar puts them on the other tabs.

@@ -14,7 +14,9 @@ struct ProfileFullScreenView: View {
             isLoading: person[presentation.ref].isAwaitingFirstValue && !life.isOutOfReach
         ) {
             ProfileView(
-                ref: presentation.ref, name: presentation.name, origin: presentation.origin, client: presentation.client
+                ref: presentation.ref, name: presentation.name, origin: presentation.origin,
+                client: presentation.client,
+                chat: presentation.chat
             )
         }
     }

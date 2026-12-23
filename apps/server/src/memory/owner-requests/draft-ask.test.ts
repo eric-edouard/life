@@ -30,7 +30,11 @@ import {
 import { TAKES_ALL } from "../../test-data/messaging-fake";
 import { StoredDraft } from "../asks/draft";
 import { readPeople } from "../people/read-people";
-import { chatTakesLinesOf, resolveDraft } from "./draft-ask";
+import {
+  chatTakesLinesOf,
+  resolveDraft,
+  withoutNeedlessTranslation,
+} from "./draft-ask";
 import { sendDraft } from "./draft-send";
 import { cloneToSend } from "./send-files";
 
@@ -580,4 +584,42 @@ test("a file still being written while its card is asked is refused, never stamp
     clearInterval(timer);
     rmSync(dir, { force: true, recursive: true });
   }
+});
+
+test("a draft in a language he reads keeps no translation, whatever its agent gave; one he can't read keeps it (regression case french-draft-translated)", async () => {
+  const kept = async (
+    words: { bubbles?: string[]; text?: string },
+    said = "Tu viens dîner avec nous demain soir ?"
+  ) => {
+    const draft = {
+      channel: "sendnet",
+      to: "Test Ana",
+      ...words,
+      ...(words.bubbles
+        ? { translations: words.bubbles.map(() => "in English") }
+        : { translation: "in English" }),
+    };
+    const recent: StoredDraft["recent"] = [
+      {
+        at: NOW.toISOString(),
+        sender: { kind: "person", name: "Test Ana", ref: "person:test-ana" },
+        text: said,
+      },
+    ];
+    const left = await withoutNeedlessTranslation(draft, recent, ["en", "fr"]);
+    return !(left.translation === undefined && left.translations === undefined);
+  };
+  expect(
+    await kept({ text: "Merci, bien vu ! Je regarde ça avec elle demain." })
+  ).toBe(false);
+  expect(
+    await kept({
+      bubbles: ["Merci, bien vu !", "Je regarde ça avec elle demain matin."],
+    })
+  ).toBe(false);
+  expect(await kept({ text: "ok" })).toBe(false);
+  expect(await kept({ text: "พรุ่งนี้ไปกินข้าวกันไหม" })).toBe(true);
+  expect(await kept({ text: "gracias" }, "¿Vienes mañana por la noche?")).toBe(
+    true
+  );
 });

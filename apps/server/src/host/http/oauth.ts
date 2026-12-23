@@ -11,7 +11,7 @@ import {
 } from "jose";
 import { z } from "zod";
 
-import { clock, DAY, MIN } from "../../core/clock";
+import { clock, MIN } from "../../core/clock";
 import { digest, sha256Hasher } from "../../core/hash";
 import { same } from "../../core/secret";
 import { HEADERS, TOKENS, text } from "../connector/connector-http";
@@ -19,6 +19,7 @@ import type { Stored } from "../connector/oauth-store";
 import {
   isPhoneClient,
   readOAuthState as read,
+  REFRESH_MS,
   updateOAuthState as update,
   withOAuthState as withState,
 } from "../connector/oauth-store";
@@ -421,7 +422,7 @@ export function createIssuer(
         ...Object.fromEntries(
           Object.entries(s.refresh).filter(([, r]) => r.expires >= now())
         ),
-        [hash(refresh)]: { agent, client, expires: now() + 90 * DAY },
+        [hash(refresh)]: { agent, client, expires: now() + REFRESH_MS },
       },
     }));
     if (isPhone) {

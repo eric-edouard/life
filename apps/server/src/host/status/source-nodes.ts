@@ -26,7 +26,12 @@ type UnfinishedImportNow = NonNullable<ReturnType<typeof assistantImportNow>>;
 /** What the map asks of the computer it runs on. */
 export type OverviewHost = Pick<
   HostPlatform,
-  "asksFullDiskAccess" | "computerWord" | "importsRecordings" | "keepsVoice"
+  | "asksFullDiskAccess"
+  | "callListener"
+  | "computerWord"
+  | "importsRecordings"
+  | "keepsVoice"
+  | "readsScreenWords"
 >;
 
 export interface SourcesRead {

@@ -194,14 +194,51 @@ public final class ChatPageStore {
         footAsks += 1
     }
 
+    /// Someone else's reaction to one of his messages, as it lands on the open page.
+    public struct LandedReaction: Equatable, Sendable {
+        public let message: MessageRef
+        public let key: String
+    }
+
+    /// Others' messages that came while he was at the newest: each comes in with its arrival, never one a page brought.
+    public private(set) var arrivals: Set<MessageRef> = []
+    /// How many reactions landed on a message of his in his sight: a light tap each.
+    public private(set) var reactionsInSight = 0
+    /// The newest one that landed out of his sight, until he sees its message.
+    public private(set) var reactionOutOfSight: LandedReaction?
+    /// Past this many at once he was away: they are simply there.
+    static let arrivesOneByOne = 3
+
+    /// What a read of the newest brings while he looks: compared with what is held, before it is.
+    private func notice(_ page: ChatPage) {
+        guard !isOpening, isInFront(), isTouching(page) else { return }
+        let held = Dictionary(messages.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let last = messages.last?.at ?? .distantPast
+        let came = page.messages.filter { held[$0.id] == nil && !$0.fromMe && $0.at >= last }
+        if isAtNewest, came.count <= Self.arrivesOneByOne { arrivals.formUnion(came.map(\.id)) }
+        // Newest message first, as the page gives them.
+        for message in page.messages.reversed() where message.fromMe {
+            guard let before = held[message.id], let key = message.newReaction(since: before) else { continue }
+            if onScreen.contains(message.id) {
+                reactionsInSight += 1
+            } else {
+                reactionOutOfSight = LandedReaction(message: message.id, key: key)
+            }
+        }
+    }
+
     /// Count messages below the visible anchor for the new messages pill. A missing anchor counts as zero.
     public func shownCount(after id: MessageRef) -> Int {
         let ids = shown.map(\.message.id)
         return ids.firstIndex(of: id).map { ids.count - $0 - 1 } ?? 0
     }
 
-    /// The newest message of `chat` drawn: what a send into it has seen up to.
-    public func newest(in chat: ChatRef) -> MessageRef? { shown.last { $0.message.chat == chat }?.message.id }
+    /// The newest message of `chat` drawn: what a send into it has seen up to. On a merged page none of a quieter chat's
+    /// may be read yet: then its last one, as the page names it.
+    public func newest(in chat: ChatRef) -> MessageRef? {
+        shown.last { $0.message.chat == chat }?.message.id
+            ?? read.value?.chat.merged?.first { $0.ref == chat }?.last.id
+    }
 
     /// The other messages drawn stamped in `id`'s second, as refs: a typed card's `sameSecond`.
     public func sameSecond(as id: MessageRef) -> [String] {
@@ -228,7 +265,18 @@ public final class ChatPageStore {
     /// Typing indicators expire 15 seconds after the latest update.
     public var typing: [String] { list.typing(inChats: chats) }
 
-    /// Show the first held incoming message after each chat’s opening read position once caught up.
+    /// The messages that follow an hour or more of quiet the same day: a line over each says when (the owner, 23 Dec 2026:
+    /// no time in the bubbles; as Instagram does).
+    public var pauses: Set<MessageRef> {
+        Set(
+            days.flatMap { day in
+                zip(day.items, day.items.dropFirst())
+                    .filter { $1.message.at.timeIntervalSince($0.message.at) >= 3600 }.map(\.1.id)
+            })
+    }
+
+    /// Show the first held incoming message after each chat’s opening read position once caught up; none over a message
+    /// he watched land, as other chat apps do.
     public var unreadDividers: Set<MessageRef> {
         var dividers: Set<MessageRef> = []
         for (chat, mine) in mineAtOpen {
@@ -243,7 +291,7 @@ public final class ChatPageStore {
                 continue
             }
             let first = after.first { !$0.fromMe && $0.look(showsHidden: showsHidden) != nil }
-            if let first { dividers.insert(first.id) }
+            if let first, !arrivals.contains(first.id) { dividers.insert(first.id) }
         }
         return dividers
     }
@@ -341,6 +389,14 @@ public final class ChatPageStore {
             for member in merged { points[member.ref] = member.mine }
         } else if let chat = chats.first {
             points[chat] = page.readThrough.mine
+        }
+        // What he answered he had read, in the network's own app: no line over a message older than his last one there.
+        guard page.later == nil else { return points }
+        for (chat, mine) in points {
+            for message in page.messages where message.chat == chat {
+                if message.id == mine { break }
+                if message.fromMe { points[chat] = message.id; break }
+            }
         }
         return points
     }
@@ -472,6 +528,7 @@ public final class ChatPageStore {
     private func forgetActs() {
         (loops, unreadLoops) = ([:], [])
         (reacting, actFailures, unsending) = ([:], [:], [:])
+        (arrivals, reactionOutOfSight) = ([], nil)
     }
 
     private func drop() { (pages, later, isStart) = ([], nil, false) }
@@ -481,6 +538,7 @@ public final class ChatPageStore {
     /// An offscreen arrival must become visible before the page can advance its read position.
     public func shows(_ message: MessageRef, _ isShown: Bool) async {
         if isShown { onScreen.insert(message) } else { onScreen.remove(message) }
+        if isShown, reactionOutOfSight?.message == message { reactionOutOfSight = nil }
         await advanceIfDue()
     }
 
@@ -544,12 +602,39 @@ public final class ChatPageStore {
             if isOpen, let receipt = fact.readThrough, fact.changes.contains(.receipt) {
                 receive(receipt.theirs, receipt.delivered, in: fact.chat)
             }
-            if fact.changes.contains(.draft) || fact.changes.contains(.reread) { resume = nil }
+            // A message held already changed (an edit, a reaction, a voice note's words): behind the cursor.
+            let isHeld: Bool = fact.changes.contains(.message) && fact.newest.map { positions[$0.id] != nil } ?? false
+            if isHeld || !Set(fact.changes).isDisjoint(with: [.draft, .edit, .reread]) { resume = nil }
             reads = reads || fact.changes.contains { ![.typing, .receipt, .networkReach].contains($0) }
         }
         guard reads else { return }
         prefetched = nil
         if isOpen { await readNewest() }
+        if isOpen, facts.contains(where: { $0.changes.contains(.edit) }) { await readPendingTranslations() }
+    }
+
+    /// Reads again the older messages whose translation was still coming: a read of the newest never reaches them.
+    private func readPendingTranslations() async {
+        let mine = opening
+        var asked = Set(pages.last?.messages.map(\.id) ?? [])
+        while let next = messages.last(where: { $0.translation?.pending == true && !asked.contains($0.id) }) {
+            asked.insert(next.id)
+            guard
+                let (answer, _) = await reads.answer(
+                    "\(slot) translations",
+                    { [api, target] in
+                        try await api.readMessagingChatPage(
+                            target, before: nil, after: nil, around: next.id, limit: nil)
+                    }), mine == opening, let page = parsed(answer)
+            else { return }
+            let fresh = Dictionary(page.messages.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            asked.formUnion(fresh.keys)
+            pages = pages.map { held in
+                var held = held
+                held.messages = held.messages.map { fresh[$0.id] ?? $0 }
+                return held
+            }
+        }
     }
 
     /// The newest page again, folded into what is held: each message it holds replaced, the new ones placed by time
@@ -580,6 +665,7 @@ public final class ChatPageStore {
             marked = nil
             list.marksStore.pageOwned.remove(target)
         }
+        notice(page)
         if resume == nil { hold(page) } else { add(page) }
         receive(page.readThrough.theirs, page.readThrough.delivered, in: chats.first)
         if isOpening { await landed(page) }

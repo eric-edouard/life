@@ -7,11 +7,14 @@ struct OverviewDetail: View {
     let node: OverviewState.Node
     /// What is under way on it, in words.
     let busy: String?
+    /// The choice being saved.
+    let chosen: OverviewState.Action?
     /// Why his last press did not work.
     let problem: String?
     /// What his last import left to say, though it worked.
     let note: String?
     let act: (OverviewState.Press) -> Void
+    let choose: (OverviewState.Control.Choice) -> Void
     let close: () -> Void
 
     var body: some View {
@@ -80,6 +83,15 @@ struct OverviewDetail: View {
                     }
                 }
                 .font(Brand.sans(Brand.TextSize.line))
+                .padding(.top, Brand.Spacing.xl)
+            }
+            if !node.controls.isEmpty {
+                VStack(spacing: Brand.Spacing.l) {
+                    ForEach(node.controls) { control in
+                        OverviewControl(control: control, chosen: chosen, act: act, choose: choose)
+                    }
+                }
+                .disabled(busy != nil)
                 .padding(.top, Brand.Spacing.xl)
             }
             if let title = node.recentTitle, !node.recent.isEmpty {

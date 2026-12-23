@@ -36,6 +36,7 @@ import {
 import { chatRefOf } from "../../memory/refs/refs";
 import { isLocked, locked } from "../../memory/store/memory-lock";
 import type { MessagingReads } from "../../sources/shared/chat-contract";
+import type { ChatChange } from "../messaging/chat-changes";
 import { CHAT_CHANGES_SCHEMA } from "../messaging/chat-changes";
 
 // The one maker of a wanted communication style (glossary "style want"), and the refresh of a style on events: a
@@ -249,8 +250,12 @@ export function styleRefresher(deps: StyleRefreshDeps = depsNow()) {
   };
 }
 
-/** The chats with a `message` fact past `after` (none on a first read), and the newest `seq`. */
-export function readChangedChats(path: string, after: number | undefined) {
+/** The chats with a fact of one of `kinds` past `after` (none on a first read), and the newest `seq`. */
+export function readChangedChats(
+  path: string,
+  after: number | undefined,
+  kinds: readonly ChatChange[] = ["message"]
+) {
   return withReadOnlyDb(
     path,
     (db) => {
@@ -274,7 +279,9 @@ export function readChangedChats(path: string, after: number | undefined) {
           ...new Set(
             rows
               .filter((r) =>
-                (JSON.parse(r.changes) as string[]).includes("message")
+                (JSON.parse(r.changes) as ChatChange[]).some((c) =>
+                  kinds.includes(c)
+                )
               )
               .map((r) => r.chat)
           ),

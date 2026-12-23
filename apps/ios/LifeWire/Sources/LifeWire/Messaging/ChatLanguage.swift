@@ -51,6 +51,11 @@ public enum ChatLanguage {
         return !owner.map(base).contains(base(language))
     }
 
+    /// Whether `words` go as typed in a chat in `language`: already in it, or nothing to translate ("👍", "555").
+    public static func isWritten(_ words: String, in language: String) -> Bool {
+        !words.contains(where: \.isLetter) || detect(words).map { isSame($0, language) } == true
+    }
+
     /// Whether two codes name the same language ("fr-FR" and "fr").
     public static func isSame(_ one: String, _ other: String) -> Bool { base(one) == base(other) }
 

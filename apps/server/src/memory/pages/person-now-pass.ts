@@ -55,14 +55,13 @@ export interface PersonNowInput {
 }
 
 const Words = z.string().trim();
-const Row = z
-  .object({
-    date: z.iso.date().nullable(),
-    kind: z.enum(["coming", "todo", "open"]),
-    text: Words,
-    title: Words.min(1),
-  })
-  .refine((r) => r.kind !== "coming" || r.date !== null, "coming needs a date");
+const Row = z.object({
+  /** Null too for one ahead with only a month told ("in February"). */
+  date: z.iso.date().nullable(),
+  kind: z.enum(["coming", "todo", "open"]),
+  text: Words,
+  title: Words.min(1),
+});
 const LatelyDay = z.object({
   date: z.iso.date(),
   /** Covered on his phone until he taps it; a reply that leaves it out reads as private. */

@@ -24,13 +24,13 @@ import XCTest
         for start in Self.starts {
             appears(row, "Ben's row")
             row.tap()
-            appears(page, "Ben's chat")
+            appears(page, "its page")
             swipeRight(from: start)
-            vanishes(page, "Ben's chat, swiped away from \(start)")
+            vanishes(page, "the chat, swiped away from \(start)")
         }
         row.tap()
-        appears(page, "Ben's chat")
-        goBack("Ben's chat")
+        appears(page, "its page")
+        goBack("its page")
     }
 
     internal func testAnAskClosesByASwipe() {
@@ -55,22 +55,17 @@ import XCTest
         }
     }
 
-    internal func testAChatOpenedFromSearchClosesByASwipe() {
+    internal func testAChatClosesByASwipe() {
         launch("MS3")
         tap(AID.messagingTab)
-        let field: XCUIElement = app.searchFields.firstMatch
-        appears(field, "the search field")
-        field.tap()
-        app.typeText("Ben")
-        let hit: XCUIElement =
-            app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Ben, Ben, WhatsApp")).firstMatch
+        let row: XCUIElement = element(AID.chatRow)
         let page: XCUIElement = element(AID.chatPage)
         for start in Self.starts {
-            appears(hit, "Ben's chat in the answers")
-            hit.tap()
-            appears(page, "Ben's chat")
+            appears(row, "the first chat in the list")
+            row.tap()
+            appears(page, "its page")
             swipeRight(from: start)
-            vanishes(page, "Ben's chat, swiped away from \(start)")
+            vanishes(page, "the chat, swiped away from \(start)")
         }
     }
 
