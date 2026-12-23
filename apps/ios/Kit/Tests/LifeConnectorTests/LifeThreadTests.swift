@@ -136,6 +136,8 @@ private let fieldAtRest = ComposerRest(text: "", isFocused: false, isDictating: 
     await thread.opened(field: fieldAtRest)
     #expect(life.askedRequests.withLock { $0 } == [.opened])
     #expect(reads.withLock { $0 } == 1 && thread.entries.isEmpty)
+    // The view does the jump and clears it.
+    thread.scroll = ThreadScroll()
     life.asked = { _ in #"{"done":true,"spoke":false}"# }
     thread.wentToBackground()
     await thread.opened(field: fieldAtRest)
