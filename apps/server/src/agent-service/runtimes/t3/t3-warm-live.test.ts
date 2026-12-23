@@ -35,7 +35,11 @@ const CLAUDE = Bun.which("claude");
 const BUILT = embeddedT3Dir();
 const GUARD = join(import.meta.dir, "..", "send-guard-hook.ts");
 const dir = mkdtempSync(join(tmpdir(), "life-t3-warm-live-"));
-afterAll(() => rmSync(dir, { force: true, recursive: true }), 60_000);
+// Windows frees an ended process's files a moment late. The retries last 1.5 s: a process that outlived its job still fails.
+afterAll(
+  () => rmSync(dir, { force: true, maxRetries: 5, recursive: true }),
+  60_000
+);
 
 const CONTEXT = "CALL-mcp__agent_service__read_agent_turn_context";
 const READ = "CALL-mcp__life_connector__read_matters";
@@ -225,6 +229,8 @@ async function startLife(isControl: boolean) {
       await server?.stop();
       await models.server.stop(true);
       await doors.server.stop(true);
+      // Windows deletes no file that is still open.
+      agentService.db.close();
     },
     turn,
   };
