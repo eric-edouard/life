@@ -7,13 +7,10 @@ import {
 import { selectionOf } from "../../agent-service-reads/agent-service-read";
 import { clock } from "../../core/clock";
 import type { Engine } from "../../core/engine";
+import { isOn } from "../../core/outputs";
 import { notDone } from "../../core/refused";
 import type { Settings } from "../../core/settings";
-import {
-  isAgentServiceOn,
-  isBackupOn,
-  readSettings,
-} from "../../core/settings";
+import { isBackupOn, readSettings } from "../../core/settings";
 import { appHere, SOURCES } from "../../memory/units/sources";
 import { PROVIDERS, readEngine } from "../../models/llm";
 import { readRouterKey } from "../../models/providers/api-routes";
@@ -224,7 +221,7 @@ function sleepOf({ power, settings: now }: ControlsRead): Control[] {
     return [];
   }
   const isNever = now.host?.neverSleep !== false;
-  const hasAgents = isAgentServiceOn(now);
+  const hasAgents = isOn("agentService");
   const isKept = hasAgents && now.agentService?.keepAwake !== false;
   const state = neverSleepOf(isNever, power);
   const setTo = (never: boolean, keeps?: boolean): Act => ({
@@ -387,7 +384,7 @@ export function aiControlsOf(r: ControlsRead): Control[] {
   const engines = [
     ...new Set([engine, ...(r.engines ?? [])]),
   ] as readonly Engine[];
-  const selected = isAgentServiceOn(now) ? selectionOf({}) : undefined;
+  const selected = isOn("agentService") ? selectionOf({}) : undefined;
   const isListed = catalog?.instances.some(
     (i) => i.instanceId === selected?.instanceId
   );
@@ -416,7 +413,7 @@ export function aiControlsOf(r: ControlsRead): Control[] {
             now: engine,
           }),
         ]),
-    ...(!isAgentServiceOn(now) || !catalog || catalog.instances.length === 0
+    ...(!isOn("agentService") || !catalog || catalog.instances.length === 0
       ? []
       : [
           plain({
@@ -562,14 +559,14 @@ export const drawn = (
   }));
 };
 
-const ENGINES = ["openrouter", "claude", "codex"] as const;
+const MEMORY_AIS = ["openrouter", "claude", "codex"] as const;
 /**
  * The memory's AIs that are set up here: a program signed in, or a key kept. OpenRouter is never asked its balance for
  * this: its key goes there only while it is his engine (SECURITY.md, "What leaves the Mac").
  */
 export const readReadyEngines = async (): Promise<Engine[]> => {
   const ready = await Promise.all(
-    ENGINES.map(async (engine) => {
+    MEMORY_AIS.map(async (engine) => {
       const { check, keys } = PROVIDERS[engine];
       if (engine === "openrouter") {
         return keys.every((k) => readRouterKey(k.name) !== undefined)
