@@ -447,6 +447,62 @@ Every phone release archives its dSYMs (`scripts/release/dsyms.ts`):
   For a break, expand support first where possible, ship both sides, then raise the minimum when
   old support is removed. Test both disjoint directions and overlap. Never infer support from build dates.
 
+## The Android app
+
+`Life.apk` is signed by [`android-release.yml`](../.github/workflows/android-release.yml) on GitHub and nowhere else, and joins the public release. The desktops are published first, so a
+failure of Android's never holds them: rerun the failed job. That failure still ends the run red, so `tools/promote.sh release` exits 1 although the desktops
+shipped: look at which job failed before calling the release failed. The file is built anew for every release, never carried forward.
+`releases/latest/download/Life.apk` is the newest release's: from the moment the desktops are out until Android's job ends, some minutes later, it answers 404,
+and it does until the first Android release. Until Google Play, people install it by hand ([how](use/android.md)).
+
+- **Version.** The newest version tag of the commit: `0.18.0` is version code `180000` (`major × 10,000,000 + minor × 10,000 + patch`), so a
+  release always installs over the builds before it, and never under a later one.
+- **What lets a file out.** The reviewer of the `release-tags` environment, and nothing else: `LIFE_ANDROID_RELEASE` only says whether a release starts this
+  workflow by itself. Started by hand on a version tag it would sign and publish too, once that reviewer approves. On `production` it signs without a reviewer
+  (`release-manual`), and publishes nothing.
+- **What refuses a file** (`apps/android/release/check.sh`, run after signing and again before publishing): no signature, any signer but the fingerprint in
+  `apps/android/release/signer.sha256`, a debuggable build, another version or app. The job that builds sees no secret; the job that
+  signs runs no build. `android.yml` proves each refusal with a throwaway key and starts the minified app on an emulator (`release/rehearse.sh`, `release/try.sh`).
+- **On a phone's processor.** One file holds arm64 and 32-bit ARM. Without the second, phones that run a 32-bit Android 13 (the Galaxy A13) answer "App not installed".
+- **A build for a tester, before a release:** `gh workflow run android-release.yml --ref production`. Once it ends, `gh run download <run> -n Life-android-<version>`, then
+  send them the file. It publishes nothing, but GitHub keeps the file with the run for seven days, where anyone signed in can download it. Its signature is the
+  release's, so the next release installs over it. A phone holding a debug build must send its recordings, then uninstall that first. A tester whose build is
+  newer than the public release is refused its file as older: they keep what they have, and never uninstall for it.
+
+Once, by the maintainer:
+
+1. Make the key, valid 30 years. `ANDROID_KEYSTORE_PASSWORD` is a new long password:
+   `keytool -genkeypair -storetype PKCS12 -keystore life-android.p12 -alias life -keyalg RSA -keysize 4096 -sigalg SHA256withRSA -validity 10950 -dname "CN=Life" -storepass:env ANDROID_KEYSTORE_PASSWORD`
+2. Keep the file and its password in 1Password's Agents vault. Android has no way back from a lost key: every person would have to uninstall Life and pair again.
+3. Put `ANDROID_KEYSTORE_BASE64` (`base64 -i life-android.p12`) and `ANDROID_KEYSTORE_PASSWORD` in both GitHub environments, `release-tags` and `release-manual`.
+4. Write the certificate's SHA-256 in `apps/android/release/signer.sha256`, 64 lowercase digits and nothing else:
+   `keytool -exportcert -keystore life-android.p12 -alias life -storepass:env ANDROID_KEYSTORE_PASSWORD | shasum -a 256 | cut -d' ' -f1`
+   Then check that the file in 1Password opens, and delete the local `life-android.p12`.
+5. Prove it with a tester's build, then set the repository variable `LIFE_ANDROID_RELEASE` to `enabled`: releases carry Android from then on.
+   After the first one, put its link in [the Android guide](use/android.md) and [the install guide](use/install.md), which say it isn't out yet.
+
+**The key leaked.** Whoever holds it can sign a file that installs over Life and reads what it keeps.
+
+1. Unset `LIFE_ANDROID_RELEASE`, so no release starts Android's job.
+2. Delete `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD` from both environments, `release-tags` and `release-manual`.
+3. Remove every `Life.apk` you did not build from the releases, and the runs' files with it. When in doubt, remove them all.
+4. Replace the key, as below, and tell people why: a phone keeps trusting the old key until Life is uninstalled.
+
+**The key is lost, or replaced.** Android refuses a file signed by the new one over the old app, so everyone reinstalls once.
+
+1. Make a new key and put it in 1Password and in both environments (steps 1 to 3 above).
+2. Write its fingerprint in `signer.sha256` (step 4) and bring that to `production`.
+3. Prove it with a tester's build, then set `LIFE_ANDROID_RELEASE` again.
+4. Tell people, before the next release: open Life near your recorder and wait until everything is sent, uninstall it, install the new file, pair again.
+
+**Google Play later, without anyone reinstalling.** Play signs what it delivers. By default it makes a new key, which phones holding today's file would refuse. Before the
+first release to open testing or production, choose **Change key** and give Play a copy of this key (Google takes RSA of 2048 bits or more, encrypted by its own tool;
+[Play App Signing](https://support.google.com/googleplay/android-developer/answer/9842756)). Then make a separate upload key. Do it at the first upload: once a release is out in production, Play's own key stays.
+
+**Google's developer verification.** Since 30 September 2026 it covers some stores in Brazil, Indonesia, Singapore and Thailand; a file installed by hand is not covered yet. It
+[reaches every country in 2027](https://developer.android.com/developer-verification/guides/faq), and then an unregistered app needs a one-day unlock on each phone. Registering `com.ericedouard.life` with this key, in a Play Console account or for up to 50
+phones in a free limited account, avoids that.
+
 ## A release that migrates stored data
 
 Under the 22 Dec 2026 continuous-upgrade policy (`plan/2026-12-22-continuous-updates-and-migrations.md`), forward migrations stay in the host across releases until a tested upgrade and restore path retires their generation (zero runtime compatibility shims; fresh installs and migrated installs run identical code).

@@ -368,8 +368,7 @@ public struct OwnerRequestNotification: Sendable, Equatable {
     /// Custom wording cannot displace the recipient from the start of a sendable preview.
     public func displayTitle(using wording: NotificationWording?) -> String {
         guard let draftRecipient, let wording else { return title }
-        let custom: String = wording.title(of: title)
-        return custom.hasPrefix(title) ? custom : "\(draftRecipient) · \(custom)"
+        return DraftReadyNotification.title(wording.title(of: title), over: title, to: draftRecipient)
     }
 }
 

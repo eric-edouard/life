@@ -72,5 +72,6 @@
   "./scripts/gates/night-cursors.test.ts",
   "./scripts/gates/model-stage-reruns.test.ts",
   "./scripts/gates/swift-enums.test.ts",
-  "./scripts/shared/test-temp.test.ts"
+  "./scripts/shared/test-temp.test.ts",
+  "./scripts/gates/notification-wording.test.ts"
 ]
