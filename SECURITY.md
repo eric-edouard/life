@@ -569,6 +569,9 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   what it reads of Life itself: no push service sees them. Android keeps them until he opens the thread, dismisses them
   or pairs again; what was notified is kept as entry ids, never words. Off: Android's notification settings
   for Life, or sync off.
+- The Android app asks Android itself to check it is him (`BiometricPrompt`, the `USE_BIOMETRIC` permission) before it answers
+  a Face ID check card. Android keeps his fingerprint, his face and his screen lock to itself: Life hears only that the check passed
+  or why it did not, and sends only `ownerVerified: true` to his own computer.
 - When he chooses his Omi in the Android app, Android asks him to let Life use it as this phone's companion device: Android then watches for that Omi's Bluetooth
   address and wakes Life when it is near (`apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/PendantPresence.kt`).
   The watching stays on the phone; nothing is sent. Off: refuse it, or remove Life's companion device in Android's settings.
@@ -931,10 +934,12 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   when he asked (for example a standing instruction). Its card carries the internal `verifiesOwner` option mark (refused
   on `submit_request_for_owner`, `revises` and hand edits, never `outgoing` so "Life asks no Face ID before a send"
   stays true, and never a notification one-tap). `pickProblemOf` refuses any pick of `verifiesOwner` unless it arrives
-  through `answer_request_for_owner` from his paired iPhone app (`isHisPhone`) with `ownerVerified: true` and no words.
-  **Trust model:** the server trusts his paired iPhone app's own self-report under the phone token (already Life's top
-  authority) that `LAContext.evaluatePolicy(.deviceOwnerAuthentication)` passed; unlike Saved logins, the Keychain does
-  not cryptographically enforce this check. Only `status: "verified"` is proof; words, plain no, Later, expiry,
+  through `answer_request_for_owner` from his paired phone app (`isHisPhone`) with `ownerVerified: true` and no words.
+  **Trust model:** the server trusts his paired phone app's own self-report under the phone token (already Life's top
+  authority): on the iPhone that `LAContext.evaluatePolicy(.deviceOwnerAuthentication)` passed; unlike Saved logins, the Keychain does
+  not cryptographically enforce this check. On Android it is the same, the app's own word and not a signed proof: that Android's
+  `BiometricPrompt` passed with a strong fingerprint or face, or the phone's screen lock, for the very card he tapped
+  (`apps/android/app/src/main/kotlin/com/ericedouard/life/cards/OwnerPrompt.kt`). Only `status: "verified"` is proof; words, plain no, Later, expiry,
   withdrawal and Undo never count. Confirmed in place on his phone's typed Ask Life (`face_id` line), it is the same
   answer through the same guard; the line only names the card to the turn's own live stream (code, no model), and
   his phone starts the check only while its entry is on screen and the app active, and answers only that card.

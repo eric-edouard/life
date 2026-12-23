@@ -439,7 +439,7 @@ describe("pickProblemOf guard across every input class", () => {
 });
 
 describe("request_owner_face_id wait loop, outcomes, ref resume, undo, and unavailable", () => {
-  test("returns unavailable at once with no paired iPhone and creates no card", async () => {
+  test("returns unavailable at once with no paired phone and creates no card", async () => {
     const beforeCount = readAll().size;
     const res = await requestOwnerFaceId(
       { why: "Look up passport number" },

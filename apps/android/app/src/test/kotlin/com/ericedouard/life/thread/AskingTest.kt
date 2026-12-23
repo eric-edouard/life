@@ -405,6 +405,23 @@ class AskingTest {
         assertEquals(listOf("First", "Second"), kit.asks.map { it.words })
     }
 
+    /** Held only by the words before it, it does not blame the connection. */
+    @Test fun wordsBehindOthersSayWhatTheyWaitFor() = kit.run { thread ->
+        kit.pausing = { awaitCancellation() }
+        then({ drop() })
+        thread.ask("First")
+        kit.clock = at(1)
+        thread.ask("Second")
+        until("it waits") { thread.phases == listOf(Phase.Sending, Phase.Waiting) }
+        assertEquals("Goes after your message before it", thread.waitsFor(thread.entries.last()))
+        kit.isAway = true
+        kit.clock = at(2)
+        thread.stop()
+        thread.ask("Third")
+        until("none left") { thread.phases == listOf(Phase.Stopped, Phase.Waiting, Phase.Waiting) }
+        assertEquals(List(2) { "Waiting for a connection" }, thread.entries.drop(1).map(thread::waitsFor))
+    }
+
     /** The new ask stands for the failure, after a restart too, whatever Life's record still holds. */
     @Test fun aFailureAskedAgainNeverStandsBesideTheNewAsk() {
         kit.run { thread ->

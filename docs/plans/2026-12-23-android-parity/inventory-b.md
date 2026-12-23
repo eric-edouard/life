@@ -164,7 +164,7 @@ macOS only, on iPhone and Android alike.
 | B109 | Another phone holds the key: said, with Use this phone | `Life/Settings/UnlockState.swift` | `hostUnlock` | missing | Same | none |
 | B110 | A phone without strong biometrics says why it can't | `Life/Settings/UnlockState.swift` | none | missing | `BiometricManager.canAuthenticate(BIOMETRIC_STRONG)`; face unlock is often too weak on Android | none |
 | B111 | An agent's ask to unlock can be answered from its card | `Life/Connector/LifeStore+Actions.swift`, `Kit/LifeTransport/HostUnlock.swift` | `answer_request_for_owner` with `ownerVerified` rules | missing | Same prompt on the card (card itself: area A) | Tool text says Face ID and "paired iPhone" (`owner-request-tools.ts`) |
-| B112 | An identity check asked by the owner is confirmed with biometrics or the passcode | `Life/Connector/LifeStore+Actions.swift` | `request_owner_face_id` card | missing | `BiometricPrompt` with `DEVICE_CREDENTIAL` | Refusal says "No paired iPhone is connected" |
+| B112 | An identity check asked by the owner is confirmed with biometrics or the passcode | `Life/Connector/LifeStore+Actions.swift` | `request_owner_face_id` card | built (A140) | `BiometricPrompt` with `DEVICE_CREDENTIAL` | – |
 
 ## The computer's screen
 

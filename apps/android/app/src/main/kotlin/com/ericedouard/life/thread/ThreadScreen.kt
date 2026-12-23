@@ -207,9 +207,14 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
 @Composable
 private fun AnswerNews(model: ThreadModel, modifier: Modifier) {
     var said by remember { mutableStateOf("") }
-    OnMore(model.answersLanded) { said = "Life answered" }
-    LaunchedEffect(said) {
-        // Emptied, so the next answer is a change to say again.
+    var landed by remember { mutableIntStateOf(0) }
+    OnMore(model.answersLanded) { landed++ }
+    LaunchedEffect(landed) {
+        if (landed == 0) return@LaunchedEffect
+        // Emptied first: only a change is said, and the last answer may still stand there.
+        said = ""
+        delay(100)
+        said = "Life answered"
         delay(2_000)
         said = ""
     }
