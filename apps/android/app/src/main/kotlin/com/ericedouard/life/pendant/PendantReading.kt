@@ -112,6 +112,7 @@ enum class PendantFix(val label: String) {
     TurnOnBluetooth("Turn on Bluetooth"),
     FreeSpace("Free some space"),
     SyncNow("Try again"),
+    PairAgain("Pair again"),
 }
 
 /** A problem: what it means, and what to do about it. */
@@ -163,7 +164,7 @@ sealed class PendantProblem(val means: String, val todo: String, val fix: Pendan
         },
         when (failure) {
             CopyFailure.PhoneFull, CopyFailure.CantSave -> PendantFix.FreeSpace
-            CopyFailure.NotBonded -> null
+            CopyFailure.NotBonded -> PendantFix.PairAgain
             else -> PendantFix.SyncNow
         },
     )

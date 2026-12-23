@@ -40,14 +40,15 @@ interface PendantNotices {
 class PendantAlerts(
     private val prefs: SharedPreferences,
     private val notices: PendantNotices,
-    private val isSyncOn: () -> Boolean,
+    /** Sync is on, for a pendant he has. */
+    private val isFollowed: () -> Boolean,
     private val kind: () -> PendantKind,
     private val now: () -> Long = System::currentTimeMillis,
     private val settings: () -> PhoneSettings,
 ) {
-    /** Asked under the lock by all that can tell him something: what was under way when he turned sync off says nothing after
+    /** Asked under the lock by all that can tell him something: what was under way when he turned sync off, or forgot the pendant, says nothing after
      * `forget`. */
-    private fun mayTell() = isSyncOn()
+    private fun mayTell() = isFollowed()
 
     private var told: Set<String>
         get() = prefs.getStringSet("pendantTold", null).orEmpty()
@@ -163,7 +164,7 @@ class PendantAlerts(
         clearIfTold(PendantAlert.Disconnected)
     }
 
-    /** He turned sync off: nothing here is his to fix any more. */
+    /** He turned sync off, or forgot the pendant: nothing here is his to fix any more. */
     @Synchronized fun forget() {
         PendantAlert.entries.forEach {
             notices.unschedule(it)

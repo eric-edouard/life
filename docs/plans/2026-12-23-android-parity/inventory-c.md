@@ -15,19 +15,19 @@ equivalents come from platform knowledge, not a docs check: confirm each API aga
 
 | Id | Feature | iOS source | Calls | Now | Android way | iPhone assumption |
 | --- | --- | --- | --- | --- | --- | --- |
-| C01 | Explains and asks for Bluetooth, and offers Settings when it was refused | `Life/Pendant/PairPendantSheet.swift`, `Permissions.swift` | | partial: asks, no refused path | `BLUETOOTH_SCAN` and `BLUETOOTH_CONNECT` requests, app settings intent | |
-| C02 | Finds a nearby Limitless Pendant | `PairPendantSheet.swift`, `Kit/PendantProtocol/DeviceTraits.swift` | | missing | Scan filter on the Limitless service, or the Companion Device picker | S1 |
-| C03 | Finds a nearby Omi | same | | present | Same | |
-| C04 | Several heard: "Which one is yours?", closest first. Nothing connects until picked | `PairPendantSheet.swift`, `Kit/Incidents/PendantPairing.swift` | | partial: raw address list | Bottom sheet list by name and signal | |
-| C05 | "Not this one", scan again, cancel | `PairPendantSheet.swift` | | missing | Same sheet | |
-| C06 | Pairing says why it gave up and offers Try again | `PairPendantSheet.swift` | | missing | Same sheet, plus the system bond dialog | |
-| C07 | Shows the pendant's light for each pairing step | `LightGuide.swift`, `Kit/Incidents/PendantLight.swift` | | missing | Compose canvas over the same tables | |
-| C08 | After pairing, asks to finish transcription setup if the computer still needs it | `PairPendantSheet.swift` | `read_settings` | missing | Next step in the sheet | |
-| C09 | Replace says how much audio is not on the computer yet | `ReplaceSheet.swift`, `Kit/Upload/NotOnTheMac.swift` | `GET /sources/{id}/ingest` | missing | Confirmation sheet | |
-| C10 | "Upload first" shows progress, then replaces by itself once empty | `ReplaceSheet.swift` | page or speech uploads | missing | Same | |
-| C11 | "Replace now" keeps the phone's copy and says what stops uploading | `ReplaceSheet.swift` | | missing | Same | |
-| C12 | Forgets the pendant on the phone only. Never unpairs or wipes the device | `ReplaceSheet.swift`, `Life/Pendant/CaptureStore.swift` | | missing | Clear the saved address. Bond removal is a system setting | |
-| C13 | Pairing another model keeps each model's audio in its own slot | `Kit/PendantProtocol/DeviceKind.swift` | source id | missing | One outbox per source id | S1 |
+| C01 | Explains and asks for Bluetooth, and offers Settings when it was refused | `Life/Pendant/PairPendantSheet.swift`, `Permissions.swift` | | present: says why, asks, and opens the settings once refused | `PairPendantRoute.kt` | |
+| C02 | Finds a nearby Limitless Pendant | `PairPendantSheet.swift`, `Kit/PendantProtocol/DeviceTraits.swift` | | present: `NearbyPendants.kt`, `bond`, not yet run with a Pendant | | S1 |
+| C03 | Finds a nearby Omi | same | | present | `NearbyPendants.kt` | |
+| C04 | Several heard: "Which one is yours?", closest first. Nothing connects until picked | `PairPendantSheet.swift`, `Kit/Incidents/PendantPairing.swift` | | present: closest first, and he picks even when one is heard | `PendantPairing.kt` | |
+| C05 | "Not this one", scan again, cancel | `PairPendantSheet.swift` | | present | `PairPendantRoute.kt` | |
+| C06 | Pairing says why it gave up and offers Try again | `PairPendantSheet.swift` | | present: gives up after 60 seconds. An Omi has no system bond, so no such dialog | `PendantPairing.Reason` | |
+| C07 | Shows the pendant's light for each pairing step | `LightGuide.swift`, `Kit/Incidents/PendantLight.swift` | | present for Omi | `PendantLight.kt`, `LightGuide.kt` | |
+| C08 | After pairing, asks to finish transcription setup if the computer still needs it | `PairPendantSheet.swift` | `read_settings` | present: lists the steps left on the computer | `PairPendantRoute.kt` | |
+| C09 | Replace says how much audio is not on the computer yet | `ReplaceSheet.swift`, `Kit/Upload/NotOnTheMac.swift` | `GET /sources/{id}/ingest` | present: from what the pendant last said and what waits on the phone | `NotOnComputer.kt` | |
+| C10 | "Upload first" shows progress, then replaces by itself once empty | `ReplaceSheet.swift` | page or speech uploads | present | `ReplacePendantRoute.kt` | |
+| C11 | "Replace now" keeps the phone's copy and says what stops uploading | `ReplaceSheet.swift` | | present: nothing on the phone stops uploading on Android, and it says so | `ReplacePendantRoute.kt` | |
+| C12 | Forgets the pendant on the phone only. Never unpairs or wipes the device | `ReplaceSheet.swift`, `Life/Pendant/CaptureStore.swift` | | present | `forgetPendant` in `SyncService.kt` | |
+| C13 | Pairing another model keeps each model's audio in its own slot | `Kit/PendantProtocol/DeviceKind.swift` | source id | present: one source id per model and Omi, `PendantStore.kind` | | S1 |
 
 ## 2. Drain, custody and staying connected
 
@@ -61,7 +61,7 @@ equivalents come from platform knowledge, not a docs check: confirm each API aga
 | C34 | Each problem as a card: what it means, what to do, a fix button | `CaptureCondition+Copy.swift` | | present for what an Omi can say | `PendantProblem` in `PendantReading.kt` | |
 | C35 | "Just heard": the newest words and who said them, live | `LatestTurnsView.swift` | `GET /turns/latest` every 2 s | missing | List while on screen | |
 | C36 | "Maybe you" can be confirmed from that list by playing the clip | `OwnerVoiceConfirmControl.swift` | `POST /owner-voice/candidates`, `/confirm`, `GET /owner-voice/clip` | missing | Inline player | |
-| C37 | Light guide for each model, animated, still under reduced motion | `LightGuide.swift`, `Kit/Incidents/PendantLight.swift` | | missing | Compose animation, honours the animator setting | |
+| C37 | Light guide for each model, animated, still under reduced motion | `LightGuide.swift`, `Kit/Incidents/PendantLight.swift` | | present | `LightGuide.kt`, `PendantLight.kt`: honours the animator setting | |
 | C38 | Pendant light brightness | `Kit/Capture/LightBrightness.swift`, `Life/Settings/Areas/PendantPage.swift` | `change_setting` `phone.pendantLight` | missing | Slider, written on connect | |
 | C39 | Shows the Omi's firmware, and why wireless updates are off on 3.0.20 and 3.0.21 | `PendantScreen.swift` | | present | `OmiFirmware.kt`, `PendantSheet.kt` | |
 | C40 | Warns when the Omi's firmware can lose audio mid-delivery | `OmiCustodyCard` | | present: said while a backlog is copied | `PendantSheet.kt` | |

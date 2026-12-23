@@ -56,7 +56,12 @@ class PendantStore(private val prefs: SharedPreferences) {
                 // What was learned is that Omi's own.
                 if (isAnother) { remove("omiFacts"); remove("batterySteps"); remove("lastRecordAt") }
             }
-            if (isAnother) change { it.copy(omi = OmiFacts(), recordMillis = OmiRecord.MILLIS, recording = RecordingState.Unknown, failure = null, catchUp = null, apartSince = null) }
+            if (isAnother) change {
+                it.copy(
+                    link = PendantLink.Away, omi = OmiFacts(), recordMillis = OmiRecord.MILLIS, recording = RecordingState.Unknown,
+                    failure = null, catchUp = null, apartSince = null,
+                )
+            }
             chosen.value = value
         }
 
@@ -188,11 +193,15 @@ class PendantStore(private val prefs: SharedPreferences) {
 
 /** The pendants this phone can hold. */
 enum class PendantKind(
+    val label: String,
     /** How it is started again without losing anything on it. */
     val restart: String,
 ) {
-    Omi("turn it off and on."),
+    Omi("Omi", "turn it off and on."),
 
     /** A press, then a hold through purple is its factory reset (`docs/voice/pendant.md`, "Button and lights"). */
-    Limitless("hold its button until red, release, hold until it goes off, then press. Never hold it until purple: that erases it."),
+    Limitless(
+        "Limitless Pendant",
+        "hold its button until red, release, hold until it goes off, then press. Never hold it until purple: that erases it.",
+    ),
 }

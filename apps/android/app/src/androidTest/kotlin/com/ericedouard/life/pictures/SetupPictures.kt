@@ -24,7 +24,7 @@ class SetupPictures : Pictures() {
         }
         picture("setup-pendant", "Setup, the pendant", "Which pendant he wears, and what pairing does with its recordings.") {
             tap("Not now")
-            see("Look for my Omi")
+            see("Pair a pendant")
         }
         picture("setup-all-set", "Setup, its end", "The pendant left for later, by name, and the one switch for reports.") {
             tap("Finish later")
