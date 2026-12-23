@@ -176,7 +176,7 @@ struct MailPicture: View {
             HStack(spacing: Metrics.Spacing.s) {
                 Spacer()
                 ProductTile(product: KnownProduct(id: "gmail"), name: "Gmail", size: Metrics.tapTarget)
-                ProductTile(product: KnownProduct(id: "calendar"), name: "Google Calendar", size: Metrics.tapTarget)
+                ProductTile(product: .google, name: "Google Calendar", size: Metrics.tapTarget)
             }
             meeting("Market stall, Sam", detail: nil, isNew: false)
             meeting("Call the printer", detail: "from their mail this morning", isNew: true)

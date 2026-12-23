@@ -128,11 +128,11 @@ struct DayFinale: View {
         }
         (page, isPlaying) = (pages[0], true)
         for next in pages.dropFirst() {
-            try? await Task.sleep(for: .milliseconds(1100))
+            do { try await Task.sleep(for: .milliseconds(1100)) } catch { return }
             guard isPlaying, !Task.isCancelled else { return }
             page = next
         }
-        try? await Task.sleep(for: .milliseconds(1100))
+        do { try await Task.sleep(for: .milliseconds(1100)) } catch { return }
         isPlaying = false
     }
 }

@@ -4,8 +4,10 @@ import Foundation
 public enum PastRange {
     /// Whole weeks from a "YYYY-MM-DD" day to now, one at least; none when it isn't a day.
     public static func weeks(since day: String, now: Date) -> Int {
-        guard let from = try? Date(day, strategy: .iso8601.year().month().day()) else { return 0 }
-        return max(1, Int((now.timeIntervalSince(from) / (7 * 86_400)).rounded(.up)))
+        do {
+            let from = try Date(day, strategy: .iso8601.year().month().day())
+            return max(1, Int((now.timeIntervalSince(from) / (7 * 86_400)).rounded(.up)))
+        } catch { return 0 }
     }
 
     /// What reading it takes: its time, and its price where the reading is billed.

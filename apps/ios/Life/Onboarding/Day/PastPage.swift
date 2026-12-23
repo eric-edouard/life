@@ -96,7 +96,7 @@ struct PastPage: View {
             // The count is minutes at most, and nothing else tells the phone it ended.
             while choices.isEmpty, !isLit, !Task.isCancelled {
                 await life.refreshIntegrations()
-                try? await Task.sleep(for: .seconds(4))
+                do { try await Task.sleep(for: .seconds(4)) } catch { return }
             }
         }
     }
@@ -112,9 +112,8 @@ struct PastPage: View {
     }
 
     private func turnOn() {
-        guard let setting = life.settings.value?.setting("sources") else { return }
         let ids = offered.filter { !unticked.contains($0.id) }.compactMap(\.source)
-        save {
+        save("sources") { setting in
             await life.changeSetting(setting, confirmed: true) { held in
                 ids.reduce(held) { $0.with(.string($1), isIn: true) }
             }.refusal
@@ -124,14 +123,25 @@ struct PastPage: View {
     }
 
     private func start() {
-        guard let chosen, let setting = life.settings.value?.setting("backfillFrom") else { return }
-        save { await life.changeSetting(setting, to: .string(chosen.from), confirmed: true).refusal } then: {}
+        guard let chosen else { return }
+        save("backfillFrom") { setting in
+            await life.changeSetting(setting, to: .string(chosen.from), confirmed: true).refusal
+        } then: {}
     }
 
-    private func save(_ write: @escaping () async -> String?, then: @escaping () -> Void) {
+    /// Changes the computer's setting `key`, read again first if this phone doesn't hold it. A tap always ends in words
+    /// or in the next page.
+    private func save(
+        _ key: String, _ write: @escaping (Setting) async -> String?, then: @escaping () -> Void
+    ) {
         (isSaving, failure) = (true, nil)
         Task {
-            failure = await write()
+            if life.settings.value?.setting(key) == nil { _ = await life.rereadSettings() }
+            if let setting = life.settings.value?.setting(key) {
+                failure = await write(setting)
+            } else {
+                failure = "Your computer didn’t answer. Try again."
+            }
             if failure == nil {
                 await life.refreshIntegrations()
                 Motion.animate(Motion.onboardingStep) { then() }
