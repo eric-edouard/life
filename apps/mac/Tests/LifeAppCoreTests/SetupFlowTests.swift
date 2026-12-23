@@ -198,7 +198,7 @@ struct SetupReplayGateway: WebAddressGateway {
         #expect(other.backupKey == nil && !done.ran.contains(["backup", "unsaved-key"]))
     }
 
-    @Test("setup-backup-key-unread: a key that can't be read is asked for again, also once he left it for later")
+    @Test("setup-backup-key-unread: a key that can't be read is asked for again, and setup can't end before it")
     func unreadKeyIsAskedAgain() async throws {
         let replay = try Replay()
         defer { replay.supervisor.stop() }
@@ -208,9 +208,9 @@ struct SetupReplayGateway: WebAddressGateway {
         await setup.refresh()
         #expect(setup.step == .backup && setup.isKeyUnread && setup.isKeyReadFailed)
         setup.advance()
-        #expect(setup.closingState == .connected)
+        #expect(setup.closingState == nil && setup.step == .backup)
         await setup.refresh()
-        #expect(setup.closingState == .connected && setup.backupKey == nil)
+        #expect(setup.closingState == nil && setup.backupKey == nil)
         replay.replies["backup unsaved-key"] = (0, "MADE-UP-KEY\n", "")
         await setup.refresh()
         #expect(setup.closingState == nil && setup.step == .backup)
@@ -654,6 +654,31 @@ func farKeepsCapturedNextStep() async throws {
     #expect(flow.step == .messaging && flow.showsWhatsAppHistoryInMessaging && !flow.canGoBack)
     flow.advance()
     #expect(flow.closingState == .connected)
+}
+
+@MainActor
+@Test("setup-voice-asked-by-status: what the server says of transcription decides, even when voice is in sources")
+func transcriptionStatusDecides() async throws {
+    let replay = try Replay(started: true, paired: true)
+    defer { replay.supervisor.stop() }
+    let raw = try Data(
+        contentsOf: URL(filePath: #filePath).deletingLastPathComponent()
+            .appending(path: "../../../../fixtures/wire/life/life_app.json").standardized)
+    var obj = try #require(JSONSerialization.jsonObject(with: raw) as? [String: Any])
+    obj["started"] = true
+    obj["phonePaired"] = true
+    obj["transcriptionStatus"] = "needed"
+    replay.info = try JSONDecoder().decode(Info.self, from: JSONSerialization.data(withJSONObject: obj))
+    await replay.supervisor.refresh()
+    let setup = replay.setup()
+    replay.replies["settings"] = (0, "{\"sources\":[\"notes\",\"voice\"]}", "")
+    await setup.readSettings(refreshVoice: false)
+    #expect(setup.needsTranscriptionSetup)
+
+    obj["transcriptionStatus"] = "done"
+    replay.info = try JSONDecoder().decode(Info.self, from: JSONSerialization.data(withJSONObject: obj))
+    await setup.refresh()
+    #expect(!setup.needsTranscriptionSetup)
 }
 
 @MainActor

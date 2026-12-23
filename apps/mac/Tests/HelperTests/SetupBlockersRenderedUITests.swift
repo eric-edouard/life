@@ -328,7 +328,7 @@ internal struct SetupBlockersRenderedUITests {
         await page.show { page.says("Life couldn’t show your recovery key. Trying again…") }
         #expect(page.says("Life couldn’t show your recovery key. Trying again…"))
         #expect(!page.says("Life already keeps a copy") && page.button("Continue") == nil)
-        #expect(page.button("Back up here") == nil && page.button("Skip for now") != nil)
+        #expect(page.button("Back up here") == nil && page.button("Skip for now") == nil)
         try await page.capture("mac-backup-key-unread")
     }
 

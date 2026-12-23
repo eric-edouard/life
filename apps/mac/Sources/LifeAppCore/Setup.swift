@@ -613,9 +613,9 @@ public final class Setup {
 
     func end() { end(paired || supervisor.info?.phonePaired == true ? .connected : .pairLater) }
 
-    /// The one way setup ends: never over a recovery key on the page that he has not saved.
+    /// The one way setup ends: never over a recovery key he has not saved, read yet or not.
     func end(_ state: ClosingState) {
-        guard backupKey == nil else { return jump(to: .backup) }
+        guard backupKey == nil, !isKeyUnread else { return jump(to: .backup) }
         closingState = state
     }
 

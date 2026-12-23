@@ -321,6 +321,7 @@ internal struct OverviewWindowTests {
         #expect(setup.step == .pair)
         fake.info = try RenderedSetupHarness.makeInfo(started: true, paired: true)
         await setup.checkPhone()
+        await FakeOverview.eventually("the key comes first") { setup.step == .backup }
         #expect(setup.paired && setup.step == .backup && setup.closingState == nil)
         #expect(SetupWindow.open != nil && OverviewWindow.window == nil)
 

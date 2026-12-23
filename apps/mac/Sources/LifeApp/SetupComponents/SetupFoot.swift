@@ -46,9 +46,8 @@ struct SetupFoot: View {
                 Chip(words: "Skip for now") { setup.skipSources() }
                     .disabled(setup.sourceProgress != nil)
             }
-            if setup.step == .backup && setup.backupKey == nil
-                && (setup.backupRepository == nil || setup.isKeyUnread)
-            {
+            // Not while a key waits to be saved: setup can't end over it.
+            if setup.step == .backup && setup.backupKey == nil && setup.backupRepository == nil && !setup.isKeyUnread {
                 Chip(words: "Skip for now") { setup.advance() }.disabled(setup.startingBackup)
             }
             if setup.step == .voice, let quiet = setup.voiceQuietAnswer {
