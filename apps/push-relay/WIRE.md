@@ -64,7 +64,7 @@ old as the computer.
 
 A caller is held by the `fly-client-ip` header Fly's proxy stamps. The relay sends to Apple's production host with its
 key and topic (`APNS_TOPIC`), and answers what Apple answered. For an Android phone it answers in the same words: 200, 410
-when Google calls the token gone (`UNREGISTERED`, or another app's `SENDER_ID_MISMATCH`), else Google's status and reason.
+when Google calls the token gone (`UNREGISTERED` alone), else Google's status and reason, which keep the token.
 
 | Status                            | Body                                                 | When                                                                                                                           |
 | --------------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |

@@ -26,6 +26,8 @@ const MAX_BODY_BYTES = 4096;
 const PER_TOKEN = 300;
 const PER_IP = 3000;
 const HOUR_MS = 60 * 60 * 1000;
+/** Bun's own 10 s would cut off a slow Google or Apple: as long as the voice server waits (`apns.ts` `RELAY_TIMEOUT_MS`). */
+const IDLE_TIMEOUT_S = 20;
 
 type Env = Record<string, string | undefined>;
 
@@ -216,6 +218,7 @@ export function pushRelayOf(env: Env, pusher: Pusher = pusherIn(env)) {
 if (import.meta.main) {
   Bun.serve({
     fetch: pushRelayOf(process.env),
+    idleTimeout: IDLE_TIMEOUT_S,
     maxRequestBodySize: MAX_BODY_BYTES,
     port: Number(process.env.PORT ?? 8080),
   });

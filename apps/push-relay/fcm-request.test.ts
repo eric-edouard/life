@@ -68,7 +68,6 @@ const google = (...answers: (() => Promise<Response> | Response)[]) => {
         signIns.push(new URLSearchParams(await new Response(init.body).text()));
         return Response.json({
           access_token: `bearer-${signIns.length}`,
-          expires_in: 3599,
         });
       }
       messages.push({
@@ -178,7 +177,7 @@ test("a token Google calls gone is answered as Apple's 410, and any other refusa
   ]);
   expect(
     await answerTo(refused(403, "PERMISSION_DENIED", "SENDER_ID_MISMATCH"))
-  ).toEqual([410, "Unregistered"]);
+  ).toEqual([403, "SENDER_ID_MISMATCH"]);
   expect(await answerTo(refused(403, "PERMISSION_DENIED"))).toEqual([
     403,
     "PERMISSION_DENIED",
@@ -195,7 +194,7 @@ test("a token Google calls gone is answered as Apple's 410, and any other refusa
   ]);
 });
 
-test("a try cut off or Google down is made once more; a refused sign-in is made again for the next push", async () => {
+test("a try cut off, Google down or a refused sign-in is tried once more, the last with a new sign-in", async () => {
   const ok = () => Response.json({ name: "made-up" });
   const cut = google(() => Promise.reject(new Error("reset")), ok);
   expect(await cut.pusher(TOKEN, CARD)).toMatchObject({
@@ -210,12 +209,17 @@ test("a try cut off or Google down is made once more; a refused sign-in is made 
   });
   expect(down.messages).toHaveLength(2);
   const stale = google(() => refused(401, "UNAUTHENTICATED"), ok);
-  expect((await stale.pusher(TOKEN, CARD)).status).toBe(401);
-  expect((await stale.pusher(TOKEN, CARD)).status).toBe(200);
+  expect(await stale.pusher(TOKEN, CARD)).toMatchObject({
+    attempts: 2,
+    status: 200,
+  });
   expect(stale.messages.map((m) => m.bearer)).toEqual([
     "Bearer bearer-1",
     "Bearer bearer-2",
   ]);
+  const refusing = google(() => refused(401, "UNAUTHENTICATED"));
+  expect((await refusing.pusher(TOKEN, CARD)).status).toBe(401);
+  expect(refusing.messages).toHaveLength(2);
 });
 
 test("words never go to Google, whoever asks: a Live Activity is refused before anything is sent", async () => {

@@ -61,8 +61,10 @@ export function pusherFor(config: PushConfig, transport?: Transport): Pusher {
 // answered and its number of requests, and the token's first characters;
 // `apns.failed` when no answer came; `apns.skipped` without a token, so it sends nothing. A
 // token APNs calls dead (410: the app was removed; or BadDeviceToken) is dropped independently,
-// without disturbing the owner's other paired devices. Never throws. What reached Apple's yes on
-// at least one device: `sent`, else the reason it didn't (`no_token`, Apple's, or `failed`).
+// without disturbing the owner's other paired devices. Never throws. `sent` as soon as one device's push is taken, the
+// others still going (Life waits 2 s for a `thread.heard`, and a slow Google must not hold the iPhone's yes); else the
+// reason none was (`no_token`, `not_for_android` when only Android phones are paired and none takes this kind, Apple's
+// or Google's, or `failed`).
 export async function sendPush(
   db: Db,
   pusher: Pusher,
@@ -73,29 +75,37 @@ export async function sendPush(
 ): Promise<{ reason?: string; sent: boolean }> {
   const baseLogged: Fields = { about, kind: push.kind, ...fields };
   try {
-    const all = listPushTokens(db).filter(
+    const paired = listPushTokens(db);
+    const takers = paired.filter(
       (token) => isForGoogle(push) || !GOOGLE_TOKEN.test(token)
     );
-    if (all.length === 0) {
-      record(db, "apns.skipped", {
-        ...baseLogged,
-        reason: "no_token",
-      });
-      return { reason: "no_token", sent: false };
+    if (takers.length === 0) {
+      const reason = paired.length === 0 ? "no_token" : "not_for_android";
+      record(db, "apns.skipped", { ...baseLogged, reason });
+      return { reason, sent: false };
     }
-    const tokens = all.filter((t) => !except.includes(pushTokenDigest(t)));
+    const tokens = takers.filter((t) => !except.includes(pushTokenDigest(t)));
     if (tokens.length === 0) {
       return { reason: "excepted", sent: false };
     }
-    const results = await Promise.all(
-      tokens.map((pushToken) =>
-        sendPushToToken(db, pusher, pushToken, push, baseLogged)
-      )
+    const sending = tokens.map((pushToken) =>
+      sendPushToToken(db, pusher, pushToken, push, baseLogged)
     );
-    if (results.some((r) => r.sent)) {
+    const isTaken = await Promise.any(
+      sending.map(async (one) => {
+        if (!(await one).sent) {
+          throw new Error("not taken");
+        }
+      })
+    ).then(
+      () => true,
+      () => false
+    );
+    if (isTaken) {
       return { sent: true };
     }
-    return { reason: results[0]?.reason ?? "failed", sent: false };
+    const [first] = await Promise.all(sending);
+    return { reason: first?.reason ?? "failed", sent: false };
   } catch (error) {
     record(db, "apns.failed", { ...baseLogged, error: String(error) });
     return { reason: "failed", sent: false };

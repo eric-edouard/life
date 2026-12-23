@@ -1,6 +1,8 @@
 // One push to an Android phone, through Google's push service (Firebase Cloud Messaging, HTTP v1): the relay's alone, which
 // holds the sending key, so no install ever does. It carries the push as Life sent it, a kind, a level and opaque ids, and
 // not even an alert's fixed words: the phone wakes, reads the words from his computer, and writes the notification itself.
+// It stops when Life's notifications are turned off on that phone, its pairing ends or the app is removed (SECURITY.md,
+// "What leaves the Mac").
 
 import { createPrivateKey, sign } from "node:crypto";
 
@@ -12,7 +14,7 @@ import { isForGoogle } from "./push";
 
 const SIGN_IN = "https://oauth2.googleapis.com/token";
 const FCM_SCOPE = "https://www.googleapis.com/auth/firebase.messaging";
-/** Two tries and a sign-in end within the voice server's 20 s for the relay. */
+/** Two tries, each with its sign-in, end within the voice server's 20 s for the relay. */
 const TIMEOUT_MS = 4000;
 const RETRY_AFTER_MS = 1000;
 const MS_PER_SECOND = 1000;
@@ -28,10 +30,7 @@ const ServiceAccount = z.object({
   private_key: z.string().min(1),
   project_id: z.string().regex(/^[a-z0-9-]+$/),
 });
-const SignedIn = z.object({
-  access_token: z.string().min(1),
-  expires_in: z.number(),
-});
+const SignedIn = z.object({ access_token: z.string().min(1) });
 const Refusal = z.object({
   error: z.object({
     details: z.array(z.object({ errorCode: z.string().optional() })).optional(),
@@ -77,8 +76,9 @@ export const fcmMessageOf = (push: GooglePush, token: string) => ({
 type Send = (url: string, init: RequestInit) => Promise<Response>;
 
 /**
- * Sends through Google with the service account in `account`. A token Google calls gone, or another app's, is answered as
- * Apple answers one (410 `Unregistered`), so every version of the voice server drops it; any other refusal keeps the token.
+ * Sends through Google with the service account in `account`. A token Google calls gone is answered as Apple answers one
+ * (410 `Unregistered`), so every version of the voice server drops it. Any other refusal keeps the token, another app's
+ * (`SENDER_ID_MISMATCH`) included: a wrong key of ours would get that for every living phone.
  */
 export const fcmPusher = (
   account: string,
@@ -150,7 +150,8 @@ export const fcmPusher = (
     return { status: answer.status, text: await answer.text() };
   };
 
-  /** A second message for the same id is one notification on the phone, so a try cut off, or met by Google down, is made again. */
+  /** A second message for the same id is one notification on the phone, so a try cut off, met by Google down, or refused
+   * for its sign-in (made anew) is made again. */
   const tryTwice = async (
     body: string,
     attempts = 1
@@ -160,7 +161,10 @@ export const fcmPusher = (
   }> => {
     try {
       const answer = await tryOnce(body);
-      if (answer.status < 500 || attempts > 1) {
+      if (answer.status === 401) {
+        signedIn = undefined;
+      }
+      if ((answer.status < 500 && answer.status !== 401) || attempts > 1) {
         return { answer, attempts };
       }
     } catch (error) {
@@ -182,11 +186,8 @@ export const fcmPusher = (
     if (answer.status === 200) {
       return { ...said, body: "", status: 200 };
     }
-    if (answer.status === 401) {
-      signedIn = undefined;
-    }
     const reason = refusalOf(answer.text);
-    return reason === "UNREGISTERED" || reason === "SENDER_ID_MISMATCH"
+    return reason === "UNREGISTERED"
       ? {
           ...said,
           body: JSON.stringify({ reason: "Unregistered" }),

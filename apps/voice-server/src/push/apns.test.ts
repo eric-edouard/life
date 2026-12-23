@@ -273,6 +273,13 @@ test("an install without the app's own key sends through the push relay, and rec
 
 const GOOGLE_TOKEN = `${"c".repeat(22)}:APA91b${"x-_".repeat(40)}`;
 
+/** Waits for what goes on after the answer, a second at most: the test's own check then says what is missing. */
+const until = async (isDone: () => boolean) => {
+  for (let i = 0; i < 200 && !isDone(); i += 1) {
+    await Bun.sleep(5);
+  }
+};
+
 test("an Android phone's pushes go through the relay even with the app's own key, an iPhone's never there, and it gets no sync nudge", async () => {
   const forwarded: { push: RelayPush; token: string }[] = [];
   let status = 200;
@@ -295,12 +302,55 @@ test("an Android phone's pushes go through the relay even with the app's own key
   const card = { kind: "requestForOwner.new", pushId: PUSH_ID } as const;
   await phoneNotice(env.db, both)(card);
   expect(sent).toHaveLength(2);
+  await until(() => forwarded.length > 0);
   expect(forwarded).toEqual([{ push: card, token: GOOGLE_TOKEN }]);
-  // Google calls it gone: it alone is dropped.
+  // Google calls it gone: it alone is dropped, after the iPhone's yes has answered.
   status = 410;
   await phoneNotice(env.db, both)(card);
+  await until(() => listPushTokens(env.db).length === 1);
   await server.stop(true);
   expect(listPushTokens(env.db)).toEqual([PUSH_TOKEN]);
+});
+
+test("a slow Google never holds up the iPhone's yes, and a refused iPhone waits for the Android phone's", async () => {
+  storePushToken(env.db, PUSH_TOKEN);
+  storePushToken(env.db, GOOGLE_TOKEN);
+  const heard = { kind: "thread.heard", pushId: PUSH_ID } as const;
+  const google = Promise.withResolvers<{ body: string; status: number }>();
+  let apple = 200;
+  const slow: Pusher = (token) =>
+    token === GOOGLE_TOKEN
+      ? google.promise
+      : Promise.resolve({ body: "", status: apple });
+  expect(await phoneNotice(env.db, slow)(heard)).toEqual({ sent: true });
+  apple = 500;
+  const waiting = phoneNotice(env.db, slow)(heard);
+  google.resolve({ body: "", status: 200 });
+  expect(await waiting).toEqual({ sent: true });
+});
+
+test("a reminder an iPhone rings by itself still goes to the Android phone, and never to that iPhone", async () => {
+  storePushToken(env.db, PUSH_TOKEN);
+  storePushToken(env.db, GOOGLE_TOKEN);
+  const asked: string[] = [];
+  const taking: Pusher = (token) => {
+    asked.push(token);
+    return Promise.resolve({ body: "", status: 200 });
+  };
+  const ring = { kind: "thread.answered", pushId: PUSH_ID } as const;
+  expect(
+    await phoneNotice(env.db, taking)(ring, [pushTokenDigest(PUSH_TOKEN)])
+  ).toEqual({ sent: true });
+  expect(asked).toEqual([GOOGLE_TOKEN]);
+});
+
+test("a sync nudge with only an Android phone paired is not called a missing token", async () => {
+  storePushToken(env.db, GOOGLE_TOKEN);
+  const never: Pusher = () => Promise.reject(new Error("nothing goes"));
+  expect(await phoneNotice(env.db, never)({ kind: "voice.ready" })).toEqual({
+    reason: "not_for_android",
+    sent: false,
+  });
 });
 
 test("only the device token stores a push token, and only one of Apple's or Google's shape", async () => {
