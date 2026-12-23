@@ -12,6 +12,7 @@ import com.ericedouard.life.connector.LifeCredentials
 import com.ericedouard.life.connector.TokenStore
 import com.ericedouard.life.maclink.Seal
 import com.ericedouard.life.thread.ToldStore
+import com.ericedouard.life.update.HostUpdates
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.serialization.json.Json
@@ -137,7 +138,7 @@ class PairingStore(
         val PLAIN = mapOf(VOICE to listOf("server", "token", "mac", "relay"), LIFE to listOf("lifeCredentials"))
 
         /** What belongs to one pairing with Life, by the start of its name: gone in the same write as the pairing. */
-        val OF_PAIRING = listOf(AnswerStore.PREFIX, ToldStore.NAME, ReachStore.NAME)
+        val OF_PAIRING = listOf(AnswerStore.PREFIX, ToldStore.NAME, ReachStore.NAME, HostUpdates.NAME)
     }
 }
 

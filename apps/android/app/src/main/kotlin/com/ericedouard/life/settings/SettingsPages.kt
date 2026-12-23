@@ -7,6 +7,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.ericedouard.life.App
+import com.ericedouard.life.update.UpdatesPage
+import com.ericedouard.life.update.summary
 
 /** Whether this app draws the page: until it does, no row and no search leads there. */
 val SettingsPath.isBuilt: Boolean
@@ -15,7 +17,7 @@ val SettingsPath.isBuilt: Boolean
         is SettingsPath.Privacy -> page != PrivacyPage.ConnectedApps
         is SettingsPath.ReconnectNetwork, SettingsPath.Agents, SettingsPath.ChatFilters,
         SettingsPath.History, SettingsPath.MessagingNetworks, SettingsPath.OwnerVoice,
-        SettingsPath.Updates, SettingsPath.Vault -> false
+        SettingsPath.Vault -> false
         else -> true
     }
 
@@ -46,6 +48,7 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
     SettingsPath.ComputerSleep -> SettingsFrame(app, "Computer sleep", "When can it sleep?", SettingsAsk.of(SettingsArea.Computer)) { SleepRows(app, it) }
     SettingsPath.ComputerSetup ->
         SettingsFrame(app, "Computer setup", "These steps finish at the computer", SettingsAsk.of(SettingsArea.Computer)) { SetupRows(app, it) }
+    SettingsPath.Updates -> UpdatesPage(app)
     SettingsPath.Phone(PhonePage.Connection) -> ConnectionContent(app)
     SettingsPath.Phone(PhonePage.Permissions) -> PermissionsContent(app)
     SettingsPath.TextAndSpacing -> TextAndSpacingContent(app)
@@ -108,7 +111,9 @@ internal fun AreaRows(app: App, view: SettingsView, area: SettingsArea) {
         SettingsArea.Computer -> {
             val sleep = ComputerSleep.of(view, model::shown)
             SettingsRow("Computer sleep", sleep.line, isFlagged = sleep.needsSetup) { app.pages.open(SettingsPathPage(SettingsPath.ComputerSleep)) }
-            lines(except = SettingsMap.sleep + SettingsMap.connection)
+            WhileInFront { app.hostUpdates.refresh() }
+            SettingsRow(app, SettingsPath.Updates, "Updates", app.hostUpdates.summary, isFlagged = app.hostUpdates.hasFailed)
+            lines(except = SettingsMap.sleep + SettingsMap.updates + SettingsMap.connection)
         }
         SettingsArea.Interruptions -> lines(SettingsMap.INTERRUPTION_LEVEL)
         SettingsArea.Automation -> view.automation?.title?.let { Said("Now: $it", isLarge = true) }

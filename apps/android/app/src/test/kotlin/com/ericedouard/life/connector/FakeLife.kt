@@ -32,6 +32,8 @@ class FakeLife : AutoCloseable {
     var token: ((HttpExchange, Map<String, String>) -> Unit)? = null
     var discovery: String? = null
     var newestVersion: String? = null
+    /** What `/host-update` answers to a read (null) or to his answer: its code and text. */
+    var hostUpdate: (answer: String?) -> Pair<Int, String> = { 204 to "" }
 
     class Memory(var held: LifeCredentials? = null) : TokenStore {
         override fun load() = held
@@ -80,7 +82,9 @@ class FakeLife : AutoCloseable {
         server.createContext("/host-update") {
             if (it.requestHeaders.getFirst("authorization") != "Bearer $accessToken") return@createContext it.answer(401)
             if (it.requestURI.query == "phone=android") newestVersion?.let { version -> it.responseHeaders.add("Life-Android-Version", version) }
-            it.answer(204)
+            it.responseHeaders.add("Life-Protocol", "1-1")
+            val (code, text) = hostUpdate(it.requestBody.readBytes().decodeToString().ifEmpty { null })
+            it.answer(code, text)
         }
         server.createContext("/mcp") {
             if (it.requestHeaders.getFirst("authorization") != "Bearer $accessToken") return@createContext it.answer(401)

@@ -28,6 +28,8 @@ import java.util.concurrent.CopyOnWriteArrayList
 class MadeUpLife(
     private val says: Map<String, String> = mapOf("read_life_conversation" to MadeUpDay.thread),
     private val voice: Map<String, String> = emptyMap(),
+    /** What Life answers to a plain request, by path. */
+    private val plain: Map<String, String> = emptyMap(),
     /** The page of his thread before the newest one, given after a while. */
     private val older: String? = null,
 ) : AutoCloseable {
@@ -37,7 +39,9 @@ class MadeUpLife(
     private val server = MockWebServer().apply {
         dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
-                voice[request.url.encodedPath]?.let { return MockResponse.Builder().addHeader("content-type", "application/json").body(it).build() }
+                (voice + plain)[request.url.encodedPath]?.let {
+                    return MockResponse.Builder().addHeader("content-type", "application/json").addHeader("Life-Protocol", "1-1").body(it).build()
+                }
                 val tool = request.headers["mcp-name"] ?: return MockResponse(code = 404)
                 if (tool == "answer_request_for_owner") answers += request.body?.utf8().orEmpty()
                 val isOlder = older != null && tool == "read_life_conversation" && "\"before\"" in request.body?.utf8().orEmpty()
