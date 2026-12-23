@@ -55,6 +55,8 @@ import com.ericedouard.life.settings.SettingsStore
 import com.ericedouard.life.settings.SleepChoices
 import com.ericedouard.life.settings.SpendingModel
 import com.ericedouard.life.share.SharedInbox
+import com.ericedouard.life.signin.SignInWorker
+import com.ericedouard.life.signin.SiteSignIns
 import com.ericedouard.life.thread.Reply
 import com.ericedouard.life.thread.SystemThreadNotices
 import com.ericedouard.life.thread.ToldStore
@@ -125,10 +127,11 @@ class Store(private val context: Context) {
     private val macLink by lazy { AppMacLink.of(context) }
     private val client by lazy { MCPClient(pairing, macLink::client) }
 
-    /** A pairing with Life ended, the app open or not: its notifications, its kept pages and what he put away go. */
+    /** A pairing with Life ended, the app open or not: its notifications, its sign-ins, its kept pages and what he put away go. */
     private fun left() {
         notices.clear()
         cardNotices.clear()
+        signIns.forget()
         computerNotice.clear()
         reads.dropOthers()
         files.dropOthers()
@@ -190,6 +193,9 @@ class Store(private val context: Context) {
             isLocked = { context.getSystemService(KeyguardManager::class.java).isDeviceLocked },
         )
     }
+
+    /** His sign-ins on cards, in memory alone. */
+    val signIns by lazy { SiteSignIns({ LifeAPI(client, it) }, { pairing.load()?.pairingId }, scope) { SignInWorker.start(context) } }
 
     /** His asks to Life not answered yet, on disk like his answers. */
     val askRecords = AnswerStore(prefs)

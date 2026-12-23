@@ -157,6 +157,12 @@ class Walk(private val device: UiDevice, private val life: MadeUpLife?) {
 
     fun write(words: String) { find(By.clazz("android.widget.EditText"), "the field").text = words }
 
+    /** Into the last field on screen, as the first is not always the one. */
+    fun writeLast(words: String) {
+        find(By.clazz("android.widget.EditText"), "the field")
+        device.findObjects(By.clazz("android.widget.EditText")).last().text = words
+    }
+
     fun scrollUp() { device.run { swipe(displayWidth / 2, displayHeight / 3, displayWidth / 2, displayHeight * 2 / 3, 10) } }
 
     fun seeIcon(name: String) { find(By.desc(name), name) }

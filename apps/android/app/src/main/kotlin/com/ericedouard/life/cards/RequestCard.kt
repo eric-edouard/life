@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,6 +35,8 @@ import com.ericedouard.life.answers.isHandOver
 import com.ericedouard.life.answers.isPayment
 import com.ericedouard.life.answers.isSentInPart
 import com.ericedouard.life.answers.whyNotSend
+import com.ericedouard.life.signin.SignInForm
+import com.ericedouard.life.signin.SiteSignIns
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.MarkdownWords
 import com.ericedouard.life.ui.LocalOpenLink
@@ -46,12 +49,15 @@ import java.time.ZoneId
 
 /**
  * A card Life asks him: its title, why, the draft exactly as it would go (in its dashed outline), and its one-tap
- * answers, the recommended one full width. Answers that take more (a person, his words) stay on the iPhone and the Mac.
- * `check` asks Life what became of an answer that may have gone; `cardNow` is `Answers.answer`'s; `discard` takes a draft
- * away with its Undo.
+ * answers, the recommended one full width; a sign-in opens its form here. Answers that take more (a person, his words)
+ * stay on the iPhone and the Mac. `check` asks Life what became of an answer that may have gone; `cardNow` is
+ * `Answers.answer`'s; `discard` takes a draft away with its Undo.
  */
 @Composable
-fun RequestCard(ask: RequestThreadItem, answers: Answers, cardNow: () -> RequestForOwner?, check: () -> Unit, discard: (Option) -> Unit) {
+fun RequestCard(
+    ask: RequestThreadItem, answers: Answers, cardNow: () -> RequestForOwner?, check: () -> Unit, discard: (Option) -> Unit,
+    signIns: SiteSignIns, refresh: () -> Unit,
+) {
     val brand = Brand.current
     val card = ask.card
     val states by answers.states.collectAsStateWithLifecycle()
@@ -59,6 +65,7 @@ fun RequestCard(ask: RequestThreadItem, answers: Answers, cardNow: () -> Request
     val saving by answers.savingRefs.collectAsStateWithLifecycle()
     val isOutOfReach by answers.isOutOfReach.collectAsStateWithLifecycle()
     val unsure by answers.unsureSends.collectAsStateWithLifecycle()
+    val flows by signIns.flows.collectAsStateWithLifecycle()
     val state = states[ask.ref]
     val given = answers.answerGiven(ask.ref)
     val clock = hisClock()
@@ -74,6 +81,8 @@ fun RequestCard(ask: RequestThreadItem, answers: Answers, cardNow: () -> Request
         card?.goal?.takeIf { card.options.any(card::isHandOver) }?.let { BasicText(it, style = body(brand.ink)) }
         ask.draft?.let { DraftBlock(it, card ?: ask.asked, clock, deliveryOf(ask, state, given, unsure)) }
         if (!ask.isAnswerable || card == null) {
+            // Life may ask it again: that is another sign-in.
+            LaunchedEffect(flows[ask.ref]) { signIns.left(ask.ref) }
             Line(closedLine(ask, state, given, clock))
             return@Column
         }
@@ -98,14 +107,15 @@ fun RequestCard(ask: RequestThreadItem, answers: Answers, cardNow: () -> Request
         }
         if (card.change(null)?.state == DraftChange.State.NOT_CHANGED) Line(CardLine("Not changed"))
         val oneTap = card.oneTapOptions
+        val signIn = card.signInHere
         val draft = card.draft?.let { DraftAnswers(card.options, card.askAgainAt, card.isPayment) }
         val options = card.offered(state, given, unsure, isOutOfReach).let { offered -> draft?.inOrder?.filter { it in offered } ?: offered }
         if (card.options.any { it.outgoing } && !card.canSend(DRAWN_DRAFT_FIELDS)) {
             card.whyNotSend(DRAWN_DRAFT_FIELDS)?.let { Line(CardLine(it)) }
-        } else if (card.options.size > oneTap.size) {
+        } else if (card.options.size > oneTap.size + if (signIn == null) 0 else 1) {
             Line(CardLine("More answers on your iPhone or Mac"))
         }
-        if (isOutOfReach) oneTap.firstNotNullOfOrNull { SendTap.outOfReachReason(it, card) }?.let { Line(CardLine(it)) }
+        if (isOutOfReach) (oneTap + listOfNotNull(signIn?.first)).firstNotNullOfOrNull { SendTap.outOfReachReason(it, card) }?.let { Line(CardLine(it)) }
         val recommended = card.primaryOption?.takeIf { it in options }
         val tap = { option: Option ->
             if (option.id == draft?.discard?.id && !option.verifiesOwner) discard(option) else card.answer(option)?.let {
@@ -115,6 +125,14 @@ fun RequestCard(ask: RequestThreadItem, answers: Answers, cardNow: () -> Request
             Unit
         }
         fun label(option: Option) = card.buttonLabel(option, state, given)
+        signIn?.let { (option, need) ->
+            // A card that changed under his form closes it: he sees the new one before he types.
+            val flow = flows[ask.ref]?.takeIf { it.isBusy || it.isSignedIn || it.cardVersion == card.cardVersion }
+            if (flow != null) SignInForm(ask.ref, need, flow, signIns, isOutOfReach, refresh)
+            else if (!isOutOfReach) {
+                Pill(option.label, primary = recommended == null, Modifier.fillMaxWidth()) { signIns.open(card) }
+            }
+        }
         recommended?.let { Pill(label(it), primary = true, Modifier.fillMaxWidth()) { tap(it) } }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             options.filter { it != recommended }.forEach {

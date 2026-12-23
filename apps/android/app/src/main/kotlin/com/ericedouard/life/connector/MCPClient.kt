@@ -148,13 +148,13 @@ class MCPClient(
     }
 
     /** One plain request to Life at `path`: a read or, with `body`, his answer. Sent once: neither a redirect nor a refused
-     * token repeats it, and a refusal ends nothing, as the next call finds out why. */
-    suspend fun exchange(pairingId: String, path: String, body: String? = null): Reply = withContext(Dispatchers.IO) {
+     * token repeats it, and a refusal ends nothing, as the next call finds out why. `seconds`: how long it may take. */
+    suspend fun exchange(pairingId: String, path: String, body: String? = null, seconds: Long = READ_TIMEOUT_SECONDS): Reply = withContext(Dispatchers.IO) {
         failingAsLifeError {
             val pairing = store.load()?.takeIf { it.pairingId == pairingId }?.endpoint ?: throw LifeError.NotPaired
             val request = Request.Builder().url("${pairing.origin}$path").header("authorization", "Bearer ${bearer(pairingId, rejected = null)}")
                 .apply { body?.let { post(it.toRequestBody("application/json".toMediaType())) } }.build()
-            val client = http(pairing.macLink).newBuilder().readTimeout(READ_TIMEOUT_SECONDS, TimeUnit.SECONDS).build()
+            val client = http(pairing.macLink).newBuilder().callTimeout(seconds, TimeUnit.SECONDS).readTimeout(seconds, TimeUnit.SECONDS).build()
             val send = {
                 client.newCall(request).execute().use { answer ->
                     val source = answer.body.source()

@@ -239,9 +239,9 @@ macOS only, on iPhone and Android alike.
 
 | Id | Feature | iOS source | Calls and fixtures | Android today | On Android | Server assumes an iPhone |
 |---|---|---|---|---|---|---|
-| B160 | A card asks for a site's login and the phone signs in on the computer | `Kit/LifeTransport/SiteSignIn.swift`, `Life/Connector/LifeStore+SignIn.swift` | `POST /sign-in` (phone claim) | missing | Form with autofill hints | none |
-| B161 | A code step follows when the site asks for one | `Kit/LifeTransport/SiteSignIn.swift` | `POST /sign-in/code` | missing | One-time code field; SMS autofill | none |
-| B162 | Start over, and the sign-in goes on when the app is left | `Life/Connector/LifeStore+SignIn.swift` | none | missing | WorkManager expedited or a short foreground service | none |
+| B160 | A card asks for a site's login and the phone signs in on the computer | `Kit/LifeTransport/SiteSignIn.swift`, `Life/Connector/LifeStore+SignIn.swift` | `POST /sign-in` (phone claim) | present | Form with autofill hints | none |
+| B161 | A code step follows when the site asks for one | `Kit/LifeTransport/SiteSignIn.swift` | `POST /sign-in/code` | present | One-time code field; SMS autofill | none |
+| B162 | Start over, and the sign-in goes on when the app is left | `Life/Connector/LifeStore+SignIn.swift` | none | present | WorkManager expedited: it only holds the app awake | none |
 | B163 | Save this login? or Update? after a sign-in that worked | `Kit/MacLink/SavedLogins.swift`, `Life/Connector/LifeStore+SignIn.swift` | local | missing | Snackbar with action, 8 seconds | none |
 | B164 | Use a saved login with a face, finger or passcode, only for that exact site | `Kit/MacLink/SavedLogins.swift` | local, then `/sign-in` | missing | Keystore-wrapped secret + `BiometricPrompt` with `DEVICE_CREDENTIAL` | none |
 | B165 | List and delete saved logins, behind the same check | `Life/Settings/Areas/SavedLoginsPage.swift` | local | missing | List | none |
