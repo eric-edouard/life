@@ -18,6 +18,7 @@ import { localDate } from "../../memory/time/zone-store";
 import {
   appHere,
   enabledSources,
+  keptStores,
   readySources,
   SOURCES,
 } from "../../memory/units/sources";
@@ -60,6 +61,8 @@ import {
   quietestAt,
   wokeAt,
 } from "./integration-health";
+import type { NetworkSetup } from "./network-setup";
+import { networkSetupOf } from "./network-setup";
 import { pausedImportsNow } from "./paused-imports";
 
 /** Whether the host links the source's own device, with no bridge (WhatsApp on Windows). */
@@ -370,6 +373,8 @@ export interface Integration {
   needsSignIn?: true;
   privacy: string;
   requirements: MetRequirement[];
+  /** On a messaging integration: what setting it up asks next (`network-setup.ts`); none when this host can't offer it. */
+  setup?: NetworkSetup;
   state: IntegrationState;
   /** The source it reads (`SourceName`), a messaging network's its own: what Your data's Hide from memory names (`memory.hiddenSources`); none for the AI or payments. */
   source?: string;
@@ -415,6 +420,7 @@ export function integrationOf(
     ...(o.needsSignIn ? { needsSignIn: true } : {}),
     privacy: o.terms.privacy,
     requirements: [...o.facts.requirements],
+    ...(o.setup === undefined ? {} : { setup: o.setup }),
     ...(o.source === undefined ? {} : { source: o.source }),
     state: h.state,
     ...(o.facts.kind === "source" && o.facts.storeAbsent === true
@@ -598,6 +604,25 @@ export function howFarBackOf(o: {
   return { choices, ...(o.picked ? { picked: o.picked } : {}) };
 }
 
+/**
+ * The sources just turned on whose first copy is still to come: they may be read and their app is here, so they count as
+ * not counted yet, never as empty (a range would be priced without them). One that can't be copied holds nothing up. Pure.
+ */
+export const uncopiedSourcesOf = (
+  sources: readonly Descriptor[],
+  reads: Pick<IntegrationReads, "failingStores"> & FactReads
+): string[] =>
+  sources
+    .filter(
+      (d) =>
+        networkOf(d) === undefined &&
+        reads.missing.get(d.name) !== undefined &&
+        reads.storeAbsent?.get(d.name) !== true &&
+        !reads.failingStores.has(d.name) &&
+        requirementsOf(d).every((x) => isDoneOf(x, d.name, reads))
+    )
+    .map((d) => d.name);
+
 const holdingSourcesOf = (): {
   hasPendingHoldings: boolean;
   holdingSources: HoldingSource[];
@@ -744,6 +769,15 @@ export const networkIntegrationsOf = (
         name: n.label,
         ...((facts.on || !n.hasOwnArchive) &&
           b?.needsSignIn && { needsSignIn: true }),
+        setup: canLink
+          ? networkSetupOf({
+              check: b,
+              hasMessages: lines.holds !== undefined,
+              isLinkedDevice: !host.bridges,
+              isOn: facts.on,
+              takesOwnKeys: n.appKeys !== undefined,
+            })
+          : undefined,
         source: d.name,
         terms: d.integration as IntegrationTerms,
       });
@@ -823,6 +857,8 @@ export async function integrationsNow(
       readVoiceStatusFor(deps),
     ]);
   const { hasPendingHoldings, holdingSources } = holdingSourcesOf();
+  const isStillCounting =
+    hasPendingHoldings || uncopiedSourcesOf(keptStores(), reads).length > 0;
   const facts = aiFactsOf(engineCheck, aiTerms);
   const requirements = [...facts.requirements];
   const holding = new Map([
@@ -848,7 +884,7 @@ export async function integrationsNow(
     }),
     facts: { ...facts, requirements },
     group: "ai",
-    howFarBack: hasPendingHoldings
+    howFarBack: isStillCounting
       ? undefined
       : howFarBackOf({ engine, picked: from, sources: holdingSources, today }),
     icon: engine,

@@ -33,6 +33,7 @@ import {
   offHoldingsOf,
   requirementsOf,
   sourceIntegrationsOf,
+  uncopiedSourcesOf,
 } from "./integrations";
 
 // The integration read's own rules, on made-up data: no network call, no read of this Mac.
@@ -824,6 +825,59 @@ test("mac-status-integrations-decodes: `/status/integrations` rows as Life.app d
     ...source("voice"),
     ...source("apple-health"),
   ]);
+});
+
+test("setup-counts-first-copy: a source just turned on is still to be counted, never priced as empty", () => {
+  const notes = { ...sourceOf("notes"), name: "notes" as const };
+  const names = (over: Partial<IntegrationReads>, d: Descriptor = notes) =>
+    uncopiedSourcesOf(
+      [d],
+      reads({
+        fullDiskAccess: "done",
+        missing: new Map([[d.name as string, "not archived yet"]]),
+        ...over,
+      })
+    );
+  expect(names({})).toEqual(["notes"]);
+  // Copied, not allowed, its app absent or its copy failing: nothing more is coming, so no price waits for it.
+  expect(names({ missing: new Map([["notes", undefined]]) })).toEqual([]);
+  expect(names({ fullDiskAccess: "missing" })).toEqual([]);
+  expect(names({ storeAbsent: new Map([["notes", true]]) })).toEqual([]);
+  expect(
+    names({
+      failingStores: new Map([
+        [
+          "notes",
+          {
+            at: "2026-11-28T08:00:00.000Z",
+            error: "disk",
+            kind: "run.error",
+            step: "notes",
+          },
+        ],
+      ]),
+    })
+  ).toEqual([]);
+  // A messaging app waits on its own sign-in.
+  expect(
+    names({ missing: new Map([["telegram", "x"]]) }, sourceOf("telegram"))
+  ).toEqual([]);
+});
+
+test("network-setup-served: each messaging row says what its setup asks next, and only where it can be linked", () => {
+  const setupOf = (
+    rows: ReturnType<typeof networkIntegrationsOf>,
+    id: string
+  ) => rows.find((i) => i.id === id)?.setup;
+  const rows = networkIntegrationsOf(reads({ on: new Set() }));
+  expect(setupOf(rows, "network:whatsapp")).toBe("offered");
+  expect(setupOf(rows, "network:telegram")).toBeUndefined();
+  const windows = networkIntegrationsOf(
+    reads({ on: new Set() }),
+    () => ({ holds: "3 messages since 2026" }),
+    { bridges: false, sources: SOURCES }
+  );
+  expect(setupOf(windows, "network:telegram")).toBeUndefined();
 });
 
 describe("a first messaging sign-in", () => {

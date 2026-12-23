@@ -76,6 +76,15 @@
     "ClosenessLevel": ["acquaintance", "faded", "inner", "regular"],
     "FileKind": ["audio", "document", "pdf", "photo", "video"],
     "Integration.Group": ["ai", "messaging", "sources", "voice"],
+    "Integration.Setup": [
+      "connected",
+      "finish",
+      "needs_keys",
+      "off",
+      "offered",
+      "sign_in_again",
+      "unknown"
+    ],
     "Integration.State": [
       "broken",
       "connecting",
