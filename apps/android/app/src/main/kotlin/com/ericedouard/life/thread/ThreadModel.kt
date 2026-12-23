@@ -184,7 +184,8 @@ class ThreadModel(
     private val tried = mutableSetOf<String>()
     /** The asks he was told wait, by key: once each. */
     private val held = mutableSetOf<String>()
-    private var isFlushing = false
+    /** The asks the flush under way tried; null while none is (`sendWaiting`). */
+    private var flushed: MutableSet<String>? = null
     private var lostAsks = 0
     private var readTurn = 0L
     private var lastRead = 0L
@@ -215,7 +216,7 @@ class ThreadModel(
         asksTaken = 0; asksHeld = 0; answersBegun = 0; answersLanded = 0; asksFailed = 0
         cursor = null; headCursor = null; unbroken = emptySet(); hasScrolledBack = false; isLoadingEarlier = false
         cursorTurn++
-        isFlushing = false; lostAsks = 0; newestText = null; isRestored = false; lastPresence = null
+        flushed = null; lostAsks = 0; newestText = null; isRestored = false; lastPresence = null
     }
 
     // Reading
@@ -482,10 +483,14 @@ class ThreadModel(
 
     /** Sends what is still to go, in the order he wrote it, each once the one before is Life's: the one door of an ask. */
     private fun sendWaiting(api: LifeAPI) {
-        if (isFlushing) return
-        isFlushing = true
+        flushed?.let {
+            // A try that failed just before this call is made once more, or it would hold back the words that came after it.
+            it.retainAll(flying)
+            return
+        }
+        val gone = mutableSetOf<String>()
+        flushed = gone
         scope.launch {
-            val gone = mutableSetOf<String>()
             while (holds(api)) {
                 // Those Life has hold back nothing; one of them whose connection was lost is joined again in its turn.
                 val next = asks.firstOrNull { it.isUnsettled && !(streams[it.id]?.isTaken == true && (it.id in flying || it.id in pausing || it.id in gone)) }?.id
@@ -500,7 +505,7 @@ class ThreadModel(
                 taken.await()
             }
             if (!holds(api)) return@launch
-            isFlushing = false
+            flushed = null
             // What it held back waits, and says so.
             for (ask in asks) if (ask.phase == Phase.Sending && !ask.mayHaveGone && ask.id !in flying) {
                 streams.remove(ask.id)

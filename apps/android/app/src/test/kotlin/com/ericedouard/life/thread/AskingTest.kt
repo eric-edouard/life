@@ -13,6 +13,7 @@ import java.util.concurrent.CountDownLatch
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.yield
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -403,6 +404,27 @@ class AskingTest {
         thread.ask("Second")
         until("both answered") { thread.phases == listOf(Phase.Answered, Phase.Answered) }
         assertEquals(listOf("First", "Second"), kit.asks.map { it.words })
+    }
+
+    /** Written the very moment a try failed, before the phone is done with that try: both still go, in order, once each. */
+    @Test fun wordsWrittenAsATryFailsGoAfterIt() = kit.run { thread ->
+        kit.pausing = { awaitCancellation() }
+        kit.isAway = true
+        thread.ask("First")
+        // Yielding, this test runs again right after the step that failed the try, and before the flush hears of it.
+        val end = System.nanoTime() + 10_000_000_000
+        while (thread.phases != listOf(Phase.Waiting)) {
+            check(System.nanoTime() < end) { "The first try never failed" }
+            yield()
+        }
+        assertEquals("the flush was already over", 0, thread.asksHeld)
+        kit.isAway = false
+        kit.clock = at(1)
+        then({ reply(1, "One.") }, { reply(2, "Two.") })
+        thread.ask("Second")
+        until("both answered") { thread.phases == listOf(Phase.Answered, Phase.Answered) }
+        assertEquals(listOf("First", "Second"), kit.asks.map { it.words })
+        assertEquals(2, keys.toSet().size)
     }
 
     /** The new ask stands for the failure, after a restart too, whatever Life's record still holds. */
