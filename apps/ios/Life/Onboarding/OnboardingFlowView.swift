@@ -111,7 +111,7 @@ struct OnboardingFlowView: View {
         case .page(let page):
             pageView(page, walk).id(page)
         case .day:
-            DayFinale(walk: walk, setUp: setUp, finish: finish)
+            DayFinale(walk: walk, setUp: setUp, finish: finish) { onboarding.isPutOff = true }
                 .onChange(of: walk.canEnd) { _, canEnd in
                     // The computer answered at last: what it still needs comes first.
                     if canEnd, walk.next(after: visited.last, later: onboarding.later) != nil {
@@ -125,13 +125,20 @@ struct OnboardingFlowView: View {
         let isLit = walk.standing(page) == .lit
         let leave = { (how: DayLeave) in self.leave(page, how) }
         switch page {
-        case .awake: AwakePage(steps: walk.toDo("power", "unlock"), isLit: isLit, leave: leave)
+        case .awake:
+            ComputerMomentPage(
+                words: .init(
+                    title: "Life works while you sleep",
+                    lead: "Your computer stays awake at night. It asks for its password once.",
+                    done: "Good night, computer", doneLead: "It works for Life while you sleep."),
+                step: "power", isLit: isLit, leave: leave
+            ) { NightPicture(isAwake: $0) }
         case .backup:
             ComputerMomentPage(
                 words: .init(
                     title: "Keep a spare copy", lead: "It is locked on your computer before it goes anywhere.",
                     done: "Backup is on", doneLead: "The first copy is made tonight."),
-                steps: walk.toDo("backup"), isLit: isLit, leave: leave
+                step: "backup", isLit: isLit, leave: leave
             ) { DrivePicture(isBackingUp: $0).frame(maxWidth: Metrics.Day.lead / 2) }
         case .past: PastPage(isLit: isLit, leave: leave)
         case .answers:
@@ -140,7 +147,7 @@ struct OnboardingFlowView: View {
                     title: "Who should answer you?",
                     lead: "Use the plan you already pay for. You sign in at your computer.",
                     done: "Life can answer you", doneLead: "Ask it anything, out loud or in writing."),
-                steps: walk.toDo("agents"), isLit: isLit, leave: leave
+                step: "agents", isLit: isLit, leave: leave
             ) { AnswerPicture(isAnswered: $0) }
         case .google:
             ComputerMomentPage(
@@ -148,7 +155,7 @@ struct OnboardingFlowView: View {
                     title: "Mail that becomes a plan",
                     lead: "Life reads Gmail and your calendar. It drafts, you send.",
                     done: "Mail and calendar are in", doneLead: "Plans show up by themselves."),
-                steps: walk.toDo("google"), isLit: isLit, leave: leave
+                step: "google", isLit: isLit, leave: leave
             ) { MailPicture(isOn: $0) }
         case .health: SleepPage(isLit: isLit, leave: leave)
         case .notifications: AlertsPage(isLit: isLit, leave: leave)

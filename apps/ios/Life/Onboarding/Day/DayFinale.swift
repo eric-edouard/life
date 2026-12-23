@@ -10,6 +10,8 @@ struct DayFinale: View {
     let walk: SetupWalk
     let setUp: (SetupPage) -> Void
     let finish: () -> Void
+    /// Without the computer's answer, setup only steps aside: it is back at the next launch.
+    let finishLater: () -> Void
     @Environment(LifeStore.self) private var life
     @Environment(OnboardingStore.self) private var onboarding
     @Environment(ReadStore<SettingsView>.self) private var settings
@@ -112,7 +114,7 @@ struct DayFinale: View {
                     isTrying = false
                 }
             }
-            DayQuiet(title: "Open Life, finish later", act: finish)
+            DayQuiet(title: "Open Life, finish later", act: finishLater)
         }
     }
 

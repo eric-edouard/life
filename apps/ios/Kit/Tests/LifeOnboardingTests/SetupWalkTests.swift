@@ -7,7 +7,7 @@ import Testing
 struct SetupWalkTests {
     /// Everything done, here and on the computer: each test undoes one thing.
     private static let ids = [
-        "power", "unlock", "backup", "how_far_back", "agents", "google", "pendant", "transcription", "owner_voice",
+        "power", "backup", "how_far_back", "agents", "google", "pendant", "transcription", "owner_voice",
         "messaging",
     ]
     private static let phone = ["health": true, "notifications": true, "location": true, "interview": true]
@@ -50,7 +50,7 @@ struct SetupWalkTests {
     }
 
     @Test(arguments: [
-        ("power", SetupPage.awake), ("unlock", .awake), ("backup", .backup), ("how_far_back", .past),
+        ("power", SetupPage.awake), ("backup", .backup), ("how_far_back", .past),
         ("agents", .answers), ("google", .google), ("transcription", .voice), ("owner_voice", .voice),
     ])
     func eachStepOfTheComputersOpensItsOnePage(_ id: String, _ page: SetupPage) throws {
@@ -60,7 +60,7 @@ struct SetupWalkTests {
         // Turned off there, or unreadable now: never asked.
         #expect(try open(walk(steps([id: .skipped]))).isEmpty)
         #expect(try open(walk(steps([id: .unknown]))).isEmpty)
-        // Not on this computer (unlock on Windows).
+        // Not on this computer.
         #expect(try open(walk(steps(without: [id]))).isEmpty)
     }
 

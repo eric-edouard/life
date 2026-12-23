@@ -10,6 +10,8 @@ final class OnboardingStore {
     let flow = OnboardingFlowMachine(timings: Motion.onboardingTimings)
 
     private(set) var record = Onboarding.read(.standard)
+    /// Set aside while the computer doesn't answer: until the next launch, nothing kept.
+    var isPutOff = false
     let permissions = PermissionsStore()
     /// Where onboarding and pendant pairing get stuck, for Life's developer.
     @ObservationIgnored let reporter: OnboardingReporter

@@ -43,7 +43,7 @@ public struct SetupWalk: Equatable, Sendable {
 
     public func standing(_ page: SetupPage) -> Standing {
         switch page {
-        case .awake: of("power", "unlock")
+        case .awake: of("power")
         case .backup: of("backup")
         case .past: past
         case .answers: of("agents")
@@ -77,8 +77,8 @@ public struct SetupWalk: Equatable, Sendable {
     /// The first pass at the computer turns no source on.
     public var isReadingNothing: Bool { sources.allSatisfy { $0.state == .off } }
 
-    /// The computer's steps of `ids` still to do, in that order.
-    public func toDo(_ ids: String...) -> [String] { ids.filter { step($0)?.state.isToDo == true } }
+    /// Whether the computer's own step `id` is still to do.
+    public func isToDo(_ id: String) -> Bool { step(id)?.state.isToDo == true }
 
     /// The messaging apps the chats page shows, those begun at the computer first and ticked.
     public var chatApps: [Integration] {

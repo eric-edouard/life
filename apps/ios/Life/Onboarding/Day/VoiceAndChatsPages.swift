@@ -12,13 +12,13 @@ struct VoicePage: View {
     @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
-        let speech = walk.toDo("transcription")
-        if !isLit, !speech.isEmpty {
+        if !isLit, walk.isToDo("transcription") {
             ComputerMomentPage(
                 words: .init(
-                    title: "Turn speech into words", lead: "Your computer needs a service for this. Pick one there, once.",
+                    title: "Turn speech into words",
+                    lead: "Your computer needs a service for this. Pick one there, once.",
                     done: "Speech becomes words", doneLead: "Next, your voice."),
-                steps: speech, isLit: false, leave: leave
+                step: "transcription", isLit: false, leave: leave
             ) { _ in LaptopPicture().frame(maxWidth: Metrics.Settings.finishLaptop) }
         } else {
             DayPage(
@@ -69,7 +69,9 @@ struct ChatsPage: View {
 
     private func tile(_ app: Integration) -> some View {
         let isIn = app.setup == .connected
-        return Button { open(app) } label: {
+        return Button {
+            open(app)
+        } label: {
             VStack(spacing: Metrics.Spacing.s) {
                 ProductTile(
                     product: KnownProduct(id: app.network), name: app.name, size: Metrics.Chat.rowFace)
@@ -102,7 +104,7 @@ struct ChatsPage: View {
         if app.canReconnectFromPhone == true, !app.needsFullDiskAccess {
             door.open(.settings(.reconnectNetwork(network)))
         } else {
-            door.open(.computerStep(app.id), isRepair: false)
+            door.open(.setupStep(.init(id: app.id, isRepair: false)))
         }
     }
 }
