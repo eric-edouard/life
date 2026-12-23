@@ -32,20 +32,18 @@ when the network returns. A run cut short loses nothing: the next resumes. Captu
    at the last pause, a page's end outside kept audio with speech after it or heard-through past it, so speech still
    going on waits and seams fall in silence; with no pause and a minute waiting, inside the latest second the
    analyzers call non-speech; with neither, at 90 s. A live button press or a "Hey Life" cut (`Uploader.noteCut`:
-   3 s before the greeting, and a second past his end of speech after it, from the live pages' loudness,
+   3 s before the greeting, and a second past his end of speech after it, from the live pages,
    `HeyLifeSpeechEnd`) ends one at the first whole page reaching it, with no heard-through wait. Then timeline facts (`FactsBuilder`,
    [`docs/voice/timeline.md`](timeline.md)), with `heardThrough` and `sentThrough`: where the first kept second not sent
    starts, or heard-through when none waits. The server closes blocks on it.
-   His end of speech is seeded once per wake from `HeyLifeLiveWords.retainedChunks(since: wake.start)` (levels and
-   Smart Turn PCM from the same deduplicated tail, including the triggering page). On the first cut, speech from
-   `wake.start` counts toward the plain 2 s quiet, while Smart Turn v3.2 (Kit's `SmartTurn`, run by `SmartTurnRunner`,
-   loaded once at launch, CPU only, on the last 8 s at most of his turn) cuts early at 1 s of quiet (`quickQuiet`,
-   p of 0.7 or more, `HeyLifeSpeechEnd.complete`) only once he has spoken `spoken` (0.5 s) after `wake.end`;
-   otherwise, or with the model missing or failing, it falls back to the plain 2 s rule. His next words re-arm the ask
+   His end of speech is heard from the wake's start, first in the audio already kept
+   (`HeyLifeLiveWords.retainedChunks(since: wake.start)`), then in each live page: once he spoke 0.5 s, 1.2 s with no
+   voice ends it where the voice stopped. Silero decides which frames are a voice (Kit's `HeyLifeVoice`, CPU only, so it
+   runs with the app in the background); loudness decides only when it can't load or fails. His next words re-arm the ask
    from the last cut. Once per wake the phone logs `hey_life.turn_end` (`HeyLifeTurnRecord`,
-   `bun run events hey_life.turn_end`): which rule ended it, p, the quiet, latency, every answer, and whether he spoke
-   again within 15 s; numbers only. `scripts/voice/score-smart-turn.py` scores past wakes the same way on the Mac, at
-   several thresholds and quiets, from a backup copy, read-only.
+   `bun run events hey_life.turn_end`): where and when his speech first ended, by what (the quiet, or no more pages), and
+   whether he spoke again within 15 s; no words. Smart Turn, the end-of-turn model that used to end it sooner, is asked
+   nothing any more and its files go next.
 
    The server accepts a wake mark only while the owner's `heyLife` switch is on (Life's setting
    `voice.heyLife`, off by default); off, it answers `accepted: false` and nothing changes. A device

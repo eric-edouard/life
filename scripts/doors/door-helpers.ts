@@ -18,6 +18,27 @@ export const baseFetchOf = (base: string, ...extra: string[]) => [
   ...extra,
 ];
 
+const FETCH_TRIES = 5;
+
+/**
+ * Runs `fetchOnce`, again while it only lost the race for a remote-tracking ref: every worktree shares those refs, so another
+ * agent's fetch at the same moment refuses this one. Any other failure comes back at once, and so does the last try's.
+ */
+export function fetchPastRefRace<
+  T extends { exitCode: number | null; stderr: { toString: () => string } },
+>(fetchOnce: () => T): T {
+  for (let left = FETCH_TRIES - 1; ; left -= 1) {
+    const result = fetchOnce();
+    if (
+      result.exitCode === 0 ||
+      left === 0 ||
+      !result.stderr.toString().includes("cannot lock ref")
+    ) {
+      return result;
+    }
+  }
+}
+
 /** Whether `head` already holds `base`: a head that lacks it never ran its landing check on what main becomes. */
 export const isBaseInHead = (base: string, head: string, cwd?: string) =>
   git(cwd ?? ".", ["merge-base", "--is-ancestor", base, head]).exitCode === 0;
