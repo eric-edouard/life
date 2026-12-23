@@ -18,12 +18,8 @@ import { whileBusy } from "../../core/files";
 import { oneAtATimeAcross } from "../../core/lock";
 import { log } from "../../core/log";
 import { LIFE_CODE_DIR, LIFE_STATE_DIR } from "../../core/paths";
-import {
-  SYNAPSE_VERSION,
-  SYNAPSE_WINDOWS_VERSION,
-  UV_MANAGED_PYTHON_ENV,
-} from "../../core/pinned";
-import { bundledBridge, WINDOWS } from "../../core/platform";
+import { UV_MANAGED_PYTHON_ENV } from "../../core/pinned";
+import { bundledBridge } from "../../core/platform";
 import {
   abortError,
   execOk,
@@ -404,16 +400,16 @@ export async function healBridges(): Promise<void> {
 export const homeserverInstallStepsOf = (
   hasVenv: boolean,
   env: Record<string, string | undefined> = Bun.env,
-  windows = WINDOWS
+  { synapse, uv } = hostPlatform.bridgeFiles
 ): { pip: InstallStep; venv?: InstallStep } => {
   const uvEnv = {
     UV_FIND_LINKS: join(LIFE_CODE_DIR, "synapse"),
     ...env,
     ...UV_MANAGED_PYTHON_ENV,
   };
-  const venv = ["uv", "venv", "-q", "-p", "3.12", ".venv"];
+  const venv = [uv, "venv", "-q", "-p", "3.12", ".venv"];
   const pip = [
-    "uv",
+    uv,
     "pip",
     "install",
     "-q",
@@ -421,7 +417,7 @@ export const homeserverInstallStepsOf = (
     HOMESERVER_PYTHON,
     "--only-binary",
     ":all:",
-    `matrix-synapse==${windows ? SYNAPSE_WINDOWS_VERSION : SYNAPSE_VERSION}`,
+    `matrix-synapse==${synapse}`,
   ];
   return {
     pip: { cmd: [...pip, "qrcode"], env: uvEnv, timeout: 600_000 },

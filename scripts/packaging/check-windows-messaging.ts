@@ -36,7 +36,7 @@ import {
   exe,
   finish,
   FIRST,
-  HOME,
+  HOMESERVER,
   installed,
   installRoot,
   kill,
@@ -83,6 +83,7 @@ import {
   temp,
   tray,
   until,
+  whyOf,
 } from "./windows-messaging-probe";
 
 const { values: given } = parseScriptArgs({
@@ -95,16 +96,16 @@ const releases = resolve(given.releases ?? ".");
 // The made-up chat, kept from the first check to the last.
 
 let chat = { file: "", room: "" };
-const WORDS = "made-up words";
+const MESSAGE_WORDS = "made-up words";
 const FILE = "made-up file";
 const ARCHIVED = "made-up words from a made-up friend";
 async function keptMessageAndFile() {
   const { file, room } = chat;
   must(room !== "" && file !== "", "no message and file were sent");
   const bodies = (await messagesIn(room)).map((e) => e.content.body);
-  must(bodies.includes(WORDS), "the message is gone");
+  must(bodies.includes(MESSAGE_WORDS), "the message is gone");
   const response = await fetch(
-    `${HOME}/_matrix/client/v1/media/download/${file.slice("mxc://".length)}`,
+    `${HOMESERVER}/_matrix/client/v1/media/download/${file.slice("mxc://".length)}`,
     {
       headers: { authorization: `Bearer ${ownerToken()}` },
       signal: AbortSignal.timeout(15 * SECOND),
@@ -166,11 +167,11 @@ async function packNext() {
     platform: "win32",
     version: `${major}.${minor}.${Number(patch) + 1}`,
   });
+  // `vpk` leaves out the portable zip or Setup.exe, not both.
   await runOk(
     [
       join(env("USERPROFILE"), ".dotnet", "tools", "vpk.exe"),
       ...args,
-      "--noInst",
       "--noPortable",
     ],
     12 * MIN
@@ -186,13 +187,18 @@ async function scan(folder: string, ms: number) {
     env("ProgramData"),
     "Microsoft/Windows Defender/Platform"
   );
-  const newest = existsSync(platform)
-    ? readdirSync(platform).toSorted().at(-1)
-    : undefined;
+  // One folder a version, beside others such as `Temp`.
+  const newest = (existsSync(platform) ? readdirSync(platform) : [])
+    .filter(
+      (name) =>
+        /^\d+\./u.test(name) && existsSync(join(platform, name, "MpCmdRun.exe"))
+    )
+    .toSorted((a, b) => a.localeCompare(b, "en", { numeric: true }))
+    .at(-1);
   const tool =
-    newest !== undefined
-      ? join(platform, newest, "MpCmdRun.exe")
-      : join(env("ProgramFiles"), "Windows Defender/MpCmdRun.exe");
+    newest === undefined
+      ? join(env("ProgramFiles"), "Windows Defender/MpCmdRun.exe")
+      : join(platform, newest, "MpCmdRun.exe");
   return await run(
     [tool, "-Scan", "-ScanType", "3", "-File", folder, "-DisableRemediation"],
     ms
@@ -288,10 +294,10 @@ await check(
     rmSync(control, { force: true, recursive: true });
     must(
       seen.code === 2 && /threat/iu.test(seen.said),
-      `Defender does not scan on this runner: ${seen.code} ${seen.said.slice(-300)}`
+      `Defender does not scan on this runner: ${seen.code} ${whyOf(seen.said)}`
     );
     const said = await scan(app, 10 * MIN);
-    must(said.code === 0, `${said.code}: ${said.said.slice(-900)}`);
+    must(said.code === 0, `${said.code}: ${whyOf(said.said)}`);
     return "a full scan of the installed folder is clean, and the same scan catches a test file";
   }
 );
@@ -371,7 +377,7 @@ for (const [i, network] of names.filter((n) => n !== FIRST).entries()) {
         const done = await lifeOk(["bridge", "add", network], 3 * MIN);
         must(
           !wantsKeys || done.said.includes("needs your own keys first"),
-          `it did not ask for its keys: ${done.said.slice(-300)}`
+          `it did not ask for its keys: ${whyOf(done.said)}`
         );
         await Bun.sleep(5 * SECOND);
       } finally {
@@ -401,6 +407,13 @@ for (const [i, network] of names.filter((n) => n !== FIRST).entries()) {
       return `${wantsKeys ? "asks for its keys, runs once it has them" : "answers and waits for a real account"}; one restart`;
     }
   );
+}
+
+if (added().length === 0) {
+  process.stdout.write(
+    "No network could be added: the checks after it would all fail for that one reason, so they did not run.\n"
+  );
+  finish(resolve(given.out ?? "."));
 }
 
 await check(
@@ -443,7 +456,7 @@ await check(
       name: "Made-up room",
     });
     const response = await fetch(
-      `${HOME}/_matrix/media/v3/upload?filename=a.txt`,
+      `${HOMESERVER}/_matrix/media/v3/upload?filename=a.txt`,
       {
         body: FILE,
         headers: {
@@ -459,7 +472,7 @@ await check(
       .parse(await response.json());
     chat = { file, room: made.room_id };
     const server = only(setOf(await processes()).servers, "server");
-    await say(chat.room, WORDS);
+    await say(chat.room, MESSAGE_WORDS);
     await runOk(
       [join(system32, "taskkill.exe"), "/F", "/T", "/PID", String(server.pid)],
       15 * SECOND
@@ -542,7 +555,7 @@ print(json.dumps(bad))
     // The same names asked of the running server, as any page could: refused, and the server still there.
     for (const name of refused) {
       const response = await fetch(
-        `${HOME}/_matrix/media/v3/download/life.local/aabb${encodeURIComponent(name)}`,
+        `${HOMESERVER}/_matrix/media/v3/download/life.local/aabb${encodeURIComponent(name)}`,
         { signal: AbortSignal.timeout(10 * SECOND) }
       );
       must(
@@ -830,7 +843,7 @@ await check(
   8 * MIN,
   async () => {
     const said = await scan(bridges, 7 * MIN);
-    must(said.code === 0, `${said.code}: ${said.said.slice(-900)}`);
+    must(said.code === 0, `${said.code}: ${whyOf(said.said)}`);
     return `clean, ${(await sizeOf(bridges)).toFixed(0)} MB`;
   }
 );
@@ -850,11 +863,8 @@ await check(
   async () => {
     await killLife();
     const done = await life(["bridge", "add", FIRST], 2 * MIN);
-    must(done.code !== 0, `it said it worked: ${done.said.slice(-300)}`);
-    must(
-      done.said.replaceAll("’", "'").includes(CLOSED),
-      done.said.slice(-600)
-    );
+    must(done.code !== 0, `it said it worked: ${whyOf(done.said)}`);
+    must(done.said.replaceAll("’", "'").includes(CLOSED), whyOf(done.said));
     must(done.ms < 75 * SECOND, `it took ${seconds(done.ms)}`);
     return `after ${seconds(done.ms)}`;
   }
@@ -873,10 +883,10 @@ await check(
     try {
       await openLife();
       const done = await life(["bridge", "add", FIRST], 4 * MIN);
-      must(done.code !== 0, `it said it worked: ${done.said.slice(-300)}`);
+      must(done.code !== 0, `it said it worked: ${whyOf(done.said)}`);
       must(
         /8008/u.test(done.said),
-        `it never names the port: ${done.said.slice(-600)}`
+        `it never names the port: ${whyOf(done.said)}`
       );
     } finally {
       await other.stop(true);

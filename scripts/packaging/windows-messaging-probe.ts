@@ -8,11 +8,12 @@ import {
   readFileSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 import { z } from "zod";
 
 import { sha256Hex } from "../../apps/server/src/core/hash";
+import { exec } from "../../apps/server/src/core/proc";
 import { NETWORKS } from "../../apps/server/src/sources/shared/networks";
 
 if (!(process.env.GITHUB_ACTIONS === "true" && process.platform === "win32")) {
@@ -35,7 +36,7 @@ const local = join(temp, "José Test");
 export const machine = join(local, "Life");
 export const bridges = join(machine, "bridges");
 export const synapse = join(bridges, "synapse");
-export const HOME = "http://127.0.0.1:8008";
+export const HOMESERVER = "http://127.0.0.1:8008";
 export const OWNER = "@owner:life.local";
 const windows = env("SystemRoot");
 export const system32 = join(windows, "System32");
@@ -167,38 +168,28 @@ export async function until<T>(
 export async function run(
   cmd: string[],
   ms: number,
-  env: Record<string, string | undefined> = process.env
+  env?: Record<string, string | undefined>
 ) {
   const began = performance.now();
-  const child = Bun.spawn(cmd, {
-    env,
-    stderr: "pipe",
-    stdin: "ignore",
-    stdout: "pipe",
-    windowsHide: true,
-  });
-  const late = new AbortController();
-  const timer = setTimeout(() => {
-    late.abort();
-    Bun.spawnSync([
-      join(system32, "taskkill.exe"),
-      "/F",
-      "/T",
-      "/PID",
-      String(child.pid),
-    ]);
-  }, ms);
-  const [stdout, stderr, code] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ]);
-  clearTimeout(timer);
+  const done = await exec(cmd, { env, timeout: ms });
   return {
-    code: late.signal.aborted ? -1 : code,
+    code: done.timedOut ? -1 : done.code,
     ms: performance.now() - began,
-    said: `${stdout}\n${stderr}`.trim(),
+    said: `${done.stdout}\n${done.stderr}`.trim(),
   };
+}
+/** What a failed program said of it: its last error line and what follows, never the code Bun prints above one nor the stack below. */
+export function whyOf(said: string) {
+  const lines = Bun.stripANSI(said)
+    .split(/\r?\n/u)
+    .filter((line) => line.trim() !== "" && !/^\s+at .+\)?$/u.test(line));
+  const error = lines.findLastIndex((line) => /^\s*\w*error: /iu.test(line));
+  return (
+    lines
+      .slice(error === -1 ? -6 : error)
+      .join("\n")
+      .slice(0, 900) || "it said nothing"
+  );
 }
 export async function runOk(
   cmd: string[],
@@ -208,7 +199,7 @@ export async function runOk(
   const done = await run(cmd, ms, env);
   must(
     done.code === 0,
-    `${cmd.slice(0, 3).join(" ")} ended ${done.code}: ${done.said.slice(-900)}`
+    `${basename(cmd[0] ?? "")} ${cmd.slice(1, 4).join(" ")} ended ${done.code}: ${whyOf(done.said)}`
   );
   return done;
 }
@@ -224,8 +215,9 @@ export const powershell = async (script: string, ms = MIN) =>
         "-NoProfile",
         "-NonInteractive",
         "-Command",
-        // Its answers hold paths: UTF-8, or the accent comes back as another letter.
-        `$ErrorActionPreference='Stop'; [Console]::OutputEncoding=New-Object Text.UTF8Encoding $false; ${script}`,
+        // Its answers hold paths: UTF-8, or the accent comes back as another letter. `exit 0`: without it, a last
+        // command that found nothing ends PowerShell with 1 and no words. A real error still stops before it.
+        `$ErrorActionPreference='Stop'; [Console]::OutputEncoding=New-Object Text.UTF8Encoding $false; ${script}; exit 0`,
       ],
       ms
     )
@@ -437,7 +429,7 @@ export async function call<T>(
   path: string,
   body?: unknown
 ): Promise<T> {
-  const response = await fetch(`${HOME}${path}`, {
+  const response = await fetch(`${HOMESERVER}${path}`, {
     body: body === undefined ? undefined : JSON.stringify(body),
     headers: { authorization: `Bearer ${token}` },
     method,
@@ -465,7 +457,7 @@ export const mine = <T>(
   body?: unknown
 ) => call(shape, ownerToken(), method, `${CLIENT}${path}`, body);
 export async function serverAnswers() {
-  const response = await fetch(`${HOME}/_matrix/client/versions`, {
+  const response = await fetch(`${HOMESERVER}/_matrix/client/versions`, {
     signal: AbortSignal.timeout(5 * SECOND),
   });
   return response.ok;

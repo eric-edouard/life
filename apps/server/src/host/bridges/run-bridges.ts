@@ -13,8 +13,7 @@ import {
   readRestartAsked,
   writeRestartRunning,
 } from "../platform/bridge-restart";
-import type { Containment } from "../platform/job-object";
-import { windowsJob } from "../platform/job-object";
+import { hostPlatform } from "../platform/host-platform";
 import {
   bridgeProgram,
   HOMESERVER_ENV,
@@ -101,17 +100,17 @@ const runProgram = ({ cmd, cwd, env }: Program): Promise<number> =>
 export async function runBridges(
   stamp = readRestartAsked(),
   {
-    contain = () => windowsJob().add(process.pid),
+    contain = hostPlatform.containChildren,
     run = runProgram,
     wait = (ms: number) => Bun.sleep(ms),
   }: {
-    contain?: () => Containment;
+    contain?: () => boolean;
     run?: (program: Program) => Promise<number>;
     wait?: (ms: number) => Promise<unknown>;
   } = {}
 ): Promise<number> {
   await hold("bridge", undefined, SECOND);
-  if (contain() !== "contained") {
+  if (!contain()) {
     log("run.error", {
       error: "No job object of its own, so nothing was started",
       step: "bridge.run",

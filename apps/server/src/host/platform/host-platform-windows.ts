@@ -1,7 +1,8 @@
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import type { LifeCommand } from "../../core/life-processes";
+import { SYNAPSE_WINDOWS_VERSION } from "../../core/pinned";
 import { SETUP_PAGE_FILE } from "../../core/platform";
 import { notDone } from "../../core/refused";
 import { powershellCommandOf } from "../../core/windows-powershell";
@@ -14,6 +15,7 @@ import {
 } from "./claude-login-windows";
 import { readComputerOnWindows } from "./computer-windows";
 import type { HostPlatform } from "./host-platform-contract";
+import { windowsJob } from "./job-object";
 import { MAC_JOBS } from "./launchd-mac";
 import {
   openMicrophoneSettings,
@@ -49,7 +51,15 @@ const WINDOWS_PAGES = new Set([
 ]);
 export const WINDOWS_HOST: HostPlatform = {
   asksFullDiskAccess: false,
-  bridgeFiles: { canReplaceRunning: false, exe: ".exe", scripts: "Scripts" },
+  bridgeFiles: {
+    canReplaceRunning: false,
+    exe: ".exe",
+    scripts: "Scripts",
+    synapse: SYNAPSE_WINDOWS_VERSION,
+    // Beside `life.exe`, never on the PATH.
+    uv: join(dirname(process.execPath), "uv.exe"),
+  },
+  containChildren: () => windowsJob().add(process.pid) === "contained",
   callListener: () => helperBesideLife("life-listen.exe"),
   callsNotAllowed:
     "Life can't hear calls: this PC keeps the microphone from apps. In Windows Settings, open Privacy & security, then Microphone, and turn on Let desktop apps access your microphone",

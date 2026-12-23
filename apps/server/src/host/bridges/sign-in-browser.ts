@@ -5,7 +5,6 @@ import { readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { attachToPage, pipeOf } from "../../core/browser-pipe";
 import {
   chromeEnvOf,
   findSignInBrowser,
@@ -20,9 +19,10 @@ import { errorOf } from "../../core/log-line";
 import { sleepAbortable, untilAnswers } from "../../core/proc";
 import { thrownErrorOf } from "../../core/thrown-error";
 import type { MatrixCookieStep as CookieStep } from "../../sources/matrix/matrix-service";
+import { attachToPage, pipeOf } from "../platform/browser-pipe";
 
 // A sign-in browser for a bridge's cookie step (`bun life bridge link`): verified desktop Google Chrome (Edge
-// on a PC without it) in a fresh profile of its own, driven over its own pipe (`core/browser-pipe.ts`), sent to
+// on a PC without it) in a fresh profile of its own, driven over its own pipe (`host/platform/browser-pipe.ts`), sent to
 // the step's page as the browser the bridge claims to be (`openingCalls`). He signs in as usual; Life reads what each
 // field names (a cookie, a header or body of the page's own requests, local storage, the step's `extract_js`) and,
 // once every required field has a value and the page reached `wait_for_url_pattern`, closes the window. The

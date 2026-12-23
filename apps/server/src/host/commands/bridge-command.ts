@@ -216,7 +216,7 @@ export function buildBridgeCommand(slot: ExitSlot): Command {
     verb: "add" | "link" | "remove",
     name: string,
     flow: string | undefined
-  ): Promise<0 | 2> => {
+  ): Promise<number> => {
     const n = readNetworkArgument(name);
     if (!n) {
       return 2;
@@ -225,12 +225,15 @@ export function buildBridgeCommand(slot: ExitSlot): Command {
       console.error(`${n.label} isn't added: bun life bridge add ${n.name}`);
       return 2;
     }
-    await {
-      add: (): Promise<void> => add(n),
-      link: (): Promise<void> => link(n, flow),
-      remove: (): Promise<void> => remove(n),
-    }[verb]();
-    return 0;
+    // The words alone, never a crash's stack.
+    return await refusingCommand(async () => {
+      await {
+        add: (): Promise<void> => add(n),
+        link: (): Promise<void> => link(n, flow),
+        remove: (): Promise<void> => remove(n),
+      }[verb]();
+      return 0;
+    });
   };
 
   addSub(cmd, "status", slot, () => messagingStatus(), {
@@ -252,7 +255,7 @@ export function buildBridgeCommand(slot: ExitSlot): Command {
     })
   );
   for (const verb of ["add", "remove"] as const) {
-    addSub(cmd, `${verb} <network>`, slot, (name: string): Promise<0 | 2> =>
+    addSub(cmd, `${verb} <network>`, slot, (name: string): Promise<number> =>
       runNetwork(verb, name, undefined)
     );
   }
@@ -260,7 +263,7 @@ export function buildBridgeCommand(slot: ExitSlot): Command {
     cmd,
     "link <network> [flow]",
     slot,
-    (name: string, flow?: string): Promise<0 | 2> =>
+    (name: string, flow?: string): Promise<number> =>
       runNetwork("link", name, flow)
   );
   return cmd;
