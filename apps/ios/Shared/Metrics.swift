@@ -269,8 +269,6 @@ public enum Metrics {
         public static let mapLaptop: CGFloat = 190
         public static let mapInflow: CGFloat = 52
         public static let mapOutflow: CGFloat = 90
-        /// One column of switches.
-        public static let switchColumn: CGFloat = 58
         /// Computer's page: the laptop, its round keys, the sleep sheet's laptop and the day in 24 bars.
         public static let computer: CGFloat = 240
         public static let roundKey: CGFloat = 62
@@ -282,6 +280,18 @@ public enum Metrics {
         public static let pendantOnPage: CGFloat = 276
         public static let phoneOnPage: CGFloat = 230
         public static let speech: CGFloat = 420
+        /// A notification to rewrite on the lock screen, Life's mark in it and a field's corner; the fade at a picture's foot.
+        public static let noticeRadius: CGFloat = 18
+        public static let noticeMark: CGFloat = 28
+        public static let noticeMarkRadius: CGFloat = 8
+        public static let noticeField: CGFloat = 9
+        public static let phoneFade: CGFloat = 26
+        /// The other person's phone, and an app under it: its tile, its column and that column's corner.
+        public static let theirPhone: CGFloat = 248
+        public static let receiptTile: CGFloat = 38
+        public static let receiptColumn: CGFloat = 46
+        public static let receiptColumnMost: CGFloat = 64
+        public static let receiptColumnRadius: CGFloat = 16
     }
 
     /// Life's compact tab bar under the field.
