@@ -175,8 +175,8 @@ function rig(change: Partial<ComputerScreenDeps> = {}) {
     };
   };
   /** One still: its status and what it says. */
-  const still = async () => {
-    const sent = exchange("GET", "/computer-screen/still");
+  const still = async (who: Extra = PHONE) => {
+    const sent = exchange("GET", "/computer-screen/still", who);
     let all = "";
     for await (const chunk of { [Symbol.asyncIterator]: () => sent.reader }) {
       all += String(chunk);
@@ -578,3 +578,46 @@ test("computer-still-refused: off, locked, a lock that can't be read and no help
   expect(await r.still()).toMatchObject({ status: 409 });
   expect(r.helper()).toEqual(["still"]);
 });
+
+test("computer-still-lapsed: a phone revoked, or whose token ran out, while the picture is taken gets nothing of it", async () => {
+  let isPaired = true;
+  const revoked = rig({
+    // Revoked once the taking began.
+    isLocked: () => {
+      isPaired = false;
+      return Promise.resolve(false);
+    },
+    isPaired: () => isPaired,
+  });
+  const unreadable = rig({
+    isPaired: () => {
+      throw new Error("unreadable");
+    },
+  });
+  for (const [r, who, why] of [
+    [revoked, PHONE, "revoked"],
+    [rig(), { ...PHONE, expiresAt: 1 }, "expired"],
+    [unreadable, PHONE, "failed"],
+  ] as const) {
+    const { body, status } = await r.still(who);
+    expect(status).toBe(409);
+    expect(body).toContain(why);
+    expect(body).not.toContain("picture");
+    expect(r.helper()).toEqual(["still"]);
+  }
+});
+
+test("computer-still-hung: a helper that never answers is killed at its limit, and the next still is taken", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-still-"));
+  const helper = join(dir, "life-screen.mjs");
+  writeFileSync(helper, HELPER);
+  let command = [process.execPath, "-e", "setInterval(() => undefined, 1000)"];
+  // Long enough for the real one to start on a busy computer.
+  const r = rig({ command: () => command, stillMs: 3000 });
+  const hung = await r.still();
+  expect(hung.status).toBe(409);
+  expect(hung.body).toContain("failed");
+
+  command = [process.execPath, helper, join(dir, "log")];
+  expect((await r.still()).status).toBe(200);
+}, 20_000);

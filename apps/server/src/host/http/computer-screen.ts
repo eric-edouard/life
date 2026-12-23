@@ -181,6 +181,8 @@ export interface ComputerScreenDeps {
   /** Milliseconds that only go forward. */
   now: () => number;
   record: (what: string) => void;
+  /** The longest one still may take: the helper is killed past it. */
+  stillMs: number;
 }
 
 const helperCommand = () => {
@@ -207,6 +209,7 @@ const DEPS: ComputerScreenDeps = {
       ref: "computer-screen",
       what,
     }),
+  stillMs: 8000,
 };
 
 /** The helper's command while his computer may be shown, else why not. */
@@ -226,8 +229,22 @@ async function readShowable(
 
 const HELPER_ENV = ["HOME", "PATH", "SystemRoot", "TMPDIR", "USER"];
 
-/** The longest one still may take: the helper is killed past it. */
-const STILL_MS = 8000;
+/** Whose view it is, and when their token ends (seconds). */
+export interface Viewer {
+  clientId: string;
+  expiresAt?: number;
+}
+
+/** Why this phone may no longer see his computer, though its call was let in. */
+const lapseOf = (
+  { clientId, expiresAt }: Viewer,
+  deps: ComputerScreenDeps
+): ViewEnd | undefined =>
+  expiresAt !== undefined && clock().getTime() >= expiresAt * 1000
+    ? "expired"
+    : deps.isPaired(clientId)
+      ? undefined
+      : "revoked";
 
 /** One small picture of the screen as it is now, or why there is none. It wakes no display, asks for no permission. */
 async function takeStill(
@@ -244,15 +261,18 @@ async function takeStill(
       stderr: "inherit",
       stdin: "ignore",
       stdout: "pipe",
-      timeout: STILL_MS,
+      timeout: deps.stillMs,
       windowsHide: true,
     });
-    let still: Uint8Array<ArrayBuffer> | ViewEnd = "failed";
+    let still: Uint8Array<ArrayBuffer> | ViewEnd | undefined;
     for await (const frame of framesOf(helper.stdout)) {
       still =
         frame[4] === STILL
           ? new Uint8Array(frame.subarray(HEAD))
           : endOf(frame);
+    }
+    if (still === undefined) {
+      throw new Error("life-screen left or was killed with no still");
     }
     // Turned off while it was taken: it goes nowhere.
     return deps.isOn() ? still : "off";
@@ -305,18 +325,13 @@ async function endHelper(helper: Helper, command: string[]) {
   }
 }
 
-/** Whose view it is, and when their token ends (seconds). */
-export interface Viewer {
-  clientId: string;
-  expiresAt?: number;
-}
-
 /** One view from its opening to its helper's end. `previous` settles once the view before it let the computer go. */
 function startView(
-  { clientId, expiresAt }: Viewer,
+  viewer: Viewer,
   previous: Promise<void> | undefined,
   deps: ComputerScreenDeps
 ) {
+  const { clientId } = viewer;
   const id = randomUUID();
   const opened = deps.now();
   let heard = opened;
@@ -363,16 +378,12 @@ function startView(
 
   const check = () => {
     try {
+      const lapse = lapseOf(viewer, deps);
       // Before the helper starts there is no picture, so nothing for the phone to say.
       if (deps.now() - heard > (helper ? deps.hearEveryMs : START_MS)) {
         close("closed");
-      } else if (
-        expiresAt !== undefined &&
-        clock().getTime() >= expiresAt * 1000
-      ) {
-        close("expired");
-      } else if (!deps.isPaired(clientId)) {
-        close("revoked");
+      } else if (lapse) {
+        close(lapse);
       } else if (!deps.isOn()) {
         close("off");
       }
@@ -499,11 +510,18 @@ export function createComputerScreen(change: Partial<ComputerScreenDeps> = {}) {
       return current;
     },
     /** A small picture for Settings > Computer; one is taken at a time, and an open view never hears of it. */
-    still: () => {
+    still: async (viewer: Viewer) => {
       stilling ??= takeStill(deps).finally(() => {
         stilling = undefined;
       });
-      return stilling;
+      const still = await stilling;
+      try {
+        // Revoked or run out while it was taken: this phone gets nothing.
+        return lapseOf(viewer, deps) ?? still;
+      } catch (error) {
+        log("run.error", { ...errorOf(error), step: "computer-screen.still" });
+        return "failed";
+      }
     },
     /** His phone's batch, for the view it owns; `no-view` for any other view or phone. */
     take: (clientId: string, batch: ScreenBatch): BatchTaken =>

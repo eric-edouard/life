@@ -42,6 +42,10 @@ struct ComputerStill: View {
             if isWatching, let life { await stills.watch(life.api) }
         }
         .onChange(of: scenePhase) { _, phase in if phase == .background { stills.forget() } }
+        // Turned off, asleep or out of reach: what it showed never comes back as if it were new.
+        .onChange(of: isOn == true && state.power == .awake) { _, isShowable in
+            if !isShowable { stills.forget() }
+        }
         // The still knows of a lock or an unlock before the page does.
         .onChange(of: isSeenLocked) { _, isLocked in
             if let isLocked, isLocked != state.isLocked { Task { await life?.refreshSettings() } }

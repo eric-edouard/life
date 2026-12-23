@@ -58,7 +58,8 @@ export const computerScreenRoutes = (
       if (refused) {
         return refused;
       }
-      const still = await screen.still();
+      const { clientId, expiresAt } = c.get("auth");
+      const still = await screen.still({ clientId, expiresAt });
       return typeof still === "string"
         ? text(still, CONFLICT)
         : new Response(still, {
