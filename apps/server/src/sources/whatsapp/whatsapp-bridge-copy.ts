@@ -20,7 +20,6 @@ import {
 import { digest } from "../../core/hash";
 import { pathInside } from "../../core/path-inside";
 import { openNativeStore } from "../../core/sqlite";
-import { backfilledTo, backfillRangeOf } from "../archive/archive-checkpoints";
 import { withWhatsappArchive } from "../archive/archive-store";
 import type {
   MessageDetail,
@@ -47,6 +46,7 @@ import {
   WHATSAPP_BRIDGE_MESSAGE_SHAPE,
   WHATSAPP_PORTALS,
   whatsappAliases,
+  whatsappDetailsRefill,
   whatsappIssuePath,
   whatsappLogin,
   whatsappStanza,
@@ -261,6 +261,14 @@ const isCall = (c: Content) =>
   z
     .object({ type: z.literal("call") })
     .safeParse(c["com.beeper.action_message"]).success;
+
+/** Whether an earlier copier kept nothing of this original, nor of its edits and deletion. */
+const wasDropped = (e: MatrixEvent, c: Content) =>
+  e.type === "m.sticker" ||
+  c["com.beeper.action_message"] !== undefined ||
+  !["m.text", "m.emote", "m.image", "m.video", "m.audio", "m.file"].includes(
+    c.msgtype ?? ""
+  );
 
 const CALL_ID = /^fake:(?<who>[^:]+:[^:]+):call-(?<call>[^:]+)$/;
 /** A call's bridge id, `fake:<chat>:<caller>:call-<call id>`, as a message's: its call id is the one WhatsApp's own copy gives. */
@@ -552,10 +560,19 @@ function copySlice({
         "select stream_id n from stream_positions where stream_name='events' and instance_name='master'"
       )
       .get()?.n ?? state.after;
-  // One time: what an earlier copier left out of the messages since the cutover (docs/SCHEMA.md), read again through this one.
-  const refillPath = archiveCheckpointPath("whatsapp-bridge-details", dir);
-  const refill = backfillRangeOf(refillPath, state.after);
-  if (top <= state.after && !state.pending.length && !refill) return EMPTY;
+  // One time: what an earlier copier left out since the cutover (docs/SCHEMA.md), read again through this one. It has its
+  // passes to itself, before anything new: a restored edit never lands after a newer one, and its rows are one range.
+  const refills = whatsappDetailsRefill(dir);
+  let refill = refills.read();
+  if (!refill) {
+    const from = a.lastBridgeRow();
+    const done = state.after > 0 ? {} : { to: from };
+    refill = { after: 0, from, through: state.after, ...done };
+    // Written before its first row, so an interrupted pass still knows which rows it restored.
+    refills.write(refill);
+  }
+  const isRefill = refill.to === undefined;
+  if (top <= state.after && !state.pending.length && !isRefill) return EMPTY;
   const config = z
     .object({
       username_template: z.string().optional(),
@@ -588,7 +605,9 @@ function copySlice({
         JSON.stringify(rooms.map((r) => r.room)),
         `${prefix}*${suffix}`
       );
-  const events = readEvents(state.after, top, 0);
+  const events = isRefill
+    ? readEvents(refill.after, refill.through, state.cutover ?? 0)
+    : readEvents(state.after, top, 0);
 
   const owner = `${state.login}@s.whatsapp.net`;
   const mine = whatsappAliases(db, owner);
@@ -647,8 +666,7 @@ function copySlice({
     );
     const row = {
       chat,
-      // An edit's instant is its version's own `seenAt` here.
-      editedAt: null,
+      editedAt: d?.editedAt ?? null,
       key: id,
       kind: nativeOf(c, e.type)?.kind ?? d?.kind ?? null,
       preview:
@@ -668,7 +686,12 @@ function copySlice({
       seenAt,
       thumbnail: null,
     };
-    if (row.kind !== null || row.preview !== null || row.replyTo !== null)
+    if (
+      row.editedAt !== null ||
+      row.kind !== null ||
+      row.preview !== null ||
+      row.replyTo !== null
+    )
       details.push(row);
   }
   function capture(e: MatrixEvent, expired: boolean) {
@@ -830,7 +853,14 @@ function copySlice({
       ? { type: 14, text: "", media: "" }
       : replacement && message(replacement, e.type, dir, synapse);
     if (!data) return undefined;
-    if (edit) addDetails(e, original, c, chat, id);
+    if (edit) {
+      const isStored =
+        isRefill &&
+        (!wasDropped(original, first) ||
+          a.hasEdit(chat, id, new Date(e.ts).toISOString()));
+      addDetails(e, original, c, chat, id);
+      if (isStored) return undefined;
+    }
     if (redaction) {
       deleted.add(key);
       pending.delete(original.stream);
@@ -861,14 +891,19 @@ function copySlice({
     if (left === "held" || !expired) pending.set(e.stream, started);
     else state.skipped++;
   }
-  const refilled = refill
-    ? readEvents(refill.after, refill.through, state.cutover ?? 0)
-    : [];
-  for (const e of refilled) {
-    // An edit or a deletion is a version of its own, already copied.
-    const relation = parse(e)?.content["m.relates_to"]?.rel_type;
-    if (e.type !== "m.room.redaction" && relation !== "m.replace")
-      capture(e, false);
+  if (isRefill) {
+    // What still waits for the bridge's record stays a live arrival; every other event's wait is long over.
+    for (const [stream, started] of state.pending) pending.set(stream, started);
+    for (const e of events) if (!pending.has(e.stream)) capture(e, true);
+    index.save();
+    const chatRows = a.appendBridge(versions, details);
+    // Written after the rows: an interrupted pass reads its slice again and adds nothing twice.
+    refills.write(
+      events.length < SLICE
+        ? { ...refill, after: refill.through, to: a.lastBridgeRow() }
+        : { ...refill, after: events.at(-1)?.stream ?? refill.through }
+    );
+    return { messages: versions.length, chatRows };
   }
   for (const [stream, started] of state.pending) {
     const e = byStream.get(stream);
@@ -894,13 +929,5 @@ function copySlice({
   const chatRows = a.appendBridge(versions, details);
   writeJson(path, state);
   if (first) rmSync(`${path}.next`);
-  if (refill)
-    backfilledTo(
-      refillPath,
-      refilled.length < SLICE
-        ? refill.through
-        : (refilled.at(-1)?.stream ?? refill.through),
-      refill.through
-    );
   return { messages: versions.length, chatRows };
 }

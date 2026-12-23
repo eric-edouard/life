@@ -238,6 +238,8 @@ export interface WhatsappArchive {
   /** The archive rowid of a message's first version (`message_details.stream`). */
   firstVersionStream: (chat: string | null, id: string) => number | undefined;
   hasCalls: () => boolean;
+  /** Whether the bridge's edit of that instant is kept. */
+  hasEdit: (chat: string, id: string, editedAt: string) => boolean;
   hasExportSaying: (message: WhatsappExportSaying, within: number) => boolean;
   /** The earliest and newest copied (not exported) message's instant. */
   nativeSpan: () => { first?: string; last?: string };
@@ -309,6 +311,14 @@ export function withWhatsappArchive<T>(
           calls
         ),
       appendDetails: (details) => insertDetails(db, "id", details),
+      hasEdit: (chat, id, editedAt) =>
+        Boolean(
+          db
+            .query(
+              "select 1 from message_details where chat = ? and id = ? and editedAt = ?"
+            )
+            .get(chat, id, editedAt)
+        ),
       appendExportMessages: (messages) =>
         insertRecords(
           db,

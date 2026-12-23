@@ -24,7 +24,7 @@ export const HIDDEN = "(6, 10, 14, 51, 66)";
 // 14 the "deleted" placeholder, 59 a call (its details in `phone_calls`, the latest copy). Channels and status posts
 // (and a row with no chat) are not conversations.
 // Messaging also leaves out WhatsApp's own local rows, which hold nothing anyone wrote (`HIDDEN`, counted beside the
-// bridge's own copy on 23 Dec 2026): 10 (its text, if any, a JID), 51 (bursts under his own name the bridge never saw),
+// bridge's own copy on 23 Dec 2026): 10 (its text, if any, a JID, a contact's name or a message id), 51 (bursts under his own name the bridge never saw),
 // 66 (an album's header: its pictures are messages of their own).
 // Only the (chat, id) pairs `touched` names are ranked: a pair with no version in the range can't have its chosen
 // version there. Of a pair's versions, the latest with a text or a file, else the latest, ranked in one window (a

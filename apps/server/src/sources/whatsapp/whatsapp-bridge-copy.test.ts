@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 import { DAY } from "../../core/clock";
+import { readJson, writeJson } from "../../core/files";
 import { whatsappFixture } from "../../test-data/store-fixtures";
 import { openWhatsapp } from "../archive/archive-store";
 import { archiveCheckpointPath } from "../archive/archived";
@@ -747,29 +748,151 @@ test("whatsapp-undecryptable-then-resent: the resent message takes the place of 
   expect(pageOf(f).get("LOCKED")?.unavailable).toBeUndefined();
 });
 
-test("whatsapp-bridge-details-refill: what an earlier copier left out since the cutover comes back once, no version twice", () => {
+const refillFile = (f: ReturnType<typeof fixture>) =>
+  archiveCheckpointPath("whatsapp-bridge-details", f.dir);
+/** Leaves the archive as the earlier copier did: `dropped` stanzas have no row, edit, deletion or index entry; no message has details. */
+function asEarlierCopierLeft(
+  f: ReturnType<typeof fixture>,
+  ...dropped: string[]
+) {
+  f.archive.run("delete from message_details");
+  for (const id of dropped)
+    f.archive.run("delete from messages where id in (?, ?)", [
+      id,
+      `bridge-delete:${id}`,
+    ]);
+  const page = `${f.path}.0`;
+  const index = readJson<Record<string, { id: string }>>(page) ?? {};
+  writeFileSync(
+    page,
+    JSON.stringify(
+      Object.fromEntries(
+        Object.entries(index).filter(([, t]) => !dropped.includes(t.id))
+      )
+    )
+  );
+  rmSync(refillFile(f));
+}
+const DROPPED = [
+  "sticker",
+  "place",
+  "live",
+  "once",
+  "locked",
+  "code",
+  "unknown",
+  "failed",
+  "RING",
+];
+/** What a person sees of the chat, but when Life saw it. */
+const seenOf = (f: ReturnType<typeof fixture>) =>
+  [...pageOf(f)]
+    .map(([id, m]) => ({
+      ...m,
+      deleted: m.deleted !== null,
+      edited: m.edited !== null,
+      id,
+    }))
+    .sort((a, b) => (a.id ?? "").localeCompare(b.id ?? ""));
+
+test("whatsapp-bridge-details-refill: what an earlier copier dropped comes back with its edits and deletions, once, as history", () => {
   const f = fixture();
   everyKind(f);
   f.event("$edited", edit("$asked", "Lunch today?"));
+  f.event("$resent", edit("$locked", "Here it is"));
+  f.event("$photo", {
+    "m.new_content": {
+      body: "The harbour",
+      filename: "a.jpg",
+      info: { mimetype: "image/jpeg" },
+      msgtype: "m.image",
+      url: upload(f, "harbourpicture"),
+    },
+    "m.relates_to": { event_id: "$failed", rel_type: "m.replace" },
+  });
+  f.remove("$gone1", "$sticker");
+  f.remove("$gone2", "$place");
   f.copy();
-  const whole = [...pageOf(f)];
-  const versions = f.rows().filter((r) => r.id === "asked").length;
-  // As the earlier copier left it: no details, no call, no sticker, and no refill yet.
-  f.archive.run("delete from message_details");
-  f.archive.run("delete from messages where type in (59, 15)");
-  const refill = archiveCheckpointPath("whatsapp-bridge-details", f.dir);
-  rmSync(refill);
-  expect(f.copy()).toBe(2);
-  expect(
-    [...pageOf(f)].map(([id, m]) => [id, m.kind, m.link, m.replyTo])
-  ).toEqual(whole.map(([id, m]) => [id, m.kind, m.link, m.replyTo]));
-  expect(f.rows().filter((r) => r.id === "asked")).toHaveLength(versions);
-  expect(f.copy()).toBe(0);
-  // A crash before its cursor was written reads the range again and adds nothing.
+  const live = seenOf(f);
+  const liveRows = f.rows().length;
+  expect(pageOf(f).get("failed")).toMatchObject({
+    files: [{ kind: "photo", present: true }],
+    text: "The harbour",
+  });
+  expect(pageOf(f).get("locked")?.text).toBe("Here it is");
+  expect(pageOf(f).get("place")).toHaveProperty("deleted.at");
+  expect(pageOf(f).get("sticker")).toHaveProperty("deleted.at");
+
+  asEarlierCopierLeft(f, ...DROPPED);
+  expect(seenOf(f)).not.toEqual(live);
+  const kept = f.rows().length;
+  expect(f.copy()).toBe(liveRows - kept);
+  expect(seenOf(f)).toEqual(live);
   const details = () =>
     f.archive.query("select count(*) as n from message_details").get();
   const before = details();
-  rmSync(refill);
+  expect(f.copy()).toBe(0);
+  // Run again from the start, it adds nothing.
+  rmSync(refillFile(f));
   expect(f.copy()).toBe(0);
   expect(details()).toEqual(before);
+  expect(seenOf(f)).toEqual(live);
+});
+
+test("whatsapp-refill-is-history: restored messages wake no agent, interrupted or not, while a waiting and a new one do", () => {
+  const f = fixture();
+  f.event("$place", { body: "Cafe", msgtype: "m.location" });
+  f.map("$place", "PLACE");
+  f.event("$moved", edit("$place", "Moved"));
+  f.event("$waiting", text("soon"));
+  f.copy();
+  asEarlierCopierLeft(f, "PLACE");
+  const ids = () => incomingWhatsapp(1, f.dir).rows.map((r) => r.id);
+  // Interrupted after its rows, before its range was written.
+  f.map("$waiting", "WAITING");
+  f.copy();
+  expect(f.rows().map((r) => r.text)).toEqual(["Cafe", "Moved"]);
+  writeJson(refillFile(f), {
+    ...readJson<object>(refillFile(f)),
+    after: 0,
+    to: undefined,
+  });
+  expect(ids()).toEqual([]);
+  expect(f.copy()).toBe(0);
+  expect(ids()).toEqual([]);
+  f.event("$new", { body: "Station", msgtype: "m.location" });
+  f.map("$new", "NEW");
+  expect(f.copy()).toBe(2);
+  expect(ids()).toEqual(["whatsapp:22@lid/WAITING", "whatsapp:22@lid/NEW"]);
+});
+
+test("whatsapp-refill-across-slices: an edit and a deletion slices after their originals still find them, and stay older than a live edit", () => {
+  const f = fixture();
+  f.event("$locked", notice(VIEW_ONCE));
+  f.map("$locked", "LOCKED");
+  f.event("$place", { body: "Cafe", msgtype: "m.location" });
+  f.map("$place", "PLACE");
+  f.hs.transaction(() => {
+    for (let i = 0; i < 510; i++) f.event(`$n${i}`, notice("Pinned a message"));
+  })();
+  f.event("$resent", edit("$locked", "First"));
+  f.remove("$gone", "$place");
+  f.copy();
+  f.copy();
+  asEarlierCopierLeft(f, "LOCKED", "PLACE");
+  // The bridge forgets a message it removed.
+  f.db.run("delete from message where mxid = '$place'");
+  f.event("$later", edit("$locked", "Second"), PEER, "!dm", NOW + 1000);
+  for (let i = 0; i < 4; i++) f.copy();
+  expect(f.rows().filter((r) => r.id === "LOCKED")).toMatchObject([
+    { type: 12 },
+    { text: "First" },
+    { text: "Second" },
+  ]);
+  expect(pageOf(f).get("LOCKED")?.text).toBe("Second");
+  expect([...pageOf(f).values()].find((m) => m.text === "Cafe")).toHaveProperty(
+    "deleted.at"
+  );
+  expect(f.rows()).toHaveLength(5);
+  expect(f.state()).toMatchObject({ pending: [], skipped: 0 });
 });

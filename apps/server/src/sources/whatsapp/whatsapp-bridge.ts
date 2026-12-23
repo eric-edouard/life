@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { join } from "node:path";
 
-import { readJson, isThere } from "../../core/files";
+import { readJson, isThere, writeJson } from "../../core/files";
 import { digitsOf } from "../../core/phone-digits";
 import type { StoreShape } from "../../core/sqlite";
 import type { ArrivalRule } from "../archive/archived";
@@ -84,7 +84,22 @@ export const whatsappIssuePath = (dir: string) =>
 export const readWhatsappCaptureIssue = (dir = ARCHIVE) =>
   readJson<{ reason: string }>(whatsappIssuePath(dir))?.reason;
 
-/** Once the bridge writes the archive, an arrival is a row past its baseline, written since the cutover (or the link), and no system row. */
+/** The one-time re-read of what an earlier copier left out: its range of events, and of the rows it added (`from`, `to`], `to` once done. */
+interface DetailsRefill {
+  after: number;
+  from: number;
+  through: number;
+  to?: number;
+}
+export function whatsappDetailsRefill(archive: string) {
+  const path = archiveCheckpointPath("whatsapp-bridge-details", archive);
+  return {
+    read: () => readJson<DetailsRefill>(path),
+    write: (refill: DetailsRefill) => writeJson(path, refill),
+  };
+}
+
+/** Once the bridge writes the archive, an arrival is a row past its baseline, written since the cutover (or the link), no system row and none the re-read restored: that is history. */
 const readWhatsappArrivalRule = (archive: string): ArrivalRule | undefined => {
   const path = archiveCheckpointPath("whatsapp-bridge", archive);
   if (!isThere(path)) {
@@ -95,13 +110,16 @@ const readWhatsappArrivalRule = (archive: string): ArrivalRule | undefined => {
     cutover?: number;
     linkedAt: number;
   }>(path);
+  const refill = whatsappDetailsRefill(archive).read();
   return {
-    sql: "and m.rowid > ? and m.at >= ? and m.type not in (6,14,59)",
+    sql: "and m.rowid > ? and m.at >= ? and m.type not in (6,14,59) and not (m.rowid > ? and m.rowid <= ?)",
     values: [
       checkpoint?.baseline ?? 0,
       new Date(
         checkpoint?.cutover ?? checkpoint?.linkedAt ?? Number.NaN
       ).toISOString(),
+      refill?.from ?? 0,
+      refill ? (refill.to ?? Number.MAX_SAFE_INTEGER) : 0,
     ],
   };
 };
