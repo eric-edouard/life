@@ -57,7 +57,7 @@ export type Heard = z.infer<typeof Heard>;
 
 const Phrase = z.object({
   language: z.string(),
-  /** Its probability of each language, the negligible ones left out. */
+  /** Its probability of each language. */
   scores: z.record(z.string(), z.number()),
   /** Whether Parakeet wrote words for it. */
   worded: z.boolean(),

@@ -643,7 +643,8 @@ def embed(models: Models, samples) -> list[float]:
 
 # The languages whose probabilities a turn carries: retained for compatibility. Routing uses the top code.
 SCORED = ("en", "fr", "th")
-# A dictated phrase's probabilities leave out what is under this: less than the top one of 107 can have.
+
+
 def language_scores(models: Models, samples) -> dict[str, float]:
     """VoxLingua107's probability of each of its languages, by code."""
     import torch
