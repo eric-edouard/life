@@ -16,6 +16,7 @@ import com.ericedouard.life.record
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import okhttp3.MediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -125,8 +126,33 @@ class MacLinkTest {
 
     @Test fun aPhoneWhoseSecretCannotBeReadDialsNobody() {
         val locked = computer.phone(secret = null)
-        assertThrows(MacLinkUnreachable::class.java) { locked.client(computer.address).newCall(get()).execute() }
+        assertThrows(MacLinkKeyUnusable::class.java) { locked.client(computer.address).newCall(get()).execute() }
         assertTrue(computer.connections.isEmpty())
+        val held = FakeLife.Memory(paired())
+        val mcp = MCPClient(held, locked::client)
+        assertEquals(LifeError.KeyUnusable, failure { mcp.call(held.held!!.pairingId, "answer_request_for_owner", answerKey = "tap-1") })
+    }
+
+    /** A key that fails for good is replaced as he pairs, before anything is dialed. */
+    @Test fun pairingAgainReplacesABrokenKey() {
+        var secret: ByteArray? = null
+        val broken = computer.phone(secret = { secret }, renew = { secret = ByteArray(32) { 9 } })
+        assertThrows(MacLinkKeyUnusable::class.java) { broken.client(computer.address).newCall(get()).execute() }
+        assertTrue(runBlocking { broken.prove(MadeUpComputer.CODE, MadeUpComputer.SECRET, computer.address) })
+        assertEquals(listOf(MacLink.idOf(ByteArray(32) { 9 })), computer.paired)
+    }
+
+    @Test fun theFirstNetworkAfterStartingOfflineIsANewOne() {
+        var changes = 0
+        val offline = DefaultNetwork<String>(null) { changes++ }
+        offline.available("wifi")
+        assertEquals(1, changes)
+        offline.available("wifi")
+        assertEquals(1, changes)
+        offline.available("mobile")
+        assertEquals(2, changes)
+        DefaultNetwork("wifi") { changes++ }.available("wifi")
+        assertEquals("the network it started on is no new one", 2, changes)
     }
 
     @Test fun anAnswerArrivesPieceByPiece() {
@@ -223,11 +249,44 @@ class MacLinkTest {
         assertThrows(IOException::class.java) { response.body.source().readByte() }
         response.close()
         runBlocking { told.await() }
-        // Before any answer too, and other requests keep their connection.
-        val early = client.newCall(get())
-        computer.answer = { awaitCancellation() }
-        thread { Thread.sleep(200); early.cancel() }
+        // Before any answer too, long before the silence limit, and another request goes on over the same connection.
+        val asked = CompletableDeferred<Unit>()
+        val cancelled = CompletableDeferred<Unit>()
+        computer.answer = { stream ->
+            if ("/other" in stream.request().decodeToString()) {
+                cancelled.await()
+                stream.say("HTTP/1.1 200 OK\r\n\r\nwhole")
+                stream.send().finish()
+            } else {
+                asked.complete(Unit)
+                awaitCancellation()
+            }
+        }
+        val heard = CompletableDeferred<String>()
+        thread {
+            runCatching { client.newCall(get("/other")).execute().use { it.body.string() } }
+                .onSuccess { heard.complete(it) }.onFailure { heard.completeExceptionally(it) }
+        }
+        val early = client.newBuilder().callTimeout(0, TimeUnit.SECONDS).readTimeout(0, TimeUnit.SECONDS).build().newCall(get())
+        thread { runBlocking { asked.await() }; early.cancel() }
+        // No limit of its own: only the cancel can end it.
         assertThrows(IOException::class.java) { early.execute() }
+        cancelled.complete(Unit)
+        assertEquals("whole", runBlocking { withTimeout(5_000) { heard.await() } })
+        assertEquals(1, computer.connections.size)
+    }
+
+    /** His tap reached a computer that then says nothing: it may have run, so it is told apart from a drop, which repeats. */
+    @Test fun aTapLeftInSilenceTimesOutAndLeavesOnce() {
+        val credentials = paired()
+        val requests = CopyOnWriteArrayList<String>()
+        computer.answer = { stream ->
+            requests += stream.request().decodeToString()
+            awaitCancellation()
+        }
+        val mcp = MCPClient(FakeLife.Memory(credentials), phone::client, actionIdleMillis = 300)
+        assertEquals(LifeError.TimedOut, failure { mcp.call(credentials.pairingId, "answer_request_for_owner", answerKey = "tap-1") {} })
+        assertEquals(1, requests.size)
     }
 
     /** Bytes went out, then the stream broke: said once, never sent again by itself. */
@@ -284,10 +343,16 @@ class MacLinkSecretTest {
     private var kept: String? = null
 
     /** A seal that opens only what it closed; `isBusy`: the Keystore cannot tell now. */
-    private class Flip(var isBusy: Boolean = false) : Seal {
-        override fun close(open: ByteArray) = byteArrayOf(1) + open
+    private class Flip(var isBusy: Boolean = false, var isBroken: Boolean = false) : Seal {
+        override fun drop() { isBroken = false }
+        override fun close(open: ByteArray): ByteArray {
+            check(!isBusy)
+            if (isBroken) throw Seal.Broken()
+            return byteArrayOf(1) + open
+        }
         override fun open(sealed: ByteArray): ByteArray {
             check(!isBusy)
+            if (isBroken) throw Seal.Broken()
             if (sealed.firstOrNull() != 1.toByte()) throw Seal.Unopenable()
             return sealed.drop(1).toByteArray()
         }
@@ -303,11 +368,30 @@ class MacLinkSecretTest {
         val before = kept
         assertNull(read(Flip(isBusy = true)))
         assertEquals(before, kept)
+        // Nor does pairing drop a key whose failure may pass, or one that fails for good before he pairs.
+        val busy = Flip(isBusy = true)
+        MacLinkSecret(busy, { kept }, { kept = it; true }).renewIfBroken()
+        assertNull(read(Flip(isBroken = true)))
+        assertEquals(before, kept)
         // No key opens it any more: a new one, kept.
         kept = "AAAA"
         assertArrayEquals(read(Flip()), read(Flip()))
         // One that could not be kept is not used: the next launch would be another phone.
         kept = null
         assertNull(read(Flip()) { false })
+    }
+
+    @Test fun aBrokenKeyIsReplacedOnlyAsHePairs() {
+        val seal = Flip()
+        val made = read(seal)!!
+        seal.isBroken = true
+        val secret = MacLinkSecret(seal, { kept }, { kept = it; true })
+        assertNull(secret.read())
+        secret.renewIfBroken()
+        // What the dropped key sealed no longer opens.
+        kept = "AAAA"
+        val fresh = secret.read()!!
+        assertFalse(made.contentEquals(fresh))
+        assertArrayEquals(fresh, read(seal))
     }
 }

@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.os.SystemClock
+import android.security.KeyStoreException
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Log
@@ -17,33 +18,58 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-/** Seals what the phone keeps; `open` throws `Unopenable` for bytes no key of this phone opens, anything else when the
- * phone cannot tell now. */
+/** Seals what the phone keeps; `open` throws `Unopenable` for bytes no key of this phone opens. Both throw `Broken` when
+ * the key is there and fails, and the phone says trying again will not help; anything else when it cannot tell now. */
 interface Seal {
     class Unopenable(cause: Throwable? = null) : Exception(cause)
+    class Broken(cause: Throwable? = null) : Exception(cause)
 
     fun close(open: ByteArray): ByteArray
     fun open(sealed: ByteArray): ByteArray
+
+    /** Drops the key: what it sealed is lost, and the next `close` makes another. */
+    fun drop()
+
+    /** On his yes to pair, which replaces what the key held: a broken key is dropped. A failure that may pass keeps it. */
+    fun renewIfBroken() {
+        try {
+            open(close(byteArrayOf(0)))
+        } catch (_: Broken) {
+            // Not dropped, it stays broken, and the pairing says so.
+            runCatching(::drop)
+        } catch (_: Exception) {
+        }
+    }
 }
 
 /** An AES key that never leaves Android's Keystore; what it sealed opens on this phone alone. */
 class KeystoreSeal(private val alias: String) : Seal {
     private val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
 
-    override fun close(open: ByteArray): ByteArray {
+    override fun close(open: ByteArray): ByteArray = sayingBroken {
         val cipher = Cipher.getInstance(AES).apply { init(Cipher.ENCRYPT_MODE, key() ?: made()) }
-        return cipher.iv + cipher.doFinal(open)
+        cipher.iv + cipher.doFinal(open)
     }
 
-    override fun open(sealed: ByteArray): ByteArray {
+    override fun drop() = store.deleteEntry(alias)
+
+    override fun open(sealed: ByteArray): ByteArray = sayingBroken {
         val key = key() ?: throw Seal.Unopenable()
         if (sealed.size <= IV) throw Seal.Unopenable()
-        return try {
+        try {
             Cipher.getInstance(AES).apply { init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, sealed, 0, IV)) }
                 .doFinal(sealed, IV, sealed.size - IV)
         } catch (e: AEADBadTagException) {
             throw Seal.Unopenable(e)
         }
+    }
+
+    /** Android names a failure that may pass (`isTransientFailure`); one it does not name at all may pass too. */
+    private fun <T> sayingBroken(work: () -> T): T = try {
+        work()
+    } catch (e: Exception) {
+        val cause = generateSequence<Throwable>(e) { it.cause }.take(MAX_CAUSES).firstNotNullOfOrNull { it as? KeyStoreException }
+        throw if (cause != null && !cause.isTransientFailure) Seal.Broken(e) else e
     }
 
     private fun key() = store.getKey(alias, null) as SecretKey?
@@ -59,11 +85,12 @@ class KeystoreSeal(private val alias: String) : Seal {
     private companion object {
         const val AES = "AES/GCM/NoPadding"
         const val IV = 12
+        const val MAX_CAUSES = 10
     }
 }
 
 /** The 32 bytes this phone's Mac link key comes from: made once, kept sealed. One no key opens any more is made anew,
- * and the phone pairs again; one that cannot be read just now is null, never replaced. */
+ * and the phone pairs again; one that cannot be read now is null, and replaced only as he pairs, if its key is broken. */
 class MacLinkSecret(private val seal: Seal, private val kept: () -> String?, private val keep: (String) -> Boolean) {
     private var held: ByteArray? = null
 
@@ -78,8 +105,21 @@ class MacLinkSecret(private val seal: Seal, private val kept: () -> String?, pri
             .takeIf { keep(Base64.getEncoder().encodeToString(seal.close(it))) }
     }.getOrNull()?.also { held = it }
 
+    @Synchronized fun renewIfBroken() {
+        if (held == null) seal.renewIfBroken()
+    }
+
     private companion object {
         const val SIZE = 32
+    }
+}
+
+/** Android's default network, `last` the one there as the watch starts: null offline, so that the first network to come
+ * counts as a new one and an endpoint made offline, with no DNS of its own, is not kept. */
+internal class DefaultNetwork<T : Any>(private var last: T?, private val changed: () -> Unit) {
+    fun available(network: T) {
+        if (network != last) changed()
+        last = network
     }
 }
 
@@ -97,17 +137,12 @@ object AppMacLink {
                 { prefs.edit().putString("secret", it).commit() },
             )
         }
-        val link = MacLink({ secret.read() }, { IrohAndroid.installAndroidContext(context) }, SystemClock::elapsedRealtime, { Log.i("MacLink", it) })
-        context.getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(
-            object : ConnectivityManager.NetworkCallback() {
-                private var last: Network? = null
-
-                override fun onAvailable(network: Network) {
-                    if (last != null && last != network) link.networkChanged()
-                    last = network
-                }
-            },
-        )
+        val link = MacLink({ secret.read() }, { secret.renewIfBroken() }, { IrohAndroid.installAndroidContext(context) }, SystemClock::elapsedRealtime, { Log.i("MacLink", it) })
+        val connectivity = context.getSystemService(ConnectivityManager::class.java)
+        val watch = DefaultNetwork(connectivity.activeNetwork, link::networkChanged)
+        connectivity.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) = watch.available(network)
+        })
         return link
     }
 }

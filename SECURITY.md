@@ -346,6 +346,11 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   metadata (both devices' IP addresses, their endpoint ids, when they connect and how much moves), never content,
   encrypted end to end between the two keys. An install that never pairs a phone sends it nothing. Off with the
   connector (`connector.off: true`).
+- To Cloudflare (`1.1.1.1`), Google (`8.8.8.8`) and Quad9 (`9.9.9.9`), public name servers, from this computer and from
+  his phone, iPhone or Android: the question where the relay above is, only when the network's own name servers can't
+  be read or don't answer. They see the asker's IP address and the relay's name, never content, an endpoint id or a word
+  of his. iroh asks them by itself (its resolver's default, iroh 1.4.1) and its bindings have no switch for it. Off with
+  the connector (`connector.off: true`) on the computer; on a phone, with its pairing over the Mac link.
 - To his own paired iPhone, over that same encrypted link alone, only while he has it open there and once he turned it on: his computer's screen
   (`GET /computer-screen`, `host/http/computer-screen-routes.ts`; below), and, while Settings → Computer is the page in front of
   him on that iPhone, one small picture of it about every 5 s (`GET /computer-screen/still`; a Mac only). Nobody else gets it, and nothing keeps it. Off:

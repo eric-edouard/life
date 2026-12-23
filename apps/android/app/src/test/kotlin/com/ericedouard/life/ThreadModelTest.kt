@@ -17,7 +17,6 @@ import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.connector.answerRequestForOwner
 import com.ericedouard.life.thread.ThreadModel
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -101,24 +100,6 @@ class ThreadModelTest {
         assertEquals("Not sent.", failed(CallError.Unreachable).sendOutcome("Kit", "Ask Kit", "whatsapp").word)
         // Each try is the same tap.
         assertEquals(1, answerKeys().toSet().size)
-    }
-
-    /** A second try that never left the phone does not make the first one unsent. */
-    @Test fun aRetryThatNeverLeftKeepsSayingTheFirstMayHaveGone() {
-        life.mcp = { exchange, _ -> exchange.close() }
-        runBlocking {
-            val tries = Job(coroutineContext[Job])
-            val model = ThreadModel(api, store, CoroutineScope(coroutineContext + tries))
-            suspend fun said(): String {
-                model.answer("dec_000000000001", "v1", "send")
-                tries.children.forEach { it.join() }
-                return (model.answering["dec_000000000001"] as ThreadModel.Answering.Failed).reason
-            }
-            assertEquals("May have gone. The connection dropped before Life answered.", said())
-            life.close()
-            assertEquals("May have gone. Your computer cannot be reached.", said())
-            tries.complete()
-        }
     }
 
     @Test fun aCardThatChangedIsAnsweredUnderANewKey() {

@@ -39,8 +39,10 @@ class MadeUpComputer(private val port: Int = 0) : AutoCloseable {
     val address = MacLinkAddress(endpoint.id().toString(), "https://relay.example./")
 
     /** The phone's link, dialing this computer directly. */
-    fun phone(secret: ByteArray? = ByteArray(32) { 7 }, now: () -> Long = { System.nanoTime() / 1_000_000 }) = MacLink(
-        { secret }, now = now, relay = { RelayMode.disabled() },
+    fun phone(secret: ByteArray? = ByteArray(32) { 7 }, now: () -> Long = { System.nanoTime() / 1_000_000 }) = phone({ secret }, now = now)
+
+    fun phone(secret: () -> ByteArray?, renew: () -> Unit = {}, now: () -> Long = { System.nanoTime() / 1_000_000 }) = MacLink(
+        secret, renew, now = now, relay = { RelayMode.disabled() },
         direct = { endpoint.boundSockets().filter { it.startsWith("127.") } },
     )
 

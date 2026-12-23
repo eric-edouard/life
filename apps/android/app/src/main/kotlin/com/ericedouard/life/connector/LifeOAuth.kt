@@ -2,6 +2,7 @@ package com.ericedouard.life.connector
 
 import com.ericedouard.life.LifePairing
 import com.ericedouard.life.MacLinkAddress
+import com.ericedouard.life.maclink.MacLinkKeyUnusable
 import com.ericedouard.life.maclink.MacLinkNotPaired
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -201,6 +202,8 @@ class LifeOAuth(
         /** Redirects never followed: the approval's `code` is read from its location, not opened. */
         val defaultHttp: OkHttpClient = OkHttpClient.Builder()
             .followRedirects(false).followSslRedirects(false)
+            // A request whose bytes went out may have run: OkHttp never sends it again by itself.
+            .retryOnConnectionFailure(false)
             .callTimeout(MCPClient.READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .build()
 
@@ -260,6 +263,8 @@ sealed class LifeError(val reason: String) : Exception(reason) {
     /** The computer refused this phone's Mac link before it read anything (`MacLinkNotPaired`): nothing ran, and the
      * tokens held say nothing of it, so they stay until he pairs again. */
     data object UnknownPhone : LifeError("Your computer does not know this phone any more. Pair again.")
+    /** The phone's own key fails (`MacLinkKeyUnusable`): nothing left this phone. */
+    data object KeyUnusable : LifeError("This phone cannot use its key for your computer. Try again, or pair again.")
     data object WrongCode : LifeError("That pairing code did not match, or it expired.")
     /** Life answered `isError`: the text is why. */
     class Refused(why: String) : LifeError(why)
@@ -271,6 +276,10 @@ sealed class LifeError(val reason: String) : Exception(reason) {
     data object TimedOut : LifeError("Life did not answer in time.")
 
     companion object {
-        fun of(error: IOException): LifeError = if (error is MacLinkNotPaired) UnknownPhone else Unreachable
+        fun of(error: IOException): LifeError = when (error) {
+            is MacLinkNotPaired -> UnknownPhone
+            is MacLinkKeyUnusable -> KeyUnusable
+            else -> Unreachable
+        }
     }
 }

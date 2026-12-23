@@ -1,7 +1,6 @@
 package com.ericedouard.life.connector
 
 import com.ericedouard.life.MacLinkAddress
-import com.ericedouard.life.maclink.MacLinkNotPaired
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Mutex
@@ -98,10 +97,10 @@ class MCPClient(
                 val exchange = {
                     val response = try {
                         client.newCall(request).execute()
-                    } catch (e: MacLinkNotPaired) {
-                        throw LifeError.UnknownPhone
                     } catch (e: IOException) {
-                        throw if (hasGone && answerKey != null) cut(e, isTap = true) else LifeError.Unreachable
+                        // A phone the computer refused ran nothing, though its first bytes may have left before the refusal came.
+                        val known = LifeError.of(e)
+                        throw if (hasGone && answerKey != null && known != LifeError.UnknownPhone) cut(e, isTap = true) else known
                     }
                     response.use { read(it, progressToken, isTap = answerKey != null, onProgress) }
                 }

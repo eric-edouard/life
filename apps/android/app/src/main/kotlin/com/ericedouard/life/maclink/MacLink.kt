@@ -19,6 +19,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withTimeoutOrNull
 import com.ericedouard.life.MacLinkAddress
 import com.ericedouard.life.PairLink
@@ -35,6 +36,9 @@ class MacLinkNotPaired : IOException("Your computer does not know this phone any
 /** The computer did not answer the dial: nothing left this phone. */
 class MacLinkUnreachable(cause: Throwable? = null) : IOException("Your computer cannot be reached.", cause)
 
+/** The phone's Keystore does not open its key: no dial, never one as another phone. */
+class MacLinkKeyUnusable : IOException("This phone cannot use its key for your computer. Try again, or pair again.")
+
 /**
  * The Mac link, the phone's side (`apps/server/src/host/http/mac-link.ts`; the iPhone's `MacLinkDialer`): one iroh
  * endpoint for the app, and one connection to each computer, shared by every request to it. The computer is dialed by its
@@ -44,6 +48,8 @@ class MacLinkUnreachable(cause: Throwable? = null) : IOException("Your computer 
 class MacLink(
     /** The app's one secret (`MacLinkSecret`); null while it cannot be read: no dial then, never one as another phone. */
     private val secret: () -> ByteArray?,
+    /** Before a pairing he asked for: a key that fails for good is replaced (`MacLinkSecret.renewIfBroken`). */
+    private val renew: () -> Unit = {},
     /** Runs before the first endpoint (`IrohAndroid.installAndroidContext`). */
     private val prepare: () -> Unit = {},
     /** Milliseconds that go on while the phone sleeps. */
@@ -76,6 +82,7 @@ class MacLink(
         begin()
         var own: Endpoint? = null
         try {
+            runInterruptible(Dispatchers.IO) { renew() }
             val shared = synchronized(this) { if (boundRelay == null || boundRelay == address.relay) bound(address.relay) else null }
             val from = shared?.await() ?: bind(address.relay).also { own = it }
             val connection = dial(from, address, PAIR_ALPN)
@@ -125,7 +132,7 @@ class MacLink(
             } catch (e: Exception) {
                 currentCoroutineContext().ensureActive()
                 letGo(address, dial)
-                throw e as? MacLinkUnreachable ?: MacLinkUnreachable(e)
+                throw e as? IOException ?: MacLinkUnreachable(e)
             }
             val failure = try {
                 withTimeoutOrNull(DIAL_MILLIS) { connection.openBi() }?.let { return Opened(dial, connection, it) }
@@ -188,7 +195,7 @@ class MacLink(
 
     private suspend fun bind(url: String): Endpoint {
         log("binding")
-        val key = keyOf(secret() ?: throw MacLinkUnreachable())
+        val key = keyOf(secret() ?: throw MacLinkKeyUnusable())
         prepare()
         val builder = EndpointBuilder()
         builder.applyMinimal()
