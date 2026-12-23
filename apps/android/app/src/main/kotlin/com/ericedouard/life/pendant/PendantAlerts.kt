@@ -68,6 +68,9 @@ class PendantAlerts(
         get() = if (prefs.contains("pendantRecording")) prefs.getBoolean("pendantRecording", false) else null
         set(value) = prefs.edit(commit = true) { if (value != null) putBoolean("pendantRecording", value) else remove("pendantRecording") }
 
+    /** Recording is off, and not because it stopped by itself: his choice. Nothing it could lose or miss is news, however long. */
+    private val isPaused get() = wasRecording == false && PendantAlert.RecordingStopped.name !in told
+
     /** `isHis`: he asked for it in the app, where he sees it. `hasStopped`: it stopped and nobody asked it to. */
     @Synchronized fun recording(state: RecordingState, isHis: Boolean, hasStopped: Boolean) {
         if (!mayTell()) return
@@ -142,8 +145,7 @@ class PendantAlerts(
     }
 
     @Synchronized private fun look() {
-        // One last known paused records nothing: losing it loses nothing.
-        if (!mayTell() || !isMet || wasRecording == false || PendantAlert.Disconnected.name in told) return
+        if (!mayTell() || !isMet || isPaused || PendantAlert.Disconnected.name in told) return
         lookingSince = now()
         notices.schedule(PendantAlert.Disconnected, DISCONNECTED_MILLIS)
     }
@@ -226,7 +228,7 @@ class PendantAlerts(
 
     private fun settle(alert: PendantAlert, isActive: Boolean, isOver: Boolean, body: String = alert.body) {
         if (!mayTell()) return
-        if (isActive && alert.name !in told) {
+        if (isActive && alert.name !in told && !(isPaused && alert in NOT_WHILE_PAUSED)) {
             told += alert.name
             if (alert in ENDS_RETURN) clear(PendantAlert.Reconnected)
             notices.post(alert, body)
@@ -245,6 +247,8 @@ class PendantAlerts(
 
         /** Points above a level that count as recovered, so a reading hovering on it warns once. */
         private const val REARM_MARGIN = 10
+
+        private val NOT_WHILE_PAUSED = setOf(PendantAlert.NoContact, PendantAlert.Disconnected, PendantAlert.BatteryLow, PendantAlert.PendantStorageLow)
 
         /** Once one is said, its return is old news. */
         private val ENDS_RETURN = setOf(PendantAlert.Disconnected, PendantAlert.NoContact, PendantAlert.StorageNotReady)
