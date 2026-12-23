@@ -174,7 +174,7 @@ internal struct NetworkReconnectPage: View {
 
     /// What iOS can fill in by itself: the person's own number, their address, or the code just texted to them.
     private static func content(of field: BridgeSignInStep.Field) -> UITextContentType? {
-        switch (field.type ?? field.id).lowercased() {
+        switch field.type?.lowercased() {
         case "email": .emailAddress
         case "phone_number": .telephoneNumber
         case "2fa_code": .oneTimeCode
