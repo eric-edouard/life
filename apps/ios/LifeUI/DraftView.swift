@@ -638,7 +638,7 @@ extension DraftView.Recipient {
             : requestForOwner.head?.name ?? draft?.to ?? ""
         return Self(
             name: name, network: network,
-            party: requestForOwner.isRecipientGuessed ? nil : requestForOwner.networkIdentity?.party,
+            party: requestForOwner.draftParty,
             openUrl: requestForOwner.networkIdentity?.openUrl)
     }
 }

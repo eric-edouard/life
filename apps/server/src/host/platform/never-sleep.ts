@@ -53,6 +53,8 @@ interface Kept {
 }
 const KEPT_FILE = () => join(LIFE_STATE_DIR, "never-sleep.json");
 const readKept = (): Kept => readJson<Kept>(KEPT_FILE()) ?? { held: false };
+/** Whether the hold in place, if any, is Life's own. */
+export const isHeldByLife = () => readKept().held;
 const keep = (kept: Kept) => writeJson(KEPT_FILE(), kept);
 
 /**

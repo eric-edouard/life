@@ -1,4 +1,220 @@
 {
+  "computer": {
+    "about": "Where Life runs and keeps everything.",
+    "accounts": [],
+    "action": null,
+    "arrived": 0,
+    "controls": [
+      {
+        "fix": null,
+        "id": "sleep",
+        "label": "Can sleep",
+        "look": "menu",
+        "now": "never",
+        "choices": [
+          {
+            "id": "never",
+            "label": "Never",
+            "confirm": null,
+            "does": {
+              "choice": "never",
+              "control": "sleep",
+              "kind": "choose"
+            }
+          },
+          {
+            "id": "system",
+            "label": "System default",
+            "confirm": {
+              "button": "Let it sleep",
+              "title": "Let this Mac sleep?",
+              "words": "While it sleeps, your phone and your agents can’t reach Life, and Life reads nothing new."
+            },
+            "does": {
+              "choice": "system",
+              "control": "sleep",
+              "kind": "choose"
+            }
+          }
+        ],
+        "detail": null
+      },
+      {
+        "id": "screen-on-phone",
+        "label": "See it from your phone",
+        "fix": null,
+        "look": "switch",
+        "now": "off",
+        "choices": [
+          {
+            "id": "on",
+            "label": "On",
+            "confirm": null,
+            "does": {
+              "choice": "on",
+              "control": "screen-on-phone",
+              "kind": "choose"
+            }
+          },
+          {
+            "id": "off",
+            "label": "Off",
+            "confirm": null,
+            "does": {
+              "choice": "off",
+              "control": "screen-on-phone",
+              "kind": "choose"
+            }
+          }
+        ],
+        "detail": "See this Mac’s screen on your phone, and click there."
+      },
+      {
+        "id": "calls",
+        "label": "Remember calls",
+        "fix": null,
+        "look": "switch",
+        "now": "off",
+        "choices": [
+          {
+            "id": "on",
+            "label": "On",
+            "confirm": {
+              "button": "Turn on",
+              "title": "Remember calls on this Mac?",
+              "words": "Life records both sides while an app is in a call. The people you talk to are not told: telling them is up to you."
+            },
+            "does": {
+              "choice": "on",
+              "control": "calls",
+              "kind": "choose"
+            }
+          },
+          {
+            "id": "off",
+            "label": "Off",
+            "confirm": null,
+            "does": {
+              "choice": "off",
+              "control": "calls",
+              "kind": "choose"
+            }
+          }
+        ],
+        "detail": "What you and they say, on this Mac."
+      },
+      {
+        "id": "screen-words",
+        "label": "Remember the screen",
+        "fix": null,
+        "look": "switch",
+        "now": "off",
+        "choices": [
+          {
+            "id": "on",
+            "label": "On",
+            "confirm": {
+              "button": "Turn on",
+              "title": "Remember what’s on your screen?",
+              "words": "Life keeps the words in the window you use, never pictures. They stay on this Mac, and only your AI reads them, to answer you."
+            },
+            "does": {
+              "choice": "on",
+              "control": "screen-words",
+              "kind": "choose"
+            }
+          },
+          {
+            "id": "off",
+            "label": "Off",
+            "confirm": null,
+            "does": {
+              "choice": "off",
+              "control": "screen-words",
+              "kind": "choose"
+            }
+          }
+        ],
+        "detail": "The words you see, never pictures."
+      },
+      {
+        "id": "login",
+        "label": "Open at login",
+        "fix": null,
+        "look": "switch",
+        "now": "on",
+        "choices": [
+          {
+            "id": "on",
+            "label": "On",
+            "confirm": null,
+            "does": {
+              "choice": "on",
+              "control": "login",
+              "kind": "choose"
+            }
+          },
+          {
+            "id": "off",
+            "label": "Off",
+            "confirm": null,
+            "does": {
+              "choice": "off",
+              "control": "login",
+              "kind": "choose"
+            }
+          }
+        ],
+        "detail": null
+      },
+      {
+        "id": "updates",
+        "label": "Check for updates",
+        "fix": null,
+        "look": "switch",
+        "now": "on",
+        "choices": [
+          {
+            "id": "on",
+            "label": "On",
+            "confirm": null,
+            "does": {
+              "choice": "on",
+              "control": "updates",
+              "kind": "choose"
+            }
+          },
+          {
+            "id": "off",
+            "label": "Off",
+            "confirm": null,
+            "does": {
+              "choice": "off",
+              "control": "updates",
+              "kind": "choose"
+            }
+          }
+        ],
+        "detail": null
+      }
+    ],
+    "facts": [
+      {
+        "label": "Version",
+        "value": "0.18.0"
+      }
+    ],
+    "privacy": null,
+    "recent": [],
+    "recentTitle": null,
+    "group": 0,
+    "health": "ok",
+    "icon": "computer",
+    "id": "computer",
+    "line": "",
+    "name": "This Mac",
+    "status": "Life is running"
+  },
   "detail": "Connect more on the left, any time. 13 to choose from.",
   "headline": "Life is ready",
   "life": [
@@ -17,7 +233,8 @@
       "privacy": null,
       "recent": [],
       "recentTitle": null,
-      "status": "Reading what you connected"
+      "status": "Reading what you connected",
+      "controls": []
     },
     {
       "about": "They draft replies and do research. They never send a message without your OK.",
@@ -34,7 +251,8 @@
       "privacy": null,
       "recent": [],
       "recentTitle": null,
-      "status": "Ready"
+      "status": "Ready",
+      "controls": []
     },
     {
       "about": "The Life app on your iPhone. It reaches this Mac from anywhere, as long as the Mac is awake.",
@@ -66,7 +284,8 @@
       "privacy": null,
       "recent": [],
       "recentTitle": null,
-      "status": "Connected"
+      "status": "Connected",
+      "controls": []
     },
     {
       "about": "",
@@ -94,7 +313,8 @@
       "privacy": "What Life reads goes to OpenRouter, only to hosts that keep no data, paid from your OpenRouter credits.",
       "recent": [],
       "recentTitle": null,
-      "status": "Ready"
+      "status": "Ready",
+      "controls": []
     },
     {
       "about": "An encrypted copy of your memory, settings and recordings.",
@@ -117,7 +337,43 @@
       "privacy": null,
       "recent": [],
       "recentTitle": null,
-      "status": "First backup tonight"
+      "status": "First backup tonight",
+      "controls": [
+        {
+          "id": "backup",
+          "label": "Back up every night",
+          "fix": null,
+          "look": "switch",
+          "now": "on",
+          "choices": [
+            {
+              "id": "on",
+              "label": "On",
+              "confirm": null,
+              "does": {
+                "choice": "on",
+                "control": "backup",
+                "kind": "choose"
+              }
+            },
+            {
+              "id": "off",
+              "label": "Off",
+              "confirm": {
+                "button": "Pause",
+                "title": "Pause your backup?",
+                "words": "What’s new stays only on this Mac until you turn it on again. The backups you have are kept."
+              },
+              "does": {
+                "choice": "off",
+                "control": "backup",
+                "kind": "choose"
+              }
+            }
+          ],
+          "detail": null
+        }
+      ]
     }
   ],
   "needsHim": null,
@@ -145,7 +401,8 @@
       "privacy": "It stays on this Mac. To understand it, Life sends what it reads to your AI, through OpenRouter, only to hosts that keep no data.",
       "recent": [],
       "recentTitle": null,
-      "status": "Not connected"
+      "status": "Not connected",
+      "controls": []
     },
     {
       "about": "Your messages, sent and received.",
@@ -162,7 +419,53 @@
       "privacy": "It stays on this Mac. To understand it, Life sends what it reads to your AI, through OpenRouter, only to hosts that keep no data.",
       "recent": [],
       "recentTitle": null,
-      "status": "Working"
+      "status": "Working",
+      "controls": [
+        {
+          "fix": null,
+          "id": "source:imessage",
+          "label": "Memory",
+          "look": "pills",
+          "now": "shown",
+          "choices": [
+            {
+              "id": "shown",
+              "label": "In memory",
+              "confirm": null,
+              "does": {
+                "choice": "shown",
+                "control": "source:imessage",
+                "kind": "choose"
+              }
+            },
+            {
+              "id": "hidden",
+              "label": "Hidden",
+              "confirm": {
+                "button": "Hide from memory",
+                "title": "Hide iMessage from memory?",
+                "words": "Your days, search, people and matters leave it out. Life keeps what it has, so you can show it again at once. Summaries about people and projects may still mention it."
+              },
+              "does": {
+                "choice": "hidden",
+                "control": "source:imessage",
+                "kind": "choose"
+              }
+            },
+            {
+              "id": "off",
+              "label": "Off",
+              "confirm": null,
+              "does": {
+                "choice": "off",
+                "control": "source:imessage",
+                "kind": "choose"
+              }
+            }
+          ],
+          "detail": "Life reads it and remembers what matters."
+        }
+      ]
     },
     {
       "about": "Your direct messages, sent and received.",
@@ -186,7 +489,8 @@
       "privacy": "It stays on this Mac. To understand it, Life sends what it reads to your AI, through OpenRouter, only to hosts that keep no data.",
       "recent": [],
       "recentTitle": null,
-      "status": "Not connected"
+      "status": "Not connected",
+      "controls": []
     },
     {
       "about": "Your chats, sent and received.",
@@ -210,7 +514,8 @@
       "privacy": "It stays on this Mac. To understand it, Life sends what it reads to your AI, through OpenRouter, only to hosts that keep no data.",
       "recent": [],
       "recentTitle": null,
-      "status": "Not connected"
+      "status": "Not connected",
+      "controls": []
     },
     {
       "about": "Your chats, sent and received.",
@@ -234,7 +539,8 @@
       "privacy": "It stays on this Mac. To understand it, Life sends what it reads to your AI, through OpenRouter, only to hosts that keep no data.",
       "recent": [],
       "recentTitle": null,
-      "status": "Not connected"
+      "status": "Not connected",
+      "controls": []
     },
     {
       "about": "Your direct messages, sent and received.",
@@ -258,7 +564,8 @@
       "privacy": "It stays on this Mac. To understand it, Life sends what it reads to your AI, through OpenRouter, only to hosts that keep no data.",
       "recent": [],
       "recentTitle": null,
-      "status": "Not connected"
+      "status": "Not connected",
+      "controls": []
     },
     {
       "about": "Your chats, sent and received.",
@@ -282,7 +589,8 @@
       "privacy": "It stays on this Mac. To understand it, Life sends what it reads to your AI, through OpenRouter, only to hosts that keep no data.",
       "recent": [],
       "recentTitle": null,
-      "status": "Not connected"
+      "status": "Not connected",
+      "controls": []
     },
     {
       "about": "Your Gmail accounts, sent and received.",
@@ -305,7 +613,8 @@
       "privacy": "It stays on this Mac. To understand it, Life sends what it reads to your AI, through OpenRouter, only to hosts that keep no data.",
       "recent": [],
       "recentTitle": null,
-      "status": "Not connected"
+      "status": "Not connected",
+      "controls": []
     },
     {
       "about": "The accounts in Apple Mail.",
@@ -322,7 +631,53 @@
       "privacy": "It stays on this Mac. To understand it, Life sends what it reads to your AI, through OpenRouter, only to hosts that keep no data.",
       "recent": [],
       "recentTitle": null,
-      "status": "Working"
+      "status": "Working",
+      "controls": [
+        {
+          "fix": null,
+          "id": "source:mail",
+          "label": "Memory",
+          "look": "pills",
+          "now": "shown",
+          "choices": [
+            {
+              "id": "shown",
+              "label": "In memory",
+              "confirm": null,
+              "does": {
+                "choice": "shown",
+                "control": "source:mail",
+                "kind": "choose"
+              }
+            },
+            {
+              "id": "hidden",
+              "label": "Hidden",
+              "confirm": {
+                "button": "Hide from memory",
+                "title": "Hide Mail from memory?",
+                "words": "Your days, search, people and matters leave it out. Life keeps what it has, so you can show it again at once. Summaries about people and projects may still mention it."
+              },
+              "does": {
+                "choice": "hidden",
+                "control": "source:mail",
+                "kind": "choose"
+              }
+            },
+            {
+              "id": "off",
+              "label": "Off",
+              "confirm": null,
+              "does": {
+                "choice": "off",
+                "control": "source:mail",
+                "kind": "choose"
+              }
+            }
+          ],
+          "detail": "Life reads it and remembers what matters."
+        }
+      ]
     },
     {
       "about": "Your issues and pull requests.",
@@ -345,7 +700,8 @@
       "privacy": "It stays on this Mac. To understand it, Life sends what it reads to your AI, through OpenRouter, only to hosts that keep no data.",
       "recent": [],
       "recentTitle": null,
-      "status": "Not connected"
+      "status": "Not connected",
+      "controls": []
     },
     {
       "about": "What your pendant records, turned into text.",
@@ -362,7 +718,53 @@
       "privacy": "Turned into text on this Mac, unless you turn on cloud transcription. The text goes to your AI, through OpenRouter, only to hosts that keep no data.",
       "recent": [],
       "recentTitle": null,
-      "status": "Waiting for speech from your phone."
+      "status": "Waiting for speech from your phone.",
+      "controls": [
+        {
+          "fix": null,
+          "id": "source:voice",
+          "label": "Memory",
+          "look": "pills",
+          "now": "shown",
+          "choices": [
+            {
+              "id": "shown",
+              "label": "In memory",
+              "confirm": null,
+              "does": {
+                "choice": "shown",
+                "control": "source:voice",
+                "kind": "choose"
+              }
+            },
+            {
+              "id": "hidden",
+              "label": "Hidden",
+              "confirm": {
+                "button": "Hide from memory",
+                "title": "Hide Pendant from memory?",
+                "words": "Your days, search, people and matters leave it out. Life keeps what it has, so you can show it again at once. Summaries about people and projects may still mention it."
+              },
+              "does": {
+                "choice": "hidden",
+                "control": "source:voice",
+                "kind": "choose"
+              }
+            },
+            {
+              "id": "off",
+              "label": "Off",
+              "confirm": null,
+              "does": {
+                "choice": "off",
+                "control": "source:voice",
+                "kind": "choose"
+              }
+            }
+          ],
+          "detail": "Life reads it and remembers what matters."
+        }
+      ]
     },
     {
       "about": "Who you called and for how long. Never what was said.",
@@ -379,7 +781,53 @@
       "privacy": "It stays on this Mac. To understand it, Life sends what it reads to your AI, through OpenRouter, only to hosts that keep no data.",
       "recent": [],
       "recentTitle": null,
-      "status": "Working"
+      "status": "Working",
+      "controls": [
+        {
+          "fix": null,
+          "id": "source:phone",
+          "label": "Memory",
+          "look": "pills",
+          "now": "shown",
+          "choices": [
+            {
+              "id": "shown",
+              "label": "In memory",
+              "confirm": null,
+              "does": {
+                "choice": "shown",
+                "control": "source:phone",
+                "kind": "choose"
+              }
+            },
+            {
+              "id": "hidden",
+              "label": "Hidden",
+              "confirm": {
+                "button": "Hide from memory",
+                "title": "Hide Calls from memory?",
+                "words": "Your days, search, people and matters leave it out. Life keeps what it has, so you can show it again at once. Summaries about people and projects may still mention it."
+              },
+              "does": {
+                "choice": "hidden",
+                "control": "source:phone",
+                "kind": "choose"
+              }
+            },
+            {
+              "id": "off",
+              "label": "Off",
+              "confirm": null,
+              "does": {
+                "choice": "off",
+                "control": "source:phone",
+                "kind": "choose"
+              }
+            }
+          ],
+          "detail": "Life reads it and remembers what matters."
+        }
+      ]
     },
     {
       "about": "What your photos show, described on this Mac.",
@@ -402,7 +850,8 @@
       "privacy": "Your photos never leave this Mac. Only a written description goes to your AI, through OpenRouter, only to hosts that keep no data.",
       "recent": [],
       "recentTitle": null,
-      "status": "Not connected"
+      "status": "Not connected",
+      "controls": []
     },
     {
       "about": "Which apps and sites you use, on all your devices. Never what’s in them.",
@@ -425,7 +874,8 @@
       "privacy": "It stays on this Mac. To understand it, Life sends what it reads to your AI, through OpenRouter, only to hosts that keep no data.",
       "recent": [],
       "recentTitle": null,
-      "status": "Life needs Full Disk Access to read it."
+      "status": "Life needs Full Disk Access to read it.",
+      "controls": []
     },
     {
       "about": "Your Apple Notes.",
@@ -442,7 +892,53 @@
       "privacy": "It stays on this Mac. To understand it, Life sends what it reads to your AI, through OpenRouter, only to hosts that keep no data.",
       "recent": [],
       "recentTitle": null,
-      "status": "Working"
+      "status": "Working",
+      "controls": [
+        {
+          "fix": null,
+          "id": "source:notes",
+          "label": "Memory",
+          "look": "pills",
+          "now": "shown",
+          "choices": [
+            {
+              "id": "shown",
+              "label": "In memory",
+              "confirm": null,
+              "does": {
+                "choice": "shown",
+                "control": "source:notes",
+                "kind": "choose"
+              }
+            },
+            {
+              "id": "hidden",
+              "label": "Hidden",
+              "confirm": {
+                "button": "Hide from memory",
+                "title": "Hide Notes from memory?",
+                "words": "Your days, search, people and matters leave it out. Life keeps what it has, so you can show it again at once. Summaries about people and projects may still mention it."
+              },
+              "does": {
+                "choice": "hidden",
+                "control": "source:notes",
+                "kind": "choose"
+              }
+            },
+            {
+              "id": "off",
+              "label": "Off",
+              "confirm": null,
+              "does": {
+                "choice": "off",
+                "control": "source:notes",
+                "kind": "choose"
+              }
+            }
+          ],
+          "detail": "Life reads it and remembers what matters."
+        }
+      ]
     },
     {
       "about": "Sleep, steps and heart, from your iPhone.",
@@ -459,7 +955,8 @@
       "privacy": "It stays on this Mac. To understand it, Life sends what it reads to your AI, through OpenRouter, only to hosts that keep no data.",
       "recent": [],
       "recentTitle": null,
-      "status": "Turn it on in Life on your phone."
+      "status": "Turn it on in Life on your phone.",
+      "controls": []
     },
     {
       "about": "Your past conversations with ChatGPT.",
@@ -482,7 +979,8 @@
       "privacy": "It stays on this Mac. To understand it, Life sends what it reads to your AI, through OpenRouter, only to hosts that keep no data.",
       "recent": [],
       "recentTitle": null,
-      "status": "Not connected"
+      "status": "Not connected",
+      "controls": []
     },
     {
       "about": "Your past conversations with Claude.",
@@ -505,7 +1003,8 @@
       "privacy": "It stays on this Mac. To understand it, Life sends what it reads to your AI, through OpenRouter, only to hosts that keep no data.",
       "recent": [],
       "recentTitle": null,
-      "status": "Not connected"
+      "status": "Not connected",
+      "controls": []
     }
   ]
 }

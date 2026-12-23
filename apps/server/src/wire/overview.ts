@@ -21,7 +21,13 @@ export const OverviewAction = z.discriminatedUnion("kind", [
   /** Open the system's own permission pane. */
   z.strictObject({
     kind: z.literal("permission"),
-    permission: z.literal("full_disk_access"),
+    permission: z.enum(["full_disk_access", "screen_recording"]),
+  }),
+  /** One choice of a panel's control, saved by `life settings choose` (`host/status/overview-controls.ts`). */
+  z.strictObject({
+    choice: z.string().min(1),
+    control: z.string().min(1),
+    kind: z.literal("choose"),
   }),
   /** Choose an export and see what is new in it before anything runs. */
   z.strictObject({ kind: z.literal("import"), source: z.string().min(1) }),
@@ -46,6 +52,43 @@ export const OverviewAction = z.discriminatedUnion("kind", [
 ]);
 export type OverviewAction = z.infer<typeof OverviewAction>;
 
+const OverviewButton = z.strictObject({
+  does: OverviewAction,
+  words: z.string().min(1),
+});
+
+/** One setting on the panel of what it changes. The app draws it and passes back a choice's action, nothing else. */
+export const OverviewControl = z.strictObject({
+  choices: z
+    .array(
+      z.strictObject({
+        /** What the app asks before it presses; null, nothing. */
+        confirm: z
+          .strictObject({
+            button: z.string().min(1),
+            title: z.string().min(1),
+            words: z.string().min(1),
+          })
+          .nullable(),
+        does: OverviewAction,
+        id: z.string().min(1),
+        label: z.string().min(1),
+      })
+    )
+    .min(1),
+  /** What the present choice does, or why it can't yet. */
+  detail: z.string().nullable(),
+  /** The one thing its present choice still needs, under it. */
+  fix: OverviewButton.nullable(),
+  id: z.string().min(1),
+  label: z.string().min(1),
+  /** `switch`: two choices, `on` and `off`. `button`: one choice, pressed by its own words. */
+  look: z.enum(["button", "menu", "pills", "switch"]),
+  /** The present choice's id; null when none of these is it. */
+  now: z.string().nullable(),
+});
+export type OverviewControl = z.infer<typeof OverviewControl>;
+
 export const OverviewNode = z.strictObject({
   /** What this is, in one plain sentence. */
   about: z.string(),
@@ -60,11 +103,11 @@ export const OverviewNode = z.strictObject({
       words: z.string(),
     })
   ),
-  action: z
-    .strictObject({ does: OverviewAction, words: z.string().min(1) })
-    .nullable(),
+  action: OverviewButton.nullable(),
   /** Items dated today. A dot moves when this grows between two reads, never otherwise. */
   arrived: z.number().int().min(0),
+  /** The settings that belong to this, as they are saved now. */
+  controls: z.array(OverviewControl),
   facts: z.array(z.strictObject({ label: z.string(), value: z.string() })),
   /** Neighbours of one group sit together. */
   group: z.number().int(),
@@ -93,6 +136,8 @@ export const OverviewNode = z.strictObject({
 export type OverviewNode = z.infer<typeof OverviewNode>;
 
 export const Overview = z.strictObject({
+  /** This computer, in the middle. */
+  computer: OverviewNode,
   detail: z.string(),
   headline: z.string().min(1),
   /** What Life does with it, on the right. */

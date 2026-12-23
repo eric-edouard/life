@@ -617,7 +617,9 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   when its page closes and at every launch. One exception: a draft-ready notification (an agent's draft card into a chat) keeps its title and the draft's words, which iOS stores with the notification until it is
   removed; its stored details hold only the push id, a digest of the words shown, whether its Send applies and the pairing, never the chat, its
   handles or its messages, and the phone reads those again from the Mac when he taps or sends. Other cards'
-  notifications keep the card, as before.
+  notifications keep the card, as before. A card's notification about one person or organization also holds a copy of
+  their picture, made from the ones already on the phone (`NotificationFace`): the app fetches those ahead from the Mac, the notification itself fetches nothing, the push still
+  carries ids only, and iOS deletes the copy with the notification.
 - What his Home Screen widget shows, to his phone over the same link: the first four cards waiting (title, who,
   the first 200 characters of a draft), what his agents are on, and the next event of the calendar Life is given (title,
   start, place; `read_next_calendar_event`, any app he paired, never a paired agent, read from Google when asked). The phone keeps two files in the app group's

@@ -273,8 +273,12 @@ of the system's choosing, behind the local key, with its own `Host` and the page
 own files and reads, and runs setup's commands and nothing else (`isSetupCommand`). Never a page for anything but him.
 Life's window (`/overview`, `overview/`) is a page of the same server, under the same checks: it passes on the gateway's
 three overview reads, runs only what an `OverviewAction` names (`overview-actions.ts`: setup's commands, setup's pages,
-starting a stopped part again) and imports an export he gives it. It never sends, deletes or shows a word as markup, and
+starting a stopped part again, `life settings choose` with `--confirmed` only on his yes in the page) and imports an export he gives it. It never sends, deletes or shows a word as markup, and
 no action of it is an agent's.
+
+Life's window on both computers saves a panel's control (`bun life settings choose`, `host/status/overview-controls.ts`)
+as his tap, through `changeSetting`, a choice that asks first only with his yes, and disconnects one paired app
+(`revokePairedApp`), never a phone or an agent. No agent may run it (`OWNER_WRITES`).
 
 ## Life signs its own tokens
 

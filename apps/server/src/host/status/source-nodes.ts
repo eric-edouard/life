@@ -28,9 +28,11 @@ export type OverviewHost = Pick<
   HostPlatform,
   | "asksFullDiskAccess"
   | "bridges"
+  | "callListener"
   | "computerWord"
   | "importsRecordings"
   | "keepsVoice"
+  | "readsScreenWords"
 >;
 
 export interface SourcesRead {

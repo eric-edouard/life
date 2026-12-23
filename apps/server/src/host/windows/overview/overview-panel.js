@@ -13,7 +13,10 @@ import {
 
 /** @typedef {import("../../../wire/overview").OverviewNode} OverviewNode */
 /** @typedef {Extract<import("../../../wire/overview").ImportPreview, { can: "import" }>} Found */
-/** What is under way on a node, why his last press did not work, and what a finished import could not read. @typedef {{ busy?: string, note?: string, problem?: string, canPressAgain?: boolean }} Work */
+/** @typedef {import("../../../wire/overview").OverviewControl} OverviewControl */
+/** @typedef {import("../../../wire/overview").OverviewAction} OverviewAction */
+/** @typedef {OverviewControl["choices"][number]} Choice */
+/** What is under way on a node (`chosen`: shown as the choice until it is saved), why his last press did not work, and what a finished import could not read. @typedef {{ busy?: string, chosen?: { choice: string, control: string }, note?: string, problem?: string, canPressAgain?: boolean }} Work */
 /** Where one source's import is. @typedef {{ is: "choosing", why?: string } | { is: "looking" } | { is: "found" | "reading", file: string, id: string, found: Found }} ImportStage */
 
 /** @param {string} label @param {string} value */
@@ -63,8 +66,159 @@ function accountBar({ isAgents, left, level, name, use, words }) {
   );
 }
 
-/** @param {{ act: () => void, close: () => void, node: OverviewNode, work: Work }} given */
-export function detailOf({ act, close, node, work }) {
+/** @param {OverviewControl} control @param {Work} work @param {{ act: (does: OverviewAction) => void, choose: (choice: Choice) => void }} given */
+function controlOf(control, work, { act, choose }) {
+  const { choices, detail, fix, label, look } = control;
+  const isBusy = work.busy !== undefined && work.canPressAgain !== true;
+  const now =
+    work.chosen?.control === control.id ? work.chosen.choice : control.now;
+  /** @param {Choice | undefined} choice */
+  const pick = (choice) => {
+    if (choice && choice.id !== control.now) {
+      choose(choice);
+    }
+  };
+  /** @type {HTMLElement[]} */
+  let parts;
+  switch (look) {
+    case "menu": {
+      const menu = /** @type {HTMLSelectElement} */ (
+        h(
+          "select",
+          {
+            "aria-label": label,
+            change: () => pick(choices.find((c) => c.id === menu.value)),
+            disabled: isBusy,
+          },
+          now === null &&
+            h(
+              "option",
+              { disabled: true, selected: true, value: "" },
+              "Choose"
+            ),
+          ...choices.map((c) =>
+            h("option", { selected: c.id === now, value: c.id }, c.label)
+          )
+        )
+      );
+      parts = [menu];
+      break;
+    }
+    case "switch": {
+      parts = [
+        h("button", {
+          "aria-checked": String(now === "on"),
+          "aria-label": label,
+          class: "switch",
+          click: () =>
+            pick(choices.find((c) => c.id === (now === "on" ? "off" : "on"))),
+          disabled: isBusy,
+          role: "switch",
+          type: "button",
+        }),
+      ];
+      break;
+    }
+    case "pills": {
+      parts = [
+        h(
+          "div",
+          { "aria-label": label, class: "pills", role: "group" },
+          ...choices.map((c) =>
+            h(
+              "button",
+              {
+                "aria-pressed": String(c.id === now),
+                click: () => pick(c),
+                disabled: isBusy,
+                type: "button",
+              },
+              c.label
+            )
+          )
+        ),
+      ];
+      break;
+    }
+    case "button": {
+      parts = choices.map((c) =>
+        h(
+          "button",
+          {
+            "aria-label": `${c.label} ${label}`,
+            class: "chip",
+            click: () => choose(c),
+            disabled: isBusy,
+            type: "button",
+          },
+          c.label
+        )
+      );
+      break;
+    }
+  }
+  return h(
+    "li",
+    { class: "control", "data-control": control.id, "data-look": look },
+    h("div", { class: "pair" }, h("span", {}, label), ...parts),
+    (detail !== null || fix !== null) &&
+      h(
+        "div",
+        { class: "pair small" },
+        h("span", {}, detail ?? ""),
+        fix &&
+          h(
+            "button",
+            {
+              class: "chip",
+              click: () => act(fix.does),
+              disabled: isBusy,
+              type: "button",
+            },
+            fix.words
+          )
+      )
+  );
+}
+
+/** Asks before a choice that needs it; the answer, never by itself. @param {NonNullable<Choice["confirm"]>} confirm @returns {Promise<boolean>} */
+export function askFirst({ button, title, words }) {
+  return new Promise((done) => {
+    const dialog = /** @type {HTMLDialogElement} */ (
+      h(
+        "dialog",
+        {
+          "aria-labelledby": "ask-title",
+          close: () => {
+            dialog.remove();
+            done(dialog.returnValue === "yes");
+          },
+        },
+        h("h2", { id: "ask-title" }, title),
+        h("p", {}, words),
+        h(
+          "div",
+          { class: "row" },
+          chip("Cancel", () => dialog.close()),
+          h(
+            "button",
+            {
+              class: "cream",
+              click: () => dialog.close("yes"),
+              type: "button",
+            },
+            button
+          )
+        )
+      )
+    );
+    document.body.append(dialog);
+    dialog.showModal();
+  });
+}
+
+/** @param {{ act: (does?: OverviewAction) => void, choose: (choice: Choice) => void, close: () => void, node: OverviewNode, work: Work }} given */
+export function detailOf({ act, choose, close, node, work }) {
   const isBad =
     work.busy === undefined &&
     (work.problem !== undefined || node.health === "broken");
@@ -72,12 +226,12 @@ export function detailOf({ act, close, node, work }) {
   const button =
     node.action &&
     (kind === "activity" || kind === "page"
-      ? chip(node.action.words, act)
+      ? chip(node.action.words, () => act())
       : h(
           "button",
           {
             class: "cream",
-            click: act,
+            click: () => act(),
             disabled: work.busy !== undefined && work.canPressAgain !== true,
             type: "button",
           },
@@ -107,6 +261,12 @@ export function detailOf({ act, close, node, work }) {
         "dl",
         { class: "facts" },
         ...node.facts.map(({ label, value }) => fact(label, value))
+      ),
+    node.controls.length > 0 &&
+      h(
+        "ul",
+        { class: "controls" },
+        ...node.controls.map((one) => controlOf(one, work, { act, choose }))
       ),
     node.recentTitle !== null &&
       node.recent.length > 0 &&

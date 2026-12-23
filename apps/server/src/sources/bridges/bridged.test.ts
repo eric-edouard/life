@@ -22,7 +22,7 @@ import { incomingArchived } from "../archive/archived";
 import { localpartOf, OWNER, SYNAPSE } from "../matrix/matrix-homeserver";
 import type { Network } from "../shared/networks";
 import { NETWORKS, networkNamed, telegramCallOf } from "../shared/networks";
-import { bridgedSource, portalsOf } from "./bridged";
+import { portalOf, recordedGroupOf, bridgedSource, portalsOf } from "./bridged";
 import { copyBridged } from "./bridged-copy";
 import { readBridged } from "./bridged-reads";
 
@@ -755,4 +755,43 @@ test("portalsOf keys numeric and string metadata igid values as strings", () => 
   } finally {
     rmSync(bridges, { force: true, recursive: true });
   }
+});
+
+/** A LINE bridge's database with one portal, its `ghost` table left out when `isBroken` (a read that fails). */
+function portalBridge(other: string | null, isBroken = false) {
+  const bridges = mkdtempSync(join(tmpdir(), "bridges-"));
+  mkdirSync(join(bridges, "line"));
+  const db = new Database(join(bridges, "line", "line.db"));
+  db.run("pragma journal_mode = wal");
+  db.run(
+    "create table portal (bridge_id text, id text, mxid text, other_user_id text)"
+  );
+  db.run("insert into portal values ('line', 'c1', '!a', ?)", [other]);
+  const repair = () =>
+    db.run("create table ghost (bridge_id text, id text, identifiers text)");
+  if (!isBroken) {
+    repair();
+  }
+  return { bridges, db, repair };
+}
+
+test("a portal the bridge writes is seen at the next read", () => {
+  const { bridges, db } = portalBridge("u1");
+  expect(recordedGroupOf("line", "!b", bridges)).toBeUndefined();
+  db.run("insert into portal values ('line', 'c2', '!b', 'u2')");
+  expect(portalOf("line", "!b", bridges)?.other).toBe("u2");
+  db.close();
+});
+
+test("a failed portal read keeps the last good rows; with none, no room reads as a private chat, and it is tried again", () => {
+  const read = portalBridge("u1");
+  expect(recordedGroupOf("line", "!a", read.bridges)).toBe(false);
+  read.db.run("drop table ghost");
+  expect(recordedGroupOf("line", "!a", read.bridges)).toBe(false);
+  read.db.close();
+  const unread = portalBridge("u1", true);
+  expect(recordedGroupOf("line", "!a", unread.bridges)).toBe(true);
+  unread.repair();
+  expect(recordedGroupOf("line", "!a", unread.bridges)).toBe(false);
+  unread.db.close();
 });

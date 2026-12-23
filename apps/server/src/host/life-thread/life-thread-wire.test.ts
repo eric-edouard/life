@@ -75,6 +75,7 @@ const KIT = {
 };
 /** Who the cards' chats resolve to, as the open requests' `withNetworkIdentities` reads them. */
 const PEOPLE = {
+  isGuess: () => false,
   nameOf: () => "Sam",
   partyOf: () => KIT,
   resolve: () => KIT.ref,

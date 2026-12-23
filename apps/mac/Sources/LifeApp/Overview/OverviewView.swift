@@ -31,6 +31,16 @@ struct OverviewView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Brand.bg).foregroundStyle(Brand.fg)
+        .alert(
+            model.asking?.confirm.title ?? "",
+            isPresented: Binding(get: { model.asking != nil }, set: { if !$0 { model.dropQuestion() } }),
+            presenting: model.asking
+        ) { asked in
+            Button(asked.confirm.button) { model.confirm(asked) }
+            Button("Cancel", role: .cancel) { model.dropQuestion() }
+        } message: {
+            Text($0.confirm.words)
+        }
     }
 
     private var header: some View {
@@ -71,9 +81,9 @@ struct OverviewView: View {
             )
             .contentShape(Rectangle())
             if let node {
-                let isSource = state.isSource(node.id)
+                let isOverLife = state.opensOverLife(node.id)
                 HStack(spacing: 0) {
-                    if isSource { Spacer(minLength: 0) }
+                    if isOverLife { Spacer(minLength: 0) }
                     Group {
                         if let source = model.importing {
                             OverviewImport(
@@ -83,18 +93,18 @@ struct OverviewView: View {
                                 start: { model.startImport(for: source) }, close: close)
                         } else {
                             OverviewDetail(
-                                node: node, busy: model.busy[node.id],
+                                node: node, busy: model.busy[node.id], chosen: model.chosen[node.id],
                                 problem: model.problem(on: node), note: model.note(on: node),
-                                act: { press($0, on: node) }, close: close)
+                                act: { press($0, on: node) }, choose: { model.choose($0, on: node) }, close: close)
                         }
                     }
                     .frame(width: 352)
                     .accessibilityElement(children: .contain).accessibilityIdentifier("panel.\(node.id)")
-                    if !isSource { Spacer(minLength: 0) }
+                    if !isOverLife { Spacer(minLength: 0) }
                 }
                 .padding(.vertical, Brand.Spacing.s)
                 .transition(
-                    still ? .opacity : .move(edge: isSource ? .trailing : .leading).combined(with: .opacity))
+                    still ? .opacity : .move(edge: isOverLife ? .trailing : .leading).combined(with: .opacity))
             }
         }
     }

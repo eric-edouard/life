@@ -146,6 +146,7 @@ test("cli-owner-writes-all-forms: every OWNER_WRITES entry is refused in 4 forms
         ["settings", "set", "mail", "true", "--said", "ok"],
         ["settings", "reset", "mail", "--said", "ok"],
         ["settings", "mac-step", "fda"],
+        ["settings", "choose", "limit", "none", "--confirmed"],
         ["settings", "setup-report", "computer"],
       ].map((args) =>
         expect(

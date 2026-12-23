@@ -7529,16 +7529,13 @@
       "count": 1
     },
     "typescript/no-unsafe-argument": {
-      "count": 6
+      "count": 4
     },
     "typescript/no-unsafe-assignment": {
-      "count": 9
-    },
-    "typescript/no-unsafe-call": {
-      "count": 1
+      "count": 2
     },
     "typescript/no-unsafe-member-access": {
-      "count": 4
+      "count": 1
     },
     "typescript/no-unsafe-type-assertion": {
       "count": 15

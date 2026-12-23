@@ -95,7 +95,8 @@ export function overviewActions({
   /** `signal`: the page's own. Only a sign-in, which waits on him in a browser, stops with it. */
   return async (
     does: OverviewAction,
-    signal: AbortSignal
+    signal: AbortSignal,
+    isConfirmed = false
   ): Promise<Pressed> => {
     switch (does.kind) {
       case "page": {
@@ -145,6 +146,22 @@ export function overviewActions({
             AbortSignal.timeout(SAVE_MS)
           )
         );
+      }
+      case "choose": {
+        const { why } = await inTurn(() =>
+          setUp(
+            [
+              "settings",
+              "choose",
+              does.control,
+              does.choice,
+              ...(isConfirmed ? ["--confirmed"] : []),
+            ],
+            "Life couldn’t save this.",
+            AbortSignal.timeout(SAVE_MS)
+          )
+        );
+        return why === undefined ? {} : { why: why.replace("Not done: ", "") };
       }
       case "retry": {
         // Windows links WhatsApp itself; every other part is a child of the supervisor's.

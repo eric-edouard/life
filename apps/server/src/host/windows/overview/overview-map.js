@@ -19,13 +19,24 @@ const isStill = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 /** @param {string} name @param {string} line */
 const spoken = (name, line) => (line === "" ? name : `${name}, ${line}`);
 
+/** Whether `id` opens over what Life does: what comes in, and the computer itself. @param {Overview} overview @param {string | undefined} id */
+const isOnTheIn = (overview, id) =>
+  id !== undefined &&
+  (id === overview.computer.id || overview.sources.some((n) => n.id === id));
+
 /** @param {(id: string) => void} pick */
 export function createMap(pick) {
   const lines = svg("svg", { "aria-hidden": "true", class: "lines" });
   const left = h("ul", { "aria-label": "What comes in", class: "side in" });
   const right = h("ul", { "aria-label": "What Life does", class: "side out" });
   const mark = h("div", { class: "mark" }, h("span", { class: "l" }));
-  const hub = h("div", { class: "hub" }, mark, h("span", {}, "This PC"));
+  const hubName = h("span", {});
+  const hub = h(
+    "button",
+    { class: "hub", click: () => pick(hub.dataset.node ?? ""), type: "button" },
+    mark,
+    hubName
+  );
   const el = h("div", { class: "map" }, lines, left, hub, right);
   /** @type {Overview | undefined} */
   let shown;
@@ -93,7 +104,7 @@ export function createMap(pick) {
     if (!shown) {
       return;
     }
-    const isSourceOpen = shown.sources.some((n) => n.id === selected);
+    const isSourceOpen = isOnTheIn(shown, selected);
     const all = [
       ...shown.sources.map((node) => ({ isSource: true, node })),
       ...shown.life.map((node) => ({ isSource: false, node })),
@@ -226,7 +237,15 @@ export function createMap(pick) {
     draw(overview, open) {
       shown = overview;
       selected = open;
-      const isSourceOpen = overview.sources.some((n) => n.id === open);
+      const isSourceOpen = isOnTheIn(overview, open);
+      const { computer } = overview;
+      hubName.textContent = computer.name;
+      hub.dataset.node = computer.id;
+      hub.setAttribute(
+        "aria-label",
+        `${spoken(computer.name, computer.line)}. ${computer.status}`
+      );
+      hub.setAttribute("aria-expanded", String(computer.id === open));
       const isLifeOpen = overview.life.some((n) => n.id === open);
       for (const [side, nodes, isSource, isCovered] of /** @type {const} */ ([
         [left, overview.sources, true, isLifeOpen],
