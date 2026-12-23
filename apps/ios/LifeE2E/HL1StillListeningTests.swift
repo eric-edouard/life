@@ -48,12 +48,14 @@ import XCTest
         Thread.sleep(forTimeInterval: 0.6)
         XCTAssertTrue(line.exists)
         let request = text("Hey Life, plan my week")
-        let place = request.frame
+        let (place, fieldTop) = (request.frame, field.frame.minY)
         keep("3a speaking again")
         step(3)
-        appears(text("and keep Friday free"), "his new words")
+        let words = text("and keep Friday free")
+        appears(words, "his new words")
         vanishes(line, "Still listening, in the composer now")
-        settles(app.buttons["Cancel Hey Life"], "the composer, grown to his words")
+        settles(words, "the composer, grown to his words")
+        XCTAssertLessThan(words.frame.minY, fieldTop)
         XCTAssertEqual(request.frame, place)
         keep("3b his new words")
     }
