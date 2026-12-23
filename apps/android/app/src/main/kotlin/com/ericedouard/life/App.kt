@@ -330,6 +330,7 @@ class App(application: Application) : AndroidViewModel(application) {
         voice.forget()
         sleptComputer.forget()
         store.pairedApps.forget()
+        store.profileChanges.forget()
         withContext(Dispatchers.IO) {
             store.reads.dropOthers()
             store.files.dropOthers()

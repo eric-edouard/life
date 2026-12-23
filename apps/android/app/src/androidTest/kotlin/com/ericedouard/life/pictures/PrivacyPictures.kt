@@ -38,6 +38,46 @@ class PrivacyPictures : Pictures() {
         see("Say what went wrong")
     }
 
+    @Test fun aboutYou() = at("settings-about-you", "Settings, About you", "What he told Life of himself, then what Life writes.", "privacy", Light, LargeText, life = ::withProfile) {
+        scrollTo("About you")
+        tap("About you")
+        see("2 goals")
+    }
+
+    @Test fun calledPage() = at("settings-called", "Settings, What Life calls you", "One line of his words, and Save.", "privacy", life = ::withProfile) {
+        openPart("What Life calls you")
+        see("Your name")
+    }
+
+    @Test fun goals() = at("settings-goals", "Settings, Goals", "His goals in his order, one open to reword or remove.", "privacy", Light, Dark, LargeText, life = ::withProfile) {
+        openPart("Goals")
+        tap("Run a half marathon")
+        see("Remove")
+    }
+
+    @Test fun languages() = at("settings-languages", "Settings, Languages", "The languages he reads, each with its Remove.", "privacy", life = ::withProfile) {
+        openPart("Languages")
+        see("Language code")
+    }
+
+    private fun Walk.openPart(title: String) {
+        scrollTo("About you")
+        tap("About you")
+        tap(title)
+    }
+
+    private fun withProfile(): MadeUpLife {
+        val settings = Json.parseToJsonElement(MadeUpLife.fixture("read_settings")!!).jsonObject
+        val profile = """{"called":"Sam","about":"Teaches pottery, lives by the river.","mayKeep":"Nothing about my health.","languages":["en","fr"],
+            "goals":[{"number":1,"text":"Run a half marathon","projects":[]},{"number":2,"text":"Open the pottery studio","projects":["studio"]}]}"""
+        return MadeUpLife(
+            mapOf(
+                "read_life_conversation" to MadeUpDay.thread,
+                "read_settings" to JsonObject(settings + ("profile" to Json.parseToJsonElement(profile))).toString(),
+            ),
+        )
+    }
+
     @Test fun sources() = at("settings-sources", "Settings, Data sources", "What Life reads now, each with its state, then what else it could.", "privacy", Light, Dark, LargeText) {
         scrollTo("Data sources")
         tap("Data sources")

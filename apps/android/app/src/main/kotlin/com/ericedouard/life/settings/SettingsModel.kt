@@ -90,6 +90,9 @@ class SettingsModel(
         return api
     }
 
+    /** Life, for a change about what `asked` shows; null once that pairing ended. */
+    internal fun apiOf(asked: SettingsView): LifeAPI? = current()?.takeIf { it.pairingId == asked.readFrom }
+
     private fun holds(api: LifeAPI) = current()?.pairingId == api.pairingId
 
     /** What `setting`'s row shows: his pick while it is on its way, else Life's value. Null: not known, a change's answer
@@ -263,7 +266,7 @@ class SettingsModel(
 
     /** A question in a page's own words, about what `asked` shows; his yes runs `yes`, under that pairing alone. */
     fun ask(asked: SettingsView, title: String, message: String, action: String, isDestructive: Boolean, yes: (LifeAPI) -> Unit) {
-        val api = current()?.takeIf { it.pairingId == asked.readFrom } ?: return
+        val api = apiOf(asked) ?: return
         show(SettingQuestion(title, message, action, isDestructive) { if (holds(api)) yes(api) })
     }
 

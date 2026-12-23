@@ -39,6 +39,7 @@ import com.ericedouard.life.settings.AiAccountActs
 import com.ericedouard.life.settings.NetworksModel
 import com.ericedouard.life.settings.SettingSwitch
 import com.ericedouard.life.settings.SettingsMap
+import com.ericedouard.life.settings.ProfileChanges
 import com.ericedouard.life.settings.SettingsModel
 import com.ericedouard.life.settings.SettingsStore
 import com.ericedouard.life.settings.SleepChoices
@@ -103,6 +104,7 @@ class Store(context: Context) {
     val aiAccounts by lazy { AiAccountActs(::api, settingsModel, scope) }
     val memorySwitch by lazy { SettingSwitch(settingsModel, scope, SettingsMap.MEMORY_AI) }
     val sleepChoices by lazy { SleepChoices(settingsModel, scope) }
+    val profileChanges by lazy { ProfileChanges(settingsModel, scope) }
     val pairedApps by lazy { PairedApps(settingsModel, scope) { pairing.load()?.endpoint?.clientId } }
 
     private val macLink by lazy { AppMacLink.of(context) }

@@ -12,7 +12,7 @@ import kotlinx.serialization.json.jsonArray
 /**
  * Life's answer to `read_settings`: the sections in its order, every setting, and what the home and the rows read beside
  * them. Each part is absent from an older computer's answer or a read narrowed past it. The parts only one area draws
- * (his profile, yesterday's notifications) are for that area to add.
+ * (yesterday's notifications) are for that area to add.
  */
 data class SettingsView(
     val version: String? = null,
@@ -36,6 +36,8 @@ data class SettingsView(
     val readFrom: String = "",
     /** What a person sets up once, in Life's order; null: the computer doesn't say it. */
     val setupSteps: List<ListedSetupStep>? = null,
+    /** Null: Life couldn't say, or this app couldn't read it. */
+    val profile: Profile? = null,
 ) {
     @Serializable data class Section(val id: String, val title: String)
 
@@ -115,6 +117,7 @@ data class SettingsView(
             val macSteps = rows("macSteps").mapNotNull { reading { LifeAPI.json.decodeFromJsonElement<MacStep>(it) } }
             val automation = part("automation")?.let { reading { LifeAPI.json.decodeFromJsonElement<Automation>(it) } }
             val aiOverview = part("aiOverview")?.let { reading { LifeAPI.json.decodeFromJsonElement<AiOverview>(it) } }
+            val profile = part("profile")?.let { reading { LifeAPI.json.decodeFromJsonElement<Profile>(it) } }
             val setupSteps = part("setupSteps")?.let { steps -> reading { steps.jsonArray } }
                 ?.mapNotNull { reading { LifeAPI.json.decodeFromJsonElement<ListedSetupStep>(it) } }
             val hostPower = part("hostPower")?.let { reading { LifeAPI.json.decodeFromJsonElement<HostPower>(it) } }
@@ -123,7 +126,7 @@ data class SettingsView(
                 .mapNotNull { (status, word) -> word.text?.let { status to it } }.toMap()
             return SettingsView(
                 answer["version"]?.text, sections, settings, macSteps, automation, stepWords, part("connectorAddress")?.text,
-                hostPower, aiOverview, hostUnlock, unread, pairedApps, readFrom, setupSteps,
+                hostPower, aiOverview, hostUnlock, unread, pairedApps, readFrom, setupSteps, profile,
             )
         }
 
