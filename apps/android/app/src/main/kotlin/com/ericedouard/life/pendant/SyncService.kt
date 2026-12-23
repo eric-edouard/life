@@ -63,6 +63,7 @@ class SyncService : Service() {
                 store.pendant.change { it.copy(syncing = true, queued = store.outbox.count) }
                 launch { keepLink(store) }
                 launch { keepTelling(store) }
+                launch { HeartbeatReporter(this@SyncService, store, wakeLock()).run() }
             }
         }
         return START_STICKY

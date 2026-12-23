@@ -12,6 +12,7 @@ import androidx.work.WorkerParameters
 import com.ericedouard.life.Store
 import com.ericedouard.life.maclink.AppMacLink
 import com.ericedouard.life.pairing.Half
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -41,6 +42,7 @@ class UploadWorker(context: Context, parameters: WorkerParameters) : CoroutineWo
             it.copy(
                 lastUpload = store.pendant.lastUpload.takeIf { t -> t > 0 },
                 uploadError = upload.exceptionOrNull()?.let { e -> e.message ?: "The upload failed" },
+                isUploadRefused = upload.exceptionOrNull().let { e -> e != null && e !is IOException },
                 queued = store.outbox.count,
             )
         }

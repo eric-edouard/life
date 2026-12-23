@@ -199,6 +199,8 @@ more case of `App.openRef`.
   one case of `PendantProblem`, with what it means, what to do and its fix. Neither the page nor an alert says what only the pendant knows: that it records, or keeps what it recorded. While the page is in front, a held link is copied every 10 seconds (30 in battery saver);
   an Omi that is let go of is never connected to more often, unless he taps Sync now (`NextCopy`).
 - `SyncSwitch.access` is Nearby devices for the page and setup alike: refused once, Android still asks; refused for good, or taken back with sync on, only its Settings help (`NearbyAccess`).
+- `Heartbeat` is what the phone says of itself to the server (states, times and counts, never a word or an address), `HeartbeatReporter` sends it while the
+  service runs: at once on news, each 15 minutes while Do Not Disturb or a call is on, else each 6 hours. One that did not arrive is not kept.
 - `SyncService.start` is the one way in, from the app in front, `BootReceiver` (a reboot, an update) and `PendantPresence` (Android sees the paired Omi in range,
   even after it ended the app; its scan takes an address for a public one, an Omi's is random: not proved to see it). `UploadWorker` sends the outbox, whether or not the service lives.
 - `PendantAlerts` decides what he is told about his Omi (the iPhone's `IncidentReducer` and `PendantChangeReducer`): each alert once, cleared only on

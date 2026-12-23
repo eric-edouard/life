@@ -64,6 +64,8 @@ data class PendantStatus(
     val phoneFree: Long? = null,
     val lastUpload: Long? = null,
     val uploadError: String? = null,
+    /** The computer answered and did not take it: more than a network that failed. */
+    val isUploadRefused: Boolean = false,
     val isUploading: Boolean = false,
     /** Records on this phone and not yet on his computer. */
     val queued: Long = 0,

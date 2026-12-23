@@ -227,9 +227,9 @@ equivalents come from platform knowledge, not a docs check: confirm each API aga
 | C150 | Where the owner was: a fix every 5 min, and visits | `Life/Pendant/LocationRecorder.swift` | `POST /location-history` | missing | Fused location with a `location` service type. No visit API: derive stays | S11 |
 | C151 | Place names for those fixes | same | same | missing | `Geocoder`, or leave blank | |
 | C152 | Location off when paused or not allowed, with a way to Settings | `Permissions.swift` | | missing | Background location is a second, separate grant | |
-| C153 | Life holds ordinary interruptions while the owner is in Focus | `Life/Health/HealthReporter.swift` | `POST /health/heartbeat` `focus` | missing | `getCurrentInterruptionFilter()` | S12 |
-| C154 | Life knows the owner is on a call | same | same, `onCall` | missing | `AudioManager.getMode()`, no phone permission | |
-| C155 | Life can explain missing speech: battery, storage, backlog, failing uploads | `Kit/Health/Heartbeat.swift` | same | missing | Same heartbeat, 6 h at most plus changes | S12 |
+| C153 | Life holds ordinary interruptions while the owner is in Focus | `Life/Health/HealthReporter.swift` | `POST /health/heartbeat` `focus` | done | `pendant/Heartbeat`, from `currentInterruptionFilter`; only while sync is on | S12 |
+| C154 | Life knows the owner is on a call | same | same, `onCall` | done | `pendant/Heartbeat`, from `AudioManager.mode`, no permission | |
+| C155 | Life can explain missing speech: battery, storage, backlog, failing uploads | `Kit/Health/Heartbeat.swift` | same | done | `pendant/Heartbeat`, `HeartbeatReporter`; an Omi never says whether it records | S12 |
 | C156 | Crashes and errors are reported by themselves, never with content | `HealthReporter.swift`, `Kit/Health` | `POST /diagnostics`, `/events` | missing | `ApplicationExitInfo`, an uncaught handler | S12 |
 | C157 | Sounds and taps confirm key actions across the app | `Haptics` calls in `Life/` | | missing | `HapticFeedbackConstants` | |
 

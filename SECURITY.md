@@ -572,6 +572,9 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
 - The Android app asks Android itself to check it is him (`BiometricPrompt`, the `USE_BIOMETRIC` permission) before it answers
   a Face ID check card. Android keeps his fingerprint, his face and his screen lock to itself: Life hears only that the check passed
   or why it did not, and sends only `ownerVerified: true` to his own computer.
+- The Android app tells his own computer whether Do Not Disturb is on and whether he is on a call, yes or no only, so Life holds
+  what can wait. Never which mode, who with, or in which app
+  (`apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/Heartbeat.kt`).
 - When he chooses his Omi in the Android app, Android asks him to let Life use it as this phone's companion device: Android then watches for that Omi's Bluetooth
   address and wakes Life when it is near (`apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/PendantPresence.kt`).
   The watching stays on the phone; nothing is sent. Off: refuse it, or remove Life's companion device in Android's settings.

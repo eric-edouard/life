@@ -528,6 +528,14 @@
       "name": "Omi nearby wake-up",
       "description": "Pairs the chosen Omi as a companion device so Android restarts sync when it is in range."
     },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/Heartbeat.kt": {
+      "name": "Android phone health report",
+      "description": "Decides when the phone reports how sync, the pendant and the phone are doing, and what the report says."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/HeartbeatReporter.kt": {
+      "name": "Android phone health reporter",
+      "description": "Sends the phone's health report to the voice server while sync runs, with Do Not Disturb and calls as yes or no."
+    },
     "apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/RingDrain.kt": {
       "name": "Android Omi recording copy",
       "description": "Copies the recordings stored on an Omi to the phone and frees each part once saved."
