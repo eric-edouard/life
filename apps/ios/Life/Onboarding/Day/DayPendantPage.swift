@@ -162,6 +162,10 @@ struct DayPendantPage: View {
     }
 
     private var lead: String {
+        if !isConnected, isSearching {
+            return "Keep it close to this iPhone.\n"
+                + (kind == .limitless ? "A steady blue light" : "A red or green light") + " means it’s ready."
+        }
         guard isConnected else { return failure == nil ? "Keep it close to this iPhone." : "" }
         return CaptureStore.pairedKind == .limitless
             ? "Older recordings arrive in the background."

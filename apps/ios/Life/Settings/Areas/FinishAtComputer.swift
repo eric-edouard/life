@@ -44,8 +44,10 @@ struct FinishAtComputer: View {
             stage: stage, isOpening: isOpening, failure: stage.state == .noAnswer ? nil : failure
         ) { if [.done, .leftOff].contains(stage.state) { onDone() } else { open() } }
         .onChange(of: now, initial: true) { if presence.isShown { last = now } }
-        .onChange(of: now.state) { _, now in
+        .onChange(of: now.state) { was, now in
             failure = nil
+            // Its window closed there: opening it is the next thing again.
+            if now == .ask, was == .open || was == .locked { hasOpened = false }
             if now == .done { Haptics.play(.success) }
         }
         .task { if opensAtOnce, stage.state == .ask { open() } }

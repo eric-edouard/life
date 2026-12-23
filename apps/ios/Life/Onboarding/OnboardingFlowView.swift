@@ -187,7 +187,8 @@ struct OnboardingFlowView: View {
     private func start() {
         guard !hasStarted else { return }
         hasStarted = true
-        onboarding.change { $0.leaveSkippedForLater() }
+        // A phone that finished setup and only pairs again keeps what it said no to.
+        if onboarding.record.showsFlow { onboarding.change { $0.leaveSkippedForLater() } }
         if !life.isPaired || life.pairOffer?.isFirst == true {
             flow.reset(to: .pair)
         } else if let page = onboarding.record.page.flatMap(SetupPage.init) {
