@@ -3599,7 +3599,7 @@
       "count": 9
     },
     "typescript/strict-boolean-expressions": {
-      "count": 12
+      "count": 11
     }
   },
   "apps/server/src/host/messaging/chat-sync.test.ts": {
