@@ -308,7 +308,7 @@ private struct ComputerStepLine: View {
             let mac = steps.map {
                 #"{"id":"\#($0.id)","label":"\#($0.label)","caption":"\#($0.caption)","section":"host","status":"\#($0.status)","canOpen":true}"#
             }
-            let skipped = steps.filter(\.isSkipped).map {
+            let skipped = steps.filter { $0.isSkipped }.map {
                 #"{"id":"\#($0.id)","label":"\#($0.label)","gain":"","state":"skipped","isSkippable":true,"macStep":"\#($0.id)"}"#
             }
             let text = """
