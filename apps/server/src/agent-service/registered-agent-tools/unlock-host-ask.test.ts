@@ -12,7 +12,7 @@ import { OWNER_ASKER } from "../../core/life-names";
 import type { Caller } from "../../host/connector/tool-call";
 import { connectorCallerOf } from "../../host/http/tools/shared-write";
 import { submitRequestAtConnector } from "../../host/http/tools/submit-request-for-owner";
-import { readOpenRequestForOwner } from "../../host/inbox/inbox";
+import { readOpenRequestForOwner } from "../../host/open-requests/open-requests";
 import { answerWithResult } from "../../host/owner-requests/answer-result";
 import {
   FACE_ID_DEADLINE_MS,
@@ -297,7 +297,7 @@ describe("ask_owner_to_unlock_host", () => {
         { cardVersion: card.cardVersion, options: ["unlock"] },
         phone
       )
-    ).rejects.toThrow("Confirm on your iPhone.");
+    ).rejects.toThrow("Confirm on your phone.");
     await expect(
       requestOwnerFaceId({ ref: card.id }, caller(), { hasPhone: () => true })
     ).rejects.toThrow("is no Face ID check");

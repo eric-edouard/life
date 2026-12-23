@@ -19,6 +19,8 @@ struct PendantComposer {
 /// as every field's (`FieldDictationRun`); its keys are Kit's rule (`Composer.keys`).
 struct AskComposer<Plus: View>: View {
     let prompt: String
+    /// `prompt` as VoiceOver says it, when it needs more words.
+    var spokenPrompt: String?
     /// Predicted follow-up prompt offered in place of `prompt` when empty and not dictating; Space fills it.
     var promptSuggestion: String?
     /// Active pendant wake-word request shown inside the composer pill while listening or confirming.
@@ -45,7 +47,10 @@ struct AskComposer<Plus: View>: View {
     internal var textFieldID: String = "composer"
 
     var beganComposing: (() -> Void)?
+    /// Set once to start listening with no tap, as soon as the app is in front; taken back here.
+    var startsTalking: Binding<Bool> = .constant(false)
 
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.displayScale) private var displayScale
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -105,7 +110,7 @@ struct AskComposer<Plus: View>: View {
                     .transition(.identity)
                     .tint(Palette.fg)
                     .accessibilityLabel(
-                        offeredSuggestion.map { "\($0), Space to use" } ?? prompt
+                        offeredSuggestion.map { "\($0), Space to use" } ?? spokenPrompt ?? prompt
                     )
                     .focused(focused)
                     .lineLimit(
@@ -175,12 +180,7 @@ struct AskComposer<Plus: View>: View {
                     } else {
                         DictationKeys(
                             dictation: dictation, hasWords: keys == .send(isLit: true), send: { send(text) },
-                            start: {
-                                Motion.animate(Motion.keyboard) {
-                                    isDictationShown = true
-                                    run.start(text: text, focused: focused)
-                                }
-                            },
+                            start: startDictation,
                             isCard: true,
                             isDictating: isDictationShown,
                             stop: keys == .stop ? stop : nil,
@@ -231,6 +231,11 @@ struct AskComposer<Plus: View>: View {
                 run: run, text: $text, listens: false, focused: focused, resetKey: resetKey,
                 recoveryTarget: recoveryTarget, target: .composer, send: send)
         )
+        .onChange(of: startsTalking.wrappedValue && scenePhase == .active, initial: true) { _, isAsked in
+            guard isAsked else { return }
+            startsTalking.wrappedValue = false
+            if dictation.phase == .rest { startDictation() }
+        }
         .onChange(
             of: Composer.isComposing(isDictating: dictation.phase != .rest, isFocused: focused.wrappedValue, text: text)
         ) { _, active in
@@ -285,6 +290,13 @@ struct AskComposer<Plus: View>: View {
             if old.isEmpty, new.count > 1 {
                 run.selection = TextSelection(insertionPoint: new.endIndex)
             }
+        }
+    }
+
+    private func startDictation() {
+        Motion.animate(Motion.keyboard) {
+            isDictationShown = true
+            run.start(text: text, focused: focused)
         }
     }
 

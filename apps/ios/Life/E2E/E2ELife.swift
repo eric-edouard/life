@@ -42,8 +42,8 @@ import LifeTransport
 
         /// The stores' clock: from the instant `-e2eClock` gives, ticking (a stopped clock dates every read alike, so the
         /// store never sees a newer one).
-        internal static let now: @Sendable () -> Date = {
-            let start = defaults.string(forKey: "e2eClock").flatMap { try? Date($0, strategy: .iso8601) }
+        internal nonisolated static let now: @Sendable () -> Date = {
+            let start = UserDefaults.standard.string(forKey: "e2eClock").flatMap { try? Date($0, strategy: .iso8601) }
             let launched = Date()
             return { start.map { $0 + Date().timeIntervalSince(launched) } ?? Date() }
         }()
@@ -168,6 +168,7 @@ import LifeTransport
                     let step = FakeLife.step(in: dir)
                     guard step != seen else { continue }
                     seen = step
+                    if defaults.bool(forKey: "e2eHeyLife") { E2EHeyLife.reach(step, on: life.thread) }
                     await life.refresh()
                 }
             }
@@ -215,6 +216,8 @@ import LifeTransport
         var items: [String] = []
         /// The answer's words before its block (`life:` links to open a page from); by default a line that counts the asks ("Five things wait on you:").
         var text: String?
+        /// Life's answers to what he says after his first words, in order; the last one stands for the rest.
+        internal var replies: [String]?
         /// Also paired to the fake voice server (`FakeLife.voiceHost`), which answers a cited turn and conversation from
         /// the server's wire fixtures (`turn-clip`, `conversation`).
         internal var voice: VoiceServer?
@@ -258,6 +261,8 @@ import LifeTransport
             var used: Set<Int> = []
             /// An answered ask's first result: a repeat of the same answer gets it, under any key.
             var answered: [String: String] = [:]
+            /// The keys of his asks so far, in order: a scenario's `replies` go by it.
+            var askKeys: [String] = []
             /// What Settings’ Messaging networks wrote and Life kept: each network's notify level (nil: the default) and each
             /// signal's per network, served by every later `read_chat_list` (`kept(in:)`).
             var notify: [String: String?] = [:]
@@ -614,6 +619,14 @@ import LifeTransport
             return text(E2EChatFilters.applied(to: list, caught: chats, filter: arguments["filter"] as? String))
         }
 
+        private static func order(ofAsk key: String) -> Int {
+            state.withLock { held in
+                if let at = held?.askKeys.firstIndex(of: key) { return at }
+                held?.askKeys.append(key)
+                return (held?.askKeys.count ?? 1) - 1
+            }
+        }
+
         private static func object(_ text: String) -> [String: Any]? {
             object(Data(text.utf8))
         }
@@ -717,6 +730,32 @@ import LifeTransport
             return text.replacing("@askKey", with: ask?["key"] as? String ?? "")
         }
 
+        /// The reminder a tap answers, as Life would have it after: `read`'s own, moved on.
+        private static func answered(_ tap: [String: Any], in read: [String: Any]) -> [String: Any] {
+            let items = read["items"] as? [[String: Any]] ?? []
+            let all = items.flatMap { item in
+                [item["reminder"] as? [String: Any]].compactMap(\.self)
+                    + (item["reminders"] as? [[String: Any]] ?? [])
+            }
+            guard var reminder = all.last(where: { $0["id"] as? String == tap["id"] as? String }) else { return [:] }
+            reminder["revision"] = tap["revision"]
+            let answer = tap["answer"] as? String ?? ""
+            if answer == "undo" {
+                reminder["undo"] = nil
+                reminder["revision"] = (tap["revision"] as? Int ?? 1) + 1
+                return reminder
+            }
+            reminder["state"] = ["done": "done", "later": "later", "stop": "stopped"][answer]
+            reminder["undo"] = true
+            if answer == "stop" {
+                reminder["revision"] = (tap["revision"] as? Int ?? 1) + 1
+            } else {
+                reminder["answeredAt"] = E2E.now().ISO8601Format()
+                reminder["again"] = tap["at"]
+            }
+            return reminder
+        }
+
         /// One `tools/call`.
         private func tool(
             held: Held, step: Int, steps: [E2EScenario.Step], log: ([String: Any]) -> Void
@@ -768,6 +807,12 @@ import LifeTransport
                 }
                 return ended(reply.text, isError: reply.isError, lines: reply.lines, pace: reply.pace)
             case "ask_life":
+                if let reminder = arguments["reminder"] as? [String: Any] {
+                    log(["tool": tool, "reminder": reminder])
+                    let path = steps.reversed().compactMap { $0.reads?["read_life_conversation"] }.first
+                    let read = path.map { fixture($0, in: held) }.flatMap(Self.object) ?? [:]
+                    return ended(Self.text(["done": true, "reminder": Self.answered(reminder, in: read)]))
+                }
                 guard let words = arguments["words"] as? String else {
                     if arguments["opened"] as? Bool == true, steps.last?.speaksFirst == true {
                         Self.advance(from: step, in: held.dir)
@@ -797,9 +842,11 @@ import LifeTransport
                     ? ""
                     : "\n\n```life:items\n" + Self.text(held.scenario.items) + "\n```"
                 let lead = held.scenario.text ?? Self.lead(counting: held.scenario.items.count)
-                let text = lead + blocks
+                let nth = held.scenario.replies == nil ? 0 : Self.order(ofAsk: key ?? words)
+                let later = held.scenario.replies.flatMap { nth == 0 ? nil : $0.dropFirst(nth - 1).first ?? $0.last }
+                let text = later ?? lead + blocks
                 let reply: [String: Any] = [
-                    "kind": "reply", "entry": 901, "text": text, "refs": held.scenario.items, "acts": [],
+                    "kind": "reply", "entry": 901 + nth, "text": text, "refs": held.scenario.items, "acts": [],
                 ]
                 let spokenWords = lead.split(separator: " ").map(String.init)
                 let spoken: [[String: Any]] =

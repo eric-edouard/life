@@ -38,7 +38,7 @@
         "pages": 0
       },
       "title": "Get the lease signed and back to Hélène Aubert",
-      "openingPart": "now",
+      "isWaitingOnOwner": true,
       "cardVersion": "0000000000000000"
     },
     {
@@ -93,7 +93,7 @@
             "pages": 0
           },
           "title": "A name Life can’t place: “Hélène A.”, on WhatsApp",
-          "openingPart": "questions",
+          "isWaitingOnOwner": false,
           "cardVersion": "0000000000000000"
         }
       ],
@@ -152,7 +152,7 @@
         "pages": 0
       },
       "title": "Tell Hélène the signed lease is on its way",
-      "openingPart": "now",
+      "isWaitingOnOwner": true,
       "cardVersion": "0000000000000000"
     },
     {
@@ -208,7 +208,7 @@
         "to": "Sam"
       },
       "title": "Where Mum’s lunch should be",
-      "openingPart": "now",
+      "isWaitingOnOwner": true,
       "cardVersion": "0000000000000000"
     },
     {
@@ -264,7 +264,7 @@
         "to": "Sam"
       },
       "title": "A name with no person: “Bastien Morel”",
-      "openingPart": "now",
+      "isWaitingOnOwner": false,
       "cardVersion": "0000000000000000"
     },
     {
@@ -329,7 +329,7 @@
         "pages": 0
       },
       "title": "Pay the dive course deposit",
-      "openingPart": "now",
+      "isWaitingOnOwner": true,
       "cardVersion": "0000000000000000"
     },
     {
@@ -390,7 +390,7 @@
         "pages": 0
       },
       "title": "Pay the dive course deposit",
-      "openingPart": "now",
+      "isWaitingOnOwner": true,
       "cardVersion": "0000000000000000"
     },
     {
@@ -452,7 +452,7 @@
         "pages": 0
       },
       "title": "Pay the dive course deposit",
-      "openingPart": "now",
+      "isWaitingOnOwner": true,
       "cardVersion": "0000000000000000"
     },
     {
@@ -511,7 +511,7 @@
         "pages": 0
       },
       "title": "Pay the flat’s internet bill",
-      "openingPart": "now",
+      "isWaitingOnOwner": true,
       "cardVersion": "0000000000000000"
     },
     {
@@ -549,7 +549,7 @@
         "pages": 0
       },
       "title": "Book the dive gear",
-      "openingPart": "now",
+      "isWaitingOnOwner": true,
       "cardVersion": "0000000000000000"
     },
     {
@@ -605,7 +605,7 @@
         "to": "Sam"
       },
       "title": "A name with no person: “Atelier Morel”",
-      "openingPart": "now",
+      "isWaitingOnOwner": false,
       "cardVersion": "0000000000000000"
     },
     {
@@ -720,7 +720,7 @@
         "to": "Sam"
       },
       "title": "A name with no person: “Marc”",
-      "openingPart": "now",
+      "isWaitingOnOwner": false,
       "cardVersion": "0000000000000000"
     },
     {
@@ -756,7 +756,7 @@
         "pages": 0
       },
       "title": "Quote for Nora Keller, step 7",
-      "openingPart": "now",
+      "isWaitingOnOwner": true,
       "cardVersion": "0000000000000000"
     },
     {
@@ -792,7 +792,7 @@
         "pages": 0
       },
       "title": "Quote for Nora Keller, step 8",
-      "openingPart": "now",
+      "isWaitingOnOwner": true,
       "cardVersion": "0000000000000000"
     },
     {
@@ -828,7 +828,7 @@
         "pages": 0
       },
       "title": "Quote for Nora Keller, step 9",
-      "openingPart": "now",
+      "isWaitingOnOwner": true,
       "cardVersion": "0000000000000000"
     },
     {
@@ -864,7 +864,7 @@
         "pages": 0
       },
       "title": "Quote for Nora Keller, step 10",
-      "openingPart": "now",
+      "isWaitingOnOwner": true,
       "cardVersion": "0000000000000000"
     },
     {
@@ -900,7 +900,7 @@
         "pages": 0
       },
       "title": "Quote for Nora Keller, step 11",
-      "openingPart": "now",
+      "isWaitingOnOwner": true,
       "cardVersion": "0000000000000000"
     },
     {
@@ -936,7 +936,7 @@
         "pages": 0
       },
       "title": "Quote for Nora Keller, step 12",
-      "openingPart": "now",
+      "isWaitingOnOwner": true,
       "cardVersion": "0000000000000000"
     },
     {
@@ -1036,7 +1036,7 @@
         "pages": 0
       },
       "title": "A voice from Sunday, 12 minutes",
-      "openingPart": "questions",
+      "isWaitingOnOwner": false,
       "cardVersion": "0000000000000000"
     },
     {
@@ -1141,7 +1141,7 @@
         "pages": 0
       },
       "title": "A voice from Saturday, 4 minutes with Sam",
-      "openingPart": "questions",
+      "isWaitingOnOwner": false,
       "cardVersion": "0000000000000000"
     },
     {
@@ -1186,7 +1186,7 @@
         "pages": 0
       },
       "title": "Place a Contacts card",
-      "openingPart": "now",
+      "isWaitingOnOwner": false,
       "cardVersion": "0000000000000000"
     },
     {
@@ -1240,7 +1240,7 @@
         "pages": 0
       },
       "title": "A name Life can’t place: “Idris B.”, on WhatsApp",
-      "openingPart": "questions",
+      "isWaitingOnOwner": false,
       "cardVersion": "0000000000000000"
     },
     {
@@ -1296,7 +1296,7 @@
         "to": "Sam"
       },
       "title": "Idris Benali owed Sam the supplier price",
-      "openingPart": "done",
+      "isWaitingOnOwner": false,
       "cardVersion": "0000000000000000"
     },
     {
@@ -1360,7 +1360,7 @@
         "pages": 0
       },
       "title": "A voice from Sunday, 8 seconds",
-      "openingPart": "questions",
+      "isWaitingOnOwner": false,
       "cardVersion": "0000000000000000"
     },
     {
@@ -1415,51 +1415,7 @@
       },
       "title": "A name Life can’t place: “Cam”, on WhatsApp",
       "context": "> Cam: on se voit samedi au marché ?\n\n*WhatsApp, Mon 9 Nov*",
-      "openingPart": "questions",
-      "cardVersion": "0000000000000000"
-    },
-    {
-      "asker": "life",
-      "clips": [],
-      "context": "Camille proposed Chez Odile on Saturday; you said you would handle it.",
-      "goal": "A table for eight at Chez Odile on Friday 27th.",
-      "group": "new matter",
-      "likelyPeople": [],
-      "links": [],
-      "matter": {
-        "id": "matter_table",
-        "name": "Table for Mum’s 60th"
-      },
-      "options": [
-        {
-          "id": "start",
-          "label": "Start an agent",
-          "icon": "agent"
-        },
-        {
-          "id": "dismiss",
-          "label": "No agent",
-          "icon": "no"
-        }
-      ],
-      "pushId": "push_card_found",
-      "question": "Start an agent on this?",
-      "ref": "card_found",
-      "ridesOn": {
-        "matterIds": ["matter_table"],
-        "matters": 1,
-        "observations": 14,
-        "pages": 0
-      },
-      "said": {
-        "at": "2026-11-14T18:00:00",
-        "by": "Camille Vance",
-        "channel": "whatsapp",
-        "text": "On réserve chez Odile vendredi ?",
-        "to": "Camille Vance"
-      },
-      "title": "a table for Mum’s 60th",
-      "openingPart": "questions",
+      "isWaitingOnOwner": false,
       "cardVersion": "0000000000000000"
     },
     {
@@ -1531,7 +1487,7 @@
         "text": "I need to call the roofer back",
         "to": null
       },
-      "openingPart": null,
+      "isWaitingOnOwner": false,
       "cardVersion": "0000000000000000"
     },
     {
@@ -1603,7 +1559,7 @@
         "text": "I need to send Idris the March quote",
         "to": null
       },
-      "openingPart": null,
+      "isWaitingOnOwner": false,
       "cardVersion": "0000000000000000"
     },
     {
@@ -1675,7 +1631,7 @@
         "text": "I need to ask the council about the shed",
         "to": null
       },
-      "openingPart": null,
+      "isWaitingOnOwner": false,
       "cardVersion": "0000000000000000"
     },
     {
@@ -1747,7 +1703,7 @@
         "text": "I need to reply to Camille about Saturday",
         "to": null
       },
-      "openingPart": null,
+      "isWaitingOnOwner": false,
       "cardVersion": "0000000000000000"
     },
     {
@@ -1819,7 +1775,7 @@
         "text": "I need to book the car service",
         "to": null
       },
-      "openingPart": null,
+      "isWaitingOnOwner": false,
       "cardVersion": "0000000000000000"
     },
     {
@@ -1891,7 +1847,7 @@
         "text": "I need to thank Paul for the boxes",
         "to": null
       },
-      "openingPart": null,
+      "isWaitingOnOwner": false,
       "cardVersion": "0000000000000000"
     },
     {
@@ -1963,7 +1919,7 @@
         "text": "I need to renew the parking permit",
         "to": null
       },
-      "openingPart": null,
+      "isWaitingOnOwner": false,
       "cardVersion": "0000000000000000"
     },
     {
@@ -2035,7 +1991,7 @@
         "text": "I need to answer Nora about the plans",
         "to": null
       },
-      "openingPart": null,
+      "isWaitingOnOwner": false,
       "cardVersion": "0000000000000000"
     },
     {
@@ -2107,7 +2063,7 @@
         "text": "I need to measure the kitchen window",
         "to": null
       },
-      "openingPart": null,
+      "isWaitingOnOwner": false,
       "cardVersion": "0000000000000000"
     },
     {
@@ -2179,7 +2135,7 @@
         "text": "I need to pick the worktop colour",
         "to": null
       },
-      "openingPart": null,
+      "isWaitingOnOwner": false,
       "cardVersion": "0000000000000000"
     },
     {
@@ -2251,7 +2207,7 @@
         "text": "I need to ask Inès for the site plan",
         "to": null
       },
-      "openingPart": null,
+      "isWaitingOnOwner": false,
       "cardVersion": "0000000000000000"
     },
     {
@@ -2323,7 +2279,7 @@
         "text": "I need to send the gutter photos",
         "to": null
       },
-      "openingPart": null,
+      "isWaitingOnOwner": false,
       "cardVersion": "0000000000000000"
     },
     {
@@ -2395,7 +2351,7 @@
         "text": "I need to find the boiler manual",
         "to": null
       },
-      "openingPart": null,
+      "isWaitingOnOwner": false,
       "cardVersion": "0000000000000000"
     },
     {
@@ -2467,7 +2423,7 @@
         "text": "I need to ask Samir about the beam",
         "to": null
       },
-      "openingPart": null,
+      "isWaitingOnOwner": false,
       "cardVersion": "0000000000000000"
     },
     {
@@ -2539,7 +2495,7 @@
         "text": "I need to book the chimney sweep",
         "to": null
       },
-      "openingPart": null,
+      "isWaitingOnOwner": false,
       "cardVersion": "0000000000000000"
     },
     {
@@ -2611,7 +2567,7 @@
         "text": "I need to check the fence line",
         "to": null
       },
-      "openingPart": null,
+      "isWaitingOnOwner": false,
       "cardVersion": "0000000000000000"
     },
     {
@@ -2683,7 +2639,7 @@
         "text": "I need to order the shed base",
         "to": null
       },
-      "openingPart": null,
+      "isWaitingOnOwner": false,
       "cardVersion": "0000000000000000"
     },
     {
@@ -2755,7 +2711,7 @@
         "text": "I need to send Camille the photos",
         "to": null
       },
-      "openingPart": null,
+      "isWaitingOnOwner": false,
       "cardVersion": "0000000000000000"
     },
     {
@@ -2827,7 +2783,7 @@
         "text": "I need to book the restaurant for her birthday",
         "to": null
       },
-      "openingPart": null,
+      "isWaitingOnOwner": false,
       "cardVersion": "0000000000000000"
     },
     {
@@ -2899,7 +2855,7 @@
         "text": "I need to follow up on Passport for Léa",
         "to": null
       },
-      "openingPart": null,
+      "isWaitingOnOwner": false,
       "cardVersion": "0000000000000000"
     },
     {
@@ -2971,7 +2927,7 @@
         "text": "I need to close Passport for Léa for good",
         "to": null
       },
-      "openingPart": null,
+      "isWaitingOnOwner": false,
       "cardVersion": "0000000000000000"
     },
     {
@@ -3043,7 +2999,7 @@
         "text": "I need to follow up on Bike repair",
         "to": null
       },
-      "openingPart": null,
+      "isWaitingOnOwner": false,
       "cardVersion": "0000000000000000"
     },
     {
@@ -3115,7 +3071,7 @@
         "text": "I need to close Bike repair for good",
         "to": null
       },
-      "openingPart": null,
+      "isWaitingOnOwner": false,
       "cardVersion": "0000000000000000"
     },
     {
@@ -3187,7 +3143,7 @@
         "text": "I need to follow up on Dentist follow-up",
         "to": null
       },
-      "openingPart": null,
+      "isWaitingOnOwner": false,
       "cardVersion": "0000000000000000"
     },
     {
@@ -3259,7 +3215,7 @@
         "text": "I need to close Dentist follow-up for good",
         "to": null
       },
-      "openingPart": null,
+      "isWaitingOnOwner": false,
       "cardVersion": "0000000000000000"
     },
     {
@@ -3331,7 +3287,7 @@
         "text": "I need to follow up on Gym membership",
         "to": null
       },
-      "openingPart": null,
+      "isWaitingOnOwner": false,
       "cardVersion": "0000000000000000"
     },
     {
@@ -3403,7 +3359,7 @@
         "text": "I need to close Gym membership for good",
         "to": null
       },
-      "openingPart": null,
+      "isWaitingOnOwner": false,
       "cardVersion": "0000000000000000"
     },
     {
@@ -3475,7 +3431,7 @@
         "text": "I need to follow up on Old laptop sale",
         "to": null
       },
-      "openingPart": null,
+      "isWaitingOnOwner": false,
       "cardVersion": "0000000000000000"
     },
     {
@@ -3547,7 +3503,7 @@
         "text": "I need to close Old laptop sale for good",
         "to": null
       },
-      "openingPart": null,
+      "isWaitingOnOwner": false,
       "cardVersion": "0000000000000000"
     },
     {
@@ -3619,7 +3575,7 @@
         "text": "I need to follow up on Garden table",
         "to": null
       },
-      "openingPart": null,
+      "isWaitingOnOwner": false,
       "cardVersion": "0000000000000000"
     },
     {
@@ -3691,7 +3647,7 @@
         "text": "I need to close Garden table for good",
         "to": null
       },
-      "openingPart": null,
+      "isWaitingOnOwner": false,
       "cardVersion": "0000000000000000"
     },
     {
@@ -3763,7 +3719,7 @@
         "text": "I need to follow up on Piano lessons",
         "to": null
       },
-      "openingPart": null,
+      "isWaitingOnOwner": false,
       "cardVersion": "0000000000000000"
     },
     {
@@ -3835,7 +3791,7 @@
         "text": "I need to close Piano lessons for good",
         "to": null
       },
-      "openingPart": null,
+      "isWaitingOnOwner": false,
       "cardVersion": "0000000000000000"
     },
     {
@@ -3907,7 +3863,7 @@
         "text": "I need to follow up on Tax letter 2025",
         "to": null
       },
-      "openingPart": null,
+      "isWaitingOnOwner": false,
       "cardVersion": "0000000000000000"
     },
     {
@@ -3979,7 +3935,7 @@
         "text": "I need to close Tax letter 2025 for good",
         "to": null
       },
-      "openingPart": null,
+      "isWaitingOnOwner": false,
       "cardVersion": "0000000000000000"
     },
     {
@@ -4051,7 +4007,7 @@
         "text": "I need to follow up on Phone contract",
         "to": null
       },
-      "openingPart": null,
+      "isWaitingOnOwner": false,
       "cardVersion": "0000000000000000"
     },
     {
@@ -4123,7 +4079,7 @@
         "text": "I need to close Phone contract for good",
         "to": null
       },
-      "openingPart": null,
+      "isWaitingOnOwner": false,
       "cardVersion": "0000000000000000"
     },
     {
@@ -4195,7 +4151,7 @@
         "text": "I need to follow up on Storage unit",
         "to": null
       },
-      "openingPart": null,
+      "isWaitingOnOwner": false,
       "cardVersion": "0000000000000000"
     },
     {
@@ -4267,7 +4223,7 @@
         "text": "I need to close Storage unit for good",
         "to": null
       },
-      "openingPart": null,
+      "isWaitingOnOwner": false,
       "cardVersion": "0000000000000000"
     }
   ],

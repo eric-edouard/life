@@ -49,6 +49,34 @@ class PendantReadingTest {
         assertTrue(old.means, "3.0.19" in old.means)
     }
 
+    @Test fun settingsHomeAndTheTabsSayWhatThePageSays() {
+        fun home(status: PendantStatus, isSyncOn: Boolean = true, access: NearbyAccess = NearbyAccess.Allowed) =
+            read(status, isSyncOn = isSyncOn, access = access).inShort(status.uploadError, isSyncOn) { "9:41" }
+        val failed = copied.copy(uploadError = "Made up")
+        assertEquals(PendantReading.InShort("Synced to this phone at 9:41", needsHim = false, isOn = true), home(copied))
+        assertEquals(PendantReading.InShort("Synced to this phone at 9:41. The last upload failed.", needsHim = true, isOn = true), home(failed))
+        assertEquals("a pause he chose", PendantReading.InShort("Sync is off", needsHim = false, isOn = false), home(failed.copy(syncing = false), isSyncOn = false))
+        assertEquals(
+            "left in another room", PendantReading.InShort("Out of range", needsHim = false, isOn = true), home(copied.after(LinkState.Waiting, NOW - 120_000)),
+        )
+        assertEquals(
+            PendantReading.InShort("Not connected. Turn on Bluetooth.", needsHim = true, isOn = true), home(copied.copy(link = PendantLink.BluetoothOff)),
+        )
+        assertEquals(
+            "away, and its storage is full too",
+            PendantReading.InShort("Out of range. Keep it near your phone until it syncs.", needsHim = true, isOn = true),
+            home(copied.after(LinkState.Waiting, NOW - 120_000).let { it.copy(omi = it.omi.copy(storageFree = 0.0)) }),
+        )
+        assertEquals(
+            "taken back, with sync still on", PendantReading.InShort("Not connected. Allow Nearby devices for Life.", needsHim = true, isOn = true),
+            home(copied.copy(syncing = false), access = NearbyAccess.NotAsked),
+        )
+        assertEquals(
+            "a pause, refused for good", PendantReading.InShort("Sync is off", needsHim = false, isOn = false),
+            home(copied, isSyncOn = false, access = NearbyAccess.Refused),
+        )
+    }
+
     @Test fun withNoOmiWhatStopsTheSearchIsSaid() {
         fun without(access: NearbyAccess, isSyncOn: Boolean = true, link: PendantLink = PendantLink.Away) =
             read(PendantStatus(link = link), hasPendant = false, isSyncOn, access)

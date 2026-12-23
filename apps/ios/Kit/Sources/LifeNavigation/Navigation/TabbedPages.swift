@@ -79,30 +79,18 @@ public final class TabbedPages<Page: TabbedPage> {
         set { setPath(of: .life, to: newValue) }
     }
 
-    /// Inbox's `NavigationStack` path (`InboxTab`).
-    public var inboxPath: [Shown] {
-        get { pages(in: .inbox) }
-        set { setPath(of: .inbox, to: newValue) }
-    }
-
     /// Messaging's `NavigationStack` path.
     public var messagingPath: [Shown] {
         get { pages(in: .messaging) }
         set { setPath(of: .messaging, to: newValue) }
     }
 
-    /// The path whose pushed Ask/Matter/Profile pages `AskField` speaks to: Inbox's when on Inbox, else Life's.
-    private var askFieldPath: [Shown] { selectedTab == .inbox ? inboxPath : lifePath }
+    /// The Ask/Matter/Profile pages `AskField` speaks to: Life's. They change only on an actual push or dismiss, never
+    /// on a tab switch, so a draft edit stays intact until its page closes.
+    public var fieldPages: [Shown] { lifePath.filter(\.what.isFieldPage) }
 
-    /// The Ask/Matter/Profile pages `AskField` speaks to on the active Life or Inbox tab.
-    public var fieldPages: [Shown] { askFieldPath.filter(\.what.isFieldPage) }
-
-    /// Every mounted Ask/Matter/Profile page across both Life and Inbox stacks: changes only on actual push/dismiss,
-    /// never on a tab switch, so inactive-tab draft edits stay intact until their page actually closes.
-    public var allFieldPages: [Shown] { (lifePath + inboxPath).filter(\.what.isFieldPage) }
-
-    /// The active Life or Inbox tab's Ask pages' ids (oldest -> newest).
-    public var askPages: [UUID] { askFieldPath.compactMap(\.what.askID) }
+    /// Life's Ask pages' ids (oldest -> newest).
+    public var askPages: [UUID] { lifePath.compactMap(\.what.askID) }
 
     /// The top Ask, Matter, or Profile page the field speaks to.
     public var topField: Page? { fieldPages.last?.what }
@@ -144,6 +132,15 @@ public final class TabbedPages<Page: TabbedPage> {
         closeForReplacement(in: tab)
         if what.isPushed { selectedTab = tab; linkedTab = tab }
         open(what)
+    }
+
+    /// The page `id` becomes `what` where it stands, on its tab: a landing's page taking its place. Nothing once that
+    /// page has gone, so a late answer changes nothing.
+    public func swap(_ id: UUID?, for what: Page) {
+        guard let i = shown.firstIndex(where: { $0.id == id }) else { return }
+        let old = shown[i]
+        shown[i] = Shown(what: what, tab: old.tab, zoomFrom: nil, closed: old.closed)
+        drop(old.id)
     }
 
     /// Pops the selected tab's pages.

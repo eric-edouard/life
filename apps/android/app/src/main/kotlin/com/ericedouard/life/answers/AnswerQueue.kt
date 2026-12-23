@@ -94,7 +94,7 @@ class AnswerQueue(private val records: AnswerRecords, private val now: () -> Ins
         records.write(NAME, wireJson.encodeToString(entries))
     }
 
-    /** Entry by entry: one in a shape this app no longer reads is dropped alone, its card still in his inbox. */
+    /** Entry by entry: one in a shape this app no longer reads is dropped alone, its card still open. */
     private fun restored(): List<Entry> =
         runCatching { records.read(NAME)?.let(wireJson::parseToJsonElement) as? JsonArray }.getOrNull().orEmpty()
             .mapNotNull { runCatching { wireJson.decodeFromJsonElement<Entry>(it) }.getOrNull() }

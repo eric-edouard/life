@@ -341,7 +341,6 @@ test("his settings have one writer: setSettings is imported by the gate and the 
   ).toEqual([
     "apps/server/src/host/backups/backup.ts",
     "apps/server/src/host/bridges/bridges.ts",
-    "apps/server/src/host/http/tailscale.ts",
     "apps/server/src/host/http/web-address.ts",
     "apps/server/src/host/settings/reporting-consents.ts",
     "apps/server/src/host/settings/settings-gate.ts",

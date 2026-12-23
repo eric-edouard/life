@@ -15,11 +15,13 @@ struct FillAsk {
     let fill: @MainActor (String) -> Void
     /// His next words reply to this answer; the words already in the field stay.
     let reply: @MainActor (ThreadEntry) -> Void
+    /// His next words answer that question of the answer.
+    let answer: @MainActor (ThreadEntry, Int) -> Void
     @MainActor func callAsFunction(_ words: String) { fill(words) }
 }
 
 extension ComposerOwner {
-    /// Life's field's owner, from the active Life or Inbox tab's pages only (never Messaging's).
+    /// Life's field's owner, from Life's pages only (never Messaging's).
     @MainActor static func current(
         door: OutsideThreadDoor, cards: ThreadRequests, matters: ReadStore<Matter>, people: ReadStore<PersonNow>
     ) -> Self {
@@ -82,10 +84,14 @@ struct AskField: View {
     var canAttach = true
     /// The main chat's field, in front of everything: it takes what he shared from another app.
     var canTakeShares = false
+    /// Set once to start listening with no tap; the composer takes it back as it starts.
+    var startsTalking: Binding<Bool> = .constant(false)
     let isWorking: Bool
     var isFocused: FocusState<Bool>.Binding
     /// Context-aware placeholder when an Ask, Matter, or Profile overlay is open.
     var contextPrompt: String?
+    /// The placeholder as VoiceOver says it, when the screen alone says what it is about.
+    var spokenPrompt: String?
     /// Predicted follow-up prompt offered when the main Life thread composer is empty and idle.
     var promptSuggestion: String?
     /// Active pendant wake-word request shown inside the composer pill while listening or confirming.
@@ -108,7 +114,7 @@ struct AskField: View {
     var network: ComposerNetwork?
     /// A chat's sparkle, in Send's slot while the field is empty.
     var sparkle: ComposerSparkle?
-    /// A tap on one of the open draft's quick edits ("Shorter"), shown as chips while he says what to change.
+    /// A tap on a quick edit of the open draft ("Shorter"), shown as chips while he says what to change.
     var pickQuickEdit: (String) -> Void = { _ in /* no draft, no chips */ }
 
     @Environment(OutsideThreadDoor.self) private var door
@@ -174,7 +180,8 @@ struct AskField: View {
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
             AskComposer(
-                prompt: prompt, promptSuggestion: canOfferPromptSuggestion ? promptSuggestion : nil,
+                prompt: prompt, spokenPrompt: spokenPrompt,
+                promptSuggestion: canOfferPromptSuggestion ? promptSuggestion : nil,
                 pendant: draftEdit == nil ? pendant : nil,
                 pendantNotice: pendantNotice,
                 text: $text, focused: isFocused,
@@ -195,7 +202,8 @@ struct AskField: View {
                     }
                     guard draftEdit == nil, !isWorking, life.isPaired else { return }
                     keepThreadWarmWhileComposing()
-                }
+                },
+                startsTalking: startsTalking
             )
             .identified(
                 draftEdit.map { edit in edit.kind == .byWords ? AID.askChange(edit.ref) : AID.askHandEdit(edit.ref) }

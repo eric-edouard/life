@@ -43,7 +43,7 @@ Life's value is what it captures, the memory it builds and the tools it gives ag
 
 ## Model judgment
 
-Apply the `unhobble` skill when designing or changing model behavior, agent capabilities, routing or workflows.
+Load and apply the `unhobble` skill whenever working on agent work, providers, prompts, tools, in-app intelligence, model behavior, capabilities, routing or workflows.
 
 - Give models the context, available actions and product capabilities they need to decide.
 - Put current priorities, standing instructions and decisive context in the agent's input before it chooses what to read. Leave reference details discoverable.
@@ -103,7 +103,7 @@ step with its regression case, never a `correct` line, even when he confirms it.
 
 ## Anything a person sees
 
-Follow the [local design brief](.claude/skills/life-design/SKILL.md) and [surface rules](.claude/rules/surfaces.md).
+Anything that touches pixels or words on a screen goes through the [`life-ui-ux-design` skill](.claude/skills/life-ui-ux-design/SKILL.md): read it before designing, building, fixing or reviewing, however small the change. Then the [surface rules](.claude/rules/surfaces.md).
 The newest explicit choice wins in its scope. See [sources of truth](docs/design/sources-of-truth.md).
 
 - Default to the best UX: the user always knows what is happening, as fast and as reliably as the platform allows. Combine options to get there rather than offering him a weaker trade-off (the owner, 21 Dec 2026).

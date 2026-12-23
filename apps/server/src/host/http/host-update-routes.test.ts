@@ -31,6 +31,7 @@ const fixture = () => {
     dir,
     enabled: () => true,
     now: () => at,
+    android: (): string | undefined => "1.3.0",
     pilot: (): string | undefined => "20261218.1422",
     paired: (id: string) => id === "phone",
   };
@@ -199,6 +200,27 @@ test("the paired phone learns version support even without a desktop offer or pi
   }
 });
 
+test("each phone learns its own newest version, and nothing is looked up for the other", async () => {
+  using f = fixture();
+  const unasked = () => {
+    throw new Error("not this phone's");
+  };
+  const ask = async () =>
+    await f.app.request("/host-update?phone=android", {
+      headers: { authorization: "Bearer phone" },
+    });
+  f.host.pilot = unasked;
+  const android = await ask();
+  expect(android.status).toBe(200);
+  expect(android.headers.get("Life-Android-Version")).toBe("1.3.0");
+  expect(android.headers.has("Life-Pilot-Build")).toBe(false);
+  f.host.android = () => undefined;
+  expect((await ask()).headers.has("Life-Android-Version")).toBe(false);
+  f.host.enabled = () => false;
+  f.host.android = unasked;
+  expect((await ask()).status).toBe(204);
+});
+
 test("capability-gated check, retry, and offer-bound skip enforce host capabilities and opaque IDs", async () => {
   using f = fixture();
   // Without advertised capabilities, check and skip are refused (409).
@@ -273,6 +295,7 @@ test("live migration.json stage and step progress override coarse publisher stag
         dir,
         enabled: () => true,
         now: () => at,
+        android: () => undefined,
         pilot: () => undefined,
         paired: (id) => id === "phone",
       }),

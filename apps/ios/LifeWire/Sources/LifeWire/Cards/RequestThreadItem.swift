@@ -326,36 +326,74 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
         }
     }
     public var spoken: Spoken?
+
+    /// A reminder of his as it stands now (`ShownReminder`, `agent-service-reads/reminder-reads.ts`): his taps send its
+    /// `id`, `revision` and `ring` back. Each is drawn once on the thread, on the newest entry that names it.
+    public struct Reminder: Codable, Sendable, Equatable {
+        public enum State: String, UnknownTolerant, Codable, Sendable {
+            case waiting, done, later, stopped
+            /// Nothing to answer: it rings at `next`.
+            case set
+            /// Its time was changed: this ring takes no answer.
+            case over
+            case unknown
+        }
+        /// When it rings again after his Later.
+        public var again: Date?
+        /// When he said Done or Later.
+        public var answeredAt: Date?
+        /// The time it is for: earlier than the entry's own when it rang late or again.
+        public let due: Date?
+        public let id: String
+        /// Its ring came late: its row says so beside `line`.
+        public let late: Bool?
+        /// One useful fact under the title.
+        public let line: String?
+        /// When it rings next.
+        public let next: Date?
+        public var revision: Int
+        public let ring: Int
+        public var state: State
+        public let title: String
+        /// His newest change or answer can be taken back.
+        public var undo: Bool?
+        /// Unanswered past this, it no longer matters and leaves the thread.
+        public let until: Date?
+        /// What a repeating one does, in Life's words, its hours for the phone to write: "Weekdays at {10:00}".
+        public let when: String?
+
+        /// Whether it stopped mattering with no answer from him.
+        public func isOver(at now: Date) -> Bool { state == .waiting && until.map { $0 <= now } == true }
+        /// As a row of an answer shows it: past `until` unanswered, one that repeats waits for its next time and another is
+        /// gone.
+        public func row(at now: Date) -> Self? {
+            guard isOver(at: now) else { return self }
+            guard when != nil, next != nil else { return nil }
+            var row = self
+            row.state = .set
+            return row
+        }
+    }
+    /// The one this entry is a ring of.
+    public var reminder: Reminder?
+    /// Those an answer set, changed, stopped or lists.
+    public var reminders: [Reminder]?
 }
 
 /// One page of `read_life_conversation`: its asks and its entries.
 public struct ThreadRead: Decodable, Sendable, Equatable, ParsedRead, NamesParties, VersionedRead {
-    /// His opening screen as Life says it (`openingOf`, `host/life-thread.ts`): the greeting, then each part with its line
-    /// and its cards' refs, in his inbox's order, an empty part left out. Only on the first page.
-    public struct Opening: Decodable, Sendable, Equatable {
-        public struct Part: Decodable, Sendable, Equatable {
-            public let part: OpeningPart
-            public let refs: [String]
-            public let says: String
-        }
-        public let greeting: String
-        public let subtitle: String?
-        public let parts: [Part]
-    }
-
     /// Cursor to continue reading older entries inside the same 3-day window (`read_life_conversation`).
     public struct NextEntries: Decodable, Equatable, Sendable {
         public let before: String
         public let beforeId: Int
     }
 
-    /// Every ask of the page, the thread's then the opening screen's it does not hold (his steps, done or still on).
+    /// Every request of the page: the first page holds every open one, whatever it is about.
     public let cards: [RequestThreadItem]
     public let entries: [ThreadWireEntry]
     public let earlier: String?
     public let nextEntries: NextEntries?
     public let version: String?
-    public let opening: Opening?
     public struct Deleted: Decodable, Equatable, Sendable {
         public let id: Int
         public let askKey: String?
@@ -374,14 +412,19 @@ public struct ThreadRead: Decodable, Sendable, Equatable, ParsedRead, NamesParti
     public let deleted: [Deleted]
     public let matchedEntryId: Int?
     public let promptSuggestion: PromptSuggestion?
+    /// The entries whose question he can still tap, in every page he holds; none on an older page's read.
+    public let openQuestions: Set<Int>?
     /// Life's join gap for a spoken ask (`ASK_JOIN_GAP_MS`): more of his speech within it joins the same ask.
     public let askJoinGapMs: Int?
+    /// The broken setup he switched off himself, by ref: a line that ends this way was not fixed.
+    public let setupTurnedOff: Set<String>?
     private let byRef: [String: RequestThreadItem]
 
     private enum CodingKeys: String, CodingKey {
-        case items, earlier, nextEntries, version, opening, matchedEntryId, deleted, promptSuggestion, askJoinGapMs
+        case items, earlier, nextEntries, version, matchedEntryId, deleted, promptSuggestion,
+            openQuestions, askJoinGapMs,
+            setupTurnedOff
     }
-    private enum OpeningKeys: String, CodingKey { case cards = "asks" }
     private struct Kind: Decodable { let kind: String }
 
     public init(from decoder: any Decoder) throws {
@@ -389,11 +432,12 @@ public struct ThreadRead: Decodable, Sendable, Equatable, ParsedRead, NamesParti
         earlier = try c.decodeIfPresent(String.self, forKey: .earlier)
         nextEntries = try c.decodeIfPresent(NextEntries.self, forKey: .nextEntries)
         version = try c.decodeIfPresent(String.self, forKey: .version)
-        opening = try? c.decodeIfPresent(Opening.self, forKey: .opening)
         deleted = try c.decodeIfPresent([Deleted].self, forKey: .deleted) ?? []
         matchedEntryId = try c.decodeIfPresent(Int.self, forKey: .matchedEntryId)
         promptSuggestion = try c.decodeIfPresent(PromptSuggestion.self, forKey: .promptSuggestion)
+        openQuestions = try c.decodeIfPresent(Set<Int>.self, forKey: .openQuestions)
         askJoinGapMs = try c.decodeIfPresent(Int.self, forKey: .askJoinGapMs)
+        setupTurnedOff = try c.decodeIfPresent(Set<String>.self, forKey: .setupTurnedOff)
         var cards: [RequestThreadItem] = []
         var entries: [ThreadWireEntry] = []
         var items = try c.nestedUnkeyedContainer(forKey: .items)
@@ -405,25 +449,17 @@ public struct ThreadRead: Decodable, Sendable, Equatable, ParsedRead, NamesParti
             default: break
             }
         }
-        if let o = try? c.nestedContainer(keyedBy: OpeningKeys.self, forKey: .opening),
-            var more = try? o.nestedUnkeyedContainer(forKey: .cards)
-        {
-            while !more.isAtEnd {
-                if let ask = try? RequestThreadItem(from: more.superDecoder()) { cards.append(ask) }
-            }
-        }
         (self.cards, self.entries) = (cards, entries)
         byRef = Dictionary(cards.map { ($0.ref, $0) }) { first, _ in first }
     }
 
     public var parties: [Party] { cards.flatMap { $0.requestForOwner?.parties ?? [] } }
     public func ask(_ ref: String) -> RequestThreadItem? { byRef[ref] }
-    /// What waits on him right now (the opening screen's `now` part), still answerable: the round button's count and the
-    /// app's badge (his ask of 26 Nov 2026: the badge counts only what needs him now, never every open ask).
-    public var nowAsks: [RequestThreadItem] {
-        (opening?.parts.first { $0.part == .now }?.refs ?? []).compactMap(ask).filter(\.isAnswerable)
+    /// What waits on him right now, still answerable: the app's badge counts only these, never every open request.
+    public var waiting: [RequestThreadItem] {
+        cards.filter { $0.isAnswerable && $0.requestForOwner?.isWaitingOnOwner == true }
     }
-    /// The voices he can name now: they fold into one row of the opening screen's questions (`CardRow.voices`).
+    /// The voices he can name now: they fold into one row (`CardRow.voices`).
     public var voices: [RequestThreadItem] { cards.filter { $0.isAnswerable && $0.requestForOwner?.group == .voice } }
 }
 
@@ -448,7 +484,7 @@ public struct QueuedAnswers: Codable, Sendable, Equatable {
     public init() {}
 
     /// Entry by entry: one kept by an older build in a shape this one no longer sends (a string `edit`) is dropped
-    /// alone, its card still in his inbox, never every answer he queued.
+    /// alone, its card still open, never every answer he queued.
     public init(from decoder: any Decoder) throws {
         struct Kept: Decodable {
             let entry: Entry?

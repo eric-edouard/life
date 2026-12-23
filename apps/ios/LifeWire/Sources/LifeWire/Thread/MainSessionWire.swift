@@ -42,6 +42,36 @@ public struct PhoneChange: Codable, Sendable, Equatable {
     }
 }
 
+/// His tap on a reminder, as the phone showed it (`ReminderAnswer`, `wire/main-session-wire.ts`): safe to send again, and a
+/// late one changes no newer ring. A Later with no moment is an hour.
+public struct ReminderAnswer: Codable, Sendable, Equatable {
+    public enum Word: String, Codable, Sendable { case done, later, stop, undo }
+    public let answer: Word
+    /// The answer an Undo saw: Life never takes back a newer one.
+    public let answeredAt: String?
+    /// When a Later rings again (ISO).
+    public let at: String?
+    public let id: String
+    public let revision: Int
+    public let ring: Int
+
+    public init(_ answer: Word, to reminder: ThreadWireEntry.Reminder, at: Date? = nil) {
+        self.at = at?.ISO8601Format()
+        answeredAt = answer == .undo ? reminder.answeredAt?.formatted(.wire) : nil
+        (self.answer, id, revision, ring) = (answer, reminder.id, reminder.revision, reminder.ring)
+    }
+}
+
+/// What Life says back to his tap: whether it stands, and the reminder as it now is; none, it is gone.
+public struct ReminderAnswered: Decodable, Sendable {
+    public let done: Bool
+    public let reminder: ThreadWireEntry.Reminder?
+    public init(done: Bool, reminder: ThreadWireEntry.Reminder?) { (self.done, self.reminder) = (done, reminder) }
+    public static func parsed(_ text: String) throws -> Self {
+        try JSONDecoder.wire.decode(Self.self, from: Data(text.utf8))
+    }
+}
+
 /// One call to `ask_life`: his words, or his Stop, or his reaction to one of Life's entries, or (none of them)
 /// his presence on the screen; or that he opened the app on the thread.
 public struct MainSessionRequest: Encodable, Sendable, Equatable {
@@ -64,11 +94,13 @@ public struct MainSessionRequest: Encodable, Sendable, Equatable {
     /// What changed on his phone since his last ask: only with his words.
     public var phoneChanges: [PhoneChange]?
     public var react: Reaction?
+    /// His tap on a reminder, alone.
+    public var reminder: ReminderAnswer?
     public var screen: MainSessionScreen?
     /// Siri wrote the words down (`phone.siri`): his ask like any, its answer spoken.
     public var siri: Bool?
     public var stop: Bool?
-    /// His words are what he tapped (a quick edit's label, a question's answer, an offer), so a redraft on them is `edit:tap`.
+    /// His words are what he tapped (a quick edit's label, an offer), so a redraft on them is `edit:tap`.
     public var tap: Bool?
     /// Captured audio start of a tapped or verified "Hey Life" ask (may precede `wakeStart` by pre-roll).
     public var speechStart: String?
@@ -113,6 +145,7 @@ public struct MainSessionRequest: Encodable, Sendable, Equatable {
             wroteAt: Self.instant(at))
     }
     public static func react(entry: Int, with: String) -> Self { Self(react: Reaction(entry: entry, with: with)) }
+    public static func reminder(_ answer: ReminderAnswer) -> Self { Self(reminder: answer) }
     public static let present = Self()
     public static let opened = Self(opened: true)
 }

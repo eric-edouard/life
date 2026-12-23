@@ -150,7 +150,7 @@ for (const provider of ["codex", "claude"] as const) {
             provider === "codex"
               ? {
                   codex: {
-                    config: { binaryPath: CODEX, homePath: codexHome },
+                    config: { binaryPath: CODEX },
                     driver: "codex",
                     enabled: true,
                     environment: environment({}),
@@ -191,6 +191,7 @@ for (const provider of ["codex", "claude"] as const) {
             base,
             env: {
               BUN_BE_BUN: "1",
+              LIFE_CODEX_PRIMARY_HOME: codexHome,
               [AGENT_ACTS_ENV]: join(dir, `acts-${provider}.jsonl`),
               [ROOT_SESSIONS_ENV]: join(dir, `roots-${provider}.json`),
               [SEND_FACTS_ENV]: JSON.stringify({ ownAddresses: [] }),

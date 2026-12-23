@@ -8,7 +8,7 @@ import {
   ModelSelection,
 } from "../../../core/model-selection";
 import { writePrivate } from "../../../core/secret";
-import { READS_THREAD } from "../send-guard";
+import { MAIN_THREAD, READS_THREAD } from "../send-guard";
 
 // The settings Life holds in the embedded T3 server's own settings file (`<base>/userdata/settings.json`, T3's server settings file,
 // `apps/server/src/config.ts` at the pin): each upstream feature that would start work without a turn Life authorized,
@@ -18,9 +18,6 @@ import { READS_THREAD } from "../send-guard";
 // updates are T3's own (the owner's direction of 19 Dec 2026: T3 owns setup, sign-in, installs, updates and the
 // catalog): Life writes none of them; he turns instances on or off, signs in and updates from setup's Agents page
 // (`t3-provider-setup.ts`), through T3's own calls.
-
-/** Thread id prefix of Life's main-session threads: the only threads T3 predicts prompt suggestions for (patch 0010). */
-export const MAIN_THREAD = "life-main-";
 
 /**
  * How long T3 keeps the main session's idle provider session loaded after a turn, so his next words start none (T3's
@@ -60,9 +57,10 @@ export const T3_SETTINGS_LIFE_HOLDS = {
   promptSuggestionsOnThreads: [MAIN_THREAD],
   // No workflow runs (line 1610).
   workflowsEnabled: false,
-  // Life's T3 patch 0006: no hook or plugin of his own Claude Code, Codex or Pi home runs in an agent's session; his
-  // instruction files, skills and MCP servers stay (the owner's rulings of 17 Dec 2026 for Codex, 18 Dec for Claude).
-  personalHooksAndPlugins: false,
+  // Life's T3 patches 0006 and 0009: agents start fresh, with only what Life gives them (the owner's ruling of 23 Dec
+  // 2026). Nothing of his own setup loads: instruction files, skills, plugins, hooks, MCP servers, apps and connectors;
+  // Codex runs in Life's own home, and Pi on his Pi sign-in and model list with its flags keeping the rest out.
+  personalConfig: false,
   // Life's T3 patch 0006: a `reads` turn's thread runs with Codex's hosted web search off: its open-page fetch would let
   // work a stranger's words started send what it read to any address (Claude's reads turn refuses its WebSearch too).
   hostedWebSearchOffThreads: [READS_THREAD],

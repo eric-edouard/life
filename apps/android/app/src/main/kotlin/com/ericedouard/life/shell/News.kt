@@ -85,7 +85,7 @@ private fun AskNews(app: App) {
         val open = Toast.Action("Open") { app.pages.closeAll(Tab.Life) }
         app.toasts.post(Toast(title, detail = detail, action = open, tone = tone), ASK)
     }
-    OnMore(thread.asksHeld) { say("Waiting for a connection") }
+    OnMore(thread.asksHeld) { thread.entries.lastOrNull { it.phase == ThreadEntry.Phase.Waiting }?.let { say(thread.waitsFor(it)) } }
     OnMore(thread.asksTaken) { say("Life is on it") }
     OnMore(thread.answersBegun) { haptics.performHapticFeedback(HapticFeedbackType.ContextClick) }
     OnMore(thread.answersLanded) { say("Life answered", tone = Toast.Tone.Done) }

@@ -51,9 +51,10 @@ import androidx.navigation3.scene.SinglePaneSceneStrategy
 import androidx.navigation3.ui.NavDisplay
 import com.ericedouard.life.App
 import com.ericedouard.life.R
-import com.ericedouard.life.inbox.InboxRoute
 import com.ericedouard.life.messaging.MessagingRoute
 import com.ericedouard.life.onboarding.SetupScreen
+import com.ericedouard.life.settings.FollowAppearance
+import com.ericedouard.life.settings.SettingsQuestion
 import com.ericedouard.life.thread.PhoneNotes
 import com.ericedouard.life.thread.ThreadRoute
 import com.ericedouard.life.toasts.ToastHost
@@ -72,6 +73,7 @@ import kotlinx.coroutines.launch
 fun Shell(app: App, cameForward: suspend () -> Unit) {
     val pairing by app.store.pairing.status.collectAsStateWithLifecycle()
     KeepUpToDate(app, pairing.life, cameForward)
+    FollowAppearance(app)
     LifeTheme(app.design, hasHaptics = { app.store.settings.phone.value.isHapticsOn != false }) {
         val haptics = LocalHapticFeedback.current
         val adaptive = NavigationSuiteScaffoldDefaults.navigationSuiteType(currentWindowAdaptiveInfoV2())
@@ -83,7 +85,7 @@ fun Shell(app: App, cameForward: suspend () -> Unit) {
         NavigationSuiteScaffold(
             navigationItems = {
                 Tab.entries.forEach { tab ->
-                    val waiting = if (tab == Tab.Inbox) app.thread.page?.waiting?.size ?: 0 else 0
+                    val waiting = if (tab == Tab.Life) app.thread.page?.waiting?.size ?: 0 else 0
                     NavigationSuiteItem(
                         selected = app.pages.selected == tab,
                         onClick = {
@@ -112,11 +114,12 @@ fun Shell(app: App, cameForward: suspend () -> Unit) {
             }
         }
         News(app)
+        SettingsQuestion(app)
         PhoneNotes(app)
     }
 }
 
-/** A tab's words grow with his text size, up to what three tabs side by side can hold. */
+/** A tab's words grow with his text size, up to what tabs side by side can hold. */
 @Composable
 private fun TabWords(content: @Composable () -> Unit) {
     val density = LocalDensity.current
@@ -126,7 +129,6 @@ private fun TabWords(content: @Composable () -> Unit) {
 private val Tab.icon
     get() = when (this) {
         Tab.Life -> R.drawable.ic_mark
-        Tab.Inbox -> R.drawable.ic_inbox
         Tab.Messaging -> R.drawable.ic_chat
     }
 
@@ -139,12 +141,13 @@ private fun Pages(app: App) {
         val stack = app.pages.stack(tab).toList()
         rememberDecoratedNavEntries(
             remember(stack) {
-                stack.map { shown ->
+                val list = listBeside(stack)
+                stack.mapIndexed { index, shown ->
                     val pane = when {
-                        // Alone, the root takes the whole window.
-                        stack.size == 1 -> emptyMap()
-                        shown.page == null -> ListDetailSceneStrategy.listPane(tab)
-                        else -> ListDetailSceneStrategy.detailPane(tab)
+                        // Alone, or under the list, it takes the whole window.
+                        list < 0 || index < list -> emptyMap()
+                        index == list -> ListDetailSceneStrategy.listPane(stack[list].id)
+                        else -> ListDetailSceneStrategy.detailPane(stack[list].id)
                     }
                     NavEntry(shown, contentKey = shown.id, metadata = pane) { if (it.page != null) it.page.Content(app) else Root(app, tab) }
                 }
@@ -166,7 +169,6 @@ private fun Pages(app: App) {
 @Composable
 private fun Root(app: App, tab: Tab) = when (tab) {
     Tab.Life -> ThreadRoute(app)
-    Tab.Inbox -> InboxRoute(app)
     Tab.Messaging -> MessagingRoute(app)
 }
 
@@ -206,6 +208,7 @@ private fun KeepUpToDate(app: App, life: String?, cameForward: suspend () -> Uni
                 launch { came() }
                 // An answer that ended changed its card.
                 launch { app.store.answers.settled.collect { app.thread.refresh() } }
+                launch { app.laterVersion.read() }
                 app.readLook()
                 awaitCancellation()
             } finally {

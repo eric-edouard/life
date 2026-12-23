@@ -46,7 +46,13 @@ import type { Runtime } from "../runtimes/contract";
 /** What the main session is told of a running matter. */
 export type RunningMatter = Pick<
   MatterRow,
-  "id" | "lastStep" | "lastStepAt" | "name" | "nextStep" | "status"
+  | "id"
+  | "lastStep"
+  | "lastStepAt"
+  | "lastWords"
+  | "name"
+  | "nextStep"
+  | "status"
 > & { needsYou: boolean };
 
 /** The agent service: its store, the runtimes it drives by name, and the message sources it polls (all that are on, unless a test gives its own). */

@@ -23,7 +23,6 @@
   {"count": 1, "detail": "\"chevron.right\"", "file": "apps/ios/Life/DesignSystem/TextLink.swift", "rule": "system symbol", "view": "TextLink"},
   {"count": 1, "detail": "\"chevron.up\"", "file": "apps/ios/Life/Dictation/DictationMic.swift", "rule": "system symbol", "view": "DictationMic"},
   {"count": 1, "detail": "icon", "file": "apps/ios/Life/Dictation/Field.swift", "rule": "system symbol", "view": "Field"},
-  {"count": 1, "detail": "\"lock\"", "file": "apps/ios/Life/Onboarding/OnboardingView.swift", "rule": "system symbol", "view": "OnboardingView"},
   {"count": 1, "detail": "\"exclamationmark\"", "file": "apps/ios/Life/Playback/ReadAlong.swift", "rule": "system symbol", "view": "ReadAlong"},
   {"count": 1, "detail": "isPlaying ? \"pause.fill\" : \"play.fill\"", "file": "apps/ios/Life/Playback/ReadAlong.swift", "rule": "system symbol", "view": "ReadAlong"},
   {"count": 1, "detail": "check.phase == .verified ? \"checkmark\" : (method ?? .faceID", "file": "apps/ios/Life/Thread/InlineFaceIDRow.swift", "rule": "system symbol", "view": "InlineFaceIDCheckRow"},

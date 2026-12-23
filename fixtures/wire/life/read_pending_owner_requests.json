@@ -227,9 +227,106 @@
         }
       },
       "contactsCard": null,
-      "openingPart": "now",
+      "isWaitingOnOwner": true,
       "pushId": "a23260946067d0fe",
       "deepLink": "life://open?kind=requestForOwner&ref=dec_000000000001"
+    },
+    {
+      "about": [],
+      "asker": "life",
+      "at": "2026-10-13T09:00:00.000Z",
+      "clips": [],
+      "context": "A later step seems to show it done.\n\n> Called them.\n\n*[WhatsApp, 13 Oct](life:msg:whatsapp|m5)*",
+      "deadline": null,
+      "draft": null,
+      "goal": null,
+      "group": "ending",
+      "kind": "ending",
+      "likelyPeople": [],
+      "links": [],
+      "notSent": null,
+      "onMatters": [
+        {
+          "id": "matter_aaaaaaaaaaaa",
+          "important": true,
+          "name": "Mend Gran's watch"
+        }
+      ],
+      "onSilence": null,
+      "options": [
+        {
+          "ends": "matter",
+          "icon": "done",
+          "id": "outdated",
+          "label": "Yes, done",
+          "takes": null,
+          "closes": {
+            "action": "done",
+            "matter": {
+              "id": "matter_aaaaaaaaaaaa",
+              "name": "Mend Gran's watch"
+            },
+            "matterOutcome": "closes_matter",
+            "remainingSteps": 0,
+            "steps": [
+              {
+                "kind": "to_do",
+                "ref": "obs_000000000005",
+                "text": ""
+              }
+            ],
+            "todoItems": []
+          }
+        },
+        {
+          "id": "false",
+          "label": "Not yet",
+          "takes": null,
+          "role": "not-yet"
+        }
+      ],
+      "question": "Is this done?",
+      "ref": "matter_aaaaaaaaaaaa",
+      "ridesOn": {
+        "matterIds": ["matter_aaaaaaaaaaaa"],
+        "matters": 1,
+        "observations": 0,
+        "pages": 0
+      },
+      "said": {
+        "at": null,
+        "by": null,
+        "channel": null,
+        "text": "The shop has fixed the strap",
+        "to": null
+      },
+      "since": {
+        "at": null,
+        "by": null,
+        "channel": null,
+        "text": "Called them.",
+        "to": null
+      },
+      "subject": null,
+      "title": "Mend the strap",
+      "lifeLinks": [
+        {
+          "kind": "message",
+          "ref": "msg:whatsapp|m5"
+        }
+      ],
+      "cardVersion": "c10cc13612183bca",
+      "matter": {
+        "id": "matter_aaaaaaaaaaaa",
+        "important": true,
+        "name": "Mend Gran's watch"
+      },
+      "confirm": [],
+      "networkIdentity": null,
+      "contactsCard": null,
+      "isWaitingOnOwner": false,
+      "pushId": "e52ca6decc8abd30",
+      "deepLink": "life://open?kind=requestForOwner&ref=matter_aaaaaaaaaaaa"
     },
     {
       "about": [],
@@ -291,7 +388,7 @@
       "matter": null,
       "confirm": [],
       "networkIdentity": null,
-      "openingPart": "questions",
+      "isWaitingOnOwner": false,
       "pushId": "e17351fad95db35b",
       "deepLink": "life://open?kind=requestForOwner&ref=at%3Aperson%3Atest-bakery%7Eperson%3Ainf_kit%7E89ff3122"
     },
@@ -379,7 +476,7 @@
           "ref": "person:inf_kit"
         }
       },
-      "openingPart": "questions",
+      "isWaitingOnOwner": false,
       "pushId": "a789ea3107eed39b",
       "deepLink": "life://open?kind=requestForOwner&ref=person%3Ainf_kit"
     },
@@ -443,7 +540,7 @@
       "matter": null,
       "confirm": [],
       "networkIdentity": null,
-      "openingPart": "questions",
+      "isWaitingOnOwner": false,
       "pushId": "87f3c9ef6bcd1334",
       "deepLink": "life://open?kind=requestForOwner&ref=same%3Aperson%3Ainf_kit%7Eperson%3Apartner"
     },
@@ -620,7 +717,7 @@
         }
       },
       "contactsCard": null,
-      "openingPart": "now",
+      "isWaitingOnOwner": true,
       "pushId": "e6c8ca2f1b9de69c",
       "deepLink": "life://open?kind=requestForOwner&ref=dec_000000000004"
     },
@@ -728,7 +825,7 @@
       "confirm": [],
       "networkIdentity": null,
       "contactsCard": null,
-      "openingPart": "now",
+      "isWaitingOnOwner": true,
       "pushId": "cdc5e5e8356ed8a6",
       "deepLink": "life://open?kind=requestForOwner&ref=dec_000000000002"
     },
@@ -819,7 +916,7 @@
       "confirm": [],
       "networkIdentity": null,
       "contactsCard": null,
-      "openingPart": "now",
+      "isWaitingOnOwner": true,
       "pushId": "f0bf086db1fae378",
       "deepLink": "life://open?kind=requestForOwner&ref=dec_000000000003"
     },
@@ -940,76 +1037,9 @@
       "confirm": [],
       "networkIdentity": null,
       "contactsCard": null,
-      "openingPart": "done",
+      "isWaitingOnOwner": false,
       "pushId": "f686b7df91114fb8",
       "deepLink": "life://open?kind=requestForOwner&ref=move%3Amatter_bbbbbbbbbbbb%2Fobs_000000000010"
-    },
-    {
-      "said": {
-        "at": "2026-10-12",
-        "by": null,
-        "channel": null,
-        "text": "Gran wants it framed",
-        "to": null
-      },
-      "since": null,
-      "about": [],
-      "asker": "life",
-      "at": null,
-      "clips": [],
-      "context": "Nothing blocks its next step: an agent could move it now. Next step: Ask the shop for a quote. Asked until 18 Oct.\n\n> Gran wants it framed\n\n*12 Oct*",
-      "deadline": null,
-      "draft": null,
-      "goal": "Gran's photo is framed.",
-      "group": "new matter",
-      "kind": "new matter",
-      "likelyPeople": [],
-      "links": [],
-      "notSent": null,
-      "onMatters": [
-        {
-          "id": "matter_cccccccccccc",
-          "name": "Frame Gran's photo"
-        }
-      ],
-      "onSilence": null,
-      "options": [
-        {
-          "icon": "agent",
-          "id": "start",
-          "label": "Start an agent",
-          "takes": null,
-          "role": "start"
-        },
-        {
-          "icon": "no",
-          "id": "dismiss",
-          "label": "No agent",
-          "takes": null
-        }
-      ],
-      "question": "Start an agent on this?",
-      "ref": "matter_cccccccccccc",
-      "ridesOn": {
-        "matterIds": ["matter_cccccccccccc"],
-        "matters": 1,
-        "observations": 0,
-        "pages": 0
-      },
-      "subject": null,
-      "title": "Frame Gran's photo",
-      "lifeLinks": [],
-      "cardVersion": "69b72fc667cc9428",
-      "matter": {
-        "id": "matter_cccccccccccc",
-        "name": "Frame Gran's photo"
-      },
-      "confirm": [],
-      "networkIdentity": null,
-      "contactsCard": null,
-      "openingPart": "questions",
-      "pushId": "47c2deda3a5b51cd",
-      "deepLink": "life://open?kind=requestForOwner&ref=matter_cccccccccccc"
     },
     {
       "about": ["Sam"],
@@ -1111,7 +1141,7 @@
       "matter": null,
       "confirm": [],
       "networkIdentity": null,
-      "openingPart": "now",
+      "isWaitingOnOwner": false,
       "pushId": "134bc106744b3159",
       "deepLink": "life://open?kind=requestForOwner&ref=name%3Asam"
     },
@@ -1175,7 +1205,7 @@
       "matter": null,
       "confirm": [],
       "networkIdentity": null,
-      "openingPart": "now",
+      "isWaitingOnOwner": false,
       "pushId": "82723bbf297c00df",
       "deepLink": "life://open?kind=requestForOwner&ref=person%3Acon_lou"
     },
@@ -1273,24 +1303,24 @@
       "confirm": [],
       "networkIdentity": null,
       "contactsCard": null,
-      "openingPart": "questions",
+      "isWaitingOnOwner": false,
       "pushId": "0ec1de1a26d04e58",
       "deepLink": "life://open?kind=requestForOwner&ref=voice%3Av1%7Eb9462232"
     }
   ],
   "counts": {
     "agent question": 4,
+    "ending": 1,
     "at organization": 1,
     "guessed person": 1,
     "same person": 1,
     "your move": 1,
-    "new matter": 1,
     "name": 1,
     "contacts card": 1,
     "voice": 1
   },
   "deadlinesToday": 0,
-  "now": 6,
   "total": 12,
-  "version": "7f9c2d52d45e3562"
+  "waiting": 4,
+  "version": "6fe57ef206a7929a"
 }

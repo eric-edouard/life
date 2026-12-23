@@ -7,7 +7,7 @@ import { correct } from "../../test-data/connector/correct-at-connector";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { voiceServer } from "../../test-data/store-fixtures";
 import { forward } from "../../voice-server/voice-server-corrections";
-import * as inbox from "../inbox/inbox";
+import * as openRequests from "../open-requests/open-requests";
 
 const server = voiceServer({
   "/conversations/c1/title": () => ({ id: "c1" }),
@@ -59,11 +59,13 @@ test("correct names what is missing and sends a merge as lifelog takes it", asyn
 // Regression case connector-dismiss-check: his token's `correct_memory` writes what the main session's agent tool server writes for
 // his "I don't care" (`owner-request-dismissed`), not "no matter undefined".
 test("connector-dismiss-check: his token dismisses one of Life's own questions as Ask Life does; an agent may not", async () => {
-  const open = spyOn(inbox, "readOpenRequestForOwner").mockResolvedValue({
-    group: "guessed person",
-    kind: "guessed person",
-    ref: "person:inf_kit",
-  } as never);
+  const open = spyOn(openRequests, "readOpenRequestForOwner").mockResolvedValue(
+    {
+      group: "guessed person",
+      kind: "guessed person",
+      ref: "person:inf_kit",
+    } as never
+  );
   try {
     const correction = {
       kind: "owner-request-dismissed",

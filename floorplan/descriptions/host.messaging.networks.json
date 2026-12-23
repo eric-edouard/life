@@ -30,7 +30,7 @@
     },
     "apps/server/src/host/bridges/sign-in-browser.ts": {
       "name": "Browser sign-in window",
-      "description": "Opens Chrome on a network's sign-in page and collects the values its bridge needs."
+      "description": "Opens Chrome, or Edge on a PC without it, on a network's sign-in page and collects the values its bridge needs."
     }
   }
 }

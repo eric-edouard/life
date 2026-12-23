@@ -94,7 +94,9 @@ private struct RoundButtonRow<Buttons: View>: View {
     var body: some View {
         ViewThatFits(in: .horizontal) {
             row
+            // Room after the last button, so it never ends hard against the edge.
             ScrollView(.horizontal) { row }.scrollIndicators(.hidden)
+                .contentMargins(.trailing, Metrics.Spacing.l, for: .scrollContent)
         }
         .frame(maxWidth: .infinity)
     }

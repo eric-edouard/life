@@ -84,7 +84,7 @@ class ThreadPictures : Pictures() {
         put("text", SUGGESTION)
     }))
 
-    private fun life(thread: String, older: String? = null) = MadeUpLife(mapOf("read_life_conversation" to thread), older)
+    private fun life(thread: String, older: String? = null) = MadeUpLife(mapOf("read_life_conversation" to thread), older = older)
 
     private fun day(ids: IntRange, hour: String) = ids.map {
         MadeUpDay.turn(it, "$hour:${it.toString().padStart(2, '0')}", "Errand $it: is it done?", "Yes, number $it is done. The shop kept the receipt, and nothing is left to pay.")

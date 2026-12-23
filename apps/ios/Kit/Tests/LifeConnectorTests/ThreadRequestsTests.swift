@@ -1,10 +1,12 @@
 @testable import LifeCache
+import LifeNavigation
 import LifeReadState
 @testable import LifeThreadState
 @testable import LifeTransport
 @testable import LifeWire
 import Foundation
 import Testing
+import Wire
 
 private let at = Date(timeIntervalSince1970: 1_800_000_000)
 private let lifeB = testURL("https://life-b.example.test")
@@ -880,6 +882,27 @@ private func threadListing(_ ref: String) throws -> ThreadRead {
     }
 }
 
+/// Regression case `resolved-card-stays-open` (23 Dec 2026): a request that came and resolved itself between two equal
+/// reads leaves after his tap on its notification, though Life answers the read "unchanged".
+@MainActor @Test func anUnchangedReadAfterHisTapWithdrawsAResolvedCard() async throws {
+    let cards = ThreadRequests(cache: nil)
+    let held = try ThreadRead.parsed(#"{"items":[],"version":"v1"}"#)
+    cards.readStore.apply(.succeeded(held, at))
+    let ask = try #require(try threadListing("dec_00000000000d").cards.first)
+    let tap = at.addingTimeInterval(60)
+    #expect(cards.hold(ask, at: tap))
+    await cards.readStore.read(
+        now: { tap.addingTimeInterval(1) }, parse: ThreadRead.parsed,
+        fetch: { version in
+            #expect(version == "v1")
+            return #"{"version":"v1","unchanged":true}"#
+        })
+    #expect(cards.read.loadedAt == at)
+    cards.reconcile(try #require(cards.read.value), asked: try #require(cards.readConfirmedAt))
+    #expect(cards.isWithdrawn(ask.ref))
+    #expect(cards.ask(ask.ref) == nil)
+}
+
 /// Regression case `matter-check-answered-settles`: his answer to a check only its matter's page lists shows settled
 /// there at once, and its matter id never becomes an ask for routing.
 @MainActor @Test func anAnsweredMatterCheckSettlesOnItsMatter() throws {
@@ -928,4 +951,107 @@ private func threadListing(_ ref: String) throws -> ThreadRead {
     #expect(first.queued.entries.isEmpty)
     first.queue(AnswerRequest(ref: "card", options: ["done"]), origin: loopback, clientID: "client-a", at: at)
     #expect(ThreadRequests(cache: kept).queued.entries.map(\.request.ref) == ["card"])
+}
+
+private func openAsk(
+    _ ref: String, _ group: String, waits: Bool = false, state: String = "needs_you", needs: String = "[]"
+) -> String {
+    #"{"kind":"ask","ref":"\#(ref)","at":"2026-12-23T09:00:00.000Z","state":"\#(state)","isOpen":true,"#
+        + #""requestForOwner":{"ref":"\#(ref)","cardVersion":"0","isWaitingOnOwner":\#(waits),"group":"\#(group)","#
+        + #""title":"T","question":"Q","asker":"life","options":[],"clips":[],"likelyPeople":[],"links":[],"needs":\#(needs)}}"#
+}
+
+/// Nothing open is out of reach: every ask opens by its ref (a notification, a link, "what's waiting on me?"), who
+/// questions are gathered for the voices page, fixes for Settings, put off or not, and the badge counts only what waits on
+/// him now.
+@MainActor @Test func everyOpenAskIsReachable() throws {
+    let cards = ThreadRequests(cache: nil)
+    let asks = [
+        openAsk("dec_1", "agent question", waits: true),
+        openAsk("fix:broken/backup", "fix", waits: true, state: "later"),
+        openAsk("fix:not-linked/line", "fix"), openAsk("voice:v1", "voice"), openAsk("name:sam", "name"),
+        openAsk("person:inf_a", "guessed person"), openAsk("m1", "ending"), openAsk("move:m2/s", "your move"),
+    ]
+    cards.read.apply(
+        .succeeded(try ThreadRead.parsed(#"{"items":[\#(asks.joined(separator: ","))]}"#), at))
+    for ref in [
+        "dec_1", "fix:broken/backup", "fix:not-linked/line", "voice:v1", "name:sam", "person:inf_a", "m1", "move:m2/s",
+    ] { #expect(cards.ask(ref) != nil, "\(ref)") }
+    #expect(cards.whoAsks.map(\.ref) == ["voice:v1", "name:sam", "person:inf_a"])
+    #expect(cards.fixes.map(\.ref) == ["fix:broken/backup", "fix:not-linked/line"])
+    #expect(cards.waitingCount(isDiscarded: { _ in false }) == 1)
+}
+
+/// All the badge counts is on screen (the owner, 23 Dec 2026): an agent's question or draft is a row in the thread at the
+/// time it was asked, whether or not a chat or a matter holds it, and broken setup is the line above. What the badge
+/// leaves out is no row; an answered card leaves, and so does one whose answer waits for Life to be back.
+@MainActor @Test func allTheBadgeCountsIsARowOrTheLine() throws {
+    let cards = ThreadRequests(cache: nil)
+    let asks = [
+        openAsk("dec_1", "agent question", waits: true), openAsk("dec_2", "agent question", waits: true),
+        openAsk("dec_later", "agent question", waits: true, state: "later"),
+        openAsk("fix:broken/ai", "fix", waits: true), openAsk("fix:not-linked/line", "fix"),
+        openAsk("voice:v1", "voice"), openAsk("m1", "ending"), openAsk("move:m2/s", "your move"),
+    ]
+    let read = try ThreadRead.parsed(#"{"items":[\#(asks.joined(separator: ","))]}"#)
+    cards.read.apply(.succeeded(read, at))
+    let rows = cards.threadRows { _ in false }.map(\.ref)
+    #expect(rows == ["dec_1", "dec_2"])
+    #expect(cards.threadRows { $0.ref == "dec_2" }.map(\.ref) == ["dec_1"], "a draft he discarded is no row")
+    #expect(cards.waitingCount(isDiscarded: { $0.ref == "dec_2" }) == rows.count, "nor in the badge")
+    guard case .problem(let broken)? = SetupLine(read) else {
+        Issue.record("broken setup has no line")
+        return
+    }
+    #expect(Set(read.waiting.map(\.ref)) == Set(rows + [broken.ref]))
+    #expect(cards.waitingCount(isDiscarded: { _ in false }) == rows.count + 1)
+    cards.queue(
+        AnswerRequest(ref: "dec_1", options: ["done"]), origin: testURL("http://127.0.0.1:4242"), clientID: "a", at: at)
+    #expect(cards.threadRows { _ in false }.map(\.ref) == ["dec_2"])
+    #expect(cards.waitingCount(isDiscarded: { _ in false }) == 2)
+}
+
+/// A card stands between the turns before and after it was asked, with the day it starts, under the same id at every
+/// read; older than all that is loaded it is first, and with nothing said it is alone.
+@Test func anAskStandsInTheThreadAtItsOwnTime() throws {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = try #require(TimeZone(identifier: "UTC"))
+    // Asked on 23 December at 9:00.
+    let ask = try #require(
+        ThreadRead.parsed(#"{"items":[\#(openAsk("dec_1", "agent question", waits: true))]}"#).cards.first)
+    let asked = try #require(ask.at)
+    let turn = { (hours: Double) in
+        ThreadEntry(id: UUID(), at: asked + hours * 3600, words: "w", key: "", phase: .answered)
+    }
+    let lines = { (entries: [ThreadEntry]) in
+        ThreadTimeline(entries: entries, lateReplies: { _ in [] }, calendar: calendar, requests: [ask])
+    }
+    let (before, after) = (turn(-20), turn(2))
+    let timeline = lines([before, after])
+    #expect(timeline.lines.map(\.id) == [before.id.uuidString, "ask dec_1", after.id.uuidString])
+    #expect(timeline.lines[1] == .request(ask, day: .day(asked, zone: nil), isDayApart: true))
+    guard case .turn(_, let day, _, _) = timeline.lines[2] else { return }
+    #expect(day == nil && timeline.latest == after.id)
+    #expect(timeline.lines[1].turnID == lines([]).lines[0].turnID)
+    #expect(lines([after]).lines.map(\.id) == ["ask dec_1", after.id.uuidString])
+}
+
+/// Regression case `reminder-rings-grouped-over-a-card`: a card asked between two rings stands between them.
+@Test func ringsWithACardBetweenThemStayTwoMessages() throws {
+    let ask = try #require(
+        ThreadRead.parsed(#"{"items":[\#(openAsk("dec_1", "agent question", waits: true))]}"#).cards.first)
+    let asked = try #require(ask.at)
+    let reminder = try JSONDecoder.wire.decode(
+        ThreadWireEntry.Reminder.self,
+        from: Data(#"{"id":"rem_a1","revision":1,"ring":1,"state":"waiting","title":"Take your vitamins"}"#.utf8))
+    let ring = { (hours: Double) in
+        var entry = ThreadEntry(id: UUID(), at: asked + hours * 3600, words: "", key: "", phase: .answered)
+        entry.reminder = reminder
+        return entry
+    }
+    let (before, after) = (ring(-1), ring(1))
+    let timeline = ThreadTimeline(
+        entries: [before, after], lateReplies: { _ in [] }, calendar: .current, requests: [ask])
+    #expect(timeline.lines.map(\.id) == [before.id.uuidString, "ask dec_1", after.id.uuidString])
+    #expect(timeline.turnID(of: before.id) == before.id)
 }

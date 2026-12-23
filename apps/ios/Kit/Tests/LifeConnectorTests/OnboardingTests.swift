@@ -24,11 +24,9 @@ private func freshDefaults() -> UserDefaults {
     onboarding.answer(.setupInterview, isLeft: true)
     onboarding.answer(.setupInterview, isLeft: true)
     #expect(onboarding.answered == [.setupInterview])
-    #expect(onboarding.shownLeft() == [.setupInterview])
-    // One the phone has an answer for is not shown as left.
-    #expect(onboarding.shownLeft(known: [.setupInterview]).isEmpty)
-    onboarding.ask(again: .setupInterview)
-    #expect(onboarding.next() == .setupInterview && onboarding.left.isEmpty)
+    #expect(onboarding.left == [.setupInterview] && onboarding.next() == nil)
+    onboarding.answer(.setupInterview, isLeft: false)
+    #expect(onboarding.left.isEmpty && onboarding.answered == [.setupInterview])
 }
 
 @Test func whatHeAnsweredIsKeptOnThePhoneAndAnUnreadableValueStartsOver() {
@@ -45,21 +43,6 @@ private func freshDefaults() -> UserDefaults {
     #expect(Onboarding.read(defaults) == Onboarding())
 }
 
-@Test func theIntroductionNamesWhatLifeReadsOnHisComputerAtMostThree() {
-    #expect(Onboarding.introduction(reading: []) == "I’m on your computer now.")
-    #expect(Onboarding.introduction(reading: ["Mail"]) == "I’m on your computer now, reading your mail.")
-    #expect(
-        Onboarding.introduction(reading: ["Mail", "iMessage"])
-            == "I’m on your computer now, reading your mail and imessage."
-    )
-    #expect(
-        Onboarding.introduction(reading: ["Mail", "iMessage", "Calendar"])
-            == "I’m on your computer now, reading your mail, imessage and calendar.")
-    #expect(
-        Onboarding.introduction(reading: ["Mail", "iMessage", "Calendar", "Contacts"])
-            == "I’m on your computer now, reading your mail, imessage and calendar.")
-}
-
 @Test func theSetupListAsksInItsOrderAndEachRowSaysWhereItStands() {
     #expect(PhoneAccess.allCases == [.notifications, .pendant, .location, .microphone, .health])
     #expect(PhoneAccess.pendant.allow == "Pair" && PhoneAccess.health.allow == "Allow")
@@ -70,14 +53,11 @@ private func freshDefaults() -> UserDefaults {
     #expect(PhoneAccess.isWaiting(.half) && !PhoneAccess.isWaiting(.limited(.quiet)))
     #expect(PhoneAccess.needsSettings(.off) && PhoneAccess.needsSettings(.limited(.approximate)))
     #expect(!PhoneAccess.needsSettings(.asked))
-    #expect(PhoneAccess.location.fix(.limited(.approximate)).last == "Turn on **Precise Location**")
     // The pendant: paired first, then Bluetooth refused, then no pendant.
     #expect(PhoneAccess.pendant(hasPendant: true, bluetooth: .off, hasNone: true) == .allowed)
     #expect(PhoneAccess.pendant(hasPendant: false, bluetooth: .off, hasNone: true) == .skipped)
     #expect(PhoneAccess.pendant(hasPendant: false, bluetooth: .notAsked, hasNone: true) == .skipped)
     #expect(PhoneAccess.pendant.choices?.options[PhoneAccess.noPendantIndex].title == PhoneAccess.noPendant)
-    #expect(Onboarding.leaveAny(PhoneAccess.allCases.count) == "Five things so I can help; leave any of them.")
-    #expect(OnboardingStep.setupInterview.leftTitle == "Tell Life what’s going on")
     #expect(OnboardingStep.setupInterview.question == "Just talk. I’ll remember and help.")
 }
 
@@ -88,21 +68,19 @@ private func freshDefaults() -> UserDefaults {
     #expect(onboarding.next() == .setupInterview)
     onboarding.answer(.setupInterview, isLeft: true)
     #expect(onboarding.next() == nil)
-    onboarding.ask(again: .setupInterview)
-    #expect(onboarding.next() == .setupInterview)
 }
 
 /// The words he sends while the setup interview asks and its question shows go on its own tab; with a turn on the
 /// screen, or when none asks, they keep the thread's.
 @Test func theSetupInterviewAsksOnItsOwnTabOnlyWhileItsQuestionShowsAndEveryOtherStepKeepsTheThreads() {
     let thread = MainSessionScreen(open: "life:card/a", tab: "thread")
-    let interview = Onboarding.screen(thread, asking: .setupInterview, isOpeningShown: true)
+    let interview = Onboarding.screen(thread, asking: .setupInterview, isQuestionShown: true)
     #expect(interview == MainSessionScreen(open: "life:card/a", tab: Onboarding.setupInterviewTab))
     // A turn on the screen: his words answer it, not the question it does not draw.
-    #expect(Onboarding.screen(thread, asking: .setupInterview, isOpeningShown: false) == thread)
-    #expect(Onboarding.screen(thread, asking: nil, isOpeningShown: true) == thread)
+    #expect(Onboarding.screen(thread, asking: .setupInterview, isQuestionShown: false) == thread)
+    #expect(Onboarding.screen(thread, asking: nil, isQuestionShown: true) == thread)
 }
-@Test func pendingAccessesAndStepsExcludeCompletedItems() {
+@Test func pendingAccessesExcludeCompletedOnes() {
     #expect(PhoneAccess.isPending(.notAsked))
     #expect(PhoneAccess.isPending(.half))
     #expect(PhoneAccess.isPending(.off))
@@ -110,16 +88,6 @@ private func freshDefaults() -> UserDefaults {
     #expect(!PhoneAccess.isPending(.allowed))
     #expect(!PhoneAccess.isPending(.asked))
     #expect(!PhoneAccess.isPending(.skipped))
-
-    var onboarding = Onboarding()
-    #expect(onboarding.pendingSteps().isEmpty)
-    onboarding.begin()
-    #expect(onboarding.pendingSteps() == [.setupInterview])
-    #expect(onboarding.pendingSteps(known: [.setupInterview]).isEmpty)
-    onboarding.answer(.setupInterview, isLeft: true)
-    #expect(onboarding.pendingSteps() == [.setupInterview])
-    onboarding.answer(.setupInterview, isLeft: false)
-    #expect(onboarding.pendingSteps().isEmpty)
 }
 
 @Test func theSetupPageNamesThePendantPickedFromItsChoices() {
@@ -146,30 +114,17 @@ private func freshDefaults() -> UserDefaults {
     #expect(!record.showsFlow)
 }
 
-@Test func oneThingIsSingular() {
-    #expect(Onboarding.leaveAny(1) == "One thing so I can help; leave any of them.")
-}
-
 @Test func pendantPickMapsIndexWithoutStrings() {
     #expect(PhoneAccess.pendantPick(0) == .omi)
     #expect(PhoneAccess.pendantPick(1) == .limitless)
     #expect(PhoneAccess.pendantPick(PhoneAccess.noPendantIndex) == nil)
 }
 
-@Test func locationHalfStaysOffPostFlowCard() {
+@Test func locationHalfIsNotLeftToDo() {
     #expect(PhoneAccess.isPending(.half))
-    #expect(!PhoneAccess.location.isShownInCard(.half))
-    #expect(PhoneAccess.location.isShownInCard(.notAsked))
-    #expect(PhoneAccess.notifications.isShownInCard(.half))
-}
-
-/// The folded "2 things left" row counts only what is still left: two approved this sitting keep their checkmarks on
-/// the card but are not left, so the row goes rather than opening on "You're all set".
-@Test func whatIsLeftLeavesOutWhatHeApprovedThisSitting() {
-    let all: [PhoneAccess] = [.notifications, .location, .microphone]
-    let status: (PhoneAccess) -> PhoneAccess.Status = { $0 == .microphone ? .allowed : .notAsked }
-    #expect(PhoneAccess.left(all, status: status, done: []) == [.notifications, .location])
-    #expect(PhoneAccess.left(all, status: status, done: [.notifications, .location]).isEmpty)
+    #expect(!PhoneAccess.location.isLeftToDo(.half))
+    #expect(PhoneAccess.location.isLeftToDo(.notAsked))
+    #expect(PhoneAccess.notifications.isLeftToDo(.half))
 }
 
 @Test func interruptionsSaysWhenIOSKeepsLifeFromNotifying() {

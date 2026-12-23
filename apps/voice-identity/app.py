@@ -17,10 +17,11 @@ POST /transcribe    body: one block's audio, as above. Header X-Identity-Secret.
 POST /dictate       body: one composer dictation's audio, as above. Header X-Identity-Secret, optional X-Preview: 1,
               optional X-Resumable: 1 (the composer's own previews: the next request of the same recording goes on
               from this one).
-              -> {durationSeconds, languages, words: [{start, end, text}], models: {name: "id@revision"}}
+              -> {durationSeconds, phrases: [{language, scores, worded}], words: [{start, end, text}],
+                  models: {name: "id@revision"}}
                   Runs directly on the HTTP handler thread with full priority over background /transcribe and
-                  /embed-ranges work: previews run Parakeet Ultra alone; finals add VoxLingua107's top code for
-                  each phrase (no Nemotron diarization). Of a resumable recording only the
+                  /embed-ranges work: previews run Parakeet Ultra alone; finals add for each phrase VoxLingua107's top
+                  code, its probabilities by code and whether Parakeet wrote words for it (no Nemotron diarization). Of a resumable recording only the
                   words settled so far and a digest of their audio wait in memory, about a minute at most, never audio.
 POST /warm          no body. Header X-Identity-Secret. Loads every model /transcribe and /embed-ranges use that an idle
               stretch unloaded, on the handler thread, and hears nothing. -> {ok: true} once they are loaded
@@ -644,8 +645,8 @@ def embed(models: Models, samples) -> list[float]:
 SCORED = ("en", "fr", "th")
 
 
-def language(models: Models, samples) -> tuple[str, dict[str, float]]:
-    """VoxLingua107's top code, and its probabilities of the SCORED languages."""
+def language_scores(models: Models, samples) -> dict[str, float]:
+    """VoxLingua107's probability of each of its languages, by code."""
     import torch
 
     with voxlingua_lock, torch.inference_mode():
@@ -653,9 +654,13 @@ def language(models: Models, samples) -> tuple[str, dict[str, float]]:
         log_probs = vox.classify_batch(torch.from_numpy(samples)[None])[0][0]
         labels = vox.hparams.label_encoder.ind2lab
         _touch(models, "voxlingua")
-    codes = [labels[i].split(":")[0] for i in range(len(labels))]
-    probs = log_probs.exp().tolist()
-    return codes[int(log_probs.argmax())], {c: probs[codes.index(c)] for c in SCORED}
+    return {labels[i].split(":")[0]: p for i, p in enumerate(log_probs.exp().tolist())}
+
+
+def language(models: Models, samples) -> tuple[str, dict[str, float]]:
+    """VoxLingua107's top code, and its probabilities of the SCORED languages."""
+    scores = language_scores(models, samples)
+    return max(scores, key=scores.get), {c: scores[c] for c in SCORED}
 
 
 def stitch_tokens(
@@ -713,8 +718,8 @@ class Settled(NamedTuple):
     samples: int = 0  # how much of its audio they cover
     digest: bytes = b""  # of that audio: the next request goes on from here only if it starts with the same
     words: tuple = ()
-    judged: int = 0  # how much of its audio `languages` covers: up to the last settled word, never into the pause
-    languages: tuple = ()  # VoxLingua107's top code of each phrase
+    judged: int = 0  # how much of its audio `phrases` covers: up to the last settled word, never into the pause
+    phrases: tuple = ()  # what `judged_phrases` says of each
     at: float = 0.0
 
 
@@ -805,8 +810,9 @@ def phrases_of(samples, words: list[dict], start: float, end: float) -> list[lis
     return phrases
 
 
-def languages_of(models: Models, samples, words: list[dict], start: int, end: int) -> list[str]:
-    """The top language of each phrase of `start`..`end`. Audio under LANGUAGE_MIN_SECONDS is not judged."""
+def judged_phrases(models: Models, samples, words: list[dict], start: int, end: int) -> list[dict]:
+    """Each phrase of `start`..`end`: its top language, its scores and whether it has words. Audio under
+    LANGUAGE_MIN_SECONDS is not judged."""
     size = int(LANGUAGE_PIECE_SECONDS * SAMPLE_RATE)
     begins, ends = start / SAMPLE_RATE, end / SAMPLE_RATE
     within = [w for w in words if begins <= w["start"] < ends]
@@ -814,8 +820,20 @@ def languages_of(models: Models, samples, words: list[dict], start: int, end: in
     for a, b in phrases_of(samples, within, begins, ends):
         a, b = max(start, int(a * SAMPLE_RATE)), min(end, int(b * SAMPLE_RATE))
         # A shorter last piece is heard with what came before it.
-        pieces += [samples[max(a, min(at, b - size)) : min(at + size, b)] for at in range(a, b, size)]
-    return [language(models, p)[0] for p in pieces if len(p) >= LANGUAGE_MIN_SECONDS * SAMPLE_RATE]
+        pieces += [(max(a, min(at, b - size)), min(at + size, b)) for at in range(a, b, size)]
+    judged = []
+    for a, b in pieces:
+        if b - a < LANGUAGE_MIN_SECONDS * SAMPLE_RATE:
+            continue
+        scores = language_scores(models, samples[a:b])
+        judged.append(
+            {
+                "language": max(scores, key=scores.get),
+                "scores": scores,
+                "worded": any(a <= w["start"] * SAMPLE_RATE < b for w in within),
+            }
+        )
+    return judged
 
 
 def dictate(
@@ -855,19 +873,19 @@ def dictate(
                         digest=digest_of(samples[:upto]),
                         words=tuple(done),
                         judged=judged,
-                        languages=(*before.languages, *languages_of(models, samples, done, before.judged, judged)),
+                        phrases=(*before.phrases, *judged_phrases(models, samples, done, before.judged, judged)),
                         at=time.monotonic(),
                     )
                 elif before.samples:
                     settled = before._replace(at=time.monotonic())
-        languages = []
+        phrases = []
         if not preview:
             if gone():
                 return None
-            languages = [*before.languages, *languages_of(models, samples, words, before.judged, len(samples))]
+            phrases = [*before.phrases, *judged_phrases(models, samples, words, before.judged, len(samples))]
         return {
             "durationSeconds": duration,
-            "languages": languages,
+            "phrases": phrases,
             "models": {name: provenance(name) for name in (("parakeet",) if preview else DICTATION_MODELS)},
             "words": words,
         }

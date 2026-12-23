@@ -5,8 +5,6 @@ import java.time.ZoneId
 
 /** What a card's body reads by its group, one rule for the app and the notification. */
 sealed interface CardWord {
-    /** A new matter's goal, Markdown. */
-    data class Goal(val words: String) : CardWord
     /** One sentence of Life's, `**bold**` honoured. */
     data class Sentence(val words: String) : CardWord
     /** The message a guess rests on. */
@@ -26,7 +24,6 @@ sealed interface NeedPart {
 
 val RequestForOwner.cardWords: List<CardWord>
     get() = when (group) {
-        RequestForOwnerGroup.NEW_MATTER -> listOfNotNull(goal?.wordsOrNull()?.let(CardWord::Goal))
         RequestForOwnerGroup.ENDING -> listOfNotNull(since?.let {
             val who = it.by?.let { by -> "$by wrote " }.orEmpty()
             CardWord.Sentence("$who“${it.text}”" + said?.let { step -> ". Is **${step.text}** done?" }.orEmpty())
@@ -60,7 +57,7 @@ val RequestForOwner.contextLinkTitle: String?
         context?.wordsOrNull() == null -> null
         draft != null -> "Why this reply?"
         group == RequestForOwnerGroup.ENDING -> "Why done?"
-        group == RequestForOwnerGroup.NEW_MATTER || group == RequestForOwnerGroup.YOUR_MOVE -> "What Life saw"
+        group == RequestForOwnerGroup.YOUR_MOVE -> "What Life saw"
         isAboutWho -> "Why ${networkIdentity?.shownName ?: askedName ?: contactsCard?.name ?: suggestedParty?.name ?: "this person"}?"
         else -> "Why it asks"
     }

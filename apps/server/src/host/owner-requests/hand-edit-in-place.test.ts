@@ -9,7 +9,7 @@ import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-ev
 import { readAll } from "../../memory/owner-requests/submitted-request-state";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { storedCardVersionNow } from "../../test-data/card-version";
-import { readPendingOwnerRequests } from "../inbox/inbox";
+import { readPendingOwnerRequests } from "../open-requests/open-requests";
 import { answerWithResult, editDraftWithVersion } from "./answer-result";
 
 // His hand edit on the same card (plan 2026-12-18-unified-draft, decision 1): an old phone keeps working, since the
@@ -95,7 +95,7 @@ test("hand-edit-in-place: his edit answers `edited` with the same ref, its new v
   ).rejects.toThrow();
 });
 
-/** The inbox as a notification reads it: only the card of push `pushId`. */
+/** The open requests as a notification reads it: only the card of push `pushId`. */
 const pushRead = async (pushId: string) => {
   const res = await readPendingOwnerRequests(1, { his: true, pushId });
   if ("unchanged" in res) {
@@ -120,7 +120,7 @@ test("notified-after-hand-edit: a notification's read gives the card he edited b
   );
   // His edit keeps the card's push id.
   expect(await pushRead(pushId)).toEqual([id]);
-  // Answered: gone from the inbox, so an empty read.
+  // Answered: gone from the open requests, so an empty read.
   await answerWithResult(
     id,
     { cardVersion: storedCardVersionNow(id), options: ["skip"] },

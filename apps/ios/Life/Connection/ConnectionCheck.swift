@@ -13,7 +13,7 @@ enum Connection: Hashable, Identifiable {
     fileprivate var answerer: String { self == .life ? "Your computer" : "The server" }
 }
 
-/// How far a pairing has got: asking the other side to accept this phone, then reading with it (Life's inbox).
+/// How far a pairing has got: asking the other side to accept this phone, then reading with it (its open requests).
 enum PairStep { case accepting, reading }
 
 /// What a connection's reads found, worked out from its state after they ran. Never stored: the page, the Settings row

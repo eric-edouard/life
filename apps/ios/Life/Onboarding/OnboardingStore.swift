@@ -4,7 +4,8 @@ import LifeWire
 import Observation
 
 /// The first pairing's questions (`Onboarding`, Kit), kept on the phone and answered from what it really has: the
-/// permissions iOS granted, the pendant it knows, Life's integrations. The thread asks them (`OnboardingView`).
+/// permissions iOS granted, the pendant it knows, Life's integrations. `OnboardingFlowView` asks them, then
+/// the thread its interview.
 @MainActor @Observable
 final class OnboardingStore {
     let flow = OnboardingFlowMachine(timings: Motion.onboardingTimings)
@@ -28,7 +29,7 @@ final class OnboardingStore {
         PhoneAccess.allCases.filter { $0 != .health || AppleHealthReader.isAvailable }
     }
 
-    /// Where each row of "Set up your phone" stands, read from what the phone really has.
+    /// Where each phone access stands, read from what the phone really has.
     func status(_ access: PhoneAccess) -> PhoneAccess.Status {
         let live = permissions.status(access, hasPendant: capture.hasKnownPendant, hasNoPendant: record.hasNoPendant)
         if PhoneAccess.isPending(live), record.skippedAccesses.contains(access) {
@@ -53,16 +54,13 @@ final class OnboardingStore {
             ("health", PhoneAccess.health), ("notifications", .notifications), ("location", .location),
         ]
         where Self.activeAccesses.contains(access) && status(access) != .skipped {
-            facts[id] = !access.isShownInCard(status(access))
+            facts[id] = !access.isLeftToDo(status(access))
         }
         return facts
     }
 
     /// The step to ask now: the setup interview once onboarding has begun.
     var next: OnboardingStep? { record.next() }
-
-    /// The ones he left that the phone still has no answer for.
-    var left: [OnboardingStep] { record.shownLeft() }
 
     /// What iOS and Life answer now: the questions that need no asking.
     func refresh() async {
@@ -97,12 +95,6 @@ final class OnboardingStore {
         record.save(.standard)
     }
 
-    /// One of the steps he left, asked again now.
-    func ask(again step: OnboardingStep) {
-        record.ask(again: step)
-        record.save(.standard)
-    }
-
     /// He has a pendant after all, or none: its row reads not asked, or skipped. His pick here goes to Life
     /// (`phone.noPendant`); one Life read carries it out without writing it back.
     func setNoPendant(_ hasNone: Bool, writesToLife: Bool = true) {
@@ -114,7 +106,7 @@ final class OnboardingStore {
 
     private func writeNoPendant() { PhoneSettings.setNoPendant(record.hasNoPendant, life: life) }
 
-    /// Dismisses a single phone access from the setup list (still configurable anytime in Settings).
+    /// Leaves a single phone access out of setup (still configurable anytime in Settings).
     func skip(_ access: PhoneAccess) {
         record.skippedAccesses.insert(access)
         if access == .pendant { record.hasNoPendant = true }
@@ -123,7 +115,7 @@ final class OnboardingStore {
     }
 
     /// His Allow on a row: the permission iOS prompts for, with his pick under Why?; the pendant's is its pairing
-    /// (`OnboardingView`), whose central makes iOS ask for Bluetooth.
+    /// (`OnboardingFlowView`), whose central makes iOS ask for Bluetooth.
     func allow(_ access: PhoneAccess, pick: Int) async {
         if let kind = PermissionsStore.kind(access) {
             await permissions.ask(kind, pick: pick)

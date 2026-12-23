@@ -64,13 +64,19 @@
       "cardVersion": "97dc2ddcb59345c5",
       "matter": null,
       "confirm": [],
-      "openingPart": "questions",
+      "isWaitingOnOwner": false,
       "pushId": "666b54da6e5315ad"
     }
   ],
   "details": [],
   "episodes": [],
-  "knows": [],
+  "knows": [
+    {
+      "first": "Not in Life: calls, and time together that wasn't recorded.",
+      "part": "story",
+      "ref": "person:test-bakery/story"
+    }
+  ],
   "open": [],
   "domains": ["bakery.example"],
   "people": [

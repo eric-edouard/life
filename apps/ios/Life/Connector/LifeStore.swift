@@ -25,9 +25,6 @@ final class LifeStore {
     /// The thread's cards and his part in them.
     let cards: ThreadRequests
     let hostUpdates = HostUpdates()
-    var inboxWaitingCount: Int {
-        (cards.waitingCount ?? 0) + hostUpdates.inboxWaitingCount
-    }
 
     var hostExchange: HostUpdates.Exchange? {
         guard let connector = api as? MCPLifeAPI else { return nil }
@@ -96,6 +93,8 @@ final class LifeStore {
     @ObservationIgnored let settingSaves = SettingSaves()
     /// His act on an AI account is on its way: no second one starts, wherever he tries.
     var isActingOnAIAccount = false
+    /// What the Home Screen widget draws.
+    @ObservationIgnored let homeGlance = HomeGlancePublisher()
     /// Everyone the reads name, and their pictures.
     let parties: PartyBook
     /// The Messaging tab's reads, noted in this store's one `LifeConnection` through the reach seam.
@@ -221,6 +220,9 @@ final class LifeStore {
             guard file.id.wholeMatch(of: /file_[a-f0-9]{64}/) != nil,
                 ![".", ".."].contains((file.name as NSString).lastPathComponent)
             else { return }
+            // Decoded too: an attached photo's key, and a made picture's.
+            Thumbnails.drop(file.id)
+            Thumbnails.drop("made-\(file.id)")
             do {
                 try FileManager.default.removeItem(at: LifeStore.keptFile(file))
             } catch {
@@ -249,9 +251,9 @@ final class LifeStore {
         if let kept = thread.keptRead, let value = try? ThreadRead.parsed(kept.text) {
             parties.remember(value.parties, at: kept.at, pairing: parties.generation.current)
             cards.read.apply(.succeeded(value, kept.at))
-            cards.syncInbox(value)
             thread.seedCachedHistoryCursor(from: value)
             thread.setPromptSuggestion(value.promptSuggestion)
+            thread.setOpenQuestions(value.openQuestions)
         }
         thread.refreshConversation = { [weak self] in await self?.refreshItems() }
         thread.onSpokenWakeSettled = {
@@ -321,8 +323,10 @@ final class LifeStore {
         Task { await refreshDesignCatalog() }
         // His settings may have changed on the Mac or by his words: the phone carries out its own.
         Task { await refreshSettings() }
+        Task { await refreshNextEvent() }
         // A read kept from the last launch is not one of this launch: Life may be gone since, and only a read says so.
-        if hasReadSinceLaunch, let read = cards.read.loadedAt, now().timeIntervalSince(read) < Self.foregroundReadsAfter
+        if hasReadSinceLaunch, let read = cards.readConfirmedAt,
+            now().timeIntervalSince(read) < Self.foregroundReadsAfter
         {
             return
         }
@@ -460,24 +464,23 @@ final class LifeStore {
         if onlyNews, cards.read.loadedAt == heldSince { return outcome }
         updateBadge()
         // Only a whole read that succeeded says what is no longer open: a cached or failed one does not.
-        if outcome == .succeeded, let asked = cards.read.loadedAt, let read = cards.read.value {
+        if outcome == .succeeded, let asked = cards.readConfirmedAt, let read = cards.read.value {
             cards.reconcile(read, asked: asked)
             thread.seedHistoryCursor(from: read)
             if let gap = read.askJoinGapMs { thread.askJoinGap = TimeInterval(gap) / 1000 }
             thread.adopt(read.entries)
             thread.setPromptSuggestion(read.promptSuggestion)
+            publishHomeCards()
+            thread.setOpenQuestions(read.openQuestions)
             let open = Set(read.cards.compactMap(\.openPushId))
-            await Self.removeNotifications(deliveredBefore: asked, sparingResults: sparingResults) {
+            // Nor does any read while he is out of the app: an answer from a notification or the widget reads the cards
+            // too, and he hasn't seen its result.
+            let isSparing = sparingResults || UIApplication.shared.applicationState == .background
+            await Self.removeNotifications(deliveredBefore: asked, sparingResults: isSparing) {
                 !open.contains($0)
             }
         }
         return outcome
-    }
-
-    /// Explicit pull-to-refresh on the Inbox tab: refreshes the latest read and clears retained settled rows.
-    func refreshInbox() async {
-        _ = await refreshItemsChecked()
-        if let read = cards.read.value { cards.refreshInbox(read) }
     }
 
     /// A card answered anywhere (here, in another app, withdrawn) leaves his notifications too: on a read, only one
@@ -556,7 +559,9 @@ final class LifeStore {
     }
 
     func refreshAgentWork() async {
-        await read(agentWorkStore) { [api] in try await api.readAgentWork(ifNot: $0) }
+        if await read(agentWorkStore, fetch: { [api] in try await api.readAgentWork(ifNot: $0) }) == .succeeded {
+            publishHomeWork()
+        }
     }
 
     /// Reads the thread again while it waits on what no push brings (`LifeThread.rereadsEvery`, looked at
@@ -590,8 +595,15 @@ final class LifeStore {
         await store.read(now: now, fetch: fetch, keep: keep) { [self] event, asked in
             recordConnection(event, asked: asked)
             if case .succeeded(let value, _) = event {
-                parties.remember(value.parties, at: asked, pairing: parties.generation.current)
+                let pictures = parties.remember(value.parties, at: asked, pairing: parties.generation.current)
                 if let view = value as? SettingsView { appliesSettings(view) }
+                // A face's first picture reaches the widget once it is on this phone.
+                if value is ThreadRead, let pictures {
+                    Task {
+                        await pictures.value
+                        publishHomeCards()
+                    }
+                }
             }
             if case .failed(.notPaired) = event { forgetPairing() }
         }
@@ -658,7 +670,12 @@ final class LifeStore {
     }
 
     /// The count of cards waiting on him, once a read says it.
-    func updateBadge() { if let count = cards.waitingCount { setBadge(count) } }
+    func updateBadge() {
+        let isDiscarded = { [self] (card: RequestForOwner) in
+            isDraftDiscarded(card.ref, cardVersion: card.cardVersion, options: card.options)
+        }
+        if let count = cards.waitingCount(isDiscarded: isDiscarded) { setBadge(count) }
+    }
 
     // MARK: Pairing
 
@@ -707,6 +724,7 @@ final class LifeStore {
     /// keys), and every read or action of it still under way applies nothing (`PairingGeneration`).
     private func startOver() {
         hostUpdates.reset()
+        homeGlance.clear()
         cache.clear()
         ThreadNotificationCache.clearExchanges(in: AppGroup.defaults)
         ThreadNotificationCache.clearPendingWake(in: AppGroup.defaults)

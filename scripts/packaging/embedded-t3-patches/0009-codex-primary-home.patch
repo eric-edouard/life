@@ -1,5 +1,5 @@
 diff --git a/apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts b/apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts
-index a8923e8..a2a879d 100644
+index 639eb73..bc6407c 100644
 --- a/apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts
 +++ b/apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts
 @@ -164,6 +164,7 @@ import {
@@ -10,16 +10,14 @@ index a8923e8..a2a879d 100644
    resolveCodexHomeLayout,
  } from "../../provider/Drivers/CodexHomeLayout.ts";
  import {
-@@ -2391,7 +2392,25 @@ export const createCodexAdapter = Effect.fn("CodexAdapter.createCodexAdapter")(f
+@@ -2406,7 +2407,23 @@ export const createCodexAdapter = Effect.fn("CodexAdapter.createCodexAdapter")(f
    const idAllocator = yield* IdAllocator.IdAllocatorV2;
    const portDiscovery = yield* PortScanner.PortDiscovery;
    const serverConfig = yield* ServerConfig;
 -  const homeLayout = yield* resolveCodexHomeLayout(config);
 +  const mergedEnvironment = yield* mergeProviderInstanceEnvironment(environment, hostEnvironment);
 +  const homeConfig = yield* resolveCodexHomeConfig({
-+    instanceId,
 +    config,
-+    environment,
 +    processEnv: mergedEnvironment,
 +    hostEnv: hostEnvironment,
 +  }).pipe(
@@ -37,7 +35,7 @@ index a8923e8..a2a879d 100644
  
    yield* materializeCodexShadowHome(homeLayout).pipe(
      Effect.mapError(
-@@ -2413,7 +2432,6 @@ export const createCodexAdapter = Effect.fn("CodexAdapter.createCodexAdapter")(f
+@@ -2428,7 +2445,6 @@ export const createCodexAdapter = Effect.fn("CodexAdapter.createCodexAdapter")(f
      launchArgs: codexHomeLaunchArgs(yield* Path.Path, homeLayout, config.launchArgs),
    } satisfies CodexSettings;
  
@@ -45,19 +43,35 @@ index a8923e8..a2a879d 100644
    return yield* makeCodexAdapter({
      instanceId,
      settings,
+diff --git a/apps/server/src/provider/CodexProvider.ts b/apps/server/src/provider/CodexProvider.ts
+index ea1714e..0be5ab0 100644
+--- a/apps/server/src/provider/CodexProvider.ts
++++ b/apps/server/src/provider/CodexProvider.ts
+@@ -156,7 +156,8 @@ const CODEX_PRESENTATION = {
+   displayName: "Codex",
+   showInteractionModeToggle: true,
+   reportsContextWindow: true,
+-  hostHooks: { toolHooks: true, hostInstructions: true, personalConfigOff: true },
++  // The driver says true for an instance on the host's own home; the person's home holds its setup.
++  hostHooks: { toolHooks: true, hostInstructions: true, personalConfigOff: false },
+ } as const;
+ 
+ export interface CodexAppServerProviderSnapshot {
 diff --git a/apps/server/src/provider/Drivers/CodexDriver.ts b/apps/server/src/provider/Drivers/CodexDriver.ts
-index a96b2a7..2f8187c 100644
+index a96b2a7..645f55c 100644
 --- a/apps/server/src/provider/Drivers/CodexDriver.ts
 +++ b/apps/server/src/provider/Drivers/CodexDriver.ts
-@@ -75,6 +75,7 @@ import {
+@@ -74,7 +74,9 @@ import {
+ import {
    codexContinuationIdentity,
    codexHomeLaunchArgs,
++  isHostCodexHome,
    materializeCodexShadowHome,
 +  resolveCodexHomeConfig,
    resolveCodexHomeLayout,
  } from "./CodexHomeLayout.ts";
  import { makeManagedCodexProvider } from "./CodexManagedProvider.ts";
-@@ -233,14 +234,27 @@ export const CodexDriver: ProviderDriver<
+@@ -233,15 +235,27 @@ export const CodexDriver: ProviderDriver<
      const installation = yield* CodexInstallation.CodexInstallation;
      const modelCatalog = yield* ModelCatalog.ModelCatalog;
      const currentCatalog = modelCatalog.current(DRIVER_KIND);
@@ -67,9 +81,7 @@ index a96b2a7..2f8187c 100644
 +      yield* mergeProviderInstanceEnvironment(environment, hostEnv),
 +    );
 +    const homeConfig = yield* resolveCodexHomeConfig({
-+      instanceId,
 +      config,
-+      environment,
 +      processEnv,
 +      hostEnv,
 +    }).pipe(
@@ -89,30 +101,39 @@ index a96b2a7..2f8187c 100644
 -        ? { ...config, homePath: environmentHome }
 -        : config;
      const homeLayout = yield* resolveCodexHomeLayout(homeConfig);
++    const onHostHome = isHostCodexHome(yield* Path.Path, homeLayout, hostEnv);
      let login = { changed: Deferred.makeUnsafe<void>(), account: "" };
      const continuationIdentity = codexContinuationIdentity(homeLayout);
+     const stampInstance = withInstanceIdentity({
+@@ -253,6 +267,9 @@ export const CodexDriver: ProviderDriver<
+     });
+     const stampIdentity: typeof stampInstance = (draft) => ({
+       ...stampInstance(draft),
++      ...(draft.hostHooks === undefined
++        ? {}
++        : { hostHooks: { ...draft.hostHooks, personalConfigOff: onHostHome } }),
+       // The vendor installer puts `codex` on PATH, so it cannot fill a custom binary path.
+       setup: {
+         canAuthenticate: true,
 diff --git a/apps/server/src/provider/Drivers/CodexHomeLayout.test.ts b/apps/server/src/provider/Drivers/CodexHomeLayout.test.ts
-index 789324f..2eea5b7 100644
+index 789324f..db2249c 100644
 --- a/apps/server/src/provider/Drivers/CodexHomeLayout.test.ts
 +++ b/apps/server/src/provider/Drivers/CodexHomeLayout.test.ts
-@@ -6,12 +6,15 @@ import * as Path from "effect/Path";
- import * as PlatformError from "effect/PlatformError";
- import * as Schema from "effect/Schema";
- 
--import { CodexSettings } from "@t3tools/contracts";
-+import { CodexSettings, ProviderInstanceId } from "@t3tools/contracts";
+@@ -9,9 +9,13 @@ import * as Schema from "effect/Schema";
+ import { CodexSettings } from "@t3tools/contracts";
  import * as HostProcess from "@t3tools/shared/HostProcess";
  import {
 +  CodexPrimaryHomeError,
    CodexShadowHomeEntryConflictError,
    CodexShadowHomePathConflictError,
++  isHostCodexHome,
 +  LIFE_CODEX_PRIMARY_HOME_ENV,
    materializeCodexShadowHome,
 +  resolveCodexHomeConfig,
    resolveCodexHomeLayout,
  } from "./CodexHomeLayout.ts";
  import { symlinksSupported } from "@t3tools/shared/testing/symlinks";
-@@ -19,6 +22,7 @@ const decodeCodexSettingsValue = Schema.decodeSync(CodexSettings);
+@@ -19,6 +23,7 @@ const decodeCodexSettingsValue = Schema.decodeSync(CodexSettings);
  
  const decodeCodexSettings = (input: {
    readonly enabled?: boolean;
@@ -120,129 +141,73 @@ index 789324f..2eea5b7 100644
    readonly homePath?: string;
    readonly shadowHomePath?: string;
    readonly customModels?: readonly string[];
-@@ -66,6 +70,135 @@ const onWindowsWithoutSymlinks = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+@@ -66,6 +71,79 @@ const onWindowsWithoutSymlinks = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
    });
  
  it.layer(NodeServices.layer)("CodexHomeLayout", (it) => {
 +  describe("resolveCodexHomeConfig", () => {
-+    it.effect("uses LIFE_CODEX_PRIMARY_HOME only for the default non-managed codex instance", () =>
++    it.effect("makes LIFE_CODEX_PRIMARY_HOME every instance's home, an added account's shared one", () =>
 +      Effect.gen(function* () {
++        const path = yield* Path.Path;
 +        const primaryHome = yield* makeTempDir("t3code-life-codex-primary-");
-+        const hostEnv = { [LIFE_CODEX_PRIMARY_HOME_ENV]: primaryHome };
-+
-+        const primary = yield* resolveCodexHomeConfig({
-+          instanceId: ProviderInstanceId.make("codex"),
-+          config: decodeCodexSettings({}),
-+          processEnv: hostEnv,
-+          hostEnv,
-+        });
-+        expect(primary.homePath).toBe(primaryHome);
-+        expect(yield* resolveCodexHomeLayout(primary)).toMatchObject({
-+          mode: "direct",
-+          sharedHomePath: primaryHome,
-+          effectiveHomePath: primaryHome,
-+          continuationKey: `codex:home:${primaryHome}`,
-+        });
-+
-+        // Unset leaves the default home untouched.
-+        const unset = yield* resolveCodexHomeConfig({
-+          instanceId: ProviderInstanceId.make("codex"),
-+          config: decodeCodexSettings({}),
-+          processEnv: {},
-+          hostEnv: {},
-+        });
-+        expect(unset.homePath).toBe("");
-+        expect((yield* resolveCodexHomeLayout(unset)).effectiveHomePath).toBeUndefined();
-+
-+        // Added and non-primary instances ignore LIFE_CODEX_PRIMARY_HOME.
 +        const addedShadow = yield* makeTempDir("t3code-codex-added-");
-+        const added = yield* resolveCodexHomeConfig({
-+          instanceId: ProviderInstanceId.make("codex_0b8f3c2e1d4a"),
-+          config: decodeCodexSettings({ shadowHomePath: addedShadow }),
-+          processEnv: hostEnv,
-+          hostEnv,
-+        });
-+        expect(added.homePath).toBe("");
-+        expect(added.shadowHomePath).toBe(addedShadow);
++        const hostEnv = { [LIFE_CODEX_PRIMARY_HOME_ENV]: primaryHome };
++        for (const config of [
++          decodeCodexSettings({}),
++          decodeCodexSettings({ shadowHomePath: addedShadow }),
++        ]) {
++          const layout = yield* resolveCodexHomeLayout(
++            yield* resolveCodexHomeConfig({ config, processEnv: { CODEX_HOME: "" }, hostEnv }),
++          );
++          expect(layout.sharedHomePath).toBe(primaryHome);
++          expect(isHostCodexHome(path, layout, hostEnv)).toBe(true);
++        }
 +
-+        const customId = yield* resolveCodexHomeConfig({
-+          instanceId: ProviderInstanceId.make("codex-work"),
-+          config: decodeCodexSettings({}),
-+          processEnv: hostEnv,
-+          hostEnv,
-+        });
-+        expect(customId.homePath).toBe("");
++        // Without it the default home stays, and no instance is on a host home.
++        const unset = yield* resolveCodexHomeLayout(
++          yield* resolveCodexHomeConfig({
++            config: decodeCodexSettings({}),
++            processEnv: {},
++            hostEnv: {},
++          }),
++        );
++        expect(unset.effectiveHomePath).toBeUndefined();
++        expect(isHostCodexHome(path, unset, {})).toBe(false);
 +      }),
 +    );
 +
-+    it.effect("preserves managed mode and explicit homePath, shadowHomePath or CODEX_HOME overrides", () =>
++    it.effect("keeps a home the instance names, and managed setup, which are no host home", () =>
 +      Effect.gen(function* () {
++        const path = yield* Path.Path;
 +        const primaryHome = yield* makeTempDir("t3code-life-codex-primary-");
 +        const customHome = yield* makeTempDir("t3code-codex-custom-");
 +        const hostEnv = { [LIFE_CODEX_PRIMARY_HOME_ENV]: primaryHome };
-+        const primaryId = ProviderInstanceId.make("codex");
++        const layoutOf = (
++          config: Parameters<typeof decodeCodexSettings>[0],
++          processEnv: NodeJS.ProcessEnv = {},
++        ) =>
++          resolveCodexHomeConfig({
++            config: decodeCodexSettings(config),
++            processEnv,
++            hostEnv,
++          }).pipe(Effect.flatMap(resolveCodexHomeLayout));
 +
-+        const managed = yield* resolveCodexHomeConfig({
-+          instanceId: primaryId,
-+          config: decodeCodexSettings({ setupMode: "managed" }),
-+          processEnv: hostEnv,
-+          hostEnv,
-+        });
-+        expect(managed.homePath).toBe("");
-+
-+        const explicitHome = yield* resolveCodexHomeConfig({
-+          instanceId: primaryId,
-+          config: decodeCodexSettings({ homePath: customHome }),
-+          processEnv: hostEnv,
-+          hostEnv,
-+        });
-+        expect(explicitHome.homePath).toBe(customHome);
-+
-+        const explicitShadow = yield* resolveCodexHomeConfig({
-+          instanceId: primaryId,
-+          config: decodeCodexSettings({ shadowHomePath: customHome }),
-+          processEnv: hostEnv,
-+          hostEnv,
-+        });
-+        expect(explicitShadow.homePath).toBe("");
-+        expect(explicitShadow.shadowHomePath).toBe(customHome);
-+
-+        const explicitEnv = yield* resolveCodexHomeConfig({
-+          instanceId: primaryId,
-+          config: decodeCodexSettings({}),
-+          environment: [{ name: "CODEX_HOME", value: customHome }],
-+          processEnv: { ...hostEnv, CODEX_HOME: customHome },
-+          hostEnv,
-+        });
-+        expect(explicitEnv.homePath).toBe(customHome);
-+
-+        const explicitEmptyEnv = yield* resolveCodexHomeConfig({
-+          instanceId: primaryId,
-+          config: decodeCodexSettings({}),
-+          environment: [{ name: "CODEX_HOME", value: "" }],
-+          processEnv: { ...hostEnv, CODEX_HOME: "" },
-+          hostEnv,
-+        });
-+        expect(explicitEmptyEnv.homePath).toBe("");
-+
-+        // Only the server environment may supply LIFE_CODEX_PRIMARY_HOME.
-+        const instanceEnvOnly = yield* resolveCodexHomeConfig({
-+          instanceId: primaryId,
-+          config: decodeCodexSettings({}),
-+          environment: [{ name: LIFE_CODEX_PRIMARY_HOME_ENV, value: primaryHome }],
-+          processEnv: { [LIFE_CODEX_PRIMARY_HOME_ENV]: primaryHome },
-+          hostEnv: {},
-+        });
-+        expect(instanceEnvOnly.homePath).toBe("");
++        for (const layout of [
++          yield* layoutOf({ homePath: customHome }),
++          yield* layoutOf({}, { CODEX_HOME: customHome }),
++          yield* layoutOf({ setupMode: "managed" }),
++        ]) {
++          expect(layout.sharedHomePath).not.toBe(primaryHome);
++          expect(isHostCodexHome(path, layout, hostEnv)).toBe(false);
++        }
 +      }),
 +    );
 +
 +    it.effect("fails closed when LIFE_CODEX_PRIMARY_HOME is not an absolute path", () =>
 +      Effect.gen(function* () {
 +        const result = yield* resolveCodexHomeConfig({
-+          instanceId: ProviderInstanceId.make("codex"),
 +          config: decodeCodexSettings({}),
-+          processEnv: { [LIFE_CODEX_PRIMARY_HOME_ENV]: "relative/codex" },
++          processEnv: {},
 +          hostEnv: { [LIFE_CODEX_PRIMARY_HOME_ENV]: "relative/codex" },
 +        }).pipe(Effect.result);
 +        expect(result._tag).toBe("Failure");
@@ -256,40 +221,125 @@ index 789324f..2eea5b7 100644
    describe("resolveCodexHomeLayout", () => {
      it.effect("uses the shared home for continuation and the shadow home for runtime", () =>
        Effect.gen(function* () {
+@@ -92,6 +170,22 @@ it.layer(NodeServices.layer)("CodexHomeLayout", (it) => {
+   });
+ 
+   describe("materializeCodexShadowHome", () => {
++    it.effect("drops links left from another shared home", () =>
++      Effect.gen(function* () {
++        const fileSystem = yield* FileSystem.FileSystem;
++        const path = yield* Path.Path;
++        const before = yield* makeTempDir("t3code-codex-before-");
++        const after = yield* makeTempDir("t3code-codex-after-");
++        const shadow = yield* makeTempDir("t3code-codex-shadow-");
++        yield* fileSystem.writeFileString(path.join(before, "AGENTS.md"), "made up\n");
++        const layoutOn = (homePath: string) =>
++          resolveCodexHomeLayout(decodeCodexSettings({ homePath, shadowHomePath: shadow }));
++        yield* materializeCodexShadowHome(yield* layoutOn(before));
++        yield* materializeCodexShadowHome(yield* layoutOn(after));
++        expect(yield* fileSystem.exists(path.join(shadow, "AGENTS.md"))).toBe(false);
++      }),
++    );
++
+     it.effect.skipIf(!symlinksSupported)(
+       "materializes a shadow home with shared state links and private auth",
+       () =>
+@@ -251,15 +345,15 @@ it.layer(NodeServices.layer)("CodexHomeLayout", (it) => {
+     );
+ 
+     it.effect.skipIf(!symlinksSupported)(
+-      "rejects shared entries that already exist in the shadow home as real files",
++      "rejects a shared directory that already exists in the shadow home",
+       () =>
+         Effect.gen(function* () {
++          const fileSystem = yield* FileSystem.FileSystem;
+           const path = yield* Path.Path;
+           const sharedHome = yield* makeTempDir("t3code-codex-shared-");
+           const shadowRoot = yield* makeTempDir("t3code-codex-shadow-root-");
+           const shadowHome = path.join(shadowRoot, "shadow");
+-          yield* writeTextFile(path.join(sharedHome, "config.toml"), 'model = "gpt-5-codex"\n');
+-          yield* writeTextFile(path.join(shadowHome, "config.toml"), 'model = "local"\n');
++          yield* fileSystem.makeDirectory(path.join(shadowHome, "sessions"), { recursive: true });
+ 
+           const layout = yield* resolveCodexHomeLayout(
+             decodeCodexSettings({
+@@ -275,18 +369,49 @@ it.layer(NodeServices.layer)("CodexHomeLayout", (it) => {
+ 
+           expect(error).toBeInstanceOf(CodexShadowHomeEntryConflictError);
+           expect(error).toMatchObject({
+-            sharedHomePath: sharedHome,
+-            effectiveHomePath: shadowHome,
+-            entryName: "config.toml",
+-            linkPath: path.join(shadowHome, "config.toml"),
+-            targetPath: path.join(sharedHome, "config.toml"),
++            entryName: "sessions",
++            linkPath: path.join(shadowHome, "sessions"),
+           });
+           expect(error.message).toBe(
+-            `Cannot create Codex shadow home entry 'config.toml' because '${path.join(shadowHome, "config.toml")}' already exists and is not a symlink.`,
++            `Cannot create Codex shadow home entry 'sessions' because '${path.join(shadowHome, "sessions")}' already exists and is not a symlink.`,
+           );
+         }),
+     );
+ 
++    it.effect.skipIf(!symlinksSupported)(
++      "keeps the files Codex wrote on both sides local after the shared home moved",
++      () =>
++        Effect.gen(function* () {
++          const fileSystem = yield* FileSystem.FileSystem;
++          const path = yield* Path.Path;
++          const before = yield* makeTempDir("t3code-codex-before-");
++          const after = yield* makeTempDir("t3code-codex-after-");
++          const shadow = yield* makeTempDir("t3code-codex-shadow-");
++          const names = ["goals_1.sqlite", "state_5.sqlite", "installation_id", "config.toml"];
++          for (const name of names) {
++            yield* writeTextFile(path.join(before, name), "before\n");
++          }
++          const layoutOn = (homePath: string) =>
++            resolveCodexHomeLayout(decodeCodexSettings({ homePath, shadowHomePath: shadow }));
++          const prepare = (homePath: string) =>
++            layoutOn(homePath).pipe(
++              Effect.flatMap(materializeCodexShadowHome),
++              Effect.provideService(HostProcess.Platform, "linux"),
++            );
++          yield* prepare(before);
++          yield* prepare(after);
++          // Codex then writes its own on each side: real files where links were.
++          for (const name of names) {
++            yield* writeTextFile(path.join(shadow, name), "shadow\n");
++            yield* writeTextFile(path.join(after, name), "after\n");
++          }
++          yield* prepare(after);
++          for (const name of names) {
++            expect(yield* fileSystem.readFileString(path.join(shadow, name))).toBe("shadow\n");
++          }
++        }),
++    );
++
+     it.effect("links shared directories as junctions when Windows refuses symlinks", () =>
+       Effect.gen(function* () {
+         const fileSystem = yield* FileSystem.FileSystem;
 diff --git a/apps/server/src/provider/Drivers/CodexHomeLayout.ts b/apps/server/src/provider/Drivers/CodexHomeLayout.ts
-index 0882ade..8f026a5 100644
+index 0882ade..f001fc2 100644
 --- a/apps/server/src/provider/Drivers/CodexHomeLayout.ts
 +++ b/apps/server/src/provider/Drivers/CodexHomeLayout.ts
-@@ -1,7 +1,13 @@
+@@ -1,7 +1,10 @@
  // oxlint-disable-next-line effecttsgo/node-builtin-import -- Effect's symlink has no type argument, and Windows needs a junction to link without elevation.
  import * as NodeFSP from "node:fs/promises";
  
 -import { ProviderDriverKind, type CodexSettings } from "@t3tools/contracts";
 +import {
-+  defaultInstanceIdForDriver,
 +  ProviderDriverKind,
 +  type CodexSettings,
-+  type ProviderInstanceEnvironment,
-+  type ProviderInstanceId,
 +} from "@t3tools/contracts";
  import * as Effect from "effect/Effect";
  import * as FileSystem from "effect/FileSystem";
  import * as Path from "effect/Path";
-@@ -57,6 +63,63 @@ function resolveHomePath(path: Path.Path, home: string, value: string | undefine
+@@ -57,6 +60,55 @@ function resolveHomePath(path: Path.Path, home: string, value: string | undefine
    return path.resolve(expanded);
  }
  
 +export const LIFE_CODEX_PRIMARY_HOME_ENV = "LIFE_CODEX_PRIMARY_HOME";
-+const PRIMARY_CODEX_INSTANCE_ID = defaultInstanceIdForDriver(ProviderDriverKind.make("codex"));
-+
-+const hasExplicitEnvironmentVariable = (
-+  environment: ProviderInstanceEnvironment | undefined,
-+  name: string,
-+  isWindows: boolean,
-+): boolean =>
-+  environment?.some((variable) =>
-+    isWindows ? variable.name.toUpperCase() === name.toUpperCase() : variable.name === name,
-+  ) ?? false;
 +
 +export class CodexPrimaryHomeError extends Schema.TaggedError<CodexPrimaryHomeError>()(
 +  "CodexPrimaryHomeError",
@@ -303,15 +353,13 @@ index 0882ade..8f026a5 100644
 +}
 +
 +/**
-+ * Resolves the effective Codex home settings for one instance: explicit `homePath`,
-+ * `shadowHomePath`, or `CODEX_HOME` (instance or host environment) win; otherwise the primary
-+ * default non-managed `"codex"` instance uses `LIFE_CODEX_PRIMARY_HOME` from the server
-+ * environment when set.
++ * Resolves the effective Codex home settings for one instance. Under the server environment's
++ * `LIFE_CODEX_PRIMARY_HOME` that home is the home of every non-managed instance, and the shared
++ * home of an added account's overlay (`shadowHomePath`), unless the instance names another with
++ * `homePath` or `CODEX_HOME`.
 + */
 +export const resolveCodexHomeConfig = Effect.fn("resolveCodexHomeConfig")(function* (input: {
-+  readonly instanceId: ProviderInstanceId;
 +  readonly config: CodexSettings;
-+  readonly environment?: ProviderInstanceEnvironment | undefined;
 +  readonly processEnv: NodeJS.ProcessEnv;
 +  readonly hostEnv: NodeJS.ProcessEnv;
 +}): Effect.fn.Return<CodexSettings, CodexPrimaryHomeError, Path.Path> {
@@ -320,12 +368,6 @@ index 0882ade..8f026a5 100644
 +  const environmentHome = input.processEnv.CODEX_HOME?.trim();
 +  if (environmentHome) {
 +    return { ...input.config, homePath: environmentHome };
-+  }
-+  if (input.config.shadowHomePath.trim().length > 0) return input.config;
-+  if (input.instanceId !== PRIMARY_CODEX_INSTANCE_ID) return input.config;
-+  const isWindows = yield* HostProcess.isWindows;
-+  if (hasExplicitEnvironmentVariable(input.environment, "CODEX_HOME", isWindows)) {
-+    return input.config;
 +  }
 +  const primaryHome = input.hostEnv[LIFE_CODEX_PRIMARY_HOME_ENV]?.trim();
 +  if (!primaryHome) return input.config;
@@ -336,6 +378,115 @@ index 0882ade..8f026a5 100644
 +  return { ...input.config, homePath: primaryHome };
 +});
 +
++/** Whether an instance's sessions run on the host's own home: nothing of the person's is in it. */
++export const isHostCodexHome = (
++  path: Path.Path,
++  layout: CodexHomeLayout,
++  hostEnv: NodeJS.ProcessEnv,
++): boolean => {
++  const primaryHome = hostEnv[LIFE_CODEX_PRIMARY_HOME_ENV]?.trim();
++  return !!primaryHome && layout.sharedHomePath === path.resolve(primaryHome);
++};
++
  export const resolveCodexHomeLayout = Effect.fn("resolveCodexHomeLayout")(function* (
    config: CodexSettings,
  ): Effect.fn.Return<CodexHomeLayout, never, Path.Path> {
+@@ -217,7 +269,7 @@ const readLinkState = Effect.fn("CodexHomeLayout.readLinkState")(function* (inpu
+   );
+ });
+ 
+-const removePrivateSymlink = Effect.fn("CodexHomeLayout.removePrivateSymlink")(function* (input: {
++const removeShadowSymlink = Effect.fn("CodexHomeLayout.removeShadowSymlink")(function* (input: {
+   readonly fileSystem: FileSystem.FileSystem;
+   readonly sharedHomePath: string;
+   readonly effectiveHomePath: string;
+@@ -461,7 +513,7 @@ export const materializeCodexShadowHome = Effect.fn("materializeCodexShadowHome"
+     shadowEntryNames,
+     (entryName) =>
+       entryName !== "auth.json" && isPrivateEntryName(entryName)
+-        ? removePrivateSymlink({
++        ? removeShadowSymlink({
+             fileSystem,
+             sharedHomePath: layout.sharedHomePath,
+             effectiveHomePath,
+@@ -471,6 +523,24 @@ export const materializeCodexShadowHome = Effect.fn("materializeCodexShadowHome"
+     { discard: true },
+   );
+ 
++  // A link to an entry the shared home doesn't hold is left from another shared home.
++  yield* Effect.forEach(
++    shadowEntryNames.filter(
++      (entryName) =>
++        !entries.has(entryName) &&
++        !isPrivateEntryName(entryName) &&
++        !SHADOW_LOCAL_ENTRY_NAMES.has(entryName),
++    ),
++    (entryName) =>
++      removeShadowSymlink({
++        fileSystem,
++        sharedHomePath: layout.sharedHomePath,
++        effectiveHomePath,
++        entryName,
++      }),
++    { discard: true },
++  );
++
+   const isWindows = yield* HostProcess.isWindows;
+   yield* Effect.forEach(
+     entries,
+@@ -484,14 +554,17 @@ export const materializeCodexShadowHome = Effect.fn("materializeCodexShadowHome"
+         effectiveHomePath,
+         entryName,
+       });
+-      // Without Developer Mode, Windows refuses to symlink a file, and Codex then creates its own
+-      // copy in the shadow home. Either way the entry stays local instead of disabling the provider.
+-      return isWindows && !KNOWN_SHARED_DIRECTORY_NAMES.has(entryName)
++      // Codex writes its own files in a shadow home before the shared one holds them (a new shared home, or
++      // Windows refusing to symlink a file without Developer Mode). Such an entry stays local instead of
++      // disabling the provider; only the known shared directories must be one.
++      return !KNOWN_SHARED_DIRECTORY_NAMES.has(entryName)
+         ? linked.pipe(
+             Effect.catchIf(
+               (error) =>
+                 error._tag === "CodexShadowHomeEntryConflictError" ||
+-                (error._tag === "CodexShadowHomeFileSystemError" && error.operation === "symlink"),
++                (isWindows &&
++                  error._tag === "CodexShadowHomeFileSystemError" &&
++                  error.operation === "symlink"),
+               (error) =>
+                 Effect.logDebug("Codex shadow home entry is not shared.", {
+                   entryName,
+diff --git a/apps/server/src/provider/Drivers/codexUsage.ts b/apps/server/src/provider/Drivers/codexUsage.ts
+index 2cb5648..34f84bd 100644
+--- a/apps/server/src/provider/Drivers/codexUsage.ts
++++ b/apps/server/src/provider/Drivers/codexUsage.ts
+@@ -15,7 +15,8 @@ import {
+ import type { UsageTokenTotals } from "@t3tools/contracts";
+ 
+ import * as CodexUsageHistory from "../../usage/CodexUsageHistory.ts";
+-import { resolveCodexHomeLayout } from "./CodexHomeLayout.ts";
++import * as HostProcess from "@t3tools/shared/HostProcess";
++import { resolveCodexHomeConfig, resolveCodexHomeLayout } from "./CodexHomeLayout.ts";
+ 
+ const TokenCount = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
+ const CodexTokenUsage = Schema.Struct({
+@@ -566,11 +567,14 @@ export const codexUsageReader: ProviderUsageReader<
+   }) {
+     if (config === undefined) return [];
+     const path = yield* Path.Path;
+-    const environmentHome = environment.CODEX_HOME?.trim();
+-    const layout = yield* resolveCodexHomeLayout(
+-      config.setupMode !== "managed" && !config.homePath.trim() && environmentHome
+-        ? { ...config, homePath: environmentHome }
+-        : config,
++    // As the driver resolves it; a bad host home has no sessions to read.
++    const layout = yield* resolveCodexHomeConfig({
++      config,
++      processEnv: environment,
++      hostEnv: yield* HostProcess.Environment,
++    }).pipe(
++      Effect.orElseSucceed(() => config),
++      Effect.flatMap(resolveCodexHomeLayout),
+     );
+     const sessionsDir = path.resolve(layout.sharedHomePath, "sessions");
+     return [

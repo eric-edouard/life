@@ -23,12 +23,17 @@ import com.ericedouard.life.ui.QuietNote
 @Composable
 fun AskPermission(app: App, permission: String, allow: String, name: String) {
     val activity = LocalActivity.current
+    val refusals = app.store.refusals
+    fun isExplained() = activity?.shouldShowRequestPermissionRationale(permission) == true
     var isRefused by rememberSaveable { mutableStateOf(false) }
     val ask = rememberLauncherForActivityResult(RequestPermission()) { isGranted ->
-        isRefused = !isGranted && activity?.shouldShowRequestPermissionRationale(permission) == false
+        isRefused = refusals.isForGood(permission, isGranted, isExplained())
         app.setup.refresh()
     }
-    if (isRefused) OpenSettings(name) else Pill(allow, primary = true, Modifier.fillMaxWidth()) { ask.launch(permission) }
+    if (isRefused) OpenSettings(name) else Pill(allow, primary = true, Modifier.fillMaxWidth()) {
+        refusals.asking(permission, isExplained())
+        ask.launch(permission)
+    }
 }
 
 /** Android asks twice, then never again: only its Settings can allow `name`. Setup sees the change as he comes back. */

@@ -5,7 +5,7 @@ import CoreGraphics
 /// Sizes that follow Life's L, in whole points at the brand's `--mark-scale`.
 enum LifeLSize {
     /// The L in a setup mark: 22 at full size.
-    static let setupMark: CGFloat = 18
+    static let setupMark: CGFloat = 17
     /// The menu bar L's flag dot: 7 at full size, so it always covers as much of the L.
-    static let menuBarDot: CGFloat = 6
+    static let menuBarDot: CGFloat = 5
 }

@@ -6,6 +6,10 @@ import WidgetKit
 @main
 struct LifeWidgets: WidgetBundle {
     var body: some Widget {
+        HomeWidget()
+        OpenLifeWidget()
+        OpenLifeControl()
+        TalkToLifeControl()
         RecordingWidget()
         RecordingControl()
         LifeActivityWidget()

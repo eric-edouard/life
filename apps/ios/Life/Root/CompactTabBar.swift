@@ -3,27 +3,21 @@ import LifeUI
 import SwiftUI
 
 /// Life's compact tabs (owner, 9, 18, 21 and 23 Dec 2026): wherever the system has no vertical bar on the side (a
-/// standard iPhone, or the Duo open upright), the three tabs (Life, Inbox, Messaging) sit bare under the field, as in
+/// standard iPhone, or the Duo open upright), the two tabs (Life, Messaging) sit bare under the field, as in
 /// ChatGPT's app: no capsule around them, the chosen one on a flat quiet pill that turns to clear Liquid Glass only
 /// while it is pressed, dragged or travelling (`LensTabBar`). Tapping the chosen tab again closes its overlays, as the
 /// system's bar does.
 struct CompactTabBar: View {
     @Binding var selection: AppTab
     let unreadChats: Int
-    /// Asks waiting on him: the Inbox icon's count.
-    var waitingCount = 0
     /// The chosen tab tapped again: its pages close.
     var reselected: () -> Void = {}
 
-    fileprivate static let tabs: [AppTab] = [.life, .inbox, .messaging]
+    fileprivate static let tabs: [AppTab] = [.life, .messaging]
 
     var body: some View {
         HStack(spacing: Metrics.Spacing.zero) {
             item(.life, title: GlanceCopy.life, image: "tab.life", accessibilityID: AID.lifeTab)
-            item(
-                .inbox, title: GlanceCopy.inbox, image: "tab.inbox",
-                accessibilityValue: waitingCount > 0 ? "\(waitingCount) waiting" : "",
-                accessibilityID: AID.inboxTab)
             item(
                 .messaging, title: GlanceCopy.messaging, image: "tab.messaging",
                 accessibilityValue: unreadChats > 0 ? "\(unreadChats) unread" : "",
@@ -60,14 +54,8 @@ struct CompactTabBar: View {
     }
 
     @ViewBuilder private func badge(of tab: AppTab) -> some View {
-        let (count, color): (Int, Color) =
-            switch tab {
-            case .inbox: (waitingCount, Palette.flag)
-            case .messaging: (unreadChats, Palette.unread)
-            case .life: (0, Palette.unread)
-            }
-        if count > 0 {
-            CountBadge(count: count, color: color)
+        if tab == .messaging, unreadChats > 0 {
+            CountBadge(count: unreadChats, color: Palette.unread)
                 // The icon keeps its size, so its count does too; a long press shows both large.
                 .dynamicTypeSize(...DynamicTypeSize.large)
                 .offset(x: Metrics.countBadge / 2, y: -Metrics.Spacing.xs)
@@ -169,7 +157,7 @@ private struct LensTabs: UIViewRepresentable {
 
     /// Outlined and muted, filled and in full ink under the lens. Life's L has no outline: its one mark, twice.
     private static func items(in scheme: ColorScheme) -> [UITabBarItem] {
-        [("tab.life", "tab.life"), ("tab.inbox.outline", "tab.inbox"), ("tab.messaging.outline", "tab.messaging")]
+        [("tab.life", "tab.life"), ("tab.messaging.outline", "tab.messaging")]
             .map { outline, filled in
                 UITabBarItem(
                     title: nil, image: icon(outline, in: Palette.muted, scheme),
@@ -210,7 +198,7 @@ extension EnvironmentValues {
         @Previewable @State var selection = AppTab.life
         VStack {
             Spacer()
-            CompactTabBar(selection: $selection, unreadChats: 3, waitingCount: 2)
+            CompactTabBar(selection: $selection, unreadChats: 3)
             CompactTabBar(selection: .constant(.messaging), unreadChats: 120)
         }
         .frame(maxWidth: .infinity)

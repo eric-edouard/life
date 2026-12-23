@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -54,6 +55,7 @@ import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.readReporting
 import com.ericedouard.life.connector.setReporting
 import com.ericedouard.life.shell.ScrollingColumn
+import com.ericedouard.life.toasts.ToastRoom
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
@@ -69,7 +71,7 @@ fun SetupScreen(app: App) {
     val setup = app.setup
     val brand = Brand.current
     val step = (setup.stages.lastOrNull() as? SetupStage.Asking)?.step
-    // Opened from Inbox, it can be put away; the first time, back leaves the app and setup waits.
+    // Opened from Settings, it can be put away; the first time, back leaves the app and setup waits.
     val canClose = setup.record.isAgain && setup.stages.size == 1 && step != null
     val undo: () -> Unit by rememberUpdatedState(step?.onLeave(app) ?: {})
     val back = {
@@ -83,17 +85,20 @@ fun SetupScreen(app: App) {
     }
     Scaffold(
         topBar = {
-            CenterAlignedTopAppBar(
-                title = { if (step != null) Progress(setup.asked.indexOf(step), setup.asked.size) },
-                navigationIcon = {
-                    if (setup.stages.size > 1 || canClose) {
-                        IconButton(back) {
-                            Icon(painterResource(R.drawable.ic_back), contentDescription = "Back")
+            Column {
+                CenterAlignedTopAppBar(
+                    title = { if (step != null) Progress(setup.asked.indexOf(step), setup.asked.size) },
+                    navigationIcon = {
+                        if (setup.stages.size > 1 || canClose) {
+                            IconButton(back) {
+                                Icon(painterResource(R.drawable.ic_back), contentDescription = "Back")
+                            }
                         }
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = brand.page, scrolledContainerColor = brand.page),
-            )
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = brand.page, scrolledContainerColor = brand.page),
+                )
+                ToastRoom(app.toasts)
+            }
         },
         containerColor = brand.page,
         contentWindowInsets = WindowInsets.safeDrawing,
@@ -174,7 +179,7 @@ private fun AllSet(app: App) {
     val left = app.setup.left.joinToString { it.title }
     Titled(
         "You’re all set",
-        "Life is ready on this phone." + if (left.isEmpty()) "" else " Inbox keeps what you left for later: $left.",
+        "Life is ready on this phone." + if (left.isEmpty()) "" else " Settings keeps what you left for later: $left.",
     )
     if (app.store.pendant.recorder != null) QuietNote("Your Omi is paired. The Pendant page shows its last sync.")
     Reporting(app)

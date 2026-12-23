@@ -1,4 +1,4 @@
-import { clock, daysBefore } from "../../core/clock";
+import { clock } from "../../core/clock";
 import { readChangeStamp } from "../../core/file-stamp";
 import type { NextStep } from "../../records/matter";
 import type {
@@ -35,6 +35,7 @@ import { readPeopleStamp } from "../people/people-stamp";
 import type { People, Shown } from "../people/read-people";
 import { peopleStampOf } from "../people/read-people";
 import { parseRef } from "../refs/refs";
+import { letWaitingRequestsRun } from "../store/event-loop";
 import {
   EPISODES,
   EXTRACTED,
@@ -92,6 +93,8 @@ export interface MatterView extends MatterReading {
   important: boolean;
   /** What moves it now (Life's reading). */
   nextStep?: NextStep & { at: string; by: "life" };
+  /** What its latest reading rests on, with the words quoted from each (`sourcesOfMatter`): not filtered for deletions of one record. */
+  sources?: readonly RawRef[];
 }
 
 let keptMatterRecords:
@@ -106,10 +109,10 @@ export async function readMatterRecords(
   people: People & { peopleStamp?: string }
 ) {
   const load = async () => {
-    const [episodes, now] = await Promise.all([
-      episodesWhere(() => true),
-      observationsNow(people),
-    ]);
+    const episodes = await episodesWhere(() => true);
+    await letWaitingRequestsRun();
+    const now = await observationsNow(people);
+    await letWaitingRequestsRun();
     return recordsOf(people, episodes, now, readLedger());
   };
   const peopleStamp = people.peopleStamp ?? peopleStampOf(people);
@@ -290,13 +293,6 @@ export const readMatterBook = async (
   today: string
 ): Promise<MatterView[]> =>
   (await readMatterBookAndTodoItems(people, today)).book;
-/** How many days from its first step a new matter is offered: Life's "Start an agent on this?" lapses after them, and nothing starts. */
-export const NEW_MATTER_DAYS = 7;
-/** The last day of a matter's offer window (`NEW_MATTER_DAYS` from its first step's day); none for a matter with no step. Pure. */
-export const offerEndOf = (v: { steps: readonly { day: string }[] }) => {
-  const [first] = v.steps;
-  return first && daysBefore(first.day, 1 - NEW_MATTER_DAYS);
-};
 
 /** Read the next step, substituting a derived `wait_owner_request` while an unanswered request names one of its steps. */
 export function nextStepNow(
@@ -532,6 +528,7 @@ function projectMatter(
     openSteps,
     owedTo: roles.owedTo,
     projects: uniq([...m.projects, ...(resolved?.projects ?? [])]),
+    sources,
     status,
     steps,
     waitingOn: roles.waitingOn,

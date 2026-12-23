@@ -8,8 +8,8 @@ import androidx.compose.runtime.setValue
 import com.ericedouard.life.App
 import java.util.UUID
 
-/** The app's three tabs: his thread with Life, what waits on him, and his chats. */
-enum class Tab { Life, Inbox, Messaging }
+/** The app's two tabs: his thread with Life, and his chats. */
+enum class Tab { Life, Messaging }
 
 /** A page opened over a tab's root. A feature adds one by writing its class, drawn by `Content`, in its own file. */
 interface Page {
@@ -18,6 +18,9 @@ interface Page {
 
     /** It takes the whole height (a chat, its composer at the bottom): the tabs hide while it is on top. */
     val hidesTabs: Boolean get() = false
+
+    /** On a wide window it stays beside the page opened over it, as a tab's root does. */
+    val isList: Boolean get() = false
 
     @Composable fun Content(app: App)
 }
@@ -104,6 +107,10 @@ class TabbedPages {
         linked = null
     }
 }
+
+/** On a wide window, which page of `stack` stays beside the one on top: the last that lists others under it. None: the
+ * page on top has the window to itself. */
+fun listBeside(stack: List<TabbedPages.Shown>): Int = stack.dropLast(1).indexOfLast { it.page == null || it.page.isList }
 
 /** How long away still comes back on the last tab. */
 const val AWAY_LIMIT_MILLIS = 5 * 60_000L

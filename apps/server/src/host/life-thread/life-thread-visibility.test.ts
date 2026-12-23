@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
 import { SCHEMA } from "../../agent-service-reads/agent-service-schema";
+import { questionAskKeyOf } from "../../agent-service-reads/open-questions";
 import { clock, DAY } from "../../core/clock";
 import {
   AGENT_SERVICE_PROMPT_SUGGESTION,
@@ -20,7 +21,7 @@ import { recordDelivered } from "../../memory/owner-requests/owner-request-deliv
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import * as peopleMod from "../../memory/people/read-people";
-import * as inboxMod from "../inbox/inbox";
+import * as openRequestsMod from "../open-requests/open-requests";
 import { readLifeConversation } from "./life-thread";
 
 // Made-up asks, answers and cards throughout.
@@ -40,7 +41,9 @@ beforeEach(async () => {
   db = new Database(AGENT_SERVICE_STORE, { create: true, strict: true });
   db.run(SCHEMA);
   const people = await peopleMod.readPeople();
-  const openSpy = spyOn(inboxMod, "readOpenRequests").mockResolvedValue([]);
+  const openSpy = spyOn(openRequestsMod, "readOpenRequests").mockResolvedValue(
+    []
+  );
   const peopleSpy = spyOn(peopleMod, "readPeople").mockResolvedValue(people);
   const bookSpy = spyOn(matters, "readMatterBook").mockResolvedValue([]);
   restorers.push(
@@ -158,6 +161,72 @@ it("a deletion outside the current page changes its version and only the phone g
   expect(next).toMatchObject({ deleted: [{ askKey: key, id: 1 }], items: [] });
   expect(next.version).not.toBe(first.version);
   expect(JSON.stringify(await readLifeConversation())).not.toContain(key);
+});
+
+it("openQuestions names the entries whose question waits, on the first page alone, and a tap or a settle changes the version", async () => {
+  const now = clock().toISOString();
+  const ask = (id: number, answer: string, key: string | null = null) =>
+    db.run(
+      "insert into thread_entry (id, ask_key, asked_at, words, answer, answered_at) values (?, ?, ?, 'Plan Saturday', ?, ?)",
+      [id, key, now, answer, now]
+    );
+  const fence = (body: unknown) =>
+    `Train or car?\n\n\`\`\`life:question\n${JSON.stringify(body)}\n\`\`\`\n`;
+  ask(1, fence({ answers: ["Train", "Car"] }));
+  ask(2, fence({ answers: ["Morning", "Evening"] }));
+  const both = await readLifeConversation({ isHisPhone: true });
+  expect(both).toMatchObject({ openQuestions: [1, 2] });
+  const older = await readLifeConversation({
+    before: new Date(clock().getTime() - DAY).toISOString(),
+  });
+  expect(older).not.toHaveProperty("openQuestions");
+  ask(3, "Noted.", questionAskKeyOf(1));
+  const one = await readLifeConversation({ ifNot: both.version });
+  expect(one).toMatchObject({ openQuestions: [2] });
+  ask(4, fence({ settles: [{ entry: 2 }] }));
+  expect(await readLifeConversation({ ifNot: one.version })).toMatchObject({
+    openQuestions: [],
+  });
+});
+
+it("an agent's open card and Life's own open question wait side by side, each there once", async () => {
+  // This card is really open: the stub of every other test here says nothing waits.
+  spyOn(openRequestsMod, "readOpenRequests").mockRestore();
+  const asked = new Date(Date.now() - 60_000);
+  const { id } = await submitOwnerRequest(
+    "agent_service",
+    {
+      agent: "agt_0a0a",
+      context: "A made-up reason to ask.",
+      deadline: new Date(Date.now() + 2 * DAY).toISOString(),
+      onSilence: null,
+      options: [
+        { id: "yes", label: "Yes" },
+        { icon: "drop", id: "no", label: "No" },
+      ],
+      question: "Order the cake?",
+      title: "Order the cake",
+    },
+    asked
+  );
+  recordDelivered(id, { rules: ["good moment"], verdict: "deliver" }, asked);
+  const now = clock().toISOString();
+  db.run(
+    "insert into thread_entry (id, asked_at, words, answer, answered_at) values (1, ?, 'Plan my trip', ?, ?)",
+    [
+      now,
+      'Train or car?\n\n```life:question\n{"answers":["Train","Car"]}\n```\n',
+      now,
+    ]
+  );
+  const read = await readLifeConversation({ isHisPhone: true });
+  if (!("items" in read)) {
+    throw new Error("the whole thread was read");
+  }
+  expect(read).toMatchObject({ openQuestions: [1] });
+  expect(
+    read.items.flatMap((i) => ("ref" in i && i.ref === id ? [i.state] : []))
+  ).toEqual(["needs_you"]);
 });
 
 it("promptSuggestion is included only for the latest answered reply entry (steered turns included), bumps version, and hides on older pages or deletions", async () => {

@@ -29,11 +29,11 @@ export interface OwnerAnswer {
   cardVersion?: string;
   /** A new person's name: a voice's, or someone he adds to his directory (`namedIn`); an organization's, his name for it. */
   name?: string;
-  /** His words, verbatim; on a new matter's Start, the goal he saw. */
+  /** His words, verbatim; on a your move's Start, the goal he saw. */
   note?: string;
   /** The option ids he picked: one for a guess of Life's; a request takes several, or none with `note`. */
   options: string[];
-  /** His iPhone app only: true after Face ID or passcode passed on a `verifiesOwner` option. */
+  /** His phone app only: true after Face ID, a fingerprint or the phone's lock passed on a `verifiesOwner` option. */
   ownerVerified?: true;
   /** Who it is (`person:<id>`, or a name Life knows), for an option that names someone. */
   person?: string;

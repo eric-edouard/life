@@ -31,6 +31,7 @@ class FakeLife : AutoCloseable {
     var mcp: ((HttpExchange, String) -> Unit)? = null
     var token: ((HttpExchange, Map<String, String>) -> Unit)? = null
     var discovery: String? = null
+    var newestVersion: String? = null
 
     class Memory(var held: LifeCredentials? = null) : TokenStore {
         override fun load() = held
@@ -75,6 +76,11 @@ class FakeLife : AutoCloseable {
                     it.answer(200, """{"access_token":"access-2","refresh_token":"refresh-2","expires_in":3600}""")
                 }
             }
+        }
+        server.createContext("/host-update") {
+            if (it.requestHeaders.getFirst("authorization") != "Bearer $accessToken") return@createContext it.answer(401)
+            if (it.requestURI.query == "phone=android") newestVersion?.let { version -> it.responseHeaders.add("Life-Android-Version", version) }
+            it.answer(204)
         }
         server.createContext("/mcp") {
             if (it.requestHeaders.getFirst("authorization") != "Bearer $accessToken") return@createContext it.answer(401)

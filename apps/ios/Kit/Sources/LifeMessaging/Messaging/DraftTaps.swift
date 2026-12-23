@@ -3,7 +3,7 @@ import LifeWire
 import Observation
 
 /// What he last tapped on each of Life's drafts, by its card, the same on every page that shows it (its chat, a person's
-/// page, its Inbox card, its matter): a Discard hides that version at once and goes to Life only once its Undo passed, so
+/// page, its own page, its matter): a Discard hides that version at once and goes to Life only once its Undo passed, so
 /// an Undo never has to reverse anything; any other answer is remembered, so where it stands shows wherever he looks and a
 /// Send that may have gone is never offered twice.
 @preconcurrency

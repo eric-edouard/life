@@ -80,6 +80,11 @@ class PendantPagePictures : Pictures() {
         fine(it).copy(link = PendantLink.Away, apartSince = it - 10 * MINUTE)
     }
 
+    @Test fun onSettingsHome() = pendant(
+        "settings-pendant-needs-him", "Settings' home while the Omi's storage does not answer: its line says what to do.", "Turn the Omi off and on",
+        link = "life://open?screen=settings",
+    ) { fine(it).copy(failure = CopyFailure.StorageNotReady) }
+
     @Test fun storageNotAnswering() = pendant(
         "pendant-storage", "The Omi's storage does not answer: what it means and what to do.", "didn’t answer", Light, Dark, LargeText,
     ) { fine(it).copy(failure = CopyFailure.StorageNotReady) }
@@ -128,8 +133,8 @@ class PendantPagePictures : Pictures() {
         }
     }
 
-    private fun pendant(name: String, shows: String, says: String, vararg looks: Look = arrayOf(Light), status: (Long) -> PendantStatus) =
-        picture(name, "Pendant", shows, *looks, life = { MadeUpLife(mapOf("read_life_conversation" to MadeUpDay.thread, "read_settings" to syncOn)) }, link = ScreenLink.PENDANT_LINK) {
+    private fun pendant(name: String, shows: String, says: String, vararg looks: Look = arrayOf(Light), link: String = ScreenLink.PENDANT_LINK, status: (Long) -> PendantStatus) =
+        picture(name, "Pendant", shows, *looks, life = { MadeUpLife(mapOf("read_life_conversation" to MadeUpDay.thread, "read_settings" to syncOn)) }, link = link) {
             see("Pendant")
             // The sync service runs here too, and says once that it finds no Omi or no Bluetooth: what is made up comes after.
             runBlocking {

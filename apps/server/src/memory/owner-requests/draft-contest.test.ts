@@ -53,7 +53,7 @@ const of = (id: string, at = NOW) =>
 beforeEach(() => rmSync(OWNER_REQUESTS, { force: true }));
 afterEach(() => rmSync(OWNER_REQUESTS, { force: true }));
 
-test("a draft into a chat another agent's open card holds waits on it, out of his inbox, and says until when", async () => {
+test("a draft into a chat another agent's open card holds waits on it, out of the open requests, and says until when", async () => {
   const held = await ask(HOLDER);
   // The same agent's second draft into its own card's chat is refused.
   await expect(ask(HOLDER)).rejects.toThrow(`${held.id} already asks a draft`);
@@ -329,7 +329,7 @@ test("thread-card-above-ask: the revision of a card that went ungated past its w
   const revisedAt = later(2 * 60 * MIN);
   try {
     setSystemTime(NOW);
-    // An agent's card the gate never read: in his inbox past its wait, with no line of its own.
+    // An agent's card the gate never read: in the open requests past its wait, with no line of its own.
     const held = await ask(HOLDER, NOW, { ask: "Reply to the group" });
     setSystemTime(revisedAt);
     await askRevision(held.id, "Warmer", revisedAt);

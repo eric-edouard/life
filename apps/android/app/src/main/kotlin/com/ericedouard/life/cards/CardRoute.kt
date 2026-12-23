@@ -62,7 +62,9 @@ data class CardPage(val ref: String) : Page {
                             else if (hasFailed) haptics.performHapticFeedback(HapticFeedbackType.Reject)
                         }
                 }
-                RequestCard(ask, app.store.answers, check = { app.check(ref) })
+                RequestCard(
+                    ask, app.store.answers, cardNow = { app.thread.page?.card(ref)?.takeIf { it.isAnswerable }?.card }, check = { app.check(ref) },
+                )
             }
         }
     }

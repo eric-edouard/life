@@ -9,6 +9,7 @@ import com.ericedouard.life.answers.Draft
 import com.ericedouard.life.answers.LifeActions
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.RequestThreadItem
+import com.ericedouard.life.answers.SendTap
 import com.ericedouard.life.answers.card
 import com.ericedouard.life.answers.clock24
 import com.ericedouard.life.answers.failed
@@ -16,6 +17,7 @@ import com.ericedouard.life.answers.heldAnswerWords
 import com.ericedouard.life.answers.succeeded
 import com.ericedouard.life.cards.DRAWN_DRAFT_FIELDS
 import com.ericedouard.life.cards.closedLine
+import com.ericedouard.life.cards.offered
 import com.ericedouard.life.cards.oneTapOptions
 import com.ericedouard.life.cards.primaryOption
 import kotlinx.serialization.json.Json
@@ -37,7 +39,6 @@ class LifeWireTest {
         for (name in names) {
             val page = LifeAPI.parseThread(fixture(name))
             assertTrue(name, page.entries.isNotEmpty() || page.cards.isNotEmpty())
-            assertTrue(name, page.opening!!.greeting.isNotEmpty())
         }
     }
 
@@ -78,8 +79,15 @@ class LifeWireTest {
         }
     }
 
+    /** A page without its list is a failed read, never an empty thread and never a crash. */
+    @Test fun aPageWithoutItsListIsNotReadable() {
+        for (text in listOf("{}", """{"items":3}""", """{"items":null}""")) {
+            assertTrue(text, runCatching { LifeAPI.parseThread(text) }.exceptionOrNull() is LifeError.Failed)
+        }
+    }
+
     @Test fun anItemOfAnotherKindIsLeftOut() {
-        val page = LifeAPI.parseThread("""{"items":[{"kind":"someday","at":"x"}],"opening":null}""")
+        val page = LifeAPI.parseThread("""{"items":[{"kind":"someday","at":"x"}]}""")
         assertTrue(page.entries.isEmpty() && page.cards.isEmpty())
     }
 
@@ -119,7 +127,7 @@ class LifeWireTest {
         fun of(name: String) = failureOf(fixture("answer_request_for_owner_$name.json"))
         assertEquals("Not in your accounts yet", of("not_found"))
         assertNull(of("done_seen"))
-        assertNull(of("new_matter_started"))
+        assertNull(of("handed_over"))
         assertEquals("Your answer was recorded. still open", failure(""""changed":{"ended":{"error":"still open"}}"""))
         for (state in listOf("not_started", "unconfirmed")) assertTrue(state, failure(""""start":{"action":"start","state":"$state"}""") != null)
     }
@@ -167,10 +175,21 @@ class LifeWireTest {
     }
 
     @Test fun anOptionThisPhoneCannotCarryOutIsNotOneTap() {
-        for (mark in listOf("signsIn", "verifiesOwner", "unlocksHost", "showsComputer", "adds")) {
+        for (mark in listOf("signsIn", "verifiesOwner\":true,\"unlocksHost", "unlocksHost", "showsComputer", "adds")) {
             val card = card("""[{"id":"go","label":"Go","$mark":true,"takes":null},{"id":"no","label":"No","takes":null}]""")
             assertEquals(mark, listOf("no"), card.oneTapOptions.map { it.id })
         }
+    }
+
+    /** "It's me" is his to give here, at the full width; out of reach it goes, and the card says why. */
+    @Test fun aCheckOfHimIsOfferedOnlyInReach() {
+        val card = card(
+            """[{"id":"confirm","label":"It's me","verifiesOwner":true},{"id":"decline","label":"Not me"}]""", """"recommended":"confirm"""",
+        )
+        assertEquals("confirm", card.primaryOption?.id)
+        assertEquals(listOf("confirm", "decline"), card.offered(null, null, emptyMap(), isOutOfReach = false).map { it.id })
+        assertEquals(listOf("decline"), card.offered(null, null, emptyMap(), isOutOfReach = true).map { it.id })
+        assertEquals("Confirming needs your computer.", card.oneTapOptions.firstNotNullOf { SendTap.outOfReachReason(it, card) })
     }
 
     @Test fun readsTheAskLines() {

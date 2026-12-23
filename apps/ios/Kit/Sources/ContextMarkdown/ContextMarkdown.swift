@@ -58,7 +58,7 @@ public struct Inline: Equatable, Sendable {
     }
 }
 
-/// An item of a list: its marker (`•`, or `3.`), its words, and its own items, one level deep (deeper ones follow flat).
+/// An item of a list: its marker (`•`, `3.`, or a box, `☐` or `☑`), its words, and its own items, one level deep (deeper ones follow flat).
 public struct ContextListItem: Equatable, Sendable {
     public let marker: String
     public let text: [Inline]
@@ -80,11 +80,10 @@ public enum ContextBlock: Equatable, Sendable {
 }
 
 /// A card's context, read by Apple's swift-markdown into the blocks the sheet draws. Images and raw HTML are not
-/// rendered: an image shows as a link to it, HTML as its text. A link inside code stays literal.
+/// rendered: an image shows as a link to it, HTML as its text (`<br>` breaks the line). A link inside code stays literal.
 public enum ContextMarkdown {
     public static func blocks(_ markdown: String) -> [ContextBlock] {
-        // The agent's words as written: no smart quotes or dashes.
-        let children = Array(Document(parsing: markdown, options: .disableSmartOpts).children)
+        let children = Array(document(markdown).children)
         var blocks: [ContextBlock] = []
         var index = 0
         while index < children.count {
@@ -103,6 +102,27 @@ public enum ContextMarkdown {
             }
         }
         return blocks
+    }
+
+    /// Markdown starts a list right under a line of words only when it starts at 1, so `**Later**` then `4. Call` reads as
+    /// one paragraph. The blank line such a list needs is added, and the text read again.
+    private static func document(_ markdown: String) -> Document {
+        // The agent's words as written: no smart quotes or dashes.
+        let read = Document(parsing: markdown, options: .disableSmartOpts)
+        var lines = markdown.split(omittingEmptySubsequences: false) { ["\n", "\r\n", "\r"].contains($0) }
+        let starts = continuationLines(read).filter {
+            lines.indices.contains($0 - 1) && lines[$0 - 1].prefixMatch(of: #/ *[0-9]{1,3}[.)] +[^ ]/#) != nil
+        }
+        guard !starts.isEmpty else { return read }
+        for line in starts.sorted(by: >) { lines.insert("", at: line - 1) }
+        return Document(parsing: lines.joined(separator: "\n"), options: .disableSmartOpts)
+    }
+
+    /// The source lines, from 1, that go on a paragraph begun on a line above.
+    private static func continuationLines(_ markup: any Markup) -> [Int] {
+        guard let paragraph = markup as? Paragraph else { return markup.children.flatMap(continuationLines) }
+        guard let range = paragraph.range, range.lowerBound.line < range.upperBound.line else { return [] }
+        return Array((range.lowerBound.line + 1)...range.upperBound.line)
     }
 
     /// The words as he reads them, without Markdown's marks, each web link's address after its words: what Copy puts on
@@ -219,7 +239,8 @@ public enum ContextMarkdown {
         var number = (list as? OrderedList).map { Int($0.startIndex) }
         var found: [ContextListItem] = []
         for item in list.listItems {
-            let marker = number.map { "\($0)." } ?? "•"
+            let box = item.checkbox.map { $0 == .checked ? "☑" : "☐" }
+            let marker = box ?? number.map { "\($0)." } ?? "•"
             number = number.map { $0 + 1 }
             let words = lines(item.children.filter { !($0 is any ListItemContainer) })
             let nested = item.children.compactMap { $0 as? any ListItemContainer }.flatMap { items($0, isNested: true) }
@@ -263,9 +284,11 @@ public enum ContextMarkdown {
                 var code = run(inline.code, style)
                 code.isCode = true
                 return [code]
-            case is SoftBreak: return [run(" ", style)]
-            case is LineBreak: return [run("\n", style)]
-            case let html as InlineHTML: return [run(html.rawHTML, style)]
+            // A line the agent broke stays broken, as in a chat.
+            case is SoftBreak, is LineBreak: return [run("\n", style)]
+            case let html as InlineHTML:
+                let isBreak = html.rawHTML.wholeMatch(of: #/<br\s*/?>/#.ignoresCase()) != nil
+                return [run(isBreak ? "\n" : html.rawHTML, style)]
             case let image as Image:
                 inner.link = image.source.flatMap { ContextLink(destination: $0) }
                 return [run(image.plainText.isEmpty ? image.source ?? "" : image.plainText, inner)]

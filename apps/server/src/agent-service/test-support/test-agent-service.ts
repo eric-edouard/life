@@ -572,7 +572,7 @@ export async function agentToolRpcOf(
 }
 
 /** The result of an MCP response's `data:` line. */
-const resultOf = (text: string) =>
+export const resultOf = (text: string) =>
   JSON.parse(
     text
       .split("\n")

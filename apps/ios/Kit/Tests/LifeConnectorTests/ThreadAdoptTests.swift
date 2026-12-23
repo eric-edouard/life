@@ -459,3 +459,37 @@ internal func anEndedAskStaysEndedWhenAnOlderReadLandsAfterIt(_ ended: ThreadEnt
     await thread.stop()
     #expect(life.askedKeys.withLock { $0 } == [key, key, key])
 }
+
+/// A picture an agent made is a file of its entry while it streams and once settled, and his deletion drops its copy.
+@MainActor @Test func madePictureIsHeldWhileItStreamsAndDroppedOnDeletion() async throws {
+    let ref = "life:file:file_" + String(repeating: "a", count: 64) + "#1536x1024"
+    let picture = try #require(ThreadFile.madePicture(ref))
+    #expect(picture.id.count == 69 && ThreadFile.pictureSize(ref)?.width == 1536)
+    #expect(ThreadFile.pictureSize("file:whatsapp:1") == nil)
+    #expect(ThreadFile.madePicture("person:ana") == nil && ThreadFile.madePicture("file:whatsapp:1") == nil)
+    let life = FakeLife()
+    let (stream, hold) = AsyncStream<Void>.makeStream()
+    defer { hold.finish() }
+    life.asked = { progress in
+        progress(Data(#"{"kind":"block","type":"pictures","block":["\#(ref)"]}"#.utf8))
+        for await _ in stream { break }
+        return reply
+    }
+    let cache = ReadCache(directory: FileManager.default.temporaryDirectory.appending(path: "adopt-\(UUID())"))
+    let thread = LifeThread(api: life, cache: cache)
+    var evicted: [ThreadFile] = []
+    thread.evictFile = { evicted.append($0) }
+    thread.ask("A kite", screen: MainSessionScreen())
+    try await until { thread.holdsFile(picture) }
+
+    let settled = try record(7, words: "A boat", answer: "```life:pictures\n[\"\(ref)\"]\n```")
+    let other = LifeThread(
+        api: FakeLife(),
+        cache: ReadCache(directory: FileManager.default.temporaryDirectory.appending(path: "adopt-\(UUID())")))
+    other.evictFile = { evicted.append($0) }
+    other.adopt([settled])
+    #expect(other.holdsFile(picture) && other.shownFileIDs == [picture.id])
+    let raw = #"{"items":[],"deleted":[{"id":7}]}"#
+    other.keep(read: raw, at: Date(), deleted: try ThreadRead.parsed(raw).deleted)
+    #expect(evicted == [picture] && !other.holdsFile(picture) && other.shownFileIDs.isEmpty)
+}

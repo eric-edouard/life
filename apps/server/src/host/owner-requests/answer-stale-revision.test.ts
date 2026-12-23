@@ -326,23 +326,23 @@ test("answer-stale-revision: stale or missing cardVersion refuses with STALE_OWN
   expect(notYet.done).toHaveLength(1);
   expect(notYet.done[0]).toMatchObject({ kind: "step-not-yet" });
 
-  // 4. new matter — stale version does not start an agent.
-  const newMatterBase = baseOwnerRequest({
+  // 4. a your move's Hand over: a stale version does not start an agent.
+  const handOverBase = baseOwnerRequest({
     goal: "Book the plumber",
-    group: "new matter",
-    kind: "new matter",
-    options: [{ id: "start", label: "Start an agent", takes: null }],
-    ref: "matter_99",
-    title: "Life found a new matter",
+    group: "your move",
+    kind: "your move",
+    options: [{ id: "start", label: "Hand over", takes: null }],
+    ref: "move:matter_99/obs_99",
+    title: "Book the plumber",
   });
-  const newMatterCard: RequestForOwner = {
-    ...newMatterBase,
-    cardVersion: cardVersionOf(newMatterBase),
+  const handOverCard: RequestForOwner = {
+    ...handOverBase,
+    cardVersion: cardVersionOf(handOverBase),
   };
   let started = false;
   await expect(
     answerRequestForOwner(
-      newMatterCard,
+      handOverCard,
       { cardVersion: "aaaaaaaaaaaaaaaa", options: ["start"] },
       "connector",
       {

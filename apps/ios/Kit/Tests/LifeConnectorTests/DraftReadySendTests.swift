@@ -6,7 +6,7 @@ import UserNotifications
 /// Regression case `draft-ready-send-only-when-sendable`: a chat draft whose card asks who it goes to is still
 /// draft-ready (ids alone on disk), but its expanded notification offers no Send, which would only be refused.
 @Test func aDraftReadyNotificationOffersSendOnlyWhenTheCardCanBeSentFromIt() throws {
-    let sendable = try #require(OwnerRequestNotification.of(pushId: "0123456789abcdef", inbox: inbox([drafted])))
+    let sendable = try #require(OwnerRequestNotification.of(pushId: "0123456789abcdef", in: pendingRequests([drafted])))
     let ids = { (note: OwnerRequestNotification) in
         OwnerRequestNotification.expandedActions(userInfo: note.kept)?.map(\.identifier)
     }
@@ -15,7 +15,7 @@ import UserNotifications
         ids(sendable) == [OwnerRequestNotification.send, DraftReadyNotification.edit, OwnerRequestNotification.later])
     let asking = drafted.replacingOccurrences(
         of: #""draft":"#, with: #""confirm":[\#(requestForOwnerJSON(pushId: "fedcba9876543210"))],"draft":"#)
-    let unsure = try #require(OwnerRequestNotification.of(pushId: "0123456789abcdef", inbox: inbox([asking])))
+    let unsure = try #require(OwnerRequestNotification.of(pushId: "0123456789abcdef", in: pendingRequests([asking])))
     #expect(unsure.draftReady?.isSendable == false)
     #expect(ids(unsure) == [DraftReadyNotification.edit, OwnerRequestNotification.later])
 }

@@ -209,27 +209,27 @@ export const readModelCliVersion = (program: string) =>
 
 /**
  * Who the Claude Code program `program` is signed in as, by its own `auth status` under `configDir` (none: its default
- * login); any failure is signed out.
+ * login). One that didn't answer (its timeout, a crash) is not signed in, and `isUnread`: it never said he is out.
  */
 export async function readClaudeAuthStatus(
   program: string,
   configDir?: string
-): Promise<{ email?: string; loggedIn: boolean }> {
+): Promise<{ email?: string; isUnread?: true; loggedIn: boolean }> {
   try {
     const { code, stdout } = await exec([program, "auth", "status", "--json"], {
       env: claudeEnvOf(configDir),
       timeout: 5000,
     });
     const { email, loggedIn, authMethod } = JSON.parse(stdout);
+    if (typeof loggedIn !== "boolean" || (loggedIn && code !== 0)) {
+      return { isUnread: true, loggedIn: false };
+    }
     return {
       email: typeof email === "string" ? email : undefined,
-      loggedIn:
-        code === 0 &&
-        loggedIn === true &&
-        (!WINDOWS || authMethod === "claude.ai"),
+      loggedIn: loggedIn && (!WINDOWS || authMethod === "claude.ai"),
     };
   } catch {
-    return { loggedIn: false };
+    return { isUnread: true, loggedIn: false };
   }
 }
 
@@ -241,11 +241,17 @@ export const claude: Provider = {
   // readProgram gives a bare name back when `Bun.which` finds nothing.
   check: async () => {
     const program = claudeProgram();
+    if (!claudeInstalled(program)) {
+      return { installed: false, signedIn: false };
+    }
+    const { isUnread, loggedIn } = await readClaudeAuthStatus(
+      program,
+      readClaudeLoginDir()
+    );
     return {
-      installed: claudeInstalled(program),
-      signedIn:
-        claudeInstalled(program) &&
-        (await readClaudeAuthStatus(program, readClaudeLoginDir())).loggedIn,
+      installed: true,
+      signedIn: loggedIn,
+      ...(isUnread === true && { isUnread: true as const }),
     };
   },
   contextTokens: 200_000,

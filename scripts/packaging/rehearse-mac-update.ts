@@ -141,36 +141,58 @@ const digestOfData = () => {
       ])
   );
 };
-/** The data as the previous version left it. Life writes `install` once everything but the app itself has stopped, then
- * quits, and the new version can start within 200 ms: the app is held still while the data is read. */
-const digestBetweenVersions = async (id: string) => {
-  const [app] = pidsOf(`^${APP}/Contents/MacOS/Life`);
-  assert(app !== undefined, "the previous version isn't running");
-  const end = realTime() + 600_000;
-  while (!existsSync(join(UPDATE, id, "install"))) {
-    assert(realTime() < end, "Life never handed over to the installer");
-    assert(
-      readJournal()?.phase === "installing",
-      "the update moved on without a hand-over"
-    );
-    await Bun.sleep(5);
-  }
+const readStatus = () => {
   try {
-    process.kill(app, "SIGSTOP");
+    const status = readFileSync(join(UPDATE, "status.json"), "utf8");
+    return Status.parse(JSON.parse(status));
   } catch {
-    throw new Error("the previous version quit before it could be held still");
+    return undefined;
   }
+};
+/** Downloaded, and about to stop everything. Life also says "waiting" right after the tap, with a stage. */
+const isWaitingToInstall = () => {
+  const status = readStatus();
+  return status?.phase === "waiting" && status.stage === undefined;
+};
+/** The data as the previous version left it. Life writes `install` once everything but the app itself has stopped, and
+ * can be gone 10 ms later. It quits only when Sparkle's installer asks, and the new version starts only after that: the
+ * installer is held still from before the hand-over until the data is read. */
+const digestBetweenVersions = async (id: string) => {
+  const end = realTime() + 600_000;
+  const handOver = async (isReached: () => boolean) => {
+    while (!isReached()) {
+      assert(realTime() < end, "Life never handed over to the installer");
+      assert(
+        readJournal()?.phase === "installing" &&
+          readStatus()?.phase !== "failed",
+        "the update ended without a hand-over"
+      );
+      await Bun.sleep(20);
+    }
+  };
+  await handOver(isWaitingToInstall);
+  const [installer, ...others] = pidsOf("/Autoupdate app\\.life\\.mac ");
+  assert(
+    installer !== undefined && others.length === 0,
+    "not exactly one installer to hold still"
+  );
+  process.kill(installer, "SIGSTOP");
   try {
-    const running = pidsOf(`^${APP}/Contents/(MacOS|Helpers|Resources)/`);
     assert(
-      running.length === 1 && running[0] === app,
-      `something beside the app (${app}) still ran at the hand-over: ${run(["ps", "-o", "pid=,command=", "-p", running.join(",") || String(app)]).stdout}`
+      !existsSync(join(UPDATE, id, "install")),
+      "the installer was held still too late"
+    );
+    await handOver(() => existsSync(join(UPDATE, id, "install")));
+    const running = pidsOf(`^${APP}/Contents/(Helpers|Resources)/`);
+    assert(
+      running.length === 0,
+      `something beside the app still ran at the hand-over: ${run(["ps", "-o", "pid=,command=", "-p", running.join(",")]).stdout}`
     );
     const digest = digestOfData();
     assert(digest.size > 2, "there is no data to compare");
     return digest;
   } finally {
-    process.kill(app, "SIGCONT");
+    process.kill(installer, "SIGCONT");
   }
 };
 
@@ -215,6 +237,7 @@ const Status = z.looseObject({
   current: z.string(),
   offerId: z.string().optional(),
   phase: z.string(),
+  stage: z.string().optional(),
   target: z.string().optional(),
 });
 const phoneAsks = async (phone: PairedPhone, body?: object) =>

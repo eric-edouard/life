@@ -154,7 +154,7 @@ interface Demo {
   source: "git" | "mail" | "voice" | "whatsapp";
   title: string;
 }
-/** The new matter's day: two days before the demo is made, so it is offered for five more. */
+/** The new matter's day: two days before the demo is made. */
 const tapDay = daysBefore(clock().toISOString().slice(0, 10), 2);
 const TAP: Demo = {
   at: `${tapDay} 09:30`,

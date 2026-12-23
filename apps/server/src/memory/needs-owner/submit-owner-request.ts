@@ -152,7 +152,7 @@ function keepDraft(asker: string, request: object, now: Date) {
 
 /**
  * Withdraws the open request `request.withdraw`: by the asker that asked it, or by his own word (`OWNER_ASKER`: his
- * app, or the main session on his ask), any card in his inbox; its asker hears it like any withdrawal.
+ * app, or the main session on his ask), any card in the open requests; its asker hears it like any withdrawal.
  */
 function withdrawRequestForOwner(asker: string, request: object, now: Date) {
   const w = Withdrawal.safeParse(request);
@@ -573,7 +573,7 @@ async function submitRequestForOwner(
           kind: "asked",
           schemaVersion: OWNER_REQUESTS_VERSION,
         },
-        // His typed card is never pushed nor in his inbox: delivered silently in its own append, so no reader ever sees it undelivered.
+        // His typed card is never pushed nor in the open requests: delivered silently in its own append, so no reader ever sees it undelivered.
         // So is the main session's card it sends at once on his ask (`silent`): he is in the conversation; and, under
         // his Only what I ask, one that is no agent's of Life (`isUnasked`): it waits quietly in Life.
         // A Face ID check (`verifiesOwner`) delivers immediately (not silent) so it pushes while the caller waits in-turn;

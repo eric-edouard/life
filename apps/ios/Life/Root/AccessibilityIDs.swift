@@ -16,7 +16,6 @@ enum AID {
     /// The Face ID check confirmed in place on a live answer: its line and its Try again.
     static let faceIDLine = "thread.faceID"
     static let faceIDTryAgain = "thread.faceID.tryAgain"
-    static let inboxTab = "inbox.tab"
     /// The agents' pill above the Life tab's field, and the "Working on" page it opens (`AgentWorkPill`, `AgentWorkPage`).
     static let agentWorkPill = "agentWork.pill"
     static let pageLoading = "page.loading"
@@ -98,6 +97,7 @@ enum AID {
     static let connectionAndSetup = "settings.connectionAndSetup"
 
     // The notices at the top of the thread (`Notices`)
+    static let setupLine = "thread.setupLine"
     static let noticeOutOfReach = "notice.outOfReach"
     static let noticeBack = "notice.back"
 
@@ -130,6 +130,6 @@ enum AID {
     static func personPick(_ ref: String) -> String { "person.pick.\(ref)" }
     static func askRate(_ ref: String, _ mark: String) -> String { "ask.rate.\(ref).\(mark)" }
 
-    // The onboarding's pills and buttons (`OnboardingView`), by their word
+    // The setup interview's pills (`ThreadView`), by their word
     static func onboarding(_ answer: String) -> String { "onboarding-\(answer)" }
 }

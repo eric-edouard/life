@@ -49,7 +49,7 @@ export const text = (
 ) => new Response(body, { headers: { ...HEADERS, ...headers }, status });
 
 const DIGITS = /^\d+$/;
-/** Life's own public port: the one its tunnel forwards to (`tailscale.ts`). */
+/** Life's own public port: the one a tunnel forwards to. */
 export const OWN_PORT = 46_200;
 /** `LIFE_PORT` as a port with room for the four after it; unset, Life's own. A second Life only: never with his own data. */
 export function portOf(set = process.env.LIFE_PORT, isOwn = isOwnLife()) {

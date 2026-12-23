@@ -4,7 +4,7 @@ import { agentQuestionVersionOf } from "../memory/needs-owner/submitted-request-
 import { readAll } from "../memory/owner-requests/submitted-request-state";
 import { agentQuestionsNow } from "../memory/owner-requests/submitted-requests";
 
-/** A made-up version, for a card with no stored line (a guess, a made-up inbox entry). */
+/** A made-up version, for a card with no stored line (a guess, a made-up open request). */
 export const MADE_UP_VERSION = "0000000000000000";
 
 /** Card `ref` as his app reads it now (its read-time voids worked out), else as stored. */
