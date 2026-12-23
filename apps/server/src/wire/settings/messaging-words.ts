@@ -67,7 +67,7 @@ export const MESSAGING_WORDS = {
     /** Windows alone: the network's page is a browser window of its own, not a part of this one. */
     window: {
       lead: "Life opened a private window for {app}. Use your password, or a code sent to your phone. It closes by itself once you’re in.",
-      title: "Sign in in the window that opened",
+      title: "Use the window that opened to sign in",
     },
   },
   states: {

@@ -290,6 +290,15 @@ export function messagingStep({
     }
   });
 
+  /** What he typed, put back where a redraw replaced its field. @param {HTMLElement} body */
+  function refill(body) {
+    for (const input of body.querySelectorAll("[data-sign-in]")) {
+      if (input instanceof HTMLInputElement && input.value === "") {
+        input.value = typed[input.dataset.signIn ?? ""] ?? "";
+      }
+    }
+  }
+
   // MARK: - Drawing
 
   /** WhatsApp's old text-only link still reads, with no bridge signed in: its row offers Connect all the same. @param {App} app */
@@ -507,7 +516,7 @@ export function messagingStep({
     });
   }
 
-  return { answers, page, stop, tap, view };
+  return { answers, page, refill, stop, tap, view };
 }
 
 export default null;

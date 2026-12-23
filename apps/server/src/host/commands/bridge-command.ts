@@ -31,7 +31,7 @@ import { hasSignInBrowser, signInWithChrome } from "../bridges/sign-in-browser";
 import { forgetSignIn } from "../health/networks-to-sign-in";
 import { hostPlatform } from "../platform/host-platform";
 import type { ExitSlot } from "./cli-output";
-import { addSub } from "./cli-output";
+import { addSub, refusingCommand } from "./cli-output";
 import { messagingStatus } from "./messaging-status-command";
 
 const INTERRUPTED = 130;
@@ -248,14 +248,17 @@ export function buildBridgeCommand(slot: ExitSlot): Command {
   addSub(cmd, "run [stamp]", slot, (stamp?: string) => runBridges(stamp), {
     cmd: { hidden: true },
   });
-  addSub(cmd, "restart", slot, async (): Promise<0 | 2> => {
-    await inBridgeTurn(async (): Promise<void> => {
-      await restartBridges();
-      forgetBridgeChecks();
-      forgetCached("integration mac");
-    });
-    return 0;
-  });
+  // Setup's page reads why from the last line of the errors: the words alone, never a crash's stack.
+  addSub(cmd, "restart", slot, () =>
+    refusingCommand(async () => {
+      await inBridgeTurn(async (): Promise<void> => {
+        await restartBridges();
+        forgetBridgeChecks();
+        forgetCached("integration mac");
+      });
+      return 0;
+    })
+  );
   for (const verb of ["add", "remove"] as const) {
     addSub(cmd, `${verb} <network>`, slot, (name: string): Promise<0 | 2> =>
       runNetwork(verb, name, undefined)
