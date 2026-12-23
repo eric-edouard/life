@@ -58,19 +58,24 @@ object CardNotification {
 
     // Its answers
 
+    /** It checks him, signs him in or unlocks his computer: whichever way he answers, he does it on the card. */
+    private val RequestForOwner.isForTheCard get() = options.any { it.verifiesOwner || it.signsIn || it.unlocksHost }
+
     /** Needs nothing more than the tap, and acts on nothing outward. His word that a step is done waits for its Undo in
      * the app, a hand-over hands a goal only the card shows, and a check of him or of his bank runs in the app. */
     fun isOneTap(option: Option, card: RequestForOwner): Boolean =
-        (!card.multiSelect || option.plainNo) && card.group != RequestForOwnerGroup.VOICE && option.takes == null &&
-            !option.outgoing && option.ends == null && !option.signsIn && !option.verifiesOwner && !option.unlocksHost &&
+        !card.isForTheCard && (!card.multiSelect || option.plainNo) && card.group != RequestForOwnerGroup.VOICE && option.takes == null &&
+            !option.outgoing && option.ends == null &&
             !option.showsComputer && !option.adds && (!option.looks || card.doneSeenBy == DoneSeenBy.ACCESS) &&
             !card.isHandOver(option) && !card.createsOrganizationBySheet(option)
 
     /** Sends the draft `body` shows, on the tap alone: one that needs a check of him, or shows less than it sends, waits for the card. */
     private fun sendOption(card: RequestForOwner): Option? = card.options.firstOrNull {
-        it.outgoing && it.takes == null && !it.verifiesOwner && !it.unlocksHost && !it.signsIn && !it.showsComputer &&
+        it.outgoing && it.takes == null && !card.isForTheCard && !it.showsComputer &&
             !card.multiSelect && card.draft != null && card.draft.replacesMessage == null && card.canSend(DRAWN)
     }
+
+    private val RequestForOwner.takesReply get() = takesOwnWords && !isForTheCard
 
     /** The main option first (never another in its place), the other one-tap ones, his own words when there is room, Later.
      * `isWhole`: the notification shows all of `body`; else he answers its words on the card. */
@@ -81,13 +86,13 @@ object CardNotification {
         val options = card.optionsInOrder.filter { isWhole && !it.isPutOff && (it.id == sends?.id || isOneTap(it, card)) }
             .sortedBy { it.id != main }
             .map { Action(if (it.id == sends?.id) SEND else OPTION + it.id, it.label) }
-        val reply = Action(REPLY, "Reply…").takeIf { card.takesOwnWords }
+        val reply = Action(REPLY, "Reply…").takeIf { card.takesReply }
         return (options + listOfNotNull(reply)).take(MOST - listOfNotNull(later).size) + listOfNotNull(later)
     }
 
     /** The answer a tapped action gives; null when the card cannot be answered that way from its notification. */
     fun answer(action: String, typed: String?, card: RequestForOwner): AnswerRequest? = when (action) {
-        REPLY -> typed?.wordsOrNull()?.takeIf { card.takesOwnWords }?.let { card.answer(words = it) }
+        REPLY -> typed?.wordsOrNull()?.takeIf { card.takesReply }?.let { card.answer(words = it) }
         LATER -> AnswerRequest.later(card.ref).takeIf { !card.isAboutWho }
         SEND -> sendOption(card)?.let(card::answer)
         else -> card.options.firstOrNull { OPTION + it.id == action && isOneTap(it, card) }?.let(card::answer)
