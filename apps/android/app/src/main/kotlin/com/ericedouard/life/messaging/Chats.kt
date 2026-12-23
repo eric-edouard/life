@@ -50,6 +50,7 @@ class Chats(
     val list = ChatListModel(api, isArchived = false) { shape }
     val archived = ChatListModel(api, isArchived = true) { shape }
     val pictures = ChatPictures(api)
+    val search = ChatSearchModel(api, list, { isByPerson }, pause)
 
     /** The chats he opened, the last one last: those closed keep their newest page, `PAGES_KEPT` of them. */
     private val pages = LinkedHashMap<ChatTarget, ChatPageModel>()
@@ -257,6 +258,7 @@ class Chats(
     fun forget() {
         list.forget()
         archived.forget()
+        search.forget()
         pictures.forget()
         pages.values.forEach(ChatPageModel::close)
         pages.clear()

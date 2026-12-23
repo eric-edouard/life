@@ -241,14 +241,14 @@ internal fun Notice(title: String, detail: String) = Panel {
 }
 
 @Composable
-private fun Empty(title: String, detail: String, modifier: Modifier) {
+internal fun Empty(title: String, detail: String, modifier: Modifier, icon: Int = R.drawable.ic_chat) {
     val brand = Brand.current
     Column(
         modifier.padding(top = 48.dp, bottom = 24.dp).semantics(mergeDescendants = true) {},
         Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally,
     ) {
         Box(Modifier.size(FACE).background(brand.tint, CircleShape), contentAlignment = Alignment.Center) {
-            Icon(painterResource(R.drawable.ic_chat), contentDescription = null, tint = brand.muted)
+            Icon(painterResource(icon), contentDescription = null, tint = brand.muted)
         }
         BasicText(title, style = heading(brand.ink))
         BasicText(detail, style = body(brand.muted).copy(textAlign = TextAlign.Center))

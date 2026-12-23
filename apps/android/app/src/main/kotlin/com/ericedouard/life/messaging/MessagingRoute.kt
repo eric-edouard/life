@@ -1,8 +1,18 @@
 package com.ericedouard.life.messaging
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -18,14 +28,29 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonPrimitive
 
-/** The Messaging tab: his chats from every network, and which of them show. */
+/** The Messaging tab: his chats from every network and which of them show, or what he searches them for. */
 @Composable
 fun MessagingRoute(app: App) = PageFrame(app, "Messaging", isRoot = true) { padding ->
     val chats = app.chats
-    ChatListScreen(app, chats.list, padding, openArchived = { app.pages.open(ArchivedChatsPage) }) {
-        val networks = chats.list.newest?.networks.orEmpty()
-        // One network is no choice, but for taking off a filter he set when there were more.
-        if (networks.size > 1 || chats.sources != null) ChatFilters(networks, chats, showBy = app::showChatsBy)
+    val words = rememberTextFieldState()
+    val lists = rememberSaveableStateHolder()
+    val isOutOfReach = app.thread.outOfReachSince != null
+    // Asked again once Life answers.
+    LaunchedEffect(chats, isOutOfReach) { chats.search.follow(snapshotFlow { words.text.toString() }) }
+    Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()), horizontalAlignment = Alignment.CenterHorizontally) {
+        // With no network there is nothing to search.
+        if (chats.list.newest?.networks?.isEmpty() != true || words.text.isNotEmpty()) ChatSearchField(app, words)
+        val under = PaddingValues(bottom = padding.calculateBottomPadding())
+        val query = chats.search.query
+        // Each keeps its place: the list while he searches, and what he found while he reads a chat.
+        if (query.isNotEmpty()) key(query) { ChatSearchResults(app, under) }
+        else lists.SaveableStateProvider("list") {
+            ChatListScreen(app, chats.list, under, openArchived = { app.pages.open(ArchivedChatsPage) }) {
+                val networks = chats.list.newest?.networks.orEmpty()
+                // One network is no choice, but for taking off a filter he set when there were more.
+                if (networks.size > 1 || chats.sources != null) ChatFilters(networks, chats, showBy = app::showChatsBy)
+            }
+        }
     }
 }
 
