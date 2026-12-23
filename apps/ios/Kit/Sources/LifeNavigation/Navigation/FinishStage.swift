@@ -39,13 +39,17 @@ public struct FinishStage: Hashable, Sendable {
         /// No window waits there: his tap opens it.
         case ask
         case open
+        /// Its button was pressed: macOS asks for the password over Unlock's code. Only the computer can say so.
+        case check
         /// The window waits behind the lock.
         case locked
         case noAnswer
         case done
+        /// He chose to leave it off, there or here: nothing is left to finish.
+        case leftOff
 
         /// Something can still change there by itself, so it is read again.
-        public var isWaiting: Bool { [.open, .locked, .noAnswer].contains(self) }
+        public var isWaiting: Bool { [.open, .check, .locked, .noAnswer].contains(self) }
     }
 
     public let step: FinishStep
@@ -67,24 +71,36 @@ public struct FinishStage: Hashable, Sendable {
     /// Where `step` stands from what Life read (pure).
     public init(_ step: FinishStep, view: SettingsView?, unlock: UnlockState, isOutOfReach: Bool) {
         let status = view?.macStep(step.rawValue)?.status
-        let isOn = view?.setting(step.setting).map { !$0.isUnavailable && $0.value.isOn } == true
+        let isOn = view?.setting(step.setting).flatMap { $0.isUnavailable ? nil : $0.value.isOn }
         // Never sleep's step is granted for good and a paused backup is set: neither says it is on.
-        let isDone = step == .unlock ? unlock == .ready : status == .done && isOn
+        let isDone = step == .unlock ? unlock == .ready : status == .done && isOn == true
         let isOpen = status == .waiting
         var hasKey = false
         if case .approveOnComputer = unlock { hasKey = true }
+        let code = step == .unlock ? unlock.waitingCode : nil
+        let isLocked = view?.hostUnlock?.isLocked == true
+        let state: State =
+            if isDone {
+                .done
+            } else if step == .neverSleep, isOn == false {
+                // Its window asks whether to stay awake at all, and "Sleep as usual" is an answer.
+                .leftOff
+            } else if isOutOfReach {
+                .noAnswer
+            } else if !isLocked, code != nil, view?.hostUnlock?.isAskingPassword == true {
+                .check
+            } else if isOpen {
+                isLocked ? .locked : .open
+            } else {
+                status == nil || status == .unknown ? .unknown : .ask
+            }
         self.init(
-            step,
-            state: isDone
-                ? .done
-                : isOutOfReach
-                    ? .noAnswer
-                    : isOpen
-                        ? (view?.hostUnlock?.isLocked == true ? .locked : .open)
-                        : status == nil || status == .unknown ? .unknown : .ask,
-            hasAsked: isOpen || step == .unlock && hasKey, isRepair: step == .backup && isOn,
-            code: step == .unlock ? unlock.waitingCode : nil)
+            step, state: state, hasAsked: isOpen || step == .unlock && hasKey,
+            isRepair: step == .backup && isOn == true, code: code)
     }
+
+    /// The code at the size to compare it, only while the password prompt shows it too.
+    public var codeToCheck: String? { state == .check ? code : nil }
 
     public var window: FinishWindow { .of(step, isRepair: isRepair) }
 
@@ -94,6 +110,7 @@ public struct FinishStage: Hashable, Sendable {
     public var title: String {
         switch state {
         case .open: "Finish at your computer"
+        case .check: "Check the code"
         case .locked: "Unlock your computer there"
         case .noAnswer: "No answer"
         case .done:
@@ -103,6 +120,7 @@ public struct FinishStage: Hashable, Sendable {
             case .backup: "Backup is on"
             case .screen: "Your screen is here"
             }
+        case .leftOff: "It can sleep as usual"
         case .unknown, .ask:
             switch step {
             case .unlock: isKeyWaiting ? "Finish at your computer" : "Unlock with Face ID"
@@ -117,6 +135,7 @@ public struct FinishStage: Hashable, Sendable {
         switch state {
         case .unknown: "Life couldn’t read this from your computer."
         case .open: "Look for this Life window. Another window may cover it."
+        case .check: "Your computer must show the same one. Then enter its password there."
         case .locked: "Life’s window is waiting behind the lock."
         case .noAnswer: "Your computer may be asleep or offline. Wake it there, then open the window again."
         case .done:
@@ -127,6 +146,7 @@ public struct FinishStage: Hashable, Sendable {
             case .backup: "An encrypted copy is made every night. Save the recovery key your computer shows."
             case .screen: "Tap the picture to click and type from your phone."
             }
+        case .leftOff: "Life pauses while it sleeps."
         case .ask:
             switch step {
             case .unlock:
@@ -144,25 +164,34 @@ public struct FinishStage: Hashable, Sendable {
     }
 
     public var lines: [FinishLine] {
-        guard state != .unknown, state != .done else { return [] }
+        guard ![.unknown, .done, .leftOff].contains(state) else { return [] }
+        let isFirstDone = hasAsked || [.open, .check, .locked].contains(state)
         // What is his to do now: nothing on the phone while the computer is locked or doesn't answer.
-        let now = state == .open || state == .ask && hasAsked ? 1 : state == .ask ? 0 : nil
-        let isFirstDone = hasAsked || state == .open || state == .locked
+        let now: Int? =
+            switch state {
+            case .check: 2
+            case .open: 1
+            case .ask: isFirstDone ? 1 : 0
+            case .unknown, .locked, .noAnswer, .done, .leftOff: nil
+            }
+        let mark: (Int) -> FinishLine.Mark = { line in
+            line == now ? .now : line < now ?? (isFirstDone ? 1 : 0) ? .done : .next
+        }
         let press = state == .open ? "This page updates by itself" : state == .locked ? "After you unlock it" : nil
         let lines = [
-            FinishLine(first(isDone: isFirstDone), isFirstDone ? .done : now == 0 ? .now : .next),
-            FinishLine(isRepair ? "Check the folder it names" : pressed, now == 1 ? .now : .next, note: press),
+            FinishLine(first(isDone: isFirstDone), mark(0)),
+            FinishLine(isRepair ? "Check the folder it names" : pressed, mark(1), note: press),
         ]
-        return isRepair
-            ? lines : lines + [FinishLine(atTheEnd, .next, note: code.map { "The code will be \($0)" })]
+        let willBe = codeToCheck == nil ? code.map { "The code will be \($0)" } : nil
+        return isRepair ? lines : lines + [FinishLine(atTheEnd, mark(2), note: willBe)]
     }
 
     /// Nil: there is nothing to tap.
     public func button(isOpening: Bool) -> String? {
         switch state {
         case .unknown: nil
-        case .done: "Done"
-        case .open, .locked, .noAnswer: isOpening ? "Opening it there" : "Open the window again"
+        case .done, .leftOff: "Done"
+        case .open, .check, .locked, .noAnswer: isOpening ? "Opening it there" : "Open the window again"
         case .ask:
             switch step {
             case .unlock where !hasAsked: isOpening ? "Getting ready" : "Turn on"

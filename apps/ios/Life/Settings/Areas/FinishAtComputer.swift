@@ -31,7 +31,7 @@ struct FinishAtComputer: View {
         let stage = FinishStage(step, view: settings.value, unlock: unlock, isOutOfReach: life.isOutOfReach)
         FinishStageLook(
             stage: stage, isOpening: isOpening, failure: stage.state == .noAnswer ? nil : failure
-        ) { if stage.state == .done { onDone() } else { open() } }
+        ) { if [.done, .leftOff].contains(stage.state) { onDone() } else { open() } }
         .onChange(of: stage.state) { _, now in
             failure = nil
             if now == .done { Haptics.play(.success) }
@@ -114,11 +114,11 @@ struct FinishStageLook: View {
 
     var body: some View {
         SetupStage(
-            title: stage.title, lead: stage.lead, lines: stage.lines, failure: failure,
+            title: stage.title, lead: stage.lead, code: stage.codeToCheck, lines: stage.lines, failure: failure,
             button: stage.button(isOpening: isOpening),
-            isMain: ![.open, .locked].contains(stage.state), isBusy: isOpening, id: AID.finishAct, act: act
+            isMain: ![.open, .check, .locked].contains(stage.state), isBusy: isOpening, id: AID.finishAct, act: act
         ) {
-            FinishPicture(state: stage.state, window: stage.window)
+            FinishPicture(state: stage.state, window: stage.window, code: stage.codeToCheck)
                 .frame(maxWidth: Metrics.Settings.finishLaptop)
         }
         .motion(Motion.standard, value: stage)
@@ -129,6 +129,8 @@ struct FinishStageLook: View {
 struct SetupStage<Picture: View>: View {
     let title: String
     let lead: String
+    /// To compare with the computer's, digit by digit.
+    var code: String?
     var lines: [FinishLine] = []
     var failure: String?
     let button: String?
@@ -148,6 +150,10 @@ struct SetupStage<Picture: View>: View {
             }
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
+            if let code {
+                Text(code).font(.settingsState).monospacedDigit().foregroundStyle(Palette.fg)
+                    .accessibleLineLimit().minimumScaleFactor(0.5).speechSpellsOutCharacters()
+            }
             if !lines.isEmpty {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
                     ForEach(lines, id: \.words) { FinishLineRow(line: $0) }
@@ -218,6 +224,7 @@ private struct FinishLineRow: View {
 struct FinishPicture: View {
     let state: FinishStage.State
     let window: FinishWindow
+    var code: String?
 
     var body: some View {
         LaptopPicture(screen: .dark)
@@ -248,7 +255,12 @@ struct FinishPicture: View {
                 .overlay {
                     Glyph(.lock, size: LaptopPicture.glass.height * scale * 0.5).foregroundStyle(Palette.fg)
                 }
-        case .unknown, .ask: wallpaper
+        case .unknown, .ask, .leftOff: wallpaper
+        case .check:
+            wallpaper.overlay {
+                FinishPromptPicture(code: code ?? "").scaleEffect(scale)
+                    .transition(.opacity.combined(with: .offset(y: Metrics.Spacing.s)))
+            }
         case .open:
             wallpaper.overlay {
                 let drawn: CGFloat = 116 * scale / Metrics.Settings.finishWindow.width
@@ -268,7 +280,8 @@ struct FinishPicture: View {
         case .locked: "Your computer, locked"
         case .noAnswer: "Your computer, not answering"
         case .done: "Your computer, done"
-        case .unknown, .ask: "Your computer"
+        case .unknown, .ask, .leftOff: "Your computer"
+        case .check: "Your computer asks for its password"
         }
     }
 }
@@ -296,6 +309,29 @@ private struct FinishWindowPicture: View {
         .padding(Metrics.Spacing.m)
         .frame(width: Metrics.Settings.finishWindow.width, height: Metrics.Settings.finishWindow.height)
         .background(Palette.bg, in: .rect(cornerRadius: Metrics.Radius.block, style: .continuous))
+        .fixedSize()
+    }
+}
+
+/// macOS' own password prompt: the code to compare and its field, in the laptop's own points.
+private struct FinishPromptPicture: View {
+    let code: String
+    private typealias Size = Metrics.Settings
+
+    var body: some View {
+        VStack(spacing: Metrics.Spacing.s) {
+            Text(code).font(.rowTitle).monospacedDigit().foregroundStyle(Palette.fg)
+            HStack(spacing: Metrics.Spacing.xs) {
+                ForEach(0..<3, id: \.self) { _ in
+                    Circle().fill(Palette.fg).frame(width: Size.finishDot, height: Size.finishDot)
+                }
+            }
+            .padding(.horizontal, Metrics.Spacing.s)
+            .frame(width: Size.finishField.width, height: Size.finishField.height, alignment: .leading)
+            .background(Palette.tint, in: .rect(cornerRadius: Size.finishDot, style: .continuous))
+        }
+        .frame(width: Size.finishPrompt.width, height: Size.finishPrompt.height)
+        .background(Palette.bg, in: .rect(cornerRadius: Metrics.Radius.control, style: .continuous))
         .fixedSize()
     }
 }
@@ -331,7 +367,13 @@ private struct FinishWindowPicture: View {
 
     #Preview("Finish: Unlock") { FinishSample.all(.unlock) }
     #Preview("Finish: Unlock, dark") { FinishSample.all(.unlock).preferredColorScheme(.dark) }
+    #Preview("Finish: Check the code") { FinishSample.stage(.unlock, .check) }
+    #Preview("Finish: Check the code, dark") { FinishSample.stage(.unlock, .check).preferredColorScheme(.dark) }
+    #Preview("Finish: Check the code, large text") {
+        ScrollView { FinishSample.stage(.unlock, .check) }.dynamicTypeSize(.accessibility3)
+    }
     #Preview("Finish: Never sleep") { FinishSample.all(.neverSleep) }
+    #Preview("Finish: Sleep as usual, picked there") { FinishSample.stage(.neverSleep, .leftOff) }
     #Preview("Finish: Backup") { FinishSample.all(.backup) }
     #Preview("Finish: the computer’s screen") { FinishSample.all(.screen) }
     #Preview("Finish: a stopped backup") {

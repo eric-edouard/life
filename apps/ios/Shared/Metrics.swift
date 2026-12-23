@@ -287,6 +287,9 @@ public enum Metrics {
         public static let finishLaptop: CGFloat = 276
         public static let finishWindow = CGSize(width: 278, height: 192)
         public static let finishDot: CGFloat = 5
+        /// macOS' password prompt drawn on that laptop, and its field.
+        public static let finishPrompt = CGSize(width: 96, height: 64)
+        public static let finishField = CGSize(width: 76, height: 15)
         public static let stepMark: CGFloat = 22
         public static let stepColumn: CGFloat = 28
         public static let stepRow: CGFloat = 34

@@ -249,7 +249,9 @@ private struct HandsetFace: View {
                 RoundedRectangle(cornerRadius: Metrics.Radius.block - Metrics.Spacing.xs, style: .continuous)
                     .fill(Palette.paper).padding(Metrics.Spacing.xs)
             }
-            .overlay { Image(systemName: "faceid").font(.settingsTitle).foregroundStyle(tint) }
+            .overlay {
+                Image(systemName: "faceid").font(.settingsTitle).foregroundStyle(tint).accessibilityHidden(true)
+            }
     }
 }
 
