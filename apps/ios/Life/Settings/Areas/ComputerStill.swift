@@ -85,8 +85,8 @@ struct ComputerStill: View {
     private var step: MacStep? { settings?.value?.macStep(Self.step) }
     private static let step = "computer_screen"
 
-    /// "Not allowed yet": the step at the computer. `FinishAtComputer(step: .screen)` opens here once it is merged.
-    private func finishSetup() { run { await life?.openMacSetupStep(Self.step) } }
+    /// "Not allowed yet": only the computer can.
+    private func finishSetup() { door?.open(.finishAtComputer(.screen)) }
 
     private func run(_ act: @escaping @MainActor () async -> String?) {
         (isBusy, failure) = (true, nil)

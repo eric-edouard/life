@@ -301,6 +301,16 @@ public enum Metrics {
         /// Connection and setup: a picture tile, and the narrowest one.
         public static let setupTile: CGFloat = 178
         public static let setupTileMin: CGFloat = 130
+        /// "Finish at your computer": its laptop, the Life window drawn on it before it is scaled to the laptop's own
+        /// size, a step's mark and its column.
+        public static let finishLaptop: CGFloat = 276
+        public static let finishWindow = CGSize(width: 278, height: 192)
+        public static let finishDot: CGFloat = 5
+        /// Life's L at the head of Windows' setup page.
+        public static let finishMark: CGFloat = 20
+        public static let stepMark: CGFloat = 22
+        public static let stepColumn: CGFloat = 28
+        public static let stepRow: CGFloat = 34
     }
 
     /// Life's compact tab bar under the field.

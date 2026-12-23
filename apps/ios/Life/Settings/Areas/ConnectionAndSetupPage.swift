@@ -107,7 +107,7 @@ private struct ConnectionAndSetupSwitch: View {
 
     /// Why it does nothing yet.
     private func missing(isOn: Bool) -> String? {
-        if tile.drawing == .unlock { return UnlockState.now(settings.value).word }
+        if tile.drawing == .unlock { return UnlockState.of(settings.value).word }
         return isOn && settings.value?.missingStep(of: tile.setting) != nil ? "Setup not finished" : nil
     }
 }
