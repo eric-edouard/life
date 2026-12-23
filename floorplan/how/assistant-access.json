@@ -250,7 +250,7 @@
     },
     {
       "step": "certificate",
-      "note": "His Mac makes a key and receives a certificate for that name."
+      "note": "Tom’s Mac makes a key and receives a certificate for that name."
     },
     {
       "step": "origin",

@@ -32,7 +32,7 @@ The rest is generated and stays out of Git.
 1. Install [Floorplan](https://github.com/haydenschmitty/floorplan) 0.11.0 or later (with Node 20.11 or later) in Claude Code, or set `FLOORPLAN_SKILL` to its `skills/floorplan` folder.
 2. Run `node floorplan/build.mjs`. It lists new files without a box, and boxes without a link or an icon. `--look` only redraws the last build, in two seconds. `node floorplan/how/check.mjs floorplan/how/<page>.json` checks one page.
 3. Run Floorplan's `describe.mjs` for new and changed files, and fill in what it asks, following `NAMING.md`.
-4. Build again and open `floorplan/site/index.html`. Replace both pictures in `images/` if the Product front page changed.
+4. Build again and open `floorplan/site/index.html`. Replace the pictures in `images/` if the Product front page or the Hey Life page changed.
 5. After the change is on main, run `node floorplan/publish.mjs` in a clean checkout of main. It builds again and publishes.
 
 The maps are documentation. No check or test depends on them.

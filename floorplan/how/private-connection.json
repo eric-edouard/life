@@ -2,7 +2,7 @@
   "id": "private-connection",
   "label": "Private connection",
   "summary": "The phone reaches the owner’s computer from any network over an encrypted link that only a paired phone can open.",
-  "details": "After one scan of a QR code, the phone app reaches the host on the owner’s Mac or PC from home, another Wi-Fi network or mobile data. The owner needs no VPN, no Tailscale, no domain name and no open port on the router.\n\nA computer at home usually has no address that a phone can call. Life uses iroh, an open-source networking library: each device has a key, and the phone asks for the computer by its public key. A relay on the internet carries the encrypted bytes until the two devices reach each other directly. The relay cannot read them.\n\nThe key gives no access by itself. The computer accepts only the ids of phones that proved the secret in the QR code, and every request still needs an access token that the host checks.\n\nThe link is on by default and starts at the first pairing. It depends on a public relay whose address is fixed in the code. Android does not have this link yet.",
+  "details": "After one scan of a QR code, the phone app reaches the host on the owner’s Mac or PC from home, another Wi-Fi network or mobile data. The owner needs no VPN, no Tailscale, no domain name and no open port on the router.\n\nA computer at home usually has no address that a phone can call. Life uses iroh, an open-source networking library: each device has a key, and the phone asks for the computer by its public key. A relay on the internet carries the encrypted bytes until the two devices reach each other directly. The relay cannot read them.\n\nThe key gives no access by itself. The computer accepts only the ids of phones that proved the secret in the QR code, and every request still needs an access token that the host checks.\n\nThe link is on by default and starts at the first pairing. It depends on a public relay whose address is fixed in the code. The Android app uses the same link.",
   "product": [
     "remote.connection",
     "system.setup"
@@ -55,7 +55,7 @@
       "id": "proof",
       "label": "Proof of pairing",
       "runs": "computer",
-      "summary": "The phone sends the code, the secret and its two ids. If they are right, the host stores the ids as paired.",
+      "summary": "The phone sends the code, the secret and its ids. If they are right, the host stores the ids as paired.",
       "details": "This uses its own protocol, before the phone may send any request. The host answers only “ok” or “refused”. One proof may name at most 4 ids, and a second phone cannot reuse a code that another phone has proved.\n\nThe phone then signs in with the same code and receives its access tokens. If the pairing fails, the phone keeps its earlier pairing.",
       "code": [
         "apps/server/src/host/http/mac-link.ts",
@@ -191,7 +191,7 @@
     {
       "from": "phone-keys",
       "to": "proof",
-      "label": "the phone’s two ids"
+      "label": "the phone’s ids"
     },
     {
       "from": "proof",
@@ -260,7 +260,7 @@
     },
     {
       "step": "proof",
-      "note": "The iPhone proves the secret from the code. The PC stores the phone’s two ids."
+      "note": "The iPhone proves the secret from the code. The PC stores the phone’s ids."
     },
     {
       "step": "dial",
@@ -276,7 +276,7 @@
     },
     {
       "step": "requests",
-      "note": "Her question and a new recording travel as separate streams over that connection."
+      "note": "The question and a new recording travel as separate streams over that connection."
     },
     {
       "step": "reconnect",

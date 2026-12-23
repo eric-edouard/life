@@ -378,7 +378,7 @@
       "parent": "host.connectivity",
       "label": "Remote access",
       "kind": "service",
-      "summary": "Connects the iPhone from any network, and gives the computer a web address for paired assistants and published pages.",
+      "summary": "Connects the phone from any network, and gives the computer a web address for paired assistants and published pages.",
       "details": "The web relay is a small service hosted on Fly. It forwards encrypted traffic for the web address, which is created after the first phone is paired, and cannot read it. The phone’s encrypted link does not use it: that link goes through a public iroh relay until a direct path opens.",
       "paths": [
         "apps/server/src/host/http/mac-link.ts",
