@@ -371,6 +371,12 @@ jobs:
             fi
             exit 1
           fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: matrix.group == 'apple'
+        with:
+          name: probe
+          path: .build/probe
+          include-hidden-files: true
       # Main may be red: what it compiled is saved even when a test fails, since the next build recompiles what is stale.
       # Editing `path` starts an empty cache for every branch until main saves one.
       - id: prepare-swift-cache

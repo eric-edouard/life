@@ -81,34 +81,47 @@ internal struct OverviewMemoryProbe {
         OverviewWindow.close()
     }
 
+    /// A window that holds one word: what macOS itself keeps from any window.
+    private func plain(_ arm: String) async throws {
+        let window = NSWindow.life(NSSize(width: 1100, height: 818), resizable: true)
+        window.contentView =
+            arm == "empty" ? NSView() : NSHostingView(rootView: Text("made up").frame(width: 900, height: 700))
+        window.makeKeyAndOrderFront(nil)
+        try await pump(window.contentView, ax: false)
+        print("PROBE   open: \(size())")
+        window.close()
+        Task { window.contentView = nil }
+    }
+
+    private func sudo(_ arguments: [String], into file: String) async throws {
+        let tool = Process()
+        tool.executableURL = URL(filePath: "/usr/bin/sudo")
+        tool.arguments = ["-n"] + arguments
+        FileManager.default.createFile(atPath: file, contents: nil)
+        tool.standardOutput = try FileHandle(forWritingTo: URL(filePath: file))
+        tool.standardError = tool.standardOutput
+        try tool.run()
+        for _ in 0..<120 where tool.isRunning { try await Task.sleep(for: .seconds(1)) }
+    }
+
     @Test("overview memory probe")
     internal func measures() async throws {
-        let words = try #require(ProcessInfo.processInfo.environment["LIFE_MEM_ARM"]).split(separator: "+")
-        let ax = words.count > 1
+        let arm = try #require(ProcessInfo.processInfo.environment["LIFE_MEM_ARM"])
         NSApplication.shared.setActivationPolicy(.prohibited)
         NSApplication.shared.finishLaunching()
         OverviewWindow.activate = {
             // a test never comes to the front
         }
-        print("PROBE \(words) before: \(size())")
-        for round in 1...5 {
-            try await tour(String(words[0]), ax: ax)
-            try await Task.sleep(for: .seconds(4))
-            print("PROBE \(words) closed \(round): \(size()), windows \(NSApp.windows.count)")
+        print("PROBE \(arm) before: \(size())")
+        for round in 1...8 {
+            if arm == "empty" || arm == "word" { try await plain(arm) } else { try await tour("map", ax: false) }
+            try await Task.sleep(for: .seconds(3))
+            print("PROBE \(arm) closed \(round): \(size())")
+            if arm == "graph", round == 3 || round == 8 {
+                try await sudo(
+                    ["/usr/bin/leaks", "--fullStacks", "--outputGraph=/tmp/probe-\(round).memgraph", "\(getpid())"],
+                    into: "/tmp/probe-leaks-\(round).txt")
+            }
         }
-        try await Task.sleep(for: .seconds(15))
-        print("PROBE \(words) rested: \(size())")
-        malloc_zone_pressure_relief(nil, 0)
-        print("PROBE \(words) relieved: \(size())")
-        guard words[0] == "tour" else { return }
-        let heap = Process()
-        heap.executableURL = URL(filePath: "/usr/bin/sudo")
-        heap.arguments = ["-n", "/usr/bin/heap", "-s", "\(getpid())"]
-        let out = URL(filePath: "/tmp/probe-heap.txt")
-        FileManager.default.createFile(atPath: out.path, contents: nil)
-        heap.standardOutput = try FileHandle(forWritingTo: out)
-        heap.standardError = heap.standardOutput
-        try heap.run()
-        for _ in 0..<60 where heap.isRunning { try await Task.sleep(for: .seconds(1)) }
     }
 }
