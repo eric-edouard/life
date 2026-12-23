@@ -602,7 +602,12 @@ async function submitRequestForOwner(
         contests,
         draft,
         now,
-        hisOpenCardsOf(cardsNow, { asker, draft }, contests, now)
+        hisOpenCardsOf(
+          cardsNow,
+          { asker, changed: ask.changed, draft },
+          contests,
+          now
+        )
       ),
     };
   });

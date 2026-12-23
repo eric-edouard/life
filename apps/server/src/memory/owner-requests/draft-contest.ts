@@ -209,19 +209,30 @@ export function contestOf(
     : { ...d, replaces: held.id };
 }
 
+/** Whether an agent's draft is partly his: edited by hand, redrafted on his change, or being changed now. Another message he asks for never takes it away. */
+const isShapedByHim = (
+  d: Pick<SubmittedRequestForOwner, "changed" | "handEditedAt" | "revision">
+) =>
+  d.handEditedAt !== undefined ||
+  d.revision !== undefined ||
+  isRedraftOf(d.changed);
+
 /**
  * The open cards he asked for (`owner`'s, never his typed ones) in the chat of `d`'s draft, not past their deadline: what
- * an agent's card `d` waits behind. None for his own card, nor for one he edited by hand: those words are his too. His
+ * an agent's card `d` waits behind. None for his own card, nor for one he shaped (`isShapedByHim`): those words are his too. His
  * card that itself waited on one (`contests`) counts only as the card `d` waits on (`held`), so two cards never wait on
  * each other.
  */
 export const hisOpenCardsOf = (
   list: readonly SubmittedRequestForOwner[],
-  d: Pick<SubmittedRequestForOwner, "asker" | "draft" | "handEditedAt">,
+  d: Pick<
+    SubmittedRequestForOwner,
+    "asker" | "changed" | "draft" | "handEditedAt" | "revision"
+  >,
   held: string | undefined,
   now: Date
 ) =>
-  d.asker === OWNER_ASKER || d.handEditedAt !== undefined
+  d.asker === OWNER_ASKER || isShapedByHim(d)
     ? []
     : list.filter(
         (x) =>
@@ -482,7 +493,7 @@ function onlyOwnOf(own: SubmittedRequestForOwner[]) {
 
 /**
  * A card he asked the main session for, among the cards into its chat: it waits on none (only a running send there
- * refuses it). Every other asker's card there gives way (`yielding`), but one he edited by hand; its own others stay
+ * refuses it). Every other asker's card there gives way (`yielding`), but one he shaped (`isShapedByHim`); its own others stay
  * open (`alsoOpen`) unless `revises`, or a redraft's mark with exactly one there, names the one it replaces. "Someone
  * wrote since" counts from now.
  */
@@ -547,9 +558,7 @@ export function contestOfMainSessionAsk(
     replacing: revised && [revised],
     revised,
     yielding: isNewMessageDraft(draft)
-      ? pending.filter(
-          (d) => d.asker !== OWNER_ASKER && d.handEditedAt === undefined
-        )
+      ? pending.filter((d) => d.asker !== OWNER_ASKER && !isShapedByHim(d))
       : [],
   };
 }
@@ -564,16 +573,19 @@ const firstWordsOf = (d: StoredDraft) =>
 /**
  * Whether the Send of `sent` takes the place of `other`, a card into the same chat: every one, but the other of two
  * cards he asked for (each its own message, unless one is his typed card) and, for a card he asked for, a draft he
- * edited by hand.
+ * shaped (`isShapedByHim`).
  */
 export const isReplacedBySendOf = (
   sent: Pick<SubmittedRequestForOwner, "asker" | "origin">,
-  other: Pick<SubmittedRequestForOwner, "asker" | "handEditedAt" | "origin">
+  other: Pick<
+    SubmittedRequestForOwner,
+    "asker" | "changed" | "handEditedAt" | "origin" | "revision"
+  >
 ) =>
   sent.asker !== OWNER_ASKER ||
   isOwnerComposedMessage(sent) ||
   isOwnerComposedMessage(other) ||
-  (other.asker !== OWNER_ASKER && other.handEditedAt === undefined);
+  (other.asker !== OWNER_ASKER && !isShapedByHim(other));
 
 /**
  * His card shown at once in the place of the card it revises (`revised`), when that one is in the open requests at `now`, its
