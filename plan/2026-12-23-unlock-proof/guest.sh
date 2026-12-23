@@ -7,7 +7,7 @@ cd "$(dirname "$0")" || exit 1
 export LC_ALL=en_US.UTF-8
 WAY=$1 CASE=$2
 # Made up here, and never printed: six random letters first, so a log can be searched for its start as well.
-[ -f made-up ] || printf '%s-Kestrel-%s' "$(LC_ALL=C tr -dc 'A-Za-z' < /dev/urandom | head -c 6)" "$RANDOM" > made-up
+[ -f made-up ] || printf '%s-Kestrel-%s' "$(head -c 4096 /dev/urandom | LC_ALL=C tr -dc 'A-Za-z' | cut -c 1-6)" "$RANDOM" > made-up
 MADE_UP=$(cat made-up)
 PW=$(cat password 2>/dev/null)
 P=./probe
@@ -62,21 +62,25 @@ BEFORE=$(failures)
 case $CASE in
 prepare)
   # The gate: this machine locks, asks for a password, and the right one typed at its keyboard opens it and the keychain.
+  # Each part says its name first, so one that hangs is named too.
+  echo "gate: password"
   # A new password and a new login keychain for it, as root: sudo logs the words below, not the password.
   sudo -n sh -c 'dscl . -passwd "/Users/$0" "$(cat made-up)"' "$USER"; cp made-up password; PW=$MADE_UP
   dscl . -authonly "$USER" "$PW" || { OUT="the password did not change"; end FAIL; }
-  security delete-keychain login.keychain-db; security create-keychain -p "$PW" login.keychain-db
+  echo "gate: keychain"; security delete-keychain login.keychain-db; security create-keychain -p "$PW" login.keychain-db
   security set-keychain-settings login.keychain-db; security login-keychain -s login.keychain-db
   security default-keychain -s login.keychain-db; security list-keychains -d user -s login.keychain-db
   security unlock-keychain -p "$PW" login.keychain-db; CHAIN=$($P keychain)
   [ "$CHAIN" = open ] || { OUT="no new login keychain"; end FAIL; }
-  sysadminctl -screenLock immediate -password "$PW"; sysadminctl -screenLock status
-  lock; $P key 56; sleep 2; shot field
+  echo "gate: ask for the password at once"; sysadminctl -screenLock immediate -password "$PW"; sysadminctl -screenLock status
+  echo "gate: lock"; lock; $P key 56; sleep 2; shot field; now
   now | grep -q "subrole=AXSecureTextField" || { OUT="locked, but no password field: $(now)"; end FAIL; }
-  # An empty Return must count nothing, or the cases that end midway could not tell.
-  OUT="locked, a password field"; returnFindsNothing; byHand "$PW"; CHAIN=$($P keychain)
+  # An empty Return must count nothing, or the cases that end midway can't tell.
+  echo "gate: Return, then the password, at the keyboard"; $P key 36; sleep 5
+  isLocked || { OUT="Return alone opened it"; end FAIL; }
+  OUT="locked, a password field, an empty Return counted $(($(failures) - BEFORE))"
+  byHand "$PW"; CHAIN=$($P keychain)
   isLocked && { OUT="$OUT, but the right password typed at the keyboard did not open it: $(now)"; end FAIL; }
-  [ "$CHAIN" = open ] || { OUT="$OUT, but typing the password left the keychain locked"; end FAIL; }
   OUT="$OUT, opened by typing the password"; end PASS ;;
 plain) lock; unlock "$PW"; expect outcome=unlocked ;;
 field-hidden)

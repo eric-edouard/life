@@ -19,8 +19,9 @@ AT=/Users/admin/proof
 MUST="plain field-hidden question-mark help-open other-focus wrong half-typed ended-midway by-hand-filled stuck stdin-closed log display-asleep azerty caps-lock by-hand-halfway not-locked accents long"
 free() { df -g "$HOME" | awk 'NR==2 {print $4}'; }
 inside() { tart exec "$VM" "$@"; }
-# Four minutes at most: a case that hangs is a FAIL, not a stuck run.
-one() { inside perl -e 'alarm shift; exec @ARGV' 240 bash "$AT/guest.sh" "$@" || echo "FAIL $* | the script stopped"; }
+# Four minutes at most: a case that hangs is a FAIL, not a stuck run, and everything it started goes with it.
+LIMIT='$t = shift; $p = fork; if (!$p) { setpgrp; exec @ARGV } $SIG{ALRM} = sub { kill 9, -$p; exit 1 }; alarm $t; waitpid $p, 0; exit($? ? 1 : 0)'
+one() { inside perl -e "$LIMIT" 240 bash "$AT/guest.sh" "$@" < /dev/null || echo "FAIL $* | the script stopped"; }
 down() {
   [ -d "$TART_HOME" ] || return 0
   tart stop "$VM" 2>/dev/null || true
@@ -60,8 +61,8 @@ ready() {
   STATE=$(inside "$AT/probe" state); echo "$STATE"
   case $STATE in *screen=open*) ;; *) echo "GATE FAIL: not in the session on the console"; return 1 ;; esac
   case $STATE in *trusted=true*) ;; *) echo "GATE FAIL: the probe has no Accessibility"; return 1 ;; esac
-  one ax prepare | tee prepare.log | tail -1
-  grep -q "^PASS" prepare.log || { echo "GATE FAIL: no proper lock screen here"; cat prepare.log; return 1; }
+  one ax prepare 2>&1 | tee prepare.log
+  grep -q "^PASS" prepare.log || { echo "GATE FAIL: no proper lock screen here"; return 1; }
 }
 prove() {
   SHIPS=none
