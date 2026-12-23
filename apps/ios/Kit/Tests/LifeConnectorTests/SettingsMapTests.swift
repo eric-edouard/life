@@ -147,9 +147,9 @@ private func view(_ settings: [(key: String, section: String, value: String)]) t
     let custom = try #require(parts([true, true, true, true]))
     #expect(custom.sentence == "Works only when asked, drafts replies, adds to-dos.")
     #expect(try #require(parts([false, true, false, false])).sentence == "Automatic work is off.")
-    #expect(
-        try #require(parts([false, true, true, true])).sentence
-            == "Automatic work is off. Life still drafts replies and adds to-dos.")
+    let off = try #require(parts([false, true, true, true]))
+    #expect(off.sentence == "Automatic work is off.")
+    #expect(off.examples.map(\.share) == [0, 0, 0])
     #expect(custom.examples.map(\.share) == [0.66, 1, 0])
     #expect(parts([true, nil, true, false]) == nil)
     // Without a to-do app New to-dos can't be on, whatever is stored.

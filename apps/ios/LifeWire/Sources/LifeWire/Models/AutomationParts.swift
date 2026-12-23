@@ -31,18 +31,15 @@ public struct AutomationParts: Equatable, Sendable {
     /// The parts in one sentence, for Custom.
     public var sentence: String {
         let todos = addsTodos ? "adds to-dos" : "suggests to-dos"
-        guard works else {
-            let still = [drafts ? "drafts replies" : nil, addsTodos ? "adds to-dos" : nil].compactMap(\.self)
-            let off = "Automatic work is off."
-            return still.isEmpty ? off : "\(off) Life still \(still.joined(separator: " and "))."
-        }
+        guard works else { return "Automatic work is off." }
         return
             "\(onlyWhenAsked ? "Works only when asked" : "Works by itself"), \(drafts ? "drafts replies" : "drafts no replies"), \(todos)."
     }
 
     /// Three made-up tasks and who does what of each: the picture under the choice, always labelled Example.
     public var examples: [Example] {
-        let starts = works && !onlyWhenAsked
+        // Off, nothing in Life drafts or adds, whatever the other switches say.
+        let (starts, drafts, addsTodos) = (works && !onlyWhenAsked, works && self.drafts, works && self.addsTodos)
         return [
             Example(
                 task: "Answer Robin about Friday", life: drafts ? "Life writes it" : nil,
