@@ -397,6 +397,7 @@
     "summary-index-cursor",
     "supervisor-failure-visible",
     "swap-life-rolls-back",
+    "swap-life-one-app",
     "sweep-cap-drains-queue",
     "swift-new-ast-rule",
     "swift-size-ceilings",
