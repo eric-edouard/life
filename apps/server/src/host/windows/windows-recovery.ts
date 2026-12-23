@@ -17,6 +17,7 @@ import {
   powershellCommandOf,
   WINDOWS_POWERSHELL,
 } from "../../core/windows-powershell";
+import { isProcessAlive } from "../platform/children";
 import { reportUnreadableUpdate } from "../updates/host-update-report";
 import { writeJsonRetried } from "../updates/parked-update";
 import type { FeedAsset } from "./feed-asset";
@@ -340,15 +341,6 @@ export function reportHelpers(
     nightly,
   });
 }
-
-const isProcessAlive = (pid: number): boolean => {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-};
 
 const recoveryScript = join(dir, "recover-update.ps1");
 

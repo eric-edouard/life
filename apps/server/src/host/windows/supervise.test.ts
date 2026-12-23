@@ -896,7 +896,7 @@ test("an update's hand-off runs after every child stopped, while the page stays 
   ]);
 });
 
-test("a hand-off that failed still lets the supervisor exit", async () => {
+test("a hand-off that failed still lets the supervisor exit, Life started again unchanged", async () => {
   const steps: string[] = [];
   const exited = Promise.withResolvers<void>();
   quitOf({
@@ -911,9 +911,14 @@ test("a hand-off that failed still lets the supervisor exit", async () => {
       steps.push("release");
     },
     stopChildren: () => Promise.resolve(),
-  })(() => Promise.reject(new Error("Update.exe missing")));
+  })(
+    () => Promise.reject(new Error("Update.exe missing")),
+    () => {
+      steps.push("restart");
+    }
+  );
   await exited.promise;
-  expect(steps).toEqual(["tray", "release", "exit"]);
+  expect(steps).toEqual(["tray", "release", "restart", "exit"]);
 });
 
 test("a child whose stop failed during reconcile stays tracked, so update shutdown still blocks on it", async () => {
@@ -1062,7 +1067,7 @@ test("reconcile restarts stopped children even when another child refuses to sto
   expect(stopped).toEqual([1, 3]);
 });
 
-test("Quit skips an update hand-off when stopping the children failed, then releases and exits", async () => {
+test("an update whose children wouldn't stop is not handed off: Life starts again unchanged", async () => {
   const steps: string[] = [];
   const exited = Promise.withResolvers<void>();
   quitOf({
@@ -1077,12 +1082,17 @@ test("Quit skips an update hand-off when stopping the children failed, then rele
       steps.push("release");
     },
     stopChildren: () => Promise.reject(new Error("taskkill failed")),
-  })(() => {
-    steps.push("handoff");
-    return Promise.resolve();
-  });
+  })(
+    () => {
+      steps.push("handoff");
+      return Promise.resolve();
+    },
+    () => {
+      steps.push("restart");
+    }
+  );
   await exited.promise;
-  expect(steps).toEqual(["tray", "release", "exit"]);
+  expect(steps).toEqual(["tray", "release", "restart", "exit"]);
 });
 
 test("Quit releases the page and exits even when stopping the children failed", async () => {

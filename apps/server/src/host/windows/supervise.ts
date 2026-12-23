@@ -148,7 +148,6 @@ export interface QuitSteps {
   hideTray: () => void;
   /** The page closed and its address removed: what tells a second start this supervisor runs (`activateExistingSupervisor`). */
   release: () => void;
-  restartUnchanged?: () => void;
   /** Every child stopped, a running nightly let end (`supervisorOf`'s `stop`). */
   stopChildren: () => Promise<void>;
 }
@@ -156,11 +155,13 @@ export interface QuitSteps {
 /**
  * Quit, once however often asked: the tray goes at once, then the children stop. An update's `handoff` runs only when
  * stopping the children succeeded, while the page still holds the single-instance guard; only immediately before exit
- * is the page released, so no second supervisor starts beside a running nightly or a pending update hand-off.
+ * is the page released, so no second supervisor starts beside a running nightly or a pending update hand-off. An update
+ * that didn't happen, whether the children or the hand-off failed, runs its `restartUnchanged`: he asked for a newer
+ * Life, never for a closed one.
  */
 export function quitOf(steps: QuitSteps) {
   let isQuitting = false;
-  return (handoff?: () => Promise<void>) => {
+  return (handoff?: () => Promise<void>, restartUnchanged?: () => void) => {
     if (isQuitting) {
       return;
     }
@@ -173,7 +174,7 @@ export function quitOf(steps: QuitSteps) {
         stopped = true;
       }, failedAt("quit"))
       .then(async () => {
-        let refused = false;
+        let refused = !stopped;
         if (stopped) {
           try {
             await handoff?.();
@@ -185,7 +186,7 @@ export function quitOf(steps: QuitSteps) {
         steps.release();
         try {
           if (refused) {
-            steps.restartUnchanged?.();
+            restartUnchanged?.();
           }
         } finally {
           steps.exit();
@@ -801,21 +802,21 @@ export async function superviseCommand(): Promise<number> {
       page.close();
       rmSync(SETUP_PAGE_FILE, { force: true });
     },
-    restartUnchanged: () => {
-      if (outcome()?.phase !== "failed") {
-        return;
-      }
-      const program = process.execPath;
-      Bun.spawn([program], {
-        detached: true,
-        windowsHide: true,
-        stdin: "ignore",
-        stdout: "ignore",
-        stderr: "ignore",
-      }).unref();
-    },
     stopChildren: () => supervisor.stop(),
   });
+  /** This same Life again, after an update that didn't happen; one the recovery script holds is started by that script. */
+  const restartUnchanged = () => {
+    if (outcome()?.phase === "checking") {
+      return;
+    }
+    Bun.spawn([process.execPath], {
+      detached: true,
+      windowsHide: true,
+      stdin: "ignore",
+      stdout: "ignore",
+      stderr: "ignore",
+    }).unref();
+  };
 
   // Velopack's update: checked at start and every six hours; prompts via the tray and only downloads/applies after
   // acceptance for that version, at the first idle minute (setup done, no nightly or import running).
@@ -832,7 +833,7 @@ export async function superviseCommand(): Promise<number> {
     onError: (error) => {
       log("run.error", { ...errorOf(error), step: "windows-update" });
     },
-    quit,
+    quit: (handoff) => quit(handoff, restartUnchanged),
   });
   readUpdate = () => {
     const update = updates.trayUpdate();
