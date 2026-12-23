@@ -1149,7 +1149,7 @@
     "after": ["sha256:2d6a7337cfe956e3"],
     "before": ["sha256:087405f4dd1d95d6"],
     "key": "const:ALERTS",
-    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13) + exactAlert.matched (2026-12-15) + Owner approved 16 Dec 2026 (plan/2026-12-16-replies-as-matters.md): chat.suggestions_ready push kind removed. + Owner-approved 16 Dec 2026: intended by #3271 (Pendant short press-to-ask and faster answers); RETRY_DELAYS_MS keeps 250/750 ms as named constants. + Owner 22 Dec 2026: push a notification when a new host version is available (hostUpdate.available, #4603)."
+    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13) + exactAlert.matched (2026-12-15) + Owner approved 16 Dec 2026 (plan/2026-12-16-replies-as-matters.md): chat.suggestions_ready push kind removed. + Owner-approved 16 Dec 2026: intended by #3271 (Pendant short press-to-ask and faster answers); RETRY_DELAYS_MS keeps 250/750 ms as named constants. + Owner 22 Dec 2026: push a notification when a new host version is available (hostUpdate.available, #4603). + Owner 23 Dec 2026, \"Yes, to all\": setup's test notification (notifications.test, plan/2026-12-23-phone-onboarding.md, power 6)."
   },
   {
     "after": ["\"requestForOwner.answered\""],

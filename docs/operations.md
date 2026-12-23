@@ -417,7 +417,7 @@ says the backup is off. Every complete backup checks 5% of the repository before
 Mac for setup to offer (iCloud Drive, Google Drive, OneDrive, the first preselected); `backup start <folder>` (setup's
 Backups step) points `backup` at the one picked and mints its password (`SECRETS.backupKey`), and setup shows the key
 until he says he saved it, after a restart too (`backup unsaved-key`, then `backup key-saved`; both refused to an agent)
-(the voice server's own snapshot uses it too). Without it there is no backup.
+(the voice server's own snapshot uses it too). His phone may start it too (`POST /backup/start`, `host/http/backup-routes.ts`). Without it there is no backup.
 
 Whichever runs first makes the repository: both read "no repository there" with `isNoResticRepository`
 (`apps/server/src/core/restic.ts`) and run `restic init`.

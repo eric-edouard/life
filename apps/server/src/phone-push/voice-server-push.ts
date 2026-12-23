@@ -71,9 +71,12 @@ export async function notifyPhone(push: Push, except: string[] = []) {
       if (a.reason === "excepted") {
         return true;
       }
-      // A relay behind this host refuses the newest kind while every other push still lands: no "notifications don't
-      // reach your phone" from that one alone.
-      if (a.sent === true || push.kind !== "hostUpdate.available") {
+      // A relay behind this host refuses the newest kinds while every other push still lands: no "notifications don't
+      // reach your phone" from those alone.
+      if (
+        a.sent === true ||
+        !["hostUpdate.available", "notifications.test"].includes(push.kind)
+      ) {
         recordPhonePush(a);
       }
       if (a.sent !== true) {

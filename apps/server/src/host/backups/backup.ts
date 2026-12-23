@@ -122,7 +122,10 @@ const passwordOf = (target: { password?: string }) =>
  * `bun life backup start <folder>` (setup's Backups step): a new backup in `folder`, its password minted here and printed,
  * and voice's daily snapshot into it too (automatic). Setup shows the key until he says he saved it (`KEY_UNSAVED`).
  */
-function startBackup(folder: string): string {
+function startBackup(
+  folder: string,
+  from: "tap" | "terminal" = "terminal"
+): string {
   const dir = resolve(folder);
   const { repository } = backupSettingsOf(dir);
   const isFolder =
@@ -141,8 +144,8 @@ function startBackup(folder: string): string {
   setSettings({ backup: backupSettingsOf(dir) });
   recordOwnerChange({
     act: "setting",
-    allowedBy: `backup start ${folder}`,
-    from: "terminal",
+    allowedBy: from === "tap" ? "his tap in his app" : `backup start ${folder}`,
+    from,
     ref: "backup",
     what: `backup configured at ${repository}`,
   });

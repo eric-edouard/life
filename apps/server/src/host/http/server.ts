@@ -31,6 +31,7 @@ import { artifactRoutes } from "./artifact-routes";
 import { askFileRoutes } from "./ask-files-routes";
 import type { Admitted } from "./auth";
 import { admittedPort, ownerTokens } from "./auth";
+import { backupRoutes } from "./backup-routes";
 import { chatFileRoutes } from "./chat-files-routes";
 import { computerScreenRoutes } from "./computer-screen-routes";
 import { watchHolds } from "./gateway-holds";
@@ -44,6 +45,7 @@ import {
   createPromotableGateway,
   minimalGatewayRoutes,
 } from "./minimal-gateway";
+import { notificationsTestRoute } from "./notifications-test-route";
 import type { IssuerState } from "./oauth";
 import { createIssuer, createIssuerState } from "./oauth";
 import { phoneReportingRoute } from "./phone-reporting-route";
@@ -448,6 +450,8 @@ export function publicPortRoutes(
     .route("/", phoneReportingRoute())
     .route("/", liveActivityRoutes())
     .route("/", hostUpdateRoutes())
+    .route("/", notificationsTestRoute())
+    .route("/", backupRoutes())
     .use(bodyLimit({ maxSize: BODY }))
     .route("/", life.app)
     .route("/", createMcp(life.issuer))
