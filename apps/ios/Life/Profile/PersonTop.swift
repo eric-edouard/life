@@ -83,7 +83,7 @@ struct RecentDays: View {
 }
 
 /// A bold title and a muted line under it.
-private struct RowWords: View {
+struct RowWords: View {
     let title: String
     let text: String
 

@@ -67,9 +67,9 @@ export function draftVisibilityOf(
   // His own typed card is never gated.
   if (!isOwnerComposedMessage(d)) {
     const delivery = deliveryOf(d, now);
-    if (delivery.state === "pending" && !delivery.visibleInInbox) {
+    if (delivery.state === "pending" && !delivery.visibleInLife) {
       hiddenBy.push({ why: "pending" });
-    } else if (delivery.state === "held" && !delivery.visibleInInbox) {
+    } else if (delivery.state === "held" && !delivery.visibleInLife) {
       hiddenBy.push({ until: delivery.until, why: "held" });
     } else if (delivery.state === "sent_back") {
       hiddenBy.push({ why: "sent back" });
@@ -121,11 +121,18 @@ export const DRAFT_READERS = {
   /** A matter's row in his list (`openAgentQuestions` → `nextStepNow`, "waits on his answer"): what its page shows, so a row never says he owes a card its page doesn't have. */
   matterRow: ["not open", "waiting", "held", "sent back", "deleted", "unsafe"],
   /**
-   * His inbox (`readOpenRequests`: the badge, the status's `left`, the nightly, the thread's open asks): what he owes an
+   * The open requests (`readOpenRequests`: the badge, the status's `left`, the nightly, the thread's open asks): what he owes an
    * answer, so a card he put off stays, with when it comes back, and one the gate has not read yet counts (its asker
    * sees it there). The thread and pushes hide those themselves (`lifeThread`, `push`).
    */
-  inbox: ["not open", "waiting", "held", "sent back", "deleted", "unsafe"],
+  openRequests: [
+    "not open",
+    "waiting",
+    "held",
+    "sent back",
+    "deleted",
+    "unsafe",
+  ],
   /**
    * Pushes (`owner-request-push.ts`): quieter than any screen. Never a card he put off (its notification goes), nor one
    * whose push the gate holds while it shows on his screens; that last one by its delivery (`notDelivered`), since `held`

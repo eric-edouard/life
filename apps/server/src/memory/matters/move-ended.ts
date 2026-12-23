@@ -43,13 +43,13 @@ export function moveEndToUndoOf(
     : end;
 }
 
-/** How long his ended your move card stays on his opening screen, settled, with its Undo: about one sitting. */
+/** How long his ended your move card stays among his open requests, settled, with its Undo: about one sitting. */
 export const MOVE_UNDO_SHOWN_MS = HOUR;
 
 /**
  * His your move cards he ended within `MOVE_UNDO_SHOWN_MS` of `now` that his Undo may still take back
  * (`moveEndToUndoOf`), oldest first: the settled rows
- * his opening screen keeps.
+ * the open requests keep.
  */
 export const shownMoveEndsOf = (
   corrections: readonly Correction[],

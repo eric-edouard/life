@@ -99,9 +99,8 @@ public struct SetupHost {
         let operation: SetupProgress.Operation? =
             switch args {
             case ["sign-in", "claude"]: .claude
-            case ["sign-in", "codex"], ["sign-in", "codex", "setup"]: .codex
+            case ["sign-in", "codex"]: .codex
             case ["sign-in", "openrouter"]: .openRouter
-            case ["voice", "sign-in-chatgpt"]: .voice
             default: nil
             }
         let end = operation.map { progress.start($0, at: .ai) }

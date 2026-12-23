@@ -42,17 +42,33 @@ public struct PhoneChange: Codable, Sendable, Equatable {
     }
 }
 
-/// His Done or Later on one ring of a reminder, as the phone showed it (`ReminderAnswer`, `wire/main-session-wire.ts`):
-/// safe to send again, and a late one changes no newer ring.
+/// His tap on a reminder, as the phone showed it (`ReminderAnswer`, `wire/main-session-wire.ts`): safe to send again, and a
+/// late one changes no newer ring. A Later with no moment is an hour.
 public struct ReminderAnswer: Codable, Sendable, Equatable {
-    public enum Word: String, Codable, Sendable { case done, later }
+    public enum Word: String, Codable, Sendable { case done, later, stop, undo }
     public let answer: Word
+    /// The answer an Undo saw: Life never takes back a newer one.
+    public let answeredAt: String?
+    /// When a Later rings again (ISO).
+    public let at: String?
     public let id: String
     public let revision: Int
     public let ring: Int
 
-    public init(_ answer: Word, to reminder: ThreadWireEntry.Reminder) {
+    public init(_ answer: Word, to reminder: ThreadWireEntry.Reminder, at: Date? = nil) {
+        self.at = at?.ISO8601Format()
+        answeredAt = answer == .undo ? reminder.answeredAt?.formatted(.wire) : nil
         (self.answer, id, revision, ring) = (answer, reminder.id, reminder.revision, reminder.ring)
+    }
+}
+
+/// What Life says back to his tap: whether it stands, and the reminder as it now is; none, it is gone.
+public struct ReminderAnswered: Decodable, Sendable {
+    public let done: Bool
+    public let reminder: ThreadWireEntry.Reminder?
+    public init(done: Bool, reminder: ThreadWireEntry.Reminder?) { (self.done, self.reminder) = (done, reminder) }
+    public static func parsed(_ text: String) throws -> Self {
+        try JSONDecoder.wire.decode(Self.self, from: Data(text.utf8))
     }
 }
 
@@ -78,7 +94,7 @@ public struct MainSessionRequest: Encodable, Sendable, Equatable {
     /// What changed on his phone since his last ask: only with his words.
     public var phoneChanges: [PhoneChange]?
     public var react: Reaction?
-    /// His Done or Later on one ring of a reminder, alone.
+    /// His tap on a reminder, alone.
     public var reminder: ReminderAnswer?
     public var screen: MainSessionScreen?
     /// Siri wrote the words down (`phone.siri`): his ask like any, its answer spoken.

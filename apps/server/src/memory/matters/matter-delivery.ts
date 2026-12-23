@@ -276,8 +276,8 @@ export function readGateMatters(
   });
 }
 
-/** Marks the matters that would interrupt him shown when Agent service is off, so the inbox never re-offers them; how many. */
-export function recordInboxDelivered(
+/** Marks the matters that would interrupt him shown when Agent service is off, so the open requests never re-offers them; how many. */
+export function recordShownWithoutAgents(
   now: Date = clock(),
   file = MATTER_LOG,
   matters?: readonly GateMatter[]

@@ -96,7 +96,11 @@ afterAll(() => {
 test("his words go to the agent service with his key and screen; each streamed line is reported, and the call ends on the answer", async () => {
   const reported: MainSessionLine[] = [];
   const answer = await askLifeMainSession(
-    { key: "tap-1", screen: { tab: "inbox" }, words: "Where is my passport?" },
+    {
+      key: "tap-1",
+      screen: { tab: "messaging" },
+      words: "Where is my passport?",
+    },
     (l) => reported.push(l),
     url
   );
@@ -104,7 +108,7 @@ test("his words go to the agent service with his key and screen; each streamed l
   expect(reported.map((l) => l.kind)).toEqual(["thinking", "step", "words"]);
   expect(asks.at(-1)).toEqual({
     key: "tap-1",
-    screen: { tab: "inbox" },
+    screen: { tab: "messaging" },
     words: "Where is my passport?",
   });
 });

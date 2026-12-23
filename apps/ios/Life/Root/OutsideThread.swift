@@ -76,7 +76,8 @@ enum OutsideThread {
     case archivedChats
     /// A chat page, pushed on Messaging from a chat row or a `chat:` link (`ChatPage`).
     case chatPage(ChatPagePresentation)
-    /// A draft-ready notification's tap while its read resolves (`DraftLandingPage`): then its chat page, or the card.
+    /// A draft-ready notification's or a `msg:` ref's tap while its read resolves (`DraftLandingPage`): then its chat
+    /// page, else the card or the message's evidence.
     case draftLanding(DraftLandingPresentation)
     /// A chat's info, a sheet over its page from a tap on its head (`ChatInfoSheet`).
     case chatInfo(ChatPageTarget)
@@ -130,7 +131,7 @@ extension OutsideThread: TabbedPage {
     var tab: AppTab? {
         switch self {
         case .archivedChats, .chatPage: .messaging
-        case .draftLanding(let landing): landing.name == nil ? nil : .messaging
+        case .draftLanding(let landing): landing.isOnMessaging ? .messaging : nil
         default: nil
         }
     }
@@ -166,7 +167,7 @@ extension OutsideThread: TabbedPage {
     var hidesTabs: Bool {
         switch self {
         case .chatPage: true
-        case .draftLanding(let landing): landing.name != nil
+        case .draftLanding(let landing): landing.isOnMessaging
         default: false
         }
     }
@@ -211,20 +212,13 @@ extension OutsideThread: TabbedPage {
         get { pages.lifePath }
         set { pages.lifePath = newValue }
     }
-    /// Inbox's `NavigationStack` path (`InboxTab`).
-    var inboxPath: [Shown] {
-        get { pages.inboxPath }
-        set { pages.inboxPath = newValue }
-    }
     /// Messaging's `NavigationStack` path (`MessagingTab`).
     var messagingPath: [Shown] {
         get { pages.messagingPath }
         set { pages.messagingPath = newValue }
     }
-    /// The Ask/Matter/Profile pages `AskField` speaks to on the active Life or Inbox tab.
+    /// The Ask/Matter/Profile pages `AskField` speaks to on Life's tab.
     var fieldPages: [Shown] { pages.fieldPages }
-    /// All mounted Ask/Matter/Profile pages across both Life and Inbox stacks (stable across tab switches).
-    var allFieldPages: [Shown] { pages.allFieldPages }
     var askPages: [UUID] { pages.askPages }
     /// The top Life page (Ask, Matter, or Profile) `AskField` speaks to.
     var topField: OutsideThread? { pages.topField }
@@ -249,15 +243,20 @@ extension OutsideThread: TabbedPage {
         animate(animated) { pages.open(what, zoomFrom: zoomFrom, closed: closed) }
     }
 
-    /// Leave Settings or chat info, keeping the current tab and its conversation underneath the PIN card.
-    func openSignInCard(_ ref: String) {
+    /// Leave Settings or chat info for a request's page, keeping the current tab and its conversation underneath.
+    func openAsk(_ ask: AskPresentation) {
         pages.closeModal(from: 0)
-        open(.ask(.ref(ref)))
+        open(.ask(ask))
     }
 
     /// External deep links and pushes: opens `what` in place of what its tab shows, with zero animation.
     func replace(with what: OutsideThread) {
         animate(false) { pages.replace(with: what) }
+    }
+
+    /// `what` in place of the page `id`, on its tab, with zero animation; nothing once that page has gone.
+    func swap(_ id: UUID?, for what: OutsideThread) {
+        animate(false) { pages.swap(id, for: what) }
     }
 
     /// Pops the selected tab's pages.
@@ -325,6 +324,8 @@ struct OverlayPage: View {
             default: EmptyView()
             }
         }
+        // A link puts a page in another's place: under the old one's identity it would never read.
+        .id(page.id)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Palette.bg.ignoresSafeArea())
         .environment(\.isTopLayer, door.isTopLayer(page.id, in: page.tab))

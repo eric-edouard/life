@@ -120,7 +120,7 @@ describe("assignment held-card withdrawal (babysit-2026-12-13-withdraw-held-card
     }
   });
 
-  it("keeps a Matter card whose push is held when its assignment is closed: it is in his inbox like a delivered one", async () => {
+  it("keeps a Matter card whose push is held when its assignment is closed: it is in the open requests like a delivered one", async () => {
     setSystemTime(NOW);
     try {
       const { agentService, cardId, row } = await setupHeldAssignment(

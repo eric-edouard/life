@@ -319,8 +319,8 @@ export function deepLinkOf(ref: string): string | null {
 }
 
 /**
- * Full `life://open?kind=requestForOwner&ref=…` deep link for any inbox ask/card ref (`dec_…`, `fix:…`, `move:…`, `obs_…`,
- * `person:inf_…`, `matter_…` new-matter card): stamps `kind=requestForOwner` so the phone always routes it to `.ask` even on
+ * Full `life://open?kind=requestForOwner&ref=…` deep link for any ask or card ref (`dec_…`, `fix:…`, `move:…`, `obs_…`,
+ * `person:inf_…`, a `matter_…` "looks done" check): stamps `kind=requestForOwner` so the phone always routes it to `.ask` even on
  * a cold launch before `ThreadRequests` has loaded. Pure.
  */
 export function askDeepLinkOf(ref: string): string {

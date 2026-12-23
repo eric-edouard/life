@@ -1,71 +1,17 @@
 {
   "earlier": null,
-  "version": "opening-2",
+  "version": "opening-broken",
   "items": [
     {
-      "at": "2026-11-26T02:00:00.000Z",
+      "at": "2026-11-18T09:00:00.000Z",
       "requestForOwner": {
-        "about": [],
-        "agent": null,
-        "asker": "life",
-        "at": null,
-        "clips": [],
-        "context": "New messages aren’t coming in · since 11:02",
-        "deadline": null,
-        "draft": null,
-        "goal": null,
-        "group": "fix",
-        "kind": "fix",
-        "likelyPeople": [],
-        "links": [],
-        "lifeLinks": [],
-        "onMatters": [],
-        "onSilence": null,
-        "needs": [],
-        "notSent": null,
-        "options": [
-          {
-            "icon": "later",
-            "id": "later",
-            "label": "Later",
-            "takes": null
-          }
-        ],
-        "question": "Sign in to LINE again?",
-        "ref": "fix:signed-out/line",
-        "ridesOn": {
-          "matterIds": [],
-          "matters": 0,
-          "observations": 0,
-          "pages": 0
-        },
         "said": null,
         "since": null,
-        "subject": null,
-        "title": "Sign LINE back in",
-        "matter": null,
-        "confirm": [],
-        "networkIdentity": null,
-        "contactsCard": null,
-        "pushId": "push-fix-signed-out-line",
-        "openingPart": "now",
-        "cardVersion": "0000000000000000"
-      },
-      "isOpen": true,
-      "kind": "ask",
-      "later": null,
-      "ref": "fix:signed-out/line",
-      "state": "needs_you"
-    },
-    {
-      "at": "2026-11-26T02:00:00.000Z",
-      "requestForOwner": {
         "about": [],
-        "agent": null,
         "asker": "life",
         "at": null,
         "clips": [],
-        "context": "Can’t read or send there · since Tue",
+        "context": "Sign in again to receive new messages.",
         "deadline": null,
         "draft": null,
         "goal": null,
@@ -73,20 +19,11 @@
         "kind": "fix",
         "likelyPeople": [],
         "links": [],
-        "lifeLinks": [],
+        "notSent": null,
         "onMatters": [],
         "onSilence": null,
-        "needs": [],
-        "notSent": null,
-        "options": [
-          {
-            "icon": "later",
-            "id": "later",
-            "label": "Later",
-            "takes": null
-          }
-        ],
-        "question": "Sign in to Messenger again?",
+        "options": [],
+        "question": "Its messages don’t reach Life. WhatsApp is signed out too.",
         "ref": "fix:signed-out/messenger",
         "ridesOn": {
           "matterIds": [],
@@ -94,17 +31,13 @@
           "observations": 0,
           "pages": 0
         },
-        "said": null,
-        "since": null,
         "subject": null,
-        "title": "Sign Messenger back in",
+        "title": "Messenger is signed out",
+        "lifeLinks": [],
+        "cardVersion": "0000000000000004",
         "matter": null,
         "confirm": [],
-        "networkIdentity": null,
-        "contactsCard": null,
-        "pushId": "push-fix-signed-out-messenger",
-        "openingPart": "now",
-        "cardVersion": "0000000000000000"
+        "isWaitingOnOwner": true
       },
       "isOpen": true,
       "kind": "ask",
@@ -113,803 +46,56 @@
       "state": "needs_you"
     },
     {
-      "answer": "Two photos of the bathroom tiles and a quote: 1,240 € for the whole floor.",
-      "answeredAt": "2026-11-14T09:12:00.000Z",
-      "at": "2026-11-14T09:12:00.000Z",
-      "error": null,
-      "follows": null,
-      "handed": [],
-      "id": 101,
-      "kind": "entry",
-      "reactions": [],
-      "refs": [],
-      "words": "What did Ana send about the tiles?"
-    },
-    {
-      "answer": "Paul came on Tuesday. One thing is left, and it is his: he sends the invoice this week.",
-      "answeredAt": "2026-11-15T18:40:00.000Z",
-      "at": "2026-11-15T18:40:00.000Z",
-      "error": null,
-      "follows": null,
-      "handed": [],
-      "id": 102,
-      "kind": "entry",
-      "reactions": [],
-      "refs": [],
-      "words": "Where are we with the boiler?"
-    },
-    {
-      "answer": "Thursday at 10:30, at the clinic on Rue Haute.",
-      "answeredAt": "2026-11-16T06:55:00.000Z",
-      "at": "2026-11-16T06:55:00.000Z",
-      "error": null,
-      "follows": null,
-      "handed": [],
-      "id": 103,
-      "kind": "entry",
-      "reactions": [],
-      "refs": [],
-      "words": "When is the dentist?"
-    },
-    {
-      "at": "2026-11-26T04:00:00.000Z",
+      "at": "2026-11-18T09:00:00.000Z",
       "requestForOwner": {
+        "said": null,
+        "since": null,
         "about": [],
-        "agent": null,
-        "asker": "planner",
-        "at": "2026-11-18T10:00:00.000Z",
+        "asker": "life",
+        "at": null,
         "clips": [],
-        "context": null,
-        "deadline": "2026-11-18T19:00:00.000Z",
+        "context": "WhatsApp signed Life out. Life is signing back in with the email and password you gave it; confirm with this PIN in WhatsApp.",
+        "deadline": null,
         "draft": null,
-        "group": "agent question",
-        "isPlan": false,
-        "kind": "agent question",
-        "likelyPeople": [
-          {
-            "ref": "person:ben",
-            "name": "Ben",
-            "kind": "person",
-            "line": "Your partner on the Northwind work",
-            "picture": null
-          }
-        ],
-        "links": [],
-        "onMatters": [],
-        "onSilence": "wait",
-        "ask": null,
-        "changed": null,
-        "doneSeen": null,
-        "doneSeenBy": "tap",
-        "edits": null,
-        "gathered": null,
-        "needs": [],
-        "notSent": null,
-        "options": [
-          {
-            "id": "book",
-            "label": "Done",
-            "takes": null,
-            "outgoing": true
-          },
-          {
-            "id": "other",
-            "label": "Not now",
-            "takes": null
-          }
-        ],
-        "plan": null,
-        "recommended": "book",
-        "replaces": null,
-        "pushId": "push-dec_000000000034",
-        "question": "Send Ben the call recap?",
-        "ref": "dec_000000000034",
-        "title": "Send Ben the call recap",
-        "openingPart": "now",
-        "cardVersion": "0000000000000000"
-      },
-      "isOpen": true,
-      "kind": "ask",
-      "later": null,
-      "ref": "dec_000000000034",
-      "state": "needs_you"
-    },
-    {
-      "at": "2026-11-26T05:00:00.000Z",
-      "requestForOwner": {
-        "about": [],
-        "agent": null,
-        "asker": "planner",
-        "at": "2026-11-18T10:00:00.000Z",
-        "clips": [],
-        "context": null,
-        "deadline": "2026-11-18T09:00:00.000Z",
-        "draft": null,
-        "group": "agent question",
-        "isPlan": false,
-        "kind": "agent question",
-        "likelyPeople": [
-          {
-            "ref": "person:jade",
-            "name": "Jade",
-            "kind": "person",
-            "line": "A friend",
-            "picture": null
-          }
-        ],
-        "links": [],
-        "onMatters": [],
-        "onSilence": "wait",
-        "ask": null,
-        "changed": null,
-        "doneSeen": null,
-        "doneSeenBy": "tap",
-        "edits": null,
-        "gathered": null,
-        "needs": [],
-        "notSent": null,
-        "options": [
-          {
-            "id": "book",
-            "label": "Done",
-            "takes": null,
-            "outgoing": true
-          },
-          {
-            "id": "other",
-            "label": "Not now",
-            "takes": null
-          }
-        ],
-        "plan": null,
-        "recommended": "book",
-        "replaces": null,
-        "pushId": "push-dec_000000000030",
-        "question": "Reply to Jade about Saturday?",
-        "ref": "dec_000000000030",
-        "title": "Reply to Jade",
-        "openingPart": "now",
-        "cardVersion": "0000000000000000"
-      },
-      "isOpen": true,
-      "kind": "ask",
-      "later": null,
-      "ref": "dec_000000000030",
-      "state": "needs_you"
-    },
-    {
-      "at": "2026-11-26T06:00:00.000Z",
-      "requestForOwner": {
-        "about": [],
-        "agent": null,
-        "asker": "planner",
-        "at": "2026-11-18T10:00:00.000Z",
-        "clips": [],
-        "context": null,
-        "deadline": "2026-11-24T10:00:00.000Z",
-        "draft": null,
-        "group": "agent question",
-        "isPlan": false,
-        "kind": "agent question",
-        "likelyPeople": [
-          {
-            "ref": "person:me",
-            "name": "Sam",
-            "kind": "person",
-            "line": null,
-            "picture": null
-          },
-          {
-            "ref": "person:nora",
-            "name": "Nora",
-            "kind": "person",
-            "line": "Your partner",
-            "picture": null
-          }
-        ],
-        "links": [],
-        "onMatters": [
-          {
-            "id": "mat_clinic",
-            "name": "Tattoo",
-            "icon": "place"
-          }
-        ],
-        "onSilence": "wait",
-        "ask": null,
-        "changed": null,
-        "doneSeen": null,
-        "doneSeenBy": "tap",
-        "edits": null,
-        "gathered": null,
-        "needs": [],
-        "notSent": null,
-        "options": [
-          {
-            "id": "book",
-            "label": "Done",
-            "takes": null,
-            "outgoing": true
-          },
-          {
-            "id": "other",
-            "label": "Not now",
-            "takes": null
-          }
-        ],
-        "plan": null,
-        "recommended": "book",
-        "replaces": null,
-        "pushId": "push-dec_000000000035",
-        "question": "Which clinic for the tattoo?",
-        "ref": "dec_000000000035",
-        "title": "Pick a clinic for the tattoo",
-        "openingPart": "now",
-        "cardVersion": "0000000000000000"
-      },
-      "isOpen": true,
-      "kind": "ask",
-      "later": null,
-      "ref": "dec_000000000035",
-      "state": "needs_you"
-    },
-    {
-      "at": "2026-11-26T03:00:00.000Z",
-      "requestForOwner": {
-        "about": [],
-        "agent": null,
-        "asker": "planner",
-        "at": "2026-11-18T10:00:00.000Z",
-        "clips": [],
-        "context": null,
-        "deadline": "2026-11-20T17:00:00.000Z",
-        "draft": null,
-        "group": "agent question",
-        "isPlan": false,
-        "kind": "agent question",
-        "likelyPeople": [
-          {
-            "ref": "person:paul",
-            "name": "Paul Garnier",
-            "kind": "person",
-            "line": "Paul, for the leak",
-            "picture": null
-          }
-        ],
-        "links": [],
-        "onMatters": [],
-        "onSilence": "wait",
-        "ask": null,
-        "changed": null,
-        "doneSeen": null,
-        "doneSeenBy": "payment",
-        "edits": null,
-        "gathered": null,
+        "goal": null,
+        "group": "fix",
+        "kind": "fix",
+        "likelyPeople": [],
         "needs": [
           {
-            "kind": "account",
-            "bank": "Plomberie Garnier",
-            "number": "FR76 3000 6000 0112 3456 7890 189",
-            "holder": "Paul Garnier",
-            "scheme": "iban",
-            "line": "IBAN FR76 3000 6000 0112 3456 7890 189"
-          },
-          {
-            "kind": "amount",
-            "value": 240,
-            "currency": "EUR",
-            "line": "240 EUR"
+            "copy": true,
+            "kind": "text",
+            "label": "PIN",
+            "text": "K7TQ 92HD",
+            "line": "PIN: K7TQ 92HD"
           }
         ],
-        "notSent": null,
-        "options": [
-          {
-            "id": "paid",
-            "label": "I paid it",
-            "takes": null,
-            "looks": true
-          }
-        ],
-        "plan": null,
-        "recommended": "paid",
-        "replaces": null,
-        "pushId": "push-dec_000000000023",
-        "question": "Pay Paul 240 €?",
-        "ref": "dec_000000000023",
-        "title": "Pay Paul 240 €",
-        "openingPart": "now",
-        "cardVersion": "0000000000000000"
-      },
-      "isOpen": true,
-      "kind": "ask",
-      "later": null,
-      "ref": "dec_000000000023",
-      "state": "needs_you"
-    },
-    {
-      "at": "2026-11-26T07:00:00.000Z",
-      "requestForOwner": {
-        "about": [],
-        "agent": null,
-        "asker": "planner",
-        "at": "2026-11-18T10:00:00.000Z",
-        "clips": [],
-        "context": null,
-        "deadline": "2026-11-22T12:00:00.000Z",
-        "draft": null,
-        "group": "your move",
-        "isPlan": false,
-        "kind": "your move",
-        "likelyPeople": [],
         "links": [],
-        "onMatters": [
-          {
-            "id": "mat_card",
-            "name": "New card",
-            "icon": "bank"
-          }
-        ],
-        "onSilence": "wait",
-        "ask": null,
-        "changed": null,
-        "doneSeen": null,
-        "doneSeenBy": "tap",
-        "edits": null,
-        "gathered": null,
-        "needs": [],
         "notSent": null,
-        "options": [
-          {
-            "id": "book",
-            "label": "Done",
-            "takes": null,
-            "outgoing": true
-          },
-          {
-            "id": "other",
-            "label": "Not now",
-            "takes": null
-          }
-        ],
-        "plan": null,
-        "recommended": "book",
-        "replaces": null,
-        "pushId": "push-dec_000000000019",
-        "question": "Confirm your new card",
-        "ref": "dec_000000000019",
-        "title": "Call the bank",
+        "onMatters": [],
+        "onSilence": null,
+        "options": [],
+        "question": "Open WhatsApp on your phone and enter this PIN.",
+        "ref": "fix:signed-out/whatsapp",
+        "ridesOn": {
+          "matterIds": [],
+          "matters": 0,
+          "observations": 0,
+          "pages": 0
+        },
+        "subject": null,
+        "title": "WhatsApp is signed out",
+        "lifeLinks": [],
+        "cardVersion": "0000000000000005",
         "matter": null,
-        "openingPart": "now",
-        "cardVersion": "0000000000000000"
+        "confirm": [],
+        "isWaitingOnOwner": true
       },
       "isOpen": true,
       "kind": "ask",
       "later": null,
-      "ref": "dec_000000000019",
-      "state": "needs_you"
-    },
-    {
-      "at": "2026-11-18T09:30:00.000Z",
-      "requestForOwner": {
-        "about": [],
-        "agent": null,
-        "asker": "life",
-        "at": "2026-11-18T09:30:00.000Z",
-        "clips": [
-          {
-            "at": "2026-11-17T14:20:00.000Z",
-            "until": "2026-11-17T14:20:09.000Z",
-            "text": "So the landlord says the deposit comes back in two weeks, minus the cleaning, which honestly is fair.",
-            "audio": {
-              "jobId": "11111111-2222-3333-4444-555555555555",
-              "start": 0,
-              "end": 9
-            },
-            "conversation": "Flat deposit with Clara"
-          },
-          {
-            "at": "2026-11-17T14:20:29.000Z",
-            "until": "2026-11-17T14:20:36.000Z",
-            "text": "I can send you the photos tonight if you want them for the letter.",
-            "audio": {
-              "jobId": "11111111-2222-3333-4444-555555555555",
-              "start": 0,
-              "end": 7
-            },
-            "conversation": "Flat deposit with Clara"
-          }
-        ],
-        "context": null,
-        "conversations": 3,
-        "deadline": "2026-11-18T10:00:00.000Z",
-        "draft": null,
-        "group": "voice",
-        "isPlan": false,
-        "kind": "voice",
-        "likelyPeople": [
-          {
-            "ref": "person:clara",
-            "name": "Clara Hart",
-            "kind": "person",
-            "line": "A friend",
-            "picture": null
-          }
-        ],
-        "links": [],
-        "onMatters": [],
-        "onSilence": "wait",
-        "ask": null,
-        "changed": null,
-        "doneSeen": null,
-        "doneSeenBy": "tap",
-        "edits": null,
-        "gathered": null,
-        "needs": [],
-        "notSent": null,
-        "options": [
-          {
-            "id": "is-them",
-            "label": "Yes",
-            "takes": null,
-            "icon": "done"
-          },
-          {
-            "id": "this-is",
-            "label": "Someone else…",
-            "takes": "person",
-            "icon": "person"
-          },
-          {
-            "id": "not-anyone-i-know",
-            "label": "A stranger",
-            "takes": null
-          },
-          {
-            "id": "media",
-            "label": "TV or video",
-            "takes": null
-          },
-          {
-            "id": "not-relevant",
-            "label": "Don't ask again",
-            "takes": null,
-            "icon": "hide"
-          }
-        ],
-        "plan": null,
-        "recommended": "is-them",
-        "replaces": null,
-        "pushId": "push-dec_000000000041",
-        "question": "Who is this?",
-        "ref": "dec_000000000041",
-        "title": "Name a voice",
-        "voiceGuesses": [
-          {
-            "person": {
-              "ref": "person:clara",
-              "name": "Clara Hart",
-              "kind": "person",
-              "line": "A friend",
-              "picture": null
-            },
-            "why": "You called Clara at 14:20, and this voice is on that call."
-          }
-        ],
-        "openingPart": "questions",
-        "cardVersion": "0000000000000000",
-        "subject": "person:clara"
-      },
-      "isOpen": true,
-      "kind": "ask",
-      "later": null,
-      "ref": "dec_000000000041",
-      "state": "needs_you"
-    },
-    {
-      "at": "2026-11-18T09:30:00.000Z",
-      "requestForOwner": {
-        "about": [],
-        "agent": null,
-        "asker": "life",
-        "at": "2026-11-18T09:30:00.000Z",
-        "clips": [
-          {
-            "at": "2026-11-18T09:05:00.000Z",
-            "until": "2026-11-18T09:05:08.000Z",
-            "text": "Okay, let’s push the call to Thursday and I’ll check the numbers before then.",
-            "audio": {
-              "jobId": "11111111-2222-3333-4444-555555555555",
-              "start": 0,
-              "end": 8
-            },
-            "conversation": "Moving the numbers call"
-          }
-        ],
-        "context": null,
-        "conversations": 6,
-        "deadline": "2026-11-18T10:00:00.000Z",
-        "draft": null,
-        "group": "voice",
-        "isPlan": false,
-        "kind": "voice",
-        "likelyPeople": [],
-        "links": [],
-        "onMatters": [],
-        "onSilence": "wait",
-        "ask": null,
-        "changed": null,
-        "doneSeen": null,
-        "doneSeenBy": "tap",
-        "edits": null,
-        "gathered": null,
-        "needs": [],
-        "notSent": null,
-        "options": [
-          {
-            "id": "this-is",
-            "label": "Someone else…",
-            "takes": "person",
-            "icon": "person"
-          },
-          {
-            "id": "not-anyone-i-know",
-            "label": "A stranger",
-            "takes": null
-          },
-          {
-            "id": "media",
-            "label": "TV or video",
-            "takes": null
-          },
-          {
-            "id": "not-relevant",
-            "label": "Don't ask again",
-            "takes": null,
-            "icon": "hide"
-          }
-        ],
-        "plan": null,
-        "recommended": "this-is",
-        "replaces": null,
-        "pushId": "push-dec_000000000042",
-        "question": "Who is this?",
-        "ref": "dec_000000000042",
-        "title": "Name a voice",
-        "voiceGuesses": null,
-        "openingPart": "questions",
-        "cardVersion": "0000000000000000"
-      },
-      "isOpen": true,
-      "kind": "ask",
-      "later": null,
-      "ref": "dec_000000000042",
-      "state": "needs_you"
-    },
-    {
-      "at": "2026-11-18T09:30:00.000Z",
-      "requestForOwner": {
-        "about": [],
-        "agent": null,
-        "asker": "life",
-        "at": "2026-11-18T09:30:00.000Z",
-        "clips": [
-          {
-            "at": "2026-11-15T19:40:00.000Z",
-            "until": "2026-11-15T19:40:06.000Z",
-            "text": "Two more coffees and the tart for the table by the window, please.",
-            "audio": {
-              "jobId": "11111111-2222-3333-4444-555555555555",
-              "start": 0,
-              "end": 6
-            },
-            "conversation": "Dinner at the corner café"
-          },
-          {
-            "at": "2026-11-15T19:40:26.000Z",
-            "until": "2026-11-15T19:40:31.000Z",
-            "text": "It’s on the house tonight, don’t worry.",
-            "audio": {
-              "jobId": "11111111-2222-3333-4444-555555555555",
-              "start": 0,
-              "end": 5
-            },
-            "conversation": "Dinner at the corner café"
-          }
-        ],
-        "context": null,
-        "conversations": 1,
-        "deadline": "2026-11-18T10:00:00.000Z",
-        "draft": null,
-        "group": "voice",
-        "isPlan": false,
-        "kind": "voice",
-        "likelyPeople": [],
-        "links": [],
-        "onMatters": [],
-        "onSilence": "wait",
-        "ask": null,
-        "changed": null,
-        "doneSeen": null,
-        "doneSeenBy": "tap",
-        "edits": null,
-        "gathered": null,
-        "needs": [],
-        "notSent": null,
-        "options": [
-          {
-            "id": "this-is",
-            "label": "Someone else…",
-            "takes": "person",
-            "icon": "person"
-          },
-          {
-            "id": "not-anyone-i-know",
-            "label": "A stranger",
-            "takes": null
-          },
-          {
-            "id": "media",
-            "label": "TV or video",
-            "takes": null
-          },
-          {
-            "id": "not-relevant",
-            "label": "Don't ask again",
-            "takes": null,
-            "icon": "hide"
-          }
-        ],
-        "plan": null,
-        "recommended": "this-is",
-        "replaces": null,
-        "pushId": "push-dec_000000000043",
-        "question": "Who is this?",
-        "ref": "dec_000000000043",
-        "title": "Name a voice",
-        "voiceGuesses": null,
-        "openingPart": "questions",
-        "cardVersion": "0000000000000000"
-      },
-      "isOpen": true,
-      "kind": "ask",
-      "later": null,
-      "ref": "dec_000000000043",
-      "state": "needs_you"
-    },
-    {
-      "at": "2026-11-18T09:30:00.000Z",
-      "requestForOwner": {
-        "about": [],
-        "agent": null,
-        "asker": "life",
-        "at": "2026-11-18T09:30:00.000Z",
-        "clips": [
-          {
-            "at": "2026-11-16T11:10:00.000Z",
-            "until": "2026-11-16T11:10:08.000Z",
-            "text": "We should all go back to that place by the lake before it closes for winter.",
-            "audio": {
-              "jobId": "11111111-2222-3333-4444-555555555555",
-              "start": 0,
-              "end": 8
-            },
-            "conversation": "Lunch by the lake"
-          }
-        ],
-        "context": null,
-        "conversations": 1,
-        "deadline": "2026-11-18T10:00:00.000Z",
-        "draft": null,
-        "group": "voice",
-        "isPlan": false,
-        "kind": "voice",
-        "likelyPeople": [
-          {
-            "ref": "person:mira",
-            "name": "Mira Moreau",
-            "kind": "person",
-            "line": "A friend",
-            "picture": null
-          }
-        ],
-        "links": [],
-        "onMatters": [],
-        "onSilence": "wait",
-        "ask": null,
-        "changed": null,
-        "doneSeen": null,
-        "doneSeenBy": "tap",
-        "edits": null,
-        "gathered": null,
-        "needs": [],
-        "notSent": null,
-        "options": [
-          {
-            "id": "is-them",
-            "label": "Yes",
-            "takes": null,
-            "icon": "done"
-          },
-          {
-            "id": "this-is",
-            "label": "Someone else…",
-            "takes": "person",
-            "icon": "person"
-          },
-          {
-            "id": "not-anyone-i-know",
-            "label": "A stranger",
-            "takes": null
-          },
-          {
-            "id": "media",
-            "label": "TV or video",
-            "takes": null
-          },
-          {
-            "id": "not-relevant",
-            "label": "Don't ask again",
-            "takes": null,
-            "icon": "hide"
-          }
-        ],
-        "plan": null,
-        "recommended": "is-them",
-        "replaces": null,
-        "pushId": "push-dec_000000000044",
-        "question": "Who is this?",
-        "ref": "dec_000000000044",
-        "title": "Name a voice",
-        "voiceGuesses": [
-          {
-            "person": {
-              "ref": "person:mira",
-              "name": "Mira Moreau",
-              "kind": "person",
-              "line": "A friend",
-              "picture": null
-            },
-            "why": "Mira was at lunch with you on Sunday, by your calendar."
-          }
-        ],
-        "openingPart": "questions",
-        "cardVersion": "0000000000000000",
-        "subject": "person:mira"
-      },
-      "isOpen": true,
-      "kind": "ask",
-      "later": null,
-      "ref": "dec_000000000044",
+      "ref": "fix:signed-out/whatsapp",
       "state": "needs_you"
     }
-  ],
-  "opening": {
-    "asks": [],
-    "greeting": "Hi",
-    "parts": [
-      {
-        "part": "now",
-        "refs": [
-          "fix:signed-out/line",
-          "fix:signed-out/messenger",
-          "dec_000000000034",
-          "dec_000000000030",
-          "dec_000000000035",
-          "dec_000000000023",
-          "dec_000000000019"
-        ],
-        "says": "Here's what's waiting on you right now:"
-      },
-      {
-        "part": "questions",
-        "refs": [
-          "dec_000000000041",
-          "dec_000000000042",
-          "dec_000000000043",
-          "dec_000000000044"
-        ],
-        "says": "When you have a moment, I have a few questions:"
-      }
-    ]
-  }
+  ]
 }

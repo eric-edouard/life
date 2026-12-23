@@ -101,9 +101,10 @@ const setupThreadPushFixture = async (): Promise<{
     JSON.stringify({ id: "mat_flight", status: "waiting_on_someone" })
   );
   const spies = [
-    spyOn(await import("../inbox/inbox"), "readOpenRequests").mockResolvedValue(
-      []
-    ),
+    spyOn(
+      await import("../open-requests/open-requests"),
+      "readOpenRequests"
+    ).mockResolvedValue([]),
     spyOn(who, "readPeople").mockResolvedValue(people),
     spyOn(mattersMod, "matterBookStampOf").mockReturnValue(
       `stamp-${clock().getTime()}`
@@ -735,7 +736,7 @@ describe("a spoken ask's wake", (): void => {
       const { encodeStoredFailure } =
         await import("../../wire/main-session-wire");
       db.run(
-        "insert into thread_entry (asked_at, words, answer, refs, answered_at, error) values (?, 'Check inbox', null, '[]', ?, ?)",
+        "insert into thread_entry (asked_at, words, answer, refs, answered_at, error) values (?, 'Check mail', null, '[]', ?, ?)",
         [
           new Date(clock().getTime() - ONE_MINUTE_MS).toISOString(),
           clock().toISOString(),

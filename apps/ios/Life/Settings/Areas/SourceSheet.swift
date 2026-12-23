@@ -161,7 +161,7 @@ struct SourceSheet: View {
                 .foregroundStyle(app?.isFlagged == true ? Palette.flag : Palette.fg)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if let ref = life.signInCard(for: id)?.signInPINRef(for: id) {
-                GlassKey(title: PhoneCopy.showSignInPIN) { door.openSignInCard(ref) }
+                GlassKey(title: PhoneCopy.showSignInPIN) { door.openAsk(.ref(ref)) }
             } else if integration?.canReconnectFromPhone == true, integration?.needsFullDiskAccess == false {
                 GlassKey(title: network == nil ? "Connect" : PhoneCopy.reconnect) {
                     close()

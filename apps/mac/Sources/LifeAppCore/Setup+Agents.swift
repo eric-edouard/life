@@ -53,7 +53,6 @@ extension Setup {
         guard agentSignIn == nil else { return }
         await asking {
             let _: [AgentAccount]? = await providersAsk(ProvidersAsk("sign-out", instanceId: instanceId))
-            if instanceId == "codex" { await readCodexScope() }
         }
     }
 

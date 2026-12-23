@@ -15,7 +15,7 @@ private let since = #"{"by":"Nora","channel":"whatsapp","text":"Signed it this m
 
 /// notification-card-body-is-the-apps: the notification draws the app's body, so the rules are one: an ending reads one
 /// sentence (never its two messages), an agent's card with `said` draws none, a guessed person the message its guess
-/// rests on, a new matter its goal.
+/// rests on.
 @Test func aCardsWordsAreTheAppsOnEverySurface() throws {
     let ending = try card("ending", #","said":\#(said),"since":\#(since)"#)
     #expect(ending.cardWords == [.sentence("Nora wrote “Signed it this morning”. Is **Renew the lease** done?")])
@@ -29,7 +29,6 @@ private let since = #"{"by":"Nora","channel":"whatsapp","text":"Signed it this m
             default: ""
             }
         } == ["Renew the lease"])
-    #expect(try card("new matter", #","goal":" Renew the lease ""#).cardWords == [.goal("Renew the lease")])
 }
 
 @Test func theLeadQuestionNeverRepeatsTheTitleNorThePickersPrompt() throws {

@@ -1,0 +1,15 @@
+{
+  "done": true,
+  "reminder": {
+    "id": "rem_000000000001",
+    "revision": 3,
+    "ring": 1,
+    "state": "done",
+    "title": "Take your vitamins",
+    "answeredAt": "2026-11-19T08:00:00.000Z",
+    "due": "2026-11-19T08:00:00Z",
+    "next": "2026-11-20T08:00:00Z",
+    "when": "Every day at {09:00}",
+    "undo": true
+  }
+}

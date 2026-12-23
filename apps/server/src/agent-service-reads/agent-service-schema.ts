@@ -183,7 +183,8 @@ create table if not exists thread_entry (
 );
 -- A reminder (docs/glossary.md): what he asked to be told, and when. Its next ring is worked out, never stored
 -- (\`reminder-schedule.ts\`). \`last\`: the newest time considered, with the zone he was in. \`asked_entry\`: the ask that set it, \`entry_id\`: its ring on the thread,
--- \`due_at\`: the time that ring was for, \`since_ring\`: the first ring for that time.
+-- \`due_at\`: the time that ring was for, \`since_ring\`: the first ring for that time. \`before\`: the row before his newest change or answer
+-- (JSON), what Undo puts back until it rings again.
 create table if not exists reminder (
   id text primary key,
   said text not null,
@@ -205,7 +206,9 @@ create table if not exists reminder (
   answered text,
   created_at text not null,
   ended_at text,
-  deleted_at text
+  deleted_at text,
+  answered_at text,
+  before text
 );
 create index if not exists reminder_by_state on reminder (state, ended_at);
 create index if not exists reminder_by_entry on reminder (entry_id) where entry_id is not null;

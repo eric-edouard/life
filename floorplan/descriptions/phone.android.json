@@ -336,10 +336,6 @@
       "name": "Android memory reference page",
       "description": "Shows in words what a link into the owner's memory names."
     },
-    "apps/android/app/src/main/kotlin/com/ericedouard/life/inbox/InboxRoute.kt": {
-      "name": "Android Inbox tab",
-      "description": "Lists the cards that wait on the owner."
-    },
     "apps/android/app/src/main/kotlin/com/ericedouard/life/messaging/MessagingRoute.kt": {
       "name": "Android Messaging tab",
       "description": "Says the owner's chats are not on Android yet."
@@ -378,7 +374,7 @@
     },
     "apps/android/app/src/main/kotlin/com/ericedouard/life/thread/AskField.kt": {
       "name": "Android Ask Life field",
-      "description": "Takes the owner's words to Life on the thread, Inbox and a card."
+      "description": "Takes the owner's words to Life on the thread and a card."
     },
     "apps/android/app/src/main/kotlin/com/ericedouard/life/toasts/ToastHost.kt": {
       "name": "Android toast view",
@@ -434,7 +430,7 @@
     },
     "apps/android/app/src/main/kotlin/com/ericedouard/life/onboarding/SetupRow.kt": {
       "name": "Android setup leftovers and first question",
-      "description": "Lists in Inbox what setup still has to ask, and asks the first question on an empty thread."
+      "description": "Lists in Settings what setup still has to ask, and asks the first question on an empty thread."
     },
     "apps/android/app/src/main/kotlin/com/ericedouard/life/thread/NotificationsStep.kt": {
       "name": "Android notifications step",
@@ -466,7 +462,7 @@
     },
     "apps/android/app/src/androidTest/kotlin/com/ericedouard/life/pictures/ShellPictures.kt": {
       "name": "Android main screen pictures",
-      "description": "Takes pictures of pairing, the thread, Inbox, Messaging, Settings and an unreachable computer."
+      "description": "Takes pictures of pairing, the thread, Messaging, Settings and an unreachable computer."
     },
     "apps/android/app/src/main/kotlin/com/ericedouard/life/connection/ComputerReach.kt": {
       "name": "Computer silence decision",

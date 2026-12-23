@@ -1,5 +1,6 @@
 import { clock, isMeasuredCopy, MIN, SECOND } from "../../core/clock";
 import { fileAt, onFileChange } from "../../core/file-trigger";
+import { writeJson } from "../../core/files";
 import { hold } from "../../core/lock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
@@ -18,7 +19,7 @@ import {
   readsOnce,
 } from "../../memory/lookups/find-refs";
 import { convertInstructionsAtStart } from "../../memory/matters/convert-instructions-v2";
-import { recordInboxDelivered } from "../../memory/matters/matter-delivery";
+import { recordShownWithoutAgents } from "../../memory/matters/matter-delivery";
 import { isOpenMatter } from "../../memory/matters/matter-events";
 import { backfillOpenMatterVisuals } from "../../memory/matters/matter-visual-backfill";
 import {
@@ -52,9 +53,10 @@ import { openStore } from "../../voice-server/voice-store";
 import { supervisedJob } from "../health/job-status";
 import type { WatcherHealth } from "../health/watcher-health";
 import { readWatcherHealth, WATCHER_HEALTH } from "../health/watcher-health";
-import { readOpenRequests } from "../inbox/inbox";
 import { hostObserverReaders } from "../matters/observer-readers";
 import { writePersonNowPages } from "../matters/person-now-inputs";
+import { writePersonPortraits } from "../matters/person-portrait-inputs";
+import { readOpenRequests } from "../open-requests/open-requests";
 import {
   OWNER_REQUESTS_TRIGGER,
   pushNewRequestsIfChanged,
@@ -113,6 +115,9 @@ export function afterPoll(
     lastPollAt: at.toISOString(),
   };
 }
+
+const writeHealth = (health: WatcherHealth) =>
+  writeJson(WATCHER_HEALTH, health);
 
 /** How often today's units from every source but the voice server are built (`gather`) without news: a message archived (`MESSAGES_ARRIVED`) builds them sooner. */
 const TODAY_EVERY = 5 * MIN;
@@ -230,7 +235,7 @@ const startArrivalReader = supervisedJob({
       { mayStart: mayScreenArrivals, readers: hostObserverReaders() }
     );
     if (!isOn("agentService")) {
-      recordInboxDelivered();
+      recordShownWithoutAgents();
     }
     if (!isMeasuredCopy()) {
       unlessOverReserve(() =>
@@ -295,6 +300,14 @@ const personNow = supervisedJob({
   run: () => unlessOverReserve(writePersonNowPages),
 });
 
+/** Draws each person's portrait whose months, story or persona changed; its own engine's reserve is read by the pass. */
+const personPortraits = supervisedJob({
+  every: TODAY_EVERY,
+  isOn: () => !isMeasuredCopy(),
+  name: "watch.person-portrait",
+  run: () => writePersonPortraits(),
+});
+
 const startIconPicks = supervisedJob({
   every: TODAY_EVERY,
   name: "watch.icons",
@@ -337,9 +350,11 @@ export async function watch(
     job.start();
   }
   personNow.start();
+  personPortraits.start();
   const timers = [
     ...WATCH_JOBS.map((job) => setInterval(job.run, job.every)),
-    setInterval(personNow.run, personNow.every),
+    setInterval(personNow.start, personNow.every),
+    setInterval(personPortraits.start, personPortraits.every),
   ];
   // Never sleep is matched at once: an update's restart must not leave a lid-closed Mac a minute to fall asleep.
   void WATCH_JOBS.find((job) => job.name === "watch.never-sleep")?.run();
@@ -578,7 +593,7 @@ async function listen(
     if ("error" in result && health.consecutiveErrors === 1) {
       log("run.error", { ...failure, step: "watch" });
     }
-    await Bun.write(WATCHER_HEALTH, `${JSON.stringify(health, null, 2)}\n`);
+    writeHealth(health);
     if ("error" in result) {
       await Bun.sleep(RETRY_MS);
     }
@@ -587,12 +602,25 @@ async function listen(
   return { state: "restarting" };
 }
 
+/** With no voice to poll, the health record still says the watcher runs: a stopped one is noticed all the same (`look-for-broken-setup.ts`). */
+export const beatQuiet = () => {
+  const health = readWatcherHealth();
+  const cursor = health?.cursor ?? "0";
+  writeHealth(afterPoll(health, clock(), { cursor }));
+};
+
 /** No voice source: nothing to hear or fold; the to-do minute runs on its timer until new code. */
 async function quiet(
   running: string,
   emit: (event: "quiet" | "restarting") => void
 ): Promise<{ state: "restarting" }> {
   emit("quiet");
-  await untilNewCode(running, LIFE_CODE_DIR);
+  beatQuiet();
+  const beat = setInterval(beatQuiet, MIN);
+  try {
+    await untilNewCode(running, LIFE_CODE_DIR);
+  } finally {
+    clearInterval(beat);
+  }
   return { state: "restarting" };
 }

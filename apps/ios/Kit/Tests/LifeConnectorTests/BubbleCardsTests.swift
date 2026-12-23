@@ -11,16 +11,16 @@ import Wire
 
 private let at = Date(timeIntervalSince1970: 1_800_000_000)
 
-private func inboxCard(_ ref: String) throws -> RequestForOwner {
-    let inbox = try JSONDecoder.wire.decode(
-        Inbox.self, from: Data(wireText("life/read_pending_owner_requests.json").utf8))
-    return try #require(inbox.requestsForOwner.first { $0.ref == ref })
+private func pendingCard(_ ref: String) throws -> RequestForOwner {
+    let open = try JSONDecoder.wire.decode(
+        PendingOwnerRequests.self, from: Data(wireText("life/read_pending_owner_requests.json").utf8))
+    return try #require(open.requestsForOwner.first { $0.ref == ref })
 }
 
 /// Case `bubbles-card-shown-whole`: the server's bubbles card decodes with every bubble and no `text`; its notification
 /// is draft-ready and writes each bubble whole on its own line; an old card with `text` reads as one bubble.
 @Test func bubblesCardShownWhole() throws {
-    let card = try inboxCard("dec_000000000004")
+    let card = try pendingCard("dec_000000000004")
     let draft = try #require(card.draft)
     #expect(draft.text == nil)
     #expect(draft.bubbleWords == ["Bien reçu", "Je signe ce soir"])
@@ -30,7 +30,7 @@ private func inboxCard(_ ref: String) throws -> RequestForOwner {
     #expect(note.title == DraftReadyNotification.title(to: "Kit"))
     #expect(note.body == "Bien reçu\nJe signe ce soir")
 
-    let old = try inboxCard("dec_000000000001")
+    let old = try pendingCard("dec_000000000001")
     #expect(old.draft?.bubbleWords == ["Here is the signed quote."])
     #expect(old.draft?.textRuns.map(\.text).joined() == "Here is the signed quote.")
     // A file and a reply are kept by a hand edit; a reaction has no words to edit.

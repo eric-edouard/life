@@ -9,7 +9,7 @@ import {
   ownAnswerOf,
   readSpeakerVoices,
 } from "../../voice-server/voice-server-speakers";
-import { readPendingOwnerRequests } from "../inbox/inbox";
+import { readPendingOwnerRequests } from "../open-requests/open-requests";
 import { answerWithResult } from "./answer-result";
 
 // Consumer-level regression proof for vertical 1 S5:
@@ -127,7 +127,7 @@ const call = (
 const readVoiceCards = async () => {
   const res = await readPendingOwnerRequests(20, { his: true });
   if ("unchanged" in res) {
-    throw new Error("expected full inbox response");
+    throw new Error("expected full read");
   }
   return res.requestsForOwner.filter((c) => c.group === "voice");
 };

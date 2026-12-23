@@ -32,12 +32,12 @@ export type LaterOn = Pick<RequestForOwner, "deadline"> & {
   project?: string | null;
 };
 
-/** Check `c` as his Later reads it: its persisted return time, matter (a new matter's is its ref), its draft, its request's agent's project. */
+/** Check `c` as his Later reads it: its persisted return time, matter, its draft, its request's agent's project. */
 export const laterOnOf = (c: RequestForOwner): LaterOn => ({
   askAgainAt: c.askAgainAt,
   deadline: c.deadline,
   draft: c.draft,
-  matter: c.matter ?? (c.group === "new matter" ? { id: c.ref } : null),
+  matter: c.matter,
   project:
     c.kind === "agent question"
       ? readSubmittedRequestById(c.ref)?.project

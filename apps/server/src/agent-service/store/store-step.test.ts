@@ -1160,3 +1160,26 @@ it("a store already at 25 gets the reminder table", () => {
     db.close();
   }
 });
+
+it("a store already at 26 keeps its reminders and gets what Undo needs", () => {
+  const { dir, path } = freshAt(26);
+  const seed = openWritable(path, WAIT_MS, { strict: true });
+  seed.run("alter table reminder drop column before");
+  seed.run("alter table reminder drop column answered_at");
+  seed.run(
+    "insert into reminder (id, said, title, schedule, state, revision, last, created_at) values ('rem_a1', 'x', 'Take your vitamins', '{}', 'open', 1, 'x', 'x')"
+  );
+  seed.close();
+  runStoreSteps(path, dir);
+  const db = openAgentServiceStore(path);
+  try {
+    expect(storeVersionOf(db)).toBe(STORE_VERSION);
+    expect(
+      db.query("select title, answered_at, before from reminder").all()
+    ).toEqual([
+      { answered_at: null, before: null, title: "Take your vitamins" },
+    ]);
+  } finally {
+    db.close();
+  }
+});

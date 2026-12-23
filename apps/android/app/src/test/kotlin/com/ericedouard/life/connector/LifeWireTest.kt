@@ -39,7 +39,6 @@ class LifeWireTest {
         for (name in names) {
             val page = LifeAPI.parseThread(fixture(name))
             assertTrue(name, page.entries.isNotEmpty() || page.cards.isNotEmpty())
-            assertTrue(name, page.opening!!.greeting.isNotEmpty())
         }
     }
 
@@ -81,7 +80,7 @@ class LifeWireTest {
     }
 
     @Test fun anItemOfAnotherKindIsLeftOut() {
-        val page = LifeAPI.parseThread("""{"items":[{"kind":"someday","at":"x"}],"opening":null}""")
+        val page = LifeAPI.parseThread("""{"items":[{"kind":"someday","at":"x"}]}""")
         assertTrue(page.entries.isEmpty() && page.cards.isEmpty())
     }
 
@@ -121,7 +120,7 @@ class LifeWireTest {
         fun of(name: String) = failureOf(fixture("answer_request_for_owner_$name.json"))
         assertEquals("Not in your accounts yet", of("not_found"))
         assertNull(of("done_seen"))
-        assertNull(of("new_matter_started"))
+        assertNull(of("handed_over"))
         assertEquals("Your answer was recorded. still open", failure(""""changed":{"ended":{"error":"still open"}}"""))
         for (state in listOf("not_started", "unconfirmed")) assertTrue(state, failure(""""start":{"action":"start","state":"$state"}""") != null)
     }

@@ -32,20 +32,18 @@ struct HomeGlanceTests {
     // MARK: Order and count
 
     private func threadRead() throws -> ThreadRead {
-        func ask(_ ref: String, state: String = "needs_you") -> String {
-            #"{"kind":"ask","ref":"\#(ref)","state":"\#(state)","isOpen":true,"requestForOwner":{"ref":"\#(ref)","cardVersion":"v","group":"agent question","title":"\#(ref)","question":"Q","asker":"Life","options":[],"clips":[],"likelyPeople":[],"links":[]}}"#
+        func ask(_ ref: String, state: String = "needs_you", waits: Bool = true, deadline: String = "null") -> String {
+            #"{"kind":"ask","ref":"\#(ref)","state":"\#(state)","isOpen":true,"requestForOwner":{"ref":"\#(ref)","cardVersion":"v","group":"agent question","title":"\#(ref)","question":"Q","asker":"Life","options":[],"clips":[],"likelyPeople":[],"links":[],"isWaitingOnOwner":\#(waits),"deadline":\#(deadline)}}"#
         }
         let text = """
-            {"items":[\(ask("dec_a")),\(ask("dec_b")),\(ask("dec_c")),\(ask("dec_later", state: "later")),\(ask("dec_q"))],
-            "opening":{"greeting":"Hi","parts":[
-            {"part":"now","says":"","refs":["dec_c","dec_later","dec_a","dec_b"]},
-            {"part":"questions","says":"","refs":["dec_q"]}]}}
+            {"items":[\(ask("dec_a")),\(ask("dec_b")),\(ask("dec_c", deadline: #""2026-12-01T09:00:00Z""#)),
+            \(ask("dec_later", state: "later")),\(ask("dec_q", waits: false))]}
             """
         return try ThreadRead.parsed(text)
     }
 
-    @Test("the cards keep Life's order, and only those that wait on him now, less the ones he dealt with here")
-    func ordersAsLife() throws {
+    @Test("the cards go soonest deadline first, only those that wait on him, less the ones he dealt with here")
+    func ordersByDeadline() throws {
         let read = try threadRead()
         let all = HomeGlance.waiting(in: read, isGone: { _ in false }, make: { card($0.ref) })
         #expect(all.map(\.ref) == ["dec_c", "dec_a", "dec_b"])

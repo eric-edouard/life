@@ -1,0 +1,36 @@
+{
+  "name": "His reminders: one rings, several wait, one just set, all he has",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_life_conversation": "e2e/reminder_rings.json"
+      }
+    },
+    {
+      "reads": {
+        "read_life_conversation": "e2e/reminders_together.json"
+      }
+    },
+    {
+      "reads": {
+        "read_life_conversation": "e2e/reminder_set.json"
+      }
+    },
+    {
+      "reads": {
+        "read_life_conversation": "e2e/reminders_asked.json"
+      }
+    },
+    {
+      "reads": {
+        "read_life_conversation": "e2e/reminder_changed.json"
+      }
+    }
+  ],
+  "answers": [],
+  "items": [],
+  "text": "Done."
+}

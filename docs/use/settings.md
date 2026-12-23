@@ -79,6 +79,13 @@ Parts of Life about you and the people close to you, each off until you turn it 
   change. Your assistant sees it on each person's page. Before turning it on or moving `from` back,
   `bun life memory histories --from 2026-09` prints how many people, months and model calls that is, calling no model.
 
+With `histories` on, a person's page can also show a portrait: one picture, what they are like with you and your years
+together. Only Claude draws it, so with another memory provider there is none until you pick Claude for it:
+
+```sh
+bun life settings set portraitEngine claude --said "draw the portraits with Claude" --yes
+```
+
 ## Memory language
 
 ```sh

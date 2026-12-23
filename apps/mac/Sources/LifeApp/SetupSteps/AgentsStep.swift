@@ -48,7 +48,7 @@ struct AgentsStep: View {
             Part(at: 4) {
                 VStack(alignment: .leading, spacing: Brand.Spacing.s) {
                     GroupHeading(words: "Memory and summaries")
-                    AIMemoryControls(setup: setup, showsLinkControls: true)
+                    AIMemoryControls(setup: setup, isAccountsPage: true)
                 }
             }
             Part(at: 5) { PrivacyLine("Each account signs in on its own site. Life never stores passwords.") }
@@ -63,7 +63,6 @@ struct AgentsStep: View {
             if signingIn { backupDraft = nil }
         }
         .task {
-            await setup.readCodexScope()
             await setup.followAgents()
         }
     }
@@ -316,9 +315,9 @@ struct AgentsStep: View {
     }
 
     private func signOutMessage(for a: AgentAccount) -> String {
-        if setup.isLinkedPrimaryCodex(a) {
+        if setup.isPrimaryCodex(a) {
             return
-                "Sign out of \(a.label)? Because it is linked to Life’s ChatGPT login, this also signs out Life’s memory and voice summaries and stops any running agents. Added accounts and your personal Codex CLI stay signed in."
+                "Sign out of \(a.label)? It is Life’s ChatGPT login, so this also signs out Life’s memory and voice summaries and stops any running agents. Added accounts and your personal Codex CLI stay signed in."
         }
         return "Sign out of \(a.label)? This signs you out across this computer and stops any running agents."
     }

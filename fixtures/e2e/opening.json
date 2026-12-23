@@ -95,7 +95,7 @@
         "question": "Send Ben the call recap?",
         "ref": "dec_000000000034",
         "title": "Send Ben the call recap",
-        "openingPart": "now",
+        "isWaitingOnOwner": true,
         "cardVersion": "0000000000000000"
       },
       "isOpen": true,
@@ -158,7 +158,7 @@
         "question": "Reply to Jade about Saturday?",
         "ref": "dec_000000000030",
         "title": "Reply to Jade",
-        "openingPart": "now",
+        "isWaitingOnOwner": true,
         "cardVersion": "0000000000000000"
       },
       "isOpen": true,
@@ -234,7 +234,7 @@
         "question": "Which clinic for the tattoo?",
         "ref": "dec_000000000035",
         "title": "Book the flu jab",
-        "openingPart": "now",
+        "isWaitingOnOwner": true,
         "icon": "health",
         "cardVersion": "0000000000000000"
       },
@@ -308,7 +308,7 @@
         "question": "Pay Paul 240 €?",
         "ref": "dec_000000000023",
         "title": "Pay Paul 240 €",
-        "openingPart": "now",
+        "isWaitingOnOwner": true,
         "icon": "receipt",
         "cardVersion": "0000000000000000"
       },
@@ -371,7 +371,7 @@
         "ref": "dec_000000000019",
         "title": "Call the bank",
         "matter": null,
-        "openingPart": "now",
+        "isWaitingOnOwner": false,
         "cardVersion": "0000000000000000"
       },
       "isOpen": true,
@@ -487,7 +487,7 @@
             "why": "You called Clara at 14:20, and this voice is on that call."
           }
         ],
-        "openingPart": "questions",
+        "isWaitingOnOwner": false,
         "cardVersion": "0000000000000000",
         "subject": "person:clara"
       },
@@ -568,7 +568,7 @@
         "ref": "dec_000000000042",
         "title": "Name a voice",
         "voiceGuesses": null,
-        "openingPart": "questions",
+        "isWaitingOnOwner": false,
         "cardVersion": "0000000000000000"
       },
       "isOpen": true,
@@ -659,7 +659,7 @@
         "ref": "dec_000000000043",
         "title": "Name a voice",
         "voiceGuesses": null,
-        "openingPart": "questions",
+        "isWaitingOnOwner": false,
         "cardVersion": "0000000000000000"
       },
       "isOpen": true,
@@ -764,7 +764,7 @@
             "why": "Mira was at lunch with you on Sunday, by your calendar."
           }
         ],
-        "openingPart": "questions",
+        "isWaitingOnOwner": false,
         "cardVersion": "0000000000000000",
         "subject": "person:mira"
       },
@@ -867,32 +867,5 @@
       "ref": "dec_000000000053",
       "state": "waiting_on_someone"
     }
-  ],
-  "opening": {
-    "asks": [],
-    "greeting": "Hi",
-    "parts": [
-      {
-        "part": "now",
-        "refs": [
-          "dec_000000000034",
-          "dec_000000000030",
-          "dec_000000000035",
-          "dec_000000000023",
-          "dec_000000000019"
-        ],
-        "says": "Here's what's waiting on you right now:"
-      },
-      {
-        "part": "questions",
-        "refs": [
-          "dec_000000000041",
-          "dec_000000000042",
-          "dec_000000000043",
-          "dec_000000000044"
-        ],
-        "says": "When you have a moment, I have a few questions:"
-      }
-    ]
-  }
+  ]
 }

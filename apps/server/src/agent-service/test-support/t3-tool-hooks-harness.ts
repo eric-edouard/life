@@ -506,6 +506,9 @@ export function createT3ToolHooksHarness() {
     return { heard, server, url: `http://127.0.0.1:${server.port}` };
   };
 
+  /** What an instance needs in the server's own environment: nothing, but for Codex. */
+  const NO_ENV: Record<string, string> = {};
+
   const instanceOf = (
     provider: T3HooksProvider,
     modelsUrl: string,
@@ -513,6 +516,7 @@ export function createT3ToolHooksHarness() {
   ) => {
     const path = process.env.PATH ?? "/usr/bin:/bin";
     if (provider === "codex") {
+      // Life's own Codex home, the one every Codex agent runs in: the instance names none of its own.
       const home = his?.home ?? join(dir, "codex-home");
       mkdirSync(home, { recursive: true });
       const config = join(home, "config.toml");
@@ -530,9 +534,10 @@ export function createT3ToolHooksHarness() {
         }`
       );
       return {
+        env: { LIFE_CODEX_PRIMARY_HOME: home },
         model: "gpt-5.5",
         value: {
-          config: { binaryPath: T3_HOOKS_CODEX, homePath: home },
+          config: { binaryPath: T3_HOOKS_CODEX },
           driver: "codex",
           enabled: true,
           environment: envList({ FAKE_KEY: "made-up", PATH: path }),
@@ -547,6 +552,7 @@ export function createT3ToolHooksHarness() {
         JSON.stringify({ hasCompletedOnboarding: true })
       );
       return {
+        env: NO_ENV,
         model: "claude-sonnet-4-5",
         value: {
           config: {
@@ -580,6 +586,7 @@ export function createT3ToolHooksHarness() {
       })
     );
     return {
+      env: NO_ENV,
       model: "fake/m1",
       value: {
         config: { binaryPath: T3_HOOKS_PI },
@@ -630,6 +637,8 @@ export function createT3ToolHooksHarness() {
       env?: Record<string, string>;
       his?: { home: string };
       name: string;
+      /** Added to each scenario's message, for what a message itself can ask of a driver. */
+      say?: string;
       threadPrefix?: string;
       toolHooks: unknown[];
     }
@@ -656,7 +665,7 @@ export function createT3ToolHooksHarness() {
     };
     const server = await startT3Server(REAL_T3_SERVER_DEPS, {
       base,
-      env: o.env,
+      env: { ...instance.env, ...o.env },
       files: embeddedT3FilesOf(T3_HOOKS_BUILT ?? ""),
       port: freePort(),
       settings: {
@@ -690,7 +699,7 @@ export function createT3ToolHooksHarness() {
           initialMessage: {
             attachments: [],
             messageId,
-            text: `SCEN-${scenario} go`,
+            text: `SCEN-${scenario} go${o.say ?? ""}`,
           },
           interactionMode: "default",
           modelSelection: {
@@ -724,19 +733,32 @@ export function createT3ToolHooksHarness() {
     return { heard: models.heard, resultsOf, threads };
   };
 
-  const guardRun = (provider: "claude" | "codex", home: string) =>
-    runTurns(provider, guardScenarios(provider), {
-      env: {
-        BUN_BE_BUN: "1",
-        [AGENT_ACTS_ENV]: join(dir, `acts-his-${provider}.jsonl`),
-        [SEND_FACTS_ENV]: JSON.stringify({ ownAddresses: [] }),
-      },
-      his: { home },
-      name: "his-hooks",
-      toolHooks: guardToolHooksOf(
-        join(import.meta.dir, "..", "runtimes", "send-guard-hook.ts")
-      ),
-    });
+  /** `home` is Claude's own config home, or Life's Codex home; `env` is added to the server's. */
+  const guardRun = (
+    provider: "claude" | "codex",
+    home: string,
+    env: Record<string, string> = {},
+    more: T3HooksScenarios = {},
+    say = ""
+  ) =>
+    runTurns(
+      provider,
+      { ...guardScenarios(provider), ...more },
+      {
+        env: {
+          ...env,
+          BUN_BE_BUN: "1",
+          [AGENT_ACTS_ENV]: join(dir, `acts-his-${provider}.jsonl`),
+          [SEND_FACTS_ENV]: JSON.stringify({ ownAddresses: [] }),
+        },
+        his: { home },
+        name: "his-hooks",
+        say,
+        toolHooks: guardToolHooksOf(
+          join(import.meta.dir, "..", "runtimes", "send-guard-hook.ts")
+        ),
+      }
+    );
 
   return {
     cleanup: () => rmSync(dir, { force: true, recursive: true }),

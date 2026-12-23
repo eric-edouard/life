@@ -291,6 +291,7 @@ const handleDictate = (
     failing: boolean;
     heard: Heard;
     meanwhile: () => void;
+    phrases: ReturnType<typeof spokenPhrase>[] | null;
     previews: boolean[];
     /** Each /dictate's `X-Resumable`. */
     resumables: boolean[];
@@ -310,14 +311,15 @@ const handleDictate = (
   }
   return Response.json({
     durationSeconds: fake.heard.durationSeconds,
-    languages: isPreview
-      ? []
-      : fake.heard.turns.length > 0
-        ? fake.heard.turns.flatMap((t) =>
-            t.language === null ? [] : [t.language]
-          )
-        : ["und"],
     models: fake.heard.models,
+    phrases: isPreview
+      ? []
+      : (fake.phrases ??
+        (fake.heard.turns.length > 0
+          ? fake.heard.turns.flatMap((t) =>
+              t.language === null ? [] : [spokenPhrase(t.language)]
+            )
+          : [spokenPhrase("und")])),
     words: fake.heard.words,
   });
 };
@@ -326,6 +328,8 @@ export function fakeSpeechService() {
   const fake: {
     blocks: number;
     dictates: number;
+    /** What /dictate says of a final's phrases, instead of what `heard`'s turns give. */
+    phrases: ReturnType<typeof spokenPhrase>[] | null;
     previews: boolean[];
     /** Each /dictate's `X-Resumable`. */
     resumables: boolean[];
@@ -347,6 +351,7 @@ export function fakeSpeechService() {
   } = {
     blocks: 0,
     dictates: 0,
+    phrases: null,
     previews: [],
     resumables: [],
     busy: false,
@@ -451,6 +456,13 @@ export const spokenTurn = (
   speaker: language === "th" ? "1" : "0",
   start,
 });
+/** A dictated phrase the language check is sure of, unless `scores` says otherwise. */
+export const spokenPhrase = (
+  language: string,
+  scores: Record<string, number> = { [language]: 0.98 },
+  worded = true
+) => ({ language, scores, worded });
+
 export const spokenWord = (start: number, text: string) => ({
   end: start + 0.3,
   start,

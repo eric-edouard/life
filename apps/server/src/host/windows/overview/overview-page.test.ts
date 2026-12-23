@@ -722,7 +722,11 @@ inBrowser(
       }
       await panel.getByText("Drop your export here").waitFor();
     }
-    expect(host.ran.every((args) => args.includes("--dry"))).toBe(true);
+    // Imports alone: the setup page the test before left may still ask for its own commands (`pair --link`).
+    const imports = host.ran.filter(([command]) => command === "import");
+    expect(imports.map((args) => args.includes("--dry"))).toEqual(
+      previews.map(() => true)
+    );
 
     host.preview = previews[0];
     await choose();

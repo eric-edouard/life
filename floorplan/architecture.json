@@ -710,7 +710,7 @@
         "apps/server/src/memory/needs-owner/**",
         "apps/server/src/memory/owner-requests/**",
         "apps/server/src/memory/asks/**",
-        "apps/server/src/host/inbox/**",
+        "apps/server/src/host/open-requests/**",
         "apps/server/src/memory/lookups/payment-evidence.ts"
       ]
     },

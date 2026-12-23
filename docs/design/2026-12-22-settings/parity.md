@@ -60,6 +60,7 @@ Taps start on the first screen of Settings. A range means the main choice first,
 | `preferences.pastMonthWakeDelayMinutes` | AI usage > More > Limits > Slowdown at the limit | 4 | Any value, 0 to 1440 |
 | `preferences.callsPastSpendingStop` | AI usage > More > Limits > Steps after the limit | 4 | Any value, 0 to 50 |
 | `backfillEngine` | AI usage > More > History AI | 3 | Pick one: Same as Memory AI, OpenRouter, Claude, ChatGPT, allmodels.io |
+| `portraitEngine` | AI usage > More > Portrait AI | 3 | Pick one: Same as Memory AI, Claude |
 | `memoryLanguage` | Privacy > About you > Language | 3 | Type it |
 | `agentService.claudeLogin` | Computer > More > Developer > Claude login | 4 * | Folder of the Claude sign-in |
 | `search.semanticModel` | AI usage > More | 2 | On or off |

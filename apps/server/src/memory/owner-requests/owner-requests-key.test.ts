@@ -6,8 +6,10 @@ import { join, relative } from "node:path";
 
 import { clock, DAY } from "../../core/clock";
 import { writeJson } from "../../core/files";
+import { appendJsonl } from "../../core/jsonl";
 import { LIFE_STATE_DIR, OWNER_DATA_DIR } from "../../core/paths";
 import { setSettings } from "../../core/settings";
+import { Correction } from "../../records/correction";
 import * as voices from "../../voice-server/voice-server-speakers";
 import * as iconPicks from "../ledger/icon-picks";
 import { editDraftByHand } from "../needs-owner/hand-edit";
@@ -20,10 +22,14 @@ import { ownerRequestsAndKeyNow } from "../needs-owner/owner-request-model";
 import {
   CHECKS_READ,
   POLL_SLICE_INPUTS,
+  readBaseScoped,
+  readContactsScoped,
 } from "../needs-owner/owner-request-poll-slices";
 import { submitOwnerRequest } from "../needs-owner/submit-owner-request";
 import { projectSituationPath } from "../pages/situation-parts";
 import * as who from "../people/read-people";
+import * as eventLoop from "../store/event-loop";
+import { CORRECTIONS } from "../store/memory-paths";
 import { OWNER_REQUESTS } from "./submitted-request-events";
 
 const held: Parameters<typeof ownerRequestsAndKeyNow>[0] = null;
@@ -68,7 +74,7 @@ test("h2-requests-locked-reuse: locked poll reuses within 5s, refreshes past 5s 
   }
 });
 
-test("scoped poll slices: a card-only change refreshes inbox without re-running base readPeople", async () => {
+test("scoped poll slices: a card-only change refreshes the open requests without re-running base readPeople", async () => {
   const queue = spyOn(voices, "readNamingQueue").mockResolvedValue([]);
   const peopleSpy = spyOn(who, "readPeople");
   try {
@@ -117,7 +123,7 @@ test("the owner request key moves when a project's situation is written", async 
   }
 });
 
-test("owner-requests-key-hand-edit: his edit of a second bubble, on the same card, moves the inbox key", async () => {
+test("owner-requests-key-hand-edit: his edit of a second bubble, on the same card, moves the open requests key", async () => {
   const queue = spyOn(voices, "readNamingQueue").mockResolvedValue([]);
   rmSync(OWNER_REQUESTS, { force: true });
   try {
@@ -155,9 +161,9 @@ test("owner-requests-key-hand-edit: his edit of a second bubble, on the same car
   }
 });
 
-// Regression case preferences-inbox-rereads: his inbox was kept under a key that never saw `settings.json`, so a
+// Regression case preferences-reread-requests: the open requests was kept under a key that never saw `settings.json`, so a
 // preference he changed (`minInterruptImpact`) showed only once another file moved.
-test("preferences-inbox-rereads: the owner request key moves when he changes a preference", async () => {
+test("preferences-reread-requests: the owner request key moves when he changes a preference", async () => {
   const queue = spyOn(voices, "readNamingQueue").mockResolvedValue([]);
   try {
     const { key } = await ownerRequestsAndKeyNow(held);
@@ -194,7 +200,7 @@ test("poll key completeness: every data/state path read by ownerRequestsAndKeyNo
     return (origReaddir as (...a: unknown[]) => unknown)(p, ...rest);
   }) as typeof fs.readdirSync);
   try {
-    // Force a cold read by toggling a harmless preference so base + inbox both execute.
+    // Force a cold read by toggling a harmless preference so base + requests both execute.
     setSettings({ preferences: { calendarReminderMinutes: 9 } });
     await ownerRequestsAndKeyNow(held);
   } finally {
@@ -258,7 +264,7 @@ test("poll key completeness: every data/state path read by ownerRequestsAndKeyNo
 });
 
 describe("matter read isolation", () => {
-  test("a cold matter read bypasses a stalled naming queue and the full inbox still refreshes", async () => {
+  test("a cold matter read bypasses a stalled naming queue and the full read still refreshes", async () => {
     const wait = Promise.withResolvers<[]>();
     const queue = spyOn(voices, "readNamingQueue").mockReturnValue(
       wait.promise
@@ -341,8 +347,8 @@ describe("lock transitions", () => {
     }
   );
 });
-describe("inbox recovery", () => {
-  test("a slow pre-lock build cannot replace the refreshed inbox and a failed build retries", async () => {
+describe("open requests recovery", () => {
+  test("a slow pre-lock build cannot replace the refreshed read and a failed build retries", async () => {
     const queue = spyOn(voices, "readNamingQueue").mockResolvedValue([]);
     const real = who.readPeople;
     const wait = Promise.withResolvers<void>();
@@ -393,9 +399,9 @@ describe("inbox recovery", () => {
     }
   });
 });
-describe("inbox coalescing", () => {
+describe("open requests coalescing", () => {
   const laterPollTime = 50_000;
-  test("concurrent locked polls coalesce into one base build, one inbox build, and one #lock- key", async () => {
+  test("concurrent locked polls coalesce into one base build, one requests build, and one #lock- key", async () => {
     const queue = spyOn(voices, "readNamingQueue").mockResolvedValue([]);
     const peopleSpy = spyOn(who, "readPeople");
     const iconSpy = spyOn(iconPicks, "readIconPicks");
@@ -548,4 +554,40 @@ describe("closing targets", () => {
       );
     }
   });
+});
+
+// Regression case settled-card-stays-open (23 Dec 2026): the pairs of people read before his No were kept under the stamp after it, so every later read asked again.
+test("settled-card-stays-open: pairs read from the people before his answer never serve the read after it", async () => {
+  const before = await who.readPeople();
+  try {
+    appendJsonl(CORRECTIONS, Correction, [
+      {
+        at: clock().toISOString(),
+        kind: "not-at-organization",
+        organization: "person:made-up-bakery",
+        person: "person:made-up-kit",
+        schemaVersion: 1,
+      },
+    ]);
+    const old = readContactsScoped(before, []);
+    const fresh = await who.readPeople();
+    expect(fresh.corrections).toHaveLength(before.corrections.length + 1);
+    expect(readContactsScoped(fresh, [])).not.toBe(old);
+  } finally {
+    rmSync(CORRECTIONS, { force: true });
+  }
+});
+
+test("live-words-wait-for-the-thread: a whole build stands aside between its steps, and one kept never does", async () => {
+  const pauses = spyOn(eventLoop, "letWaitingRequestsRun");
+  try {
+    // Forced: the slowest steps (people, records, matters, sentences, cards) each have a pause before the next.
+    await readBaseScoped("2026-12-23", true);
+    expect(pauses.mock.calls.length).toBeGreaterThanOrEqual(6);
+    pauses.mockClear();
+    await readBaseScoped("2026-12-23");
+    expect(pauses).not.toHaveBeenCalled();
+  } finally {
+    pauses.mockRestore();
+  }
 });

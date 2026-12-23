@@ -132,7 +132,7 @@
       "label": "Signed out by the network",
       "runs": "owner",
       "summary": "Life checks the sign-ins every 5 minutes and asks the owner to sign in again when a network ended one.",
-      "details": "A network can end the session of a linked device at any time. Life then shows an owner request, such as “Sign Instagram back in?”. If a check fails, Life keeps the last known state, so that a short fault neither shows nor hides a request.\n\nFor LINE, Life starts the sign-in itself with the stored email and password. The owner only enters the number shown by Life in the LINE app. Without an answer, Life tries again after 3 hours. A password that LINE refuses is forgotten.\n\nWhen the network is connected again, the bridge collects the missed messages, up to 500 in each chat. A message that was deleted in the meantime may be missing.",
+      "details": "A network can end the session of a linked device at any time. Life then says so in one line at the top of the chat, such as “Instagram is signed out”. If a check fails, Life keeps the last known state, so that a short fault neither shows nor hides a request.\n\nFor LINE, Life starts the sign-in itself with the stored email and password. The owner only enters the number shown by Life in the LINE app. Without an answer, Life tries again after 3 hours. A password that LINE refuses is forgotten.\n\nWhen the network is connected again, the bridge collects the missed messages, up to 500 in each chat. A message that was deleted in the meantime may be missing.",
       "code": [
         "apps/server/src/host/health/networks-to-sign-in.ts",
         "apps/server/src/sources/matrix/matrix-remembered-sign-in.ts",

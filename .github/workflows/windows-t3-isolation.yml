@@ -7,12 +7,14 @@ permissions:
 
 env:
   CLAUDE_CODE_VERSION: 2.1.355
+  CODEX_VERSION: 0.178.0
 
 # The embedded T3 is built on a Mac and cross-staged for Windows x64 (`scripts/packaging/windows-t3.ts`, the way the
 # Windows pilot ships it). A hosted Mac builds and stages it; a hosted Windows runner then runs the per-thread
 # instructions isolation test against real codex and Claude Code CLIs and a loopback fake model endpoint. Both run the
 # warm session's live check (`t3-warm-live.test.ts`): the hosted Mac on its own build, Windows on the staged one. The Mac
-# also checks that nothing of a person's own Claude setup reaches an agent (`t3-tool-hooks-personal.test.ts`).
+# also checks that nothing of a person's own Claude or Codex setup reaches an agent (`t3-tool-hooks-personal.test.ts`),
+# and that an added Codex account shares Life's Codex home (`t3-add-account.test.ts`).
 # No secrets, no signing, nothing published.
 jobs:
   stage:
@@ -46,24 +48,25 @@ jobs:
         env:
           LIFE_EMBEDDED_T3_DIR: ${{ runner.temp }}/embedded-t3-mac
         run: |
-          npm install --global --prefix "$RUNNER_TEMP/npm" --no-audit --no-fund "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION"
+          npm install --global --prefix "$RUNNER_TEMP/npm" --no-audit --no-fund "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION" "@openai/codex@$CODEX_VERSION"
           PATH="$RUNNER_TEMP/npm/bin:$PATH" bun test apps/server/src/agent-service/runtimes/t3/t3-warm-live.test.ts
-      - name: Agents start fresh on real Claude Code
+      - name: Agents start fresh on real Claude Code and Codex
         env:
           LIFE_EMBEDDED_T3_DIR: ${{ runner.temp }}/embedded-t3-mac
-        # A skipped test is no proof: one must have passed.
+        # A skipped test is no proof: each one must have passed.
         run: |
           set -o pipefail
-          PATH="$RUNNER_TEMP/npm/bin:$PATH" bun test apps/server/src/agent-service/runtimes/t3/t3-tool-hooks-personal.test.ts -t agents-start-fresh 2>&1 | tee "$RUNNER_TEMP/fresh.log"
-          grep -qE '^ *1 pass' "$RUNNER_TEMP/fresh.log"
+          export PATH="$RUNNER_TEMP/npm/bin:$PATH"
+          bun test apps/server/src/agent-service/runtimes/t3/t3-tool-hooks-personal.test.ts -t agents-start-fresh 2>&1 | tee "$RUNNER_TEMP/fresh.log"
+          grep -qE '^ *2 pass' "$RUNNER_TEMP/fresh.log"
+          bun test apps/server/src/agent-service/runtimes/t3/t3-add-account.test.ts 2>&1 | tee "$RUNNER_TEMP/account.log"
+          grep -qE '^ *1 pass' "$RUNNER_TEMP/account.log"
 
   windows:
     name: Run the isolation test on Windows
     needs: stage
     runs-on: windows-latest
     timeout-minutes: 30
-    env:
-      CODEX_VERSION: 0.178.0
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

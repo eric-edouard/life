@@ -8,7 +8,7 @@ A folder uses only the folders above it, with no exceptions.
 | --- | --- |
 | `platform/` | The one place that knows which computer it is on: the Mac's and the Windows PC's operations, chosen once. |
 | `health/` | Job, watcher and spending health, the networks the owner must sign in, and the record of what the owner changed. |
-| `inbox/` | The open requests, as host code reads them. |
+| `open-requests/` | The open requests, as host code reads them. |
 | `connector/` | What every connector call needs: its address, its keys, its paired apps. |
 | `updates/` | Updating and starting the host safely. |
 | `processes/` | The long-running jobs Life supervises: the voice server, the archive copier, the search model. |

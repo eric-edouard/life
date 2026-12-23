@@ -12,7 +12,6 @@ public final class SetupProgress {
         case codex = "sign-in-codex"
         case openRouter = "sign-in-openrouter"
         case sources = "sources-save"
-        case voice = "voice-sign-in-chatgpt"
         case webAddressPick = "web-address-pick"
         case webAddressRead = "web-address-read"
         case qr = "whatsapp-qr"

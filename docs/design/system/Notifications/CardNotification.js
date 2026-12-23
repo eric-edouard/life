@@ -10,7 +10,7 @@ export function render(card) {
     ? options.find((o) => o.role === "start") ?? options[0]
     : options.find((o) => o.id === card.recommended);
   const eligible = main && !main.takes && !main.signsIn && !main.ends && main.label !== uiCopy.later &&
-    !(main.id === "start" && ["new matter", "your move"].includes(card.group)) &&
+    !(main.id === "start" && card.group === "your move") &&
     (!main.outgoing || (card.draft && !card.confirm?.length));
   const draft = card.draft;
   const words = draft ? [

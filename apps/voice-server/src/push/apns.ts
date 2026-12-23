@@ -139,7 +139,7 @@ function reasonOf(body: string) {
 }
 
 // A notice another app of the owner's asks for (Life: each card, an appointment it added, each voice ask it heard, the
-// cards that left its inbox), recorded with `about: "notice"`. Never throws.
+// cards no longer open), recorded with `about: "notice"`. Never throws.
 export const phoneNotice = (db: Db, pusher: Pusher) => (notice: Push) =>
   sendPush(db, pusher, "notice", notice);
 

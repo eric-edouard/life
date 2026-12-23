@@ -5,7 +5,7 @@ import { nextStepNow } from "../../memory/matters/matters";
 import * as matterList from "../../memory/needs-owner/matter-list";
 import * as personParts from "../../personal/person-parts";
 import * as speakers from "../../voice-server/voice-server-speakers";
-import * as inbox from "../inbox/inbox";
+import * as openRequests from "../open-requests/open-requests";
 import {
   matterRowsNowOf,
   readMatterRowsNow,
@@ -19,16 +19,17 @@ const row = (id: string, kind = "do", status = "moving") => ({
   nextStep: { kind },
   status,
 });
-/** An open check on matter `id`: a name blocks him, an ending only improves. */
-const check = (id: string, group: "ending" | "name") => ({
+/** An open check on matter `id`: an agent's question waits on him, an ending doesn't. */
+const check = (id: string, group: "agent question" | "ending") => ({
   deadline: null,
   group,
   matter: { id, name: `Matter ${id}` },
+  ref: `dec_${id}`,
   ridesOn: { matterIds: [], matters: 1, observations: 0, pages: 0 },
   subject: null,
 });
 
-test("a row needs him for his own next step or a check that blocks him, never for one that only improves or a stuck matter's", () => {
+test("a row needs him for his own next step or a check that waits on him, never for one that doesn't or a stuck matter's", () => {
   const rows = matterRowsNowOf(
     [
       row("own", "wait_owner"),
@@ -37,7 +38,7 @@ test("a row needs him for his own next step or a check that blocks him, never fo
       row("improved"),
       row("calm"),
     ],
-    [check("blocked", "name"), check("improved", "ending")]
+    [check("blocked", "agent question"), check("improved", "ending")]
   );
   expect(
     rows.map((r) => [r.id, r.pendingOwnerRequestCount, r.needsYou])
@@ -70,7 +71,7 @@ test("a person's read and read_matters take their rows from one reader, read aga
     matters: [],
   });
   const requestsForOwner = spyOn(
-    inbox,
+    openRequests,
     "readOpenRequestsAndKey"
   ).mockResolvedValue({
     requestsForOwner: [],
@@ -162,7 +163,7 @@ describe("matter row dependencies", () => {
       const rows = await readMatterRowsNow({ state: "open" });
       expect(queue).not.toHaveBeenCalled();
       queue.mockResolvedValue([]);
-      const full = await inbox.readOpenRequestsAndKey();
+      const full = await openRequests.readOpenRequestsAndKey();
       expect(queue).toHaveBeenCalledTimes(1);
       const book = await matterList.openMatters({ state: "open" });
       expect(rows.matters).toStrictEqual(

@@ -25,7 +25,7 @@ const tracked = (
 const paths = tracked.filter(
   (path) =>
     path.startsWith(`${design}/`) ||
-    path.startsWith(".claude/skills/life-design/")
+    path.startsWith(".claude/skills/life-ui-ux-design/")
 );
 const files = new Set(tracked);
 const links = new Map<string, Set<string>>();
@@ -79,7 +79,8 @@ function checkLink(from: string, href: string) {
 
 for (const path of paths) {
   if (
-    (path.startsWith(".claude/skills/life-design/") && path.endsWith(".md")) ||
+    (path.startsWith(".claude/skills/life-ui-ux-design/") &&
+      path.endsWith(".md")) ||
     [
       `${design}/README.md`,
       `${design}/sources-of-truth.md`,

@@ -181,13 +181,16 @@ test("his next words go to the same session without its brief, with his screen's
   const lines: MainSessionLine[] = [];
   const next = askLife(
     t.agentService,
-    { screen: { open: "matter:mat_x", tab: "inbox" }, words: "And this one?" },
+    {
+      screen: { open: "matter:mat_x", tab: "messaging" },
+      words: "And this one?",
+    },
     (l) => lines.push(l)
   );
   await flush();
   expect(t.fake.said[1]).toEqual({
     message:
-      'His words, through Ask Life: "And this one?"\nOn his screen (refs; `fetch` opens one): {"open":"matter:mat_x","tab":"inbox"}\nHanded work takes about: booking 10 min, lookup 60 s, other 3 min, redraft 30 s, reply 60 s, research 5 min.',
+      'His words, through Ask Life: "And this one?"\nOn his screen (refs; `fetch` opens one): {"open":"matter:mat_x","tab":"messaging"}\nHanded work takes about: booking 10 min, lookup 60 s, other 3 min, redraft 30 s, reply 60 s, research 5 min.',
     ref: first.ref,
     rules: readMainBrief(),
   });

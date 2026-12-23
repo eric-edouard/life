@@ -31,12 +31,6 @@ test("option-role-matches-kit: one fixture per group", () => {
     ["false", "not-yet"],
   ]);
   expect(
-    rolesOf({ group: "new matter" }, LIFE_OWNER_REQUESTS["new matter"].options)
-  ).toEqual([
-    ["start", "start"],
-    ["dismiss", null],
-  ]);
-  expect(
     rolesOf({ group: "name" }, LIFE_OWNER_REQUESTS.name.options).find(
       ([id]) => id === "organization"
     )

@@ -510,7 +510,7 @@ export async function withVoiceGuesses<I extends NamingQueueItem>(
         consensus.kind === "person" && consensus.person
           ? [consensus.person]
           : [],
-      // Each item's own ids only, so the inbox key (`checksKeyOf`) changes with them.
+      // Each item's own ids only, so the open requests key (`checksKeyOf`) changes with them.
       names: Object.fromEntries(
         idsOf(i).flatMap((id) => (names[id] ? [[id, names[id]]] : []))
       ),

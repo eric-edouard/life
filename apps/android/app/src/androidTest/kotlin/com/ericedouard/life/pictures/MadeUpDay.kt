@@ -31,7 +31,7 @@ object MadeUpDay {
             card(
                 "dec_made_up_bike", "08:10", "Which bike shop?", "Two can fix the rear wheel this week. Which one do you want?",
                 "Oficina Azul is 5 minutes away and free on Friday. Rodas & Co is cheaper and free tomorrow.",
-                options = listOf(option("azul", "Oficina Azul"), option("rodas", "Rodas & Co")), recommended = "azul", part = "questions",
+                options = listOf(option("azul", "Oficina Azul"), option("rodas", "Rodas & Co")), recommended = "azul",
             ),
             turn(
                 2, "08:31", "Did the landlord answer about the boiler?",
@@ -40,7 +40,7 @@ object MadeUpDay {
             card(
                 "dec_made_up_lunch", "09:05", DRAFT_TITLE, "Send Inês this message?",
                 "The dentist moved you to 12:15, so lunch at 13:00 is tight.",
-                options = null, recommended = "send", part = "now",
+                options = null, recommended = "send",
                 draft = buildJsonObject {
                     put("channel", "whatsapp")
                     put("to", "Inês Carvalho")
@@ -50,32 +50,16 @@ object MadeUpDay {
             card(
                 "dec_made_up_boiler", "09:12", "Be home on Friday morning?", "Marta needs a yes for the boiler visit, 9 to 11.",
                 "Your calendar is free until noon that day.",
-                options = listOf(option("yes", "I’ll be home"), option("no", "I can’t")), recommended = "yes", part = "now",
+                options = listOf(option("yes", "I’ll be home"), option("no", "I can’t")), recommended = "yes",
             ),
             turn(3, "09:38", WORKING, answer = null),
         ),
-        now = listOf("dec_made_up_lunch", "dec_made_up_boiler"), questions = listOf("dec_made_up_bike"),
     )
 
     /** Life's answer to `read_life_conversation`. */
-    fun thread(items: List<JsonObject>, now: List<String> = emptyList(), questions: List<String> = emptyList()): String = buildJsonObject {
+    fun thread(items: List<JsonObject>): String = buildJsonObject {
         put("earlier", JsonNull)
         put("items", JsonArray(items))
-        put(
-            "opening",
-            buildJsonObject {
-                put("asks", JsonArray(emptyList()))
-                put("greeting", "Good morning")
-                put("subtitle", if (now.isEmpty()) "Nothing’s waiting on you." else "${now.size} things are waiting on you.")
-                put("parts", JsonArray(listOf("now" to now, "questions" to questions).filter { it.second.isNotEmpty() }.map { (part, refs) ->
-                    buildJsonObject {
-                        put("part", part)
-                        put("refs", JsonArray(refs.map(::JsonPrimitive)))
-                        put("says", "")
-                    }
-                }))
-            },
-        )
         put("askJoinGapMs", 15_000)
         put("version", "made-up")
     }.toString()
@@ -100,12 +84,12 @@ object MadeUpDay {
     /** An open card; with no `options`, the fixture's own: send, wait, discard, no reply. */
     fun card(
         ref: String, at: String, title: String, question: String, context: String,
-        options: List<JsonObject>?, recommended: String, part: String, draft: JsonObject? = null,
+        options: List<JsonObject>?, recommended: String, draft: JsonObject? = null,
     ): JsonObject {
         val given = Json.parseToJsonElement(MadeUpLife.fixture("read_life_conversation_draft")!!).jsonObject.getValue("items").jsonArray[0].jsonObject
         val instant = JsonPrimitive("$DAY$at:00.000Z")
         val words = buildMap<String, JsonElement> {
-            for ((key, value) in listOf("ref" to ref, "title" to title, "question" to question, "context" to context, "recommended" to recommended, "openingPart" to part)) {
+            for ((key, value) in listOf("ref" to ref, "title" to title, "question" to question, "context" to context, "recommended" to recommended)) {
                 put(key, JsonPrimitive(value))
             }
             put("at", instant)

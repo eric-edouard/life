@@ -1,7 +1,7 @@
 // The install page (copied beside the page's server, `ota-server.ts`): one screen that says where his iPhones stand
 // against the newest build and carries an install from tap to the app's own first report. Its state comes from
 // `ota-view.ts`; the page's script embeds that as written and only draws what it returns. Life's look: black and
-// cream, DM Sans for display, quiet fills, no borders (`assets/brand/tokens.css`, the `life-design` skill).
+// cream, DM Sans for display, quiet fills, no borders (`assets/brand/tokens.css`, the `life-ui-ux-design` skill).
 
 import { EMBEDDED_SCRIPT } from "./ota-view";
 

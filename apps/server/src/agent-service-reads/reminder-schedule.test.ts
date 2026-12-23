@@ -242,3 +242,58 @@ test("a schedule that means nothing is refused; one that never rings has no next
     )
   ).toBeUndefined();
 });
+
+// Regression case `reminder-skipped-hour-rang-twice`: 02:30 rang in Tokyo; in Paris that night 02:30 is skipped and falls at 03:30.
+test("a time in spring's skipped hour rings once, whatever zone he lands in", () => {
+  const rang = at("2027-03-28T02:30", "Asia/Tokyo");
+  const once = ReminderSchedule.parse({ at: "2027-03-28T02:30" });
+  expect(nextRingOf(once, PARIS, rang)).toBeUndefined();
+  expect(
+    nextRingOf(ReminderSchedule.parse(daily("02:30")), PARIS, rang)?.toString()
+  ).toBe("2027-03-29T02:30:00+02:00[Europe/Paris]");
+  // Never rung, it still rings an hour later than it says.
+  const now = at("2027-03-28T03:31");
+  expect(dueRingOf(once, at("2027-03-27T20:00"), now)?.toString()).toBe(
+    "2027-03-28T03:30:00+02:00[Europe/Paris]"
+  );
+});
+
+// Regression case `reminder-second-autumn-hour-rang-late`: the first 02:30 was already behind him when he set it.
+test("set in autumn's second two o'clock, half past two is the one ahead", () => {
+  const set = zonedAt("2027-10-31T01:05:00Z", PARIS);
+  const ahead = "2027-10-31T02:30:00+01:00[Europe/Paris]";
+  for (const s of [
+    { ...daily("02:30"), at: "2027-10-31T02:30" },
+    { ...daily("02:30"), at: "2027-10-31T00:00", times: ["02:30"] },
+    { at: "2027-10-31T02:30" },
+  ].map((x) => ReminderSchedule.parse(x))) {
+    expect(dueRingOf(s, set, set)).toBeUndefined();
+    expect(nextRingOf(s, PARIS, set)?.toString()).toBe(ahead);
+    const rang = dueRingOf(s, set, set.add({ minutes: 26 }));
+    expect(rang?.toString()).toBe(ahead);
+  }
+  // Rung at the first, the second is no new time.
+  expect(
+    nextRingOf(
+      ReminderSchedule.parse(daily("02:30")),
+      PARIS,
+      zonedAt("2027-10-31T00:30:00Z", PARIS)
+    )
+      ?.toPlainDate()
+      .toString()
+  ).toBe("2027-11-01");
+});
+
+// Regression case `reminder-every-ten-minutes-skipped-in-autumn`: past the first 02:00 it started again from the second 02:30.
+test("every ten minutes started on the clock-change night keeps its steps through the repeated hour", () => {
+  const s = ReminderSchedule.parse({
+    at: "2027-10-31T02:30",
+    every: { n: 10, unit: "minute" },
+  });
+  let from = zonedAt("2027-10-31T00:50:00Z", PARIS);
+  const out = Array.from({ length: 6 }, () => {
+    from = nextRingOf(s, PARIS, from) ?? from;
+    return from.toInstant().toString().slice(11, 16);
+  });
+  expect(out).toEqual(["01:00", "01:10", "01:20", "01:30", "01:40", "01:50"]);
+});

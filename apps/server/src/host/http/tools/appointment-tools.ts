@@ -74,7 +74,7 @@ export const APPOINTMENT_TOOLS = [
       return deepLink ? { ...found, deepLink } : found;
     },
     says: [
-      "One appointment Life added to the owner's calendar (marked `(Life)`), by its push's `pushId` or its `apt_…` id: its title, times, place, meeting link, the message it was read from, its Matter, and whether he removed it. He removes or restores it by his tap or his words (`remove_or_restore_life_appointment`).",
+      "One appointment Life added to the owner's calendar (marked `(Life)`), by its push's `pushId` or its `apt_…` id: its title, times, place, link, source message, Matter, and whether he removed it (`remove_or_restore_life_appointment`, on his tap or words).",
       "One appointment Life keeps in his calendar (an event it added, marked `(Life)`), by its push's `pushId` (16 hex) or its id (`apt_…`), JSON: `appointment`, `pushId`, `title`, `startsAt` and `endsAt` (instants, or days when `allDay`; the end exclusive), `where`, `link` (a meeting link from the messages), `from` (the message it was read from: `chat`, `message` ref, `sender` (a party), `at`, `text`; null when Life can't open it), `matterId`, `addedAt` (its first event), `removedAt` (when he removed it; null while it is in his calendar).",
     ],
     surfaces: ["connector", "reads"],
@@ -85,7 +85,8 @@ export const APPOINTMENT_TOOLS = [
     isHisOnly: true,
     name: "read_next_calendar_event",
     run: async () => ({ event: await readNextCalendarEvent() }),
-    says: "The next event of the owner's calendar, for his phone's Home Screen widget, JSON: `event`, null when none starts in the next 24 hours or no calendar is connected: `title`, `startsAt` (an instant), `location` (what the event says: a place or a link; null: none). One already under way, all-day events and those he declined are left out. A whole day: `read_day`.",
+    // His phone's own read, no agent's: what it gives is under "next calendar event" in the glossary.
+    says: "The next event, for his phone's widget.",
     surfaces: ["connector"],
   }),
 ];

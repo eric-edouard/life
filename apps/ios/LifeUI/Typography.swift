@@ -34,7 +34,7 @@ public struct TypeStep: Equatable {
     }
 
     // The scale (docs/brand.md, Type; tokens.css `--text-*`): weights 450, 600 and 650.
-    /// The opening’s greeting.
+    /// A `phrase` block and a level-one heading of Life's answer.
     public static let greeting = live("greeting", style: .largeTitle, isDisplay: true)
     public static let threadBody = live("answer.body", style: .body)
     public static let threadStrong = live("answer.strong", style: .body)
