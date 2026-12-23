@@ -7,9 +7,9 @@ import org.junit.Test
 
 class SetupPictures : Pictures() {
     /** Paired, with setup as `record` left it. */
-    private fun at(record: SetupRecord) = {
+    private fun at(record: SetupRecord, life: () -> MadeUpLife = { MadeUpLife() }) = {
         Store.of(InstrumentationRegistry.getInstrumentation().targetContext).setup.record = record
-        MadeUpLife()
+        life()
     }
 
     /** One walk in four pictures: each starts where the last one stopped, as setup goes on after a restart. The last closes it. */
@@ -34,6 +34,14 @@ class SetupPictures : Pictures() {
             tap("Open Life")
             see(MadeUpDay.WORKING)
         }
+    }
+
+    @Test fun interview() = picture(
+        "setup-interview", "Life", "A thread with nothing in it yet: Life's first question, answered in the field below, or left for later.",
+        life = at(SetupRecord(isBegun = true)) { MadeUpLife(mapOf("read_life_conversation" to MadeUpDay.thread(emptyList()))) },
+    ) {
+        see("Tell me who matters most")
+        see("Later")
     }
 
     /** The same screens after a first pairing, each opened by itself, in the other looks. */

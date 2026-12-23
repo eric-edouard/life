@@ -2,6 +2,7 @@ package com.ericedouard.life.settings
 
 import com.ericedouard.life.connector.LifeAPI
 import java.io.File
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -67,12 +68,26 @@ class SettingsHomeTest {
         assertEquals(setOf("phone.messagingRows", "phone.siri"), (view.settings - view.listed.toSet()).map { it.key }.toSet())
     }
 
+    /** The areas' lines on the home, from what Life holds; one it can't tell says nothing. */
+    @Test fun eachAreaSaysHowItIsSetNow() {
+        val view = wireSettings()
+        fun line(area: SettingsArea) = view.homeLine(area) { it.value }
+        assertEquals("Auto appearance, haptics on", line(SettingsArea.Phone))
+        assertEquals("Life reads 11 sources", line(SettingsArea.Privacy))
+        assertEquals("Claude, $25 a month at most", line(SettingsArea.AiUsage))
+        assertEquals(
+            "Claude, no spending limit",
+            view.homeLine(SettingsArea.AiUsage) { if (it.key == SettingsMap.SPENDING_LIMIT) JsonNull else it.value },
+        )
+        for (area in SettingsArea.entries - SettingsArea.Automation) assertNull("$area", view.homeLine(area) { null })
+    }
+
     @Test fun severalReadAsOneSayWhatIsSet() {
         val view = wireSettings()
-        assertEquals("one Life can't tell", "Unknown", lineOf(asRead(SettingsMap.pendantAlerts.mapNotNull(view::setting))))
+        assertNull("one Life can't tell", lineOf(asRead(SettingsMap.pendantAlerts.mapNotNull(view::setting))))
         val alerts = SettingsMap.pendantAlerts.mapNotNull(designSettings()::setting)
         assertEquals("Low battery, full storage, upload", lineOf(asRead(alerts)))
-        assertEquals("one whose change was lost", "Unknown", lineOf(asRead(alerts) + (alerts[0] to null)))
+        assertNull("one whose change was lost", lineOf(asRead(alerts) + (alerts[0] to null)))
         assertEquals("Off", lineOf(alerts.associateWith { JsonPrimitive(0) }))
         assertEquals("Not set", lineOf(asRead(listOf("appointmentsCalendar", "pastCalendar").mapNotNull(view::setting))))
     }

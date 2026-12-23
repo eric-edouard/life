@@ -124,6 +124,21 @@ class MCPClient(
         }
     }
 
+    /** What Life says in the header `name` as it answers `path`, or null. A refusal ends nothing: the next call finds out why. */
+    suspend fun header(pairingId: String, path: String, name: String): String? = withContext(Dispatchers.IO) {
+        failingAsLifeError {
+            val pairing = store.load()?.takeIf { it.pairingId == pairingId }?.endpoint ?: throw LifeError.NotPaired
+            val request = Request.Builder().url("${pairing.origin}$path").header("authorization", "Bearer ${bearer(pairingId, rejected = null)}").build()
+            val client = http(pairing.macLink).newBuilder().readTimeout(READ_TIMEOUT_SECONDS, TimeUnit.SECONDS).build()
+            runInterruptible {
+                client.newCall(request).execute().use {
+                    if (it.code !in 200..299) throw LifeError.Failed("Life answered ${it.code}.")
+                    it.header(name)
+                }
+            }
+        }
+    }
+
     /** Why a call that went has no answer: it may have run. A tap of his that Life left in silence is told apart from a
      * connection that broke, on every client alike (`SocketTimeoutException`): only a break is worth repeating. */
     private fun cut(error: IOException, isTap: Boolean): LifeError =

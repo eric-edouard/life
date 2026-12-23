@@ -98,17 +98,17 @@ class SettingTest {
         assertNull(view.version)
         assertEquals("Everything", view.homeLine(SettingsArea.Interruptions) { it.value })
         assertEquals("his pick on its way", "Important", view.homeLine(SettingsArea.Interruptions) { JsonPrimitive("medium") })
-        assertEquals("Unknown", view.homeLine(SettingsArea.Interruptions) { null })
-        assertEquals("Unknown", view.homeLine(SettingsArea.Automation) { it.value })
+        assertNull(view.homeLine(SettingsArea.Interruptions) { null })
+        assertNull(view.homeLine(SettingsArea.Automation) { it.value })
     }
 
     @Test fun whatThisComputerCannotHaveIsSaidNotGuessed() {
         val view = wireSettings()
         val voice = view.setting("transcription")!!
         assertTrue(voice.value == JsonNull && voice.isUnavailable && !voice.differs(voice.value))
-        assertEquals("Unknown", voice.now(voice.value))
+        assertNull(voice.now(voice.value))
         assertEquals("what he picked since is known", "On", voice.now(JsonPrimitive(true)))
-        assertEquals("Unknown", voice.now(null))
+        assertNull(voice.now(null))
         val hours = view.setting("preferences.cardDeadlineMarginHours")!!
         assertTrue(!hours.isUnavailable && hours.differs(JsonPrimitive(17)))
     }

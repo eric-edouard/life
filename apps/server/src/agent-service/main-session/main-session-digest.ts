@@ -58,9 +58,7 @@ const lastOf = (m: RunningMatter) => {
     };
   }
   return {
-    last: lastStep
-      ? `${lastStep.day} ${clipped(lastStep.text)}`
-      : lastDay,
+    last: lastStep ? `${lastStep.day} ${clipped(lastStep.text)}` : lastDay,
   };
 };
 

@@ -70,40 +70,48 @@ data class SettingsProblem(val kind: Kind, val title: String, val why: String, v
     }
 }
 
-/** The home's line under an area: how it is set where Life's settings alone can say (`shown` is a row's value), else what
- * is in it. */
-fun SettingsView.homeLine(area: SettingsArea, shown: (Setting) -> JsonElement?): String = when (area) {
-    SettingsArea.Pendant -> "Light, Hey Life, speech to text"
-    SettingsArea.Phone -> "Appearance, haptics, text size"
-    SettingsArea.Computer -> "Sleep, backup, updates, connection"
-    SettingsArea.Interruptions -> setting(SettingsMap.INTERRUPTION_LEVEL)?.let { it.now(shown(it)) } ?: Setting.UNKNOWN
-    SettingsArea.Automation -> automation?.title ?: Setting.UNKNOWN
-    SettingsArea.Privacy -> "Data sources, about you, receipts"
-    SettingsArea.AiUsage -> "Memory AI, agents, spending limit"
+/** The home's line under an area: how it is set now, as far as Life's settings say (`shown` is a row's value). The pendant's
+ * and the computer's own state are the home's to add. */
+fun SettingsView.homeLine(area: SettingsArea, shown: (Setting) -> JsonElement?): String? {
+    fun now(key: String): String? = setting(key)?.let { it.now(shown(it)) }
+    fun held(key: String): JsonElement? = setting(key)?.let { setting -> shown(setting)?.takeIf(setting::isKnown) }
+    return when (area) {
+        SettingsArea.Pendant, SettingsArea.Computer -> null
+        SettingsArea.Phone -> listOfNotNull(
+            now(PhoneSettings.APPEARANCE)?.let { "$it appearance" }, held("phone.haptics")?.let { if (it.isOn) "haptics on" else "haptics off" },
+        ).joinToString(", ").replaceFirstChar(Char::uppercase).ifEmpty { null }
+        SettingsArea.Interruptions -> now(SettingsMap.INTERRUPTION_LEVEL)
+        SettingsArea.Automation -> automation?.title
+        SettingsArea.Privacy -> held("sources")?.items?.size?.let { if (it == 1) "Life reads 1 source" else "Life reads $it sources" }
+        SettingsArea.AiUsage -> listOfNotNull(
+            now(SettingsMap.MEMORY_AI),
+            held(SettingsMap.SPENDING_LIMIT)?.let { if (it.amount == null) "no spending limit" else "${now(SettingsMap.SPENDING_LIMIT)} a month at most" },
+        ).joinToString(", ").replaceFirstChar(Char::uppercase).ifEmpty { null }
+    }
 }
 
 /** A row's line for a setting, or for several read as one: what is set of them, never each with its name. Each comes with
- * what its row shows (`SettingsModel.shown`). */
-fun lineOf(settings: Map<Setting, JsonElement?>): String {
+ * what its row shows (`SettingsModel.shown`). Null when it isn't known. */
+fun lineOf(settings: Map<Setting, JsonElement?>): String? {
     settings.entries.singleOrNull()?.let { (setting, shown) -> if (setting.key !in SettingsMap.pendantAlerts) return setting.now(shown) }
     if (settings.keys.map { it.key } == SettingsMap.speakerNames) return speakerNames(settings)
     val known = settings.mapNotNull { (setting, shown) -> shown?.takeIf(setting::isKnown)?.let { setting to it } }
     if (settings.keys.any { it.key in SettingsMap.pendantAlerts }) {
-        if (known.size < settings.size) return Setting.UNKNOWN
+        if (known.size < settings.size) return null
         val names = listOf("low battery", "full storage", "upload")
         return known.filter { (_, shown) -> (shown.amount ?: 0.0) > 0 }
             .joinToString(", ") { (setting) -> names[SettingsMap.pendantAlerts.indexOf(setting.key)] }
             .replaceFirstChar(Char::uppercase).ifEmpty { "Off" }
     }
-    if (known.isEmpty()) return Setting.UNKNOWN
+    if (known.isEmpty()) return null
     return known.filter { (_, shown) -> shown != JsonNull && shown != JsonPrimitive(false) }
-        .map { (setting, shown) -> if (setting.control.kind == SettingControl.Kind.Switch) setting.label else setting.now(shown) }
+        .mapNotNull { (setting, shown) -> if (setting.control.kind == SettingControl.Kind.Switch) setting.label else setting.now(shown) }
         .filter { it != Setting.NOT_SET }.joinToString(", ").ifEmpty { Setting.NOT_SET }
 }
 
-/** The usual sets by name; another mix, or one Life couldn't read, says so. */
-private fun speakerNames(settings: Map<Setting, JsonElement?>): String {
-    if (settings.any { (setting, shown) -> shown == null || !setting.isKnown(shown) }) return Setting.UNKNOWN
+/** The usual sets by name; another mix says so. */
+private fun speakerNames(settings: Map<Setting, JsonElement?>): String? {
+    if (settings.any { (setting, shown) -> shown == null || !setting.isKnown(shown) }) return null
     return when (settings.values.map { it!!.isOn }) {
         listOf(false, false, false) -> "Off"
         listOf(true, false, false) -> "People you named"

@@ -142,7 +142,7 @@ class Setup(
         asked = asked.filter { it.id !in record.dismissed || SetupStage.Asking(it) in stages }
     }
 
-    /** The setup interview answered, or left. */
+    /** The setup interview answered, or left: his first words in the thread end it, shown or not. */
     fun finishInterview() {
         record = record.copy(isInterviewDone = true)
     }

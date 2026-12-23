@@ -1204,7 +1204,7 @@
     "info": {
       "title": "Prompt suggestions",
       "what": "After an Ask Life reply settles, predicts your next follow-up right inside the empty composer placeholder.",
-      "effect": "Press Space in an empty composer to fill the suggestion. Turning this off hides suggestions and stops post-turn predictions on your main session.",
+      "effect": "Fills the empty field with a suggestion when you pick it. Turning this off hides suggestions and stops post-turn predictions on your main session.",
       "default": "On."
     }
   },

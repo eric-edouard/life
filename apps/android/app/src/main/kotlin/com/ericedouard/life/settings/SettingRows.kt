@@ -1,14 +1,18 @@
 package com.ericedouard.life.settings
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -19,11 +23,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -55,12 +61,24 @@ fun PlainRow(
     leading: (@Composable () -> Unit)? = null, trailing: (@Composable () -> Unit)? = null,
 ) {
     val brand = Brand.current
-    ListItem(
-        headlineContent = { Text(title, style = body(brand.ink)) }, modifier = modifier,
-        supportingContent = detail?.let { { Text(it, style = small(if (isFlagged) brand.flag else brand.muted)) } },
-        leadingContent = leading, trailingContent = trailing,
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-    )
+    // Its words keep the same room above and below, with one line or three, a switch or a button.
+    Row(
+        modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.heightIn(min = 48.dp).inset,
+        Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
+    ) {
+        leading?.invoke()
+        Column(Modifier.weight(1f).padding(vertical = 12.dp)) {
+            BasicText(title, style = body(brand.ink))
+            detail?.let { BasicText(it, style = small(if (isFlagged) brand.flag else brand.muted)) }
+        }
+        trailing?.invoke()
+    }
+}
+
+/** What a row's button does, said with the row's name (`of`) when spoken. */
+@Composable
+fun RowButton(words: String, of: String, act: () -> Unit) = FilledTonalButton(act, contentPadding = PaddingValues(horizontal = 16.dp)) {
+    Text(words, Modifier.semantics { contentDescription = "$words, $of" }, style = small(Color.Unspecified))
 }
 
 /** A group's name over its rows. */
@@ -104,21 +122,21 @@ fun SettingLine(app: App, view: SettingsView, setting: Setting, detail: String? 
     val isInPlace = setting.control.kind == SettingControl.Kind.Switch && setting.key != SettingsMap.UNLOCK_FROM_PHONE
     Column {
         if (isInPlace && shown != null && setting.isKnown(shown)) {
-            SwitchRow(setting.label, detail, isOn = shown.isOn) { model.change(setting, JsonPrimitive(it)) }
+            SwitchRow(setting.label, detail ?: setting.notYet, isOn = shown.isOn) { model.change(setting, JsonPrimitive(it)) }
         } else {
-            SettingsRow(setting.label, setting.now(shown)) { app.openSettings(SettingsMap.openingOf(setting)) }
+            SettingsRow(setting.label, listOfNotNull(setting.now(shown), setting.notYet).joinToString("\n").ifEmpty { null }) { app.openSettings(SettingsMap.openingOf(setting)) }
         }
         Standing(app, view, setting)
     }
 }
 
-/** Under a setting: why his last change was not kept, then that this app does nothing with it yet, or the step at the
- * computer it still waits for. */
+/** Under a setting: why his last change was not kept, and the step at the computer it still waits for, if this app does
+ * anything with it. */
 @Composable
 fun Standing(app: App, view: SettingsView, setting: Setting) {
     val model = app.store.settingsModel
     model.refusal(setting.key)?.let { Said(it, isProblem = true) }
-    setting.notYet?.let { return Said(it) }
+    if (setting.notYet != null) return
     view.missingStep(setting, model.shown(setting))?.let { step ->
         Said("Setup not finished. Until then it does nothing.", isProblem = true)
         OnComputer(app, step.id, "Set up on your computer", isPrimary = false)
@@ -183,17 +201,16 @@ fun OnComputer(app: App, step: String, button: String, isPrimary: Boolean) {
     opener.said?.let { Said(it, isProblem = opener.isRefused) }
 }
 
-/** A step among others: what it is now, what it is for while it asks for something, and a tap that opens it there. */
+/** A step among others: what it is now, what it is for while it asks for something, and a button that opens it there. */
 @Composable
 fun StepRow(app: App, view: SettingsView, step: MacStep) {
     val opener = rememberOpener(app, step.id)
     val detail = listOfNotNull(view.word(step), step.caption.takeIf { step.needsHim }).joinToString("\n")
     val canOpen = step.needsHim || step.canOpen
-    val tap = if (canOpen) Modifier.clickable(onClickLabel = "Open on your computer", role = Role.Button, onClick = opener::open) else Modifier
     Column {
         PlainRow(
-            step.label, detail, tap, isFlagged = step.status == MacStep.Status.Broken,
-            trailing = if (canOpen) { { Text(if (step.needsHim) "Set up" else "Open", style = small(Brand.current.ink)) } } else null,
+            step.label, detail.ifEmpty { null }, isFlagged = step.status == MacStep.Status.Broken,
+            trailing = if (canOpen) { { RowButton(if (step.needsHim) "Set up" else "Open", step.label, opener::open) } } else null,
         )
         opener.said?.let { Said(it, isProblem = opener.isRefused) }
     }

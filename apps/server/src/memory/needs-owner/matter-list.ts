@@ -165,7 +165,8 @@ function rowOf(
     .toSorted((a, b) => Date.parse(a.at) - Date.parse(b.at))
     .at(-1);
   // His ask of Life (`entry_…`) stores no sender: its words are his.
-  const speaker = said?.by ?? (said?.ref.startsWith("entry_") ? OWNER : undefined);
+  const speaker =
+    said?.by ?? (said?.ref.startsWith("entry_") ? OWNER : undefined);
   return {
     areas: some(v.areas.map((id) => nameIn(truth.areas, id))),
     dueOn: v.openSteps
@@ -627,21 +628,14 @@ function stepsWithUndoOf(v: MatterView, people: People) {
   const hasEnds = corrections.some(
     (c) => c.kind === "move-ended" && c.matter === v.id
   );
-  return v.steps
-    .filter(matterRefFilterOf(d))
-    .map((s) => ({
-      ...s,
-      ...(s.with ? { with: people.partyOf(s.with) } : {}),
-      ...(hasEnds &&
-      moveEndToUndoOf(
-        corrections,
-        `move:${v.id}/${s.ref}`,
-        isMoveEndBack,
-        d.refs
-      )
-        ? { undo: { line: null } }
-        : {}),
-    }));
+  return v.steps.filter(matterRefFilterOf(d)).map((s) => ({
+    ...s,
+    ...(s.with ? { with: people.partyOf(s.with) } : {}),
+    ...(hasEnds &&
+    moveEndToUndoOf(corrections, `move:${v.id}/${s.ref}`, isMoveEndBack, d.refs)
+      ? { undo: { line: null } }
+      : {}),
+  }));
 }
 
 /** Unanswered Start offers inside `NEW_MATTER_DAYS`, with actionable steps and all automatic assignment gates passed. None when Agent service is unavailable; own matters use automatic assignment instead. */
