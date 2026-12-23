@@ -169,7 +169,7 @@ private fun WhichPersonBlock(block: LifeBlock.WhichPerson, say: ((String) -> Boo
         val canPick = say != null && picked == null
         Column(
             modifier.clip(RoundedCornerShape(Brand.block)).background(brand.card).alpha(if (isPicked || canPick) 1f else 0.5f)
-                .clickable(enabled = canPick, role = Role.Button) { if (say?.invoke(person.words) == true) picked = person.words }
+                .clickable(enabled = canPick, role = Role.Button) { if (picked == null && say?.invoke(person.words) == true) picked = person.words }
                 .semantics { selected = isPicked }.heightIn(min = 48.dp).padding(12.dp),
             Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally,
         ) {

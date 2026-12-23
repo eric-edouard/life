@@ -8,8 +8,12 @@ import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.connector.Matter
 import com.ericedouard.life.thread.ThreadEntry
 import com.ericedouard.life.thread.ThreadEntry.Phase
+import com.ericedouard.life.thread.ThreadKit.Companion.hold
+import com.ericedouard.life.thread.ThreadKit.Companion.until
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -20,6 +24,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import java.time.Instant
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicInteger
 
 /** Life's real answers (`fixtures/wire/life/`, the iPhone's too), and what a matter's page says of them. */
 class MatterTest {
@@ -118,9 +124,9 @@ class MatterTest {
     }
 
     private val open = """{"id":"$ID","name":"M","status":"moving"}"""
+    private val his = """{"id":"$ID","name":"M","status":"moving","control":"owner"}"""
 
     @Test fun aTapChangesTheMatterOnceAndShowsWhatLifeHoldsThen() {
-        val his = """{"id":"$ID","name":"M","status":"moving","control":"owner"}"""
         val done = """{"done":[]}"""
         // Tapped twice: one goes.
         val (matters, sent) = changing(his, done) { hold(ID, isHis = true); hold(ID, isHis = true) }
@@ -138,12 +144,101 @@ class MatterTest {
 
     /** Never sent again by itself; the matter as read then says whether it went. */
     @Test fun aLostAnswerIsSettledByTheMatter() {
-        val closed = """{"id":"$ID","name":"M","status":"done","lifecycle":"closed"}"""
-        val (went, sent) = changing(closed, says = null) { close(ID, isDropped = false) }
+        val (went, sent) = changing(closed("done"), says = null) { close(ID, isDropped = false) }
         assertEquals(null to 1, went.problem(ID) to sent.size)
         val (unknown, tries) = changing(open, says = null) { close(ID, isDropped = false) }
         assertNotNull(unknown.problem(ID))
+        assertEquals("read since: he may tap again", false, unknown.mayHaveGone(ID))
         assertEquals(1, tries.size)
+        // Over, but not as he asked.
+        assertNotNull(changing(closed("done"), says = null) { close(ID, isDropped = true) }.first.problem(ID))
+        assertNull(changing(closed("dropped"), says = null) { close(ID, isDropped = true) }.first.problem(ID))
+    }
+
+    private fun closed(ending: String) =
+        """{"id":"$ID","name":"M","status":"done","lifecycle":"closed","closed":{"at":"2026-10-14T06:30:00Z","ending":"$ending","proof":"owner"}}"""
+
+    /** A paired phone's matters, by its connector as it stands at each call. */
+    private fun paired(life: FakeLife, test: suspend CoroutineScope.(Matters, FakeLife.Memory) -> Unit) {
+        val store = FakeLife.Memory(life.pair())
+        val client = MCPClient(store)
+        runBlocking { this.test(Matters({ store.held?.let { LifeAPI(client, it.pairingId) } }, this), store) }
+    }
+
+    /** The read right after is lost with it: whichever read comes back first says, and a later one still can. */
+    @Test fun aLostAnswerIsSettledByALaterRead() = FakeLife().use { life ->
+        paired(life) { matters, _ ->
+            life.mcp = { exchange, _ -> exchange.answer(502) }
+            matters.hold(ID, isHis = true)
+            until("its end") { !matters.isChanging(ID) }
+            assertTrue(matters.mayHaveGone(ID))
+            assertNotNull(matters.problem(ID))
+            life.mcp = null
+            life.answer = { open }
+            matters.read(ID)
+            assertEquals(false, matters.mayHaveGone(ID))
+            assertNotNull(matters.problem(ID))
+            assertTrue("Life may still be at it", matters.isUnsettled(ID))
+            life.answer = { his }
+            matters.read(ID)
+            assertNull(matters.problem(ID))
+            assertEquals(false, matters.isUnsettled(ID))
+        }
+    }
+
+    @Test fun aReadStartedBeforeANewerOneSaysNothing() = FakeLife().use { life ->
+        paired(life) { matters, _ ->
+            val asked = AtomicInteger()
+            val newerIsHere = CountDownLatch(1)
+            life.answer = {
+                if (asked.incrementAndGet() > 1) his else {
+                    newerIsHere.hold()
+                    open
+                }
+            }
+            val older = launch { matters.read(ID) }
+            until("the first read") { asked.get() == 1 }
+            matters.read(ID)
+            newerIsHere.countDown()
+            older.join()
+            assertEquals("owner", matters[ID]?.control)
+        }
+    }
+
+    /** Paired with another computer, or unable to read its pairing, while a change is on its way. */
+    @Test fun aChangeOnItsWaySaysNothingToTheNextPairingAndNeverStaysOpen() {
+        FakeLife().use { life ->
+            paired(life) { matters, store ->
+                val hasPaired = CountDownLatch(1)
+                val asked = AtomicInteger()
+                life.answer = {
+                    asked.incrementAndGet()
+                    hasPaired.hold()
+                    "Not done: it is closed."
+                }
+                matters.close(ID, isDropped = false)
+                until("the call") { asked.get() == 1 }
+                store.held = store.held!!.copy(pairingId = "another")
+                matters.forget()
+                hasPaired.countDown()
+                coroutineContext.job.children.forEach { it.join() }
+                assertNull(matters.problem(ID))
+                assertNull(matters[ID])
+                assertEquals(false, matters.isChanging(ID))
+                assertEquals("not read for the last one either", 1, asked.get())
+            }
+        }
+        FakeLife().use { life ->
+            paired(life) { matters, store ->
+                life.answer = {
+                    store.held = null
+                    "Not done: it is closed."
+                }
+                matters.close(ID, isDropped = false)
+                until("its end") { !matters.isChanging(ID) }
+                assertNotNull(matters.problem(ID))
+            }
+        }
     }
 
     @Test fun aRefOpensAPageOnlyWhenItNamesAMatter() {

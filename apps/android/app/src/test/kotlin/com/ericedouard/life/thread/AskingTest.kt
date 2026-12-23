@@ -92,6 +92,20 @@ class AskingTest {
         assertEquals(1, keys.toSet().size)
     }
 
+    /** Life's record of the thread does not say which matter an ask was on: the phone does, after a restart too. */
+    @Test fun whatHeToldAMatterStaysItsOwnOnceLifesRecordHoldsIt() = kit.run { thread ->
+        then({ reply(4, "On Friday.") })
+        thread.ask("When is it ready?", matter = "matter_aaaaaaaaaaaa")
+        until("its answer") { thread.phases == listOf(Phase.Answered) }
+        kit.page = { pageOf(asked(4, "When is it ready?", "On Friday.", """"askKey":"${keys.first()}""""), asked(5, "Hello", "Hi.")) }
+        thread.refresh()
+        assertEquals("both from the record", listOf("", ""), thread.entries.map { it.key })
+        assertEquals(listOf("matter_aaaaaaaaaaaa", null), thread.entries.map { it.matter })
+        val restarted = kit.model(this)
+        restarted.refresh()
+        assertEquals(listOf("matter_aaaaaaaaaaaa", null), restarted.entries.map { it.matter })
+    }
+
     /** The record may hold the answer before the stream is joined again: settled by its key, asked no second time. */
     @Test fun aDroppedAskIsSettledByLifesRecord() = kit.run { thread ->
         then({ drop() })

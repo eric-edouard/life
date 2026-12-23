@@ -18,6 +18,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -27,8 +28,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
@@ -75,7 +78,10 @@ data class MatterPage(val id: String, val name: String? = null) : Page {
             ScrollingColumn(padding) {
                 var problem by remember(id) { mutableStateOf<String?>(null) }
                 var attempt by remember(id) { mutableIntStateOf(0) }
-                LaunchedEffect(id, attempt, app.thread.page) { problem = app.matters.read(id) }
+                val isOutOfReach by app.store.answers.isOutOfReach.collectAsStateWithLifecycle()
+                // While the answer to his tap is lost, each time Life answers the thread may be the time it can say.
+                val lostSince = if (app.matters.isUnsettled(id)) app.thread.pagesRead else 0
+                LaunchedEffect(id, attempt, app.thread.page, isOutOfReach, lostSince) { problem = app.matters.read(id) }
                 val clock = hisClock()
                 val now = Instant.now()
                 val hasDraft = matter?.requestsForOwner.orEmpty().any { app.thread.page?.card(it.ref)?.draft != null }
@@ -121,10 +127,12 @@ private fun Record(app: App, matter: Matter, clock: HisClock, now: Instant) {
             val card = app.thread.page?.card(request.ref)
             // Its draft is read and answered here, as on its own page; one he discarded leaves here too.
             if (card != null && card.isDiscarded(gone)) QuietNote("Draft discarded")
-            else if (card?.draft != null) RequestCard(
-                card, app.store.answers, cardNow = { app.thread.page.cardToAnswer(request.ref) }, check = { app.check(request.ref) },
-                discard = { option -> card.card?.let { app.discard(option, it) } },
-            ) else if (card != null) CardRow(card, app.store.answers, onClick = open) else Opens(request.title ?: request.question ?: request.ref, open)
+            else if (card?.draft != null) key(request.ref) {
+                RequestCard(
+                    card, app.store.answers, cardNow = { app.thread.page.cardToAnswer(request.ref) }, check = { app.check(request.ref) },
+                    discard = { option -> card.card?.let { app.discard(option, it) } },
+                )
+            } else if (card != null) CardRow(card, app.store.answers, onClick = open) else Opens(request.title ?: request.question ?: request.ref, open)
         }
     }
     matter.goal?.text?.trim()?.ifEmpty { null }?.let {
@@ -177,13 +185,19 @@ private fun Opens(words: String, onClick: () -> Unit) {
 /** Who moves it next is his to change, and so is its end, each asked first. Nothing goes while his computer is out of reach. */
 @Composable
 private fun Holder(app: App, matter: Matter) {
-    if (matter.isClosed) return
+    val brand = Brand.current
     val isOutOfReach by app.store.answers.isOutOfReach.collectAsStateWithLifecycle()
     var closing by rememberSaveable { mutableStateOf<String?>(null) }
-    val brand = Brand.current
-    app.matters.problem(matter.id)?.let { BasicText(it, style = small(brand.flag)) }
-    if (app.matters.isChanging(matter.id)) return BasicText("Saving…", style = small(brand.muted))
-    if (isOutOfReach) return BasicText("Your computer can’t be reached. You can change this once it’s back.", style = small(brand.muted))
+    val isChanging = app.matters.isChanging(matter.id)
+    val mayHaveGone = app.matters.mayHaveGone(matter.id)
+    val canChange = !matter.isClosed && !isChanging && !isOutOfReach && !mayHaveGone
+    // "Are you sure?" never comes back by itself.
+    LaunchedEffect(canChange) { if (!canChange) closing = null }
+    val problem = app.matters.problem(matter.id)
+    val says = if (isChanging) "Saving…" else if (mayHaveGone) "$problem It may have gone through. This page says so once your computer answers." else problem
+    says?.let { BasicText(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = small(if (isChanging) brand.muted else brand.flag)) }
+    if (isOutOfReach && !isChanging && !matter.isClosed) BasicText("Your computer can’t be reached. You can change this once it’s back.", style = small(brand.muted))
+    if (!canChange) return
     val isHis = matter.control == "owner"
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Pill(if (isHis) "Let Life handle it" else "I’m handling it", primary = false) { app.matters.hold(matter.id, !isHis) }
