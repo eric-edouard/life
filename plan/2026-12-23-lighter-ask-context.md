@@ -94,6 +94,6 @@ what was told across a restart of Life (it costs one whole page).
 ## Milestones
 
 - [x] Plan reviewed · R1 (reshape on six points, all adopted; the PR reviews cover them)
-- [ ] Unused tools gone, short status read · P1
+- [x] Unused tools gone, short status read · P1
 - [ ] Owner's page keeps its lines, told as changes · P2
 - [ ] Measured live · L1
