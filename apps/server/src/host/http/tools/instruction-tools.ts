@@ -1,12 +1,16 @@
 import { z } from "zod";
 
+import { messageRefOf } from "../../../memory/corrections/deletions";
 import { applyInstruction } from "../../../memory/matters/apply-instruction";
 import { InstructionRequest } from "../../../memory/matters/instructions";
 import { matterOpsOf } from "../../../memory/matters/matter-controls";
 import { readInstructionsView } from "../../../memory/reads/instructions-view";
 import { recordToldLife } from "../../../memory/units/record-told-life";
 import { enabledSources } from "../../../memory/units/sources";
-import { SaveOwnerWordsToMemoryInput } from "../../../memory/units/told-life";
+import {
+  SaveOwnerWordsToMemoryInput,
+  toldLifeIdOf,
+} from "../../../memory/units/told-life";
 import { hostObserverReaders } from "../../matters/observer-readers";
 import { connectorTool } from "../mcp-tool";
 import { sharedWrite, writeAuthorizationOf } from "./shared-write";
@@ -62,13 +66,21 @@ export const APPLY_OWNER_INSTRUCTION = sharedWrite({
       { ...r, said: caller.hisWords(said) },
       matterOpsOf(hostObserverReaders())
     );
-    const closed = done.closed.length;
+    const { closed, line } = done;
+    const change =
+      line.until !== undefined && Date.parse(line.until) <= Date.parse(line.at)
+        ? "Instruction ended"
+        : line.replaces === undefined
+          ? "New instruction"
+          : "Instruction changed";
     caller.acted({
       kind: "done",
+      ref: line.id,
+      savedWords: line.text,
       what:
-        closed > 0
-          ? `Updated your instructions and closed ${closed} matter${closed === 1 ? "" : "s"}`
-          : "Updated your instructions",
+        closed.length > 0
+          ? `${change}, closed ${closed.length} matter${closed.length === 1 ? "" : "s"}`
+          : change,
     });
     return done;
   },
@@ -98,6 +110,7 @@ export const SAVE_OWNER_WORDS_TO_MEMORY = sharedWrite({
     const saved = recordToldLife(caller.hisWords(said, "quote"), asked);
     caller.acted({
       kind: "done",
+      ref: messageRefOf("told-life", toldLifeIdOf(saved)),
       savedWords: saved.said,
       what: "Saved to memory",
     });

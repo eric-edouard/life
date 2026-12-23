@@ -10,9 +10,16 @@ import {
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { setSettings } from "../../core/settings";
 import { ask } from "../../host/acts/asks";
-import { isEntryHolding } from "../../host/life-thread/life-thread";
+import { deleteFromMemoryAndTodoItems } from "../../host/acts/deletion-door";
+import {
+  deletionThreadReads,
+  isEntryHolding,
+} from "../../host/life-thread/life-thread";
 import { NO_DELETIONS } from "../../memory/corrections/deletions";
 import { TRUTH } from "../../memory/identity/read-truth";
+import { INSTRUCTIONS } from "../../memory/matters/instructions";
+import { CORRECTIONS } from "../../memory/store/memory-paths";
+import { deletedReadOf } from "../../memory/units/sources";
 import { readToldLife, TOLD_LIFE } from "../../memory/units/told-life";
 import { receiptOfStored } from "../../wire/main-session-wire";
 import { keepThreadEntryAct } from "../store/thread-writes";
@@ -38,6 +45,7 @@ beforeEach(() => {
     agentService: { defaultSelection: { instanceId: "pi", model: "default" } },
   });
   rmSync(TOLD_LIFE, { force: true });
+  rmSync(INSTRUCTIONS, { force: true });
 });
 afterAll(() => setSettings({ agentService: null }));
 
@@ -103,8 +111,7 @@ test("a directory write quotes him verbatim, its receipt names what landed, dura
   const entry = answer.kind === "reply" ? answer.entry : -1;
   expect(actsOf(entry)).toEqual([receipt]);
   expect(historyReceiptOf(entry)).toEqual({
-    changes: ['Added area "Work"'],
-    words: [],
+    rows: [{ ref: "area:work", what: 'Added area "Work"' }],
   });
   expect(readToldLife(new Date(0))).toEqual([]);
   const gone = spyOn(
@@ -122,6 +129,74 @@ test("a directory write quotes him verbatim, its receipt names what landed, dura
     expect(t.fake.said).toHaveLength(1);
   } finally {
     gone.mockRestore();
+  }
+});
+
+test("each instruction write's receipt has its words, what became of it and the line it opens", async () => {
+  const ids: string[] = [];
+  const apply = async (args: object) => {
+    const reply = await call("apply_owner_instruction", {
+      said: WORDS,
+      scope: "test applicants",
+      ...args,
+    });
+    ids.push(/ins_[0-9a-f]{12}/.exec(reply)?.[0] ?? reply);
+  };
+  const { answer } = await askedOf(t, WORDS, async (r) => {
+    await apply({ text: "Clear test applicants" });
+    await apply({ replaces: ids[0], text: "Clear old test applicants" });
+    await apply({
+      replaces: ids[1],
+      text: "Clear old test applicants",
+      until: "now",
+    });
+    t.fake.hear(r, { kind: "words", text: "Done." });
+  });
+  const entry = answer.kind === "reply" ? answer.entry : -1;
+  expect(historyReceiptOf(entry)).toEqual({
+    rows: [
+      {
+        ref: ids[0],
+        savedWords: "Clear test applicants",
+        what: "New instruction",
+      },
+      {
+        ref: ids[1],
+        savedWords: "Clear old test applicants",
+        what: "Instruction changed",
+      },
+      {
+        ref: ids[2],
+        savedWords: "Clear old test applicants",
+        what: "Instruction ended",
+      },
+    ],
+  });
+});
+
+test("the line a saved-words receipt opens is deleted by its ref, once he confirms the preview", async () => {
+  const { answer } = await askedOf(t, WORDS, async (r) => {
+    await call("save_owner_words_to_memory", { said: WORDS });
+    t.fake.hear(r, { kind: "words", text: "Saved." });
+  });
+  const entry = answer.kind === "reply" ? answer.entry : -1;
+  const row = historyReceiptOf(entry)?.rows[0];
+  expect(row).toMatchObject({ savedWords: WORDS, what: "Saved to memory" });
+  const ask = { refs: [row?.ref ?? ""], said: "remove it" };
+  const remove = (request: object) =>
+    deleteFromMemoryAndTodoItems(request, deletionThreadReads);
+  const told = () =>
+    deletedReadOf("told-life", readToldLife)(new Date(0)).map((e) => e.text);
+  try {
+    const preview = await remove(ask);
+    expect(told()).toEqual([WORDS]);
+    await remove({
+      ...ask,
+      confirm: "confirm" in preview ? preview.confirm : undefined,
+    });
+    expect(told()).toEqual([]);
+  } finally {
+    rmSync(CORRECTIONS, { force: true });
   }
 });
 

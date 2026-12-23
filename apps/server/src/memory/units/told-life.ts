@@ -62,6 +62,9 @@ export const readToldLifeHolding = (): Holding => {
   };
 };
 
+/** A told line's message id, from its stamp. */
+export const toldLifeIdOf = (t: Pick<ToldLife, "at">) => `told-life:${t.at}`;
+
 /** What he told Life since `since`: his words marked, each question as the assistant's line just before. */
 export function readToldLife(since: Date, before?: Date): SourceEvent[] {
   return readAll().flatMap((t): SourceEvent[] => {
@@ -75,7 +78,7 @@ export function readToldLife(since: Date, before?: Date): SourceEvent[] {
     const said: SourceEvent = {
       ...base,
       fromMe: true,
-      id: `told-life:${t.at}`,
+      id: toldLifeIdOf(t),
       marked: true,
       sender: "me",
       source: "told-life",
@@ -86,7 +89,7 @@ export function readToldLife(since: Date, before?: Date): SourceEvent[] {
           {
             ...base,
             fromMe: false,
-            id: `told-life:${t.at}#asked`,
+            id: `${toldLifeIdOf(t)}#asked`,
             sender: ASSISTANT,
             source: "told-life",
             text: t.asked,
@@ -103,6 +106,10 @@ export const toldLifeSource: Descriptor = {
   holding: readToldLifeHolding,
   kind: "chat",
   label: "Told Life",
+  messageAt: (id) => {
+    const told = readAll().find((t) => toldLifeIdOf(t) === id);
+    return told && { first: told.at, last: told.at };
+  },
   name: "told-life",
   newest: newestToldLife,
   read: readToldLife,

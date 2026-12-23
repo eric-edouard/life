@@ -32,6 +32,13 @@ public struct InstructionsView: Decodable, Sendable, Equatable, ParsedRead, Name
         (groups.flatMap(\.lines) + (history ?? [])).first { $0.id == id }
     }
 
+    /// The line in force in `id`'s place: itself, else the latest that replaced it; nil once ended or deleted.
+    public func inForce(for id: String) -> Instruction? {
+        let lines = groups.flatMap(\.lines)
+        let latest = history?.first { $0.id == id }?.restoreTarget
+        return lines.first { $0.id == id } ?? lines.first { $0.id == latest }
+    }
+
     /// How Life handles one subject: the lines whose code effect is about `own` (`matter:<id>`, `channel:<key>`), then
     /// the broader ones in force that reach it (`reaching`, `all` and his words alone always), each still deciding.
     public func handling(own: Set<String>, reaching: Set<String>) -> (own: [Instruction], broader: [Instruction]) {

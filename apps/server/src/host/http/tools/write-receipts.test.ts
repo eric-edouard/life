@@ -62,21 +62,33 @@ test("a directory change's receipt and the ref it opens", () => {
   ]);
 });
 
-test("a receipt keeps saved words apart from other changes, and none without a confirmed change", () => {
+test("a receipt has a row per confirmed change, in order, with the words it kept and what it opens; none without one", () => {
   expect(
     receiptOf([
       {
         kind: "done",
-        savedWords: "the test boiler is fixed",
-        what: "Saved to memory",
+        ref: "ins_000000000001",
+        savedWords: "Only tell me about a test parcel on its day",
+        what: "New instruction",
       },
       { kind: "done", what: 'Added project "Tidy cards"' },
+      // Stored before each write named itself, and before an instruction's row had its words.
+      { kind: "done", savedWords: "the test boiler is fixed" },
+      { kind: "done", what: "Updated your instructions" },
       { kind: "done" },
       { kind: "setting" },
     ])
   ).toEqual({
-    changes: ['Added project "Tidy cards"'],
-    words: ["the test boiler is fixed"],
+    rows: [
+      {
+        ref: "ins_000000000001",
+        savedWords: "Only tell me about a test parcel on its day",
+        what: "New instruction",
+      },
+      { what: 'Added project "Tidy cards"' },
+      { savedWords: "the test boiler is fixed", what: "Saved to memory" },
+      { what: "Updated your instructions" },
+    ],
   });
   expect(receiptOf([{ kind: "setting" }, { kind: "done" }])).toBeUndefined();
 });

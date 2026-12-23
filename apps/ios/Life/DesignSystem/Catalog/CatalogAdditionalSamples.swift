@@ -117,18 +117,21 @@ extension CatalogView {
                 }
             },
             Sample("WriteReceiptRow") {
-                WriteReceiptRow(receipt: MemoryReceipt(words: [], changes: [#"Added project "Tidy cards""#]))
+                WriteReceiptRow(
+                    receipt: MemoryReceipt(rows: [
+                        .init(
+                            what: "Instruction changed",
+                            savedWords: "Only tell me about a parcel on the day it arrives",
+                            ref: "ins_000000000001"),
+                        .init(what: "Saved to memory", savedWords: "I like a window seat"),
+                        .init(what: #"Added project "Tidy cards""#, ref: "project:tidy-cards"),
+                    ]))
                 WriteReceiptRow(
                     receipt: MemoryReceipt(
-                        words: ["Prefers window seat"],
-                        changes: [#"Added to-do "Milk""#, "Dropped a matter"]))
-                WriteReceiptRow(
-                    receipt: MemoryReceipt(
-                        words: [],
-                        changes: [
-                            #"Added area "Work""#, #"Added to-do "Milk""#, "Closed a matter as done",
-                            "Changed Theme", "Reordered your goals",
-                        ]))
+                        rows: [
+                            #"Added to-do "Milk""#, "Marked a fact as no longer true", "Changed Theme",
+                            "Reordered your goals",
+                        ].map { .init(what: $0) }))
             },
         ]
     }

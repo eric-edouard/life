@@ -164,6 +164,8 @@ public enum RequestMarker: Sendable, Equatable {
     case queued
     /// Put off to later: settled's variant, muted with a clock and never struck through.
     case later
+    /// A change Life confirmed (`MemoryReceipt.Row`): a green tick, its title a link like any other.
+    case confirmed
 }
 
 /// A thread attachment stays on Life's Mac. Fetch it by ID while its entry is visible (`GET /files/<id>`).
