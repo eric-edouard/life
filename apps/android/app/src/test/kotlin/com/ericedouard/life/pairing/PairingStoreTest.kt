@@ -94,6 +94,20 @@ class PairingStoreTest {
         assertNull(restarted().pairing)
     }
 
+    /** What the pairing leaves is dropped as it ends, on what stands then: kept pages of one that could not be read too. */
+    @Test fun whatAPairingLeavesGoesOnceItIsNoLongerHeld() {
+        store.save(credentials())
+        val seen = mutableListOf<PairingStatus>()
+        lateinit var late: PairingStore
+        late = PairingStore(prefs, FlipSeal(isBusy = true)) { seen += late.status.value }
+        assertTrue("unread is still paired", late.status.value.isPairedWithLife)
+        late.forget(Half.Life)
+        assertEquals(listOf(PairingStatus()), seen)
+        assertFalse(late.status.value.isPairedWithLife)
+        assertFalse(PairingStatus(server = "home.example").isPairedWithLife)
+        assertTrue(PairingStatus(life = "home.example").isPairedWithLife)
+    }
+
     /** Stored and unreadable is not "Not paired", and he is paired again as soon as it reads. */
     @Test fun aPairingThatCannotBeReadSaysSoUntilItCan() {
         store.pairing = home

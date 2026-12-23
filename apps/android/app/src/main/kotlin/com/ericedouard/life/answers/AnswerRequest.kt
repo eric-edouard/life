@@ -38,6 +38,7 @@ enum class RatingMark(override val wire: String) : WireWord {
     val stopRevise: Boolean? = null,
     /** Only a check of his that passed on this phone makes one (`OwnerProof`). */
     val ownerVerified: OwnerProof? = null,
+    val approvedEdit: String? = null,
 ) {
     /** His hand edit: every bubble he changed, by its index (a one-text draft's is 0). */
     @Serializable data class Edit(val bubbles: List<Bubble>) {
