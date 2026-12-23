@@ -345,9 +345,9 @@ struct ThreadView: View {
     }
 
     /// Draws earlier turns before he meets the oldest one drawn: at rest, and in a fling that nears it first; never under
-    /// his finger. Those already read come first, then a page from his computer.
+    /// his finger or during a jump. Those already read come first, then a page from his computer.
     private func showEarlierIfNeeded(_ lines: [ThreadTimeline.Line], before first: Int) {
-        guard viewportHeight > 0, phase != .interacting, !thread.isLoadingEarlier else { return }
+        guard viewportHeight > 0, phase != .interacting, phase != .animating, !thread.isLoadingEarlier else { return }
         guard screensAbove < (phase == .idle ? Self.screensReady : Self.screensMoving) else { return }
         if first > 0 {
             firstDrawnTurn = lines[max(0, first - Self.drawnTurns)].turnID
@@ -385,9 +385,8 @@ struct ThreadView: View {
                     .onGeometryChange(for: CGRect.self) {
                         $0.frame(in: .named(Self.space))
                     } action: { frame in
-                        place.laidOut(item.turnID, at: frame, holds: !scrollState.anchorsBottomOnSizeChanges)
+                        place.laidOut(item.turnID, at: frame, holds: !scrollState.anchorsBottomOnSizeChanges && phase != .animating)
                     }
-                    .onDisappear { place.leaves(item.turnID) }
                 }
                 if !lines.isEmpty, asksInterview(isThreadEmpty: false) { interview }
                 Notices()
@@ -433,7 +432,7 @@ struct ThreadView: View {
             let distanceFromBottom =
                 geometry.contentSize.height - (geometry.visibleRect.maxY - geometry.contentInsets.bottom)
             let atBottom = distanceFromBottom <= Metrics.tapTarget
-            place.reads(at: top, height: visibleHeight)
+            place.reads(at: top)
             let above = visibleHeight > 0 ? Int(top / visibleHeight) : 0
             let scrolledFarUp = visibleHeight > 0 && distanceFromBottom > visibleHeight
             return ScrollMetrics(
@@ -470,7 +469,10 @@ struct ThreadView: View {
             }
             thread.keepsBottomOnGrowth = scrollState.anchorsBottomOnSizeChanges
         }
-        .onChange(of: lines.isEmpty ? nil : lines[first].turnID, initial: true) { firstDrawnTurn = $1 }
+        .onChange(of: lines.isEmpty ? nil : lines[first].turnID, initial: true) {
+            firstDrawnTurn = $1
+            place.draws(lines[first...].map(\.turnID))
+        }
         // Turns that came in above are drawn; asking his computer for more is left to his scrolling, or a failed read would
         // repeat without end.
         .onChange(of: lines.count) {

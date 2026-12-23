@@ -71,7 +71,11 @@ import XCTest
         Thread.sleep(forTimeInterval: 0.5)
         XCTAssertFalse(isInView(oldest), "one fling never crosses 40 turns")
         // At rest, five screens are drawn above him: not a point of it shows.
-        let read = questionsInView()
+        var read = questionsInView()
+        poll("the fling's end") {
+            defer { read = self.questionsInView() }
+            return read == self.questionsInView()
+        }
         XCTAssertFalse(read.isEmpty, "turns on the screen")
         Thread.sleep(forTimeInterval: 2)
         XCTAssertEqual(questionsInView(), read)
@@ -93,6 +97,20 @@ import XCTest
         poll("his old question") { self.isInView(self.app.staticTexts["Where did I park?"]) }
         Thread.sleep(forTimeInterval: 2)
         XCTAssertTrue(isInView(app.staticTexts["Where did I park?"]), "and it stays there")
+    }
+
+    /// A jump into the middle of the thread lands on its question, with older turns still to draw above it.
+    internal func testALateReplyReachesAQuestionHalfwayUp() {
+        launch("LongAnswer")
+        poll("the thread read") { self.isInView(self.kept) }
+        Thread.sleep(forTimeInterval: 1)
+        let question = "When does the lake house open?"
+        app.buttons[question].firstMatch.tap()
+        poll("his old question") { self.isInView(self.app.staticTexts[question]) }
+        Thread.sleep(forTimeInterval: 1)
+        let place = app.staticTexts[question].frame
+        Thread.sleep(forTimeInterval: 2)
+        XCTAssertEqual(app.staticTexts[question].frame, place, "older turns drawn above it move nothing")
     }
 
     /// The last question of the thread as it was kept.

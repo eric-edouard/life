@@ -6,26 +6,32 @@ import UIKit
 /// speed.
 @MainActor final class ThreadPlace {
     weak var scroll: UIScrollView?
-    /// Each drawn turn's frame in the content, as last laid out.
+    /// Each drawn turn's frame in the content, as last laid out. A tab or page over the thread leaves them: coming back
+    /// lays nothing out anew.
     private var frames: [UUID: CGRect] = [:]
-    /// The turn that stands still: the first that begins on the screen, else the one that fills it.
+    /// The turn that stands still: the topmost on the screen, so what grows inside it opens downwards.
     private var held: UUID?
 
     /// He is at `top` now, in the content's own space.
-    func reads(at top: CGFloat, height: CGFloat) {
-        let onScreen = frames.filter { $0.value.maxY > top && $0.value.minY < top + height }
-        // Half a point: a turn scrolled to the very top can be laid out a hair above it.
-        let begins = onScreen.filter { $0.value.minY >= top - 0.5 }
-        held = (begins.isEmpty ? onScreen : begins).min { $0.value.minY < $1.value.minY }?.key ?? held
+    func reads(at top: CGFloat) {
+        held = frames.filter { $0.value.maxY > top }.min { $0.value.minY < $1.value.minY }?.key
     }
 
-    /// `turn` was laid out at `frame`. `holds`: he reads up the thread; at its bottom the scroll view keeps the bottom.
+    /// `turn` was laid out at `frame`. `holds`: he reads up the thread; at its bottom the scroll view keeps the bottom,
+    /// and a jump finds its own way.
     func laidOut(_ turn: UUID, at frame: CGRect, holds: Bool) {
         let before = frames.updateValue(frame, forKey: turn)
         guard holds, turn == held, let before, let scroll else { return }
         let moved = frame.minY - before.minY
-        if abs(moved) > 0.5 { scroll.contentOffset.y += moved }
+        guard abs(moved) > 0.5 else { return }
+        // Never past the top, unless his finger pulled it there.
+        let highest = min(scroll.contentOffset.y, -scroll.adjustedContentInset.top)
+        scroll.contentOffset.y = max(highest, scroll.contentOffset.y + moved)
     }
 
-    func leaves(_ turn: UUID) { frames[turn] = nil }
+    /// Only these turns are drawn now.
+    func draws(_ turns: [UUID]) {
+        let drawn = Set(turns)
+        frames = frames.filter { drawn.contains($0.key) }
+    }
 }

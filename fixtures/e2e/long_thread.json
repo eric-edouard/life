@@ -225,7 +225,7 @@
       "reactions": [],
       "refs": [],
       "timeZone": "UTC",
-      "words": "Who is coming on Friday?"
+      "words": "When does the lake house open?"
     },
     {
       "answer": "Nothing new since this morning.",
@@ -558,19 +558,19 @@
       "words": "What is on today?"
     },
     {
-      "answer": "The day has three fixed points. The first is a call at ten, which should take half an hour. The second is lunch with Morgan near the station, so leave by noon.\n\nThe last one is the parcel: it needs a signature, and the courier passes between four and six. Everything else can wait until tomorrow.",
+      "answer": "The lake house opens on Friday at noon.",
       "answeredAt": "2026-11-17T17:15:00.000Z",
       "at": "2026-11-17T17:15:00.000Z",
       "error": null,
       "files": [],
-      "follows": null,
+      "follows": 24,
       "handed": [],
       "id": 47,
       "kind": "entry",
       "reactions": [],
       "refs": [],
       "timeZone": "UTC",
-      "words": "Did the parcel arrive?"
+      "words": ""
     },
     {
       "answer": "The car is on the second floor.",
