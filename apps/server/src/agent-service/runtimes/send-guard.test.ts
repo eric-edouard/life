@@ -127,6 +127,16 @@ const REFUSED: [string, GuardedCall][] = [
     bash("bun life instructions delete ins_0123456789ab --said t"),
   ],
   [
+    "a correction of his memory from a shell",
+    bash(
+      `bun life memory correct '{"kind":"wrong","observations":["obs_0123456789ab"]}'`
+    ),
+  ],
+  [
+    "his answer to a card from a shell",
+    bash("bun life memory answer-request-for-owner person:inf_kit this-is"),
+  ],
+  [
     "a deletion from his memory from a shell",
     bash(`bun life memory delete '{"refs":["obs_0123456789ab"],"said":"t"}'`),
   ],
