@@ -1,0 +1,285 @@
+{
+  "id": "screen-control",
+  "label": "Computer control",
+  "summary": "The owner sees and controls their Mac or PC from the iPhone, over the private link, while a sign on it says so.",
+  "details": "The owner opens the computer’s screen on the iPhone, taps to click, and types with the iPhone’s keyboard. This helps when something needs a person, such as a check that the visitor is human.\n\nThe view must be quick on a slow network, and it must never stay open unnoticed. The computer sends new pictures only as fast as the phone confirms them. A sign with Stop stays on the computer for the whole view, and the view closes when the phone goes quiet.\n\nThis is off by default. It gives full use of the computer, with no app hidden and no Face ID check, so a person who holds the owner’s unlocked iPhone also has it. Only the paired phone app can open it, only over the private link. Agents and paired assistants cannot.\n\nIt works on a Mac, and on a Windows PC with an HEVC video encoder. Android has no such page. Pictures and typed words are not stored.",
+  "product": [
+    "remote.screen"
+  ],
+  "technical": [
+    "phone.features.screen",
+    "host.connectivity.screen"
+  ],
+  "steps": [
+    {
+      "id": "turn-on",
+      "label": "Permission",
+      "runs": "owner",
+      "summary": "The owner turns on “Screen on your phone”. A Mac also asks for two system permissions.",
+      "details": "On a Mac, Screen & System Audio Recording lets Life show the screen, and Accessibility lets it click and type. Without the second, the owner can look but not control, and the phone says how to change that.\n\nWindows asks for no such permission. Any ordinary program there may read the screen and send input, so Life’s own switch and checks are what limit it.",
+      "code": [
+        "apps/server/src/core/settings.ts",
+        "apps/server/src/host/setup/mac-steps.ts",
+        "docs/use/computer-screen.md"
+      ]
+    },
+    {
+      "id": "open",
+      "label": "Opening the view",
+      "runs": "phone",
+      "summary": "The owner opens the view from Settings, or from a card on which an agent asks for help.",
+      "details": "The button on a card only opens the owner’s view. It gives the agent no picture and no control, and it does not answer the card.\n\nIf the view was refused or ended, the phone names the reason and offers the next action, such as “Turn it on” or “Try again”.",
+      "code": [
+        "apps/ios/Life/ComputerScreen/ComputerScreenPage.swift",
+        "apps/ios/Kit/Sources/LifeTransport/MCPClient+ComputerScreen.swift",
+        "apps/server/src/memory/owner-requests/owner-request-problems.ts"
+      ]
+    },
+    {
+      "id": "caller-check",
+      "label": "Check of the caller",
+      "runs": "computer",
+      "summary": "The host accepts only the owner’s phone app, and only when the request came over the private link.",
+      "details": "The host remembers which local connections the link itself opened. A request from any other connection is refused, even with the phone’s own valid token.\n\nThis keeps the screen off the public web address. A stolen token alone is not enough: the caller also needs the paired phone’s key.",
+      "code": [
+        "apps/server/src/host/http/computer-screen-routes.ts",
+        "apps/server/src/host/http/mac-link.ts",
+        "apps/server/src/host/http/sign-in-routes.ts"
+      ],
+      "see": "private-connection"
+    },
+    {
+      "id": "one-view",
+      "label": "One view at a time",
+      "runs": "computer",
+      "summary": "A new view closes the one before it. The host then checks the switch and the lock before it starts.",
+      "details": "The earlier phone shows “Open on another phone”. The next view waits until the earlier helper program has gone, so two phones never control the computer together.\n\nA locked computer is never shown. If the system does not say whether it is locked, the host treats it as locked.",
+      "code": [
+        "apps/server/src/host/http/computer-screen.ts"
+      ]
+    },
+    {
+      "id": "locked",
+      "label": "Locked computer",
+      "runs": "phone",
+      "summary": "The phone says that the computer is locked. On a Mac it can offer Unlock, if the owner set that up.",
+      "details": "Unlocking uses a separate check with Face ID and is off by default. After it succeeds, the view opens.\n\nA Windows PC can only be unlocked at the PC.",
+      "code": [
+        "apps/ios/Life/ComputerScreen/ComputerScreenNotice.swift",
+        "apps/server/src/host/http/computer-screen.ts"
+      ],
+      "see": "mac-unlock"
+    },
+    {
+      "id": "sign",
+      "label": "Sign with Stop",
+      "runs": "owner",
+      "summary": "A sign shows that the iPhone is watching: in the Mac’s menu bar, or near the clock on Windows.",
+      "details": "Its menu has Stop, which ends the view at once. On Windows, the system also draws a border around the display. If the Windows helper cannot show its sign, it refuses to start the view.\n\nThe sign belongs to the same helper program that captures the screen, so it lasts exactly as long as the view.",
+      "code": [
+        "apps/mac/Sources/LifeScreen/ScreenView.swift",
+        "apps/windows-screen/src/sign.rs",
+        "apps/windows-screen/src/view.rs"
+      ]
+    },
+    {
+      "id": "capture",
+      "label": "Screen capture",
+      "runs": "computer",
+      "summary": "A helper program captures one display and encodes it as HEVC video, at up to 30 pictures a second.",
+      "details": "It first shows the display with the front window, and the owner can choose another. The longer side is at most 1920 pixels. The helper wakes the display and keeps it on during the view.\n\nA Mac encodes with its hardware. Windows uses the graphics card first, then a software encoder if one is installed. A PC without either says that it cannot show its screen.",
+      "code": [
+        "apps/mac/Sources/LifeScreen/Capture.swift",
+        "apps/mac/Sources/LifeScreen/Encoder.swift",
+        "apps/windows-screen/src/capture.rs",
+        "apps/windows-screen/src/encoder.rs"
+      ]
+    },
+    {
+      "id": "flow",
+      "label": "Speed control",
+      "runs": "computer",
+      "summary": "The helper limits how much video is on its way, so a slow network shows fewer pictures, not old ones.",
+      "details": "The phone confirms the pictures it received. If confirmations arrive more than 0.3 seconds later than the network’s usual delay, the helper sends less. If they arrive quickly, it sends more, up to about 4 megabits a second.\n\nMost pictures contain only what changed. The phone asks for a complete one when it cannot continue from the last. A still screen sends a picture about once a second, which shows that the view is alive.",
+      "code": [
+        "apps/mac/Sources/ScreenRules/PictureFlow.swift",
+        "apps/windows-screen/src/rules.rs",
+        "apps/server/src/host/http/computer-screen.ts"
+      ]
+    },
+    {
+      "id": "draw",
+      "label": "Picture on the phone",
+      "runs": "phone",
+      "summary": "The iPhone decodes each picture and shows it at once. The owner can zoom without affecting the computer.",
+      "details": "The phone stays awake while the view is open. It keeps no recording.\n\nIf the token expires during a view, the phone opens the view again with a new one. After any other end, it waits for the owner’s tap.",
+      "code": [
+        "apps/ios/Life/ComputerScreen/ComputerScreenPicture.swift",
+        "apps/ios/Kit/Sources/LifeTransport/ComputerScreenView.swift",
+        "apps/ios/Life/ComputerScreen/ComputerScreenSurface.swift"
+      ]
+    },
+    {
+      "id": "touches",
+      "label": "Touches and typing",
+      "runs": "phone",
+      "summary": "The phone turns gestures and keys into numbered batches, and sends one batch at a time.",
+      "details": "A tap is a click, two fingers right-click or scroll, and hold then move drags. Extra keys give Command, Control, Escape, Tab and the arrows.\n\nA tap’s place is sent as a fraction of the display, so the size of the picture does not matter. If an answer is lost, the phone sends the same number again, and the host does not carry it out twice. Without this, a weak signal could turn one click into two.",
+      "code": [
+        "apps/ios/Life/ComputerScreen/ComputerScreenHands.swift",
+        "apps/ios/Kit/Sources/LifeTransport/ComputerScreenView.swift",
+        "apps/server/src/host/http/computer-screen.ts"
+      ]
+    },
+    {
+      "id": "act",
+      "label": "Mouse and keyboard",
+      "runs": "computer",
+      "summary": "The helper clicks, scrolls and types on the computer as its own mouse and keyboard would.",
+      "details": "Input made for a display that is no longer shown is dropped, so it cannot land in the wrong place. The helper checks the lock again before it acts.\n\nWindows blocks this input for programs that run as administrator and for its own administrator prompt. Life does not work around that, and the phone says so.",
+      "code": [
+        "apps/mac/Sources/LifeScreen/Hands.swift",
+        "apps/windows-screen/src/hands.rs",
+        "apps/windows-screen/src/pc.rs"
+      ]
+    },
+    {
+      "id": "end",
+      "label": "End of the view",
+      "runs": "computer",
+      "summary": "The view ends on Close, Stop, a lock, a revoked phone, or 10 seconds without a word from the phone.",
+      "details": "Leaving the app also ends it. The host checks every second that the switch is on and that the phone is still paired.\n\nThe helper releases every mouse button it holds before it leaves. If it was stopped by force, the host starts it once more only to release them. Otherwise the computer could be left in the middle of a drag.",
+      "code": [
+        "apps/server/src/host/http/computer-screen.ts",
+        "apps/mac/Sources/LifeScreen/ScreenView.swift",
+        "apps/windows-screen/src/view.rs"
+      ]
+    },
+    {
+      "id": "record",
+      "label": "Record of the view",
+      "runs": "stored",
+      "summary": "The host writes one line: that the phone used the computer, for how long, and why it ended.",
+      "details": "The line holds no picture, no typed word and no name of an app.\n\nOn a Mac, Settings → Computer also shows a small still picture, renewed about every 5 seconds while that page is in front. It uses the same checks, but allows no input, shows no sign from Life and writes no line.",
+      "code": [
+        "apps/server/src/host/http/computer-screen.ts",
+        "apps/server/src/host/health/owner-changes.ts",
+        "apps/ios/Life/Settings/Areas/ComputerStill.swift"
+      ]
+    }
+  ],
+  "lines": [
+    {
+      "from": "turn-on",
+      "to": "open",
+      "label": "switch is on"
+    },
+    {
+      "from": "open",
+      "to": "caller-check",
+      "label": "request to view"
+    },
+    {
+      "from": "caller-check",
+      "to": "one-view",
+      "label": "the owner’s phone"
+    },
+    {
+      "from": "one-view",
+      "to": "locked",
+      "label": "computer is locked"
+    },
+    {
+      "from": "one-view",
+      "to": "sign",
+      "label": "view may start"
+    },
+    {
+      "from": "sign",
+      "to": "capture",
+      "label": "sign is visible"
+    },
+    {
+      "from": "capture",
+      "to": "flow",
+      "label": "video pictures"
+    },
+    {
+      "from": "flow",
+      "to": "draw",
+      "label": "pictures that fit"
+    },
+    {
+      "from": "draw",
+      "to": "flow",
+      "label": "pictures received"
+    },
+    {
+      "from": "draw",
+      "to": "touches",
+      "label": "what the owner sees"
+    },
+    {
+      "from": "touches",
+      "to": "act",
+      "label": "numbered batch"
+    },
+    {
+      "from": "act",
+      "to": "end",
+      "label": "view closes"
+    },
+    {
+      "from": "sign",
+      "to": "end",
+      "label": "Stop"
+    },
+    {
+      "from": "end",
+      "to": "record",
+      "label": "length and reason"
+    }
+  ],
+  "walk": [
+    {
+      "step": "turn-on",
+      "note": "Mia turned on “Screen on your phone” and gave Life the two permissions on the Mac."
+    },
+    {
+      "step": "open",
+      "note": "At a café, a card says that a website wants to check that a person is there. Mia taps “See my computer”."
+    },
+    {
+      "step": "caller-check",
+      "note": "The Mac sees Mia's paired phone on the private link and accepts."
+    },
+    {
+      "step": "one-view",
+      "note": "No other view is open and the Mac is unlocked, so the helper starts."
+    },
+    {
+      "step": "sign",
+      "note": "At home, the menu bar shows that an iPhone is watching. Tom could choose Stop there."
+    },
+    {
+      "step": "capture",
+      "note": "The helper captures the display with the browser in front."
+    },
+    {
+      "step": "flow",
+      "note": "The café’s Wi-Fi is slow, so the helper sends fewer pictures."
+    },
+    {
+      "step": "draw",
+      "note": "Mia sees the page and zooms in on the box to tick."
+    },
+    {
+      "step": "touches",
+      "note": "Mia taps the box. The phone sends the click as one numbered batch."
+    },
+    {
+      "step": "act",
+      "note": "The Mac clicks the box, and the website continues."
+    }
+  ]
+}

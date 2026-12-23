@@ -1,0 +1,142 @@
+package com.ericedouard.life.answers
+
+import com.ericedouard.life.answers.RequestForOwner.Option
+import com.ericedouard.life.answers.RequestForOwner.Option.Role
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.decodeFromJsonElement
+import java.time.Instant
+
+/** Where a draft's answers stand, the one state machine every surface shares. */
+sealed interface DraftBarState {
+    /** Life writes its first words. */
+    data object Writing : DraftBarState
+    /** Every answer; `failure` says why his last tap that sends nothing did not go. */
+    data class Open(val failure: String? = null) : DraftBarState
+    /** Nothing went, or not the rest: why, and Try again in Send's place. */
+    data class NotSent(val why: String) : DraftBarState
+    data object Redrafting : DraftBarState
+    data class Later(val until: Instant?) : DraftBarState
+    /** His tap on an answer that sends nothing, under way. */
+    data class Busy(val option: String) : DraftBarState
+    data object Sending : DraftBarState
+    data object Done : DraftBarState
+    /** His Send may have gone: never a second one, only looking in its app. */
+    data object MayHaveGone : DraftBarState
+
+    enum class Control { STOP, DISCARD, EDIT, CHANGE, SEND, TRY_AGAIN, CHECK }
+
+    /** What the row under the draft offers, in order. */
+    val controls: List<Control> get() = when (this) {
+        Writing, Redrafting -> listOf(Control.STOP)
+        is Open, is Busy -> listOf(Control.DISCARD, Control.EDIT, Control.CHANGE, Control.SEND)
+        is NotSent -> listOf(Control.DISCARD, Control.EDIT, Control.CHANGE, Control.TRY_AGAIN)
+        MayHaveGone -> listOf(Control.CHECK)
+        is Later, Sending, Done -> emptyList()
+    }
+
+    companion object {
+        /** `tapped`: the option he tapped (null: none yet); `send`: the card's outgoing option; `action`: its answer. */
+        fun of(
+            action: ActionState, tapped: String?, send: String?, isRedrafting: Boolean, laterUntil: Instant? = null, isAnswerable: Boolean = true,
+        ): DraftBarState {
+            if (tapped == null) return when {
+                laterUntil != null -> Later(laterUntil)
+                !isAnswerable -> Done
+                else -> if (isRedrafting) Redrafting else Open()
+            }
+            val isSend = tapped == send
+            val delivery = DraftDelivery.of(action)
+            return when (action) {
+                ActionState.Idle, is ActionState.Running -> if (isSend) Sending else Busy(tapped)
+                is ActionState.Succeeded -> when {
+                    isSend -> if (delivery == DraftDelivery.Sent) Done else MayHaveGone
+                    tapped == AnswerRequest.LATER -> Later(laterUntil)
+                    else -> Done
+                }
+                is ActionState.Failed -> when {
+                    isSend && delivery == DraftDelivery.Sent -> Done
+                    isSend && delivery == DraftDelivery.MayHaveGone -> MayHaveGone
+                    action.failure.wrote != null && action.failure.stopped == null && isRedrafting -> Redrafting
+                    else -> if (isSend) NotSent(action.failure.reason) else Open(action.failure.reason)
+                }
+            }
+        }
+    }
+}
+
+/** A draft card's answers, picked by each option's role and marks, never by its words. */
+class DraftAnswers(options: List<Option>, private val askAgainAt: Instant? = null, val isDebt: Boolean = false) {
+    val send: Option? = options.firstOrNull { it.outgoing && it.takes == null }
+    val discard: Option? = options.firstOrNull { it.isDiscard && !it.outgoing }
+    /** Life's "No reply needed". */
+    val closes: Option? = options.firstOrNull { it.isNoReplyNeeded(true) && it.id != discard?.id }
+    /** The other one-tap answers that send nothing, in the card's order. */
+    val others: List<Option> = options.filter {
+        it.id !in setOfNotNull(send?.id, discard?.id, closes?.id) && !it.isPutOff && !it.isOverflowMenuAction(true) &&
+            !it.outgoing && it.takes == null && !(it.role == Role.NOT_YET && (it.askAgainAt ?: askAgainAt) == null)
+    }
+    /** What ••• holds besides. */
+    val menu: List<Option> = overflowMenuOptions(options.filter { it.id != discard?.id }, isDraft = true)
+    /** When a one-tap Later brings it back; null: no Later, since Life names the time and the phone never picks one. */
+    val laterAt: Instant? = options.firstOrNull { it.isPutOff }?.askAgainAt ?: askAgainAt
+    val hasLater: Boolean get() = laterAt != null
+
+    fun isDrop(option: Option): Boolean = option.id != closes?.id && option.isDrop(true)
+    fun effect(option: Option, now: Instant, clock: HisClock): String? =
+        effect(option, option.id == closes?.id, isDrop(option), isDebt, null, askAgainAt, now, clock)
+    fun laterEffect(now: Instant, clock: HisClock): String? = laterAt?.let { clock.back(it, now) }
+
+    companion object {
+        fun answer(option: Option, ref: String, cardVersion: String) = AnswerRequest(ref, listOf(option.id), cardVersion)
+    }
+}
+
+/** One draft card of a chat page, whole (`read_messaging_chat_page`'s `drafts[]`): the card every other surface shows. */
+@Serializable data class DraftCard(
+    val requestForOwner: String,
+    val cardVersion: String,
+    val at: WireInstant? = null,
+    val title: String? = null,
+    val question: String? = null,
+    val context: String? = null,
+    val deadline: WireInstant? = null,
+    val matter: String? = null,
+    val multiSelect: Boolean = false,
+    val notSent: String? = null,
+    val options: List<Option> = emptyList(),
+    val remainderOf: String? = null,
+    /** His own typed card, never Life's draft. */
+    val typed: Boolean = false,
+    val handEditedAt: String? = null,
+    val bubblesByOwner: List<Int> = emptyList(),
+    val laterUntil: WireInstant? = null,
+    val askAgainAt: WireInstant? = null,
+    val wroteSince: RequestForOwner.WroteSince? = null,
+    /** The draft as stored; null when this app cannot read it: then nothing here sends it. */
+    @Serializable(with = DraftReader::class) val draft: Draft? = null,
+    val edits: List<String> = emptyList(),
+    val revision: RequestForOwner.Revision? = null,
+    /** Life's own rule for whether his change can go to its asker. */
+    val isRevisable: Boolean = false,
+    val isRecipientGuessed: Boolean = false,
+    val isPayment: Boolean = false,
+) {
+    val canRevise: Boolean get() = isRevisable && draft != null && revision?.state != RequestForOwner.Revision.State.REDOING
+    /** Send waits while Life redrafts it: someone wrote since, and it is not his own typed card. */
+    val isRedrafting: Boolean get() = wroteSince != null && !typed
+
+    /** His newest change first: `sent`, his words still on their way, then Life's `revision`. */
+    fun change(sent: String?): DraftChange? = sent?.let { DraftChange(it, DraftChange.State.REDOING) } ?: revision?.change
+
+    companion object {
+        /** Its newer fields are read one by one: one in a shape this app does not know is none, never a failed page. */
+        private val TOLERANT = setOf("draft", "edits", "revision", "isRevisable", "isRecipientGuessed", "isPayment")
+
+        fun of(o: JsonObject): DraftCard = wireJson.decodeFromJsonElement<DraftCard>(JsonObject(o - TOLERANT)).copy(
+            draft = o["draft"]?.let { runCatching { wireJson.decodeFromJsonElement(DraftReader, it) }.getOrNull() },
+            edits = o.orNull("edits") ?: emptyList(), revision = o.orNull("revision"), isRevisable = o.orNull("isRevisable") ?: false,
+            isRecipientGuessed = o.orNull("isRecipientGuessed") ?: false, isPayment = o.orNull("isPayment") ?: false,
+        )
+    }
+}

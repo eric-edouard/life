@@ -707,7 +707,9 @@ public final class LifeThread {
         for e in pending where e.phase == .answered {
             if let number = e.entry, numbers.contains(number) { rowIDs[number] = e.id }
         }
-        pending.removeAll { $0.phase == .answered && $0.entry.map(numbers.contains) == true }
+        // A read asked before Life answered can land after its answer: this phone's copy goes only once a read has it too.
+        let settled = Set(refreshed.filter(Self.isSettled).map(\.id))
+        pending.removeAll { $0.phase == .answered && $0.entry.map(settled.contains) == true }
         for (number, emoji) in reacted
         where read.first(where: { $0.id == number }).flatMap(Self.ownerReaction) == emoji { reacted[number] = nil }
         save()
@@ -762,8 +764,13 @@ public final class LifeThread {
     /// Whether an ask is active or reconnecting.
     public var isWorking: Bool { entries.contains { $0.phase == .sending } }
 
+    /// Not one this phone already saw end, whose record is only older. One still under way here counts: a Stop that
+    /// never reached Life can be tapped again.
     private var stoppableWireKey: String? {
-        wire.last(where: { $0.answer == nil && $0.error == nil })?.askKey
+        wire.last { w in
+            w.answer == nil && w.error == nil
+                && !pending.contains { $0.phase != .sending && ($0.entry == w.id || isTheAsk($0, w)) }
+        }?.askKey
     }
 
     /// Whether the active turn has a stoppable key (`pending` or the latest running `wire` turn carrying an `askKey`).

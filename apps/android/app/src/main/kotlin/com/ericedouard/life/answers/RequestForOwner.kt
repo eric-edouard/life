@@ -1,0 +1,379 @@
+package com.ericedouard.life.answers
+
+import kotlinx.serialization.Serializable
+
+/** What a card is, for its look and what it may be answered with (`RequestForOwnerGroup`, `core/request-for-owner-group.ts`). */
+@Serializable(with = RequestForOwnerGroup.Reader::class)
+enum class RequestForOwnerGroup(override val wire: String) : WireWord {
+    ENDING("ending"), NAME("name"), VOICE("voice"), FIX("fix"), AGENT_QUESTION("agent question"),
+    CONTACTS_CARD("contacts card"), GUESSED_PERSON("guessed person"), NEW_MATTER("new matter"), SAME_PERSON("same person"),
+    AT_ORGANIZATION("at organization"), YOUR_MOVE("your move"), UNKNOWN("unknown");
+
+    object Reader : WireWordReader<RequestForOwnerGroup>("RequestForOwnerGroup", entries, UNKNOWN)
+}
+
+/** Where a card stands on his opening screen (`openingPartOf`, `memory/opening-part.ts`). */
+@Serializable(with = OpeningPart.Reader::class)
+enum class OpeningPart(override val wire: String) : WireWord {
+    NOW("now"), QUESTIONS("questions"), DONE("done"), UNKNOWN("unknown");
+
+    object Reader : WireWordReader<OpeningPart>("OpeningPart", entries, UNKNOWN)
+}
+
+/** An answer's icon by its key (`ANSWER_ICONS`, `records/answer-icon.ts`); a key this app does not know draws nothing. */
+@Serializable(with = AnswerIcon.Reader::class)
+enum class AnswerIcon(override val wire: String) : WireWord {
+    SEND("send"), DONE("done"), AGENT("agent"), START("start"), NO("no"), LATER("later"), DROP("drop"), OPEN("open"),
+    PERSON("person"), PEOPLE("people"), ORGANIZATION("organization"), LINK("link"), HIDE("hide"), DATE("date"),
+    PLACE("place"), ADD_TO_CALENDAR("add_to_calendar"), UNKNOWN("unknown");
+
+    object Reader : WireWordReader<AnswerIcon>("AnswerIcon", entries, UNKNOWN)
+}
+
+/** A person or an organization Life has a ref for, as every read names them (`Party`, `memory/party.ts`). */
+@Serializable data class Party(
+    val ref: String,
+    val name: String,
+    val kind: Kind,
+    val line: String? = null,
+    val picture: Picture? = null,
+) {
+    @Serializable(with = Kind.Reader::class)
+    enum class Kind(override val wire: String) : WireWord {
+        PERSON("person"), ORGANIZATION("organization"), UNKNOWN("unknown");
+
+        object Reader : WireWordReader<Kind>("Party.Kind", entries, UNKNOWN)
+    }
+
+    @Serializable data class Picture(val id: String)
+
+    /** The owner himself, as every read names him. */
+    val isOwner: Boolean get() = ref == "person:me"
+}
+
+/**
+ * A card Life asks him, whole: what is shown, and what each answer does (`memory/owner-requests/requests-for-owner.ts`;
+ * the iPhone's `RequestForOwner.swift`). Its rules are in `CardRules.kt`, its words in `CardWords.kt`.
+ */
+@Serializable data class RequestForOwner(
+    val ref: String,
+    /** Digest of what the card says and does: an acting answer names it, so he never answers words he did not see. */
+    val cardVersion: String,
+    /** The card's opaque id a push carries, never its `ref`. */
+    val pushId: String? = null,
+    val group: RequestForOwnerGroup,
+    val openingPart: OpeningPart? = null,
+    val title: String,
+    val question: String,
+    val asker: String,
+    /** The registered agent that asked; null for Life's own requests. */
+    val agent: String? = null,
+    val at: WireInstant? = null,
+    /** When a Later or a Not yet brings it back, Life's choice. */
+    val askAgainAt: WireInstant? = null,
+    val deadline: WireInstant? = null,
+    /** The option its asker goes on with past the deadline. */
+    val onSilence: String? = null,
+    /** Why it asks, in Markdown, with `life:` links (`lifeLinks`). */
+    val context: String? = null,
+    /** A new matter's goal, the one Start hands the agent. */
+    val goal: String? = null,
+    @Serializable(with = DraftReader::class) val draft: Draft? = null,
+    val head: Head? = null,
+    val replaces: String? = null,
+    val isPlan: Boolean = false,
+    val plan: List<PlanStep> = emptyList(),
+    val gathered: Gathered? = null,
+    /** The names a name check asks about, as they were said. */
+    val about: List<String> = emptyList(),
+    val said: Said? = null,
+    /** An ending: what came since the open step. */
+    val since: Said? = null,
+    val onMatters: List<MatterRef> = emptyList(),
+    val options: List<Option>,
+    val clips: List<Clip>,
+    val conversations: Int? = null,
+    val likelyPeople: List<Party>,
+    /** Who a guessed person may be instead, offered first; never who the card is about. */
+    val suggestedPeople: List<Party> = emptyList(),
+    val voiceGuesses: List<VoiceGuess> = emptyList(),
+    val links: List<String>,
+    val session: String? = null,
+    val lifeLinks: List<LifeLink> = emptyList(),
+    val matter: MatterRef? = null,
+    val icon: String? = null,
+    val subject: String? = null,
+    val ridesOn: RidesOn? = null,
+    val networkIdentity: NetworkIdentity? = null,
+    val contactsCard: ContactsCard? = null,
+    /** Who the draft goes to is Life's guess, asked beside it: while it stands, nothing sends. */
+    val confirm: List<RequestForOwner> = emptyList(),
+    val needs: List<Need> = emptyList(),
+    val doneSeen: DoneSeen? = null,
+    val doneSeenBy: DoneSeenBy? = null,
+    /** His "Change something…" being answered: his words and where it stands. */
+    val revision: Revision? = null,
+    /** On the new card that answered his change: his words. */
+    val revised: Revised? = null,
+    val ask: String? = null,
+    /** The option Life suggests. */
+    val recommended: String? = null,
+    /** He may tick several and send them together with Done; its plain no stays one tap. */
+    val multiSelect: Boolean = false,
+    val replacedBy: String? = null,
+    /** Its quick edits, a few words each: a tap asks for the draft redone. */
+    val edits: List<String> = emptyList(),
+    val changed: List<Change> = emptyList(),
+    /** When he last wrote the draft's words himself. */
+    val handEditedAt: String? = null,
+    val bubblesByOwner: List<Int> = emptyList(),
+    val laterUntil: WireInstant? = null,
+    /** Someone wrote in the chat since: Life redrafts it, and Send waits. */
+    val wroteSince: WroteSince? = null,
+    val desktopSurface: DesktopSurface? = null,
+    val computerHandoff: ComputerHandoff? = null,
+) {
+    @Serializable data class Option(
+        val id: String,
+        val label: String,
+        val askAgainAt: WireInstant? = null,
+        /** What picking it closes in Life, computed before the tap. */
+        val closes: Closure? = null,
+        /** Choosing it sends, pays, books, deletes or changes something. */
+        val outgoing: Boolean = false,
+        /** His pick of it alone writes the card's event into his calendar. */
+        val adds: Boolean = false,
+        /** His pick of it alone is his word that he did the step: Life looks for it done. */
+        val looks: Boolean = false,
+        /** The card's own sign-in form answers it once the site shows him signed in, never his tap alone. */
+        val signsIn: Boolean = false,
+        /** This phone checks it is him before the answer goes with `ownerVerified`. */
+        val verifiesOwner: Boolean = false,
+        /** This phone unlocks his computer before the answer goes with `ownerVerified`. */
+        val unlocksHost: Boolean = false,
+        /** Opens his computer's screen here and answers nothing. */
+        val showsComputer: Boolean = false,
+        /** What his answer must carry besides the option. */
+        val takes: Takes? = null,
+        /** His pick of it alone is his word that the step or matter is done. */
+        val ends: Ends? = null,
+        /** The asker's plain no; on a card of several picks it answers alone. */
+        val plainNo: Boolean = false,
+        /** Only the draft goes: nothing is sent, the reply stays owed. */
+        val discards: Boolean = false,
+        val role: Role? = null,
+        val icon: AnswerIcon? = null,
+    ) {
+        /** What its button says once Life has done it. */
+        val doneLabel: String get() = if (outgoing) "Sent" else if (icon == AnswerIcon.DROP) "Dropped" else "Done"
+
+        /** A put-off, by its role alone: the card's own Later stands for it. */
+        val isPutOff: Boolean get() = role == Role.LATER || role == Role.PUT_OFF
+        val isDiscard: Boolean get() = role == Role.DISCARD || discards
+
+        @Serializable(with = Takes.Reader::class)
+        enum class Takes(override val wire: String) : WireWord {
+            PERSON("person"), NOTE("note"), PERSON_OR_NAME("person or name"), UNKNOWN("unknown");
+
+            object Reader : WireWordReader<Takes>("Takes", entries, UNKNOWN)
+        }
+
+        @Serializable(with = Ends.Reader::class)
+        enum class Ends(override val wire: String) : WireWord {
+            STEP("step"), MATTER("matter"), UNKNOWN("unknown");
+
+            object Reader : WireWordReader<Ends>("Ends", entries, UNKNOWN)
+        }
+
+        @Serializable(with = Role.Reader::class)
+        enum class Role(override val wire: String) : WireWord {
+            LATER("later"), START("start"), DECLINE("decline"), ORGANIZATION("organization"), SEND("send"),
+            NO_REPLY("no-reply"), NOT_YET("not-yet"), PUT_OFF("put-off"), RUN_CHECK("run-check"),
+            SHOW_ON_COMPUTER("show-on-computer"), DISCARD("discard"), UNKNOWN("unknown");
+
+            object Reader : WireWordReader<Role>("Role", entries, UNKNOWN)
+        }
+
+        @Serializable data class Closure(
+            val action: Action,
+            val matter: Matter? = null,
+            val matterOutcome: MatterOutcome,
+            val remainingSteps: Int,
+            val steps: List<Step>,
+            val todoItems: List<TodoItem>,
+        ) {
+            @Serializable(with = Action.Reader::class)
+            enum class Action(override val wire: String) : WireWord {
+                DONE("done"), DROP("drop"), UNKNOWN("unknown");
+
+                object Reader : WireWordReader<Action>("Closure.Action", entries, UNKNOWN)
+            }
+
+            @Serializable(with = MatterOutcome.Reader::class)
+            enum class MatterOutcome(override val wire: String) : WireWord {
+                CLOSES_MATTER("closes_matter"), KEEPS_MATTER_OPEN("keeps_matter_open"), NO_MATTER("no_matter"), UNKNOWN("unknown");
+
+                object Reader : WireWordReader<MatterOutcome>("Closure.MatterOutcome", entries, UNKNOWN)
+            }
+
+            @Serializable data class Matter(val id: String, val name: String)
+            @Serializable data class Step(val kind: String, val ref: String, val text: String)
+            @Serializable data class TodoItem(val ref: String, val text: String)
+        }
+    }
+
+    /** A draft card's chat as the card heads it. */
+    @Serializable data class Head(val network: String, val name: String)
+
+    /** One step of a plan: who does it, its words, when, and where it happens. */
+    @Serializable data class PlanStep(val text: String, val by: By, val `when`: String? = null, val channel: String? = null) {
+        @Serializable(with = By.Reader::class)
+        enum class By(override val wire: String) : WireWord {
+            AGENT("agent"), OWNER("owner"), UNKNOWN("unknown");
+
+            object Reader : WireWordReader<By>("PlanStep.By", entries, UNKNOWN)
+        }
+
+        /** The row as TalkBack reads it. */
+        val spoken: String get() {
+            val who = when (by) { By.OWNER -> "You: "; By.AGENT -> "The agent: "; By.UNKNOWN -> "" }
+            return listOfNotNull(who + text, `when`, channel).joinToString(", ")
+        }
+    }
+
+    @Serializable data class Gathered(val text: String)
+
+    /** One line said: who, to whom, when (an instant, or a day), where, verbatim. */
+    @Serializable data class Said(
+        val at: String? = null,
+        val timeZone: String? = null,
+        val by: String? = null,
+        val channel: String? = null,
+        val text: String,
+        val to: String? = null,
+    )
+
+    @Serializable data class MatterRef(val id: String, val name: String, val important: Boolean = false, val icon: String? = null)
+
+    /** A voice's clip, with its words as the voice server times them. */
+    @Serializable data class Clip(
+        val at: WireInstant? = null,
+        val timeZone: String? = null,
+        val until: WireInstant? = null,
+        val text: String,
+        val audio: Audio? = null,
+        val words: List<List<Long>>? = null,
+        val conversation: String? = null,
+        val before: Before? = null,
+    ) {
+        @Serializable data class Audio(val jobId: String, val start: Double, val end: Double)
+        @Serializable data class Before(val by: String? = null, val text: String)
+    }
+
+    @Serializable data class VoiceGuess(val person: Party, val why: String? = null)
+
+    /** A `life:` link of `context`: the ref `fetch` opens, and what it names. */
+    @Serializable data class LifeLink(val ref: String, val kind: Kind) {
+        @Serializable(with = Kind.Reader::class)
+        enum class Kind(override val wire: String) : WireWord {
+            APPOINTMENT("appointment"), ASK("ask"), CHAT("chat"), CONVERSATION("conversation"),
+            REQUEST_FOR_OWNER("requestForOwner"), EPISODE("episode"), FILE("file"), INSTRUCTION("instruction"),
+            MATTER("matter"), MESSAGE("message"), OBSERVATION("observation"), PAYMENTS("payments"), PERSON("person"),
+            SLIP("slip"), TURN("turn"), UNIT("unit"), VISUAL("visual"), UNKNOWN("unknown");
+
+            object Reader : WireWordReader<Kind>("LifeLink.Kind", entries, UNKNOWN)
+        }
+    }
+
+    @Serializable data class RidesOn(
+        val observations: Int, val matters: Int, val pages: Int, val matterIds: List<String> = emptyList(),
+    )
+
+    /** Who a person check is about, or the chat a draft goes into, as its network shows it. */
+    @Serializable(with = NetworkIdentity.Reader::class)
+    data class NetworkIdentity(
+        val network: String? = null,
+        val handle: String? = null,
+        val shownName: String? = null,
+        val chat: String? = null,
+        val newest: Newest? = null,
+        val openUrl: String? = null,
+        val party: Party? = null,
+    ) {
+        @Serializable data class Newest(val at: WireInstant? = null, val by: String? = null, val text: String? = null)
+
+        object Reader : FieldByFieldReader<NetworkIdentity>("NetworkIdentity", {
+            NetworkIdentity(
+                it.orNull("network"), it.orNull("handle"), it.orNull("shownName"), it.orNull("chat"), it.orNull("newest"),
+                it.orNull("openUrl"), it.orNull("party"),
+            )
+        })
+    }
+
+    @Serializable data class ContactsCard(val name: String, val handles: List<String>)
+
+    /** Life's outcome on a step it sees done itself: never his answer. */
+    @Serializable data class DoneSeen(val state: State, val line: String? = null) {
+        @Serializable(with = State.Reader::class)
+        enum class State(override val wire: String) : WireWord {
+            LOOKING("looking"), SEEN("seen"), MAYBE("maybe"), NOT_FOUND("not_found"), UNKNOWN("unknown");
+
+            object Reader : WireWordReader<State>("DoneSeen.State", entries, UNKNOWN)
+        }
+    }
+
+    /** How Life sees the step done: in his accounts, on his computer, or by his word alone. */
+    @Serializable(with = DoneSeenBy.Reader::class)
+    enum class DoneSeenBy(override val wire: String) : WireWord {
+        ACCESS("access"), PAYMENT("payment"), TAP("tap"), UNKNOWN("unknown");
+
+        object Reader : WireWordReader<DoneSeenBy>("DoneSeenBy", entries, UNKNOWN)
+    }
+
+    @Serializable data class Revision(val at: String, val words: String, val state: State) {
+        @Serializable(with = State.Reader::class)
+        enum class State(override val wire: String) : WireWord {
+            REDOING("redoing"), NOT_CHANGED("not_changed"), UNKNOWN("unknown");
+
+            object Reader : WireWordReader<State>("Revision.State", entries, UNKNOWN)
+        }
+    }
+
+    @Serializable data class Revised(val at: String, val words: String)
+
+    @Serializable data class WroteSince(val at: String)
+
+    /** What changed on a card that replaces another (`CHANGES`, `memory/owner-requests/request-submission.ts`). */
+    @Serializable(with = Change.Reader::class)
+    enum class Change(override val wire: String) : WireWord {
+        DEADLINE("deadline"), CONDITION("condition"), OPTION("option"), MESSAGE("message"), EDIT_TAP("edit:tap"),
+        EDIT_WORDS("edit:words"), EDIT_HAND("edit:hand"), UNKNOWN("unknown");
+
+        object Reader : WireWordReader<Change>("Change", entries, UNKNOWN)
+    }
+
+    /** Where Life shows a step handed to his computer. */
+    @Serializable(with = DesktopSurface.Reader::class)
+    enum class DesktopSurface(override val wire: String) : WireWord {
+        MENU_BAR("menu-bar"), TRAY("tray"), UNKNOWN("unknown");
+
+        object Reader : WireWordReader<DesktopSurface>("DesktopSurface", entries, UNKNOWN)
+    }
+
+    /** A step handed from this phone to Life on his computer ("Show on my computer"). */
+    @Serializable data class ComputerHandoff(
+        val id: String,
+        val title: String,
+        val state: State,
+        val requestedAt: WireInstant,
+        val acknowledgedAt: WireInstant? = null,
+        val nextStep: String? = null,
+    ) {
+        @Serializable(with = State.Reader::class)
+        enum class State(override val wire: String) : WireWord {
+            PENDING("pending"), SHOWN("shown"), UNKNOWN("unknown");
+
+            object Reader : WireWordReader<State>("ComputerHandoff.State", entries, UNKNOWN)
+        }
+    }
+}

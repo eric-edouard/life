@@ -34,7 +34,7 @@ export function* packetsIn(
         span[1] <= to &&
         !quiet.some((q) => overlaps(q, span))
       ) {
-        yield { at, data: packets[k] ?? new Uint8Array() };
+        yield { at, data: packets[(run.skip ?? 0) + k] ?? new Uint8Array() };
       }
     }
   }

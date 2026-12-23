@@ -260,7 +260,8 @@ pairing code on `life/pair/1` and binds the phone's endpoint ids (one per app pr
 them; every other id is closed before a byte reaches the connector's port, where the same tokens gate every stream as
 any caller; the pairing
 QR carries the Mac's id; the iPhone dials with one key per process role, derived from one secret kept in its Keychain
-group, and asks to use the local network so the path can go direct), the web address (`host/http/web-address.ts`: the
+group, and asks to use the local network so the path can go direct; the Android app dials with one key, from a secret
+sealed by a key of Android's Keystore), the web address (`host/http/web-address.ts`: the
 web relay, by its pinned id alone, on `life/web/1` to the TLS port and `life/acme/1` for Let's Encrypt's token), his
 tailnet, optionally a tunnel he controls.
 
@@ -345,9 +346,15 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   metadata (both devices' IP addresses, their endpoint ids, when they connect and how much moves), never content,
   encrypted end to end between the two keys. An install that never pairs a phone sends it nothing. Off with the
   connector (`connector.off: true`).
+- To Cloudflare (`1.1.1.1`), Google (`8.8.8.8`) and Quad9 (`9.9.9.9`), public name servers, from this computer and from
+  his phone, iPhone or Android: the question where the relay above is, only when the network's own name servers can't
+  be read or don't answer. They see the asker's IP address and the relay's name, never content, an endpoint id or a word
+  of his. iroh asks them by itself (its resolver's default, iroh 1.4.1) and its bindings have no switch for it. Off with
+  the connector (`connector.off: true`) on the computer; on a phone, with its pairing over the Mac link.
 - To his own paired iPhone, over that same encrypted link alone, only while he has it open there and once he turned it on: his computer's screen
-  (`GET /computer-screen`, `host/http/computer-screen-routes.ts`; below). Nobody else gets it, and nothing keeps it. Off:
-  turn off "Screen on your phone" (`host.screenOnPhone`: no view opens, an open one ends within a second), close it, Stop
+  (`GET /computer-screen`, `host/http/computer-screen-routes.ts`; below), and, while Settings → Computer is the page in front of
+  him on that iPhone, one small picture of it about every 5 s (`GET /computer-screen/still`; a Mac only). Nobody else gets it, and nothing keeps it. Off:
+  turn off "Screen on your phone" (`host.screenOnPhone`: no view opens, no small picture is taken, an open one ends within a second), close it, Stop
   in the menu bar (on Windows, on the iPhone icon by the clock), or turn off Screen Recording for Life in System Settings
   (Windows has no such switch).
 - For the web address (`host/http/web-address.ts`), from the first phone pairing on, with the connector on; off with
@@ -549,9 +556,20 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   location to Never in the iPhone's Settings (Privacy & Security → Location Services), which records no place at all, or
   pause recording.
 - From the Android app, a pairing QR is read by Google Play services' code scanner
-  (`apps/android/app/src/main/kotlin/com/ericedouard/life/MainActivity.kt`), which reads the code on the phone; Play
+  (`apps/android/app/src/main/kotlin/com/ericedouard/life/pairing/PairingRoute.kt`), which reads the code on the phone; Play
   services may send Google its own usage data about the scanner. Off: open or paste the pairing link instead of
   scanning.
+- The Android app keeps the last page of his thread and his design on the phone, to show before Life answers again
+  (`apps/android/app/src/main/kotlin/com/ericedouard/life/ReadCache.kt`): in the app's own files, never backed up,
+  deleted when the pairing ends. A link he taps in Life's words opens in the phone's app for it (a browser, mail, the
+  dialer), which then sees its address.
+- The Android app's notifications of his thread (the words of an answer to his ask, never a card) are made on the phone, from
+  what it reads of Life itself: no push service sees them. Android keeps them until he opens the thread, dismisses them
+  or pairs again; what was notified is kept as entry ids, never words. Off: Android's notification settings
+  for Life, or sync off.
+- When he chooses his Omi in the Android app, Android asks him to let Life use it as this phone's companion device: Android then watches for that Omi's Bluetooth
+  address and wakes Life when it is near (`apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/PendantPresence.kt`).
+  It stays on the phone; nothing is sent. Off: refuse it, or remove Life's companion device in Android's settings.
 - Claude Code and Codex, when Life runs them on his subscription (its model calls), send Anthropic and
   OpenAI their own usage telemetry besides the calls themselves. Off: turn telemetry off in that CLI's own settings.
 - To a registered agent's runtime on the embedded T3: Codex, which sends its turns to OpenAI on his ChatGPT sign-in, or
@@ -779,7 +797,9 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   After Sleep now no tick holds again until his own keyboard or mouse input, so a dark wake stays asleep. Drag-to-Trash leaves the rule and `SleepDisabled`: `bun life settings never-sleep
   revoke` removes both. Windows needs no rule: Life changes only his active plan's lid and sleep values and puts his
   own back when he turns it off or uninstalls Life; a value it can't read holds nothing, so none is ever made up.
-- Unlock from iPhone (`host.unlockFromPhone`, off by default, his yes of 21 Dec 2026) adds a root helper
+- Unlock from iPhone (`host.unlockFromPhone`, off by default, his yes of 21 Dec 2026) is paused since 23 Dec 2026
+  (`UNLOCK_PAUSED`): Life installs, challenges and grants nothing, and only repairs or removes what a Mac already has.
+  What it is when installed: it adds a root helper
   (`/Library/PrivilegedHelperTools/app.life.unlock`, verbs `challenge`, `grant`, `repair` only, each a literal sudoers
   line in `/etc/sudoers.d/life-unlock`) and an authorization plug-in (`/Library/Security/SecurityAgentPlugins/LifeUnlock.bundle`)
   appended last to the lock screen's right (`system.login.screensaver`), all installed by one admin prompt showing the
@@ -799,7 +819,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   lock screen, so only a grant his phone signed presses anything (a bad one burns the challenge); each such unlock may
   count one failed password attempt. `bun life settings unlock remove` takes every piece out.
 - See my computer (his "full on, full disk access, full permission" of 22 Dec 2026) lets his iPhone see this Mac's screen
-  and use its mouse and keyboard, whole: no app or window is held back, and no Face ID is asked (his choice). Both routes
+  and use its mouse and keyboard, whole: no app or window is held back, and no Face ID is asked (his choice). Its three routes
   take his phone's app only (the `phone` claim) and only over the Mac link, checked by the socket the link itself
   opened (`isOverMacLink`): the same phone's token through the web address or the tunnel is refused, and so is every
   agent, connected app and the main session. Whoever holds his unlocked, paired iPhone therefore holds this Mac: revoke
@@ -807,7 +827,11 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   Recording and Accessibility grants, and runs only while he watches. It ends on his close, 10 s of the phone's silence,
   Stop, another phone, the token's end, a revoked phone or a locked screen, and lets go of every button first. A
   sign with Stop is in the menu bar for exactly as long. Screen, taps and words are never stored, logged or shown to a model: one
-  `owner-changes.jsonl` line says when and how long. An agent on a full turn already runs as him on this Mac, so Life.app's
+  `owner-changes.jsonl` line says when and how long. The small picture in Settings → Computer (his ask of 23 Dec 2026) has the
+  same guards and none of the hands: a second run of the helper takes it, at most 640 pixels wide, and leaves; it wakes no
+  display and asks for no permission. Locked, or locked while it was taken, it sends nothing. It is no view, so Life's sign
+  isn't in the menu bar and no line is written; what macOS itself shows for a screen capture is macOS' own. The iPhone keeps it in memory, only
+  for that visit to the page, and drops it when Life leaves the screen. An agent on a full turn already runs as him on this Mac, so Life.app's
   two grants may reach what it starts: it can do whatever those permissions allow, with or without this.
   On Windows (`life-screen.exe` beside `life.exe`, `apps/windows-screen`) no grant exists to ask for: any program of his may
   read the screen and send input, Life's only to his phone, while he watches. Windows draws its own capture border around
@@ -911,7 +935,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   answer through the same guard; the line only names the card to the turn's own live stream (code, no model), and
   his phone starts the check only while its entry is on screen and the app active, and answers only that card.
 - Asks to unlock his computer (`ask_owner_to_unlock_host`, `host/owner-requests/unlock-host-ask.ts`; his "go ahead,
-  build it" and "remote unlock, yes" of 21 Dec 2026): an agent, the main session or a connected app may ask, on the
+  build it" and "remote unlock, yes" of 21 Dec 2026): paused with Unlock from iPhone, so every new ask is refused as
+  `unavailable`. What it is otherwise: an agent, the main session or a connected app may ask, on the
   same doors and turn rules as `request_owner_face_id` (never a stranger-started read-only turn); only his Face ID tap
   on his phone unlocks. It is an ask, never an act: one fixed card whose Unlock option carries `verifiesOwner` and the
   internal `unlocksHost` mark (refused on `submit_request_for_owner`), never confirmed inline in Ask Life (no hold, no
@@ -935,7 +960,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   reconnects (`reconnect_messaging_network`: phone pairing code, QR, one-time login code, or LINE's remembered Mac form
   PIN) are exposed on `/mcp`, gated to his verified phone token (`isHisPhone`, never agents or other apps).
 - A one-off project's backup carries its working files, not its git history (life#1607), and leaves out any file starting `.env`. A secret kept in another file is in the backup; no scan runs. A vault for project secrets is life#1601.
-- The Mac link's relay forwards the iPhone app's traffic when a direct path fails. It is encrypted end to end between
+- The Mac link's relay forwards the phone app's traffic, iPhone or Android, when a direct path fails. It is encrypted end to end between
   the Mac's and the phone's keys, so the relay can't read it. It sees metadata: the devices' IP addresses, when they
   connect and how much data moves. It is n0's public relay. Only a phone that
   proved a live pairing code reaches the connector's port; revoking a phone (`revokePairedApp`) ends its

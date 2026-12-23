@@ -77,10 +77,10 @@
     "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded",
     "sha256": "9b121d65697cc42f7733b7d03aa13ddb366d2a106936049806fad9d0b5951a3f"
   },
-  "life-first-message.v1.md": {
+  "life-first-message.v2.md": {
     "receipt": "prompts/rechecks/life-first-message.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage life-first-message: 5/5 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs, 23 Dec 2026)",
-    "sha256": "7e5f7d26999b3fb0fd35e8aa6b07807f96f345a8f35f9ecc28d28794e337277f"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage life-first-message: 9/9 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs, 23 Dec 2026), after one run stopped on first-message-old-matter-becomes-possible: right news, but it linked the note, not the matter",
+    "sha256": "76dd65c17178d21c36e47e552204e19fafc2e80e4a6c5eb0e0a1457aa74ccb88"
   },
   "life-voice.v1.md": {
     "rechecked": "none: life-voice.md renamed, text unchanged (10 Dec 2026)",

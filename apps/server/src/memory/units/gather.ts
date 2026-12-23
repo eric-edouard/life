@@ -50,6 +50,9 @@ import { voiceNames, voiceUnitsOf } from "./voice-units";
  * (`describeFiles`) only on messages of these days: an older one stays a tag. Today's are described on arrival too.
  */
 export const DAYS = 7;
+/** The instant from which messages' files are read (`DAYS`): an older one is never read on its own. */
+export const filesReadSince = (): Date =>
+  dayStart(lastDays(clock(), DAYS).from);
 
 /**
  * The evidence of a window of local days: every source (the voice server,
@@ -108,7 +111,7 @@ export async function gather(
       )
     : [];
   // The recent messages' files are described, then every message's shown; only a chat's audio is heard.
-  const recent = dayStart(lastDays(clock(), DAYS).from).toISOString();
+  const recent = filesReadSince().toISOString();
   const readable = read.flatMap(({ events, s }) =>
     events.map((e) => asChatOrNot(e, s.kind === "chat"))
   );

@@ -1,0 +1,332 @@
+{
+  "id": "transcription",
+  "label": "Transcription",
+  "summary": "How sound recorded by the pendant becomes a stored conversation with words, times and speakers.",
+  "details": "The owner wears a pendant and later finds each conversation as text, with who spoke and the sound to play again.\n\nThree problems shape the design. The pendant erases what the phone confirms, so the phone confirms only what it has stored. Most recorded time is not speech, so the phone selects speech before anything is transcribed. No local model here covers every language, so the owner chooses between three modes: everything on the computer, only other languages in the cloud, or everything in the cloud.\n\nThe default is on the computer. That needs a Mac with Apple silicon, macOS 14 and 16 GB of memory, or a Windows PC with a local speech model installed. A failure of the local models never sends sound to the cloud.\n\nNo later step rewrites the words. A misheard word stays in the transcript, and the AI that extracts facts is told that transcripts contain such errors.",
+  "product": [
+    "capture.transcription",
+    "capture.pendant"
+  ],
+  "technical": [
+    "phone.recording.pendant",
+    "phone.recording.storage",
+    "voice.intake",
+    "voice.transcription",
+    "voice.speech",
+    "voice.storage",
+    "host.sources.voice"
+  ],
+  "steps": [
+    {
+      "id": "record",
+      "label": "Pendant recording",
+      "runs": "pendant",
+      "summary": "Records sound into the pendant's own memory, in numbered pages, even when the phone is out of reach.",
+      "details": "A Limitless Pendant or an Omi stores compressed sound (Opus, 16 kHz, one channel). Each page has a number that only goes up, so the phone can see that one is missing.\n\nA Limitless Pendant stops storing during silence by itself. When its memory is full, it stops recording until the phone has caught up.",
+      "code": [
+        "apps/ios/Kit/Sources/PendantProtocol/Message.swift",
+        "apps/ios/Kit/Sources/PendantProtocol/Omi.swift"
+      ]
+    },
+    {
+      "id": "copy",
+      "label": "Copy before erase",
+      "runs": "phone",
+      "summary": "Copies pages over Bluetooth, writes each to disk, and only then lets the pendant erase them.",
+      "details": "The pendant deletes every page up to the number the phone confirms. The phone therefore confirms only an unbroken run of pages: stored on disk, recorded as missing, or kept aside as raw bytes because they could not be read. If a copy arrives that differs from the stored one, confirmation stops there.\n\nAn unreadable page does not block the rest. If the app stops in the middle, the pendant still has what was not confirmed.\n\nException: Omi firmware 3.0.21 to 3.0.23 erases sound as soon as Bluetooth delivers it, before the phone has stored it. With those versions, a crash during a copy can lose sound.",
+      "code": [
+        "apps/ios/Kit/Sources/SourceStore/PageSink.swift",
+        "apps/ios/Kit/Sources/SourceStore/SourceStore.swift",
+        "apps/ios/Kit/Sources/Capture/DrainCoordinator+Drain.swift",
+        "apps/ios/Kit/Sources/PendantProtocol/Omi.swift"
+      ]
+    },
+    {
+      "id": "first-words",
+      "label": "First words of a request",
+      "runs": "voice",
+      "summary": "During a Hey Life request, shows provisional words from live sound. They are never the stored transcript.",
+      "details": "When the phone detects “Hey Life”, it sends the live sound to the computer in small parts. The local word model alone answers, without speaker or language detection, so the words can appear while the owner still speaks.\n\nThese words are only a preview. The stored words come later from the same sound through the normal path, where that part of the recording goes first. Detection on the phone is off by default.",
+      "code": [
+        "apps/ios/Kit/Sources/AudioPipeline/HeyLifeLiveWords.swift",
+        "apps/voice-server/src/transcribe/field-dictation.ts",
+        "apps/voice-server/src/routes/field-dictation.ts"
+      ],
+      "see": "hey-life"
+    },
+    {
+      "id": "select",
+      "label": "Speech selection",
+      "runs": "phone",
+      "summary": "Labels each second as speech or not, and keeps speech with one second of margin on both sides.",
+      "details": "Two detectors run on the iPhone: Silero, a small speech model, and Apple's sound classifier. A second counts as speech if either says so, because each finds speech the other misses. Loudness is not used: it removed a real phone call in tests.\n\nPauses under 3 seconds stay, so sentences are not cut apart. Sound no detector has reached counts as speech.\n\nQuiet ranges are cut out: the time when the owner dictates on the phone, or when the app plays a recording aloud. The raw sound still goes to the backup, but no model hears it. For the Android app and for calls on the computer, the voice server does this selection itself.",
+      "code": [
+        "apps/ios/Kit/Sources/Timeline/Activity.swift",
+        "apps/ios/Kit/Sources/AudioPipeline/SileroDetector.swift",
+        "apps/ios/Kit/Sources/AudioPipeline/ActivityAnalysis.swift",
+        "apps/ios/Kit/Sources/AudioPipeline/DerivedAudioWorker.swift"
+      ]
+    },
+    {
+      "id": "upload",
+      "label": "Upload of speech",
+      "runs": "phone",
+      "summary": "Sends pieces of at most about 90 seconds of speech to the voice server, each ending at a pause if possible.",
+      "details": "A piece ends at the last pause. Without one, after 60 seconds it ends inside a second without speech, and at 90 seconds at the next page end.\n\nEach piece names the pages it came from. The server refuses a page it already has, so an upload repeated after a lost connection creates nothing twice. Offline, the speech waits on the phone.\n\nThe untouched raw recording goes separately, on Wi-Fi or while charging, so it never delays new speech.",
+      "code": [
+        "apps/ios/Kit/Sources/Upload/SpeechFragment.swift",
+        "apps/ios/Kit/Sources/Upload/Uploader.swift",
+        "apps/ios/Kit/Sources/Upload/Uploader+Backup.swift",
+        "apps/ios/Kit/Sources/ServerAPI/ServerClient+Upload.swift"
+      ]
+    },
+    {
+      "id": "block",
+      "label": "Block of speech",
+      "runs": "voice",
+      "summary": "Joins pieces into one block, closed at 2 minutes of speech, at a pause, or 30 seconds after the last speech.",
+      "details": "Models work better on a longer stretch than on a few seconds, but a long wait delays the words. A block closes at 2 minutes of speech, at a 5-second pause once it holds a minute, or 30 seconds after its last speech. A Hey Life request closes sooner.\n\nThe block becomes one transcription job, and its sound is saved first. A retry therefore never needs the phone. Quiet ranges are checked again here and before every send, because one can arrive late.",
+      "code": [
+        "apps/voice-server/src/cut/cutter.ts",
+        "apps/voice-server/src/cut/audio.ts",
+        "apps/voice-server/src/store/quiet-ranges.ts",
+        "apps/voice-server/src/store/jobs.ts"
+      ]
+    },
+    {
+      "id": "choice",
+      "label": "Choice of transcriber",
+      "runs": "owner",
+      "summary": "The owner's setting decides: on the computer (default), cloud for other languages, or cloud for everything.",
+      "details": "The two cloud modes each need three things to agree: the owner's choice, a permission the host gives for exactly that choice, and an OpenRouter key. If one is missing, the mode is “on the computer”. An existing key alone permits nothing.\n\nThe choice is read again just before each send, so a change applies to blocks already waiting. Transcription can also be switched off: blocks then wait and nothing is lost.",
+      "code": [
+        "apps/voice-server/src/transcribe/config.ts",
+        "apps/voice-server/src/transcribe/jobs.ts",
+        "apps/server/src/host/processes/voice.ts",
+        "apps/server/src/host/platform/computer-facts.ts"
+      ]
+    },
+    {
+      "id": "local",
+      "label": "Local speech models",
+      "runs": "voice",
+      "summary": "Three models on the computer find who speaks when, the language of each turn, and the words with their times.",
+      "details": "Nemotron 3 divides the block into turns by speaker. VoxLingua107 names the language of each turn of at least one second. Parakeet Ultra writes the words of the whole block with their times. The speech model uses the graphics processor on a Mac and the main processor on a PC. A Windows PC can use Parakeet v3 instead.\n\nSix languages count as local: English, French, German, Spanish, Italian and Portuguese. In the default mode Parakeet also writes the turns in other languages, and those words can be wrong.\n\nBlocks are heard one at a time and give way to dictation and Hey Life. Models unused for 5 minutes leave memory. A failed block is tried three times, then marked failed; its sound stays.",
+      "code": [
+        "apps/voice-identity/app.py",
+        "apps/voice-server/src/transcribe/speech-service.ts",
+        "apps/voice-server/src/transcribe/job-sends.ts",
+        "apps/server/src/core/local-speech-languages.ts"
+      ]
+    },
+    {
+      "id": "cloud",
+      "label": "Cloud transcription",
+      "runs": "outside",
+      "summary": "Microsoft's MAI Transcribe 2.5, reached through OpenRouter, hears selected turns or the whole block.",
+      "details": "In the mixed mode, only turns of at least one second in an identified language outside the six leave the computer. They are cut out without margin, so neighbouring speech stays. In the full cloud mode the whole block goes, and MAI also separates the speakers.\n\nThe request asks for zero data retention and forbids data collection. Up to 100 words go with the sound to help spelling: the owner's vocabulary, then names of known people. The local models do not use that list.\n\nIt is billed by use. A send that may have been billed is never repeated: in the mixed mode, turns without an answer then stay without words.",
+      "code": [
+        "apps/voice-server/src/transcribe/mai.ts",
+        "apps/voice-server/src/transcribe/route-turns.ts",
+        "apps/voice-server/src/transcribe/hear-routed.ts",
+        "apps/voice-server/src/store/vocabulary.ts",
+        "apps/voice-server/src/transcribe/mai-slots.ts"
+      ]
+    },
+    {
+      "id": "merge",
+      "label": "One timed transcript",
+      "runs": "voice",
+      "summary": "Puts local and cloud words back in order, gives each a speaker, and converts them to clock time.",
+      "details": "Cloud words return with times inside the cut-out sound. They are moved back to their place in the block and replace the local words of those turns only. The speaker labels stay those of the local model.\n\nBecause silence was removed, second 40 of a block is not 40 seconds after its start. Each block therefore keeps a map from its own seconds to the time of day.\n\nThe transcript is saved once, in the same database transaction as its turns.",
+      "code": [
+        "apps/voice-server/src/transcribe/route-turns.ts",
+        "apps/voice-server/src/transcribe/transcript.ts",
+        "apps/voice-server/src/transcribe/turns.ts",
+        "apps/voice-server/src/transcribe/job-results.ts"
+      ]
+    },
+    {
+      "id": "names",
+      "label": "Names for the voices",
+      "runs": "voice",
+      "summary": "Compares each speaker's voice with people the owner has named. This always runs on the computer.",
+      "details": "The transcript only says “speaker 0” and “speaker 1”. Speaker recognition replaces these with a person when the voice is close enough and clearly closer than anyone else.\n\nIt is on by default and never uses the cloud, even when the words came from there.",
+      "code": [
+        "apps/voice-server/src/naming/excerpts.ts",
+        "apps/voice-server/src/speakers/recognize.ts"
+      ],
+      "see": "speakers"
+    },
+    {
+      "id": "group",
+      "label": "Conversations",
+      "runs": "voice",
+      "summary": "Groups turns into conversations: 5 minutes without speech, or a pause of the recording, ends one.",
+      "details": "Blocks are a technical unit and can cut a talk in two. Conversations are made from the times of speech instead, across blocks.\n\nA conversation counts as closed once the pendant's sound is known to be complete for 5 minutes after it. Until then it can still grow. Late sound or a correction by the owner can reopen it, and it normally keeps its identity, so what cites it remains valid.",
+      "code": [
+        "apps/voice-server/src/cut/grouping.ts",
+        "apps/voice-server/src/store/grouping.ts",
+        "apps/server/src/core/quiet.ts"
+      ]
+    },
+    {
+      "id": "read",
+      "label": "Reading into memory",
+      "runs": "computer",
+      "summary": "The host follows the voice server's changes, stores who spoke when, and fetches the words only to read them.",
+      "details": "The host asks for changes and waits up to a minute for an answer, so new turns arrive soon after transcription. After an outage it continues from its last position.\n\nIts local copy holds conversations, speakers and times, but no words. For each conversation and day it makes one unit, the item from which facts are extracted. The words are fetched from the voice server when a step needs them.\n\nIf a turn or a name changes, the unit counts as changed and is read again.",
+      "code": [
+        "apps/server/src/voice-server/voice-server-feed.ts",
+        "apps/server/src/voice-server/voice-store.ts",
+        "apps/server/src/memory/units/voice-units.ts",
+        "apps/server/src/memory/units/unit-words.ts",
+        "apps/server/src/host/watcher/watch.ts"
+      ],
+      "see": "facts"
+    },
+    {
+      "id": "storage",
+      "label": "Storage and recompression",
+      "runs": "stored",
+      "summary": "Keeps every block's sound, and makes the files smaller after 30 and 90 days.",
+      "details": "New blocks are stored at about 24 kbit/s. Each night after 04:00, up to 200 blocks are encoded again: at 16 kbit/s once 30 days old, and at 12 kbit/s from 90 days. A new file replaces the old one only if its length matches and it is smaller. This needs ffmpeg on the computer; without it, files stay as they are.\n\nRaw recordings more than 30 days old are removed from the computer only after a separate backup copy of them succeeded. Without a backup folder they all stay.",
+      "code": [
+        "apps/voice-server/src/backup/tiering.ts",
+        "apps/voice-server/src/store/tiering.ts",
+        "apps/voice-server/src/store/audio-store.ts",
+        "apps/voice-server/src/store/backups.ts"
+      ],
+      "see": "backups"
+    }
+  ],
+  "lines": [
+    {
+      "from": "record",
+      "to": "copy",
+      "label": "numbered pages"
+    },
+    {
+      "from": "copy",
+      "to": "first-words",
+      "label": "live sound after Hey Life"
+    },
+    {
+      "from": "copy",
+      "to": "select",
+      "label": "stored sound"
+    },
+    {
+      "from": "select",
+      "to": "upload",
+      "label": "kept speech"
+    },
+    {
+      "from": "upload",
+      "to": "block",
+      "label": "speech pieces"
+    },
+    {
+      "from": "block",
+      "to": "storage",
+      "label": "the block's sound"
+    },
+    {
+      "from": "block",
+      "to": "choice",
+      "label": "a waiting block"
+    },
+    {
+      "from": "choice",
+      "to": "local",
+      "label": "computer or mixed"
+    },
+    {
+      "from": "choice",
+      "to": "cloud",
+      "label": "full cloud: whole block"
+    },
+    {
+      "from": "local",
+      "to": "cloud",
+      "label": "mixed: other languages"
+    },
+    {
+      "from": "local",
+      "to": "merge",
+      "label": "words, turns, languages"
+    },
+    {
+      "from": "cloud",
+      "to": "merge",
+      "label": "words with times"
+    },
+    {
+      "from": "merge",
+      "to": "names",
+      "label": "turns by speaker"
+    },
+    {
+      "from": "merge",
+      "to": "group",
+      "label": "words in clock time"
+    },
+    {
+      "from": "names",
+      "to": "read",
+      "label": "who spoke"
+    },
+    {
+      "from": "group",
+      "to": "read",
+      "label": "conversations"
+    }
+  ],
+  "walk": [
+    {
+      "step": "record",
+      "note": "Mia wears the pendant and talks with Tom in a café for three minutes. The phone is in another room, so the pendant stores the sound itself."
+    },
+    {
+      "step": "copy",
+      "note": "Back near the phone, the pages arrive oldest first. Each is written to the phone's disk before the pendant may erase it."
+    },
+    {
+      "step": "select",
+      "note": "The iPhone keeps the talk and leaves out ten minutes of coffee machine and music around it."
+    },
+    {
+      "step": "upload",
+      "note": "Three pieces go to the computer, each ending where nobody speaks."
+    },
+    {
+      "step": "block",
+      "note": "The first two minutes close as one block. The rest closes 30 seconds after the last word."
+    },
+    {
+      "step": "choice",
+      "note": "Mia chose the mixed mode, so the block goes to the local models first."
+    },
+    {
+      "step": "local",
+      "note": "They find two speakers. Most turns are English, but Tom's two sentences on the phone to his mother are Thai."
+    },
+    {
+      "step": "cloud",
+      "note": "Only those two sentences are cut out and sent. The English stays on the computer."
+    },
+    {
+      "step": "merge",
+      "note": "The Thai words return and take their place between the English ones, at the right time of day."
+    },
+    {
+      "step": "group",
+      "note": "Both blocks fall in one talk, so they become one conversation, closed after five minutes without speech."
+    },
+    {
+      "step": "read",
+      "note": "The host makes one unit for that day, ready for the extraction of facts."
+    }
+  ],
+  "aside": ["cloud"]
+}

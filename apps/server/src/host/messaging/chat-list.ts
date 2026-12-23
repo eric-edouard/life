@@ -5,7 +5,10 @@ import { byInstant } from "../../core/clock";
 import { digest } from "../../core/hash";
 import { readMessagingSignals } from "../../core/settings";
 import { bubblesOf } from "../../memory/asks/draft";
-import { chatMessagesShownOf } from "../../memory/corrections/chat-deletions";
+import {
+  chatMessagesShownOf,
+  isChatMessageGone,
+} from "../../memory/corrections/chat-deletions";
 import { messageRefOf } from "../../memory/corrections/deletions";
 import {
   readOwnerLanguages,
@@ -20,7 +23,11 @@ import type {
 } from "../../records/chat-mark";
 import { isoDateTime } from "../../records/fields";
 import type { Descriptor } from "../../sources/shared/contract";
-import type { ChatMessage, NetworkMarks } from "../../wire/chat-message";
+import type {
+  ChatMessage,
+  NetworkMarks,
+  UnavailableContent,
+} from "../../wire/chat-message";
 import { NO_NETWORK_MARKS } from "../../wire/chat-message";
 import type { Card } from "./chat-draft-visibility";
 import type {
@@ -48,8 +55,22 @@ const clippedOf = (words: string) =>
     ? `${sliceWellFormedOf(words, PREVIEW_MAX - 1)}…`
     : words.toWellFormed();
 
+/** What the list and a quote say of content only its own app can show. */
+const UNAVAILABLE_WORDS: Record<UnavailableContent["kind"], string> = {
+  file: "File",
+  location: "Location",
+  message: "Unsupported message",
+  photo: "Photo",
+  sticker: "Sticker",
+  video: "Video",
+  voice: "Voice message",
+};
+
 /** A message's preview in the list: its shown text cut at 120 characters, or its kind's word. */
-function previewOf(m: ChatMessage) {
+export function previewOf(m: ChatMessage) {
+  if (m.unavailable) {
+    return UNAVAILABLE_WORDS[m.unavailable.kind];
+  }
   if (m.text.trim()) {
     return clippedOf(m.text);
   }
@@ -211,6 +232,40 @@ export function chatRowNameOf(e: ChatEntry, people: ChatPeople) {
     : (e.summary.name ?? (e.summary.members.join(", ") || e.summary.chat));
 }
 
+/**
+ * A row's reaction to him: the newest that still stands over its chats, on a message he sent and didn't delete, only
+ * when it came after the row's newest message. It moves neither the row's place nor its unread.
+ * ponytail: the summary holds those after the chat's newest stored message; with that one deleted by him, a reaction
+ * between it and the one shown is not told.
+ */
+function reactionOf(fold: ChatFoldNow, entries: ChatEntry[], lastAt: string) {
+  const [newest] = entries
+    .flatMap((e) =>
+      e.summary.reactionsToHim
+        .filter(
+          (r) =>
+            byInstant(r.at, lastAt) > 0 &&
+            !isChatMessageGone(e.source, r.on, fold.deletions)
+        )
+        .map((r) => ({ e, r }))
+    )
+    .toSorted((a, b) => byInstant(b.r.at, a.r.at));
+  if (!newest) {
+    return null;
+  }
+  const { e, r } = newest;
+  const person = fold.people.resolve(r.sender, e.source);
+  const unplaced = e.summary.isGroup
+    ? (r.senderName ?? r.sender)
+    : chatRowNameOf(e, fold.people);
+  return {
+    at: r.at,
+    key: r.key,
+    onMessage: messageRefOf(e.source, r.on),
+    senderName: person === null ? unplaced : fold.people.partyOf(person).name,
+  };
+}
+
 /** A card's draft as bubbles of words: its own (`bubblesOf`), else its reaction alone. */
 export const draftBubblesOf = (card: Card) => {
   const bubbles = card.draft ? bubblesOf(card.draft) : [];
@@ -264,6 +319,7 @@ export interface ChatRow {
   network: NetworkMarks;
   person?: string;
   picture: RowPicture | null;
+  reaction: ReturnType<typeof reactionOf>;
   ref: string | null;
   source: string;
   unread: number;
@@ -348,6 +404,7 @@ function chatRowOf(fold: ChatFoldNow, { entry: e, last }: RowMember): ChatRow {
     name: chatRowNameOf(e, fold.people),
     network: e.through?.network ?? NO_NETWORK_MARKS,
     picture: chatPictureOf(e, fold),
+    reaction: reactionOf(fold, [e], last.at),
     ref: e.ref,
     source: e.source,
     unread: e.unread,
@@ -405,6 +462,11 @@ function mergedRowOf(
     network: newest.entry.through?.network ?? NO_NETWORK_MARKS,
     person,
     picture: party.picture ?? null,
+    reaction: reactionOf(
+      fold,
+      sorted.map((m) => m.entry),
+      newest.last.at
+    ),
     ref: null,
     source: newest.entry.source,
     unread: sorted.reduce((n, m) => n + m.entry.unread, 0),

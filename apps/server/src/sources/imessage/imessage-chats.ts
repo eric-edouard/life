@@ -11,6 +11,7 @@ import type {
   ChatMessage,
   ChatReaction,
   ChatSummary,
+  ReactionToHim,
   ReadThrough,
 } from "../../wire/chat-message";
 import { NO_NETWORK_MARKS, stickerFormatOf } from "../../wire/chat-message";
@@ -448,6 +449,56 @@ function newestIn(
     )[0];
 }
 
+/**
+ * The reactions to him that came after `at` and still stand, newest first (`ChatSummary.reactionsToHim`).
+ * ponytail: by the join's indexed date alone; a row without one is an old import, never newer than the last message.
+ */
+function readReactionsToHim(
+  db: Database,
+  chat: string,
+  at: string
+): ReactionToHim[] {
+  const query = db.query<
+    { date: number | bigint; guid: string; on: string },
+    [number, bigint]
+  >(
+    `select m.guid, j.message_date as date, m.associated_message_guid as "on"
+      from chat_message_join j join message m on m.ROWID = j.message_id
+      where j.chat_id = ?1 and j.message_date > ?2 and m.is_from_me = 0
+        and m.associated_message_type between 2000 and 2999 and m.associated_message_guid is not null`
+  );
+  const since = toAppleNs(new Date(at));
+  const added = chatRowsIn(db, chat).flatMap((row) => query.all(row, since));
+  const targets = [...new Set(added.map((r) => tapbackTargetOf(r.on)))];
+  if (targets.length === 0) {
+    return [];
+  }
+  const dates = new Map(added.map((r) => [r.guid, r.date]));
+  const standing = readImessageTapbacks(db, targets);
+  return db
+    .query<{ guid: string }, [string]>(
+      "select guid from message where guid in (select value from json_each(?)) and is_from_me = 1"
+    )
+    .all(JSON.stringify(targets))
+    .flatMap(({ guid: on }) =>
+      (standing.get(on) ?? []).flatMap(({ guid, key, sender }) => {
+        const date = dates.get(guid);
+        return date === undefined
+          ? []
+          : [
+              {
+                at: fromAppleNs(date).toISOString(),
+                key,
+                on: messageIdOf(on),
+                sender,
+                senderName: null,
+              },
+            ];
+      })
+    )
+    .sort((a, b) => b.at.localeCompare(a.at));
+}
+
 function readPage(
   path: string,
   chat: string,
@@ -524,6 +575,7 @@ function readChatList(
               : null,
             members: members.length ? members : [chat],
             name: name ?? null,
+            reactionsToHim: readReactionsToHim(db, chat, last.at),
           },
         ];
       };

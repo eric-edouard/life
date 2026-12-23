@@ -17,7 +17,8 @@ import {
 /** The refs a deletion may name a chat message by: its `msg:` ref and its bare read id. */
 const refsOf = (source: string, id: string) => [messageRefOf(source, id), id];
 
-const isMessageGone = (source: string, id: string, d: Deletions) =>
+/** Whether he deleted a message. Pure. */
+export const isChatMessageGone = (source: string, id: string, d: Deletions) =>
   refsOf(source, id).some((ref) => isGone(ref, d));
 
 const cutsOf = (source: string, id: string, d: Deletions) =>
@@ -32,7 +33,7 @@ export const isChatMessageTouched = (
   source: string,
   id: string,
   d: Deletions
-) => isMessageGone(source, id, d) || isChatMessageCut(source, id, d);
+) => isChatMessageGone(source, id, d) || isChatMessageCut(source, id, d);
 
 /** `messages` as he may see them: deletions applied at read, nothing stored. Pure. */
 export const chatMessagesShownOf = (
@@ -43,7 +44,7 @@ export const chatMessagesShownOf = (
   d.refs.size === 0 && d.cuts.size === 0
     ? messages
     : messages.flatMap((m) => {
-        if (isMessageGone(source, m.id, d)) {
+        if (isChatMessageGone(source, m.id, d)) {
           return [];
         }
         const cuts = cutsOf(source, m.id, d);
@@ -77,7 +78,7 @@ export const chatFileShownOf = (
   part: FilePart,
   d: Deletions
 ): ChatFile | undefined =>
-  isMessageGone(source, id, d) ||
+  isChatMessageGone(source, id, d) ||
   isGone(fileRefOf(file.ref), d) ||
   (part === "preview" && isChatMessageCut(source, id, d))
     ? undefined
@@ -101,7 +102,7 @@ export function replyShownOf(
   parent: ChatMessage | undefined,
   d: Deletions
 ): { gone: true; id: string } | { id: string; preview: string | null } {
-  if (isMessageGone(source, parentId, d)) {
+  if (isChatMessageGone(source, parentId, d)) {
     return { gone: true, id: parentId };
   }
   return {

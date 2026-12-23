@@ -20,10 +20,6 @@
       "name": "One settings section page",
       "description": "Shows one section's settings in the host's order, with its computer setup steps and extra phone-drawn parts."
     },
-    "apps/ios/Life/Settings/SettingsSectionParts.swift": {
-      "name": "Extra section parts",
-      "description": "Shows the blocks placed before or after a section's settings, such as agents, data sources or other phone-drawn rows."
-    },
     "apps/ios/Life/Settings/SettingStepper.swift": {
       "name": "Numeric setting stepper",
       "description": "Shows a stepper control for changing a numeric setting."
@@ -40,10 +36,6 @@
       "name": "Single setting editor page",
       "description": "Shows one typed, picked or multi-part setting on its own page, under its name, with the matching editor."
     },
-    "apps/ios/Life/Settings/SettingValueRow.swift": {
-      "name": "Choice pill setting row",
-      "description": "Shows a title, its choices as pills and a muted line explaining the choice, for values outside the host's settings list."
-    },
     "apps/ios/Life/Settings/SettingWrites.swift": {
       "name": "Setting change confirmation",
       "description": "Asks for confirmation when a setting's rules require it, then writes the new value."
@@ -52,10 +44,6 @@
       "name": "Multi-field setting form",
       "description": "Shows input fields built from the host's schema and edits them as one draft."
     },
-    "apps/ios/Life/Settings/TextAndSpacingPage.swift": {
-      "name": "Text and spacing page",
-      "description": "Shows steppers and choices for the thread's text and spacing values, with per-item reset, undo and reset all."
-    },
     "apps/ios/Life/Settings/UnlockKey.swift": {
       "name": "Computer unlock key",
       "description": "Creates a Secure Enclave signing key that needs Face ID, used to unlock the owner's computer from the phone."
@@ -63,18 +51,6 @@
     "apps/ios/Life/Settings/UpdatesPage.swift": {
       "name": "Computer update page",
       "description": "Shows the host's update status, install steps and recovery, following the computer's progress while the page is open."
-    },
-    "apps/ios/Life/Settings/VaultPage.swift": {
-      "name": "Saved logins vault page",
-      "description": "Shows logins saved on the phone, without passwords, lets the owner delete them and sets up the 1Password option."
-    },
-    "apps/ios/Life/Settings/YourAgents.swift": {
-      "name": "Registered agents list",
-      "description": "Shows the owner's registered agents, read when the page opens, each linking to its own page."
-    },
-    "apps/ios/Life/Settings/YourDataRows.swift": {
-      "name": "Data source rows",
-      "description": "Shows each source the host reads or once read, what it holds, since when and whether it reads now."
     }
   }
 }

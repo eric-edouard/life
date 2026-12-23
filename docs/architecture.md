@@ -6,6 +6,9 @@ Life is a memory of one person's life, built from their own sources and kept on 
 shape and the reasons for it. Record formats are in `docs/SCHEMA.md`, sources in `docs/sources.md`, the agent and the
 connector in `docs/tasks.md`, how it runs in `docs/operations.md`.
 
+One host runs his Life, and any number of phones pair with it. A phone paired with a new computer follows his Life there
+([moving it](use/move.md)): what still waits on the phone goes to the computer paired now.
+
 ## Voice and Life
 
 Voice is Life's voice layer: the pendant, through the phone, feeds the voice server, and Life builds voice units from
@@ -177,7 +180,7 @@ someone else is capped at 0.6 confidence.
   an empty temp folder with no tools and no instruction files, so recorded content reaches the model with nothing but
   the prompt. Memory and voice restrict the exact offline Codex model entry for each call because the catalog can override disabled tools. An absent or ambiguous entry stops the call. The isolation tests inspect warmup frames too.
 - The optional backup goes where the `backup` setting says (for example iCloud Drive), encrypted by restic.
-- The connector is reached through the Mac link (the iPhone app, by the Mac's key over iroh, `mac-link.ts`), the
+- The connector is reached through the Mac link (the phone apps, by the Mac's key over iroh, `mac-link.ts`), the
   owner's tailnet or a tunnel the owner controls, behind Life's OAuth; without a tunnel its origin is this Mac's loopback.
 - The web relay (`apps/web-relay`, `docs/plans/2026-11-30-hostedbyme-relay.md`): every install, the owner's included,
   gets a web address with nothing to set up, the Mac holds its own certificate and ends TLS itself, and the relay passes
@@ -292,7 +295,7 @@ The repo around it is a Bun workspace:
 | `apps/mac` | Life.app ([its README](../apps/mac/README.md)) |
 | `apps/claude-plugin` | The Life plugin for his Claude app: Life's connector and the skills Life ships to it (`skills/`). Self-contained: Claude Code runs a copy of it, so it imports nothing outside its folder |
 | `apps/design` | The designs app over `docs/design` (`bun run design`) |
-| `apps/ios`, `apps/android` | Voice’s phone apps; iPhone includes Watch, widgets, Kit and LifeWire. Android is intentionally parked and remains outside the gate |
+| `apps/ios`, `apps/android` | Voice’s phone apps; iPhone includes Watch, widgets, Kit and LifeWire. Android has its own hosted run (`.github/workflows/android.yml`), outside the gate |
 | `apps/voice-server`, `apps/voice-identity` | The pendant pipeline’s server and optional speech service ([pipeline rules](../apps/voice-server/AGENTS.md)) |
 | `packages/` | `voice-db/`: Voice’s database schema, migrations and connection (`@voice/db`) |
 | `fixtures/` | Shared made-up wire, audio and phone fixtures |
@@ -306,7 +309,7 @@ The repo around it is a Bun workspace:
 | `rules/` | Life's own `bun lint` rules and fixtures (`rules/lint/`), Fallow effect/import/export policies (`rules/fallow/`), Swift ast-grep syntax rules and rejection fixtures (`sgconfig.yml`); gate and probe coverage is in `docs/health/gates.md` |
 | `plan/` | Dated implementation plans, decisions and verification results retained with the code |
 | `openspec/` | Product journeys with source and test references |
-| `floorplan/` | The Product and Technical maps: their boxes, connections and file descriptions ([how to read and update them](../floorplan/README.md)) |
+| `floorplan/` | The Product, Technical and How it works maps: their boxes, connections and file descriptions ([how to read and update them](../floorplan/README.md)) |
 | `docs/` | The docs this table sits in: plans, handoffs, designs, how-tos |
 | `licenses/` | The licence of vendored code; a font's is kept in its app or folder |
 | `derived/` | Generated, gitignored: a checkout's state |
@@ -459,7 +462,7 @@ in JSON, sent once as text; it acts through the same tools (`answer_request_for_
 - **The Mac link** (`mac-link.ts`): only a phone Life paired gets in. A phone proves the pairing code on `life/pair/1`
   first — one bi-stream with the code, then one endpoint id per app process, answered `ok` or `refused` — and those ids
   stay bound for good: no sign-in moves them, and nothing removes a phone yet. Every other endpoint id is closed with
-  application code 401 before a byte is piped. On ALPN `life/1` the iPhone app sends one HTTP request per bi-stream,
+  application code 401 before a byte is piped. On ALPN `life/1` the phone app sends one HTTP request per bi-stream,
   with `Connection: close`; the Mac pipes each stream's bytes to the public port and the answer back until the port
   closes it.
 - **The voice server** (`voice-forward.ts`: `/voice/*`, with the `voice.url` setting or `VOICE_URL`): the phone's one origin. Each

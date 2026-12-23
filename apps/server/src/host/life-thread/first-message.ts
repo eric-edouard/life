@@ -3,6 +3,7 @@ import { readFileSync, rmSync } from "node:fs";
 import { z } from "zod";
 
 import { readAgentServiceStore } from "../../agent-service-reads/agent-service-read";
+import { ownerDayAt } from "../../agent-service-reads/owner-day";
 import {
   firstMessagesSince,
   hasSpokenFirstSince,
@@ -12,6 +13,7 @@ import { clock, DAY, daysBefore, HOUR } from "../../core/clock";
 import { digest } from "../../core/hash";
 import { FIRST_MESSAGE_STATE } from "../../core/paths";
 import { writePrivate } from "../../core/secret";
+import { shownRecipientOf } from "../../memory/asks/draft";
 import {
   deletionsNow,
   hasDeletedSince,
@@ -19,6 +21,7 @@ import {
 } from "../../memory/corrections/corrections";
 import { hiddenSourcesNow } from "../../memory/corrections/hidden-sources";
 import { hiddenIdsIn } from "../../memory/index/hidden-source-reads";
+import { readDraftShown } from "../../memory/lookups/draft-shown";
 import { isOpenableRef } from "../../memory/lookups/find-refs";
 import {
   lifeVoice,
@@ -26,13 +29,20 @@ import {
 } from "../../memory/matters/instructions";
 import { isOpenMatter } from "../../memory/matters/matter-events";
 import { visibleMatterBookOf } from "../../memory/matters/matter-hidden-sources";
-import { readOpenMatters } from "../../memory/matters/matter-index-reads";
+import {
+  readMergedInto,
+  readOpenMatters,
+} from "../../memory/matters/matter-index-reads";
 import type { MatterStepNow } from "../../memory/matters/matter-steps";
 import {
   nextStepNow,
   readMatterBookAndRecords,
 } from "../../memory/matters/matters";
-import { openAgentQuestions } from "../../memory/needs-owner/matter-list";
+import {
+  requestInstructionsOf,
+  withDraftPerson,
+} from "../../memory/owner-requests/owner-request-problems";
+import { readOpenSubmittedRequests } from "../../memory/owner-requests/submitted-requests";
 import { readOwnerSituationNow } from "../../memory/pages/situation-reads";
 import type { People } from "../../memory/people/read-people";
 import { readPeople } from "../../memory/people/read-people";
@@ -40,7 +50,12 @@ import { lifeRefsOf } from "../../memory/refs/refs";
 import { meContext } from "../../memory/runs/model-context";
 import { begin, inputsOf, isDue, readsOf } from "../../memory/runs/run";
 import { readIndex } from "../../memory/store/read-index";
-import { dayNow, dayStart, localTime } from "../../memory/time/zone-store";
+import {
+  dayNow,
+  dayStart,
+  localDate,
+  localTime,
+} from "../../memory/time/zone-store";
 import { when } from "../../memory/time/zone-time";
 import type { MatterNow } from "../../records/matter-event";
 import { activeWaitsOfMatter } from "../../records/matter-event";
@@ -51,7 +66,7 @@ import { isGoneOf } from "./life-thread";
 // `FIRST_MESSAGE_STATE` and becomes a thread entry only when his phone reports the app opened
 // (`agent-service/main-session/first-message-on-open.ts`), if every record it names still reads the same.
 
-export const FIRST_MESSAGE_PROMPT = "life-first-message.v1";
+export const FIRST_MESSAGE_PROMPT = "life-first-message.v2";
 
 /** The most records one message may name (the owner, 22 Dec 2026: "the one to three things that matter now"). */
 const MOST_REFS = 3;
@@ -142,9 +157,55 @@ const stepOf = (s: MatterStepNow, nameOf: People["nameOf"]) => ({
   with: s.with === undefined ? undefined : nameOf(s.with),
 });
 
+/** Whether he put `m` off to a later day or dismissed it: neither it nor its cards are brought up. */
+const isPutAside = (m: MatterNow, now: Date) =>
+  m.dismissedAt !== undefined ||
+  Date.parse(m.snoozedUntil ?? "") > now.getTime();
+
+/**
+ * His agents' cards waiting for his answer that Life may bring up: by the one visibility rule, never one on a sensitive
+ * subject nor on a matter he put aside. That last is the first message's alone: his screens keep such a card, since a
+ * matter's snooze hides the matter, never a draft waiting in a chat.
+ */
+const readOpenCards = (
+  people: People,
+  stored: ReadonlyMap<string, MatterNow>,
+  now: Date
+) => {
+  const isShown = readDraftShown("firstMessage", now);
+  const mergedInto = readMergedInto();
+  return readOpenSubmittedRequests(now).filter((d) => {
+    const m = stored.get(mergedInto(d.matter) ?? "");
+    return (
+      isShown(d) &&
+      !(m && isPutAside(m, now)) &&
+      !requestInstructionsOf(withDraftPerson(people, d), now).some(
+        (i) => i.effect.kind === "sensitive"
+      )
+    );
+  });
+};
+
+/** A card as the call is shown it. */
+const cardOf = (d: ReturnType<typeof readOpenCards>[number]) => ({
+  askedAt: `${when(localDate(d.at)).weekday} ${localTime(d.at)}`,
+  context: d.context,
+  draft: d.draft && {
+    subject: d.draft.subject,
+    text: d.draft.text,
+    to: shownRecipientOf(d.draft),
+  },
+  matter: d.matter,
+  options: d.options.map((o) => o.label),
+  question: d.question,
+  ref: d.id,
+  title: d.title,
+  waitsUntil: localTime(d.deadline),
+});
+
 /**
  * Every record Life may bring up now, each as the call is shown it: his open matters (never one he snoozed to a later
- * day or dismissed), what he owes that no matter holds, and what Life noted since yesterday that is on
+ * day or dismissed), his agents' open cards, what he owes that no matter holds, and what Life noted since yesterday that is on
  * neither. What he hides from memory is left out. Read again when he opens the app: a record that reads differently, or
  * is no longer here, is not brought up.
  */
@@ -154,19 +215,15 @@ async function readFirstMessageRecords(people: People, now: Date) {
     people,
     today
   );
-  const asks = openAgentQuestions(now);
   const stored = new Map(readOpenMatters().map((m) => [m.id, m]));
+  const cards = readOpenCards(people, stored, now);
   const matters = visibleMatterBookOf(book.filter(isOpenMatter)).flatMap(
     (v) => {
       const m = stored.get(v.id);
-      if (
-        m === undefined ||
-        m.dismissedAt !== undefined ||
-        Date.parse(m.snoozedUntil ?? "") > now.getTime()
-      ) {
+      if (m === undefined || isPutAside(m, now)) {
         return [];
       }
-      const next = nextStepNow(v, asks);
+      const next = nextStepNow(v, cards);
       const last = v.steps.at(-1);
       return [
         {
@@ -213,7 +270,8 @@ async function readFirstMessageRecords(people: People, now: Date) {
       ref: o.id,
       text: o.text,
     }));
-  const all = [...matters, ...owed, ...noted];
+  const waitingForAnswer = cards.map(cardOf);
+  const all = [...matters, ...waitingForAnswer, ...owed, ...noted];
   return {
     matters,
     noted,
@@ -222,6 +280,7 @@ async function readFirstMessageRecords(people: People, now: Date) {
     shown: new Map(
       all.map((r) => [r.ref, digest("sha256", JSON.stringify(r), 16)])
     ),
+    waitingForAnswer,
   };
 }
 
@@ -234,6 +293,7 @@ const readThread = (now: Date) => {
     const gone = deletionsNow().refs;
     const since = new Date(now.getTime() - PAST_DAYS * DAY).toISOString();
     const today = dayStart(dayNow(now)).toISOString();
+    const day = ownerDayAt(db, now);
     return {
       asks: ownerAsksSince(db, today)
         .filter((e) => !isGoneOf(gone, e))
@@ -242,7 +302,8 @@ const readThread = (now: Date) => {
           files: e.files ?? undefined,
           words: e.words,
         })),
-      hasSpoken: hasSpokenFirstSince(db, today),
+      /** Whether an opening now could say one: his day is known and Life hasn't spoken first in it. */
+      maySpeak: day !== undefined && !hasSpokenFirstSince(db, day.began),
       said: firstMessagesSince(db, since, DAY)
         .filter((e) => !isGoneOf(gone, e))
         .map((e) => ({
@@ -301,6 +362,7 @@ async function readFirstMessageInput(
     said: thread?.said ?? [],
     situation: readOwnerSituationNow().text,
     today: dayNow(now),
+    waitingForAnswer: records.waitingForAnswer,
   };
   return {
     input,
@@ -329,7 +391,7 @@ const isStale = (
 export async function readFirstMessageToSay(now: Date) {
   const prepared = readPreparedFirstMessage();
   const thread = readThread(now);
-  if (typeof prepared?.message !== "string" || !thread || thread.hasSpoken) {
+  if (typeof prepared?.message !== "string" || thread?.maySpeak !== true) {
     return undefined;
   }
   return isStale(prepared, await readFirstMessageInput(thread, now), now)
@@ -338,13 +400,13 @@ export async function readFirstMessageToSay(now: Date) {
 }
 
 /**
- * Prepares what Life would say first at his next opening. No call once Life spoke first today, nor while what is
+ * Prepares what Life would say first at his next opening. No call once Life spoke first in his day (`ownerDayAt`), nor while what is
  * prepared stands (`isStale`). `isDryRun`: asks whatever the day held, writes nothing but the run's log lines, and
  * returns what Life would say.
  */
 export async function prepareFirstMessage(now = clock(), isDryRun = false) {
   const thread = readThread(now);
-  if (!isDryRun && (!thread || thread.hasSpoken)) {
+  if (!isDryRun && thread?.maySpeak !== true) {
     dropPrepared();
     return { failed: 0 };
   }
@@ -403,7 +465,8 @@ export async function prepareFirstMessage(now = clock(), isDryRun = false) {
       matters: input.matters.length,
       noted: input.noted.length,
       owed: input.owed.length,
+      waitingForAnswer: input.waitingForAnswer.length,
     },
-    wouldAppear: thread?.hasSpoken === false,
+    wouldAppear: thread?.maySpeak === true,
   };
 }

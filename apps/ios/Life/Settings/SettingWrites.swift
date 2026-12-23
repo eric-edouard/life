@@ -1,3 +1,4 @@
+import LifeNavigation
 import LifeReadState
 import LifeWire
 import LifeUI
@@ -7,6 +8,11 @@ extension OutsideThreadDoor? {
     /// His change of `setting` to `value` (null: its reset), the one confirm-and-write of a row and its value page:
     /// "Are you sure?" first when its rules ask, then `write` with whether he confirmed.
     @MainActor func change(_ setting: Setting, to value: SettingValue, write: @escaping (Bool) -> Void) {
+        // Unlock from iPhone does nothing by its switch alone: its sheet turns it on and finishes it.
+        if setting.key == SettingsMap.unlockFromPhone, value.isOn, let self {
+            self.open(.computerUnlock)
+            return
+        }
         guard setting.needsConfirm(to: value) else { write(false); return }
         let shown = value == .null ? setting.default : value
         let title: String

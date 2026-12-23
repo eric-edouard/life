@@ -64,11 +64,10 @@ const phone = {
   report: () => undefined,
 };
 
-/** A Mac with Unlock from iPhone on and installed, locked as `isLocked` says. */
+/** A Mac locked as `isLocked` says. */
 const host = (isLocked: () => boolean | null): UnlockHost => ({
   isMacHost: true,
-  isSwitchOn: () => true,
-  readLock: () => Promise.resolve({ isInstalled: true, isLocked: isLocked() }),
+  readIsLocked: () => Promise.resolve(isLocked()),
 });
 
 const askUnlockCard = async (now = clock()) => {
@@ -195,58 +194,27 @@ describe("ask_owner_to_unlock_host", () => {
     ).rejects.toThrow("an `unlocksHost` option is also `verifiesOwner`");
   });
 
-  test("unavailable, with no card asked: not macOS, his switch off, not installed, not locked, no paired iPhone", async () => {
+  test("unavailable, with no card asked: not macOS, or paused", async () => {
     const before = readAll().size;
-    const ask = (h: UnlockHost, hasPhone = true) =>
-      askOwnerToUnlockHost({ why: "Finish the build" }, caller(), {
-        ...h,
-        hasPhone: () => hasPhone,
-        waitMs: 10,
-      });
-    const locked = host(() => true);
-    for (const [h, why, hasPhone] of [
-      [{ ...locked, isMacHost: false }, "macOS only", true],
-      [
-        { ...locked, isSwitchOn: () => false },
-        "hasn't turned on Unlock from iPhone",
-        true,
-      ],
-      [
-        {
-          ...locked,
-          readLock: () =>
-            Promise.resolve({ isInstalled: false, isLocked: true }),
-        },
-        "isn't installed",
-        true,
-      ],
-      [host(() => false), "isn't locked now", true],
-      [locked, "No paired iPhone", false],
+    for (const [isMacHost, why] of [
+      [false, "macOS only"],
+      [true, "Unlock is paused. Life is making it safer."],
     ] as const) {
-      const res = await ask(h, hasPhone);
+      const res = await askOwnerToUnlockHost(
+        { why: "Finish the build" },
+        caller(),
+        { ...host(() => true), hasPhone: () => true, isMacHost, waitMs: 10 }
+      );
       expect(res.status).toBe("unavailable");
       expect(res.status === "unavailable" && res.why).toContain(why);
     }
     expect(readAll().size).toBe(before);
   });
 
-  test("pending, then unlocked or still_locked by the lock screen now; declined, withdrawn, expired", async () => {
+  test("one asked before: unlocked or still_locked by the lock screen now; declined, withdrawn, expired", async () => {
     let isLocked: boolean | null = true;
     const h = host(() => isLocked);
-    const pending = await askOwnerToUnlockHost(
-      { why: "Finish the build" },
-      caller(),
-      {
-        ...h,
-        hasPhone: () => true,
-        sleep: () => Promise.resolve(),
-        waitMs: 0,
-      }
-    );
-    expect(pending.status).toBe("pending");
-    if (pending.status !== "pending") {
-      throw new Error("expected pending");
-    }
+    const pending = { ref: (await askUnlockCard()).id };
     const stored = readAll().get(pending.ref);
     expect(stored?.options[0]).toMatchObject({
       unlocksHost: true,

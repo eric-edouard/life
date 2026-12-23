@@ -226,7 +226,11 @@ async function readGoogle() {
     throw new Error("the Google accounts can't be read");
   }
   return {
-    accounts: accounts.map(({ address, valid }) => ({ address, valid })),
+    accounts: accounts.map(({ address, isUnchecked, valid }) => ({
+      address,
+      valid,
+      ...(isUnchecked === true ? { isUnchecked } : {}),
+    })),
     short: await readAccountsShortOfGrant(
       accounts,
       readGoogleConsentRevision()

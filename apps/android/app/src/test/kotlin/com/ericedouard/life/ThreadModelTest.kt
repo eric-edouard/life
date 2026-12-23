@@ -1,13 +1,32 @@
 package com.ericedouard.life
 
 import androidx.compose.runtime.snapshots.Snapshot
+import com.ericedouard.life.answers.Answers
+import com.ericedouard.life.answers.CallError
+import com.ericedouard.life.answers.HostUnlock
+import com.ericedouard.life.answers.MemoryRecords
+import com.ericedouard.life.answers.answer
+import com.ericedouard.life.answers.card
+import com.ericedouard.life.answers.failed
+import com.ericedouard.life.answers.sendOutcome
+import com.ericedouard.life.cards.DRAWN_DRAFT_FIELDS
+import com.ericedouard.life.connector.AskedFrom
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.FakeLife.Companion.answer
+import com.ericedouard.life.connector.FakeLife.Companion.cutOff
 import com.ericedouard.life.connector.LifeAPI
+import com.ericedouard.life.connector.LifeOAuth
 import com.ericedouard.life.connector.MCPClient
+import com.ericedouard.life.connector.answerRequestForOwner
+import com.ericedouard.life.maclink.MacLinkNotPaired
+import com.ericedouard.life.pendant.Uploader
+import com.ericedouard.life.thread.ThreadModel
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -16,20 +35,39 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
+import kotlin.io.path.createTempDirectory
 
 class ThreadModelTest {
     private val life = FakeLife()
     private val store = FakeLife.Memory(life.pair())
     private val client = MCPClient(store)
     private val api = { store.held?.let { LifeAPI(client, it.pairingId) } }
+    private val records = MemoryRecords()
+
+    /** Life's client and the phone's records as they stay when the app starts again. */
+    private fun answers(scope: CoroutineScope) = Answers(
+        { request, key, pairingId, onProgress -> LifeAPI(client, pairingId).answerRequestForOwner(request, key, onProgress) },
+        records, { store.held?.pairingId }, scope, check = { false }, unlock = { HostUnlock.Outcome.Cancelled }, pause = {},
+    )
+    private fun model(scope: CoroutineScope, reads: ReadCache? = null) = ThreadModel(api, answers(scope), scope, reads)
+
+    /** His tap on Send, on a card drawn at `version`. */
+    private suspend fun Answers.send(version: String = "0000000000000001") {
+        val card = card("""[{"id":"send","label":"Send","outgoing":true}]""", ref = "dec_000000000001", version = version)
+        answer(card.answer(card.options.single())!!, card, DRAWN_DRAFT_FIELDS)!!.join()
+    }
     private fun fixture(name: String) = File("../../../fixtures/wire/life/$name").readText()
 
     @After fun stop() = life.close()
@@ -40,21 +78,22 @@ class ThreadModelTest {
 
     @Test fun aRetryAfterTheScreenWasMadeAgainIsTheSameTap() {
         life.mcp = { exchange, _ -> exchange.answer(502) }
-        runBlocking { ThreadModel(api, store, this).answer("dec_000000000001", "0000000000000001", "send") }
+        runBlocking { answers(this).send() }
         // The activity is made again (a rotation, a restart): a new model, the keys kept where they were.
         life.mcp = null
         life.answer = { tool -> fixture(if (tool == "answer_request_for_owner") "answer_request_for_owner_sent.json" else "read_life_conversation.json") }
-        runBlocking { ThreadModel(api, store, this).answer("dec_000000000001", "0000000000000001", "send") }
+        runBlocking { answers(this).send() }
         val (first, retry) = answerKeys()
         assertEquals(first, retry)
         // Answered: the key goes, and his next tap is a new one.
-        assertTrue(store.keys.isEmpty())
+        runBlocking { answers(this).send() }
+        assertNotEquals(first, answerKeys().last())
     }
 
     /** Life refuses an answer that does not name the card it was on: what he saw, never a newer read. */
     @Test fun anAnswerNamesTheVersionOfTheCardHeSaw() {
         life.answer = { tool -> fixture(if (tool == "answer_request_for_owner") "answer_request_for_owner_sent.json" else "read_life_conversation_draft.json") }
-        runBlocking { ThreadModel(api, store, this).answer("dec_000000000001", "seen-by-him", "send") }
+        runBlocking { answers(this).send("seen-by-him") }
         val body = life.bodies.single { "\"answer_request_for_owner\"" in it }
         val arguments = Json.parseToJsonElement(body).jsonObject["params"]!!.jsonObject["arguments"]
         assertEquals(
@@ -66,19 +105,19 @@ class ThreadModelTest {
     /** Life may have run a call that got no answer: only a call that never left reads as not reached. */
     @Test fun aCallThatWentAndGotNoAnswerMayHaveGone() {
         life.mcp = { exchange, _ -> exchange.close() }
-        lateinit var model: ThreadModel
-        runBlocking {
-            model = ThreadModel(api, store, this)
-            model.answer("dec_000000000001", "v1", "send")
-        }
-        val said = (model.answering["dec_000000000001"] as ThreadModel.Answering.Failed).reason
-        assertTrue(said, said.startsWith("May have gone."))
+        lateinit var answers: Answers
+        runBlocking { answers = answers(this).also { it.send() } }
+        val state = answers.states.value.getValue("dec_000000000001")
+        assertEquals("May have gone.", state.sendOutcome("Kit", "Ask Kit", "whatsapp").word)
+        assertEquals("Not sent.", failed(CallError.Unreachable).sendOutcome("Kit", "Ask Kit", "whatsapp").word)
+        // Each try is the same tap.
+        assertEquals(1, answerKeys().toSet().size)
     }
 
     @Test fun aCardThatChangedIsAnsweredUnderANewKey() {
         life.mcp = { exchange, _ -> exchange.answer(502) }
         for (version in listOf("v1", "v1", "v2")) {
-            runBlocking { ThreadModel(api, store, this).answer("dec_000000000001", version, "send") }
+            runBlocking { answers(this).send(version) }
         }
         val (first, again, changed) = answerKeys()
         assertEquals(first, again)
@@ -88,7 +127,7 @@ class ThreadModelTest {
     @Test fun pairingAgainDropsWhatTheLastPairingHad() {
         lateinit var model: ThreadModel
         runBlocking {
-            model = ThreadModel(api, store, this)
+            model = model(this)
             life.answer = { fixture("read_life_conversation_draft.json") }
             model.refresh()
             assertNotNull(model.page)
@@ -98,11 +137,15 @@ class ThreadModelTest {
                 if (tool == "answer_request_for_owner") store.save(new)
                 fixture(if (tool == "answer_request_for_owner") "answer_request_for_owner_not_sent.json" else "read_life_conversation_draft.json")
             }
-            model.answer("dec_000000000001", "0000000000000001", "send")
+            model.answers.send()
         }
         // Nothing of the old pairing shows under the new one: not its failure, not its thread.
-        assertTrue(model.answering.isEmpty())
+        assertTrue(model.answers.states.value.isEmpty())
+        // The read every ended answer asks for (`Shell`) fails: the old thread is gone all the same.
+        life.mcp = { exchange, _ -> exchange.answer(502) }
+        runBlocking { model.refresh() }
         assertNull(model.page)
+        life.mcp = null
         // A read under way when he pairs again is dropped too.
         val newer = life.pair()
         life.answer = { tool ->
@@ -113,10 +156,203 @@ class ThreadModelTest {
         assertNull(model.page)
     }
 
+    /** Life out of reach: the last page stays, on screen and after a restart, and the first failure's time stands. */
+    @Test fun whatWasReadLastStaysWhileLifeCannotBeReached() {
+        val dir = createTempDirectory().toFile()
+        val reads = ReadCache(dir) { store.held?.pairingId }
+        life.answer = { fixture("read_life_conversation_draft.json") }
+        runBlocking {
+            val model = model(this, reads)
+            assertTrue(model.refresh())
+            assertNull(model.outOfReachSince)
+        }
+        val held = store.held!!
+        // Nothing listens there.
+        store.held = held.copy(endpoint = held.endpoint.copy(origin = "http://127.0.0.1:1", resource = "http://127.0.0.1:1/mcp"))
+        runBlocking {
+            val again = model(this, reads)
+            assertFalse(again.refresh())
+            assertEquals(1, again.page?.items?.size)
+            assertEquals(0, again.pagesRead)
+            // One read that failed (the app came back before the network did) says nothing yet.
+            assertNull(again.outOfReachSince)
+            again.refresh()
+            val since = again.outOfReachSince
+            assertNotNull(since)
+            assertTrue(again.answers.isOutOfReach.value)
+            again.refresh()
+            assertEquals(since, again.outOfReachSince)
+            // Another pairing never sees it.
+            store.held = store.held!!.copy(pairingId = "another")
+            again.refresh()
+            assertNull(again.page)
+        }
+        dir.deleteRecursively()
+    }
+
+    /** No network on this phone is known at once, and is not the computer's silence. */
+    @Test fun aPhoneThatLostItsNetworkIsOfflineUntilLifeAnswers() {
+        var hasNetwork = true
+        life.answer = { fixture("read_life_conversation.json") }
+        val held = store.held!!
+        runBlocking {
+            val model = ThreadModel(api, answers(this), this, hasNetwork = { hasNetwork })
+            model.refresh()
+            hasNetwork = false
+            model.lostNetwork()
+            assertNotNull(model.outOfReachSince)
+            assertTrue(model.isOffline && model.answers.isOutOfReach.value)
+            // A network again, and the computer silent.
+            hasNetwork = true
+            store.held = held.copy(endpoint = held.endpoint.copy(origin = "http://127.0.0.1:1", resource = "http://127.0.0.1:1/mcp"))
+            val since = model.outOfReachSince
+            model.refresh()
+            assertFalse(model.isOffline)
+            assertEquals(since, model.outOfReachSince)
+            store.held = held
+            assertTrue(model.refresh())
+            assertNull(model.outOfReachSince)
+            // Not paired, nothing is out of reach.
+            store.held = null
+            model.lostNetwork()
+            assertNull(model.outOfReachSince)
+        }
+    }
+
+    @Test fun aNetworkThatIsBackWithTheComputerDownIsNoLongerThePhoneOffline() {
+        life.mcp = { exchange, _ -> exchange.answer(502) }
+        runBlocking {
+            val model = ThreadModel(api, answers(this), this, hasNetwork = { true })
+            model.lostNetwork()
+            val since = model.outOfReachSince
+            assertTrue(model.isOffline && since != null)
+            assertFalse(model.refresh())
+            assertFalse(model.isOffline)
+            assertEquals(since, model.outOfReachSince)
+        }
+    }
+
+    /** A 502 or a cut answer is no sign Life is back; a page or a refusal is. */
+    @Test fun lifeIsBackOnlyOnceItAnswers() {
+        life.answer = { fixture("read_life_conversation.json") }
+        val held = store.held!!
+        runBlocking {
+            val model = model(this)
+            model.refresh()
+            store.held = held.copy(endpoint = held.endpoint.copy(origin = "http://127.0.0.1:1", resource = "http://127.0.0.1:1/mcp"))
+            repeat(2) { model.refresh() }
+            val since = model.outOfReachSince
+            assertNotNull(since)
+            store.held = held
+            life.mcp = { exchange, _ -> exchange.answer(502) }
+            model.refresh()
+            assertEquals(since, model.outOfReachSince)
+            life.mcp = { exchange, _ -> exchange.cutOff(1_000, "{") }
+            model.refresh()
+            assertEquals(since, model.outOfReachSince)
+            assertNull(model.staleBecause)
+            life.mcp = null
+            model.refresh()
+            assertNull(model.outOfReachSince)
+            assertFalse(model.answers.isOutOfReach.value)
+        }
+    }
+
+    /** The computer answers, but not this phone: the outage is over and what waited still waits. */
+    @Test fun aComputerThatForgotThisPhoneEndsTheOutageAndSendsNothing() = runBlocking {
+        var refusal: IOException = IOException("silent")
+        val http = LifeOAuth.defaultHttp.newBuilder().addInterceptor { throw refusal }.build()
+        val refusing = MCPClient(store, { http })
+        val model = ThreadModel({ LifeAPI(refusing, store.held!!.pairingId) }, answers(this), this)
+        repeat(2) { model.refresh() }
+        assertNotNull(model.outOfReachSince)
+        refusal = MacLinkNotPaired()
+        model.refresh()
+        assertNull(model.outOfReachSince)
+        assertTrue("nothing leaves", model.answers.isOutOfReach.value)
+    }
+
+    /** Life reached but failing: the page kept says it may be old, once a second read failed. */
+    @Test fun aReadStoppedByMovingAroundIsNoFailure() {
+        val asked = Semaphore(0)
+        life.mcp = { exchange, _ -> asked.release(); with(life) { exchange.hang() } }
+        runBlocking {
+            val model = model(this)
+            // Twice in a row, as a page opened and closed over the thread: two misses would say Life is out of reach.
+            repeat(2) {
+                val reading = launch(Dispatchers.Default) { model.refresh() }
+                assertTrue(asked.tryAcquire(10, TimeUnit.SECONDS))
+                reading.cancelAndJoin()
+            }
+            assertNull(model.problem)
+            assertNull(model.outOfReachSince)
+        }
+    }
+
+    @Test fun failuresOverAPageAreSaid() {
+        life.answer = { fixture("read_life_conversation.json") }
+        runBlocking {
+            val model = model(this)
+            model.refresh()
+            life.mcp = { exchange, _ -> exchange.answer(502) }
+            model.refresh()
+            assertNull(model.staleBecause)
+            model.refresh()
+            assertNotNull(model.staleBecause)
+            assertNull(model.outOfReachSince)
+            life.mcp = null
+            model.refresh()
+            assertNull(model.staleBecause)
+        }
+    }
+
+    @Test fun aDamagedKeptPageIsNoPage() {
+        val dir = createTempDirectory().toFile()
+        val reads = ReadCache(dir) { store.held?.pairingId }
+        for (damaged in listOf("", "{\"items\":[{\"kind\"", "[]", "{\"opening\":{\"parts\":3}}")) {
+            reads.write(store.held!!.pairingId, "thread", damaged)
+            life.mcp = { exchange, _ -> exchange.answer(502) }
+            runBlocking {
+                val model = model(this, reads)
+                model.refresh()
+                assertNull(damaged, model.page)
+                life.mcp = null
+                life.answer = { fixture("read_life_conversation.json") }
+                model.refresh()
+                assertNotNull(damaged, model.page)
+            }
+        }
+        dir.deleteRecursively()
+    }
+
+    /** An ask Life still works on (`working`) ends on the screen without being answered. */
+    @Test fun onlyAReplyAnswersAnAsk() {
+        for ((result, isAnswered) in listOf("""{"entry":1}""" to false, """{"kind":"reply","entry":1,"text":"Hello"}""" to true)) {
+            life.answer = { tool -> if (tool == "ask_life") result else fixture("read_life_conversation.json") }
+            lateinit var model: ThreadModel
+            runBlocking {
+                model = model(this)
+                model.ask("Hi")
+            }
+            assertNull(result, model.asking)
+            assertEquals(result, isAnswered, model.answered != null)
+        }
+    }
+
+    /** Asked from a card, Life hears which, and never as his words. */
+    @Test fun anAskFromACardSaysWhichCard() {
+        life.answer = { fixture("read_life_conversation.json") }
+        runBlocking { model(this).ask("Why him?", AskedFrom(open = "dec_000000000001", title = "Ask Kit")) }
+        val body = life.bodies.first { "\"ask_life\"" in it }
+        val arguments = Json.parseToJsonElement(body).jsonObject["params"]!!.jsonObject["arguments"]!!.jsonObject
+        assertEquals("Why him?", arguments["words"]!!.jsonPrimitive.content)
+        assertEquals(Json.parseToJsonElement("""{"open":"dec_000000000001","title":"Ask Kit"}"""), arguments["screen"])
+    }
+
     @Test fun openingDecodesGreetingAndOptionalSubtitle() {
         lateinit var model: ThreadModel
         runBlocking {
-            model = ThreadModel(api, store, this)
+            model = model(this)
             life.answer = { fixture("read_life_conversation.json") }
             model.refresh()
         }
@@ -159,7 +395,7 @@ class ThreadModelTest {
                 }
             }
             runBlocking {
-                val model = withContext(mainDispatcher) { ThreadModel(api, store, CoroutineScope(mainDispatcher)) }
+                val model = withContext(mainDispatcher) { model(CoroutineScope(mainDispatcher)) }
                 withContext(mainDispatcher) { model.ask("Hi") }
                 var line: String? = null
                 repeat(100) {

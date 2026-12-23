@@ -35,6 +35,12 @@ public enum ComputerScreen {
         case noDisplay = "no-display"
     }
 
+    /// What Settings > Computer asks for: a small JPEG, or why there is none (`off`, `locked`, `permission`…).
+    public enum Still: Equatable, Sendable {
+        case picture(Data)
+        case nothing(Ending)
+    }
+
     public enum Heard: Equatable, Sendable {
         /// The view began, under the id its input names.
         case opened(String)

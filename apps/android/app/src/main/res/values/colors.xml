@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ink">#181818</color>
+    <!-- `Brand.page`, for what the system draws before the app: the opening screen. -->
+    <color name="page">#F3F4F5</color>
 </resources>

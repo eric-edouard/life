@@ -1,0 +1,298 @@
+{
+  "id": "releases",
+  "label": "Signed, verifiable releases",
+  "summary": "How a merged change becomes a tested, signed release, and how a user or the app can check it.",
+  "details": "Life's code is public, and the installed app should come from that code. A public release is built from a tagged commit on GitHub's computers. Files published by that workflow have a public record, called a provenance attestation, that names the commit and the workflow. Anyone can check it.\n\nThe Mac app is also signed with a developer certificate and checked by Apple. The app verifies an update before installing it, and the owner of the computer accepts each installation.\n\nThe limits: Windows packages are not signed. A Mac file can be published by hand when GitHub has no free Mac, and such a file has no attestation. The iPhone build is signed on the maintainer's Mac and has no attestation either. Life does not promise that a second build from the same code gives identical bytes. The attestation proves where a file was built, not that the code is free of errors.",
+  "product": [
+    "system.updates"
+  ],
+  "technical": [
+    "development.release",
+    "github",
+    "host.operations.updates"
+  ],
+  "steps": [
+    {
+      "id": "merge",
+      "label": "Merge on main",
+      "runs": "github",
+      "summary": "Adds a reviewed change to the development branch. This does not publish it.",
+      "details": "Main receives changes quickly and may contain failures. For that reason users never get a build from main.\n\nThe maintainer's own devices follow main as a first real test.",
+      "code": [
+        "scripts/doors/merge-pr.ts",
+        "docs/workflow.md"
+      ]
+    },
+    {
+      "id": "promotion",
+      "label": "Verified production version",
+      "runs": "github",
+      "summary": "Runs all checks on one exact commit before the production branch moves to it.",
+      "details": "While main has unverified work, the maintainer's Mac starts a new round at most every 30 minutes. It fixes one commit, runs the complete checks on GitHub's computers and runs the remaining checks on the Mac.\n\nA failure leaves production where it is and starts a repair. A change to the checks themselves needs an independent approval first. Each successful round gets an internal version number.",
+      "code": [
+        "scripts/doors/promotion.ts",
+        "scripts/doors/promotion-run.ts",
+        ".github/workflows/portable.yml"
+      ]
+    },
+    {
+      "id": "decision",
+      "label": "Release decision and audit",
+      "runs": "owner",
+      "summary": "The maintainer decides to release. A fresh agent then audits this exact commit for privacy.",
+      "details": "Only a production commit can become a public release. The auditing agent did not work on the change. It is asked whether any of the user's data will leak, and only the answer \"safe\" allows the release to continue.\n\nThe same decision approves the protected GitHub jobs of that one release.",
+      "code": [
+        "scripts/release/release-cut.ts",
+        "scripts/release/release-run.ts",
+        "tools/promote.sh"
+      ]
+    },
+    {
+      "id": "tag",
+      "label": "Verified release tag",
+      "runs": "github",
+      "summary": "Marks the commit with a version, its notes and the audit result. GitHub checks them before any signing.",
+      "details": "A public version ends in .0, such as v1.2.0. The first job checks that the tag points to a verified production commit and contains the exact notes and the line \"Independent privacy audit: safe\".\n\nThe protected jobs of a tag wait for approval. This keeps a new tag from reaching the signing keys without a person's decision. The job also selects which of Mac and Windows changed.",
+      "code": [
+        ".github/workflows/release.yml",
+        "scripts/release/release-notes.ts",
+        "scripts/release/release-platforms.ts"
+      ]
+    },
+    {
+      "id": "build",
+      "label": "Mac build on GitHub",
+      "runs": "github",
+      "summary": "Builds the Mac app on a GitHub computer from the tagged commit, with pinned versions of build actions.",
+      "details": "The job checks out the commit and installs the exact dependency versions from the lock file. Downloads with a fixed checksum are checked again before use.\n\nTo save time, it can reuse unsigned parts from an earlier production build. Parts whose inputs changed are built again. So the attestation names the commit and workflow, but Life makes no claim that an independent build would be identical byte for byte.",
+      "code": [
+        ".github/workflows/release.yml",
+        "scripts/packaging/app.ts",
+        "apps/server/src/core/pinned.ts",
+        ".github/workflows/release-cache.yml"
+      ]
+    },
+    {
+      "id": "keys",
+      "label": "Release keys",
+      "runs": "github",
+      "summary": "Hold three private Mac release keys as GitHub secrets, with the originals held by the maintainer.",
+      "details": "The Developer ID certificate signs the app. An App Store Connect key lets the job ask Apple for notarization. An EdDSA key signs each update for the app's updater. The release jobs read them through GitHub settings that accept only the production branch or a version tag.\n\nThe maintainer keeps them in a password manager and a separate keychain. During a build, the certificate is in a temporary keychain that is deleted at the end. The public half of the update key is in the code and inside each Mac app.\n\nThe iPhone signing certificate is not on GitHub. It stays on the maintainer's Mac.",
+      "code": [
+        "docs/releasing.md",
+        ".github/workflows/release.yml",
+        "scripts/release/sparkle-signature.ts"
+      ]
+    },
+    {
+      "id": "sign",
+      "label": "Signing and notarization",
+      "runs": "github",
+      "summary": "Signs the app, sends it to Apple for a malware check, and signs the update file with a second key.",
+      "details": "The Developer ID signature shows who signed the app and whether it was changed. Apple's notarization is an automatic check, not a review of Life's behavior. Its ticket is attached to the app, so a Mac can check it offline.\n\nThe ZIP file for updates gets the separate EdDSA signature, which goes into the update feed. The DMG file for first installation is signed and notarized too.",
+      "code": [
+        "scripts/release/release.ts",
+        "scripts/packaging/app.ts"
+      ]
+    },
+    {
+      "id": "proof",
+      "label": "Installation and update check",
+      "runs": "github",
+      "summary": "Checks the new app, its update from the previous release and the previous version before publication.",
+      "details": "The new app must pass macOS' own security check with its Apple ticket. Its version must be higher, its update signature must match the key in the previous release, and it must have the same signer.\n\nThe previous release must still install, because that is the way back after a bad update. The job also opens the DMG file and starts the app. A failure stops publication.",
+      "code": [
+        "scripts/release/check-mac-update.ts",
+        "scripts/release/check-mac-dmg.ts"
+      ]
+    },
+    {
+      "id": "windows",
+      "label": "Windows build and check",
+      "runs": "github",
+      "summary": "Builds and installs the Windows package on a GitHub computer. The package is not signed.",
+      "details": "The job installs Life silently, then checks setup, the phone connection and local speech. It runs only when Windows files changed.\n\nWithout a signing certificate, Windows can show \"Unknown publisher\". The GitHub attestation can still show where the file was built. If one selected platform fails, neither is published.",
+      "code": [
+        ".github/workflows/release.yml",
+        "scripts/packaging/windows.ts",
+        "scripts/packaging/check-windows-install.ps1"
+      ]
+    },
+    {
+      "id": "attest",
+      "label": "Provenance attestation",
+      "runs": "github",
+      "summary": "Records publicly which commit and workflow produced each new Mac and Windows file.",
+      "details": "GitHub signs a statement with the file's checksum, the repository, the commit and the workflow. The statement uses the workflow's own GitHub identity, so Life stores no additional signing key for it.\n\nThe installers and update packages are covered. The small feed files that list them are not.",
+      "code": [
+        ".github/workflows/release.yml"
+      ]
+    },
+    {
+      "id": "publish",
+      "label": "Public GitHub release",
+      "runs": "github",
+      "summary": "Publishes the downloads, update feeds and approved notes together after every selected build passed.",
+      "details": "If only one computer platform changed, the other one's last files are copied from the previous release after their checksums are verified. Their original attestations still apply.\n\nA Mac release can also be published by hand on the maintainer's decision, after the same Mac checks. Its app is signed and notarized, but it has no GitHub attestation.",
+      "code": [
+        "scripts/release/release-assets.ts",
+        "scripts/release/embed-release-notes.ts",
+        ".github/workflows/release.yml"
+      ]
+    },
+    {
+      "id": "verify",
+      "label": "Check by anyone",
+      "runs": "owner",
+      "summary": "One GitHub command compares a downloaded file with its public build record.",
+      "details": "With GitHub's command-line program installed, run: gh attestation verify <file> --repo eric-edouard/life. Success means that this exact file was built by a workflow in Life's repository.\n\nIf no attestation is found, the file was changed, came from elsewhere or was published by hand. The command cannot tell these cases apart. On a Mac, the developer signature and Apple's notarization can still be checked.",
+      "code": [
+        "docs/releasing.md",
+        ".github/workflows/release.yml"
+      ]
+    },
+    {
+      "id": "update",
+      "label": "Check before installation",
+      "runs": "computer",
+      "summary": "The installed app checks the downloaded update. It installs only after the user accepts.",
+      "details": "On a Mac, the update program Sparkle looks for a new version every hour. Sparkle checks the download before it installs it. Before publication, the release job has already checked the update signature and the signer. Automatic download and installation are off.\n\nOn Windows, Life looks when it starts and every six hours. It compares the package's size and SHA-256 checksum with the feed. This detects a damaged or different file, but it is not a publisher's signature.\n\nUpdate checks are on by default and can be turned off.",
+      "code": [
+        "apps/mac/Sources/LifeApp/MacUpdates.swift",
+        "scripts/packaging/app.ts",
+        "apps/server/src/host/windows/update.ts"
+      ],
+      "see": "updates"
+    },
+    {
+      "id": "iphone",
+      "label": "iPhone release",
+      "runs": "outside",
+      "summary": "The maintainer's Mac signs the iPhone app and uploads it to TestFlight, Apple's test service.",
+      "details": "The Mac first checks the approved tag, then builds from a clean copy of its commit. It uploads only if the iPhone app changed. The internal test group can receive the build before the computer versions are public.\n\nAfter the GitHub release is public, the build goes to Apple's beta review and the external test group. Apple decides when those users receive it. TestFlight installs it according to each user's update setting.",
+      "code": [
+        "scripts/release/testflight.ts",
+        "scripts/release/testflight-delivery.ts",
+        "scripts/release/testflight-external.ts"
+      ]
+    }
+  ],
+  "lines": [
+    {
+      "from": "merge",
+      "to": "promotion",
+      "label": "one exact commit"
+    },
+    {
+      "from": "promotion",
+      "to": "decision",
+      "label": "verified commit"
+    },
+    {
+      "from": "decision",
+      "to": "tag",
+      "label": "notes and safe audit"
+    },
+    {
+      "from": "tag",
+      "to": "build",
+      "label": "approved Mac build"
+    },
+    {
+      "from": "tag",
+      "to": "windows",
+      "label": "approved Windows build"
+    },
+    {
+      "from": "tag",
+      "to": "iphone",
+      "label": "approved iPhone commit"
+    },
+    {
+      "from": "build",
+      "to": "sign",
+      "label": "unsigned app parts"
+    },
+    {
+      "from": "keys",
+      "to": "sign",
+      "label": "signing access"
+    },
+    {
+      "from": "sign",
+      "to": "proof",
+      "label": "ZIP, DMG and feed"
+    },
+    {
+      "from": "proof",
+      "to": "attest",
+      "label": "checked Mac files"
+    },
+    {
+      "from": "windows",
+      "to": "attest",
+      "label": "checked Windows files"
+    },
+    {
+      "from": "attest",
+      "to": "publish",
+      "label": "files with a record"
+    },
+    {
+      "from": "publish",
+      "to": "verify",
+      "label": "download"
+    },
+    {
+      "from": "publish",
+      "to": "update",
+      "label": "feed and update file"
+    }
+  ],
+  "walk": [
+    {
+      "step": "merge",
+      "note": "A fix for the Mac app is merged on main. Tom, who uses Life, does not receive it yet."
+    },
+    {
+      "step": "promotion",
+      "note": "All checks pass on the exact commit that contains the fix, and production moves to it."
+    },
+    {
+      "step": "decision",
+      "note": "The maintainer decides to release. A fresh agent audits the commit and answers \"safe\"."
+    },
+    {
+      "step": "tag",
+      "note": "The commit gets the example tag v1.2.0. GitHub confirms the notes, the audit line and the production commit."
+    },
+    {
+      "step": "build",
+      "note": "A GitHub computer builds the Mac app from that commit."
+    },
+    {
+      "step": "sign",
+      "note": "The app is signed and notarized by Apple. The update file gets its own signature."
+    },
+    {
+      "step": "proof",
+      "note": "The job confirms that the previous release would accept this file as its update and that the previous release still installs."
+    },
+    {
+      "step": "attest",
+      "note": "GitHub records the file's checksum with the commit and workflow."
+    },
+    {
+      "step": "publish",
+      "note": "The files and notes become public together."
+    },
+    {
+      "step": "verify",
+      "note": "Before installing, Mia runs one GitHub command on the downloaded file. It confirms that GitHub built it from the public code."
+    },
+    {
+      "step": "update",
+      "note": "Tom's Mac finds version 1.2.0 within an hour. Tom accepts it, and the app checks the signature before it installs the update."
+    }
+  ]
+}

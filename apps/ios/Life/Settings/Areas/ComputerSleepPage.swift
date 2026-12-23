@@ -220,6 +220,7 @@ struct ComputerStepButton: View {
     let step: String
     let title: String
     let isWaiting: Bool
+    var kind = PillStyle.Kind.filled
     @Environment(LifeStore.self) private var life
     @State private var isOpening = false
     @State private var failure: String?
@@ -227,7 +228,7 @@ struct ComputerStepButton: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             Button(isWaiting ? "Waiting for your computer" : title, action: open)
-                .buttonStyle(.pill(isWaiting ? .quiet : .filled, isBusy: isOpening))
+                .buttonStyle(.pill(isWaiting ? .quiet : kind, isBusy: isOpening))
                 .disabled(life.isOutOfReach)
                 .accessibilityIdentifier(AID.macStep(step))
             SettingsFailure(text: failure)

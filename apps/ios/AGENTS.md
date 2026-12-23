@@ -29,7 +29,7 @@ the moment he picks it (`AskAttachment`: photos as JPEG 0.8, long edge at most 3
 held in memory), through the app's one queue (`LifeStore.uploads`, Kit's `Uploads`), so leaving a page stops nothing; its tile alone reads `Upload.share`. The phone's copy
 (`LifeStore.keptFile`) goes once no entry of `read_life_conversation` shows it.
 
-His computer's screen (`Life/ComputerScreen/`) is a cover: Kit's `ComputerScreenView` holds the view (its phase, numbered batches one at a time, acknowledgements), `ComputerScreenHands` turns gestures and keys into input, and both calls go straight on the Mac link (`MCPClient+ComputerScreen`), never through `URLSession`.
+His computer's screen (`Life/ComputerScreen/`) is a cover: Kit's `ComputerScreenView` holds the view (its phase, numbered batches one at a time, acknowledgements), `ComputerScreenHands` turns gestures and keys into input, and both calls go straight on the Mac link (`MCPClient+ComputerScreen`), never through `URLSession`. Settings > Computer's laptop shows stills of it (`ComputerStill`, Kit's `ComputerStills`): one request at a time, only while that page is in front, in memory only.
 
 A pill answers by its option's id, never its words (`AnswerPills.Answer`). A failure shows Kit's line as is
 (`ActionFailure.line(sends:checking:)`); what an answer did reads from Kit's `AnswerOutcome`. Life's own checks answered stay
@@ -45,7 +45,7 @@ row above changes). A picture's tile is `ChatTile`'s alone; loading, loaded and 
 
 SF Pro handles all legible body/UI text (`<= 19 pt`) and the brand display face handles large titles (`>= 24 pt`) (`LifeUI/Typography.swift`).
 
-`Shared/Palette.swift` is the phone's one copy of Life's brand (`assets/brand/tokens.css`), checked by `scripts/gates/brand.test.ts`: no colour literal elsewhere, except a chat's bubbles, drawn in each network's own colours (`ChatColours` in Kit, where `ChatColoursTests` checks every bubble's text contrast; `ChatLook` in `LifeUI/MessageBubble.swift` draws them). `docs/voice/architecture.md` names every store and owner and says where a new screen or derived value goes.
+`Shared/Palette.swift` is the phone's one copy of Life's brand (`assets/brand/tokens.css`), checked by `scripts/gates/brand.test.ts`: no colour literal elsewhere, except a chat's bubbles, drawn in each network's own colours (`ChatColours` in Kit, where `ChatColoursTests` checks every bubble's text contrast; `ChatLook` in `LifeUI/MessageBubble.swift` draws them), and a product's mark, in its brand's (`KnownProduct`, checked by `KnownProductTests`, drawn by `ProductTile`). `docs/voice/architecture.md` names every store and owner and says where a new screen or derived value goes.
 
 Every free-text field is a `DictationField` (`Dictation/DictationField.swift`): typing, two glass discs, the microphone and, with a single submit, Send; Ask Life's field (`AskComposer`) runs the same dictation (`FieldDictationRun`). A tap on the microphone talks until the next tap, a hold talks while held, a hold slid up sends (Kit's `DictationPress`); each run is one `DictationCapture`, driven by Kit's `Dictation`; no screen draws a `TextField` of its own, except Messaging's search (`BarSearchField`) and the system's `.searchable` field (Settings', the gallery's). The spec's components live in `Life/DesignSystem/` (one file each) and screens draw none of their own; one radius per job (`Metrics.Radius`). `scripts/gates/design-system.test.ts` counts what screens still draw by hand; its caps only go down.
 
