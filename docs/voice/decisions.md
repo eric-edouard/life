@@ -206,7 +206,9 @@ reverse it, change its entry here in the same commit.
   it would have to infer which remote clock stamped that audio, and three review rounds found that inference wrong (a
   clock measured late, audio buffered under an older clock, a clock with no measurement). The phone posts the stretch
   as a quiet range (source `dictation`) only so a reinstalled phone gets it back from the feed; the server's processing
-  never reads it, so another source's audio at that instant stays eligible. Android gets no phone dictation for now.
+  never reads it, so another source's audio at that instant stays eligible. Android is the exception (23 Dec 2026): it uploads the
+  pendant's pages whole, so it posts the stretch as `android-dictation` before them and the server cuts it like a playback,
+  by the time the pages say. A pendant's clock that is off can leave some dictated speech outside it, as on the iPhone.
 - **Dictation after stop (14 Dec 2026; updated 21 Dec 2026).** Apple on-device speech is the default. In host mode,
   composer streaming previews stay local on Parakeet Ultra; finals and other fields use the same `hybrid` language
   boundary when both `voice.transcriber` and `LIFE_CLOUD_SPEECH_SCOPE` are `hybrid` (otherwise composer finals stay

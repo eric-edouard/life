@@ -81,7 +81,8 @@ class FieldDictations(
             val mode = mode
             val to = pairing.dictationPairing
             for ((detail, those) in going.groupBy { it.stillPossible(mode, to) }) say(detail, those.joinToString(" ", "dictation-goes ") { it.id })
-            withContext(Dispatchers.IO) { going.forEach(recordings::told) }
+            // A full disk: that one stays, and he is told again.
+            withContext(Dispatchers.IO) { for (one in going) runCatching { recordings.told(one) } }
         }
     }
 

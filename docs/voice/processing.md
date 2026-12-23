@@ -126,7 +126,8 @@ What never reaches MAI:
   the feed says it went (`removed`, kind `job`, the fragment's id); the phone moves its cursor back and sends those
   pages again with the range cut out. The raw packs hold it: stored, never processed.
 - **Dictation on the phone** (#802): the iPhone drops pendant audio heard during a dictation before upload, by its own
-  clock, so it never reaches the server (`docs/voice/sync.md`, quiet ranges from dictation).
+  clock, so it never reaches the server (`docs/voice/sync.md`, quiet ranges from dictation). The Android app sends whole pages, so there the server cuts the
+  stretch (source `android-dictation`), which it has before the pages.
 - **Recordings the app plays out loud** (speaker, AirPlay, a car or a Bluetooth speaker; not headphones, told from
   Bluetooth speakers by name only): the phone stores the span, padded 2 seconds and stored again every 30 s while it
   plays, as a quiet range of its own, and cuts it out of fragments. Once closed, the span goes to the server through the

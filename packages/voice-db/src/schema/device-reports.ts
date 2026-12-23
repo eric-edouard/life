@@ -33,7 +33,7 @@ export const quietRanges = sqliteTable(
     createdAt,
     endedAt: instant("ended_at").notNull(),
     id: uuid("id").primaryKey(),
-    // "playback" or "dictation" from the phone; a Mac dictation's app bundle id on older rows.
+    // "playback", "dictation" (the iPhone) or "android-dictation" from the phone; a Mac dictation's app bundle id on older rows.
     source: text("source").notNull(),
     startedAt: instant("started_at").notNull(),
   },

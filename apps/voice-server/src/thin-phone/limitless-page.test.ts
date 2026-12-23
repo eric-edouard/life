@@ -16,6 +16,7 @@ import { z } from "zod";
 
 import { oggOpusSeconds } from "../cut/audio";
 import { memoryAudioStore } from "../store/audio-store";
+import { addQuietRange } from "../store/quiet-ranges";
 import { testDb } from "../test-support/testing";
 import { VAD_WORKER_URL } from "../worker-urls";
 import { limitlessPage } from "./limitless-page";
@@ -411,6 +412,32 @@ test("an encrypted page is never given to Silero nor sent, is a known gap on rec
   expect(
     seconds.reduce<number>((a, b) => a + (b ?? 0), 0)
   ).toBeGreaterThanOrEqual(9);
+});
+
+test("what he dictates to the Android app is never given to Silero nor cut from raw Limitless pages", async () => {
+  const { given, using } = hearsAll();
+  const { at, pages, put } = world(using);
+  const [from, to] = [T + 10_000, T + 15_000];
+  addQuietRange(env.db, {
+    endedAt: new Date(to).toISOString(),
+    id: crypto.randomUUID(),
+    source: "android-dictation",
+    startedAt: new Date(from).toISOString(),
+  });
+  // Filled with 9 while he dictates.
+  await put(
+    0,
+    Array.from({ length: 25 }, (_, n) =>
+      audioPage(T + n * 1000, jittered(50, 0, n >= 10 && n < 15 ? 9 : 1))
+    )
+  );
+  at.now += 11 * 60_000;
+  await pages.run();
+  expect(given.some(([, fill]) => fill === 1)).toBe(true);
+  expect(given.some(([, fill]) => fill === 9)).toBe(false);
+  const sent = fragments().flatMap((f) => f.map.segments);
+  expect(sent.length).toBeGreaterThan(0);
+  expect(sent.some(([s, e]) => s < to && e > from)).toBe(false);
 });
 
 test("the phone's placement wins over the page's clock; without either, the audio waits outside the timeline", async () => {

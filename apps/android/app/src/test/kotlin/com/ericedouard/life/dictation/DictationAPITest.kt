@@ -64,7 +64,7 @@ class DictationAPITest {
         assertTrue(api.leaveOut(range))
         assertEquals(
             "POST /voice/quiet-ranges application/json; charset=utf-8 Bearer made-up-token-0001 " +
-                """{"id":"${range.id}","source":"dictation","startedAt":"${range.startedAt}","endedAt":"${range.endedAt}"}""", asked.single(),
+                """{"id":"${range.id}","source":"android-dictation","startedAt":"${range.startedAt}","endedAt":"${range.endedAt}"}""", asked.single(),
         )
         for (status in listOf(401, 408, 429, 500, 503)) {
             says = status to ""

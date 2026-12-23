@@ -27,7 +27,9 @@ export const quietRangeInput = z
       .string()
       .min(1)
       .max(200)
-      .describe('"playback" or "dictation", from the phone'),
+      .describe(
+        '"playback", "dictation" (the iPhone, which cuts its own audio: kept, never applied) or "android-dictation" (cut here)'
+      ),
     startedAt: OffsetInstant,
   })
   .refine((r) => Date.parse(r.endedAt) > Date.parse(r.startedAt), {
@@ -148,6 +150,8 @@ export function quietForTurns(
   return (jobId: string) => (isComputer(recorders?.get(jobId)) ? [] : quiet);
 }
 
+// The iPhone's own, cut before its upload: kept for the feed alone. Android uploads whole pages, so its
+// "android-dictation" is left out here like a playback.
 export const PHONE_DICTATION = "dictation";
 export const processedQuiet = ne(quietRanges.source, PHONE_DICTATION);
 

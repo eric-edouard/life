@@ -43,7 +43,7 @@ class DictationAPI(private val pairing: Pairing, http: OkHttpClient) {
 
     /** Whether nothing more is to be sent of `range`: kept by the computer, or refused for good. */
     suspend fun leaveOut(range: QuietRange): Boolean {
-        val body = LifeAPI.json.encodeToString(QuietRangeInput(range.id, "dictation", range.startedAt, range.endedAt))
+        val body = LifeAPI.json.encodeToString(QuietRangeInput(range.id, SOURCE, range.startedAt, range.endedAt))
         val status = try {
             post("quiet-ranges", body.toRequestBody("application/json".toMediaType())).first
         } catch (_: ComputerSpeechError) {
@@ -71,6 +71,8 @@ class DictationAPI(private val pairing: Pairing, http: OkHttpClient) {
     }
 
     private companion object {
+        /** Not the iPhone's "dictation", which his computer only keeps: it cuts its own pages. These go up raw, for his computer to cut. */
+        const val SOURCE = "android-dictation"
         val SILENT = setOf(502, 503, 504, 530)
     }
 }

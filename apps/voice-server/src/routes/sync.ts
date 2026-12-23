@@ -329,7 +329,8 @@ export function syncRoutes({
       createRoute({
         description:
           'A stretch to leave out of transcription, from the phone (its device token): `source` "playback" ' +
-          "while it plays a recording out loud. Words " +
+          'while it plays a recording out loud, "android-dictation" while the owner dictates to the Android app, whose ' +
+          'pages come whole. "dictation" is the iPhone\'s, which cuts its own audio: kept, never applied. Words ' +
           "already bought inside it are hidden. Idempotent by id: a retry returns the range as stored.",
         method: "post",
         path: "/quiet-ranges",
