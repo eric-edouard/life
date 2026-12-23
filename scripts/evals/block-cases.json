@@ -9,8 +9,8 @@
     },
     {
       "asker": "made-up",
-      "block": "table",
-      "id": "B-block-table",
+      "block": "visual",
+      "id": "B-block-spending",
       "question": "What did I spend on food this month?"
     },
     {
@@ -33,27 +33,15 @@
     },
     {
       "asker": "made-up",
-      "block": "document",
-      "id": "B-block-document",
-      "question": "Show me the receipt from the hotel"
-    },
-    {
-      "asker": "made-up",
       "block": "pictures",
       "id": "B-block-pictures",
       "question": "Show me the last photo someone sent me"
     },
     {
       "asker": "made-up",
-      "block": "timeline",
-      "id": "B-block-timeline",
+      "block": "visual",
+      "id": "B-block-so-far",
       "question": "What happened with the flat deposit so far?"
-    },
-    {
-      "asker": "made-up",
-      "block": "timeline",
-      "id": "B-block-timeline-outcomes",
-      "question": "Walk me through my last parcel problem in order: what went wrong, what got sorted and what's still to come"
     },
     {
       "asker": "made-up",

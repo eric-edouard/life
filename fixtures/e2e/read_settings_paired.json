@@ -67,12 +67,12 @@
     }
   ],
   "macStepWords": {
-    "button": "On your Mac",
-    "buttonCaption": "Opens on your Mac",
+    "button": "On your computer",
+    "buttonCaption": "Opens on your computer",
     "statuses": {
       "done": "Done",
       "needed": "Not set up",
-      "waiting": "Waiting for your Mac",
+      "waiting": "Waiting for your computer",
       "broken": "Stopped working"
     }
   },

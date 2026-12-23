@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -52,6 +53,7 @@ import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.inbox.InboxRoute
 import com.ericedouard.life.messaging.MessagingRoute
+import com.ericedouard.life.onboarding.SetupScreen
 import com.ericedouard.life.settings.FollowAppearance
 import com.ericedouard.life.settings.SettingsQuestion
 import com.ericedouard.life.thread.PhoneNotes
@@ -79,7 +81,8 @@ fun Shell(app: App, cameForward: suspend () -> Unit) {
         val isBar = adaptive == NavigationSuiteType.ShortNavigationBarCompact || adaptive == NavigationSuiteType.ShortNavigationBarMedium
         // A rail stands beside the page and takes none of its height: only a bar makes room.
         val makesRoom = isBar && (WindowInsets.isImeVisible || app.pages.top.page?.hidesTabs == true)
-        val type = if (pairing.life == null || makesRoom) NavigationSuiteType.None else adaptive
+        val isInSetup = app.isInSetup(pairing)
+        val type = if (pairing.life == null || isInSetup || makesRoom) NavigationSuiteType.None else adaptive
         NavigationSuiteScaffold(
             navigationItems = {
                 Tab.entries.forEach { tab ->
@@ -103,7 +106,7 @@ fun Shell(app: App, cameForward: suspend () -> Unit) {
             containerColor = Brand.current.page,
         ) {
             Box(Modifier.fillMaxSize()) {
-                CompositionLocalProvider(LocalOpenLink provides opener(app)) { Pages(app) }
+                CompositionLocalProvider(LocalOpenLink provides opener(app)) { if (isInSetup) SetupScreen(app) else Pages(app) }
                 // Under the top bar, so it never covers the way back.
                 ToastHost(
                     app.toasts,
@@ -196,6 +199,11 @@ private fun opener(app: App): (String) -> Unit {
 private fun KeepUpToDate(app: App, life: String?, cameForward: suspend () -> Unit) {
     val owner = LocalLifecycleOwner.current
     val came by rememberUpdatedState(cameForward)
+    // What setup asks may have been allowed in Android's Settings meanwhile.
+    LifecycleResumeEffect(app) {
+        app.setup.refresh()
+        onPauseOrDispose {}
+    }
     LaunchedEffect(owner, life) {
         owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
             app.thread.isInFront = true

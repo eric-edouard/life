@@ -41,7 +41,8 @@
   <!-- Grounded in Export/BackupView.swift, Export/BackupStore.swift.
        Product: ../../product.md; decisions: ../philosophy.md (30 Nov). -->
   <script type="module">
-    import { QuestionBlock, TableBlock, StepsLine } from "../system/index.js";
+    import { QuestionBlock, StepsLine } from "../system/index.js";
+    import { TableBlock } from "./table.js";
     const into = (id, html) => { document.getElementById(id).innerHTML = html; };
 
     const button = (label) => QuestionBlock({answers:[label],recommended:label});

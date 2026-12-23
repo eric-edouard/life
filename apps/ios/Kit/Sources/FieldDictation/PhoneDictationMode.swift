@@ -8,6 +8,8 @@ import LifeWire
 /// Both `.pairedHost` and `.remote` opt-ins are bound to the exact active `(lifeOrigin, lifeClientID, voiceServerID)`
 /// pairing. Re-pairing with another computer (including an older host that omits `phone.dictation`), unpairing, or
 /// swapping either half alone resolves back to `.appleOnDevice` until that pairing explicitly consents again.
+///
+/// The raw values are the phone's own, kept with its unsent recordings: Life's names are `PhoneSettingValues.Dictation`.
 public enum PhoneDictationMode: String, Sendable, CaseIterable {
     case appleOnDevice = "apple"
     case pairedHost = "host"
@@ -38,7 +40,7 @@ public enum PhoneDictationMode: String, Sendable, CaseIterable {
     public struct ReadOutcome: Equatable, Sendable {
         /// Next coordinator action for unrelated phone settings (`appearance`, `noPendant`, etc.).
         public let action: PhoneSettingsCoordinator.Action
-        /// True when Life still says `host` or `remote` after a partial pairing change and should be reset to `apple` on Life.
+        /// True when Life still says `host` or `remote` after a partial pairing change and should be cleared on Life.
         public let shouldResetHostOnLife: Bool
     }
 
@@ -71,7 +73,7 @@ public enum PhoneDictationMode: String, Sendable, CaseIterable {
         Self.resolve(stored: defaults.string(forKey: Self.key), pairing: pairing)
     }
 
-    /// Revokes cached Host/Remote consent immediately when the owner narrows in Settings (`apple`/reset revokes both;
+    /// Revokes cached Host/Remote consent immediately when the owner narrows in Settings (any choice but the two, or a reset, revokes both;
     /// switching `remote` → `host` revokes Remote immediately so stale in-flight `read_settings` returning `remote`
     /// cannot restore Remote).
     public static func applyOwnerSelection(
@@ -80,7 +82,8 @@ public enum PhoneDictationMode: String, Sendable, CaseIterable {
         in defaults: UserDefaults = .standard
     ) {
         guard settingKey == Self.settingKey else { return }
-        if value == .null || value == .string(Self.appleOnDevice.rawValue) {
+        // Whatever the computer calls it: a choice that is neither sends no recording.
+        if value != .string(Self.pairedHost.rawValue), value != .string(Self.remote.rawValue) {
             if let lifeID: String = Self.lifeIdentity(origin: lifeOrigin, clientID: lifeClientID) {
                 Self.write(Self.encodedAwaitingConsent(forLifeID: lifeID, voiceServerID: nil), in: defaults)
             } else if let current: String = defaults.string(forKey: Self.key), Self.parseScoped(current) != nil {
@@ -143,7 +146,7 @@ public enum PhoneDictationMode: String, Sendable, CaseIterable {
 
     /// Applies `choice` from `read_settings` for `pairing` to `defaults`.
     /// Returns true when Life still holds `host`/`remote` while a partial pairing change requires fresh consent,
-    /// signaling the caller to reset `phone.dictation` back to `apple` on Life.
+    /// signaling the caller to clear `phone.dictation` on Life.
     internal static func applyChoice(_ choice: Self?, for pairing: Pairing?, in defaults: UserDefaults) -> Bool {
         let current: String? = defaults.string(forKey: Self.key)
         guard let choice, choice == .pairedHost || choice == .remote else {

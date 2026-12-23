@@ -449,7 +449,7 @@ describe("typed-only settings through a worker", (): void => {
       await expect(
         CHANGE_SETTING.run(
           {
-            changes: [{ key: "phone.dictation", value: "apple" }],
+            changes: [{ key: "phone.dictation", value: "phone" }],
             said: "Dictate on my phone",
           },
           worker
