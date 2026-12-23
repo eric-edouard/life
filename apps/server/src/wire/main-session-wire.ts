@@ -807,10 +807,17 @@ export function receiptOf(acts: readonly MainSessionAct[]) {
     }
     const { ref, savedWords } = a;
     // A save kept before each write named itself has its words alone.
-    const what = a.what ?? (savedWords ? "Saved to memory" : undefined);
-    return what
-      ? [{ what, ...(savedWords && { savedWords }), ...(ref && { ref }) }]
-      : [];
+    const what =
+      a.what ?? (savedWords === undefined ? undefined : "Saved to memory");
+    return what === undefined
+      ? []
+      : [
+          {
+            what,
+            ...(savedWords !== undefined && { savedWords }),
+            ...(ref !== undefined && { ref }),
+          },
+        ];
   });
   return rows.length > 0 ? { rows } : undefined;
 }

@@ -9068,7 +9068,7 @@
       "count": 4
     },
     "typescript/strict-boolean-expressions": {
-      "count": 8
+      "count": 6
     }
   },
   "apps/server/src/wire/settings/setting-definitions.ts": {
