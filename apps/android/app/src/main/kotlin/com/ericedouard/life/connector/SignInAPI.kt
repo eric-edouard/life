@@ -44,7 +44,7 @@ data class OnePasswordMatch(
 
 /** The logins he may tap on the open sign-in card `ref`; with `refresh`, as 1Password has them now. */
 suspend fun LifeAPI.signInMatches(ref: String, refresh: Boolean): OnePasswordMatches =
-    readable<OnePasswordMatches>(phoneOnly("/sign-in/matches", buildJsonObject { put("ref", ref); if (refresh) put("refresh", true) }, OP_SECONDS))
+    readable<OnePasswordMatches>(phoneOnly("/sign-in/matches", buildJsonObject { put("ref", ref); if (refresh) put("refresh", true) }, OP_SECONDS, isSecret = true))
         .let { found -> found.copy(matches = found.matches.filter { it.source == "1password" }) }
 
 /** Signs in with the login he tapped: his computer reads it from 1Password itself. */

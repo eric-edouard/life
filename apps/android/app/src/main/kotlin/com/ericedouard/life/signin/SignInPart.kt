@@ -5,11 +5,14 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import com.ericedouard.life.answers.Need
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.RequestForOwner.Option
@@ -18,6 +21,7 @@ import com.ericedouard.life.signin.SiteSignIns.Flow
 import com.ericedouard.life.signin.SiteSignIns.Step
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
+import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.small
 
 /** A card's sign-in: 1Password's logins for that very site, then the form for one he types. `isPick`: no other answer of
@@ -36,16 +40,25 @@ fun SignInPart(
     LaunchedEffect(card.ref, card.cardVersion, isChoosing, tries, flow?.said) {
         if (isChoosing) signIns.matches(card.ref, refresh = tries > 0 || flow?.said != null)?.let { found = it }
     }
+    // A login he taps ends the one he was typing.
+    var taps by remember(card.ref) { mutableIntStateOf(0) }
     if (isChoosing) {
+        // The site, before a tap signs him in to it: the form says it below, once open.
+        if (flow == null && found.matches.isNotEmpty()) {
+            BasicText("Sign in to ${need.signInSite}", Modifier.semantics { heading() }, style = heading(Brand.current.ink))
+        }
         found.matches.forEach { match ->
-            Pill(match.words, primary = isPick && flow == null && found.matches.size == 1, Modifier.fillMaxWidth()) { signIns.signInWith(card, match) }
+            Pill(match.words, primary = isPick && flow == null && found.matches.size == 1, Modifier.fillMaxWidth()) {
+                taps++
+                signIns.signInWith(card, match)
+            }
         }
         found.error?.let {
             BasicText(it, style = small(Brand.current.flag))
             Pill("Try again", primary = false) { tries++ }
         }
     }
-    if (flow != null) SignInForm(card.ref, need, flow, signIns, isOutOfReach, refresh)
+    if (flow != null) key(taps) { SignInForm(card.ref, need, flow, signIns, isOutOfReach, refresh) }
     else if (!isOutOfReach) {
         Pill(option.label, primary = isPick && found.matches.isEmpty(), Modifier.fillMaxWidth()) { signIns.open(card) }
     }

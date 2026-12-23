@@ -32,11 +32,12 @@ class SignInPictures : Pictures() {
         see("shows its password form again")
     }
 
-    @Test fun onePasswordOnTheCard() = picture("sign-in-1password", "A sign-in card", "One login of 1Password for that site, full width, then Sign in.", Light, LargeText, life = {
+    @Test fun onePasswordOnTheCard() = picture("sign-in-1password", "A sign-in card", "The site, then one login of 1Password for it, full width, then Sign in.", Light, LargeText, life = {
         life(matches = """{"matches":[{"source":"1password","vaultId":"v","itemId":"i","itemVersion":"1","title":"Trains","username":"ines@example.com"}]}""")
     }) {
         tap(TITLE)
         scrollTo("Sign in with 1Password")
+        see("Sign in to accounts.example.com")
     }
 
     @Test fun onePasswordConnected() = at("saved-logins", "Settings, Saved logins", "1Password connected to one vault, and Disconnect.", "privacy", Light, Dark, life = {

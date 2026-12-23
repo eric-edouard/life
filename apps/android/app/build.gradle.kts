@@ -44,6 +44,7 @@ android {
 
     buildFeatures.compose = true
     buildFeatures.resValues = true
+    buildFeatures.buildConfig = true
 
     // The pictures (`androidTest`), taken by `.github/workflows/android-pictures.yml`: Life's shared answers, on an emulator Gradle makes.
     sourceSets.getByName("androidTest").assets.directories.add("../../../fixtures/wire/life")
