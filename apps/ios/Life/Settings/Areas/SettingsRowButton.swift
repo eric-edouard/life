@@ -18,8 +18,7 @@ struct SettingsRowButton: View {
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: "chevron.forward").font(.heading).foregroundStyle(Palette.muted)
-                    .accessibilityHidden(true)
+                RowValue()
             }
             .padding(.vertical, Metrics.Spacing.s)
             .frame(minHeight: Metrics.Settings.row)

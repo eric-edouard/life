@@ -87,7 +87,7 @@ private struct SpeechToTextContent: View {
                 Text(failure).font(.line).foregroundStyle(Palette.flag).fixedSize(horizontal: false, vertical: true)
             }
             if let place {
-                let setup = view.macSteps.first { $0.id == "transcription" }
+                let setup = view.macStep("transcription")
                 ExampleFigure(caption: "Example", spoken: SpeechPicture.spoken(place)) { SpeechPicture(place: place) }
                 Text(note(place, setup: setup)).font(.line).foregroundStyle(Palette.muted)
                     .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)

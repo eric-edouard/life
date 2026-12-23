@@ -8,7 +8,7 @@ enum ComputerBackup: Hashable, CaseIterable {
     case on, off, notSetUp, waiting, broken, unknown
 
     init(_ view: SettingsView?) {
-        let step = view?.macSteps.first { $0.id == "backup" }?.status
+        let step = view?.macStep("backup")?.status
         // Before it is set up the setting has no value yet: the step says so.
         if step == .needed || step == .waiting {
             self = step == .needed ? .notSetUp : .waiting

@@ -51,7 +51,7 @@ struct ComputerSleep: Equatable {
         choice = never.value.isOn ? .never : keepsAwake ? .whenIdle : .system
         let power = view.hostPower
         needsSetup = never.value.isOn && power?.state == "needsGrant"
-        isWaiting = needsSetup && view.macSteps.first { $0.id == "power" }?.status == .waiting
+        isWaiting = needsSetup && view.macStep("power")?.status == .waiting
         exception =
             switch power?.state {
             case "battery": "The battery is low, so it can sleep for now."

@@ -484,6 +484,9 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
     public func settings(in section: String) -> [Setting] { settings.filter { $0.section == section } }
     public func setting(_ key: String) -> Setting? { settings.first { $0.key == key } }
 
+    /// A step on the computer, by its id.
+    public func macStep(_ id: String) -> MacStep? { macSteps.first { $0.id == id } }
+
     /// Developer reporting's two standing switches, which the onboarding's last step shows as one (Windows setup's own
     /// `reporting.setup` turns itself off once set up, so it is not one of them).
     private static let reportingKeys: Set<String> = ["reporting.analytics", "reporting.diagnostics"]

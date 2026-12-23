@@ -149,7 +149,6 @@
   "PlanSentence": "LifeUI/PlanSentence.swift",
   "PlatformFilterBar": "Messaging/PlatformFilterBar.swift",
   "PlayDisc": "Messaging/PlayDisc.swift",
-  "PreferenceEditor": "Settings/PreferenceEditor.swift",
   "ProblemLine": "Dictation/ProblemLine.swift",
   "ProfileFullScreenView": "Profile/ProfileFullScreenView.swift",
   "ProfilePage": "Settings/ProfilePages.swift",

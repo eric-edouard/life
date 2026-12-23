@@ -14,7 +14,7 @@
             NavigationStack { page() }.environment(life(state)).environment(OutsideThreadDoor())
         }
 
-        static func sheet<Sheet: View>(_ state: State, @ViewBuilder _ sheet: () -> Sheet) -> some View {
+        static func showing<Sheet: View>(_ state: State, @ViewBuilder _ sheet: () -> Sheet) -> some View {
             sheet().background(Palette.sheet).environment(life(state)).environment(OutsideThreadDoor())
         }
 

@@ -42,7 +42,7 @@ struct ComputerPage: View {
     @State private var failure: String?
 
     /// The sheet over this page that a setting is changed in.
-    static func sheet(of key: String) -> OutsideThread? {
+    static func cover(of key: String) -> OutsideThread? {
         switch key {
         case "backup": .computerBackup
         case "updateChecks", "agentService.autoUpdateProviders": .computerUpdates
@@ -131,7 +131,7 @@ struct ComputerControls: View {
                             RoundKey(
                                 title: "Unlock", isMain: true, isBusy: isUnlocking, isDisabled: isOutOfReach,
                                 action: unlock
-                            ) { Image(systemName: "lock.open").font(.header) }
+                            ) { Glyph(.unlock) }
                             .accessibilityIdentifier("host.unlock.now")
                         }
                         RoundKey(title: "Sleep now", isDisabled: isOutOfReach, action: sleep) { Glyph(.moon) }

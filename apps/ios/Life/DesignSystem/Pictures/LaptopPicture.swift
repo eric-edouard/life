@@ -42,8 +42,7 @@ struct LaptopPicture: View {
                 }
             } else if screen == .locked {
                 GeometryReader { space in
-                    Image(systemName: "lock.fill").resizable().scaledToFit().foregroundStyle(Palette.fg)
-                        .frame(height: space.size.height * 0.3)
+                    Glyph(.lock, size: space.size.height * 0.36).foregroundStyle(Palette.fg)
                         .position(x: space.size.width / 2, y: space.size.height * 0.425)
                 }
             }

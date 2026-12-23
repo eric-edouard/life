@@ -255,15 +255,18 @@ const checks: Record<string, () => void> = {
     // The gallery is in Settings → Diagnostics, never in the thread's top bar.
     expect(rootView).not.toContain("galleryButton");
     const bar = app("Root/CompactTabBar");
-    // Compact Liquid Glass capsule backed by a trackless UISegmentedControl for native lensing, drag-scrub and reselect.
+    // Compact Liquid Glass capsule backed by a trackless UISegmentedControl (`GlassSegments`, which Settings' choices
+    // share) for native lensing, drag-scrub and reselect.
     for (const part of [
-      "TracklessSegmentedControl: UISegmentedControl",
-      "CompactTabSegment(",
+      "GlassSegments(",
+      "reselected: reselected",
       ".glassEffect(.bar.interactive(), in: .capsule)",
-      "onReselect?()",
     ]) {
       expect(bar).toContain(part);
     }
+    expect(app("DesignSystem/GlassSegments")).toContain(
+      "TracklessSegmentedControl: UISegmentedControl"
+    );
     expect(bar).not.toContain("glassPill");
     expect(app("Items/InboxTab")).toContain("CompactTabsSlot()");
     expect(app("Messaging/MessagingTab")).toContain("CompactTabsSlot()");

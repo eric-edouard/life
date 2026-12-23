@@ -161,7 +161,7 @@ struct MessagingNetworkPage: View {
                 Text(note.text).font(.line).foregroundStyle(note.isFlagged ? Palette.flag : Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if let step = life.settings.value?.macSteps.first(where: { $0.id == "network:\(source)" }) {
+            if let step = life.settings.value?.macStep("network:\(source)") {
                 ComputerStepRow(step: step)
             }
         }

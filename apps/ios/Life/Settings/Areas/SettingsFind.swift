@@ -29,7 +29,7 @@ struct SettingsFind: Identifiable {
         page("Pair with your computer", .computer, .phone(.pair), ["Pairing code"]),
         page("Computer sleep", .computer, .computerSleep, ["Sleep", "Stay awake"]),
         page(
-            "Computer setup", .computer, .computerSetup, ["Steps on the computer", "On your Mac", "macOS permissions"]),
+            "Computer setup", .computer, .computerSetup, ["Steps on the computer", "macOS permissions"]),
         page("Messaging networks", .phone, .messagingNetworks, ["Sign in", "Reconnect", "Draft notifications"]),
         page("Chat filters", .phone, .chatFilters, ["Keep out of my list"]),
         page("Updates", .computer, .updates, ["Computer updates", "iPhone updates", "TestFlight", "Version"]),

@@ -24,7 +24,7 @@ struct SettingsProblem {
             return SettingsProblem(kind: .outOfReach, title: "Not connected", why: why)
         }
         guard let view = life.settings.value else { return nil }
-        if let backup = view.macSteps.first(where: { $0.id == "backup" }), backup.status.needsHim {
+        if let backup = view.macStep("backup"), backup.status.needsHim {
             let isBroken = backup.status == .broken
             return SettingsProblem(
                 kind: .backup, title: isBroken ? "Backup stopped" : "No backup yet",

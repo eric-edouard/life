@@ -28,8 +28,8 @@ struct NotShared: View {
 
     var body: some View {
         SettingsGroupTitle(title: "Not shared")
-        HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.m) {
-            Image(systemName: "lock").font(.titleLight).foregroundStyle(Palette.muted).accessibilityHidden(true)
+        HStack(spacing: Metrics.Spacing.m) {
+            Glyph(.lock).foregroundStyle(Palette.muted)
             Text(what).font(.titleLight).foregroundStyle(Palette.fg).fixedSize(horizontal: false, vertical: true)
         }
         .padding(.vertical, Metrics.Spacing.s)

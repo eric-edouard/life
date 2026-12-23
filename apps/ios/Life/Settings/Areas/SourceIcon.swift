@@ -8,14 +8,14 @@ struct SourceIcon: View {
     var size = Metrics.Settings.sourceIcon
 
     /// The picture of each source this app knows, by Life's id; any other is its first letter.
-    private static let looks: [String: (hue: String, symbol: String?)] = [
-        "whatsapp": ("sage", "phone.bubble"), "imessage": ("sage", "message"), "telegram": ("sky", "paperplane"),
+    private static let looks: [String: (hue: String, mark: Glyph.Mark?)] = [
+        "whatsapp": ("sage", .bubble), "imessage": ("sage", .bubble), "telegram": ("sky", .plane),
         "line": ("sage", nil), "instagram": ("rose", nil), "messenger": ("sky", nil), "linkedin": ("sky", nil),
-        "phone": ("sage", "phone"), "mail": ("sky", "envelope"), "gmail": ("rose", "envelope"),
-        "notes": ("amber", "note.text"), "photos": ("rose", "photo"), "voice": ("silver", "mic"),
-        "screen": ("orchid", "hourglass"), "apple-health": ("rose", "heart"), "github": ("silver", nil),
+        "phone": ("sage", .phone), "mail": ("sky", .mail), "gmail": ("rose", .mail),
+        "notes": ("amber", .doc), "photos": ("rose", .photo), "voice": ("silver", .pendant),
+        "screen": ("orchid", .clock), "apple-health": ("rose", .heart), "github": ("silver", nil),
         "git": ("silver", nil), "claude": ("amber", nil), "chatgpt": ("teal", nil),
-        "told-life": ("silver", "text.bubble"),
+        "told-life": ("silver", .bubble),
     ]
 
     static func color(_ source: DataSource) -> Color {
@@ -25,8 +25,8 @@ struct SourceIcon: View {
 
     var body: some View {
         Group {
-            if let symbol = Self.looks[source.id]?.symbol {
-                Image(systemName: symbol).resizable().scaledToFit().frame(width: size * 0.5, height: size * 0.5)
+            if let mark = Self.looks[source.id]?.mark {
+                Glyph(mark, size: size * 0.55)
             } else {
                 Text(source.name.prefix(1).uppercased()).font(size < Metrics.tapTarget ? .lineStrong : .settingsFigure)
             }

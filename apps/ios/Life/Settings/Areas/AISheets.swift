@@ -627,19 +627,21 @@ struct AIModelSheet: View {
 }
 
 #if DEBUG
-    #Preview("Account") { AIPreview.sheet(.normal) { AIAccountSheet(id: "claude", close: {}) } }
+    #Preview("Account") { AIPreview.showing(.normal) { AIAccountSheet(id: "claude", close: {}) } }
     #Preview("Account, credit") {
-        AIPreview.sheet(.normal) { AIAccountSheet(id: AccountShare.memoryID, spending: AIPreview.spending, close: {}) }
+        AIPreview.showing(.normal) {
+            AIAccountSheet(id: AccountShare.memoryID, spending: AIPreview.spending, close: {})
+        }
     }
-    #Preview("Account, permission needed") { AIPreview.sheet(.unknown) { AIAccountSheet(id: "claude", close: {}) } }
-    #Preview("Account, unknown") { AIPreview.sheet(.empty) { AIAccountSheet(id: "claude", close: {}) } }
+    #Preview("Account, permission needed") { AIPreview.showing(.unknown) { AIAccountSheet(id: "claude", close: {}) } }
+    #Preview("Account, unknown") { AIPreview.showing(.empty) { AIAccountSheet(id: "claude", close: {}) } }
     #Preview("Reset") {
-        AIPreview.sheet(.normal) {
+        AIPreview.showing(.normal) {
             if let account = AIPreview.account { AIResetSheet(account: account, close: {}, use: { .done }) }
         }
     }
     #Preview("Reset, unsure") {
-        AIPreview.sheet(.normal) {
+        AIPreview.showing(.normal) {
             if let account = AIPreview.account {
                 AIResetSheet(
                     account: account, close: {},
@@ -647,16 +649,16 @@ struct AIModelSheet: View {
             }
         }
     }
-    #Preview("Accounts") { AIPreview.sheet(.long) { AIAccountsSheet(spending: AIPreview.spending, close: {}) } }
-    #Preview("Backup") { AIPreview.sheet(.normal) { AIBackupSheet(close: {}) } }
+    #Preview("Accounts") { AIPreview.showing(.long) { AIAccountsSheet(spending: AIPreview.spending, close: {}) } }
+    #Preview("Backup") { AIPreview.showing(.normal) { AIBackupSheet(close: {}) } }
     #Preview("Limit") {
-        AIPreview.sheet(.normal) { AILimitSheet(key: "preferences.workSpendingStopPercent", close: {}) }
+        AIPreview.showing(.normal) { AILimitSheet(key: "preferences.workSpendingStopPercent", close: {}) }
     }
     #Preview("Limit, unknown") {
-        AIPreview.sheet(.unknown) { AILimitSheet(key: "preferences.workSpendingStopPercent", close: {}) }
+        AIPreview.showing(.unknown) { AILimitSheet(key: "preferences.workSpendingStopPercent", close: {}) }
     }
-    #Preview("Model") { AIPreview.sheet(.normal) { AIModelSheet(target: .agents, close: {}) } }
+    #Preview("Model") { AIPreview.showing(.normal) { AIModelSheet(target: .agents, close: {}) } }
     #Preview("Model, one account") {
-        AIPreview.sheet(.normal) { AIModelSheet(target: .account("claude", name: "Claude"), close: {}) }
+        AIPreview.showing(.normal) { AIModelSheet(target: .account("claude", name: "Claude"), close: {}) }
     }
 #endif

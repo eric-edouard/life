@@ -100,7 +100,7 @@ private struct ComputerStepLine: View {
     }
 }
 
-#Preview("Computer setup: Mac, Windows, empty") {
+#Preview("Computer setup") {
     let steps: [MacStep] = CatalogView.fixture(
         #"[{"id":"ai","label":"Memory sign-in","section":"ai","status":"done","canOpen":false},{"id":"google","label":"Google sign-in","caption":"Connects your mail, calendar and files","section":"sources","status":"needed","canOpen":true},{"id":"network:telegram","label":"Telegram setup","caption":"Lets Life read chats and send approved drafts","section":"messaging","status":"broken","canOpen":true},{"id":"reach","label":"Web address","section":"devicesAndPairing","status":"waiting","canOpen":true},{"id":"power","label":"Never sleep setup","section":"host","canOpen":false},{"id":"permission:photos","label":"Photos","section":"sources","status":"done","canOpen":true}]"#
     )

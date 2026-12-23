@@ -48,8 +48,7 @@ struct SettingsOpenRow: View {
                 if let network { NetworkMark(network: network, size: Metrics.Chat.headFace) }
                 SettingsRowWords(title: title, detail: detail, isFlagged: isFlagged)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: "chevron.forward").font(.heading).foregroundStyle(Palette.muted)
-                    .accessibilityHidden(true)
+                RowValue()
             }
             .padding(.vertical, Metrics.Spacing.s)
             .frame(minHeight: Metrics.Settings.row)
