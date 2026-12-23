@@ -112,12 +112,12 @@ private func view(_ settings: [(key: String, section: String, value: String)]) t
 }
 
 @Test func theTranscriptionSettingsOpenOnTheirOwnPage() throws {
-    let view = try view([("voice.transcriber", "developer", "null"), ("phone.dictation", "general", #""phone""#)])
+    let view = try view([("voice.transcriber", "developer", "null"), ("transcription", "pendant", "true")])
     let page: [SettingsPath] = [.area(.pendant), .speechToText]
     #expect(SettingsMap.place(of: "voice.transcriber", in: view) == SettingsMap.Place(path: page, setting: nil))
     #expect(
-        SettingsMap.place(of: "phone.dictation", in: view)
-            == SettingsMap.Place(path: page, setting: "phone.dictation"))
+        SettingsMap.place(of: "transcription", in: view)
+            == SettingsMap.Place(path: page, setting: "transcription"))
 }
 
 @Test func aLinkToASectionOrAnAreaStillOpensItsPage() throws {

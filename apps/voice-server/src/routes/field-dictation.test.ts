@@ -68,7 +68,7 @@ const maiOnlyServices = (
 const dictate = (
   a = createApp(hybridServices()),
   audio = pendantOgg(60),
-  path = "/dictation/transcript"
+  path = "/dictation/composer"
 ) =>
   a.request(path, {
     body: audio as BodyInit,
@@ -259,6 +259,23 @@ test("with explicit mai mode and matching grant, all of the dictation goes to MA
   expect(heardEvents().at(-1)).toMatchObject({ route: "mai", seconds: 5 });
 });
 
+test("with explicit mai mode, what the phone sends while he speaks is heard here, never by MAI", async () => {
+  speech.heard = MIXED_HEARD;
+  setSwitches(env.db, { transcriber: "mai" });
+  const app = createApp(servicesWith({ LIFE_CLOUD_SPEECH_SCOPE: "mai" }));
+  const res = await app.request("/dictation/composer", {
+    body: pendantOgg(5) as BodyInit,
+    headers: {
+      Authorization: `Bearer ${OWNER_TOKEN}`,
+      "Content-Type": "audio/ogg",
+      "X-Preview": "1",
+    },
+    method: "POST",
+  });
+  expect(res.status).toBe(200);
+  expect(sends()).toHaveLength(0);
+});
+
 test("with explicit mai mode, silence: MAI answers no words, and so does the field", async () => {
   mai.respond = () =>
     Response.json({
@@ -339,7 +356,7 @@ test("local mode with a speech service never sends even Thai dictation to MAI", 
   setSwitches(env.db, { transcriber: "local" });
   const res = await dictate(createApp(servicesWith()));
   expect(res.status).toBe(200);
-  expect(await res.json()).toEqual({ text: "Hello Salut" });
+  expect(await res.json()).toEqual({ text: "Hello Salut", unsure: true });
   expect(sends()).toHaveLength(0);
 });
 
@@ -352,16 +369,13 @@ describe("mac-only-field-dictation", () => {
   it.each(["en", "fr", "de", "es", "it", "pt"])(
     "uses Parakeet alone with cloud selected (%s)",
     async (language) => {
-      setSwitches(env.db, { transcriber: "mai" });
       speech.heard = {
         durationSeconds: 3,
         models: {},
         turns: [{ ...spokenTurn(0, duration, "en"), language }],
         words: [spokenWord(0, "One"), spokenWord(1, "two.")],
       };
-      const app = createApp(
-        speechServices(mai, speech, env.db, { LIFE_CLOUD_SPEECH_SCOPE: "mai" })
-      );
+      const app = createApp(hybridServices());
       expect(await (await compose(app)).json()).toStrictEqual({
         text: "One two.",
       });
@@ -439,6 +453,26 @@ describe("mac-only-field-dictation", () => {
     expect(mai.calls).toHaveLength(0);
   });
 
+  // Regression case composer-foreign-phrase-in-a-local-turn (23 Dec 2026).
+  it("composer-foreign-phrase-in-a-local-turn: Parakeet's words for a Thai phrase come back marked unsure", async () => {
+    speech.heard = {
+      durationSeconds: duration,
+      models: {},
+      turns: [spokenTurn(0, duration, "en")],
+      words: [spokenWord(0, "Tell"), spokenWord(1, "sawadee")],
+    };
+    speech.phrases = [
+      { language: "en", scores: { en: 0.99 }, worded: true },
+      { language: "th", scores: { th: 0.95 }, worded: true },
+    ];
+    const final = await compose();
+    expect(await final.json()).toStrictEqual({
+      text: "Tell sawadee",
+      unsure: true,
+    });
+    expect(mai.calls).toHaveLength(0);
+  });
+
   // Regression case composer-short-phrase-sent-to-the-cloud (23 Dec 2026): a short French phrase labeled Occitan sent the final to MAI.
   it("composer-short-phrase-sent-to-the-cloud: a doubtful phrase with words stays local, its scores on the event", async () => {
     speech.heard = {
@@ -494,16 +528,6 @@ describe("mac-only-field-dictation", () => {
     }
   );
 
-  it("the field route, where iPhone dictation falls back, never takes the composer's path", async () => {
-    speech.heard = MIXED_HEARD;
-    mai.respond = maiThai;
-    const before = speech.dictates;
-    const res = await dictate(createApp(hybridServices()), pendantOgg(60));
-    expect(res.status).toBe(ok);
-    expect(speech.dictates).toBe(before);
-    expect(sends()).toHaveLength(1);
-  });
-
   it("hybrid composer refuses a remote speech service without calling MAI", async () => {
     const remote = hybridServices();
     remote.config.IDENTITY_URL = "https://example.invalid";
@@ -514,15 +538,6 @@ describe("mac-only-field-dictation", () => {
   });
 });
 describe("composer isolation", () => {
-  it("never shares the paid field result", async () => {
-    const app = createApp(maiOnlyServices());
-    mai.respond = maiThai;
-    expect((await dictate(app, pendantOgg(duration))).status).toBe(ok);
-    const calls = mai.calls.length;
-    expect(calls).toBeGreaterThan(0);
-    expect((await compose(app)).status).toBe(unavailable);
-    expect(mai.calls).toHaveLength(calls);
-  });
   it("refuses a remote speech service", async () => {
     const remote = hybridServices();
     remote.config.IDENTITY_URL = "https://example.invalid";

@@ -487,14 +487,14 @@ describe("typed-only settings through a worker", (): void => {
   test("worker-typed-only-setting: a worker never changes a typed-only setting, for it can't show he typed the words; an ordinary one it does", async (): Promise<void> => {
     const worker = callerForRole(
       "worker",
-      "Dictate on my phone and remind me 5 minutes ahead"
+      "Show my screen on my phone and remind me 5 minutes ahead"
     );
     try {
       await expect(
         CHANGE_SETTING.run(
           {
-            changes: [{ key: "phone.dictation", value: "phone" }],
-            said: "Dictate on my phone",
+            changes: [{ key: "host.screenOnPhone", value: true }],
+            said: "Show my screen on my phone",
           },
           worker
         )

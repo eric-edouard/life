@@ -20,8 +20,6 @@ const MID_START = 30;
 const SECOND_START = 31;
 const HTTP_OK = 200;
 const HTTP_BUSY = 503;
-const REMOTE_GRANT_KEY = "LIFE_REMOTE_DICTATION_GRANTED";
-const CLOUD_SCOPE_KEY = "LIFE_CLOUD_SPEECH_SCOPE";
 
 const postDictation = (
   app: ReturnType<typeof createApp>,
@@ -65,7 +63,7 @@ const withServers = async (
 };
 
 describe("composer fast Parakeet", (): void => {
-  it("keeps a long recording with a supported stretch", async (): Promise<void> => {
+  it("keeps a long recording with a supported stretch, and says its Thai may be wrong", async (): Promise<void> => {
     await withServers(async (env, mai, speech): Promise<void> => {
       setSwitches(env.db, { transcriber: "local" });
       speech.heard = {
@@ -83,7 +81,10 @@ describe("composer fast Parakeet", (): void => {
         "/dictation/composer",
         pendantOgg(SHORT_SECONDS)
       );
-      expect(await res.json()).toStrictEqual({ text: "Long prompt." });
+      expect(await res.json()).toStrictEqual({
+        text: "Long prompt.",
+        unsure: true,
+      });
     });
   });
 
@@ -135,56 +136,7 @@ describe("composer retry cache", (): void => {
   });
 });
 
-describe("composer remote MAI dictation", (): void => {
-  it("refuses without LIFE_REMOTE_DICTATION_GRANTED even with Pendant mai scope", async (): Promise<void> => {
-    await withServers(async (env, mai, speech): Promise<void> => {
-      setSwitches(env.db, { transcriber: "mai" });
-      const app = createApp(
-        speechServices(mai, speech, env.db, { [CLOUD_SCOPE_KEY]: "mai" })
-      );
-      const res = await postDictation(
-        app,
-        "/dictation/composer/remote",
-        pendantOgg(SHORT_SECONDS)
-      );
-      expect(res.status).toBe(HTTP_BUSY);
-      expect(mai.calls).toHaveLength(0);
-    });
-  });
-
-  it("transcribes with LIFE_REMOTE_DICTATION_GRANTED independently of Pendant scope", async (): Promise<void> => {
-    await withServers(async (env, mai, speech): Promise<void> => {
-      setSwitches(env.db, { transcriber: "local" });
-      mai.respond = (): Response =>
-        Response.json({
-          text: "Hello from MAI",
-          usage: { seconds: SHORT_SECONDS },
-        });
-      const app = createApp(
-        speechServices(mai, speech, env.db, {
-          [CLOUD_SCOPE_KEY]: undefined,
-          [REMOTE_GRANT_KEY]: "1",
-        })
-      );
-      const ogg = pendantOgg(SHORT_SECONDS);
-      const res = await postDictation(app, "/dictation/composer/remote", ogg);
-      expect(res.status).toBe(HTTP_OK);
-      expect(await res.json()).toStrictEqual({ text: "Hello from MAI" });
-      const again = await postDictation(app, "/dictation/composer/remote", ogg);
-      expect(await again.json()).toStrictEqual({ text: "Hello from MAI" });
-      expect(mai.calls).toHaveLength(1);
-      // Remote composer ignores X-Preview so identical bytes still hit the retry cache without extra MAI billing.
-      const ignoredPreview = await postDictation(
-        app,
-        "/dictation/composer/remote",
-        ogg,
-        true
-      );
-      expect(ignoredPreview.status).toBe(HTTP_OK);
-      expect(mai.calls).toHaveLength(1);
-    });
-  });
-
+describe("composer shared final", (): void => {
   it("decouples shared final retry from caller A abort while preserving uncached preview abort", async (): Promise<void> => {
     await withServers(async (env, mai, speech): Promise<void> => {
       setSwitches(env.db, { transcriber: "local" });

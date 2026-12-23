@@ -1,0 +1,40 @@
+{
+  "done": {
+    "reminder": {
+      "answer": "done",
+      "due": "2026-11-19T08:00:00.000Z",
+      "id": "rem_a1",
+      "revision": 1,
+      "ring": 1
+    }
+  },
+  "later": {
+    "reminder": {
+      "answer": "later",
+      "answeredAt": "2026-11-19T08:05:00.000Z",
+      "at": "2026-11-19T09:05:00Z",
+      "due": "2026-11-19T08:00:00.000Z",
+      "id": "rem_a1",
+      "revision": 1,
+      "ring": 1
+    }
+  },
+  "reply": {
+    "catalog": 5,
+    "screen": {
+      "tab": "thread",
+      "title": "Reply to the reminder: Call the bakery"
+    },
+    "words": "Make it 11",
+    "wroteAt": "2026-11-19T08:05:00Z"
+  },
+  "undo": {
+    "reminder": {
+      "answer": "undo",
+      "answeredAt": "2026-11-19T08:05:00.000Z",
+      "id": "rem_a1",
+      "revision": 1,
+      "ring": 1
+    }
+  }
+}

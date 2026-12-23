@@ -25,7 +25,7 @@ import {
   resticBinaryPath,
 } from "../../core/platform";
 import { readOpenRouterKey, SECRETS, writeSecret } from "../../core/secret";
-import type { PhoneDictation, VoiceTranscriber } from "../../core/settings";
+import type { VoiceTranscriber } from "../../core/settings";
 import { settings } from "../../core/settings";
 import {
   readOwnerOnly,
@@ -134,8 +134,6 @@ export interface VoiceInputs {
   heyLifeTranscriber?: "local" | "mai";
   /** Configured OpenRouter key (`readOpenRouterKey`), passed to voice ONLY with explicit cloud authorization. */
   openRouterKey?: string;
-  /** Explicit stored `phone.dictation` choice (`phone`, `host`, or `remote`). */
-  phoneDictation?: PhoneDictation;
   /** The address the phone reaches the server at: Life's origin and `/voice`, else this Mac alone. */
   publicUrl: string;
   /** Whether this computer can recognize a voice (`hostPlatform.canRecognizeHere()`), even one that can't transcribe. */
@@ -172,7 +170,7 @@ export const recordingsEnvOf = (support: string) => ({
  * `LIFE_CLOUD_SPEECH_SCOPE` (`hybrid` or `mai`, only the chosen mode) ONLY when explicit cloud transcription is
  * authorized (`effectiveVoiceTranscriberOf`), the address the phone reaches, restic when backups are on (Life's own
  * target, `backup`), local speech and its separate recognition switch, the build, and `server.env` under them: restic's, speaker
- * recognition's, retired ElevenLabs, `OPENROUTER_API_KEY`, `LIFE_CLOUD_SPEECH_SCOPE` and both grants are stripped from
+ * recognition's, retired ElevenLabs, `OPENROUTER_API_KEY`, `LIFE_CLOUD_SPEECH_SCOPE` and the wake clip grant are stripped from
  * `server.env` so no env file override can smuggle credentials, widen scope, or re-enable retired providers.
  */
 const isStrippedServerEnv = (k: string): boolean =>
@@ -181,7 +179,6 @@ const isStrippedServerEnv = (k: string): boolean =>
   k.startsWith("ELEVENLABS_") ||
   k === "OPENROUTER_API_KEY" ||
   k === "LIFE_CLOUD_SPEECH_SCOPE" ||
-  k === "LIFE_REMOTE_DICTATION_GRANTED" ||
   k === "LIFE_WAKE_CLIP_GRANTED";
 
 const speechEnvOf = (v: VoiceInputs): Record<string, string | undefined> => {
@@ -189,19 +186,15 @@ const speechEnvOf = (v: VoiceInputs): Record<string, string | undefined> => {
   const cloudScope = effective === "local" ? undefined : effective;
   const hasOpenRouterKey =
     v.openRouterKey !== undefined && v.openRouterKey !== "";
-  const isRemoteDictation = v.phoneDictation === "remote" && hasOpenRouterKey;
   // Privacy: on his `voice.heyLifeTranscriber` `mai`, a marked job's wake clip alone goes to MAI (OpenRouter, Azure ZDR).
   // Set it to local to stop.
   const isWakeClipMai = v.heyLifeTranscriber === "mai" && hasOpenRouterKey;
   return {
     LIFE_CLOUD_SPEECH_SCOPE:
       cloudScope !== undefined && hasOpenRouterKey ? cloudScope : undefined,
-    LIFE_REMOTE_DICTATION_GRANTED: isRemoteDictation ? "1" : undefined,
     LIFE_WAKE_CLIP_GRANTED: isWakeClipMai ? "1" : undefined,
     OPENROUTER_API_KEY:
-      cloudScope !== undefined || isRemoteDictation || isWakeClipMai
-        ? v.openRouterKey
-        : undefined,
+      cloudScope !== undefined || isWakeClipMai ? v.openRouterKey : undefined,
   };
 };
 
@@ -284,16 +277,10 @@ const identityProjectOf = (at: VoicePaths) => join(at.resources, "identity");
 /** An existing archive needs its reader even when this computer cannot transcribe.
  * Only serverEnvOf grants cloud access, independently of the launch decision. */
 export const canRunVoiceServerOf = (
-  v: Pick<
-    VoiceInputs,
-    "at" | "capable" | "openRouterKey" | "phoneDictation" | "transcriber"
-  >
+  v: Pick<VoiceInputs, "at" | "capable" | "openRouterKey" | "transcriber">
 ): boolean =>
   v.capable ||
   (isCloudVoiceAuthorized(v.transcriber, v.capable) &&
-    v.openRouterKey !== undefined &&
-    v.openRouterKey !== "") ||
-  (v.phoneDictation === "remote" &&
     v.openRouterKey !== undefined &&
     v.openRouterKey !== "") ||
   isThere(recordingsEnvOf(v.at.support).DATABASE_PATH);
@@ -412,7 +399,6 @@ export async function readVoiceInputs(
     extra,
     openRouterKey: readOpenRouterKey(),
     heyLifeTranscriber: current.voice?.heyLifeTranscriber,
-    phoneDictation: current.phone?.dictation,
     publicUrl: origin ? `${origin}/voice` : VOICE_URL,
     recognizes: hostPlatform.canRecognizeHere(),
     secrets,

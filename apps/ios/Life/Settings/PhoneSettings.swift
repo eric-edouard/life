@@ -1,5 +1,4 @@
 import Capture
-import FieldDictation
 import LifeMessaging
 import LifeUI
 import LifeWire
@@ -25,8 +24,6 @@ import SwiftUI
     )
     /// Targets from the most recent `apply`, used to flush deferred carry-out once an in-flight upload completes.
     private static var targets: (life: LifeStore, capture: CaptureStore, onboarding: OnboardingStore)?
-    /// Guards the one-shot reset of `phone.dictation` back to its default on Life after a Voice-only pairing change.
-    private static var isRevokingHostOnLife: Bool = false
 
     /// Each pick of his in the chat list's menu, counted: only the newest is written, once the one before is done.
     private static var rowsPicks = 0
@@ -41,27 +38,12 @@ import SwiftUI
                 origin: origin, client: client, defaults: AppGroup.defaults)
         }
         targets = (life, capture, onboarding)
-        let outcome: PhoneDictationMode.ReadOutcome = PhoneDictationMode.applyRead(
-            phone: view.phone,
-            for: PhoneDictationMode.Pairing(
-                lifeOrigin: life.pairedOrigin?.absoluteString,
-                lifeClientID: life.pairedClientID,
-                voiceServerID: sync.pairedServerID),
-            coordinator: &coordinator,
-            in: .standard)
-        if outcome.shouldResetHostOnLife, !isRevokingHostOnLife {
-            isRevokingHostOnLife = true
-            Task {
-                _ = await life.clearDictation()
-                isRevokingHostOnLife = false
-            }
-        }
-        run(outcome.action, life: life, capture: capture, onboarding: onboarding)
+        run(coordinator.onRead(phone: view.phone), life: life, capture: capture, onboarding: onboarding)
     }
 
     private static var storedMoved: Set<String> {
         if let keys = UserDefaults.standard.stringArray(forKey: movedKeysKey) { return Set(keys) }
-        let first = Set(PhoneSettingValues.keys).subtracting(["phone.messagingRows", "phone.dictation"])
+        let first = Set(PhoneSettingValues.keys).subtracting(["phone.messagingRows"])
         return UserDefaults.standard.bool(forKey: firstMoveKey) ? first : []
     }
 
@@ -168,13 +150,11 @@ import SwiftUI
             phone.isPendantLightOff == true ? .off : phone.pendantLight.flatMap(LightBrightness.init(rawValue:))
     }
 
-    /// What the phone holds now, as Life's values. `dictation` stays nil: host upload is opt-in per pairing from Life's
-    /// Settings, never migrated up from a prior pairing's local cache.
+    /// What the phone holds now, as Life's values.
     private static func local(onboarding: OnboardingStore) -> PhoneSettingValues {
         let alerts = Settings.shared.alerts
         return PhoneSettingValues(
             appearance: PhoneSettingValues.Appearance(rawValue: Appearance.stored.rawValue.lowercased()),
-            dictation: nil,
             messagingRows: MessagingRows.kept(), pendantLight: Settings.shared.lightBrightnessLevel,
             pendantBatteryWarning: alerts.lowBatteryWarning,
             pendantStorageWarning: alerts.storageFullWarning, hasNoPendant: onboarding.record.hasNoPendant)

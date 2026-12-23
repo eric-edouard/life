@@ -1,4 +1,4 @@
-# Messages he asks for, standing asks and the call card [IMPLEMENTING]
+# Messages he asks for, standing asks and the call card [DONE]
 
 Created: 2026-12-22
 Updated: 2026-12-22
@@ -179,5 +179,5 @@ not seen was added, so no third pass; each PR gets its own independent review.
 - [x] Messages he asks for landed · A01
 - [x] Standing asks landed · B01
 - [x] Call card landed · C01
-- [ ] His existing instruction amended and live behavior read · L01
-  - Amended to `direct` on 22 Dec 2026, 20:11, on the released build; a read-only run of `isStandingAskOf` over the stored messages starts work for that person's (chat and voice) and nobody else's. Open: read what the next real ask, and the next message he asks for, do live (check on 23 Dec)
+- [x] His existing instruction amended and live behavior read · L01
+  - Amended to `direct` on 22 Dec 2026, 20:11, on the released build; a read-only run of `isStandingAskOf` over the stored messages starts work for that person's (chat and voice) and nobody else's. Read live on 23 Dec 2026: that person's real chat messages started agents that checked the facts and put a draft on a card he then reworked; each message he asked for became a card or was sent in the same reply. One fault found and fixed, #5183: a draft he had changed in words was withdrawn when he asked for another message to the same person. Not seen live: #5183 itself, a failed standing ask's notice, the call card in use

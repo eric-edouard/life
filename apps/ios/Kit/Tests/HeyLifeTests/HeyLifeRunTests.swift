@@ -27,6 +27,8 @@ private let request: [(String, TimeInterval, TimeInterval)] = [("Hey Life,", 0.1
     var voice = HeyLifeVoice(load: { throw CocoaError(.fileNoSuchFile) }, failed: { _ in /* As meant. */ })
     /// Holds the paired computer's answer until `release()`.
     var holdsCheck = false
+    /// How long the paired computer takes to answer; past what the run waits, the phone has given up.
+    var checkTakes: Duration = .zero
     var verdict = HeyLifeRun.Verdict(text: "Hey Life, call the bank", why: nil)
     var checks = 0
     var continuations: [Bool] = []
@@ -61,7 +63,11 @@ private let request: [(String, TimeInterval, TimeInterval)] = [("Hey Life,", 0.1
                 frames: { [self] in voice.hear($0, start: $1).frames },
                 followWords: { _, _, _, _ in /* No live words here. */ },
                 requestEnd: { [self] in await requestEndAnswer($0) },
-                verifiedWords: { [self] _, through, _, onSkip, verify in
+                verifiedWords: { [self] _, through, within, onSkip, verify in
+                    if await MainActor.run(body: { checkTakes >= within }) {
+                        onSkip("timeout")
+                        return nil
+                    }
                     await MainActor.run { checkedThrough.append(through) }
                     guard let text = await verify(Data(), t0, t0) else {
                         onSkip("server_empty")
@@ -84,6 +90,7 @@ private let request: [(String, TimeInterval, TimeInterval)] = [("Hey Life,", 0.1
                     change { $0.speechEnded(wakeStart: wakeStart, at: end, request: request) }
                 },
                 dismissHeld: { [self] ask in change { $0.dismissHeld(ask: ask) } },
+                checking: { [self] ask, isChecking in change { $0.checking(ask: ask, isChecking) } },
                 send: { [self] words, ask, speechEnd in
                     var took = false
                     change {
@@ -295,6 +302,46 @@ private let request: [(String, TimeInterval, TimeInterval)] = [("Hey Life,", 0.1
         #expect(world.sent.isEmpty)
         #expect(world.reasons() == ["not_his"])
         #expect(world.asks.shown?.phase == .transcribing)
+    }
+
+    /// The words on screen say a check only while one is in flight, whatever ends it.
+    @Test(arguments: ["not_his", "request_failed"])
+    func theCheckIsSaidOnlyWhileItRuns(why: String) async {
+        let world = World()
+        world.holdsCheck = true
+        world.verdict = .init(text: nil, why: why)
+        await world.askThenQuiet()
+        #expect(world.asks.shown?.waitingOn == .confirming)
+        await world.release()
+        #expect(world.asks.shown?.waitingOn == .sending)
+    }
+
+    @Test func speakingOnSaysNoCheckAndTheNextQuietSaysItAgain() async {
+        let world = World()
+        world.holdsCheck = true
+        await world.askThenQuiet()
+        await world.page(at: 5, .init(repeating: loud, count: 10))
+        #expect(world.asks.shown?.phase == .listening && world.asks.shown?.waitingOn == nil)
+        await world.page(at: 6, .init(repeating: silent, count: 20))
+        #expect(world.asks.shown?.waitingOn == .confirming)
+        await world.release()
+    }
+
+    @Test func aYesSixSecondsLateStillGoesOnce() async {
+        let world = World()
+        world.checkTakes = .seconds(6)
+        await world.askThenQuiet()
+        #expect(world.sent.count == 1)
+    }
+
+    @Test func aNewWakeEndsTheOldWait() async {
+        let world = World()
+        world.holdsCheck = true
+        await world.askThenQuiet()
+        world.wake(at: 20)
+        await world.release()
+        #expect(world.sent.isEmpty)
+        #expect(world.asks.shown?.phase == .listening)
     }
 
     @Test func aNewWakeIsHeardFromItsOwnStart() async {

@@ -17,6 +17,7 @@ import {
   apnsPusher,
   apnsRequestOf,
   http2Post,
+  pushTokenDigest,
 } from "@life/push-relay/apns-request";
 import { Push, RelayPush } from "@life/push-relay/push";
 import { sha256Hex } from "@life/server/src/core/hash";
@@ -375,6 +376,7 @@ test("every kind's push: the words, the category, and no id or word of ours besi
     aps: {
       alert: { body: "Tap to read the answer.", title: "Life answered you" },
       category: "life.thread",
+      "content-available": 1,
       "mutable-content": 1,
       sound: "default",
       "thread-id": "life-thread",
@@ -457,6 +459,35 @@ test("every kind's push: the words, the category, and no id or word of ours besi
       "apns-topic": TOPIC,
     });
   }
+});
+
+test("a phone named in `except` gets nothing; with none left the notice is done", async () => {
+  const app = appWith(pusher());
+  const other = "c".repeat(64);
+  await putToken(app, PUSH_TOKEN);
+  await putToken(app, other);
+  const notify = async (...tokens: string[]) => {
+    const response = await app.request(
+      `/notifications?except=${tokens.map(pushTokenDigest).join(",")}`,
+      {
+        body: JSON.stringify({ kind: "thread.answered", pushId: PUSH_ID }),
+        headers: {
+          Authorization: "Bearer test-life-token",
+          "Content-Type": "application/json",
+        },
+        method: "POST",
+      }
+    );
+    const body: unknown = await response.json();
+    return body;
+  };
+  expect(await notify(PUSH_TOKEN)).toMatchObject({ sent: true });
+  expect(sent.map((s) => s.request.path.endsWith(other))).toEqual([true]);
+  expect(await notify(PUSH_TOKEN, other)).toMatchObject({
+    reason: "excepted",
+    sent: false,
+  });
+  expect(sent).toHaveLength(1);
 });
 
 test("the route takes a kind and its id, and refuses any word or a badge", async () => {

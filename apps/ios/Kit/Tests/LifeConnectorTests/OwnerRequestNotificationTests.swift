@@ -827,3 +827,18 @@ let drafted = requestForOwnerJSON(
                 pairedWith: life, at: epoch)
         })
 }
+
+/// An open notification answers only the card on it: another card of its thread, or the same card changed, is not it.
+@Test func aTapCountsOnlyForTheCardOnScreen() {
+    func request(_ id: String, version: String?) -> UNNotificationRequest {
+        let content = UNMutableNotificationContent()
+        content.threadIdentifier = "life-requests-for-owner"
+        content.userInfo = version.map { [OwnerRequestNotification.cardVersionKey: $0] } ?? [:]
+        return UNNotificationRequest(identifier: id, content: content, trigger: nil)
+    }
+    let shown = request("push-a", version: "1")
+    #expect(OwnerRequestNotification.isSame(request("push-a", version: "1"), as: shown))
+    #expect(!OwnerRequestNotification.isSame(request("push-b", version: "1"), as: shown))
+    #expect(!OwnerRequestNotification.isSame(request("push-a", version: "2"), as: shown))
+    #expect(!OwnerRequestNotification.isSame(request("push-a", version: nil), as: shown))
+}

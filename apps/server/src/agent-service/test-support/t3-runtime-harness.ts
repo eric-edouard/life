@@ -6,7 +6,7 @@ import type { T3Client, T3Instructions } from "../runtimes/t3/t3-client";
 import { T3CallFailed } from "../runtimes/t3/t3-client";
 import type { T3RuntimeDeps } from "../runtimes/t3/t3-runtime";
 import { REAL_T3_RUNTIME_DEPS, t3RuntimesOf } from "../runtimes/t3/t3-runtime";
-import type { T3Projection, T3Run, T3StreamItem } from "../runtimes/t3/t3-wire";
+import type { T3Run, T3StreamItem } from "../runtimes/t3/t3-wire";
 import { T3TurnItem } from "../runtimes/t3/t3-wire";
 
 // Shared scripted T3 runtime test harness for `t3-runtime*.test.ts`.
@@ -32,8 +32,6 @@ export function fakeT3Runtime(
     refuseDispatch?: (c: Record<string, unknown>) => boolean;
     /** T3 refuses the turn's instructions (a later revision held, or no host channel). */
     refuseInstructions?: boolean;
-    /** What a thread's projection adds (its lineage, the tasks it delegated). */
-    threads?: Record<string, Pick<T3Projection, "subagents" | "thread">>;
     /** Override the post-turn prompt-suggestion wait timeout in ms. */
     promptSuggestionWaitMs?: number;
     /** Override how long the read that keeps a session warm may take. */
@@ -160,7 +158,6 @@ export function fakeT3Runtime(
                 type: "user_message",
               },
             ],
-            ...o.threads?.[threadId],
           });
     },
     refreshProvider: (instanceId) => {

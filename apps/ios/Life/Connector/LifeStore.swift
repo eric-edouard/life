@@ -1,4 +1,3 @@
-import FieldDictation
 import Glance
 import LifeCache
 import LifeActions
@@ -362,11 +361,11 @@ final class LifeStore {
     private var tapReads = 0
 
     /// Records an on-device "Hey Life" wake in both memory and AppGroup so tapping "Life is listening…" (even on cold launch)
-    /// opens straight to its live state. With Life out of reach a while already (`HeyLifeEnd.holds`), it says Life will
-    /// hear it once back; a shorter loss is left to the next reads, as for any ask (`recordConnection`).
+    /// opens straight to its live state. With no network path a while already
+    /// (`HeyLifeEnd.holds`), it says at once that Life will hear it once back.
     func noteSpokenWake(start: Date, end: Date) {
         thread.noteSpokenWake(start: start, end: end)
-        if isOutOfReach, let since = outOfReachSince { thread.outOfReach(isOffline: isOffline, since: since) }
+        tellAskOutOfReach(triedAt: connection.asked)
         // Kept even out of reach: a delay, so a cold tap restores it and its entry still moves it on.
         if let endpoint = tokens.load()?.endpoint {
             ThreadNotificationCache.keepPendingWake(
@@ -425,6 +424,21 @@ final class LifeStore {
         await PushedExchange.show(pushId: pushId, adoptKept: { adoptNotifiedExchanges() }) { [weak self] in
             await self?.refreshItems()
         }
+    }
+
+    /// This phone rang reminder `id` itself with the thread open: whether its row came within the wait a push gets.
+    func showOwnRing(of id: String, rungAt: Date) async -> Bool {
+        // Half a minute of difference between the two clocks.
+        let since = rungAt.addingTimeInterval(-30)
+        await PushedExchange.show(pushId: nil, adoptKept: { [] }) { [weak self] in
+            // Life rings it a moment after this phone may: looked for until the wait ends.
+            for _ in 0..<6 {
+                await self?.refreshItems()
+                if self?.thread.showsRing(of: id, since: since) != false { return }
+                do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
+            }
+        }
+        return thread.showsRing(of: id, since: since)
     }
 
     /// A tapped notification that opens the thread: fetches the exact exchange (by `pushId` when present,
@@ -670,9 +684,23 @@ final class LifeStore {
             lostSince = lost == nil ? nil : lostSince ?? asked
             noteReach()
         }
-        // Life out of reach a while (`HeyLifeAsks.outOfReachHolds`, each settled read checks) while a "Hey Life" ask
-        // waits on it: its words reach Life only once Life is back.
-        if isOutOfReach, let since = outOfReachSince { thread.outOfReach(isOffline: isOffline, since: since) }
+        tellAskOutOfReach(triedAt: connection.asked)
+    }
+
+    /// The post of the "Hey Life" wake at `start` failed: with Life out of reach already, it still is. As for a read
+    /// (`LifeConnection.note`), an answer, a cancel or a 5xx says nothing of that; nor does it of a newer wake.
+    func wakeNotPosted(_ error: any Error, start: Date) {
+        switch MCPError.of(error) {
+        case .unreachable, .offline: tellAskOutOfReach(triedAt: start)
+        default: return
+        }
+    }
+
+    /// Life out of reach a while (`HeyLifeEnd.holds`) while a "Hey Life" ask waits on it: its words reach Life only once
+    /// Life is back. `triedAt`: the newest try; no network path is known without one.
+    private func tellAskOutOfReach(triedAt: Date) {
+        guard isOutOfReach, let since = outOfReachSince else { return }
+        thread.outOfReach(isOffline: isOffline, since: since, triedAt: hasPath ? triedAt : now())
     }
 
     /// The count of cards waiting on him, once a read says it.
@@ -763,15 +791,13 @@ final class LifeStore {
         guard tokens.save(credentials) else { throw Pairing.NotKept() }
         pairedOrigin = credentials.endpoint.origin
         pairedClientID = credentials.endpoint.clientID
-        PhoneDictationMode.noteLifePaired(
-            origin: credentials.endpoint.origin.absoluteString,
-            clientID: credentials.endpoint.clientID,
-            retainedVoiceServerID: DeviceToken.app.pinned?.serverID)
         // Another Life may be this one: nothing of the last one stays.
         unsentActivityTokens = []
         startOver()
         onStep(.reading)
         await refresh()
+        // The last pairing's reminders left this phone: these are set now, not at the next contact.
+        thread.remindersMoved?()
         await refreshDesignCatalog()
         Task { await proveWebAddress() }
         if let startToken = lastLiveActivityStartToken {

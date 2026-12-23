@@ -21,6 +21,10 @@ import type {
 /** The phone's push token, hex: what the app uploads (`routes/health.ts`) and what the relay accepts on the wire. */
 export const PUSH_TOKEN = /^[0-9a-f]{16,512}$/;
 
+/** A push token as Life names it to the voice server (`POST /notifications`, `except`): never itself in a path. */
+export const pushTokenDigest = (token: string): string =>
+  new Bun.CryptoHasher("sha256").update(token).digest("hex").slice(0, 32);
+
 export interface PushRequest {
   body: string;
   headers: Record<string, string>;
@@ -500,6 +504,8 @@ export const apnsRequestOf = (
           ? { "content-available": 1 }
           : {}),
         "mutable-content": 1,
+        // An answer may have set or moved a reminder: the app is woken to take its rings (`ringing`).
+        ...(push.kind === "thread.answered" ? { "content-available": 1 } : {}),
         ...(category ? { category } : {}),
         ...(thread ? { "thread-id": thread } : {}),
         ...(level ? { "interruption-level": level } : {}),

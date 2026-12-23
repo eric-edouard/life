@@ -23,7 +23,7 @@ extension SyncStore {
     /// What his computer just said of his voice, for every screen that shows it.
     func keepVoice(_ status: OwnerVoiceStatus, _ ticket: Int) {
         guard status.state == .ready || status.state == .needed else { return }
-        voiceChecks.resolve(ticket, hasProfile: status.state == .ready, isThin: status.isThin)
+        voiceChecks.resolve(ticket, hasProfile: status.state == .ready)
     }
 }
 
@@ -565,7 +565,7 @@ private struct VoiceChoices: View {
             }
             if status?.state == .ready, canPractice {
                 SettingsRowButton(title: "Practice “Hey Life”", detail: "Three times, for future training") {
-                    door.openSettings(.ownerVoice)
+                    door.openSettings(.ownerVoicePractice)
                 }
             }
             WhoRows()

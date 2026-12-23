@@ -6,20 +6,19 @@ import Testing
 @Suite
 internal struct AppleSpeechDictationTests {
     internal struct StubState: Sendable {
+        internal var failsFromHearing: Int = .max
         internal var speechAvailable: Bool = true
-        internal var speechLocales: [String: Locale] = ["en-US": Locale(identifier: "en_US")]
-        internal var dictationLocales: [String: Locale] = ["en-US": Locale(identifier: "en_US")]
-        internal var speechResult: Result<String, any Error> = .success("hello from speech")
-        internal var dictationResult: Result<String, any Error> = .success("hello from dictation")
-        internal var speechCalls: [(Data, String)] = []
-        internal var dictationCalls: [(Data, String)] = []
+        internal var speechLanguages: Set<String> = ["en", "fr", "de", "es"]
+        internal var dictationLanguages: Set<String> = ["en", "fr", "th"]
+        internal var notReady: [AppleSpeechDictation.Recognizer] = []
+        internal var heard: [AppleSpeechDictation.Heard] = []
+        internal var asked: [[AppleSpeechDictation.Recognizer]] = []
     }
 
     internal final class StubBackend: AppleSpeechDictation.Backend {
         private let state: Mutex<StubState>
 
-        internal var snapshot: StubState { state.withLock { $0 } }
-
+        internal var asked: [[AppleSpeechDictation.Recognizer]] { state.withLock(\.asked) }
         internal var isSpeechTranscriberAvailable: Bool { state.withLock(\.speechAvailable) }
 
         internal init(_ configure: (inout StubState) -> Void) {
@@ -28,216 +27,133 @@ internal struct AppleSpeechDictationTests {
             state = Mutex(initial)
         }
 
+        private static func language(_ locale: Locale) -> String { locale.language.languageCode?.identifier ?? "" }
+
         internal func speechTranscriberLocale(equivalentTo locale: Locale) async -> Locale? {
-            await Task.yield()
-            let key: String = locale.identifier(.bcp47)
-            return state.withLock { $0.speechLocales[key] }
+            state.withLock { $0.speechLanguages.contains(Self.language(locale)) } ? locale : nil
         }
 
         internal func dictationTranscriberLocale(equivalentTo locale: Locale) async -> Locale? {
-            await Task.yield()
-            let key: String = locale.identifier(.bcp47)
-            return state.withLock { $0.dictationLocales[key] }
+            state.withLock { $0.dictationLanguages.contains(Self.language(locale)) } ? locale : nil
         }
 
-        internal func hasAnyDictationLocale() async -> Bool {
-            await Task.yield()
-            return state.withLock { !$0.dictationLocales.isEmpty }
+        internal func hasAnyDictationLocale() async -> Bool { state.withLock { !$0.dictationLanguages.isEmpty } }
+
+        internal func ready(_ recognizers: [AppleSpeechDictation.Recognizer]) async throws
+            -> [AppleSpeechDictation.Recognizer]
+        {
+            state.withLock { current in recognizers.filter { !current.notReady.contains($0) } }
         }
 
-        internal func transcribeWithSpeechTranscriber(
-            pcm16kMono: Data, locale: Locale
-        ) async throws -> AppleSpeechDictation.Heard {
-            await Task.yield()
-            let result: Result<String, any Error> = state.withLock { current -> Result<String, any Error> in
-                current.speechCalls.append((pcm16kMono, locale.identifier(.bcp47)))
-                return current.speechResult
+        internal func hear(
+            pcm16kMono _: Data, with recognizers: [AppleSpeechDictation.Recognizer]
+        ) async throws -> [AppleSpeechDictation.Heard] {
+            try state.withLock { current in
+                current.asked.append(recognizers)
+                if current.failsFromHearing <= current.asked.count { throw AppleDictationError.transcriptionFailed }
+                return current.heard
             }
-            return AppleSpeechDictation.Heard(text: try result.get(), confidence: 0.9)
-        }
-
-        internal func transcribeWithDictationTranscriber(
-            pcm16kMono: Data, locale: Locale
-        ) async throws -> AppleSpeechDictation.Heard {
-            await Task.yield()
-            let result: Result<String, any Error> = state.withLock { current -> Result<String, any Error> in
-                current.dictationCalls.append((pcm16kMono, locale.identifier(.bcp47)))
-                return current.dictationResult
-            }
-            return AppleSpeechDictation.Heard(text: try result.get(), confidence: 0.9)
         }
 
         deinit { _ = () }
     }
 
-    @MainActor
-    internal final class ManualWait {
-        internal private(set) var waits: [AsyncStream<Void>.Continuation] = []
-        internal private(set) var cancelled: Int = 0
+    private static func locales(_ names: String...) -> [Locale] { names.map(Locale.init(identifier:)) }
 
-        internal func wait() async throws {
-            let (stream, release): (AsyncStream<Void>, AsyncStream<Void>.Continuation) = AsyncStream<Void>.makeStream()
-            waits.append(release)
-            for await _ in stream { _ = () }
-            if Task.isCancelled { cancelled += 1 }
-            try Task.checkCancellation()
-        }
-
-        deinit { _ = waits.count }
+    private static func heard(_ text: String, sure confidence: Double) -> AppleSpeechDictation.Heard {
+        .init(text: text, words: [.init(start: 0, end: 1, confidence: confidence)])
     }
 
-    internal struct RoutingSpy: Sendable {
-        internal var appleBeginCalls: Int = 0
-        internal var hostBeginCalls: Int = 0
-        internal var appleWordsCalls: [Data] = []
-        internal var hostWordsCalls: [Data] = []
-        internal var nextAppleResult: Result<String, any Error> = .failure(AppleDictationError.modelUnavailable)
-        internal var nextHostResult: Result<String, any Error> = .failure(URLError(.cannotConnectToHost))
+    private let audio: Data = .init(repeating: 1, count: 64)
+
+    /// Thai has only the other recognizer, which made sure English 10 times slower beside it (measured 23 Dec 2026): it
+    /// hears only what the better one is unsure of.
+    @Test
+    internal func hisFirstThreeLanguagesAreHeardTheSlowerRecognizersOnlyInDoubt() async throws {
+        let list: [Locale] = Self.locales("en_FR", "en_US", "th_TH", "fr_FR", "de_DE")
+        let voice: Data = pcm([(6, -20)])
+        let fast: [AppleSpeechDictation.Recognizer] = [
+            .speech(Locale(identifier: "en_FR")), .speech(Locale(identifier: "fr_FR")),
+        ]
+        let sure: StubBackend = .init { $0.heard = [.init(text: "Hello", words: words(0, 6, sure: 0.95))] }
+        #expect(try await AppleSpeechDictation(backend: sure).hear(pcm16kMono: voice, locales: list).text == "Hello")
+        #expect(sure.asked == [fast])
+
+        let doubtful: StubBackend = .init { $0.heard = [.init(text: "chuidu", words: words(0, 6, sure: 0.2))] }
+        _ = try await AppleSpeechDictation(backend: doubtful).hear(pcm16kMono: voice, locales: list)
+        #expect(doubtful.asked == [fast, [.dictation(Locale(identifier: "th_TH"))]])
     }
 
     @Test
-    internal func iosAppleLocalDictationPrefersSpeechTranscriberAndReturnsFinalTextOnly() async throws {
-        let backend: StubBackend = .init { $0.speechResult = .success("Hello world.") }
-        let engine: AppleSpeechDictation = .init(backend: backend)
-        let pcm: Data = .init(repeating: 1, count: 64)
-        try await engine.checkAvailability(locale: Locale(identifier: "en_US"))
-        let words: String = try await engine.transcribe(pcm16kMono: pcm, locale: Locale(identifier: "en_US"))
-        #expect(words == "Hello world.")
-        #expect(backend.snapshot.speechCalls.count == 1)
-        #expect(backend.snapshot.dictationCalls.isEmpty)
+    internal func theFirstWordsStandWhenTheSlowerRecognizerFails() async throws {
+        let backend: StubBackend = .init {
+            $0.heard = [.init(text: "chuidu", words: words(0, 6, sure: 0.2))]
+            $0.failsFromHearing = 2
+        }
+        let heard = try await AppleSpeechDictation(backend: backend)
+            .hear(pcm16kMono: pcm([(6, -20)]), locales: Self.locales("en_US", "th_TH"))
+        #expect(heard.text == "chuidu")
+        #expect(backend.asked.count == 2)
     }
 
     @Test
-    internal func appleDictationFallsBackToOnDeviceDictationTranscriberForOlderDeviceOrExtraLocale() async throws {
-        let olderDevice: StubBackend = .init { state in
-            state.speechAvailable = false
-            state.dictationLocales = ["en-US": Locale(identifier: "en_US")]
-            state.dictationResult = .success("older device words")
+    internal func theLanguageAppleIsSurestOfWinsAndATieIsHisFirst() async throws {
+        func said(_ heard: [AppleSpeechDictation.Heard]) async throws -> String {
+            try await AppleSpeechDictation(backend: StubBackend { $0.heard = heard }).hear(
+                pcm16kMono: audio, locales: Self.locales("en_US", "fr_FR")
+            ).text
         }
-        let engineOlder: AppleSpeechDictation = .init(backend: olderDevice)
         #expect(
-            try await engineOlder.transcribe(
-                pcm16kMono: Data(repeating: 2, count: 32), locale: Locale(identifier: "en_US"))
-                == "older device words")
-        #expect(olderDevice.snapshot.speechCalls.isEmpty && olderDevice.snapshot.dictationCalls.count == 1)
-
-        let thaiLocale: StubBackend = .init { state in
-            state.speechAvailable = true
-            state.speechLocales = ["en-US": Locale(identifier: "en_US")]
-            state.dictationLocales = ["th-TH": Locale(identifier: "th_TH")]
-            state.dictationResult = .success("สวัสดี")
-        }
-        let engineThai: AppleSpeechDictation = .init(backend: thaiLocale)
-        #expect(
-            try await engineThai.transcribe(
-                pcm16kMono: Data(repeating: 3, count: 32), locale: Locale(identifier: "th_TH"))
-                == "สวัสดี")
-        #expect(thaiLocale.snapshot.speechCalls.isEmpty && thaiLocale.snapshot.dictationCalls.count == 1)
+            try await said([Self.heard("bone jaw", sure: 0.33), Self.heard("Bonjour", sure: 0.94)]) == "Bonjour")
+        #expect(try await said([Self.heard("Okay", sure: 0.9), Self.heard("Ok", sure: 0.9)]) == "Okay")
+        #expect(try await said([.init(text: "", words: []), Self.heard("Oui", sure: 0.6)]) == "Oui")
+        #expect(try await said([.init(text: "", words: []), .init(text: "", words: [])]).isEmpty)
     }
 
     @Test
-    internal func appleDictationReportsUnsupportedDeviceAndUnsupportedLanguageWithoutNetworkFallback() async {
-        let unsupportedDevice: StubBackend = .init { state in
-            state.speechAvailable = false
-            state.speechLocales = [:]
-            state.dictationLocales = [:]
-        }
+    internal func aLanguageStillDownloadingIsLeftOut() async throws {
+        let french: AppleSpeechDictation.Recognizer = .speech(Locale(identifier: "fr_FR"))
+        let backend: StubBackend = .init { $0.notReady = [french] }
+        _ = try await AppleSpeechDictation(backend: backend).hear(
+            pcm16kMono: audio, locales: Self.locales("en_US", "fr_FR"))
+        #expect(backend.asked == [[.speech(Locale(identifier: "en_US"))]])
+    }
+
+    @Test
+    internal func anOlderDeviceHearsWithTheOtherRecognizer() async throws {
+        let backend: StubBackend = .init { $0.speechAvailable = false }
+        _ = try await AppleSpeechDictation(backend: backend).hear(pcm16kMono: audio, locales: Self.locales("en_US"))
+        #expect(backend.asked == [[.dictation(Locale(identifier: "en_US"))]])
+    }
+
+    @Test
+    internal func aDeviceOrLanguageAppleCannotHearSaysWhich() async {
+        let noDevice: StubBackend = .init { ($0.speechAvailable, $0.dictationLanguages) = (false, []) }
         await #expect(throws: AppleDictationError.unsupportedDevice) {
-            try await AppleSpeechDictation(backend: unsupportedDevice).checkAvailability(
-                locale: Locale(identifier: "en_US"))
-        }
-
-        let unsupportedLanguage: StubBackend = .init { state in
-            state.speechAvailable = true
-            state.speechLocales = ["en-US": Locale(identifier: "en_US")]
-            state.dictationLocales = ["en-US": Locale(identifier: "en_US")]
+            try await AppleSpeechDictation(backend: noDevice).checkAvailability(locales: Self.locales("en_US"))
         }
         await #expect(throws: AppleDictationError.unsupportedLanguage) {
-            try await AppleSpeechDictation(backend: unsupportedLanguage).checkAvailability(
-                locale: Locale(identifier: "xx_XX"))
-        }
-
-        let assetUnsupported: StubBackend = .init { state in
-            state.speechAvailable = true
-            state.speechLocales = ["en-US": Locale(identifier: "en_US")]
-            state.dictationLocales = [:]
-            state.speechResult = .failure(AppleDictationError.unsupportedLanguage)
+            try await AppleSpeechDictation(backend: StubBackend { _ in _ = () }).checkAvailability(
+                locales: Self.locales("xx_XX"))
         }
         await #expect(throws: AppleDictationError.unsupportedLanguage) {
-            _ = try await AppleSpeechDictation(backend: assetUnsupported).transcribe(
-                pcm16kMono: Data(repeating: 1, count: 16), locale: Locale(identifier: "en_US"))
+            try await AppleSpeechDictation.live.checkAvailability(locales: Self.locales("xx_XX"))
         }
     }
 
     @Test
-    internal func appleDictationEmptyPCMReturnsEmptyAndFinalPartsJoinWithoutDoubleSpaces() async throws {
+    internal func noAudioIsNoWordsAndFinalPartsJoinWithoutDoubleSpaces() async throws {
         let backend: StubBackend = .init { _ in _ = () }
-        let engine: AppleSpeechDictation = .init(backend: backend)
-        let empty: String = try await engine.transcribe(pcm16kMono: Data(), locale: Locale(identifier: "en_US"))
-        let singleByte: String = try await engine.transcribe(
-            pcm16kMono: Data([0]), locale: Locale(identifier: "en_US"))
-        #expect(empty.isEmpty && singleByte.isEmpty)
-        #expect(backend.snapshot.speechCalls.isEmpty)
-
+        for nothing in [Data(), Data([0])] {
+            let heard = try await AppleSpeechDictation(backend: backend).hear(
+                pcm16kMono: nothing, locales: Self.locales("en_US"))
+            #expect(heard.text.isEmpty)
+        }
+        #expect(backend.asked.isEmpty)
         #expect(
             AppleSpeechDictation.joinFinalParts(["Hello, world.", " Second sentence."])
                 == "Hello, world. Second sentence.")
         #expect(AppleSpeechDictation.joinFinalParts(["  ", "Only one  "]) == "Only one")
         #expect(AppleSpeechDictation.joinFinalParts([]).isEmpty)
-    }
-
-    @Test
-    internal func appleDictationLiveRejectsUnknownLocaleCleanly() async {
-        await #expect(throws: AppleDictationError.unsupportedLanguage) {
-            try await AppleSpeechDictation.live.checkAvailability(locale: Locale(identifier: "xx_XX"))
-        }
-    }
-
-    @MainActor
-    @Test
-    internal func localAppleModeHandlesTimeoutCancelAndUnsupportedStartFailures() async throws {
-        let deadline: ManualWait = .init()
-        let stalled: ManualWait = .init()
-        let localTimeout: Dictation = .init(
-            begin: { _ in DictationRun(level: { 0.1 }, finish: { Data("pcm-timeout".utf8) }) },
-            words: { _ in
-                try await stalled.wait()
-                return "never"
-            },
-            refused: { false })
-        localTimeout.isLocal = true
-        localTimeout.waitForAnswerTimeout = deadline.wait
-        localTimeout.tap()
-        try await until { localTimeout.phase == .listening }
-        localTimeout.tap()
-        try await until { deadline.waits.count == 2 && stalled.waits.count == 1 }
-        deadline.waits[1].finish()
-        try await until { localTimeout.problem != nil }
-        #expect(localTimeout.problem == .localUnavailable(Data("pcm-timeout".utf8)))
-        #expect(stalled.cancelled == 1)
-
-        localTimeout.cancel()
-        #expect(localTimeout.problem == nil)
-        localTimeout.fix { _ = () }
-        #expect(localTimeout.phase == .rest)
-
-        let spy: Mutex<RoutingSpy> = .init(RoutingSpy())
-        for (failure, expected) in [
-            (Dictation.StartFailure.unsupportedDevice, Dictation.Problem.unsupportedDevice),
-            (.unsupportedLanguage, .unsupportedLanguage),
-        ] {
-            let blocked: Dictation = .init(
-                begin: { _ in throw failure },
-                words: { audio in
-                    spy.withLock { state in state.hostWordsCalls.append(audio) }
-                    return ""
-                },
-                refused: { false })
-            blocked.isLocal = true
-            blocked.start()
-            try await until { blocked.phase == .rest && blocked.problem != nil }
-            #expect(blocked.problem == expected && blocked.problem?.fix == nil)
-        }
-        #expect(spy.withLock(\.hostWordsCalls).isEmpty)
     }
 }

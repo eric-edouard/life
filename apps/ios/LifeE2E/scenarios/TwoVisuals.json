@@ -1,0 +1,17 @@
+{
+  "name": "Two visuals in one answer, words between and after",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_life_conversation": "e2e/person_ask.json",
+        "read_matter": "wire/life/read_matter.json"
+      }
+    }
+  ],
+  "answers": [],
+  "items": [],
+  "text": "Here is how it went.\n\n```life:visual\n{\"title\": \"Drop off\", \"html\": \"<div class=\\\"stack\\\"><p>2 Nov: took the watch to the repair shop</p></div>\", \"fallback\": \"2 Nov: took the watch to the repair shop\"}\n```\n\nThen the quote came.\n\n```life:visual\n{\"title\": \"Quote\", \"html\": \"<div class=\\\"stack\\\"><p>5 Nov: the shop quoted the repair</p></div>\", \"fallback\": \"5 Nov: the shop quoted the repair\"}\n```\n\nIt is ready on Friday."
+}

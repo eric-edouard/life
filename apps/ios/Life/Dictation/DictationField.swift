@@ -82,9 +82,16 @@ struct DictationField: View {
 @MainActor @Observable final class FieldDictationRun {
     let dictation = Dictation(
         begin: { _ in throw Dictation.StartFailure.notStarted },
-        words: { _ in throw ServerClient.ClientError.notPaired },
-        refused: { AVAudioApplication.shared.recordPermission == .denied })
+        words: { _ in throw AppleDictationError.modelUnavailable },
+        refused: {
+            #if DEBUG && targetEnvironment(simulator)
+                if E2EComposer.replay != nil { return false }  // it opens no microphone
+            #endif
+            return AVAudioApplication.shared.recordPermission == .denied
+        })
     var selection: TextSelection?
+    /// The field's text as unsure words left it.
+    private var unsureText: String?
     /// The text and caret when the run started: the keyboard goes away while he speaks, and the words land there
     /// (at the end when the text changed since).
     private var caret: (text: String, selection: TextSelection?)?
@@ -120,7 +127,7 @@ struct DictationField: View {
     /// Never drops landed words when `keptCaret` is nil (e.g. after recovery retry or view reload): appends to the
     /// draft instead, and deletes the on-disk recovery file ONLY after insertion succeeds.
     func land(
-        _ landed: Dictation.Landed, in text: Binding<String>, target: ServerClient.DictationTarget,
+        _ landed: Dictation.Landed, in text: Binding<String>, target: Dictation.Target,
         send: ((String) -> Void)?
     ) {
         let kept = keptCaret ?? (text: text.wrappedValue, selection: nil)
@@ -144,7 +151,23 @@ struct DictationField: View {
             // Empty land (allowed for ordinary `.field`): clean up any recovery file so nothing orphans on disk.
             dictation.confirmLanded(landed.recoveryID)
         }
+        if landed.isUnsure {
+            unsureText = completed
+            dictation.markUnsure()
+        }
         if landed.shouldSend(to: target) { send?(completed) }
+    }
+
+    /// He changed or sent words marked unsure: the mark goes.
+    func textChanged(to now: String) {
+        guard now != unsureText else { return }
+        unsureText = nil
+        dictation.clearUnsure()
+    }
+
+    /// The unsure words are still there as they landed, after a run he cancelled or a page he left: so is the mark.
+    func keepUnsure(_ text: String) {
+        if text == unsureText, dictation.problem == nil { dictation.markUnsure() }
     }
 
     /// Stops the run and explicitly discards any saved recovery audio.
@@ -175,7 +198,7 @@ extension DictationField {
         ForEach(
             Array(
                 [
-                    Dictation.Problem.refused, .busy, .notStarted, .unsupportedDevice, .unsupportedLanguage,
+                    Dictation.Problem.refused, .busy, .notStarted, .unsupportedDevice, .unsupportedLanguage, .unsure,
                     .notWritten, .notWrittenRetry(Data()), .localUnavailable(Data()), .notReached(Data()),
                     .hostFailed(reason: "the speech service is busy or off", audio: Data()),
                 ].enumerated()),

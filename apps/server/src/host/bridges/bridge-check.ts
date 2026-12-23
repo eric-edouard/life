@@ -8,7 +8,7 @@ import type { Descriptor } from "../../sources/shared/contract";
 import type { Network } from "../../sources/shared/networks";
 import { NETWORKS } from "../../sources/shared/networks";
 import { readWhatsappLink } from "../platform/whatsapp-link-health";
-import { needsAppKeys } from "./app-keys";
+import { carriedAppKeys, carriedKeysFor, pendingAppKeys } from "./app-keys";
 
 /**
  * One network's bridge, as last checked: what it found, the command that fixes it, whether it waits on his keys or a
@@ -27,7 +27,10 @@ export interface BridgeCheck {
 }
 
 /** What a network's bridge says now; the CLI's words go to `command`, alone. */
-export async function readBridgeCheck(n: Network): Promise<BridgeCheck> {
+export async function readBridgeCheck(
+  n: Network,
+  readKeys = { carried: carriedAppKeys, pending: pendingAppKeys }
+): Promise<BridgeCheck> {
   if (!matrixService.isBridgeAdded(n.name)) {
     return {
       command: `bun life bridge add ${n.name}`,
@@ -39,7 +42,22 @@ export async function readBridgeCheck(n: Network): Promise<BridgeCheck> {
         : "no bridge",
     };
   }
-  if (!matrixService.isBridgeLinked(n.name) && (await needsAppKeys(n))) {
+  const pending = matrixService.isBridgeLinked(n.name)
+    ? []
+    : await readKeys.pending(n);
+  // Its sign-in puts Life's own keys in first (`bringUpBridge`), from his phone too.
+  if (carriedKeysFor(n, pending, readKeys.carried)) {
+    return {
+      canReconnectFromPhone: true,
+      command: `bun life bridge link ${n.name}`,
+      isAdded: true,
+      needsSignIn: true,
+      ok: false,
+      signedIn: false,
+      text: "not signed in",
+    };
+  }
+  if (pending.length > 0) {
     return {
       command: `bun life bridge link ${n.name}`,
       isAdded: true,

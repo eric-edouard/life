@@ -7,8 +7,7 @@ export type {
 export { effectiveTranscriber } from "./config";
 export {
   composerDictation,
-  composerRemoteDictation,
-  fieldDictation,
+  heldRecordings,
   type HeardWord,
   type Said,
 } from "./field-dictation";

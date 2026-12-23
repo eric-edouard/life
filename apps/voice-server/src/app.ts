@@ -73,10 +73,8 @@ export const DEVICE = [
   "POST /apple-health",
   "POST /diagnostics",
   "POST /dictation/composer",
-  "POST /dictation/composer/remote",
   "POST /dictation/hey-life",
   "POST /dictation/hey-life/verified",
-  "POST /dictation/transcript",
   "POST /events",
   "POST /health/heartbeat",
   "POST /location-history",
@@ -174,10 +172,8 @@ const UNSEARCHED = new Set([
   "/notifications/live-activity-tokens",
   // Nothing of it is kept.
   "/dictation/composer",
-  "/dictation/composer/remote",
   "/dictation/hey-life",
   "/dictation/hey-life/verified",
-  "/dictation/transcript",
   // It sweeps itself when AI comes back on.
   "/switches",
 ]);

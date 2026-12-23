@@ -1,4 +1,5 @@
 import LifeNavigation
+import LifeThreadState
 import LifeTransport
 import LifeWire
 import AppIntents
@@ -64,8 +65,10 @@ struct LifeApp: App {
                 OmiUpdateStates()
             } else if LifeActivityStates.isSelected {
                 LifeActivityStates().stores(of: appDelegate)
+            } else if let heyLife = HeyLifeDemo.selected {
+                HeyLifeDemo(pose: heyLife).stores(of: appDelegate).environment(OutsideThreadDoor())
             } else if let ownerVoice = OwnerVoiceDemo.selected {
-                OwnerVoiceDemo(state: ownerVoice).stores(of: appDelegate)
+                OwnerVoiceDemo(state: ownerVoice).stores(of: appDelegate).environment(OutsideThreadDoor())
             } else if let recoveryDemo = OwnerVoiceRecoveryDemo.selected {
                 OwnerVoiceRecoveryDemo(state: recoveryDemo).stores(of: appDelegate)
             } else if let demo = PendantDemo.selected {
@@ -119,6 +122,12 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     let path = NetworkPath()
     private let location = LocationRecorder()
     let appleHealth = AppleHealthReader()
+    /// Rings his reminders on this phone with the computer off: told of each contact with Life.
+    lazy var ringer = ReminderRinger(api: life.api, alarms: SystemAlarmCenter())
+    private var ringerWatches: [any NSObjectProtocol] = []
+    private func syncRings() async {
+        await ringer.sync(paired: life.pairedLife, pushToken: PushToken.kept())
+    }
     /// Life's reads (the thread's asks) and its pairing: the phone is one more app of Life's connector.
     lazy var life: LifeStore = {
         #if DEBUG
@@ -127,8 +136,15 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             let life = LifeStore(path: path)
         #endif
         // Replayed answers carry no acts: every completed reply reads settings and applies the phone's picks.
-        life.thread.completedReply = { [weak life] in
-            Task { await life?.refreshSettings() }
+        life.thread.completedReply = { [weak self, weak life] in
+            Task {
+                await life?.refreshSettings()
+                await self?.syncRings()
+            }
+        }
+        // His tap moved a reminder: what this phone is to ring moved with it.
+        life.thread.remindersMoved = { [weak self, weak life] in
+            Task { await self?.syncRings() }
         }
         life.appliesSettings = { [weak self, weak life] view in
             guard let self, let life else { return }
@@ -188,12 +204,17 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             }
             return ended.notificationOutcome(for: ownerRequest, request: request)
         }
+        // His Done and Later, tapped anywhere, are kept until Life has them.
+        life.thread.reminderRinger = ringer
         capture.notifier.actOnThread = { [weak self] action, route in
             guard let self else { return false }
             return await self.life.thread.actOnNotification(action, route: route, paired: self.life.pairedLife)
         }
         capture.notifier.threadArrived = { [weak self] pushId in
             await self?.life.showPushedExchange(pushId: pushId)
+        }
+        capture.notifier.ringShown = { [weak self] id, rungAt in
+            await self?.life.showOwnRing(of: id, rungAt: rungAt) == true
         }
         capture.notifier.removeAppointment = { [weak self] id, life, client in
             guard case .succeeded? = await self?.life.removeNotifiedAppointment(id, life: life, client: client) else {
@@ -286,10 +307,6 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                 let life = sync.feed.switches?.heyLife == true ? self.life : nil
                 if let life, life.isPaired {
                     life.noteSpokenWake(start: start, end: end)
-                    // Uploads already failing a while: this ask's words won't go either, until they do.
-                    if let since = sync.uploadsFailingSince {
-                        life.thread.uploadsFailing(sentThrough: sync.uploads?.sentThrough, since: since)
-                    }
                 } else {
                     // Posted with no ask to follow it: this is its one end here.
                     let ending = HeyLifeWakeEnding(
@@ -298,7 +315,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                 }
                 let ask = self.heyLifeOutside.ask(holding: start)
                 sync.wakeTriggered(
-                    source: source, start: start, end: end, ask: ask?.id, hasActivity: ask?.isShowing ?? false
+                    source: source, start: start, end: end, ask: ask?.id, hasActivity: ask?.isShowing ?? false,
+                    notPosted: { [weak self] in self?.life.wakeNotPosted($0, start: start) }
                 ) {
                     [weak self] reason in
                     self?.life.thread.endSpokenWake(reason, wakeStart: start)
@@ -318,6 +336,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         capture.onLiveWordsLost = { [weak self] reason in self?.life.thread.interruptSpokenWake(reason) }
         sync.onUploadsFailing = { [weak self] sentThrough, since in
             self?.life.thread.uploadsFailing(sentThrough: sentThrough, since: since)
+        }
+        sync.onSentThrough = { [weak self] in self?.life.thread.uploadsReached(through: $0) }
+        heyLifeOutside.onComputerTranscribing = { [weak self] in self?.life.thread.computerTranscribingHeyLife(ask: $0)
         }
         followThreadCached()
         capture.start(client: { [sync] in sync.client })
@@ -351,9 +372,20 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         Task { [path, sync] in await path.follow { sync.run() } }
         // Handlers must be registered before launch ends. `.main` delivers the task on the main actor.
         if !SyncStore.backgroundTaskID.isEmpty {
+            // Each contact sets the reminders' own notifications again, a new zone's too.
+            ringerWatches = [UIApplication.didBecomeActiveNotification, .NSSystemTimeZoneDidChange].map { name in
+                NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated {
+                        _ = Task { await self?.syncRings() }
+                    }
+                }
+            }
             BGTaskScheduler.shared.register(forTaskWithIdentifier: SyncStore.backgroundTaskID, using: .main) {
-                [sync] task in
-                MainActor.assumeIsolated { sync.handle(task) }
+                [sync, weak self] task in
+                MainActor.assumeIsolated {
+                    sync.handle(task)
+                    Task { await self?.syncRings() }
+                }
             }
         }
         return true
@@ -418,6 +450,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                         source: CaptureStore.deviceID, wakeStart: wakeStart, at: end, isClosed: request != nil)
                 },
                 dismissHeld: { thread.dismissHeldHeyLife(ask: $0) },
+                checking: { thread.checkingHeyLife(ask: $0, $1) },
                 send: { words, ask, speechEnd in
                     thread.sendHeyLifeWords(
                         words.text, ask: ask, speechEnd: speechEnd, audioStart: words.audioStart,
@@ -545,7 +578,13 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             await LifeStore.removeNotifications(sparingResults: true) { gone.contains($0) }
             // The badge follows the same read: what closed no longer counts.
             await life.refreshItems(sparingResults: true)
+            await syncRings()
             if !sync.feed.pushTokenRegistered { application.registerForRemoteNotifications() }
+            return .newData
+        }
+        // An answer of Life's may have set or moved a reminder.
+        if userInfo["kind"] as? String == "thread.answered" {
+            await syncRings()
             return .newData
         }
         // A new card's alert, which also wakes the app: the Home Screen widget shows it without him opening Life.
@@ -558,6 +597,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         async let glance: Void = life.refreshHomeGlance(atMostEvery: 10 * 60)
         await sync.pushed()
         await glance
+        await syncRings()
         return .newData
     }
 }

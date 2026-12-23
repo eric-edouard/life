@@ -64,10 +64,6 @@
       "name": "Voice teaching screenshot poses",
       "description": "Provides fake voice teaching states for debug screenshots."
     },
-    "apps/ios/Life/Settings/OwnerVoicePage.swift": {
-      "name": "Teach your voice page",
-      "description": "Shows voice setup, including recording and reviewing samples and missed wake requests."
-    },
     "apps/ios/Life/Settings/PairingCard.swift": {
       "name": "Pairing card",
       "description": "Explains how to get a pairing link, confirms what it names and shows pairing progress."

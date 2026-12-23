@@ -17,6 +17,7 @@ import {
   applyUpdate,
   checkForUpdate,
   downloadUpdate,
+  HANDOFF_GRACE_MS,
   isNewerVersion,
   isSafeVersion,
   newestUpdateOf,
@@ -488,6 +489,12 @@ test("applyUpdate asks Update.exe to wait on its parent (--wait, never --waitPid
   ]);
   expect(spawned[0]).not.toContain("--waitPid");
   expect(unrefed).toBe(1);
+});
+
+test("the supervisor outlives a slow Update.exe start, and exits before Update.exe or the recovery script stops waiting", () => {
+  // A busy PC took 5 s from acceptance to Update.exe opening its parent; both waits on the supervisor end at 60 s.
+  expect(HANDOFF_GRACE_MS).toBeGreaterThan(5000);
+  expect(HANDOFF_GRACE_MS).toBeLessThan(30_000);
 });
 
 test("where Velopack did not install Life, an idle minute keeps the package and Life running", async () => {

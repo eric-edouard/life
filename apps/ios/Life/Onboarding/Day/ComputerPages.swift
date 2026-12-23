@@ -8,14 +8,18 @@ import SwiftUI
 /// How a page of the walk is left: on to the next, or for later, and then it isn't asked again before the end.
 enum DayLeave { case next, later }
 
+struct ComputerMomentWords {
+    let title, lead, done, doneLead: String
+
+    static let speech = Self(
+        title: "Turn speech into words", lead: "Your computer needs a service for this.\nPick one there, once.",
+        done: "Speech becomes words", doneLead: "Next, your voice.")
+}
+
 /// A moment whose switch is at the computer: what it gives, then the computer's own window with what to do there, then
 /// done.
 struct ComputerMomentPage<Picture: View>: View {
-    struct Words {
-        let title, lead, done, doneLead: String
-    }
-
-    let words: Words
+    let words: ComputerMomentWords
     /// The computer's step, by id.
     let step: String
     let isLit: Bool

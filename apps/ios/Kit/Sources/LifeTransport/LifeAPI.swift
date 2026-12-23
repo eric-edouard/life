@@ -93,6 +93,8 @@ public protocol LifeAPI: Sendable {
     func stopNotifiedAsk(key: String, for target: PairingTarget) async throws -> Bool
     /// His tap on a reminder, on `target`: whether it stands, and how the reminder does. Safe to repeat.
     func answerReminder(_ answer: ReminderAnswer, for target: PairingTarget) async throws -> ReminderAnswered
+    /// What this phone is to ring by itself on `target`, or which rings it holds (`ask_life`'s `ringing`).
+    func ringing(_ ringing: PhoneRinging, for target: PairingTarget) async throws -> PhoneRings
     /// His words for Life to remember (`save_owner_words_to_memory`), exactly as he confirmed them.
     func saveOwnerWordsToMemory(_ said: String) async throws -> String
     /// One to-do added to his list (`change_todo_item`): its JSON answer, `line` (what changed) and `result`.
@@ -405,6 +407,11 @@ public struct MCPLifeAPI: LifeAPI {
         let text = try await client.call(
             "ask_life", MainSessionRequest.reminder(answer), answerKey: UUID().uuidString, for: target)
         return try ReminderAnswered.parsed(text)
+    }
+
+    public func ringing(_ ringing: PhoneRinging, for target: PairingTarget) async throws -> PhoneRings {
+        try PhoneRings.parsed(
+            await client.call("ask_life", MainSessionRequest.ringing(ringing), answerKey: nil, for: target))
     }
 
     private static func done(_ text: String) throws -> Bool {

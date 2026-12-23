@@ -71,6 +71,7 @@ import {
 import { ARCHIVE_LOOKBACK, openIncidents } from "../processes/archive";
 import { snapshot } from "../status/snapshot";
 import { backfill } from "./backfill";
+import { rereadHeldArrivals } from "./matter-night";
 import {
   listedActionsForNight,
   readRequestsForNightReport,
@@ -326,12 +327,19 @@ async function runNightly(
     }
     code = Math.max(code, backedUp);
   }
-  // The backfill drains over ticks once today's night succeeded (`isBackfillTurn`), one twenty-minute turn per tick;
-  // it never runs before `FIRST_HOUR` or on a day whose night failed. A failure only logs; the next turn retries or skips stuck weeks.
+  // The backfill drains over ticks once today's night succeeded (`isBackfillTurn`), one twenty-minute turn per tick, once
+  // nothing his changed instructions made due again is left (`rereadHeldArrivals`: one turn a tick, not both);
+  // neither runs before `FIRST_HOUR` or on a day whose night failed. A failure only logs; the next turn retries or skips stuck weeks.
   if (!force && isBackfillTurn(tick, night)) {
-    await backfill(now).catch((e: unknown) =>
-      log("run.error", { ...errorOf(e), step: "backfill" })
-    );
+    const hasReread = await rereadHeldArrivals(now).catch((e: unknown) => {
+      log("run.error", { ...errorOf(e), step: "matter.reread" });
+      return false;
+    });
+    if (!hasReread) {
+      await backfill(now).catch((e: unknown) =>
+        log("run.error", { ...errorOf(e), step: "backfill" })
+      );
+    }
   }
   return { failed: code };
 }

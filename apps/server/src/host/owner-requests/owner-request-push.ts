@@ -378,7 +378,7 @@ export async function cardNotifyNow(now: Date) {
     }
     const key = m.readChatKeyOf()(draft.chat);
     const summary = m
-      .chatList(now, undefined, { chats: [key] })
+      .chatList(now, undefined, { chats: [key], only: true })
       .find((c) => c.chat === key);
     return chatNotifyOf(
       marks,

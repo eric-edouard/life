@@ -60,7 +60,8 @@ import XCTest
 
     private func ask(_ scenario: String, in appearance: XCUIDevice.Appearance, extraArguments: [String] = []) {
         XCUIDevice.shared.appearance = appearance
-        launch(scenario, extraArguments: extraArguments)
+        launch(
+            scenario, extraArguments: extraArguments + ["-appearance", appearance == .light ? "Light" : "Dark"])
         askLife("Help me plan the move")
         appears(button("Small"), "the first question")
     }
@@ -75,6 +76,8 @@ import XCTest
     }
 
     private func keep(_ name: String) {
+        // The open question and the rows still move for a moment.
+        Thread.sleep(forTimeInterval: 1.5)
         let shot = XCTAttachment(screenshot: app.screenshot())
         (shot.name, shot.lifetime) = (
             "\(name), \(XCUIDevice.shared.appearance == .light ? "light" : "dark")", .keepAlways

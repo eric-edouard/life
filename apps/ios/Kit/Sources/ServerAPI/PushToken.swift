@@ -18,6 +18,11 @@ public enum PushToken {
         defaults.removeObject(forKey: sentAtKey)
     }
 
+    /// The kept token, nil until iOS hands one over.
+    public static func kept(in defaults: UserDefaults = .standard) -> String? {
+        defaults.string(forKey: tokenKey)
+    }
+
     /// Clears the server-confirmed mark so the next run re-uploads the token (after the server dropped a dead one).
     public static func markUnsent(in defaults: UserDefaults = .standard) {
         defaults.removeObject(forKey: sentKey)

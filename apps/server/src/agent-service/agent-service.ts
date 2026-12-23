@@ -13,7 +13,10 @@ import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { off } from "../core/outputs";
 import { AGENT_SERVICE_PARKED } from "../core/paths";
-import { AGENT_TOOL_PORT } from "../host/connector/connector-http";
+import {
+  AGENT_TOOL_PORT,
+  T3_OWNER_PAIRING_PATH,
+} from "../host/connector/connector-http";
 import { localKey } from "../host/connector/local-key";
 import { callProviderSetup } from "../host/connector/provider-setup-call";
 import { convertInstructionsAtStart } from "../memory/matters/convert-instructions-v2";
@@ -22,7 +25,6 @@ import { intakeIfOn, tickIfOn, tickOnWrites } from "./agent-service-cycle";
 import { startAgentToolServer } from "./agent-tool-port";
 import { reconcileAgentService } from "./agent-turns/recover-agent-turns";
 import { T3_RUNTIMES } from "./runtimes/t3/t3-runtime";
-import { T3_OWNER_PAIRING_PATH } from "./runtimes/t3/t3-tool-wire";
 import type { AgentService } from "./store/agent-service-writes";
 import {
   openAgentServiceStore,

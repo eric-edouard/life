@@ -188,6 +188,9 @@ public struct OwnerVoiceClipSession: Sendable, Equatable {
         case finished
     }
 
+    /// Life wasn't sure of him: with fewer samples than this, more clips still help.
+    private static let enoughExemplars = 3
+
     public let clips: [OwnerVoiceCandidate]
     public private(set) var index: Int
     public private(set) var confirmedCount: Int
@@ -225,7 +228,7 @@ public struct OwnerVoiceClipSession: Sendable, Equatable {
     /// One source of truth for end screens: true only when the server-verified exemplar total meets the ready threshold.
     public var isReady: Bool {
         guard let totalExemplars else { return false }
-        return totalExemplars >= OwnerVoiceStatus.readyExemplars
+        return totalExemplars >= Self.enoughExemplars
     }
 
     /// True whenever the verified total is still below 3 (or unavailable).

@@ -333,8 +333,6 @@ test("voice-life-token-scope: Life's token opens only Life's reads and explicit 
     ["POST", "/events"],
     ["POST", "/health/heartbeat"],
     ["POST", "/dictation/composer"],
-    ["POST", "/dictation/composer/remote"],
-    ["POST", "/dictation/transcript"],
     ["POST", "/transcription-jobs"],
     // Teaching a voice from the computer never opens a recorded sample or a whole block, which may hold other people.
     ["GET", `/transcripts/${randomUUID()}/audio`],

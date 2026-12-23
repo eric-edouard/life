@@ -16,6 +16,8 @@ import { repeatWordsOf } from "./reminder-words";
 // before the agent service blanks it (`blankDeletedReminders`).
 
 interface ReminderRow {
+  /** 1: it rings as an alarm on his iPhone, not a notification. */
+  alarm: number | null;
   /** When it rings again before its next time: his Later, or nobody answered (`again_minutes`). */
   again_at: string | null;
   again_minutes: number | null;
@@ -110,6 +112,11 @@ export const atTimesBefore = (
   before: string
 ): Reminder =>
   reminderOf({ ...r, ...parseJsonWith(before, Times, "reminder before") });
+
+const DueBefore = z.object({ due_at: z.string().nullable() });
+/** The time the ring standing `before` his newest change or answer was for: a Later moves `due_at` itself. */
+export const dueBefore = (before: string) =>
+  parseJsonWith(before, DueBefore, "reminder before").due_at;
 
 /** Every reminder not yet blanked, for a deletion's preview. */
 export const undeletedReminders = (db: Database) => readRows(db, "1");

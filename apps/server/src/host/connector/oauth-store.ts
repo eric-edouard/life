@@ -3,6 +3,7 @@ import { dirname } from "node:path";
 
 import { z } from "zod";
 
+import { forgetRingingPhone } from "../../agent-service-reads/reminder-ringing";
 import { clock, DAY } from "../../core/clock";
 import { withSyncLock } from "../../core/lock";
 import { notDone } from "../../core/refused";
@@ -219,6 +220,7 @@ export function revokePairedApp(
       result: appNameOf(s, client),
     };
   });
+  forgetRingingPhone(client);
   recordOwnerChange({
     act: "paired-app",
     allowedBy,

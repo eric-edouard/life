@@ -75,12 +75,20 @@ that safe.
    Pairing checks the version on the current link. When an
    update applies, pairing waits for verification. A person can cancel before transfer or after a failure.
    Earlier audio syncs in the background. The person can finish setup without waiting for it.
-   Onboarding and Your voice explain that “Hey Life” requests can be answered after sync and transcription.
-   Instant feedback acknowledges detection on a connected phone. The answer comes later. Detection starts off until you choose instant feedback or turn it on in Settings.
-   Choosing instant feedback turns it on even after an earlier opt-out. Leaving setup preserves the current setting.
-   Saving three practice cues in one sample for future training is optional and separate.
-   Android’s recorder explains delayed replies. When Android supports phone detection, use the same choice in setup.
-   A confirmed profile immediately clears invitations for that computer, even if an earlier read finishes late. Below that state, the pendant's page shows where his sound is (pendant, phone, computer) with the one
+   “Hey Life” is one page in three places: a page of the phone's setup, a row on the Pendant page and a row in Settings →
+   Pendant. The row says where it stands (`HeyLifeSetup`) and opens the page at the step still missing: speech into words
+   at the computer, his voice, saying it once, then ready. A fact that wasn't read never makes a step. One sample is enough:
+   more of his voice is asked for only when his computer turned his “Hey Life” down as often as it took it. A pendant he paused
+   is no problem to solve. Without a pendant the page teaches his voice through the iPhone and ends there.
+   His voice: he reads a few lines, listens back, and **Only me** alone sends the sample to his computer. A pendant still
+   sending older recordings starts by itself after them, or he uses his iPhone at once. Saving with a pendant turns
+   detection on, even after an earlier opt-out, and the page says so before he does. Leaving changes nothing.
+   Trying it: the phone shows it heard him, then that Hey Life is ready. Whether the voice was his is his computer's to
+   say, a minute or more later: nobody waits for it, and “It’s you” or “Life wasn’t sure it’s you” shows only once it did.
+   After 20 seconds without hearing it the page says so. He can always go on.
+   Off, Life still hears “Hey Life” once the recording syncs, and answers later. Three practice cues for future training stay
+   optional and separate. Android’s recorder explains delayed replies. When Android supports phone detection, use the same
+   choice in setup. Below that state, the pendant's page shows where his sound is (pendant, phone, computer) with the one
    thing to say about it, then the last things heard, live: at most a day, about 40 turns. Words show as soon as they
    exist; a voice not listened to yet, a guess and a voice nobody knows each look like what they are, and nothing unknown
    is said as fine. These few are the only fixed points; everything else Life brings up.
@@ -144,7 +152,23 @@ becomes "Open Life to send it". A message he approved that still goes after 3 se
 ### A reminder he asked for
 
 "Remind me to take my vitamins every day at 9" is kept and rung by Life, with no to-do app. Life answers in one line with
-exactly what it will do, and that his computer must be on for it to ring.
+exactly what it will do, and that his computer must be on for it to ring; once his iPhone rings them by itself, that it
+rings with the computer off too, once the phone has picked it up.
+
+Each of his iPhones that allows notifications sets the next rings as its own at every contact with Life (each
+reminder's next one first, then the soonest repeats),
+and an answer of Life's wakes it to do so. They ring with the computer off, and again as the reminder says. A ring a phone
+holds is not pushed to that phone. Done and Later, from a notification or in the app, stand with no network and are sent
+when it's back; a Reply typed then waits in the chat and is sent. Once an answer, a change or a deletion stands, a silent
+push has every iPhone ask again; one iOS doesn't wake, or that can't reach Life, can still ring the old way until it next
+does. With Life open on the thread and the computer off, a ring shows as its notification.
+
+One he asks to be woken by, or not to miss, rings as an alarm: the system's full screen, through silent mode and Focus,
+where Stop is Done and Later is ten minutes. iOS asks him once, at the first one, with Life open; refused, or repeating
+every minute, it rings as a notification and Life says so. Life calls it set only once his iPhone says it holds it.
+An alarm set for a clock time follows him to a new zone by itself once it is within a day. One further out keeps the old
+zone's moment if Life never runs on his iPhone after he travels. Crossing the date line with Life not running, an alarm
+can ring on the wrong day until Life next runs.
 
 Under it stands the reminder's row, drawn as [approved](design/2026-12-23-reminders/README.md): its title and when.
 
@@ -175,8 +199,10 @@ The same Live Activity follows it, started
 by the phone itself while Life is in front, else by the Mac's push the moment his wake reaches it; the Mac pushes each
 later state to it, so it moves on with Life asleep. "Life is listening…" (after the owner's "Hey Life request heard"
 alert; the pendant's live level while Life is in front;
-"You can keep talking." only while Life would still join his speech, two minutes at most), Transcribing… (at once
-when the phone hears his speech end, two seconds of quiet after it), Life is
+"You can keep talking." only while Life would still join his speech, two minutes at most), then, once the phone
+hears his speech end (two seconds of quiet after it), only what is true: "Confirming it’s you…" while the phone's
+own check runs, "Sending it to your computer…" while the pendant's audio is still on its way, "Transcribing…" once
+the computer says it is writing it down or has the audio; the words cross-fade in place. Then Life is
 answering (as above), Life answered you (the answer's first line), or ended with the reason in
 full. One mark
 carries it, changing form: level bars, one writing line, Life's L, a calm tick, or the flag. The whole
@@ -208,7 +234,7 @@ after the tap reach Life as his continuation, which steers the answer under way.
 While he can still add to it, the thread's working line ends with a quiet "Still listening" and bars at rest; his voice
 moves the bars, his words then show in the composer, and the line fades when Life stops listening. Its room is kept, so nothing moves.
 He needn't tap (his rulings of 21 Dec 2026: hands-free yes, ship live): once his speech ends (2 s of quiet), the paired
-computer checks everything since the wake, waited up to 4 s, and the words go by themselves as Send would send them,
+computer checks everything since the wake, waited up to 12 s, and the words go by themselves as Send would send them,
 but only when "Hey Life" opens them in his voice. A later part that is clearly someone else's is left out. A bystander's
 "Hey Life", a part that could be his or not, one too short to tell, or no answer in time sends nothing, and the
 pendant's ask stays his ask, as before. Speaking on
@@ -361,7 +387,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   or unreadable is never asked. Scanning the code pairs at once on a phone without Life; a link opened from elsewhere is
   shown first.
 - **Later** leaves a page for the end, never for good. Closing the app comes back to the same page. The day plays once at
-  the end, each moment lit or dim, with **Set this up** on what is off. While the computer hasn't answered, setup can't
+  the end, each moment lit or dim, with **Set this up** on what is off and **Open Life** always in the same place under it. While the computer hasn't answered, setup can't
   end: **Open Life, finish later** sets it aside until the next launch. A phone that finished setup never sees it
   again, unless it is paired with another computer.
 - What only the computer can do opens there from the phone, which says what to do and moves on by itself. Once a phone
@@ -486,7 +512,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   password, LINE's saved form PIN or email and password, or a non-persistent web view (Instagram, Messenger, LinkedIn),
   with Copy on codes and PINs and a status refresh once connected. A sign-in fix card (`fix:signed-out/…`,
   `fix:not-linked/…`) opens from Home or a notification. "Sign in on this phone" opens the same page without answering the card. A pending PIN takes its place.
-  In the phone's setup a network not added yet is added on his tap (`canAddFromPhone`). Only Telegram’s keys and, on this
+  In the phone's setup a network not added yet is added on his tap (`canAddFromPhone`). Only Telegram’s keys (in a build without Life's registration) and, on this
   page, installing a bridge appear as computer setup, below the network controls.
   An optional network never marks the whole Messaging section as needing a computer.
 - An agent's chat-draft card notifies as "Draft for Mai is ready", every bubble whole in its body and its expanded view,
@@ -618,7 +644,7 @@ What stopped working and needs him is one card with a red "!", in place of the t
 
 An automation level sets four settings at once and says what moved, with Undo; Life refuses an Undo when his settings changed since, and says so. His own mix of the four reads Custom.
 
-Settings → Pendant → More → Voice recognition draws his voice: one ray for each sample his computer holds, around a round key. A clip that may be him plays from the key, the rays moving and its words lit as they are said; "That's me" adds a ray once his computer counts it, "Not me" only puts the clip away. Recording happens on the same page: the rays follow the microphone, he stops after 10 seconds or more (it stops by itself at 20), hears it back, and only "That's me" sends it to his computer. With no sample it says "Read a few lines, and Life knows you" and shows the lines. What his computer hasn't said reads Unknown, never zero. Under it: Hey Life, Speech to text, recording with the pendant and practising "Hey Life". Still under Reduce Motion.
+Settings → Pendant → More → Voice recognition draws his voice: one ray for each sample his computer holds, around a round key. A clip that may be him plays from the key, the rays moving and its words lit as they are said; "That's me" adds a ray once his computer counts it, "Not me" only puts the clip away. Recording happens on the same page: the rays follow the microphone, he stops after 10 seconds or more (it stops by itself at 20), hears it back, and only "That's me" sends it to his computer. With no sample it says "Read a few lines, and Life knows you" and shows the lines. What his computer hasn't said reads Unknown, never zero. Under it: Hey Life, Speech to text, and recording with the pendant and practising "Hey Life", both on Hey Life's own page. Still under Reduce Motion.
 
 A line in his own words opens as he said it, with how Life understands it. Save changes it, Remove deletes it. An edit of a line Life acts on by code (a quiet time, an alert) goes to Ask Life, which reads the new words. Automation → More → Earlier instructions shows earlier wording and asks before replacing the current version. An expired one restored without an end date stays active.
 

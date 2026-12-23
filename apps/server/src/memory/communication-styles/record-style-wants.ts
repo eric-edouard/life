@@ -126,8 +126,8 @@ const chatRefsOfKey = (
       const key = s.messaging?.readChatKeyOf()(chat);
       return key !== undefined &&
         key !== "" &&
-        (s.messaging?.chatList(now, undefined, { chats: [key] }).length ?? 0) >
-          0
+        (s.messaging?.chatList(now, undefined, { chats: [key], only: true })
+          .length ?? 0) > 0
         ? [chatRefOf(s.name, key)]
         : [];
     } catch {

@@ -5,10 +5,10 @@
     import SwiftUI
 
     /// Synthetic screenshot poses for owner-voice teaching (`-ownerVoiceDemo <state>`):
-    /// `thin`, `thinNoRecording`, `thinNoClips`, `clip`, `end`, `endLearning`, `unavailable`, `noRecording`. Uses made-up clips and a quiet local tone only.
+    /// `thin`, `thinNoRecording`, `thinNoClips`, `clip`, `end`, `endLearning`, `unavailable`. Uses made-up clips and a quiet local tone only.
     struct OwnerVoiceDemo: View {
         enum State: String {
-            case thin, thinNoRecording, thinNoClips, clip, end, endLearning, unavailable, noRecording
+            case thin, thinNoRecording, thinNoClips, clip, end, endLearning, unavailable
         }
 
         let state: State
@@ -85,25 +85,17 @@
             Group {
                 switch state {
                 case .thin, .thinNoRecording, .thinNoClips:
-                    OwnerVoicePage(
-                        demoFixture: .init(
-                            status: OwnerVoiceStatus(
-                                state: .ready, exemplars: 1, takesRecordings: state == .thin ? nil : false),
-                            candidates: state == .thinNoClips ? [] : Self.clips,
-                            hasPendant: true,
-                            feedbackEnabled: true
-                        )
+                    HeyLifePage(
+                        pose: HeyLifePose(
+                            setup: .preview(verified: 1, refused: 4),
+                            voice: OwnerVoiceStatus(
+                                state: .ready, exemplars: 1, takesRecordings: state == .thinNoRecording ? false : nil),
+                            clips: state == .thinNoClips ? [] : Self.clips)
                     )
                     .sheetStack()
-                case .unavailable, .noRecording:
-                    OwnerVoicePage(
-                        demoFixture: .init(
-                            status: OwnerVoiceStatus(
-                                state: .unavailable, exemplars: 0, takesRecordings: state == .unavailable ? nil : false),
-                            candidates: [],
-                            hasPendant: false,
-                            feedbackEnabled: false
-                        )
+                case .unavailable:
+                    HeyLifePage(
+                        pose: HeyLifePose(stage: .refused(OwnerVoiceStatus(state: .unavailable).unavailableLine))
                     )
                     .sheetStack()
                 case .clip:

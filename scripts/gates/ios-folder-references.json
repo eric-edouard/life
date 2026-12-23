@@ -17,6 +17,16 @@
   "Export": ["Root"],
   "Field": ["Connector", "Dictation", "Items", "Messaging", "Root", "Toasts"],
   "Health": ["Sync"],
+  "HeyLife": [
+    "Connector",
+    "Dictation",
+    "Onboarding",
+    "Pendant",
+    "Playback",
+    "Root",
+    "Settings",
+    "Sync"
+  ],
   "Intents": ["Pendant", "Siri", "Sync"],
   "Items": [
     "Blocks",
@@ -47,6 +57,7 @@
     "Connection",
     "Connector",
     "Health",
+    "HeyLife",
     "Pendant",
     "Root",
     "Settings",
@@ -91,6 +102,7 @@
     "Dictation",
     "Export",
     "Health",
+    "HeyLife",
     "Items",
     "Messaging",
     "Onboarding",

@@ -137,7 +137,7 @@
         "linkedin": "Signs in through a private window on this {computer}, with your password or a code.",
         "messenger": "Signs in through a private window on this {computer}, with your password or a code.",
         "other": "Connects locally through a bridge on this {computer}.",
-        "telegram": "Uses your Telegram API keys and a QR code (or phone number).",
+        "telegram": "Scan a QR code with Telegram on your phone, or link with your phone number.",
         "whatsapp": "Scan a QR code with WhatsApp on your phone, or link with your phone number."
       },
       "restartAgain": "{app} hasn’t started yet. Life keeps trying, so you can leave this page open.",

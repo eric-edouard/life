@@ -787,6 +787,39 @@ describe("phone adds a network", () => {
     });
   });
 
+  test("Life's own registration goes in whole, and never over a key of his", async (): Promise<void> => {
+    await withFakeBridge(async ({ setState }): Promise<void> => {
+      setState("LOGGED_OUT");
+      const carried = {
+        "network.api_hash": "0123456789abcdef".repeat(2),
+        "network.api_id": "42",
+      };
+      const idPending = { isNumber: true, path: "network.api_id" };
+      const hashPending = { isNumber: false, path: "network.api_hash" };
+      const saved: Record<string, string>[] = [];
+      const startWith = (pending: (typeof idPending)[]) =>
+        reconnectMessagingNetwork({ network: "telegram" }, PHONE, noop, {
+          carriedAppKeys: () => carried,
+          ensureBridgeAdded: () => Promise.resolve({ needsKeys: true }),
+          hasCompleteBridgeSetup: () => false,
+          pendingAppKeys: () => Promise.resolve(pending),
+          saveAppKeys: (_n, keys) => {
+            saved.push(keys);
+            return Promise.resolve();
+          },
+        });
+      expect((await startWith([idPending, hashPending])).status).toBe("step");
+      expect(saved).toEqual([carried]);
+      // Both his: nothing of Life's is written.
+      expect((await startWith([])).status).toBe("step");
+      // One his, one missing: still his to finish.
+      await expect(startWith([hashPending])).rejects.toThrow(
+        "needs its setup keys on your computer first"
+      );
+      expect(saved).toEqual([carried]);
+    });
+  });
+
   test("no other app or agent adds one", async (): Promise<void> => {
     const added: string[] = [];
     await expect(

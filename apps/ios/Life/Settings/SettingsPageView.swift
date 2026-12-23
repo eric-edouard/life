@@ -61,8 +61,9 @@ struct SettingsPageView: View {
         case .history: InstructionsHistoryPage()
         case .vault: SavedLoginsPage()
         case .updates: UpdatesPage()
-        case .ownerVoice: OwnerVoicePage()
-        case .ownerVoiceRecording: OwnerVoicePage(recordsAtOnce: true)
+        case .ownerVoice: HeyLifePage()
+        case .ownerVoiceRecording: HeyLifePage(begins: .voice)
+        case .ownerVoicePractice: HeyLifePage(begins: .practice)
         case .voiceRecognition: VoiceRecognitionPage()
         case .speechToText: SpeechToTextPage()
         case .textAndSpacing: TextSizePage()
@@ -93,7 +94,7 @@ extension SettingsPath {
         case .more(let area): area.ask
         case .ai: .aiUsage
         case .value(SettingsMap.notificationWording): .interruptions
-        case .ownerVoice, .ownerVoiceRecording, .voiceRecognition, .speechToText: .pendant
+        case .ownerVoice, .ownerVoiceRecording, .ownerVoicePractice, .voiceRecognition, .speechToText: .pendant
         case .phone, .textAndSpacing: .phone
         case .privacy, .profile, .vault: .privacy
         case .computerSleep, .computerSetup, .connectionAndSetup, .updates, .developer: .computer

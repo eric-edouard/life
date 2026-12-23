@@ -208,7 +208,9 @@ create table if not exists reminder (
   ended_at text,
   deleted_at text,
   answered_at text,
-  before text
+  before text,
+  -- 1: it rings as an alarm on his iPhone, through silent mode and Focus; null: as a notification.
+  alarm integer
 );
 create index if not exists reminder_by_state on reminder (state, ended_at);
 create index if not exists reminder_by_entry on reminder (entry_id) where entry_id is not null;

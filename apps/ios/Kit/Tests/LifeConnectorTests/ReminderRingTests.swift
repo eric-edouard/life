@@ -367,3 +367,601 @@ private let paired = PairedLife(origin: lifeA, clientID: "one", generation: 1)
     #expect(reply.reminder?.state == .done)
     #expect(reply.reminder?.answeredAt == Date(wire: "2026-11-19T08:00:00.000Z"))
 }
+
+// This phone rings by itself (`ReminderRinger`). Made-up reminders.
+
+private actor MadeUpCenter: RingCenter {
+    private(set) var set: [String: LocalRing] = [:]
+    var allowed = true
+    func isAllowed() -> Bool { allowed }
+    func waiting() -> [String] { Array(set.keys) }
+    private(set) var added: [String] = []
+    func add(_ ring: LocalRing) {
+        added.append(ring.identifier)
+        set[ring.identifier] = ring
+    }
+    /// It sounded: iOS holds it no longer.
+    func sound(_ identifier: String) { set[identifier] = nil }
+    private(set) var removed: [String] = []
+    func remove(waiting identifiers: [String]) {
+        removed += identifiers
+        identifiers.forEach { set[$0] = nil }
+    }
+    private(set) var cleared: Set<String> = []
+    func removeDelivered(reminders: Set<String>) { cleared.formUnion(reminders) }
+    private(set) var clearedAll = false
+    func removeDeliveredRings() { clearedAll = true }
+}
+
+private func plan() throws -> PhoneRings {
+    try PhoneRings.parsed(
+        """
+        {"gone":[],"plan":[
+          {"id":"rem_a","at":"2026-11-19T08:00:00Z","due":"2026-11-19T08:00:00Z","pushId":"p1","title":"Call the bakery",
+           "revision":1,"ring":0,"wall":"2026-11-19T09:00"},
+          {"id":"rem_a","at":"2026-11-19T08:10:00Z","due":"2026-11-19T08:00:00Z","pushId":"p1","title":"Call the bakery",
+           "revision":1,"ring":0},
+          {"id":"rem_b","at":"2026-11-20T08:00:00Z","due":"2026-11-20T08:00:00Z","pushId":"p2","title":"Vitamins",
+           "revision":1,"ring":0,"wall":"2026-11-20T09:00","repeat":"day"}]}
+        """)
+}
+
+/// Before every time of `plan()`.
+private let beforeThePlan = Date(timeIntervalSince1970: 1_795_071_600)  // 2026-11-19T07:00:00Z
+
+private func ringer(
+    _ api: FakeLife, _ center: MadeUpCenter, now: @escaping @Sendable () -> Date = { beforeThePlan }
+) throws -> ReminderRinger {
+    let defaults = try #require(UserDefaults(suiteName: "ringer-\(UUID().uuidString)"))
+    return ReminderRinger(api: api, center: center, defaults: defaults, now: now)
+}
+
+@Test func thePhoneSetsThePlanAndSaysWhatItHolds() async throws {
+    let (api, center) = (FakeLife(), MadeUpCenter())
+    api.rings.withLock { $0 = try? plan() }
+    try await ringer(api, center).sync(paired: paired, pushToken: "made-up-token")
+    #expect(await center.set.count == 3)
+    #expect(await center.cleared.isEmpty)
+    let daily = DateComponents(calendar: Calendar(identifier: .gregorian), hour: 9, minute: 0)
+    #expect(await center.set["reminder.rem_b.repeat"]?.trigger == .daily(daily))
+    let told = api.ringings.withLock { $0 }
+    #expect(told.map(\.held?.count) == [nil, 3])
+    #expect(told.last?.held?.last?.repeats == true)
+    #expect(told.map(\.pushToken) == ["made-up-token", "made-up-token"])
+}
+
+/// Regression case `reminder-offline-done-was-lost`: it stands on the phone at once, and reaches Life once.
+@Test func aDoneWithLifeOutOfReachStandsAndIsSentOnce() async throws {
+    let (api, center) = (FakeLife(), MadeUpCenter())
+    api.rings.withLock { $0 = try? plan() }
+    let ringer = try ringer(api, center)
+    await ringer.sync(paired: paired)
+    api.rings.withLock { $0 = nil }
+    let row = try #require(
+        ThreadNotification.reminder(in: await center.set["reminder.rem_a.2026-11-19T08:00:00Z"]?.userInfo ?? [:]))
+    let done = ReminderAnswer(.done, to: row, due: Date(wire: "2026-11-19T08:00:00Z"))
+    #expect(try await ringer.answer(done, paired: paired) == nil)
+    // Its ring again in ten minutes goes too.
+    #expect(await center.set.keys.sorted() == ["reminder.rem_b.repeat"])
+    api.reminderReplies.withLock { $0 = [ReminderAnswered(done: true, reminder: nil)] }
+    await ringer.sync(paired: paired)
+    await ringer.sync(paired: paired)
+    #expect(api.reminderAnswers.withLock { $0.count } == 2)
+    #expect(api.reminderAnswers.withLock { $0.last } == done)
+}
+
+/// Regression case `reminder-offline-app-done-was-refused`: a tap in the app keeps the same way as a notification's.
+@MainActor @Test func aDoneInTheAppWithLifeOutOfReachStandsOnItsRow() async throws {
+    let (api, center) = (FakeLife(), MadeUpCenter())
+    api.rings.withLock { $0 = try? plan() }
+    let thread = LifeThread(api: api) { Date() }
+    let ringer = try ringer(api, center)
+    thread.reminderRinger = ringer
+    await ringer.sync(paired: paired)
+    api.rings.withLock { $0 = nil }
+    let row = try #require(
+        ThreadNotification.reminder(in: await center.set["reminder.rem_a.2026-11-19T08:00:00Z"]?.userInfo ?? [:]))
+    #expect(await thread.answerReminder(ReminderAnswer(.done, to: row), paired: paired))
+    #expect(await center.set.keys.sorted() == ["reminder.rem_b.repeat"])
+    api.reminderReplies.withLock { $0 = [ReminderAnswered(done: true, reminder: nil)] }
+    await ringer.sync(paired: paired)
+    #expect(api.reminderAnswers.withLock { $0.map(\.answer) } == [.done, .done])
+}
+
+/// Regression case `reminder-buddhist-phone-never-rang`: Life's year read in the phone's own calendar.
+@Test func aWallTimeIsSetInTheGregorianCalendar() async throws {
+    let (api, center) = (FakeLife(), MadeUpCenter())
+    api.rings.withLock { $0 = try? plan() }
+    try await ringer(api, center).sync(paired: paired)
+    guard case .wall(let time) = await center.set["reminder.rem_a.2026-11-19T08:00:00Z"]?.trigger else {
+        Issue.record("not set by the wall")
+        return
+    }
+    #expect(time.calendar?.identifier == .gregorian)
+    #expect(time.timeZone == nil)
+}
+
+/// Regression case `reminder-resync-emptied-the-phone`: every ring was removed before the new ones were added.
+@Test func aNewPlanRemovesOnlyWhatItNoLongerHolds() async throws {
+    let (api, center) = (FakeLife(), MadeUpCenter())
+    api.rings.withLock { $0 = try? plan() }
+    let ringer = try ringer(api, center)
+    await ringer.sync(paired: paired)
+    await ringer.sync(paired: paired)
+    #expect(await center.removed.isEmpty)
+}
+
+/// Regression case `reminder-refused-answer-blocked-the-queue`: a refusal was kept and sent again for ever.
+@Test func anAnswerLifeRefusesLeavesTheQueue() async throws {
+    let (api, center) = (FakeLife(), MadeUpCenter())
+    api.rings.withLock { $0 = try? plan() }
+    api.reminderRefusal.withLock { $0 = .refused("made up") }
+    let ringer = try ringer(api, center)
+    await ringer.sync(paired: paired)
+    let row = try #require(
+        ThreadNotification.reminder(in: await center.set["reminder.rem_a.2026-11-19T08:00:00Z"]?.userInfo ?? [:]))
+    await #expect(throws: MCPError.self) {
+        _ = try await ringer.answer(ReminderAnswer(.done, to: row), paired: paired)
+    }
+    await ringer.sync(paired: paired)
+    #expect(api.reminderAnswers.withLock { $0.count } == 1)
+}
+
+/// Regression case `reminder-offline-later-set-nothing`: once rung, its reminder had left the plan.
+@Test func aLaterOfflineForARingThatLeftThePlanIsStillSet() async throws {
+    let (api, center) = (FakeLife(), MadeUpCenter())
+    api.rings.withLock { $0 = try? plan() }
+    let ringer = try ringer(api, center)
+    await ringer.sync(paired: paired)
+    let row = try #require(
+        ThreadNotification.reminder(in: await center.set["reminder.rem_a.2026-11-19T08:00:00Z"]?.userInfo ?? [:]))
+    api.rings.withLock { $0 = PhoneRings(plan: []) }
+    await ringer.sync(paired: paired)
+    api.rings.withLock { $0 = nil }
+    let at = Date.now.addingTimeInterval(3600)
+    let later = ReminderAnswer(.later, to: row, at: at)
+    #expect(later.answeredAt != nil)
+    #expect(try await ringer.answer(later, paired: paired) == nil)
+    #expect(await center.set["reminder.rem_a.\(at.ISO8601Format())"] != nil)
+}
+
+/// Regression case `reminder-revoked-phone-kept-ringing`: unpaired, its own notifications stayed.
+@Test func anUnpairedPhoneClearsItsOwnRings() async throws {
+    let (api, center) = (FakeLife(), MadeUpCenter())
+    api.rings.withLock { $0 = try? plan() }
+    let ringer = try ringer(api, center)
+    await ringer.sync(paired: paired)
+    await ringer.sync(paired: nil)
+    #expect(await center.set.count == 3)
+    api.ringingRefusal.withLock { $0 = .notPaired }
+    await ringer.sync(paired: paired)
+    #expect(await center.set.isEmpty)
+    #expect(await center.clearedAll)
+}
+
+/// Regression case `reminder-unsent-done-lost-at-pairing-again`: it goes to the computer paired next.
+@Test func anUnsentDoneOutlivesThePairing() async throws {
+    let (api, center) = (FakeLife(), MadeUpCenter())
+    api.rings.withLock { $0 = try? plan() }
+    let ringer = try ringer(api, center)
+    await ringer.sync(paired: paired)
+    let row = try #require(
+        ThreadNotification.reminder(in: await center.set["reminder.rem_a.2026-11-19T08:00:00Z"]?.userInfo ?? [:]))
+    api.rings.withLock { $0 = nil }
+    #expect(try await ringer.answer(ReminderAnswer(.done, to: row), paired: paired) == nil)
+    await ringer.forget()
+    #expect(await center.set.isEmpty)
+    let tried = api.reminderAnswers.withLock { $0.count }
+    api.reminderReplies.withLock { $0 = [ReminderAnswered(done: true, reminder: nil)] }
+    await ringer.sync(paired: paired)
+    #expect(api.reminderAnswers.withLock { $0.count } == tried + 1)
+}
+
+/// Regression case `reminder-sync-removed-the-ring-due-now`: a new plan took it away a moment before it sounded.
+@Test func aSyncLeavesTheRingDueNow() async throws {
+    let (api, center) = (FakeLife(), MadeUpCenter())
+    let now = Date.now.addingTimeInterval(20).ISO8601Format()
+    api.rings.withLock {
+        $0 = try? PhoneRings.parsed(
+            """
+            {"gone":[],"plan":[{"id":"rem_a","at":"\(now)","due":"\(now)","pushId":"p1","title":"Call the bakery",\
+            "revision":1,"ring":0}]}
+            """)
+    }
+    let ringer = try ringer(api, center) { Date() }
+    await ringer.sync(paired: paired)
+    api.rings.withLock { $0 = PhoneRings(plan: []) }
+    await ringer.sync(paired: paired)
+    #expect(await center.set.count == 1)
+}
+
+/// Regression case `reminder-ring-unseen-with-thread-open`: only a ring whose row is on the thread stays silent there.
+@MainActor @Test internal func theThreadSaysWhetherItShowsARing() throws {
+    let thread = LifeThread(api: FakeLife()) { start }
+    #expect(!thread.showsRing(of: "rem_a1", since: start))
+    thread.adopt(try ring(50, 1))
+    #expect(thread.showsRing(of: "rem_a1", since: start))
+    #expect(!thread.showsRing(of: "rem_a1", since: start + 60))
+}
+
+private func one(_ ring: String, count: Int = 0) throws -> PhoneRings {
+    try PhoneRings.parsed(
+        """
+        {"gone":[],"plan":[{"id":"rem_a","pushId":"p1","title":"Call the bakery","revision":1,"ring":\(count),\(ring)}]}
+        """)
+}
+
+/// Regression case `reminder-passed-ring-sounded-twice`: a sync landing on it set it again a second later.
+@Test func aRingThatJustSoundedIsNotSetAgainAndStaysHeld() async throws {
+    let (api, center) = (FakeLife(), MadeUpCenter())
+    api.rings.withLock { $0 = try? one(#""at":"2026-11-19T08:00:00Z","due":"2026-11-19T08:00:00Z""#) }
+    let time = TestClock(beforeThePlan)
+    let ringer = try ringer(api, center) { time.now }
+    await ringer.sync(paired: paired)
+    await center.sound("reminder.rem_a.2026-11-19T08:00:00Z")
+    time.set(beforeThePlan.addingTimeInterval(3605))
+    await ringer.sync(paired: paired)
+    #expect(await center.added.count == 1)
+    #expect(api.ringings.withLock { $0.last?.held?.count } == 1)
+}
+
+/// Regression case `reminder-minute-repeat-restarted`: each sync began its minute again.
+@Test func aWaitingMinuteRepeatIsLeftAlone() async throws {
+    let (api, center) = (FakeLife(), MadeUpCenter())
+    let ringer = try ringer(api, center)
+    // The computer counts a ring each minute, and moves the time with it.
+    for count in 0..<3 {
+        api.rings.withLock {
+            $0 = try? one(
+                #""at":"2026-11-19T08:0\#(count):00Z","due":"2026-11-19T08:0\#(count):00Z","repeat":"minute""#,
+                count: count)
+        }
+        await ringer.sync(paired: paired)
+    }
+    #expect(await center.added == ["reminder.rem_a.repeat"])
+}
+
+/// Regression case `reminder-forgotten-computer-kept-ringing`: Forget, or a read that found the revocation first.
+@MainActor @Test internal func forgettingTheComputerClearsItsRings() async throws {
+    let (api, center) = (FakeLife(), MadeUpCenter())
+    api.rings.withLock { $0 = try? plan() }
+    let thread = LifeThread(api: api) { start }
+    let ringer = try ringer(api, center)
+    thread.reminderRinger = ringer
+    await ringer.sync(paired: paired)
+    thread.startOver()
+    for _ in 0..<200 where !(await center.set.isEmpty) { try await Task.sleep(for: .milliseconds(10)) }
+    #expect(await center.set.isEmpty)
+    #expect(await center.clearedAll)
+}
+
+/// What the phone encodes, as the server's test parses it (`reminders.test.ts`): each had gone around the schema.
+@Test func thePhoneEncodesTheSharedAsks() throws {
+    let file = URL(filePath: #filePath).deletingLastPathComponent()
+        .appending(path: "../../../../../apps/server/src/test-data/phone-reminder-asks.json")
+    let shared = try #require(
+        try JSONSerialization.jsonObject(with: Data(contentsOf: file.standardized)) as? [String: NSDictionary])
+    let said = Date(timeIntervalSince1970: 1_795_075_500)  // 2026-11-19T08:05:00Z
+    let due = said.addingTimeInterval(-300)
+    let row = try #require(
+        try ring(
+            50, 1, state: "done", more: #","answeredAt":"2026-11-19T08:05:00.000Z""#
+        ).first?.reminder)
+    let asks: [String: MainSessionRequest] = [
+        "done": .reminder(ReminderAnswer(.done, to: row, due: due)),
+        "later": .reminder(
+            ReminderAnswer(.later, to: row, at: said.addingTimeInterval(3600), due: due, saidAt: said)),
+        "reply": .ask(
+            "Make it 11", screen: MainSessionScreen(tab: "thread", title: "Reply to the reminder: Call the bakery"),
+            wroteAt: said),
+        "undo": .reminder(ReminderAnswer(.undo, to: row)),
+    ]
+    for (name, ask) in asks {
+        let sent = try JSONSerialization.jsonObject(with: JSONEncoder().encode(ask)) as? NSDictionary
+        #expect(sent == shared[name], "\(name)")
+    }
+}
+
+private actor MadeUpAlarms: AlarmCenter {
+    var allowed: Bool?
+    var isUnreadable = false
+    private(set) var set: [UUID: LocalRing] = [:]
+    private(set) var added = 0
+    private(set) var log: [String] = []
+    init(allowed: Bool? = true) { self.allowed = allowed }
+    func allow(_ value: Bool?) { allowed = value }
+    func breakReading() { isUnreadable = true }
+    func isAllowed(asking _: Bool) -> Bool? { allowed }
+    private(set) var sounding: Set<UUID> = []
+    func sound() { sounding = Set(set.keys) }
+    func held() -> [UUID: Bool]? {
+        isUnreadable ? nil : Dictionary(uniqueKeysWithValues: set.keys.map { ($0, sounding.contains($0)) })
+    }
+    func silence(_ ids: Set<UUID>) { sounding.subtract(ids) }
+    func add(_ ring: LocalRing) -> Bool {
+        added += 1
+        log.append("add \(ring.identifier)")
+        set[ring.alarmID] = ring
+        return true
+    }
+    func remove(_ ids: Set<UUID>) {
+        sounding.subtract(ids)
+        ids.forEach { id in
+            if let gone = set.removeValue(forKey: id) { log.append("remove \(gone.identifier)") }
+        }
+    }
+}
+
+private func alarmPlan(at: String = "2026-11-19T08:00:00Z", revision: Int = 1) throws -> PhoneRings {
+    try PhoneRings.parsed(
+        """
+        {"gone":[],"plan":[{"id":"rem_a","at":"\(at)","due":"\(at)","pushId":"p1",\
+        "title":"Catch the flight","revision":\(revision),"ring":0,"alarm":true}]}
+        """)
+}
+
+private func ringer(
+    _ api: FakeLife, _ center: MadeUpCenter, _ alarms: MadeUpAlarms,
+    now: @escaping @Sendable () -> Date = { beforeThePlan }
+) throws -> ReminderRinger {
+    let defaults = try #require(UserDefaults(suiteName: "ringer-\(UUID().uuidString)"))
+    return ReminderRinger(api: api, center: center, alarms: alarms, defaults: defaults, now: now)
+}
+
+/// Regression case `reminder-alarm-rang-twice`: an alarm and a notification for one ring.
+@Test func anAlarmRingIsAnAlarmAndNoNotification() async throws {
+    let (api, center, alarms) = (FakeLife(), MadeUpCenter(), MadeUpAlarms())
+    api.rings.withLock { $0 = try? alarmPlan() }
+    let ringer = try ringer(api, center, alarms)
+    await ringer.sync(paired: paired)
+    await ringer.sync(paired: paired)
+    #expect(await alarms.added == 1)
+    #expect(await center.set.isEmpty)
+    #expect(api.ringings.withLock { $0.last?.held?.map(\.alarm) } == [true])
+}
+
+/// Regression case `reminder-alarm-refused-was-silent`: refused, it rang nowhere on the phone.
+@Test func aRefusedAlarmRingsAsANotificationAndLifeIsTold() async throws {
+    let (api, center, alarms) = (FakeLife(), MadeUpCenter(), MadeUpAlarms(allowed: false))
+    api.rings.withLock { $0 = try? alarmPlan() }
+    try await ringer(api, center, alarms).sync(paired: paired)
+    #expect(await center.set.count == 1)
+    #expect(await alarms.set.isEmpty)
+    let told = api.ringings.withLock { $0.last }
+    #expect(told?.isAlarmRefused == true)
+    #expect(told?.held?.map(\.alarm) == [nil])
+}
+
+/// Regression case `reminder-alarm-kept-after-the-change`: moved or stopped elsewhere, the old one still woke him.
+@Test func aChangedOrStoppedReminderMovesItsAlarm() async throws {
+    let (api, center, alarms) = (FakeLife(), MadeUpCenter(), MadeUpAlarms())
+    api.rings.withLock { $0 = try? alarmPlan() }
+    let ringer = try ringer(api, center, alarms)
+    await ringer.sync(paired: paired)
+    let first = Set(await alarms.set.keys)
+    api.rings.withLock { $0 = try? alarmPlan(revision: 2) }
+    await ringer.sync(paired: paired)
+    #expect(await alarms.set.count == 1)
+    #expect(Set(await alarms.set.keys) != first)
+    api.rings.withLock { $0 = PhoneRings(plan: []) }
+    await ringer.sync(paired: paired)
+    #expect(await alarms.set.isEmpty)
+}
+
+/// Regression case `reminder-alarm-outlived-the-pairing`.
+@Test func anUnpairedPhoneCancelsItsAlarms() async throws {
+    let (api, center, alarms) = (FakeLife(), MadeUpCenter(), MadeUpAlarms())
+    api.rings.withLock { $0 = try? alarmPlan() }
+    let ringer = try ringer(api, center, alarms)
+    await ringer.sync(paired: paired)
+    api.ringingRefusal.withLock { $0 = .notPaired }
+    await ringer.sync(paired: paired)
+    #expect(await alarms.set.isEmpty)
+}
+
+/// Regression case `reminder-alarm-later-was-a-notification`: put off with no network, it lost its alarm.
+@Test func anAlarmPutOffOfflineStaysAnAlarm() async throws {
+    let (api, center, alarms) = (FakeLife(), MadeUpCenter(), MadeUpAlarms())
+    api.rings.withLock { $0 = try? alarmPlan() }
+    let ringer = try ringer(api, center, alarms)
+    await ringer.sync(paired: paired)
+    let row = try #require(ThreadNotification.reminder(in: await alarms.set.values.first?.userInfo ?? [:]))
+    api.rings.withLock { $0 = nil }
+    let at = beforeThePlan.addingTimeInterval(4200)
+    let later = ReminderAnswer(.later, to: row, at: at, due: Date(wire: "2026-11-19T08:00:00Z"))
+    #expect(try await ringer.answer(later, paired: paired) == nil)
+    #expect(await alarms.set.values.map(\.identifier) == ["reminder.rem_a.\(at.ISO8601Format())"])
+    #expect(await center.set.isEmpty)
+}
+
+/// Regression case `reminder-daily-alarm-reset-every-ring`: the ring number renamed it each day.
+@Test func aDailyAlarmKeepsItsNameAcrossDays() throws {
+    let day = { (date: String, ring: Int) in
+        try PhoneRings.parsed(
+            """
+            {"gone":[],"plan":[{"id":"rem_a","at":"\(date)T08:00:00Z","due":"\(date)T08:00:00Z","pushId":"p1",\
+            "title":"Wake up","revision":1,"ring":\(ring),"alarm":true,"repeat":"day","wall":"\(date)T09:00"}]}
+            """
+        ).plan.first.flatMap { LocalRing($0, life: "https://made-up.example", client: nil) }?.alarmID
+    }
+    #expect(try day("2026-11-19", 0) == day("2026-11-20", 1))
+}
+
+/// Regression case `reminder-daily-alarm-set-while-it-sounds`: iOS holds a sounding alarm, so it is not set again.
+@Test func anAlarmIOSStillHoldsIsNotSetAgain() async throws {
+    let (api, center, alarms) = (FakeLife(), MadeUpCenter(), MadeUpAlarms())
+    api.rings.withLock { $0 = try? alarmPlan() }
+    let ringer = try ringer(api, center, alarms)
+    await ringer.sync(paired: paired)
+    await alarms.sound()
+    await ringer.sync(paired: paired)
+    #expect(await alarms.log == ["add reminder.rem_a.2026-11-19T08:00:00Z"])
+}
+
+private func wallRing(_ wall: String, at now: String, in zone: String = "Europe/Paris") throws -> LocalRing {
+    let ring = try #require(
+        PhoneRings.parsed(
+            """
+            {"gone":[],"plan":[{"id":"rem_a","at":"2027-01-01T06:00:00Z","due":"2027-01-01T06:00:00Z","pushId":"p1",\
+            "title":"Wake up","revision":1,"ring":0,"alarm":true,"wall":"\(wall)"}]}
+            """
+        ).plan.first)
+    let zone = try #require(TimeZone(identifier: zone))
+    let now = try #require(Date(wire: now))
+    return try #require(LocalRing(ring, life: "l", client: nil, now: now, zone: zone))
+}
+
+/// Regression case `reminder-alarm-kept-the-old-zone`: 7:00 set in Paris rang at 1:00 in New York.
+@Test func aWallAlarmFollowsHimToANewZone() throws {
+    let paris = try wallRing("2026-11-20T07:00", at: "2026-11-18T12:00:00Z")
+    let newYork = try wallRing("2026-11-20T07:00", at: "2026-11-18T12:00:00Z", in: "America/New_York")
+    #expect(newYork.alarmID != paris.alarmID)
+    #expect(paris.clockTime == nil)
+    let near = try wallRing("2026-11-20T07:00", at: "2026-11-19T12:00:00Z")
+    #expect(near.clockTime == DateComponents(hour: 7, minute: 0))
+    #expect(near.alarmID != paris.alarmID)
+}
+
+/// Regression case `reminder-alarm-a-day-early-at-the-spring-change`: 23 and a half hours ahead, yet not the next 6:00.
+@Test func aWallAlarmIsSetByTheClockOnlyWhenThatIsItsNextTime() throws {
+    // Paris skips 02:00 to 03:00 on 28 March 2027, and lives 02:00 to 03:00 twice on 31 October.
+    #expect(try wallRing("2027-03-28T06:00", at: "2027-03-27T04:30:00Z").clockTime == nil)
+    #expect(try wallRing("2027-03-28T02:30", at: "2027-03-27T19:00:00Z").clockTime == nil)
+    #expect(try wallRing("2027-10-31T06:00", at: "2027-10-30T04:30:00Z").clockTime != nil)
+    #expect(try wallRing("2027-10-31T06:00", at: "2027-10-30T03:30:00Z").clockTime == nil)
+}
+
+/// Regression case `reminder-alarm-refused-offline-rang-nowhere`: the kept plan is set again, unreported.
+@Test func anAlarmRefusedWithLifeOutOfReachBecomesANotification() async throws {
+    let (api, center, alarms) = (FakeLife(), MadeUpCenter(), MadeUpAlarms())
+    api.rings.withLock { $0 = try? alarmPlan() }
+    let ringer = try ringer(api, center, alarms)
+    await ringer.sync(paired: paired)
+    let reported = api.ringings.withLock { $0.count }
+    api.rings.withLock { $0 = nil }
+    await alarms.allow(false)
+    await ringer.sync(paired: paired)
+    #expect(await alarms.set.isEmpty)
+    #expect(await center.set.count == 1)
+    #expect(api.ringings.withLock { $0.dropFirst(reported).allSatisfy { $0.held == nil } })
+}
+
+/// Regression case `reminder-changed-in-the-last-minute-rang-twice`.
+@Test func aChangeInTheLastMinuteRingsOnce() async throws {
+    let (api, center, alarms) = (FakeLife(), MadeUpCenter(), MadeUpAlarms())
+    api.rings.withLock { $0 = try? alarmPlan() }
+    let soon = try #require(Date(wire: "2026-11-19T07:59:30Z"))
+    let ringer = try ringer(api, center, alarms, now: { soon })
+    await ringer.sync(paired: paired)
+    api.rings.withLock { $0 = try? alarmPlan(revision: 2) }
+    await ringer.sync(paired: paired)
+    #expect(await alarms.set.count == 1)
+    let ring = "reminder.rem_a.2026-11-19T08:00:00Z"
+    #expect(await alarms.log == ["add \(ring)", "remove \(ring)", "add \(ring)"])
+}
+
+/// Regression case `reminder-moved-alarm-was-cancelled-first`: a failed add then left him with neither.
+@Test func aMovedAlarmIsSetBeforeTheOldOneGoes() async throws {
+    let (api, center, alarms) = (FakeLife(), MadeUpCenter(), MadeUpAlarms())
+    api.rings.withLock { $0 = try? alarmPlan() }
+    let ringer = try ringer(api, center, alarms)
+    await ringer.sync(paired: paired)
+    api.rings.withLock { $0 = try? alarmPlan(at: "2026-11-19T08:30:00Z", revision: 2) }
+    await ringer.sync(paired: paired)
+    #expect(
+        await alarms.log.suffix(2) == [
+            "add reminder.rem_a.2026-11-19T08:30:00Z", "remove reminder.rem_a.2026-11-19T08:00:00Z",
+        ])
+}
+
+/// Regression case `reminder-alarm-refusal-outlived-its-cause`: allowed again, Life still called it refused.
+@Test func everyContactSaysWhetherAlarmsAreAllowed() async throws {
+    let (api, center, alarms) = (FakeLife(), MadeUpCenter(), MadeUpAlarms())
+    api.rings.withLock { $0 = PhoneRings(plan: []) }
+    try await ringer(api, center, alarms).sync(paired: paired)
+    #expect(api.ringings.withLock { $0.map(\.isAlarmRefused) } == [false, false])
+}
+
+/// Regression case `reminder-unread-alarms-counted-as-none`: set again, one could sound twice.
+@Test func unreadableAlarmsChangeNothingAndStillGoWithThePairing() async throws {
+    let (api, center, alarms) = (FakeLife(), MadeUpCenter(), MadeUpAlarms())
+    api.rings.withLock { $0 = try? alarmPlan() }
+    let ringer = try ringer(api, center, alarms)
+    await ringer.sync(paired: paired)
+    await alarms.breakReading()
+    api.rings.withLock { $0 = try? alarmPlan(revision: 2) }
+    await ringer.sync(paired: paired)
+    #expect(await alarms.added == 1)
+    #expect(await center.set.isEmpty)
+    api.ringingRefusal.withLock { $0 = .notPaired }
+    await ringer.sync(paired: paired)
+    #expect(await alarms.set.isEmpty)
+}
+
+private func dailyPlan() throws -> PhoneRings {
+    try PhoneRings.parsed(
+        """
+        {"gone":[],"plan":[{"id":"rem_a","at":"2026-11-19T08:00:00Z","due":"2026-11-19T08:00:00Z","pushId":"p1",\
+        "title":"Wake up","revision":1,"ring":0,"alarm":true,"repeat":"day","wall":"2026-11-19T09:00"}]}
+        """)
+}
+
+/// Regression case `reminder-sync-silenced-a-sounding-alarm`: he slept on, and a push a minute later cancelled it.
+@Test func aSoundingAlarmOutlastsThePlanThatDroppedItsRing() async throws {
+    let later = try #require(Date(wire: "2026-11-19T08:01:30Z"))
+    for next in [PhoneRings(plan: []), try alarmPlan(at: "2026-11-20T08:00:00Z")] {
+        let (api, center, alarms) = (FakeLife(), MadeUpCenter(), MadeUpAlarms())
+        let time = TestClock(beforeThePlan)
+        api.rings.withLock { $0 = try? alarmPlan() }
+        let ringer = try ringer(api, center, alarms, now: { time.now })
+        await ringer.sync(paired: paired)
+        await alarms.sound()
+        time.set(later)
+        api.rings.withLock { $0 = next }
+        await ringer.sync(paired: paired)
+        #expect(await alarms.sounding.count == 1)
+    }
+}
+
+/// Regression case `reminder-deleted-alarm-kept-sounding`.
+@Test func aSoundingAlarmOfADeletedReminderGoesQuiet() async throws {
+    let (api, center, alarms) = (FakeLife(), MadeUpCenter(), MadeUpAlarms())
+    api.rings.withLock { $0 = try? alarmPlan() }
+    let ringer = try ringer(api, center, alarms)
+    await ringer.sync(paired: paired)
+    await alarms.sound()
+    api.rings.withLock { $0 = PhoneRings(plan: [], gone: ["rem_a"]) }
+    await ringer.sync(paired: paired)
+    #expect(await alarms.set.isEmpty)
+}
+
+/// Regression case `reminder-done-left-the-daily-alarm-sounding`.
+@Test func doneSilencesASoundingDailyAlarmAndKeepsItSet() async throws {
+    let (api, center, alarms) = (FakeLife(), MadeUpCenter(), MadeUpAlarms())
+    api.rings.withLock { $0 = try? dailyPlan() }
+    let ringer = try ringer(api, center, alarms)
+    await ringer.sync(paired: paired)
+    let row = try #require(ThreadNotification.reminder(in: await alarms.set.values.first?.userInfo ?? [:]))
+    await alarms.sound()
+    api.rings.withLock { $0 = nil }
+    _ = try await ringer.answer(ReminderAnswer(.done, to: row, due: nil), paired: paired)
+    #expect(await alarms.sounding.isEmpty)
+    #expect(await alarms.set.count == 1)
+}
+
+/// Regression case `reminder-unrecorded-alarm-outlived-the-pairing`: killed between setting it and writing it down.
+@Test func anAlarmSetButNeverWrittenDownIsWrittenAtTheNextContact() async throws {
+    let (api, center, alarms) = (FakeLife(), MadeUpCenter(), MadeUpAlarms())
+    api.rings.withLock { $0 = try? alarmPlan() }
+    let ring = try #require(
+        alarmPlan().plan.first.flatMap {
+            LocalRing($0, life: paired.origin.absoluteString, client: paired.clientID, now: beforeThePlan)
+        })
+    _ = await alarms.add(ring)
+    let ringer = try ringer(api, center, alarms)
+    await ringer.sync(paired: paired)
+    await alarms.breakReading()
+    api.ringingRefusal.withLock { $0 = .notPaired }
+    await ringer.sync(paired: paired)
+    #expect(await alarms.set.isEmpty)
+}

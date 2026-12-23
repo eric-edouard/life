@@ -40,13 +40,12 @@ import { transcriptionStepStatus } from "../setup/mac-steps";
 /** Windows supervises what the launch table permits: the voice server, and what the speech service runs beside it. */
 export const readSupervisedVoice = () => {
   try {
-    const { phone, voice } = settings();
+    const { voice } = settings();
     const capable = hostPlatform.isCapableHere();
     const canRunVoiceServer = canRunVoiceServerOf({
       at: voicePathsHere(),
       capable,
       openRouterKey: readOpenRouterKey(),
-      phoneDictation: phone?.dictation,
       transcriber: voice?.transcriber,
     });
     return {

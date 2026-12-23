@@ -2,6 +2,10 @@ import { expect, spyOn, test } from "bun:test";
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 
+import {
+  isPhoneRinging,
+  recordRinging,
+} from "../../agent-service-reads/reminder-ringing";
 import { clock, DAY } from "../../core/clock";
 import { SECRETS, writeSecret } from "../../core/secret";
 import { readSettings, SETTINGS, writeSettings } from "../../core/settings";
@@ -505,11 +509,15 @@ test("revoke-paired-app-ends-its-tokens: his revoke ends an app's tokens and its
     name: "Life for iPhone",
   });
 
+  // Regression case `reminder-lost-phone-kept-holding`: a revoked phone still counted as ringing his reminders.
+  recordRinging(phone, { isAllowed: true });
+  expect(isPhoneRinging()).toBe(true);
   expect(revokePairedApp(phone, "Revoke my old phone", "tap")).toEqual({
     client: phone,
     name: "Life for iPhone",
     revoked: true,
   });
+  expect(isPhoneRinging()).toBe(false);
   // Its access token is refused from the next call, its refresh token never trades again, its phone's link is gone.
   expect(await verify(phoneTokens.access_token)).toMatchObject({
     refusal: "invalid",

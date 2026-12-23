@@ -526,6 +526,8 @@ export async function runMatterArrival(
     now?: Date;
     observerAsk?: ObserverAsk;
     online?: typeof isModelProviderReachable;
+    /** Leaves out what was read under earlier instructions: the night's, which the re-read never holds up. */
+    onlyNew?: boolean;
     readers?: ObserverReaders;
     seenPath?: string;
     spoken?: (
@@ -543,7 +545,8 @@ export async function runMatterArrival(
   const file = opts.file ?? MATTER_LOG;
   const seenPath = opts.seenPath ?? DEFAULT_SEEN_PATH;
   const print = rulesPrintOf(instructionsNow(now));
-  const { kept, seen } = readSeen(seenPath, now, print);
+  const { kept, seen: seenUnderThese } = readSeen(seenPath, now, print);
+  const seen = opts.onlyNew === true ? kept : seenUnderThese;
   const { candidates, items: chatItems } = collectChatItems(
     evidence,
     people,
@@ -600,7 +603,7 @@ export async function runMatterArrival(
   // A unit's appointment read runs once all its items are seen (case matter-appointment-seen-after-screening); its
   // keys are then seen too. A read that failed is not done: its keys stay unseen (case appointment-failed-not-stamped).
   const settled = candidates.filter((c) =>
-    c.itemRefs.every((r) => nextSeen[r] === stamp || r in seen)
+    c.itemRefs.every((r) => nextSeen[r] === stamp || r in seenUnderThese)
   );
   const ready = settled.filter((c) => !c.keys.every((k) => k in kept));
   const readCandidates =

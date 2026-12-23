@@ -63,7 +63,7 @@ object SettingsMap {
 
     val pendantAlerts = listOf("phone.pendantBatteryWarning", "phone.pendantStorageWarning", "openAppAfterMinutes")
     /** The other settings of the Speech to text page, in its order. */
-    val speechToText = listOf("phone.dictation", "voice.heyLifeTranscriber", "transcription")
+    val speechToText = listOf("voice.heyLifeTranscriber", "transcription")
     val speakerNames = listOf("voice.speakers", "voiceNaming", "voiceGuessesShown")
     val limits = listOf(
         "subscriptionReservePercent", "preferences.workSpendingStopPercent", "preferences.importantWorkStopTimes",

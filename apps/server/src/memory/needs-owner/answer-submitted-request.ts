@@ -262,7 +262,7 @@ async function settleOnAnswer(
 
 /**
  * His Send of a new message (`isNewMessageDraft`, an agent's card or his typed one) withdraws every other card into its chat,
- * open or waiting (the one it `replaces`, any other a contest opened), but another message he asked for
+ * open or waiting (the one it `replaces`, any other a contest opened), but of two messages of his neither
  * (`isReplacedBySendOf`). A
  * reaction or edit, typed or an agent's, contests nothing. His typed card's words in their place: he answered himself, as in the chat (`withdrawDraftsAnsweredInChat`),
  * so each withdrawn card's matter becomes his (`take`); his pick of one agent's draft over another's is no answer of his own.
@@ -448,7 +448,7 @@ export async function answerSubmittedRequest(
     }
     // His Send of another new message into its chat, answered after this card was asked and not ended `not sent:` (that
     // voids its answer): running, it holds the chat; sent or may have gone, it supersedes this card, withdrawn or not yet
-    // (`preemptChatAfter`), unless both are messages he asked for (`isReplacedBySendOf`).
+    // (`preemptChatAfter`), unless both are messages of his (`isReplacedBySendOf`).
     const newer =
       actOf(card, options, note) === "send"
         ? agentQuestionsNow(now, { includeOwnerComposedMessages: true }).find(

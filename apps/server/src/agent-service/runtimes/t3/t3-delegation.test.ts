@@ -29,7 +29,7 @@ import {
 import { inTurnSpendingStop } from "../spending-in-turn";
 import type { T3Client } from "./t3-client";
 import { REAL_T3_CLIENT_DEPS, t3ClientOf } from "./t3-client";
-import { t3RuntimesOf, toolBridgesOf } from "./t3-runtime";
+import { t3RuntimesOf, toolDoorsOf } from "./t3-runtime";
 import {
   embeddedT3FilesOf,
   REAL_T3_SERVER_DEPS,
@@ -53,7 +53,6 @@ import { T3Subagent, t3RowsOf } from "./t3-wire";
 const CODEX = Bun.which("codex");
 const CLAUDE = Bun.which("claude");
 const BUILT = embeddedT3Dir();
-const SHIM = join(import.meta.dir, "t3-tool-shim.ts");
 const GUARD = join(import.meta.dir, "..", "send-guard-hook.ts");
 const dir = mkdtempSync(join(tmpdir(), "life-t3-delegation-"));
 afterAll(() => rmSync(dir, { force: true, recursive: true }));
@@ -503,7 +502,7 @@ test.skipIf(!(BUILT && CODEX && CLAUDE))(
       newId: randomUUID,
       prepare: () =>
         Promise.resolve({
-          mcpServers: toolBridgesOf(SHIM, life.url),
+          mcpServers: toolDoorsOf(life.url),
           toolHooks: guardToolHooksOf(GUARD),
         }),
       spendingStop: (c) =>

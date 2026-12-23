@@ -10,11 +10,7 @@ import type { Services } from "../services";
 import { OffsetInstant } from "../shared/index";
 import { quietIn, reportError, switches } from "../store/index";
 import type { HeardWord, Said } from "../transcribe/index";
-import {
-  composerDictation,
-  composerRemoteDictation,
-  fieldDictation,
-} from "../transcribe/index";
+import { composerDictation, heldRecordings } from "../transcribe/index";
 import {
   ApiError,
   invalidShortOgg,
@@ -35,31 +31,18 @@ const STATUS = {
   transcription_failed: 502,
 } as const;
 
-const FIELD_DESCRIPTION =
-  "A field's dictation from the phone (Ogg Opus, at most 10 minutes): its words, heard ahead of " +
-  "all other work. In `local` or `hybrid` mode the local speech service hears the dictation, and " +
-  "in `hybrid` mode MAI through OpenRouter on Azure hears identified nonlocal turns of at least " +
-  "one second; whole recordings go to MAI only when explicitly set to `mai`. The voice server " +
-  "keeps no audio and no words, only operational events (its length, route, billable seconds, " +
-  "turns left unheard and MAI's outcome). Requests to OpenRouter pin Microsoft MAI on Azure with " +
-  "zero data retention requested and data collection denied. The words are whole or not given. " +
-  "503 when the speech service is busy or unavailable, transcription is off, or MAI takes nothing " +
-  "now or no slot frees: nothing was billed. 502 when MAI failed or left any routed turn without " +
-  "words: the owner says it again. The device token only.";
-
-const COMPOSER_LOCAL_DESCRIPTION =
-  "Life composer (Mac host mode). Streaming previews (`X-Preview: 1`) always use loopback " +
-  "Parakeet Ultra with full voice-pipeline priority and no cloud fallback. Finals stay " +
-  "on it too, heard on from the last preview; only one with a stretch in a language Parakeet doesn't have " +
-  "follows the `hybrid` boundary when both `voice.transcriber` and `LIFE_CLOUD_SPEECH_SCOPE` are `hybrid` " +
-  "(MAI via OpenRouter on Azure only for identified nonlocal turns of at least one second). " +
-  "Device token only.";
-
-const COMPOSER_REMOTE_DESCRIPTION =
-  "Life composer (Remote Microsoft MAI via OpenRouter on Azure, zero data retention, data collection " +
-  "denied, no redirects). Authorized only when LIFE_REMOTE_DICTATION_GRANTED=1 and OPENROUTER_API_KEY " +
-  "are set, independent of Pendant cloud transcription. Shares MAI slots at interactive priority. " +
-  "Final recording only (no live preview). Device token only.";
+const COMPOSER_DESCRIPTION =
+  "A dictation the phone doubted (Ogg Opus, at most 10 minutes), heard ahead of all other work. What it sends while " +
+  "he speaks (`X-Preview: 1`) is heard by loopback Parakeet Ultra alone, never the cloud. A final stays on it too, " +
+  "heard on from the last preview, unless `voice.transcriber` and `LIFE_CLOUD_SPEECH_SCOPE` both say `hybrid` and a " +
+  "stretch is in a language Parakeet doesn't have (MAI through OpenRouter on Azure, zero data retention requested and " +
+  "data collection denied, hears only identified nonlocal turns of at least one second), or both say `mai` (MAI hears " +
+  "it whole). `unsure`: Parakeet kept a stretch in a language it doesn't have, so some words may be wrong. 503 when " +
+  "nothing was billed, 502 when MAI failed or left a turn without words. No audio or words are kept past the retry. " +
+  "Device token only. A request may carry only what is new: with `X-Recording` (an id for one recording), " +
+  "`X-Kept` (how many of its first bytes this computer holds) and `X-Sha256` (of the whole recording so far), " +
+  "the body is the bytes after those. A preview's `held` says how many are now kept, in memory, until the " +
+  "final or a minute of silence. 409 `send_whole` when what is kept doesn't match: nothing was heard, send it all.";
 
 const HEY_LIFE_DESCRIPTION =
   "A \"Hey Life\" ask's live words while he speaks: the pendant's Ogg Opus from `from` to `to` (trimmed to the " +
@@ -97,7 +80,13 @@ function heyLifePreviewHeld(
     : null;
 }
 
-const DictationWords = z.object({ text: z.string() }).openapi("DictationWords");
+const DictationWords = z
+  .object({
+    held: z.number().int().optional(),
+    text: z.string(),
+    unsure: z.literal(true).optional(),
+  })
+  .openapi("DictationWords");
 
 const HEY_LIFE_VERIFIED_DESCRIPTION =
   "A \"Hey Life\" ask's words verified as his, for his phone to send by itself at his speech end: the pendant's Ogg " +
@@ -149,27 +138,28 @@ type DictationResponses = typeof shortOggRefusals & {
   503: ReturnType<typeof json<typeof ApiError>>;
 };
 
-const REMOTE_DICTATION_RESPONSES: DictationResponses = {
+const DICTATION_RESPONSES: DictationResponses = {
   200: json(DictationWords, "Its words; empty when nothing was heard"),
   ...shortOggRefusals,
   502: json(ApiError, "Some of its words are missing: say it again"),
   503: json(ApiError, "Not now, nothing charged: say it again"),
 };
 
-type DictationHearOnce = ReturnType<typeof fieldDictation>;
+type DictationHearOnce = ReturnType<typeof composerDictation>;
 
 const HTTP_OK = 200;
 
 interface DictationHeaders {
   isPreview: boolean;
   isResumable: boolean;
+  received?: { bytes: number; bodyMs: number };
   signal: AbortSignal;
 }
 
 const handleDictation = async (
   hearOnce: DictationHearOnce,
   bytes: Uint8Array,
-  { isPreview, isResumable, signal }: DictationHeaders
+  { isPreview, isResumable, received, signal }: DictationHeaders
 ): Promise<Said> => {
   const since = performance.now();
   const seconds = shortOggSecondsOf(bytes);
@@ -178,35 +168,32 @@ const handleDictation = async (
     : await hearOnce(bytes, seconds, since, {
         isPreview,
         isResumable,
+        received,
         signal,
       });
 };
 
-const mountRemoteComposerRoute = (
-  routes: ReturnType<typeof router>,
-  composerRemote: DictationHearOnce
-): void => {
-  routes.openapi(
-    createRoute({
-      description: COMPOSER_REMOTE_DESCRIPTION,
-      method: "post",
-      middleware: [shortOggLimit] as const,
-      path: "/dictation/composer/remote",
-      request: { body: ShortOggBody },
-      responses: REMOTE_DICTATION_RESPONSES,
-    }),
-    async (c) => {
-      const said = await handleDictation(
-        composerRemote,
-        new Uint8Array(await c.req.arrayBuffer()),
-        { isPreview: false, isResumable: false, signal: c.req.raw.signal }
-      );
-      if ("text" in said) {
-        return c.json({ text: said.text }, HTTP_OK, NOT_KEPT);
-      }
-      return c.json(said, STATUS[said.error], NOT_KEPT);
-    }
+// The composer's request as the whole recording it stands for (the body itself without `X-Recording`), or null when
+// the earlier part it counts on isn't held here.
+const composerRecording = (
+  held: ReturnType<typeof heldRecordings>,
+  header: (name: string) => string | undefined,
+  body: Uint8Array
+): Uint8Array | null => {
+  const id = header("x-recording");
+  if (id === undefined) {
+    return body;
+  }
+  const bytes = held.whole(
+    id,
+    Number(header("x-kept")),
+    header("x-sha256") ?? "",
+    body
   );
+  if (header("x-preview") !== "1") {
+    held.finish(id);
+  }
+  return bytes;
 };
 
 export function dictationRoutes({
@@ -214,7 +201,6 @@ export function dictationRoutes({
   db,
   worker,
 }: Pick<Services, "config" | "db" | "worker">) {
-  const field = fieldDictation({ config, db, worker });
   const heyLifePreviewQuery = z
     .object({
       continuation: z.literal("1").optional(),
@@ -228,9 +214,8 @@ export function dictationRoutes({
       { message: "from must be before to, at most 10 minutes" }
     );
   const composer = composerDictation({ config, db, worker });
-  const composerRemote = composerRemoteDictation({ config, db, worker });
+  const held = heldRecordings();
   const routes = router();
-  mountRemoteComposerRoute(routes, composerRemote);
   routes.openapi(
     createRoute({
       description: HEY_LIFE_DESCRIPTION,
@@ -242,7 +227,7 @@ export function dictationRoutes({
         query: heyLifePreviewQuery,
       },
       responses: {
-        ...REMOTE_DICTATION_RESPONSES,
+        ...DICTATION_RESPONSES,
         200: json(HeyLifeLiveWords, "Its words; empty when nothing was heard"),
         503: json(
           ApiError,
@@ -342,51 +327,54 @@ export function dictationRoutes({
           );
     }
   );
-  const endpoints = [
-    {
-      description: COMPOSER_LOCAL_DESCRIPTION,
-      hearOnce: composer,
-      path: "/dictation/composer" as const,
-    },
-    {
-      description: FIELD_DESCRIPTION,
-      hearOnce: field,
-      path: "/dictation/transcript" as const,
-    },
-  ];
-  for (const { description, hearOnce, path } of endpoints) {
-    routes.openapi(
-      createRoute({
-        description,
-        method: "post",
-        middleware: [shortOggLimit] as const,
-        path,
-        request: {
-          body: ShortOggBody,
-        },
-        responses: {
-          200: json(DictationWords, "Its words; empty when nothing was heard"),
-          ...shortOggRefusals,
-          502: json(ApiError, "Some of its words are missing: say it again"),
-          503: json(ApiError, "Not now, nothing billed: say it again"),
-        },
-      }),
-      async (c) => {
-        const said = await handleDictation(
-          hearOnce,
-          new Uint8Array(await c.req.arrayBuffer()),
-          {
-            isPreview: c.req.header("x-preview") === "1",
-            isResumable: hearOnce === composer,
-            signal: c.req.raw.signal,
-          }
+  routes.openapi(
+    createRoute({
+      description: COMPOSER_DESCRIPTION,
+      method: "post",
+      middleware: [shortOggLimit] as const,
+      path: "/dictation/composer",
+      request: { body: ShortOggBody },
+      responses: {
+        ...DICTATION_RESPONSES,
+        409: json(ApiError, "`send_whole`: the earlier part isn't kept here"),
+      },
+    }),
+    async (c) => {
+      const isPreview = c.req.header("x-preview") === "1";
+      const since = performance.now();
+      const body = new Uint8Array(await c.req.arrayBuffer());
+      const received = {
+        bodyMs: Math.round(performance.now() - since),
+        bytes: body.length,
+      };
+      const bytes = composerRecording(held, (name) => c.req.header(name), body);
+      if (bytes === null) {
+        return c.json(
+          { error: "send_whole" as const, message: "send it all" },
+          409,
+          NOT_KEPT
         );
-        if ("text" in said) {
-          return c.json({ text: said.text }, HTTP_OK, NOT_KEPT);
-        }
-        return c.json(said, STATUS[said.error], NOT_KEPT);
       }
-    );
-  }
+      const said = await handleDictation(composer, bytes, {
+        isPreview,
+        isResumable: true,
+        received: isPreview ? undefined : received,
+        signal: c.req.raw.signal,
+      });
+      if ("text" in said) {
+        const isHeld = isPreview && c.req.header("x-recording") !== undefined;
+        return c.json(
+          {
+            text: said.text,
+            ...(isHeld ? { held: bytes.length } : {}),
+            ...(said.unsure ? { unsure: said.unsure } : {}),
+          },
+          HTTP_OK,
+          NOT_KEPT
+        );
+      }
+      return c.json(said, STATUS[said.error], NOT_KEPT);
+    }
+  );
   return routes;
 }

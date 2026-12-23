@@ -1,5 +1,6 @@
 import Foundation
 import Glance
+import LifeThreadState
 import Testing
 
 // What the phone does outside Life for its newest "Hey Life" ask: the commands `HeyLifeLiveActivity` carries out.
@@ -135,6 +136,109 @@ private func ask(id: UUID = UUID(), _ phase: HeyLifeState.Phase, level: Double? 
     #expect(outside.pushed(ask(id: listening.id, .answering(entry: 3, step: nil)), now: t0) == [])
     // Another ask's state is not this one's.
     #expect(outside.pushed(ask(.transcribing), now: t0) == [])
+}
+
+@Test func aPushArrivingMidCheckKeepsTheCheckSaid() {
+    var outside = HeyLifeOutside()
+    var checking = ask(.transcribing)
+    checking.waitingOn = .confirming
+    _ = outside.follow(checking, now: t0)
+    _ = outside.adopted(now: t0)
+    let pushed = ask(id: checking.id, .transcribing)
+    #expect(outside.pushed(pushed, now: t0) == [.update(checking)])
+    // No check in flight: the computer's "transcribing" replaces "sending".
+    var sending = checking
+    sending.waitingOn = .sending
+    _ = outside.follow(sending, now: t0.addingTimeInterval(1))
+    #expect(outside.pushed(pushed, now: t0.addingTimeInterval(1)) == [])
+}
+
+@Test func theNotificationFollowsWhatIsWaitedOn() {
+    var outside = HeyLifeOutside()
+    var waiting = ask(.transcribing)
+    waiting.waitingOn = .confirming
+    _ = outside.follow(waiting, now: t0)
+    #expect(outside.refused() == [.notify(waiting, isFirst: true)])
+    for (seconds, wait) in [(1.0, HeyLifeWait.sending), (2, nil)] {
+        waiting.waitingOn = wait
+        #expect(
+            outside.follow(waiting, now: t0.addingTimeInterval(seconds)) == [.notify(waiting, isFirst: false)])
+    }
+    // His words sent, then held: the notification stops saying Life answers them.
+    waiting.sent = "Book a table"
+    #expect(outside.follow(waiting, now: t0.addingTimeInterval(3)) == [.notify(waiting, isFirst: false)])
+    waiting.sendHeld = "Waiting for a connection"
+    #expect(outside.follow(waiting, now: t0.addingTimeInterval(4)) == [.notify(waiting, isFirst: false)])
+}
+
+@Test func theSameWakeTakenUpAgainKeepsWhatTheComputerHas() {
+    var asks = HeyLifeAsks()
+    let wake = HeyLifeState.Wake(start: t0, end: t0.addingTimeInterval(1))
+    asks.heard(wake, joinGap: 15)
+    asks.speechEnded(wakeStart: t0, at: t0.addingTimeInterval(4))
+    asks.uploaded(through: t0.addingTimeInterval(4))
+    asks.heard(wake, joinGap: 15)
+    asks.speechEnded(wakeStart: t0, at: t0.addingTimeInterval(4))
+    #expect(asks.shown?.phase == .transcribing && asks.shown?.waitingOn == nil)
+}
+
+@Test func newSpeechInTheSameWakeIsSentToTheComputerAgain() {
+    var asks = HeyLifeAsks()
+    let wake = HeyLifeState.Wake(start: t0, end: t0.addingTimeInterval(1))
+    asks.heard(wake, joinGap: 15)
+    asks.speechEnded(wakeStart: t0, at: t0.addingTimeInterval(4))
+    asks.uploaded(through: t0.addingTimeInterval(4))
+    asks.heard(wake, joinGap: 15)
+    asks.heard(level: 1, at: t0.addingTimeInterval(6), joinGap: 15)
+    asks.speechEnded(wakeStart: t0, at: t0.addingTimeInterval(8))
+    #expect(asks.shown?.waitingOn == .sending)
+}
+
+@Test func aWaitLeftByAnEarlierRunOfTheAppIsNotSaid() {
+    var outside = HeyLifeOutside()
+    let listening = ask(.listening)
+    _ = outside.follow(listening, now: t0)
+    _ = outside.adopted(now: t0)
+    var left = ask(id: listening.id, .transcribing)
+    left.waitingOn = .confirming
+    #expect(outside.pushed(left, now: t0) == [.update(listening)])
+}
+
+@Test func aSecondWakeForgetsTheFirstSpeechsCheckAndUpload() {
+    var asks = HeyLifeAsks()
+    let id = HeyLifeState.id(wakeStart: t0)
+    asks.heard(.init(start: t0, end: t0.addingTimeInterval(1)), joinGap: 15)
+    asks.checking(ask: id, true)
+    asks.speechEnded(wakeStart: t0, at: t0.addingTimeInterval(4))
+    asks.uploaded(through: t0.addingTimeInterval(4))
+    #expect(asks.shown?.waitingOn == .confirming)
+    let second = t0.addingTimeInterval(6)
+    asks.heard(.init(start: second, end: second.addingTimeInterval(1)), joinGap: 15)
+    asks.speechEnded(wakeStart: second, at: second.addingTimeInterval(3))
+    #expect(asks.shown?.id == id && asks.shown?.waitingOn == .sending)
+}
+
+@Test func eachWaitHasItsOwnWords() {
+    var waiting = ask(.transcribing)
+    let titles = [HeyLifeWait.confirming, .sending, nil].map { wait in
+        waiting.waitingOn = wait
+        return HeyLifePresentation(waiting).title
+    }
+    #expect(titles == ["Confirming it’s you…", "Sending it to your computer…", "Transcribing…"])
+}
+
+@Test func sendingEndsWhenTheUploadsReachThePastOfHisSpeechOrTheComputerSaysSo() {
+    var asks = HeyLifeAsks()
+    asks.heard(.init(start: t0, end: t0.addingTimeInterval(1)), joinGap: 15)
+    asks.speechEnded(wakeStart: t0, at: t0.addingTimeInterval(4))
+    #expect(asks.shown?.waitingOn == .sending)
+    asks.uploaded(through: t0.addingTimeInterval(2))
+    #expect(asks.shown?.waitingOn == .sending)
+    var byUpload = asks
+    byUpload.uploaded(through: t0.addingTimeInterval(4))
+    #expect(byUpload.shown?.phase == .transcribing && byUpload.shown?.waitingOn == nil)
+    asks.computerTranscribing(ask: HeyLifeState.id(wakeStart: t0))
+    #expect(asks.shown?.waitingOn == nil)
 }
 
 @Test func stalePushAndRemoteEndNeverKillActiveContinuationOrNewerSpeech() {

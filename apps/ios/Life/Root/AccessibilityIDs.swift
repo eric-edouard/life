@@ -13,6 +13,7 @@ enum AID {
     static let lifeTab = "life.tab"
     static let answerCopy = "thread.answer.copy"
     static let answerReply = "thread.answer.reply"
+    static let answerShare = "thread.answer.share"
     /// The Face ID check confirmed in place on a live answer: its line and its Try again.
     static let faceIDLine = "thread.faceID"
     static let faceIDTryAgain = "thread.faceID.tryAgain"
@@ -133,6 +134,11 @@ enum AID {
     static let dayAct = "day.act"
     static let dayQuiet = "day.quiet"
     static let dayLater = "day.later"
+
+    // Hey Life's page, and its row on the Pendant screen and in Settings
+    static let heyLifeRow = "heyLife.row"
+    static let heyLifePendantWait = "heyLife.pendantWait"
+    static let heyLifeNotifications = "heyLife.notifications"
     static func dayMoment(_ id: String) -> String { "day.moment.\(id)" }
 
     // The setup interview's pills (`ThreadView`), by their word

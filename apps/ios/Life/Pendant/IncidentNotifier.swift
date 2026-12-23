@@ -41,6 +41,8 @@ final class IncidentNotifier: NSObject {
     var isOnMainThread = false
     /// Whether a chat is in front of him: a draft for it is already on his screen. Set by the root view.
     var isChatInFront: ((ChatPageTarget) -> Bool)?
+    /// This phone rang a reminder with the thread open: whether its row came within the wait. Set by the app delegate.
+    var ringShown: ((_ reminder: String, _ rungAt: Date) async -> Bool)?
     /// Answers a card from its notification, the way its screen does, and says how it went. Set by the app delegate.
     /// It goes to the Life the card was found in (`PairedLife`), captured with the card.
     var answer: ((RequestForOwner, AnswerRequest, PairedLife) async -> (word: String, line: String))?
@@ -295,6 +297,14 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
     func userNotificationCenter(
         _: UNUserNotificationCenter, willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
+        // This phone's own ring: the row alone once the thread shows it, its notification whenever it does not.
+        let info = notification.request.content.userInfo
+        if LocalRing.due(in: info, delivered: notification.date) != nil,
+            let ring = ThreadNotification.reminder(in: info)
+        {
+            if isOnMainThread, await ringShown?(ring.id, notification.date) == true { return [.sound] }
+            return [.banner, .list, .sound]
+        }
         switch NotificationRoute(userInfo: notification.request.content.userInfo) {
         case nil, .appointment, .hostUpdate, .pendant: break
         case .thread(let pushId, _, _, _):
@@ -351,6 +361,8 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
                     request, userInfo: userInfo, with: (title, "Open Life to check this request."), subtitle: "")
                 return
             }
+            // His Done or Later is saved: an older notification of it must not offer them again.
+            if case .reminder(let sent) = action { await answered(reminder: sent.id) }
         default: await answer(response, userInfo: userInfo)
         }
     }
@@ -358,11 +370,15 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
     /// What his tap on a thread notification asks; nil when a reminder's ring was not kept on it.
     private static func threadAction(_ response: UNNotificationResponse) -> ThreadNotification.Action? {
         let ring = ThreadNotification.reminder(in: response.notification.request.content.userInfo)
+        // Set by this phone: the answer says which time it was for, and its Later its own moment, to stand offline.
+        let due = LocalRing.due(
+            in: response.notification.request.content.userInfo, delivered: response.notification.date)
+        let later = Date.now.addingTimeInterval(3600)
         return switch response.actionIdentifier {
         case ThreadNotification.stop: .stop
-        case ThreadNotification.done: ring.map { .reminder(ReminderAnswer(.done, to: $0)) }
-        case ThreadNotification.later: ring.map { .reminder(ReminderAnswer(.later, to: $0)) }
-        default: .reply((response as? UNTextInputNotificationResponse)?.userText ?? "")
+        case ThreadNotification.done: ring.map { .reminder(ReminderAnswer(.done, to: $0, due: due)) }
+        case ThreadNotification.later: ring.map { .reminder(ReminderAnswer(.later, to: $0, at: later, due: due)) }
+        default: .reply((response as? UNTextInputNotificationResponse)?.userText ?? "", about: ring?.title)
         }
     }
 

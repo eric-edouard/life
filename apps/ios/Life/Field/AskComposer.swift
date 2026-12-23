@@ -7,6 +7,9 @@ import UIKit
 
 /// Active pendant wake-word session shown inside the composer pill while listening or confirming.
 struct PendantComposer {
+    /// One square for its mark and the spinner that takes its place.
+    static let mark: CGFloat = 16
+
     let ask: HeyLifeState
     let send: () -> Void
     let cancel: () -> Void
@@ -124,7 +127,7 @@ struct AskComposer<Plus: View>: View {
                     .motion(nil, value: hidesTextField)
                     .accessibilityHidden(hidesTextField || arrivingWords != nil)
                     .allowsHitTesting(!isDictationShown && !isPendantActive)
-                    if let arrivingWords, !showsDictationPreview, !isPendantActive {
+                    if let arrivingWords, !isPendantActive {
                         HeardWordsText(arrivingWords)
                             .allowsHitTesting(false)
                             .accessibilityHidden(true)
@@ -141,14 +144,7 @@ struct AskComposer<Plus: View>: View {
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                     }
-                    if showsDictationPreview {
-                        DictationPreview(
-                            draft: run.keptCaret?.text ?? "", words: dictation.preview,
-                            isWriting: dictation.phase == .writing
-                        )
-                        .id(dictation.runStarted)
-                        .transition(.asymmetric(insertion: Motion.fade, removal: .identity))
-                    } else if isPendantActive, let pendant {
+                    if isPendantActive, let pendant {
                         let shown = HeyLifePresentation(pendant.ask)
                         DictationPreview(
                             draft: "", words: shown.words ?? "",
@@ -204,13 +200,23 @@ struct AskComposer<Plus: View>: View {
                     if isPendantActive, let pendant {
                         let shown = HeyLifePresentation(pendant.ask)
                         HStack(spacing: Metrics.Spacing.s) {
-                            if shown.glyph == .transcribing {
-                                Spinner(size: .small)
-                                    .foregroundStyle(Palette.muted)
-                            } else {
-                                HeyLifeMark(shown, size: 16)
+                            // One square for both marks, so the swap moves nothing.
+                            ZStack {
+                                if shown.glyph == .transcribing {
+                                    Spinner(size: .small)
+                                        .foregroundStyle(Palette.muted)
+                                        .transition(.opacity)
+                                } else {
+                                    HeyLifeMark(shown, size: PendantComposer.mark)
+                                        .transition(.opacity)
+                                }
                             }
+                            .frame(width: PendantComposer.mark, height: PendantComposer.mark)
+                            .animation(Motion.standard, value: shown.glyph)
                             Text(pendantStatusText(shown))
+                                // The old words fade out in place as the new fade in: opacity alone, under Reduce Motion too.
+                                .contentTransition(.opacity)
+                                .animation(Motion.standard, value: pendantStatusText(shown))
                                 .font(.line)
                                 .foregroundStyle(Palette.muted)
                                 .accessibleLineLimit()
@@ -252,8 +258,6 @@ struct AskComposer<Plus: View>: View {
         }
         .onChange(of: dictation.landed) { _, landed in
             guard let landed, !landed.shouldSend(to: .composer) else { return }
-            // Live host previews already faded words in as you spoke; only sweep in non-live modes (Apple / Remote MAI).
-            guard !dictation.hasLivePreview else { return }
             let words = landed.words.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !words.isEmpty else { return }
             let previousDraft = (run.keptCaret?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -363,17 +367,13 @@ struct AskComposer<Plus: View>: View {
         pendant != nil && !isDictationShown && text.isEmpty
     }
 
-    private var showsDictationPreview: Bool {
-        isDictationShown && run.dictation.hasLivePreview
-    }
-
     private var hidesTextField: Bool {
-        showsDictationPreview || isPendantActive || (isDictationShown && text.isEmpty)
+        isPendantActive || (isDictationShown && text.isEmpty)
     }
 
     private var isStacked: Bool {
         isPendantActive
-            || Composer.isStacked(showsDictationPreview: showsDictationPreview, isFocused: isFocusShown, text: text)
+            || Composer.isStacked(isFocused: isFocusShown, text: text)
     }
 
     /// Clears the one-shot arrival sweep after its reveal animation finishes.

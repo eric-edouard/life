@@ -18,6 +18,7 @@ import { INSTRUCTIONS } from "../../memory/matters/instructions";
 import { answerSubmittedRequest } from "../../memory/needs-owner/answer-submitted-request";
 import { withdrawDraftsAnsweredInChat } from "../../memory/needs-owner/answered-himself";
 import { editDraftByHand } from "../../memory/needs-owner/hand-edit";
+import { askRevision } from "../../memory/needs-owner/owner-request-revision";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import { CONTEST_WAIT } from "../../memory/owner-requests/draft-contest";
 import { wroteSince } from "../../memory/owner-requests/draft-send";
@@ -330,6 +331,36 @@ test("a worker's draft he edited by hand stays, beside his card, and past its Se
   expect([stateNow(edited.id), stateNow(mine.id)]).toEqual(["open", "open"]);
   await hisSend(mine.id);
   expect(stateNow(edited.id)).toBe("open");
+});
+
+// 23 Dec 2026: a reply he had reworked in words vanished when he asked for another message to the same person.
+test("a worker's draft he asked to change stays, while it is redone and once it is, beside his card and past its Send", async () => {
+  const { his, newWorker } = world();
+  const worker = newWorker();
+  const first = await worker("Landing soon");
+  advance(MIN);
+  await askRevision(first.id, "Say it more warmly");
+  const mine = await his("We land at six");
+  expect([stateNow(first.id), stateNow(mine.id)]).toEqual(["open", "open"]);
+  const redone = await worker("Landing soon, can't wait", {
+    changed: ["edit:words"],
+    revises: first.id,
+  });
+  expect(redone).not.toHaveProperty("waits");
+  expect(cardNow(redone.id).replaces).toBeUndefined();
+  await hisSend(mine.id);
+  expect(stateNow(redone.id)).toBe("open");
+  const ropes = await his("Bring the ropes");
+  expect(stateNow(redone.id)).toBe("open");
+  advance(MIN);
+  await hisSend(redone.id);
+  expect(stateNow(ropes.id)).toBe("open");
+  await hisSend(ropes.id);
+  expect(sent).toEqual([
+    "We land at six",
+    "Landing soon, can't wait",
+    "Bring the ropes",
+  ]);
 });
 
 test("a card that changed while his was being asked refuses it: read again", async () => {

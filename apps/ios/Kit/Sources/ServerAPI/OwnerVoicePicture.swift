@@ -1,10 +1,10 @@
 import Foundation
 
 extension OwnerVoiceStatus {
-    /// Whether Life knows his voice well; nil when his computer can't say.
+    /// Whether Life knows his voice, from one sample on; nil when his computer can't say.
     public var isConfirmed: Bool? {
         switch state {
-        case .ready: !isThin
+        case .ready: true
         case .needed, .retry: false
         case .unavailable, .busy, .unknown: nil
         }
@@ -43,12 +43,8 @@ public enum VoiceRecognitionWords {
         guard let isConfirmed = status?.isConfirmed else {
             return isReading ? "Does Life know your voice?" : "Life can’t tell yet if it knows your voice."
         }
-        let count = status?.samples
-        if isConfirmed {
-            return count.map { "Life knows your voice, from \(samples($0))." } ?? "Life knows your voice."
-        }
-        guard let count, count > 0 else { return "Life doesn’t know your voice yet." }
-        return "Life doesn’t know your voice yet. \(samples(count)) so far."
+        guard isConfirmed else { return "Life doesn’t know your voice yet." }
+        return status?.samples.map { "Life knows your voice, from \(samples($0))." } ?? "Life knows your voice."
     }
 
     /// Under the picture, with no clip to check. `hasLooked`: his computer said there is none.
@@ -61,11 +57,25 @@ public enum VoiceRecognitionWords {
         if isConfirmed {
             return (count.map(samples) ?? "Your voice is set up", hasLooked ? "Nothing left to check" : nil)
         }
-        if let count, count > 0 {
-            let left = OwnerVoiceStatus.readyExemplars - count
-            return (samples(count), status.canRecord ? "\(left) more and Life knows your voice" : status.fewClipsLine)
-        }
         return (status.canRecord ? "Read a few lines, and Life knows you" : status.unavailableLine, nil)
+    }
+}
+
+/// The lines he reads, lit word by word at a calm reading pace: a guide for his eyes. The phone doesn't follow his words.
+public enum VoiceReadAlong {
+    private static let wordsPerSecond = 2.4
+
+    /// `lines` up to where a calm reader is after `seconds`, then the rest.
+    public static func split(_ lines: String, after seconds: TimeInterval) -> (read: String, ahead: String) {
+        let words = lines.split(separator: " ", omittingEmptySubsequences: false)
+        let read = min(max(Int(seconds * wordsPerSecond), 0), words.count)
+        let (said, left) = (words.prefix(read).joined(separator: " "), words.dropFirst(read).joined(separator: " "))
+        return (read == 0 || left.isEmpty ? said : said + " ", left)
+    }
+
+    /// How long all of it takes.
+    public static func length(of lines: String) -> TimeInterval {
+        Double(lines.split(separator: " ").count) / wordsPerSecond
     }
 }
 

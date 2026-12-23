@@ -106,10 +106,10 @@ class SettingsMapTest {
     }
 
     @Test fun speechAndAiSettingsOpenOnTheirOwnPages() {
-        val view = view("voice.transcriber" to "developer", "phone.dictation" to "general", "engine" to "ai", "memoryTier" to "ai", SettingsMap.limits[1] to "ai")
+        val view = view("voice.transcriber" to "developer", "transcription" to "pendant", "engine" to "ai", "memoryTier" to "ai", SettingsMap.limits[1] to "ai")
         val speech = listOf(Area(SettingsArea.Pendant), SpeechToText)
         assertEquals(Place(speech), SettingsMap.place("voice.transcriber", view))
-        assertEquals(Place(speech, "phone.dictation"), SettingsMap.place("phone.dictation", view))
+        assertEquals(Place(speech, "transcription"), SettingsMap.place("transcription", view))
         val ai = Area(SettingsArea.AiUsage)
         assertEquals(Place(listOf(ai, Ai(AiPage.Memory))), SettingsMap.place("engine", view))
         assertEquals(Place(listOf(ai, Ai(AiPage.Memory)), "memoryTier"), SettingsMap.place("memoryTier", view))

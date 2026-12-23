@@ -329,12 +329,24 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     let reminderAnswers = Mutex<[ReminderAnswer]>([])
     /// What Life says back to each tap, in order; none left: out of reach.
     let reminderReplies = Mutex<[ReminderAnswered]>([])
+    let reminderRefusal = Mutex<MCPError?>(nil)
+    let ringingRefusal = Mutex<MCPError?>(nil)
     func answerReminder(_ answer: ReminderAnswer, for _: PairingTarget) async throws -> ReminderAnswered {
         reminderAnswers.withLock { $0.append(answer) }
+        if let why = reminderRefusal.withLock({ $0 }) { throw why }
         guard let reply = reminderReplies.withLock({ $0.isEmpty ? nil : $0.removeFirst() }) else {
             throw URLError(.cannotConnectToHost)
         }
         return reply
+    }
+    /// What each `ringing` asked, and Life's plan (nil: out of reach).
+    let ringings = Mutex<[PhoneRinging]>([])
+    let rings = Mutex<PhoneRings?>(nil)
+    func ringing(_ ringing: PhoneRinging, for _: PairingTarget) async throws -> PhoneRings {
+        ringings.withLock { $0.append(ringing) }
+        if let why = ringingRefusal.withLock({ $0 }) { throw why }
+        guard let plan = rings.withLock({ $0 }) else { throw URLError(.cannotConnectToHost) }
+        return plan
     }
     func stopNotifiedAsk(key: String, for _: PairingTarget) async throws -> Bool {
         notifiedStops.withLock { $0.append(key) }
