@@ -23,35 +23,35 @@ struct SpendingLimitPage: View {
     var body: some View {
         let view = settingsRead.value
         let setting = view?.setting(SettingsMap.spendingLimit)
-        SettingsPageScaffold(
-            title: setting?.label ?? "Spending limit", question: "How much can Life spend each month?", ask: .aiUsage
+        let limit = setting?.isUnavailable == true ? nil : pending ?? setting?.value
+        PicturePage(
+            title: setting?.label ?? "Spending limit", subtitle: "How much can Life spend each month?"
         ) {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
-                if let setting {
-                    let limit = setting.isUnavailable ? nil : pending ?? setting.value
-                    VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-                        ChoiceSelector(
-                            label: setting.label,
-                            choices: SpendingLimits.amounts(with: limit?.amount).map {
-                                (SettingValue.number($0), ModelSpending.Amount.dollars($0).short)
-                            } + [(.null, "No limit")],
-                            selection: limit
-                        ) { choose($0, setting) }
-                        .disabled(pending != nil || life.isOutOfReach)
-                        AmountField(
-                            title: "Any amount",
-                            now: limit?.amount, unit: "$",
-                            range: setting.numbers
-                        ) { choose(.number($0), setting) }
-                        .disabled(pending != nil || life.isOutOfReach)
-                        SettingsFailure(text: failure)
-                    }
-                    picture(limit: limit?.amount)
-                } else {
-                    ReadWait(state: settingsRead[""])
+            if let setting {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+                    ChoiceSelector(
+                        label: setting.label,
+                        choices: SpendingLimits.amounts(with: limit?.amount).map {
+                            (SettingValue.number($0), ModelSpending.Amount.dollars($0).short)
+                        } + [(.null, "No limit")],
+                        selection: limit
+                    ) { choose($0, setting) }
+                    .disabled(pending != nil || life.isOutOfReach)
+                    AmountField(
+                        title: "Any amount",
+                        now: limit?.amount, unit: "$",
+                        range: setting.numbers
+                    ) { choose(.number($0), setting) }
+                    .disabled(pending != nil || life.isOutOfReach)
+                    SettingsFailure(text: failure)
                 }
+            } else {
+                ReadWait(state: settingsRead[""])
             }
-            SettingsAside(
+        } picture: {
+            if setting != nil { picture(limit: limit?.amount) }
+        } choices: {
+            SettingsNoteLine(
                 text: view?.isSpendingCounted(spending) == false
                     ? "Your plans have a fixed price, so Life spends nothing extra. This limit applies when you pay as you go."
                     : "At the limit, background work pauses and Life asks you.")

@@ -215,6 +215,10 @@
     "apps/ios/Life/Settings/Previews/PrivacyPreviews.swift": {
       "name": "Privacy previews",
       "description": "Builds made-up data for previewing the Privacy pages without reading or sending anything."
+    },
+    "apps/ios/Life/Settings/Areas/PicturePage.swift": {
+      "name": "Picture-led settings layout",
+      "description": "Shows a settings page as a selector, then a picture it changes, then the choices, in one column."
     }
   }
 }

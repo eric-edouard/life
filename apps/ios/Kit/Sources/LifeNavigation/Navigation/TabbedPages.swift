@@ -218,4 +218,10 @@ public enum KeyboardNotice {
         guard let screen else { return end.height > 0 }
         return end.height > 0 && end.minY < screen.maxY
     }
+
+    /// Whether it is a software keyboard with its keys showing, not the thin bar a hardware one leaves at the bottom.
+    public static func hasKeys(end: CGRect, screen: CGRect?) -> Bool {
+        let shown: CGFloat = screen.map { $0.maxY - end.minY } ?? end.height
+        return isOnScreen(end: end, screen: screen) && min(shown, end.height) > 120
+    }
 }

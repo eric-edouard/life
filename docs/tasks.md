@@ -272,9 +272,8 @@ permission. Each tool's description says what it is for, within 600 characters (
   mark one action-log line naming the app; also Ask Life's on his words, and `bun life chat-marks '<change>' --said '…'`
   in his own sessions). His phone's app alone (the `phone` claim, `isHisPhone`): `act_in_chat`
   (his chat acts, `actInChatByHisWord`, `host/messaging/chat-acts.ts`: unreact, unsend, read, typing), `reconnect_messaging_network`
-  (restarting sign-in for an already-added signed-out bridge via `reconnectMessagingNetwork`, `host/bridges/network-sign-in.ts`:
-  non-secret phone pairing code, QR, one-time login code, or LINE's remembered Mac form PIN; never installs bridges or takes app keys,
-  cookies or passwords), `mint_pairing_code` (`mintPairingCode`,
+  (signing in to a network that needs it via `reconnectMessagingNetwork`, `host/bridges/network-sign-in.ts`, its bridge added first
+  where it isn't yet; never takes app keys, never swaps a working login), `mint_pairing_code` (`mintPairingCode`,
   `host/http/oauth.ts`: mints a fresh 5-minute one-use ordinary-app pairing code, never phone authority, annotated destructive),
   `sleep_host` (`sleepHostNow`, `host/platform/never-sleep.ts`: with his "Are you sure?", never sleep lifted and his computer put to
   sleep; his yes of 21 Dec 2026), `change_ai_account` (`host/http/tools/ai-account-tools.ts`: with his "Are you sure?", one

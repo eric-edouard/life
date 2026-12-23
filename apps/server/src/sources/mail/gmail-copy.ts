@@ -260,6 +260,14 @@ function writeAccountCheckpoint(
   writeJson(path, { ...current, [account]: checkpoint });
 }
 
+/** Whether an account's newer mail was copied once; its older mail fills in for days (`AppStore.hasFirstCopy`). */
+export const hasCopiedGmail = (
+  path = archiveCheckpointPath("gmail", ARCHIVE)
+) =>
+  Object.values(readJson<GmailCheckpoints>(path) ?? {}).some(
+    (c) => c.firstPassDone
+  );
+
 /** Undated messages remembered per copier so an unreadable date is not re-fetched every minute. */
 const UNDATED_CACHE_MAX = 1000;
 

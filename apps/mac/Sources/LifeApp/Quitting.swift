@@ -11,7 +11,7 @@ final class Quitting {
     private let lift: () async -> Void
     private let terminate: () -> Void
     private let limit: Duration
-    private var isQuitting = false
+    private(set) var isQuitting = false
     private var isOver = false
 
     /// `lift` gives up Life's hold on Never sleep, within `limit`: a stuck helper never keeps Life open.

@@ -415,4 +415,25 @@ public enum Metrics {
 
     /// An unknown host's mark on a link card.
     public static let linkHostMarkRadius: CGFloat = disc / 4
+
+    /// Voice recognition's picture: one ray for each sample, around its round key.
+    public enum VoiceRays {
+        nonisolated public static let picture: CGFloat = 270
+        /// How much larger the picture gets where the page gives it room.
+        public static let most: CGFloat = 1.5
+        public static let key: CGFloat = 84
+        public static let keyGlyph: CGFloat = 32
+        /// From the middle to where a ray starts, a ray's width, an empty place's length, a sample's at rest.
+        public static let inner: CGFloat = 56
+        public static let ray: CGFloat = 4
+        /// A ray's width when the rays stand close: its share of the room from one to the next.
+        public static let rayShare: CGFloat = 0.5
+        public static let place: CGFloat = 4
+        public static let sample: CGFloat = 34
+        /// The most a ray gains at rest from the samples past a full ring.
+        public static let laps: CGFloat = 28
+        /// The most a ray grows with the sound: a sample's, and an empty place's.
+        public static let sampleReach: CGFloat = 50
+        public static let placeReach: CGFloat = 26
+    }
 }
