@@ -139,6 +139,9 @@ class MCPClient(
         } catch (e: LifeError.NotPaired) {
             store.swap(pairingId, null)
             throw e
+        } catch (e: LifeError.Failed) {
+            // The call itself never left: nothing of his may have gone.
+            throw LifeError.Unreachable(e.reason)
         }
         if (!store.swap(pairingId, held.copy(tokens = tokens))) throw LifeError.NotPaired
         tokens.access

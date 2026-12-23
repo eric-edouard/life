@@ -156,7 +156,7 @@ sealed interface ThreadItem {
     /** The answer drawn full width: Life's pick, or the first when it has none. A pick this phone cannot offer leaves
      * none, so no other answer takes its place. */
     val primaryOption: OwnerAnswerOption?
-        get() = oneTapOptions.let { all -> if (recommended == null) all.firstOrNull() else all.firstOrNull { it.id == recommended } }
+        get() = (recommended ?: options.firstOrNull()?.id).let { pick -> oneTapOptions.firstOrNull { it.id == pick } }
 }
 
 /**
@@ -263,7 +263,11 @@ data class Draft(
         get() = sendFailure
             ?: doneSeen?.takeIf { it.state != "seen" }?.line
             ?: changed?.ended?.error
-            ?: "Life has your answer, but the work did not start.".takeIf { start?.state == "not_started" }
+            ?: when (start?.state) {
+                "not_started" -> "Life has your answer, but the work did not start."
+                "unconfirmed" -> "Life has your answer, but the work is not confirmed as started."
+                else -> null
+            }
 
     private val sendFailure: String?
         get() = send?.let {

@@ -272,12 +272,8 @@ private fun RequestCard(ask: ThreadItem.OwnerRequest, answering: ThreadModel.Ans
         card?.context?.let { BasicText(it, style = body(brand.muted)) }
         card?.draft?.let { DraftBlock(it) }
         if (!ask.isAnswerable || card == null) {
-            // From Life's own record, never this phone's last try: he may have sent it since from another device.
-            if (ask.isSendUnconfirmed) {
-                BasicText("Not confirmed as sent. Check the chat.", style = small(brand.flag))
-            } else {
-                BasicText(stateWords(ask.state), style = small(brand.muted))
-            }
+            val (words, isProblem) = closedWords(ask, answering)
+            BasicText(words, style = small(if (isProblem) brand.flag else brand.muted))
             return@Column
         }
         when (answering) {
@@ -328,6 +324,15 @@ private fun DraftBlock(draft: Draft) {
         draft.translation?.let { BasicText("Translation, not sent: $it", style = small(brand.muted)) }
         draft.sendBlocked?.let { BasicText(it, style = small(brand.flag)) }
     }
+}
+
+/** What a card he can no longer answer says, and whether it is a problem. Life's own record of the send comes first: he may
+ * have sent it since from another device. Then why this phone's tap did not do what he asked. */
+internal fun closedWords(ask: ThreadItem.OwnerRequest, answering: ThreadModel.Answering?): Pair<String, Boolean> = when {
+    ask.isSendUnconfirmed -> "Not confirmed as sent. Check the chat." to true
+    ask.card?.sent != null -> "Sent" to false
+    answering is ThreadModel.Answering.Failed -> answering.reason to true
+    else -> stateWords(ask.state) to false
 }
 
 private fun stateWords(state: String) = when (state) {
