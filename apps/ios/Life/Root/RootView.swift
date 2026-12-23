@@ -215,7 +215,7 @@ struct RootView: View {
             await flushOnReconnect()
             await thread.keepWarm()
             // On its own: Life's first message never waits for it, nor it for Life.
-            Task { await life.proveWebAddress() }
+            proveWebAddress()
             await thread.opened(
                 field: ComposerRest(
                     text: text, isFocused: isAsking,
@@ -733,6 +733,10 @@ struct RootView: View {
     /// Back to the thread on Life, nothing open over it.
     private func toThread(animated: Bool = true) {
         door.closeAll(in: .life, animated: animated)
+    }
+
+    private func proveWebAddress() {
+        Task { await life.proveWebAddress() }
     }
 
     /// Sends pending draft hand-backs, queued card answers, and offline typed asks once Life is reachable again.
