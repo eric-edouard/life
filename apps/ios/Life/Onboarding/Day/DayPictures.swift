@@ -3,7 +3,7 @@ import LifeWire
 import SwiftUI
 
 /// Drawings of setup's day, on a fixed box: made-up, and never a control.
-private struct Drawing: View {
+struct DayDrawing: View {
     let box: CGSize
     let label: String
     let draw: (inout GraphicsContext) -> Void
@@ -20,13 +20,28 @@ private struct Drawing: View {
     }
 }
 
+/// A picture's own beat, played once as its page arrives: `content` before it, then after.
+struct DayBeat<Content: View>: View {
+    let animation: Animation
+    @ViewBuilder let content: (Bool) -> Content
+    @Environment(\.dayPresence) private var presence
+    @State private var hasLanded = false
+
+    var body: some View {
+        content(hasLanded)
+            .onChange(of: presence.isShown, initial: true) { _, isShown in
+                if isShown, !hasLanded { Motion.animate(animation) { hasLanded = true } }
+            }
+    }
+}
+
 /// The computer working through the night, its memory as lit dots, under a few stars and the moon.
 struct NightPicture: View {
     let isAwake: Bool
 
     var body: some View {
         ZStack {
-            Drawing(box: CGSize(width: 353, height: 290), label: "Your computer at night, working") { context in
+            DayDrawing(box: CGSize(width: 353, height: 290), label: "Your computer at night, working") { context in
                 for star in 0..<26 {
                     let at = CGPoint(x: Double((star * 97 + 31) % 353), y: Double((star * 53 + 17) % 170))
                     let radius: Double = [1.2, 1.8, 1][star % 3]
@@ -53,12 +68,14 @@ struct PastPicture: View {
 
     var body: some View {
         // Each dot lights after the one before it, so a longer choice is seen reaching further back.
-        PhasedDots(lit: Double(min(weeks, Self.all)), all: Self.all, columns: Self.columns)
-            .motion(Motion.fills, value: weeks)
-            .aspectRatio(CGSize(width: 353, height: 262), contentMode: .fit)
-            .accessibilityElement()
-            .accessibilityLabel("Weeks of your past, one dot each")
-            .accessibilityAddTraits(.isImage)
+        DayBeat(animation: Motion.fills.delay(0.3)) { hasLanded in
+            PhasedDots(lit: hasLanded ? Double(min(weeks, Self.all)) : 0, all: Self.all, columns: Self.columns)
+                .motion(Motion.fills, value: weeks)
+        }
+        .aspectRatio(CGSize(width: 353, height: 262), contentMode: .fit)
+        .accessibilityElement()
+        .accessibilityLabel("Weeks of your past, one dot each")
+        .accessibilityAddTraits(.isImage)
     }
 }
 
@@ -98,7 +115,7 @@ struct SleepPicture: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             Text(verbatim: "7 h 12").font(.settingsFigure).foregroundStyle(Palette.fg)
-            Drawing(box: CGSize(width: 340, height: 166), label: "A night of sleep, 7 hours 12") { context in
+            DayDrawing(box: CGSize(width: 340, height: 166), label: "A night of sleep, 7 hours 12") { context in
                 for (index, stage) in Self.stages.enumerated() {
                     let bar = CGRect(
                         x: Double(index) * 18.8, y: [0, 44, 88, 132][stage], width: index % 3 == 1 ? 18.8 : 15,
@@ -123,11 +140,12 @@ struct SleepPicture: View {
 /// A made-up map with one conversation's place on it. The pin lands a moment after the map.
 struct MapPicture: View {
     let isOn: Bool
-    @Environment(\.dayPresence) private var presence
-    @State private var hasLanded = false
+    private static let box = CGSize(width: 353, height: 270)
+    /// Where the pin's tip stands in `box`.
+    private static let tip = 156.0
 
     var body: some View {
-        Drawing(box: CGSize(width: 353, height: 270), label: "Conversations on a map") { context in
+        DayDrawing(box: Self.box, label: "Conversations on a map") { context in
             func road(_ width: Double, _ points: [CGPoint]) {
                 var path = Path()
                 path.move(to: points[0])
@@ -139,67 +157,130 @@ struct MapPicture: View {
             road(10, [.init(x: 60, y: -10), .init(x: 80, y: 80), .init(x: 60, y: 160), .init(x: 122, y: 280)])
             road(10, [.init(x: 236, y: -10), .init(x: 226, y: 90), .init(x: 264, y: 170), .init(x: 246, y: 280)])
             road(10, [.init(x: -10, y: 70), .init(x: 110, y: 50), .init(x: 220, y: 110), .init(x: 370, y: 176)])
+            context.fill(
+                Path(roundedRect: CGRect(x: 150, y: 196, width: 64, height: 44), cornerRadius: 12, style: .continuous),
+                with: .color(Palette.line.opacity(Metrics.Opacity.pending)))
+            guard isOn else { return }
+            for spot in [CGPoint(x: 70, y: 178), CGPoint(x: 254, y: 58)] {
+                context.fill(
+                    Path(ellipseIn: CGRect(origin: spot, size: CGSize(width: 16, height: 16))),
+                    with: .color(Palette.fg.opacity(Metrics.Opacity.earlier)))
+            }
+        }
+        .mask {
+            LinearGradient(
+                stops: [
+                    .init(color: .clear, location: 0), .init(color: .black, location: 0.15),
+                    .init(color: .black, location: 0.85), .init(color: .clear, location: 1),
+                ], startPoint: .top, endPoint: .bottom)
         }
         .overlay {
-            VStack(spacing: Metrics.Spacing.xs) {
-                VStack(spacing: Metrics.Spacing.optical) {
-                    Text("Coffee with Sam").font(.bodyStrong).foregroundStyle(Palette.fg)
-                    Text("Tuesday, 10:20").font(.line).foregroundStyle(Palette.muted)
+            GeometryReader { space in
+                DayBeat(animation: Motion.pillApproved.delay(0.42)) { hasLanded in
+                    place
+                        .opacity(isOn && hasLanded ? 1 : 0)
+                        .offset(y: hasLanded ? 0 : -Metrics.Spacing.xxl)
                 }
-                .padding(.horizontal, Metrics.Spacing.l).padding(.vertical, Metrics.Spacing.s)
-                .background(Palette.raised, in: .rect(cornerRadius: Metrics.Settings.bannerRadius))
-                Glyph(.pin, size: Metrics.Chat.rowFace).foregroundStyle(Palette.fg)
+                .frame(
+                    width: space.size.width, height: space.size.height * Self.tip / Self.box.height, alignment: .bottom)
             }
-            .opacity(isOn && hasLanded ? 1 : 0)
-            .offset(y: hasLanded ? 0 : -Metrics.Spacing.xxl)
             .dynamicTypeSize(.large)
         }
-        .onChange(of: presence.isShown, initial: true) { _, isShown in
-            if isShown {
-                Motion.animate(Motion.pillApproved.delay(0.42)) { hasLanded = true }
-            } else {
-                hasLanded = false
-            }
-        }
+        // From one edge of the phone to the other.
+        .padding(.horizontal, -Metrics.gutter)
         .motion(Motion.onboardingStep, value: isOn)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Conversations on a map")
     }
+
+    private var place: some View {
+        VStack(spacing: Metrics.Spacing.m) {
+            VStack(spacing: Metrics.Spacing.optical) {
+                Text("Coffee with Sam").font(.bodyStrong).foregroundStyle(Palette.fg)
+                Text("Tuesday, 10:20").font(.line).foregroundStyle(Palette.muted)
+            }
+            .padding(.horizontal, Metrics.Spacing.l).padding(.vertical, Metrics.Spacing.s)
+            .background(Palette.raised, in: .rect(cornerRadius: Metrics.Settings.bannerRadius))
+            MapPin().fill(Palette.fg, style: FillStyle(eoFill: true)).frame(
+                width: MapPin.size.width, height: MapPin.size.height)
+        }
+        .fixedSize()
+    }
 }
 
-/// A mail that became a meeting, on a made-up morning.
+/// A pin with its hole, 60 wide for 82 high.
+nonisolated struct MapPin: Shape {
+    static let size = CGSize(width: 60, height: 82)
+
+    func path(in rect: CGRect) -> Path {
+        let one = rect.width / 60
+        func at(_ x: Double, _ y: Double) -> CGPoint { CGPoint(x: rect.minX + x * one, y: rect.minY + y * one) }
+        return Path { path in
+            path.move(to: at(30, 82))
+            path.addCurve(to: at(0, 30), control1: at(8, 56), control2: at(0, 44))
+            path.addArc(
+                center: at(30, 30), radius: 30 * one, startAngle: .degrees(180), endAngle: .degrees(360),
+                clockwise: false)
+            path.addCurve(to: at(30, 82), control1: at(60, 44), control2: at(52, 56))
+            path.closeSubpath()
+            path.addEllipse(in: CGRect(origin: at(20, 20), size: CGSize(width: 20 * one, height: 20 * one)))
+        }
+    }
+}
+
+/// A mail that became a meeting, on a made-up morning: the meeting is what arrives.
 struct MailPicture: View {
-    let isOn: Bool
+    private static let hours = ["09:00", "10:00", "11:00", "12:00"]
+    private static let hour: CGFloat = 52
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+        VStack(alignment: .trailing, spacing: Metrics.Spacing.m) {
             HStack(spacing: Metrics.Spacing.s) {
-                Spacer()
-                ProductTile(product: KnownProduct(id: "gmail"), name: "Gmail", size: Metrics.tapTarget)
                 ProductTile(product: .google, name: "Google Calendar", size: Metrics.tapTarget)
+                ProductTile(product: KnownProduct(id: "gmail"), name: "Gmail", size: Metrics.tapTarget)
             }
-            meeting("Market stall, Sam", detail: nil, isNew: false)
-            meeting("Call the printer", detail: "from their mail this morning", isNew: true)
-                .opacity(isOn ? 1 : Metrics.Opacity.dim)
+            VStack(spacing: Metrics.Spacing.zero) {
+                ForEach(Self.hours, id: \.self) { hour in
+                    HStack(alignment: .top, spacing: Metrics.Spacing.s) {
+                        Text(verbatim: hour).font(.line).monospacedDigit().foregroundStyle(Palette.muted)
+                            .frame(width: Metrics.tapTarget, alignment: .leading)
+                        Rectangle().fill(Palette.line).frame(height: Metrics.Spacing.optical)
+                            .padding(.top, Metrics.Spacing.s)
+                    }
+                    .frame(height: Self.hour, alignment: .top)
+                }
+            }
+            .overlay(alignment: .topLeading) {
+                ZStack(alignment: .top) {
+                    Text("Market stall, Sam").font(.rowTitle).foregroundStyle(Palette.fg)
+                        .padding(.horizontal, Metrics.Spacing.l)
+                        .frame(maxWidth: .infinity, minHeight: Metrics.tapTarget, alignment: .leading)
+                        .background(Palette.tile, in: .rect(cornerRadius: Metrics.Settings.bannerRadius))
+                    DayBeat(animation: Motion.drops.delay(0.5)) { hasLanded in
+                        printer
+                            .scaleEffect(hasLanded ? 1 : 0.94)
+                            .opacity(hasLanded ? 1 : 0)
+                            .offset(y: Self.hour * 1.5 - (hasLanded ? 0 : Metrics.Spacing.xxl))
+                    }
+                }
+                .padding(.leading, Metrics.tapTarget + Metrics.Spacing.s)
+                .padding(.top, Metrics.Spacing.m)
+            }
         }
-        .padding(.horizontal, Metrics.Spacing.m)
-        .motion(Motion.onboardingStep, value: isOn)
         .dynamicTypeSize(.large)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("A mail turned into a meeting")
     }
 
-    private func meeting(_ title: String, detail: String?, isNew: Bool) -> some View {
-        HStack(alignment: .top, spacing: Metrics.Spacing.m) {
-            Text(verbatim: isNew ? "11:00" : "09:00").font(.line).monospacedDigit().foregroundStyle(Palette.muted)
-            VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
-                Text(title).font(.rowTitle).foregroundStyle(isNew ? Palette.on : Palette.fg)
-                if let detail { Text(detail).font(.line).foregroundStyle(Palette.on.opacity(Metrics.Opacity.notSent)) }
-            }
-            .padding(Metrics.Spacing.m)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(isNew ? Palette.fg : Palette.tile, in: .rect(cornerRadius: Metrics.Radius.block))
+    private var printer: some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
+            Text("Call the printer").font(.rowTitle)
+            Text("from their mail this morning").font(.line).opacity(Metrics.Opacity.notSent)
         }
+        .foregroundStyle(Palette.on)
+        .padding(.horizontal, Metrics.Spacing.l)
+        .frame(maxWidth: .infinity, minHeight: Self.hour * 1.35, alignment: .leading)
+        .background(Palette.fg, in: .rect(cornerRadius: Metrics.Settings.bannerRadius))
     }
 }
 
@@ -256,7 +337,9 @@ struct PhoneSettingsPicture: View {
                         Glyph(.tick, size: Metrics.Spacing.l).foregroundStyle(Palette.ai).opacity(isOn ? 1 : 0)
                     } else {
                         Capsule().fill(isOn ? Palette.ok : Palette.frame)
-                            .frame(width: Metrics.tapTarget + Metrics.Spacing.m, height: Metrics.Settings.waitingIcon * 0.7)
+                            .frame(
+                                width: Metrics.tapTarget + Metrics.Spacing.m, height: Metrics.Settings.waitingIcon * 0.7
+                            )
                             .overlay(alignment: isOn ? .trailing : .leading) {
                                 Capsule().fill(Color.white).padding(Metrics.Spacing.optical)
                                     .aspectRatio(1.5, contentMode: .fit)
@@ -294,7 +377,7 @@ struct ChatsPicture: View {
                 ForEach(apps.prefix(5), id: \.id) { app in
                     ProductTile(
                         product: app.network.flatMap { KnownProduct(id: $0) }, name: app.name,
-                        size: Metrics.Settings.rowTile, isOn: app.setup == .connected)
+                        size: Metrics.Settings.rowTile)
                 }
             }
             LaptopPicture().frame(maxWidth: Metrics.Settings.finishLaptop)
@@ -304,27 +387,33 @@ struct ChatsPicture: View {
     }
 }
 
-/// A voice's rays: loose until it is known.
+/// A voice's rays: they bloom, faint until it is known.
 struct KnownVoicePicture: View {
     let isKnown: Bool
     private static let rays = 24
+    private static let reach: [CGFloat] = [48, 36, 56, 42, 60, 39]
 
     var body: some View {
-        ZStack {
-            ForEach(0..<Self.rays, id: \.self) { ray in
-                Capsule().fill(Palette.fg.opacity(isKnown || ray % 3 == 0 ? 1 : Metrics.Opacity.earlier))
-                    .frame(
-                        width: Metrics.Spacing.s * 0.75,
-                        height: Metrics.Spacing.xl * [1, 0.7, 1.3, 0.85][ray % 4] * (isKnown ? 1.2 : 0.7)
-                    )
-                    .offset(y: -Metrics.Day.ray)
-                    .rotationEffect(.degrees(Double(ray) * 360 / Double(Self.rays)))
-                    .motion(Motion.onboardingStep.delay(Double(ray) * 0.014), value: isKnown)
+        DayBeat(animation: Motion.blooms) { hasLanded in
+            ZStack {
+                ForEach(0..<Self.rays, id: \.self) { ray in
+                    let length = Self.reach[ray * 5 % Self.reach.count]
+                    Capsule().fill(Palette.fg.opacity(isKnown ? 1 : Metrics.Opacity.wash))
+                        .frame(width: Metrics.Day.ray, height: length)
+                        .scaleEffect(y: hasLanded ? 1 : 0, anchor: .bottom)
+                        .offset(y: -Metrics.Day.rayStart - length / 2)
+                        .rotationEffect(.degrees(Double(ray) * 360 / Double(Self.rays)))
+                        .motion(Motion.blooms.delay(0.08 + Double(ray) * 0.016), value: hasLanded)
+                        .motion(Motion.onboardingStep.delay(Double(ray) * 0.016), value: isKnown)
+                }
+                Ripple(Palette.ok, once: isKnown).frame(width: Metrics.Day.key, height: Metrics.Day.key)
+                Glyph(isKnown ? .tick : .mic, size: Metrics.Day.key * 0.36)
+                    .foregroundStyle(isKnown ? Palette.ok : Palette.fg)
+                    .frame(width: Metrics.Day.key, height: Metrics.Day.key)
+                    .background(Palette.tint, in: .circle)
             }
-            Glyph(isKnown ? .tick : .mic, size: Metrics.Chat.rowFace)
-                .foregroundStyle(isKnown ? Palette.ok : Palette.fg)
         }
-        .frame(width: Metrics.Day.picture, height: Metrics.Day.picture)
+        .frame(width: Metrics.Day.rays, height: Metrics.Day.rays)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(isKnown ? "Your voice, known" : "Your voice, not known yet")
     }
@@ -368,37 +457,83 @@ struct LinkPicture: View {
                         .frame(width: Metrics.flagDot, height: Metrics.flagDot)
                 }
             }
-        } animation: { _ in Motion.standard }
+        } animation: { _ in
+            Motion.standard
+        }
         .frame(height: Metrics.Chat.rowFace * 2)
     }
 }
 
 /// The day to come: Life in the middle, what it will do around it, from the moon on.
 struct DayIntroPicture: View {
-    private static let marks: [Glyph.Mark] = [.moon, .heart, .pin, .pendant, .chat, .bubble]
+    private static let moments = 6
+    private static let bars: [CGFloat] = [14, 24, 9, 20, 28]
     @Environment(\.dayPresence) private var presence
 
     var body: some View {
         GeometryReader { space in
             let radius = space.size.width * 0.425
             let center = CGPoint(x: space.size.width / 2, y: space.size.height - Metrics.Spacing.l)
-            DayRing(radius: radius).stroke(
-                Palette.tint, style: .init(lineWidth: Metrics.Day.track, lineCap: .round))
+            let place = { (index: Int) in
+                let angle = Double.pi * (1 - (Double(index) + 0.32) / 5.64)
+                return CGPoint(x: center.x + radius * cos(angle), y: center.y - radius * sin(angle))
+            }
+            ZStack {
+                DayRing(radius: radius).stroke(
+                    Palette.tint, style: .init(lineWidth: Metrics.Day.track * 1.75, lineCap: .round))
+                ForEach(0..<Self.moments, id: \.self) { index in
+                    Circle().frame(width: Metrics.Day.appMark + Metrics.Spacing.m).position(place(index))
+                        .blendMode(.destinationOut)
+                }
+            }
+            .compositingGroup()
             Glyph(.life, size: space.size.width * 0.24).foregroundStyle(Palette.fg)
                 .position(x: center.x, y: center.y - Metrics.Chat.rowFace)
-            ForEach(Array(Self.marks.enumerated()), id: \.offset) { index, mark in
-                let angle = Double.pi * (1 - (Double(index) + 0.32) / 5.64)
-                Glyph(mark, size: Metrics.Spacing.xl).foregroundStyle(Palette.fg)
-                    .frame(width: Metrics.Chat.rowFace, height: Metrics.Chat.rowFace)
+            ForEach(0..<Self.moments, id: \.self) { index in
+                mark(index)
+                    .frame(width: Metrics.Day.appMark, height: Metrics.Day.appMark)
                     .background(Palette.tile, in: .circle)
-                    .background { Circle().fill(Palette.bg).padding(-Metrics.Spacing.xs) }
                     .stageElement(isPresented: presence.isShown, order: index * 2 + 1, direction: presence.direction)
-                    .position(x: center.x + radius * cos(angle), y: center.y - radius * sin(angle))
+                    .position(place(index))
             }
         }
         .aspectRatio(CGSize(width: 353, height: 250), contentMode: .fit)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Your day, from the night to the evening")
+    }
+
+    @ViewBuilder private func mark(_ index: Int) -> some View {
+        switch index {
+        case 0: Moon().fill(Palette.fg).markSize(30)
+        case 1:
+            HStack(alignment: .bottom, spacing: Metrics.Spacing.tight) {
+                ForEach(Self.bars, id: \.self) { Capsule().fill(Palette.fg).frame(width: 5, height: $0) }
+            }
+        case 2: MapPin().fill(Palette.fg, style: FillStyle(eoFill: true)).markSize(24, 33)
+        case 3: PendantFace(kind: .omi).markSize(40)
+        case 4: ProductTile(product: KnownProduct(id: "whatsapp"), name: "WhatsApp", size: 38)
+        default: SaidBubble().fill(Palette.fg).markSize(34, 29)
+        }
+    }
+}
+
+extension View {
+    /// A mark's own size on the drawing: never text, so nothing in it grows.
+    fileprivate func markSize(_ width: CGFloat, _ height: CGFloat? = nil) -> some View {
+        frame(width: width, height: height ?? width)
+    }
+}
+
+/// One bubble, its tail at the bottom left.
+nonisolated private struct SaidBubble: Shape {
+    func path(in rect: CGRect) -> Path {
+        let body = CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: rect.height * 0.76)
+        var tail = Path()
+        tail.move(to: CGPoint(x: body.minX + rect.width * 0.2, y: body.maxY - 2))
+        tail.addLine(to: CGPoint(x: body.minX + rect.width * 0.2, y: rect.maxY))
+        tail.addLine(to: CGPoint(x: body.minX + rect.width * 0.46, y: body.maxY - 2))
+        tail.closeSubpath()
+        return Path(roundedRect: body, cornerRadius: rect.height * 0.21, style: .continuous).union(tail)
     }
 }
 

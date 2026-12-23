@@ -18,19 +18,25 @@ struct PairPage: View {
     @State private var scanError: String?
 
     var body: some View {
-        ZStack {
-            if let offer = life.pairOffer {
-                switch offer.phase {
-                case .confirming: confirm(offer).transition(Motion.fade)
-                case .pairing, .done: connect(offer).transition(Motion.fade)
-                }
-            } else {
-                scan.transition(Motion.fade)
+        DaySwap(id: part, value: (part: part, offer: life.pairOffer)) { shown in
+            switch (shown.part, shown.offer) {
+            case (.confirm, let offer?): confirm(offer)
+            case (.connect, let offer?): connect(offer)
+            default: scan
             }
         }
-        .motion(Motion.onboardingStep, value: life.pairOffer?.phase)
         .onChange(of: scenePhase) {
             if scenePhase == .active { camera = AVCaptureDevice.authorizationStatus(for: .video) }
+        }
+    }
+
+    private enum Part { case code, confirm, connect }
+
+    private var part: Part {
+        switch life.pairOffer?.phase {
+        case nil: .code
+        case .confirming: .confirm
+        case .pairing, .done: .connect
         }
     }
 
@@ -48,7 +54,7 @@ struct PairPage: View {
         DayPage(
             title: scanner == .denied ? "Turn on the camera" : scanError ?? "Point me at your computer",
             lead: scanner == .denied
-                ? "The right page opens. Life notices when you’re back."
+                ? "The right page opens.\nLife notices when you’re back."
                 : scanError == nil ? "Life shows a code on its screen." : "Look for the one in Life’s window."
         ) {
             if scanner == .denied {
@@ -86,7 +92,7 @@ struct PairPage: View {
         offer.isFirst = !life.isPaired
         life.pairOffer = offer
         // Only a phone that has no Life yet: a scan never repoints a pairing unseen.
-        if offer.replaced(life: life, sync: sync) == nil { start(offer) }
+        if !life.isPaired, offer.replaced(life: life, sync: sync) == nil { start(offer) }
     }
 
     // MARK: The pairing
@@ -111,7 +117,7 @@ struct PairPage: View {
             lead: !isDone
                 ? "To \(addresses(of: offer))"
                 : offer.isAllKept
-                    ? "Your computer and this iPhone now talk to each other, wherever you are."
+                    ? "Your computer and this iPhone now talk\nto each other, wherever you are."
                     : offer.runs.values.compactMap(\.reason).first ?? "Wake your computer, then try again."
         ) {
             LinkPicture(state: !isDone ? .going : offer.isAllKept ? .together : .apart)
@@ -156,7 +162,7 @@ struct DayIntro: View {
     var body: some View {
         DayPage(
             title: "Let’s switch on your day",
-            lead: "Hour by hour, from the night on. Stop anytime, Life keeps your place."
+            lead: "Hour by hour, from the night on.\nStop anytime. Life keeps your place."
         ) {
             DayIntroPicture()
         } foot: {

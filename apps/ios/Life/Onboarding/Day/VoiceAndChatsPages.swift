@@ -12,26 +12,34 @@ struct VoicePage: View {
     @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
-        if !isLit, walk.isToDo("transcription") {
-            ComputerMomentPage(
-                words: .init(
-                    title: "Turn speech into words",
-                    lead: "Your computer needs a service for this. Pick one there, once.",
-                    done: "Speech becomes words", doneLead: "Next, your voice."),
-                step: "transcription", isLit: false, leave: leave
-            ) { _ in LaptopPicture().frame(maxWidth: Metrics.Settings.finishLaptop) }
-        } else {
-            DayPage(
-                title: isLit ? "Life knows your voice" : "Teach Life your voice",
-                lead: isLit
-                    ? "It can tell your words from everyone else’s."
-                    : "Read a few lines aloud, so Life knows which words are yours."
-            ) {
-                KnownVoicePicture(isKnown: isLit)
-            } foot: {
-                DayButton(title: isLit ? "Next" : "Start reading") {
-                    if isLit { leave(.next) } else { door.open(.settings(.ownerVoice)) }
-                }
+        DaySwap(id: needsWords, value: needsWords) { needsWords in
+            if needsWords { words } else { reading }
+        }
+    }
+
+    private var needsWords: Bool { !isLit && walk.isToDo("transcription") }
+
+    private var words: some View {
+        ComputerMomentPage(
+            words: .init(
+                title: "Turn speech into words",
+                lead: "Your computer needs a service for this.\nPick one there, once.",
+                done: "Speech becomes words", doneLead: "Next, your voice."),
+            step: "transcription", isLit: false, leave: leave
+        ) { _ in LaptopPicture().frame(maxWidth: Metrics.Settings.finishLaptop) }
+    }
+
+    private var reading: some View {
+        DayPage(
+            title: isLit ? "Life knows your voice" : "Teach Life your voice",
+            lead: isLit
+                ? "It can tell your words from everyone else’s."
+                : "Read a few lines aloud, so Life knows\nwhich words are yours."
+        ) {
+            KnownVoicePicture(isKnown: isLit)
+        } foot: {
+            DayButton(title: isLit ? "Next" : "Start reading") {
+                if isLit { leave(.next) } else { door.open(.settings(.ownerVoice)) }
             }
         }
     }
@@ -44,27 +52,43 @@ struct ChatsPage: View {
     let leave: (DayLeave) -> Void
     @Environment(OutsideThreadDoor.self) private var door
 
-    private var apps: [Integration] { walk.chatApps.filter { $0.setup != .off } }
+    /// Those turned off at the computer only when there is nothing else to offer.
+    private var apps: [Integration] {
+        let offered = walk.chatApps.filter { $0.setup != .off }
+        return offered.isEmpty ? walk.chatApps : offered
+    }
     private var hasOne: Bool { apps.contains { $0.setup == .connected } }
 
     var body: some View {
         DayPage(
-            title: isLit ? "Your chats are in" : "Where do people write to you?",
-            lead: isLit ? "Replies wait for your OK, always." : "Life reads them and drafts replies. You send."
+            title: isLit ? "Your chats are in" : "Where do people\nwrite to you?",
+            lead: isLit ? "Replies wait for your OK, always." : "Life reads them and drafts replies.\nYou send."
         ) {
             if isLit {
                 ChatsPicture(apps: apps.filter { $0.setup == .connected })
             } else {
-                LazyVGrid(
-                    columns: [GridItem(.adaptive(minimum: Metrics.Day.app), spacing: Metrics.Spacing.s)],
-                    spacing: Metrics.Spacing.s
-                ) {
-                    ForEach(apps) { tile($0) }
+                VStack(spacing: Metrics.Spacing.l) {
+                    ForEach(rows, id: \.first?.id) { row in
+                        HStack(alignment: .top, spacing: Metrics.Spacing.xs) {
+                            ForEach(row) { tile($0) }
+                        }
+                    }
                 }
             }
         } foot: {
-            if isLit || hasOne { DayButton(title: "Next") { leave(isLit ? .next : .later) } }
+            if isLit || hasOne {
+                DayButton(title: "Next") { leave(isLit ? .next : .later) }
+            } else {
+                Text("Tap one to connect it").font(.body15).foregroundStyle(Palette.muted)
+                    .frame(minHeight: PillStyle.Size.large.rawValue)
+            }
         }
+    }
+
+    /// Four across; a short last row stands in the middle.
+    private var rows: [[Integration]] {
+        let all = apps
+        return stride(from: 0, to: all.count, by: 4).map { Array(all[$0..<min($0 + 4, all.count)]) }
     }
 
     private func tile(_ app: Integration) -> some View {
@@ -74,13 +98,16 @@ struct ChatsPage: View {
         } label: {
             VStack(spacing: Metrics.Spacing.s) {
                 ProductTile(
-                    product: KnownProduct(id: app.network), name: app.name, size: Metrics.Chat.rowFace)
-                Text(app.name).font(.heading).foregroundStyle(Palette.fg)
-                Text(word(app)).font(.line).foregroundStyle(isIn ? Palette.ok : Palette.muted)
+                    product: KnownProduct(id: app.network), name: app.name, size: Metrics.Day.appMark)
+                VStack(spacing: Metrics.Spacing.optical) {
+                    Text(app.name).font(.heading).foregroundStyle(Palette.fg)
+                    if let word = word(app) {
+                        Text(word).font(.meta).foregroundStyle(isIn ? Palette.ok : Palette.muted)
+                    }
+                }
+                .multilineTextAlignment(.center)
             }
-            .padding(.vertical, Metrics.Spacing.m)
-            .frame(maxWidth: .infinity)
-            .background(Palette.tile, in: .rect(cornerRadius: Metrics.Radius.block))
+            .frame(width: Metrics.Day.app)
             .contentShape(.rect)
         }
         .buttonStyle(SpringPressStyle(pressedScale: 0.97))
@@ -88,13 +115,14 @@ struct ChatsPage: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func word(_ app: Integration) -> String {
+    /// What tapping it does is plain, unless it stands somewhere already.
+    private func word(_ app: Integration) -> String? {
         switch app.setup {
         case .connected: "Connected"
         case .finish: "Finish it"
         case .signInAgain: "Sign in again"
         case .needsKeys: "At your computer"
-        case .offered, .off, .unknown, nil: "Connect"
+        case .offered, .off, .unknown, nil: nil
         }
     }
 

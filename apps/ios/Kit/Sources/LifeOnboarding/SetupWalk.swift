@@ -48,7 +48,7 @@ public struct SetupWalk: Equatable, Sendable {
         case .past: past
         case .answers: of("agents")
         case .google: of("google")
-        case .voice: of("transcription", "owner_voice")
+        case .voice: voice
         case .chats: chats
         case .health: onPhone("health")
         case .notifications: onPhone("notifications")
@@ -117,6 +117,12 @@ public struct SetupWalk: Equatable, Sendable {
         let picked = of("how_far_back")
         guard picked == .lit, !offeredSources.isEmpty, isReadingNothing else { return picked }
         return .open
+    }
+
+    /// Speech that becomes words is not yet a voice Life knows.
+    private var voice: Standing {
+        let both = of("transcription", "owner_voice")
+        return both == .lit ? of("owner_voice") : both
     }
 
     private var messaging: [Integration] { (integrations ?? []).filter { $0.group == .messaging } }

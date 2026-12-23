@@ -22,6 +22,8 @@ struct OnboardingFlowView: View {
     @State private var visited: [SetupPage] = []
     /// He came from the day at the end to set one thing up: it goes back there.
     @State private var isFromDay = false
+    /// The day plays once a sitting, however often he goes back into it to set one thing up.
+    @State private var hasPlayedDay = false
 
     private var flow: OnboardingFlowMachine { onboarding.flow }
     private var isUpdatingPendant: Bool { capture.omiUpdate.state.isRunning }
@@ -54,6 +56,12 @@ struct OnboardingFlowView: View {
         }
         // A sheet of his closed: what he did there counts now.
         .onChange(of: door.shown.isEmpty) { _, isEmpty in if isEmpty { reread() } }
+        // Its pairing was taken away at the computer: setup starts from the code again.
+        .onChange(of: life.isPaired) { _, isPaired in
+            guard !isPaired, flow.stage != .pair else { return }
+            (visited, showsIntro, isFromDay) = ([], false, false)
+            flow.transition(to: .pair, direction: -1)
+        }
         .onChange(of: flow.stage) { onboarding.reporter.shown(flow.stage) }
         .onDisappear {
             capture.leavePairing()
@@ -87,7 +95,7 @@ struct OnboardingFlowView: View {
                         .transition(Motion.fade)
                 }
             }
-            .disabled(flow.isTransitioning)
+            .allowsHitTesting(!flow.isTransitioning)
         }
         .frame(height: Metrics.tapTarget)
         .padding(.horizontal, Metrics.gutter)
@@ -104,7 +112,8 @@ struct OnboardingFlowView: View {
 
     /// iPhone's own questions have their own way out, and an update that runs has none.
     private func canLeave(_ page: SetupPage, _ walk: SetupWalk) -> Bool {
-        ![.health, .notifications, .place].contains(page) && walk.standing(page) != .lit && !isUpdatingPendant
+        (![.health, .notifications, .place].contains(page) || onboarding.wasNotAsked(page))
+            && walk.standing(page) != .lit && !isUpdatingPendant
     }
 
     @ViewBuilder private func stage(_ walk: SetupWalk) -> some View {
@@ -114,8 +123,8 @@ struct OnboardingFlowView: View {
         case .page(let page):
             pageView(page, walk).id(page)
         case .day:
-            DayFinale(walk: walk, setUp: setUp, finish: finish) { onboarding.isPutOff = true }
-                .onChange(of: walk.canEnd) { _, canEnd in
+            DayFinale(walk: walk, hasPlayed: $hasPlayedDay, setUp: setUp, finish: finish) { onboarding.isPutOff = true }
+                .onChange(of: walk.canEnd, initial: true) { _, canEnd in
                     // The computer answered at last: what it still needs comes first.
                     if canEnd, walk.next(after: visited.last, later: onboarding.later) != nil {
                         advance(from: visited.last)
@@ -132,23 +141,23 @@ struct OnboardingFlowView: View {
             ComputerMomentPage(
                 words: .init(
                     title: "Life works while you sleep",
-                    lead: "Your computer stays awake at night. It asks for its password once.",
+                    lead: "Your computer stays awake at night.\nIt asks for its password once.",
                     done: "Good night, computer", doneLead: "It works for Life while you sleep."),
                 step: "power", isLit: isLit, leave: leave
-            ) { NightPicture(isAwake: $0) }
+            ) { _ in NightPicture(isAwake: true) }
         case .backup:
             ComputerMomentPage(
                 words: .init(
-                    title: "Keep a spare copy", lead: "It is locked on your computer before it goes anywhere.",
+                    title: "Keep a spare copy", lead: "It’s locked on your computer first.\nOnly you can open it.",
                     done: "Backup is on", doneLead: "The first copy is made tonight."),
                 step: "backup", isLit: isLit, leave: leave
-            ) { DrivePicture(isBackingUp: $0).frame(maxWidth: Metrics.Day.lead / 2) }
+            ) { BackupPicture(isOn: $0) }
         case .past: PastPage(isLit: isLit, leave: leave)
         case .answers:
             ComputerMomentPage(
                 words: .init(
-                    title: "Who should answer you?",
-                    lead: "Use the plan you already pay for. You sign in at your computer.",
+                    title: "Let Life answer you",
+                    lead: "Use the plan you already pay for.\nYou sign in at your computer.",
                     done: "Life can answer you", doneLead: "Ask it anything, out loud or in writing."),
                 step: "agents", isLit: isLit, leave: leave
             ) { AnswerPicture(isAnswered: $0) }
@@ -156,10 +165,10 @@ struct OnboardingFlowView: View {
             ComputerMomentPage(
                 words: .init(
                     title: "Mail that becomes a plan",
-                    lead: "Life reads Gmail and your calendar. It drafts, you send.",
+                    lead: "Life reads Gmail and your calendar.\nIt drafts, you send.",
                     done: "Mail and calendar are in", doneLead: "Plans show up by themselves."),
                 step: "google", isLit: isLit, leave: leave
-            ) { MailPicture(isOn: $0) }
+            ) { _ in MailPicture() }
         case .health: SleepPage(isLit: isLit, leave: leave)
         case .notifications: AlertsPage(isLit: isLit, leave: leave)
         case .place: PlacePage(isLit: isLit, leave: leave)
@@ -200,7 +209,7 @@ struct OnboardingFlowView: View {
         for _ in 0..<20 where !onboarding.canPlaceWalk {
             do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
         }
-        if onboarding.walk.standing(page) == .open {
+        if onboarding.walk.standing(page) == .open, !onboarding.later.contains(page) {
             visited = [page]
             flow.reset(to: .page(page))
         } else {

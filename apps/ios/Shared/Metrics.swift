@@ -402,9 +402,15 @@ public enum Metrics {
         public static let bigSun: CGFloat = 12
         public static let dot: CGFloat = 11
         public static let dotLine: CGFloat = 2.5
-        /// A chat app to pick, and how far out a voice's rays stand.
-        public static let app: CGFloat = 104
-        public static let ray: CGFloat = 84
+        /// A chat app to pick, and its mark.
+        public static let app: CGFloat = 76
+        public static let appMark: CGFloat = 62
+        /// A voice's rays: how wide they stand, one ray, how far out it starts, and the disc they stand around.
+        public static let rays: CGFloat = 286
+        public static let ray: CGFloat = 4
+        public static let rayStart: CGFloat = 67
+        public static let key: CGFloat = 96
+        public static let lockScreen: CGFloat = 270
         /// An iPhone Settings row's drawing.
         public static let settingsRows: CGFloat = 300
     }

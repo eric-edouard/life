@@ -20,12 +20,15 @@ struct ComputerMomentPage<Picture: View>: View {
     let isLit: Bool
     let leave: (DayLeave) -> Void
     @ViewBuilder let picture: (Bool) -> Picture
+    @Environment(LifeStore.self) private var life
     @State private var isAtComputer = false
+    @State private var isTurningOn = false
 
     var body: some View {
-        ZStack {
-            if isAtComputer, !isLit {
-                DayAtComputer(step: step) { isAtComputer = false }.transition(Motion.fade)
+        let isThere = isAtComputer && !isLit
+        DaySwap(id: isThere, value: isThere) { isThere in
+            if isThere {
+                DayAtComputer(step: step) { isAtComputer = false }
             } else {
                 DayPage(title: isLit ? words.done : words.title, lead: isLit ? words.doneLead : words.lead) {
                     picture(isLit)
@@ -33,37 +36,39 @@ struct ComputerMomentPage<Picture: View>: View {
                     if isLit {
                         DayButton(title: "Next") { leave(.next) }
                     } else {
-                        DayButton(title: "Open it on my computer") { isAtComputer = true }
+                        DayButton(title: "Open it on my computer", isBusy: isTurningOn) { go() }
                     }
                 }
-                .transition(Motion.fade)
             }
         }
-        .motion(Motion.onboardingStep, value: isAtComputer && !isLit)
+    }
+
+    /// Never sleep turned off earlier has no window to open: this tap turns it back on first.
+    private func go() {
+        let never = step == FinishStep.neverSleep.rawValue ? life.settings.value?.setting("host.neverSleep") : nil
+        guard let never, never.value.isOn == false else { return isAtComputer = true }
+        isTurningOn = true
+        Task {
+            _ = await life.changeSetting(never, to: .bool(true), confirmed: true)
+            await life.refreshSettings()
+            (isTurningOn, isAtComputer) = (false, true)
+        }
     }
 }
 
-/// The computer's own window and what to do there, as Settings shows it.
+/// The computer's own window and what to do there, as Settings shows it, laid out as this page's own.
 private struct DayAtComputer: View {
     let step: String
     let onDone: () -> Void
 
     var body: some View {
-        ScrollView {
-            Group {
-                if let step = FinishStep(rawValue: step) {
-                    FinishAtComputer(step: step, opensAtOnce: true, onDone: onDone)
-                } else {
-                    ComputerStepView(id: step, isRepair: false, opensAtOnce: true, onDone: onDone)
-                }
+        Group {
+            if let step = FinishStep(rawValue: step) {
+                FinishAtComputer(step: step, opensAtOnce: true, onDone: onDone)
+            } else {
+                ComputerStepView(id: step, isRepair: false, opensAtOnce: true, onDone: onDone)
             }
-            .padding(.horizontal, Metrics.gutter)
-            .padding(.vertical, Metrics.Spacing.l)
-            .frame(maxWidth: Metrics.Day.column)
-            .frame(maxWidth: .infinity)
         }
-        .scrollIndicators(.hidden)
-        .scrollBounceBehavior(.basedOnSize)
-        .dayPart(0)
+        .environment(\.isSetupDay, true)
     }
 }

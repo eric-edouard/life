@@ -299,10 +299,12 @@ struct ComputerStepLook: View {
     var isOpening = false
     var failure: String?
     let act: () -> Void
+    @Environment(\.isSetupDay) private var isSetupDay
 
     var body: some View {
         SetupStage(
-            title: stage.title, lead: stage.lead, lines: stage.lines, failure: failure,
+            title: isSetupDay && stage.state == .ask ? "Finish at your computer" : stage.title, lead: stage.lead,
+            lines: stage.lines, failure: failure,
             button: stage.button(isOpening: isOpening), isMain: ![.open, .locked].contains(stage.state),
             isBusy: isOpening, id: AID.finishAct, act: act
         ) {

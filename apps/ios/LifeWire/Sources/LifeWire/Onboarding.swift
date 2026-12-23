@@ -301,7 +301,10 @@ public struct Onboarding: Codable, Equatable, Sendable {
     /// A pairing with `computer` began it. Once finished it never runs again for the same computer, nor for one an older
     /// record doesn't name; another computer knows nothing of him, so it starts over.
     public mutating func begin(on computer: String? = nil) {
-        if let known = self.computer, let computer, known != computer {
+        // One kept by its address and now naming its key can't be told apart: the same one.
+        if let known = self.computer, let computer, known != computer,
+            known.contains("://") == computer.contains("://")
+        {
             let hasNoPendant = hasNoPendant
             self = Onboarding()
             self.hasNoPendant = hasNoPendant

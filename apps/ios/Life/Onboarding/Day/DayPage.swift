@@ -25,6 +25,44 @@ private struct DayPart: ViewModifier {
     }
 }
 
+/// Two pages of one step: the first leaves part by part before the next arrives, as steps do. While `id` stays, its
+/// page follows `value`; on its way out it keeps the one it had, so `content` picks its page from that alone.
+struct DaySwap<ID: Hashable, Value, Content: View>: View {
+    let id: ID
+    let value: Value
+    @ViewBuilder let content: (Value) -> Content
+    @Environment(\.dayPresence) private var presence
+    @State private var held: (id: ID, value: Value)?
+    @State private var isIn = true
+
+    var body: some View {
+        let shown = held ?? (id, value)
+        let stays = shown.id == id
+        content(stays ? value : shown.value)
+            .environment(
+                \.dayPresence,
+                DayPresence(
+                    isShown: presence.isShown && isIn && stays, direction: presence.isShown ? 1 : presence.direction)
+            )
+            .id(shown.id)
+            .task(id: id) { await swap() }
+    }
+
+    private func swap() async {
+        guard let was = held, was.id != id else {
+            (held, isIn) = (held ?? (id, value), true)
+            return
+        }
+        isIn = false
+        do {
+            try await Task.sleep(for: Motion.onboardingTimings[.stageExit] ?? .zero)
+            held = (id, value)
+            try await Task.sleep(for: Motion.onboardingTimings[.stageHidden] ?? .zero)
+            isIn = true
+        } catch {}
+    }
+}
+
 /// One page of the phone's setup: its picture, what it gives, and what to do. Its picture stays while a state of the
 /// same page changes: only the words are exchanged.
 struct DayPage<Picture: View, Middle: View, Foot: View>: View {
@@ -35,6 +73,12 @@ struct DayPage<Picture: View, Middle: View, Foot: View>: View {
     @ViewBuilder let picture: Picture
     @ViewBuilder let middle: Middle
     @ViewBuilder let foot: Foot
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// Lines end where they were set to, until large text needs the room.
+    private func lines(_ words: String) -> String {
+        typeSize > .xLarge ? words.replacing("\n", with: " ") : words
+    }
 
     var body: some View {
         // What doesn't fit scrolls; the foot stays reachable.
@@ -55,13 +99,13 @@ struct DayPage<Picture: View, Middle: View, Foot: View>: View {
                 .dayPart(0)
             VStack(spacing: Metrics.Spacing.s) {
                 if !title.isEmpty {
-                    Text(title).font(.onboardingTitle).foregroundStyle(Palette.fg)
+                    Text(lines(title)).font(.onboardingTitle).foregroundStyle(Palette.fg)
                         .accessibilityAddTraits(.isHeader)
                         .id(title).appears(Motion.words)
                         .dayPart(1)
                 }
                 if !lead.isEmpty {
-                    Text(lead).font(.onboardingLead).foregroundStyle(Palette.muted)
+                    Text(lines(lead)).font(.onboardingLead).foregroundStyle(Palette.muted)
                         .frame(maxWidth: Metrics.Day.lead)
                         .id(lead).appears(Motion.words)
                         .dayPart(2)

@@ -7,11 +7,8 @@ import Observation
 public final class OnboardingFlowMachine {
     public private(set) var stage = OnboardingStage.pair
     public var isVisible = false
-    public var isPairVisible = true
     public private(set) var direction = 1
     public private(set) var isTransitioning = false
-    public enum Effect: Hashable { case access, pairSwap, advance, pairAdvance }
-    @ObservationIgnored private var effects: [Effect: Task<Void, Never>] = [:]
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var pendingTap: (@MainActor () -> Void)?
     private var generation: UInt64 = 0
@@ -32,14 +29,6 @@ public final class OnboardingFlowMachine {
         try await sleep(duration)
     }
 
-    /// A delayed UI effect belongs to this flow generation, and a second of its kind supersedes it.
-    public func perform(_ effect: Effect, _ operation: @escaping @MainActor () async -> Void) {
-        cancel(effect)
-        effects[effect] = Task { await operation() }
-    }
-
-    public func cancel(_ effect: Effect) { effects.removeValue(forKey: effect)?.cancel() }
-
     public func pause(_ beat: OnboardingBeat) async -> Bool {
         let began = generation
         do { try await wait(beat) } catch { return false }
@@ -53,8 +42,6 @@ public final class OnboardingFlowMachine {
 
     public func cancel() {
         generation &+= 1
-        effects.values.forEach { $0.cancel() }
-        effects = [:]
         task?.cancel()
         task = nil
         pendingTap = nil
@@ -93,19 +80,6 @@ public final class OnboardingFlowMachine {
                 tap?()
             } catch {}
         }
-    }
-
-    public func swapPair(_ change: @escaping @MainActor () -> Void) async {
-        let began = generation
-        isPairVisible = false
-        do {
-            try await wait(.pairExit)
-            guard began == generation, !Task.isCancelled else { return }
-            change()
-            try await wait(.pairHidden)
-            guard began == generation, !Task.isCancelled else { return }
-            isPairVisible = true
-        } catch {}
     }
 
     func settled() async { await task?.value }

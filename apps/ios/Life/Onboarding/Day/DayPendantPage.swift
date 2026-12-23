@@ -48,20 +48,13 @@ struct DayPendantPage: View {
             holdsPairing: capture.omiUpdate.holdsPairing, hasActiveUpdate: capture.omiUpdate.isActiveAtSetup)
     }
 
-    private var isConnected: Bool { isLit && !capture.omiUpdate.isActiveAtSetup }
+    /// A finished update stays told until the pendant is back: paired then, setup goes on.
+    private var isConnected: Bool { isLit && (!capture.omiUpdate.isActiveAtSetup || pairing == .paired) }
 
     var body: some View {
-        ZStack {
-            if isConnected {
-                connected.transition(Motion.fade)
-            } else if kind == nil, !capture.omiUpdate.isActiveAtSetup {
-                which.transition(Motion.fade)
-            } else {
-                finding.transition(Motion.fade)
-            }
+        DaySwap(id: isPicking, value: isPicking) { isPicking in
+            if isPicking { which } else { worn }
         }
-        .motion(Motion.onboardingStep, value: isConnected)
-        .motion(Motion.onboardingStep, value: kind)
         .onChange(of: pairing) { _, pairing in
             switch pairing {
             case .paired:
@@ -82,112 +75,101 @@ struct DayPendantPage: View {
         .onDisappear { capture.leavePairing() }
     }
 
+    private var isPicking: Bool { !isConnected && kind == nil && !capture.omiUpdate.isActiveAtSetup }
+
     private var which: some View {
         DayPage(title: "Do you wear a pendant?", lead: "It hears your day, so you never take notes.") {
-            PendantPicture(isHanging: true).frame(maxWidth: Metrics.Settings.finishLaptop / 2)
-        } middle: {
-            HStack(spacing: Metrics.Spacing.s) {
-                pick("Omi", "The round one", .omi)
-                pick("Limitless", "The small square one", .limitless)
+            PendantPicks { picked in
+                guard let picked else {
+                    onboarding.setNoPendant(true)
+                    return leave(.next)
+                }
+                kind = picked
+                if onboarding.record.hasNoPendant { onboarding.setNoPendant(false) }
+                look()
             }
         } foot: {
-            Button("I don’t have one") {
-                onboarding.setNoPendant(true)
-                leave(.next)
-            }
-            .buttonStyle(.pill(.quiet))
-            .accessibilityIdentifier(AID.dayQuiet)
+            EmptyView()
         }
     }
 
-    private func pick(_ title: String, _ line: String, _ picked: DeviceKind) -> some View {
-        Button {
-            kind = picked
-            if onboarding.record.hasNoPendant { onboarding.setNoPendant(false) }
-            look()
-        } label: {
-            SettingsRowWords(title: title, detail: line, isFlagged: false)
-                .padding(Metrics.Spacing.l)
-                .frame(maxWidth: .infinity, minHeight: Metrics.Settings.waitingRow, alignment: .leading)
-                .background(Palette.tile, in: .rect(cornerRadius: Metrics.Radius.block))
-                .contentShape(.rect)
+    /// Looked for, updated, then connected: one page whose pendant stays, its light telling.
+    private var worn: some View {
+        DayPage(title: title, lead: lead) {
+            WornPendantPicture(
+                light: isConnected || failure == nil ? 1 : 0,
+                isSquare: (kind ?? CaptureStore.pairedKind) == .limitless, isConnected: isConnected)
+        } middle: {
+            if !isConnected { help }
+        } foot: {
+            if isConnected { DayButton(title: "Next") { leave(.next) } } else { ways }
         }
-        .buttonStyle(SpringPressStyle(pressedScale: 0.97))
-        .accessibilityIdentifier(AID.dayMoment(picked == .omi ? "omi" : "limitless"))
     }
 
-    private var finding: some View {
-        DayPage(title: title, lead: failure == nil ? "Keep it close to this iPhone." : "") {
-            PendantPicture(light: failure == nil ? 1 : 0, isHanging: true)
-                .frame(maxWidth: Metrics.Settings.finishLaptop / 2)
-        } middle: {
-            VStack(spacing: Metrics.Spacing.m) {
-                if display.showsPairingBox, let kind {
-                    PendantPairingBox(
-                        name: "Your \(name)", pairing: pairing, battery: nil,
-                        waitsForApproval: {
-                            if case .pairingPending = capture.shown.connection { true } else { false }
-                        }(),
-                        checkingBluetooth: capture.shown.connection == .idle, kind: kind, choose: choose,
-                        rescan: { Task { await pair(skippingTried: false) } },
-                        notThisOne: capture.hasKnownPendant ? nil : { Task { await pair(skippingTried: true) } })
-                }
-                if display.showsUpdateSection { OmiUpdateSection(isPairing: true) }
-                if let kind, failure?.needsBluetoothSettings != true, failure != .bluetoothUnsupported,
-                    !capture.omiUpdate.isActiveAtSetup
-                {
-                    QuietChip(title: showsLights ? "Hide the lights" : "My light looks different") {
-                        showsLights.toggle()
-                    }
-                    .accessibilityIdentifier("pendant.lightGuide.open")
-                    if showsLights { LightGuideRows(kind: kind) }
-                }
+    private var help: some View {
+        VStack(spacing: Metrics.Spacing.m) {
+            if display.showsPairingBox, let kind {
+                PendantPairingBox(
+                    name: "Your \(name)", pairing: pairing, battery: nil,
+                    waitsForApproval: {
+                        if case .pairingPending = capture.shown.connection { true } else { false }
+                    }(),
+                    checkingBluetooth: capture.shown.connection == .idle, kind: kind, choose: choose,
+                    rescan: { Task { await pair(skippingTried: false) } },
+                    notThisOne: capture.hasKnownPendant ? nil : { Task { await pair(skippingTried: true) } })
             }
-        } foot: {
-            // The update's card holds its own button.
-            if display.showsPrimaryAction {
-                if failure == .bluetoothOff {
-                    DayWait(words: "Waiting for Bluetooth. Turn it on in Settings.")
-                } else if failure?.needsBluetoothSettings == true || onboarding.status(.pendant) == .off {
-                    DayButton(title: "Open iPhone Settings") { openAppSettings() }
-                } else if failure != nil {
-                    DayButton(title: failure?.missedScan == true ? "Look again" : "Try again", isBusy: isStarting) {
-                        look()
-                    }
-                } else if pairingSince == nil {
-                    // Bluetooth was just allowed in iPhone Settings, or iPhone is asking now.
-                    DayButton(title: "Look for it", isBusy: isStarting) { look() }
+            if display.showsUpdateSection { OmiUpdateSection(isPairing: true) }
+            if let kind, failure?.needsBluetoothSettings != true, failure != .bluetoothUnsupported,
+                !capture.omiUpdate.isActiveAtSetup
+            {
+                QuietChip(title: showsLights ? "Hide the lights" : "My light looks different") {
+                    showsLights.toggle()
                 }
-                if !capture.omiUpdate.state.isRunning, failure != nil {
-                    DayQuiet(title: "It’s another model") {
-                        capture.leavePairing()
-                        (kind, pairingSince, hasGivenUp) = (nil, nil, false)
-                    }
+                .accessibilityIdentifier("pendant.lightGuide.open")
+                if showsLights { LightGuideRows(kind: kind) }
+            }
+        }
+    }
+
+    @ViewBuilder private var ways: some View {
+        // The update's card holds its own button.
+        if display.showsPrimaryAction {
+            if failure == .bluetoothOff {
+                DayWait(words: "Waiting for Bluetooth. Turn it on in Settings.")
+            } else if failure?.needsBluetoothSettings == true || onboarding.status(.pendant) == .off {
+                DayButton(title: "Open iPhone Settings") { openAppSettings() }
+            } else if failure != nil {
+                DayButton(title: failure?.missedScan == true ? "Look again" : "Try again", isBusy: isStarting) {
+                    look()
+                }
+            } else if pairingSince == nil {
+                // Bluetooth was just allowed in iPhone Settings, or iPhone is asking now.
+                DayButton(title: "Look for it", isBusy: isStarting) { look() }
+            }
+            if !capture.omiUpdate.state.isRunning, failure != nil {
+                DayQuiet(title: "It’s another model") {
+                    capture.leavePairing()
+                    (kind, pairingSince, hasGivenUp) = (nil, nil, false)
                 }
             }
         }
+    }
+
+    private var lead: String {
+        guard isConnected else { return failure == nil ? "Keep it close to this iPhone." : "" }
+        return CaptureStore.pairedKind == .limitless
+            ? "Older recordings arrive in the background."
+            : "Older recordings arrive in the background.\nA red light between syncs is normal."
     }
 
     private var title: String {
+        if isConnected { return "Your pendant is connected" }
         if capture.omiUpdate.isActiveAtSetup { return "One quick update first" }
         if failure != nil { return "Not connected yet" }
         return switch pairing {
         case .choosing: "Which one is yours?"
         case .pairing: "Found one"
         default: "Looking for your \(name)"
-        }
-    }
-
-    private var connected: some View {
-        DayPage(
-            title: "Your pendant is connected",
-            lead: CaptureStore.pairedKind == .limitless
-                ? "Older recordings arrive in the background."
-                : "Older recordings arrive in the background. A red light between syncs is normal."
-        ) {
-            PendantPicture(light: 1, isHanging: true).frame(maxWidth: Metrics.Settings.finishLaptop / 2)
-        } foot: {
-            DayButton(title: "Next") { leave(.next) }
         }
     }
 

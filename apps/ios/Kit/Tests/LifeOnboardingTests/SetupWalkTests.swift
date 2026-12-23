@@ -64,6 +64,13 @@ struct SetupWalkTests {
         #expect(try open(walk(steps(without: [id]))).isEmpty)
     }
 
+    @Test func aVoiceIsKnownOnlyOnceItWasRead() throws {
+        #expect(try walk(steps()).standing(.voice) == .lit)
+        #expect(try walk(steps(["owner_voice": .skipped])).standing(.voice) == .skipped)
+        #expect(try walk(steps(["owner_voice": .unknown])).standing(.voice) == .absent)
+        #expect(try walk(steps(without: ["owner_voice"])).standing(.voice) == .absent)
+    }
+
     @Test func thePhonesOwnPagesFollowThePhoneAlone() throws {
         for (id, page) in [
             ("health", SetupPage.health), ("notifications", .notifications), ("location", .place),

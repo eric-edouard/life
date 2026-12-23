@@ -8,6 +8,7 @@ import SwiftUI
 /// to it. A finger moves the sun.
 struct DayFinale: View {
     let walk: SetupWalk
+    @Binding var hasPlayed: Bool
     let setUp: (SetupPage) -> Void
     let finish: () -> Void
     /// Without the computer's answer, setup only steps aside: it is back at the next launch.
@@ -19,7 +20,6 @@ struct DayFinale: View {
     @Environment(\.dayPresence) private var presence
     @State private var page = SetupPage.awake
     @State private var isPlaying = false
-    @State private var hasPlayed = false
     @State private var isTrying = false
     /// His tap on the reporting line, shown before Life's read confirms it.
     @State private var isReportingOn: Bool?
@@ -71,30 +71,32 @@ struct DayFinale: View {
         .task { await life.refreshSettings() }
     }
 
-    @ViewBuilder private var foot: some View {
-        VStack(spacing: Metrics.Spacing.xs) {
-            if isPlaying || isOn(page) {
-                DayButton(title: "Open Life", act: finish)
-                if !isPlaying, let next = off.first { DayQuiet(title: "See what’s off") { page = next } }
-            } else {
-                DayButton(title: "Set this up") { setUp(page) }
-                DayQuiet(title: "Open Life", act: finish)
+    /// Every line has its room from the start, so nothing jumps once the day has played.
+    private var foot: some View {
+        let isSettingUp = !isPlaying && !isOn(page)
+        return VStack(spacing: Metrics.Spacing.xs) {
+            DayButton(title: isSettingUp ? "Set this up" : "Open Life") {
+                if isSettingUp { setUp(page) } else { finish() }
             }
-            if !isPlaying { reporting }
+            DayQuiet(title: isSettingUp ? "Open Life" : "See what’s off") {
+                if isSettingUp { finish() } else if let next = off.first { page = next }
+            }
+            .modifier(Kept(isShown: isSettingUp || !isPlaying && !off.isEmpty))
+            reporting.modifier(Kept(isShown: !isPlaying))
         }
         .frame(maxWidth: .infinity, minHeight: Metrics.Day.foot, alignment: .top)
+        .motion(Motion.onboardingStep, value: isPlaying)
     }
 
     /// Developer reporting, said once: on by default, one switch over Life's two (Settings › Privacy keeps each).
     private var reporting: some View {
         let isReporting = isReportingOn ?? settings.value?.isReportingOn ?? true
-        return HStack(spacing: Metrics.Spacing.m) {
-            Text("Share usage and error reports with Life’s developer. Never your words or recordings.")
+        return HStack(spacing: Metrics.Spacing.xs) {
+            Text(isReporting ? "Usage and errors go to Life’s developer." : "Nothing goes to Life’s developer.")
                 .font(.line).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-            RowSwitch(title: "Share usage and error reports", isOn: isReporting) { isOn in
-                isReportingOn = isOn
-                Task { if await life.setReporting(isOn) != nil { isReportingOn = nil } }
+            QuietChip(title: isReporting ? "Turn off" : "Turn on") {
+                isReportingOn = !isReporting
+                Task { if await life.setReporting(!isReporting) != nil { isReportingOn = nil } }
             }
         }
     }
@@ -103,7 +105,7 @@ struct DayFinale: View {
     private var noAnswer: some View {
         DayPage(
             title: "No answer from your computer",
-            lead: "It may be asleep or offline. Wake it, and Life picks up where you were."
+            lead: "It may be asleep or offline.\nWake it, and Life picks up where you were."
         ) {
             LinkPicture(state: isTrying ? .going : .apart)
         } foot: {
@@ -120,7 +122,9 @@ struct DayFinale: View {
 
     /// One moment after the other, once. A finger on the sun, or Reduce Motion, stops it.
     private func play() async {
-        guard !hasPlayed, pages.count > 1 else { return }
+        guard pages.count > 1 else { return }
+        // Back from setting one thing up: straight to what is still off.
+        guard !hasPlayed else { return page = off.first ?? pages[pages.count - 1] }
         hasPlayed = true
         if reduceMotion {
             page = off.first ?? pages[0]
@@ -137,6 +141,15 @@ struct DayFinale: View {
     }
 }
 
+/// Keeps its room while it is not there.
+private struct Kept: ViewModifier {
+    let isShown: Bool
+
+    func body(content: Content) -> some View {
+        content.opacity(isShown ? 1 : 0).allowsHitTesting(isShown).accessibilityHidden(!isShown)
+    }
+}
+
 /// A moment's own picture, as its page drew it.
 struct DayMomentPicture: View {
     let page: SetupPage
@@ -146,16 +159,15 @@ struct DayMomentPicture: View {
     var body: some View {
         switch page {
         case .awake: NightPicture(isAwake: isOn)
-        case .backup: DrivePicture(isBackingUp: isOn).frame(maxWidth: Metrics.Day.lead / 2)
+        case .backup: BackupPicture(isOn: isOn)
         case .past: PastPicture(weeks: isOn ? 260 : 0)
         case .answers: AnswerPicture(isAnswered: isOn)
         case .health: SleepPicture().padding(.horizontal, Metrics.Spacing.m)
         case .notifications:
-            LockScreenPicture(
-                notices: isOn ? [LockScreenNotice(title: "Leave in 20 minutes for the station", time: "08:40")] : [])
-        case .google: MailPicture(isOn: isOn)
+            DayLockPicture(isOn: isOn)
+        case .google: MailPicture()
         case .place: MapPicture(isOn: isOn)
-        case .pendant: PendantPicture(light: isOn ? 1 : 0, isHanging: true)
+        case .pendant: WornPendantPicture(light: isOn ? 1 : 0, isSquare: CaptureStore.pairedKind == .limitless)
         case .voice: KnownVoicePicture(isKnown: isOn)
         case .chats:
             ChatsPicture(apps: walk.chatApps.filter { isOn ? $0.setup == .connected : $0.setup != .off })

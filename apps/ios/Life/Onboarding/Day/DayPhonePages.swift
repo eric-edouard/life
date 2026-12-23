@@ -3,6 +3,9 @@ import LifeUI
 import LifeWire
 import SwiftUI
 
+/// iPhone kept its question back: said, with "Later" on top.
+private let didNotAsk = "iPhone didn’t ask. Try again,\nor allow it in iPhone Settings later."
+
 /// Sleep and workouts. iPhone never says what was allowed, so once asked it is done.
 struct SleepPage: View {
     let isLit: Bool
@@ -25,9 +28,10 @@ struct SleepPage: View {
     private var title: String { isLit ? "See you in the morning" : "How did you sleep?" }
 
     private var lead: String {
-        isLit
-            ? "iPhone never tells Life what you allowed. Life looks after your next night."
-            : "Life reads your sleep and workouts. \(onboarding.memoryAI) sees them when it plans your day."
+        if !isLit, onboarding.wasNotAsked(.health) { return didNotAsk }
+        return isLit
+            ? "iPhone never tells Life what you allowed.\nLife looks after your next night."
+            : "Life reads your sleep and workouts.\n\(onboarding.memoryAI) sees them when it plans your day."
     }
 
     private func ask() {
@@ -54,9 +58,7 @@ struct AlertsPage: View {
             if isRefused, showsSettings {
                 PhoneSettingsPicture(before: "Sounds", change: "Allow Notifications", after: "Badges")
             } else {
-                LockScreenPicture(
-                    notices: isRefused
-                        ? [] : [LockScreenNotice(title: "Leave in 20 minutes for the station", time: "08:40")])
+                DayLockPicture(isOn: !isRefused)
             }
         } foot: {
             if isLit {
@@ -83,12 +85,13 @@ struct AlertsPage: View {
     }
 
     private var lead: String {
-        if isLit { return "Only when something needs you. The rest waits in the app." }
+        if !isLit, onboarding.wasNotAsked(.notifications) { return didNotAsk }
+        if isLit { return "Only when something needs you.\nThe rest waits in the app." }
         guard isRefused else {
-            return "Life decides what can wait. iPhone also asks about your Focus, so Life stays quiet then."
+            return "Life decides what can wait. Most of it can.\niPhone also asks about Focus, to keep quiet then."
         }
         return showsSettings
-            ? "The right page opens. Life notices when you’re back." : "You’ll see what’s new when you open Life."
+            ? "The right page opens.\nLife notices when you’re back." : "You’ll see what’s new when you open Life."
     }
 
     private func ask() {
@@ -148,13 +151,14 @@ struct PlacePage: View {
     }
 
     private var lead: String {
+        if !isLit, onboarding.wasNotAsked(.place) { return didNotAsk }
         if isLit { return "Every conversation gets its spot on the map." }
-        if showsSettings { return "On the page that opens, tap Location. Life notices when you’re back." }
+        if showsSettings { return "On the page that opens, tap Location.\nLife notices when you’re back." }
         if isRefused { return "Life remembers what was said, not where." }
         if status == .limited(.approximate), isPartial { return "Life knows the area, not the place." }
         return isPartial
             ? "Most conversations won’t get a place."
-            : "iPhone asks twice. “Always” is what keeps it working while Life is closed."
+            : "iPhone asks twice. “Always” keeps it\nworking while Life is closed."
     }
 
     private func ask() {

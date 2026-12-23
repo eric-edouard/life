@@ -18,8 +18,23 @@ extension OnboardingStore {
             hasPendantHere: capture.hasKnownPendant, hasNoPendant: record.hasNoPendant)
     }
 
-    /// The computer's list and iPhone's own answers are in: the walk can tell what is left.
-    var canPlaceWalk: Bool { life.settings.value != nil && permissions.hasRead }
+    /// The computer's list, its apps and iPhone's own answers are in: the walk can tell what is left.
+    var canPlaceWalk: Bool {
+        life.settings.value != nil && life.integrations.value != nil && permissions.hasRead && permissions.hasReadHealth
+    }
+
+    /// iPhone never asked its own question on `page`: there must be another way on.
+    func wasNotAsked(_ page: SetupPage) -> Bool {
+        let kind: PermissionsStore.Kind? =
+            switch page {
+            case .health: .appleHealth
+            case .notifications: .notifications
+            case .place: .location
+            default: nil
+            }
+        guard let kind, case .refused = permissions.asks[kind] else { return false }
+        return true
+    }
 
     /// The pages he left for later: not asked again in the walk, still offered at its end.
     var later: Set<SetupPage> { Set((record.laterPages ?? []).compactMap(SetupPage.init)) }

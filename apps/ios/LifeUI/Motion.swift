@@ -284,10 +284,7 @@ extension Motion {
     public static let onboardingTimings: [OnboardingBeat: Duration] = [
         .initialReveal: .milliseconds(30), .stageExit: .milliseconds(280),
         .stageHidden: .milliseconds(25), .stageSettle: .milliseconds(360),
-        .pairExit: .milliseconds(210), .pairHidden: .milliseconds(20),
-        .approvalSettle: .milliseconds(220), .approvalReset: .milliseconds(180),
-        .advance: .milliseconds(1050), .returnSettle: .milliseconds(260),
-        .pairSettle: .milliseconds(1500), .declinedReset: .milliseconds(180),
+        .declinedReset: .milliseconds(180),
         .allowPreDelay: .milliseconds(280), .settingsPreDelay: .milliseconds(300),
         .allSet: .milliseconds(750),
     ]
@@ -308,4 +305,93 @@ public struct GlassTravel: Transition {
             .scaleEffect(phase.isIdentity ? 1 : 0.94, anchor: edge == .top ? .top : .bottom)
             .opacity(phase.isIdentity ? 1 : 0)
     }
+}
+
+// The beats of setup's pictures, each played once as its page arrives.
+extension Motion {
+    /// The notification dropping onto the lock screen, and a voice's rays blooming.
+    public static let drops = Animation.timingCurve(0.22, 1, 0.36, 1, duration: 0.62)
+    public static let blooms = Animation.timingCurve(0.22, 1, 0.36, 1, duration: 0.6)
+}
+
+private struct Swing {
+    var offset = 0.0
+    var angle = 0.0
+    var opacity = 1.0
+}
+
+private struct SwingsIn: ViewModifier {
+    let trigger: Bool
+
+    func body(content: Content) -> some View {
+        content.keyframeAnimator(initialValue: Swing(), trigger: trigger) { view, swing in
+            view.rotationEffect(.degrees(swing.angle), anchor: .top).offset(y: swing.offset).opacity(swing.opacity)
+        } keyframes: { _ in
+            KeyframeTrack(\.offset) {
+                MoveKeyframe(-46)
+                CubicKeyframe(0, duration: 0.48)
+            }
+            KeyframeTrack(\.angle) {
+                MoveKeyframe(7)
+                CubicKeyframe(-5, duration: 0.48)
+                CubicKeyframe(3.2, duration: 0.44)
+                CubicKeyframe(-1.8, duration: 0.4)
+                CubicKeyframe(0.8, duration: 0.4)
+                CubicKeyframe(0, duration: 0.48)
+            }
+            KeyframeTrack(\.opacity) {
+                MoveKeyframe(0)
+                LinearKeyframe(1, duration: 0.31)
+            }
+        }
+    }
+}
+
+private struct RippleRing {
+    var scale = 1.0
+    var opacity = 0.0
+}
+
+/// Two rings going out once from what just worked, in its own colour. Still under Reduce Motion.
+public struct Ripple: View {
+    let color: Color
+    let hasWorked: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var times = 0
+
+    public init(_ color: Color, once hasWorked: Bool) { (self.color, self.hasWorked) = (color, hasWorked) }
+
+    public var body: some View {
+        ZStack {
+            ring(width: 3, after: 0)
+            ring(width: 2, after: 0.17)
+        }
+        .onChange(of: hasWorked) { if hasWorked, !reduceMotion { times += 1 } }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private func ring(width: CGFloat, after: Double) -> some View {
+        Circle().stroke(color, lineWidth: width)
+            .keyframeAnimator(initialValue: RippleRing(), trigger: times) { view, ring in
+                view.scaleEffect(ring.scale).opacity(ring.opacity)
+            } keyframes: { _ in
+                KeyframeTrack(\.scale) {
+                    MoveKeyframe(0.8)
+                    LinearKeyframe(0.8, duration: after)
+                    CubicKeyframe(2.3, duration: 1.1)
+                }
+                KeyframeTrack(\.opacity) {
+                    MoveKeyframe(0)
+                    LinearKeyframe(0, duration: after)
+                    MoveKeyframe(0.9)
+                    LinearKeyframe(0, duration: 1.1)
+                }
+            }
+    }
+}
+
+extension View {
+    /// Hung from its top, it drops in and swings until it is still, each time `trigger` changes.
+    public func swingsIn(trigger: Bool) -> some View { modifier(SwingsIn(trigger: trigger)) }
 }

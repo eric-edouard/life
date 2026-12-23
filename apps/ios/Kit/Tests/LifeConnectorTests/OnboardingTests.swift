@@ -201,6 +201,13 @@ private func freshDefaults() -> UserDefaults {
     #expect(record.showsFlow && record.computer == "key-b")
     #expect(record.laterPages == nil && record.answered.isEmpty)
     #expect(record.hasNoPendant, "that he has none is about him, not the computer")
+
+    // Paired by address first, then by a code that names the key.
+    var windows = Onboarding()
+    windows.begin(on: "https://life.example")
+    windows.hasCompletedFlow = true
+    windows.begin(on: "key-a")
+    #expect(!windows.showsFlow && windows.computer == "key-a")
 }
 
 @Test func someoneInTheMiddleOfSetupGoesOn() {

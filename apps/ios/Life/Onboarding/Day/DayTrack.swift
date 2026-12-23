@@ -19,6 +19,7 @@ struct DayTrack: View {
                 DaySun(isAtNight: page.isAtNight, radius: Metrics.Day.sun)
                     .modifier(OnDayArc(part: part, size: space.size))
             }
+            .compositingGroup()
             Text(page.time).font(.heading).monospacedDigit().foregroundStyle(Palette.muted)
                 .contentTransition(.numericText())
         }
@@ -43,14 +44,14 @@ struct OnDayArc: ViewModifier, Animatable {
     func body(content: Content) -> some View { content.position(DayArc.point(at: part, in: size)) }
 }
 
-/// The sun, or the moon at night, cut out of what it stands on.
+/// The sun, or the moon at night, cut out of what it stands on: that is one `compositingGroup` with it.
 struct DaySun: View {
     let isAtNight: Bool
     let radius: CGFloat
 
     var body: some View {
         ZStack {
-            Circle().fill(Palette.bg).padding(-Metrics.Day.track)
+            Circle().blendMode(.destinationOut).padding(-Metrics.Day.track)
             Moon().fill(Palette.fg).opacity(isAtNight ? 1 : 0)
             Circle().fill(Palette.fg).opacity(isAtNight ? 0 : 1)
         }
@@ -80,8 +81,9 @@ struct DayScrubber: View {
             DayArc().stroke(Palette.tint, style: .init(lineWidth: Metrics.Day.track, lineCap: .round))
             ForEach(Array(pages.enumerated()), id: \.element) { index, moment in
                 Circle()
-                    .fill(isOn(moment) ? Palette.fg : Palette.bg)
                     .strokeBorder(isOn(moment) ? Palette.fg : Palette.frame, lineWidth: Metrics.Day.dotLine)
+                    .background { if isOn(moment) { Circle().fill(Palette.fg) } }
+                    .background { Circle().blendMode(.destinationOut) }
                     .frame(width: Metrics.Day.dot, height: Metrics.Day.dot)
                     .position(DayArc.point(at: DayArc.part(index, of: pages.count), in: space.size))
             }
@@ -93,6 +95,7 @@ struct DayScrubber: View {
                         move(to: DayArc.index(at: finger.location.x, width: space.size.width, of: pages.count))
                     })
         }
+        .compositingGroup()
         .frame(height: DayArc.box.height)
         .motion(Motion.sun, value: at)
         .haptic(.selection, trigger: page)
