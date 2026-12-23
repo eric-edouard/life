@@ -13,7 +13,7 @@ import {
 import { hasTable } from "./agent-service-shape";
 import type { HandedKind } from "./agent-service-turn-reads";
 import { HANDED_END, HANDED_END_JOINS } from "./agent-service-turn-reads";
-import { isAskSqlOf } from "./ask-files";
+import { askFileNamesSqlOf, isAskSqlOf } from "./ask-files";
 
 // The agent service store's reads behind his thread: his thread entries and their handed work, his words told on a matter and
 // the agents' quiet lines. Raw rows only; the thread's shaping, its joins with memory and its wakes stay with their
@@ -239,7 +239,7 @@ export const exchangesBefore = (
 ): Exchange[] =>
   db
     .query<Exchange, [number, number]>(
-      `select e.id, e.ask_key as askKey, e.words, e.answer, e.error, e.refs, e.follows, e.kind, e.acts, (select group_concat(name, ', ') from thread_entry_file f where f.entry_id = e.id) as files from thread_entry e where e.id < ? and e.deleted_at is null and ((e.answered_at is not null and ${isAskSqlOf("e")}) or (e.words is null and e.answer is not null)) order by e.id desc limit ?`
+      `select e.id, e.ask_key as askKey, e.words, e.answer, e.error, e.refs, e.follows, e.kind, e.acts, ${askFileNamesSqlOf("e")} as files from thread_entry e where e.id < ? and e.deleted_at is null and ((e.answered_at is not null and ${isAskSqlOf("e")}) or (e.words is null and e.answer is not null)) order by e.id desc limit ?`
     )
     .all(entry, limit);
 
@@ -259,16 +259,25 @@ export const hasSpokenFirstSince = (db: Database, sinceIso: string) =>
     )
     .get(sinceIso) !== null;
 
-/** What he asked Life since `sinceIso`, and his last 10 asks whatever their age, oldest first, not deleted. */
+/** What he asked Life since `sinceIso`, and his last 10 asks whatever their age, oldest first, not deleted: his words, his files' names, or both. */
 export const ownerAsksSince = (db: Database, sinceIso: string) =>
   db
-    .query<{ at: string; id: number; refs: string; words: string }, [string]>(
-      `with asks as (select id, asked_at as at, refs, words from thread_entry where words != '' and deleted_at is null)
+    .query<
+      {
+        at: string;
+        files: string | null;
+        id: number;
+        refs: string;
+        words: string;
+      },
+      [string]
+    >(
+      `with asks as (select e.id, e.asked_at as at, e.refs, e.words, ${askFileNamesSqlOf("e")} as files from thread_entry e where ${isAskSqlOf("e")} and e.deleted_at is null)
        select * from asks where at >= ? or id in (select id from asks order by id desc limit 10) order by id`
     )
     .all(sinceIso);
 
-/** Life's first messages since `sinceIso`, oldest first, not deleted: what each said, his reactions, and the first words he asked Life in the `withinMs` after it. */
+/** Life's first messages since `sinceIso`, oldest first, not deleted: what each said, his reactions, and what he first asked Life in the `withinMs` after it (his files' names when he sent them alone). */
 export const firstMessagesSince = (
   db: Database,
   sinceIso: string,
@@ -287,7 +296,7 @@ export const firstMessagesSince = (
       [string, number]
     >(
       `select e.id, e.asked_at as at, e.answer as said, e.refs, e.reactions,
-        (select n.words from thread_entry n where n.id > e.id and n.words != '' and n.deleted_at is null
+        (select coalesce(nullif(n.words, ''), ${askFileNamesSqlOf("n")}) from thread_entry n where n.id > e.id and ${isAskSqlOf("n")} and n.deleted_at is null
           and unixepoch(n.asked_at) - unixepoch(e.asked_at) <= ?2 / 1000 order by n.id limit 1) as next
        from thread_entry e where e.kind = 'first_message' and e.asked_at >= ?1 and e.deleted_at is null order by e.id`
     )

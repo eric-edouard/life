@@ -154,6 +154,10 @@ export const hasAskFiles = (files: AskFile[]) =>
 export const isAskSqlOf = (alias: string) =>
   `(${alias}.words != '' or exists (select 1 from thread_entry_file af where af.entry_id = ${alias}.id))`;
 
+/** SQL: the names of the files he sent with thread entry `alias`, null without any. */
+export const askFileNamesSqlOf = (alias: string) =>
+  `(select group_concat(name, ', ') from thread_entry_file f where f.entry_id = ${alias}.id)`;
+
 /** Entry `entry`'s files, in his order. */
 export const askFilesOf = (db: Database, entry: number) =>
   db

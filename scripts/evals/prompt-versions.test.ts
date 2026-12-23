@@ -46,7 +46,7 @@ test("a case's `oneOf` takes any listed value and refuses the rest", () => {
 test("a case's `excludes` refuses a text its pattern finds: a link that repeats the words before it", () => {
   const pattern = STAGES["life-first-message"]?.cases
     .flatMap((c) => c.checks ?? [])
-    .find((c) => c.excludes)?.excludes;
+    .find((c) => c.excludes !== undefined)?.excludes;
   const item = { checks: [{ excludes: pattern, path: "m" }], id: "excludes" };
   const link = "(life:obs_00000000000e)";
   expect(

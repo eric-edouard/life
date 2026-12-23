@@ -9,6 +9,8 @@ import {
 import { existsSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
 
+import { z } from "zod";
+
 import {
   exchangesBefore,
   latestAskedAtOf,
@@ -26,13 +28,19 @@ import {
 } from "../../host/life-thread/first-message";
 import { readLifeConversation } from "../../host/life-thread/life-thread";
 import * as indexReads from "../../memory/matters/matter-index-reads";
+import type {
+  MatterBookAndRecords,
+  MatterView,
+} from "../../memory/matters/matters";
 import * as mattersMod from "../../memory/matters/matters";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { dayStart, localTime } from "../../memory/time/zone-store";
 import * as models from "../../models/llm";
 import { Correction } from "../../records/correction";
 import type { MatterNow } from "../../records/matter-event";
+import { madeBy, said } from "../../test-data/record-fixtures";
 import { matterNowFixture } from "../../test-data/test-matters";
+import type { AskFile } from "../../wire/main-session-wire";
 import { agentToolPortHandler } from "../agent-tool-port";
 import type { AgentService } from "../store/agent-service-writes";
 import { openAgentServiceStore, writing } from "../store/agent-service-writes";
@@ -58,35 +66,61 @@ const step = (ref: string, text: string) => ({
   ref,
   text,
 });
-const view = (id: string, name: string, over: object = {}) => ({
+const view = (id: string, name: string, ref = `${id}-step`): MatterView => ({
+  areas: [],
+  hasOwnOpenStep: false,
+  id,
   important: false,
   lifecycle: "open",
   name,
-  openSteps: [step(`${id}-step`, `Next on ${name}`)],
-  steps: [step(`${id}-step`, `Next on ${name}`)],
-  ...over,
+  openSteps: [step(ref, name)],
+  owedTo: [],
+  projects: [],
+  status: "moving",
+  steps: [step(ref, name)],
+  waitingOn: [],
+  with: [],
 });
-const noted = (id: string, text: string, date = "2026-12-16") => ({
-  date,
+type Noted = MatterBookAndRecords["records"]["observations"][number];
+const noted = (id: string, text: string): Noted => ({
+  area: null,
+  at: "2026-12-16T08:00:00Z",
+  confidence: 1,
+  date: "2026-12-16",
   id,
-  source: { channel: "voice" },
+  importance: 2,
+  madeBy: { ...madeBy, unitHash: "0123456789abcdef" },
+  quote: text,
+  refiled: false,
+  schemaVersion: 1,
+  source: { channel: "voice", ref: id },
+  speaker: "person:owner",
+  speakerName: undefined,
+  subjects: [],
   text,
-  type: "event",
+  type: "news",
+  tz: "UTC",
+  unit: "voice:made-up",
+  unmapped: false,
+  validFrom: null,
+  validTo: null,
+  when: null,
 });
 
-let book: Record<string, unknown>[];
-let ownerSteps: Record<string, unknown>[];
-let observations: ReturnType<typeof noted>[];
+let book: MatterView[];
+let ownerSteps: MatterView[];
+let observations: Noted[];
 let stored: MatterNow[];
 let ask: ReturnType<typeof spyOn<typeof models, "askOnce">>;
 let spies: { mockRestore: () => void }[];
 let service: AgentService;
 
 const reply = (message: string | null, until: string | null = null) =>
-  ask.mockResolvedValue({ message, until } as never);
+  ask.mockResolvedValue({ message, until });
 const shownInput = () =>
-  (ask.mock.calls.at(-1)?.[0] as unknown as { input: Record<string, never> })
-    .input as Record<string, unknown>;
+  z
+    .object({ input: z.record(z.string(), z.unknown()) })
+    .parse(ask.mock.calls.at(-1)?.[0]).input;
 /** That instant on the day of `NOW`, and the clock set to it. */
 const at = (hm: string) => {
   const instant = dayStart("2026-12-16", undefined, hm);
@@ -103,14 +137,55 @@ const entries = () =>
       "select id, words, answer, refs, kind from thread_entry where kind is not null"
     )
     .all();
-const asks = (words: string, at: string) =>
+const asks = (words: string, at: string, files?: AskFile[]) =>
   insertThreadEntryWithFiles(service.db, {
     askedAt: at,
-    files: undefined,
-    key: `key-${words}`,
+    files,
+    key: `key-${at}-${words}`,
     screen: null,
     words,
-  } as never);
+  });
+
+const deletes = (at: Date) =>
+  appendJsonl(CORRECTIONS, Correction, [
+    said({
+      at: at.toISOString(),
+      cuts: [],
+      kind: "deleted",
+      oldHashes: [],
+      refs: ["obs_00000000000f"],
+      said: "0123456789abcdef",
+      shown: [],
+      withSources: false,
+    }),
+  ]);
+const booked = (): MatterBookAndRecords => ({
+  book,
+  ownerSteps,
+  records: {
+    episodeOf: new Map(),
+    episodes: [],
+    isMailer: () => false,
+    ledger: [],
+    observations,
+    refOf: (r) => r,
+    retired: new Map(),
+    stamp: undefined,
+    todoItems: [],
+  },
+});
+/** `act` lands while the matters are being read, a second after the thread was. */
+const whileReading = (act: (at: Date) => void) =>
+  spyOn(mattersMod, "readMatterBookAndRecords").mockImplementationOnce(
+    async () => {
+      await Promise.resolve();
+      const at = new Date(Date.now() + 1000);
+      setSystemTime(at);
+      act(at);
+      setSystemTime(new Date(at.getTime() + 1000));
+      return booked();
+    }
+  );
 
 beforeEach(() => {
   setSettings({
@@ -125,18 +200,8 @@ beforeEach(() => {
     db: openAgentServiceStore(AGENT_SERVICE_STORE),
   };
   setSystemTime(NOW);
-  book = [
-    { ...view(BOAT, "Boat repair"), id: BOAT },
-    { ...view(TAX, "Tax return"), id: TAX },
-  ];
-  ownerSteps = [
-    {
-      ...view(OWED, "Call the bank"),
-      id: OWED,
-      openSteps: [step(OWED, "Call the bank")],
-      steps: [step(OWED, "Call the bank")],
-    },
-  ];
+  book = [view(BOAT, "Boat repair"), view(TAX, "Tax return")];
+  ownerSteps = [view(OWED, "Call the bank", OWED)];
   observations = [noted(NOTED, "The bakery closes in January")];
   stored = [
     matterNowFixture({ delivery: "private", id: BOAT, title: "Boat repair" }),
@@ -146,12 +211,9 @@ beforeEach(() => {
   reply(SAID);
   spies = [
     ask,
-    spyOn(mattersMod, "readMatterBookAndRecords").mockImplementation((() =>
-      Promise.resolve({
-        book,
-        ownerSteps,
-        records: { observations, retired: new Map() },
-      })) as never),
+    spyOn(mattersMod, "readMatterBookAndRecords").mockImplementation(() =>
+      Promise.resolve(booked())
+    ),
     spyOn(indexReads, "readOpenMatters").mockImplementation(() => stored),
   ];
 });
@@ -171,11 +233,11 @@ test("life-first-message-once: his opening puts the prepared message in the thre
   await prepareFirstMessage(NOW);
   expect(ask).toHaveBeenCalledTimes(1);
   // Everything open is shown, whatever its age and even when Life follows it privately.
-  expect(
-    ["matters", "owed", "noted"].map((k) =>
-      (shownInput()[k] as { ref: string }[]).map((r) => r.ref)
-    )
-  ).toEqual([[BOAT, TAX], [OWED], [NOTED]]);
+  expect(shownInput()).toMatchObject({
+    matters: [{ ref: BOAT }, { ref: TAX }],
+    noted: [{ ref: NOTED }],
+    owed: [{ ref: OWED }],
+  });
 
   expect(await opened()).toBe(true);
   expect(entries()).toMatchObject([
@@ -246,6 +308,45 @@ test("life-first-message-asked-since: he asked after it was prepared, so it is n
   expect(await opened(at("11:01"))).toBe(true);
 });
 
+test("life-first-message-asked-while-reading: an ask that lands while the matters are read is not in the input, so the message is not offered", async () => {
+  whileReading((when) => {
+    asks("Book the boat repair", when.toISOString());
+  });
+  await prepareFirstMessage(at("09:00"));
+  expect(shownInput().asks).toEqual([]);
+  expect(readPreparedFirstMessage()?.message).toBe(SAID);
+  expect(await opened(at("09:01"))).toBe(false);
+  expect(entries()).toEqual([]);
+});
+
+test("life-first-message-deleted-while-reading: a deletion that lands while the matters are read refuses the message", async () => {
+  whileReading(deletes);
+  expect((await prepareFirstMessage(at("09:00"))).failed).toBe(1);
+  expect(readPreparedFirstMessage()).toBeUndefined();
+});
+
+test("life-first-message-file-alone: a file sent with no words is an ask, shown by its name", async () => {
+  const photo = [
+    { id: `file_${"a".repeat(64)}`, name: "hull.jpg", type: "image/jpeg" },
+  ];
+  await prepareFirstMessage(at("09:00"));
+  asks("", at("09:10").toISOString(), photo);
+  expect(await opened(at("09:11"))).toBe(false);
+  await prepareFirstMessage(at("11:00"));
+  expect(shownInput().asks).toMatchObject([{ files: "hull.jpg", words: "" }]);
+  expect(await opened(at("11:01"))).toBe(true);
+  // Sent after Life spoke first, it is what he did next.
+  writing(service.db, () =>
+    asks(
+      "",
+      at("11:05").toISOString(),
+      photo.map((f) => ({ ...f, name: "keel.jpg" }))
+    )
+  );
+  await prepareFirstMessage(at("11:06"), true);
+  expect(shownInput().said).toMatchObject([{ nextAsk: "keel.jpg" }]);
+});
+
 test("life-first-message-left-behind: a message whose replacement failed or never ran is not said once what it was shown changed", async () => {
   await prepareFirstMessage(at("09:00"));
   observations = [...observations, noted("obs_00000000000c", "Rain on Friday")];
@@ -296,7 +397,9 @@ test("nothing outdated: a record closed, changed or hidden since, a passed hour,
     v.id === BOAT ? { ...v, name: "Boat repair, paid" } : v
   );
   expect(await opened()).toBe(false);
-  book = was.map((v) => (v.id === BOAT ? { ...v, lifecycle: "closed" } : v));
+  book = was.map((v) =>
+    v.id === BOAT ? { ...v, lifecycle: "closed" as const } : v
+  );
   expect(await opened()).toBe(false);
   book = was;
   // Another matter moving changes nothing for this one.
@@ -309,19 +412,7 @@ test("nothing outdated: a record closed, changed or hidden since, a passed hour,
   await prepareFirstMessage(NOW);
   expect(await opened(new Date("2026-12-16T22:00:00Z"))).toBe(false);
 
-  appendJsonl(CORRECTIONS, Correction, [
-    {
-      at: new Date(NOW.getTime() + 1000).toISOString(),
-      cuts: [],
-      kind: "deleted",
-      oldHashes: [],
-      refs: ["obs_00000000000f"],
-      said: "0123456789abcdef",
-      schemaVersion: 1,
-      shown: [],
-      withSources: false,
-    } as never,
-  ]);
+  deletes(new Date(NOW.getTime() + 1000));
   expect(await opened()).toBe(false);
   expect(entries()).toEqual([]);
 });
@@ -387,12 +478,14 @@ test("a reply naming nothing, too much or what it was not shown is refused, neve
 
 test("the dry run says what Life would say and keeps nothing, even after Life spoke first today", async () => {
   await prepareFirstMessage(NOW);
+  const refs = readPreparedFirstMessage()?.refs;
+  expect(refs).toHaveProperty(BOAT);
   await opened();
-  rmSync(FIRST_MESSAGE_STATE);
+  rmSync(FIRST_MESSAGE_STATE, { force: true });
   ask.mockClear();
-  const said = await prepareFirstMessage(NOW, true);
-  expect(said).toMatchObject({
-    prepared: { message: SAID, refs: { [BOAT]: expect.any(String) } },
+  const dryRun = await prepareFirstMessage(NOW, true);
+  expect(dryRun).toMatchObject({
+    prepared: { message: SAID, refs: { [BOAT]: refs?.[BOAT] } },
     wouldAppear: false,
   });
   expect(ask.mock.calls[0]?.[0]).toMatchObject({ ephemeral: true });
@@ -413,11 +506,11 @@ test("his opening goes through the main session's path, starts no turn, and his 
   expect((await post({ opened: true, words: "Hi" })).status).toBe(400);
   const answers = await Promise.all(
     [post({ opened: true }), post({ opened: true })].map(async (r) =>
-      (await r).json()
+      z.object({ spoke: z.boolean() }).parse(await (await r).json())
     )
   );
   // Two openings at once say it once.
-  expect(answers.map((a) => a.spoke).toSorted()).toEqual([false, true]);
+  expect(answers.filter((a) => a.spoke)).toHaveLength(1);
   expect(service.db.query("select count(*) as n from turn").get()).toEqual({
     n: 0,
   });

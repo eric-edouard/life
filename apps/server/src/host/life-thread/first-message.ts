@@ -63,6 +63,7 @@ const STANDS_FOR = 2 * HOUR;
 /** What waits for his next opening: `message` null when Life chose to say nothing. */
 const Prepared = z
   .object({
+    /** The instant before anything it rests on was read. */
     built: z.iso.datetime(),
     day: z.string(),
     /** The digest of what the call was shown (`inputsOf`), the clock left out. */
@@ -122,7 +123,9 @@ const asleepUntilOf = (m: MatterNow | undefined, now: Date) => {
     ...m.steps.map((s) => (s.ending ? undefined : s.due)),
   ];
   return until !== undefined &&
-    dues.every((d) => !d || Date.parse(d) >= Date.parse(until))
+    dues.every(
+      (d) => typeof d !== "string" || Date.parse(d) >= Date.parse(until)
+    )
     ? until
     : undefined;
 };
@@ -159,7 +162,7 @@ async function readFirstMessageRecords(people: People, now: Date) {
       if (
         m === undefined ||
         m.dismissedAt !== undefined ||
-        (m.snoozedUntil && Date.parse(m.snoozedUntil) > now.getTime())
+        Date.parse(m.snoozedUntil ?? "") > now.getTime()
       ) {
         return [];
       }
@@ -202,7 +205,7 @@ async function readFirstMessageRecords(people: People, now: Date) {
         !held.has(o.id) &&
         !records.retired.has(o.id) &&
         !hidden.includes(o.source.channel) &&
-        !hiddenIds?.has(o.id)
+        hiddenIds?.has(o.id) !== true
     )
     .map((o) => ({
       kind: o.type,
@@ -222,6 +225,9 @@ async function readFirstMessageRecords(people: People, now: Date) {
   };
 }
 
+/** Who put each reaction on an entry, as its row keeps them. */
+const Reactions = z.array(z.object({ by: z.string(), with: z.string() }));
+
 /** What passed between him and Life lately, oldest first: Life's first messages with what he did with them, and his last asks. */
 const readThread = (now: Date) => {
   const read = readAgentServiceStore((db) => {
@@ -231,14 +237,18 @@ const readThread = (now: Date) => {
     return {
       asks: ownerAsksSince(db, today)
         .filter((e) => !isGoneOf(gone, e))
-        .map((e) => ({ at: localTime(e.at), words: e.words })),
+        .map((e) => ({
+          at: localTime(e.at),
+          files: e.files ?? undefined,
+          words: e.words,
+        })),
       hasSpoken: hasSpokenFirstSince(db, today),
       said: firstMessagesSince(db, since, DAY)
         .filter((e) => !isGoneOf(gone, e))
         .map((e) => ({
           at: localTime(e.at),
           nextAsk: e.next ?? undefined,
-          reactions: (JSON.parse(e.reactions) as { by: string; with: string }[])
+          reactions: Reactions.parse(JSON.parse(e.reactions))
             .filter((r) => r.by === "owner")
             .map((r) => r.with),
           said: e.said,
@@ -319,7 +329,7 @@ const isStale = (
 export async function readFirstMessageToSay(now: Date) {
   const prepared = readPreparedFirstMessage();
   const thread = readThread(now);
-  if (!prepared?.message || !thread || thread.hasSpoken) {
+  if (typeof prepared?.message !== "string" || !thread || thread.hasSpoken) {
     return undefined;
   }
   return isStale(prepared, await readFirstMessageInput(thread, now), now)
@@ -366,7 +376,8 @@ export async function prepareFirstMessage(now = clock(), isDryRun = false) {
         [...shown.keys()].map((unit) => ({ source: "memory", unit }))
       ),
     });
-    refuseIfDeletedSince(step.now);
+    // Since `now`, before any read: what came while they ran may be missing from them.
+    refuseIfDeletedSince(now);
     const { until: hour, ...said } = firstMessageOf(reply, shown);
     const until = hour === null ? null : dayStart(input.today, undefined, hour);
     const isPast = until !== null && until.getTime() <= now.getTime();
@@ -375,7 +386,7 @@ export async function prepareFirstMessage(now = clock(), isDryRun = false) {
     }
     return {
       ...said,
-      built: step.now.toISOString(),
+      built: now.toISOString(),
       day: input.today,
       inputs,
       until: until === null || isPast ? null : until.toISOString(),
@@ -386,7 +397,7 @@ export async function prepareFirstMessage(now = clock(), isDryRun = false) {
     writePrivate(FIRST_MESSAGE_STATE, JSON.stringify(prepared));
   }
   return {
-    ...step.end({ said: prepared?.message ? 1 : 0 }),
+    ...step.end({ said: typeof prepared?.message === "string" ? 1 : 0 }),
     prepared,
     shown: {
       matters: input.matters.length,

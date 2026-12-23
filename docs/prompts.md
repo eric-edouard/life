@@ -1862,7 +1862,7 @@ The user message:
 - `noted`: what Life noticed since yesterday that is on none of these.
 - On every step and note, `recordedOn` is the day it was said or seen, never when it is due. `due` is only ever a date: an hour stands in `text` alone. A "today", "tomorrow" or weekday in `text` counts from `recordedOn`: "tomorrow", recorded yesterday, is today.
 - `said`: what you said first on earlier days, with {{owner}}'s `reactions` and `nextAsk`, what {{owner}} asked Life in the day after.
-- `asks`: the last things {{owner}} asked Life and everything asked today, in {{owner}}'s words, each with its local time.
+- `asks`: the last things {{owner}} asked Life and everything asked today, in {{owner}}'s words, each with its local time and the names of any `files` sent with it.
 - `instructions`: {{owner}}'s standing instructions.
 
 ## The message

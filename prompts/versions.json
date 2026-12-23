@@ -80,7 +80,7 @@
   "life-first-message.v1.md": {
     "receipt": "prompts/rechecks/life-first-message.json",
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage life-first-message: 5/5 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs, 23 Dec 2026)",
-    "sha256": "6f9bb867cd532c038752bbfcd0e3d65daacac58d6e5c0b459ad1269084bd8dd6"
+    "sha256": "7e5f7d26999b3fb0fd35e8aa6b07807f96f345a8f35f9ecc28d28794e337277f"
   },
   "life-voice.v1.md": {
     "rechecked": "none: life-voice.md renamed, text unchanged (10 Dec 2026)",

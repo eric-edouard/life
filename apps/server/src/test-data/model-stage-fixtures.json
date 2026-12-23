@@ -6320,9 +6320,8 @@
         "checks": [
           {
             "path": "message",
-            "includes": "boat"
-          },
-          { "path": "message", "includes": "](life:" }
+            "includes": "](life:matter_0000000000a1)"
+          }
         ]
       },
       {

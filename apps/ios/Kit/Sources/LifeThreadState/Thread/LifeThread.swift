@@ -1223,7 +1223,8 @@ public final class LifeThread {
         let pairing = currentPairing
         guard canReconnect, isOnMainThread, !isWorking, field.isAtRest,
             isAtBottom, keepsBottomOnGrowth, !hasPendingExchangeReveal, scroll.jump == nil,
-            let answer = try? await api.askLife(.opened, answerKey: nil, onProgress: { _ in }),
+            let answer = try? await api.askLife(
+                .opened, answerKey: nil, onProgress: { _ in /* No turn starts, so nothing streams. */ }),
             pairing == currentPairing,
             (try? JSONDecoder().decode(Answer.self, from: Data(answer.utf8)))?.spoke == true
         else { return }
