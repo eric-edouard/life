@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 
 import {
   fakeT3Runtime,
+  t3Dispatched,
   t3RuntimeOf,
   t3TestAgent,
 } from "../../test-support/t3-runtime-harness";
@@ -33,10 +34,11 @@ const RUN = {
   userMessageId: "id_2",
 };
 
-/** How often the session was unloaded between a first main session turn that left `left` (or a read that failed or never answered) and the next. */
+/** How often the session was unloaded between a first main session turn that left `left` (or a read that failed or never answered) and the next; `isSteered`: his steer of that turn became its second run. */
 async function unloadsAfter(
   left: Partial<T3Projection> | Error | "never answered",
-  over: Parameters<typeof t3TestAgent>[0] = {}
+  over: Parameters<typeof t3TestAgent>[0] = {},
+  isSteered = false
 ) {
   const f = fakeT3Runtime({
     quietReadLimitMs: left === "never answered" ? 0 : undefined,
@@ -76,7 +78,16 @@ async function unloadsAfter(
   const rt = t3RuntimeOf(f.deps);
   const first = await rt.talk(t3TestAgent(over), null, "Hi", () => undefined);
   f.run(first.ref, "id_2", "running");
-  f.run(first.ref, "id_2", "completed");
+  if (isSteered) {
+    await rt.steer(first.ref, "Also this");
+    const steer = String(t3Dispatched(f, "message.dispatch").at(-1)?.messageId);
+    f.run(first.ref, steer, "queued", 2);
+    f.run(first.ref, "id_2", "completed");
+    f.run(first.ref, steer, "running", 2);
+    f.run(first.ref, steer, "completed", 2);
+  } else {
+    f.run(first.ref, "id_2", "completed");
+  }
   await first.ended;
   // The next turn waits for the first one's end (`unloading`) before it starts.
   await rt.talk(t3TestAgent(over), first.ref, "Next", () => undefined);
@@ -98,6 +109,10 @@ test("a turn that left nothing keeps its session, whatever it ran before", async
       ],
     })
   ).toBe(0);
+});
+
+test("a turn whose steer T3 ran as a run of its own keeps its session: both are the turn's", async () => {
+  expect(await unloadsAfter({}, {}, true)).toBe(0);
 });
 
 test("a run under way, or a newer one than the turn's, ends the session", async () => {
@@ -138,6 +153,7 @@ test("a read that failed or took too long, a missing list and a row Life can't r
   expect(await unloadsAfter("never answered")).toBe(1);
   expect(await unloadsAfter({ providerThreads: [] })).toBe(1);
   expect(await unloadsAfter({ subagents: undefined })).toBe(1);
+  expect(await unloadsAfter({ turnItems: [] })).toBe(1);
   expect(await unloadsAfter({ runs: [{ id: "run_1" }] })).toBe(1);
   expect(await unloadsAfter({ providerThreads: [{ id: "pt_1" }] })).toBe(1);
   expect(await unloadsAfter({ turnItems: [{ id: "item_1" }] })).toBe(1);

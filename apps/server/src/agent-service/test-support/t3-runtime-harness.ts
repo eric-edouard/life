@@ -152,7 +152,14 @@ export function fakeT3Runtime(
             providerTurns: [],
             runs: [...(runsOf.get(threadId)?.values() ?? [])],
             subagents: [],
-            turnItems: [],
+            turnItems: [
+              {
+                id: "item_0",
+                runId: "run_1",
+                status: "completed",
+                type: "user_message",
+              },
+            ],
             ...o.threads?.[threadId],
           });
     },

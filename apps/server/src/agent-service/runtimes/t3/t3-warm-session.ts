@@ -51,6 +51,10 @@ export function whyNotKeptWarm(
   if (threads.some((t) => t.pendingBackgroundTasks.length > 0)) {
     return "a background task";
   }
+  // A turn always has his message: an empty list is one Life didn't get.
+  if (items.length === 0) {
+    return "no turn items";
+  }
   const item = items.find(
     (i) => BACKGROUND_ITEMS.has(i.type) && !SETTLED.has(i.status)
   );
