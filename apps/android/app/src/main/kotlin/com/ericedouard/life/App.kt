@@ -21,6 +21,7 @@ import com.ericedouard.life.evidence.EvidencePage
 import com.ericedouard.life.evidence.EvidenceReads
 import com.ericedouard.life.files.FileIntake
 import com.ericedouard.life.files.FileTray
+import com.ericedouard.life.files.OPENED
 import com.ericedouard.life.maclink.AppMacLink
 import com.ericedouard.life.messaging.ChatPage
 import com.ericedouard.life.messaging.Chats
@@ -243,8 +244,8 @@ class App(application: Application) : AndroidViewModel(application) {
             withContext(Dispatchers.IO) {
                 store.reads.dropOthers()
                 store.files.dropOthers()
-                // What the app's end cut as it was copied.
-                File(application.cacheDir, ADDING).deleteRecursively()
+                // What the app's end cut as it was copied, or left open.
+                for (cut in listOf(ADDING, OPENED)) File(application.cacheDir, cut).deleteRecursively()
                 store.api()?.let { store.reads.read(it.pairingId, DESIGN) }
             }?.let(Design::of)?.let { design = it }
         }

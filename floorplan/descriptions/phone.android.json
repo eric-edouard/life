@@ -368,6 +368,10 @@
       "name": "Android file copying",
       "description": "Copies what the owner picked, took or shared into the app, shrinks pictures and says what stayed out."
     },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/files/FilePage.kt": {
+      "name": "Android file page",
+      "description": "Shows one file of the thread full page: a photo to zoom, or any other file to open in the phone's app for it."
+    },
     "apps/android/app/src/main/kotlin/com/ericedouard/life/files/FilePictures.kt": {
       "name": "Android small pictures",
       "description": "Reads the small picture a file tile shows."

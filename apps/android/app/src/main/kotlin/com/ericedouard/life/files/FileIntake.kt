@@ -82,7 +82,7 @@ class FileIntake(private val context: Context, private val toasts: Toasts) {
             val isOurs = uri.authority.orEmpty().substringAfterLast('@').startsWith(context.packageName)
             if (uri.scheme != ContentResolver.SCHEME_CONTENT || (isOurs && from != From.Camera)) throw CannotTake(name, UNREADABLE)
             val type = resolver.getType(uri)
-            name = if (from == From.Photos || from == From.Camera) "Photo.jpg" else plainName(nameOf(resolver, uri))
+            name = if (from == From.Photos) "Photo.jpg" else plainName(nameOf(resolver, uri))
             if (type == DocumentsContract.Document.MIME_TYPE_DIR) throw CannotTake(name, "Life takes files, not folders.")
             if (!item.folder.mkdir()) throw IOException("no folder")
             val stream = resolver.openInputStream(uri) ?: throw CannotTake(name, UNREADABLE)

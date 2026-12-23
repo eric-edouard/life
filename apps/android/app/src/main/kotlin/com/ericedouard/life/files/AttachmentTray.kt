@@ -31,7 +31,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -119,14 +121,18 @@ private fun FileWords(name: String, size: Long?) {
     size?.let { BasicText(Formatter.formatShortFileSize(LocalContext.current, it), style = small(brand.muted)) }
 }
 
-/** The photos and files of his sent ask, over his words: the phone's copy, else Life's. */
+/** The photos and files of his sent ask, over his words: the phone's copy, else Life's. A tap opens one full page. */
 @Composable
-fun SentFiles(files: List<ThreadFile>, tray: FileTray) {
+fun SentFiles(files: List<ThreadFile>, tray: FileTray, open: (ThreadFile) -> Unit) {
     val brand = Brand.current
     Row(Modifier.horizontalScroll(rememberScrollState(), reverseScrolling = true), Arrangement.spacedBy(8.dp)) {
         files.forEach { file ->
             val picture = if (file.isImage) smallPicture(file.id) { tray.onPhone(file) } else null
-            Box(Modifier.clip(RoundedCornerShape(Brand.block)).background(brand.tint).clearAndSetSemantics { contentDescription = file.name }) {
+            Box(Modifier.clip(RoundedCornerShape(Brand.block)).background(brand.tint).clickable { open(file) }.clearAndSetSemantics {
+                contentDescription = file.name
+                role = Role.Button
+                onClick("Open") { open(file); true }
+            }) {
                 if (picture != null) Image(picture, contentDescription = null, Modifier.size(TILE * 1.4f), contentScale = ContentScale.Crop)
                 else Row(Modifier.width(TILE * 2.4f).padding(12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                     Icon(painterResource(if (file.isImage) R.drawable.ic_photo else R.drawable.ic_doc), contentDescription = null, Modifier.size(24.dp), tint = brand.muted)

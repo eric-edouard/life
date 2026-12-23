@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Where the camera app writes the photo he takes for Life: nothing else of Life's can be named through this. -->
-<paths>
-    <cache-path name="camera" path="camera/" />
-</paths>

@@ -26,13 +26,30 @@ class AttachmentPictures : Pictures() {
         see("Camera")
     }
 
-    @Test fun sent() = picture("thread-sent-files", "Life", "An ask he sent with a photo and a note, over his words, then one of a photo alone.", Light, Dark, life = {
+    @Test fun sent() = picture("thread-sent-files", "Life", "An ask he sent with a photo and a note, over his words, then one of a photo alone.", Light, Dark, life = ::asked) {
+        see("low sun")
+    }
+
+    @Test fun photo() = picture("file-photo", "A photo, full page", "The photo of his ask, whole, on the page's own ground.", Light, Dark, life = ::asked) {
+        see("low sun")
+        tapIcon("Hill.jpg")
+        seeIcon("Back")
+        waitUntilGone("Opening the file")
+    }
+
+    @Test fun other() = picture("file-other", "A file, full page", "A note this app does not draw: its name, its size, and Open, in the phone's app for it.", life = ::asked) {
+        see("low sun")
+        tapIcon("Boiler quote.txt")
+        see("Open")
+    }
+
+    private fun asked(): MadeUpLife {
         val hill = file("a", "Hill.jpg", "image/jpeg", 48_000)
-        MadeUpLife(mapOf("read_life_conversation" to MadeUpDay.thread(listOf(
+        return MadeUpLife(mapOf("read_life_conversation" to MadeUpDay.thread(listOf(
             carrying(MadeUpDay.turn(1, "08:10", "Is this quote fair?", "It is 200 euros over the last two you had."), hill, file("b", "Boiler quote.txt", "text/plain", 2_250)),
             carrying(MadeUpDay.turn(2, "08:14", "", "A hill under a low sun."), hill),
         ))))
-    }) { see("low sun") }
+    }
 
     private fun file(id: String, name: String, type: String, size: Int): Map<String, Any> = mapOf("id" to "file_" + id.repeat(64), "name" to name, "type" to type, "size" to size)
 

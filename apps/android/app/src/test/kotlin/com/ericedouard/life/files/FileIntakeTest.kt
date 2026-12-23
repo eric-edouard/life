@@ -24,6 +24,14 @@ class FileIntakeTest {
         assertEquals("Photo.jpg", FileIntake.jpegName(".heic"))
     }
 
+    /** The name of the copy another app reads: never a way out of its folder. */
+    @Test fun aNameIsNeverAPath() {
+        assertEquals("Lease.pdf", diskName("Lease.pdf"))
+        assertEquals("_.._shared_prefs", diskName("../../shared_prefs").also { assertEquals(false, '/' in it) })
+        for (odd in listOf("..", ".", "", " ")) assertEquals("File", diskName(odd))
+        assertEquals(".pdf", "x".repeat(300).plus(".pdf").let(::diskName).takeLast(4))
+    }
+
     @Test fun whatStaysOutIsSaidWithWhy() {
         assertNull(FileIntake.toastOf(emptyList()))
         val one = LeftOut("Trip", "Life takes files, not folders.")

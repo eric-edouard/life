@@ -48,6 +48,7 @@ import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.connector.FailureAction
 import com.ericedouard.life.connector.Handed
+import com.ericedouard.life.files.FilePage
 import com.ericedouard.life.files.SentFiles
 import com.ericedouard.life.settings.SettingsPage
 import com.ericedouard.life.ui.Brand
@@ -115,7 +116,7 @@ private fun Question(entry: ThreadEntry, app: App, isLatest: Boolean) {
         Modifier.fillMaxWidth().padding(start = design[DesignBasic.OwnerInset].dp),
         verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.End,
     ) {
-        if (entry.files.isNotEmpty()) SentFiles(entry.files, app.tray)
+        if (entry.files.isNotEmpty()) SentFiles(entry.files, app.tray) { app.pages.open(FilePage(it)) }
         if (entry.words.isNotEmpty()) Box {
             BasicText(
                 entry.words,
