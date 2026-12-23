@@ -34,6 +34,7 @@ struct CompactTabBar: View {
         .background(alignment: .top) {
             LensTabs(selection: $selection, reselected: reselected)
                 .frame(width: Metrics.CompactTab.bar.width, height: Metrics.CompactTab.bar.height, alignment: .top)
+                .accessibilityHidden(true)
                 .padding(.top, (Metrics.CompactTab.pillHeight - Metrics.CompactTab.bar.height) / 2)
         }
         .haptic(.selection, trigger: selection)
