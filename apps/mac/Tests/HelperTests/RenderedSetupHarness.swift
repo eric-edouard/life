@@ -23,7 +23,7 @@ internal enum RenderedSetupHarness {
 
     internal static func makeInfo(
         started: Bool, paired: Bool, aiOverview: [String: Any]? = nil, fullDiskAccess: Bool? = true,
-        transcriptionStatus: String? = nil
+        transcriptionStatus: String? = nil, merging extra: [String: Any] = [:]
     ) throws -> Info {
         let raw: Data = try Data(contentsOf: wireFixturesDir.appending(path: "life_app.json"))
         var obj: [String: Any] = try #require(JSONSerialization.jsonObject(with: raw) as? [String: Any])
@@ -38,6 +38,7 @@ internal enum RenderedSetupHarness {
         obj["supervised"] = []
         obj["status"] = ["key": "made-up", "url": "http://invalid.test/"]
         if let aiOverview { obj["aiOverview"] = aiOverview }
+        obj.merge(extra) { _, new in new }
         let encoded: Data = try JSONSerialization.data(withJSONObject: obj)
         return try JSONDecoder.life().decode(Info.self, from: encoded)
     }
@@ -87,6 +88,7 @@ internal enum RenderedSetupHarness {
         languageMode: @escaping @MainActor ([String], Bool) async -> Result<LanguageMode, HelperReadFailure> = { _, _ in
             .failure(.unreachable)
         },
+        playClip: @escaping @MainActor (Data?) -> Bool = { _ in true },
         run: @escaping @MainActor ([String], String?) async -> SetupHost.Ran
     ) -> SetupHost {
         SetupHost(
@@ -110,7 +112,8 @@ internal enum RenderedSetupHarness {
             },
             qrImage: { QR.image($0) },
             defaults: defaults,
-            sleep: sleep)
+            sleep: sleep,
+            playClip: playClip)
     }
 
     internal static func accessibilityTree(of root: AnyObject) -> [AnyObject] {

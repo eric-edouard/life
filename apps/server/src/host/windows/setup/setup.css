@@ -356,6 +356,55 @@ h2.q {
   border-radius: var(--block-radius);
 }
 
+/* the voice step: the sentence to read, the wait for it, and the clip he plays */
+.hint {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.big {
+  font-size: 20px;
+  font-weight: 550;
+  line-height: 1.4;
+}
+
+.wait {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-size: 14.5px;
+  color: var(--muted);
+}
+
+.wait .clock {
+  margin-left: 0;
+}
+
+.clip {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+
+.play {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  color: var(--on);
+  background: var(--fg);
+  border-radius: 22px;
+}
+
+#skip.quiet {
+  height: 44px;
+  padding: 0 8px;
+  font-size: 14.5px;
+  font-weight: 450;
+}
+
 .kv {
   display: flex;
   align-items: center;
@@ -586,6 +635,10 @@ h2.q {
 .opt .state {
   margin-left: 6px;
   font-size: 12.5px;
+}
+
+.opts[inert] {
+  opacity: 0.5;
 }
 
 .opt .state:not(.ok, .ai) {
@@ -875,6 +928,75 @@ h2.q {
     center / contain no-repeat;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2'%3E%3Crect x='5' y='11' width='14' height='10' rx='2'/%3E%3Cpath d='M8 11V7a4 4 0 0 1 8 0v4'/%3E%3C/svg%3E")
     center / contain no-repeat;
+}
+
+.priv.eye::before {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2'%3E%3Cpath d='M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2'%3E%3Cpath d='M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E");
+}
+
+.priv.link::before {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'%3E%3Cpath d='M9 17H7A5 5 0 0 1 7 7h2M15 7h2a5 5 0 0 1 0 10h-2M8 12h8'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'%3E%3Cpath d='M9 17H7A5 5 0 0 1 7 7h2M15 7h2a5 5 0 0 1 0 10h-2M8 12h8'/%3E%3C/svg%3E");
+}
+
+/* the web address: its name drawn large between the scheme and the domain, and where that name stands under it */
+.web-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  font-size: 22px;
+  font-weight: 500;
+}
+
+.web-line b {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.web-line span {
+  color: var(--muted);
+}
+
+.web-line span:first-child {
+  margin-right: 2px;
+  font-size: 15px;
+}
+
+.web-line input {
+  flex: 0 1 auto;
+  min-width: 5ch;
+  max-width: 100%;
+  padding: 2px 0;
+  font: inherit;
+  font-weight: 600;
+  color: var(--fg);
+  outline: 0;
+  background: none;
+  border: 0;
+  field-sizing: content;
+}
+
+.web-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  min-height: 36px;
+}
+
+.web-status .say:first-child,
+.web-status .why:first-child,
+.web-status .spin + .say {
+  flex: 1;
+}
+
+.web-status .ok {
+  color: var(--ok);
+}
+
+.web-names {
+  flex-basis: 100%;
 }
 
 /* a step's own failure, and the one fix it offers */

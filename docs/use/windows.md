@@ -12,9 +12,10 @@ Life starts every time you sign in. It carries its own git, Google command line,
 nothing else.
 
 Click the **L** to see how Life is doing: its rows,
-**Agent accounts…** to sign in the AI accounts your agents run on,
+**AI accounts…** to sign in the AI accounts your agents run on,
 **Set up Life…** to reopen setup,
 **Pair an app…** to pair your phone or another app,
+**Teach Life your voice…** so “Hey Life” answers you alone,
 and **Quit Life**. While something needs you, the **L** carries a flag.
 
 ## Sign in with Claude
@@ -28,7 +29,7 @@ If sign-in stalls, choose **Cancel** and **Try again**. After a failed attempt y
 **Set up Claude later** (or the account you picked) and pair your phone. Return to **Set up Life…** to finish signing in before using memory.
 
 ChatGPT and Claude also set the default for Ask Life unless you already chose one. DeepSeek alone covers memory only.
-If Ask Life needs another sign-in, open **Agent accounts…** from the **L** menu or **Agent accounts** on the last setup page.
+If Ask Life needs another sign-in, open **AI accounts…** from the **L** menu or **AI accounts** on the last setup page.
 Find Claude and choose **Sign in** if needed. If the browser gives you a code, copy it, return to that same
 Life tab and paste it into the field under Claude. Choose **Continue**. Wait for **Signed in**, then try
 your question again. Leave other accounts alone. Never share a sign-in code.
@@ -91,7 +92,13 @@ Switching between cloud and local speech reuses what is installed.
 
 ## Teach Life your voice
 
-Recording a phrase needs local speech: its check that only one person speaks uses the local models.
+“Hey Life” answers only your voice. Once your phone is paired and voice is set up, setup asks you to read one
+sentence near your pendant, on your own. It can take a minute to reach this PC. Play what Life heard, then
+choose **That’s me**. **Not me** saves nothing and listens again. Open it later from **Teach Life your voice…** in
+the **L** menu.
+
+You can also do it from your phone. Recording a phrase there needs local speech: its check that only one person
+speaks uses the local models.
 Once local speech is ready, open **Settings → Your voice** on the paired iPhone.
 Choose **Start with pendant** and wait for **Speak now**, or record on the iPhone. Read the phrase alone,
 listen back, confirm it’s just you and save. Life keeps a voice reference on the PC.

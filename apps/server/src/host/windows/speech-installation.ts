@@ -4,8 +4,11 @@ import { errorOf } from "../../core/log-line";
 import { settings } from "../../core/settings";
 import type { SetupRunner } from "../platform/children";
 import { REFUSED_HELPER } from "../platform/children";
-import { retryAfter } from "../platform/speech-install";
-import { isRecognitionInstalled } from "../platform/speech-windows";
+import { recordInstalling, retryAfter } from "../platform/speech-install";
+import {
+  isRecognitionInstalled,
+  speechPaths,
+} from "../platform/speech-windows";
 import type { SetupReporter } from "../setup/setup-reporting";
 import { readSupervisedVoice } from "../status/app-answer";
 
@@ -141,6 +144,8 @@ export function speechInstallation(
     };
     const before = active?.ended;
     latest = job;
+    // Before the helper writes its own first line: what reads the record in between would find no install at all.
+    recordInstalling(speechPaths().home, job.line);
     const current = { controller, ended: Promise.resolve(), job };
     active = current;
     current.ended = install(job, controller, before);

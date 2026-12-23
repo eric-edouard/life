@@ -11,6 +11,7 @@ struct MenuBar: View {
     let updates: MacUpdates?
     let openLife, quit: () -> Void
     @State private var checked = false
+    @State private var didDiagnosticsFail = false
 
     private func retry(_ id: Supervisor.Failure.ID) { Task { await supervisor.retry(id) } }
 
@@ -241,12 +242,19 @@ struct MenuBar: View {
             .fixedSize()
             .menuRow()
             setupButton("AI accounts…", step: .agents)
-            setupButton("Set up Life…", step: supervisor.info?.started == true ? .sources : nil)
+            setupButton("Set up Life…", step: Setup.startPage(supervisor.info))
             setupButton("Pair an app…", step: .pair)
+            if supervisor.info?.started == true { setupButton("Teach Life your voice…", step: .voice) }
             if let updates { UpdateRow(updates: updates) }
             Button("Save diagnostics") { exportDiagnostics() }
                 .buttonStyle(.plain)
                 .menuRow()
+            if didDiagnosticsFail {
+                Text("Life couldn’t save diagnostics.")
+                    .font(Brand.sans(Brand.FontSize.small))
+                    .foregroundStyle(Brand.flag)
+                    .menuRow()
+            }
             Button("Quit Life", action: quit)
                 .buttonStyle(.plain)
                 .menuRow()
@@ -265,8 +273,10 @@ struct MenuBar: View {
             let url: URL = try DiagnosticsExport.writeArchive(
                 to: downloads, summary: summary, events: SetupWindow.recentDiagnosticsEvents)
             NSWorkspace.shared.activateFileViewerSelecting([url])
+            didDiagnosticsFail = false
         } catch {
             HelperRead.log(error)
+            didDiagnosticsFail = true
         }
     }
 

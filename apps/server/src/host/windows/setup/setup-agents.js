@@ -1,5 +1,8 @@
 // Codex management controls, AI accounts rendering, and shared HTML helpers for the Windows setup page (`setup.js`).
 
+/** A setup he stopped: what he can do now, by the buttons' own names. */
+export const CANCELLED = "Cancelled. Try again, or press Change account.";
+
 /** @param {unknown} text */
 export const esc = (text) =>
   (typeof text === "string" ||
@@ -353,17 +356,17 @@ const updateCodexWait = (ctx, line, text) => {
 /** @param {CodexCtx} ctx
  * @param {{ wait: string, why: string }} line
  * @param {{ aborted?: boolean, code: number, error?: string }} out */
-const finishCodexInstallLine = async (ctx, line, out) => {
+const finishCodexInstallLine = (ctx, line, out) => {
   if (out.aborted === true) {
-    return { ok: false, why: "Cancelled." };
+    return { ok: false, why: CANCELLED };
   }
   if (out.code !== 0) {
     const why =
       out.error !== undefined && out.error !== "" ? out.error : line.why;
     return { ok: false, why };
   }
+  // The models load only when he asks for them (Refresh models): trying each one takes a while, and Life is ready now.
   patchCodex(ctx.state, { codexStatus: "", codexWhy: "" });
-  await loadCodexModels(ctx);
   return { ok: true };
 };
 
@@ -382,7 +385,7 @@ const runCodexInstallLine = async (ctx, line) => {
       (text) => updateCodexWait(ctx, line, text),
       controller.signal
     );
-    return await finishCodexInstallLine(ctx, line, out);
+    return finishCodexInstallLine(ctx, line, out);
   } finally {
     Object.assign(ctx.aborts, { ai: undefined });
   }
@@ -456,7 +459,7 @@ export const createCodexActions = (deps) => {
       const line = {
         fix: "Try again",
         run: () => runCodexInstallLine(ctx, line),
-        t: "Install and sign in to Codex",
+        t: "Sign in with ChatGPT",
         wait: "Checking Codex…",
         why: "Codex couldn’t finish setup.",
       };
@@ -1119,7 +1122,7 @@ const agentMarkHtmlOf = (instanceId) => {
  * @param {unknown} [rawState] */
 export function agentsPage(rawState) {
   const lead =
-    '<p class="lead">Sign in to the subscription you chose in setup. If you have several accounts, pick one in Settings › Agents › Agents run on.</p>';
+    '<p class="lead">Manage the accounts your agents run on and the account Life uses for memory.</p>';
   const summary = overviewTileOf(aiOverviewOf(rawState));
   if (AGENTS.rows === undefined) {
     return `${mark()}<h2 class="q">AI accounts</h2>${lead}${summary}<div class="say">${AGENTS.why === "" ? "Checking accounts…" : ""}</div>${whyLine(AGENTS.why)}`;

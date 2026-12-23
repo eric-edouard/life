@@ -131,7 +131,7 @@ internal struct AIAccountsRenderedUITests {
         await RenderedSetupHarness.pump(hosting)
 
         let text: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
-        #expect(text.contains("Which account do you want to use?"))
+        #expect(text.contains("Which AI should Life use for memory?"))
         #expect(!text.contains("Agent accounts"))
         #expect(RenderedSetupHarness.findButton(named: "Link ChatGPT login", in: hosting) == nil)
     }

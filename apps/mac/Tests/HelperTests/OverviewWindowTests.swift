@@ -291,7 +291,7 @@ internal struct OverviewWindowTests {
         #expect(SetupWindow.showUnsavedKey(supervisor: fake.supervisor))
         #expect(SetupWindow.open != nil && setup.step == .backup && setup.backupKey == "MADE-UP-RECOVERY-KEY")
 
-        setup.savedKey()
+        await setup.savedKey()
         #expect(setup.backupKey == nil && SetupWindow.open == nil && OverviewWindow.window != nil)
         #expect(!SetupWindow.showUnsavedKey(supervisor: fake.supervisor))
     }
@@ -324,7 +324,7 @@ internal struct OverviewWindowTests {
         #expect(setup.paired && setup.step == .backup && setup.closingState == nil)
         #expect(SetupWindow.open != nil && OverviewWindow.window == nil)
 
-        setup.savedKey()
+        await setup.savedKey()
         #expect(setup.backupKey == nil && setup.closingState == .connected)
         #expect(SetupWindow.open == nil && OverviewWindow.window != nil)
     }

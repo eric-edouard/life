@@ -87,7 +87,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         isGuessing = supervisor.info == nil
         let needsSetup =
             supervisor.info.map { Setup.needsSetup($0) } ?? !UserDefaults.standard.bool(forKey: Setup.reachedEnd)
-        if needsSetup { SetupWindow.show(supervisor: supervisor) } else { OverviewWindow.show(supervisor: supervisor) }
+        if needsSetup { showSetup() } else { OverviewWindow.show(supervisor: supervisor) }
+    }
+
+    /// Unfinished setup, at the recovery key an earlier run left unsaved when there is one.
+    private func showSetup() {
+        SetupWindow.show(supervisor: supervisor, step: supervisor.info.flatMap { Setup.unsavedKeyPage($0) }?.rawValue)
     }
 
     /// The helper's first answer: an installation set up before the map existed is known as such, and a window opened on a
@@ -97,9 +102,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !needsSetup { UserDefaults.standard.set(true, forKey: Setup.reachedEnd) }
         guard isGuessing else { return }
         isGuessing = false
-        if needsSetup, OverviewWindow.window != nil {
+        let isKeyBehind = SetupWindow.open != nil && Setup.unsavedKeyPage(info) != nil
+        if needsSetup, OverviewWindow.window != nil || isKeyBehind {
             OverviewWindow.close()
-            SetupWindow.show(supervisor: supervisor)
+            showSetup()
         } else if !needsSetup, SetupWindow.open != nil {
             SetupWindow.close()
             OverviewWindow.show(supervisor: supervisor)

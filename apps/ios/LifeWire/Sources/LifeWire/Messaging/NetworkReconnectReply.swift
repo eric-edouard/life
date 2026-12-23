@@ -5,13 +5,13 @@ public enum NetworkReconnectReply: Decodable, Equatable, Sendable, ParsedRead {
     /// Bridge finished linking for `network`.
     case done(network: String)
     /// Bridge wants the owner to answer or view `step`.
-    case step(NetworkReconnectStep)
+    case step(BridgeSignInStep)
     /// Bridge wait timed out for this poll; keep polling with the same step.
     case waiting(loginId: String, stepId: String)
 
     private struct WireReply: Decodable {
         let status: String
-        let step: NetworkReconnectStep?
+        let step: BridgeSignInStep?
         let loginId: String?
         let stepId: String?
         let network: String?

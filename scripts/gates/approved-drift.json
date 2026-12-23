@@ -86,11 +86,11 @@
   },
   {
     "after": [
-      "\"/^\\\\{\\\"click\\\":\\\"(agent-accounts|pair-an-app|quit|set-up-life)\\\"\\\\}$/\""
+      "\"/^\\\\{\\\"click\\\":\\\"(agent-accounts|pair-an-app|quit|set-up-life|teach-your-voice)\\\"\\\\}$/\""
     ],
     "before": ["\"/^\\\\{\\\"click\\\":\\\"(pair-an-app|quit)\\\"\\\\}$/\""],
     "key": "const:CLICK",
-    "ruling": "12 Dec 2026 owner instruction to ship the debt backlog (#3106). #2878 adds a separate Set up Life action to the Windows tray. The owner approved on 20 Dec 2026 (\"Yes approve\") #3860 adding Agent accounts…, the Mac menu bar's entry, which opens setup's agents page. Pair an app and Quit remain available."
+    "ruling": "12 Dec 2026 owner instruction to ship the debt backlog (#3106). #2878 adds a separate Set up Life action to the Windows tray. The owner approved on 20 Dec 2026 (\"Yes approve\") #3860 adding Agent accounts…, the Mac menu bar's entry, which opens setup's agents page. Pair an app and Quit remain available. Then the owner's pick of 22 Dec 2026 (setup teaches Life your voice through the pendant, design option A, #4633): the tray opens the voice step."
   },
   {
     "after": null,
@@ -392,13 +392,13 @@
   },
   {
     "after": [
-      "[\"address\",\"agents\",\"ai\",\"backup\",\"langs\",\"messaging\",\"pair\",\"power\",\"sources\",\"unlock\"]"
+      "[\"address\",\"agents\",\"ai\",\"backup\",\"langs\",\"messaging\",\"pair\",\"power\",\"sources\",\"unlock\",\"voice\"]"
     ],
     "before": [
       "[\"address\",\"ai\",\"backup\",\"langs\",\"messaging\",\"phone\",\"sources\"]"
     ],
     "key": "const:SETUP_PAGES",
-    "ruling": "12 Dec 2026 owner instruction to ship the debt backlog (#3106). #2879 renames the pairing page from phone to pair across Mac and Windows. Previously saved steps are interpreted on read. Then the owner's direction of 19 Dec 2026 (T3 owns provider setup; Life's setup pages pass his taps through): setup's Agents page and its helper verb `agent-service providers`, his write, refused to agents; it changes only T3's own state, so Windows setup need not restart services. Then the owner's decision of 21 Dec 2026 (Life's host is an always-on server by default; \"we should be able to put to sleep\"): setup's `power` page asks for never sleep, Always on picked. The same day's \"remote unlock, yes\" (\"it should be a first class citizen feature\"): setup's `unlock` page trusts his iPhone's key with one admin prompt, off unless he turns it on."
+    "ruling": "12 Dec 2026 owner instruction to ship the debt backlog (#3106). #2879 renames the pairing page from phone to pair across Mac and Windows. Previously saved steps are interpreted on read. Then the owner's direction of 19 Dec 2026 (T3 owns provider setup; Life's setup pages pass his taps through): setup's Agents page and its helper verb `agent-service providers`, his write, refused to agents; it changes only T3's own state, so Windows setup need not restart services. Then the owner's decision of 21 Dec 2026 (Life's host is an always-on server by default; \"we should be able to put to sleep\"): setup's `power` page asks for never sleep, Always on picked. The same day's \"remote unlock, yes\" (\"it should be a first class citizen feature\"): setup's `unlock` page trusts his iPhone's key with one admin prompt, off unless he turns it on. Then his pick of design option A on 22 Dec 2026 (#4633): setup's `voice` page teaches Life his voice through his pendant, on both computers."
   },
   {
     "after": null,
@@ -469,11 +469,11 @@
   },
   {
     "after": [
-      "[\"address\",\"ai\",\"agents\",\"langs\",\"sources\",\"backup\",\"pair\"]"
+      "[\"address\",\"ai\",\"agents\",\"langs\",\"sources\",\"backup\",\"pair\",\"voice\"]"
     ],
     "before": ["[\"ai\",\"langs\",\"sources\",\"backup\",\"phone\"]"],
     "key": "const:WINDOWS_PAGES",
-    "ruling": "12 Dec 2026 owner instruction to ship the debt backlog (#3106). #2879 renames the pairing page from phone to pair across Mac and Windows. Previously saved steps are interpreted on read. Then the owner's direction of 19 Dec 2026 (T3 owns provider setup; Life's setup pages pass his taps through): setup's Agents page and its helper verb `agent-service providers`, his write, refused to agents; it changes only T3's own state, so Windows setup need not restart services. Then the owner's yes of 20 Dec 2026 to #3960 (Windows setup: WhatsApp, web addresses, tray pairing): setup gains the address step (pick the web address) before phone pairing."
+    "ruling": "12 Dec 2026 owner instruction to ship the debt backlog (#3106). #2879 renames the pairing page from phone to pair across Mac and Windows. Previously saved steps are interpreted on read. Then the owner's direction of 19 Dec 2026 (T3 owns provider setup; Life's setup pages pass his taps through): setup's Agents page and its helper verb `agent-service providers`, his write, refused to agents; it changes only T3's own state, so Windows setup need not restart services. Then the owner's yes of 20 Dec 2026 to #3960 (Windows setup: WhatsApp, web addresses, tray pairing): setup gains the address step (pick the web address) before phone pairing. Then the owner's pick of 22 Dec 2026 (setup teaches Life your voice through the pendant, design option A, #4633): the voice step, after pairing."
   },
   {
     "after": ["\"/[\\\\p{L}\\\\p{M}\\\\p{N}']+/gu\"", "\"/\\\\s+/\""],
@@ -905,12 +905,10 @@
     "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change. The owner's plan of 22 Dec 2026 (plan/2026-12-22-visual-settings.md, PR 6): lines carry `understood`."
   },
   {
-    "after": [
-      "[\"too_short\",\"overlap\",\"media\",\"someone_else\",\"quiet\",\"no_audio\",\"answered\",\"model_unavailable\",\"identity_unavailable\"]"
-    ],
+    "after": null,
     "before": ["sha256:62f86c9fff8d3dd5"],
     "key": "const:REASONS",
-    "ruling": "Clean v8 replacement (2026-12-15): retired worker-count agentCoverageOf and its REASONS table in favor of obligationsMissingNextStepOf. The name is used again since PR #4680 (22 Dec 2026) for why the voice server can't offer a turn to teach the owner's voice: another table, not the retired one."
+    "ruling": "Clean v8 replacement (2026-12-15): retired worker-count agentCoverageOf and its REASONS table in favor of obligationsMissingNextStepOf."
   },
   {
     "after": ["sha256:af1545f8a7406dba"],
@@ -1426,13 +1424,13 @@
   },
   {
     "after": [
-      "[\"agent-service providers\",\"backup check\",\"backup folders\",\"computer\",\"pair --link\",\"sign-in codex models\",\"voice status\"]"
+      "[\"agent-service providers\",\"backup check\",\"backup folders\",\"backup unsaved-key\",\"computer\",\"pair --link\",\"sign-in codex models\",\"voice status\"]"
     ],
     "before": [
       "[\"backup folders\",\"computer\",\"pair --link\",\"voice status\"]"
     ],
     "key": "const:READ_ONLY_COMMANDS",
-    "ruling": "Owner-approved optional Codex model discovery (15 Dec 2026, D05). Listing models leaves the provider and selection unchanged, so Windows setup need not restart services. Then the owner's direction of 19 Dec 2026 (T3 owns provider setup; Life's setup pages pass his taps through): setup's Agents page and its helper verb `agent-service providers`, his write, refused to agents; it changes only T3's own state, so Windows setup need not restart services. The owner approved the verified Windows backup check in onboarding milestone D6 on 21 Dec 2026 (#4470). Checking key and repository readiness leaves settings unchanged, so setup skips supervisor reconciliation."
+    "ruling": "Owner-approved optional Codex model discovery (15 Dec 2026, D05). Listing models leaves the provider and selection unchanged, so Windows setup need not restart services. Then the owner's direction of 19 Dec 2026 (T3 owns provider setup; Life's setup pages pass his taps through): setup's Agents page and its helper verb `agent-service providers`, his write, refused to agents; it changes only T3's own state, so Windows setup need not restart services. The owner approved the verified Windows backup check in onboarding milestone D6 on 21 Dec 2026 (#4470). Checking key and repository readiness leaves settings unchanged, so setup skips supervisor reconciliation. Then the owner's call for full Mac and Windows setup parity (22 Dec 2026, plan/2026-12-22-onboarding-unblock-pilots.md, section F, row 1): reading a backup key he hasn't saved changes nothing."
   },
   {
     "after": null,
@@ -1622,10 +1620,10 @@
     "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
   },
   {
-    "after": ["sha256:83e81ee8be72de41"],
+    "after": ["sha256:83cb1e35d74b4f9c"],
     "before": ["sha256:bfb161a0b209ba4f"],
     "key": "const:OWNER_WRITES",
-    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026); the one-time instructions convert-v2 is his write too, refused to agents (plan/2026-12-16-unhobbled-replies-and-preferences.md, B3, his yes of 17 Dec 2026). Then the owner's direction of 19 Dec 2026 (T3 owns provider setup; Life's setup pages pass his taps through): setup's Agents page and its helper verb `agent-service providers`, his write, refused to agents; it changes only T3's own state, so Windows setup need not restart services. Then the owner's yes of 20 Dec 2026 to #3960 (Windows setup: WhatsApp, web addresses, tray pairing): `web-address change <name>`, the one-time replacement of the random web address, is his write, refused to agents. The owner's ruling of 20 Dec 2026 reserves setup reporting consent to the person. Registered agents must also be refused `settings setup-report`, which can start or finish reporting. Then the owner's decision of 21 Dec 2026 (Life's host is an always-on server by default; \"we should be able to put to sleep\"): `settings never-sleep` (grant, lift, revoke) is his write, refused to agents. The same day's \"remote unlock, yes\": `settings unlock` (install, remove) is his write, refused to agents. Then the owner's decision of 22 Dec 2026 (the Mac dictation helper goes): `voice key` is gone with the pasted Claude token it kept, so there is nothing left to refuse. Then the owner's pick of 22 Dec 2026 (setup teaches the voice through the pendant, option A; plan/2026-12-22-onboarding-unblock-pilots.md, section E): voice owner-confirm is his write, refused to agents."
+    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026); the one-time instructions convert-v2 is his write too, refused to agents (plan/2026-12-16-unhobbled-replies-and-preferences.md, B3, his yes of 17 Dec 2026). Then the owner's direction of 19 Dec 2026 (T3 owns provider setup; Life's setup pages pass his taps through): setup's Agents page and its helper verb `agent-service providers`, his write, refused to agents; it changes only T3's own state, so Windows setup need not restart services. Then the owner's yes of 20 Dec 2026 to #3960 (Windows setup: WhatsApp, web addresses, tray pairing): `web-address change <name>`, the one-time replacement of the random web address, is his write, refused to agents. The owner's ruling of 20 Dec 2026 reserves setup reporting consent to the person. Registered agents must also be refused `settings setup-report`, which can start or finish reporting. Then the owner's decision of 21 Dec 2026 (Life's host is an always-on server by default; \"we should be able to put to sleep\"): `settings never-sleep` (grant, lift, revoke) is his write, refused to agents. The same day's \"remote unlock, yes\": `settings unlock` (install, remove) is his write, refused to agents. Then the owner's decision of 22 Dec 2026 (the Mac dictation helper goes): `voice key` is gone with the pasted Claude token it kept, so there is nothing left to refuse. Then the owner's pick of 22 Dec 2026 (setup teaches the voice through the pendant, option A; plan/2026-12-22-onboarding-unblock-pilots.md, section E): voice owner-confirm is his write, refused to agents. Then the owner's call for full Mac and Windows setup parity (22 Dec 2026, plan/2026-12-22-onboarding-unblock-pilots.md, section F, row 1): `backup unsaved-key` (shows a backup key he hasn't said he saved) and `backup key-saved` are setup's own, refused to agents."
   },
   {
     "after": null,

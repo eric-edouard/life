@@ -6,7 +6,11 @@ import { parse, stringify } from "yaml";
 
 import { OWNER_DATA_DIR } from "../../core/paths";
 import { Settings, setSettings, settings } from "../../core/settings";
-import { loadTruth, TRUTH } from "../../memory/identity/read-truth";
+import {
+  loadTruth,
+  readOwnerEntry,
+  TRUTH,
+} from "../../memory/identity/read-truth";
 import { file, setupDirectoryRepo } from "../../test-data/directory-repo";
 import { voiceServer } from "../../test-data/store-fixtures";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";
@@ -247,6 +251,31 @@ describe("setup languages absent key", (): void => {
         settings().voice?.transcriber,
         server.seen.at(-1)?.body,
       ]).toMatchObject([undefined, 0, 0, "local", { transcriber: "local" }]);
+    });
+  });
+});
+
+describe("setup languages again", (): void => {
+  test("setup-languages-again: a saved language whose pill stays ticked keeps its own code", async (): Promise<void> => {
+    await withSetupVoiceFixture("sk-or-setup-test", async () => {
+      const start = () => Promise.resolve(0);
+      const opts = { capable: false, windows: true };
+      await changeDirectoryEntry({
+        action: "edit",
+        id: "me",
+        kind: "person",
+        languages: ["pt-BR", "sw"],
+        said,
+      });
+      await setupLanguages(
+        '["Portuguese","Other","French"]',
+        "mai",
+        start,
+        opts
+      );
+      expect(readOwnerEntry()?.languages).toEqual(["pt-BR", "sw", "fr"]);
+      await setupLanguages('["French"]', "mai", start, opts);
+      expect(readOwnerEntry()?.languages).toEqual(["fr"]);
     });
   });
 });

@@ -32,6 +32,7 @@ const WINDOWS_PAGES = new Set([
   "sources",
   "backup",
   "pair",
+  "voice",
 ]);
 const NO_BRIDGES_ON_WINDOWS = "messaging bridges don't run on Windows yet";
 export const WINDOWS_HOST: HostPlatform = {

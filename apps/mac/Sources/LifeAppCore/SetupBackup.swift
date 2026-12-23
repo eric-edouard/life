@@ -31,7 +31,38 @@ extension Setup {
         }
     }
 
-    /// "Back up here": the helper mints the key and prints it once; that key is the page's whole body until he saved it.
+    /// A recovery key waits for him, and the page doesn't have it: nothing is done yet, and nothing may be started.
+    public var isKeyUnread: Bool {
+        supervisor.info?.backupKeyUnsaved == true && backupKey == nil && !saidKeySaved && !isBackupInFlight
+    }
+
+    /// The key of a backup he hasn't said he saved, asked of the helper again: Life quit, the window closed, or he
+    /// stopped waiting for it.
+    func readUnsavedKey() async {
+        guard supervisor.info?.backupKeyUnsaved == true, !saidKeySaved, !isBackupInFlight, !readingUnsavedKey
+        else { return }
+        if backupKey == nil {
+            readingUnsavedKey = true
+            defer { readingUnsavedKey = false }
+            let kept = await host.run(["backup", "unsaved-key"])
+            guard backupKey == nil, !saidKeySaved else { return }
+            let key = kept.code == 0 ? kept.out.trimmed : ""
+            isKeyReadFailed = key.isEmpty
+            guard !key.isEmpty else { return }
+            backupWhy = nil
+            backupKey = key
+        }
+        // Also a key read while another step showed: it is never left behind the end of setup.
+        if closingState != nil || step == .voice { openKey() }
+    }
+
+    /// The key comes before what he has open; a voice step he was on comes back once he saved it.
+    private func openKey() {
+        if step == .voice, closingState == nil { afterKey = .voice }
+        jump(to: .backup)
+    }
+
+    /// "Back up here": the helper mints the key and prints it; that key is the page's whole body until he saved it.
     /// Never discards a late successful key after cancel or window close, and never spawns overlapping `backup start` runs.
     public func startBackup() async {
         guard !startingBackup, !checkingFolders else { return }
@@ -55,8 +86,9 @@ extension Setup {
             if made.code == 0 {
                 self.backupCancelled = false
                 self.backupWhy = nil
+                self.saidKeySaved = false
                 self.backupKey = made.out.trimmed
-                if self.step != .backup || self.closingState != nil { self.jump(to: .backup) }
+                if self.step != .backup || self.closingState != nil { self.openKey() }
                 self.onBackupKey?()
                 await self.readSettings(refreshVoice: false)
                 await self.refreshVoiceConfiguration()
@@ -82,13 +114,24 @@ extension Setup {
             "Stopped waiting. Backup setup continues in the background, and Life will show your recovery key if it finishes."
     }
 
-    /// "I saved it": the key leaves the page, and the next step comes (or closing if backup was the last step).
-    public func savedKey() {
-        guard backupKey != nil else { return }
+    /// "I saved it": Life never shows the key again, and the next step comes (or the end if backup was the last step).
+    /// The key stays on the page until that is written.
+    public func savedKey() async {
+        guard backupKey != nil, !saidKeySaved else { return }
+        saidKeySaved = true
+        guard await host.run(["backup", "key-saved"]).code == 0 else {
+            saidKeySaved = false
+            backupWhy = "Life couldn’t save that. Try again."
+            return
+        }
+        backupWhy = nil
         // Setup never ends over a key, and Backup counts as answered without one: hold the page while the key goes.
         explicit = .backup
-        backupKey = nil
-        advance()
+        let opened = afterKey
+        (backupKey, afterKey) = (nil, nil)
+        if let opened { jump(to: opened) } else { advance() }
+        // Setup's end stops its reads: Life must not go on believing a key waits, and open setup for it again.
+        Task { await supervisor.refresh() }
     }
 
     /// An update never ends the app between a key's making and his saving it.
@@ -105,8 +148,7 @@ extension Setup {
 
     /// The cloud a copy would go to, by the folder's first name: what may never read his key.
     public var provider: String {
-        guard let folder else { return "Life" }
-        return folder.name.components(separatedBy: " ").first ?? "Life"
+        folder?.name.components(separatedBy: " ").first ?? "your cloud"
     }
 
 }

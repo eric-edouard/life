@@ -1,10 +1,13 @@
 import Foundation
 import Wire
 
-/// One bridge sign-in step returned by `reconnect_messaging_network` (never app keys).
-public struct NetworkReconnectStep: Decodable, Sendable, Equatable {
-    /// Step type returned by the server for a phone reconnect.
+/// One bridge sign-in step, as Life sends it to both apps: the Mac's `POST /network/sign-in` and the phone's
+/// `reconnect_messaging_network` (which never sends `app_keys`).
+public struct BridgeSignInStep: Decodable, Sendable, Equatable {
+    /// What the step asks for.
     public enum Kind: String, UnknownTolerant, Sendable {
+        /// The network's own app keys: a step of the Mac alone.
+        case appKeys = "app_keys"
         case cookies = "cookies"
         case displayAndWait = "display_and_wait"
         case unknown = "unknown"
@@ -20,7 +23,7 @@ public struct NetworkReconnectStep: Decodable, Sendable, Equatable {
         case unknown = "unknown"
     }
 
-    /// One input field requested by a `user_input` step.
+    /// One input field requested by a `user_input` or `app_keys` step.
     public struct Field: Decodable, Sendable, Equatable, Identifiable {
         /// Wire field key.
         public let id: String
@@ -133,13 +136,15 @@ public struct NetworkReconnectStep: Decodable, Sendable, Equatable {
     public let loginId: String
     /// Bridge step identifier.
     public let stepId: String
-    /// Kind of step (`cookies`, `user_input`, or `display_and_wait`).
+    /// Kind of step.
     public let type: Kind
     /// Optional bridge instructions for this step.
     public let instructions: String?
-    /// Alternate supported flow on the phone (`"qr"` or `"phone"`) when available.
+    /// The page an `app_keys` step takes its keys from.
+    public let opens: URL?
+    /// Alternate supported flow (`"qr"` or `"phone"`) when available.
     public let fallbackFlow: String?
-    /// Fields for `user_input` steps; empty otherwise.
+    /// Fields for `user_input` and `app_keys` steps; empty otherwise.
     @DefaultEmpty public var fields: [Field] = []
     /// Browser capture descriptor for `cookies` steps.
     public let cookies: Cookies?

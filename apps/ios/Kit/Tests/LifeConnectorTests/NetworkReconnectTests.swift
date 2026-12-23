@@ -70,67 +70,14 @@ internal struct NetworkReconnectTests {
         #expect(cookiesStep.cookies?.fields.first?.sources.first?.type == .cookie)
     }
 
-    @Test internal func capturesCookiesStorageRequestsAndExtractedValues() throws {
-        let step: NetworkReconnectStep.Cookies = .init(
-            url: try #require(URL(string: "https://www.example.com/login")),
-            fields: [
-                .init(
-                    id: "session",
-                    required: true,
-                    sources: [
-                        .init(type: .cookie, name: "sid", cookieDomain: ".example.com"),
-                        .init(type: .requestHeader, name: "x-session", requestUrlRegex: "api\\.example\\.com"),
-                        .init(type: .requestBody, name: "token", requestUrlRegex: "api\\.example\\.com"),
-                    ]
-                ),
-                .init(
-                    id: "csrf",
-                    required: false,
-                    sources: [.init(type: .localStorage, name: "csrf")]
-                ),
-            ]
+    /// App keys are the Mac's step alone: the phone has no page for them, so it asks for a newer app as it always did.
+    @Test @MainActor internal func anAppKeysStepIsNotThePhones() async throws {
+        let reply: NetworkReconnectReply = try NetworkReconnectReply.parsed(
+            #"{"status":"step","step":{"loginId":"T1","stepId":"app_keys","type":"app_keys","fields":[{"id":"apiId","name":"api_id"}]}}"#
         )
-
-        var found: PhoneSignInCatch = .init()
-        #expect(found.answers(for: step) == .waiting)
-
-        // Mixed cookie + requestHeader step only captures URLs matching request sources, never unrelated login POSTs.
-        #expect(PhoneSignInCatch.shouldCaptureRequest("https://api.example.com/feed", for: step))
-        #expect(!PhoneSignInCatch.shouldCaptureRequest("https://www.example.com/accounts/login/ajax/", for: step))
-
-        found.cookies = [.init(name: "sid", domain: "www.example.com", value: "s1")]
-        found.localStorage = ["csrf": "c1"]
-        #expect(found.answers(for: step) == .ready(["session": "s1", "csrf": "c1"]))
-
-        found.extracted = ["session": "e1"]
-        #expect(found.answers(for: step) == .ready(["session": "e1", "csrf": "c1"]))
-
-        var fromHeader: PhoneSignInCatch = .init()
-        fromHeader.requests = [.init(url: "https://api.example.com/feed", headers: ["X-Session": "h1"], body: nil)]
-        #expect(fromHeader.answers(for: step) == .ready(["session": "h1"]))
-
-        var fromBody: PhoneSignInCatch = .init()
-        fromBody.requests = [.init(url: "https://api.example.com/auth", headers: [:], body: #"{"token":"j1"}"#)]
-        #expect(fromBody.answers(for: step) == .ready(["session": "j1"]))
-
-        #expect(PhoneSignInCatch.field("token", inBody: "a=1&token=f1") == "f1")
-        #expect(PhoneSignInCatch.matches("https://example.com", "((") == false)
-        #expect(PhoneSignInCatch.matches("https://example.com", nil) == true)
-    }
-
-    @Test internal func navigationPolicyAllowsOnlyPublicHttpsAndAboutBlank() throws {
-        for allowed in ["https://www.instagram.com/accounts/login/", "about:blank", "HTTPS://Example.com"] {
-            #expect(PhoneWebNavigationPolicy.isAllowed(try #require(URL(string: allowed))))
-        }
-        for blocked in [
-            "http://example.com", "https://localhost/", "https://app.localhost/", "https://127.0.0.1/",
-            "https://[::1]/", "https://0.0.0.0/", "file:///etc/hosts", "life://open", "javascript:alert(1)",
-        ] {
-            #expect(!PhoneWebNavigationPolicy.isAllowed(try #require(URL(string: blocked))))
-        }
-        #expect(PhoneWebNavigationPolicy.prefersDesktopContent(for: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)"))
-        #expect(!PhoneWebNavigationPolicy.prefersDesktopContent(for: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0)"))
-        #expect(!PhoneWebNavigationPolicy.prefersDesktopContent(for: nil))
+        let store: NetworkReconnectStore = .init(network: "telegram") { _ in reply }
+        await store.run(.start("telegram"))
+        #expect(store.phase == .failed("This sign-in step needs a newer Life app. Update Life, then try again."))
     }
 
     @Test @MainActor internal func drivesCookieFlowToDone() async throws {

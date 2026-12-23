@@ -5092,7 +5092,7 @@
     },
     "/owner-voice/clip": {
       "get": {
-        "description": "The clip of one turn that an exact candidate lookup offers, and nothing else of its recording: the server works out the range. 16 kHz mono 16-bit WAV in base64, because macOS 14 plays no Ogg Opus. 404 for a turn it would not offer.",
+        "description": "The clip of one turn that passes the exact candidate lookup's stored rules, and nothing else of its recording: the server works out the range. The speaker model is not asked, so a turn whose embedding failed still plays; the confirm checks it. 16 kHz mono 16-bit WAV in base64, because macOS 14 plays no Ogg Opus. 404 for a turn that fails those rules.",
         "parameters": [
           {
             "schema": {

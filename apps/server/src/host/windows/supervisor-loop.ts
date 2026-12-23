@@ -12,6 +12,7 @@ export const QUIT_WAITS_FOR_NIGHTLY_MS = 30 * MIN;
 
 /** `life app`'s answer as the supervisor needs it: what to keep running, and how often to run the nightly and restart a child. */
 export interface SupervisorAnswer {
+  backupKeyUnsaved?: boolean;
   gatewayFingerprint?: string;
   nightlyEveryMinutes: number;
   openAtLogin?: boolean;
