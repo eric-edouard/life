@@ -77,7 +77,8 @@ One package per feature under `com.ericedouard.life`, so a feature is added as f
 - The service connects only to drain, every 5 minutes: an Omi before 3.0.24 drops its audio while a phone holds the link without
   streaming. A wakelock is held only during a cycle.
 - Android gets no push yet (Life's pushes go through Apple). After each cycle the service reads his thread and posts one
-  local notification per answer, and per card an agent asks, he was not told of (`Told`, `ToldStore`). The screen in
+  local notification per answer to his asks he was not told of (`Told`, `ToldStore`). Never a card or an agent's own
+  notice: some are quiet by Life's rules (sensitive, muted), and the wire does not say which yet. The screen in
   front tells too. A first look notifies nothing. What he was told belongs to the pairing, and pairing again takes the
   old one's notifications down. The app and the service share one connector client (`Store.api`): two refreshing apart
   would end the pairing.

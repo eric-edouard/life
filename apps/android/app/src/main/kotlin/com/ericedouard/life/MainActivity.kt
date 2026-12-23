@@ -33,8 +33,8 @@ class MainActivity : ComponentActivity() {
     private val store by lazy { Store.of(this) }
     private val thread by lazy {
         ThreadModel(store::api, store.answerKeys, lifecycleScope) { pairingId, page ->
-            // An ask may end after he left the app: only the screen in front tells him.
-            if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) store.told.shown(pairingId, page)
+            // An ask may end after he left the app, or behind a sheet: only the thread in front tells him.
+            if (sheet.value == null && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) store.told.shown(pairingId, page)
         }
     }
     private val pairing by lazy { PairingModel(store.pairing, lifecycleScope, paired = thread::refresh) }

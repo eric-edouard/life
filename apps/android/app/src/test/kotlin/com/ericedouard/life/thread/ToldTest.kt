@@ -12,11 +12,10 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-private fun entry(id: Int, answer: String? = null, error: String? = null) =
-    ThreadItem.Entry(id, "2026-01-01T00:00:00Z", "words $id", answer, error)
+private fun entry(id: Int, answer: String? = null, error: String? = null, words: String? = "words $id", follows: Int? = null) =
+    ThreadItem.Entry(id, "2026-01-01T00:00:00Z", words, answer, error, follows)
 
-private fun card(ref: String, state: String = "needs_you", group: String = "agent question") =
-    ThreadItem.OwnerRequest(ref, "2026-01-01T00:00:00Z", state, card = RequestForOwner(group = group, title = "Card $ref"))
+private val card = ThreadItem.OwnerRequest("dec_a", "2026-01-01T00:00:00Z", "needs_you", card = RequestForOwner(title = "Card"))
 
 private fun page(vararg items: ThreadItem) = ThreadPage(items.toList(), null)
 
@@ -24,13 +23,13 @@ class ToldTest {
     private fun textsOf(told: Told, page: ThreadPage) = told.newsOf(page).map { it.text }
 
     @Test fun `a first look is the baseline and later looks tell only what is new`() {
-        val first = page(entry(1, "one"), entry(2), card("a"))
+        val first = page(entry(1, "one"), entry(2))
         val told = Told.of(first)
         assertEquals(emptyList<String>(), textsOf(told, first))
 
-        // Entry 2 got its answer, entry 3 ended on an error, entry 4 is still open, card b is new, card a is not.
-        val second = page(entry(1, "one"), entry(2, "two"), entry(3, error = "why"), entry(4), card("a"), card("b"))
-        assertEquals(listOf("two", "why", "Card b"), textsOf(told, second))
+        // Entry 2 got its answer, entry 3 ended on an error, entry 4 is still open.
+        val second = page(entry(1, "one"), entry(2, "two"), entry(3, error = "why"), entry(4))
+        assertEquals(listOf("two", "why"), textsOf(told, second))
         assertEquals(emptyList<String>(), textsOf(told.after(second), second))
     }
 
@@ -53,17 +52,15 @@ class ToldTest {
         assertEquals(listOf("one"), textsOf(Told().after(blank), page(entry(1, "one"))))
     }
 
-    @Test fun `only an open card an agent asks is told, again when it comes back`() {
-        assertEquals(emptyList<String>(), textsOf(Told(), page(card("done", state = "answered"), card("check", group = "same person"))))
-        val told = Told.of(page(card("a"))).after(page(card("a", state = "answered")))
-        assertEquals(listOf("Card a"), textsOf(told, page(card("a"))))
+    @Test fun `a late reply to his ask is told, a card and an agent's own notice are not`() {
+        val late = entry(3, "late", words = null, follows = 1)
+        val notice = entry(4, error = "An agent stopped.", words = null)
+        assertEquals(listOf("late"), textsOf(Told(), page(card, late, notice)))
     }
 
-    @Test fun `a card as Life sends it is told`() {
-        val read = LifeAPI.parseThread(File("../../../fixtures/wire/life/read_life_conversation_draft.json").readText())
-        val open = read.items.filterIsInstance<ThreadItem.OwnerRequest>().filter { it.isAnswerable }
-        assertEquals(open.map { Told.CARD + it.ref }, Told().newsOf(ThreadPage(open, null)).map { it.tag })
-        assertEquals(true, open.isNotEmpty())
+    @Test fun `a late reply as Life sends it is told`() {
+        val read = LifeAPI.parseThread(File("../../../fixtures/wire/life/read_life_conversation_late_reply.json").readText())
+        assertEquals(true, "The plumber comes Thursday." in textsOf(Told(), read))
     }
 }
 
@@ -72,10 +69,10 @@ class ToldStoreTest {
     private val shade = linkedMapOf<String, String>()
     private val notices = object : ThreadNotices {
         override fun post(news: Told.News) { shade[news.tag] = news.text }
-        override fun clear(isGone: (String) -> Boolean) { shade.keys.removeAll(isGone) }
+        override fun clear() = shade.clear()
     }
     private val prefs = MemoryPreferences()
-    private val pairing = PairingStore(prefs) { notices.clear { it.startsWith(Told.THREAD) } }
+    private val pairing = PairingStore(prefs, left = notices::clear)
     private val told = ToldStore(prefs, pairing, notices)
 
     @After fun stop() = life.close()
@@ -86,20 +83,31 @@ class ToldStoreTest {
         pair("A")
         told.notify("A", page(entry(1, "one"), entry(2)))
         assertEquals(emptyMap<String, String>(), shade)
-        val next = page(entry(1, "one"), entry(2, "two"), card("a"))
+        val next = page(entry(1, "one"), entry(2, "two"))
         told.notify("A", next)
-        assertEquals(listOf("two", "Card a"), shade.values.toList())
+        assertEquals(listOf("two"), shade.values.toList())
         told.shown("A", next)
         told.notify("A", next)
         assertEquals(emptyMap<String, String>(), shade)
     }
 
-    @Test fun `a card answered elsewhere leaves the shade and an answer stays`() {
+    @Test fun `new tokens keep what he was told and its notification`() {
         pair("A")
         told.notify("A", page(entry(1)))
-        told.notify("A", page(entry(1, "one"), card("a")))
-        told.notify("A", page(entry(1, "one"), card("a", state = "answered")))
+        told.notify("A", page(entry(1, "one")))
+        pairing.swap("A", pairing.load())
         assertEquals(listOf("one"), shade.values.toList())
+        shade.clear()
+        told.notify("A", page(entry(1, "one")))
+        assertEquals(emptyMap<String, String>(), shade)
+    }
+
+    @Test fun `pairing again starts over, and nothing of the last pairing is told`() {
+        pair("A")
+        told.notify("A", page(entry(1)))
+        pair("B")
+        told.notify("B", page(entry(1, "from before")))
+        assertEquals(emptyMap<String, String>(), shade)
     }
 
     @Test fun `pairing again takes the old notifications down and a late page of the old pairing counts for nothing`() {

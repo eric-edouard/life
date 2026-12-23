@@ -10,23 +10,21 @@ import kotlinx.serialization.json.Json
 interface ThreadNotices {
     fun post(news: Told.News)
 
-    /** Takes down those whose tag `isGone`. */
-    fun clear(isGone: (String) -> Boolean)
+    /** Takes all of them down. */
+    fun clear()
 }
 
 /** `Told` on disk, among what belongs to the pairing (`PairingStore.OF_PAIRING`). Everything runs under the pairing's
  * lock, so a page read under an earlier pairing never counts, or shows, under a newer one. */
 class ToldStore(private val prefs: SharedPreferences, private val pairing: PairingStore, private val notices: ThreadNotices) {
-    /** The service read `page`: posts what he was not told, nothing on a first look. A card no longer open leaves the shade. */
+    /** The service read `page`: posts what he was not told, nothing on a first look. */
     fun notify(pairingId: String, page: ThreadPage) = tell(pairingId, page) { before ->
-        val open = Told.of(page).cards.map { Told.CARD + it }
-        notices.clear { it.startsWith(Told.CARD) && it !in open }
         // Posted before it is kept: a stop in between posts it again under the same tag, never loses it.
         before?.newsOf(page)?.forEach(notices::post)
     }
 
     /** The screen in front shows `page`: he was told all of it. */
-    fun shown(pairingId: String, page: ThreadPage) = tell(pairingId, page) { notices.clear { it.startsWith(Told.THREAD) } }
+    fun shown(pairingId: String, page: ThreadPage) = tell(pairingId, page) { notices.clear() }
 
     private fun tell(pairingId: String, page: ThreadPage, act: (Told?) -> Unit) = synchronized(prefs) {
         if (pairing.load()?.pairingId != pairingId) return

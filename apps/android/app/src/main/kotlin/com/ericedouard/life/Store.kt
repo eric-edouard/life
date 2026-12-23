@@ -7,7 +7,6 @@ import com.ericedouard.life.pairing.PairingStore
 import com.ericedouard.life.pendant.PendantStore
 import com.ericedouard.life.thread.AnswerKeyStore
 import com.ericedouard.life.thread.SystemThreadNotices
-import com.ericedouard.life.thread.Told
 import com.ericedouard.life.thread.ToldStore
 
 /**
@@ -18,7 +17,7 @@ class Store(context: Context) {
     private val prefs = context.getSharedPreferences("life", Context.MODE_PRIVATE)
 
     private val notices = SystemThreadNotices(context)
-    val pairing = PairingStore(prefs) { notices.clear { it.startsWith(Told.THREAD) } }
+    val pairing = PairingStore(prefs, left = notices::clear)
     val answerKeys = AnswerKeyStore(prefs)
     val pendant = PendantStore(prefs)
     val told = ToldStore(prefs, pairing, notices)

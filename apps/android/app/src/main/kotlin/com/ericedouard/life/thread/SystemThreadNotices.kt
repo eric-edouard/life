@@ -14,7 +14,7 @@ class SystemThreadNotices(private val context: Context) : ThreadNotices {
     private val manager = context.getSystemService(NotificationManager::class.java)
 
     override fun post(news: Told.News) {
-        manager.createNotificationChannel(NotificationChannel("thread", "Answers and cards", NotificationManager.IMPORTANCE_DEFAULT))
+        manager.createNotificationChannel(NotificationChannel("thread", "Answers", NotificationManager.IMPORTANCE_DEFAULT))
         val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val notification = Notification.Builder(context, "thread")
             .setSmallIcon(R.drawable.ic_mark)
@@ -27,6 +27,6 @@ class SystemThreadNotices(private val context: Context) : ThreadNotices {
         manager.notify(news.tag, 0, notification)
     }
 
-    override fun clear(isGone: (String) -> Boolean) = manager.activeNotifications
-        .filter { it.tag?.let(isGone) == true }.forEach { manager.cancel(it.tag, it.id) }
+    override fun clear() = manager.activeNotifications
+        .filter { it.tag?.startsWith(Told.TAG) == true }.forEach { manager.cancel(it.tag, it.id) }
 }
