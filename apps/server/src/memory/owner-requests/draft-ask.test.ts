@@ -179,7 +179,7 @@ test("the message replied or reacted to is stamped as its sender and first 300 c
   const files = [{ mime: "image/jpeg", name: "boat.jpg", ref: "x:9" }];
   const old = ana({ at: "2026-01-02T08:00:00Z", files, text: "\uFFFC" });
   expect((await react(ana().id, source("sendnet", [old]))).quoted).toEqual({
-    file: { kind: "photo", name: "boat.jpg" },
+    file: { kind: "photo", name: "Photo" },
     sender: "ana-handle",
     text: "",
   });
