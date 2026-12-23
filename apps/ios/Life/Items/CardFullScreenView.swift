@@ -176,7 +176,6 @@ struct CardFullScreenView: View {
                     let isStillMounted = door?.allFieldPages.contains { $0.what.askID == presentation.id } ?? false
                     guard !isStillMounted else { return }
                     cards.closeOpenedAsk(id: presentation.id)
-                    if isEditingThisDraft { cards.cancelDraftEdit() }
                 }
                 .task(id: autoReturnToken) { await returnAfterSettling() }
                 .onChange(of: activeRef.map(cards.latestRef(from:)), initial: true) { _, latest in

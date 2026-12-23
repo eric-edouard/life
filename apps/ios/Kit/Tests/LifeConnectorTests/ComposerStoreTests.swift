@@ -159,6 +159,15 @@ private typealias Store = ComposerStore<String>
     #expect(typedCard.words == ["See you at 10"])
 }
 
+/// Better wording on a draft's message rewords that one alone, never the others he did not open.
+@Test @MainActor func betterWordingTouchesOnlyTheMessageInTheField() async {
+    let store = Store { _ in () }
+    store[mira].bubbles = [.init(drafted: "Bien reçu"), .init(drafted: "Je signe")]
+    #expect(await store.betterWording(in: mira, only: 1) { _ in .success("Je signe ce soir") } == nil)
+    #expect(store[mira].bubbles.map(\.translated) == ["Bien reçu", "Je signe ce soir"])
+    #expect(store[mira].bubbles.map(\.isReworded) == [false, true])
+}
+
 /// Regression: two bubbles with the same words both translate, so Send is not muted for good.
 @Test @MainActor func twoBubblesWithTheSameWordsBothTranslate() async throws {
     let store = Store { _ in () }

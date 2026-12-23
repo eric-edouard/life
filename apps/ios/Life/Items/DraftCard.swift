@@ -33,6 +33,7 @@ struct DraftCard: View {
     @Environment(MessagingStore.self) private var messaging
     @Environment(ThreadRequests.self) private var cards
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
+    @Environment(\.isTopLayer) private var isTopLayer
     @Environment(\.openURL) private var openURL
     /// iPhone Duo open landscape: the chat it goes into is the left pane's (`DuoDraftContext`); here only what goes.
     @Environment(\.isDuoSplitPane) private var isDuoSplitPane
@@ -81,6 +82,12 @@ struct DraftCard: View {
             guard old != new, case .failed = life.state(of: .answer(ref: card.ref)) else { return }
             life.forget(.answer(ref: card.ref))
         }
+        // This page's version changed, or an edit opened on it (one Life did not take, too): only the page he sees speaks.
+        .onChange(of: [card.cardVersion, editSession, isTopLayer ? "top" : ""], initial: true) {
+            guard isTopLayer, card.active == nil, let words = card.draft?.bubbleWords else { return }
+            cards.draftShown(
+                card.ref, words: words, cardVersion: card.cardVersion, isInLifesField: context != .chat)
+        }
     }
 
     private func content(_ draft: RequestForOwner.Draft) -> some View {
@@ -117,6 +124,9 @@ struct DraftCard: View {
     private var field: ChatPageTarget? { context == .chat ? card.chatTarget : nil }
     /// This draft in the field: he writes in one of its messages, or says what Life should change.
     private var inField: DraftEdit? { cards.draftEdit(in: field).flatMap { $0.ref == card.ref ? $0 : nil } }
+    private var editSession: String {
+        inField == nil ? "" : cards.captureDraftEditSubmission(in: field)?.session.uuidString ?? ""
+    }
     private var editing: Int? { inField.flatMap { $0.isByHand ? $0.bubble : nil } }
     private var isAsking: Bool { inField?.isByHand == false }
     /// The draft as he has it: his edit as he types, then as saved, until Life's read has it.
@@ -232,8 +242,9 @@ struct DraftCard: View {
             pick: { pick($0) }, later: { later() }, edit: card.canHandEdit ? { beginEdit(0) } : nil,
             change: card.canRevise ? { beginChange() } : nil,
             canEdit: editing == nil && !life.isOutOfReach,
-            // His words still translating can't be saved yet, and the change is asked of what is saved.
-            canChange: !isAsking && !life.isOutOfReach
+            // The change is asked of what is saved: not while a save runs, nor while his words still translate.
+            canChange: !isAsking && !life.isOutOfReach && !action.isRunning
+                && sends?.answeringDrafts.contains(card.ref) != true
                 && cards.captureDraftEditSubmission(in: field)?.isTranslating != true,
             stop: { stop() }, check: opensNetworkApp,
             // Only his edit open here: one left in a chat never dims this card's Send on its card or matter page. One on
@@ -252,7 +263,7 @@ struct DraftCard: View {
 
     private func pick(_ option: RequestForOwner.Option) {
         if option.isDiscard {
-            if inField != nil { cards.cancelDraftEdit(in: field) }
+            cards.forgetDraftEdit(card.ref)
             life.discardDraft(card.ref, cardVersion: card.cardVersion, option: option.id, in: card.chatTarget)
             answered?(option.id)
             return
@@ -283,7 +294,10 @@ struct DraftCard: View {
         let channel: String? = card.draft?.isMail == true ? nil : card.draft?.channel
         if let sends {
             let shown = ChatSends.standIn(card.pageDraft, isOnChatPage: context == .chat)
-            Task { _ = await sends.answerDraft(.card(request), ref: card.ref, shown: shown, channel: channel) }
+            Task {
+                _ = await sends.answerDraft(
+                    .card(request), ref: card.ref, shown: shown, channel: channel, isHandEdited: card.isHandEdited)
+            }
         } else {
             answer(request.options.first ?? OwnerComposedMessage.send) {
                 await messaging.answerSend(.card(request), in: nil, channel: channel) != .outOfReach

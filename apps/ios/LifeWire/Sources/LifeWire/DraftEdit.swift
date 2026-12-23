@@ -7,6 +7,8 @@ public struct DraftEditSubmission: Sendable, Equatable {
     public let bubbles: [ComposerBubble]
     /// What he writes goes in the chat's language (`ComposerBubble.outgoing`).
     public let isTranslated: Bool
+    /// What he asks Life to change, opening in the field once these words are on their way.
+    public var next: DraftEdit?
 
     public init(session: UUID, edit: DraftEdit, bubbles: [ComposerBubble], isTranslated: Bool = false) {
         (self.session, self.edit, self.bubbles, self.isTranslated) = (session, edit, bubbles, isTranslated)
@@ -36,6 +38,14 @@ public struct DraftEditSubmission: Sendable, Equatable {
         bubbles.contains { !$0.words.isEmpty && $0.outgoing(isTranslated: isTranslated) == nil }
     }
 
+    /// The same, each message as the words that go: for a field that translates nothing.
+    public var untranslated: Self {
+        guard isTranslated else { return self }
+        return Self(
+            session: session, edit: edit,
+            bubbles: bubbles.map { $0.outgoing(isTranslated: true).map { ComposerBubble(drafted: $0.text) } ?? $0 })
+    }
+
     /// The messages his hand edit changed, by index.
     public var changed: [Int] {
         guard case .byHand(let original) = edit.kind else { return [] }
@@ -51,7 +61,7 @@ public struct DraftEdit: Equatable, Sendable {
     public let ref: String
     public let title: String
     public let matter: String?
-    public let kind: Kind
+    public var kind: Kind
     public var cardVersion: String?
     /// The message of the draft in the field, from 0; the others keep what he wrote in them.
     public var bubble: Int

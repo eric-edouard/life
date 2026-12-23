@@ -89,17 +89,19 @@ public final class ComposerStore<Attachment: Equatable> {
         return issue
     }
 
-    /// Better wording shares the composer's lifetime and never writes over words changed during the request.
+    /// Better wording shares the composer's lifetime and never writes over words changed during the request. `only`: the
+    /// one message to reword (the one of a draft in the field); nil, each.
     @preconcurrency
     public func betterWording(
-        in chat: ChatPageTarget, of edited: Words? = nil,
+        in chat: ChatPageTarget, of edited: Words? = nil, only: Int? = nil,
         using reword: @escaping @MainActor (String) async -> Result<String, MCPError>
     ) async -> MCPError? {
         guard !rewording.contains(chat) else { return nil }
         rewording.insert(chat)
         let words = edited ?? own(chat)
         let work = Task { [self] () -> MCPError? in
-            for (index, bubble) in words.read().enumerated() where !bubble.words.isEmpty {
+            for (index, bubble) in words.read().enumerated()
+            where !bubble.words.isEmpty && (only == nil || only == index) {
                 let result = await reword(bubble.words)
                 guard !Task.isCancelled else { return nil }
                 switch result {

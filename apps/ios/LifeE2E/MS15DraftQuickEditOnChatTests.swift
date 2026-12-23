@@ -56,7 +56,7 @@ import XCTest
         shot("chat page after the revise")
         // In his own words: the composer asks what to change, and the draft stays in view meanwhile.
         tap(AID.draftChange(Self.revised))
-        appears(text("Revising draft"), "the composer, saying what to change")
+        appears(text("Life changes the draft"), "the composer, saying what to change")
         XCTAssertTrue(app.staticTexts["See you at 8!"].exists, "the draft stays in view while he says what to change")
         // The composer's send is the one primary meanwhile: the draft's own Send is dimmed or out of view.
         let draftSend: XCUIElement = element(AID.askAnswer(Self.revised, "send"))

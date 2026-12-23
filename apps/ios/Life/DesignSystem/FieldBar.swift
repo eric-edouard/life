@@ -4,7 +4,8 @@ import SwiftUI
 
 /// The one bar over the field (§10.5): what his next Send answers or changes, with × to drop it. Replying to a
 /// message (who, then its words), editing his sent message (its original, muted; the field holds the new words), editing
-/// one message of a card's draft (one line: the message itself is in front of him) or changing the draft. One bar for all of them, never a bar per kind.
+/// one message of a card's draft, or saying what Life should change in it (each one line of one height: the draft itself
+/// is in front of him, and going from one to the other moves nothing). One bar for all of them, never a bar per kind.
 struct FieldBar: View {
     enum Kind: Equatable {
         case replying(to: String, quote: String)
@@ -12,7 +13,7 @@ struct FieldBar: View {
         /// He rewrites message `message` (from 1) of a draft's `of` himself.
         case editingDraft(message: Int, of: Int)
         /// He says what to change; Life redrafts.
-        case changingDraft(title: String)
+        case changingDraft
     }
 
     private static let quotePreviewLines: Int = 2
@@ -20,6 +21,10 @@ struct FieldBar: View {
     let kind: Kind
     /// Another answer runs on the same card: Send waits.
     var isBusy = false
+    /// The draft's quick edits ("Shorter"), on the bar's line; `areEditsOff` once he writes his own change.
+    var quickEdits: [String] = []
+    var areEditsOff = false
+    var pickQuickEdit: (String) -> Void = { _ in /* none shown */ }
     let cancel: () -> Void
 
     private var heading: String {
@@ -29,7 +34,7 @@ struct FieldBar: View {
         case .editingMessage: "Editing message"
         case .editingDraft(_, of: 1): "Editing the draft"
         case .editingDraft(let message, let count): "Editing message \(message) of \(count)"
-        case .changingDraft: "Revising draft · only tells Life"
+        case .changingDraft: "Life changes the draft"
         }
     }
 
@@ -44,20 +49,41 @@ struct FieldBar: View {
         }
     }
 
+    /// At accessibility sizes the chips need a row of their own.
+    @Environment(\.dynamicTypeSize) private var size
+    private var edits: some View {
+        EditChips(edits: quickEdits, isOneLine: !size.isAccessibilitySize, pick: pickQuickEdit)
+            .disabled(isBusy || areEditsOff)
+    }
+
     var body: some View {
-        HStack(spacing: Metrics.Spacing.m) {
+        VStack(spacing: Metrics.Spacing.zero) {
+            line
+            if !quickEdits.isEmpty, size.isAccessibilitySize {
+                edits.padding(.horizontal, Metrics.Spacing.m).padding(.bottom, Metrics.Spacing.s)
+            }
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    private var line: some View {
+        HStack(spacing: Metrics.Spacing.s) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
                 Text(heading).font(.metaStrong).foregroundStyle(isWaiting ? Palette.flag : Palette.muted)
                 switch kind {
                 case .replying(_, let words), .editingMessage(let words):
                     Text(words).font(.line).foregroundStyle(Palette.muted).accessibleLineLimit(
                         Self.quotePreviewLines, accessibility: Metrics.messagePreviewLines)
-                case .changingDraft(let title):
-                    Text(title).font(.bodyStrong).accessibleLineLimit()
-                case .editingDraft: EmptyView()
+                case .editingDraft, .changingDraft: EmptyView()
                 }
             }
-            Spacer(minLength: 0)
+            .layoutPriority(1)
+            if !quickEdits.isEmpty, !size.isAccessibilitySize {
+                // The ✕ keeps its own room inside its target.
+                edits.padding(.trailing, -Metrics.Spacing.compact)
+            } else {
+                Spacer(minLength: 0)
+            }
             Button(action: cancel) {
                 Glyph(.close, size: 16).foregroundStyle(Palette.fg).frame(
                     width: Metrics.cancelDisc, height: Metrics.cancelDisc
@@ -70,7 +96,6 @@ struct FieldBar: View {
         .padding(.leading, Metrics.Spacing.l).padding(.trailing, Metrics.Spacing.xs).padding(
             .vertical, Metrics.Spacing.xs
         )
-        .accessibilityElement(children: .contain)
     }
 }
 
@@ -79,6 +104,6 @@ extension FieldBar.Kind {
     init(_ edit: DraftEdit) {
         self =
             edit.isByHand
-            ? .editingDraft(message: edit.bubble + 1, of: edit.bubbles) : .changingDraft(title: edit.title)
+            ? .editingDraft(message: edit.bubble + 1, of: edit.bubbles) : .changingDraft
     }
 }

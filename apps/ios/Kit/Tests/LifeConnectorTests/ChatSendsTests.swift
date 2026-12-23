@@ -305,13 +305,24 @@ private typealias Flag = Box<Bool>
 
     let shown = try agentDraft(["Hi", "15h30"], isHandEdited: true)
     let send = Task {
-        await sends.answerDraft(.card(AnswerRequest(ref: "dec_a", options: ["send"])), ref: "dec_a", shown: shown)
+        await sends.answerDraft(
+            .card(AnswerRequest(ref: "dec_a", options: ["send"])), ref: "dec_a", shown: shown, isHandEdited: true)
     }
     while entry.asked.count < 2 { await Task.yield() }
     #expect(sends.activeDraft("dec_a")?.words == ["Hi", "15h30"])
     await entry.end(.answered(ref: "dec_a", notSent("Not sent: Mai wrote since", wrote: "Mai")))
     _ = await send.value
     #expect(sends.redrafting.isEmpty && sends.activeDraft("dec_a") == nil && entry.returned.isEmpty)
+
+    // The same from its card or matter page, where no page of the chat stands in.
+    let away = Task {
+        await sends.answerDraft(
+            .card(AnswerRequest(ref: "dec_a", options: ["send"])), ref: "dec_a", isHandEdited: true)
+    }
+    while entry.asked.count < 3 { await Task.yield() }
+    await entry.end(.answered(ref: "dec_a", notSent("Not sent: Mai wrote since", wrote: "Mai")))
+    _ = await away.value
+    #expect(sends.redrafting.isEmpty)
 }
 
 /// Life's draft of `bubbles` for Ben's chat, as a chat page reads it (`drafts[]`, whole).

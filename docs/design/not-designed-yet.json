@@ -58,7 +58,7 @@
   "GivenBackRows": "Messaging/GivenBackRows.swift",
   "DraftLandingPage": "Messaging/DraftLandingPage.swift",
   "EarlierDraftRow": "Items/EarlierDraftRow.swift",
-  "EditChips": "Items/EditChips.swift",
+  "EditChips": "DesignSystem/EditChips.swift",
   "EventBox": "LifeUI/EventBox.swift",
   "Face": "LifeUI/Face.swift",
   "FetchedLinkBody": "Thread/FetchedLinkBody.swift",

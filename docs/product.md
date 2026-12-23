@@ -353,10 +353,13 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
     the others a little dimmed. "Editing message 2 of 3" says which; a tap on another moves there and keeps what he
     wrote. The key is a tick: Done saves every message he changed to the card and sends nothing, then Send sends the
     draft as shown. ✕ brings the message back as it was. An emptied message can't be saved.
-  - Sparkle, only where Life can change the draft: the field is empty, a sparkle in the +'s place, "What should Life
-    change?" and the draft's quick edits as chips; its key is the sparkle. It answers the draft's own card, never Ask
-    Life. What he had written himself is saved first, so Life changes that.
-  - Either opens straight from the other.
+  - Sparkle, only where Life can change the draft: the field is empty and asks "What should Life change?". "Life changes the draft"
+    and its quick edits as chips stand over it, on one line as high as the pencil's, so going from one to the other moves
+    nothing; its key is the sparkle. It answers the draft's own card, never Ask Life. What he had written himself is
+    saved first, so Life changes that.
+  - Either opens straight from the other. Words he wrote and did not save are never dropped: leaving for another draft
+    or page keeps them for when he writes in that draft again, and a save Life refuses gives them back with why. Only ✕
+    and the trash let them go.
   While Life writes or changes one the row is Stop; one that didn't go
   says why and offers Try again. Away from his computer only Send is off ("Your computer is offline"), and a Send never
   waits in a queue. Later (one tap, with when it comes back) is on the card and matter page, "No reply needed" on the

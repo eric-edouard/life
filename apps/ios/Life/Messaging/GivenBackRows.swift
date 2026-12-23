@@ -9,7 +9,7 @@ struct GivenBackRows: View {
     var body: some View {
         VStack(spacing: Metrics.Spacing.s) {
             ForEach(rows.indices, id: \.self) { i in
-                TextField("Message \(i + 1)", text: $rows[i], axis: .vertical)
+                TextField("Message \(i + 1)", text: row(i), axis: .vertical)
                     .font(.ownerMessage).foregroundStyle(Palette.fg)
                     .padding(.horizontal, Metrics.Spacing.l).padding(.vertical, Metrics.Spacing.s)
                     .frame(minHeight: Metrics.tapTarget)
@@ -17,6 +17,13 @@ struct GivenBackRows: View {
                     .accessibilityLabel("Message \(i + 1) of \(rows.count + 1)")
             }
         }
+    }
+
+    /// A row can be drawn once more after the rows went (a draft's edit takes the field): it is empty then, never a crash.
+    private func row(_ i: Int) -> Binding<String> {
+        Binding(
+            get: { rows.indices.contains(i) ? rows[i] : "" },
+            set: { if rows.indices.contains(i) { rows[i] = $0 } })
     }
 }
 

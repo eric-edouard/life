@@ -296,7 +296,8 @@ public final class ChatSends {
     }
 
     public func answerDraft(
-        _ answer: ChatAnswer, ref: String, shown: ChatPage.DraftCard? = nil, channel: String? = nil
+        _ answer: ChatAnswer, ref: String, shown: ChatPage.DraftCard? = nil, channel: String? = nil,
+        isHandEdited: Bool = false
     ) async -> ChatAnswerEnd {
         guard !answeringDrafts.contains(ref) else { return .answered(ref: ref, .anotherAnswerRunning) }
         answeringDrafts.insert(ref)
@@ -324,7 +325,7 @@ public final class ChatSends {
                 if ![.sent, .mayHaveGone].contains(DraftDelivery(state)) { activeDrafts[ref] = nil }
             }
             // His own words are never redrafted: they stand with the reason and Try again.
-            if case .failed(let failure, _) = state, failure.isWroteSince, shown?.handEditedAt == nil {
+            if case .failed(let failure, _) = state, failure.isWroteSince, !isHandEdited {
                 movedBy = failure.wrote?.by
                 redrafting.insert(ref)
             }

@@ -452,13 +452,12 @@ struct ChatComposer: View {
         Motion.animate(Motion.keyboard) { cards.cancelDraftEdit(in: target) }
         Task {
             guard let end = await sends.change(submission), !end.isTaken,
-                let shown = page.draftCard(submission.edit.ref), shown.canRevise,
-                cards.draftEdit(in: target) == nil
+                let shown = page.draftCard(submission.edit.ref), shown.canRevise
             else { return }
             var edit = submission.edit
             edit.cardVersion = shown.cardVersion
-            cards.beginDraftEdit(edit, in: target)
-            if !isQuick { cards.setDraftEditWords(submission.words.first ?? "", in: target) }
+            cards.putBackChange(
+                .init(session: submission.session, edit: edit, words: isQuick ? [""] : submission.words), in: target)
         }
     }
 
@@ -530,7 +529,7 @@ struct ChatComposer: View {
         guard let into, let language else { return }
         if !isTranslationLacking { translationFailure = nil }
         Task {
-            let error = await composers.betterWording(in: target, of: editedWords) { words in
+            let error = await composers.betterWording(in: target, of: editedWords, only: handEdit?.bubble) { words in
                 await messaging.betterWording(words, into: language, in: into)
             }
             if let error { translationFailure = "No better wording: \(error.reason)" }

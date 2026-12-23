@@ -153,16 +153,12 @@ struct AskField: View {
     var body: some View {
         VStack(spacing: Metrics.Spacing.zero) {
             if let draftEdit {
-                FieldBar(kind: .init(draftEdit), isBusy: isDraftEditBusy, cancel: cancelDraftEdit)
-                    .transition(.identity)
-                if !draftEdit.isByHand, !draftEdit.quickEdits.isEmpty {
-                    // Off once he writes his own change: a tap would drop his words.
-                    EditChips(edits: draftEdit.quickEdits, pick: pickQuickEdit)
-                        .disabled(isDraftEditBusy || !text.isEmpty)
-                        .padding(.horizontal, Metrics.Spacing.m)
-                        .padding(.bottom, Metrics.Spacing.s)
-                        .transition(.identity)
-                }
+                // Quick edits are off once he writes his own change: a tap would drop his words.
+                FieldBar(
+                    kind: .init(draftEdit), isBusy: isDraftEditBusy, quickEdits: draftEdit.quickEdits,
+                    areEditsOff: !text.isEmpty, pickQuickEdit: pickQuickEdit, cancel: cancelDraftEdit
+                )
+                .transition(.identity)
             } else if let messageTarget {
                 FieldBar(kind: messageTarget, cancel: cancelMessageTarget)
                     .transition(.identity)
@@ -205,7 +201,7 @@ struct AskField: View {
                 draftEdit.map { edit in edit.kind == .byWords ? AID.askChange(edit.ref) : AID.askHandEdit(edit.ref) }
             )
             .font(.ownerMessage).foregroundStyle(Palette.fg)
-            .padding(.leading, isAttaching || network != nil || act == .askLife ? Metrics.Spacing.s : Metrics.Spacing.l)
+            .padding(.leading, isAttaching || network != nil ? Metrics.Spacing.s : Metrics.Spacing.l)
             .padding(.trailing, Metrics.Spacing.s)
             .background(hasBar ? Palette.tint : .clear, in: .rect(cornerRadius: Metrics.Radius.sheet))
             .padding(.horizontal, hasBar ? Metrics.Spacing.xs : Metrics.Spacing.zero)

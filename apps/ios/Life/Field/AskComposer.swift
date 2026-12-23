@@ -163,7 +163,7 @@ struct AskComposer<Plus: View>: View {
                     .leading,
                     isStacked
                         ? wordsLeadingInset
-                        : (hasLead && network == nil ? Metrics.Spacing.xs : Metrics.Spacing.zero)
+                        : (plus != nil && network == nil ? Metrics.Spacing.xs : Metrics.Spacing.zero)
                 )
                 .padding(.trailing, isStacked ? Metrics.Spacing.m : Metrics.Spacing.zero)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -292,12 +292,6 @@ struct AskComposer<Plus: View>: View {
     private var leadingKey: some View {
         let isActive = isDictationShown
         return ZStack {
-            if act == .askLife {
-                // In the +'s place: Life writes from what he says here.
-                Glyph(.sparkle, size: 20).foregroundStyle(Palette.fg)
-                    .opacity(isActive ? 0 : 1)
-                    .accessibilityHidden(true)
-            }
             if let plus {
                 plus
                     .opacity(isActive ? 0 : 1)
@@ -322,7 +316,7 @@ struct AskComposer<Plus: View>: View {
         .padding(.leading, hasLeadingKey ? -Metrics.Spacing.tight : Metrics.Spacing.zero)
     }
 
-    private var hasLeadingKey: Bool { (hasLead || isDictationShown) && !isPendantActive }
+    private var hasLeadingKey: Bool { (plus != nil || isDictationShown) && !isPendantActive }
 
     private func pendantKeys(_ pendant: PendantComposer, dictation: Dictation) -> some View {
         HStack(spacing: Metrics.Spacing.xs) {
@@ -349,8 +343,7 @@ struct AskComposer<Plus: View>: View {
 
     /// Words on their own row line up with the + or the network below; with neither, the field's own leading inset holds
     /// them.
-    private var hasLead: Bool { plus != nil || act == .askLife }
-    private var wordsLeadingInset: CGFloat { hasLead || network != nil ? Metrics.Spacing.m : 0 }
+    private var wordsLeadingInset: CGFloat { plus != nil || network != nil ? Metrics.Spacing.m : 0 }
 
     private var isPendantActive: Bool {
         pendant != nil && !isDictationShown && text.isEmpty

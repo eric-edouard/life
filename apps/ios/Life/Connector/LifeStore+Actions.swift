@@ -243,25 +243,25 @@ extension LifeStore {
     }
 
     /// What he wrote in a draft, saved to its card (or what to change, asked of Life), from a chat's field or Life's.
-    /// Nothing is sent. Not taken, it opens again as he had it.
+    /// Nothing is sent. Not taken, `cards` gives his words back; a chat's field says why itself, Life's says it by the draft.
     func saveDraftEdit(_ submission: DraftEditSubmission, in chat: ChatPageTarget? = nil) {
-        let (edit, target) = (submission.edit, pairedLife)
+        let (edit, target, pairing) = (submission.edit, pairedLife, cards.pairing)
         guard !edit.isByHand || !submission.changed.isEmpty else {
             Motion.animate(Motion.keyboard) { cards.cancelDraftEdit(in: chat) }
             return
         }
         guard submission.isComplete else { return }
         Task {
-            let isTaken: Bool
             if let chat {
-                let end = await messaging.sends(chat).answerDraft(.edit(submission), ref: edit.ref)
-                isTaken = if case .answered = end { true } else { false }
-            } else {
-                let edited = await commitDraftEdit(submission, for: target)
-                let isRefused = if case .failed = state(of: .answer(ref: edit.ref)) { true } else { false }
-                isTaken = edit.isByHand ? edited != nil : !isRefused
+                _ = await messaging.sends(chat).answerDraft(.edit(submission), ref: edit.ref)
+                return
             }
-            if !isTaken { cards.reopenDraftEdit(submission, in: chat) }
+            await commitDraftEdit(submission, for: target)
+            guard pairing == cards.pairing, cards.isEditingDraft(edit.ref),
+                case .failed(let failure, _) = state(of: .answer(ref: edit.ref)),
+                let version = cards.askOnAMatter(edit.ref)?.requestForOwner?.cardVersion ?? edit.cardVersion
+            else { return }
+            DraftTaps.shared.refused(edit.ref, cardVersion: version, why: failure.reason)
         }
     }
 

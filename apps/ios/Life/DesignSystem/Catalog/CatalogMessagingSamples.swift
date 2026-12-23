@@ -248,7 +248,8 @@ extension CatalogView {
                 FieldBar(kind: .replying(to: "Lena", quote: "Are you coming Sunday?")) {}
                 FieldBar(kind: .editingMessage(original: "See you at 10")) {}
                 FieldBar(kind: .editingDraft(message: 2, of: 3)) {}
-                FieldBar(kind: .changingDraft(title: "Reply to Sara about dinner"), isBusy: true) {}
+                FieldBar(kind: .changingDraft, quickEdits: ["Shorter", "Warmer"]) {}
+                FieldBar(kind: .changingDraft, isBusy: true) {}
             },
             Sample("ChatListEmpty", route: ("messaging", 16)) {
                 ChatListEmpty(
