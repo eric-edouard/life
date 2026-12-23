@@ -32,7 +32,11 @@ private func verified(_ pages: [StoredAudioPage], wake: Date) async -> (HeyLifeL
     let live = HeyLifeLiveWords(every: .seconds(60))
     let ask = UUID()
     let why = Mutex<String?>(nil)
-    live.follow(listening: ask, since: wake, hear: { _, _, _, _ in .held }, words: { _ in })
+    live.follow(
+        listening: ask, since: wake, hear: { _, _, _, _ in .held },
+        words: { _ in
+            // Only the verified words count here.
+        })
     for page in pages {
         live.observe(
             packets: page.packets, deviceTimeMillis: page.deviceTimeMillis, receivedAt: page.receivedAt,
