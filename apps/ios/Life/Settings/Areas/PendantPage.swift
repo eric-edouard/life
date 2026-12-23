@@ -35,12 +35,19 @@ private struct PendantPageContent: View {
 
     var body: some View {
         let view = settings.value
-        SettingsPageScaffold(title: SettingsArea.pendant.title, ask: .pendant) {
+        let light = view.flatMap { view in
+            view.setting(SettingsMap.light).flatMap { isVisibleSetting($0, view: view) ? $0 : nil }
+        }
+        PicturePage(title: SettingsArea.pendant.title, zoom: .object) {
+            if let light {
+                AreaChoice(setting: light, pending: $pending)
+            } else if view == nil {
+                ReadWait(state: settings[""])
+            }
+        } picture: {
+            if let light { picture(light, isOff: view?.phone.isPendantLightOff == true) }
+        } choices: {
             if let view {
-                if let setting = view.setting(SettingsMap.light), isVisibleSetting(setting, view: view) {
-                    light(setting, isOff: view.phone.isPendantLightOff == true)
-                        .padding(.bottom, Metrics.Spacing.l)
-                }
                 if let setting = view.setting(SettingsMap.transcriber) {
                     SettingsRowButton(
                         title: setting.label, detail: SpeechPlace.now(setting), id: AID.settingsRow(setting.key)
@@ -57,16 +64,13 @@ private struct PendantPageContent: View {
                     title: "More", detail: "Voice, names, custom words, alerts",
                     id: AID.settingsMore(SettingsArea.pendant.rawValue)
                 ) { door.openSettings(.more(.pendant)) }
-            } else {
-                ReadWait(state: settings[""])
             }
         }
     }
 
-    @ViewBuilder private func light(_ setting: Setting, isOff: Bool) -> some View {
+    @ViewBuilder private func picture(_ setting: Setting, isOff: Bool) -> some View {
         let value = pending ?? setting.value
         VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
-            AreaChoice(setting: setting, pending: $pending)
             if isOff || value.number != nil, !setting.isUnavailable {
                 ExampleFigure(
                     caption: "Example",
@@ -89,6 +93,9 @@ private struct PendantPageContent: View {
 
 #if DEBUG
     #Preview("Pendant") { PendantPageContent().areaPreview() }
+    #Preview("Pendant, Duo sideways", traits: .fixedLayout(width: 852, height: 786)) {
+        PendantPageContent().areaPreview()
+    }
     #Preview("Pendant, dark") { PendantPageContent().areaPreview().preferredColorScheme(.dark) }
     #Preview("Pendant, voice not confirmed") {
         PendantPageContent(isVoiceUnknown: true).areaPreview(["voice.heyLife": "true"])

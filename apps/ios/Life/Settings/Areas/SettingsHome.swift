@@ -14,7 +14,6 @@ struct SettingsHome: View {
     @Environment(ReadStore<RegisteredAgents>.self) private var agentsRead
     @Environment(CaptureStore.self) private var capture
     @Environment(OutsideThreadDoor.self) private var door
-    @Environment(\.dynamicTypeSize) private var size
     @State private var scope = UUID()
     @State private var accounts: [AccountShare]?
     @State private var hasReadAccounts = false
@@ -32,10 +31,7 @@ struct SettingsHome: View {
                 }
                 things(view, marked: Set(alerts.compactMap(\.thing)))
                 let isReading = settingsRead[""].isAwaitingFirstValue
-                let columns = Array(
-                    repeating: GridItem(.flexible(), spacing: Metrics.Spacing.row),
-                    count: size.isAccessibilitySize ? 1 : 2)
-                LazyVGrid(columns: columns, spacing: Metrics.Spacing.row) {
+                TileGrid {
                     tile(
                         .interruptions, InterruptionLevel.now(in: view)?.title, isReading: isReading,
                         spoken: "The picture is an example"
@@ -181,6 +177,22 @@ struct SettingsHome: View {
         guard let shared = shared(view) else { return nil }
         guard shared.unknown.isEmpty else { return "Partly unknown" }
         return shared.recipients.count == 1 ? "1 service gets data" : "\(shared.recipients.count) services get data"
+    }
+}
+
+/// The areas' tiles, as many beside each other as the page has room for. Its own view: the page says so to what it holds.
+private struct TileGrid<Tiles: View>: View {
+    @ViewBuilder let tiles: Tiles
+    @Environment(\.settingsTileColumns) private var columns
+    @Environment(\.dynamicTypeSize) private var size
+
+    var body: some View {
+        LazyVGrid(
+            columns: Array(
+                repeating: GridItem(.flexible(), spacing: Metrics.Spacing.row),
+                count: size.isAccessibilitySize ? 1 : columns),
+            spacing: Metrics.Spacing.row
+        ) { tiles }
     }
 }
 

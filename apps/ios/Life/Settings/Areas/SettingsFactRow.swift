@@ -25,6 +25,7 @@ struct SettingsFactRow<Trailing: View>: View {
         }
         .padding(.vertical, Metrics.Spacing.s)
         .frame(minHeight: Metrics.Settings.row)
+        .standsInPair()
     }
 }
 
@@ -66,6 +67,7 @@ struct SettingsSwitchLine: View {
             }
             SettingsFailure(text: failure)
         }
+        .standsInPair()
     }
 }
 
