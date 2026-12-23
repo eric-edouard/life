@@ -46,6 +46,8 @@ openApiGenerate {
     generatorName.set("kotlin")
     library.set("jvm-okhttp4")
     inputSpec.set(phoneSpec)
+    // Read through its address: the generator takes a plain path as one, and a folder's space breaks it.
+    remoteInputSpec.set(phoneSpec.map { it.asFile.toURI().toString() })
     outputDir.set(generated.get().asFile.path)
     packageName.set("com.ericedouard.life.api")
     configOptions.set(mapOf("serializationLibrary" to "kotlinx_serialization", "omitGradleWrapper" to "true"))
