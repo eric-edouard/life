@@ -8,6 +8,7 @@ import {
   aiStepOf,
   backupStepOf,
   googleStepOf,
+  howFarBackStepOf,
   messagingStepOf,
   pendantStepsOf,
   setupStepsOf,
@@ -174,4 +175,15 @@ test("setup-steps-pendant: no pendant hides its voice steps; a silent voice serv
   expect(
     pendantStepsOf({ ...base, ownerVoice: "unread" }).owner_voice?.state
   ).toBe("unknown");
+});
+
+test("setup-steps-how-far-back: a new Life is asked; one with a memory, or a day picked, is not", () => {
+  const holding = { count: 3, earliest: "2026-01-02", noun: "items" };
+  expect(howFarBackStepOf(undefined, null).state).toBe("needed");
+  expect(howFarBackStepOf(undefined, new Map()).state).toBe("needed");
+  expect(howFarBackStepOf(undefined, undefined).state).toBe("unknown");
+  expect(howFarBackStepOf(undefined, new Map([["notes", holding]])).state).toBe(
+    "done"
+  );
+  expect(howFarBackStepOf("2026-01-02", null).state).toBe("done");
 });

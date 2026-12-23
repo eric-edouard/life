@@ -175,6 +175,20 @@ export function unlockStepOf(
     : done(true);
 }
 
+/**
+ * How far back: a memory with no day picked means he started from today, and is not asked again. No index yet (null) is
+ * a new Life; undefined, one that couldn't be read. Pure.
+ */
+export const howFarBackStepOf = (
+  picked: string | undefined,
+  holdings: ReturnType<typeof readMemoryHoldings> | undefined
+): SetupStepFact =>
+  picked !== undefined || (holdings?.size ?? 0) > 0
+    ? done(false)
+    : holdings === undefined
+      ? unknown
+      : needed();
+
 /** The pendant and what only it needs: its two voice steps are listed once there is one. Pure. */
 export function pendantStepsOf({
   hasBeenHeard,
@@ -289,13 +303,7 @@ const readFacts = async (
       readBackup(),
       now
     ),
-    // Life with a memory and no day picked: he started from today, and is not asked again.
-    how_far_back:
-      current.backfillFrom !== undefined || (holdings?.size ?? 0) > 0
-        ? done(false)
-        : holdings
-          ? needed()
-          : unknown,
+    how_far_back: howFarBackStepOf(current.backfillFrom, holdings),
     ...(OUTPUTS.agentService.on() && {
       agents: accountChoices
         ? accountChoices.instances.length > 0

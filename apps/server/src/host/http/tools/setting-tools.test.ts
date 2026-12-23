@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { rm } from "node:fs/promises";
 
 import { createMcpHandler } from "@modelcontextprotocol/server";
+import { z } from "zod";
 
 import { insideDataTagOf } from "../../../core/data-tag";
 import { rowsOf } from "../../../core/jsonl";
@@ -227,24 +228,34 @@ describe("paired agent setting words", (): void => {
   });
 });
 
+const SetupRead = z.object({
+  settings: z.array(z.object({ key: z.string() })),
+  setupSteps: z.array(
+    z.object({
+      id: z.string(),
+      state: z.string(),
+      undo: z.object({ key: z.string(), value: z.unknown() }).optional(),
+    })
+  ),
+});
+
 test("setup-step-skip-and-undo: a step he doesn't need is skipped for every phone, and its undo asks for it again; no list of settings shows it", async () => {
   const token = await his();
   const read = async () => {
-    const view = JSON.parse((await call(token, "read_settings", {})).text);
-    expect(
-      view.settings.some((s: { key: string }) => s.key === "setupSkipped")
-    ).toBe(false);
-    return view.setupSteps.find((s: { id: string }) => s.id === "interview");
+    const view = SetupRead.parse(
+      JSON.parse((await call(token, "read_settings", {})).text)
+    );
+    expect(view.settings.some((s) => s.key === "setupSkipped")).toBe(false);
+    return view.setupSteps.find((s) => s.id === "interview");
   };
-  expect((await read()).state).toBe("unknown");
+  expect((await read())?.state).toBe("unknown");
   await call(token, "change_setting", {
     changes: [{ key: "setupSkipped", value: ["interview"] }],
   });
-  const { state, undo } = await read();
-  expect(state).toBe("skipped");
-  expect(
-    (await call(token, "change_setting", { changes: [undo] })).isError
-  ).toBe(false);
+  const step = await read();
+  expect(step?.state).toBe("skipped");
+  const undone = await call(token, "change_setting", { changes: [step?.undo] });
+  expect(undone.isError).toBe(false);
   expect(readSettings().setupSkipped).toBeUndefined();
-  expect((await read()).state).toBe("unknown");
+  expect((await read())?.state).toBe("unknown");
 });
