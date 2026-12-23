@@ -67,7 +67,7 @@ struct SettingsHome: View {
             }
         }
         .motion(Motion.standard, value: needs)
-        .onChange(of: isInFront) { _, isBack in if isBack { Task { await lookAgain() } } }
+        .onChange(of: isInFront) { _, isBack in if isBack { backInFront() } }
         .notesOpening(.settings)
         .task {
             async let settings: Void = life.refreshSettings()
@@ -90,6 +90,8 @@ struct SettingsHome: View {
         scenePhase == .active && isTopLayer && door.settingsPath.isEmpty
             && door.modals.allSatisfy { $0.what.modalNavigation == .settings }
     }
+
+    private func backInFront() { Task { await lookAgain() } }
 
     /// Back from a fix, or from the computer: what is solved leaves by itself.
     private func lookAgain() async {

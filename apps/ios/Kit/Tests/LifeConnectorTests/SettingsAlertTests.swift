@@ -340,13 +340,15 @@ private func everyStep() throws -> [String] {
 
 /// The server's own list (`SETUP_STEPS`): each id and whether Life can do without it.
 private func everySetupStep() throws -> [(id: String, isSkippable: Bool)] {
-    var root = URL(filePath: #filePath)
-    for _ in 0..<6 { root.deleteLastPathComponent() }
-    let file = root.appending(path: "apps/server/src/wire/settings/setup-step-catalog.ts")
-    let list = try String(contentsOf: file, encoding: .utf8).components(separatedBy: "  stepOf(").dropFirst()
-    return try list.map { text in
-        (String(try #require(text.firstMatch(of: /"([a-z_]+)"/)).output.1), !text.contains("isSkippable: false"))
+    struct Server: Decodable {
+        struct Step: Decodable {
+            let id: String
+            let isSkippable: Bool
+        }
+        let setupSteps: [Step]
     }
+    let server = try JSONDecoder().decode(Server.self, from: Data(wireText("life/server_enums.json").utf8))
+    return server.setupSteps.map { ($0.id, $0.isSkippable) }
 }
 
 @Test func everyStepHeCanDoWithoutSaysSoWhereItIsSolved() throws {
