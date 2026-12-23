@@ -681,6 +681,8 @@ Setup asks "Let your computer reach you" right after Full Disk Access on a Mac, 
 
 An agent's card that needs his hands on the computer can offer "See my computer", which opens the computer's screen over the card; closing it returns to the card, still open.
 
+Under Connected apps, "Privacy policy" opens Life's published page (`hostedbyme.app/privacy`) in the browser.
+
 Settings → Privacy → Connected apps lists what is paired with Life, one row per name, each pairing revoked after "Are you sure?". Connect an app shows the address Claude, ChatGPT or any MCP app adds (the connector's `/mcp` on Life's web address) with a copy button, and a "Get a pairing code" button (`mint_pairing_code`, his phone's token only) that mints a fresh one-use 5-minute code for an ordinary app right on the phone, shown large with Copy and its expiry, disabled while out of reach. With no web address yet it says assistants can't reach Life.
 
 Turning Agent service, Backup or Connector off pauses the service and keeps its configuration. Turning it back on restores the same settings and connector origin. Backup can also be turned off before it was ever set up: that is his choice to go without one. Open at login follows the next successful status read without restarting the app.
