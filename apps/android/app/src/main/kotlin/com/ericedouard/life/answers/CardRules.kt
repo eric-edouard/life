@@ -30,6 +30,17 @@ val RequestForOwner.isRedoing: Boolean get() = revision?.state == RequestForOwne
 fun RequestForOwner.canSend(drawn: Set<String>): Boolean =
     !isRecipientGuessed && !isRedoing && wroteSince == null && draft?.isShownWhole(drawn) != false
 
+/** Why its Send is off on a screen that draws the draft's fields `drawn`; null when it may go. */
+fun RequestForOwner.whyNotSend(drawn: Set<String>): String? = when {
+    canSend(drawn) -> null
+    // Life's own reason: the draft is his to copy, and says it.
+    draft?.sendBlocked != null -> null
+    isRedoing -> "Life is changing it. Send waits for the new words."
+    wroteSince != null -> "They wrote since. Life is redrafting it, and Send waits."
+    isRecipientGuessed -> "Life isn’t sure who this goes to. Say who on iPhone or Mac, then send."
+    else -> "Review and send on iPhone or Mac"
+}
+
 fun RequestForOwner.picked(request: AnswerRequest): List<Option> = options.filter { it.id in request.options }
 
 /** His answer sends what the card holds. Words beside the option go to the asker instead. */
