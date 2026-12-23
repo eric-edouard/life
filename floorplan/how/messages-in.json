@@ -120,7 +120,7 @@
       "label": "WhatsApp on Windows",
       "runs": "computer",
       "summary": "A small program is linked like WhatsApp Web. It confirms a message to WhatsApp only after Life has saved it.",
-      "details": "A Windows PC has no local message server that could hold messages until they are copied. So the order is reversed: the program passes one message to the archive and waits. Only when the archive answers “saved” does WhatsApp receive its confirmation. If Life stops in between, the message is offered again later, and the archive ignores one it already has.\n\nThis way is much smaller than the bridge. It receives texts only: no files, no edits and no older messages. After a lost connection it tries again after 5 seconds, then less often, at most one minute apart.",
+      "details": "A Windows PC has no local message server that could hold messages until they are copied. So the order is reversed: the program passes one message to the archive and waits. Only when the archive answers “saved” does WhatsApp receive its confirmation. If Life stops in between, the message is offered again later, and the archive ignores one it already has.\n\nThis way is much smaller than the bridge. It receives texts only: no files, no edits, no deletions and no older messages. A text that its sender deletes later stays unmarked. After a lost connection it tries again after 5 seconds, then less often, at most one minute apart.",
       "code": [
         "apps/whatsapp-link/main.go",
         "apps/server/src/host/platform/whatsapp-live.ts",

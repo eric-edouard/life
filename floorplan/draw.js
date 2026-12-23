@@ -249,20 +249,20 @@ const EASE = 'cubic-bezier(.2, .8, .2, 1)';
 /** From one position of the map to another: the new one is drawn at once, and the picture travels there. */
 function glide(from, to) {
   const k = from.k / to.k;
-  return move([{ transform: `translate(${from.x - to.x * k}px, ${from.y - to.y * k}px) scale(${k})` }, { transform: 'none' }], 300, EASE);
+  return move([{ transformOrigin: '0 0', transform: `translate(${from.x - to.x * k}px, ${from.y - to.y * k}px) scale(${k})`, opacity: getComputedStyle(svg).opacity }, { transformOrigin: '0 0', transform: 'none', opacity: 1 }], 300, EASE);
 }
 /** Out of one page: toward the pressed card when going in, away when going back. */
 let turn = { point: '50% 50%', way: 0 };
 function leave(card, way) {
   const { x, y, k } = state.t;
   turn = { way, point: card ? `${x + (card.x + card.width / 2) * k}px ${y + (card.y + card.height / 2) * k}px` : '50% 50%' };
-  svg.style.transformOrigin = turn.point;
-  return move([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: `scale(${1 + way * .1})` }], 110, 'ease-in', 'forwards');
+  const transformOrigin = turn.point;
+  return move([{ transformOrigin, opacity: 1, transform: 'none' }, { transformOrigin, opacity: 0, transform: `scale(${1 + way * .1})` }], 110, 'ease-in', 'forwards');
 }
 /** Into the next page, which settles at its size. */
 function arrive() {
-  svg.style.transformOrigin = turn.point;
-  return move([{ opacity: 0, transform: `scale(${1 - turn.way * .05})` }, { opacity: 1, transform: 'none' }], 200, EASE).then(() => { svg.style.transformOrigin = ''; });
+  const transformOrigin = turn.point;
+  return move([{ transformOrigin, opacity: 0, transform: `scale(${1 - turn.way * .05})` }, { transformOrigin, opacity: 1, transform: 'none' }], 200, EASE);
 }
 /** The first pages are drawn in memory while nobody presses anything, so the first press is as quick as the others. */
 const idle = window.requestIdleCallback || ((run) => setTimeout(run, 200));

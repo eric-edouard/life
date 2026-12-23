@@ -85,10 +85,10 @@ const lookChanges = (map, look) => [
   ["  SC.on('ready', maybeAuto);\n  if (SC.state.layout) maybeAuto();\n", ""],
 
   // Motion: the next page is laid out before anything moves (see the end of draw.js).
-  ["  draw(view, res);\n  renderContext();", "  if (opts.before) { await opts.before(); if (token !== renderToken) return; }\n  draw(view, res);\n  renderContext();"],
+  ["  draw(view, res);\n  renderContext();", "  if (opts.before) { await opts.before(); if (token !== renderToken) return; } else moving?.cancel();\n  draw(view, res);\n  renderContext();"],
   ["const stageRect = () => svg.getBoundingClientRect();", "const stageRect = () => $('#stage').getBoundingClientRect();"],
   ["  state.t = t;\n  if (animate) { vp.classList.add('anim'); requestAnimationFrame(applyTransform); setTimeout(() => vp.classList.remove('anim'), 520); } else applyTransform();",
-    "  const from = state.t;\n  state.t = t;\n  applyTransform();\n  if (animate && from) { svg.style.transformOrigin = '0 0'; glide(from, t); }"],
+    "  const from = state.t;\n  state.t = t;\n  applyTransform();\n  if (animate && from) glide(from, t);"],
   ["  const changed = container !== state.container;\n", "  const changed = container !== state.container, old = state.container;\n"],
   ["  if (c) {\n    const r = stageRect();\n    const k = Math.min(r.width / c.width, r.height / c.height) * 0.6;\n    setT({ k, x: r.width / 2 - (c.x + c.width / 2) * k, y: r.height / 2 - (c.y + c.height / 2) * k }, true);\n    vp.style.opacity = '0';\n    await new Promise((ok) => setTimeout(ok, 260));\n  }\n  vp.classList.remove('anim'); vp.style.opacity = '0';\n  await render({ after: () => { vp.classList.add('anim'); requestAnimationFrame(() => { vp.style.opacity = '1'; }); setTimeout(() => vp.classList.remove('anim'), 340); renderPanel(); if (after) after(); } });",
     "  let above = parentOf.get(old);\n  while (above && above !== container) above = parentOf.get(above);\n  await render({ before: () => leave(c, above ? -1 : 1), after: () => { renderPanel(); arrive(); if (after) after(); } });"],

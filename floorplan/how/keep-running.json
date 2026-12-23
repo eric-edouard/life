@@ -146,7 +146,7 @@
       "label": "Continue where it stopped",
       "runs": "stored",
       "summary": "Each reader stores how far it got, together with what it copied. After a stop it continues from there.",
-      "details": "The archive writes copied messages and its new position in one database transaction. After a crash, either both are there or neither is. No message is skipped, and none is stored twice.\n\nThe watcher keeps a position in the voice server's list of changes and asks again every 30 seconds after a failure. A “Hey Life” that waited in a recording is still answered if it is at most 7 days old. The nightly run keeps the finished parts and continues with the rest.\n\nThere is a limit. A bridge that was stopped asks its network for what it missed, up to 500 messages per chat. A message that was sent and deleted before Life could copy it is lost.",
+      "details": "For most networks, the archive writes copied messages and its new position in one database transaction. For WhatsApp, the position is in a separate file, and after a crash Life first checks whether the last group was saved. No message is skipped, and none is stored twice.\n\nThe watcher keeps a position in the voice server's list of changes and asks again every 30 seconds after a failure. A “Hey Life” that waited in a recording is still answered if it is at most 7 days old. The nightly run keeps the finished parts and continues with the rest.\n\nThere is a limit. A bridge that was stopped asks its network for what it missed, up to 500 messages per chat. A message that was sent and deleted before Life could copy it is lost.",
       "code": [
         "apps/server/src/sources/bridges/bridged-copy.ts",
         "apps/server/src/host/watcher/watch.ts",

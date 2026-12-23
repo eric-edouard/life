@@ -71,7 +71,7 @@
       "id": "join",
       "label": "Records joined into one person",
       "runs": "computer",
-      "summary": "A card, a guess and a directory entry become one person when they share a number, an address or a full name.",
+      "summary": "A card joins a directory entry by number, address or full name. A guess joins by the number, address or chat name it was made for.",
       "details": "A contact card joins somebody in the directory by a common number or address, by the full name, or by the same first name and birthday together. A card with only a nickname joins nobody whose known numbers are different.\n\nIf the name on a card says one person and its number says another, the card joins neither. Life asks the owner. Until then, each number that the directory knows still leads to its own person.\n\nThe records themselves are not merged or changed. Life only notes which one to read as which, so that a wrong connection can be corrected later.",
       "code": [
         "apps/server/src/memory/people/who.ts",
