@@ -7,6 +7,9 @@ import UIKit
 
 /// Active pendant wake-word session shown inside the composer pill while listening or confirming.
 struct PendantComposer {
+    /// One square for its mark and the spinner that takes its place.
+    static let mark: CGFloat = 16
+
     let ask: HeyLifeState
     let send: () -> Void
     let cancel: () -> Void
@@ -211,11 +214,11 @@ struct AskComposer<Plus: View>: View {
                                         .foregroundStyle(Palette.muted)
                                         .transition(.opacity)
                                 } else {
-                                    HeyLifeMark(shown, size: 16)
+                                    HeyLifeMark(shown, size: PendantComposer.mark)
                                         .transition(.opacity)
                                 }
                             }
-                            .frame(width: 16, height: 16)
+                            .frame(width: PendantComposer.mark, height: PendantComposer.mark)
                             .animation(Motion.standard, value: shown.glyph)
                             Text(pendantStatusText(shown))
                                 // The old words fade out in place as the new fade in: opacity alone, under Reduce Motion too.

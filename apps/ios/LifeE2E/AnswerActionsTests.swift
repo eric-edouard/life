@@ -42,7 +42,8 @@ import XCTest
         Thread.sleep(forTimeInterval: 1)
         let replies: [XCUIElement] = app.buttons.matching(identifier: "thread.answer.reply").allElementsBoundByIndex
         guard let reply = replies.first(where: { $0.frame.minY > origin.frame.maxY }) else {
-            return XCTFail("no Reply under the late reply")
+            XCTFail("no Reply under the late reply")
+            return
         }
         tapAtRest(reply)
         appears(app.staticTexts["Replying to Life"], "the composer's reply bar")
