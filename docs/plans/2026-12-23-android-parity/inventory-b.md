@@ -262,8 +262,8 @@ macOS only, on iPhone and Android alike.
 | B175 | Automation level: pick one, see an example, Undo | `Life/Settings/Areas/AutomationPage.swift`, `LifeWire/Models/AutomationParts.swift` | `read_settings_automation.json`, `change_setting_automation_level.json` | present: `settings/AutomationPage.kt`, `Automation.kt`; Undo beside what changed, for that visit | Radio cards, snackbar Undo | none |
 | B176 | Custom automation shows each part with its own switch | `Life/Settings/Areas/AutomationPage.swift`, `LifeWire/Models/AutomationParts.swift` | same | present: `SettingDetailPage` over `SettingsMap.automationParts` | Switch list | none |
 | B177 | A level that needs a to-do app says so | `Life/Settings/Areas/AutomationPage.swift` | `todoList` | present: `settings/AutomationPage.kt` | Inline row | none |
-| B178 | Registered agents: list, stop or start each one after a confirmation | `Life/Settings/Areas/AgentsPage.swift`, `Life/Settings/AgentPage.swift` | `read_registered_agents`, `change_registered_agent`; fixtures | missing | List, dialog | none |
-| B179 | An agent's runtime, model and effort; moving shows progress and how it ended | `Life/Settings/AgentPage.swift`, `LifeWire/Models/AgentMenu.swift` | `change_registered_agent` (phone claim), polled every 1.5 s | missing | Pickers | none |
+| B178 | Registered agents: list, stop or start each one after a confirmation | `Life/Settings/Areas/AgentsPage.swift`, `Life/Settings/AgentPage.swift` | `read_registered_agents`, `change_registered_agent`; fixtures | present: `settings/AgentsPages.kt`, `AgentsModel.kt` | List, a switch, a question before Stop | none |
+| B179 | An agent's runtime, model and effort; moving shows progress and how it ended | `Life/Settings/AgentPage.swift`, `LifeWire/Models/AgentMenu.swift` | `change_registered_agent` (phone claim), polled every 1.5 s | present: `settings/AgentsPages.kt`, `AgentsModel.kt` | Pickers | none |
 
 ## AI accounts and usage
 

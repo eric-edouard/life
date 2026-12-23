@@ -12,8 +12,7 @@ import com.ericedouard.life.App
 val SettingsPath.isBuilt: Boolean
     get() = when (this) {
         is SettingsPath.Phone -> page != PhonePage.Diagnostics && page != PhonePage.PhoneBackup
-        is SettingsPath.ReconnectNetwork, SettingsPath.Agents, SettingsPath.ChatFilters,
-        SettingsPath.MessagingNetworks, SettingsPath.OwnerVoice,
+        is SettingsPath.ReconnectNetwork, SettingsPath.ChatFilters, SettingsPath.MessagingNetworks, SettingsPath.OwnerVoice,
         SettingsPath.Updates, SettingsPath.Vault -> false
         else -> true
     }
@@ -55,6 +54,7 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
     SettingsPath.Phone(PhonePage.Permissions) -> PermissionsContent(app)
     SettingsPath.TextAndSpacing -> TextAndSpacingContent(app)
     SettingsPath.History -> SettingsFrame(app, "Earlier instructions", "What you changed or ended", SettingsAsk.of(SettingsArea.Automation)) { EarlierInstructions(app) }
+    SettingsPath.Agents -> AgentsContent(app)
     SettingsPath.All -> SettingsFrame(app, "All settings", "A to Z") { AllRows(app, it) }
     SettingsPath.Developer -> SettingsFrame(app, "Developer", "For building and testing Life") { DeveloperRows(app, it) }
     else -> SettingsFrame(app, "Settings") { Said("This page isn’t on Android yet.", isLarge = true) }
@@ -147,6 +147,7 @@ private fun MoreRows(app: App, view: SettingsView, area: SettingsArea) {
         SettingsRow(app, SettingsPath.Phone(PhonePage.Connection), "Connection", app.connectionWord, isFlagged = app.isLifeReached == false)
         SettingsRow(app, SettingsPath.ComputerSetup, "Computer setup", MacStep.summary(view.macSteps))
     }
+    if (area == SettingsArea.Automation) AgentsRow(app)
     SettingGroups(app, view, SettingsMap.groups(area, view))
     InstructionDefaultRows(app, area)
     if (area == SettingsArea.Automation) SettingsRow(app, SettingsPath.History, "Earlier instructions", "What you changed or ended")

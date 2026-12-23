@@ -87,6 +87,21 @@ class SettingsPictures : Pictures() {
         see("High")
     }
 
+    @Test fun workingAgents() = at("settings-agents", "Settings, Agents", "Who works for him, what each is on and where it runs.", "automation", Light, LargeText) {
+        scrollTo("More")
+        tap("More")
+        tap("Agents")
+        see("Active")
+    }
+
+    @Test fun workingAgent() = at("settings-agent-page", "Settings, one agent", "Whether it works, its AI account, model and effort.", "automation", Light, Dark, life = ::onStudio) {
+        scrollTo("More")
+        tap("More")
+        tap("Agents")
+        tap("Get Gran's watch mended")
+        see("Effort")
+    }
+
     private fun withYesterday() = MadeUpLife(
         mapOf(
             "read_life_conversation" to MadeUpDay.thread,
@@ -121,4 +136,12 @@ class SettingsPictures : Pictures() {
         putJsonObject("agent") { put("account", account); put("instanceId", id); put("modelId", model); put("model", name); put("effort", effort) }
         putJsonObject("value") { put("instanceId", id); put("model", model); putJsonArray("options") { add(effort) } }
     }
+
+    /** The shared fixture's agents, on the account it offers. */
+    private fun onStudio() = MadeUpLife(
+        mapOf(
+            "read_life_conversation" to MadeUpDay.thread,
+            "read_registered_agents" to MadeUpLife.fixture("read_registered_agents")!!.replace("\"runtime\": \"claude\"", "\"runtime\": \"studio\""),
+        ),
+    )
 }
