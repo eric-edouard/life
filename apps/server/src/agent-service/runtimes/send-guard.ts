@@ -205,7 +205,7 @@ export const providerPublishRefusalOf = (c: {
   return PROVIDER_PUBLISHES.test(c.toolName) ||
     (CLAUDE_HELPER.has(c.toolName) &&
       fieldOf(c.input, "isolation") === "remote")
-    ? "Life's send guard refused this (outside this computer): work runs here. Show things in the answer or result, a drawing as `life:visual`, an image file through `keep_picture` when you have it; a link to share is Life's own web page (`create_web_page_draft`)."
+    ? "Life's send guard refused this (outside this computer): work runs here. Show things in the answer or result, a drawing as `life:visual`; a link to share is Life's own web page (`create_web_page_draft`)."
     : undefined;
 };
 
