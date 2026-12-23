@@ -15,14 +15,6 @@ struct CompactTabsSlot: View {
     var body: some View {
         Color.clear.frame(height: isShown ? height : 0)
             .frame(maxWidth: .infinity)
-            .background {
-                EdgeVeil(edge: .bottom)
-                    .padding(.top, -Metrics.CompactTab.veilRise)
-                    .ignoresSafeArea(edges: .bottom)
-                    .opacity(isShown ? 1 : 0)
-            }
-            // Under the field, whose glass it reaches behind.
-            .zIndex(-1)
             .accessibilityHidden(true)
             .motion(Motion.keyboard, value: isShown)
     }

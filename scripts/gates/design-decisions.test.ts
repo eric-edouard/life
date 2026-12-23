@@ -254,11 +254,8 @@ const checks: Record<string, () => void> = {
       expect(bar).toContain(part);
     }
     expect(bar).not.toContain("glassEffect");
-    // What scrolls behind them is blurred into the page, under the field and never taking its touches.
-    const slot = app("Root/CompactTabsSlot");
-    expect(slot).toContain("EdgeVeil(edge: .bottom)");
-    expect(slot).toContain(".zIndex(-1)");
-    expect(app("DesignSystem/EdgeVeil")).toContain(".allowsHitTesting(false)");
+    // What scrolls behind them softens in the system's own scroll edge, nothing of Life's.
+    expect(app("Root/CompactTabsSlot")).not.toContain(".background");
     expect(app("Items/InboxTab")).toContain("CompactTabsSlot()");
     expect(app("Messaging/MessagingTab")).toContain("CompactTabsSlot()");
   },
@@ -274,7 +271,7 @@ const checks: Record<string, () => void> = {
   },
   "native-soft-edges": () => {
     // Content softens under the top and bottom bars in iOS's own soft edge, which follows each `safeAreaBar` and shows
-    // what scrolls under it through the glass; nothing of Life's is drawn over the scroll but behind its own tabs.
+    // what scrolls under it through the glass; nothing of Life's is drawn over the scroll.
     for (const screen of [
       "Thread/ThreadView",
       "Items/InboxTab",

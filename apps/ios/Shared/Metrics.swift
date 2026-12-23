@@ -379,15 +379,6 @@ public enum Metrics {
         public static let gap: CGFloat = 16
         /// From the pill to the screen's edge.
         public static let edge: CGFloat = 26
-        /// How far above their room the blur behind them starts, so it has no edge of its own: the field's middle.
-        public static let veilRise: CGFloat = 64
-        /// The blurs behind them, one over the other: how much of the system's each is, and where on the way to the
-        /// edge it comes in.
-        public static let blurs = [
-            (share: 0.05, from: 0.0, to: 0.3), (share: 0.1, from: 0.2, to: 0.6), (share: 0.2, from: 0.45, to: 0.9),
-        ]
-        /// The page's colour at the edge, over those blurs.
-        public static let veil = 0.5
     }
 
     /// Onboarding-only sizes from the pairing flow mockups.

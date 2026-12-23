@@ -14,7 +14,6 @@ struct MessagingTab: View {
     var body: some View {
         PageRouter(path: Bindable(door).messagingPath) {
             ChatListScreen(list: messaging.list)
-                .veiledUnderHeader()
                 .toastsUnderHeader()
                 .environment(\.isTopLayer, door.isTopLayer(nil, in: .messaging))
                 // Always in place: the title and the pills rest at the same height on every visit.
