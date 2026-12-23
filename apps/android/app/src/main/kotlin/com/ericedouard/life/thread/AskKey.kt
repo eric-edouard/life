@@ -8,6 +8,10 @@ import kotlin.random.Random
 internal object AskKey {
     private const val TAPPED = "00000000-0000-4000-8000-"
 
+    // As the server reads them (`open-questions.ts`): the second group counts a phone's replies, so a changed answer is a tap too.
+    private val TAP_KEY = Regex("^00000000-[0-9a-f]{4}-4000-8000-")
+    private val QUESTION_KEY = Regex("^00000000-[0-9a-f]{4}-4000-8000-\\d{12}$")
+
     /** Words he wrote or read in the field. */
     fun written(): String = UUID.randomUUID().toString()
 
@@ -17,8 +21,8 @@ internal object AskKey {
     /** His tap on the question of Life's entry `entry`, the same on each of his devices: Life takes it once (`questionAskKeyOf`). */
     fun question(entry: Int): String = TAPPED + entry.toString().padStart(12, '0')
 
-    fun isTapped(key: String?): Boolean = key?.startsWith(TAPPED) == true
-    fun isQuestion(key: String): Boolean = isTapped(key) && !key.startsWith(TAPPED + "f")
+    fun isTapped(key: String?): Boolean = key != null && TAP_KEY.containsMatchIn(key)
+    fun isQuestion(key: String): Boolean = QUESTION_KEY.containsMatchIn(key)
 
     /** For asking the same again as a new ask, or going on with it: a tap stays a tap. */
     fun again(key: String?): String = if (isTapped(key)) tapped() else written()

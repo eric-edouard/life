@@ -95,6 +95,25 @@ class OpenQuestionTest {
         assertEquals(QUESTION, keys.first())
         assertEquals(2, keys.size)
         assertTapped(keys.last())
+        // A changed answer of his iPhone's goes under its second reply's key: Try again and Continue keep that a tap.
+        val changed = "00000000-0001-4000-8000-000000000004"
+        assertTrue(AskKey.isQuestion(changed))
+        for ((how, takeUp) in listOf<Pair<String, ThreadModel.(String) -> Unit>>(
+            """"error":"Couldn't answer"""" to { askAgain(it) },
+            """"error":"Interrupted","canContinue":true""" to { continueAsk(it) },
+        )) {
+            val recorded = entry(6, more = """"words":"Saturday",$how,"askKey":"$changed"""")
+            ThreadKit().use { elsewhere ->
+                elsewhere.page = { open(asking, later, recorded) }
+                elsewhere.script.add { reply(7, "Booked.") }
+                elsewhere.run { other ->
+                    other.refresh()
+                    other.takeUp(other.of("Saturday").id)
+                    until("its answer") { elsewhere.asks.size == 1 }
+                    assertTapped(elsewhere.asks.single().key!!)
+                }
+            }
+        }
     }
 
     @Test fun goingOnWithACutTapIsStillATap() = kit.run { thread ->
