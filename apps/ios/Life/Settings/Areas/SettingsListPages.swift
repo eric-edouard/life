@@ -1,4 +1,5 @@
 import LifeNavigation
+import LifeReadState
 import LifeUI
 import LifeWire
 import SwiftUI
@@ -6,19 +7,19 @@ import SwiftUI
 /// Every setting, A to Z, by the names the pages use.
 struct AllSettingsPage: View {
     @AppStorage(DeveloperPage.shownKey) private var isDeveloperShown = false
-    @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
     @State private var search = ""
 
     var body: some View {
-        let view = life.settings.value
+        let view = settings.value
         let words = search.trimmingCharacters(in: .whitespaces)
         let found =
             words.isEmpty
             ? SettingsFind.all(in: view, includesDeveloper: isDeveloperShown) : SettingsFind.matches(words, in: view)
         SettingsPageScaffold(title: "All settings", question: "A to Z") {
             LazyVStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
-                if view == nil { ReadWait(state: life.settings) }
+                if view == nil { ReadWait(state: settings[""]) }
                 if found.isEmpty {
                     Text("No setting has that name.").font(.titleLight).foregroundStyle(Palette.muted)
                 }

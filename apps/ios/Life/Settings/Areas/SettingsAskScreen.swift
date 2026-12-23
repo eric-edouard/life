@@ -1,4 +1,6 @@
 import LifeNavigation
+import LifeReadState
+import LifeThreadState
 import LifeUI
 import LifeWire
 import SwiftUI
@@ -8,14 +10,15 @@ import SwiftUI
 struct SettingsAskScreen: View {
     let ask: SettingsAsk
     let close: () -> Void
-    @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settings
+    @Environment(LifeThread.self) private var thread
     @Environment(OutsideThreadDoor.self) private var door
     @State private var words = ""
     @FocusState private var isWriting: Bool
 
     var body: some View {
         let typed = words.trimmingCharacters(in: .whitespacesAndNewlines)
-        let found = ask.findsSettings && !typed.isEmpty ? SettingsFind.matches(typed, in: life.settings.value) : []
+        let found = ask.findsSettings && !typed.isEmpty ? SettingsFind.matches(typed, in: settings.value) : []
         ScrollView {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
                 if typed.isEmpty {
@@ -45,7 +48,7 @@ struct SettingsAskScreen: View {
                         ForEach(found) { item in
                             SettingsRowButton(title: item.title, detail: item.detail, id: item.accessibilityID) {
                                 close()
-                                door.openSettings(item, in: life.settings.value)
+                                door.openSettings(item, in: settings.value)
                             }
                         }
                     }
@@ -86,9 +89,9 @@ struct SettingsAskScreen: View {
 
     private func send() {
         let screen = MainSessionScreen(open: ask.screen, tab: "settings")
-        guard life.thread.ask(words, screen: screen) != nil else { return }
+        guard thread.ask(words, screen: screen) != nil else { return }
         words = ""
-        life.thread.scroll.go(.bottom)
+        thread.scroll.go(.bottom)
         door.closeAll(in: .life)
     }
 }

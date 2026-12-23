@@ -7,21 +7,23 @@ import SwiftUI
 /// Who works for him, and what each is on now.
 struct AgentsPage: View {
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<RegisteredAgents>.self) private var agentsRead
+    @Environment(ReadStore<AgentWorkNow>.self) private var agentWork
     @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
         SettingsPageScaffold(title: "Agents", question: "Who is working for you?", ask: .automation) {
-            if let agents = life.agents.value?.agents.filter({ !$0.isOver }) {
+            if let agents = agentsRead.value?.agents.filter({ !$0.isOver }) {
                 let now = life.now()
                 AgentRows(
                     agents: agents.map {
                         .init(
                             id: $0.id, name: $0.name ?? $0.title,
-                            doing: Self.doing($0, work: life.agentWork.value, now: now))
+                            doing: Self.doing($0, work: agentWork.value, now: now))
                     }
                 ) { door.openSettings(.agent($0)) }
             } else {
-                ReadWait(state: life.agents)
+                ReadWait(state: agentsRead[""])
             }
         }
         .task {

@@ -1,4 +1,5 @@
 import LifeNavigation
+import LifeReadState
 import LifeUI
 import LifeWire
 import SwiftUI
@@ -6,6 +7,7 @@ import SwiftUI
 /// The most Life may be charged in a month, over what the month cost so far.
 struct SpendingLimitPage: View {
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settingsRead
     @Environment(OutsideThreadDoor.self) private var door
     @State private var spending: ModelSpending?
     @State private var hasRead: Bool
@@ -19,7 +21,7 @@ struct SpendingLimitPage: View {
     }
 
     var body: some View {
-        let view = life.settings.value
+        let view = settingsRead.value
         let setting = view?.setting(SettingsMap.spendingLimit)
         SettingsPageScaffold(
             title: setting?.label ?? "Spending limit", question: "How much can Life spend each month?", ask: .aiUsage
@@ -46,7 +48,7 @@ struct SpendingLimitPage: View {
                     }
                     picture(limit: limit?.amount)
                 } else {
-                    ReadWait(state: life.settings)
+                    ReadWait(state: settingsRead[""])
                 }
             }
             SettingsAside(

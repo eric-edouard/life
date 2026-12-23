@@ -1,5 +1,6 @@
 import CaptureTypes
 import LifeNavigation
+import LifeReadState
 import LifeUI
 import LifeWire
 import ServerAPI
@@ -84,6 +85,7 @@ private struct VoiceRecognitionContent: View {
     let confirming: String?
     let answer: (OwnerVoiceCandidate, Bool) -> Void
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
@@ -121,7 +123,7 @@ private struct VoiceRecognitionContent: View {
             }
             VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
                 AreaSettingLine(key: SettingsMap.heyLife)
-                if let setting = life.settings.value?.setting(SettingsMap.transcriber) {
+                if let setting = settings.value?.setting(SettingsMap.transcriber) {
                     SettingsRowButton(
                         title: setting.label, detail: SpeechPlace.now(setting), id: AID.settingsRow(setting.key)
                     ) { door.openSettings(.speechToText) }

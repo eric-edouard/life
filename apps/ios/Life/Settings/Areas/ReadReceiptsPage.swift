@@ -6,10 +6,10 @@ import SwiftUI
 
 /// What people see of him in each messaging app: that he read, that he types.
 struct ReadReceiptsPage: View {
-    @Environment(LifeStore.self) private var life
+    @Environment(MessagingStore.self) private var messaging
 
     var body: some View {
-        let list = life.messaging.list
+        let list = messaging.list
         SettingsPageScaffold(title: "Read receipts and typing", question: "What can people see?", ask: .privacy) {
             if let networks = list.read.value?.networkReach {
                 ReceiptsTable(networks: networks)
@@ -24,6 +24,7 @@ struct ReadReceiptsPage: View {
 private struct ReceiptsTable: View {
     let networks: [ListedReach]
     @Environment(LifeStore.self) private var life
+    @Environment(MessagingStore.self) private var messaging
     @ScaledMetric(relativeTo: .footnote) private var column = Metrics.Settings.switchColumn
 
     var body: some View {
@@ -48,7 +49,7 @@ private struct ReceiptsTable: View {
     }
 
     @ViewBuilder private func row(_ network: ListedReach) -> some View {
-        let list = life.messaging.list
+        let list = messaging.list
         GridRow {
             Text(network.label).font(.rowTitle).foregroundStyle(Palette.fg)
                 .frame(maxWidth: .infinity, minHeight: Metrics.tapTarget, alignment: .leading)

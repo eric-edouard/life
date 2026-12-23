@@ -1,3 +1,4 @@
+import LifeReadState
 import LifeUI
 import LifeWire
 import SwiftUI
@@ -67,17 +68,18 @@ struct ComputerSleep: Equatable {
 
 struct ComputerSleepPage: View {
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @State private var pending: ComputerSleep.Choice?
     @State private var failure: String?
 
     var body: some View {
-        let view = life.settings.value
+        let view = settings.value
         let sleep = ComputerSleep(view)
         SettingsPageScaffold(title: "Computer sleep", question: "When can it sleep?", ask: .computer) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
                 if view == nil {
-                    ReadWait(state: life.settings)
+                    ReadWait(state: settings[""])
                 } else {
                     ComputerSleepChoice(
                         sleep: sleep, pending: pending, failure: failure, choose: choose
@@ -107,8 +109,8 @@ struct ComputerSleepPage: View {
 
     /// Sets the two switches his choice stands for, asking first when Never goes off.
     private func choose(_ choice: ComputerSleep.Choice) {
-        guard choice != pending ?? ComputerSleep(life.settings.value).choice,
-            let never = life.settings.value?.setting("host.neverSleep")
+        guard choice != pending ?? ComputerSleep(settings.value).choice,
+            let never = settings.value?.setting("host.neverSleep")
         else { return }
         let isNever = choice == .never
         let write: (Bool) -> Void = { confirmed in
@@ -118,7 +120,7 @@ struct ComputerSleepPage: View {
                     failure = await life.changeSetting(never, to: .bool(isNever), confirmed: confirmed)
                 }
                 // Read again: the first write's read may have changed it.
-                if failure == nil, !isNever, let keep = life.settings.value?.setting("agentService.keepAwake"),
+                if failure == nil, !isNever, let keep = settings.value?.setting("agentService.keepAwake"),
                     keep.value.isOn != (choice == .whenIdle)
                 {
                     failure = await life.changeSetting(keep, to: .bool(choice == .whenIdle), confirmed: false)

@@ -16,6 +16,7 @@
             }
             let capture = CaptureStore.preview(.healthyRecording)
             return NavigationStack { self }
+                .stores(in: life)
                 .environment(life)
                 .environment(OutsideThreadDoor())
                 .environment(capture)

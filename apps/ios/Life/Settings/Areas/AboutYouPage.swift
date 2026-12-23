@@ -1,4 +1,5 @@
 import LifeNavigation
+import LifeReadState
 import LifeUI
 import LifeWire
 import SwiftUI
@@ -6,11 +7,12 @@ import SwiftUI
 /// Who he told Life he is, and what Life writes about him and his people.
 struct AboutYouPage: View {
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
         SettingsPageScaffold(title: "About you", ask: .privacy) {
-            if let view = life.settings.value {
+            if let view = settings.value {
                 SettingsGroupTitle(title: "Profile")
                 if let profile = view.profile {
                     ForEach(ProfilePart.allCases, id: \.self) { part in
@@ -24,7 +26,7 @@ struct AboutYouPage: View {
                 }
                 SettingGroups(groups: SettingsMap.groups(of: .aboutYou, in: view.settings))
             } else {
-                ReadWait(state: life.settings)
+                ReadWait(state: settings[""])
             }
         }
         .task { await life.refreshSettings() }

@@ -118,7 +118,7 @@
         }
 
         var body: some View {
-            NavigationStack { content }.environment(life).environment(door)
+            NavigationStack { content }.stores(in: life).environment(life).environment(door)
         }
     }
 #endif

@@ -1,4 +1,5 @@
 import LifeNavigation
+import LifeReadState
 import LifeUI
 import LifeWire
 import SwiftUI
@@ -6,6 +7,7 @@ import SwiftUI
 /// What is left on each AI account, what Life itself used month by month, and the way to every choice about both.
 struct AIUsagePage: View {
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settingsRead
     @Environment(OutsideThreadDoor.self) private var door
     @State private var spending: ModelSpending?
     @State private var earlier: [AIMonth]
@@ -20,7 +22,7 @@ struct AIUsagePage: View {
     }
 
     var body: some View {
-        let view = life.settings.value
+        let view = settingsRead.value
         let choices = life.agentChoices
         let overview = view?.aiOverview
         let shares = overview.map { AccountShare.of($0, spending: spending, choices: choices) } ?? []
@@ -42,7 +44,7 @@ struct AIUsagePage: View {
                 } else if view != nil {
                     Text("Usage unknown.").font(.titleLight).foregroundStyle(Palette.muted)
                 } else {
-                    ReadWait(state: life.settings)
+                    ReadWait(state: settingsRead[""])
                 }
                 if let overview, dry != nil || agents.change != nil || agents.failure != nil {
                     usedUp(shares, in: overview, choices: choices)

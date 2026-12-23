@@ -1,4 +1,5 @@
 import LifeNavigation
+import LifeReadState
 import LifeUI
 import LifeWire
 import SwiftUI
@@ -7,11 +8,11 @@ import SwiftUI
 /// when Life doesn't send it, or it needs a pendant he doesn't have.
 struct AreaSettingLine: View {
     let key: String
-    @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
-        let view = life.settings.value
+        let view = settings.value
         if let setting = view?.setting(key), isVisibleSetting(setting, view: view) {
             if setting.control == .switch, !setting.isUnavailable {
                 LiveSettingRow(setting: setting, look: .line)
@@ -29,15 +30,16 @@ struct AreaMoreFoot: View {
     let area: SettingsArea
     /// The keys the page already draws.
     let drawn: Set<String>
-    @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settings
+    @Environment(ReadStore<InstructionsView>.self) private var instructions
     @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
-        if let view = life.settings.value {
+        if let view = settings.value {
             let rest = view.settings.filter { isVisibleSetting($0, view: view) && !drawn.contains($0.id) }
             SettingGroups(groups: SettingsMap.groups(of: area, in: rest))
             ForEach(
-                (life.instructions.value?.defaults ?? []).filter {
+                (instructions.value?.defaults ?? []).filter {
                     SettingsMap.home(of: $0.setting.key, in: $0.section) == .more(area)
                 }
             ) { row in

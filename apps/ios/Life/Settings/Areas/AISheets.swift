@@ -1,4 +1,5 @@
 import LifeNavigation
+import LifeReadState
 import LifeUI
 import LifeWire
 import SwiftUI
@@ -78,6 +79,7 @@ struct AIAccountSheet: View {
     @State private var isAsking = false
     @State private var said: AIAccountActResult?
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
 
     init(id: String, spending: ModelSpending? = nil, close: @escaping () -> Void) {
@@ -86,7 +88,7 @@ struct AIAccountSheet: View {
     }
 
     var body: some View {
-        let view = life.settings.value
+        let view = settings.value
         let overview = view?.aiOverview
         let share = overview.flatMap {
             AccountShare.all($0, spending: spending, choices: life.agentChoices).first { $0.id == id }
@@ -306,6 +308,7 @@ struct AIAccountsSheet: View {
     let close: () -> Void
     @State private var spending: ModelSpending?
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
 
     init(spending: ModelSpending? = nil, close: @escaping () -> Void) {
@@ -314,7 +317,7 @@ struct AIAccountsSheet: View {
     }
 
     var body: some View {
-        let view = life.settings.value
+        let view = settings.value
         VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
             if let overview = view?.aiOverview {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
@@ -354,10 +357,10 @@ struct AIAccountsSheet: View {
 /// The account agents move to when theirs is used up; chosen in T3.
 struct AIBackupSheet: View {
     let close: () -> Void
-    @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settings
 
     var body: some View {
-        let overview = life.settings.value?.aiOverview
+        let overview = settings.value?.aiOverview
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
             Text("When the usual account reaches its limit, agents continue on this one.").font(.titleLight)
                 .foregroundStyle(Palette.muted)
@@ -399,10 +402,11 @@ struct AILimitSheet: View {
     let close: () -> Void
     @State private var writer = AILimitWriter()
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
-        let setting = life.settings.value?.setting(key)
+        let setting = settings.value?.setting(key)
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
             if let setting {
                 if let what = setting.info?.what {
@@ -433,7 +437,7 @@ struct AILimitSheet: View {
                 }
                 .buttonStyle(.plain)
             } else {
-                ReadWait(state: life.settings)
+                ReadWait(state: settings[""])
             }
         }
         .disabled(life.isOutOfReach)
@@ -490,10 +494,11 @@ struct AIModelSheet: View {
     @State private var isSaving = false
     @State private var failure: String?
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
-        let setting = life.settings.value?.setting(key)
+        let setting = settings.value?.setting(key)
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
             if target == .askLife {
                 Text("Ask Life can use a different AI than your other agents.").font(.titleLight)
@@ -515,7 +520,7 @@ struct AIModelSheet: View {
             } else if setting != nil {
                 Text("Unknown").font(.rowTitle).foregroundStyle(Palette.fg)
             } else {
-                ReadWait(state: life.settings)
+                ReadWait(state: settings[""])
             }
         }
         .sheetScroll { SheetHeader(title: title(setting), close: close) }

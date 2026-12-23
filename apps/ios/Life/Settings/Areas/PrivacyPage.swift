@@ -1,4 +1,6 @@
+import LifeMessaging
 import LifeNavigation
+import LifeReadState
 import LifeUI
 import LifeWire
 import SwiftUI
@@ -6,14 +8,17 @@ import SwiftUI
 /// Privacy: where his data comes from, where it is kept, and who receives some of it now.
 struct PrivacyPage: View {
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settingsRead
+    @Environment(ReadStore<IntegrationList>.self) private var integrationsRead
+    @Environment(ReadStore<RegisteredAgents>.self) private var agentsRead
     @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
         SettingsPageScaffold(title: SettingsArea.privacy.title, ask: .privacy) {
             SettingsGroupTitle(title: "Data sharing").padding(.bottom, Metrics.Spacing.m)
-            if let view = life.settings.value {
-                let sources = DataSource.all(in: view, integrations: life.integrations.value)
-                let shared = DataRecipient.all(in: view, overview: view.aiOverview, agents: life.agents.value)
+            if let view = settingsRead.value {
+                let sources = DataSource.all(in: view, integrations: integrationsRead.value)
+                let shared = DataRecipient.all(in: view, overview: view.aiOverview, agents: agentsRead.value)
                 DataSharingMap(
                     sources: sources?.filter(\.isOn) ?? [], recipients: shared.recipients,
                     openSources: { door.openSettings(.privacy(.sources)) },
@@ -23,7 +28,7 @@ struct PrivacyPage: View {
                 }
                 rows(view, sources).padding(.top, Metrics.Spacing.l)
             } else {
-                ReadWait(state: life.settings)
+                ReadWait(state: settingsRead[""])
             }
         }
         .task {
@@ -75,6 +80,8 @@ struct PrivacyPartView: View {
 /// More's own rows in Privacy.
 struct PrivacyMoreRows: View {
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settings
+    @Environment(MessagingStore.self) private var messaging
     @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
@@ -94,11 +101,11 @@ struct PrivacyMoreRows: View {
                 door.open(.privacySheet(.otherServices))
             }
         }
-        .task { await life.messaging.list.refresh() }
+        .task { await messaging.list.refresh() }
     }
 
     private var receipts: String {
-        let list = life.messaging.list
+        let list = messaging.list
         guard let networks = list.read.value?.networkReach else { return "Unknown" }
         let on = networks.filter { network in
             ChatSignal.allCases.contains { network.takes[$0] && list.isOn($0, in: network) }
@@ -107,7 +114,7 @@ struct PrivacyMoreRows: View {
     }
 
     private var reports: String {
-        let known = DataRecipient.reportKeys.compactMap { life.settings.value?.setting($0) }
+        let known = DataRecipient.reportKeys.compactMap { settings.value?.setting($0) }
             .filter { !$0.isUnavailable }
         guard known.count == DataRecipient.reportKeys.count else { return "Unknown" }
         let on = known.count { $0.value.isOn }

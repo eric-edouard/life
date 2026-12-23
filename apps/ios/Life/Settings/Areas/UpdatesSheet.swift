@@ -9,21 +9,23 @@ import SwiftUI
 struct UpdatesSheet: View {
     let close: () -> Void
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settings
+    @Environment(HostUpdates.self) private var hostUpdates
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.openURL) private var openURL
     @State private var channel = UpdatesPage.DistributionChannel.unknown
 
-    private var updates: HostUpdates { life.hostUpdates }
+    private var updates: HostUpdates { hostUpdates }
 
     var body: some View {
         let computer = computer
         let phone = phone
         VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
             UpdateFacts(computer: computer, phone: phone, follow: follow, updatePhone: updatePhone)
-            if let checks = life.settings.value?.setting("updateChecks") {
+            if let checks = settings.value?.setting("updateChecks") {
                 SettingsLiveSwitch(setting: checks, title: "Check for Life updates")
             }
-            if let programs = life.settings.value?.setting("agentService.autoUpdateProviders") {
+            if let programs = settings.value?.setting("agentService.autoUpdateProviders") {
                 SettingsLiveSwitch(setting: programs, title: "Update agent programs")
             }
             SettingsRowButton(title: "Details", detail: "What’s new, check for updates", open: follow)

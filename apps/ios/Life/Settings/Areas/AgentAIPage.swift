@@ -1,4 +1,5 @@
 import LifeNavigation
+import LifeReadState
 import LifeUI
 import LifeWire
 import SwiftUI
@@ -7,12 +8,13 @@ import SwiftUI
 /// picks one.
 struct AgentAIPage: View {
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
     @State private var picked: String?
     @State private var change = AISwitch(SettingsMap.agentAI)
 
     var body: some View {
-        let view = life.settings.value
+        let view = settings.value
         let setting = view?.setting(SettingsMap.agentAI)
         SettingsPageScaffold(
             title: setting?.label ?? "Agent AI", question: "Which AI answers and works for you?", ask: .aiUsage
@@ -23,7 +25,7 @@ struct AgentAIPage: View {
                 } else if view != nil {
                     Text("Unknown").font(.titleLight).foregroundStyle(Palette.muted)
                 } else {
-                    ReadWait(state: life.settings)
+                    ReadWait(state: settings[""])
                 }
                 ForEach(notes(view?.aiOverview), id: \.self) { SettingsNoteLine(text: $0) }
                 AISignIn(section: "agents")

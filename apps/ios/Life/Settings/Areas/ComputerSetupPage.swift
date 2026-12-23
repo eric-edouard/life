@@ -1,3 +1,4 @@
+import LifeReadState
 import LifeTransport
 import LifeUI
 import LifeWire
@@ -6,6 +7,8 @@ import SwiftUI
 /// Every step that finishes at the computer, its permissions among them, and what each is now.
 struct ComputerSetupPage: View {
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settings
+    @Environment(HostUpdates.self) private var hostUpdates
 
     /// "2 steps left", in a row's second line.
     static func summary(of steps: [MacStep]) -> String {
@@ -18,12 +21,12 @@ struct ComputerSetupPage: View {
         SettingsPageScaffold(
             title: "Computer setup", question: "These steps finish at the computer", ask: .computer
         ) {
-            if let view = life.settings.value {
+            if let view = settings.value {
                 ComputerSteps(
-                    steps: view.macSteps, isWindows: life.hostUpdates.status?.platform == .windows
+                    steps: view.macSteps, isWindows: hostUpdates.status?.platform == .windows
                 ) { ComputerStepRow(step: $0) }
             } else {
-                ReadWait(state: life.settings)
+                ReadWait(state: settings[""])
             }
         }
         .task { await life.refreshSettings() }
@@ -52,12 +55,13 @@ private struct ComputerSteps<StepRow: View>: View {
 struct ComputerStepRow: View {
     let step: MacStep
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settings
     @State private var isOpening = false
     @State private var failure: String?
 
     var body: some View {
         ComputerStepLine(
-            step: step, word: life.settings.value?.macStepWords?.word(step.status), isOpening: isOpening,
+            step: step, word: settings.value?.macStepWords?.word(step.status), isOpening: isOpening,
             isOutOfReach: life.isOutOfReach, failure: failure
         ) {
             (isOpening, failure) = (true, nil)

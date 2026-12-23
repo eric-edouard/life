@@ -1,4 +1,5 @@
 import LifeNavigation
+import LifeThreadState
 import LifeUI
 import LifeWire
 import SwiftUI
@@ -21,6 +22,7 @@ struct OwnWordsSheet: View {
     let own: OwnWords
     let close: () -> Void
     @Environment(LifeStore.self) private var life
+    @Environment(LifeThread.self) private var thread
     @Environment(OutsideThreadDoor.self) private var door
     @State private var words: String
     @State private var failure: String?
@@ -89,8 +91,8 @@ struct OwnWordsSheet: View {
             // Its effect was read from the old words, so only Life can say what the new ones do.
             let screen = MainSessionScreen(
                 open: "settings/\(line.isException ? "interruptions" : "automation")", tab: "settings")
-            guard life.thread.ask("Change “\(line.ownWords)” to “\(said)”", screen: screen) != nil else { return }
-            life.thread.scroll.go(.bottom)
+            guard thread.ask("Change “\(line.ownWords)” to “\(said)”", screen: screen) != nil else { return }
+            thread.scroll.go(.bottom)
             door.closeAll(in: .life)
             return
         }

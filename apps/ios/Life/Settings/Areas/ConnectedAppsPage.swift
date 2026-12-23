@@ -1,3 +1,4 @@
+import LifeReadState
 import LifeUI
 import LifeWire
 import SwiftUI
@@ -5,6 +6,7 @@ import SwiftUI
 /// Everything paired with Life, one row per app however often it was paired.
 struct ConnectedAppsPage: View {
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
 
     /// Pairings of one name together, in Life's order.
@@ -20,7 +22,7 @@ struct ConnectedAppsPage: View {
 
     var body: some View {
         SettingsPageScaffold(title: "Connected apps", question: "What can reach Life?", ask: .privacy) {
-            if let view = life.settings.value {
+            if let view = settings.value {
                 let apps = Self.grouped(view.pairedApps)
                 if apps.isEmpty {
                     Text("Nothing is connected.").font(.titleLight).foregroundStyle(Palette.muted)
@@ -33,7 +35,7 @@ struct ConnectedAppsPage: View {
                 Button("Connect an app") { door.open(.privacySheet(.connectApp)) }
                     .buttonStyle(.pill(.quiet)).padding(.top, Metrics.Spacing.l)
             } else {
-                ReadWait(state: life.settings)
+                ReadWait(state: settings[""])
             }
         }
         .task { await life.refreshSettings() }
@@ -51,12 +53,13 @@ struct ConnectedAppSheet: View {
     let name: String
     let close: () -> Void
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
     @State private var revoking: String?
     @State private var failure: String?
 
     var body: some View {
-        let pairings = life.settings.value?.pairedApps.filter { $0.name == name } ?? []
+        let pairings = settings.value?.pairedApps.filter { $0.name == name } ?? []
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
             Text(
                 pairings.isEmpty
@@ -108,15 +111,15 @@ struct ConnectedAppSheet: View {
 /// Where another app adds Life, and its one-use code.
 struct ConnectAppSheet: View {
     let close: () -> Void
-    @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settings
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-            if let view = life.settings.value {
+            if let view = settings.value {
                 // It brings its own gutter.
                 ConnectorAddress(address: view.connectorAddress).padding(.horizontal, -Metrics.gutter)
             } else {
-                ReadWait(state: life.settings)
+                ReadWait(state: settings[""])
             }
         }
         .sheetScroll { SheetHeader(title: "Connect an app", close: close) }

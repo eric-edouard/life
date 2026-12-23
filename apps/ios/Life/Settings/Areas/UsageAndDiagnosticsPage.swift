@@ -1,4 +1,5 @@
 import LifeNavigation
+import LifeReadState
 import LifeUI
 import LifeWire
 import SwiftUI
@@ -6,6 +7,7 @@ import SwiftUI
 /// What Life's developer receives: three switches, what each sends, and what never goes.
 struct UsageAndDiagnosticsPage: View {
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settingsRead
     @Environment(OutsideThreadDoor.self) private var door
 
     /// Each switch in plain words: under its name, once it is on, and a made-up report of its kind.
@@ -19,7 +21,7 @@ struct UsageAndDiagnosticsPage: View {
         SettingsPageScaffold(
             title: "Usage and diagnostics", question: "What can Life’s developer see?", ask: .privacy
         ) {
-            if let view = life.settings.value {
+            if let view = settingsRead.value {
                 let settings = DataRecipient.reportKeys.compactMap(view.setting)
                 ForEach(settings) { setting in
                     VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
@@ -44,7 +46,7 @@ struct UsageAndDiagnosticsPage: View {
                     .buttonStyle(.pill(.quiet)).disabled(life.isOutOfReach)
                     .padding(.top, Metrics.Spacing.l)
             } else {
-                ReadWait(state: life.settings)
+                ReadWait(state: settingsRead[""])
             }
         }
     }

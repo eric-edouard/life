@@ -1,4 +1,5 @@
 import LifeNavigation
+import LifeReadState
 import LifeUI
 import LifeWire
 import SwiftUI
@@ -40,6 +41,7 @@ struct SpeechToTextPage: View {
 
 private struct SpeechToTextContent: View {
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
     /// What he slid to and hasn't chosen: nothing is sent anywhere until he taps the button under it.
     @State private var picked: SettingValue?
@@ -49,7 +51,7 @@ private struct SpeechToTextContent: View {
     init(picked: SettingValue? = nil) { _picked = State(initialValue: picked) }
 
     var body: some View {
-        let view = life.settings.value
+        let view = settings.value
         SettingsPageScaffold(
             title: "Speech to text", question: "Where are recordings transcribed?", ask: .pendant
         ) {
@@ -57,7 +59,7 @@ private struct SpeechToTextContent: View {
                 if let setting = view.setting(SettingsMap.transcriber) { choice(setting, in: view) }
                 ForEach(SettingsMap.speechToText, id: \.self) { AreaSettingLine(key: $0) }
             } else {
-                ReadWait(state: life.settings)
+                ReadWait(state: settings[""])
             }
         }
     }

@@ -1,3 +1,4 @@
+import LifeReadState
 import LifeUI
 import LifeWire
 import SwiftUI
@@ -6,11 +7,11 @@ import SwiftUI
 struct SettingDetailSheet: View {
     let detail: SettingDetail
     let close: () -> Void
-    @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settingsRead
     @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
-        let settings = detail.keys.compactMap { life.settings.value?.setting($0) }
+        let settings = detail.keys.compactMap { settingsRead.value?.setting($0) }
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
             if let lead = detail.lead ?? (settings.count == 1 ? settings.first?.info?.effect : nil) {
                 Text(lead).font(.titleLight).foregroundStyle(Palette.muted)
@@ -26,7 +27,7 @@ struct SettingDetailSheet: View {
                     }
                 }
             }
-            if settings.isEmpty { ReadWait(state: life.settings) }
+            if settings.isEmpty { ReadWait(state: settingsRead[""]) }
         }
         .sheetScroll { SheetHeader(title: detail.title, close: close) }
         .fittedSheet()

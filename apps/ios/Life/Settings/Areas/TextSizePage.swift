@@ -95,7 +95,7 @@ private struct TextSizeContent: View {
             ForEach(TextPart.all) { part in
                 SettingsRowButton(title: part.title, detail: detail(part)) { door.open(.textPart(part)) }
             }
-            if TextPart.all.contains(where: { $0.isChanged(in: life.designCatalog) }) {
+            if TextPart.all.contains(where: { $0.isChanged(in: catalog) }) {
                 Button("Use standard for all", action: confirmReset).buttonStyle(.pill(.quiet, isBusy: isWriting))
                     .disabled(life.isOutOfReach || isWriting)
                     .padding(.top, Metrics.Spacing.l)
@@ -115,11 +115,11 @@ private struct TextSizeContent: View {
     }
 
     private func detail(_ part: TextPart) -> String {
-        let isChanged = part.isChanged(in: life.designCatalog)
+        let isChanged = part.isChanged(in: catalog)
         guard part.kind == .style, let size = part.basics.first(where: { $0.name.hasSuffix(".size") }) else {
             return isChanged ? "Changed" : "Standard"
         }
-        return "\(life.designCatalog.value(size.name)) pt" + (isChanged ? ", changed" : "")
+        return "\(catalog.value(size.name)) pt" + (isChanged ? ", changed" : "")
     }
 
     private func confirmReset() {
@@ -146,6 +146,7 @@ struct TextPartSheet: View {
     let part: TextPart
     let close: () -> Void
     @Environment(LifeStore.self) private var life
+    @Environment(\.designCatalog) private var catalog
     @Environment(\.dynamicTypeSize) private var size
     /// His picks on their way, shown at once.
     @State private var pending: [String: String] = [:]
@@ -189,7 +190,7 @@ struct TextPartSheet: View {
         .fittedSheet()
     }
 
-    private func value(_ name: String) -> String { pending[name] ?? life.designCatalog.value(name) }
+    private func value(_ name: String) -> String { pending[name] ?? catalog.value(name) }
 
     @ViewBuilder private func control(_ name: String, label: String) -> some View {
         let now = value(name)

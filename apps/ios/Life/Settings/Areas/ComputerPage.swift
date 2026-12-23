@@ -35,6 +35,8 @@ struct ComputerState: Equatable {
 /// His computer: how it is, waking and sleeping it, then sleep, backup, updates and the rest.
 struct ComputerPage: View {
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settings
+    @Environment(HostUpdates.self) private var hostUpdates
     @Environment(OutsideThreadDoor.self) private var door
     /// Sleep went from this page and nothing has answered since.
     @State private var isAsleep = false
@@ -51,7 +53,7 @@ struct ComputerPage: View {
     }
 
     var body: some View {
-        let view = life.settings.value
+        let view = settings.value
         SettingsPageScaffold(title: SettingsArea.computer.title, question: state.words, ask: .computer) {
             ComputerControls(
                 state: state, isOutOfReach: life.isOutOfReach, isUnlocking: isUnlocking, failure: failure,
@@ -74,28 +76,28 @@ struct ComputerPage: View {
                 title: "Backup", detail: backup.words, isFlagged: backup.needsHim, id: AID.settingsRow("backup")
             ) { door.open(.computerBackup) }
             SettingsRowButton(
-                title: "Updates", detail: life.hostUpdates.trailingSettingsSummary,
-                isFlagged: life.hostUpdates.needsRecoveryAttention, id: AID.settingsRow("updateChecks")
+                title: "Updates", detail: hostUpdates.trailingSettingsSummary,
+                isFlagged: hostUpdates.needsRecoveryAttention, id: AID.settingsRow("updateChecks")
             ) { door.open(.computerUpdates) }
             SettingsRowButton(
                 title: "More", detail: "Connection, setup, open at login",
                 id: AID.settingsMore(SettingsArea.computer.rawValue)
             ) { door.openSettings(.more(.computer)) }
         }
-        .onChange(of: life.settings.loadedAt) { isAsleep = false }
+        .onChange(of: settings[""].loadedAt) { isAsleep = false }
         .task { await life.refreshSettings() }
     }
 
     private var state: ComputerState {
         if isAsleep { return ComputerState(power: .asleep) }
-        guard !life.isOutOfReach, let view = life.settings.value else { return ComputerState() }
+        guard !life.isOutOfReach, let view = settings.value else { return ComputerState() }
         return ComputerState(
             power: .awake, isLocked: view.hostUnlock?.isLocked, battery: view.hostPower?.battery)
     }
 
     /// Unlocks when this iPhone may; else opens where that is set up.
     private func unlock() {
-        guard let view = life.settings.value, let held = view.hostUnlock,
+        guard let view = settings.value, let held = view.hostUnlock,
             view.setting("host.unlockFromPhone")?.value.isOn == true,
             case .ready = UnlockSetup.state(of: held)
         else {
@@ -202,11 +204,11 @@ struct ComputerMoreRows: View {
 struct ComputerMoreEnd: View {
     let unlock: SettingsView.HostUnlock?
     @AppStorage(DeveloperPage.shownKey) private var isDeveloperShown = false
-    @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
-        if let unlock, life.settings.value?.setting("host.unlockFromPhone")?.value.isOn == true {
+        if let unlock, settings.value?.setting("host.unlockFromPhone")?.value.isOn == true {
             UnlockSetup(unlock: unlock)
         }
         if isDeveloperShown {

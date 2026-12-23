@@ -1,4 +1,5 @@
 import LifeNavigation
+import LifeReadState
 import LifeUI
 import LifeWire
 import SwiftUI
@@ -18,13 +19,13 @@ struct PhoneAreaPage: View {
 }
 
 private struct PhoneAreaContent: View {
-    @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
     @State private var pending: SettingValue?
 
     var body: some View {
         SettingsPageScaffold(title: SettingsArea.phone.title, ask: .phone) {
-            if let view = life.settings.value {
+            if let view = settings.value {
                 if let setting = view.setting(SettingsMap.appearance) {
                     VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
                         AreaChoice(setting: setting, pending: $pending)
@@ -45,7 +46,7 @@ private struct PhoneAreaContent: View {
                     id: AID.settingsMore(SettingsArea.phone.rawValue)
                 ) { door.openSettings(.more(.phone)) }
             } else {
-                ReadWait(state: life.settings)
+                ReadWait(state: settings[""])
             }
         }
     }

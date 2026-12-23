@@ -1,4 +1,5 @@
 import LifeNavigation
+import LifeReadState
 import LifeUI
 import LifeWire
 import SwiftUI
@@ -19,12 +20,12 @@ struct PendantPage: View {
 }
 
 private struct PendantPageContent: View {
-    @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
     @State private var pending: SettingValue?
 
     var body: some View {
-        let view = life.settings.value
+        let view = settings.value
         SettingsPageScaffold(title: SettingsArea.pendant.title, ask: .pendant) {
             if let view {
                 if let setting = view.setting(SettingsMap.light), isVisibleSetting(setting, view: view) {
@@ -42,7 +43,7 @@ private struct PendantPageContent: View {
                     id: AID.settingsMore(SettingsArea.pendant.rawValue)
                 ) { door.openSettings(.more(.pendant)) }
             } else {
-                ReadWait(state: life.settings)
+                ReadWait(state: settings[""])
             }
         }
     }

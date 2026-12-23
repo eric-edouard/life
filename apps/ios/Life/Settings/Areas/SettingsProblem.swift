@@ -19,11 +19,13 @@ struct SettingsProblem {
     /// Nil when nothing on the phone fixes it.
     var fix: Fix?
 
-    @MainActor static func first(in life: LifeStore) -> SettingsProblem? {
-        if let why = life.whyOutOfReach {
+    static func first(outOfReach: String?, in view: SettingsView?, _ integrations: IntegrationList?)
+        -> SettingsProblem?
+    {
+        if let why = outOfReach {
             return SettingsProblem(kind: .outOfReach, title: "Not connected", why: why)
         }
-        guard let view = life.settings.value else { return nil }
+        guard let view else { return nil }
         if let backup = view.macStep("backup"), backup.status.needsHim {
             let isBroken = backup.status == .broken
             return SettingsProblem(
@@ -33,7 +35,7 @@ struct SettingsProblem {
                     : "If your computer breaks, everything in Life is lost.",
                 fix: .onComputer(step: "backup", button: isBroken ? "Fix backup" : "Set up backup"))
         }
-        if let signedOut = life.integrations.value?.phoneSignIns.first(where: { $0.needsSignIn == true }),
+        if let signedOut = integrations?.phoneSignIns.first(where: { $0.needsSignIn == true }),
             let network = signedOut.network
         {
             return SettingsProblem(

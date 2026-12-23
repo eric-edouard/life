@@ -5,7 +5,6 @@ import SwiftUI
 /// One page of Settings, however it was opened.
 struct SettingsPageView: View {
     let page: SettingsPath
-    @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
         content.background(Palette.bg.ignoresSafeArea())

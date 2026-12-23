@@ -1,15 +1,16 @@
 import LifeNavigation
+import LifeReadState
 import LifeUI
 import LifeWire
 import SwiftUI
 
 /// More's first rows of AI usage: every account, the agents' backup, the spending limit.
 struct AIAccountRows: View {
-    @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
-        let view = life.settings.value
+        let view = settings.value
         let overview = view?.aiOverview
         SettingsGroupTitle(title: "Accounts")
         SettingsRowButton(
@@ -30,11 +31,11 @@ struct AIAccountRows: View {
 
 /// More's way to the limits on background and agent work.
 struct AILimitsRow: View {
-    @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
-        let limits = SettingsMap.limits.compactMap { life.settings.value?.setting($0) }
+        let limits = SettingsMap.limits.compactMap { settings.value?.setting($0) }
         let own = limits.count(where: \.isChanged)
         SettingsRowButton(
             title: "Limits", detail: own == 0 ? "\(limits.count) settings" : "\(own) of \(limits.count) set by you"
@@ -45,14 +46,14 @@ struct AILimitsRow: View {
 
 /// How much background and agent work may use, each limit opening on its own number.
 struct AILimitsPage: View {
-    @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
         SettingsPageScaffold(
             title: "Limits", question: "How much background and agent work may use.", ask: .aiUsage
         ) {
-            if let view = life.settings.value {
+            if let view = settings.value {
                 ForEach(SettingsMap.limits.compactMap { view.setting($0) }) { limit in
                     SettingsRowButton(
                         title: limit.label,
@@ -61,7 +62,7 @@ struct AILimitsPage: View {
                     ) { door.open(.aiSheet(.limit(limit.key))) }
                 }
             } else {
-                ReadWait(state: life.settings)
+                ReadWait(state: settings[""])
             }
         }
     }
@@ -70,11 +71,12 @@ struct AILimitsPage: View {
 /// The model and effort each account starts with.
 struct AIModelsPage: View {
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
     @State private var failure: String?
 
     var body: some View {
-        let setting = life.settings.value?.setting(SettingsMap.accountDefaults)
+        let setting = settings.value?.setting(SettingsMap.accountDefaults)
         SettingsPageScaffold(
             title: setting?.label ?? "Models and effort", question: "What does each account start with?", ask: .aiUsage
         ) {
@@ -107,7 +109,7 @@ struct AIModelsPage: View {
                 .padding(.top, Metrics.Spacing.l)
                 SettingsFailure(text: failure)
             } else {
-                ReadWait(state: life.settings)
+                ReadWait(state: settings[""])
             }
         }
     }

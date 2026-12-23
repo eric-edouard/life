@@ -8,6 +8,9 @@ import SwiftUI
 /// The phone's settings one level down.
 struct PhoneMorePage: View {
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<InstructionsView>.self) private var instructions
+    @Environment(ReadStore<IntegrationList>.self) private var integrationsRead
+    @Environment(MessagingStore.self) private var messaging
     @Environment(OnboardingStore.self) private var onboarding
     @Environment(\.scenePhase) private var scene
     /// Permissions are read here before they are counted, so a stale count never shows.
@@ -18,9 +21,9 @@ struct PhoneMorePage: View {
             .task {
                 async let settings: Void = life.refreshSettings()
                 async let design: Void = life.refreshDesignCatalog()
-                async let chats: Void = life.messaging.list.refresh()
+                async let chats: Void = messaging.list.refresh()
                 async let integrations: Void = life.refreshIntegrations()
-                if life.instructions.value == nil { await life.refreshInstructions() }
+                if instructions.value == nil { await life.refreshInstructions() }
                 _ = await (settings, design, chats, integrations)
             }
             .task(id: scene) {
@@ -38,8 +41,8 @@ struct PhoneMorePage: View {
 
     /// The first network that needs him, else how many are signed in; nil until the chat list is read.
     private var networks: String? {
-        guard let reach = life.messaging.list.read.value?.networkReach else { return nil }
-        let integrations = life.integrations.value
+        guard let reach = messaging.list.read.value?.networkReach else { return nil }
+        let integrations = integrationsRead.value
         for network in reach {
             let integration = integrations?.integration("network:\(network.source)")
             if network.isFlaggedInSettings(in: integration) {
@@ -53,7 +56,7 @@ struct PhoneMorePage: View {
     }
 
     private var filters: String? {
-        let list = life.messaging.list
+        let list = messaging.list
         guard let filters = list.read.value?.filters else { return nil }
         let on = filters.count { list.isOn($0) }
         return on == 0 ? "Off" : on == 1 ? "1 filter on" : "\(on) filters on"
@@ -65,13 +68,14 @@ private struct PhoneMoreContent: View {
     var permissions: String?
     var networks: String?
     var filters: String?
-    @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settings
+    @Environment(\.designCatalog) private var catalog
     @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
         SettingsPageScaffold(title: "More", question: SettingsArea.phone.title, ask: .phone) {
             let changed = DesignCatalog.basicDefinitions.count {
-                life.designCatalog.value($0.name) != $0.default
+                catalog.value($0.name) != $0.default
             }
             SettingsRowButton(
                 title: TextSizePage.title,
@@ -93,7 +97,7 @@ private struct PhoneMoreContent: View {
             AreaSettingLine(key: SettingsMap.chatGrouping)
             AreaMoreFoot(
                 area: .phone, drawn: [SettingsMap.siri, SettingsMap.promptSuggestions, SettingsMap.chatGrouping])
-            if life.settings.value == nil { ReadWait(state: life.settings) }
+            if settings.value == nil { ReadWait(state: settings[""]) }
         }
     }
 }

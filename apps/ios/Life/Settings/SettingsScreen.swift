@@ -11,6 +11,7 @@ struct SettingsScreen: View {
     var isPushed = false
     @Environment(\.dismiss) private var dismiss
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OnboardingStore.self) private var onboarding
     @Environment(OutsideThreadDoor.self) private var door
     /// Where it opened has been taken: once, after the first read on a cold cache (#2827).
@@ -54,7 +55,7 @@ struct SettingsScreen: View {
         case .phone(let page): door.settingsPath = [.phone(page)]
         case .reconnectNetwork: return
         case .setting(let key):
-            guard let view = life.settings.value else { return }
+            guard let view = settings.value else { return }
             guard let place = SettingsMap.place(of: key, in: view) else { break }
             door.settingsPath = place.path
             if let setting = place.setting.flatMap(view.setting) { door.openSetting(setting) }

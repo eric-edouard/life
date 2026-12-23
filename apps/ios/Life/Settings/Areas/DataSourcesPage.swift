@@ -1,4 +1,5 @@
 import LifeNavigation
+import LifeReadState
 import LifeUI
 import LifeWire
 import SwiftUI
@@ -6,12 +7,14 @@ import SwiftUI
 /// What Life reads now, each source a tile that opens its sheet.
 struct DataSourcesPage: View {
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settingsRead
+    @Environment(ReadStore<IntegrationList>.self) private var integrationsRead
     @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
         SettingsPageScaffold(title: "Data sources", question: "What can Life read?", ask: .privacy) {
-            if let view = life.settings.value {
-                if let sources = DataSource.all(in: view, integrations: life.integrations.value) {
+            if let view = settingsRead.value {
+                if let sources = DataSource.all(in: view, integrations: integrationsRead.value) {
                     let used = sources.filter(\.isInUse)
                     if used.isEmpty {
                         Text("Life reads nothing yet.").font(.titleLight).foregroundStyle(Palette.muted)
@@ -29,7 +32,7 @@ struct DataSourcesPage: View {
                 }
                 SettingGroups(groups: SettingsMap.groups(of: .sources, in: view.settings))
             } else {
-                ReadWait(state: life.settings)
+                ReadWait(state: settingsRead[""])
             }
         }
         .task {
@@ -43,17 +46,19 @@ struct DataSourcesPage: View {
 /// What Life could read and doesn't.
 struct OtherSourcesPage: View {
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settings
+    @Environment(ReadStore<IntegrationList>.self) private var integrationsRead
 
     var body: some View {
         SettingsPageScaffold(title: "Other sources", question: "What else can Life read?", ask: .privacy) {
-            if let all = DataSource.all(in: life.settings.value, integrations: life.integrations.value) {
+            if let all = DataSource.all(in: settings.value, integrations: integrationsRead.value) {
                 let others = all.filter { !$0.isInUse }
                 if others.isEmpty {
                     Text("Life already reads everything it can.").font(.titleLight).foregroundStyle(Palette.muted)
                 }
                 SourceGrid(sources: others)
             } else {
-                ReadWait(state: life.settings)
+                ReadWait(state: settings[""])
             }
         }
         .task { await life.refreshIntegrations() }

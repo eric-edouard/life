@@ -1,4 +1,5 @@
 import LifeNavigation
+import LifeReadState
 import LifeUI
 import LifeWire
 import SwiftUI
@@ -6,13 +7,14 @@ import SwiftUI
 /// What one company receives now, and what it never does. Every line is SECURITY.md's, "What leaves the Mac".
 struct SharedWithPage: View {
     let id: String
-    @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settings
+    @Environment(ReadStore<RegisteredAgents>.self) private var agentsRead
     @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
-        let view = life.settings.value
+        let view = settings.value
         let recipient = view.flatMap { view in
-            DataRecipient.all(in: view, overview: view.aiOverview, agents: life.agents.value).recipients
+            DataRecipient.all(in: view, overview: view.aiOverview, agents: agentsRead.value).recipients
                 .first { $0.id == id }
         }
         SettingsPageScaffold(title: recipient.map { "Shared with \($0.name)" } ?? "Data sharing", ask: .privacy) {
@@ -26,7 +28,7 @@ struct SharedWithPage: View {
             } else if view != nil {
                 Text("Nothing is shared with it now.").font(.titleLight).foregroundStyle(Palette.muted)
             } else {
-                ReadWait(state: life.settings)
+                ReadWait(state: settings[""])
             }
         }
     }

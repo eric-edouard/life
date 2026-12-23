@@ -1,5 +1,6 @@
 import LifeMessaging
 import LifeNavigation
+import LifeReadState
 import LifeUI
 import LifeWire
 import SwiftUI
@@ -9,6 +10,9 @@ struct SourceSheet: View {
     let id: String
     let close: () -> Void
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settings
+    @Environment(ReadStore<IntegrationList>.self) private var integrationsRead
+    @Environment(MessagingStore.self) private var messaging
     @Environment(OutsideThreadDoor.self) private var door
     @State private var isWriting = false
     @State private var failure: String?
@@ -16,13 +20,13 @@ struct SourceSheet: View {
     private enum Memory: Hashable { case shown, hidden, off }
 
     private var source: DataSource? {
-        DataSource.all(in: life.settings.value, integrations: life.integrations.value)?.first { $0.id == id }
+        DataSource.all(in: settings.value, integrations: integrationsRead.value)?.first { $0.id == id }
     }
     private var integration: Integration? {
-        life.integrations.value?.all.first { $0.source == id || $0.network == id }
+        integrationsRead.value?.all.first { $0.source == id || $0.network == id }
     }
     private var network: ListedReach? {
-        life.messaging.list.read.value?.networkReach.first { $0.source == id }
+        messaging.list.read.value?.networkReach.first { $0.source == id }
     }
 
     var body: some View {
@@ -44,14 +48,14 @@ struct SourceSheet: View {
                 }
                 if integration?.group == .messaging { messaging(source) }
             } else {
-                ReadWait(state: life.settings)
+                ReadWait(state: settings[""])
             }
         }
         .disabled(life.isOutOfReach)
         .sheetScroll { SheetHeader(close: close) }
         .fittedSheet()
         .task {
-            async let chats: Void = life.messaging.list.refresh()
+            async let chats: Void = messaging.list.refresh()
             async let integrations: Void = life.refreshIntegrations()
             _ = await (chats, integrations)
         }
@@ -112,7 +116,7 @@ struct SourceSheet: View {
             next()
             return
         }
-        guard let setting = life.settings.value?.setting("sources") else { return }
+        guard let setting = settings.value?.setting("sources") else { return }
         let items = setting.value.items.filter { $0 != .string(id) } + (isOn ? [.string(id)] : [])
         Optional(door).change(setting, to: .list(items)) { confirmed in
             write(setting, .list(items), confirmed: confirmed, then: next)
@@ -126,7 +130,7 @@ struct SourceSheet: View {
             next()
             return
         }
-        guard let setting = life.settings.value?.setting(HiddenSources.key) else { return }
+        guard let setting = settings.value?.setting(HiddenSources.key) else { return }
         let value = HiddenSources.after(HiddenSources.of(setting.value), id, isHidden: source.isHidden)
         door.open(
             .confirm(
@@ -168,11 +172,11 @@ struct SourceSheet: View {
         }
         .frame(minHeight: Metrics.tapTarget)
         if let network {
-            let list = life.messaging.list
+            let list = messaging.list
             ForEach(ChatSignal.allCases.filter { network.takes[$0] }, id: \.self) { signal in
                 let key = ChatMarkKey.signal(id, signal)
                 SettingSwitchRow(
-                    title: life.settings.value?.setting(signal.settingKey)?.label ?? signal.title,
+                    title: settings.value?.setting(signal.settingKey)?.label ?? signal.title,
                     isOn: list.isOn(signal, in: network), isTicked: list.isSaved(key), refusal: list.refusal(key)
                 ) { isOn in
                     Task { await list.changeSignal(signal, on: isOn, source: id) }

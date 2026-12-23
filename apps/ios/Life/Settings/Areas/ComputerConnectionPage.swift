@@ -1,4 +1,5 @@
 import LifeNavigation
+import LifeReadState
 import LifeUI
 import LifeWire
 import SwiftUI
@@ -7,11 +8,12 @@ import SwiftUI
 /// what else connects.
 struct ComputerConnectionPage: View {
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(SyncStore.self) private var sync
     @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
-        let view = life.settings.value
+        let view = settings.value
         SettingsPageScaffold(title: "Connection", question: "How this phone reaches Life", ask: .computer) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {

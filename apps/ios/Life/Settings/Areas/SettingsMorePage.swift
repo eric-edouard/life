@@ -1,4 +1,5 @@
 import LifeNavigation
+import LifeReadState
 import LifeUI
 import LifeWire
 import SwiftUI
@@ -7,11 +8,14 @@ import SwiftUI
 struct SettingsMorePage: View {
     let area: SettingsArea
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settings
+    @Environment(ReadStore<InstructionsView>.self) private var instructions
+    @Environment(ReadStore<RegisteredAgents>.self) private var agentsRead
     @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
         SettingsPageScaffold(title: "More", question: area.title, ask: ask) {
-            if let view = life.settings.value {
+            if let view = settings.value {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
                     if area == .computer { ComputerMoreRows(view: view) }
                     if area == .automation {
@@ -46,12 +50,12 @@ struct SettingsMorePage: View {
                     .padding(.top, Metrics.Spacing.l)
                 }
             } else {
-                ReadWait(state: life.settings)
+                ReadWait(state: settings[""])
             }
         }
         .task {
             if area == .automation { await life.refreshRegisteredAgents() }
-            if life.instructions.value == nil { await life.refreshInstructions() }
+            if instructions.value == nil { await life.refreshInstructions() }
         }
     }
 
@@ -66,7 +70,7 @@ struct SettingsMorePage: View {
     }
 
     private var agents: String? {
-        life.agents.value.map { read in
+        agentsRead.value.map { read in
             let count = read.agents.count { !$0.isOver }
             return count == 0 ? "None yet" : count == 1 ? "1 agent" : "\(count) agents"
         }
@@ -74,7 +78,7 @@ struct SettingsMorePage: View {
 
     /// His defaults on everything that live here, written as his instructions.
     private var defaults: [InstructionsView.DefaultRow] {
-        (life.instructions.value?.defaults ?? []).filter {
+        (instructions.value?.defaults ?? []).filter {
             SettingsMap.home(of: $0.setting.key, in: $0.section) == .more(area)
         }
     }
@@ -87,14 +91,14 @@ struct SettingsMorePage: View {
 /// Groups of settings as lines.
 struct SettingGroups: View {
     let groups: [SettingsMap.Group]
-    @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settingsRead
     @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
         ForEach(groups) { group in
             if !group.title.isEmpty { SettingsGroupTitle(title: group.title) }
             ForEach(group.entries) { entry in
-                let settings = entry.keys.compactMap { life.settings.value?.setting($0) }
+                let settings = entry.keys.compactMap { settingsRead.value?.setting($0) }
                 if let setting = settings.first, entry.title == nil {
                     if setting.control == .switch, !setting.isUnavailable {
                         LiveSettingRow(setting: setting, look: .line)
@@ -120,6 +124,7 @@ struct SettingGroups: View {
 struct SettingsDefaultsPage: View {
     let area: SettingsArea
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
     @State private var failure: String?
 
@@ -132,7 +137,7 @@ struct SettingsDefaultsPage: View {
     }
 
     var body: some View {
-        let changed = life.settings.value.map { Self.changed(in: area, of: $0) } ?? []
+        let changed = settings.value.map { Self.changed(in: area, of: $0) } ?? []
         SettingsPageScaffold(title: "Defaults", question: area.title) {
             if changed.isEmpty {
                 Text("Everything here is as Life came.").font(.titleLight).foregroundStyle(Palette.muted)
@@ -162,7 +167,7 @@ struct SettingsDefaultsPage: View {
 /// For building and testing Life: hidden until he turns it on, found by search either way.
 struct DeveloperPage: View {
     @AppStorage(DeveloperPage.shownKey) private var isShown = false
-    @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
 
     static let shownKey = "settings.developer.shown"
@@ -174,10 +179,10 @@ struct DeveloperPage: View {
             }
             .padding(.horizontal, -Metrics.Spacing.l)
             .frame(minHeight: Metrics.Settings.row)
-            if let view = life.settings.value {
+            if let view = settings.value {
                 SettingGroups(groups: SettingsMap.groups(of: nil, in: view.settings))
             } else {
-                ReadWait(state: life.settings)
+                ReadWait(state: settings[""])
             }
             SettingsGroupTitle(title: "This app")
             SettingsRowButton(title: "Component gallery") { door.open(.gallery) }

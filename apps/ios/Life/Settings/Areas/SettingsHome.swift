@@ -1,4 +1,5 @@
 import LifeNavigation
+import LifeReadState
 import LifeUI
 import LifeWire
 import SwiftUI
@@ -6,14 +7,17 @@ import SwiftUI
 /// Settings' first screen: how Life is, its three things, and the four areas in pictures. What needs him leads.
 struct SettingsHome: View {
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settingsRead
+    @Environment(ReadStore<IntegrationList>.self) private var integrationsRead
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.dynamicTypeSize) private var size
     @State private var scope = UUID()
     @State private var accounts: [AccountShare]?
 
     var body: some View {
-        let problem = SettingsProblem.first(in: life)
-        let view = life.settings.value
+        let problem = SettingsProblem.first(
+            outOfReach: life.whyOutOfReach, in: settingsRead.value, integrationsRead.value)
+        let view = settingsRead.value
         SettingsPageScaffold(
             title: problem?.title ?? calm(view),
             titleFont: (problem?.title.count ?? 0) > 18 ? .largeTitle : .settingsState, question: problem?.why,
@@ -47,8 +51,8 @@ struct SettingsHome: View {
 
     /// "All good" only once everything a problem is read from has been.
     private func calm(_ view: SettingsView?) -> String {
-        if view != nil, life.integrations.value != nil { return "All good" }
-        return life.settings.isAwaitingFirstValue || life.integrations.isAwaitingFirstValue
+        if view != nil, integrationsRead.value != nil { return "All good" }
+        return settingsRead[""].isAwaitingFirstValue || integrationsRead[""].isAwaitingFirstValue
             ? "One moment" : "Unknown right now"
     }
 

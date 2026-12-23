@@ -11,11 +11,14 @@
         enum State { case normal, usedUp, long, unknown, empty }
 
         static func page<Page: View>(_ state: State, @ViewBuilder _ page: () -> Page) -> some View {
-            NavigationStack { page() }.environment(life(state)).environment(OutsideThreadDoor())
+            let life = life(state)
+            return NavigationStack { page() }.stores(in: life).environment(life).environment(OutsideThreadDoor())
         }
 
         static func showing<Sheet: View>(_ state: State, @ViewBuilder _ sheet: () -> Sheet) -> some View {
-            sheet().background(Palette.sheet).environment(life(state)).environment(OutsideThreadDoor())
+            let life = life(state)
+            return sheet().background(Palette.sheet).stores(in: life).environment(life)
+                .environment(OutsideThreadDoor())
         }
 
         private static func life(_ state: State) -> LifeStore {

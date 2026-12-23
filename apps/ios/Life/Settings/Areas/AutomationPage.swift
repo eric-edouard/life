@@ -1,4 +1,5 @@
 import LifeNavigation
+import LifeReadState
 import LifeUI
 import LifeWire
 import SwiftUI
@@ -6,6 +7,8 @@ import SwiftUI
 /// What Life may do without asking: the one choice, who does what of three example tasks, then his instructions.
 struct AutomationPage: View {
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settingsRead
+    @Environment(ReadStore<InstructionsView>.self) private var instructionsRead
     @Environment(OutsideThreadDoor.self) private var door
     @State private var pending: Automation.Level?
     /// One change at a time, Undo included.
@@ -20,7 +23,7 @@ struct AutomationPage: View {
     }
 
     var body: some View {
-        let view = life.settings.value
+        let view = settingsRead.value
         let automation = view?.automation
         let level = pending ?? automation?.level
         SettingsPageScaffold(
@@ -37,7 +40,7 @@ struct AutomationPage: View {
                         )
                         .disabled(life.isOutOfReach)
                     } else {
-                        ReadWait(state: life.settings)
+                        ReadWait(state: settingsRead[""])
                     }
                     if level == .custom, let parts = view?.automationParts {
                         SettingsRowButton(title: parts.sentence, id: AID.settingsParts, open: openParts)
@@ -71,7 +74,7 @@ struct AutomationPage: View {
             OwnWordsList(
                 title: "Instructions", addTitle: "Add instruction", addID: AID.instructionsAdd,
                 empty: "Nothing yet. Tell Life how you like things done.",
-                lines: (life.instructions.value?.groups.flatMap(\.lines) ?? []).filter { !$0.isException }
+                lines: (instructionsRead.value?.groups.flatMap(\.lines) ?? []).filter { !$0.isException }
                     .sorted { $0.at > $1.at }
             ) {
                 door.open(.ownWords(OwnWords()))
@@ -110,7 +113,7 @@ struct AutomationPage: View {
             .confirm(
                 .init(
                     title: "\(choice.label)?",
-                    message: life.settings.value.flatMap { now in
+                    message: settingsRead.value.flatMap { now in
                         now.automationParts.flatMap { parts in
                             now.automationParts(at: level).flatMap { parts.changed(to: $0, named: now.label) }
                         }
@@ -124,7 +127,7 @@ struct AutomationPage: View {
     /// Writes, then says what moved from what Life holds before and after.
     private func write(_ request: SettingChangeRequest, showing level: Automation.Level?) {
         guard !isWriting else { return }
-        let before = life.settings.value?.automationParts
+        let before = settingsRead.value?.automationParts
         (isWriting, pending, failure) = (true, level, nil)
         Task {
             let result = await life.changeAutomation(request)
@@ -135,7 +138,7 @@ struct AutomationPage: View {
                 if level == nil { Motion.animate { change = nil } }
                 return
             }
-            let now = life.settings.value
+            let now = settingsRead.value
             let words = before.flatMap { was in
                 now.flatMap { now in now.automationParts.flatMap { was.changed(to: $0, named: now.label) } }
             }

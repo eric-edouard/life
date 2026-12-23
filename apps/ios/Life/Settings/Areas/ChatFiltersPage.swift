@@ -8,9 +8,10 @@ import SwiftUI
 /// The chats he keeps out of his list, one filter each, in his words.
 struct ChatFiltersPage: View {
     @Environment(LifeStore.self) private var life
+    @Environment(MessagingStore.self) private var messaging
     @Environment(OutsideThreadDoor.self) private var door
 
-    private var list: ChatListStore { life.messaging.list }
+    private var list: ChatListStore { messaging.list }
 
     var body: some View {
         SettingsPageScaffold(title: "Chat filters", question: "Which chats stay out of your list?", ask: .home) {

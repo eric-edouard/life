@@ -1,4 +1,5 @@
 import LifeNavigation
+import LifeReadState
 import LifeUI
 import LifeWire
 import SwiftUI
@@ -6,12 +7,13 @@ import SwiftUI
 /// Which AI builds the memory: slide to see what each keeps and costs, then use it.
 struct MemoryAIPage: View {
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
     @State private var picked: SettingValue?
     @State private var change = AISwitch(SettingsMap.memoryAI)
 
     var body: some View {
-        let view = life.settings.value
+        let view = settings.value
         SettingsPageScaffold(
             title: view?.setting(SettingsMap.memoryAI)?.label ?? "Memory AI", question: "Which AI builds your memory?",
             ask: .aiUsage
@@ -22,7 +24,7 @@ struct MemoryAIPage: View {
                 } else if view != nil {
                     Text("Unknown").font(.titleLight).foregroundStyle(Palette.muted)
                 } else {
-                    ReadWait(state: life.settings)
+                    ReadWait(state: settings[""])
                 }
                 if let status = view?.aiOverview?.memory.status { SettingsNoteLine(text: status) }
                 AISignIn(section: "ai")
@@ -92,10 +94,10 @@ struct AIAccountChoice<Value: Hashable>: View {
 /// The sign-ins an AI choice waits for, done on his computer; nothing when none does.
 struct AISignIn: View {
     let section: String
-    @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settings
 
     var body: some View {
-        if let view = life.settings.value, let words = view.macStepWords {
+        if let view = settings.value, let words = view.macStepWords {
             let needed = view.macSteps(in: section).filter { $0.status.needsHim || $0.status == .waiting }
             if !needed.isEmpty { MacStepRows(steps: needed, words: words) }
         }

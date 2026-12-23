@@ -1,4 +1,5 @@
 import LifeNavigation
+import LifeReadState
 import LifeUI
 import LifeWire
 import SwiftUI
@@ -6,6 +7,8 @@ import SwiftUI
 /// When Life may interrupt him: the one choice, what reached his lock screen yesterday, then his exceptions in words.
 struct InterruptionsPage: View {
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settingsRead
+    @Environment(ReadStore<InstructionsView>.self) private var instructionsRead
     @Environment(OutsideThreadDoor.self) private var door
     @State private var pending: InterruptionLevel?
     /// The level he slid to on this visit: yesterday as it would have treated it. Nil: yesterday as it was.
@@ -14,7 +17,7 @@ struct InterruptionsPage: View {
     @State private var yesterday: YesterdayNotifications?
 
     var body: some View {
-        let view = life.settings.value
+        let view = settingsRead.value
         let level = pending ?? .now(in: view)
         SettingsPageScaffold(
             title: SettingsArea.interruptions.title, question: "When can Life interrupt you?", ask: .interruptions
@@ -23,7 +26,7 @@ struct InterruptionsPage: View {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                     let choices = InterruptionLevel.all(in: view)
                     if choices.isEmpty {
-                        ReadWait(state: life.settings)
+                        ReadWait(state: settingsRead[""])
                     } else {
                         ChoiceSelector(
                             label: "When Life can interrupt you",
@@ -68,9 +71,9 @@ struct InterruptionsPage: View {
         }
     }
 
-    private var lines: [Instruction] { life.instructions.value?.groups.flatMap(\.lines) ?? [] }
+    private var lines: [Instruction] { instructionsRead.value?.groups.flatMap(\.lines) ?? [] }
 
-    private func heldWords(_ id: String) -> String? { life.instructions.value?.instruction(id)?.ownWords }
+    private func heldWords(_ id: String) -> String? { instructionsRead.value?.instruction(id)?.ownWords }
 
     /// What it held yesterday when Life noted it, else the list says how it stands.
     private func detail(_ line: Instruction) -> String? {
@@ -79,8 +82,8 @@ struct InterruptionsPage: View {
     }
 
     private func choose(_ level: InterruptionLevel) {
-        guard let setting = InterruptionLevel.setting(in: life.settings.value),
-            level != pending ?? .now(in: life.settings.value)
+        guard let setting = InterruptionLevel.setting(in: settingsRead.value),
+            level != pending ?? .now(in: settingsRead.value)
         else { return }
         (pending, picked, failure) = (level, level, nil)
         Task {

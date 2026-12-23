@@ -1,7 +1,8 @@
+import CaptureTypes
 import LifeNavigation
+import LifeReadState
 import LifeUI
 import LifeWire
-import CaptureTypes
 import SwiftUI
 
 /// The pendant's settings one level down.
@@ -22,13 +23,13 @@ struct PendantMorePage: View {
 private struct PendantMoreContent: View {
     /// Nil: his computer hasn't said.
     let knowsVoice: Bool?
-    @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settingsRead
     @Environment(CaptureStore.self) private var capture
     @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
         SettingsPageScaffold(title: "More", question: SettingsArea.pendant.title, ask: .pendant) {
-            if let view = life.settings.value {
+            if let view = settingsRead.value {
                 SettingsRowButton(
                     title: "Voice recognition",
                     detail: knowsVoice.map { $0 ? "Knows your voice" : "Not confirmed" } ?? "Unknown"
@@ -74,7 +75,7 @@ private struct PendantMoreContent: View {
                 }
                 AreaMoreFoot(area: .pendant, drawn: Set(SettingsMap.speakerNames + [SettingsMap.customWords]))
             } else {
-                ReadWait(state: life.settings)
+                ReadWait(state: settingsRead[""])
             }
         }
     }

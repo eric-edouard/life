@@ -83,6 +83,8 @@ struct MessagingNetwork: Identifiable {
 /// His messaging networks, each opening its sign-in and its choices.
 struct MessagingNetworksPage: View {
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<IntegrationList>.self) private var integrations
+    @Environment(MessagingStore.self) private var messaging
     @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
@@ -90,8 +92,8 @@ struct MessagingNetworksPage: View {
         SettingsPageScaffold(title: "Messaging networks", ask: .home) {
             MessagingOutOfReach()
             if networks.isEmpty {
-                if life.messaging.list.read.value == nil || life.integrations.value == nil {
-                    ReadWait(state: life.integrations)
+                if messaging.list.read.value == nil || integrations.value == nil {
+                    ReadWait(state: integrations[""])
                 } else {
                     Text("None yet.").font(.titleLight).foregroundStyle(Palette.muted)
                 }
@@ -120,9 +122,12 @@ private struct NetworkRows: View {
 struct MessagingNetworkPage: View {
     let source: String
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settings
+    @Environment(ReadStore<IntegrationList>.self) private var integrations
+    @Environment(MessagingStore.self) private var messaging
     @Environment(OutsideThreadDoor.self) private var door
 
-    private var list: ChatListStore { life.messaging.list }
+    private var list: ChatListStore { messaging.list }
 
     var body: some View {
         let network = life.messagingNetworks.first { $0.source == source }
@@ -133,7 +138,7 @@ struct MessagingNetworkPage: View {
                     connection(network)
                     if let reach = network.reach { choices(reach, notify: network.notify ?? .on) }
                 } else {
-                    ReadWait(state: life.integrations)
+                    ReadWait(state: integrations[""])
                 }
             }
         }
@@ -161,7 +166,7 @@ struct MessagingNetworkPage: View {
                 Text(note.text).font(.line).foregroundStyle(note.isFlagged ? Palette.flag : Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if let step = life.settings.value?.macStep("network:\(source)") {
+            if let step = settings.value?.macStep("network:\(source)") {
                 ComputerStepRow(step: step)
             }
         }

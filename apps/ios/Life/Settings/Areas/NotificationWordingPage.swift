@@ -1,4 +1,5 @@
 import LifeNavigation
+import LifeReadState
 import LifeUI
 import LifeWire
 import SwiftUI
@@ -58,16 +59,16 @@ struct NotificationWordingPage: View {
 }
 
 private struct NotificationWordingContent: View {
-    @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
-        let setting = life.settings.value?.setting(SettingsMap.notificationWording)
+        let setting = settings.value?.setting(SettingsMap.notificationWording)
         SettingsPageScaffold(
             title: "Notification wording", question: "How should notifications read?", ask: .interruptions
         ) {
-            if life.settings.value == nil {
-                ReadWait(state: life.settings)
+            if settings.value == nil {
+                ReadWait(state: settings[""])
             } else if setting?.isUnavailable != false {
                 Text("Unknown").font(.titleLight).foregroundStyle(Palette.muted)
             } else {
@@ -96,6 +97,7 @@ struct NotificationWordingSheet: View {
     let kind: WordingKind
     let close: () -> Void
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settings
     @State private var title: String?
     @State private var text: String?
     @State private var failure: String?
@@ -104,7 +106,7 @@ struct NotificationWordingSheet: View {
     private static let longest = 240
 
     var body: some View {
-        let setting = life.settings.value?.setting(SettingsMap.notificationWording)
+        let setting = settings.value?.setting(SettingsMap.notificationWording)
         let ownTitle = title ?? kind.own("title", in: setting?.value)
         let ownText = text ?? kind.own("body", in: setting?.value)
         let hasOwn = !(kind.own("title", in: setting?.value) + kind.own("body", in: setting?.value)).isEmpty

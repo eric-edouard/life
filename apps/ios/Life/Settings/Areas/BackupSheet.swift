@@ -1,3 +1,4 @@
+import LifeReadState
 import LifeUI
 import LifeWire
 import SwiftUI
@@ -48,13 +49,14 @@ enum ComputerBackup: Hashable, CaseIterable {
 struct BackupSheet: View {
     let close: () -> Void
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(SyncStore.self) private var sync
     @Environment(OutsideThreadDoor.self) private var door
     @State private var isBackingUp = false
     @State private var failure: String?
 
     var body: some View {
-        let state = ComputerBackup(life.settings.value)
+        let state = ComputerBackup(settings.value)
         BackupContent(
             state: state, phone: phone, isBackingUp: isBackingUp, failure: failure,
             backUpPhone: sync.isPaired ? backUp : nil,
@@ -70,11 +72,11 @@ struct BackupSheet: View {
                     step: "backup", title: state == .broken ? "Fix on your computer" : "Set up on your computer",
                     isWaiting: state == .waiting)
                 // Broken and on: he can still turn it off.
-                if state == .broken, let setting = life.settings.value?.setting("backup") {
+                if state == .broken, let setting = settings.value?.setting("backup") {
                     SettingsLiveSwitch(setting: setting)
                 }
             case .on, .off, .unknown:
-                if let setting = life.settings.value?.setting("backup") {
+                if let setting = settings.value?.setting("backup") {
                     SettingsLiveSwitch(setting: setting, title: "Computer", detail: state.words)
                 } else {
                     SettingsFactRow(title: "Computer", detail: state.words)
