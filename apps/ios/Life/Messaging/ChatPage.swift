@@ -182,7 +182,6 @@ struct ChatPage: View {
                     .onDisappear { showsSends = false }
             }
             .scrollTargetLayout()
-            .padding(.horizontal, Metrics.Spacing.l)
             // With the field's own room over it, the last message sits 12 pt from the field, as other chat apps' do (the
             // owner, 23 Dec 2026).
             .padding(.bottom, Metrics.Spacing.xs)
@@ -191,6 +190,8 @@ struct ChatPage: View {
             .background { ScrollPlaceReader(place: place) }
         }
         .contentMargins(.top, Metrics.Spacing.l, for: .scrollContent)
+        // Margins, never padding in the content: a scroll to the foot would line the messages up with the screen's edge.
+        .contentMargins(.horizontal, Metrics.Spacing.l, for: .scrollContent)
         .scrollDismissesKeyboard(.interactively)
         .scrollPosition($position)
         .onChange(of: life.messaging.sends(presentation.target).outgoing.map(\.id)) { old, new in
