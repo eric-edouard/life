@@ -17,6 +17,15 @@ extension CatalogView {
     private static let whatsApp = chatOpen("Open in WhatsApp", "whatsapp://send?phone=33600000000")
     private static let telegram = chatOpen("Open in Telegram", "tg://resolve?domain=lena_moreau")
 
+    private static func review(_ bubble: ComposerBubble) -> some View {
+        TranslationReviewOverlay(
+            review: TranslationReview(
+                his: "English", theirs: "Thai", look: .of("whatsapp"), isDraft: false, indices: [0], bubbles: [bubble],
+                confirm: {}, retry: {}, edit: {})
+        )
+        .frame(height: Metrics.phoneWidth)
+    }
+
     /// Messaging's pieces over made-up chats (§10.7), each state a screen shows.
     var messagingSamples: [Sample] {
         let ana = ChatFace(Self.people[0])
@@ -200,22 +209,24 @@ extension CatalogView {
                     ReactionBar(quick: only, pick: { _ in }, unreact: {})
                 }
             },
-            Sample("TranslationRow", route: ("messaging", 19)) {
-                TranslationRow(
-                    from: "English", to: "Thai", isOn: .constant(true), going: .constant(["พรุ่งนี้เจอกันสิบโมงนะ"]),
-                    look: whatsapp,
-                    betterWording: {})
-                TranslationRow(
-                    from: "English", to: "Thai", isOn: .constant(true), going: .constant(["เจอกันพรุ่งนี้"]),
-                    backTranslations: ["See you tomorrow"], look: whatsapp, canBetterWord: false, betterWording: {})
-                TranslationRow(
-                    from: "English", to: "Thai", isOn: .constant(true), going: .constant([]), isTranslating: true,
-                    look: whatsapp
-                ) {}
-                TranslationRow(
-                    from: "English", to: "Thai", isOn: .constant(true), going: .constant([]), isUnavailable: true,
-                    failure: "Thai isn’t downloaded on this iPhone. Send goes as you typed it.",
-                    fixes: [("Download Thai", {})], betterWording: {})
+            Sample("TranslationReviewOverlay", route: ("messaging", 19)) {
+                // It says the same; a joke lost; still translating.
+                Self.review(
+                    .init(
+                        words: "See you tomorrow at 10", translated: "พรุ่งนี้เจอกันสิบโมงนะ",
+                        translatedFrom: "See you tomorrow at 10", backTranslation: "See you at ten tomorrow"))
+                Self.review(
+                    .init(
+                        words: "I lost interest 😂", translated: "หมดความสนใจแล้ว 😂",
+                        translatedFrom: "I lost interest 😂", backTranslation: "I stopped being interested 😂",
+                        differs: "Your joke on “interest” doesn’t work in Thai."))
+                Self.review(.init(words: "On my way"))
+            },
+            Sample("TranslateKey", route: ("messaging", 19)) {
+                HStack {
+                    TranslateKey(translation: .init(language: "Thai", isOn: .constant(true)))
+                    TranslateKey(translation: .init(language: "Thai", isOn: .constant(false)))
+                }
             },
             Sample("NotSentBubble", route: ("messaging", 21)) {
                 NotSentBubble(

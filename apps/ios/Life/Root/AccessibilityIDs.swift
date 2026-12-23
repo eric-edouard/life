@@ -27,6 +27,8 @@ enum AID {
     static let chatRow = "messaging.chat"
     static let chatPage = "messaging.chatPage"
     static let chatComposer = "messaging.chatComposer"
+    /// Send on the review of a translated message.
+    static let sendTranslation = "messaging.sendTranslation"
     /// Messaging's search answers, and each of them.
     static let chatSearch = "messaging.search"
     static let chatHit = "messaging.search.hit"

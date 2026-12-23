@@ -5,12 +5,14 @@ import LifeUI
 import SwiftUI
 
 struct SendKey: View {
-    /// What his words do: they go; they are saved to a draft, nothing goes; or Life changes the draft on them.
+    /// What his words do: they go; he reads their translation over first; they are saved to a draft, nothing goes; or
+    /// Life changes the draft on them.
     enum Act {
-        case send, save, askLife
+        case send, review, save, askLife
         var glyph: Glyph.Mark {
             switch self {
             case .send: .send
+            case .review: .translate
             case .save: .tick
             case .askLife: .sparkle
             }
@@ -18,6 +20,7 @@ struct SendKey: View {
         var label: String {
             switch self {
             case .send: GlanceCopy.send
+            case .review: "See the translation"
             case .save: GlanceCopy.done
             case .askLife: "Ask Life"
             }

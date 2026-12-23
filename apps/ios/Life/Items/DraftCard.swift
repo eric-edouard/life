@@ -244,10 +244,10 @@ struct DraftCard: View {
             canEdit: editing == nil && !life.isOutOfReach,
             // A discard names the version he sees: not while a save makes another.
             canDiscard: !isSavingEdit && sends?.answeringDrafts.contains(card.ref) != true,
-            // The change is asked of what is saved: not while a save runs, nor while his words still translate.
+            // The change is asked of what is saved: not while a save runs, nor before his words are translated.
             canChange: !isAsking && !life.isOutOfReach && !action.isRunning
                 && sends?.answeringDrafts.contains(card.ref) != true
-                && cards.captureDraftEditSubmission(in: field)?.isTranslating != true,
+                && cards.captureDraftEditSubmission(in: field)?.needsTranslation != true,
             stop: { stop() }, check: opensNetworkApp,
             // Only his edit open here: one left in a chat never dims this card's Send on its card or matter page. One on
             // its way holds Send everywhere: what goes is what Life has.

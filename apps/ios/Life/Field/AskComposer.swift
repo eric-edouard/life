@@ -36,6 +36,8 @@ struct AskComposer<Plus: View>: View {
     var network: ComposerNetwork?
     /// What a chat's field holds in Send's slot while empty; nil everywhere else.
     var sparkle: ComposerSparkle?
+    /// A translated chat's switch, before the microphone; nil everywhere else.
+    var translation: ComposerTranslation?
     var act = SendKey.Act.send
     /// Changes (e.g. a re-pair or draft edit closing) cancel any in-flight dictation and drop its captured caret.
     var resetKey = ""
@@ -173,19 +175,22 @@ struct AskComposer<Plus: View>: View {
                         pendantKeys(pendant, dictation: dictation)
                             .transition(.opacity)
                     } else {
-                        DictationKeys(
-                            dictation: dictation, hasWords: keys == .send(isLit: true), send: { send(text) },
-                            start: {
-                                Motion.animate(Motion.keyboard) {
-                                    isDictationShown = true
-                                    run.start(text: text, focused: focused)
-                                }
-                            },
-                            isCard: true,
-                            isDictating: isDictationShown,
-                            stop: keys == .stop ? stop : nil,
-                            sparkle: sparkle, act: act
-                        )
+                        HStack(spacing: Metrics.Spacing.zero) {
+                            if let translation { TranslateKey(translation: translation).transition(.opacity) }
+                            DictationKeys(
+                                dictation: dictation, hasWords: keys == .send(isLit: true), send: { send(text) },
+                                start: {
+                                    Motion.animate(Motion.keyboard) {
+                                        isDictationShown = true
+                                        run.start(text: text, focused: focused)
+                                    }
+                                },
+                                isCard: true,
+                                isDictating: isDictationShown,
+                                stop: keys == .stop ? stop : nil,
+                                sparkle: sparkle, act: act
+                            )
+                        }
                         .transition(.opacity)
                     }
                 }

@@ -383,11 +383,16 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   second Send. A draft sent from another page or a notification still leaves the page once answered.
 - A chat's composer is one row: on a merged chat the network it sends on, the words, the microphone, and a sparkle that
   drafts a reply and becomes Send once he writes. With a draft open the sparkle is in the draft's row alone.
-- A chat page has its composer and a failed send stays as "Not sent" with Try again. Long press lifts a message with
-  its reaction bar; swipe replies, and the menu offers Forward and Translate. Voice notes light their words as they play.
+- A chat page has its composer and a failed send stays as "Not sent" with Try again. Long press lifts a message over
+  the blurred page with its reaction bar and one menu, always whole on screen; swipe replies, and the menu offers Forward
+  and Translate. Voice notes light their words as they play.
 - Above the composer, “Pair again to send from Messaging” appears when this phone is not paired to send, with Pair again opening pairing in Settings.
 - Above the composer, “<who> wrote since this draft. Life is redrafting…” appears when a new message stops an agent’s draft while Life prepares its replacement.
-- “Better wording” appears in the composer’s translation row when translation is on and ready; it asks his provider to improve the translated bubbles in his writing style, and is unavailable while Life is out of reach.
+- In a chat in a language he doesn't write, a translate switch sits beside the microphone (on by default; off, his words
+  go as typed). While it is on, Send opens a review over the blurred chat before anything goes: his words, the message in
+  the chat's language, what it says back in his, then “Says the same” or what a reader would take differently. Send there
+  sends exactly that; Edit, or a tap outside, goes back to his words. Life's main model writes it as he writes in that
+  chat; if it can't, his iPhone translates and the review says so. Words already in the chat's language go straight.
 - “Unsend for everyone” appears in his own message’s long-press menu while its network supports it and its allowed time remains; tapping it asks for confirmation before removing the message for everyone in that chat.
 - Settings → Automation → More → Draft my replies (`messaging.agentReplies`) starts off. When on, a reply matter opened when
   someone writes and a reply is owed goes to an agent on his default agent runtime (even while Only what I ask for is

@@ -45,6 +45,8 @@ struct ChatPage: View {
     @State private var leftAt: MessageRef?
     /// The message his long press lifted.
     @State private var focus: FocusedMessage?
+    /// What he is about to send in the chat's language, over the page until he says yes.
+    @State private var review: TranslationReview?
     /// The message just jumped to (a search hit, a quote), tinted a moment so he sees where he landed.
     @State private var flashed: MessageRef?
     /// How the page moves now.
@@ -77,9 +79,14 @@ struct ChatPage: View {
             .environment(\.messageTranslationOwner, messaging.list.read.value?.owner)
             // Under the bar, or the composer would lose its own.
             .accessibilityIdentifier(AID.chatPage)
-            .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { ChatComposer(target: presentation.target) }
+            .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) {
+                ChatComposer(target: presentation.target, review: $review)
+            }
             // Over the composer too, or it would cover the menu's foot.
             .overlay { lifted }
+            .overlay {
+                if let review { TranslationReviewOverlay(review: review).transition(.opacity) }
+            }
             .coordinateSpace(.named(Self.space))
             .task {
                 // Back from another tab, or from another page of this chat: the store is still open.

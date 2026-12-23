@@ -132,7 +132,7 @@ public protocol LifeAPI: Sendable {
     func reconnectMessagingNetwork(_ request: NetworkReconnectRequest) async throws -> NetworkReconnectReply
     /// A chat voice note's words with their times (`read_voice_note_transcript`), as `VoiceNoteWords`.
     func readVoiceNoteTranscript(message: MessageRef) async throws -> VoiceNoteWords
-    /// His `text` in `into` (BCP 47) as he writes in `chat` (`adapt_message_to_chat_language`, his provider), as `TranslatedText`.
+    /// His `text` in `into` (BCP 47) as he writes in `chat` (`adapt_message_to_chat_language`, his provider), with what it says back.
     func adaptMessageToChatLanguage(_ text: String, into: String, chat: ChatRef) async throws -> TranslatedText
     /// Submit the owner's message to the chosen pairing and return its reference and version.
     func submitOwnerComposedMessage(_ card: OwnerComposedMessage, for target: PairingTarget) async throws

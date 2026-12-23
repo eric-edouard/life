@@ -51,7 +51,7 @@ public enum Metrics {
         public static let dim = 0.5
         public static let earlier = 0.35
         /// The page colour over a chat whose message he lifted: its other messages just show through.
-        public static let pageDim = 0.78
+        public static let pageDim = 0.55
         /// The composers' placeholder in light: darker than `pending`, still lighter than typed words (owner,
         /// 17 Dec 2026: "75 OK").
         public static let promptLight = 0.75

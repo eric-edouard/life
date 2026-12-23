@@ -353,13 +353,13 @@ public final class MessagingStore {
         return note.words
     }
 
-    /// "Better wording" (§6.3): his `text` in `language` as he writes in `chat`, from his provider; the reason when not.
-    public func betterWording(_ text: String, into language: String, in chat: ChatRef) async -> Result<String, MCPError>
-    {
+    /// His `text` in `language` as he writes in `chat` (§6.3), with what it says back, for his review; the reason when not.
+    public func translate(
+        _ text: String, into language: String, in chat: ChatRef
+    ) async -> Result<TranslatedText, MCPError> {
         guard !isOutOfReach() else { return .failure(.unreachable) }
         do {
-            let answer = try await api.adaptMessageToChatLanguage(text, into: language, chat: chat)
-            return .success(answer.text)
+            return .success(try await api.adaptMessageToChatLanguage(text, into: language, chat: chat))
         } catch {
             return .failure(MCPError.of(error))
         }

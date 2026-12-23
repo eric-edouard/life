@@ -3,7 +3,7 @@ import LifeUI
 import SwiftUI
 import UIKit
 
-/// A long-pressed message (owner's rulings, 9 and 23 Dec): the page and its composer dim, the bubble lifts in place, one
+/// A long-pressed message (owner's rulings, 9 and 23 Dec): the page and its composer blur and dim, the bubble lifts in place, one
 /// reaction bar floats just above it, and the glass menu sits just under it: the acts he uses most as tiles, the rest as
 /// rows, in the system menus' own type. The three rise together when the bubble sits too low for the menu, which is
 /// never cut: past the screen's room it scrolls. A tap anywhere else, or VoiceOver's escape, puts it back.
@@ -36,12 +36,7 @@ struct MessageFocus: View {
             // The bubble where it was, the menu under it on its side, as wide as the wider of the two.
             let width = max(frame.width, Metrics.Chat.focusMenu)
             ZStack(alignment: .topLeading) {
-                Button(action: close) {
-                    Palette.bg.opacity(isLifted ? Metrics.Opacity.pageDim : 0).ignoresSafeArea()
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(GlanceCopy.close)
+                PageVeil(close: close)
                 VStack(alignment: message.isMine ? .trailing : .leading, spacing: gap) {
                     // One view whatever the message is made of, so the bar over it is never drawn once per part.
                     VStack(spacing: Metrics.Spacing.zero) { message.bubble }
