@@ -69,13 +69,6 @@ import XCTest
         poll("the words land in the draft") { self.field.value as? String == "Sound alike" }
         let line = app.staticTexts["Some words may be wrong."]
         appears(line, "the unsure line")
-        for appearance in [XCUIDevice.Appearance.light, .dark] {
-            XCUIDevice.shared.appearance = appearance
-            Thread.sleep(forTimeInterval: 1.5)  // the words' sweep, then the appearance's fade
-            let shown = XCTAttachment(screenshot: app.screenshot())
-            shown.lifetime = .keepAlways
-            add(shown)
-        }
         XCTAssertFalse(calls().contains { $0["tool"] as? String == "ask_life" })
         tapAtRest(field)
         keyboardComesUp("the software keyboard")
