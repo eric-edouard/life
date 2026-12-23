@@ -102,9 +102,14 @@ export function casePasses(fixture: StageCase, output: unknown) {
       let value = output;
       for (const key of check.path.split(".")) {
         // `action=open`: the list's first item with that value, for answers whose order carries no meaning.
-        const [field, wanted] = key.split("=");
-        if (Array.isArray(value) && field && wanted) {
-          value = value.find((v) => v?.[field] === wanted);
+        if (Array.isArray(value) && key.includes("=")) {
+          const list: unknown[] = value;
+          value = list.find(
+            (v) =>
+              typeof v === "object" &&
+              v !== null &&
+              Object.entries(v).some(([k, x]) => `${k}=${x}` === key)
+          );
           continue;
         }
         if (!value || typeof value !== "object" || !Object.hasOwn(value, key)) {
