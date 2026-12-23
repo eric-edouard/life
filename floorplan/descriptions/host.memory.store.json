@@ -84,6 +84,10 @@
       "name": "Fact accuracy scoring",
       "description": "Defines the grades a judge gives remembered facts and sums up how accurate memory was."
     },
+    "apps/server/src/memory/runs/visual-cache.ts": {
+      "name": "Visual cache files",
+      "description": "Reads and writes the drawings kept beside text, with only links that open."
+    },
     "apps/server/src/memory/store/agent-tasks.ts": {
       "name": "Agent requests from the ledger",
       "description": "Groups actions ledger lines into each request made of an agent, with its outcome."

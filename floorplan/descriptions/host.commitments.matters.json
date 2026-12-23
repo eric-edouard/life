@@ -24,6 +24,10 @@
       "name": "Observer live context",
       "description": "Gives the matter observer local chat states and add-on situations when it runs on the host."
     },
+    "apps/server/src/host/matters/person-now-inputs.ts": {
+      "name": "Person page top inputs",
+      "description": "Gathers what the top of a person's page is written from, and adds it and the counts to the phone's read."
+    },
     "apps/server/src/host/matters/running-matters-call.ts": {
       "name": "Running matters request",
       "description": "Fetches running matters and the owner's situation from the gateway for the Ask Life session."
@@ -35,6 +39,10 @@
     "apps/server/src/memory/matters/held-matters.ts": {
       "name": "Agent matter assignment rules",
       "description": "Decides which matters agents already hold and which agent takes a new one."
+    },
+    "apps/server/src/memory/matters/matter-asleep.ts": {
+      "name": "Waiting matter period",
+      "description": "Works out until when an open matter leaves the running list while it waits on an event."
     },
     "apps/server/src/memory/matters/matter-attention.ts": {
       "name": "Matter interruption settings",
@@ -84,9 +92,17 @@
       "name": "Matter index sync",
       "description": "Keeps a rebuildable SQLite index in step with the matter log and deletions."
     },
+    "apps/server/src/memory/matters/matter-look.ts": {
+      "name": "Matter look schedule",
+      "description": "Works out when a matter is next due for the night's review from its stored dates and waits."
+    },
     "apps/server/src/memory/matters/matter-match-keys.ts": {
       "name": "Matter arrival search keys",
       "description": "Derives the keys used to find matters a new arrival may concern."
+    },
+    "apps/server/src/memory/matters/matter-protection.ts": {
+      "name": "Protected matter rules",
+      "description": "Stops Life from closing a money, legal, health, promise or unjudged matter without proof or the owner's word."
     },
     "apps/server/src/memory/matters/matter-steps.ts": {
       "name": "Matter step derivation",
@@ -127,18 +143,6 @@
     "apps/server/src/memory/needs-owner/matter-list.ts": {
       "name": "Matter list views",
       "description": "Shapes matter rows by project, area and open request for the app and connector."
-    },
-    "apps/server/src/memory/matters/matter-asleep.ts": {
-      "name": "Waiting matter period",
-      "description": "Works out until when an open matter leaves the running list while it waits on an event."
-    },
-    "apps/server/src/memory/matters/matter-look.ts": {
-      "name": "Matter look schedule",
-      "description": "Works out when a matter is next due for the night's review from its stored dates and waits."
-    },
-    "apps/server/src/memory/matters/matter-protection.ts": {
-      "name": "Protected matter rules",
-      "description": "Stops Life from closing a money, legal, health, promise or unjudged matter without proof or the owner's word."
     }
   }
 }

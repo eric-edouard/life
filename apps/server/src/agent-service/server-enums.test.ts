@@ -44,6 +44,7 @@ import type {
   RequestForOwner,
 } from "../memory/owner-requests/requests-for-owner";
 import { DoneSeen } from "../memory/owner-requests/submitted-request-events";
+import type { PersonNow } from "../memory/pages/person-now-pass";
 import type { DetailLine } from "../memory/people/details";
 import type { LatestExchange } from "../memory/reads/person-now";
 import type { RefKind } from "../memory/refs/refs";
@@ -245,6 +246,11 @@ const ENUMS: Record<string, readonly string[]> = {
     handles: true,
     home: true,
     work: true,
+  }),
+  "PersonNow.Top.Row.Kind": valuesOf<PersonNow["rows"][number]["kind"]>({
+    coming: true,
+    open: true,
+    todo: true,
   }),
   ProjectStatus: Project.shape.status.options,
   "RegisteredAgent.Role": AgentRole.options,

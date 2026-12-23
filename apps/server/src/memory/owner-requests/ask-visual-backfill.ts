@@ -1,15 +1,12 @@
 import { join } from "node:path";
 
-import { z } from "zod";
-
 import { clock, MIN } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import type { VisualBody } from "../../wire/answer-blocks";
-import { BLOCKS } from "../../wire/answer-blocks";
 import type { Ref } from "../refs/refs";
 import { lifeRefsOf, parseRef } from "../refs/refs";
 import { begin, readsOf } from "../runs/run";
+import { VisualReply, withOpenRefsOnly } from "../runs/visual-cache";
 import {
   ASK_VISUAL_PROMPT,
   ASK_VISUALS_DIR,
@@ -48,10 +45,6 @@ const mayTry = (inputHash: string, now: Date) => {
   );
 };
 
-const BackfillReply = z.object({
-  visual: BLOCKS.visual.body.nullable(),
-});
-
 /** Resolves whether a parsed `life:` ref still exists (injected by host callers so `memory-owner-requests` stays below `memory-reads`). */
 export type BackfillRefCheck = (ref: Ref) => Promise<{ found: boolean }>;
 
@@ -71,34 +64,6 @@ export function allowedCardRefsOf(
     refs.add(d.matter);
   }
   return [...refs];
-}
-
-/** Filters `candidate.refs` to only refs in `allowedBareRefs` that currently resolve via `checkRef`. */
-export async function sanitizeBackfilledVisual(
-  candidate: VisualBody,
-  allowedBareRefs: readonly string[],
-  checkRef: BackfillRefCheck
-): Promise<VisualBody> {
-  const allowed = new Set(allowedBareRefs);
-  const verified: string[] = [];
-  for (const raw of candidate.refs ?? []) {
-    const bare = raw.startsWith("life:") ? raw.slice(5) : raw;
-    if (!allowed.has(bare)) {
-      continue;
-    }
-    const parsed = parseRef(bare);
-    if ("error" in parsed) {
-      continue;
-    }
-    const found = await checkRef(parsed);
-    if (found.found) {
-      verified.push(`life:${bare}`);
-    }
-  }
-  return {
-    ...candidate,
-    ...(verified.length > 0 ? { refs: verified } : { refs: undefined }),
-  };
 }
 
 /**
@@ -161,7 +126,7 @@ export async function backfillOpenAskVisuals(
           reads: readsOf([{ source: "memory", unit: card.id }]),
           timeoutMs: TIMEOUT_MS,
         });
-        const reply = BackfillReply.parse(raw);
+        const reply = VisualReply.parse(raw);
         consecutiveFailures = 0;
         // Recheck eligibility against current state before publishing (a hand edit or answer may have landed during inference).
         const latest = readSubmittedRequestById(card.id, clock());
@@ -177,10 +142,13 @@ export async function backfillOpenAskVisuals(
           writeCachedAskVisual(card.id, inputHash, null, clock(), dir);
           plain += 1;
         } else {
-          const clean = await sanitizeBackfilledVisual(
+          const clean = await withOpenRefsOnly(
             reply.visual,
             allowedBare,
-            checkRef
+            async (bare) => {
+              const ref = parseRef(bare);
+              return !("error" in ref) && (await checkRef(ref)).found;
+            }
           );
           writeCachedAskVisual(card.id, inputHash, clean, clock(), dir);
           generated += 1;

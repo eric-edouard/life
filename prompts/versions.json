@@ -73,6 +73,11 @@
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage hey-life-request-end: 10/10 passed on the instant tier the tool uses (live OpenRouter, fabricated inputs)",
     "sha256": "7aa5b17dcd18b636dcb7014d4d4512e9bb2a39fa6ff2679cfbf428542eac6827"
   },
+  "host-access.v1.md": {
+    "receipt": "prompts/rechecks/host-access.json",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage host-access: 9/9 passed (live claude/haiku, fabricated inputs)",
+    "sha256": "633ee1ddaa6d975be8d5c3c6884e132e0247cf2597bee17bc856a1abe7c44503"
+  },
   "import-keep.v1.md": {
     "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded",
     "sha256": "9b121d65697cc42f7733b7d03aa13ddb366d2a106936049806fad9d0b5951a3f"
@@ -103,7 +108,7 @@
   },
   "main-session.v28.md": {
     "receipt": "prompts/rechecks/main-session.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session: 50/50 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs). An earlier full run on 23 Dec 2026 on this text stopped at siri-answer-spoken-plainly, which left out the date; alone it passed 14 of 15. The five question cases passed 5 of 5 each; question-tap-approves-no-send passed 7 of 10 before its rule moved beside `sendNow`, 20 of 20 after.",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session: 50/50 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs). An earlier full run on 23 Dec 2026 on this text stopped at siri-answer-spoken-plainly, which left out the date; alone it passed 14 of 15. The five question cases passed 5 of 5 each; question-tap-approves-no-send passed 7 of 10 before its rule moved beside `sendNow`, 20 of 20 after. The final full run at 5d339ef28a passed 49 of 50: recorded-without-work answered honestly but said started: true; alone it passed 3 of 3, and 3 of 3 on v27. This receipt is the next full run, one start, at 9c2139f35f.",
     "sha256": "3c527dcb113d256fd9a99eb88d9b93b794044e565caa89fe4d831be9e65c8d82"
   },
   "matter-visual.v1.md": {
@@ -240,13 +245,18 @@
     "rechecked": "none: moved out of code, text unchanged (10 Dec 2026)",
     "sha256": "09cf5c3a1321be6b1087c122f04af8fcbd49f6c199091f613749c35347a7f6d9"
   },
+  "person-now.v1.md": {
+    "receipt": "prompts/rechecks/person-now.json",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage person-now: 3/3 passed (live claude/haiku, fabricated inputs, 23 Dec 2026)",
+    "sha256": "0db1a47d9125258de0f111c2f32d257fb9077ec99b3f2774e62f49f585509074"
+  },
   "photo-description.v2.md": {
     "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded",
     "sha256": "f653c1c18fa29525e8f0c88f06657ccf27f924bc1306231d74036b279e9ee19e"
   },
   "send-guard-t3-refusal.v1.md": {
     "receipt": "prompts/rechecks/send-guard-t3-refusal.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage send-guard-t3-refusal: send-guard-t3-refusal-personal-t3-cli, send-guard-t3-refusal-life-work-routes; 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs)",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage send-guard-t3-refusal: send-guard-t3-refusal-personal-t3-cli, send-guard-t3-refusal-life-work-routes; 2/2 passed (live claude/haiku, fabricated inputs)",
     "sha256": "72c277512ff73a2b7c70ff88ceae689ce7d9e33f647e4d0388d47486b91c2b85"
   },
   "setup-interview.v3.md": {

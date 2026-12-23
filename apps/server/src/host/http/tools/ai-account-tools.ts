@@ -128,7 +128,7 @@ export const CHANGE_AI_ACCOUNT = connectorTool({
       ? { result: "done", usage }
       : { result: "done" };
   },
-  says: "Uses a saved limit reset of one AI account, or allows reading its usage, from his phone.",
+  says: "Uses one AI account's saved limit reset, or allows reading its usage, from his phone.",
   surfaces: ["connector"],
 });
 
