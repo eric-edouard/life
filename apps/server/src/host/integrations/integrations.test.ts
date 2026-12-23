@@ -8,9 +8,9 @@ import { Engine } from "../../core/engine";
 import { writeJson } from "../../core/files";
 import { FLASH_MODEL } from "../../core/model-selection";
 import { SECRETS, writeSignInKey } from "../../core/secret";
+import { readsOf } from "../../memory/runs/run";
 import { appHere, SOURCES } from "../../memory/units/sources";
 import { askOnce, providerOf, readEngineCheck } from "../../models/llm";
-import type { CallReads } from "../../models/model-call";
 import { writeCopierCheckpoint } from "../../sources/archive/archive-checkpoints";
 import { archiveCheckpointPath } from "../../sources/archive/archived";
 import { hasCopiedGmail } from "../../sources/mail/gmail-copy";
@@ -663,10 +663,15 @@ test("ai-key-refused: a 401 says the key is refused; a 403, a 5xx or a timeout s
   process.env.OPENROUTER_API_KEY = "sk-or-made-up";
   const fetched = spyOn(globalThis, "fetch");
   const readWith = async (status: number | "timeout") => {
-    fetched.mockImplementation((() =>
-      status === "timeout"
-        ? Promise.reject(new DOMException("made up", "TimeoutError"))
-        : Promise.resolve(new Response("{}", { status }))) as never);
+    fetched.mockImplementation(
+      Object.assign(
+        () =>
+          status === "timeout"
+            ? Promise.reject(new DOMException("made up", "TimeoutError"))
+            : Promise.resolve(new Response("{}", { status })),
+        { preconnect: fetch.preconnect }
+      )
+    );
     const check = await readEngineCheck("openrouter");
     const facts = aiFactsOf({ ...check, online: true }, terms);
     const isUnread = facts.requirements.some((r) => r.isUnread === true);
@@ -696,20 +701,22 @@ test("ai-key-signed-in-again: a newer saved key is the one checked and called wi
   const was = process.env.OPENROUTER_API_KEY;
   process.env.OPENROUTER_API_KEY = "sk-or-stale";
   const calledWith: (string | null)[] = [];
-  const fetched = spyOn(globalThis, "fetch").mockImplementation(((
-    url: string,
-    init?: RequestInit
-  ) => {
-    const key = new Headers(init?.headers).get("authorization");
-    if (url.endsWith("/chat/completions")) {
-      calledWith.push(key);
-    }
-    return Promise.resolve(
-      key === "Bearer sk-or-stale"
-        ? new Response("{}", { status: 401 })
-        : Response.json({ data: { total_credits: 10, total_usage: 1 } })
-    );
-  }) as never);
+  const fetched = spyOn(globalThis, "fetch").mockImplementation(
+    Object.assign(
+      (url: string | URL | Request, init?: RequestInit) => {
+        const key = new Headers(init?.headers).get("authorization");
+        if (typeof url === "string" && url.endsWith("/chat/completions")) {
+          calledWith.push(key);
+        }
+        return Promise.resolve(
+          key === "Bearer sk-or-stale"
+            ? new Response("{}", { status: 401 })
+            : Response.json({ data: { total_credits: 10, total_usage: 1 } })
+        );
+      },
+      { preconnect: fetch.preconnect }
+    )
+  );
   const stateNow = async () =>
     integrationHealthOf(aiFactsOf(await readEngineCheck("openrouter"), terms))
       .state;
@@ -719,7 +726,7 @@ test("ai-key-signed-in-again: a newer saved key is the one checked and called wi
       input: {},
       llm: { engine: "openrouter", model: `${FLASH_MODEL}@deepinfra/fp8` },
       prompt: "eval-judge.v4",
-      reads: { memory: 1 } as CallReads,
+      reads: readsOf([{ source: "memory", unit: "x" }]),
       run: "r",
     }).catch(() => undefined);
   try {

@@ -70,7 +70,7 @@ export function aiStepOf(
   if (ai?.state === "working") {
     return done(false);
   }
-  if (!ai?.requirements.some((r) => !r.done && r.isUnread !== true)) {
+  if (ai?.requirements.some((r) => !r.done && r.isUnread !== true) !== true) {
     return unknown;
   }
   // Broken with something missing: the key he had is refused. Offline, nothing is missing.
