@@ -255,21 +255,15 @@ private struct TimeLeftBar: View {
     let since: Date?
 
     var body: some View {
-        Group {
-            if let since {
-                ProgressView(
-                    timerInterval: since...since.addingTimeInterval(VoiceSampleLength.most), countsDown: true
-                ) {
-                    EmptyView()
-                } currentValueLabel: {
-                    EmptyView()
-                }
-            } else {
-                ProgressView(value: 1)
-            }
+        // Life's own bar: the system's progress view is a loading look.
+        TimelineView(.animation(paused: since == nil)) { context in
+            let gone = since.map { context.date.timeIntervalSince($0) / VoiceSampleLength.most } ?? 0
+            Rectangle().fill(Palette.fg)
+                .scaleEffect(x: min(max(1 - gone, 0), 1), anchor: .leading)
+                .frame(height: Metrics.Settings.sampleBarHeight)
+                .background(Palette.tint)
+                .clipShape(.capsule)
         }
-        .progressViewStyle(.linear)
-        .tint(Palette.fg)
         .frame(maxWidth: Metrics.Settings.sampleBar)
         .accessibilityHidden(true)
     }

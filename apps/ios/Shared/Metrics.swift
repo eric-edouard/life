@@ -375,6 +375,7 @@ public enum Metrics {
         public static let guideCellRadius: CGFloat = 18
         public static let sampleRays: CGFloat = 194
         public static let sampleBar: CGFloat = 180
+        public static let sampleBarHeight: CGFloat = 4
         /// The sound beside the word Life spells for it.
         public static let wordWave = CGSize(width: 116, height: 40)
         /// Signing in to a messaging app: its tile, Life's disc and the line between them; a network's tile in the list
