@@ -27,7 +27,10 @@ const Timeline = z.object({
     z.object({
       detail: z.string().optional(),
       ref: z.string().optional(),
-      state: z.enum(["success", "failure", "waiting", "cancelled"]).optional(),
+      // `done` is how the first timelines (17 Dec 2026) said success.
+      state: z
+        .enum(["success", "failure", "waiting", "cancelled", "done"])
+        .optional(),
       stretch: z.enum(["expected", "unclear"]).optional(),
       title: z.string(),
       when: z.string(),
@@ -38,6 +41,7 @@ const Timeline = z.object({
 /** What the phone said of each state and stretch. */
 const STATE_WORDS = {
   cancelled: "cancelled",
+  done: "done",
   failure: "failed",
   success: "succeeded",
   waiting: "waiting",

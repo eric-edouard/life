@@ -1048,6 +1048,7 @@ describe("retired-answer-blocks", () => {
       { stretch: "unclear", title: "1. Asked", when: "2026-11-05" },
       { state: "success", title: "Paid", when: "2026-11-02" },
       { state: "cancelled", title: "- Visit", when: "2026-11-20" },
+      { state: "done", title: "Packed", when: "2026-11-21" },
     ],
   });
   const paper = fenced("document", {
@@ -1109,6 +1110,7 @@ That is all.`,
 - **2026-11-05 14:30** [Bounced](life:msg%3Awhatsapp%7Cm%281) (failed)
 - **2026-11-12** Refund (waiting; not happened yet): 2 \\* 90 THB
 - **2026-11-20** \\- Visit (cancelled)
+- **2026-11-21** Packed (done)
 
 ${items}`,
         `**Cafe** (receipt)
