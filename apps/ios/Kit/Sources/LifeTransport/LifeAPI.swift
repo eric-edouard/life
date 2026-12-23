@@ -119,7 +119,7 @@ public protocol LifeAPI: Sendable {
     ) async throws -> VersionedReadResponse<ChatList>
     /// One chat page (`read_messaging_chat_page`), as `ChatPage`: the newest, or before or after a cursor, or around a message.
     func readMessagingChatPage(
-        _ target: ChatPageTarget, before: String?, after: String?, around: MessageRef?, limit: Int?
+        _ target: ChatPageTarget?, before: String?, after: String?, around: MessageRef?, limit: Int?
     )
         async throws -> ChatPage
     /// His messages matching `q` (`search_chat_messages`), as `ChatSearch`, before `earlier`, only these networks.
@@ -467,12 +467,13 @@ public struct MCPLifeAPI: LifeAPI {
     }
 
     public func readMessagingChatPage(
-        _ target: ChatPageTarget, before: String?, after: String?, around: MessageRef?, limit: Int?
+        _ target: ChatPageTarget?, before: String?, after: String?, around: MessageRef?, limit: Int?
     ) async throws -> ChatPage {
         var arguments = ChatPageArguments(before: before, after: after, around: around, limit: limit)
         switch target {
-        case .chat(let chat): arguments.chat = chat
-        case .person(let person): arguments.person = person
+        case .chat(let chat)?: arguments.chat = chat
+        case .person(let person)?: arguments.person = person
+        case nil: break  // `around` alone: Life names the chat holding the message
         }
 
         return try await decodeWire(try await client.call("read_messaging_chat_page", arguments), as: ChatPage.self)

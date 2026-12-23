@@ -178,6 +178,11 @@ public final class ChatPageStore {
         !pages.isEmpty && (hasOpened || later == nil && (message == nil || list.isOutOfReach()))
     }
 
+    /// The read for `message` answered and the page can't show it: deleted, gone or hidden since it was named.
+    public func isMissing(_ message: MessageRef) -> Bool {
+        read.phase == .loaded && !shown.contains { $0.message.id == message }
+    }
+
     /// Whether he is at the newest drawn, as the view says: there, growth keeps the bottom still; above it the top, so
     /// nothing he reads moves.
     public var isAtNewest = true
@@ -306,7 +311,8 @@ public final class ChatPageStore {
                     try await api.readMessagingChatPage(target, before: nil, after: nil, around: around, limit: nil)
                 }), mine == opening
         else { return }
-        guard let page = parsed(answer) else {
+        // A jump whose answer lacks its message found nothing either: never the wrong messages in place of his.
+        guard let page = parsed(answer), !isJump || page.messages.contains(where: { $0.id == around }) else {
             // A jump that found nothing leaves the page he was reading, live again.
             if isJump {
                 (isOpening, self.around) = (false, nil)
