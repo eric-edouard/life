@@ -6,6 +6,9 @@ import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.ThreadPage
 import com.ericedouard.life.connector.readLifeConversation
 import com.ericedouard.life.pendant.attempt
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** What a push does to this phone: it says only that something came. The phone reads what it is from his computer and
@@ -20,6 +23,8 @@ class PushWake(
     /** Reads his thread and notifies what he was not told; false when it could not. */
     private val tellNews: suspend () -> Boolean,
     private val readLater: () -> Unit,
+    /** Where a read goes on once the push stops waiting for it: a token refresh under way cannot be cut. */
+    private val scope: CoroutineScope,
     private val budgetMillis: Long = BUDGET_MILLIS,
 ) {
     suspend fun came(push: Push) {
@@ -34,8 +39,10 @@ class PushWake(
         // The same exchange, further on.
         if (push.kind.about == PushKind.About.Answer) standIns.take { it.kind == PushKind.HEARD && it.pushId == push.pushId }
         val isTold = push.kind.isInThread &&
-            withTimeoutOrNull(budgetMillis) { showInFront() || push.kind.isRead && tellNews() } == true
-        if (isTold) return
+            scope.async(Dispatchers.IO) { showInFront() || push.kind.isRead && tellNews() }
+                .let { read -> withTimeoutOrNull(budgetMillis) { read.await() } } == true
+        // The read may have found that the pairing ended: nothing of it stays.
+        if (isTold || !isPaired()) return
         standIns.post(push)
         if (push.kind.isRead) readLater()
     }

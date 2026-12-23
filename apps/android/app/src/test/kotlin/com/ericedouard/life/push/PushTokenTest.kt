@@ -33,8 +33,8 @@ class PushTokenTest {
         override suspend fun delete() { done += "delete" }
     }
 
-    private fun push() = PushToken(
-        prefs, pairing, { isAllowed }, google,
+    private fun push(store: PairingStore = pairing) = PushToken(
+        prefs, store, { isAllowed }, google,
         send = { computer, token ->
             if (isDown) throw IOException("made up")
             done += "$token to ${computer.token}"
@@ -98,6 +98,14 @@ class PushTokenTest {
         assertTrue(push().isOfPairing())
         pairing.forget(Half.Life)
         assertFalse(push().isOfPairing())
+    }
+
+    @Test fun `a pairing the Keystore cannot open now does not drop a push`() {
+        fun busy() = push(PairingStore(prefs, FlipSeal(isBusy = true), left = {}))
+        pair("home")
+        assertFalse("no token, so no push is his", busy().isOfPairing())
+        settle()
+        assertTrue(busy().isOfPairing())
     }
 
     @Test fun `it is sent again each day, when Google changes it, and until the computer took it`() {

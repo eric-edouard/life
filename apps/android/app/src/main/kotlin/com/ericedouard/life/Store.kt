@@ -155,7 +155,7 @@ class Store(private val context: Context) {
     val pushWake by lazy {
         PushWake(
             standIns, cardNotices, { pushToken.isOfPairing() }, { showInFront?.invoke() == true },
-            { api()?.let { tellNews(it).isSuccess } == true }, { NewsWorker.start(context) },
+            { api()?.let { tellNews(it).isSuccess } == true }, { NewsWorker.start(context) }, scope,
         )
     }
 

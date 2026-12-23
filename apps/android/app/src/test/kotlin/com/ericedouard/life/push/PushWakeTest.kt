@@ -1,9 +1,11 @@
 package com.ericedouard.life.push
 
 import com.ericedouard.life.cards.Shade
-import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 /** The shade's stand-ins, by kind and push id. */
@@ -24,7 +26,7 @@ class PushWakeTest {
     private val card = Push(PushKind.CARD, ID)
 
     private fun came(push: Push, read: suspend () -> Boolean = { true }) = runBlocking {
-        PushWake(standIns, cards, { isPaired }, { isInFront }, { reads++; read() }, { later++ }, budgetMillis = 50).came(push)
+        PushWake(standIns, cards, { isPaired }, { isInFront }, { reads++; read() }, { later++ }, CoroutineScope(Dispatchers.Default), budgetMillis = 50).came(push)
     }
 
     @Test fun `the phone reads the real words, and the fixed ones never show`() {
@@ -40,9 +42,17 @@ class PushWakeTest {
 
     @Test fun `a computer that fails or does not answer in time leaves the fixed words, and is read again`() {
         came(card) { false }
-        came(Push(PushKind.ANSWERED, ID)) { awaitCancellation() }
+        var isDone = false
+        // As a token refresh: nothing cuts it.
+        came(Push(PushKind.ANSWERED, ID)) { Thread.sleep(2_000); isDone = true; true }
+        assertFalse("the fixed words waited for the read to end", isDone)
         assertEquals(listOf(PushKind.CARD, PushKind.ANSWERED), standIns.kinds)
         assertEquals(2, later)
+    }
+
+    @Test fun `a read that finds the pairing ended leaves no fixed words`() {
+        came(card) { isPaired = false; false }
+        assertEquals(0, later + standIns.shown.size)
     }
 
     @Test fun `Life heard you goes as its answer comes`() {

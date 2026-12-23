@@ -74,7 +74,11 @@ class PushToken(
     }
 
     /** Whether the token Google may hold is this pairing's: a push that comes otherwise is from a pairing that ended. */
-    fun isOfPairing() = computer()?.let { kept?.at == digest(it) } == true
+    fun isOfPairing(): Boolean {
+        // One that cannot be read now may well be the token's: the push is heard, and read later.
+        if (pairing.status.value.unread.isNotEmpty()) return kept != null
+        return computer()?.let { kept?.at == digest(it) } == true
+    }
 
     /** Google gave this phone another token. */
     fun changed() {
