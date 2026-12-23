@@ -2,6 +2,8 @@ package com.ericedouard.life.ui
 
 import android.content.ClipData
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -35,9 +37,12 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 val LocalOpenLink = staticCompositionLocalOf<(String) -> Unit> { {} }
 
 /** Life's words: their links open unless `hasLinks` is false, and they can be selected and copied, links' addresses included
- * (issue #4654). */
+ * (issue #4654). `more` stands beside Copy. */
 @Composable
-fun SelectableWords(words: String, style: TextStyle = body(Brand.current.ink), hasLinks: Boolean = true) {
+fun SelectableWords(
+    words: String, style: TextStyle = body(Brand.current.ink), hasLinks: Boolean = true, copy: String = "Copy",
+    more: @Composable RowScope.() -> Unit = {},
+) {
     val brand = Brand.current
     val open = LocalOpenLink.current
     val linked = remember(words, hasLinks, brand.ai, open) {
@@ -61,26 +66,32 @@ fun SelectableWords(words: String, style: TextStyle = body(Brand.current.ink), h
     }
     Column {
         SelectionContainer { BasicText(linked, style = style) }
-        CopyButton(words)
+        // The icons, not their tap targets, line up with the words above.
+        Row(Modifier.offset(x = (-12).dp)) {
+            CopyButton(words, copy)
+            more()
+        }
     }
 }
 
-/** Copies `words` as Life wrote them. The system itself shows what was copied. */
+/** Puts words on the clipboard as they are written. The system itself shows what was copied. */
 @Composable
-fun CopyButton(words: String) {
+fun copier(): (String) -> Unit {
     val clipboard = LocalClipboard.current
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
-    IconButton(
-        onClick = {
-            scope.launch {
-                clipboard.setClipEntry(ClipData.newPlainText("Life", words).toClipEntry())
-                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-            }
-        },
-        // The icon, not its tap target, lines up with the words above.
-        modifier = Modifier.offset(x = (-12).dp),
-    ) { Icon(painterResource(R.drawable.ic_copy), contentDescription = "Copy", tint = Brand.current.muted) }
+    return { words ->
+        scope.launch {
+            clipboard.setClipEntry(ClipData.newPlainText("Life", words).toClipEntry())
+            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+        }
+    }
+}
+
+@Composable
+private fun CopyButton(words: String, label: String) {
+    val copy = copier()
+    IconButton({ copy(words) }) { Icon(painterResource(R.drawable.ic_copy), contentDescription = label, tint = Brand.current.muted) }
 }
 
 /** A run of words, where it leads when it is a link, and that said beside it when the words are not the address itself. */

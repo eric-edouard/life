@@ -90,7 +90,7 @@ struct SetupReplayGateway: WebAddressGateway {
     }
 
     func setup(
-        step: SetupStep? = nil, gateway: any WebAddressGateway = SetupReplayGateway(),
+        step: LifeAppCore.SetupStep? = nil, gateway: any WebAddressGateway = SetupReplayGateway(),
         pageID: String? = nil,
         streamHandler: (@MainActor ([String], @escaping @MainActor (String) -> Void) async -> Int32)? = nil,
         isWindowVisible: @escaping @MainActor () -> Bool = { true },

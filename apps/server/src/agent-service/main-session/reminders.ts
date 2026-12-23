@@ -54,7 +54,7 @@ const lateLineOf = (due: Zoned, now: Zoned) => {
 const wordsOf = (r: Reminder) =>
   r.line === null ? r.title : `${r.title}\n\n${r.line}`;
 
-/** The last time his Later skipped, or where it stood: never the clock itself, which goes back when he flies west. */
+/** The last time his Later skipped, or where it stood. `last` is never the clock itself once it rings: that goes back in autumn and when he flies west. */
 const lastSkippedOf = (r: Reminder, here: Zoned) =>
   dueRingOf(r.schedule, r.last, here) ?? r.last;
 
@@ -87,7 +87,7 @@ function advance(db: Database, r: Reminder, now: Date): number | undefined {
             ? null
             : new Date(now.getTime() + r.again_minutes * MIN).toISOString(),
         ...(scheduled
-          ? { due_at: dueAt, last: here, since_ring: r.ring + 1 }
+          ? { due_at: dueAt, last: scheduled, since_ring: r.ring + 1 }
           : {}),
         ...(isHeld ? { last: lastSkippedOf(r, here) } : {}),
       },
@@ -98,7 +98,7 @@ function advance(db: Database, r: Reminder, now: Date): number | undefined {
   if (scheduled || again !== undefined) {
     updateReminder(db, r.id, {
       again_at: null,
-      ...(scheduled ? { last: here } : {}),
+      ...(scheduled ? { last: scheduled } : {}),
     });
     return undefined;
   }
