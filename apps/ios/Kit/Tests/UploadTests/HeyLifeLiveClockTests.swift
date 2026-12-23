@@ -8,23 +8,24 @@ import Testing
 
 // "Hey Life" pages as the Pendant writes them, from their bytes to the words sent to be verified.
 
-private let base: Int64 = 1_800_000_000_000
+private let liveBase: Int64 = 1_800_000_000_000
 
-private func instant(_ millis: Int64) -> Date { Date(timeIntervalSince1970: Double(base + millis) / 1000) }
+private func instant(_ millis: Int64) -> Date { Date(timeIntervalSince1970: Double(liveBase + millis) / 1000) }
 
-/// 1.5 s of audio in a page opened `opened` ms from `base`, its first packet `offset` ms later.
+/// 1.5 s of audio in a page opened `opened` ms from `liveBase`, its first packet `offset` ms later.
 private func livePage(
     _ index: UInt64, opened: Int64, offset: Int64 = 0, uptime: UInt64, boot: UInt64 = 4
 ) throws -> StoredAudioPage {
     var page = FakePendantTransport.Page(
-        index: index, session: Int64(index), timestampMillis: UInt64(base + opened),
+        index: index, session: Int64(index), timestampMillis: UInt64(liveBase + opened),
         opusPackets: Array(repeating: Data([0xF8, 0xFF, 0xFE]), count: 75))
     page.audioOffsetMillis = offset
     page.boot = boot
     page.uptimeMillis = uptime
     let content = try DeviceKind.limitless.decodePage(FakePendantTransport.storageBuffer(page))
     return StoredAudioPage(
-        pageIndex: index, openedMillis: base + opened, content: content, receivedAt: instant(opened + offset + 1_500))
+        pageIndex: index, openedMillis: liveBase + opened, content: content,
+        receivedAt: instant(opened + offset + 1_500))
 }
 
 /// The words verified from `pages` after a wake at `wake`, or why none were sent to be verified.
@@ -52,7 +53,7 @@ private func verified(_ pages: [StoredAudioPage], wake: Date) async -> (HeyLifeL
     // Lifecycle chunks fill the first 1,079 ms of the page; the next page opens where its audio ends.
     let first = try livePage(100, opened: -1_079, offset: 1_079, uptime: 50_000)
     let second = try livePage(101, opened: 1_500, uptime: 52_579)
-    #expect(first.deviceTimeMillis == base)
+    #expect(first.deviceTimeMillis == liveBase)
     // The wake is placed on the same instants: the 1.5 s that end with the page the detector heard.
     var gate = HeyLifeWakeGate()
     let wake = try #require(
