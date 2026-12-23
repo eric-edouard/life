@@ -1,6 +1,7 @@
 package com.ericedouard.life.connector
 
 import com.ericedouard.life.MacLinkAddress
+import com.ericedouard.life.maclink.HeldAnswer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -110,7 +111,7 @@ class MCPClient(
                     .header("accept", "application/json, text/event-stream")
                     .header("mcp-protocol-version", PROTOCOL_VERSION)
                     .header("mcp-method", if (tool == null) "events/poll" else "tools/call")
-                    .apply { if (tool != null) header("mcp-name", tool) }
+                    .apply { if (tool != null) header("mcp-name", tool) else tag(HeldAnswer::class.java, HeldAnswer) }
                     .build()
                 val exchange = {
                     val response = try {
