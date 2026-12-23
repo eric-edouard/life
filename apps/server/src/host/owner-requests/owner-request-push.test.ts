@@ -509,7 +509,7 @@ test("an agent's card pushes once the gate delivered it, never before, and never
   ).toEqual([pushIdOf(a.id)]);
 });
 
-test("card-push-level: a phone that notifies from its own read gets the push's own rule: no level before the gate, silent, put off, of Life's own or of a muted chat", async () => {
+test("card-push-level: a phone that notifies from its own read gets the push's own rule: none before the gate, put off or of Life's own, `none` when silent or of a muted chat", async () => {
   rmSync(CHAT_MARKS, { force: true });
   const asked = async (chat: string, verdict?: { silent?: true }) => {
     const { id } = await chatCard(`${chat}@s.whatsapp.net`);
@@ -552,6 +552,8 @@ test("card-push-level: a phone that notifies from its own read gets the push's o
       )
     ).toEqual(
       new Map([
+        [silent.ref, "none"],
+        [off.ref, "none"],
         [quiet.ref, "passive"],
         [rings.ref, "active"],
       ])
@@ -559,6 +561,29 @@ test("card-push-level: a phone that notifies from its own read gets the push's o
   } finally {
     rmSync(CHAT_MARKS, { force: true });
   }
+});
+
+test("card-push-level-changes: a card edited by hand stays quiet, a deleted or an answered one says nothing, and one near its deadline is urgent", async () => {
+  const id = await deliveredDraftCard();
+  const shown = { ...card(9), pushId: pushIdOf(id), ref: id };
+  const levelAt = async (now: Date) =>
+    (await cardPushLevelsNow([shown], now)).get(id);
+  expect(await levelAt(clock())).toBe("active");
+  const due = Date.parse(shown.deadline ?? "");
+  expect(await levelAt(new Date(due - 3 * HOUR - 1))).toBe("active");
+  expect(await levelAt(new Date(due - 3 * HOUR))).toBe("time-sensitive");
+  await editDraftByHand(id, { bubbles: [{ i: 0, text: "See you at eight" }] });
+  expect(await levelAt(clock())).toBe("none");
+  const gone = spyOn(corrections, "deletionsNow").mockReturnValue({
+    ...NO_DELETIONS,
+    refs: new Set([id]),
+  });
+  expect(await levelAt(clock())).toBeUndefined();
+  gone.mockRestore();
+  // The thread's cards are read before the gate: one no longer open there has no level.
+  expect(
+    await cardPushLevelsNow([{ ...shown, ref: "req_answered" }], clock())
+  ).toEqual(new Map());
 });
 
 /** A delivered draft card into the made-up climbing group, as the gate leaves it: not silent. */

@@ -83,7 +83,7 @@
         "revision": null,
         "visual": null,
         "confirm": [],
-        "openingPart": "now",
+        "isWaitingOnOwner": true,
         "pushId": "push-dec_000000000001",
         "question": "Send Kit the message?",
         "ref": "dec_000000000001",
@@ -110,17 +110,14 @@
       "timeZone": "Africa/Lagos"
     }
   ],
-  "opening": {
-    "asks": [],
-    "greeting": "Hi",
-    "parts": [
-      {
-        "part": "now",
-        "refs": ["dec_000000000001"],
-        "says": "Here's what's waiting on you right now:"
-      }
-    ]
-  },
+  "openQuestions": [],
+  "setupTurnedOff": [
+    "fix:signed-out/instagram",
+    "fix:signed-out/messenger",
+    "fix:signed-out/telegram",
+    "fix:signed-out/linkedin",
+    "fix:broken/google"
+  ],
   "askJoinGapMs": 15000,
   "version": "fixed"
 }

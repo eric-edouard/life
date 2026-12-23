@@ -206,7 +206,7 @@ test("an open draft card, a sent iMessage draft with no Undo and a card that wen
   expectWire("read_life_conversation_outdated", outdated, true);
 });
 
-test("card-push-level: his phone alone reads how loud an open card may notify it; with no level it never does", async () => {
+test("card-push-level: his phone alone reads how loud an open card may notify it; read unsuccessfully it has no level", async () => {
   const id = await card("whatsapp", "Ask Kit");
   open = [id];
   const levelNow = async () =>
@@ -230,7 +230,7 @@ test("card-push-level: his phone alone reads how loud an open card may notify it
   expect(await levelNow()).toEqual([undefined]);
   marks.mockRestore();
   recordDelivered(id, { silent: true, verdict: "deliver" });
-  expect(await levelNow()).toEqual([undefined]);
+  expect(await levelNow()).toEqual(["none"]);
 });
 
 test("an open card his Later holds is later, with the day it comes back", async () => {

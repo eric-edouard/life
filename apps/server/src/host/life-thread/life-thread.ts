@@ -802,8 +802,8 @@ async function readAwaitedParts(now: Date, isLeveled: boolean) {
  * one whose answer cites what he deleted) and the cards delivered in it, each with its state (`itemStateOf`); the
  * first page also holds Life's own open checks, as now (`c.at` when one has it), the steps of his he ended that he
  * can still undo, and `openQuestions`, the entries whose question still waits (`openQuestionsOf`). For his phone each open
- * card that may notify him carries how loud (`pushLevel`); one without it never does. `earlier`: pass it as
- * `before` for the page before, null when there is none. With `ifNot` its version, only `unchangedOf` it.
+ * card whose loudness is decided carries it (`pushLevel`, `none` for quiet); one without it is not decided in this read.
+ * `earlier`: pass it as `before` for the page before, null when there is none. With `ifNot` its version, only `unchangedOf` it.
  */
 export async function readLifeConversation(
   o: {
