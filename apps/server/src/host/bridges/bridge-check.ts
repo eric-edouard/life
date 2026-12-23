@@ -100,7 +100,7 @@ function linkedDeviceChecksOf(
   const text = {
     down: `${source.label} stopped answering.`,
     linked: "linked",
-    signed_out: `${source.label} ended the link. Link it again.`,
+    signed_out: `${source.label} ended the link. Connect it again in Messaging.`,
   }[link];
   return checks.set(source.name, {
     ...(link === "signed_out" ? { needsSignIn: true as const } : {}),
@@ -130,10 +130,17 @@ export async function bridgeChecksNow({
       .filter((d) => isLinkedDevice(d) && !linkChecks.has(d.name))
       .map((d) => d.name)
   );
-  const oldCheckOf = (name: string) =>
-    isLinked(name) || (link === "signed_out" && isAdded(name))
+  // No old link, nothing to ask: a Mac's bridges are read once, by their own check.
+  const oldCheckOf = (name: string) => {
+    const old = linkChecks.get(name);
+    return old === undefined ||
+      isLinked(name) ||
+      (link === "signed_out" && isAdded(name))
       ? undefined
-      : linkChecks.get(name);
+      : old;
+  };
+  const checkOf = async (n: Network) =>
+    oldCheckOf(n.name) ?? (await readBridgeCheck(n));
   const on = new Set(enabled.map((d) => d.name as string));
   const networks = NETWORKS.filter(
     (n) => isAdded(n.name) || (on.has(n.name) && !importedOnly.has(n.name))
@@ -141,12 +148,10 @@ export async function bridgeChecksNow({
   const found = await Promise.all(
     networks.map(async (n) => ({
       // One network's failing check never freezes the others'.
-      check:
-        oldCheckOf(n.name) ??
-        (await readBridgeCheck(n).catch((error: unknown): BridgeCheck => ({
-          ok: false,
-          text: error instanceof Error ? error.message : String(error),
-        }))),
+      check: await checkOf(n).catch((error: unknown): BridgeCheck => ({
+        ok: false,
+        text: error instanceof Error ? error.message : String(error),
+      })),
       name: n.name,
     }))
   );

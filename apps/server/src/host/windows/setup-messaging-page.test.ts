@@ -318,7 +318,7 @@ inChrome(
 );
 
 inChrome(
-  "messaging-whatsapp-account: the question names the number, stays when his answer isn't taken, and goes once it is",
+  "messaging-whatsapp-account: the question names the number, stays when his answer isn't taken, goes once it is, and comes back if it wasn't saved",
   async (b) => {
     const { errors, life, page, press, see, seeRows } = await open(b);
     const question = page.locator("#whatsapp-account");
@@ -356,6 +356,11 @@ inChrome(
       { number: "+15550100", same: false },
       { number: "+15550100", same: true },
     ]);
+    // Still asked well after: it wasn't saved, so the question comes back and says so.
+    await see(
+      "Life couldn’t confirm your answer. Check the number, then answer again."
+    );
+    await see("+15550100");
     // Another account is another question.
     life.whatsapp = { account: { number: "+15550101" }, state: "connected" };
     await see("+15550101");

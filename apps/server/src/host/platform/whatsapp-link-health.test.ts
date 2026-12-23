@@ -51,7 +51,7 @@ test("publishes retrying down, stopped down and signed-out states without leakin
       at,
       state: "signed_out",
       recovery:
-        "Windows tray > Set up Life > Review setup (if shown) > WhatsApp > Link WhatsApp",
+        "Windows tray > Set up Life > Review setup (if shown) > Messaging > WhatsApp",
     });
 
     publishLinkFailure(undefined, file, at);

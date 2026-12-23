@@ -55,7 +55,7 @@ export function readLinkFailure(file: string) {
       at,
       state,
       recovery:
-        "Windows tray > Set up Life > Review setup (if shown) > WhatsApp > Link WhatsApp",
+        "Windows tray > Set up Life > Review setup (if shown) > Messaging > WhatsApp",
     };
   }
   return {
