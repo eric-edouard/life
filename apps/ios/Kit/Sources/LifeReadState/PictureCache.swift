@@ -170,13 +170,18 @@ public final class PictureCache {
     ) async {
         for (file, data) in pictures {
             fence.write(epoch) {
-                try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
                 #if os(iOS)
                     // Readable on a locked phone once it was unlocked: a notification's face is drawn there.
-                    try? data.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+                    let options: Data.WritingOptions = [
+                        .atomic, .completeFileProtectionUntilFirstUserAuthentication,
+                    ]
                 #else
-                    try? data.write(to: file, options: .atomic)
+                    let options = Data.WritingOptions.atomic
                 #endif
+                do {
+                    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                    try data.write(to: file, options: options)
+                } catch { /* not kept: asked again next launch */  }
             }
         }
     }

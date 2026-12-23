@@ -207,7 +207,7 @@ private struct DraftPill: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.lineStrong).lineLimit(1)
+            .font(.lineStrong).accessibleLineLimit(1, accessibility: 1)
             .foregroundStyle(isEnabled ? filled?.text ?? Palette.fg : Palette.muted)
             .padding(.horizontal, isRound ? Metrics.Spacing.zero : Metrics.Spacing.content)
             .frame(minWidth: Metrics.chip, minHeight: Metrics.chip)

@@ -65,7 +65,7 @@ struct ChatPageHead: View {
     /// The name, in the middle; it rises to let the typing line in, in room the capsule always keeps.
     private var words: some View {
         ZStack(alignment: .leading) {
-            Text(name).font(.rowTitle).foregroundStyle(Palette.fg).lineLimit(1)
+            Text(name).font(.rowTitle).foregroundStyle(Palette.fg).accessibleLineLimit(1, accessibility: 1)
                 .offset(y: isTyping ? -Metrics.Spacing.s : 0)
             // The least the line needs, so a two-letter name leaves it room.
             Text(Self.typing).font(.meta).hidden()
@@ -75,7 +75,7 @@ struct ChatPageHead: View {
                         Text(typingText)
                         Text(Self.typing)
                     }
-                    .font(.meta).foregroundStyle(Palette.ai).lineLimit(1)
+                    .font(.meta).foregroundStyle(Palette.ai).accessibleLineLimit(1, accessibility: 1)
                     .opacity(isTyping ? 1 : 0)
                 }
                 .offset(y: Metrics.Spacing.row)
