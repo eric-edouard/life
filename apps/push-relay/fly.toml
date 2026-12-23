@@ -1,8 +1,9 @@
-# The push relay, `life-push`: `relay.ts`, which holds the app's APNs key and forwards its ids-only pushes
-# to Apple, so no user's server holds that key (SECURITY.md, "What leaves the Mac"). Always APNs production, so only a
+# The push relay, `life-push`: `relay.ts`, which holds the app's APNs key and Google's sending key and forwards ids-only
+# pushes to Apple and Google, so no user's server holds that key (SECURITY.md, "What leaves the Mac"). Always APNs production, so only a
 # TestFlight or App Store build's pushes go through. Its hostname is `life-push.fly.dev` (no custom domain).
 #
-# Secrets: APNS_KEY_ID, APNS_PRIVATE_KEY, APNS_TEAM_ID (`fly secrets set -a life-push`). APNS_TOPIC, the app's bundle id, is
+# Secrets: APNS_KEY_ID, APNS_PRIVATE_KEY, APNS_TEAM_ID, and FCM_SERVICE_ACCOUNT, the JSON key in base64 of a service
+# account that may only send messages (`fly secrets set -a life-push`). APNS_TOPIC, the app's bundle id, is
 # below, and `topic.test.ts` keeps it equal to `PHONE_BUNDLE_ID` in the app's project.yml.
 # Deploy from the repo root, the image built from this folder alone and labelled with its commit (tools/release-main.sh
 # runs it): `fly deploy apps/push-relay -a life-push --remote-only --image-label $(git rev-parse HEAD)`
