@@ -98,21 +98,19 @@ struct DiagnosticsView: View {
             uploadsMark(sync, capture),
         ].compactMap(\.self)
         if marks.contains(where: { $0.glyph == .flag }) { return needsAttention }
-        return marks.allSatisfy { $0.glyph == .ok } ? "Everything works" : nil
+        return marks.allSatisfy { $0.glyph == .ok } && !life.isOutOfReach ? "Everything works" : nil
     }
 
-    /// His pendant as this phone sees it: resting, or paused by him, is no fault.
+    /// His pendant as this phone sees it: whole only while connected. Between syncs, or paused by him, is no fault.
     static func pendantLink(_ capture: CaptureStore) -> DiagnosticsLink? {
         guard capture.hasKnownPendant else { return nil }
-        return switch pendantMark(capture).glyph {
-        case .ok: .up
-        case .flag: .down
-        default: .resting
-        }
+        return if case .ready = capture.shown.connection { .up } else { .resting }
     }
 
+    /// Whole only once a read got an answer; until then neither whole nor broken.
     static func computerLink(_ life: LifeStore) -> DiagnosticsLink {
-        life.link.mark.glyph == .flag || life.isOutOfReach ? .down : .up
+        if life.link.mark.glyph == .flag || life.isOutOfReach { return .down }
+        return life.link == .works ? .up : .resting
     }
 
     private var version: String { "Build \(Bundle.main.buildWords) · iOS \(UIDevice.current.systemVersion)" }

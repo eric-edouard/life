@@ -12,7 +12,7 @@ struct DiagnosticsPage: View {
 /// How one thing reaches the next.
 enum DiagnosticsLink: Equatable {
     case up, down
-    /// Not connected now, which is no fault.
+    /// Not connected now, or not known yet, which is no fault.
     case resting
 }
 
@@ -102,7 +102,11 @@ private struct DiagnosticsChain: View {
     }
 
     private var caption: String {
-        computer == .down ? "This phone can’t reach your computer" : "This phone reaches your computer"
+        switch computer {
+        case .up: "This phone reaches your computer"
+        case .down: "This phone can’t reach your computer"
+        case .resting: "Checking your computer"
+        }
     }
 
     private var spoken: String {
