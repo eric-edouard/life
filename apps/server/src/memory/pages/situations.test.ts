@@ -7,7 +7,6 @@ import { writeJson } from "../../core/files";
 import { LIFE_CODE_DIR, OWNER_DATA_DIR } from "../../core/paths";
 import { setSettings, settings } from "../../core/settings";
 import { MAY_KEEP, promptNameOf, promptText } from "../../models/prompt-parts";
-import type { Correction } from "../../records/correction";
 import type { Episode } from "../../records/episode";
 import { deletionsNow } from "../corrections/corrections";
 import { shownKeyOf } from "../corrections/deletions";
@@ -234,7 +233,7 @@ test("a fact he took off a page, or whose episode he hid or deleted, does not co
   expect(looseFactsOf("person:ana", [off])).toEqual([]);
   expect(looseFactsOf(OWNER, [off])).toEqual([off]);
 
-  const dinner = { id: "ep_dinner", units: ["unit_1"] };
+  const dinner = { id: "ep_00000000d1ea", units: ["unit_1"] };
   const none = new Set<string>();
   expect(inNoEpisode([fact], none, [], none)).toEqual([fact]);
   expect(inNoEpisode([fact], new Set(["unit_1"]), [dinner], none)).toEqual([]);
@@ -255,7 +254,7 @@ test("a fact he took off a page, or whose episode he hid or deleted, does not co
               withSources: false,
             }
           : { kind, observations: [dinner.id] }),
-      } as Correction,
+      },
     ]);
     expect(inNoEpisode([fact], none, [dinner], hidden)).toEqual([]);
   }
