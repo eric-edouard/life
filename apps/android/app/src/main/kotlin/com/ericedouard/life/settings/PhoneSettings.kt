@@ -1,0 +1,92 @@
+package com.ericedouard.life.settings
+
+import android.content.SharedPreferences
+import androidx.core.content.edit
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
+
+/**
+ * The settings the phone itself carries out (`phone.*`), as Life last gave them; null where Life holds no value. The
+ * phone holds none of its own: each is changed in Life (`SettingsModel.change`) and followed from its next read.
+ * Dictation (`phone.dictation`) is not here: sending his voice away is a yes to one computer, never kept past its
+ * pairing (the iPhone's `PhoneDictationMode`), so dictation reads it from the view of the pairing it runs under.
+ */
+@Serializable data class PhoneSettings(
+    val appearance: Appearance? = null,
+    val messagingRows: MessagingRows? = null,
+    val isHapticsOn: Boolean? = null,
+    val pendantLight: Int? = null,
+    /** Turns the light off over `pendantLight`. */
+    val isPendantLightOff: Boolean? = null,
+    val pendantBatteryWarning: Int? = null,
+    val pendantStorageWarning: Int? = null,
+    val hasNoPendant: Boolean? = null,
+) {
+    @Serializable enum class Appearance {
+        @SerialName("auto") Auto,
+        @SerialName("light") Light,
+        @SerialName("dark") Dark,
+    }
+
+    /** One row per app's chat, or one per person. */
+    @Serializable enum class MessagingRows {
+        @SerialName("chat") Chat,
+        @SerialName("person") Person,
+    }
+
+    /** What `view` says, over what is kept: a value it lacks keeps the phone's. The light goes to the pendant, so only one
+     * Life holds now is ever sent. */
+    fun followed(view: SettingsView): PhoneSettings {
+        fun value(key: String) = view.setting(key)?.value?.takeIf { it != JsonNull }
+        return PhoneSettings(
+            appearance = when (value("phone.appearance")?.text) {
+                "auto" -> Appearance.Auto
+                "light" -> Appearance.Light
+                "dark" -> Appearance.Dark
+                else -> appearance
+            },
+            messagingRows = when (value(MESSAGING_ROWS)?.text) {
+                "chat" -> MessagingRows.Chat
+                "person" -> MessagingRows.Person
+                else -> messagingRows
+            },
+            isHapticsOn = value("phone.haptics")?.isOn ?: isHapticsOn,
+            pendantLight = value("phone.pendantLight")?.whole,
+            isPendantLightOff = value("phone.pendantLightOff")?.isOn,
+            pendantBatteryWarning = value("phone.pendantBatteryWarning")?.whole ?: pendantBatteryWarning,
+            pendantStorageWarning = value("phone.pendantStorageWarning")?.whole ?: pendantStorageWarning,
+            hasNoPendant = value(NO_PENDANT)?.isOn ?: hasNoPendant,
+        )
+    }
+
+    companion object {
+        const val MESSAGING_ROWS = "phone.messagingRows"
+        const val NO_PENDANT = "phone.noPendant"
+        /** His pendant sync switch: carried out by `SyncSwitch`, which asks for the permissions it needs. */
+        const val ANDROID_SYNC_ON = "phone.androidSyncOn"
+    }
+}
+
+/** What Settings keeps on the phone: its own settings, for a start with no computer in reach, and whether Developer shows. */
+class SettingsStore(private val prefs: SharedPreferences) {
+    private val kept = MutableStateFlow(
+        prefs.getString("phoneSettings", null)
+            ?.let { runCatching { Json.decodeFromString<PhoneSettings>(it) }.getOrNull() } ?: PhoneSettings(),
+    )
+    val phone: StateFlow<PhoneSettings> get() = kept
+
+    fun follow(view: SettingsView) {
+        val next = kept.value.followed(view)
+        if (next == kept.value) return
+        prefs.edit { putString("phoneSettings", Json.encodeToString(next)) }
+        kept.value = next
+    }
+
+    var isDeveloperShown: Boolean
+        get() = prefs.getBoolean("settingsDeveloperShown", false)
+        set(value) = prefs.edit { putBoolean("settingsDeveloperShown", value) }
+}

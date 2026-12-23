@@ -1,0 +1,323 @@
+package com.ericedouard.life.settings
+
+import com.ericedouard.life.settings.SettingsPath.Ai
+import com.ericedouard.life.settings.SettingsPath.Area
+import com.ericedouard.life.settings.SettingsPath.ComputerSleep
+import com.ericedouard.life.settings.SettingsPath.Developer
+import com.ericedouard.life.settings.SettingsPath.MessagingNetworks
+import com.ericedouard.life.settings.SettingsPath.More
+import com.ericedouard.life.settings.SettingsPath.Phone
+import com.ericedouard.life.settings.SettingsPath.Privacy
+import com.ericedouard.life.settings.SettingsPath.Section
+import com.ericedouard.life.settings.SettingsPath.SpeechToText
+import com.ericedouard.life.settings.SettingsPath.Value
+
+/**
+ * Where a setting lives, from its key: the one map from Life's list to the phone's pages, the iPhone's
+ * (`LifeNavigation/SettingsMap.swift`). A key it doesn't name goes to More of its section's area, and a section it
+ * doesn't know to a page of its own under Computer, so a new setting never needs an app release to be reachable.
+ */
+object SettingsMap {
+    sealed interface Home {
+        /** On the area's own page, under its one choice. */
+        data class Page(val area: SettingsArea) : Home
+        data class More(val area: SettingsArea) : Home
+        data class Privacy(val page: PrivacyPage) : Home
+        data object Developer : Home
+        /** On its own section's page, listed in Computer's More. */
+        data class Section(val id: String) : Home
+
+        val inArea: SettingsArea
+            get() = when (this) {
+                is Page -> area
+                is More -> area
+                is Privacy -> SettingsArea.Privacy
+                Developer, is Section -> SettingsArea.Computer
+            }
+    }
+
+    /** One row of More: a setting, or a few read as one under `title`. */
+    data class Entry(val keys: List<String>, val title: String? = null)
+
+    data class Group(val title: String, val entries: List<Entry>)
+
+    const val INTERRUPTION_LEVEL = "preferences.minInterruptImpact"
+    /** Whether See my computer may open. */
+    const val SCREEN_ON_PHONE = "host.screenOnPhone"
+    /** Turned on and finished in its own sheet, never by its switch alone. */
+    const val UNLOCK_FROM_PHONE = "host.unlockFromPhone"
+    const val TRANSCRIBER = "voice.transcriber"
+    const val CUSTOM_WORDS = "vocabulary"
+    const val AGENT_AI = "agentService.defaultSelection"
+    const val ASK_LIFE_AI = "agentService.roleSelections"
+    const val MEMORY_AI = "engine"
+    const val MEMORY_EFFORT = "memoryTier"
+    const val SPENDING_LIMIT = "budget.monthlyUsd"
+    const val ACCOUNT_DEFAULTS = "agentService.instanceDefaults"
+    /** The sources he hid from memory: Life keeps reading them, and memory's reads leave them out. */
+    const val HIDDEN_SOURCES = "memory.hiddenSources"
+
+    val pendantAlerts = listOf("phone.pendantBatteryWarning", "phone.pendantStorageWarning", "openAppAfterMinutes")
+    /** The other settings of the Speech to text page, in its order. */
+    val speechToText = listOf("phone.dictation", "voice.heyLifeTranscriber", "transcription")
+    val speakerNames = listOf("voice.speakers", "voiceNaming", "voiceGuessesShown")
+    val limits = listOf(
+        "subscriptionReservePercent", "preferences.workSpendingStopPercent", "preferences.importantWorkStopTimes",
+        "preferences.pastMonthWakeDelayMinutes", "preferences.callsPastSpendingStop",
+    )
+    /** The settings an automation level is made of. */
+    val automationParts =
+        listOf("agentService", "agentService.requestedWorkSince", "messaging.agentReplies", "autoAdd")
+    private val chatSignals = listOf("messaging.readReceipts", "messaging.typing")
+    private val reports = listOf("reporting.diagnostics", "reporting.analytics", "reporting.setup")
+
+    /** The AI usage page a setting is changed on. */
+    private fun aiPage(key: String): AiPage? = when (key) {
+        MEMORY_AI, MEMORY_EFFORT -> AiPage.Memory
+        AGENT_AI, ASK_LIFE_AI -> AiPage.Agents
+        SPENDING_LIMIT -> AiPage.SpendingLimit
+        ACCOUNT_DEFAULTS -> AiPage.Models
+        in limits -> AiPage.Limits
+        else -> null
+    }
+
+    private fun one(vararg keys: String) = keys.map { Entry(listOf(it)) }
+    private fun several(title: String, vararg keys: String) = Entry(keys.asList(), title)
+
+    private val more: Map<SettingsArea, List<Group>> = mapOf(
+        SettingsArea.AiUsage to listOf(
+            Group("Agents", one(ACCOUNT_DEFAULTS, "agentService.scopes")),
+            Group("Memory", one("backfillEngine", "search.semanticModel")),
+        ),
+        SettingsArea.Pendant to listOf(
+            Group(
+                "",
+                listOf(Entry(speakerNames, "Speaker names")) +
+                    one(CUSTOM_WORDS, PhoneSettings.ANDROID_SYNC_ON, PhoneSettings.NO_PENDANT),
+            ),
+        ),
+        SettingsArea.Phone to listOf(Group("", one("phone.siri", "agentService.promptSuggestions"))),
+        SettingsArea.Interruptions to listOf(
+            Group(
+                "",
+                listOf(Entry(pendantAlerts, "Pendant alerts")) +
+                    one("preferences.cardDeadlineMarginHours", "mail", "phone.notificationWording"),
+            ),
+        ),
+        SettingsArea.Automation to listOf(
+            Group("Part by part", one(*automationParts.toTypedArray())),
+            Group(
+                "Default apps",
+                one("todoList") + several("Calendars", "appointmentsCalendar", "pastCalendar") +
+                    one("preferences.calendarReminderMinutes") +
+                    several("Payment apps", "payments.payWith", "payments.backend"),
+            ),
+        ),
+        SettingsArea.Computer to listOf(Group("", one("voice.listensToCalls", UNLOCK_FROM_PHONE, "openAtLogin"))),
+    )
+
+    /** Computer's settings that sit on a page or a sheet of its own, with the pages under it. */
+    private val computerPages: Map<String, List<SettingsPath>> = run {
+        val computer = Area(SettingsArea.Computer)
+        val connection = listOf(computer, More(SettingsArea.Computer), Phone(PhonePage.Connection))
+        mapOf(
+            "host.neverSleep" to listOf(computer, ComputerSleep),
+            "agentService.keepAwake" to listOf(computer, ComputerSleep),
+            "connector" to connection,
+            "connector.origin" to connection,
+            SCREEN_ON_PHONE to listOf(computer),
+            "backup" to listOf(computer),
+            "updateChecks" to listOf(computer),
+            "agentService.autoUpdateProviders" to listOf(computer),
+        )
+    }
+
+    /** Changed in a sheet made for that setting alone, over the page that lists it. */
+    private val ownSheets =
+        setOf("backup", UNLOCK_FROM_PHONE, "updateChecks", "agentService.autoUpdateProviders", ASK_LIFE_AI) + limits
+
+    /** The step at the computer a switch does nothing without. Never sleep, backup, speech to text and unlock say theirs
+     * on their own page or sheet. */
+    fun setupStep(key: String): String? =
+        "computer_screen".takeIf { key in listOf(SCREEN_ON_PHONE, "screen.remembersWords", "voice.listensToCalls") }
+
+    private val privacy: Map<PrivacyPage, List<Group>> = mapOf(
+        PrivacyPage.Sources to listOf(
+            Group("", one("backfillFrom", "describePhotos.from", "deviceNames")),
+            Group("Computer screen", one("screen.remembersWords", "screen.excludedApps")),
+        ),
+        PrivacyPage.AboutYou to listOf(
+            Group(
+                "Written by Life",
+                one("memoryLanguage", "personal.aboutMe", "personal.personas", "personal.relationships", "personal.histories"),
+            ),
+        ),
+    )
+
+    /** Privacy's settings drawn as a picture or a table of their page, never as a row. */
+    private val privacyInPlace: Map<String, PrivacyPage> =
+        listOf("sources", HIDDEN_SOURCES).associateWith { PrivacyPage.Sources } +
+            reports.associateWith { PrivacyPage.Diagnostics } + chatSignals.associateWith { PrivacyPage.Receipts }
+
+    private val developer = listOf(
+        Group("Agents and AI", one("agentService.claudeLogin", "openrouter.speed", "agentService.backgroundCompaction")),
+        Group("Pendant and voice", one("voice.heyLifeThreshold", "phone.pendantLightOff", "voice.ai", "voice.url")),
+        Group(
+            "Files and screen",
+            one("agentService.agentsRepo", "reposFolder", "githubRepos", "agentReportSenders", "phone.composerScreenCapture"),
+        ),
+    )
+
+    private val List<Group>.keys get() = flatMap { it.entries }.flatMap { it.keys }
+
+    private val homes: Map<String, Home> = buildMap {
+        put(INTERRUPTION_LEVEL, Home.Page(SettingsArea.Interruptions))
+        // His default on card alerts, written as an instruction: about when Life notifies him.
+        put("instruction.loudness", Home.More(SettingsArea.Interruptions))
+        computerPages.keys.forEach { put(it, Home.Page(SettingsArea.Computer)) }
+        (listOf("phone.pendantLight", "voice.heyLife", TRANSCRIBER) + speechToText)
+            .forEach { put(it, Home.Page(SettingsArea.Pendant)) }
+        listOf("phone.appearance", "phone.haptics").forEach { put(it, Home.Page(SettingsArea.Phone)) }
+        more.forEach { (area, groups) -> groups.keys.forEach { put(it, Home.More(area)) } }
+        privacy.forEach { (page, groups) -> groups.keys.forEach { put(it, Home.Privacy(page)) } }
+        privacyInPlace.forEach { (key, page) -> put(key, Home.Privacy(page)) }
+        (listOf(MEMORY_AI, MEMORY_EFFORT, AGENT_AI, ASK_LIFE_AI, SPENDING_LIMIT) + limits)
+            .forEach { put(it, Home.Page(SettingsArea.AiUsage)) }
+        developer.keys.forEach { put(it, Home.Developer) }
+    }
+
+    fun home(key: String, section: String): Home = homes[key] ?: homeOfSection(section)
+
+    private fun homeOfSection(section: String): Home = when (section) {
+        "notifications" -> Home.More(SettingsArea.Interruptions)
+        "todosAndCalendar", "payments" -> Home.More(SettingsArea.Automation)
+        "sources", "profile" -> Home.More(SettingsArea.Privacy)
+        "host", "devicesAndPairing" -> Home.More(SettingsArea.Computer)
+        "pendant" -> Home.More(SettingsArea.Pendant)
+        "general", "appearance", "messaging" -> Home.More(SettingsArea.Phone)
+        "ai", "agents" -> Home.More(SettingsArea.AiUsage)
+        "developer" -> Home.Developer
+        else -> Home.Section(section)
+    }
+
+    /** More's rows for `area`, or Developer's when null: the ones it names, in its order, then every other setting that
+     * lives there. A setting Life doesn't send, or this phone doesn't list, is left out. */
+    fun groups(area: SettingsArea?, view: SettingsView): List<Group> {
+        val named = sent(if (area == null) developer else more[area].orEmpty(), view)
+        val shown = named.keys.toSet()
+        val here = if (area == null) Home.Developer else Home.More(area)
+        val rest = view.listed.filter { it.key !in shown && home(it.key, it.section) == here }
+        return if (rest.isEmpty()) named else named + Group("Other", rest.map { Entry(listOf(it.key)) })
+    }
+
+    /** The settings listed on one of Privacy's pages. */
+    fun groups(page: PrivacyPage, view: SettingsView): List<Group> = sent(privacy[page].orEmpty(), view)
+
+    private fun sent(groups: List<Group>, view: SettingsView): List<Group> {
+        val known = view.listed.map { it.key }.toSet()
+        return groups.mapNotNull { group ->
+            val entries = group.entries.mapNotNull { entry ->
+                entry.keys.filter(known::contains).ifEmpty { null }?.let { Entry(it, entry.title) }
+            }
+            if (entries.isEmpty()) null else Group(group.title, entries)
+        }
+    }
+
+    /** The sections this app has no area for, each a row of Computer's More. */
+    fun newSections(view: SettingsView): List<SettingsView.Section> =
+        view.sections.filter { homeOfSection(it.id) == Home.Section(it.id) }
+
+    /** What he changed in `area`, for its Defaults page. Developer's are Developer's to show. */
+    fun changed(area: SettingsArea, view: SettingsView): List<Setting> = view.listed.filter {
+        val home = home(it.key, it.section)
+        it.isChanged && !it.isUnavailable && home != Home.Developer && home.inArea == area
+    }
+
+    /** Changed on its page alone, never in a sheet of its own. */
+    fun isInPlace(key: String): Boolean = key == INTERRUPTION_LEVEL || key == SCREEN_ON_PHONE || key in privacyInPlace
+
+    /** Where a setting, an area or a section is found: its pages, and the setting to open over them. */
+    data class Place(val path: List<SettingsPath>, val setting: String? = null)
+
+    /** `raw` is a setting's key, an area or a section; null when Life has none of that name. */
+    fun place(raw: String, view: SettingsView): Place? {
+        view.setting(raw)?.let { return placeOfSetting(raw, home(raw, it.section)) }
+        SettingsArea.entries.firstOrNull { it.id == raw }?.let { return Place(listOf(Area(it))) }
+        if (view.sections.none { it.id == raw }) return null
+        return Place(
+            when (val home = homeOfSection(raw)) {
+                is Home.Page -> listOf(Area(home.area))
+                is Home.More -> pathOfSection(raw, home.area)
+                is Home.Privacy -> listOf(Area(SettingsArea.Privacy), Privacy(home.page))
+                Home.Developer -> listOf(Developer)
+                is Home.Section -> listOf(Section(home.id))
+            },
+        )
+    }
+
+    private fun placeOfSetting(key: String, home: Home): Place = when (home) {
+        is Home.Page -> when (home.area) {
+            SettingsArea.Computer -> {
+                // One that opens as a sheet over its area is opened there; the others are drawn on their page.
+                val path = computerPages[key] ?: listOf(Area(SettingsArea.Computer))
+                Place(path, key.takeIf { path.size == 1 && !isInPlace(key) })
+            }
+            SettingsArea.AiUsage -> {
+                val page = aiPage(key)
+                // Opened over its page when the page only leads to it.
+                val isOver = page == AiPage.Limits || key == MEMORY_EFFORT || key == ASK_LIFE_AI
+                val under = if (page == AiPage.Limits) listOf(More(SettingsArea.AiUsage)) else emptyList()
+                Place(listOf(Area(SettingsArea.AiUsage)) + under + listOfNotNull(page?.let(::Ai)), key.takeIf { isOver })
+            }
+            else -> when (key) {
+                TRANSCRIBER -> Place(listOf(Area(SettingsArea.Pendant), SpeechToText))
+                in speechToText -> Place(listOf(Area(SettingsArea.Pendant), SpeechToText), key)
+                else -> Place(listOf(Area(home.area)))
+            }
+        }
+        is Home.More ->
+            if (key == UNLOCK_FROM_PHONE) Place(listOf(Area(SettingsArea.Computer)), key)
+            else Place(listOf(Area(home.area), More(home.area)), key)
+        is Home.Privacy -> Place(listOf(Area(SettingsArea.Privacy), Privacy(home.page)), key.takeIf { !isInPlace(key) })
+        Home.Developer -> Place(listOf(Developer), key)
+        is Home.Section -> Place(listOf(Section(home.id)))
+    }
+
+    private fun pathOfSection(section: String, area: SettingsArea): List<SettingsPath> = when (area) {
+        SettingsArea.Privacy ->
+            listOf(Area(area), Privacy(if (section == "profile") PrivacyPage.AboutYou else PrivacyPage.Sources))
+        SettingsArea.Computer -> computerPages.getValue(if (section == "host") "backup" else "connector")
+        SettingsArea.Automation -> listOf(Area(area), More(area))
+        else -> if (section == "messaging") listOf(Area(area), More(area), MessagingNetworks) else listOf(Area(area))
+    }
+
+    /** What his tap on a setting's row opens, from wherever it is listed: a page or a sheet over the one he is on. */
+    fun openingOf(setting: Setting): SettingsOpening {
+        val key = setting.key
+        val page = aiPage(key)
+        return when {
+            key in ownSheets -> SettingsOpening(sheet = SettingsSheet.Own(key))
+            page != null && key != MEMORY_EFFORT -> SettingsOpening(listOf(Ai(page)))
+            setting.changesInOneTap -> SettingsOpening(sheet = SettingsSheet.Detail(setting.label, listOf(key)))
+            else -> SettingsOpening(listOf(Value(key)))
+        }
+    }
+
+    /** What his tap on a found setting opens: the setting itself, or its page when it is changed on that page alone. */
+    fun openingOfFound(key: String, view: SettingsView): SettingsOpening? {
+        val setting = view.setting(key) ?: return null
+        val path = place(key, view)?.path ?: return null
+        val isOnPageAlone = isInPlace(key) || key == TRANSCRIBER ||
+            path.last() == ComputerSleep || path.last() == Phone(PhonePage.Connection)
+        return if (isOnPageAlone) SettingsOpening(path) else openingOf(setting)
+    }
+
+    /** What a link to `settings/<raw>` opens (a page of the phone, an area, a section or a setting's key), its pages under
+     * it so back leads up; null when Life has none of that name, for Settings' home. */
+    fun openingOfLink(raw: String, view: SettingsView): SettingsOpening? {
+        PhonePage.entries.firstOrNull { it.id == raw }?.let { return SettingsOpening(listOf(Phone(it))) }
+        val place = place(raw, view) ?: return null
+        val over = place.setting?.let(view::setting)?.let(::openingOf) ?: return SettingsOpening(place.path)
+        return SettingsOpening(place.path + over.path, over.sheet)
+    }
+}

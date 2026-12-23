@@ -1,0 +1,86 @@
+package com.ericedouard.life.settings
+
+/** One line of All settings and of a search: a setting, or a page no setting leads to. */
+data class SettingsFind(
+    val title: String,
+    val detail: String?,
+    /** The setting's key; null for a page. */
+    val key: String? = null,
+    val path: SettingsPath? = null,
+    /** Other words it is found by. */
+    private val also: List<String> = emptyList(),
+) {
+    fun openingIn(view: SettingsView?): SettingsOpening? =
+        if (path != null) SettingsOpening(listOf(path)) else view?.let { SettingsMap.openingOfFound(key!!, it) }
+
+    companion object {
+        private fun page(title: String, area: SettingsArea, path: SettingsPath, vararg also: String) =
+            SettingsFind(title, area.title, path = path, also = also.asList())
+
+        private val pages = listOf(
+            page("AI usage", SettingsArea.AiUsage, SettingsPath.Area(SettingsArea.AiUsage), "AI", "AI accounts", "Backup AI", "Plenty of AI left", "Limits"),
+            page("Agents", SettingsArea.Automation, SettingsPath.Agents, "Run agents", "AI accounts"),
+            page("Earlier instructions", SettingsArea.Automation, SettingsPath.History, "Preferences", "History"),
+            page("Text size and spacing", SettingsArea.Phone, SettingsPath.TextAndSpacing, "Text and spacing", "Font", "Size"),
+            page("Permissions", SettingsArea.Phone, SettingsPath.Phone(PhonePage.Permissions), "This phone allows"),
+            page("Connection", SettingsArea.Computer, SettingsPath.Phone(PhonePage.Connection), "Server", "Offline"),
+            page("Diagnostics", SettingsArea.Phone, SettingsPath.Phone(PhonePage.Diagnostics), "Log", "Report a problem"),
+            page("Recordings on this phone", SettingsArea.Phone, SettingsPath.Phone(PhonePage.PhoneBackup), "Backup", "Phone backup"),
+            page("Voice recognition", SettingsArea.Pendant, SettingsPath.VoiceRecognition, "Your voice", "Hey Life"),
+            page("Practice “Hey Life”", SettingsArea.Pendant, SettingsPath.OwnerVoice, "Instant feedback", "Voice setup"),
+            page("Pair with your computer", SettingsArea.Computer, SettingsPath.Phone(PhonePage.Pair), "Pairing code"),
+            page("Computer sleep", SettingsArea.Computer, SettingsPath.ComputerSleep, "Sleep", "Stay awake"),
+            page("Computer setup", SettingsArea.Computer, SettingsPath.ComputerSetup, "Steps on the computer", "macOS permissions"),
+            page("Messaging networks", SettingsArea.Phone, SettingsPath.MessagingNetworks, "Sign in", "Reconnect", "Draft notifications"),
+            page("Chat filters", SettingsArea.Phone, SettingsPath.ChatFilters, "Keep out of my list"),
+            page("Updates", SettingsArea.Computer, SettingsPath.Updates, "Computer updates", "Phone updates", "Version"),
+            page("Saved logins", SettingsArea.Privacy, SettingsPath.Vault, "Vault", "1Password", "Logins", "Passwords"),
+            page("About you", SettingsArea.Privacy, SettingsPath.Privacy(PrivacyPage.AboutYou), "Profile", "Goals", "Languages", "You"),
+            page("Connected apps", SettingsArea.Privacy, SettingsPath.Privacy(PrivacyPage.ConnectedApps), "Paired apps", "Connect an app", "Pairing code"),
+            page("Data sharing", SettingsArea.Privacy, SettingsPath.Area(SettingsArea.Privacy), "Who sees what?", "Other services"),
+            SettingsFind("Developer", "For building and testing Life", path = SettingsPath.Developer, also = listOf("Developer tools")),
+        )
+
+        /** Everything Settings holds, A to Z, by the names the pages use. Developer's show once Developer is on. */
+        fun all(view: SettingsView?, withDeveloper: Boolean): List<SettingsFind> {
+            val settings = view?.listed.orEmpty().mapNotNull { setting ->
+                val home = SettingsMap.home(setting.key, setting.section)
+                val isDeveloper = home == SettingsMap.Home.Developer
+                if (isDeveloper && !withDeveloper) return@mapNotNull null
+                SettingsFind(setting.label, if (isDeveloper) "Developer" else home.inArea.title, key = setting.key)
+            }
+            return (settings + pages).sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title })
+        }
+
+        /** What `words` finds, by any name a setting or a page goes by, Developer's included. */
+        fun matching(words: String, view: SettingsView?): List<SettingsFind> = all(view, withDeveloper = true).filter { found ->
+            found.key?.let { view?.setting(it) }?.matches(words) == true ||
+                (found.also + found.title).any { it.contains(words, ignoreCase = true) }
+        }
+    }
+}
+
+/** "Ask for any change" on a page: his words go to Life as an ordinary ask, with `screen` as what was on his screen. */
+data class SettingsAsk(val screen: String, val examples: List<String>) {
+    companion object {
+        const val PROMPT = "Ask for any change"
+
+        val home = SettingsAsk(
+            "settings", listOf("Leave me alone at dinner", "Never spend more than $10", "Make the pendant light dimmer"),
+        )
+
+        fun of(area: SettingsArea) = SettingsAsk(
+            "settings/${area.id}",
+            when (area) {
+                SettingsArea.Pendant -> listOf("Make the pendant light dimmer", "Only use my computer for transcription")
+                SettingsArea.Phone -> listOf("Use dark mode", "Make your answers a little bigger")
+                SettingsArea.Computer -> listOf("Let it sleep at night", "Turn off my backups")
+                SettingsArea.Interruptions ->
+                    listOf("Everything together at 09:00", "Always notify me about my family", "Only notify me if it’s urgent")
+                SettingsArea.Automation -> listOf("Add to-dos without asking", "Only start what I ask for")
+                SettingsArea.Privacy -> listOf("Stop sharing diagnostics", "Hide my photos")
+                SettingsArea.AiUsage -> listOf("Never spend more than $10", "Build my memory with Claude")
+            },
+        )
+    }
+}

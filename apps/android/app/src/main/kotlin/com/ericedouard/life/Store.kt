@@ -5,6 +5,7 @@ import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.pairing.PairingStore
 import com.ericedouard.life.pendant.PendantStore
+import com.ericedouard.life.settings.SettingsStore
 import com.ericedouard.life.thread.AnswerKeyStore
 import com.ericedouard.life.thread.SystemThreadNotices
 import com.ericedouard.life.thread.ToldStore
@@ -21,6 +22,7 @@ class Store(context: Context) {
     val answerKeys = AnswerKeyStore(prefs)
     val pendant = PendantStore(prefs)
     val told = ToldStore(prefs, pairing, notices)
+    val settings = SettingsStore(prefs)
 
     private val client by lazy { MCPClient(pairing) }
 
