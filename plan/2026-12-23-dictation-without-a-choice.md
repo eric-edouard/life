@@ -3,7 +3,7 @@
 Created: 2026-12-23
 Updated: 2026-12-23
 Branch: t3/hybrid-dictation-fallback
-PRs:
+PRs: https://github.com/eric-edouard/life/pull/5208
 
 ## Goal
 
@@ -54,7 +54,7 @@ one in another language, or mixed with one, comes from the computer (right under
 - D05 · Every escalation uses the composer route. A final under `mai` goes whole to MAI, checked before the local speech
   service and never for a preview ("Hey Life" shares that function). `hybrid` judges phrases, not speaker turns, so it is
   close to `/dictation/transcript`, not identical. That route, then unused, is removed.
-  `mai` whole reuses the diarized routed hearing; the separate remote client is deleted.
+  A foreign phrase inside turns all judged local comes back `unsure`; one beside a routed turn is not marked (phrases carry no times). `mai` whole reuses the diarized routed hearing; the separate remote client is deleted.
 - D06 · Removed: the setting `phone.dictation` (a settings converter drops it: category C, owner's approval in this
   goal), the modes and their consent state on the iPhone, live preview of a dictation, `POST /dictation/composer/remote`
   with its grant, and their docs, Android rows, tests and fixtures. "Hey Life" live words are untouched. A saved recording

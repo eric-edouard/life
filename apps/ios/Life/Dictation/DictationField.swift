@@ -83,7 +83,12 @@ struct DictationField: View {
     let dictation = Dictation(
         begin: { _ in throw Dictation.StartFailure.notStarted },
         words: { _ in throw AppleDictationError.modelUnavailable },
-        refused: { AVAudioApplication.shared.recordPermission == .denied })
+        refused: {
+            #if DEBUG && targetEnvironment(simulator)
+                if E2EComposer.replay != nil { return false }  // it opens no microphone
+            #endif
+            return AVAudioApplication.shared.recordPermission == .denied
+        })
     var selection: TextSelection?
     /// The field's text as unsure words left it.
     private var unsureText: String?
@@ -155,7 +160,14 @@ struct DictationField: View {
 
     /// He changed or sent words marked unsure: the mark goes.
     func textChanged(to now: String) {
-        if now != unsureText { dictation.clearUnsure() }
+        guard now != unsureText else { return }
+        unsureText = nil
+        dictation.clearUnsure()
+    }
+
+    /// The unsure words are still there as they landed, after a run he cancelled or a page he left: so is the mark.
+    func keepUnsure(_ text: String) {
+        if text == unsureText, dictation.problem == nil { dictation.markUnsure() }
     }
 
     /// Stops the run and explicitly discards any saved recovery audio.

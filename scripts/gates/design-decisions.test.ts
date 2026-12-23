@@ -673,10 +673,7 @@ describe("composer", () => {
     expect(app("Messaging/ChatPage")).toContain("!old.contains(last)");
     expect(app("Messaging/ChatListScreen")).toContain("Pull down to try again");
   });
-  test("dictation previews stay separate from the final text", () => {
-    const composer = app("Field/AskComposer");
-    expect(composer).toContain("dictation.preview");
-    expect(composer).not.toContain("text = dictation.preview");
+  test("a dictation is sent only as it landed", () => {
     expect(app("Dictation/DictationField")).toContain(
       "if landed.shouldSend(to: target) { send?(completed) }"
     );

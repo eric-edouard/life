@@ -6,6 +6,7 @@ import Testing
 @Suite
 internal struct AppleSpeechDictationTests {
     internal struct StubState: Sendable {
+        internal var failsFromHearing: Int = .max
         internal var speechAvailable: Bool = true
         internal var speechLanguages: Set<String> = ["en", "fr", "de", "es"]
         internal var dictationLanguages: Set<String> = ["en", "fr", "th"]
@@ -47,8 +48,9 @@ internal struct AppleSpeechDictationTests {
         internal func hear(
             pcm16kMono _: Data, with recognizers: [AppleSpeechDictation.Recognizer]
         ) async throws -> [AppleSpeechDictation.Heard] {
-            state.withLock { current in
+            try state.withLock { current in
                 current.asked.append(recognizers)
+                if current.failsFromHearing <= current.asked.count { throw AppleDictationError.transcriptionFailed }
                 return current.heard
             }
         }
@@ -80,6 +82,18 @@ internal struct AppleSpeechDictationTests {
         let doubtful: StubBackend = .init { $0.heard = [.init(text: "chuidu", words: words(0, 6, sure: 0.2))] }
         _ = try await AppleSpeechDictation(backend: doubtful).hear(pcm16kMono: voice, locales: list)
         #expect(doubtful.asked == [fast, [.dictation(Locale(identifier: "th_TH"))]])
+    }
+
+    @Test
+    internal func theFirstWordsStandWhenTheSlowerRecognizerFails() async throws {
+        let backend: StubBackend = .init {
+            $0.heard = [.init(text: "chuidu", words: words(0, 6, sure: 0.2))]
+            $0.failsFromHearing = 2
+        }
+        let heard = try await AppleSpeechDictation(backend: backend)
+            .hear(pcm16kMono: pcm([(6, -20)]), locales: Self.locales("en_US", "th_TH"))
+        #expect(heard.text == "chuidu")
+        #expect(backend.asked.count == 2)
     }
 
     @Test

@@ -142,7 +142,8 @@ public actor AppleThenHost {
         } catch is CancellationError {
             throw CancellationError()
         } catch {
-            Self.log.notice("dictation kept Apple's doubtful words: \(String(describing: error), privacy: .public)")
+            Self.log.notice(
+                "dictation kept doubtful words of the phone: \(String(describing: error), privacy: .public)")
             return .init(text: heard.text, isUnsure: doubt == .strong)
         }
     }

@@ -453,6 +453,26 @@ describe("mac-only-field-dictation", () => {
     expect(mai.calls).toHaveLength(0);
   });
 
+  // Regression case composer-foreign-phrase-in-a-local-turn (23 Dec 2026).
+  it("composer-foreign-phrase-in-a-local-turn: Parakeet's words for a Thai phrase come back marked unsure", async () => {
+    speech.heard = {
+      durationSeconds: duration,
+      models: {},
+      turns: [spokenTurn(0, duration, "en")],
+      words: [spokenWord(0, "Tell"), spokenWord(1, "sawadee")],
+    };
+    speech.phrases = [
+      { language: "en", scores: { en: 0.99 }, worded: true },
+      { language: "th", scores: { th: 0.95 }, worded: true },
+    ];
+    const final = await compose();
+    expect(await final.json()).toStrictEqual({
+      text: "Tell sawadee",
+      unsure: true,
+    });
+    expect(mai.calls).toHaveLength(0);
+  });
+
   // Regression case composer-short-phrase-sent-to-the-cloud (23 Dec 2026): a short French phrase labeled Occitan sent the final to MAI.
   it("composer-short-phrase-sent-to-the-cloud: a doubtful phrase with words stays local, its scores on the event", async () => {
     speech.heard = {

@@ -177,12 +177,17 @@ import Foundation
                 try await install(first)
                 installed = [missing.removeFirst()]
             }
-            for recognizer in missing {
+            // One already on its way is left alone: this runs for every stretch heard while he speaks.
+            for recognizer in missing where await !isDownloading(recognizer) {
                 Task(priority: .utility) {
-                    do { try await install(recognizer) } catch { /* the next dictation asks again */  }
+                    do { try await install(recognizer) } catch { /* the next hearing asks again */  }
                 }
             }
             return installed
+        }
+
+        private func isDownloading(_ recognizer: AppleSpeechDictation.Recognizer) async -> Bool {
+            await AssetInventory.status(forModules: [Self.module(recognizer).raw]) == .downloading
         }
 
         /// The system holds at most `maximumReservedLocales` languages for an app, across its launches: one he took out

@@ -70,6 +70,7 @@ struct Dictating: ViewModifier {
                 configure()
                 restorePendingIfComposer()
             }
+            .onChange(of: dictation.phase) { _, now in if now == .rest { run.keepUnsure(text) } }
             .onChange(of: text) { _, now in run.textChanged(to: now) }
             .onChange(of: dictation.landed) { _, landed in
                 if let landed {
@@ -96,6 +97,7 @@ struct Dictating: ViewModifier {
     }
 
     private func configure() {
+        defer { run.keepUnsure(text) }
         #if DEBUG && targetEnvironment(simulator)
             if target == .composer, let replay = E2EComposer.replay {
                 run.dictation.configure(for: target, begin: replay.begin, words: replay.words)

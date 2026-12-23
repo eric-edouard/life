@@ -27,7 +27,7 @@ import {
 const SLOT_WAIT_MS = 60_000;
 // How long a hearing answers the same recording again: past the phone's own wait, in memory only.
 const ANSWER_KEPT_MS = 10 * 60_000;
-// A composer's phone sends every second while he speaks: silent this long, its recording is dropped.
+// A composer's phone sends every few seconds while he speaks: silent this long, its recording is dropped.
 const HELD_MS = 60_000;
 const HELD_AT_MOST = 4;
 const HELD_BYTES_AT_MOST = 16 * 1024 * 1024;
@@ -215,7 +215,11 @@ function routedDictation({
         route: "local",
         seconds,
       });
-      return { text: said.text };
+      // A phrase in another language brought it here, but every turn was judged local: Parakeet's words for it.
+      return {
+        text: said.text,
+        ...(options?.phrases ? { unsure: true as const } : {}),
+      };
     }
     const required = said.route === "mai" ? "mai" : "hybrid";
     const heard = await hearRouted(

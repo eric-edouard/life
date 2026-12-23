@@ -69,6 +69,9 @@ import XCTest
         poll("the words land in the draft") { self.field.value as? String == "Sound alike" }
         let line = app.staticTexts["Some words may be wrong."]
         appears(line, "the unsure line")
+        let shown = XCTAttachment(screenshot: app.screenshot())
+        shown.lifetime = .keepAlways
+        add(shown)
         XCTAssertFalse(calls().contains { $0["tool"] as? String == "ask_life" })
         field.tap()
         field.typeText("!")

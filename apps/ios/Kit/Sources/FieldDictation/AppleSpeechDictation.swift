@@ -90,7 +90,12 @@ import Foundation
             // longer, so it hears only what the first is unsure of.
             var best: Heard = .init(text: "", words: [])
             for group in [ready.filter(\.isSpeech), ready.filter { !$0.isSpeech }] where !group.isEmpty {
-                let heard: [Heard] = try await backend.hear(pcm16kMono: pcm16kMono, with: group)
+                let heard: [Heard]
+                do {
+                    heard = try await backend.hear(pcm16kMono: pcm16kMono, with: group)
+                } catch  where !(error is CancellationError) && !best.text.isEmpty {
+                    break  // the first recognizers' words are better than none
+                }
                 // Ties go to his first language.
                 best = heard.reduce(best) { best, next in
                     (next.confidence ?? 0) > (best.confidence ?? 0) || best.text.isEmpty ? next : best
