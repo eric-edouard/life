@@ -14,6 +14,10 @@ On main, with an independent Opus reviewer 100% happy with BOTH maps. Zero open 
 2. **Plain wording.** Labels name the concept. No metaphor, no prose, no slogan.
    The owner's example: "What Life does without you" is wrong, "Proactivity & Autonomy" is right.
 3. **Architecture.** No duplicate or overlapping boxes, clear separation of concerns, one home per concept, true connections.
+4. **Importance and hierarchy** (owner, 23 Dec). Being a separate module does not make something equally important.
+   The host is THE big one. A relay is a satellite. Front-page boxes must be peers in importance to Life;
+   small or supporting parts sit one level down, inside what they support. Cards are all drawn the same size,
+   so nesting, order and position must carry the importance.
 
 Method: build all, then review all. Fix every finding, then a fresh full review of both maps. Repeat until clear.
 
@@ -44,10 +48,13 @@ Method: build all, then review all. Fix every finding, then a fresh full review 
 - [ ] 5. Remaining description batches, sampled by Opus; bad batches redone
 - [ ] 6. Switch page linking both maps; exports; README screenshot and link; lint exemptions
 - [ ] 7. Old map removed; docs and references updated
-- [ ] 8. Review all (fresh Opus): both maps, all three criteria, plus 20 newcomer questions. Loop until clear
+- [ ] 8. Review all (fresh Opus): both maps, all four criteria, plus 20 newcomer questions. Loop until clear
 - [ ] 9. PR, landed on main, GitHub Pages live and checked in a browser
 - [ ] 10. Weekly refresh scheduled; owner emailed
 
 ## Log
 
 - 23 Dec: first draft (`floorplan/architecture.json`, ignored by Git) fails to render because of the T3 to AI models edge. Use it as raw material only.
+- Design of the switch: two exported pages, each with an added header switch and a panel link to the matching box on the other map (small script added after export, works from disk too). No iframe.
+- Main tracks the sources (architecture files, descriptions, links, build script, screenshot). The built pages (about 9 MB each) go to the `gh-pages` branch, so main stays small.
+- Tracer notes: `floorplan/.notes/*.md` (ignored by Git).
