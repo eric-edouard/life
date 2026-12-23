@@ -306,8 +306,12 @@ struct AskComposer<Plus: View>: View {
             .allowsHitTesting(isActive)
             .accessibilityHidden(!isActive)
         }
-        .frame(width: (plus == nil && !isDictationShown) || isPendantActive ? 0 : Metrics.tapTarget)
+        .frame(width: hasLeadingKey ? Metrics.tapTarget : 0)
+        // As close to the field's side as to its top and bottom (the owner, 23 Dec 2026).
+        .padding(.leading, hasLeadingKey ? -Metrics.Spacing.tight : Metrics.Spacing.zero)
     }
+
+    private var hasLeadingKey: Bool { (plus != nil || isDictationShown) && !isPendantActive }
 
     private func pendantKeys(_ pendant: PendantComposer, dictation: Dictation) -> some View {
         HStack(spacing: Metrics.Spacing.xs) {

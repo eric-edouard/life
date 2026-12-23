@@ -511,10 +511,8 @@ private struct PlatformFilterBarSample: View {
     @State private var rows = MessagingRows.person
 
     var body: some View {
-        HStack(spacing: Metrics.Spacing.zero) {
-            PlatformFilterBar(
-                networks: [("whatsapp", 4), ("imessage", 0), ("telegram", 12), ("instagram", 1)], selection: $selection)
-            ChatRowsMenu(rows: rows) { rows = $0 }.padding(.trailing, Metrics.Spacing.s)
-        }
+        PlatformFilterBar(
+            networks: [("whatsapp", 4), ("imessage", 0), ("telegram", 12), ("instagram", 1)], selection: $selection,
+            rows: ChatRowsToggle(rows: rows) { rows = $0 })
     }
 }
