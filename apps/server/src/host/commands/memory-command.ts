@@ -390,10 +390,12 @@ function buildMemoryCommand(slot: ExitSlot): Command {
             dry: v.dry,
             limit: count(v.limit),
             mayStart: asked,
-            // A long run cut short still leaves what it found.
-            onGroup: (group) => {
-              process.stderr.write(`${JSON.stringify(group)}\n`);
-            },
+            // A long dry run cut short still leaves what it found. His words: never outside a dry run.
+            ...(v.dry === true && {
+              onGroup: (group) => {
+                process.stderr.write(`${JSON.stringify(group)}\n`);
+              },
+            }),
             readers: hostObserverReaders(),
           })
         );

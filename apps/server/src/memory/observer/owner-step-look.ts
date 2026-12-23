@@ -506,6 +506,9 @@ function openMatterFor(
     const { numbers, reason } = built.rejection;
     return { reason, ...(numbers && { numbers }) };
   }
+  if (hasDeletedSince(look.since)) {
+    return { reason: "changed_meanwhile" };
+  }
   const written = look.dry
     ? undefined
     : appendMatterEvents(built.drafts, { evidence: fresh });
@@ -710,6 +713,8 @@ export async function lookAtOwnerSteps(opts: {
   const readers = opts.readers ?? defaultObserverReaders(now);
   const dry = opts.dry ?? false;
   const readSeen = () => readJson<Seen>(OWNER_STEP_SEEN) ?? {};
+  // Before anything is read: what he deletes from here on is in what the run holds.
+  const since = clock();
   const world = await readWorld(now);
   const seenBefore = readSeen();
   const due = dueSteps(world, seenBefore);
@@ -760,14 +765,16 @@ export async function lookAtOwnerSteps(opts: {
     result.unresolved.push({ ...why, ref: s.id, words: s.name });
   };
   for (const [n, batch] of batches.entries()) {
-    const since = clock();
     const told = [result.unresolved.length, result.verdicts.length] as const;
     const fresh = new Map<string, FreshRead>();
     const read = await Promise.all(
       batch.map((s) => readShown(s, world, readers, fresh))
     );
     const steps = read.flatMap((s) => ("reason" in s ? [] : [s]));
-    if (steps.length > 0 && !(await opts.mayStart())) {
+    if (
+      steps.length > 0 &&
+      (!(await opts.mayStart()) || hasDeletedSince(since))
+    ) {
       break;
     }
     for (const [i, s] of batch.entries()) {

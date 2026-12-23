@@ -784,6 +784,23 @@ test("owner-step-look-kept-quote-over-deleted-line: a quote that ran on into a l
   ]);
 });
 
+test("owner-step-look-deleted-between-groups: once he deleted anything, no later group is shown what the run had read", async () => {
+  // Two groups: ten steps, then one.
+  for (let i = 1; i <= 11; i += 1) {
+    say(i, `Step number ${i}`);
+  }
+  setSystemTime(NOW);
+  const shown: string[] = [];
+  const ask: OwnerStepAsk = (input) => {
+    shown.push(JSON.stringify(input));
+    writeFileSync(CORRECTIONS, deleted(["msg:whatsapp|around-1"]));
+    return Promise.resolve({ verdicts: [] });
+  };
+  expect(await look(ask)).toMatchObject({ left: 1 });
+  expect(shown.join("\n")).toContain("Step number 10");
+  expect(shown.join("\n")).not.toContain("Step number 11");
+});
+
 test("owner-step-look-deleted-during-call: an answer is dropped when he deleted anything while the model read, even a line no step cites", async () => {
   const words = "I'll file the appeal";
   const id = say(1, words);
