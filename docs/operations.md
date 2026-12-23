@@ -3,6 +3,34 @@
 Reference: how Life runs on a Mac, what it schedules, what a backup holds and how Life is measured. The rules an agent
 must not break are in `AGENTS.md`; this page has the details.
 
+## The build Mac
+
+A second Mac compiles and tests so the owner's Mac does not. Reached only through the `life-build` SSH alias in his
+private config.
+
+```bash
+tools/mini.sh status                        # both slots, who waits, and GitHub's macOS jobs
+tools/mini.sh run swift test --package-path apps/ios/Kit --filter OpenQuestionTests
+tools/mini.sh run --first --limit 90 <cmd>  # jump the queue; the default limit is 45 minutes once running
+```
+
+`run` sends the worktree (uncommitted and untracked files, never ignored ones), checks it out in the free slot, installs
+dependencies and runs the command from the same subfolder. Each slot keeps its `.build` and `node_modules` warm.
+Generated projects are not there: run `xcodegen` in the command when you need one.
+
+It holds public source and build output only: no secret, owner data, certificate or GitHub sign-in. Never copy one there,
+and never register it as a GitHub runner: this repo is public.
+
+| It says | Do |
+| --- | --- |
+| Unreachable (exit 75) | Use a hosted runner or carry on. Never build on the owner's Mac instead. |
+| `waiting, N in line` | Leave it, or cancel and dispatch a runner if `status` shows they are free. |
+| Exit 124 | The time limit; raise `--limit`. |
+| Disk nearly full | Delete `~/slots/*` there. Nothing on it is the only copy. |
+| Wrong Xcode | Its version must match the owner's Mac. Update both together. |
+
+Never shut it down: nobody may be there to press the button.
+
 ## Where things live
 
 Four folders, defined in `apps/server/src/core/paths.ts` and `apps/server/src/core/platform.ts`:

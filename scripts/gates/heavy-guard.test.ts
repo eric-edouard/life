@@ -39,6 +39,7 @@ const isRefused = (command: string): boolean => {
   );
   expect(out).toContain(reason);
   expect(out).toContain(`${REPO}/tools/heavy.sh <command>`);
+  expect(out).toContain(`${REPO}/tools/mini.sh run <command>`);
   return true;
 };
 
