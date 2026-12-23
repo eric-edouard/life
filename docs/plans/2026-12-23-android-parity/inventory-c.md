@@ -201,11 +201,11 @@ equivalents come from platform knowledge, not a docs check: confirm each API aga
 | C134 | Pause or resume from the control centre without opening the app | `Widgets/RecordingControl.swift` | | missing | Quick Settings tile | |
 | C135 | Same from a hardware button | same (Action button) | | missing | No common Android button. Tile, app shortcut or the maker's own key setting | |
 | C136 | Shortcuts and automations: status, sync, pause, resume | `Life/Intents/PendantIntents.swift` | | partial | `shell/Shortcuts`, on the app’s icon held: sync and status. Pause and resume with the Limitless Pendant (#4964). No intent for other apps: none must be able to stop his recording | |
-| C137 | The same by voice | same | | missing | App Actions, or App Functions. Check what is open to third parties | |
-| C138 | Ask Life by voice through the assistant, and hear the answer | `Life/Siri/SiriIntents.swift` | `ask_life` | missing | App Functions where available, else a shortcut that opens listening | S9 |
-| C139 | "Remember that" and "Remind me", with a confirmation | same | `save_owner_words_to_memory`, `change_todo_item` | missing | same | S9 |
-| C140 | Show or open a person from the assistant | `Life/Siri/LifePersonEntity.swift` | `read_people_and_organizations` | missing | same, or app search indexing | |
-| C141 | Turn assistant access off, and nothing runs while locked | `SiriIntents.swift` | `phone.siri` | missing | Same setting, keyguard check | S9 |
+| C137 | The same by voice | same | | closed, see [iOS only](#ios-only) | The app's icon held offers the same (C136) | |
+| C138 | Ask Life by voice through the assistant, and hear the answer | `Life/Siri/SiriIntents.swift` | `ask_life` | closed by voice, see [iOS only](#ios-only) | Ask Life on the app's icon opens the field with the keyboard: `shell/Shortcuts` | S9 |
+| C139 | "Remember that" and "Remind me", with a confirmation | same | `save_owner_words_to_memory`, `change_todo_item` | closed, see [iOS only](#ios-only) | Said to Life in his thread | S9 |
+| C140 | Show or open a person from the assistant | `Life/Siri/LifePersonEntity.swift` | `read_people_and_organizations` | closed, see [iOS only](#ios-only) | People, in the app | |
+| C141 | Turn assistant access off, and nothing runs while locked | `SiriIntents.swift` | `phone.siri` | closed, see [iOS only](#ios-only) | Nothing to turn off while no assistant reaches Life | S9 |
 | C142 | Share text, links, photos, videos and files into Life's composer. Nothing is sent | `Share/ShareRun.swift`, `Kit/Sharing` (`SharedInbox`) | | done | `App.share`, `share/SharedInbox`, `files/FileIntake`; Ask Life in the share sheet's top row (`shell/Shortcuts`) | |
 | C143 | Says which shared items it cannot take and why, and can cancel | same | | done | `files/FileIntake`: each one and why; Cancel while it copies | |
 
@@ -241,8 +241,11 @@ equivalents come from platform knowledge, not a docs check: confirm each API aga
 - **Action button (C135):** no common hardware button to register for.
 - **Fourth notification button (C107)** and **badge number (C119):** limited by the platform's template and the launcher.
 - **Apple Watch:** a Wear OS app is the counterpart. An Apple Watch cannot pair with an Android phone.
-- **Siri (C137 to C141):** the riskiest equivalence. If the assistant is closed to Life on the owner's phone, only that
-  entry point may be called iOS-only, with the proof attached.
+- **Siri (C137 to C141):** the assistant is closed to Life for now. By [Android's own page](https://developer.android.com/ai/appfunctions)
+  (updated 9 Dec 2026), App Functions are an experimental preview, on Android 16 or higher. Gemini calls an app's functions only
+  once the app is registered in Google Connected Console, through a developer preview, with its bundle uploaded to a testing
+  track; until it is published only that app's testers can use it. Any other caller needs a privileged permission. Life is
+  installed by hand, and Gemini would be a new third party that reads his asks. Look again when that preview opens.
 
 ## Server work
 
