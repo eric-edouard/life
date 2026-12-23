@@ -59,7 +59,7 @@ it("only-what-i-ask: a matter Life inferred is quiet, one he opened or asked to 
   expect(gate(about("interrupt"), about("quiet", 2))).toBe("quiet");
   expect(gate(rule(1, "interrupt", "person:lee"))).toBe("quiet");
   expect(
-    ["asked", "high", "medium"].map((l) => workLevelOf(l as "asked"))
+    (["asked", "high", "medium"] as const).map((l) => workLevelOf(l))
   ).toEqual(["medium", "high", "medium"]);
 });
 

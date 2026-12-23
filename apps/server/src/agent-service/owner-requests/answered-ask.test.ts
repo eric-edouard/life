@@ -257,6 +257,8 @@ const handed = async (isOnMatter = false, isRequestsOnly = false) => {
     },
     painter,
     plumber,
+    /** The plumber's work as stored now. */
+    row: () => rowOf(plumber.assignment),
     t,
     threadPushes,
     tick,
@@ -360,7 +362,7 @@ test("only-what-i-ask: an agent's Face ID check waits like its other cards; at a
   const check = () =>
     submitAgentRequest(
       c.agentService,
-      assignmentOf(c.agentService.db, c.plumber.assignment) as AssignmentRow,
+      c.row(),
       {
         ...CARD,
         deadline: ahead(10 * MIN),
@@ -868,29 +870,25 @@ test("only-what-i-ask: a card that will wait quietly says so to its agent, and w
   let asked = 0;
   const said = async (more: object = {}) => {
     asked += 1;
-    return await submitAgentRequest(
-      c.agentService,
-      assignmentOf(c.agentService.db, c.plumber.assignment) as AssignmentRow,
-      {
-        ...CARD,
-        deadline: ahead(48 * HOUR),
-        question: `Does day ${asked} suit you?`,
-        ...more,
-      }
-    );
+    return await submitAgentRequest(c.agentService, c.row(), {
+      ...CARD,
+      deadline: ahead(48 * HOUR),
+      question: `Does day ${asked} suit you?`,
+      ...more,
+    });
   };
   expect(await said()).not.toHaveProperty("quiet");
   setLevel("high");
   expect(await said()).not.toHaveProperty("quiet");
   setLevel("asked");
-  const { quiet } = (await said()) as { quiet?: string };
+  const { quiet } = await said();
   expect(quiet).toContain("Waits quietly in Life");
   expect(quiet).toContain(c.plumber.ask);
   expect(quiet).not.toContain(c.painter.ask);
   expect(await said({ answersAsk: c.plumber.ask })).not.toHaveProperty("quiet");
   expect(await said({ push: "none" })).not.toHaveProperty("quiet");
   await c.works("report_work_result", { text: "He comes Friday." });
-  expect(((await said()) as { quiet?: string }).quiet).toBe(
+  expect((await said()).quiet).toBe(
     "Waits quietly in Life: only what the owner asked for notifies now."
   );
 });

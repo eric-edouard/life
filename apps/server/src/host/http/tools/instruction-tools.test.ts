@@ -193,7 +193,7 @@ it("what Life understood comes back with a line he ended and restores, unless it
     const id = await writePreference(text, {
       ...line,
       understood: "Quiet while it stands.",
-      ...(until && { until }),
+      ...(until !== undefined && { until }),
     });
     const ended = await writePreference(text, {
       ...line,

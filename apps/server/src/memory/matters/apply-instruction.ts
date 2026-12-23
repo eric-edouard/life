@@ -73,7 +73,10 @@ const restoredSourceOf: (
     return source;
   }
   const { until: _, ...line } = source;
-  return { ...line, ...(before.until && { until: before.until }) };
+  return {
+    ...line,
+    ...(before.until !== undefined && { until: before.until }),
+  };
 };
 
 const revisionSourceOf: (

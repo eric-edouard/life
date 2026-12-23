@@ -1,5 +1,8 @@
 import type { Database } from "bun:sqlite";
 
+import { z } from "zod";
+
+import { parseJsonWith } from "../core/json";
 import { requestedWorkSince } from "../core/settings";
 import { ASK_TOLD } from "../events/events";
 import type { SelectedEvent } from "./agent-service-read";
@@ -71,9 +74,9 @@ const handedRowsOf = (
     .all(assignment, after, requestedWorkSince() ?? "", ASK_TOLD)
     .map((r) => ({ ...r, record: JSON.parse(r.record) }));
 
-/** The handed asks a turn of `assignment` was given, their result still owed or not, whatever it works on since. */
+/** The handed asks of `assignment`, their result still owed or not, whatever it works on since. */
 export const handedAsksOf = (db: Database, assignment: string): HandedRow[] =>
-  handedRowsOf(db, assignment, { after: 0, isRead: true });
+  handedRowsOf(db, assignment, { after: 0, isRead: false });
 
 /** The handed asks a turn of `assignment` was given whose result is still owed. One never given to a turn goes to another worker instead. */
 export const owedWorkOf = (
@@ -126,12 +129,13 @@ export const cardResultsOf = (
   const raw = readCursor(db, CARD_RESULTS_CURSOR);
   return raw === null
     ? []
-    : (JSON.parse(raw) as string[]).flatMap((assignment) =>
-        owedWorkOf(db, assignment).flatMap((row) =>
-          row.record.card === undefined
-            ? []
-            : [{ assignment, card: row.record.card, row }]
-        )
+    : parseJsonWith(raw, z.array(z.string()), CARD_RESULTS_CURSOR).flatMap(
+        (assignment) =>
+          owedWorkOf(db, assignment).flatMap((row) =>
+            row.record.card === undefined
+              ? []
+              : [{ assignment, card: row.record.card, row }]
+          )
       );
 };
 

@@ -92,7 +92,10 @@ const submitCard = (
       recommended: "yes",
       title: "Wire approval",
     },
-    clock()
+    clock(),
+    undefined,
+    // As every agent's card is: the gate reads it, where a paired app's is delivered as it is asked.
+    { assignment: "asg_000000000001" }
   );
 
 const requireCard = (id: string): SubmittedRequestForOwner => {

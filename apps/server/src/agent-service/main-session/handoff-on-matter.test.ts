@@ -598,7 +598,7 @@ describe("start-in-his-words-is-his-ask", () => {
     async ({ held, step }) => {
       const c = opened();
       const { t, worker } = c;
-      if (held && step !== undefined) {
+      if (held) {
         openAssignment(t.agentService, worker, {
           matter: step,
           openedBy: "owner",
@@ -606,18 +606,12 @@ describe("start-in-his-words-is-his-ask", () => {
       }
       const words = "Start an agent to find me a lamp shop open Sunday";
       const { asking, handed } = await startedOn(c, words, { step });
-      expect(handed).toEqual([
-        {
-          agent: expect.any(String),
-          assignment: expect.any(String),
-          entry: asking ?? 0,
-          matter: step ?? null,
-        },
-      ]);
+      expect(handed).toHaveLength(1);
       const [work] = handed;
       if (!work) {
         throw new Error("nothing was handed over");
       }
+      expect(work).toMatchObject({ entry: asking ?? 0, matter: step ?? null });
       await tick(t);
       expect(runningOn(t, work.agent)).toBe(work.assignment);
       expect(

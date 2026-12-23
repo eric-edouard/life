@@ -221,7 +221,7 @@ describe("yesterday at each level: Only what I ask, Urgent only, Life decides", 
               const last = lines.at(-1);
               const real =
                 last?.verdict === "hold"
-                  ? last.rules?.includes("only what he asks")
+                  ? last.rules?.includes("only what he asks") === true
                     ? "silent"
                     : "held"
                   : last?.silent

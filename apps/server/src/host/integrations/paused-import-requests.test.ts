@@ -90,12 +90,12 @@ describe("offerPausedImportReports", () => {
       const [id] = await offerPausedImportReports({
         mailSource: () => ({
           name: "gmail",
-          send: { block: async () => undefined },
+          send: { block: () => Promise.resolve(undefined) },
         }),
         now: () => NOW,
         offeredFile: tempOffered(),
-        ownAddresses: async () => ["owner@example.com"],
-        paused: async () => [{ ...PAUSED, digest }],
+        ownAddresses: () => Promise.resolve(["owner@example.com"]),
+        paused: () => Promise.resolve([{ ...PAUSED, digest }]),
         readChat: fakeResolve,
       });
       const card = agentQuestionsNow(NOW).find((c) => c.id === id);

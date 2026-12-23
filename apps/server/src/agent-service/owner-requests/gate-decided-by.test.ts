@@ -124,20 +124,27 @@ const store = () => ({
   runtimes: {},
 });
 const ask = (title: string, dueIn = 48 * HOUR, push = "good_moment") =>
-  submitOwnerRequest("agent_service", {
-    agent: "agt_0123456789ab",
-    ask: "Pick a day",
-    context: "A made-up reason to ask.",
-    deadline: iso(clock().getTime() + dueIn),
-    options: [
-      { id: "tue", label: "Tuesday" },
-      { id: "wed", label: "Wednesday" },
-    ],
-    push,
-    question: "Which day suits you?",
-    recommended: "tue",
-    title,
-  });
+  submitOwnerRequest(
+    "agent_service",
+    {
+      agent: "agt_0123456789ab",
+      ask: "Pick a day",
+      context: "A made-up reason to ask.",
+      deadline: iso(clock().getTime() + dueIn),
+      options: [
+        { id: "tue", label: "Tuesday" },
+        { id: "wed", label: "Wednesday" },
+      ],
+      push,
+      question: "Which day suits you?",
+      recommended: "tue",
+      title,
+    },
+    undefined,
+    undefined,
+    // As every agent's card is: the gate reads it, where a paired app's is delivered as it is asked.
+    { assignment: "asg_0123456789ab" }
+  );
 const stayQuiet = () =>
   appendOwnerInstruction({
     effect: "quiet",
