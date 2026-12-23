@@ -360,6 +360,12 @@ export const CATALOG: Record<string, Entry> = {
     subgroup: "Chat filters",
     when: "Each minute in the watcher while a chat filter is on, for chats with news or not yet asked about a filter (`host/watcher/chat-filter-reader.ts`), at most 20 calls an hour.",
   },
+  "messaging-translate-received": {
+    input:
+      "Input: the target language, the languages he reads, and a stretch of one chat oldest first, each message to translate with an `id`.",
+    subgroup: "Replies",
+    when: "In the watcher, when a message in a language he doesn't read arrives in a chat he follows, or when he opens a chat with one not translated yet (`host/watcher/message-translator.ts`).",
+  },
   "messaging-translate": {
     input:
       "Input: his text, the target language, the chat's communication style and its last 10 messages oldest first.",

@@ -62,6 +62,7 @@
       "sentByCard": null,
       "sticker": null,
       "text": "Lunch?",
+      "unavailable": null,
       "voice": null
     }
   ],

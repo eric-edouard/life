@@ -51,6 +51,12 @@ private let ben = ChatRef(source: "whatsapp", key: "33600000001@s.whatsapp.net")
     #expect(photo.files.map(\.kind) == [.photo] && photo.sender?.ref == "person:ben")
     #expect(page.messages[2].fromMe && page.messages[2].sender == nil)
 
+    #expect(page.messages.allSatisfy { $0.translation == nil })
+    let translated = try read(ChatPage.self, "read_messaging_chat_page_translated")
+    #expect(translated.messages.prefix(3).map(\.translation?.into) == ["en", "en", nil])
+    #expect(translated.messages.prefix(2).map(\.translation?.pending) == [true, nil])
+    #expect(translated.messages.prefix(2).map(\.translation?.text) == [nil, "Shall we have dinner tomorrow?"])
+
     let https = try read(ChatPage.self, "read_messaging_chat_page_https_open")
     #expect(https.chat.open?.fallback != nil)
 

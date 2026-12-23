@@ -27,7 +27,7 @@ import { chatOf, readChatMarks } from "./chat-marks";
 
 // `adapt_message_to_chat_language`: his words in a chat's language, as he writes there, with what they say back in his and
 // what changed on the way (his ask of 23 Dec 2026), on the main session's model (`mainSessionLlm`), on his tap of Send in a chat he writes to in another
-// language. He reads it over before it goes. Others' messages are translated on his phone; nothing is stored.
+// language. He reads it over before it goes. Nothing is stored. What others wrote is `message-translations.ts`'s.
 
 export const TRANSLATE_PROMPT = "messaging-translate.v2";
 /** How many of the chat's messages the model reads beside his words. */

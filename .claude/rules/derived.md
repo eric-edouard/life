@@ -40,6 +40,8 @@ Host's own rebuildable state, also never exported: `chat-files/`, a chat file's 
 (`host/http/chat-files-routes.ts`), least recently served evicted past 2 GB, made again on the next ask;
 `chat-changes.sqlite` and `chat-changes.stamp` (`chat-sync`'s facts for the held `chat.changed` poll): delete them and
 its next pass starts fresh, his app rereading once.
+`message-translations.sqlite` and `message-translations.stamp` (received messages in his language, `host/messaging/message-translations.ts`):
+delete them and a chat's messages are translated again when he opens it, at a model call each time.
 `chat-leases.json` (the chats his phone has open now, 60 s leases, `host/messaging/chat-leases.ts`): deleted, his
 phone's next read takes them again.
 `visuals/` (`visuals/asks/<id>.json` and `visuals/matters/<id>.json`, host-local backfilled request & matter visuals, `core/paths.ts`): deleted, `watch` startup regenerates open requests and matters missing a visual.

@@ -543,6 +543,15 @@ public struct ChatMessage: Decodable, Sendable, Equatable, RunItem {
         public let durationMs: Int64?
     }
 
+    /// Its words in his language, made on his computer (glossary "message translation"): `text` once made, `pending` while
+    /// it is coming.
+    public struct Translation: Decodable, Sendable, Equatable {
+        /// The language it is in, a BCP 47 code.
+        public let into: String
+        public let text: String?
+        public let pending: Bool?
+    }
+
     public let id: MessageRef
     /// Its own chat (on a merged page, one of the person's chats).
     public let chat: ChatRef
@@ -563,6 +572,8 @@ public struct ChatMessage: Decodable, Sendable, Equatable, RunItem {
     /// The card whose send this message is: his composer's bubble for it stands in for it until it shows here.
     public let sentByCard: String?
     public let voice: Voice?
+    /// Nil: nothing to translate, or it can't be for now.
+    public let translation: Translation?
     /// Nil: all of it can be shown.
     public let unavailable: Unavailable?
     /// His hide in Life: shown only when "Show hidden messages" is on.

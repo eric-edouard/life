@@ -24,6 +24,7 @@ import {
   pollExactAlerts,
 } from "../matters/exact-alerts";
 import { lookForMatterWaits } from "../matters/matter-waits";
+import { chatFoldReader } from "../messaging/chat-fold";
 import { syncAppointments } from "../outputs/appointments-calendar";
 import { lockReport, sendReport } from "../outputs/report";
 import {
@@ -49,8 +50,12 @@ import {
   reportUnreadableUpdate,
 } from "../updates/host-update-report";
 import { clearParkedUpdate } from "../updates/parked-update";
-import { chatFilterReader } from "./chat-filter-reader";
+import { chatFilterDepsNow, chatFilterReader } from "./chat-filter-reader";
 import { describePhotos } from "./describe-photos";
+import {
+  messageTranslator,
+  messageTranslatorDepsNow,
+} from "./message-translator";
 import { sampleResources } from "./resource-sample";
 import { STYLE_REFRESH_EVERY, styleRefresher } from "./style-refresh";
 import { readTodoListEachMinute } from "./todo-list-read";
@@ -197,7 +202,12 @@ export const runExactAlertsJob = (
 ) => pollExactAlerts({ push: deliverExactAlertPush, ...opts });
 
 const refreshStyles = styleRefresher();
-const readChatFilters = chatFilterReader();
+/** The watcher's one chat fold: every chat of every source, kept once for its jobs. */
+const watchedChats = chatFoldReader();
+const readChatFilters = chatFilterReader(chatFilterDepsNow(watchedChats));
+export const receivedMessages = messageTranslator(
+  messageTranslatorDepsNow(watchedChats)
+);
 
 let embedderSyncInFlight: Promise<void> | undefined;
 
