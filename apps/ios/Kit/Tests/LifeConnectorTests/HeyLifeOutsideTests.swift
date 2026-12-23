@@ -164,6 +164,22 @@ private func ask(id: UUID = UUID(), _ phase: HeyLifeState.Phase, level: Double? 
         #expect(
             outside.follow(waiting, now: t0.addingTimeInterval(seconds)) == [.notify(waiting, isFirst: false)])
     }
+    // His words sent, then held: the notification stops saying Life answers them.
+    waiting.sent = "Book a table"
+    #expect(outside.follow(waiting, now: t0.addingTimeInterval(3)) == [.notify(waiting, isFirst: false)])
+    waiting.sendHeld = "Waiting for a connection"
+    #expect(outside.follow(waiting, now: t0.addingTimeInterval(4)) == [.notify(waiting, isFirst: false)])
+}
+
+@Test func theSameWakeTakenUpAgainKeepsWhatTheComputerHas() {
+    var asks = HeyLifeAsks()
+    let wake = HeyLifeState.Wake(start: t0, end: t0.addingTimeInterval(1))
+    asks.heard(wake, joinGap: 15)
+    asks.speechEnded(wakeStart: t0, at: t0.addingTimeInterval(4))
+    asks.uploaded(through: t0.addingTimeInterval(4))
+    asks.heard(wake, joinGap: 15)
+    asks.speechEnded(wakeStart: t0, at: t0.addingTimeInterval(4))
+    #expect(asks.shown?.phase == .transcribing && asks.shown?.waitingOn == nil)
 }
 
 @Test func aWaitLeftByAnEarlierRunOfTheAppIsNotSaid() {
@@ -173,7 +189,7 @@ private func ask(id: UUID = UUID(), _ phase: HeyLifeState.Phase, level: Double? 
     _ = outside.adopted(now: t0)
     var left = ask(id: listening.id, .transcribing)
     left.waitingOn = .confirming
-    #expect(outside.pushed(left, now: t0) == [.update(ask(id: listening.id, .transcribing))])
+    #expect(outside.pushed(left, now: t0) == [.update(listening)])
 }
 
 @Test func aSecondWakeForgetsTheFirstSpeechsCheckAndUpload() {

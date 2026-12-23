@@ -307,12 +307,13 @@ public struct HeyLifeAsks: Equatable, Sendable {
             if !last.wakes.contains(where: { Self.isSame($0.start, wake.start) }) {
                 last.wakes.append(wake)
                 noteEnding(of: wake, why: "joined")
+                active.isOnComputer = false
             }
             last.joinsUntil = min(max(last.joinsUntil, joinsUntil), last.listensUntilAtMost)
             last.windowClosed = false
             active.kind = .listening
             active.activeSpeechEnd = nil
-            (active.isChecking, active.isOnComputer) = (false, false)
+            active.isChecking = false
             last.active = active
             tracked[tracked.count - 1] = last
             rebuildProjected()
