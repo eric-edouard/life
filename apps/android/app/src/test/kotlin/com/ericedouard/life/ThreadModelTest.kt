@@ -19,8 +19,11 @@ import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.connector.answerRequestForOwner
 import com.ericedouard.life.thread.ThreadModel
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -38,6 +41,7 @@ import org.junit.Test
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 import kotlin.io.path.createTempDirectory
 
@@ -209,6 +213,22 @@ class ThreadModelTest {
     }
 
     /** Life reached but failing: the page kept says it may be old, once a second read failed. */
+    @Test fun aReadStoppedByMovingAroundIsNoFailure() {
+        val asked = Semaphore(0)
+        life.mcp = { exchange, _ -> asked.release(); with(life) { exchange.hang() } }
+        runBlocking {
+            val model = model(this)
+            // Twice in a row, as a page opened and closed over the thread: two misses would say Life is out of reach.
+            repeat(2) {
+                val reading = launch(Dispatchers.Default) { model.refresh() }
+                assertTrue(asked.tryAcquire(10, TimeUnit.SECONDS))
+                reading.cancelAndJoin()
+            }
+            assertNull(model.problem)
+            assertNull(model.outOfReachSince)
+        }
+    }
+
     @Test fun failuresOverAPageAreSaid() {
         life.answer = { fixture("read_life_conversation.json") }
         runBlocking {
