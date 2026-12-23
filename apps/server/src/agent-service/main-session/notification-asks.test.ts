@@ -375,6 +375,40 @@ describe("closed-question-refused", () => {
   });
 });
 
+test.each([
+  ["refused: the next turn answers it", false, "Train, then."],
+  ["taken: it ends with that turn", true, ""],
+])(
+  "a tap whose steer answers after the turn ended is %s, told once",
+  async (_, isTaken, text) => {
+    const chat = ask({ key: "chat", words: "Plan Saturday" });
+    await flush();
+    const onItsWay = Promise.withResolvers<void>();
+    using steering = spyOn(t.fake.runtime, "steer").mockImplementation(
+      async () => {
+        await onItsWay.promise;
+        return isTaken;
+      }
+    );
+    const tap = ask(TAP);
+    await flush();
+    await answered("All planned.");
+    await chat;
+    expect(steering).toHaveBeenCalledTimes(1);
+    expect(entryOf(KEY).answered_at).toBeNull();
+    expect(owed()).toEqual([]);
+    onItsWay.resolve();
+    if (!isTaken) {
+      await answered(text);
+    }
+    expect(await tap).toMatchObject({ kind: "reply", text });
+    expect(entryOf(KEY).answered_at).not.toBeNull();
+    expect(owed()).toEqual([
+      { entryId: entryOf(KEY).id, kind: "thread.answered" },
+    ]);
+  }
+);
+
 test("a Face ID check is never offered inline to a tap from a notification", async () => {
   for (const [a, isInline] of [
     [{ inApp: true, key: "chat", words: "Hello" }, true],

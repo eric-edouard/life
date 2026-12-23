@@ -103,6 +103,7 @@ One new optional field beside `tap`, sent with these taps only, plus its line in
 | The host restarts after `received`, before a turn is claimed: the entry has no turn, so the restart's sweep (`apps/server/src/agent-service/agent-turns/settle-agent-turn.ts:281`) never sees it | On the first tick after a start, a marked entry with no turn and no ending ends as cut by the restart, unless a retry from the phone is already running it |
 
 - **A closed question is refused here,** for marked asks only: after the replay of a stored key and before the entry is opened (`main:861` to `:911`), when `openQuestionsOf` no longer holds the entry in its key. "Not right?" in the chat still answers a settled question. A key already used with other words is refused already (`apps/server/src/agent-service/main-session/stored-ask-answers.ts:50`), so a tap on an old notification never replaces an answer given in the chat.
+- **A steer still undecided when its turn settles** leaves the turn with its entry open (2a shipped without this; fixed with 2b): refused, the next turn answers it; taken, it ends as that turn did. It owes one push either way.
 - **What a tap may do does not change:** the key says the words are Life's own (`isQuestionAskKey`): no `sendNow`, no deletion.
 
 Rejected: not counting its stream as a listener. It covers a turn that ends normally, and none of the three rows above.
