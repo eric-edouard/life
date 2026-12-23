@@ -15,7 +15,7 @@ import UserNotificationsUI
 final class NotificationViewController: UIViewController, UNNotificationContentExtension {
     private let card = UIHostingController<AnyView?>(rootView: nil)
     /// The notification he is reading. iOS calls `didReceive` again when another of its thread arrives while it is open:
-    /// that one never takes its place, or his Send would reach a card he hasn't read.
+    /// that one never takes its place, or his Send would answer a card that isn't the one on screen.
     private var shown: UNNotificationRequest?
     private var lastMeasuredWidth: CGFloat = 0
     private var currentLife: String?
@@ -39,11 +39,6 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
         if view.bounds.width > 0, abs(view.bounds.width - lastMeasuredWidth) > 1 {
             updatePreferredHeight()
         }
-    }
-
-    override func viewDidDisappear(_ animated: Bool) {
-        super.viewDidDisappear(animated)
-        shown = nil
     }
 
     func didReceive(_ notification: UNNotification) {
