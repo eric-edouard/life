@@ -25,17 +25,7 @@ use crate::fitter_for_tests::Fitter;
 pub fn device() -> Result<Option<ID3D11Device>> {
     let mut device = None;
     let made = unsafe {
-        D3D11CreateDevice(
-            None,
-            KIND,
-            HMODULE::default(),
-            FLAGS,
-            None,
-            D3D11_SDK_VERSION,
-            Some(&mut device),
-            None,
-            None,
-        )
+        D3D11CreateDevice(None, KIND, HMODULE::default(), FLAGS, None, D3D11_SDK_VERSION, Some(&mut device), None, None)
     };
     if made.as_ref().is_err_and(|e| e.code() == DXGI_ERROR_UNSUPPORTED) {
         return Ok(None);

@@ -50,6 +50,7 @@ jobs:
           cargo test --locked --features h264-for-tests -- --test-threads=1
       # Runs without the dependencies: it starts tray.ps1 from the checkout.
       - name: Probe the tray on the interactive desktop
+        if: "!cancelled()"
         timeout-minutes: 5
         shell: powershell
         run: ./scripts/packaging/check-windows-tray.ps1 -Out "$env:RUNNER_TEMP\tray-probe"

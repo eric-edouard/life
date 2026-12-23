@@ -10,7 +10,7 @@ export const screenHelperOnWindows = () => {
 };
 
 /** What `life-screen lock` said (pure): anything but its plain yes or no is no answer. */
-export const isLockedOf = ({
+export const isWindowsLockedOf = ({
   code,
   stdout,
 }: {
@@ -26,5 +26,5 @@ export const readIsLockedOnWindows = async () => {
   const helper = screenHelperOnWindows();
   return helper === undefined
     ? null
-    : isLockedOf(await exec([helper, "lock"], { timeout: 5000 }));
+    : isWindowsLockedOf(await exec([helper, "lock"], { timeout: 5000 }));
 };
