@@ -21,7 +21,7 @@ on a push to main that touches the app, the shared fixtures or the voice server'
 One package per feature under `com.ericedouard.life`, so a feature is added as files, not as edits to shared ones:
 
 - `<feature>/`: its `…Route.kt` (what `MainActivity` shows, wired to the store), its screen, its model, its `…Store.kt`.
-  Today `thread`, `cards` (a card and its draft, drawn), `pairing`, `pendant`. `ui` holds the brand and the shared parts.
+  Today `thread`, `cards` (a card and its draft, drawn), `pairing`, `pendant` (with what drains and uploads its records). `ui` holds the brand and the shared parts.
 - `answers/` decides what is sent in his name, and draws nothing: a card's shapes and rules, its answer, the queue, its words.
   Every screen and notification answers through `Answers` (`Store.answers`), the only caller of `answerRequestForOwner`.
 - `Store` only joins the features' parts, all over one preferences file. A value that ends with a pairing starts its

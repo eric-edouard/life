@@ -1,5 +1,6 @@
-package com.ericedouard.life
+package com.ericedouard.life.pendant
 
+import com.ericedouard.life.Pairing
 import com.ericedouard.life.api.apis.DefaultApi
 import com.ericedouard.life.api.infrastructure.ApiClient
 import com.ericedouard.life.api.infrastructure.ClientError
@@ -7,11 +8,11 @@ import com.ericedouard.life.api.infrastructure.Success
 import com.ericedouard.life.api.models.PageBatch
 import com.ericedouard.life.api.models.PageBatchPagesInner
 import com.ericedouard.life.api.models.PageConflict as ServerConflict
+import java.io.File
+import java.security.MessageDigest
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.Json
-import java.io.File
-import java.security.MessageDigest
 
 /**
  * Sends the outbox's records to the server as raw pages (`PUT /sources/{id}/pages/{firstPage}`), oldest drain first,

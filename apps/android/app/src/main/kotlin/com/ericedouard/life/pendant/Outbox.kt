@@ -1,4 +1,4 @@
-package com.ericedouard.life
+package com.ericedouard.life.pendant
 
 import java.io.DataInputStream
 import java.io.EOFException

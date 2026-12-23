@@ -1,4 +1,4 @@
-package com.ericedouard.life
+package com.ericedouard.life.pendant
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull

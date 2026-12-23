@@ -2,8 +2,6 @@ package com.ericedouard.life.pendant
 
 import android.content.SharedPreferences
 import androidx.core.content.edit
-import com.ericedouard.life.Band
-import com.ericedouard.life.Bands
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /**

@@ -1,4 +1,4 @@
-package com.ericedouard.life
+package com.ericedouard.life.pendant
 
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking

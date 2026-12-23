@@ -1,5 +1,7 @@
-package com.ericedouard.life
+package com.ericedouard.life.pendant
 
+import com.ericedouard.life.FakePreferences
+import com.ericedouard.life.Pairing
 import com.ericedouard.life.pairing.PairingStore
 import com.sun.net.httpserver.HttpServer
 import java.io.IOException

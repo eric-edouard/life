@@ -1,10 +1,11 @@
-package com.ericedouard.life
+package com.ericedouard.life.pendant
 
 import android.Manifest
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import com.ericedouard.life.Store
 
 /** After a reboot or an update of the app (either ends the service), sync starts again only if the owner left it on
  * and Nearby devices is still granted. */

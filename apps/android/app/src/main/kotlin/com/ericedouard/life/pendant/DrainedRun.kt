@@ -1,4 +1,4 @@
-package com.ericedouard.life
+package com.ericedouard.life.pendant
 
 /**
  * One read's records on their way to the outbox, and how far the Omi may be advanced: one past the contiguous run of

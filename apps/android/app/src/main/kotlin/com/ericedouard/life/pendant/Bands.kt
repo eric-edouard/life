@@ -1,4 +1,4 @@
-package com.ericedouard.life
+package com.ericedouard.life.pendant
 
 /** The active flash life's band and the highest band ever given out: a new life or a re-band takes the next one, so no
  * two share a band. */

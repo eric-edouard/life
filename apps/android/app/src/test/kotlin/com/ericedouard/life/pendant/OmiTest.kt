@@ -1,5 +1,6 @@
-package com.ericedouard.life
+package com.ericedouard.life.pendant
 
+import java.io.File
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
@@ -11,7 +12,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class OmiTest {
     /** The ring's bytes both phones read alike (`fixtures/wire/omi-ring.json`, shared with the iPhone). */

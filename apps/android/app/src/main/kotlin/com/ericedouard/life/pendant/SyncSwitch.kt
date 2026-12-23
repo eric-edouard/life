@@ -6,8 +6,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
 import com.ericedouard.life.Store
-import com.ericedouard.life.SyncService
-import com.ericedouard.life.SyncSetting
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.changeSetting
 import com.ericedouard.life.connector.readSetting

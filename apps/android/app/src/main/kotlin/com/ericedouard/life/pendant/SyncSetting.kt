@@ -1,4 +1,4 @@
-package com.ericedouard.life
+package com.ericedouard.life.pendant
 
 /** The first upgrade preserves a running recorder; after that Life owns the switch. Null means no change. */
 internal data class SyncSetting(val syncOnForLife: Boolean? = null, val syncHere: Boolean? = null) {
