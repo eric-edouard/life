@@ -42,6 +42,12 @@ import {
 import { codexTokens } from "./providers/codex/codex-verify";
 import * as catalog from "./providers/openrouter-catalog";
 
+/** What a call here was shown: one of Life's own lines. */
+const ONE_READ = { memory: 1 } as CallReads;
+/** A failed call's kind, as its log line keeps it. */
+const failureNameOf = (error: unknown): unknown =>
+  error instanceof Error ? error.name : error;
+
 test("the engine is the one chosen; a Life set up before the choice keeps claude", () => {
   expect(readEngine({ engine: "openrouter" } as Settings)).toBe("openrouter");
   expect(readEngine({} as Settings)).toBe("claude");
@@ -185,7 +191,7 @@ test("an API engine: only his hosts, one at a time in his order, streamed; a hos
         model: "x/y@refuseless,hopper",
       },
       prompt: "eval-judge.v4",
-      reads: { memory: 1 } as CallReads,
+      reads: ONE_READ,
       run: "r",
     });
   const lastLine = () =>
@@ -291,7 +297,7 @@ test("an API engine: only his hosts, one at a time in his order, streamed; a hos
           model,
         },
         prompt: "eval-judge.v4",
-        reads: { memory: 1 } as CallReads,
+        reads: ONE_READ,
         run: "r",
       });
     hostsAsked();
@@ -330,7 +336,7 @@ test("an API engine: only his hosts, one at a time in his order, streamed; a hos
         input: {},
         llm: { engine: "openrouter", model: `${FLASH_MODEL}@deepinfra/fp8` },
         prompt: "eval-judge.v4",
-        reads: { memory: 1 } as CallReads,
+        reads: ONE_READ,
         run: "r",
       })
     ).rejects.toThrow("openrouter needs OPENROUTER_API_KEY");
@@ -341,7 +347,7 @@ test("an API engine: only his hosts, one at a time in his order, streamed; a hos
         input: {},
         llm: { engine: "allmodels", model: "x/y@" },
         prompt: "eval-judge.v4",
-        reads: { memory: 1 } as CallReads,
+        reads: ONE_READ,
         run: "r",
       })
     ).rejects.toThrow("author/model@host[,host]");
@@ -384,7 +390,7 @@ test.each([
           input: {},
           llm: { engine: "claude", model: "m" },
           prompt: "eval-judge.v4",
-          reads: { memory: 1 } as CallReads,
+          reads: ONE_READ,
           run: "r",
         })
       ).rejects.toThrow(`claude exited ${signal ?? exit}`);
@@ -488,10 +494,10 @@ async function spawnBoth(
         input: { a: 1 },
         llm: { engine, model: "m" },
         prompt: "eval-judge.v4",
-        reads: { memory: 1 } as CallReads,
+        reads: ONE_READ,
         run: "r",
         ...opts,
-      }).catch((error: Error) => error.name);
+      }).catch(failureNameOf);
       replies.push(reply);
     }
   } finally {
@@ -627,7 +633,7 @@ test("an ephemeral call to an API engine keeps nothing on disk, and is asked onc
         model: `openrouter:${FLASH_MODEL}@deepinfra/fp8,morph/fp8=none`,
       },
       prompt: "eval-judge.v4",
-      reads: { memory: 1 } as CallReads,
+      reads: ONE_READ,
       run: "r",
       ...opts,
     });
@@ -680,10 +686,10 @@ test("one-deadline: a slow host list on OpenRouter uses up the call's time, and 
         model: `openrouter:${FLASH_MODEL}@${at}=none`,
       },
       prompt: "eval-judge.v4",
-      reads: { memory: 1 } as CallReads,
+      reads: ONE_READ,
       run: "r",
       timeoutMs,
-    }).catch((error: Error) => error.name);
+    }).catch(failureNameOf);
   try {
     expect(await ask(50)).toBe("timed_out");
     expect(fetched).not.toHaveBeenCalled();

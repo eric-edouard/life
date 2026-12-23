@@ -401,7 +401,7 @@ export const turnsBegun = (store: Store, from: string, to: string) =>
 
 /** How many live conversations the store holds and when the first began: what the pendant has saved. */
 export const conversationsHeldIn = (store: Store) =>
-  store.db
+  dbOf(store)
     .query<{ count: number; earliest: string | null }, []>(
       `select count(*) as count, min(c.start_at) as earliest from conversations c where ${LIVE}`
     )
