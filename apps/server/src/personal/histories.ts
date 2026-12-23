@@ -6,13 +6,18 @@ import { z } from "zod";
 
 import { addOnOf, hasAddOn } from "../core/add-ons";
 import { clipWords } from "../core/clip-words";
+import { clock } from "../core/clock";
 import { readJson } from "../core/files";
 import { newestWithin, packed } from "../core/lists";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { OWNER_DATA_DIR } from "../core/paths";
 import type { SourceName } from "../core/source-name";
-import { deletionsNow } from "../memory/corrections/corrections";
+import {
+  deletionsNow,
+  refuseIfDeletedSince,
+} from "../memory/corrections/corrections";
+import type { Deletions } from "../memory/corrections/deletions";
 import { isHiddenUntilRedone } from "../memory/corrections/deletions";
 import { heardPersonOf, pagedNow } from "../memory/people/closeness";
 import type { HeldSummary } from "../memory/people/conversation-summaries";
@@ -194,20 +199,31 @@ function hiddenUntilRedone(ref: string, history: History) {
     (m) => !isHiddenUntilRedone(historyShownKeyOf(ref, m.month), m.built, d)
   );
   const story =
-    history.story &&
-    !isHiddenUntilRedone(
-      historyShownKeyOf(ref, `story:${history.story.through}`),
-      history.story.built,
-      d
-    )
+    history.story && !isStoryHidden(ref, history.story, d)
       ? history.story
       : null;
   return { ...history, months, story };
 }
 
+/** Whether a story was told from words he deleted since: it is told from every month through its last year, whose keys a deletion records. */
+const isStoryHidden = (
+  ref: string,
+  story: { built: string; through: string },
+  d: Deletions
+) => {
+  const prefix = historyShownKeyOf(ref, "");
+  return [...d.hidden.keys()].some(
+    (key) =>
+      key.startsWith(prefix) &&
+      key.slice(prefix.length, prefix.length + story.through.length) <=
+        story.through &&
+      isHiddenUntilRedone(key, story.built, d)
+  );
+};
+
 /** Each person's past months with him, summarised once, and their story, one file per person. */
 export const HISTORIES = join(MEMORY, "histories");
-/** A history month's (or `story:<through>`) key in a deletion's `shown`. */
+/** A history month's key in a deletion's `shown`; its story rests on it (`isStoryHidden`). */
 export const historyShownKeyOf = (ref: string, month: string) =>
   `history:${ref}:${month}`;
 export const historyPath = (ref: string) =>
@@ -224,11 +240,7 @@ export const hasStoryNow = (ref: string) => {
   return (
     story !== null &&
     story !== undefined &&
-    !isHiddenUntilRedone(
-      historyShownKeyOf(ref, `story:${story.through}`),
-      story.built,
-      deletionsNow()
-    )
+    !isStoryHidden(ref, story, deletionsNow())
   );
 };
 
@@ -317,6 +329,7 @@ export async function readHistoryWork(
   if (!from) {
     return null;
   }
+  const readAt = clock();
   const prepared = prepareChangedPeriods(
     "histories",
     { dry: !history, files: [READ_REPLIES, CORRECTIONS] },
@@ -412,6 +425,8 @@ export async function readHistoryWork(
             calls.length * REPLY_TOKENS
         ),
       },
+      /** When its months' reading started (`refuseIfDeletedSince`). */
+      readAt,
       today: o.today,
       work,
     };
@@ -670,6 +685,7 @@ async function tellStory(
   today: string,
   dir: string
 ) {
+  const readAt = clock();
   const history = readHistory(t.ref);
   const input = storyInputOf(history, t.name, today);
   const inputs = inputsOf(STORY_PROMPT, input);
@@ -702,6 +718,7 @@ async function tellStory(
   if (QUOTE_MARKS.test(text)) {
     throw new Error("quotation marks in a story");
   }
+  refuseIfDeletedSince(readAt);
   await write(t.ref, {
     ...readHistory(t.ref),
     story: {
@@ -736,6 +753,8 @@ export async function histories(pending: NonNullable<HistoryWork>) {
         async () => {
           const parts: HistoryPart[] = [];
           for (const [i, call] of m.calls.entries()) {
+            // Read early in the night: nothing deleted since is asked about either.
+            refuseIfDeletedSince(pending.readAt);
             const reply = await step.ask({
               callParts: call.callParts,
               dir: join(dir, `${m.month}-${i + 1}`),
@@ -745,6 +764,7 @@ export async function histories(pending: NonNullable<HistoryWork>) {
             });
             parts.push(partOf(reply, call.quotable));
           }
+          refuseIfDeletedSince(pending.readAt);
           await write(
             t.ref,
             withMonth(readHistory(t.ref), {

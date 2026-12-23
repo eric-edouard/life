@@ -1,0 +1,164 @@
+{
+  "files": {
+    "apps/ios/Life/Settings/Appearance.swift": {
+      "name": "Light or dark choice",
+      "description": "Defines the automatic, light and dark appearance choice."
+    },
+    "apps/ios/Life/Settings/ChatFilterPage.swift": {
+      "name": "Chat filter page",
+      "description": "Shows a chat filter's wording, the chats it hides and why, with keep and remove actions."
+    },
+    "apps/ios/Life/Settings/ChoicePills.swift": {
+      "name": "Choice pill selector",
+      "description": "Shows a few choices as pills, wrapping when they do not fit."
+    },
+    "apps/ios/Life/Settings/ConnectionPage.swift": {
+      "name": "Connection status page",
+      "description": "Shows whether a connection works, with check now and pair again."
+    },
+    "apps/ios/Life/Settings/ConnectorAddress.swift": {
+      "name": "Assistant connection address",
+      "description": "Shows the address and a one-time code for connecting an outside assistant."
+    },
+    "apps/ios/Life/Settings/DefaultLine.swift": {
+      "name": "Default value reset line",
+      "description": "Shows a setting's default, with a reset button when it differs."
+    },
+    "apps/ios/Life/Settings/DiagnosticsView.swift": {
+      "name": "Phone diagnostics screen",
+      "description": "Shows connection, pendant and pending upload health, plus debug tools in debug builds."
+    },
+    "apps/ios/Life/Settings/HostPowerRows.swift": {
+      "name": "Computer sleep controls",
+      "description": "Shows what keeps the computer awake and a confirmed Sleep now button."
+    },
+    "apps/ios/Life/Settings/HostScreenRow.swift": {
+      "name": "See my computer row",
+      "description": "Shows the row that opens the computer's screen on the phone."
+    },
+    "apps/ios/Life/Settings/HostUnlockRows.swift": {
+      "name": "Unlock from iPhone settings",
+      "description": "Shows key setup, the matching code, mismatch warnings and Unlock now."
+    },
+    "apps/ios/Life/Settings/HostUpdateRow.swift": {
+      "name": "Computer update row",
+      "description": "Shows a compact computer update row in the Inbox."
+    },
+    "apps/ios/Life/Settings/HowLifeHandles.swift": {
+      "name": "Rules for a matter or chat",
+      "description": "Lists the standing instructions applying to one matter or chat and lets the owner add one."
+    },
+    "apps/ios/Life/Settings/InfoButton.swift": {
+      "name": "Setting info button",
+      "description": "Shows the small button that explains a setting."
+    },
+    "apps/ios/Life/Settings/InstructionLine.swift": {
+      "name": "Standing instruction line",
+      "description": "Shows one instruction with its context, meaning and status, dimmed when inactive."
+    },
+    "apps/ios/Life/Settings/InstructionsHistoryPage.swift": {
+      "name": "Past instructions page",
+      "description": "Lists earlier instructions with the owner's words and a Restore button."
+    },
+    "apps/ios/Life/Settings/InstructionsPage.swift": {
+      "name": "Standing instructions page",
+      "description": "Lists, searches, adds and edits the standing instructions."
+    },
+    "apps/ios/Life/Settings/LiveSettingRow.swift": {
+      "name": "Instantly saved setting row",
+      "description": "Saves a setting change at once and reverts it with a reason if refused."
+    },
+    "apps/ios/Life/Settings/MacStepRows.swift": {
+      "name": "Computer setup step rows",
+      "description": "Shows each computer setup step's status and opens it there when needed."
+    },
+    "apps/ios/Life/Settings/MessagingSettings.swift": {
+      "name": "Messaging settings section",
+      "description": "Shows chat filters and each messaging network's sign-in state in Settings."
+    },
+    "apps/ios/Life/Settings/NetworkReconnectPage.swift": {
+      "name": "Network reconnect screen",
+      "description": "Walks the owner through signing a disconnected messaging network back in."
+    },
+    "apps/ios/Life/Settings/OwnerVoiceClipsSheet.swift": {
+      "name": "Voice clip confirmation sheet",
+      "description": "Plays up to eight short clips so the owner can confirm which contain the owner's voice."
+    },
+    "apps/ios/Life/Settings/OwnerVoiceDemo.swift": {
+      "name": "Voice teaching screenshot poses",
+      "description": "Provides fake voice teaching states for debug screenshots."
+    },
+    "apps/ios/Life/Settings/OwnerVoicePage.swift": {
+      "name": "Teach your voice page",
+      "description": "Shows voice setup, including recording and reviewing samples and missed wake requests."
+    },
+    "apps/ios/Life/Settings/PairedApps.swift": {
+      "name": "Paired apps list",
+      "description": "Lists the paired apps and revokes one after confirmation."
+    },
+    "apps/ios/Life/Settings/PairingCard.swift": {
+      "name": "Pairing card",
+      "description": "Explains how to get a pairing link, confirms what it names and shows pairing progress."
+    },
+    "apps/ios/Life/Settings/PairLinkPaste.swift": {
+      "name": "Paste pairing link",
+      "description": "Accepts a pasted pairing link without showing its token."
+    },
+    "apps/ios/Life/Settings/PhonePages.swift": {
+      "name": "Connections and permissions pages",
+      "description": "Shows the phone's connections and the permissions it has or still needs."
+    },
+    "apps/ios/Life/Settings/PhoneSettings.swift": {
+      "name": "Apply phone settings",
+      "description": "Applies phone settings read from the host, such as appearance, haptics and chat layout."
+    },
+    "apps/ios/Life/Settings/PhoneSignInWebView.swift": {
+      "name": "Network sign-in web view",
+      "description": "Opens an isolated browser to sign a cookie-based messaging network back in."
+    },
+    "apps/ios/Life/Settings/PreferenceEditor.swift": {
+      "name": "Instruction editor",
+      "description": "Edits one standing instruction, its scope and end date, against the version that was opened."
+    },
+    "apps/ios/Life/Settings/ProfilePages.swift": {
+      "name": "Owner profile editors",
+      "description": "Edits the owner's profile details, ordered goals and reading languages."
+    },
+    "apps/ios/Life/Settings/ProfileRows.swift": {
+      "name": "Profile menu rows",
+      "description": "Shows the rows leading to each profile editor."
+    },
+    "apps/ios/Life/Settings/ReadWait.swift": {
+      "name": "Loading or failed placeholder",
+      "description": "Shows that data is loading or why it failed."
+    },
+    "apps/ios/Life/Settings/SectionParts.swift": {
+      "name": "Settings section part",
+      "description": "Shows a heading with its rows or an empty message."
+    },
+    "apps/ios/Life/Settings/SettingInfoSheet.swift": {
+      "name": "Setting explanation sheet",
+      "description": "Explains what a setting is, what it changes and its default."
+    },
+    "apps/ios/Life/Settings/SettingName.swift": {
+      "name": "Setting title with info",
+      "description": "Shows a setting's name beside its info button."
+    },
+    "apps/ios/Life/Settings/SettingPart.swift": {
+      "name": "Labelled settings part",
+      "description": "Shows a capitalized label above its content."
+    },
+    "apps/ios/Life/Settings/SettingRow.swift": {
+      "name": "Generic setting row",
+      "description": "Shows a setting with the control matching its type, such as choices or agent pickers."
+    },
+    "apps/ios/Life/Settings/SettingsAnswerBlock.swift": {
+      "name": "Settings inside an answer",
+      "description": "Shows the settings an Ask Life answer names, working as in Settings."
+    },
+    "apps/ios/Life/Settings/SettingsBlock.swift": {
+      "name": "Settings card container",
+      "description": "Wraps setting rows in a card that fades when the computer is unreachable."
+    }
+  }
+}

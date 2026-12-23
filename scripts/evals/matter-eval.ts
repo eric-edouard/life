@@ -174,6 +174,7 @@ function readersForFixture(f: MatterEvalFixture): ObserverReaders {
         pay ? { record: "raw", text: payText(pay) } : undefined
       );
     },
+    turnsNear: () => Promise.resolve([]),
     unit: (req) => {
       const u = units[req.unitId];
       if (!u) {

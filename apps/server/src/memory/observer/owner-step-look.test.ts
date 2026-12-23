@@ -94,6 +94,7 @@ const readers: ObserverReaders = {
       status: "ok",
     }),
   source: ({ ref }) => Promise.resolve(lines.get(ref)),
+  turnsNear: () => Promise.resolve([]),
   unit: (req) =>
     Promise.resolve({
       fresh: units.get(req.unitId) ?? {},

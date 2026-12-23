@@ -8,7 +8,7 @@ final class Quitting {
     enum Choice { case close, quit, cancel }
 
     private let stop: () -> Void
-    private let lift: @MainActor () async -> Void
+    private let lift: () async -> Void
     private let terminate: () -> Void
     private let limit: Duration
     private var isQuitting = false
@@ -16,8 +16,8 @@ final class Quitting {
 
     /// `lift` gives up Life's hold on Never sleep, within `limit`: a stuck helper never keeps Life open.
     init(
-        stop: @escaping () -> Void, lift: @escaping @MainActor () async -> Void,
-        terminate: @escaping () -> Void, limit: Duration = .seconds(5)
+        stop: @escaping () -> Void, lift: @escaping () async -> Void, terminate: @escaping () -> Void,
+        limit: Duration = .seconds(5)
     ) {
         self.stop = stop
         self.lift = lift

@@ -8,7 +8,7 @@ const ZSTD_LEVEL = 3;
 const utf8Decode = new TextDecoder();
 const utf8Encode = new TextEncoder();
 
-const compressJsonText = (jsonText: string): Uint8Array =>
+export const compressJsonText = (jsonText: string): Uint8Array =>
   Bun.zstdCompressSync(utf8Encode.encode(jsonText), { level: ZSTD_LEVEL });
 
 const decompressJson = (bytes: Uint8Array): unknown =>
@@ -21,7 +21,8 @@ export const instant = (name: string) =>
 export const boolean = (name: string) => integer(name, { mode: "boolean" });
 export const json = <T = unknown>(name: string) =>
   text(name, { mode: "json" }).$type<T>();
-// Large JSON columns stored as zstd-compressed BLOBs in `text` columns.
+// Large JSON columns stored as zstd-compressed BLOBs in `text` columns (`migrateDb` compresses
+// the plain text of v0.10 and older).
 export const compressedJson = <T = unknown>(name: string) =>
   customType<{ data: unknown; driverData: Uint8Array }>({
     dataType: () => "text",

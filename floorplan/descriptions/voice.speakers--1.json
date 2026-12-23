@@ -1,0 +1,164 @@
+{
+  "files": {
+    "apps/voice-server/src/intelligence/index.ts": {
+      "name": "Summary exports",
+      "description": "Exposes speaker runs, summaries and titles to the rest of the voice server."
+    },
+    "apps/voice-server/src/intelligence/intelligence.ts": {
+      "name": "Speaker naming runs",
+      "description": "Runs a model call over a conversation's new turns to identify unnamed speakers, retrying unusable answers."
+    },
+    "apps/voice-server/src/intelligence/rolling.ts": {
+      "name": "Speaker run scheduling",
+      "description": "Decides when a conversation gets its next speaker naming run."
+    },
+    "apps/voice-server/src/intelligence/runs.ts": {
+      "name": "Conversation run reading",
+      "description": "Reads a conversation's latest summary run and renders its speaker names."
+    },
+    "apps/voice-server/src/intelligence/speaker-tokens.ts": {
+      "name": "Speaker name placeholders",
+      "description": "Replaces speaker placeholders in summaries with each voice's current name."
+    },
+    "apps/voice-server/src/intelligence/titles.ts": {
+      "name": "Owner conversation titles",
+      "description": "Sets or clears the owner's title unless a later edit is already stored."
+    },
+    "apps/voice-server/src/intelligence/voices-call.ts": {
+      "name": "Speaker identification prompt",
+      "description": "Builds the model request asking who each voice is and checks the reply against a schema."
+    },
+    "apps/voice-server/src/intelligence/voices-input.ts": {
+      "name": "Numbered transcript input",
+      "description": "Prepares a conversation's turns as numbered text with speaker placeholders and the owner's known people."
+    },
+    "apps/voice-server/src/mac/index.ts": {
+      "name": "Model call exports",
+      "description": "Exposes subscription model calls to the rest of the voice server."
+    },
+    "apps/voice-server/src/mac/mac-llm.ts": {
+      "name": "Model call result parsing",
+      "description": "Reads a model program's output into an answer or a sign-in, limit or other failure."
+    },
+    "apps/voice-server/src/mac/mac-types.ts": {
+      "name": "Model call types",
+      "description": "Defines the shapes of model calls and the error for a model that cannot answer now."
+    },
+    "apps/voice-server/src/mac/model-calls.ts": {
+      "name": "Model call queue",
+      "description": "Runs a few model calls at once and makes the rest wait."
+    },
+    "apps/voice-server/src/mac/providers.ts": {
+      "name": "Subscription model provider",
+      "description": "Asks Claude Code or Codex on the owner's subscription for a reply in a strict JSON shape."
+    },
+    "apps/voice-server/src/naming/excerpt-queue.ts": {
+      "name": "Voice sample queue",
+      "description": "Orders and limits waiting voice excerpt extractions and retries busy ones."
+    },
+    "apps/voice-server/src/naming/excerpts.ts": {
+      "name": "Voice excerpt extraction",
+      "description": "Cuts short stretches of each speaker from job audio to compute voice samples."
+    },
+    "apps/voice-server/src/naming/index.ts": {
+      "name": "Naming exports",
+      "description": "Exposes voice naming, clips and owner voice recovery to the rest of the voice server."
+    },
+    "apps/voice-server/src/naming/naming-cache.ts": {
+      "name": "Naming read workers",
+      "description": "Caches voice naming requests, the voice map and likenesses computed in background threads."
+    },
+    "apps/voice-server/src/naming/naming-card.ts": {
+      "name": "Voice naming request shape",
+      "description": "Defines the request to name a voice, with its clips and likely people."
+    },
+    "apps/voice-server/src/naming/naming-clips.ts": {
+      "name": "Voice naming clips",
+      "description": "Picks and cuts the short clips that best represent a voice."
+    },
+    "apps/voice-server/src/naming/naming-queue.ts": {
+      "name": "Voices to name queue",
+      "description": "Builds requests for unnamed voices worth naming and applies the owner's answers."
+    },
+    "apps/voice-server/src/naming/naming-thresholds.ts": {
+      "name": "Voice naming thresholds",
+      "description": "Sets clip lengths and how much talk a voice needs before Life asks for its name."
+    },
+    "apps/voice-server/src/naming/owner-voice-clip.ts": {
+      "name": "Owner clip validation",
+      "description": "Checks that a turn is a clean owner voice candidate and re-embeds its audio locally."
+    },
+    "apps/voice-server/src/naming/owner-voice-recovery.ts": {
+      "name": "Owner voice recovery",
+      "description": "Offers clips from missed wakes and uncertain turns, and saves the one the owner confirms."
+    },
+    "apps/voice-server/src/naming/sounds-like.ts": {
+      "name": "Voice similarity ranking",
+      "description": "Ranks people by how much a voice sounds like each and flags names to recheck."
+    },
+    "apps/voice-server/src/naming/voice-map-worker.ts": {
+      "name": "Voice map worker",
+      "description": "Builds voice naming requests and map points on a read-only connection in a background thread."
+    },
+    "apps/voice-server/src/naming/voice-map.ts": {
+      "name": "Voice map projection",
+      "description": "Projects sampled voice vectors of named people and unnamed voices for the 3D map."
+    },
+    "apps/voice-server/src/naming/voice-pca.ts": {
+      "name": "Voice vector reduction",
+      "description": "Reduces voice vectors to three dimensions with principal component analysis."
+    },
+    "apps/voice-server/src/speakers/decide.ts": {
+      "name": "Speaker matching rules",
+      "description": "Decides who spoke from voice similarity thresholds, margins and nearby named voices."
+    },
+    "apps/voice-server/src/speakers/index.ts": {
+      "name": "Speaker exports",
+      "description": "Exposes recognition, profiles and owner answers to the rest of the voice server."
+    },
+    "apps/voice-server/src/speakers/named-people.ts": {
+      "name": "Named people records",
+      "description": "Matches people by name or alias, cleans aliases and renames a person."
+    },
+    "apps/voice-server/src/speakers/owner-actions.ts": {
+      "name": "Speaker corrections",
+      "description": "Applies the owner's naming, assignment, correction and merging of people."
+    },
+    "apps/voice-server/src/speakers/owner-voice.ts": {
+      "name": "Owner voice setup",
+      "description": "Checks the speech service's voice model and saves reference samples of the owner's voice."
+    },
+    "apps/voice-server/src/speakers/profiles.ts": {
+      "name": "Voice profiles",
+      "description": "Builds each person's voice profile from stored samples, per embedding model."
+    },
+    "apps/voice-server/src/speakers/recognition.ts": {
+      "name": "Recognition thresholds",
+      "description": "Sets the similarity thresholds that speaker recognition uses."
+    },
+    "apps/voice-server/src/speakers/recognize.ts": {
+      "name": "Speaker rematching",
+      "description": "Matches again the speakers the owner has not answered and saves rows only when they change."
+    },
+    "apps/voice-server/src/speakers/recognized-rows.ts": {
+      "name": "Recognized speaker rows",
+      "description": "Builds the speaker and turn rows recognition writes, keeping turns found earlier."
+    },
+    "apps/voice-server/src/speakers/sample-quality.ts": {
+      "name": "Voice sample selection",
+      "description": "Picks the clean single-speaker stretch of a turn that may become a voice sample."
+    },
+    "apps/voice-server/src/speakers/upkeep.ts": {
+      "name": "Nightly voice upkeep",
+      "description": "Rematches transcripts, regroups unnamed voices and expires unowned samples."
+    },
+    "apps/voice-server/src/speakers/voice-linkage.ts": {
+      "name": "Voice clustering",
+      "description": "Groups similar voice vectors with average-linkage clustering."
+    },
+    "apps/voice-server/src/voices/cloud.js": {
+      "name": "Voice cloud drawing",
+      "description": "Draws the 3D cloud of voices with stable axes and colors."
+    }
+  }
+}

@@ -1,0 +1,164 @@
+{
+  "files": {
+    "apps/ios/Life/DesignSystem/PillStyle.swift": {
+      "name": "Pill button style",
+      "description": "Styles filled and quiet pill buttons in the app's sizes, with tap targets of at least 44 points."
+    },
+    "apps/ios/Life/DesignSystem/ProgressBar.swift": {
+      "name": "Progress bar",
+      "description": "Shows how much of a counted task is done."
+    },
+    "apps/ios/Life/DesignSystem/QuietChip.swift": {
+      "name": "Quiet action chip",
+      "description": "Shows a small tinted chip button with an optional icon."
+    },
+    "apps/ios/Life/DesignSystem/RatingRow.swift": {
+      "name": "Rating pill",
+      "description": "Shows a “How am I doing?” pill under a settled request to rate Life."
+    },
+    "apps/ios/Life/DesignSystem/ReactionMark.swift": {
+      "name": "Reaction mark",
+      "description": "Shows a rating or handed-on mark on a message."
+    },
+    "apps/ios/Life/DesignSystem/Row.swift": {
+      "name": "List row",
+      "description": "Shows one row with a title, second line and a trailing value or control."
+    },
+    "apps/ios/Life/DesignSystem/RowButton.swift": {
+      "name": "Row action button",
+      "description": "Shows a small quiet button at the end of a row, with a busy state."
+    },
+    "apps/ios/Life/DesignSystem/RowGroup.swift": {
+      "name": "Grouped rows card",
+      "description": "Shows rows inside one filled card with dividers and an optional label."
+    },
+    "apps/ios/Life/DesignSystem/RowMenu.swift": {
+      "name": "Row choice menu",
+      "description": "Shows a row's value and lets it be changed from the system menu."
+    },
+    "apps/ios/Life/DesignSystem/RowState.swift": {
+      "name": "Row value state",
+      "description": "Defines a row value's loading, success and failure states."
+    },
+    "apps/ios/Life/DesignSystem/RowSwitch.swift": {
+      "name": "Row toggle switch",
+      "description": "Shows a row's on or off switch, tinted in the text colour rather than green."
+    },
+    "apps/ios/Life/DesignSystem/RowValue.swift": {
+      "name": "Row value with chevron",
+      "description": "Shows a row's current value and a chevron for rows that open something."
+    },
+    "apps/ios/Life/DesignSystem/SentLine.swift": {
+      "name": "Sent line with Undo",
+      "description": "Shows who a message was sent to, with Undo and its confirmation warning."
+    },
+    "apps/ios/Life/DesignSystem/Sheets.swift": {
+      "name": "Sheet header and sizing",
+      "description": "Shows a sheet's title and close button and sizes the sheet to fit its content."
+    },
+    "apps/ios/Life/DesignSystem/Spinner.swift": {
+      "name": "Loading spinner",
+      "description": "Shows the app's own ring spinner."
+    },
+    "apps/ios/Life/DesignSystem/SpringPressStyle.swift": {
+      "name": "Spring press effect",
+      "description": "Shrinks and dims a button slightly with a spring while pressed."
+    },
+    "apps/ios/Life/DesignSystem/StateDot.swift": {
+      "name": "State colour dot",
+      "description": "Shows a coloured dot beside a state word, pulsing while recording."
+    },
+    "apps/ios/Life/DesignSystem/StateGlyph.swift": {
+      "name": "State icons",
+      "description": "Maps each state to its icon: worked, off, needs attention or in progress."
+    },
+    "apps/ios/Life/DesignSystem/StateMark.swift": {
+      "name": "State icon and word",
+      "description": "Shows a state as an icon with a word in the same colour."
+    },
+    "apps/ios/Life/DesignSystem/StepsLine.swift": {
+      "name": "Current step line",
+      "description": "Shows one line saying where a question stands or which step Life is on."
+    },
+    "apps/ios/Life/DesignSystem/StillRing.swift": {
+      "name": "Milestone progress ring",
+      "description": "Shows a still ring that fills as a long task reaches milestones."
+    },
+    "apps/ios/Life/DesignSystem/Surface.swift": {
+      "name": "Surface fill colours",
+      "description": "Picks the fill colour for a block depending on whether it sits on a page or a sheet."
+    },
+    "apps/ios/Life/DesignSystem/TapLine.swift": {
+      "name": "Save status line",
+      "description": "Shows saving, saved or failed under a control after a tap."
+    },
+    "apps/ios/Life/DesignSystem/TextLink.swift": {
+      "name": "In-app link label",
+      "description": "Styles a text link with a chevron."
+    },
+    "apps/ios/Life/DesignSystem/ThreadItemRow.swift": {
+      "name": "Unfolding item row",
+      "description": "Shows an item with avatar, title, status line and chevron that unfolds."
+    },
+    "apps/ios/Life/DesignSystem/TintPill.swift": {
+      "name": "Show more pill",
+      "description": "Shows a faint pill for showing earlier or more items."
+    },
+    "apps/ios/Life/DesignSystem/View+box.swift": {
+      "name": "Padded card modifier",
+      "description": "Wraps a view in a padded card with rounded corners."
+    },
+    "apps/ios/Life/DesignSystem/View+groupedRow.swift": {
+      "name": "Grouped list row modifier",
+      "description": "Gives a list row its height, hairline divider and pressed highlight."
+    },
+    "apps/ios/Life/DesignSystem/View+identified.swift": {
+      "name": "Optional test identifier",
+      "description": "Adds an accessibility identifier for end-to-end tests when one is given."
+    },
+    "apps/ios/Life/DesignSystem/View+readingWidth.swift": {
+      "name": "Readable width modifier",
+      "description": "Limits content to a readable width and centres it."
+    },
+    "apps/ios/Life/DesignSystem/View+refreshes.swift": {
+      "name": "Pull to refresh",
+      "description": "Adds pull to refresh that shows the app's own spinner."
+    },
+    "apps/ios/Life/DesignSystem/WorkRing.swift": {
+      "name": "Agent turn ring",
+      "description": "Shows one agent turn as a ring that fills with its progress."
+    },
+    "apps/ios/Life/E2E/E2EChatFilters.swift": {
+      "name": "Test chat filter fake",
+      "description": "Keeps chat filter changes in the fake host used by end-to-end tests."
+    },
+    "apps/ios/Life/E2E/E2EComposer.swift": {
+      "name": "Test dictation replay",
+      "description": "Replays scripted dictation text into the question field without the microphone, in simulator debug builds."
+    },
+    "apps/ios/Life/E2E/E2ELife.swift": {
+      "name": "Fake host for tests",
+      "description": "Serves scripted host and voice server replies inside the app for end-to-end tests."
+    },
+    "apps/ios/Life/E2E/E2EReplay.swift": {
+      "name": "Test replay guard",
+      "description": "Reads optional scripted replies and blocks unscripted writes and uploads in end-to-end tests."
+    },
+    "apps/ios/Life/Root/AccessibilityIDs.swift": {
+      "name": "Accessibility identifiers",
+      "description": "Lists the identifiers that end-to-end tests use to find interface elements."
+    },
+    "apps/ios/Life/Root/Awake.swift": {
+      "name": "Background time holder",
+      "description": "Holds an iOS background task and ends it only once."
+    },
+    "apps/ios/Life/Root/CompactTabBar.swift": {
+      "name": "Compact glass tab bar",
+      "description": "Shows the three tabs with badges as a Liquid Glass selector on narrow iPhones."
+    },
+    "apps/ios/Life/Root/CompactTabs.swift": {
+      "name": "Compact tab bar host",
+      "description": "Shows the compact tab bar with unread and waiting counts and closes overlays on a tab change."
+    }
+  }
+}

@@ -1246,7 +1246,6 @@ describe("D2 instant Windows startup setup open and recovery", () => {
         opened.push(step);
         return Promise.resolve(true);
       },
-      readSpeechRecheck: () => false,
       readState: () => {
         throw new Error("settings locked");
       },
@@ -1279,7 +1278,6 @@ describe("D2 instant Windows startup setup open and recovery", () => {
         opened.push(step);
         return Promise.resolve(true);
       },
-      readSpeechRecheck: () => false,
       readState: () => slow.promise,
     });
 
@@ -1351,28 +1349,31 @@ describe("D2 instant Windows startup setup open and recovery", () => {
     expect(opener.status()).toBe("failed");
   });
 
-  test("already configured host opens no setup page on startup or reconcile", async () => {
-    let attempts = 0;
-    const opener = startupSetupOpenerOf({
-      open: () => {
-        attempts += 1;
-        return Promise.resolve(true);
-      },
-      readState: () => ({
-        isBackupKeyUnsaved: false,
-        needsSpeechRecheck: false,
-        phonePaired: true,
-        started: true,
-      }),
-    });
+  test.each([false, true])(
+    "already configured host opens no setup page on startup or reconcile (speech to check again: %p)",
+    async (needsSpeechRecheck) => {
+      let attempts = 0;
+      const opener = startupSetupOpenerOf({
+        open: () => {
+          attempts += 1;
+          return Promise.resolve(true);
+        },
+        readState: () => ({
+          isBackupKeyUnsaved: false,
+          needsSpeechRecheck,
+          phonePaired: true,
+          started: true,
+        }),
+      });
 
-    expect(await opener.attemptInitial()).toBe("skipped");
-    expect(await opener.onReconcile({ phonePaired: true, started: true })).toBe(
-      "already_handled"
-    );
-    expect(attempts).toBe(0);
-    expect(opener.status()).toBe("settled");
-  });
+      expect(await opener.attemptInitial()).toBe("skipped");
+      expect(
+        await opener.onReconcile({ phonePaired: true, started: true })
+      ).toBe("already_handled");
+      expect(attempts).toBe(0);
+      expect(opener.status()).toBe("settled");
+    }
+  );
 
   test("activateExistingSupervisor distinguishes live activation, blocked browser, and dead setup server takeover", async () => {
     const dir = mkdtempSync(join(tmpdir(), "life-activate-"));
@@ -1440,4 +1441,31 @@ test("an update waits for a running import, as for the nightly", async () => {
   children.at(-1)?.ended();
   await later();
   expect(supervisor.isIdle()).toBe(true);
+});
+
+test("a Life that can't start takes the update that repairs it, never during a try", async () => {
+  const { machine } = fakeMachine(answerOf({ supervised: [] }));
+  let refuse: (error: Error) => void = () => undefined;
+  let tries = 0;
+  machine.admit = () => {
+    tries += 1;
+    return new Promise((_resolve, reject) => {
+      refuse = reject;
+    });
+  };
+  const supervisor = supervisorOf(machine);
+  const failing = async () => {
+    const run = supervisor.reconcile().catch(() => undefined);
+    await later();
+    expect(supervisor.isIdle()).toBe(false);
+    refuse(new Error("made up"));
+    await run;
+    expect(supervisor.isIdle()).toBe(true);
+  };
+  await failing();
+  await failing();
+  // Quit for the update: no try starts under it.
+  await supervisor.stop();
+  await supervisor.reconcile();
+  expect(tries).toBe(2);
 });

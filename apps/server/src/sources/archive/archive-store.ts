@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
-import { mkdirSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 
-import { openWritable } from "../../core/sqlite";
+import { backUpDb, openWritable } from "../../core/sqlite";
 import { ARCHIVE, archiveDb } from "./archived";
 
 // Single persistence layer for every archive SQLite store (`archive/<source>.sqlite`): schemas, openers, and
@@ -845,6 +845,72 @@ export function withScreenArchive<T>(
            values ($device, $stream, $at, $starting, $bundle, $domain, $visit, $seenAt)`,
           events
         ),
+    });
+  } finally {
+    db.close();
+  }
+}
+
+// --- Screen words --------------------------------------------------------------------------------
+
+/** The words of the owner's screen, beside Screen Time's records (the owner's yes of 23 Dec 2026). Never an `ARCHIVED` store's own `copies`: no unit is made of them. */
+export const SCREEN_WORDS_SCHEMA = `create table if not exists screen_words (id integer primary key, at text not null,
+    app text not null, appName text not null, title text not null, words text not null);
+  create index if not exists screen_words_by_at on screen_words (at)`;
+
+/** What one look at a window added: its app (bundle id and name), its title and the lines not kept before. */
+export interface ScreenWords {
+  app: string;
+  appName: string;
+  at: string;
+  title: string;
+  words: string;
+}
+
+/** The screen words' two operations: one app's rows since an instant, and a row added. */
+export interface ScreenWordsArchive {
+  append: (words: ScreenWords) => void;
+  wordsSince: (
+    app: string,
+    since: string
+  ) => Pick<ScreenWords, "title" | "words">[];
+}
+
+/**
+ * Runs `work` on the screen words in `dir`, closed after. Its first use adds the table: a store that has none yet is
+ * copied beside itself first (`screen-before-words-<when>.sqlite`), and its Screen Time rows are never touched.
+ */
+export function withScreenWordsArchive<T>(
+  dir: string,
+  work: (a: ScreenWordsArchive) => T
+) {
+  const path = archiveDb("screen", dir);
+  const isThere = existsSync(path);
+  const db = openScreen(dir);
+  try {
+    const hasTable = db
+      .query("select 1 from sqlite_master where name = 'screen_words'")
+      .get();
+    if (hasTable === null) {
+      if (isThere) {
+        backUpDb(path, "screen-before-words-");
+      }
+      db.transaction(() => db.run(SCREEN_WORDS_SCHEMA)).immediate();
+    }
+    return work({
+      append: (words) => {
+        insertRecords(
+          db,
+          "insert into screen_words (at, app, appName, title, words) values ($at, $app, $appName, $title, $words)",
+          [words]
+        );
+      },
+      wordsSince: (app, since) =>
+        db
+          .query<Pick<ScreenWords, "title" | "words">, [string, string]>(
+            "select title, words from screen_words where at >= ? and app = ?"
+          )
+          .all(since, app),
     });
   } finally {
     db.close();

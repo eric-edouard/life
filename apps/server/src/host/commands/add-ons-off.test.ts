@@ -160,6 +160,7 @@ it("addons-off-means-off: disabled CLI and step producers neither read sources n
       await histories({
         commit: () => undefined,
         counts: { calls: 0, months: 0, people: 0, tokens: 0 },
+        readAt: new Date("2026-11-10T00:00:00.000Z"),
         today: "2026-11-10",
         work: [],
       })

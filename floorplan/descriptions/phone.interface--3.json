@@ -1,0 +1,164 @@
+{
+  "files": {
+    "apps/ios/Life/Root/CompactTabsSlot.swift": {
+      "name": "Tab bar spacer",
+      "description": "Reserves the compact tab bar's height while it is shown."
+    },
+    "apps/ios/Life/Root/ConnectionToast.swift": {
+      "name": "Out of reach toast",
+      "description": "Shows one toast when the phone is offline or the host stops answering, then when it is back."
+    },
+    "apps/ios/Life/Root/LaunchSplashView.swift": {
+      "name": "Launch logo transition",
+      "description": "Shows the logo from the launch screen shrinking and fading into the app."
+    },
+    "apps/ios/Life/Root/LifeApp.swift": {
+      "name": "App entry and setup",
+      "description": "Starts the app, creating capture, upload, notifications and shared services, also on Bluetooth background launches."
+    },
+    "apps/ios/Life/Root/OutsideThread.swift": {
+      "name": "Pages and sheets router",
+      "description": "Defines the pages, sheets, confirmations and pickers that may open over a tab, and draws them."
+    },
+    "apps/ios/Life/Root/OutsideThread+Notified.swift": {
+      "name": "Notification tap targets",
+      "description": "Opens the message or appointment that a tapped notification names."
+    },
+    "apps/ios/Life/Root/RootView.swift": {
+      "name": "Root app screen",
+      "description": "Shows onboarding, then the Life, Inbox and Messaging tabs with their fields, sheets and lifecycle refreshes."
+    },
+    "apps/ios/Life/Toasts/ToastHost.swift": {
+      "name": "Toast layer",
+      "description": "Shows current toasts stacked at the top of the app."
+    },
+    "apps/ios/Life/Toasts/Toasts.swift": {
+      "name": "Toast posting",
+      "description": "Defines a toast message and lets any screen post one, replacing older ones on the same subject."
+    },
+    "apps/ios/Life/Toasts/ToastView.swift": {
+      "name": "Toast capsule",
+      "description": "Shows one toast as a glass capsule with a mark, words, detail and optional button."
+    },
+    "apps/ios/LifeUI/AccessibleLineLimit.swift": {
+      "name": "Text line limit modifier",
+      "description": "Limits lines of text at normal sizes and allows more at accessibility text sizes."
+    },
+    "apps/ios/LifeUI/AgentRing.swift": {
+      "name": "Agent progress ring",
+      "description": "Draws an agent's provider mark inside a progress ring."
+    },
+    "apps/ios/LifeUI/AmountBox.swift": {
+      "name": "Payment amount box",
+      "description": "Shows an amount large with its currency and a button to copy the figure."
+    },
+    "apps/ios/LifeUI/AskFoot.swift": {
+      "name": "Request card footnote",
+      "description": "Shows the muted line at the foot of a request card."
+    },
+    "apps/ios/LifeUI/AskSentence.swift": {
+      "name": "Request card sentence",
+      "description": "Shows a request's sentence with Markdown styling."
+    },
+    "apps/ios/LifeUI/CallBox.swift": {
+      "name": "Phone call box",
+      "description": "Shows who to call, the number and where it was found, with a dial button."
+    },
+    "apps/ios/LifeUI/CardBlocks.swift": {
+      "name": "Wrapping row layout",
+      "description": "Lays out words or chips left to right, wrapping onto new lines."
+    },
+    "apps/ios/LifeUI/CardSurface.swift": {
+      "name": "Card and pill fills",
+      "description": "Adds the shared rounded card or capsule background to a view."
+    },
+    "apps/ios/LifeUI/CopyButton.swift": {
+      "name": "Copy button",
+      "description": "Copies text to the clipboard and shows a tick for two seconds."
+    },
+    "apps/ios/LifeUI/DraftView.swift": {
+      "name": "Message draft preview",
+      "description": "Shows the exact draft to be approved as chat bubbles or a mail, with its destination and send status."
+    },
+    "apps/ios/LifeUI/EventBox.swift": {
+      "name": "Calendar event box",
+      "description": "Shows an event's title, time, place and reminders on a request card."
+    },
+    "apps/ios/LifeUI/Face.swift": {
+      "name": "Person avatar",
+      "description": "Shows a person's picture, or their initial on a coloured circle."
+    },
+    "apps/ios/LifeUI/FacePictures.swift": {
+      "name": "Avatar picture supply",
+      "description": "Passes already loaded pictures down to avatar views so drawing one never fetches."
+    },
+    "apps/ios/LifeUI/Glass.swift": {
+      "name": "Glass styles",
+      "description": "Defines the Liquid Glass styles for bars, the text field and request cards."
+    },
+    "apps/ios/LifeUI/Glyph.swift": {
+      "name": "App icon view",
+      "description": "Draws the app's own icons at a chosen size."
+    },
+    "apps/ios/LifeUI/Glyphs.swift": {
+      "name": "Vector icon renderer",
+      "description": "Parses SVG path data into shapes and caches drawn icon images."
+    },
+    "apps/ios/LifeUI/Haptics.swift": {
+      "name": "Vibration feedback",
+      "description": "Plays every haptic tap, or none when vibration is turned off."
+    },
+    "apps/ios/LifeUI/HeardWords.swift": {
+      "name": "Live word reveal",
+      "description": "Shows live transcript words, fading in only the newly heard ones."
+    },
+    "apps/ios/LifeUI/HeyLifeMark.swift": {
+      "name": "Spoken question animation",
+      "description": "Draws five bars that follow the Pendant's sound level and change with the spoken question's state."
+    },
+    "apps/ios/LifeUI/ImageDecoding.swift": {
+      "name": "Image decoding",
+      "description": "Decodes images off the main thread at the size they are shown."
+    },
+    "apps/ios/LifeUI/LifeActivityView.swift": {
+      "name": "Live Activity layout",
+      "description": "Shows the Lock Screen Live Activity: a state mark, the question or answer and running agents."
+    },
+    "apps/ios/LifeUI/LifeIcon.swift": {
+      "name": "Matter icon",
+      "description": "Draws the icon named by the key the host sends."
+    },
+    "apps/ios/LifeUI/LifeIcons.swift": {
+      "name": "Matter icon paths",
+      "description": "Holds the vector path for each icon key the host sends."
+    },
+    "apps/ios/LifeUI/LifeLMark.swift": {
+      "name": "Logo letter path",
+      "description": "Holds the generated vector outline of Life's L logo."
+    },
+    "apps/ios/LifeUI/LifeWords.swift": {
+      "name": "Markdown text styling",
+      "description": "Turns Markdown blocks into styled selectable text, with quote sources and links that open Life items."
+    },
+    "apps/ios/LifeUI/MarkdownView.swift": {
+      "name": "Markdown view",
+      "description": "Shows Markdown with lists, quotes, code blocks and tables."
+    },
+    "apps/ios/LifeUI/MessageBubble.swift": {
+      "name": "Network message bubble",
+      "description": "Draws a message bubble with each network's shape and colours, dashed while still a draft."
+    },
+    "apps/ios/LifeUI/MessageTranslation.swift": {
+      "name": "Message translation",
+      "description": "Translates a message on the device by the owner's language rule and caches the result."
+    },
+    "apps/ios/LifeUI/Motion.swift": {
+      "name": "Animation definitions",
+      "description": "Names the app's animations and turns movement off under Reduce Motion."
+    },
+    "apps/ios/LifeUI/NeedRows.swift": {
+      "name": "Requirement rows",
+      "description": "Shows each fact needed for a step as a row with a copy or open button."
+    }
+  }
+}

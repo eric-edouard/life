@@ -1,6 +1,6 @@
 # Life's documentation
 
-Reference: every page, by what you want to do. Start with the [README](../README.md) for what Life is.
+Reference: the main pages, by what you want to do. Start with the [README](../README.md) for what Life is.
 
 Use Life:
 
@@ -9,6 +9,7 @@ Use Life:
 - [Connect your assistant](use/connect.md): ChatGPT, Claude, Claude Code and any MCP client.
 - [See your computer from your iPhone](use/computer-screen.md): its screen, your taps and your keyboard.
 - [Set up voice](use/voice.md): a pendant, your conversations, and "hey Life".
+- [Messaging on your iPhone](use/messaging.md): what a message's menu does, and where it falls short.
 - [Set up bridges](use/bridges.md): LINE, Instagram, Messenger, LinkedIn and Telegram.
 - [Your agents](use/agent.md): agents Life starts and wakes for you.
 - [Settings with no screen yet](use/settings.md): the email report, code, older months, add-ons, past AI chats.
@@ -27,14 +28,24 @@ How Life works:
   [the voice server](../apps/voice-server/src/README.md) and [the iPhone app](../apps/ios/Life/README.md).
 - [What the app shows, and when](product.md).
 - [Sources](sources.md): what each source reads and how.
+- [Voice](voice/README.md): the pendant, the phone and the voice server.
 - [Schema](SCHEMA.md): every file in the memory.
+- [Prompts](prompts.md): every prompt Life sends a model or an agent.
+- [How Life runs its agents](agent-harness.md): sessions, waits, alerts.
 - [The agent, the connector and actions](tasks.md), and the connector's [status reads](status-reads.md).
 - [Operations](operations.md): schedule, services, backups, measuring, the read commands.
 - [Helpers](helpers.md): the existing helper for each job in the server, before you add one.
 
+How it looks: [the brand](brand.md), and [the archive of designs](design/README.md).
+
+Later: [the backlog](backlog.md) of parked ideas, and [rethinking the memory](rethinking-memory.md) when a stronger model
+comes out.
+
 Plans: a new one goes in [`plan/`](../plan), named by its day. [`docs/plans/`](plans) holds older plans and the studies
 behind some of them. A dated plan stays as it was written, so trust the pages above over it.
 
-Develop: start with [how code moves](workflow.md), from a worktree to his devices and production. The commands and rules are in [AGENTS.md](../AGENTS.md#commands); also [writing docs](STYLE.md),
+Develop: start with [how code moves](workflow.md), from a worktree to his devices and production. The commands are
+in [Contributing](../CONTRIBUTING.md#what-you-can-run) and [the checks](health/gates.md), the rules in [AGENTS.md](../AGENTS.md); also
+[landing and publishing](builders.md), [writing docs](STYLE.md),
 [building the Mac app](../apps/mac/README.md), [releasing](releasing.md) and the README's pictures
 ([`assets/readme/shots/README.md`](../assets/readme/shots/README.md)).

@@ -5,6 +5,7 @@ import { newestWithin } from "../../core/lists";
 import type { CommunicationStyle } from "../../records/communication-style";
 import { CommunicationStyleLine } from "../../records/communication-style";
 import type { SourceEvent } from "../../records/source";
+import { refuseIfDeletedSince } from "../corrections/corrections";
 import { OWNER } from "../identity/read-truth";
 import { directChats, pagedNow, readWithPeople } from "../people/closeness";
 import { readPeople } from "../people/read-people";
@@ -196,6 +197,7 @@ export async function communicationStyles(
           context: meContext(people.truth),
           dir,
           prompt: COMMUNICATION_STYLE_PROMPT,
+          readAt: step.now,
         }),
       { page: t.ref }
     )
@@ -214,6 +216,8 @@ async function writeStyle(
     input: unknown;
     inputs: string;
     prompt: string;
+    /** When its messages' reading started. */
+    readAt: Date;
     ref: string;
     sample: StyleSample;
   }
@@ -242,6 +246,7 @@ async function writeStyle(
     page: t.ref,
     schemaVersion: 2,
   };
+  refuseIfDeletedSince(t.readAt);
   await writer.write(communicationStylePath(t.ref), style);
 }
 
@@ -262,6 +267,7 @@ export async function makeCommunicationStyle(
   now = clock(),
   readPersonEvents = readWithPeople
 ): Promise<StyleMade> {
+  const readAt = clock();
   const sent = sentDrafts(now);
   const wanted = styleSampleFor(want.sample, now, sent);
   if (!hasWritingOf(wanted)) {
@@ -298,6 +304,7 @@ export async function makeCommunicationStyle(
         input,
         inputs,
         prompt,
+        readAt,
         ref: want.ref,
         sample,
       }),

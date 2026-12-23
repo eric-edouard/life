@@ -1,0 +1,164 @@
+{
+  "files": {
+    "apps/server/src/host/acts/change-directory-entry.ts": {
+      "name": "Directory entry writer",
+      "description": "Changes the owner's directory on the owner's own words, validating a copy before writing and committing it."
+    },
+    "apps/server/src/memory/communication-styles/communication-style-read.ts": {
+      "name": "Writing style reads",
+      "description": "Reads the stored writing style of a person, chat or mail address, or reports it as being made."
+    },
+    "apps/server/src/memory/communication-styles/communication-styles.ts": {
+      "name": "Writing style generation",
+      "description": "Asks a model how the owner and each correspondent write to each other, and stores the styles."
+    },
+    "apps/server/src/memory/communication-styles/night-style-samples.ts": {
+      "name": "Nightly style samples",
+      "description": "Keeps each paged person's recent message sample up to date by reading again only the months that changed."
+    },
+    "apps/server/src/memory/communication-styles/record-style-wants.ts": {
+      "name": "Styles wanted by drafts",
+      "description": "Gives a draft the stored writing style, or records a request to make one when writing exists."
+    },
+    "apps/server/src/memory/communication-styles/style-samples.ts": {
+      "name": "Writing style sample rules",
+      "description": "Selects the newest chat and mail messages a writing style reads, leaving out drafts that Life sent."
+    },
+    "apps/server/src/memory/communication-styles/style-targets.ts": {
+      "name": "Writing style targets",
+      "description": "Picks whose writing style a chat or mail draft takes: a person, a group chat or an address."
+    },
+    "apps/server/src/memory/communication-styles/style-wants.ts": {
+      "name": "Style request queue",
+      "description": "Appends and reads the queue of writing styles that are waiting to be made."
+    },
+    "apps/server/src/memory/identity/languages.ts": {
+      "name": "Owner languages",
+      "description": "Converts language codes and names, and reads the owner's languages and translation language."
+    },
+    "apps/server/src/memory/identity/party.ts": {
+      "name": "Contact pictures and cards",
+      "description": "Reads the kept pictures of people and chats, and builds how an app shows a person."
+    },
+    "apps/server/src/memory/identity/read-truth.ts": {
+      "name": "Owner directory reader",
+      "description": "Reads and checks the owner's people, organizations, projects, areas, chats and goals from the data folder."
+    },
+    "apps/server/src/memory/identity/readable-handle.ts": {
+      "name": "Readable contact check",
+      "description": "Tells whether a name, phone or address means something to a reader, rejecting internal network ids."
+    },
+    "apps/server/src/memory/identity/relation-words.ts": {
+      "name": "Relation words",
+      "description": "Recognizes words such as father or boss, in several spellings, as one named relation."
+    },
+    "apps/server/src/memory/identity/slugs.ts": {
+      "name": "Page file slugs",
+      "description": "Turns a name into the slug used to name its page file."
+    },
+    "apps/server/src/memory/identity/ties.ts": {
+      "name": "Family and work ties",
+      "description": "Lists the people whose relation to the owner begins with a known relation word."
+    },
+    "apps/server/src/memory/identity/unit-names.ts": {
+      "name": "Name normalization",
+      "description": "Normalizes names and text so that matching ignores case and accents."
+    },
+    "apps/server/src/memory/people/at-organization.ts": {
+      "name": "Missing organization member questions",
+      "description": "Finds people whose Contacts card names an organization that does not list them, and words the question."
+    },
+    "apps/server/src/memory/people/closeness-writer.ts": {
+      "name": "Nightly closeness judgment",
+      "description": "Counts days with each person and asks a model to judge closeness again where the counts changed."
+    },
+    "apps/server/src/memory/people/closeness.ts": {
+      "name": "Closeness rules",
+      "description": "Counts chats and recorded talk per person, scores recency and derives who is close enough for a page."
+    },
+    "apps/server/src/memory/people/contact-people-writer.ts": {
+      "name": "Contacts import step",
+      "description": "Reads the owner's Contacts each night and appends the people that changed."
+    },
+    "apps/server/src/memory/people/contact-people.ts": {
+      "name": "Contacts-named people",
+      "description": "Builds one person per Contacts card with every number and address seen, and computes the lines to append."
+    },
+    "apps/server/src/memory/people/conversation-summaries-writer.ts": {
+      "name": "Nightly conversation summaries",
+      "description": "Asks a model for the summaries of long recorded conversations that are due, and stores them."
+    },
+    "apps/server/src/memory/people/conversation-summaries.ts": {
+      "name": "Conversation summary reads",
+      "description": "Works out which summaries are pending and which still match their lines, and shows them."
+    },
+    "apps/server/src/memory/people/details.ts": {
+      "name": "Personal details and birthdays",
+      "description": "Collects each person's birthday, home, work, family and addresses from the directory and Contacts."
+    },
+    "apps/server/src/memory/people/exchange-counts-writer.ts": {
+      "name": "Nightly exchange counting",
+      "description": "Recounts message exchanges for the people and months that changed and rewrites the counts file."
+    },
+    "apps/server/src/memory/people/exchange-counts.ts": {
+      "name": "Reply pattern counts",
+      "description": "Counts who starts and answers exchanges with each person, and derives the hour the owner usually replies."
+    },
+    "apps/server/src/memory/people/exchange-reads.ts": {
+      "name": "Nightly exchange analysis",
+      "description": "Sends batches of recent one-to-one exchanges to a model and stores who each one mentions."
+    },
+    "apps/server/src/memory/people/exchanges.ts": {
+      "name": "Message exchange splitting",
+      "description": "Cuts a message stream into exchanges at long pauses and batches them into numbered lines."
+    },
+    "apps/server/src/memory/people/inferred-people.ts": {
+      "name": "Inferred people files",
+      "description": "Reads the stored lines of inferred people, unresolved names, Contacts people and closeness judgments."
+    },
+    "apps/server/src/memory/people/mentions-writer.ts": {
+      "name": "Nightly mention index",
+      "description": "Writes the people mentioned in stored model replies into month files, redoing only what changed."
+    },
+    "apps/server/src/memory/people/mentions.ts": {
+      "name": "Mentions of people",
+      "description": "Reads who was mentioned on each day and who an episode's participants talked about."
+    },
+    "apps/server/src/memory/people/moves.ts": {
+      "name": "Exchange reply checking",
+      "description": "Checks a model's account of what happened in each exchange before anything uses it."
+    },
+    "apps/server/src/memory/people/name-reading.ts": {
+      "name": "Name to person lookup",
+      "description": "Resolves a name, phone or address through the owner's word, the directory and Contacts, in that order."
+    },
+    "apps/server/src/memory/people/naming-context.ts": {
+      "name": "Voice naming context rules",
+      "description": "Selects calls, messages, plans and likely speakers that help name a voice, without a model."
+    },
+    "apps/server/src/memory/people/naming-day.ts": {
+      "name": "Voice naming data loading",
+      "description": "Loads calendar events, facts, photos and messages for the days of the recordings being named."
+    },
+    "apps/server/src/memory/people/naming-evidence.ts": {
+      "name": "Voice naming evidence checks",
+      "description": "Scores sound, place and context per speaker and rejects model guesses the evidence does not support."
+    },
+    "apps/server/src/memory/people/network-identity.ts": {
+      "name": "Messaging identity of a person",
+      "description": "Shows who an owner request is about as their messaging app names them, with the newest message."
+    },
+    "apps/server/src/memory/people/people-reads.ts": {
+      "name": "Observations under current names",
+      "description": "Applies the current people and corrections to observations read from the index."
+    },
+    "apps/server/src/memory/people/people-stamp.ts": {
+      "name": "People change stamp",
+      "description": "Computes a stamp that changes whenever a file behind the resolved list of people changes."
+    },
+    "apps/server/src/memory/people/person-pictures.ts": {
+      "name": "Person picture collection",
+      "description": "Gathers pictures of people and group chats from Contacts and apps and saves resized copies."
+    }
+  }
+}

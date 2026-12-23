@@ -1,0 +1,164 @@
+{
+  "files": {
+    "apps/ios/LifeWire/Sources/LifeWire/ActionProof.swift": {
+      "name": "Action success proof",
+      "description": "Defines what proves a completed action and how a partly sent answer is retried with only the rest."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/ActionState.swift": {
+      "name": "Action progress state",
+      "description": "Defines an action's steps, failure, retry and timeout states as every screen shows them."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/AnswerRequest.swift": {
+      "name": "Request answer payload",
+      "description": "Defines the answer sent to one owner request, including ratings and hand-edited text."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/AnswerRoute.swift": {
+      "name": "Answer delivery choice",
+      "description": "Decides whether a tapped answer is refused, queued until the host is reachable or sent now."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/AnswerTaps.swift": {
+      "name": "Answer retry keys",
+      "description": "Keeps one idempotency key per card answer so a retry after a dropped connection cannot act twice."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/AnswerWords.swift": {
+      "name": "Answer result wording",
+      "description": "Builds the short words and notification banner shown after an answer or send succeeds, fails or is uncertain."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/AppointmentKey.swift": {
+      "name": "Appointment lookup key",
+      "description": "Identifies a Life calendar appointment by its notification id or its own id."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/BridgeSignIn/BridgeSignInCatch.swift": {
+      "name": "Sign-in credential capture",
+      "description": "Captures cookies, storage and request values in memory during a messaging network's web sign-in."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/BridgeSignIn/BridgeSignInPage.swift": {
+      "name": "Sign-in page limits",
+      "description": "Restricts which pages a sign-in web view may load and provides the scripts it runs."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/BridgeSignIn/BridgeSignInStep.swift": {
+      "name": "Network sign-in step format",
+      "description": "Defines one step of a messaging network sign-in: input fields, browser capture or a code to display."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Calendar+Zone.swift": {
+      "name": "Calendar time zone helpers",
+      "description": "Reads dates in a named time zone to get the right local day."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Cards/AnswerOutcome.swift": {
+      "name": "Answered card outcome",
+      "description": "Works out what an answer did, to show on a request until the next read."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Cards/CardStanding.swift": {
+      "name": "Request status line",
+      "description": "Builds the line saying where a request stands, such as later, waiting, sent or done, and trims repeated context."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Cards/DraftAnswers.swift": {
+      "name": "Draft answer choices",
+      "description": "Sorts a draft card's options into Send, Later and the owner doing it alone, by role rather than wording."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Cards/DraftBarState.swift": {
+      "name": "Draft button bar state",
+      "description": "Tracks where a draft's answer bar stands, from tap to result, and words the return time of Later."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Cards/DraftProvenance.swift": {
+      "name": "Draft authorship label",
+      "description": "Labels whose words a draft holds: Life's, the owner's edit or one being rewritten."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Cards/RequestThreadItem.swift": {
+      "name": "Request wire format",
+      "description": "Defines a request in the conversation, open or closed, with its draft, options, files, undo and rating."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/ChatMarkTap.swift": {
+      "name": "Chat mark choices",
+      "description": "Defines the marks tapped on a chat row, including mute durations."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/ComponentLink.swift": {
+      "name": "Debug component link",
+      "description": "Parses a debug-only link that opens the app on one component with given values."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/ComposerBubble.swift": {
+      "name": "Outgoing message state",
+      "description": "Defines a message being written or sent, its reply or edit target and unsent ones returned to the field."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/DraftEdit.swift": {
+      "name": "Draft edit payload",
+      "description": "Defines a hand edit of a draft and how it is submitted."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/MCPError.swift": {
+      "name": "Host call errors",
+      "description": "Lists why a call to the host returned no answer."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Messaging/ChatLanguage.swift": {
+      "name": "Chat language choice",
+      "description": "Works out on the phone a chat's language and whether to translate it for the owner."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Messaging/ChatMarksWire.swift": {
+      "name": "Chat settings wire format",
+      "description": "Defines mutes, pins, notification levels, chat filters and read or typing signal settings as exchanged with the host."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Messaging/ChatMessage+Look.swift": {
+      "name": "Message display variant",
+      "description": "Chooses whether a message appears normally, as deleted by its sender, as hidden or not at all."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Messaging/ChatOpen.swift": {
+      "name": "External chat open link",
+      "description": "Defines the link that opens a chat in its own app, at the exact thread or the app's start."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Messaging/ChatPageLines.swift": {
+      "name": "Chat page wording",
+      "description": "Words a chat page's subtitle, start line, day labels, call lines and message times."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Messaging/ChatRef.swift": {
+      "name": "Chat and message references",
+      "description": "Defines the ids that name a chat or message and whether a page shows one chat or one person's merged chats."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Messaging/ChatRow+Receipts.swift": {
+      "name": "Chat read receipts",
+      "description": "Collects the read receipts a chat row or merged row may send."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Messaging/ChatRowActs.swift": {
+      "name": "Chat row menu actions",
+      "description": "Lists which swipe and menu actions a chat row offers."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Messaging/ChatRowLines.swift": {
+      "name": "Chat row wording",
+      "description": "Words a chat row's preview, time and network marks, plus network availability notes."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Messaging/ChatRuns.swift": {
+      "name": "Message grouping",
+      "description": "Groups consecutive messages by sender and marks where the day changes."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Messaging/ChatSendWire.swift": {
+      "name": "Chat send wire format",
+      "description": "Defines typed messages, forwards, files and chat actions sent to the host, with their outcomes."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Messaging/ChatWire.swift": {
+      "name": "Chat list and page format",
+      "description": "Defines the host's chat list, chat page and message data, with network reach."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Messaging/ComposerTyping.swift": {
+      "name": "Typing indicator sender",
+      "description": "Reports that the owner is typing only when both the network setting and the chat allow it."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Messaging/MessageActs.swift": {
+      "name": "Message menu actions",
+      "description": "Lists which long-press actions, such as reply, edit or unsend, a message's chat allows."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Messaging/MessageTranslationVisibility.swift": {
+      "name": "Message translation toggle",
+      "description": "Holds whether one message shows its original, its translation or the automatic choice."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Messaging/MessagingRows.swift": {
+      "name": "Chat list grouping setting",
+      "description": "Sets whether the chat list shows one row per chat or per person."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Messaging/NetworkReconnectReply.swift": {
+      "name": "Network reconnect response",
+      "description": "Defines the host's reply to a network sign-in: connected, next step or waiting."
+    },
+    "apps/ios/LifeWire/Sources/LifeWire/Messaging/NetworkReconnectRequest.swift": {
+      "name": "Network reconnect request",
+      "description": "Defines the request that starts or advances a messaging network sign-in from the phone."
+    }
+  }
+}

@@ -228,7 +228,10 @@ outside-content notice beside it, and recorded the act under T3's thread (`t3-to
 own servers' tools pass the guard like any tool. A call built inside a script the agent runs is as unguarded as any
 other script. Life's two tool servers reach the thread through T3's own MCP
 gateway under a key Life arms for one turn and disarms at its end (`host.armMcpDoors`, T3 patch 0015), so a call
-outliving its turn is refused, never served under the next turn's key. A healthy main session stays loaded between his turns;
+outliving its turn is refused, never served under the next turn's key. A healthy main session stays loaded between his turns,
+only when T3's own record, read after the turn, shows nothing left that could act by itself (`whyNotKeptWarm`), and no
+Claude session there can schedule a job of its own (`CLAUDE_CODE_DISABLE_CRON`), unless his own Claude settings turn scheduled jobs back
+on: a turn that made one is then unloaded, but one made by a subagent is not seen;
 every worker, `reads` turn and failed or stopped turn is unloaded. A session with no claimed turn gets an empty key, which arms nothing and authenticates nowhere.
 Real Claude Code delegating to real Codex on the embedded T3 (`t3-delegation.test.ts`, 19 Dec 2026): a waited local task
 let through; the child's Life call authenticated as the root's turn with its own key; its send refused by the guard
@@ -341,10 +344,11 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   metadata (both devices' IP addresses, their endpoint ids, when they connect and how much moves), never content,
   encrypted end to end between the two keys. An install that never pairs a phone sends it nothing. Off with the
   connector (`connector.off: true`).
-- To his own paired iPhone, over that same encrypted link alone, only while he has it open there: his computer's screen
+- To his own paired iPhone, over that same encrypted link alone, only while he has it open there and once he turned it on: his computer's screen
   (`GET /computer-screen`, `host/http/computer-screen-routes.ts`; below). Nobody else gets it, and nothing keeps it. Off:
-  close it, Stop in the menu bar (on Windows, on the iPhone icon by the clock), or turn off Screen Recording for Life in
-  System Settings (Windows has no such switch).
+  turn off "Screen on your phone" (`host.screenOnPhone`: no view opens, an open one ends within a second), close it, Stop
+  in the menu bar (on Windows, on the iPhone icon by the clock), or turn off Screen Recording for Life in System Settings
+  (Windows has no such switch).
 - For the web address (`host/http/web-address.ts`), from the first phone pairing on, with the connector on; off with
   the connector (`connector.off: true`):
   - to the web relay (`relay.hostedbyme.app`, run by Life's developer, through the iroh relay above): this Mac's id, its
@@ -502,6 +506,21 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   Turns under one second and unidentified speech stay local. Detection can make mistakes. Only cloud-only mode sends
   whole recordings. A missing local service never enables this. Choose local speech or turn transcription off to stop sends.
   A previous voice note transcript is reused even when it lacks word times. See [Voice security](docs/voice/SECURITY.md).
+- His calls on this Mac or PC, only while his `voice.listensToCalls` is on (Settings → Host → Listens to calls; off until he
+  turns it on, and until then nothing records and no permission is asked): while another app uses the microphone and the
+  speakers at once, `life-listen` hears the default microphone and everything the Mac plays, so what the other people on
+  the call say, and any film or notification playing meanwhile. Life tells none of them. It starts about a second into
+  the call and stops up to 20 seconds after it. macOS asks for Microphone and Screen Recording, both granted to
+  Life.app; the helper reads no picture. The sound waits as files under `MACHINE_DIR/call-sound` (at most 1 GiB; past
+  that new sound is dropped and the job says so), goes to the voice server on loopback, and is deleted there once that
+  server has it. It is then a recording like the pendant's: the same archive, backups, speech settings and recipients
+  as above, so it leaves the Mac only under the cloud speech permission. Turn the setting off to stop; macOS's own
+  recording menu stops one call; revoking either permission stops it too. On Windows (`life-listen.exe` beside `life.exe`,
+  `apps/windows-screen`) it hears the microphone the call's app opened last and every speakers that app plays on, with
+  everything else those speakers play. Speakers it leaves are heard up to 20 seconds more.
+  Windows asks nothing first: its own microphone switch for desktop apps, turned off, stops it, and Windows shows its
+  microphone sign meanwhile. An app that keeps a microphone and speakers open all day, as some sound mixers do, counts as a
+  call for as long.
 - A Hey Life wake clip, only on his `voice.heyLifeTranscriber` choice MAI (Settings → Pendant → Transcribe “Hey Life”
   with; On your Mac by default; his word of 19 Dec 2026) with Hey Life on: the marked recording's audio from the
   greeting to the end of its block, with his vocabulary, to the same Microsoft MAI on Azure via OpenRouter (`openrouter.ai`,
@@ -792,6 +811,33 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   read the screen and send input, Life's only to his phone, while he watches. Windows draws its own capture border around
   the display for as long, beside Life's icon with Stop. It drops input for an app running as administrator and for its
   own administrator prompt, and Life asks for no way around that. A locked session, or one Windows does not answer for, is neither shown nor touched.
+- An agent's card may offer "See my computer" (an option's `showsComputer`): his tap opens that same view on his phone and
+  answers nothing. It gives the agent no view, no input and no answer, and the server refuses it as an answer.
+- Setup's "Let your computer reach you" page asks for those permissions one at a time and turns on what they serve
+  (`host.screenOnPhone`, `voice.listensToCalls`, `screen.remembersWords`); Not now leaves all three off. Only setup and
+  his own hands run `life computer-screen ask` (`OWNER_WRITES`), never an agent. On Windows it reads the microphone's
+  privacy switches and opens their page; it never flips one.
+- The words of this Mac's screen, only while his `screen.remembersWords` is on (Settings → Host → Remembers your screen;
+  off until he turns it on, and until then no helper runs). `life-screen words`, a child of Life.app under its Screen
+  Recording, takes a picture of the front window in memory when it changed and settled, reads its words with macOS' own
+  text recognition on this Mac, and drops the picture: never on disk, sent or logged. It never asks for the permission: without it
+  Life's status says so. **Kept:** the new lines, with the time, the app and the window's title, in the table
+  `screen_words` of `archive/screen.sqlite`, for good, until he deletes them; also in his encrypted backup if he set one.
+  **Leaves the Mac** only inside the answer to a search or a read of his own apps or his main session, to the AI he
+  chose: no unit, episode, embedding or background model call is made of them (`scripts/gates/screen-words.test.ts`), and a
+  registered or paired agent's `search` and `fetch` are told of none. An agent on a full turn already runs as him here
+  and could open the file, as it could anything of his. **Never looked at:** Life's own window and the mirrored iPhone,
+  the password managers listed in `sources/screen/screen-words.ts`, the apps he names (`screen.excludedApps`), any app
+  while a password field has the keyboard, and everything while the Mac is locked, asleep, on Low Power Mode or untouched for
+  a minute. macOS draws a password field as dots, and a line that looks like a secret is dropped before it is
+  stored (`withoutSecrets`: a secret's name, `DB_PASSWORD=` too, an AWS key id, a card, an IBAN, a key block, one word under a
+  "Password" label). That filter misses a secret with no such name beside it (a bare token of another service, a name
+  written like `dbPassword`), a value of several words under its label, as a recovery phrase, and one the text recognition puts elsewhere. **What it can't tell:** a private browser window, a password shown in plain on a page or in a terminal, a
+  password manager it doesn't know or one inside a browser, and Life's words shown in another app (a mail, a chat). Leave
+  that app out, or turn it off. What others wrote on the screen is kept too, and is data, never an instruction. Turn the setting off to
+  stop at once; what was kept stays until deleted: one hit, a time span or an app, by asking Life (`delete_from_memory`).
+  As every deletion, it is applied at each read: the words are gone from every search and answer, and stay in the
+  archive's file and older backups. Mac only so far.
 - The connector's `save_owner_words_to_memory` appends his verbatim words to the memory. Only the owner's token may call it (an agent's is
   refused), but a page or message a chat client reads could steer it into calling it. The worst case is a wrong fact in
   the memory, undone by a correction.

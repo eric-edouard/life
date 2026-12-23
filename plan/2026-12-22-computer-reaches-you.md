@@ -86,13 +86,14 @@ One small native helper per platform, `life-screen`, does what only native code 
   a bounded disk spool emptied only after a 200. Life's token gains this one upload route.
 - A computer is its own kind of source (an id prefix), checked at every `isPendant` caller. Quiet ranges are scoped by source.
 - While a call is captured, Life reads the computer's transcript and hides the pendant's overlapping turns. Both raw
-  recordings stay. `alreadyBought` (`store/jobs.ts`): a pendant's job never covers a computer fragment, while a computer's
-  still covers the pendant's. One read door in Life hides pendant turns bought first. Both arrival orders are tested.
+  recordings stay. `alreadyBought` (`store/jobs.ts`): a pendant's job and a computer's never cover each other (changed in
+  review, 23 Dec 2026: a computer that heard only the caller lost his words). One read door in Life hides pendant turns
+  heard twice. Both arrival orders are tested.
 - Echo from speakers is tested on real speakers. Echo cancellation is added only if words double.
 
 ### Screen words
 
-- One table in the existing `screen.sqlite`: when, app, window title, address and words read by the system's own text
+- One table in the existing `screen.sqlite` (his yes, 23 Dec 2026): when, app, window title and words (no address column: a browser shows it, so the words hold it) read by the system's own text
   recognition. The picture is dropped at once.
 - **Searchable, never a unit.** They stay out of `Descriptor.read`, units and episodes (Screen Time itself is read by the
   episodes model). One search and fetch door applies his deletions and hidden sources. No model reads them in the background, so there is no cost, no new
@@ -133,7 +134,7 @@ suggested. C5 also waits for his OK on the table, C2 for his OK on the page.
 ## Milestones
 
 - [ ] See and control from the phone, Mac · C1
-- [ ] Setup page and "See my computer" on a card, Mac · C2
+- [x] Setup page and "See my computer" on a card, Mac and Windows · C2 (23 Dec; Windows leaves out finding things on the screen until C5's Windows half)
 - [ ] The same two on Windows · C3
 - [ ] Call sound, Mac then Windows · C4
 - [ ] Screen words, Mac then Windows · C5
@@ -153,6 +154,13 @@ no graphics card at all, ends the view as `unsupported` and the phone says what 
 The helper also answers `lock`, behind the host platform's `readIsLocked`. One frame kind is new (6, what is in front
 is out of reach). What a hosted runner cannot show, a real graphics card (its HEVC and its video processor), a locked
 session and an administrator's prompt, waits for a real PC.
+
+C4 on Windows as built (23 Dec 2026): `life-listen.exe`, a second program of `apps/windows-screen`, with the Mac's frames and
+rules, so `call-sound.ts` stays one. It hears the microphone and every speakers the call's app uses, which Windows tells and
+macOS does not, rather than the defaults. Microsoft documents no Opus encoder in Windows, so it carries the Opus library.
+One state is new, `no-speakers`: the other side is not heard. A microphone that brings
+only exact zeros for 30 s is said as `no-microphone`, whatever Windows answers when it is blocked. A hosted runner has no sound device: a real call waits
+for a real PC.
 
 ## Checks that would expose a wrong result
 

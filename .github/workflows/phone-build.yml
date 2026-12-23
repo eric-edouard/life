@@ -20,7 +20,8 @@ jobs:
   archive:
     name: Archive the iPhone app, unsigned
     concurrency:
-      group: mac-slot-main
+      # Its own place: behind main's Swift check it gave up after 15 minutes and compiled on the owner's Mac.
+      group: mac-slot-phone
       queue: max
     runs-on: xcode-27
     timeout-minutes: 30

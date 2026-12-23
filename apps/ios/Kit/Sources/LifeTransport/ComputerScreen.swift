@@ -31,7 +31,7 @@ public enum ComputerScreen {
 
     /// Why a view ended, the server's words (`VIEW_ENDS`); one it says later reads as a failure.
     public enum Ending: String, Sendable {
-        case another, closed, expired, failed, locked, permission, revoked, stopped, unsupported
+        case another, closed, expired, failed, locked, off, permission, revoked, stopped, unsupported
         case noDisplay = "no-display"
     }
 

@@ -1,0 +1,16 @@
+{
+  "files": {
+    "apps/ios/Watch/App/PhoneLink.swift": {
+      "name": "Watch to iPhone link",
+      "description": "Receives the recording glance from the iPhone and sends pause or resume requests back, tracking their outcome."
+    },
+    "apps/ios/Watch/Shared/FaceIntents.swift": {
+      "name": "Watch face recording intent",
+      "description": "Pauses or resumes recording from the watch face as it showed, and records a short note about the tap."
+    },
+    "apps/ios/Watch/Widgets/RecordingComplication.swift": {
+      "name": "Watch face recording complication",
+      "description": "Shows on the watch face whether the pendant is recording and its battery, from the last glance received."
+    }
+  }
+}

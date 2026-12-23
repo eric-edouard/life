@@ -11,7 +11,7 @@ Recorded 13 December 2026 after reconciling the mobile E2E investigation with th
 | [OpenSpec catalog](../../../openspec/README.md)                                                   | What behavior is promised across seven domains, 60 journeys and 167 scenarios?                    |
 | [Example paths](../../../openspec/paths.md)                                                       | Which steps and failure outcomes matter?                                                          |
 | [Access evidence](../../../openspec/specs/access/evidence.md) and the other domain evidence files | Which implementations, tests and earlier runs relate to a journey?                                |
-| [Understand Anything and optional guide](../../../README.md#product-map)                          | Where can someone explore the code structure and product flows?                                   |
+| [Understand Anything and optional guide](../../../README.md#maps)                                 | Where can someone explore the code structure and product flows?                                   |
 | [Product map plan](../../../plan/2026-12-12-product-map.md)                                       | How could changes be detected and evidence maintained without requiring extra model calls per PR? |
 
 The earlier native analysis reported 4,107 files across ten layers and only ten flows in a separate domain scan. Those scans were not rerun here. An inferred flow and a curated user journey have different meanings. Preserve the stable journey IDs. Compare Graphify with the native viewer before adding another index.

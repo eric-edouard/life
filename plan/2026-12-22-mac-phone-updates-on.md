@@ -19,7 +19,7 @@ Issue: [#4669](https://github.com/eric-edouard/life/issues/4669), Mac section. W
 ## Decisions
 1. **Voice jobs stop with the app and come back with it.** One function in `MacRecovery` boots out each `com.ericedouard.life.*` job that runs something inside `/Applications/Life.app`, keeps its plist, and confirms it is gone. The drain and the watcher both call it, always after Life's own helpers have stopped, so nothing loads a job again. Every start of an admitted Life runs `voice start --refresh`, which loads a job that has a plist and isn't loaded; a failed refresh is tried again on the app's 60-second pass. A login in the middle loads the plist, and the command gate refuses it until the boundary.
 2. **`voiceRefresh` clears when it ends**, unless a newer one replaced it.
-3. **Nothing old keeps running into an update.** After the drain, only the app itself may still run from `/Applications/Life.app` (an import, an agent's command). Anything else within 20 seconds: Life starts again and the update ends `failed`, nothing installed. Only a tool an agent left running on Life's own Node (`Resources/t3/bin/node`, such as Playwriter's relay) is asked to end: it would otherwise run until a restart and fail every update.
+3. **Nothing old keeps running into an update.** After the drain, only the app itself may still run from `/Applications/Life.app` (an import, an agent's command). Anything else within 20 seconds: Life starts again and the update ends `failed`, nothing installed. Only a tool an agent left running on Life's own Node (`Resources/t3/bin/node`, such as Playwriter's relay) is asked to end: it would otherwise run until a restart and fail every update. A script an agent left on `$LIFE_BUN` runs as `Helpers/life`, like an import, so it is left alone and the update ends `failed`.
 4. **Quiet means Life's own installer isn't running**: Sparkle's `Autoupdate` whose first argument is `app.life.mac`, or its progress app for `/Applications/Life.app`. Other apps' installers, dead and unreadable processes no longer count. Before a restore the watcher asks Life to quit, unloads the jobs, and after a minute ends what still runs from the app (SIGTERM, then SIGKILL): nothing has been converted, or both versions store the same shape.
 5. **The Mac is never left without a running Life.** Every end of the watcher opens Life if it isn't running, unless its installer is. While no app is installed the watcher never settles: it keeps trying to restore, and after an error launchd starts it again.
 6. **Records heal at Life's start, before admission** (`/Applications/Life.app` only). Unsettled: its plist is written again if missing and its job loaded. If no watcher holds the lock within 30 seconds (its program is gone, or macOS blocks the background item), the app takes the lock and parks the record itself: `repairNeeded` past the boundary, else `manual`. A record that was read and makes no sense, or whose attempt folder is gone, moves to `transaction.json.unreadable`. A file that can't be read now stays. Each journal save is flushed to disk.
@@ -30,7 +30,7 @@ Issue: [#4669](https://github.com/eric-edouard/life/issues/4669), Mac section. W
 11. **A moved-aside record is reported once, on both platforms**, by its modification time, whoever moved it (one of the four Windows follow-ups; same fix).
 12. **Arming deletes earlier attempts' app copies** and leftover recovery jobs, and keeps their records.
 13. **One gate on the gateway's local port.** While `isBeforeWriteBoundary()`, every local route but `GET /status/migration` answers 503. The hourly web address check skips its turn. The phone's `/host-update` and sign-in stay open: they must, and they write no store in the rollback shape.
-14. **The ten minutes to install count from the hand-over** to the installer, not from the tap: the download before it has an hour, and Life hands over only while the watcher is sure to still be there.
+14. **The ten minutes to install count from the hand-over** to the installer, not from the tap: the download before it has an hour, and Life hands over only while the watcher is sure to still be there. If Life quits before that, its next start cancels the attempt.
 15. **The switch goes last**, by deleting `recoveryProven`.
 
 ## Proof
@@ -45,15 +45,15 @@ Issue: [#4669](https://github.com/eric-edouard/life/issues/4669), Mac section. W
 | same shape, never healthy, new voice server running | `rolledBack`; voice answers from the previous app |
 | fails after the boundary | `repairNeeded`; never rolled back; serves again once the store reads; record cleared without a restart; next update offered |
 
-- **Signed rehearsal:** only the release workflow may sign, and only from `production`. Its manual run gets a `rehearse_recovery` input: switch on in that checkout, sign N and N+1, run `update` and the first rollback with the real team check. The signing keychain and every secret are gone before a rehearsal app starts; the switched-on builds are never uploaded, carry no PostHog token, and publishing still needs a tag. It also checks that a Full Disk Access grant and a Keychain item made by N still work in N+1 and after a rollback, if the runner allows it.
+- **Signed rehearsal:** only the release workflow may sign, and only from `production`. Its manual run gets a `rehearse_recovery` input: switch on in that checkout, sign N and N+1, run `update` and `before` with the real team check. The signing keychain and every secret are gone before a rehearsal app starts; the switched-on builds are never uploaded, carry no PostHog token, and publishing still needs a tag. It also checks that N and N+1 satisfy each other's signing requirement, the rule macOS ties grants and Keychain items to; no real grant or item is tried.
 - **What no runner can show:** a tap on a real iPhone through a real network, and grants on a Mac someone uses. If that is all that is left, the owner decides once.
 
 **Reviewed 2026-12-22** (independent, fresh session, `2eb0187c7c`): reshape, six blockers, all folded in above with the reviewer's own fixes (3, 4, the retry in 1, the takeover in 6, 7, 8 and the rehearsal's first milestone).
 
 ## Milestones
-- [ ] Recovery · all but the last decision, switch off, independent review, land
+- [x] Recovery · all but the last decision, switch off, independent review, landed in #4720
 - [ ] Rehearsal · the four modes pass on a GitHub Mac
-- [ ] Signed · the same modes pass on a signed build
+- [ ] Signed · `update` and `before` pass on a signed build
 - [ ] Switch · evidence, independent review, delete `recoveryProven`, docs, `SECURITY.md`, #4669
 
 ## Risks

@@ -1081,6 +1081,7 @@ test.skipIf(!browser)(
       await retry.click();
       expect(await pressableOf(page, false, controls)).toEqual([true, true]);
       await page.locator("#go").click();
+      await page.locator("#skip", { hasText: "Not now" }).click();
       await page.locator("h2.q", { hasText: "Is this you?" }).waitFor();
     } finally {
       await page.close();
@@ -1099,6 +1100,7 @@ test.skipIf(!browser)(
     try {
       await page.getByText("Sample PC").waitFor();
       await page.locator("#go").click();
+      await page.locator("#skip", { hasText: "Not now" }).click();
       const name = page.locator("#name");
       await name.fill("Sample");
       expect(await pressableOf(page, false, ["#go"])).toEqual([true]);
@@ -1809,6 +1811,7 @@ test.skipIf(!browser)(
 
       await page.goto(setup.url);
       await page.locator("#go", { hasText: "Start" }).click();
+      await page.locator("#skip", { hasText: "Not now" }).click();
       await page.locator("h2.q", { hasText: "Is this you?" }).waitFor();
       expect(await page.locator("#name").inputValue()).toBe("Sam Rivera");
       // Optional email/phone start folded; Always On defaults checked with honest Windows copy (no thermal claim).

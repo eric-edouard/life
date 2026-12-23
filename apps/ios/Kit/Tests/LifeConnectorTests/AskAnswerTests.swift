@@ -250,3 +250,18 @@ private func signInCard() throws -> RequestForOwner {
     #expect(SendTap.delivery(for: unlockReq, on: card) == .sendNow)
     #expect(!card.unlocksHost(for: try #require(card.answer(decline))))
 }
+
+/// "See my computer" on an agent's card (`showsComputer`): it opens a screen in the app, so never a notification's tap,
+/// never queued, and out of reach it says why; the answer beside it stays an ordinary one.
+@Test func seeMyComputerIsTheAppsOwnAndNeedsTheComputer() throws {
+    let json =
+        #"{"ref":"dec_computer00001","cardVersion":"0000000000000000","group":"agent question","title":"Solve the check","question":"The site asks if you are human.","asker":"agt_1","options":[{"id":"see","label":"See my computer","showsComputer":true},{"id":"done","label":"Done"}],"clips":[],"likelyPeople":[],"links":[]}"#
+    let card = try decoded(RequestForOwner.self, json)
+    let see = try #require(card.options.first { $0.id == "see" })
+    let done = try #require(card.options.first { $0.id == "done" })
+    #expect(see.showsComputer == true && done.showsComputer == nil)
+    #expect(!OwnerRequestNotification.isOneTap(see, of: card))
+    #expect(OwnerRequestNotification.isOneTap(done, of: card))
+    #expect(SendTap.isOutwardAction(see, on: card))
+    #expect(SendTap.outOfReachReason(for: see, on: card) == "Seeing it needs your computer.")
+}

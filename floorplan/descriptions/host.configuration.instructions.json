@@ -1,0 +1,36 @@
+{
+  "files": {
+    "apps/server/src/host/http/tools/instruction-tools.ts": {
+      "name": "Instruction connector tools",
+      "description": "Lets the connector and Ask Life session read standing instructions and add new ones."
+    },
+    "apps/server/src/memory/matters/apply-instruction.ts": {
+      "name": "Instruction intake",
+      "description": "Stores a new standing instruction and applies it to open work at once."
+    },
+    "apps/server/src/memory/matters/convert-daily-todo-limit.ts": {
+      "name": "Daily to-do limit upgrade",
+      "description": "Turns the retired daily limit on automatic to-do items into an instruction or switches them off."
+    },
+    "apps/server/src/memory/matters/convert-instructions-v2.ts": {
+      "name": "Instruction format upgrade",
+      "description": "Converts the instruction file once from its first format to scopes written in words, keeping a backup."
+    },
+    "apps/server/src/memory/matters/instructions.ts": {
+      "name": "Standing instruction store",
+      "description": "Stores standing instructions with their scope and end, and reads which ones are in force."
+    },
+    "apps/server/src/memory/matters/interruption-level.ts": {
+      "name": "Interruption level text",
+      "description": "States what a pushed owner request does at the current interruption level, for whoever asks."
+    },
+    "apps/server/src/memory/matters/matter-direct.ts": {
+      "name": "Direct handling instruction test",
+      "description": "Tells whether an instruction to answer a subject directly applies to an event, and since when."
+    },
+    "apps/server/src/memory/matters/rule-matches.ts": {
+      "name": "Drop instruction matter closer",
+      "description": "Asks a model which open matters a new instruction drops and closes them, so the closure can be undone."
+    }
+  }
+}

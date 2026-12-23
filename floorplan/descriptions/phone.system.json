@@ -1,0 +1,92 @@
+{
+  "files": {
+    "apps/ios/Kit/Sources/Glance/AskedOutside.swift": {
+      "name": "Typed request outside app",
+      "description": "Decides which Lock Screen commands to issue as a typed request to Life progresses."
+    },
+    "apps/ios/Kit/Sources/Glance/HeyLife.swift": {
+      "name": "Hey Life request states",
+      "description": "Defines the states of a Hey Life request from wake to answer or failure and the words each surface shows."
+    },
+    "apps/ios/Kit/Sources/Glance/HeyLifeOutside.swift": {
+      "name": "Hey Life outside app",
+      "description": "Decides when a Hey Life request updates the Live Activity, a notification or a timer."
+    },
+    "apps/ios/Kit/Sources/Glance/HeyLifeSpeechEnd.swift": {
+      "name": "Speech end detection",
+      "description": "Finds where the owner stopped speaking after the wake words by watching for a quiet stretch."
+    },
+    "apps/ios/Kit/Sources/Glance/HeyLifeTurnRecord.swift": {
+      "name": "Request ending measurements",
+      "description": "Records as numbers how one Hey Life request's listening ended, for tuning the speech end rule."
+    },
+    "apps/ios/Kit/Sources/Glance/LifeActivityPresentation.swift": {
+      "name": "Live Activity wording",
+      "description": "Chooses the words, mark and link that the Lock Screen and Dynamic Island draw for each activity state."
+    },
+    "apps/ios/Kit/Sources/Glance/LifeActivityState.swift": {
+      "name": "Live Activity data",
+      "description": "Defines the content the Live Activity keeps about the newest request, agent work or send."
+    },
+    "apps/ios/Kit/Sources/Glance/RecordingGlance.swift": {
+      "name": "Watch recording summary",
+      "description": "Defines the facts the Watch shows about whether the pendant is recording, its battery and pending requests."
+    },
+    "apps/ios/Kit/Sources/Glance/WordReveal.swift": {
+      "name": "New word fading",
+      "description": "Finds which words of a live transcript are newly heard so only those fade in."
+    },
+    "apps/ios/Life/LiveActivity/AskedLiveActivity.swift": {
+      "name": "Typed request Live Activity",
+      "description": "Puts the newest typed request to Life into the Live Activity as soon as it is sent."
+    },
+    "apps/ios/Life/LiveActivity/HeyLifeLiveActivity.swift": {
+      "name": "Hey Life Live Activity",
+      "description": "Shows the newest Hey Life request in the Live Activity, or as one local notification when that is refused."
+    },
+    "apps/ios/Life/LiveActivity/LifeActivityHost.swift": {
+      "name": "Live Activity controller",
+      "description": "Starts, updates and ends Life's single Live Activity through ActivityKit."
+    },
+    "apps/ios/Life/LiveActivity/LifeActivityStates.swift": {
+      "name": "Live Activity state gallery",
+      "description": "Shows every Live Activity state over made-up content in debug builds for screenshots."
+    },
+    "apps/ios/Life/LiveActivity/SendLiveActivity.swift": {
+      "name": "Slow send Live Activity",
+      "description": "Shows a send the owner approved in a Live Activity only when it takes a while and nothing else is shown."
+    },
+    "apps/ios/NotificationContent/NotificationCardView.swift": {
+      "name": "Expanded notification content",
+      "description": "Shows the full owner request in an expanded notification, with its question, draft and answer options."
+    },
+    "apps/ios/NotificationContent/NotificationViewController.swift": {
+      "name": "Notification extension controller",
+      "description": "Draws the expanded notification for an owner request and sets its action buttons, without calling Life."
+    },
+    "apps/ios/NotificationService/NotificationService.swift": {
+      "name": "Push text rewriting",
+      "description": "Replaces a generic request push with the request's own words, fetched from Life using the app's pairing."
+    },
+    "apps/ios/Share/ShareRun.swift": {
+      "name": "Share intake steps",
+      "description": "Collects what iOS shares to Life and tracks the steps of handing it to the app."
+    },
+    "apps/ios/Share/ShareViewController.swift": {
+      "name": "Share sheet screen",
+      "description": "Saves shared items to the shared inbox and opens Life with them in the message composer."
+    },
+    "apps/ios/Widgets/LifeActivityWidget.swift": {
+      "name": "Live Activity widget",
+      "description": "Declares how the Live Activity appears on the Lock Screen and Dynamic Island."
+    },
+    "apps/ios/Widgets/RecordingControl.swift": {
+      "name": "Recording Control Center toggle",
+      "description": "Offers a Control Center and Action button toggle for pausing and resuming recording."
+    },
+    "apps/ios/Widgets/RecordingWidget.swift": {
+      "name": "Recording status widget",
+      "description": "Shows recording status and pendant battery on the Home Screen and Lock Screen."
+    }
+  }
+}

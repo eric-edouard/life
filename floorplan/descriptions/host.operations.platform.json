@@ -1,0 +1,124 @@
+{
+  "files": {
+    "apps/server/src/host/platform/archive-mac.ts": {
+      "name": "Keeps message apps open",
+      "description": "Reopens in the background the Mac apps whose data the archive copies."
+    },
+    "apps/server/src/host/platform/backup-mac.ts": {
+      "name": "Mac cloud folders",
+      "description": "Finds cloud drive folders on the Mac that can hold backups."
+    },
+    "apps/server/src/host/platform/backup-target.ts": {
+      "name": "Voice backup destination",
+      "description": "Reads the backup repository and password in the form the voice server needs."
+    },
+    "apps/server/src/host/platform/backup-windows.ts": {
+      "name": "Windows cloud folders",
+      "description": "Finds cloud drive folders on Windows that can hold backups."
+    },
+    "apps/server/src/host/platform/children.ts": {
+      "name": "Windows child processes",
+      "description": "Starts, reads and stops the Windows host's child processes and opens pages in the browser."
+    },
+    "apps/server/src/host/platform/claude-login-windows.ts": {
+      "name": "Windows Claude sign-in output",
+      "description": "Reads what Claude Code's login prints on Windows for the sign-in page or the reason it failed."
+    },
+    "apps/server/src/host/platform/computer-facts.ts": {
+      "name": "Local speech capability",
+      "description": "Decides from a computer's chip and memory whether it can transcribe and recognize voices itself."
+    },
+    "apps/server/src/host/platform/computer-handoffs.ts": {
+      "name": "Steps shown on the computer",
+      "description": "Adds, updates and acknowledges the steps that wait for the owner at the computer."
+    },
+    "apps/server/src/host/platform/computer-mac.ts": {
+      "name": "Mac hardware facts",
+      "description": "Reads this Mac's chip, memory and macOS version to judge its speech abilities."
+    },
+    "apps/server/src/host/platform/computer-windows.ts": {
+      "name": "Windows computer facts",
+      "description": "Reads the Windows user's display name and what this computer is capable of."
+    },
+    "apps/server/src/host/platform/computer.ts": {
+      "name": "Transcription mode choice",
+      "description": "Works out which transcription mode applies and which languages this computer's speech supports."
+    },
+    "apps/server/src/host/platform/host-platform-contract.ts": {
+      "name": "Host platform interface",
+      "description": "Defines the operations that macOS and Windows each implement for the host."
+    },
+    "apps/server/src/host/platform/host-platform-mac.ts": {
+      "name": "macOS host operations",
+      "description": "Implements the host platform interface for macOS."
+    },
+    "apps/server/src/host/platform/host-platform-os.ts": {
+      "name": "Windows detection",
+      "description": "Tells whether the host is running on Windows."
+    },
+    "apps/server/src/host/platform/host-platform-windows.ts": {
+      "name": "Windows host operations",
+      "description": "Implements the host platform interface for Windows."
+    },
+    "apps/server/src/host/platform/host-platform.ts": {
+      "name": "Platform selection",
+      "description": "Picks the macOS or Windows implementation for the running system."
+    },
+    "apps/server/src/host/platform/job-object.ts": {
+      "name": "Windows process containment",
+      "description": "Puts child processes in a Windows job object so they end when the host does."
+    },
+    "apps/server/src/host/platform/launchd-mac.ts": {
+      "name": "Mac background jobs",
+      "description": "Writes, loads, stops and reads the state of Life's launchd jobs."
+    },
+    "apps/server/src/host/platform/mac-access.ts": {
+      "name": "Mac permissions",
+      "description": "Reads which macOS permissions are granted and leads the owner to the missing ones."
+    },
+    "apps/server/src/host/platform/never-sleep.ts": {
+      "name": "Never sleep decision",
+      "description": "Decides whether the computer should stay awake, lifting the hold on low battery."
+    },
+    "apps/server/src/host/platform/open-page.ps1": {
+      "name": "Windows page opener",
+      "description": "Opens an address in the default browser without putting it in the script or its arguments."
+    },
+    "apps/server/src/host/platform/phone-link.ts": {
+      "name": "Encrypted link availability",
+      "description": "Checks that the native library for the encrypted link to the phone loads."
+    },
+    "apps/server/src/host/platform/power-mac.ts": {
+      "name": "Mac sleep control",
+      "description": "Keeps a Mac awake with its lid closed using a narrow root rule, and reads battery and heat."
+    },
+    "apps/server/src/host/platform/power-windows.ts": {
+      "name": "Windows sleep control",
+      "description": "Keeps Windows awake by changing the power plan's lid and sleep settings, and restores them."
+    },
+    "apps/server/src/host/platform/process-footprint.ts": {
+      "name": "Process memory use",
+      "description": "Reads how much physical memory a process uses."
+    },
+    "apps/server/src/host/platform/screen-windows.ts": {
+      "name": "Windows screen helper",
+      "description": "Finds the remote screen helper, releases it after a view ends and tells whether Windows is locked."
+    },
+    "apps/server/src/host/platform/speech-install.ts": {
+      "name": "Speech install progress",
+      "description": "Records speech service install progress and failures on both systems, with its environment and retry delays."
+    },
+    "apps/server/src/host/platform/speech-windows.ts": {
+      "name": "Windows speech models",
+      "description": "Installs and checks the local transcription and speaker recognition models on Windows."
+    },
+    "apps/server/src/host/platform/whatsapp-link-health.ts": {
+      "name": "WhatsApp link status",
+      "description": "Records the owner's WhatsApp link choice and passes on link failures."
+    },
+    "apps/server/src/host/platform/whatsapp-live.ts": {
+      "name": "Live WhatsApp linking",
+      "description": "Runs the linked-device helper that syncs WhatsApp messages and holds its pairing QR code."
+    }
+  }
+}

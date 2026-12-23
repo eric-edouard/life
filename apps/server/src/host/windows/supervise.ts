@@ -8,7 +8,7 @@ import {
 import { join } from "node:path";
 
 import { clock, MIN, realTime, SECOND } from "../../core/clock";
-import { SyncLockTimeout } from "../../core/lock";
+import { held, SyncLockTimeout } from "../../core/lock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import {
@@ -53,7 +53,10 @@ import type { SetupReporter, SupervisorStage } from "../setup/setup-reporting";
 import { createSetupReporter } from "../setup/setup-reporting";
 import { appAnswer } from "../status/app-answer";
 import { clearParkedUpdate } from "../updates/parked-update";
-import { runStartupAdmission } from "../updates/startup-admission";
+import {
+  hostMigrationsLockOf,
+  runStartupAdmission,
+} from "../updates/startup-admission";
 import { enableWhatsapp } from "./connect-whatsapp";
 import { diagnosticsRecordOf } from "./diagnostics";
 import { removeRunKey, writeRunKey } from "./launch-at-login";
@@ -200,7 +203,7 @@ export interface StartupSetupState {
   started: boolean;
 }
 
-/** Which setup step (if any) should open automatically on startup from minimal authoritative local state. Pure. */
+/** The setup step still his to finish, if any, from minimal authoritative local state. Pure. */
 export function startupPageOf(
   state: StartupSetupState
 ): { open: false } | { open: true; step: string | undefined } {
@@ -247,7 +250,6 @@ export function startupSetupOpenerOf(deps: {
   onError?: (error: unknown) => void;
   onOpened?: () => void;
   open: (step?: string) => Promise<boolean>;
-  readSpeechRecheck?: () => boolean;
   readState: () => Promise<StartupSetupState> | StartupSetupState;
 }) {
   let status: "failed" | "opening" | "pending" | "settled" = "pending";
@@ -257,7 +259,8 @@ export function startupSetupOpenerOf(deps: {
     if (status !== "pending") {
       return "already_handled";
     }
-    const decision = startupPageOf(state);
+    // Life checks a saved speech model itself, and opens the page if that fails (`speech-installation.ts`).
+    const decision = startupPageOf({ ...state, needsSpeechRecheck: false });
     if (!decision.open) {
       status = "settled";
       return "skipped";
@@ -308,20 +311,9 @@ export function startupSetupOpenerOf(deps: {
       if (status !== "pending") {
         return "already_handled";
       }
-      let needsSpeechRecheck = false;
-      if (answer.started) {
-        try {
-          needsSpeechRecheck =
-            deps.readSpeechRecheck?.() ??
-            (usesLocalSpeech(settings().voice?.transcriber) &&
-              speechToRecheck() !== undefined);
-        } catch {
-          needsSpeechRecheck = false;
-        }
-      }
       return await apply({
         isBackupKeyUnsaved: answer.backupKeyUnsaved === true,
-        needsSpeechRecheck,
+        needsSpeechRecheck: false,
         phonePaired: answer.phonePaired,
         started: answer.started,
       });
@@ -385,7 +377,8 @@ function writeTrayFiles() {
 }
 
 /** Pairing and agent accounts have their own pages, even before setup finishes; Set up Life resumes setup where a start
- * would open it (`startupPageOf`), and shows the closing screen once nothing is left. */
+ * would open it (`startupPageOf`), or on a saved speech model's check, and shows the closing screen once nothing is
+ * left. */
 export function trayStepOf(
   click: Exclude<TrayClick, "open-life" | "quit">,
   readState: () => StartupSetupState = readStartupSetupState
@@ -565,6 +558,38 @@ async function readClicks(
   await onLines(stream, (line) => dispatchTrayLine(line, handlers));
 }
 
+/**
+ * Writes to the tray until it is closed or gone. A tray that died (EPIPE, thrown or rejected) costs its icon, never
+ * Life: `onGone` hears it once, nothing more is written, and opening Life again still reaches this supervisor.
+ */
+export function trayWriterOf(
+  write: (line: string) => unknown,
+  onGone: (error: unknown) => void
+) {
+  let isOpen = true;
+  const lose = (error: unknown) => {
+    if (isOpen) {
+      isOpen = false;
+      onGone(error);
+    }
+  };
+  return {
+    close: () => {
+      isOpen = false;
+    },
+    send: async (line: string) => {
+      if (!isOpen) {
+        return;
+      }
+      try {
+        await write(line);
+      } catch (error) {
+        lose(error);
+      }
+    },
+  };
+}
+
 /** The supervisor itself: `life.exe` with no command, until he quits it from the tray. Windows only. */
 export async function superviseCommand(): Promise<number> {
   if (!WINDOWS) {
@@ -627,7 +652,7 @@ export async function superviseCommand(): Promise<number> {
     app: () => {
       const answer = appAnswer();
       if (answer.started) {
-        page.keepRecognition();
+        page.keepSpeech();
       }
       return Promise.resolve(answer);
     },
@@ -722,7 +747,12 @@ export async function superviseCommand(): Promise<number> {
   // The last menu told: re-told every minute even when the minute failed, as the tray reads three silent minutes as a
   // frozen supervisor. Any current update offer is merged on every write so menu refreshes never clear it.
   let lastMenu: TrayMenu = { broken: false, rows: [] };
-  let trayOpen = true;
+  const trayWriter = trayWriterOf(
+    (line) => tray.stdin.write(line),
+    (error) => {
+      log("run.error", { ...errorOf(error), step: "windows.tray" });
+    }
+  );
   /** The integrations' last read failed or never answered: the menu shows the ones before it. */
   let isMenuUnread = false;
   const recordings = recordingsJobOf({
@@ -736,10 +766,6 @@ export async function superviseCommand(): Promise<number> {
   });
   let readUpdate: () => TrayUpdate | undefined = () => undefined;
   const tell = (menu: TrayMenu) => {
-    // The minute that starts an update can finish after Quit closes the pipe. EPIPE would kill Velopack's wait target.
-    if (!trayOpen) {
-      return;
-    }
     const base: TrayMenu = { broken: menu.broken, rows: menu.rows };
     lastMenu = base;
     const update = readUpdate();
@@ -753,7 +779,7 @@ export async function superviseCommand(): Promise<number> {
       ...(update === undefined ? {} : { update }),
     };
     const { phonePaired, started } = supervisor.latestAnswer();
-    tray.stdin.write(
+    void trayWriter.send(
       `${trayMessageOf(message, diagnostics.summary({ phonePaired, started }))}\n`
     );
   };
@@ -767,7 +793,8 @@ export async function superviseCommand(): Promise<number> {
       clearInterval(timer);
       clearInterval(handoffTimer);
       clearInterval(updateTimer);
-      trayOpen = false;
+      // The minute that starts an update can finish after this: it writes nothing more.
+      trayWriter.close();
       tray.kill();
     },
     release: () => {
@@ -793,7 +820,11 @@ export async function superviseCommand(): Promise<number> {
   // Velopack's update: checked at start and every six hours; prompts via the tray and only downloads/applies after
   // acceptance for that version, at the first idle minute (setup done, no nightly or import running).
   const updates = updateLoopOf({
-    isIdle: () => supervisor.isIdle() && !recordings.isRunning(),
+    isIdle: () =>
+      supervisor.isIdle() &&
+      isSetUp() &&
+      held(hostMigrationsLockOf()) === null &&
+      !recordings.isRunning(),
     onChange: () => {
       tell(lastMenu);
       updates.heartbeat();

@@ -1,0 +1,164 @@
+{
+  "files": {
+    "apps/voice-server/scripts/build-server.ts": {
+      "name": "Voice server bundle builder",
+      "description": "Builds the self-contained voice server bundle that ships inside the Mac and Windows apps."
+    },
+    "apps/voice-server/scripts/check-archive.ts": {
+      "name": "Voice archive consistency check",
+      "description": "Counts broken invariants in the voice archive read-only and fails if any count is above zero."
+    },
+    "apps/voice-server/scripts/diagnostics-recent.ts": {
+      "name": "Recent crash report viewer",
+      "description": "Prints recent crashes, hangs and errors from both the app and the voice server."
+    },
+    "apps/voice-server/scripts/eval-voices.ts": {
+      "name": "Speaker identification evaluation",
+      "description": "Scores who-spoke guesses inside recordings against the owner's answers."
+    },
+    "apps/voice-server/scripts/mint-token.ts": {
+      "name": "Voice token generator",
+      "description": "Creates a voice server access token and the hash to put in the server settings."
+    },
+    "apps/voice-server/scripts/openapi.ts": {
+      "name": "Voice API description generator",
+      "description": "Writes the voice server's OpenAPI file that the iPhone client mirrors."
+    },
+    "apps/voice-server/scripts/retrain-wake-model.py": {
+      "name": "Wake word retraining",
+      "description": "Trains the Hey Life wake word model offline and accepts it only if it passes a held-out test."
+    },
+    "apps/voice-server/scripts/test_retrain_wake_model.py": {
+      "name": "Wake word trainer tests",
+      "description": "Tests the wake word trainer with synthetic audio and model files."
+    },
+    "apps/voice-server/scripts/voices.ts": {
+      "name": "Voice map opener",
+      "description": "Opens the running voice server's speaker map using its token from the Keychain."
+    },
+    "scripts/bench/bench-messaging.ts": {
+      "name": "Messaging speed benchmark",
+      "description": "Times the Messaging reads against their budgets on the owner's data."
+    },
+    "scripts/bench/bench.ts": {
+      "name": "Memory model benchmark",
+      "description": "Compares candidate models on grouping and extracting facts for hand-checked days."
+    },
+    "scripts/bench/bun-compile-bench.ts": {
+      "name": "Precompiled build benchmark",
+      "description": "Compares precompiled and bundled builds of the host's services on a private copy of its data."
+    },
+    "scripts/bench/delivery.ts": {
+      "name": "Baseline check replay",
+      "description": "Times the baseline merge check twice on a past commit to see whether a repeat result is predictable."
+    },
+    "scripts/e2e/clean-env.ts": {
+      "name": "Clean machine test sandbox",
+      "description": "Isolates home folders, tools and network for onboarding tests, with stand-ins that prove fake providers ran."
+    },
+    "scripts/e2e/demo.ts": {
+      "name": "Made-up demo data builder",
+      "description": "Writes an invented Life with a week of memory and one open matter for demos and examples."
+    },
+    "scripts/e2e/e2e-demo.ts": {
+      "name": "Demo stress test",
+      "description": "Runs the made-up Life against a paired simulator phone and a real agent, saving screenshots and pass or fail lines."
+    },
+    "scripts/e2e/e2e-dirs.ts": {
+      "name": "Phone test folder paths",
+      "description": "Sets separate build and result folders for each checkout's phone tests."
+    },
+    "scripts/e2e/e2e-phone.ts": {
+      "name": "iPhone flow test runner",
+      "description": "Builds the phone app when needed and runs its end-to-end flows on one dedicated simulator."
+    },
+    "scripts/e2e/fake-models.ts": {
+      "name": "Fake model server",
+      "description": "Serves made-up OpenAI and Anthropic replies on this computer and records each request."
+    },
+    "scripts/e2e/nightly-qa.ts": {
+      "name": "Nightly regression sweep",
+      "description": "Runs the full check, phone tests and demo on the latest main each night and reports only failures."
+    },
+    "scripts/e2e/packaged-homeserver.ts": {
+      "name": "Packaged homeserver install test",
+      "description": "Installs the chat bridges' homeserver from a built app on a Mac without developer tools."
+    },
+    "scripts/e2e/packaged-onboarding.ts": {
+      "name": "Packaged onboarding test",
+      "description": "Verifies setup, pairing and restart of the packaged host on a clean Mac or Windows environment."
+    },
+    "scripts/e2e/simulator.ts": {
+      "name": "Simulator manager",
+      "description": "Creates, finds and limits the iOS simulators used for app work."
+    },
+    "scripts/e2e/site-sign-in.ts": {
+      "name": "Website sign-in browser test",
+      "description": "Runs the sign-in browser in real Chrome against a made-up HTTPS site with a synthetic account."
+    },
+    "scripts/e2e/windows-ask-life.ts": {
+      "name": "Windows Ask Life test",
+      "description": "Asks the installed Windows host through a paired phone token and checks the answer and send refusal."
+    },
+    "scripts/e2e/windows-install.ps1": {
+      "name": "Windows installer test",
+      "description": "Installs the built Windows package on a disposable runner and checks that it starts itself and its tools work."
+    },
+    "scripts/e2e/windows-setup.ts": {
+      "name": "Windows setup page test",
+      "description": "Drives Windows setup in a browser, screenshotting each step and failing on layout defects."
+    },
+    "scripts/evals/fact-eval.ts": {
+      "name": "Memory fact grading",
+      "description": "Grades what memory holds about chosen days against hand-checked facts."
+    },
+    "scripts/evals/icon-cases.ts": {
+      "name": "Icon choice evaluation",
+      "description": "Grades the model's icon picks on invented matters and steps in English and French."
+    },
+    "scripts/evals/matter-eval-retry.ts": {
+      "name": "Matter evaluation retry",
+      "description": "Retries a matter evaluation case once after invalid model output and reports coverage."
+    },
+    "scripts/evals/matter-eval.ts": {
+      "name": "Matter judgement evaluation",
+      "description": "Replays matter cases through the model observer and fails on missed critical changes or false closes."
+    },
+    "scripts/evals/measured-copy.ts": {
+      "name": "Safe data copy settings",
+      "description": "Strips every outward writer from a data copy's settings before a replay measures it."
+    },
+    "scripts/evals/prompt-versions.ts": {
+      "name": "Prompt version record",
+      "description": "Records each prompt file's digest and the cases rerun when it was made, and maps stages to test suites."
+    },
+    "scripts/evals/replay-checks.ts": {
+      "name": "Replayed matter checks",
+      "description": "Runs evidence checks and waits for chosen open matters on a replayed copy of the data."
+    },
+    "scripts/evals/replay-connector.ts": {
+      "name": "Replay tool server",
+      "description": "Serves the copied data's agent tools on a loopback port, accepting only that run's tokens."
+    },
+    "scripts/evals/replay-log.ts": {
+      "name": "Replay decision log",
+      "description": "Writes per case what really happened and what each agent decided during a replay."
+    },
+    "scripts/evals/replay-outside.ts": {
+      "name": "Outside agent replay",
+      "description": "Runs an outside agent on replayed matter events, waking it with what is pending."
+    },
+    "scripts/evals/replay-scores.ts": {
+      "name": "Replay scoring",
+      "description": "Scores each agent's first useful result and its work on matters labelled for handling."
+    },
+    "scripts/evals/replay-upgrade.ts": {
+      "name": "Replay copy upgrader",
+      "description": "Converts an old data copy to today's stored format before replaying it."
+    },
+    "scripts/evals/replay.ts": {
+      "name": "Matter history replay",
+      "description": "Replays past matter events on a data copy to compare baseline, rules and agents."
+    }
+  }
+}

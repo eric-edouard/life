@@ -98,7 +98,10 @@ function pickSlot(): Slot {
 export function searchInWorker(
   words: string,
   range: DayRange,
-  traceId?: string
+  {
+    seesScreen = false,
+    traceId,
+  }: { seesScreen?: boolean; traceId?: string } = {}
 ) {
   const slot = pickSlot();
   next += 1;
@@ -111,6 +114,7 @@ export function searchInWorker(
       slot.worker.postMessage({
         id,
         range,
+        seesScreen,
         traceId: activeTrace,
         words,
       });

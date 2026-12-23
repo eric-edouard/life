@@ -10,13 +10,17 @@ import { MAY_KEEP, promptNameOf, promptText } from "../../models/prompt-parts";
 import type { Episode } from "../../records/episode";
 import { deletionsNow } from "../corrections/corrections";
 import { shownKeyOf } from "../corrections/deletions";
+import { hiddenIdsOf } from "../corrections/status-folds";
 import { OWNER } from "../identity/read-truth";
 import { inputsOf } from "../runs/run";
 import { situationPath } from "../store/memory-paths";
-import { situationBlock } from "./situation-parts";
+import { situationBlock, situationPartsOf } from "./situation-parts";
 import { readSituationNow } from "./situation-reads";
 import {
+  inNoEpisode,
+  looseFactsOf,
   ownerWordOn,
+  pageWithLooseFacts,
   situationEpisodesOf,
   situationInputOf,
   targetsOf,
@@ -172,6 +176,88 @@ test("each episode of the last ten days comes with its facts, an older one witho
     undefined,
     [{ at: fact.at, by: "Ana", text: "Paid." }],
   ]);
+});
+
+test("a fact in no episode reaches the page it is about, rebuilds it, and may be cited as that page", () => {
+  const settled = {
+    at: "2026-11-12 17:19",
+    by: "Maps alerts",
+    hiddenOn: [],
+    id: "obs_1",
+    refs: ["person:maps-alerts", "person:ana"],
+    text: "The bakery's full name is back since 12 Nov 2026, case 48213.",
+    unit: "unit_1",
+  };
+  const loose = [
+    settled,
+    { ...settled, id: "obs_2", ownerSays: "wrong: it was Ben", refs: [] },
+  ];
+  expect(looseFactsOf(OWNER, loose)).toHaveLength(2);
+  expect(looseFactsOf("person:ana", loose)).toEqual([settled]);
+  expect(looseFactsOf("person:bo", loose)).toEqual([]);
+  const text = pageWithLooseFacts("# Ana", looseFactsOf(OWNER, loose));
+  expect(text).toStartWith("# Ana\n## Facts of these days");
+  expect(text).toContain(`- ${settled.at}, Maps alerts: ${settled.text}\n`);
+  expect(text).toEndWith("(corrected: wrong: it was Ben)");
+  expect(pageWithLooseFacts("# Ana", [])).toBe("# Ana");
+  const list = [ep(1, "2026-11-10", "person:ana")];
+  const digest = (page: string) =>
+    inputsOf(
+      "p",
+      situationInputOf(list, (r) => r, page)
+    );
+  expect(digest(text)).not.toBe(digest("# Ana"));
+  // Its figures are held by the page it came with.
+  const part = {
+    cites: [OWNER],
+    markdown: "The name is back since 12 Nov (case 48213).",
+  };
+  expect(
+    situationPartsOf({ parts: [part] }, new Set([OWNER]), {
+      page: { ref: OWNER, text },
+    })
+  ).toEqual([part]);
+});
+
+test("a fact he took off a page, or whose episode he hid or deleted, does not come back as a loose one", () => {
+  const fact = {
+    at: "2026-11-12 17:19",
+    by: "Ana",
+    hiddenOn: [] as string[],
+    id: "obs_1",
+    refs: ["person:ana"],
+    text: "Dinner was moved.",
+    unit: "unit_1",
+  };
+  const off = { ...fact, hiddenOn: ["person:ana"] };
+  expect(looseFactsOf("person:ana", [off])).toEqual([]);
+  expect(looseFactsOf(OWNER, [off])).toEqual([off]);
+
+  const dinner = { id: "ep_00000000d1ea", units: ["unit_1"] };
+  const none = new Set<string>();
+  expect(inNoEpisode([fact], none, [], none)).toEqual([fact]);
+  expect(inNoEpisode([fact], new Set(["unit_1"]), [dinner], none)).toEqual([]);
+  // The day's readers leave a hidden or deleted episode out, so its unit looks like one of none.
+  for (const kind of ["wrong", "not-important", "deleted"] as const) {
+    const hidden = hiddenIdsOf([
+      {
+        at: "2026-11-13T09:00:00.000Z",
+        schemaVersion: 1,
+        ...(kind === "deleted"
+          ? {
+              cuts: [],
+              kind,
+              oldHashes: [],
+              refs: [dinner.id],
+              said: "that goes",
+              shown: [],
+              withSources: false,
+            }
+          : { kind, observations: [dinner.id] }),
+      },
+    ]);
+    expect(inNoEpisode([fact], none, [dinner], hidden)).toEqual([]);
+  }
 });
 
 test("one fact deleted alone takes its episode's own words, never the other facts read from it, however old", () => {

@@ -1,0 +1,52 @@
+{
+  "files": {
+    "apps/ios/Kit/Sources/Library/CacheModels.swift": {
+      "name": "Transcription waiting reasons",
+      "description": "Defines why a conversation's words or summary are still waiting, such as an unavailable computer or a quiet phone."
+    },
+    "apps/ios/Kit/Sources/Library/LibraryCache.swift": {
+      "name": "Server feed cache",
+      "description": "Applies the server's change feed to the phone's library, keeping conversations and quiet ranges."
+    },
+    "apps/ios/Kit/Sources/Library/LibraryStore.swift": {
+      "name": "Phone library database",
+      "description": "Stores server feed rows, pending owner edits, location history, quiet ranges and imported audio in one SQLite database."
+    },
+    "apps/ios/Kit/Sources/Library/LibraryStore+ImportedAudio.swift": {
+      "name": "Imported audio cleanup",
+      "description": "Deletes a recording imported from the old app once the voice server confirms it holds the audio."
+    },
+    "apps/ios/Kit/Sources/Library/Models.swift": {
+      "name": "Phone library records",
+      "description": "Defines the records for imported recordings, location fixes and visits."
+    },
+    "apps/ios/Life/Playback/ClipAudio.swift": {
+      "name": "Voice clip downloads",
+      "description": "Fetches the server's cut of one voice as a cached audio file."
+    },
+    "apps/ios/Life/Playback/ConversationPlayer.swift": {
+      "name": "Recorded conversation player",
+      "description": "Plays a cited conversation's audio spans one after another, with play, duration and speed controls."
+    },
+    "apps/ios/Life/Playback/PlaybackStore.swift": {
+      "name": "Audio playback store",
+      "description": "Plays one clip or voice note at a time and marks played stretches so they are not transcribed again."
+    },
+    "apps/ios/Life/Playback/ReadAlong.swift": {
+      "name": "Read-along clip view",
+      "description": "Shows a spoken passage as words with a Play button, for voice clips and chat voice notes."
+    },
+    "apps/ios/Life/Playback/ReadAlongWords.swift": {
+      "name": "Highlighted spoken words",
+      "description": "Shows words lighting up as they are heard and seeks when one is tapped."
+    },
+    "apps/ios/Life/Playback/RecordingPlayer.swift": {
+      "name": "Cited recording player",
+      "description": "Loads a recording cited in an answer and shows either a read-along turn or the whole conversation player."
+    },
+    "apps/ios/Life/Playback/SpeedPill.swift": {
+      "name": "Playback speed button",
+      "description": "Shows a pill that steps between 1, 1.5 and 2 times speed on each tap."
+    }
+  }
+}

@@ -90,6 +90,9 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
         /// Internal to `ask_owner_to_unlock_host`'s card, beside `verifiesOwner`: his iPhone app unlocks his computer
         /// (`LifeStore.unlockHost`, its Face ID-signed grant) before answering with `ownerVerified: true`.
         public let unlocksHost: Bool?
+        /// "See my computer" on an agent's card: his tap opens his computer's screen here and answers nothing, so the
+        /// card waits for him, or for its agent to see it is done.
+        public let showsComputer: Bool?
         public let takes: Takes?
         /// His pick of it, alone and with no words, is his word that the card's step or matter is done: Life writes an
         /// `outdated` correction no code unsays, so the phone holds it for Undo wherever the card is shown.

@@ -1,0 +1,56 @@
+{
+  "files": {
+    "apps/server/src/host/processes/embedder-download.ts": {
+      "name": "Verified model download",
+      "description": "Downloads a model file with resume, allowed hosts only and checksum verification."
+    },
+    "apps/server/src/host/processes/embedder-model.ts": {
+      "name": "Search model download state",
+      "description": "Downloads the local search model after setup and tracks, cancels or disables it."
+    },
+    "apps/server/src/host/processes/process-logs.ts": {
+      "name": "Process log rotation",
+      "description": "Rotates each process log once it passes a size cap, keeping one old copy."
+    },
+    "apps/server/src/host/processes/running-code.ts": {
+      "name": "Restart on new code",
+      "description": "Waits until the code or the switched-on sources change so that a process can restart."
+    },
+    "apps/server/src/host/processes/speech-install-mac.ts": {
+      "name": "Mac speech install",
+      "description": "Downloads and installs local speech recognition on the Mac, doing nothing once it is done."
+    },
+    "apps/server/src/host/processes/supervised.ts": {
+      "name": "Supervised command list",
+      "description": "Lists the commands the hosts keep running, with restart delay and nightly interval."
+    },
+    "apps/server/src/host/processes/voice-recognition.ts": {
+      "name": "Voice recognition status",
+      "description": "Tells whether this computer can recognize voices now, for setup."
+    },
+    "apps/server/src/host/processes/voice-recordings-export.ts": {
+      "name": "Recording export and import",
+      "description": "Exports or imports voice recordings by running the voice server's own command."
+    },
+    "apps/server/src/host/processes/voice-switches.ts": {
+      "name": "Voice setting sync",
+      "description": "Passes the chosen model provider and transcription mode on to the voice server."
+    },
+    "apps/server/src/host/processes/voice.ts": {
+      "name": "Voice server processes",
+      "description": "Installs and runs the voice server, speaker recognition and embedder as background jobs."
+    },
+    "apps/server/src/host/processes/call-sound-spool.ts": {
+      "name": "Call sound upload queue",
+      "description": "Stores call sound on disk until the voice server has accepted it."
+    },
+    "apps/server/src/host/processes/call-sound.ts": {
+      "name": "Call recording process",
+      "description": "Runs the call sound helper while the setting is on, and uploads what it captures to the voice server."
+    },
+    "apps/server/src/host/processes/remember-screen.ts": {
+      "name": "Screen words process",
+      "description": "Runs the screen words reader while the owner keeps that setting on, and stores what it reads."
+    }
+  }
+}

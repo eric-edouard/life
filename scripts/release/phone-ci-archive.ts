@@ -15,7 +15,7 @@ import type { OtaTargetSpec } from "./ota-signing";
 
 const WORKFLOW = "phone-build.yml";
 const ARTIFACT = "phone-archive";
-// The job waits behind Life CI for the shared Mac slot (mac-slot-main), then for a free runner. With no Mac by then, this
+// One phone build runs at a time (mac-slot-phone), then waits for a free runner. With no Mac by then, this
 // Mac compiles; a job that started is never cut short by the time it queued. release-main.sh's bound holds both limits.
 const QUEUE_LIMIT: number = 15 * MIN;
 const RUN_MINUTES = 35;

@@ -1,4 +1,4 @@
-import { expect, test as it, onTestFinished, spyOn } from "bun:test";
+import { expect, test as it, onTestFinished } from "bun:test";
 import {
   chmodSync,
   existsSync,
@@ -375,10 +375,11 @@ it("init removes the half-made folder of a killed init, never one still running 
 it("init into a folder whose parent isn't there yet says nothing about leftovers", async () => {
   const root = mkdtempSync(join(tmpdir(), "life-init-no-parent-"));
   onTestFinished((): void => rmSync(root, { force: true, recursive: true }));
-  const said = spyOn(console, "error").mockImplementation(() => {});
-  onTestFinished((): void => said.mockRestore());
   const data = join(root, "not-yet", "Life");
-  await init({ email: [], name: "Taylor Example", phone: [] }, data);
+  const leftover = await init(
+    { email: [], name: "Taylor Example", phone: [] },
+    data
+  );
   expect(existsSync(data)).toBe(true);
-  expect(said).not.toHaveBeenCalled();
+  expect(leftover).toBeUndefined();
 });

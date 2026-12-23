@@ -1,5 +1,6 @@
 import AppKit
 @preconcurrency import ApplicationServices
+import AVFoundation
 import Carbon
 import Contacts
 import EventKit
@@ -41,12 +42,19 @@ func accessStatuses() -> [String: String] {
     case .notDetermined, .writeOnly: calendars = "missing"
     default: calendars = "refused"
     }
+    let microphone: String
+    switch AVCaptureDevice.authorizationStatus(for: .audio) {
+    case .authorized: microphone = "done"
+    case .notDetermined: microphone = "missing"
+    default: microphone = "refused"
+    }
     // Accessibility and Screen Recording have no refused: only System Settings turns them on.
     return [
         "accessibility": AXIsProcessTrusted() ? "done" : "missing",
         "automation": messagesAutomation(),
         "calendars": calendars,
         "contacts": contacts,
+        "microphone": microphone,
         "photos": photos,
         "screen_recording": CGPreflightScreenCaptureAccess() ? "done" : "missing",
     ]
@@ -76,6 +84,11 @@ func accessStatuses() -> [String: String] {
             fail(error.localizedDescription)
         }
         _ = messagesAutomation(ask: true)
+    case "microphone":
+        _ = await AVCaptureDevice.requestAccess(for: .audio)
+    case "screen_recording":
+        // The system's alert the first time only, which lists Life in the pane: nothing to wait for.
+        _ = CGRequestScreenCaptureAccess()
     case "accessibility":
         // The system's alert, which opens the pane: nothing to wait for.
         let prompt = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String

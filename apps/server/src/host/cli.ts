@@ -28,6 +28,7 @@ import { stage } from "./backups/export";
 import { buildArchiveCommand } from "./commands/archive-command";
 import { buildBackupCommand } from "./commands/backup-command";
 import { buildBridgeCommand } from "./commands/bridge-command";
+import { buildCallSoundCommand } from "./commands/call-sound-command";
 import { buildChatMarksCommand } from "./commands/chat-marks-command";
 import { buildChatSyncCommand } from "./commands/chat-sync-command";
 import type { ExitSlot } from "./commands/cli-output";
@@ -38,6 +39,7 @@ import {
   setExit,
 } from "./commands/cli-output";
 import { buildComputerCommand } from "./commands/computer-command";
+import { buildComputerScreenCommand } from "./commands/computer-screen-command";
 import { buildDesignCommand } from "./commands/design-command";
 import {
   addPairedAppsSubcommands,
@@ -278,9 +280,11 @@ export function buildProgram(
     buildArchiveCommand,
     buildBackupCommand,
     buildBridgeCommand,
+    buildCallSoundCommand,
     buildChatMarksCommand,
     buildChatSyncCommand,
     buildComputerCommand,
+    buildComputerScreenCommand,
     buildDesignCommand,
     buildEventsCommand,
     buildImessageAutomationCommand,
@@ -544,7 +548,11 @@ export function buildProgram(
           });
           const neverSleep =
             v.neverSleep === undefined ? undefined : v.neverSleep === "true";
-          await init({ email: v.email, name: v.name, phone: phones });
+          const leftover = await init({
+            email: v.email,
+            name: v.name,
+            phone: phones,
+          });
           await changeBySetup(
             initialChangesOf(choice, before, v.language, neverSleep, {
               capableLocalVoice:
@@ -552,7 +560,9 @@ export function buildProgram(
             }),
             choice
           );
-          console.log("Life: data ready");
+          console.log(
+            `Life: data ready${leftover === undefined ? "" : `; ${leftover}`}`
+          );
           return 0;
         }
       )

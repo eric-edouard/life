@@ -217,6 +217,25 @@ struct SetupReplayGateway: WebAddressGateway {
         #expect(setup.backupKey == "MADE-UP-KEY" && !setup.isKeyUnread && !setup.isKeyReadFailed)
     }
 
+    @Test(
+        "setup-pair-again: Pair an app after a phone paired in this same setup shows a new code, never the last phone")
+    func pairPageOpensAfresh() async throws {
+        let replay = try Replay()
+        replay.replies["pair --link"] = (0, "https://example.test/pair?code=ABC123\n", "")
+        let setup = replay.setup(step: .pair)
+        defer { replay.supervisor.stop(); setup.pause() }
+        await setup.refresh()
+        setup.enterPair()
+        try await eventually { setup.pairingCode == "ABC123" }
+        replay.info = try answer(paired: true, wanted: [])
+        await setup.refresh()
+        #expect(setup.pairMode == .paired && setup.closingState == .connected && setup.pairingCode.isEmpty)
+
+        setup.openPage("pair")
+        #expect(setup.step == .pair && setup.pairMode == .app && setup.closingState == nil)
+        try await eventually { setup.pairingCode == "ABC123" }
+    }
+
     @Test("setup-backup-key-hung: a key read that hangs is ended at its limit, said, and asked for again")
     func hungKeyReadEnds() async throws {
         let replay = try Replay()
@@ -760,6 +779,8 @@ func replayEverySetupPage() async throws {
     await setup.refresh()
     #expect(setup.step == .computer)
     setup.begin()
+    #expect(setup.step == .computerScreen)
+    await setup.leaveScreenOff()
     #expect(setup.step == .you)
     setup.name = "Sample Owner"
     #expect(setup.youAnswer != nil)
@@ -1175,9 +1196,9 @@ internal func claudeSignInCancel() async throws {
 internal func aiChangeKeepsTheWorkingOne() async throws {
     let replay: Replay = try replayOnClaude()
     let (gate, release): (AsyncStream<Void>, AsyncStream<Void>.Continuation) = AsyncStream<Void>.makeStream()
-    var isHeld = true
+    // Held until `release` ends it, and never after.
     let stream: @MainActor ([String], @escaping @MainActor (String) -> Void) async -> Int32 = { args, _ in
-        if isHeld, args == ["sign-in", "codex"] { for await _ in gate { break } }
+        if args == ["sign-in", "codex"] { for await _ in gate { break } }
         return 0
     }
     let setup: Setup = replay.setup(step: .ai, streamHandler: stream)
@@ -1205,7 +1226,6 @@ internal func aiChangeKeepsTheWorkingOne() async throws {
     #expect(setup.aiCardStatus("claude") == .inUse && setup.aiCardStatus("codex") == .setUp)
 
     // Signed in, it is saved.
-    isHeld = false
     await setup.pick(.codexCLI)
     #expect(replay.ran.contains(["ai", "codex"]) && setup.configuredEngine == "codex" && !setup.needsAICommand)
     #expect(setup.flows["ai"]?.done == true && setup.aiAnswer == "Continue")
@@ -1247,9 +1267,9 @@ internal func aiChangeToBothWaitsForClaude() async throws {
             ["state": "working", "requirements": [["with": "openrouter", "kind": "credits", "done": true]]])
     ]
     let (gate, release): (AsyncStream<Void>, AsyncStream<Void>.Continuation) = AsyncStream<Void>.makeStream()
-    var isHeld = true
+    // Held until `release` ends it, and never after.
     let stream: @MainActor ([String], @escaping @MainActor (String) -> Void) async -> Int32 = { args, _ in
-        if isHeld, args == ["sign-in", "claude"] { for await _ in gate { break } }
+        if args == ["sign-in", "claude"] { for await _ in gate { break } }
         return 0
     }
     let setup: Setup = replay.setup(step: .ai, streamHandler: stream)
@@ -1267,7 +1287,6 @@ internal func aiChangeToBothWaitsForClaude() async throws {
     #expect(setup.flows["ai"]?.failed == true && setup.flows["ai"]?.done != true)
     #expect(!replay.ran.contains { $0.first == "ai" } && setup.configuredEngine == "openrouter")
 
-    isHeld = false
     await setup.runFlow("ai")
     #expect(replay.ran.contains(["ai", "both"]) && setup.flows["ai"]?.done == true)
 }
@@ -1488,6 +1507,7 @@ internal func wp1IdentityConfirmationAndSuggestedEmail() async throws {
     #expect(setup.suggestedEmail == "hidden-icloud@example.test")
     #expect(setup.email.isEmpty)
     setup.begin()
+    setup.advance()
     #expect(setup.step == .you)
     setup.name = "Sample Person"
     setup.confirmYou()
@@ -1526,6 +1546,7 @@ internal func wp1IdentityConfirmationAndSuggestedEmail() async throws {
     defer { releaseGrant.finish(); grantReplay.supervisor.stop(); grantSetup.pause() }
     await grantSetup.refresh()
     grantSetup.begin()
+    grantSetup.advance()
     grantSetup.name = "Sample Person"
     grantSetup.confirmYou()
     let pickTask: Task<Void, Never> = Task { await grantSetup.pick(.claude) }
@@ -2090,7 +2111,7 @@ internal func preInitDeepLinkAndAlwaysOnPersistence() async throws {
     #expect(SetupStep.shown(reached: .ai, firstRun: firstRun, explicit: .ai, live: liveWithFDA) == .fullDiskAccess)
 
     // 2. Opening life-setup://ai before init with Full Disk Access missing clamps to .fullDiskAccess (non-explicit),
-    // refuses init, and auto-advances cleanly to .you once Full Disk Access is granted.
+    // refuses init, and auto-advances cleanly to the next page once Full Disk Access is granted.
     let missingFDA = try Replay(started: false, fullDiskAccess: false)
     defer { missingFDA.supervisor.stop() }
     let blockedSetup = missingFDA.setup(pageID: "ai")
@@ -2103,7 +2124,7 @@ internal func preInitDeepLinkAndAlwaysOnPersistence() async throws {
     #expect(!missingFDA.ran.contains { $0.first == "init" })
     missingFDA.info = try answer(started: false, paired: false, wanted: [], fullDiskAccess: true)
     await blockedSetup.refresh()
-    #expect(blockedSetup.step == .you)
+    #expect(blockedSetup.step == .computerScreen)
 
     // 3. With Full Disk Access granted before init, both life-setup://pair and life-setup://ai land on YouStep so Always On is disclosed.
     let withFDA = try Replay(started: false, fullDiskAccess: true)

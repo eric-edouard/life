@@ -51,6 +51,7 @@ const readers: ObserverReaders = {
   projects: () => Promise.resolve([]),
   search: (req) => Promise.resolve(unavailable(req)),
   source: () => Promise.resolve(undefined),
+  turnsNear: () => Promise.resolve([]),
   unit: (req) =>
     Promise.resolve({
       fresh: { [TURN]: { text: PAID } },

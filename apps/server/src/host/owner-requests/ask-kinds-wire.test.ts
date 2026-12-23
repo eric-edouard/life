@@ -45,11 +45,12 @@ beforeEach(() => {
   rmSync(OWNER_REQUESTS, { force: true });
   setSettings({
     appointmentsCalendar: { account: "me@example.com", calendar: "Life" },
+    host: { screenOnPhone: true },
   });
 });
 afterEach(() => {
   rmSync(OWNER_REQUESTS, { force: true });
-  setSettings({ appointmentsCalendar: null });
+  setSettings({ appointmentsCalendar: null, host: null });
 });
 
 const NEEDS: Record<(typeof NEED_KINDS)[number], RequestNeed> = {
@@ -314,6 +315,26 @@ test("the card parts beyond its question: quick edits, what changed, and each op
       { verifiesOwner: true }
     )
   ).id;
+  // An agent's card only his hands can go on with: "See my computer" opens its screen on his phone and answers nothing.
+  const seen = (
+    await submitOwnerRequest(
+      "planner",
+      {
+        ask: "Solve the check on your computer",
+        context: "The booking page asks if you are human.",
+        deadline: new Date(Date.now() + 2 * DAY).toISOString(),
+        onSilence: null,
+        options: [
+          { id: "see", label: "See my computer", showsComputer: true },
+          { id: "done", label: "Done" },
+        ],
+        question: "Solve the check so the booking can go on?",
+        title: "Your computer needs you",
+      },
+      undefined,
+      read
+    )
+  ).id;
   // Every card but the one his change replaced.
   const open = agentQuestionsNow().filter((d) => d.id !== changed);
   expect(open.map((d) => d.id)).toEqual([
@@ -323,6 +344,7 @@ test("the card parts beyond its question: quick edits, what changed, and each op
     revised,
     faceId,
     unlock,
+    seen,
   ]);
   // Each as the inbox holds it (the shape `read_life_conversation` gives an open ask's `card`).
   expectWire(

@@ -1,0 +1,32 @@
+{
+  "files": {
+    "apps/server/src/agent-service/assignments/assignment-power.ts": {
+      "name": "Turn power by author",
+      "description": "Gives a turn full power or read-only access depending on who started its work."
+    },
+    "apps/server/src/agent-service/owner-requests/spending-stop.ts": {
+      "name": "Assignment spending stop",
+      "description": "Stops an assignment at its spending limit and resumes only when the owner approves."
+    },
+    "apps/server/src/agent-service/registered-agent-tools/turn-refusal.ts": {
+      "name": "Agent tool refusals",
+      "description": "Refuses a tool call when the turn's state forbids it, such as unread words from the owner."
+    },
+    "apps/server/src/agent-service/runtimes/send-guard-env.ts": {
+      "name": "Send guard setup",
+      "description": "Installs the send guard as the agent server's tool hook and passes it the owner's addresses."
+    },
+    "apps/server/src/agent-service/runtimes/send-guard-hook.ts": {
+      "name": "Send guard hook",
+      "description": "Refuses forbidden tool calls before they run, failing closed, and records agent acts afterwards."
+    },
+    "apps/server/src/agent-service/runtimes/send-guard.ts": {
+      "name": "Send guard rules",
+      "description": "Decides which tool calls would send something in the owner's name and must be refused."
+    },
+    "apps/server/src/memory/matters/matter-scope.ts": {
+      "name": "Matter agent limits",
+      "description": "Finds a matter's areas and projects and which agent accounts may see its work."
+    }
+  }
+}

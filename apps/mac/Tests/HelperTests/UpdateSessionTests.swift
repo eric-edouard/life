@@ -261,6 +261,20 @@ import Testing
         let lock = try #require(Transaction.watchLock(in: folder))
         heal()
         #expect(Files.read(Transaction.self, file)?.phase == .validating && started == 0)
+        // Life quit while downloading: the watcher ends the attempt now, not an hour later. After the hand-over it goes on.
+        let cancel = folder.appending(path: "cancel")
+        let install = folder.appending(path: "install")
+        #expect(!FileManager.default.fileExists(atPath: cancel.path))
+        tx.phase = .installing
+        try Files.saveDurably(tx, file)
+        try Files.save(Files.now, install)
+        heal()
+        #expect(!FileManager.default.fileExists(atPath: cancel.path))
+        Files.remove(install)
+        heal()
+        #expect(Files.read(UUID.self, cancel) == tx.id && started == 0)
+        tx.phase = .validating
+        try Files.saveDurably(tx, file)
         close(lock)
 
         // Nobody watches and no watcher starts.

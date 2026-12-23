@@ -72,7 +72,11 @@ function newestPassages(db: Db) {
           turn.speakerLabel,
           turn.turnIndex
         );
-        const { text } = shownWords(turn, row?.status === "media", quiet);
+        const { text } = shownWords(
+          turn,
+          row?.status === "media",
+          quiet(jobId)
+        );
         return text.trim() ? [{ row, text, turn }] : [];
       }),
     }))

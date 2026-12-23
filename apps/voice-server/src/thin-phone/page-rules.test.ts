@@ -11,7 +11,7 @@ import {
   omiRecord,
   pagesOf,
   pieces,
-  placeOmi,
+  placePages,
   runEnd,
   sileroSpeech,
   unheld,
@@ -33,11 +33,12 @@ const records = Array.from({ length: bin.length / 444 }, (_, i) => {
   }
   return record;
 });
-const spans = placeOmi(
+const spans = placePages(
   records.map((r, index) => ({
     index,
     packets: r.frames.length,
     stampMs: r.stampMs,
+    stepMs: 1000,
   }))
 );
 
@@ -175,8 +176,9 @@ test("placing records: back to back within a step, a short silence kept, a jump 
     index,
     packets,
     stampMs,
+    stepMs: 1000,
   });
-  const placed = placeOmi([
+  const placed = placePages([
     page(0, t),
     page(1, t), // same second: right after
     page(2, t + 1000), // 800 ms later by its stamp, within the step: back to back
@@ -199,7 +201,7 @@ test("placing records: back to back within a step, a short silence kept, a jump 
     t + 1800,
   ]);
   // Continuing from what was placed before.
-  expect(placeOmi([page(9, t + 600)], { end: t + 500, page: 8 })).toEqual([
+  expect(placePages([page(9, t + 600)], { end: t + 500, page: 8 })).toEqual([
     { breaks: [], runs: [{ packets: 5, page: 9, start: t + 500 }] },
   ]);
 });

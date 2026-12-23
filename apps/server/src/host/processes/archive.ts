@@ -25,6 +25,7 @@ import {
 import type { Copied } from "../../sources/shared/contract";
 import { supervisedJob } from "../health/job-status";
 import { hostPlatform } from "../platform/host-platform";
+import { screenWords } from "./remember-screen";
 import { readRunning } from "./running-code";
 
 // Keeps every WhatsApp, LINE, Telegram, Instagram, Messenger and LinkedIn message the bridges
@@ -339,6 +340,9 @@ export async function runArchive(
     : hostPlatform.listenForWhatsapp(() =>
         touch(MESSAGES_ARRIVED, "archive.messages_arrived")
       );
+  // Beside the copies: this process is the archive's one writer, and a child of Life.app, whose Screen Recording it needs.
+  const readingScreen = once ? undefined : screenWords().run(stop.signal);
+  let isStopped = false;
   try {
     await runArchiveLoop({
       failing,
@@ -348,11 +352,14 @@ export async function runArchive(
       signal: stop.signal,
     });
   } finally {
+    isStopped = stop.signal.aborted;
+    stop.abort();
+    await readingScreen;
     await stopLinked?.();
     process.off("SIGTERM", onStop);
     process.off("SIGINT", onStop);
   }
-  return { state: once || stop.signal.aborted ? "stopped" : "restarting" };
+  return { state: once || isStopped ? "stopped" : "restarting" };
 }
 
 /**

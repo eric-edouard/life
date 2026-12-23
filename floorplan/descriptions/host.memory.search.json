@@ -1,0 +1,52 @@
+{
+  "files": {
+    "apps/server/src/host/search/search-in-worker.ts": {
+      "name": "Search worker launcher",
+      "description": "Runs a search in a worker thread so database work does not block the gateway."
+    },
+    "apps/server/src/host/search/search-worker.ts": {
+      "name": "Search worker thread",
+      "description": "Answers one search inside a worker thread."
+    },
+    "apps/server/src/memory/search/chat-hits.ts": {
+      "name": "Chat and mail search results",
+      "description": "Ranks matching chat passages and mail threads and formats them with the sender's name."
+    },
+    "apps/server/src/memory/search/chat-search-index.ts": {
+      "name": "Chat message search index",
+      "description": "Keeps a rebuildable index of chat message text and searches it for every given word."
+    },
+    "apps/server/src/memory/search/index-dirty.ts": {
+      "name": "Changed rows to reindex",
+      "description": "Works out which units, episodes, observations and people changed and must be indexed again."
+    },
+    "apps/server/src/memory/search/index-rows.ts": {
+      "name": "Search result lines",
+      "description": "Turns indexed episodes, observations and units into the lines that a search prints."
+    },
+    "apps/server/src/memory/search/index-writer.ts": {
+      "name": "Memory index writer",
+      "description": "Writes changed units, episodes, observations and summaries into the search index."
+    },
+    "apps/server/src/memory/search/search.ts": {
+      "name": "Memory search",
+      "description": "Searches episodes, observations, recordings, chats and mail by meaning and by words, and merges the rankings."
+    },
+    "apps/server/src/memory/search/summary-index-work.ts": {
+      "name": "Summary reindex check",
+      "description": "Works out whether conversation summaries changed and need indexing again."
+    },
+    "apps/server/src/memory/search/text-match.ts": {
+      "name": "Word matching",
+      "description": "Checks that a text holds every query word and trims long text to the matching lines."
+    },
+    "apps/server/src/memory/search/vectors.ts": {
+      "name": "Meaning search vectors",
+      "description": "Embeds new texts and queries locally and finds the passages nearest in meaning."
+    },
+    "apps/server/src/memory/search/screen-words-read.ts": {
+      "name": "Screen words search",
+      "description": "Finds words that were on the screen for the owner's own questions, without what the owner deleted."
+    }
+  }
+}

@@ -1,0 +1,92 @@
+{
+  "files": {
+    "apps/android/api/build.gradle.kts": {
+      "name": "Android API client build",
+      "description": "Generates the phone's upload client from the voice server contract, trimmed to the calls it makes."
+    },
+    "apps/android/app/build.gradle.kts": {
+      "name": "Android app build settings",
+      "description": "Sets the Android app's id, version limits and dependencies."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/Bands.kt": {
+      "name": "Flash generation page bands",
+      "description": "Gives each new life of the pendant's flash its own page number range."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/BootReceiver.kt": {
+      "name": "Restart after reboot",
+      "description": "Restarts pendant sync after a reboot if it was left on and Bluetooth is still permitted."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/Brand.kt": {
+      "name": "Android brand colors",
+      "description": "Holds Life's colors for the Android screens."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/connector/LifeAPI.kt": {
+      "name": "Android Life tool calls",
+      "description": "Calls the host's tools for the thread, asks and answers with typed results."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/connector/LifeOAuth.kt": {
+      "name": "Android sign-in with pairing code",
+      "description": "Signs the phone in to the host using a pairing code."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/connector/MCPClient.kt": {
+      "name": "Android connector requests",
+      "description": "Posts tool calls to the host and reads plain or streamed replies."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/DrainedRun.kt": {
+      "name": "Safe pendant advance point",
+      "description": "Works out how far the pendant may free records without skipping any that were not stored."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/MainActivity.kt": {
+      "name": "Android main screen",
+      "description": "Shows the thread with the recorder and pairing sheets."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/Omi.kt": {
+      "name": "Pendant Bluetooth protocol",
+      "description": "Defines the pendant's Bluetooth commands and decodes its replies."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/OmiDrain.kt": {
+      "name": "Pendant record download",
+      "description": "Connects to the pendant, reads its stored audio records and saves them on the phone."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/Outbox.kt": {
+      "name": "Pending upload files",
+      "description": "Keeps downloaded pendant records in files until the server has them."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/Pairing.kt": {
+      "name": "Android pairing link",
+      "description": "Parses the computer's pairing link into host and voice server credentials."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/Sheets.kt": {
+      "name": "Recorder and pairing sheets",
+      "description": "Shows the top bar and the recorder and pairing panels over the thread."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/Store.kt": {
+      "name": "Android app preferences",
+      "description": "Stores pairings, the paired pendant, sync progress and the status shown on screen."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/SyncService.kt": {
+      "name": "Background sync service",
+      "description": "Drains the pendant and uploads records on a repeating cycle while Android shows a notification."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/SyncSetting.kt": {
+      "name": "Sync switch reconciliation",
+      "description": "Decides whether the phone or the host setting wins for the pendant sync switch."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/ThreadScreen.kt": {
+      "name": "Android thread view",
+      "description": "Shows the thread with Life and sends asks and card answers."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/Uploader.kt": {
+      "name": "Pendant record upload",
+      "description": "Uploads saved records to the voice server, oldest first."
+    },
+    "apps/android/build.gradle.kts": {
+      "name": "Android shared build plugins",
+      "description": "Declares the build plugins used by the Android modules."
+    },
+    "apps/android/settings.gradle.kts": {
+      "name": "Android project modules",
+      "description": "Sets where dependencies come from and includes the app and API modules."
+    }
+  }
+}

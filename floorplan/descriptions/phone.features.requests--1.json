@@ -1,0 +1,164 @@
+{
+  "files": {
+    "apps/ios/Kit/Sources/LifeActions/ActionBook.swift": {
+      "name": "Action state per pairing",
+      "description": "Keeps the state of each tapped action, starting empty after a new pairing."
+    },
+    "apps/ios/Kit/Sources/LifeActions/ActionRuns.swift": {
+      "name": "Running action tracking",
+      "description": "Starts actions under a key, applies their events in order and gives up when the computer stays silent."
+    },
+    "apps/ios/Kit/Sources/LifeActions/LifeActions.swift": {
+      "name": "Owner action calls",
+      "description": "Runs each kind of tapped action, turns results into states and decides what may be retried."
+    },
+    "apps/ios/Life/Items/AnswerPills.swift": {
+      "name": "Answer buttons",
+      "description": "Shows a request's answer options as pills, highlighting only an evidence-backed recommendation."
+    },
+    "apps/ios/Life/Items/ArtifactPreviewPage.swift": {
+      "name": "Artifact preview page",
+      "description": "Shows a private artifact from Ask Life in an isolated web view with network access blocked."
+    },
+    "apps/ios/Life/Items/AskActionsSection.swift": {
+      "name": "Inline answers with progress",
+      "description": "Shows a request's answer options under its card, with progress, errors, Later and Undo."
+    },
+    "apps/ios/Life/Items/AskComponents.swift": {
+      "name": "Right-aligned wrapping layout",
+      "description": "Lays out views in lines that wrap, each line aligned right."
+    },
+    "apps/ios/Life/Items/AskHeader.swift": {
+      "name": "Request page header",
+      "description": "Shows a request's matter link, person, title and current status."
+    },
+    "apps/ios/Life/Items/AskLook.swift": {
+      "name": "Guess card presentation",
+      "description": "Chooses the title, body and answers for each kind of Life's own questions, with a banking app link."
+    },
+    "apps/ios/Life/Items/CardFullScreenView.swift": {
+      "name": "Full-screen request page",
+      "description": "Shows one request in full, with its draft, chat context and answers, on phone and Duo layouts."
+    },
+    "apps/ios/Life/Items/CardList.swift": {
+      "name": "Request list",
+      "description": "Shows a list of requests as text links, grouping voices and matter links."
+    },
+    "apps/ios/Life/Items/CardMoreMenu.swift": {
+      "name": "Card overflow menu",
+      "description": "Shows Drop and other closing actions in a top-right menu with their consequences."
+    },
+    "apps/ios/Life/Items/ChatLinkRow.swift": {
+      "name": "Thread link row",
+      "description": "Shows a compact row with an icon that opens a request, matter or voice item."
+    },
+    "apps/ios/Life/Items/ComputerHandoffStatusView.swift": {
+      "name": "Computer handoff status",
+      "description": "Shows whether a step is still waiting for the computer or already shown there."
+    },
+    "apps/ios/Life/Items/ComputerSurfacePreview.swift": {
+      "name": "Desktop location illustration",
+      "description": "Draws where on the computer screen a handed-off step appeared."
+    },
+    "apps/ios/Life/Items/DraftAnswerBar.swift": {
+      "name": "Draft answer buttons",
+      "description": "Shows the Send button naming the recipient, Later and the other draft answers."
+    },
+    "apps/ios/Life/Items/DraftCard.swift": {
+      "name": "Message draft card",
+      "description": "Shows a draft with its answers and sends it through the shared send path, wherever it appears."
+    },
+    "apps/ios/Life/Items/EarlierDraftRow.swift": {
+      "name": "Replaced draft row",
+      "description": "Shows an earlier draft version faded above its replacement, with why it changed."
+    },
+    "apps/ios/Life/Items/EditChips.swift": {
+      "name": "Draft quick edits",
+      "description": "Shows up to three one-tap edit suggestions under a draft."
+    },
+    "apps/ios/Life/Items/FilePage.swift": {
+      "name": "File viewer page",
+      "description": "Shows a file full screen, with photo zoom or the system document preview."
+    },
+    "apps/ios/Life/Items/InboxTab.swift": {
+      "name": "Inbox tab",
+      "description": "Lists the requests waiting on the owner in sections."
+    },
+    "apps/ios/Life/Items/ItemRow.swift": {
+      "name": "Request link in thread",
+      "description": "Shows a request as a link with a status dot that opens the full page."
+    },
+    "apps/ios/Life/Items/LinkCard.swift": {
+      "name": "Destination link card",
+      "description": "Shows a link styled as its destination site, with the key fact before tapping."
+    },
+    "apps/ios/Life/Items/MatterBreadcrumbLink.swift": {
+      "name": "Matter link pill",
+      "description": "Shows a small pill with a matter's title that opens it."
+    },
+    "apps/ios/Life/Items/MatterCodingStrip.swift": {
+      "name": "Matter agent status strip",
+      "description": "Shows the agent working on a matter, its state, last result and link."
+    },
+    "apps/ios/Life/Items/MatterControlBar.swift": {
+      "name": "Who moves next control",
+      "description": "Shows who acts next on a matter and lets the owner take it over or hand it back."
+    },
+    "apps/ios/Life/Items/MatterConversationList.swift": {
+      "name": "Matter instructions said",
+      "description": "Lists the words the owner said about a matter, with times and redraft marks."
+    },
+    "apps/ios/Life/Items/MatterEvidenceRow.swift": {
+      "name": "Matter source quote",
+      "description": "Shows a matter source's exact quote and time, opening the source or playing its audio."
+    },
+    "apps/ios/Life/Items/MatterFullScreenView.swift": {
+      "name": "Full-screen matter page",
+      "description": "Shows a matter's ending, who moves next, drafts, open requests and how it closed."
+    },
+    "apps/ios/Life/Items/MatterLinkRow.swift": {
+      "name": "Matter link in lists",
+      "description": "Shows a matter as a row with its icon that opens its page."
+    },
+    "apps/ios/Life/Items/MatterProof.swift": {
+      "name": "Matter closing proof",
+      "description": "Shows or hides the sources that justified closing a matter."
+    },
+    "apps/ios/Life/Items/MatterSectionHeading.swift": {
+      "name": "Matter page section title",
+      "description": "Shows a section heading on the matter page."
+    },
+    "apps/ios/Life/Items/MatterStepRow.swift": {
+      "name": "Matter step row",
+      "description": "Shows one step of a matter, done or open, with its day, person and quote."
+    },
+    "apps/ios/Life/Items/MatterWaitStrip.swift": {
+      "name": "Matter waiting notice",
+      "description": "Shows what a matter is waiting for."
+    },
+    "apps/ios/Life/Items/Notices.swift": {
+      "name": "Loading notification notice",
+      "description": "Shows that Life's words are being read after a notification tap."
+    },
+    "apps/ios/Life/Items/PeopleRow.swift": {
+      "name": "Confirm people link",
+      "description": "Shows a link to confirm the guessed people still awaiting an answer."
+    },
+    "apps/ios/Life/Items/PicturesBlock.swift": {
+      "name": "People pictures row",
+      "description": "Shows a scrolling row of people's pictures that open their profiles."
+    },
+    "apps/ios/Life/Items/QueuedAnswerView.swift": {
+      "name": "Queued answer notice",
+      "description": "Shows an answer waiting for the computer to come back, with a Cancel button."
+    },
+    "apps/ios/Life/Items/SignInField.swift": {
+      "name": "Password and code field",
+      "description": "Shows one sign-in input that supports AutoFill."
+    },
+    "apps/ios/Life/Items/SignInForm.swift": {
+      "name": "Website sign-in form",
+      "description": "Shows matching saved logins and a manual account and password form on a sign-in card."
+    }
+  }
+}

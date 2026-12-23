@@ -117,6 +117,21 @@
   "liveActivity": {
     "aps": {
       "content-state": {
+        "asked": "What is on tomorrow",
+        "id": "59357cc1-6eb5-438d-88c2-85fc9484d6c0",
+        "joinsUntil": 819692802.5,
+        "phase": {
+          "answering": {
+            "entry": 4127,
+            "step": "Reading the calendar"
+          }
+        },
+        "wakes": [
+          {
+            "end": 819692802.5,
+            "start": 819692800
+          }
+        ],
         "agentCount": 2,
         "agents": [
           {
@@ -136,7 +151,6 @@
         "agentsLead": false,
         "needs": "faceID",
         "at": 819692805,
-        "id": "59357cc1-6eb5-438d-88c2-85fc9484d6c0",
         "lead": {
           "heyLife": {
             "state": {
@@ -162,6 +176,54 @@
       "event": "update",
       "timestamp": 1798000005,
       "stale-date": 1798000665
+    }
+  },
+  "heyLife.activity": {
+    "aps": {
+      "content-state": {
+        "asked": "What is on tomorrow",
+        "id": "59357cc1-6eb5-438d-88c2-85fc9484d6c0",
+        "joinsUntil": 819692802.5,
+        "phase": {
+          "answering": {
+            "entry": 4127,
+            "step": "Reading the calendar"
+          }
+        },
+        "wakes": [
+          {
+            "end": 819692802.5,
+            "start": 819692800
+          }
+        ],
+        "agentCount": 0,
+        "agents": [],
+        "agentsLead": false,
+        "at": 819692805,
+        "lead": {
+          "heyLife": {
+            "state": {
+              "asked": "What is on tomorrow",
+              "id": "59357cc1-6eb5-438d-88c2-85fc9484d6c0",
+              "joinsUntil": 819692802.5,
+              "phase": {
+                "answering": {
+                  "entry": 4127,
+                  "step": "Reading the calendar"
+                }
+              },
+              "wakes": [
+                {
+                  "end": 819692802.5,
+                  "start": 819692800
+                }
+              ]
+            }
+          }
+        }
+      },
+      "event": "update",
+      "timestamp": 1798000005
     }
   },
   "liveActivity.typed": {

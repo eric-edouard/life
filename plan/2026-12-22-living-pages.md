@@ -73,8 +73,12 @@ matters, what a session would have; the first two got everything there was.
    the main session's provider with each ask, so `SECURITY.md` says so in the same PR.
 
 Not built: editing in place, a nightly check (a rebuild has nothing to contradict), a page of the owner's exact place
-by the minute (the episodes carry places), facts of units in no episode (16% of them), names guessed by voice naming,
+by the minute (the episodes carry places), names guessed by voice naming,
 a setting.
+
+Changed on the live check of 23 Dec 2026: facts of units in no episode were left out (16% of them, 20% live). A page still
+said a request was pending five days after a mail told it was granted, with two more since, none of them in an episode. They now come under
+the page's text, 30 days of them, cited as the page.
 
 ## Deletions
 
