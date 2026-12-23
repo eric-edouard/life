@@ -108,13 +108,14 @@ class Store(context: Context) {
     private val macLink by lazy { AppMacLink.of(context) }
     private val client by lazy { MCPClient(pairing, macLink::client) }
 
-    /** A pairing with Life ended, the app open or not: its notifications and its kept pages go. */
+    /** A pairing with Life ended, the app open or not: its notifications, its kept pages and what he put away go. */
     private fun left() {
         notices.clear()
         cardNotices.clear()
         computerNotice.clear()
         reads.dropOthers()
         files.dropOthers()
+        settings.forgetReminders()
     }
 
     /** Life's connector under the pairing held now; null when not paired. */

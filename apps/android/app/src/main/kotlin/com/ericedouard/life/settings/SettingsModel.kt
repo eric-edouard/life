@@ -36,9 +36,13 @@ class SettingsModel(
     var view by mutableStateOf<SettingsView?>(null)
         private set
     /** Why the last read failed; `view` may then be old. */
-    var problem by mutableStateOf<String?>(null)
+    var failure by mutableStateOf<LifeError?>(null)
         private set
+    val problem: String? get() = failure?.reason
     var integrations by mutableStateOf<List<Integration>?>(null)
+        private set
+    /** Why their last read failed; `integrations` may then be old. */
+    var integrationsFailure by mutableStateOf<LifeError?>(null)
         private set
     /** Waiting for his yes or no (`answer`). */
     var question by mutableStateOf<SettingQuestion?>(null)
@@ -58,6 +62,8 @@ class SettingsModel(
     /** The pairing what is held belongs to. */
     private var pairingId: String? = null
     private var asked = 0
+    private var integrationsAsked = 0
+    private var integrationsLanded = 0
     /** The read `view` came from: another number, and Life has answered since. */
     var landed by mutableIntStateOf(0)
         private set
@@ -70,8 +76,9 @@ class SettingsModel(
         if (api?.pairingId != pairingId) {
             pairingId = api?.pairingId
             view = null
-            problem = null
+            failure = null
             integrations = null
+            integrationsFailure = null
             question = null
             picked.clear()
             standing.clear()
@@ -121,12 +128,18 @@ class SettingsModel(
     /** What he connected, for what needs him on Settings' home. */
     suspend fun refreshIntegrations() {
         val api = current() ?: return
-        try {
-            val read = api.readIntegrations()
-            if (holds(api)) integrations = read
-        } catch (_: LifeError) {
-            // What is held stays; the home says "All good" only once this was read.
+        val mine = ++integrationsAsked
+        val (read, why) = try {
+            api.readIntegrations() to null
+        } catch (e: LifeError) {
+            null to e
         }
+        // One asked later already ended.
+        if (!holds(api) || mine < integrationsLanded) return
+        integrationsLanded = mine
+        // What is held stays, as old as it is.
+        if (read != null) integrations = read
+        integrationsFailure = why
     }
 
     private suspend fun read(api: LifeAPI): SettingsView? {
@@ -136,7 +149,7 @@ class SettingsModel(
         val read = try {
             api.readSettings(held)
         } catch (e: LifeError) {
-            if (holds(api)) problem = e.reason
+            if (holds(api) && mine > landed) failure = e
             return null
         }
         if (!holds(api)) return null
@@ -145,7 +158,7 @@ class SettingsModel(
             landed = mine
             shownAfter = after
             view = read
-            problem = null
+            failure = null
             picked.keys.removeAll { !saves.isBusy(it) }
             // Life has it, however that was learned: from here on Life's own value shows.
             standing.keys.removeAll { read.setting(it)?.value == standing[it] }
@@ -218,6 +231,8 @@ class SettingsModel(
                     send = { send(api, key, it, confirmed) },
                 )
                 end(api, key, mine, save)
+                // Paired again meanwhile: how the last computer's change ended is said to nobody.
+                if (!holds(api)) return@launch
                 when (save) {
                     SettingSave.Saved -> kept()
                     is SettingSave.Refused -> lost(save.why)

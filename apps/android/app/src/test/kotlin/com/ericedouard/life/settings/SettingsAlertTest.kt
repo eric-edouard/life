@@ -1,5 +1,6 @@
 package com.ericedouard.life.settings
 
+import com.ericedouard.life.connector.LifeError
 import java.io.File
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
@@ -87,6 +88,44 @@ class SettingsAlertTest {
         assertEquals(Landing.Page(SettingsPath.Phone(PhonePage.Connection)), refused.landing)
     }
 
+    private fun read(
+        view: SettingsView? = this.view(), failure: LifeError? = null, integrations: List<Integration>? = listOf(from("ai", Integration.State.Working)),
+        integrationsFailure: LifeError? = null,
+    ) = SettingsFacts.of(
+        view, failure, integrations, integrationsFailure, isOutOfReach = false, isOffline = false, isPendantFull = null, phone = emptyMap(),
+    )
+    private fun SettingsFacts.title(isReading: Boolean = false) = calm(needs(SettingsReminders(), now), isReading).first
+
+    /** What was read yesterday never says "All good" today. */
+    @Test fun anOldReadIsNeverAllGood() {
+        assertEquals("All good", read().title())
+        assertEquals("One moment", read().title(isReading = true))
+        for (failure in listOf(LifeError.Unreachable, LifeError.TimedOut, LifeError.Failed("x", status = 500))) {
+            assertEquals("Unknown right now", read(failure = failure).title())
+            assertEquals("Unknown right now", read(integrationsFailure = failure).title())
+            // Nor does it say the computer won't let this phone in.
+            assertEquals(emptyList<String>(), read(failure = failure).ids())
+        }
+    }
+
+    @Test fun aComputerThatNoLongerKnowsThisPhoneSaysSoOverWhatItSaidBefore() {
+        val broken = view(mapOf("backup" to "broken", "power" to "needed"))
+        for (facts in listOf(read(broken, LifeError.UnknownPhone, listOf(signal())), read(broken, null, listOf(signal()), LifeError.UnknownPhone))) {
+            assertEquals(listOf(SettingsAlert.NotLetIn(LifeError.UnknownPhone.reason)), facts.alerts())
+            assertNull(facts.needs(SettingsReminders(), now).setup)
+            assertFalse(facts.isSolved(SettingsAlert.NOT_LET_IN))
+            // "Never" about a computer that sleeps each night says nothing of this.
+            val asleep = SettingsReminders().putAway(SettingsAlert.OutOfReach.id, SettingsReminders.Choice.Never, now, java.time.ZoneOffset.UTC)
+            assertEquals(1, facts.needs(asleep, now).alerts.size)
+        }
+        assertTrue("let in again", read().isSolved(SettingsAlert.NOT_LET_IN))
+    }
+
+    @Test fun aSignedOutAppIsSaidEvenWithNoSettingsRead() {
+        assertEquals(listOf("network:signal"), read(null, null, listOf(signal())).ids())
+        assertEquals(listOf(SettingsAlert.NOT_LET_IN, "network:signal"), read(null, LifeError.TimedOut, listOf(signal())).ids())
+    }
+
     @Test fun whatHeTurnedOffIsSettled() {
         val off = facts(view(mapOf("backup" to "done", "power" to "skipped"), mapOf("backup" to false)), signal(Integration.State.Off), from("messages", Integration.State.Off, noAccess, "x"))
         assertEquals(emptyList<String>(), off.ids())
@@ -120,7 +159,7 @@ class SettingsAlertTest {
         // An alert it can't fix here says so, and has no button to a page that isn't there.
         val voice = facts(view(mapOf("owner_voice" to "broken"))).alerts().single()
         assertFalse(voice.landing.isBuilt)
-        assertTrue("isn’t on Android yet" in voice.line(null, null) { "" })
+        assertTrue("isn’t on Android yet. Use Life on an iPhone." in voice.line(null, null) { "" })
     }
 
     /** Every step the server lists has a place here, or is named as one Android doesn't have. */

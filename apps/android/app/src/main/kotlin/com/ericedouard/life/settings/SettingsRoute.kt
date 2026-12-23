@@ -34,6 +34,7 @@ import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.title
 import com.ericedouard.life.update.NewVersion
+import kotlinx.coroutines.awaitCancellation
 
 /** Settings' first page: what needs him, one card in place of the title, or whether all is well; then the areas. */
 data object SettingsPage : SettingsPlace {
@@ -65,12 +66,17 @@ data object PairPage : Page {
 @Composable
 private fun Home(app: App) {
     val model = app.store.settingsModel
-    // Whether both were asked for: until then nothing is unknown, only on its way.
+    // Until both ended since the page came to the front: what was read before then may be old.
     var isReading by remember { mutableStateOf(true) }
     WhileInFront {
-        model.refresh()
-        model.refreshIntegrations()
-        isReading = false
+        try {
+            model.refresh()
+            model.refreshIntegrations()
+            isReading = false
+            awaitCancellation()
+        } finally {
+            isReading = true
+        }
     }
     val pendant = pendantInShort(app)
     PageFrame(app, "Settings", field = if (isAskBeside(app)) null else { { AskForChange(app, SettingsAsk.home) } }) { padding ->

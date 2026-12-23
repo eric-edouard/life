@@ -356,7 +356,7 @@ internal fun ConnectionContent(app: App) {
     PageFrame(app, "Connection", field = { AskForChange(app, SettingsAsk.of(SettingsArea.Computer)) }) { padding ->
         SettingsColumn(padding) {
             Said("How this phone reaches Life", isLarge = true)
-            RemindAgain(app, "When it can’t be reached", SettingsAlert.OutOfReach.id, SettingsAlert.Offline.id)
+            RemindAgain(app, "When it can’t be reached", SettingsAlert.OutOfReach.id, SettingsAlert.Offline.id, SettingsAlert.NOT_LET_IN)
             Half.entries.forEach { ConnectionRows(app, it) }
             SettingsRow("Pairing", "What this phone is paired with") { app.pages.open(PairPage) }
             model.view?.let { ConnectionSettings(app, it) }

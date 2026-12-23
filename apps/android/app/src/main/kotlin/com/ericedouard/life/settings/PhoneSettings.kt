@@ -87,19 +87,29 @@ class SettingsStore(private val prefs: SharedPreferences) {
     }
 
     private val putAway = MutableStateFlow(
-        prefs.getString("settingsReminders", null)
+        prefs.getString(REMINDERS, null)
             ?.let { runCatching { Json.decodeFromString<SettingsReminders>(it) }.getOrNull() } ?: SettingsReminders(),
     )
     val reminders: StateFlow<SettingsReminders> get() = putAway
 
-    fun changeReminders(by: (SettingsReminders) -> SettingsReminders) {
+    @Synchronized fun changeReminders(by: (SettingsReminders) -> SettingsReminders) {
         val next = by(putAway.value)
         if (next == putAway.value) return
-        prefs.edit { putString("settingsReminders", Json.encodeToString(next)) }
+        prefs.edit { putString(REMINDERS, Json.encodeToString(next)) }
         putAway.value = next
+    }
+
+    /** They were about the computer this phone was paired with: the next one's own trouble shows. */
+    @Synchronized fun forgetReminders() {
+        prefs.edit { remove(REMINDERS) }
+        putAway.value = SettingsReminders()
     }
 
     var isDeveloperShown: Boolean
         get() = prefs.getBoolean("settingsDeveloperShown", false)
         set(value) = prefs.edit { putBoolean("settingsDeveloperShown", value) }
+
+    companion object {
+        const val REMINDERS = "settingsReminders"
+    }
 }

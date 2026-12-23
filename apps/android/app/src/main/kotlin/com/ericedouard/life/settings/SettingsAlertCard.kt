@@ -23,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -42,7 +43,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.ericedouard.life.App
 import com.ericedouard.life.R
-import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.pendant.PendantPage
 import com.ericedouard.life.pendant.SyncService
 import com.ericedouard.life.pendant.isPendantFull
@@ -50,12 +50,14 @@ import com.ericedouard.life.pendant.moment
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.thread.NotificationsStep
 import com.ericedouard.life.toasts.Toast
+import com.ericedouard.life.toasts.Toasts
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.small
 import java.time.ZoneId
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** How long a toast with Undo stays. */
@@ -66,11 +68,9 @@ private const val UNDO_MILLIS = 8_000L
 internal fun settingsFacts(app: App): SettingsFacts {
     val model = app.store.settingsModel
     val thread = app.thread
-    val view = model.view
-    val isUnreachable = view == null && model.problem == LifeError.Unreachable.reason
-    val facts = SettingsFacts(
-        view, model.integrations, isOutOfReach = thread.outOfReachSince != null || isUnreachable,
-        isOffline = thread.outOfReachSince != null && thread.isOffline, problem = model.problem.takeIf { view == null },
+    val facts = SettingsFacts.of(
+        model.view, model.failure, model.integrations, model.integrationsFailure,
+        isOutOfReach = thread.outOfReachSince != null, isOffline = thread.outOfReachSince != null && thread.isOffline,
         isPendantFull = isPendantFull(app), phone = mapOf(NotificationsStep.id to NotificationsStep.isDone(app)),
     )
     LaunchedEffect(facts) { app.store.settings.changeReminders { it.forgetSolved(facts::isSolved) } }
@@ -80,7 +80,15 @@ internal fun settingsFacts(app: App): SettingsFacts {
 @Composable
 internal fun needsNow(app: App, facts: SettingsFacts): SettingsNeeds {
     val reminders by app.store.settings.reminders.collectAsStateWithLifecycle()
-    return facts.needs(reminders, System.currentTimeMillis())
+    // Again each minute: a reminder comes due while the page is open.
+    var minute by remember { mutableIntStateOf(0) }
+    WhileInFront {
+        while (true) {
+            minute++
+            delay(60_000)
+        }
+    }
+    return remember(facts, reminders, minute) { facts.needs(reminders, System.currentTimeMillis()) }
 }
 
 /** What needs him: one card, the most serious first, and what waits behind it on one line. */
@@ -116,7 +124,11 @@ private fun AlertCard(app: App, alert: SettingsAlert, view: SettingsView?) {
         val wayOut = alert.wayOut?.takeIf { view?.setting(it.key)?.isUnavailable == false }
         if (alert.landing.isBuilt || wayOut != null) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                wayOut?.let { out -> Pill(out.button, primary = false) { if (!model.isBusy(out.key)) app.leave(out, view!!) } }
+                wayOut?.let { out ->
+                    Pill(out.button, primary = false) {
+                        if (!model.isBusy(out.key)) model.leave(out, view!!, app.toasts) { app.viewModelScope.launch { model.refreshIntegrations() } }
+                    }
+                }
                 if (alert.landing.isBuilt) Pill(if (window == null) alert.button else "Continue", primary = true) { fix.start(context) }
             }
         }
@@ -214,21 +226,20 @@ internal fun RemindAgain(app: App, about: String, vararg ids: String) {
     })
 }
 
-/** Asks first, then turns the setting off; its toast's Undo puts it back. */
-private fun App.leave(out: WayOut, view: SettingsView) {
-    val model = store.settingsModel
+/** Asks first, then turns the setting off; its toast's Undo puts it back. `changed` once Life took either. */
+internal fun SettingsModel.leave(out: WayOut, view: SettingsView, toasts: Toasts, changed: () -> Unit) {
     val setting = view.setting(out.key) ?: return
-    fun put(isOn: Boolean, kept: () -> Unit = {}, lost: (String) -> Unit = {}) = model.changePart(
+    fun put(isOn: Boolean, kept: () -> Unit = {}, lost: (String) -> Unit = {}) = changePart(
         setting, isConfirmed = true, lost = lost,
         kept = {
             kept()
-            viewModelScope.launch { model.refreshIntegrations() }
+            changed()
         },
     ) { out.put(setting, it, isOn) }
     val undo = Toast.Action("Undo") {
         put(isOn = true, lost = { why -> toasts.post(Toast("Undo didn’t work", detail = why, tone = Toast.Tone.Problem)) })
     }
-    model.ask(view, out.question, out.message, out.action, isDestructive = true) {
+    ask(view, out.question, out.message, out.action, isDestructive = true) {
         put(isOn = false, kept = { toasts.post(Toast(out.said, action = undo), about = "settings-${out.key}", millis = UNDO_MILLIS) })
     }
 }

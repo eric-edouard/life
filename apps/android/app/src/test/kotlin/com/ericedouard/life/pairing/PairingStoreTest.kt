@@ -14,7 +14,10 @@ import com.ericedouard.life.connector.LifeTokens
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.maclink.Seal
+import com.ericedouard.life.settings.SettingsReminders
+import com.ericedouard.life.settings.SettingsStore
 import com.ericedouard.life.thread.ToldStore
+import java.time.ZoneOffset
 import java.util.Base64
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -211,13 +214,26 @@ class PairingStoreTest {
     }
 
     @Test fun whatBelongsToAPairingGoesWithIt() {
-        val mine = listOf(AnswerStore.PREFIX + "answer_taps", ToldStore.NAME, "omi")
+        val mine = listOf(AnswerStore.PREFIX + "answer_taps", ToldStore.NAME, SettingsStore.REMINDERS, "omi")
         for (name in mine + "answerKey/dec_1") prefs.edit().putString(name, "x").apply()
         val pairing = restarted()
         // The last app's tap keys go as soon as this one starts.
         assertEquals(mine.toSet(), prefs.all.keys)
         pairing.save(credentials())
         assertEquals(setOf("omi", "sealedLifePairing"), prefs.all.keys)
+    }
+
+    /** "Never" was about the last computer's backup: the next one's stopped backup shows, now and after a restart. */
+    @Test fun whatHePutAwayEndsWithItsPairing() {
+        val settings = SettingsStore(prefs)
+        val pairing = PairingStore(prefs, seal, left = settings::forgetReminders)
+        pairing.save(credentials())
+        settings.changeReminders { it.putAway("backup", SettingsReminders.Choice.Never, 1_000, ZoneOffset.UTC) }
+        pairing.swap("one", credentials(access = "access-2"))
+        assertTrue("a refresh is the same pairing", SettingsStore(prefs).reminders.value.isAway("backup", 1_000))
+        pairing.save(credentials("two"))
+        assertFalse(settings.reminders.value.isAway("backup", 1_000))
+        assertFalse(SettingsStore(prefs).reminders.value.isAway("backup", 1_000))
     }
 
     /** Android shows a write that failed to every later read: a first pairing not kept must not look kept. */

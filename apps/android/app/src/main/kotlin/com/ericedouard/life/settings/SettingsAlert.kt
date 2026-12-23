@@ -1,5 +1,6 @@
 package com.ericedouard.life.settings
 
+import com.ericedouard.life.connector.LifeError
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -37,7 +38,7 @@ sealed class SettingsAlert(
     data object OutOfReach : SettingsAlert("outOfReach", "Connection", "connection", "Try again", Landing.Reach, "Connection")
     /** The computer answered, and won't let this phone in: `why`, in the phone's words. */
     data class NotLetIn(val why: String) :
-        SettingsAlert("outOfReach", "Connection", "connection", "Open Connection", Landing.Page(SettingsPath.Phone(PhonePage.Connection)), "Connection")
+        SettingsAlert(NOT_LET_IN, "Connection", "connection", "Open Connection", Landing.Page(SettingsPath.Phone(PhonePage.Connection)), "Connection")
     data class MemoryAiUsedUp(val ai: String, val until: Long) :
         SettingsAlert(MEMORY_AI, "Memory AI", "Memory AI", "Use another AI", Landing.Page(SettingsPath.Ai(AiPage.Memory)), "Memory AI")
     data class MemoryAiSignedOut(val ai: String) :
@@ -87,7 +88,7 @@ sealed class SettingsAlert(
             PendantFull -> "New audio replaces the oldest until it syncs. Keep it near your phone."
             is StepStopped -> step.reason ?: "It worked before."
         }
-        return if (landing.isBuilt) said else "$said Fixing it here isn’t on Android yet."
+        return if (landing.isBuilt) said else "$said Fixing it isn’t on Android yet. Use Life on an iPhone."
     }
 
     enum class Window { Open, Locked }
@@ -126,6 +127,8 @@ sealed class SettingsAlert(
 
     companion object {
         const val MEMORY_AI = "memoryAI"
+        /** Never `OutOfReach`'s: a computer asleep each night may be put away for good, a phone it no longer knows may not go with it. */
+        const val NOT_LET_IN = "notLetIn"
 
         /** Everything that needs him, most serious first. What Life hasn't said is left out, never guessed broken, and what
          * he turned off is settled. */
@@ -133,9 +136,9 @@ sealed class SettingsAlert(
             val pendant = listOfNotNull(PendantFull.takeIf { facts.isPendantFull == true })
             // What the computer said before it went away may no longer be so.
             if (facts.isOutOfReach) return listOf(if (facts.isOffline) Offline else OutOfReach) + pendant
-            val view = facts.view ?: return listOfNotNull(facts.problem?.let(::NotLetIn)) + pendant
             val on = facts.integrations.orEmpty().filter { it.state != Integration.State.Off && !it.isOff }
             val signedOut = on.filter { it.isSignedOut && it.holds != null && it.network != null }.map { SignedOut(it.network!!, it.name) }
+            val view = facts.view ?: return listOfNotNull(facts.problem?.let(::NotLetIn)) + signedOut + pendant
             // Each of these has its own card.
             val said = setOf("ai", "full_disk_access", "backup") + if (signedOut.isEmpty()) emptySet() else setOf("messaging")
             val isGoogleGone = on.any { it.holds != null && it.isMissing("sign_in", "google") }
@@ -220,8 +223,10 @@ data class SetupProgress(val done: Int, val left: List<ListedSetupStep>) {
 data class SettingsFacts(
     val view: SettingsView?, val integrations: List<Integration>?,
     val isOutOfReach: Boolean = false, val isOffline: Boolean = false,
-    /** Why the settings couldn't be read, when the computer did answer. */
+    /** Why the computer won't let this phone in, when it did answer: `view` is then null. */
     val problem: String? = null,
+    /** The last read of either list failed: what is held of it may be old. */
+    val hasFailedRead: Boolean = false,
     /** Null: no pendant connected now said it. */
     val isPendantFull: Boolean? = null,
     val phone: Map<String, Boolean> = emptyMap(),
@@ -243,7 +248,7 @@ data class SettingsFacts(
         id == SettingsAlert.Offline.id -> !isOffline
         // What the computer said before it went away may no longer be so.
         isOutOfReach || view == null -> false
-        id == SettingsAlert.OutOfReach.id -> true
+        id == SettingsAlert.OutOfReach.id || id == SettingsAlert.NOT_LET_IN -> true
         id == SettingsAlert.MEMORY_AI -> isDone("ai") && view.aiOverview?.memory?.usage?.let { it.usedPercent < 100 } == true
         id == SettingsAlert.AccessGone.id -> isDone("full_disk_access")
         id == SettingsAlert.BackupStopped.id -> isDone("backup")
@@ -268,16 +273,35 @@ data class SettingsFacts(
             return (down.map { it.name } + unread.map { it.label }).distinct()
         }
 
-    /** The first screen's title when it has no card, and what it is unsure of: "All good" only when everything was read and
-     * nothing is unknown. */
+    /** The first screen's title when it has no card, and what it is unsure of: "All good" only when everything was read since
+     * the page came to the front (`isReading` until then) and nothing is unknown. */
     fun calm(needs: SettingsNeeds, isReading: Boolean): Pair<String, String?> {
+        if (isReading) return "One moment" to null
+        if (hasFailedRead) return "Unknown right now" to null
         if (!needs.isSettled) return "Nothing to do now" to null
-        val unknowns = unknowns ?: return (if (isReading) "One moment" else "Unknown right now") to null
+        val unknowns = unknowns ?: return "Unknown right now" to null
         view?.unreadLine?.let { return "Unknown right now" to "$it." }
         if (unknowns.isEmpty()) return "All good" to null
         val named = if (unknowns.size > 3) unknowns.take(2) + "${unknowns.size - 2} more" else unknowns
         val list = if (named.size == 1) named[0] else "${named.dropLast(1).joinToString(", ")} and ${named.last()}"
         return "Unknown right now" to "Life can’t check $list."
+    }
+
+    companion object {
+        /** From Life's two lists as they were last read, each with why its last read failed. */
+        fun of(
+            view: SettingsView?, failure: LifeError?, integrations: List<Integration>?, integrationsFailure: LifeError?,
+            isOutOfReach: Boolean, isOffline: Boolean, isPendantFull: Boolean?, phone: Map<String, Boolean>,
+        ): SettingsFacts {
+            // The computer no longer knows this phone: what it said before then is no longer its word.
+            val isUnknownHere = LifeError.UnknownPhone in listOf(failure, integrationsFailure)
+            return SettingsFacts(
+                view.takeUnless { isUnknownHere }, integrations.takeUnless { isUnknownHere },
+                isOutOfReach = isOutOfReach || view == null && failure == LifeError.Unreachable, isOffline = isOffline,
+                problem = if (isUnknownHere) LifeError.UnknownPhone.reason else failure?.reason.takeIf { view == null },
+                hasFailedRead = failure != null || integrationsFailure != null, isPendantFull = isPendantFull, phone = phone,
+            )
+        }
     }
 }
 
