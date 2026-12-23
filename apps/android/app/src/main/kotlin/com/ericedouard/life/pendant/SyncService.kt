@@ -184,7 +184,7 @@ fun forgetPendant(context: Context, store: Store) {
     store.pendant.recorder = null
     store.pendantAlerts.forget()
     PendantPresence.forget(context)
-    // What waited for its next recording goes now: that one never comes.
+    // What waited for its next recording goes now, on the pendant's own clock: that one may never come here.
     UploadWorker.start(context, now = true)
 }
 

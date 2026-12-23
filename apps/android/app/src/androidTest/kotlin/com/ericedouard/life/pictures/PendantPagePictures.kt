@@ -142,7 +142,7 @@ class PendantPagePictures : Pictures() {
     @Test fun limitlessPaused() {
         store.pendant.kind = PendantKind.Limitless
         pendant("pendant-limitless-paused", "A Limitless Pendant he paused, and the switch that resumes it.", "Paused", Light, Dark) {
-            fine(it).copy(recording = RecordingState.Paused(it - 4 * MINUTE), omi = omi(it).copy(firmware = "1.1.5", model = "Limitless Pendant"))
+            fine(it).copy(recording = RecordingState.Paused, omi = omi(it).copy(firmware = "1.1.5", model = "Limitless Pendant"))
         }
     }
 
