@@ -344,6 +344,22 @@
       "name": "Android memory reference page",
       "description": "Shows in words what a link into the owner's memory names."
     },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/connector/PeopleAPI.kt": {
+      "name": "Android person read",
+      "description": "Reads the page of a person or an organization from the owner's Life."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/people/People.kt": {
+      "name": "Android people",
+      "description": "Keeps in memory the people and organizations whose page was opened."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/people/PersonPage.kt": {
+      "name": "Android person page",
+      "description": "Shows who someone is, their matters, Life's reading of them and their details."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/people/ReachRow.kt": {
+      "name": "Android ways to reach someone",
+      "description": "Draws the apps someone is reached on, the faces in an answer and a person a card asks about."
+    },
     "apps/android/app/src/main/kotlin/com/ericedouard/life/messaging/MessagingRoute.kt": {
       "name": "Android Messaging tab",
       "description": "Opens the owner's chats and the archived ones, and keeps both read while he looks."

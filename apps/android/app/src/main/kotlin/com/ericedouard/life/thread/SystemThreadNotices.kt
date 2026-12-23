@@ -11,9 +11,9 @@ import android.net.Uri
 import androidx.core.net.toUri
 import com.ericedouard.life.MainActivity
 import com.ericedouard.life.R
+import com.ericedouard.life.blocks.AnswerPart
 import com.ericedouard.life.connector.ReminderAnswer
 import com.ericedouard.life.shell.ScreenLink
-import com.ericedouard.life.ui.Markdown
 import java.time.Instant
 
 /** The thread's notifications in Android's shade. A tap opens the thread. Reply opens it with his words sent; a reminder
@@ -24,7 +24,7 @@ class SystemThreadNotices(private val context: Context, private val pairingId: (
     override fun post(news: Told.News, alerts: Boolean) {
         val pairingId = pairingId() ?: return
         val reminder = news.reminder
-        val words = if (reminder == null) Markdown.plainText(news.text) else news.text
+        val words = if (reminder == null) AnswerPart.plainText(AnswerPart.of(news.text)).ifEmpty { "Life answered." } else news.text
         val notification = builder(isReminder = reminder != null).setContentTitle(news.title).setContentText(words)
             .setStyle(Notification.BigTextStyle().bigText(words))
         // The one way to post on a channel without its sound.
