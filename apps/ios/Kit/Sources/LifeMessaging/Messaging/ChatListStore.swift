@@ -115,9 +115,15 @@ public final class ChatListStore {
         hydrateFromCache()
     }
 
+    /// The last launch's list as the phone kept it, and when it was read; nil when none, or an older build's.
+    private func heldList() -> (list: ChatList, at: Date)? {
+        guard let held = cache?.load(cacheKey), let list = try? ChatList.parsed(held.text) else { return nil }
+        return (list, held.at)
+    }
+
     private func hydrateFromCache() {
-        guard let held = cache?.load(cacheKey), let list = try? ChatList.parsed(held.text) else { return }
-        read.apply(.succeeded(list, held.at))
+        guard let (list, at) = heldList() else { return }
+        read.apply(.succeeded(list, at))
         read.apply(.failed(.unreachable))
         readShape = shape
         pages = [(list.chats, list.earlier)]
@@ -285,11 +291,7 @@ public final class ChatListStore {
     /// The new shape's rows as far as they are held, with no cursor: the mode's base (this session's, else the last
     /// launch's), else what is on screen. When none of them match, what is on screen stays until the read lands.
     private func showHeld() {
-        if !isArchived, base[shape.rows] == nil, let kept = cache?.load(cacheKey),
-            let list = try? ChatList.parsed(kept.text)
-        {
-            base[shape.rows] = list.chats
-        }
+        if !isArchived, base[shape.rows] == nil, let (list, _) = heldList() { base[shape.rows] = list.chats }
         let held = (base[shape.rows] ?? pages.flatMap(\.rows)).filter(isAsked)
         isStandingIn = held.isEmpty
         guard !held.isEmpty else { return }

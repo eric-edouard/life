@@ -1,7 +1,8 @@
 import LifeUI
 import SwiftUI
 
-/// The one choice of a page or a row: a Liquid Glass track with the chosen one in full ink. In one row the ink is the system's own lens, which slides, morphs and follows the finger (`GlassSegments`); four long names make two
+/// The one choice of a page or a row: a Liquid Glass track with the chosen one in full ink. In one row the
+/// ink is the system's own lens, which slides, morphs and follows the finger (`GlassSegments`); four long names make two
 /// rows of two, and the accessibility sizes, or more than four choices, stack.
 struct ChoiceSelector<Value: Hashable>: View {
     /// What VoiceOver calls the whole; nil when a title over it already says.
@@ -103,7 +104,7 @@ struct ChoiceSelector<Value: Hashable>: View {
         }
         .font(.lineStrong)
         .foregroundStyle(choice.value == selection ? Palette.on : Palette.fg)
-        .padding(.horizontal, Metrics.Spacing.compact).padding(.vertical, Metrics.Spacing.xs)
+        .padding(.horizontal, Metrics.Spacing.compact).padding(.vertical, Metrics.Spacing.s)
         .frame(maxWidth: .infinity, minHeight: height, maxHeight: .infinity)
         // Dimmed inside the glass: a faded glass loses its material.
         .opacity(isEnabled ? 1 : Metrics.Opacity.dim)

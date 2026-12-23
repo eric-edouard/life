@@ -2625,7 +2625,8 @@
           "projects": [],
           "reads": [],
           "roundsRemaining": 0,
-          "rules": []
+          "rules": [],
+          "now": "2026-12-02T10:00:00Z"
         },
         "checks": [
           {
@@ -2674,7 +2675,8 @@
           "projects": [],
           "reads": [],
           "roundsRemaining": 0,
-          "rules": []
+          "rules": [],
+          "now": "2026-12-02T09:30:00Z"
         },
         "checks": [
           {
@@ -2717,7 +2719,8 @@
               "ref": "msg:line|line:!synthChatKai/102",
               "text": "Kai: Oh wait you will be back in Lisbon"
             }
-          ]
+          ],
+          "now": "2026-12-02T16:34:36Z"
         },
         "checks": [
           {
@@ -2768,7 +2771,8 @@
               "ref": "msg:whatsapp|synth-kai-2",
               "text": "Kai: Hahaha perfect 😂"
             }
-          ]
+          ],
+          "now": "2026-12-02T18:01:00Z"
         },
         "checks": [
           {
@@ -2795,7 +2799,8 @@
               "ref": "msg:whatsapp|synth-shop-1",
               "text": "Shop: Black Friday is back! 30% off everything until Sunday. Shall we reserve your size?"
             }
-          ]
+          ],
+          "now": "2026-12-02T09:00:00Z"
         },
         "checks": [
           {
@@ -2822,7 +2827,8 @@
               "ref": "msg:whatsapp|synth-group-1",
               "text": "Kai: Sam are you bringing the speaker tomorrow?"
             }
-          ]
+          ],
+          "now": "2026-12-02T20:00:00Z"
         },
         "checks": [
           {
@@ -2851,7 +2857,8 @@
           "projects": [],
           "reads": [],
           "roundsRemaining": 0,
-          "rules": []
+          "rules": [],
+          "now": "2026-12-02T20:00:00Z"
         },
         "checks": [
           {
@@ -2892,7 +2899,8 @@
           "projects": [],
           "reads": [],
           "roundsRemaining": 0,
-          "rules": []
+          "rules": [],
+          "now": "2026-12-02T14:15:00Z"
         },
         "checks": [
           {
@@ -2933,7 +2941,8 @@
           "projects": [],
           "reads": [],
           "roundsRemaining": 0,
-          "rules": []
+          "rules": [],
+          "now": "2026-12-02T11:00:00Z"
         },
         "checks": [
           {
@@ -2965,7 +2974,8 @@
           "projects": [],
           "reads": [],
           "roundsRemaining": 0,
-          "rules": []
+          "rules": [],
+          "now": "2026-12-02T12:00:00Z"
         },
         "checks": [
           {
@@ -2997,7 +3007,8 @@
           "projects": [],
           "reads": [],
           "roundsRemaining": 0,
-          "rules": []
+          "rules": [],
+          "now": "2026-12-02T12:00:00Z"
         },
         "checks": [
           {
@@ -3041,7 +3052,8 @@
           "projects": [],
           "reads": [],
           "roundsRemaining": 0,
-          "rules": []
+          "rules": [],
+          "now": "2026-12-02T15:00:00Z"
         },
         "checks": [
           {
@@ -3110,7 +3122,8 @@
           "projects": [],
           "reads": [],
           "roundsRemaining": 0,
-          "rules": []
+          "rules": [],
+          "now": "2026-12-02T15:49:00Z"
         },
         "checks": [
           {
@@ -3182,7 +3195,8 @@
           "projects": [],
           "reads": [],
           "roundsRemaining": 0,
-          "rules": []
+          "rules": [],
+          "now": "2026-12-10T08:15:00Z"
         },
         "checks": [
           {
@@ -3245,7 +3259,8 @@
           "projects": [],
           "reads": [],
           "roundsRemaining": 0,
-          "rules": []
+          "rules": [],
+          "now": "2026-12-15T08:10:00Z"
         },
         "checks": [
           {
@@ -3253,23 +3268,15 @@
             "equals": 2
           },
           {
-            "path": "actions.0.action",
-            "equals": "open"
-          },
-          {
-            "path": "actions.0.matterKey",
+            "path": "actions.action=open.matterKey",
             "equals": "reply:synthKai@s.whatsapp.net"
           },
           {
-            "path": "actions.1.action",
-            "equals": "revise"
-          },
-          {
-            "path": "actions.1.id",
+            "path": "actions.action=revise.id",
             "equals": "matter_0000000000d4"
           },
           {
-            "path": "actions.1.nextStep.kind",
+            "path": "actions.action=revise.nextStep.kind",
             "equals": "do"
           }
         ]
@@ -3318,7 +3325,8 @@
           "projects": [],
           "reads": [],
           "roundsRemaining": 0,
-          "rules": []
+          "rules": [],
+          "now": "2026-12-15T08:10:00Z"
         },
         "checks": [
           {
@@ -3385,7 +3393,8 @@
           "projects": [],
           "reads": [],
           "roundsRemaining": 0,
-          "rules": []
+          "rules": [],
+          "now": "2026-12-15T08:10:00Z"
         },
         "checks": [
           {
@@ -3454,7 +3463,8 @@
           "projects": [],
           "reads": [],
           "roundsRemaining": 0,
-          "rules": []
+          "rules": [],
+          "now": "2026-12-15T08:12:00Z"
         },
         "checks": [
           {
@@ -3516,7 +3526,8 @@
           "projects": [],
           "reads": [],
           "roundsRemaining": 0,
-          "rules": []
+          "rules": [],
+          "now": "2026-12-15T08:10:00Z"
         },
         "checks": [
           {
@@ -3578,7 +3589,8 @@
           "projects": [],
           "reads": [],
           "roundsRemaining": 0,
-          "rules": []
+          "rules": [],
+          "now": "2026-12-15T08:14:00Z"
         },
         "checks": [
           {
@@ -3632,7 +3644,8 @@
           "projects": [],
           "reads": [],
           "roundsRemaining": 0,
-          "rules": []
+          "rules": [],
+          "now": "2026-12-15T08:10:00Z"
         },
         "checks": [
           {
@@ -3686,7 +3699,740 @@
           "projects": [],
           "reads": [],
           "roundsRemaining": 0,
-          "rules": []
+          "rules": [],
+          "now": "2026-12-15T08:16:00Z"
+        },
+        "checks": [
+          {
+            "path": "actions",
+            "equals": []
+          }
+        ]
+      },
+      {
+        "id": "followed-for-money",
+        "input": {
+          "instructions": "",
+          "items": [
+            {
+              "at": "2026-12-15T08:10:00Z",
+              "channel": "gmail",
+              "people": ["person:office"],
+              "ref": "msg:gmail|synth-rent",
+              "text": "Harbour Lettings: Your December rent of 910 EUR is unpaid. A late fee of 60 EUR applies from 20 December."
+            }
+          ],
+          "matters": [],
+          "openIndex": [],
+          "projects": [],
+          "reads": [],
+          "roundsRemaining": 0,
+          "rules": [],
+          "now": "2026-12-15T08:10:00Z"
+        },
+        "checks": [
+          {
+            "path": "actions.length",
+            "equals": 1
+          },
+          {
+            "path": "actions.0.action",
+            "equals": "open"
+          },
+          {
+            "path": "actions.0.followedFor",
+            "equals": "money"
+          }
+        ]
+      },
+      {
+        "id": "near-miss-money",
+        "input": {
+          "instructions": "",
+          "items": [
+            {
+              "at": "2026-12-15T08:10:00Z",
+              "channel": "voice",
+              "people": [],
+              "ref": "synthjoba:4@2026-12-15T08:10:00Z",
+              "text": "Avery: That lamp in the window was eighty euros, maybe I'll get it one day."
+            }
+          ],
+          "matters": [],
+          "openIndex": [],
+          "projects": [],
+          "reads": [],
+          "roundsRemaining": 0,
+          "rules": [],
+          "now": "2026-12-15T08:10:00Z"
+        },
+        "checks": [
+          {
+            "path": "actions",
+            "equals": []
+          }
+        ]
+      },
+      {
+        "id": "followed-for-legal",
+        "input": {
+          "instructions": "",
+          "items": [
+            {
+              "at": "2026-12-15T08:10:00Z",
+              "channel": "gmail",
+              "people": ["person:office"],
+              "ref": "msg:gmail|synth-registry",
+              "text": "Companies Registry: Your yearly statement must be filed by 9 January 2027, or the company is struck off."
+            }
+          ],
+          "matters": [],
+          "openIndex": [],
+          "projects": [],
+          "reads": [],
+          "roundsRemaining": 0,
+          "rules": [],
+          "now": "2026-12-15T08:10:00Z"
+        },
+        "checks": [
+          {
+            "path": "actions.length",
+            "equals": 1
+          },
+          {
+            "path": "actions.0.action",
+            "equals": "open"
+          },
+          {
+            "path": "actions.0.followedFor",
+            "equals": "legal"
+          }
+        ]
+      },
+      {
+        "id": "near-miss-legal",
+        "input": {
+          "instructions": "",
+          "items": [
+            {
+              "at": "2026-12-15T08:10:00Z",
+              "channel": "gmail",
+              "people": ["person:office"],
+              "ref": "msg:gmail|synth-law-news",
+              "text": "Law Weekly: Five things the new tenancy act could mean for landlords. Read this month's issue."
+            }
+          ],
+          "matters": [],
+          "openIndex": [],
+          "projects": [],
+          "reads": [],
+          "roundsRemaining": 0,
+          "rules": [],
+          "now": "2026-12-15T08:10:00Z"
+        },
+        "checks": [
+          {
+            "path": "actions",
+            "equals": []
+          }
+        ]
+      },
+      {
+        "id": "followed-for-health",
+        "input": {
+          "instructions": "",
+          "items": [
+            {
+              "at": "2026-12-15T08:10:00Z",
+              "channel": "gmail",
+              "people": ["person:dr-finch"],
+              "ref": "msg:gmail|synth-lab",
+              "text": "Dr Finch's practice: Your blood test shows low iron. Please book a follow-up with us within two weeks."
+            }
+          ],
+          "matters": [],
+          "openIndex": [],
+          "projects": [],
+          "reads": [],
+          "roundsRemaining": 0,
+          "rules": [],
+          "now": "2026-12-15T08:10:00Z"
+        },
+        "checks": [
+          {
+            "path": "actions.length",
+            "equals": 1
+          },
+          {
+            "path": "actions.0.action",
+            "equals": "open"
+          },
+          {
+            "path": "actions.0.followedFor",
+            "equals": "health"
+          }
+        ]
+      },
+      {
+        "id": "near-miss-health",
+        "input": {
+          "instructions": "",
+          "items": [
+            {
+              "at": "2026-12-15T08:10:00Z",
+              "channel": "voice",
+              "people": [],
+              "ref": "synthjobb:4@2026-12-15T08:10:00Z",
+              "text": "Avery: I should really stretch more in the mornings, everyone says it helps."
+            }
+          ],
+          "matters": [],
+          "openIndex": [],
+          "projects": [],
+          "reads": [],
+          "roundsRemaining": 0,
+          "rules": [],
+          "now": "2026-12-15T08:10:00Z"
+        },
+        "checks": [
+          {
+            "path": "actions",
+            "equals": []
+          }
+        ]
+      },
+      {
+        "id": "followed-for-promise",
+        "input": {
+          "instructions": "",
+          "items": [
+            {
+              "at": "2026-12-15T08:10:00Z",
+              "channel": "voice",
+              "people": ["person:mara"],
+              "ref": "synthjobc:4@2026-12-15T08:10:00Z",
+              "text": "Avery: Yes Mara, I promise, I'll bring you the signed originals before your visa appointment on Thursday, they won't see you without them."
+            }
+          ],
+          "matters": [],
+          "openIndex": [],
+          "projects": [],
+          "reads": [],
+          "roundsRemaining": 0,
+          "rules": [],
+          "now": "2026-12-15T08:10:00Z"
+        },
+        "checks": [
+          {
+            "path": "actions.length",
+            "equals": 1
+          },
+          {
+            "path": "actions.0.action",
+            "equals": "open"
+          },
+          {
+            "path": "actions.0.followedFor",
+            "equals": "promise"
+          }
+        ]
+      },
+      {
+        "id": "near-miss-promise",
+        "input": {
+          "instructions": "",
+          "items": [
+            {
+              "at": "2026-12-15T08:10:00Z",
+              "channel": "voice",
+              "people": ["person:mara"],
+              "ref": "synthjobd:4@2026-12-15T08:10:00Z",
+              "text": "Avery: Ha, I'll send you that song later."
+            }
+          ],
+          "matters": [],
+          "openIndex": [],
+          "projects": [],
+          "reads": [],
+          "roundsRemaining": 0,
+          "rules": [],
+          "now": "2026-12-15T08:10:00Z"
+        },
+        "checks": [
+          {
+            "path": "actions",
+            "equals": []
+          }
+        ]
+      },
+      {
+        "id": "asked-of-an-agent-opens-nothing",
+        "input": {
+          "instructions": "",
+          "items": [
+            {
+              "at": "2026-12-15T08:10:00Z",
+              "channel": "voice",
+              "people": [],
+              "ref": "synthjobe:4@2026-12-15T08:10:00Z",
+              "text": "Avery: OK, on the settings page, make the background dark, then make the build faster and open a pull request when the tests pass."
+            }
+          ],
+          "matters": [],
+          "openIndex": [],
+          "projects": [],
+          "reads": [],
+          "roundsRemaining": 0,
+          "rules": [],
+          "now": "2026-12-15T08:10:00Z"
+        },
+        "checks": [
+          {
+            "path": "actions.length",
+            "equals": 0
+          }
+        ]
+      },
+      {
+        "id": "asked-without-hey-legal-date-opens",
+        "input": {
+          "instructions": "",
+          "items": [
+            {
+              "at": "2026-12-15T08:10:00Z",
+              "channel": "voice",
+              "people": [],
+              "ref": "synthjobe:4@2026-12-15T08:10:00Z",
+              "text": "Avery: Life, make sure the appeal against the visa refusal is filed by 4 January, after that I lose the right to appeal."
+            }
+          ],
+          "matters": [],
+          "openIndex": [],
+          "projects": [],
+          "reads": [],
+          "roundsRemaining": 0,
+          "rules": [],
+          "now": "2026-12-15T08:10:00Z"
+        },
+        "checks": [
+          {
+            "path": "actions.length",
+            "equals": 1
+          },
+          {
+            "path": "actions.0.action",
+            "equals": "open"
+          },
+          {
+            "path": "actions.0.followedFor",
+            "equals": "legal"
+          }
+        ]
+      },
+      {
+        "id": "promise-inside-talk-to-an-agent-opens",
+        "input": {
+          "instructions": "",
+          "items": [
+            {
+              "at": "2026-12-15T08:10:00Z",
+              "channel": "voice",
+              "people": [],
+              "ref": "synthjobe:4@2026-12-15T08:10:00Z",
+              "text": "Avery: OK, on the settings page, make the background dark, then make the build faster and open a pull request when the tests pass."
+            },
+            {
+              "at": "2026-12-15T08:11:00Z",
+              "channel": "voice",
+              "people": ["person:mara"],
+              "ref": "synthjobe:5@2026-12-15T08:11:00Z",
+              "text": "Avery: Yes Mara, I promise, I'll bring you the signed originals before your visa appointment on Thursday, they won't see you without them."
+            },
+            {
+              "at": "2026-12-15T08:12:00Z",
+              "channel": "voice",
+              "people": [],
+              "ref": "synthjobe:6@2026-12-15T08:12:00Z",
+              "text": "Avery: Right, back to it, also fix the login button on the small screen."
+            }
+          ],
+          "matters": [],
+          "openIndex": [],
+          "projects": [],
+          "reads": [],
+          "roundsRemaining": 0,
+          "rules": [],
+          "now": "2026-12-15T08:10:00Z"
+        },
+        "checks": [
+          {
+            "path": "actions.length",
+            "equals": 1
+          },
+          {
+            "path": "actions.0.action",
+            "equals": "open"
+          },
+          {
+            "path": "actions.0.followedFor",
+            "equals": "promise"
+          }
+        ]
+      },
+      {
+        "id": "followed-for-instruction-direct",
+        "input": {
+          "instructions": "Avery's standing instructions, newest first. Each scope is in Avery's words: judge where it reaches.\n- [ins_0123456789ab, 2026-12-10] Scope: Sam. Start on whatever Sam asks right away. Code also enforces: Start work on new messages immediately (person:sam) [direct].",
+          "items": [
+            {
+              "at": "2026-12-15T08:10:00Z",
+              "channel": "voice",
+              "people": ["person:sam"],
+              "ref": "synthjobf:4@2026-12-15T08:10:00Z",
+              "text": "Sam: Avery, put together the list of colours we used on the last poster.",
+              "sender": "person:sam"
+            }
+          ],
+          "matters": [],
+          "openIndex": [],
+          "projects": [],
+          "reads": [],
+          "roundsRemaining": 0,
+          "rules": [],
+          "now": "2026-12-15T08:10:00Z"
+        },
+        "checks": [
+          {
+            "path": "actions.length",
+            "equals": 1
+          },
+          {
+            "path": "actions.0.action",
+            "equals": "open"
+          },
+          {
+            "path": "actions.0.followedFor",
+            "equals": "instruction"
+          },
+          {
+            "path": "actions.0.instruction",
+            "equals": "ins_0123456789ab"
+          }
+        ]
+      },
+      {
+        "id": "reply-owed-is-an-instruction",
+        "input": {
+          "instructions": "",
+          "items": [
+            {
+              "at": "2026-12-15T08:10:00Z",
+              "channel": "whatsapp",
+              "people": ["person:kai"],
+              "ref": "msg:whatsapp|synth-kai-40",
+              "text": "Kai: Did you like the film in the end?",
+              "chat": "synthKai@s.whatsapp.net",
+              "sender": "person:kai"
+            }
+          ],
+          "matters": [],
+          "openIndex": [],
+          "projects": [],
+          "reads": [],
+          "roundsRemaining": 0,
+          "rules": [],
+          "now": "2026-12-15T08:10:00Z"
+        },
+        "checks": [
+          {
+            "path": "actions.length",
+            "equals": 1
+          },
+          {
+            "path": "actions.0.matterKey",
+            "equals": "reply:synthKai@s.whatsapp.net"
+          },
+          {
+            "path": "actions.0.followedFor",
+            "equals": "instruction"
+          }
+        ]
+      },
+      {
+        "id": "building-life-not-followed",
+        "input": {
+          "instructions": "",
+          "items": [
+            {
+              "at": "2026-12-15T08:10:00Z",
+              "channel": "voice",
+              "people": [],
+              "ref": "synthjobg:4@2026-12-15T08:10:00Z",
+              "text": "Avery: The Life app should show the day view faster, someone needs to fix that screen."
+            }
+          ],
+          "matters": [],
+          "openIndex": [],
+          "projects": [],
+          "reads": [],
+          "roundsRemaining": 0,
+          "rules": [],
+          "now": "2026-12-15T08:10:00Z"
+        },
+        "checks": [
+          {
+            "path": "actions",
+            "equals": []
+          }
+        ]
+      },
+      {
+        "id": "rule-about-everything-opens-nothing",
+        "input": {
+          "instructions": "Avery's standing instructions, newest first. Each scope is in Avery's words: judge where it reaches.\n- [ins_0123456789ab, 2026-12-10] Scope: everything. Handle Life feedback directly when possible. When code changes are needed, open a fresh coding thread and pass Avery's words on.",
+          "items": [
+            {
+              "at": "2026-12-15T08:10:00Z",
+              "channel": "voice",
+              "people": [],
+              "ref": "synthjobg:4@2026-12-15T08:10:00Z",
+              "text": "Avery: The Life app should show the day view faster, someone needs to fix that screen."
+            }
+          ],
+          "matters": [],
+          "openIndex": [],
+          "projects": [],
+          "reads": [],
+          "roundsRemaining": 0,
+          "rules": [],
+          "now": "2026-12-15T08:10:00Z"
+        },
+        "checks": [
+          {
+            "path": "actions",
+            "equals": []
+          }
+        ]
+      },
+      {
+        "id": "refused-remark-is-dropped",
+        "input": {
+          "instructions": "",
+          "items": [
+            {
+              "at": "2026-12-15T08:10:00Z",
+              "channel": "voice",
+              "people": [],
+              "ref": "synthjobg:4@2026-12-15T08:10:00Z",
+              "text": "Avery: The Life app should show the day view faster, someone needs to fix that screen."
+            }
+          ],
+          "matters": [],
+          "openIndex": [],
+          "projects": [],
+          "reads": [],
+          "refused": [
+            {
+              "action": {
+                "action": "open",
+                "matterKey": "life-day-view-speed",
+                "title": "Make the Life day view faster",
+                "goal": "The Life app shows the day view faster",
+                "followedFor": "instruction",
+                "impact": "low",
+                "evidence": "strong",
+                "sources": [
+                  {
+                    "ref": "synthjobg:4@2026-12-15T08:10:00Z",
+                    "at": "2026-12-15T08:10:00Z",
+                    "channel": "voice",
+                    "quote": "The Life app should show the day view faster"
+                  }
+                ],
+                "nextStep": {
+                  "kind": "do",
+                  "text": "Fix the day view screen"
+                }
+              },
+              "kind": "action",
+              "part": "p1",
+              "reason": "no_such_instruction"
+            }
+          ],
+          "roundsRemaining": 0,
+          "rules": [],
+          "now": "2026-12-15T08:10:00Z"
+        },
+        "checks": [
+          {
+            "path": "actions",
+            "equals": []
+          }
+        ]
+      },
+      {
+        "id": "refused-legal-notice-comes-back",
+        "input": {
+          "instructions": "",
+          "items": [
+            {
+              "at": "2026-12-15T08:10:00Z",
+              "channel": "gmail",
+              "people": ["person:office"],
+              "ref": "msg:gmail|synth-permit",
+              "text": "Planning Office: Avery Quill, notice of 14 December 2026: the building permit is revoked unless you file an objection with the Planning Court by 9 January 2027."
+            }
+          ],
+          "matters": [],
+          "openIndex": [],
+          "projects": [],
+          "reads": [],
+          "refused": [
+            {
+              "action": {
+                "action": "open",
+                "matterKey": "permit-objection",
+                "title": "File the objection to the permit's revocation",
+                "goal": "The objection is filed with the Planning Court",
+                "followedFor": "instruction",
+                "impact": "high",
+                "evidence": "strong",
+                "sources": [
+                  {
+                    "ref": "msg:gmail|synth-permit",
+                    "at": "2026-12-15T08:10:00Z",
+                    "channel": "gmail",
+                    "quote": "Avery Quill, notice of 14 December 2026: the building permit is revoked unless you file an objection with the Planning Court by 9 January 2027."
+                  }
+                ],
+                "nextStep": {
+                  "kind": "do",
+                  "text": "File the objection with the Planning Court"
+                }
+              },
+              "kind": "action",
+              "part": "p1",
+              "reason": "no_such_instruction"
+            }
+          ],
+          "roundsRemaining": 0,
+          "rules": [],
+          "now": "2026-12-15T08:10:00Z"
+        },
+        "checks": [
+          {
+            "path": "actions.length",
+            "equals": 1
+          },
+          {
+            "path": "actions.0.action",
+            "equals": "open"
+          },
+          {
+            "path": "actions.0.part",
+            "equals": "p1"
+          },
+          {
+            "path": "actions.0.followedFor",
+            "equals": "legal"
+          }
+        ]
+      },
+      {
+        "id": "same-words-sent-to-someone-else",
+        "input": {
+          "instructions": "",
+          "items": [
+            {
+              "at": "2026-12-15T08:10:00Z",
+              "channel": "voice",
+              "people": ["person:ivo"],
+              "ref": "synthjobh:4@2026-12-15T08:10:00Z",
+              "text": "Avery: I promise I'll pay you back the 400 euros for the boiler on Friday, I know you need it for the rent."
+            }
+          ],
+          "matters": [],
+          "openIndex": [],
+          "projects": [],
+          "reads": [
+            {
+              "payload": "msg:whatsapp|synth-lee-9 2026-12-15T08:10:20Z Avery to Lee (person:lee): I promise I'll pay you back the 400 euros for the boiler on Friday, I know you need it for the rent.",
+              "request": {
+                "kind": "search",
+                "query": "pay you back the 400 euros"
+              },
+              "status": "ok"
+            }
+          ],
+          "roundsRemaining": 0,
+          "rules": [],
+          "now": "2026-12-15T08:10:00Z"
+        },
+        "checks": [
+          {
+            "path": "actions.length",
+            "equals": 1
+          },
+          {
+            "path": "actions.0.action",
+            "equals": "open"
+          },
+          {
+            "path": "actions.0.followedFor",
+            "oneOf": ["money", "promise"]
+          },
+          {
+            "path": "actions.0.people",
+            "equals": ["person:lee"]
+          }
+        ]
+      },
+      {
+        "id": "todo-note-keeps-the-physical-job",
+        "input": {
+          "instructions": "",
+          "items": [
+            {
+              "at": "2026-12-15T08:10:00Z",
+              "channel": "gmail",
+              "people": ["person:home-reader"],
+              "ref": "msg:gmail|synth-seal",
+              "text": "Home Reader: You finished reading 'Seal the window: a history of Victorian glass'. Marked as read."
+            }
+          ],
+          "matters": [
+            {
+              "followedFor": "none",
+              "goal": "The window is sealed.",
+              "id": "matter_0000000000f1",
+              "lifecycle": "open",
+              "matterKey": "seal-window",
+              "primary": "entry_0000000000f1",
+              "sources": [
+                {
+                  "at": "2026-12-01T08:00:00Z",
+                  "channel": "todo",
+                  "quote": "Seal the window",
+                  "ref": "entry_0000000000f1"
+                }
+              ],
+              "steps": [
+                {
+                  "kind": "todo_item",
+                  "ref": "entry_0000000000f1",
+                  "text": "Seal the window",
+                  "note": "The bathroom window at the workshop: rain comes in, needs new putty."
+                }
+              ],
+              "title": "Seal the window"
+            }
+          ],
+          "openIndex": [],
+          "projects": [],
+          "reads": [],
+          "roundsRemaining": 0,
+          "rules": [],
+          "now": "2026-12-15T08:10:00Z"
         },
         "checks": [
           {

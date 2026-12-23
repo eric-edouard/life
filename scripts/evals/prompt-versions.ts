@@ -101,6 +101,17 @@ export function casePasses(fixture: StageCase, output: unknown) {
     fixture.checks.every((check) => {
       let value = output;
       for (const key of check.path.split(".")) {
+        // `action=open`: the list's first item with that value, for answers whose order carries no meaning.
+        if (Array.isArray(value) && key.includes("=")) {
+          const list: unknown[] = value;
+          value = list.find(
+            (v) =>
+              typeof v === "object" &&
+              v !== null &&
+              Object.entries(v).some(([k, x]) => `${k}=${x}` === key)
+          );
+          continue;
+        }
         if (!value || typeof value !== "object" || !Object.hasOwn(value, key)) {
           return false;
         }
@@ -544,16 +555,13 @@ async function evaluateCase(
   return transport ? call : CaseCall.parse(call);
 }
 
-/** Evaluate fabricated cases only; injecting a replay transport never produces live evidence. */
-export async function evaluateStage(
-  stage: string,
-  transport?: ReplayTransport
-) {
+/** What a case run stands on, checked before the first call: made-up data, one version of `stage`, a live route. */
+async function readCaseRun(stage: string, transport?: ReplayTransport) {
   const fixture = STAGES[stage];
   if (!fixture?.cases.every((item) => item.input && item.checks?.length)) {
     throw new Error(`${stage}: no live case contract`);
   }
-  const { readdirSync, mkdirSync, writeFileSync } = await import("node:fs");
+  const { readdirSync } = await import("node:fs");
   const { OWNER_DATA_DIR } = await import("@life/server/src/core/paths");
   const { isOwnLife } = await import("@life/server/src/core/platform");
   if (isOwnLife(OWNER_DATA_DIR)) {
@@ -587,6 +595,45 @@ export async function evaluateStage(
   if (routeProblem) {
     throw new Error(routeProblem);
   }
+  return { file, fixture };
+}
+
+/** Only the cases `ids` of `stage`, each to its end (one failing stops no other). Writes no receipt: that takes every case. */
+export async function evaluateNamedCases(
+  stage: string,
+  ids: readonly string[],
+  transport?: ReplayTransport
+): Promise<{ id: string; problem?: string }[]> {
+  const { file, fixture } = await readCaseRun(stage, transport);
+  const items = ids.map((id) => {
+    const item = fixture.cases.find((c) => c.id === id);
+    if (item === undefined) {
+      throw new Error(`${stage}: no case ${id}`);
+    }
+    return item;
+  });
+  const results: { id: string; problem?: string }[] = [];
+  for (const item of items) {
+    try {
+      await evaluateCase(stage, file, item, transport);
+      results.push({ id: item.id });
+    } catch (error) {
+      results.push({
+        id: item.id,
+        problem: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+  return results;
+}
+
+/** Evaluate fabricated cases only; injecting a replay transport never produces live evidence. */
+export async function evaluateStage(
+  stage: string,
+  transport?: ReplayTransport
+) {
+  const { file, fixture } = await readCaseRun(stage, transport);
+  const { mkdirSync, writeFileSync } = await import("node:fs");
   const calls: CaseCall[] = [];
   for (const item of fixture.cases) {
     calls.push(await evaluateCase(stage, file, item, transport));
@@ -673,13 +720,14 @@ if (import.meta.main) {
   const { values } = parseScriptArgs({
     options: {
       "bootstrap-fabricated": { type: "string" },
+      case: { type: "string" },
       "max-calls": { type: "string" },
       plan: { type: "boolean" },
       "run-cases": { type: "boolean" },
       stage: { type: "string" },
     },
     usage:
-      "Usage: bun scripts/evals/prompt-versions.ts [--plan --stage <stage|all>] [--bootstrap-fabricated <dir>] [--run-cases --stage <stage> [--max-calls <n>]]",
+      "Usage: bun scripts/evals/prompt-versions.ts [--plan --stage <stage|all>] [--bootstrap-fabricated <dir>] [--run-cases --stage <stage> [--case <id,id>] [--max-calls <n>]]",
   });
   if (values["bootstrap-fabricated"]) {
     const dir = await bootstrapFabricatedPromptDir(
@@ -705,20 +753,30 @@ if (import.meta.main) {
       );
     }
     const plan = planStageCalls([values.stage]);
+    const named = values.case?.split(",");
+    const needed = named?.length ?? plan.totalCalls;
     if (values["max-calls"] !== undefined) {
       const cap = Number(values["max-calls"]);
       if (!Number.isSafeInteger(cap) || cap < 0) {
         throw new Error(`invalid --max-calls: ${values["max-calls"]}`);
       }
-      if (plan.totalCalls > cap) {
+      if (needed > cap) {
         throw new Error(
-          `${values.stage} needs ${plan.totalCalls} live calls, exceeding --max-calls ${cap}`
+          `${values.stage} needs ${needed} live calls, exceeding --max-calls ${cap}`
         );
       }
     }
-    const receipt = await evaluateStage(values.stage);
-    console.log(
-      `${values.stage}: ${receipt.realCalls} live calls, ${receipt.outcomes.length} cases passed (${receipt.engine}/${receipt.model}${receipt.routes ? ` on ${receipt.routes.join(", ")}` : ""})`
-    );
+    if (named === undefined) {
+      const receipt = await evaluateStage(values.stage);
+      console.log(
+        `${values.stage}: ${receipt.realCalls} live calls, ${receipt.outcomes.length} cases passed (${receipt.engine}/${receipt.model}${receipt.routes ? ` on ${receipt.routes.join(", ")}` : ""})`
+      );
+    } else {
+      const results = await evaluateNamedCases(values.stage, named);
+      for (const r of results) {
+        process.stdout.write(`${r.id}: ${r.problem ?? "passed"}\n`);
+      }
+      process.exitCode = results.some((r) => r.problem !== undefined) ? 1 : 0;
+    }
   }
 }

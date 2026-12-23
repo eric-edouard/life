@@ -108,11 +108,13 @@ const show = async (
     behind = BEHIND,
     isWhole = false,
     mayStart = () => Promise.resolve(true),
+    source = readers.source,
   }: {
     answer?: unknown;
     behind?: typeof BEHIND;
     isWhole?: boolean;
     mayStart?: () => Promise<boolean>;
+    source?: ObserverReaders["source"];
   } = {}
 ) => {
   const inputs: unknown[] = [];
@@ -132,7 +134,7 @@ const show = async (
           : answer
       );
     },
-    readers,
+    readers: { ...readers, source },
     shownPath: join(dir, "matter-episodes.json"),
   });
   return { inputs, result };
@@ -272,4 +274,55 @@ it("matter-goal-revised: a goal that is no longer true is rewritten where it is 
     goal: "The invoice for the leak is here.",
     title: "Get the plumber's invoice",
   });
+});
+
+it("episode-look-keeps-protection: a drop resting on the line that raised the matter is refused, one resting on the words of the day is not", async () => {
+  const drop = (ref: string, quote: string) => ({
+    ...paid(ref, quote),
+    ending: "dropped",
+  });
+  const raised = "I'd like cash please";
+  const now = () =>
+    readMatterById(PAY, NO_DELETIONS, join(dir, "matter-log.jsonl"));
+  await show([drop("msg:whatsapp|made-up-1", raised)], {
+    source: () => Promise.resolve({ text: raised }),
+  });
+  expect(now()).toMatchObject({ lifecycle: "open", nextLook: NEXT_LOOK });
+  await show([drop(TURN, PAID)], { isWhole: true });
+  expect(now()?.closed?.ending).toBe("dropped");
+});
+
+it("episode-look-never-lifts-protection: it may say one of the four, never a lesser reason on a matter not judged yet", async () => {
+  const lookSaying = async (followedFor: string) => {
+    await show(
+      [
+        {
+          action: "revise",
+          followedFor,
+          id: PAY,
+          sources: [
+            {
+              at: "2026-12-02T11:20:00.000Z",
+              channel: "voice",
+              quote: PAID,
+              ref: TURN,
+            },
+          ],
+          title: `Pay the plumber (${followedFor})`,
+          watch: {
+            expects: "P One confirms the payment",
+            triggers: [{ person: "person:p-one" }],
+          },
+        },
+      ],
+      { isWhole: true }
+    );
+    const m = readMatterById(PAY, NO_DELETIONS, join(dir, "matter-log.jsonl"));
+    expect(m?.title).toBe(`Pay the plumber (${followedFor})`);
+    return m?.followedFor;
+  };
+  expect(await lookSaying("none")).toBeUndefined();
+  expect(await lookSaying("instruction")).toBeUndefined();
+  expect(await lookSaying("money")).toBe("money");
+  expect(await lookSaying("instruction")).toBe("money");
 });

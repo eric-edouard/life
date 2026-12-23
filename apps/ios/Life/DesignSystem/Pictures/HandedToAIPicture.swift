@@ -31,7 +31,7 @@ struct HandedToAIPicture: View {
                             lineWidth: Metrics.Spacing.xs, lineCap: .round,
                             dash: [Metrics.Spacing.s, Metrics.Spacing.m])
                     )
-                    .frame(maxWidth: .infinity).frame(height: Metrics.Spacing.xs)
+                    .frame(minWidth: Metrics.Spacing.xxl, maxWidth: .infinity).frame(height: Metrics.Spacing.xs)
                 }
                 VStack(spacing: Metrics.Spacing.s) {
                     Text(name.prefix(1)).font(.settingsFigure).foregroundStyle(Palette.on)
@@ -42,6 +42,8 @@ struct HandedToAIPicture: View {
                         .lineLimit(name.split(separator: " ").count).minimumScaleFactor(0.6)
                 }
                 .frame(minWidth: Metrics.Settings.flowMark)
+                // The name takes the width it needs before the lines beside it do.
+                .layoutPriority(1)
             }
             FactPair(facts: facts)
         }

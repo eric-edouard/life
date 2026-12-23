@@ -115,7 +115,9 @@ import SwiftUI
         Task {
             // The thread's Stop ends its first ask; behind another, this one is stopped by its own key.
             if isFirst { return await thread.stop() }
-            _ = try? await api.askLife(.stop, answerKey: entry.key) { _ in /* its progress shows nowhere */ }
+            do {
+                _ = try await api.askLife(.stop, answerKey: entry.key) { _ in /* its progress shows nowhere */ }
+            } catch { /* not stopped: the draft comes, and he can discard it */  }
         }
     }
 }

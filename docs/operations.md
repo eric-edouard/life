@@ -466,6 +466,10 @@ first.
 - **Timeline score:** `bun scripts/evals/timeline.ts <truth.json>` scores the episodes memory holds for a truth file's days
   (the data repo's `docs/evals/truth-*.json`) against its hand-checked timeline, by code, no model: found, merged,
   missed, extra, duplicates, and start, end and place against the voice server's stays.
+- **Observer prompts side by side:** `bun scripts/evals/compare-observer-prompts.ts <sample.json> --old <prompt.md> --out <verdicts.jsonl>`
+  asks two versions of the observer's prompt (the older one from git: `git show <commit>:prompts/<file> > <file outside the repo>`) about one private sample kept outside the repo, its reads cut at each item's
+  arrival, and lists each prompt's misses and noise, the held-back items apart. Start with `--one <id>`, which prints one
+  item's tokens. Run it on a scratch owner folder; it stops and resumes, and exits non-zero while an item is unjudged.
 - **Attention eval:** `bun scripts/evals/matter-eval.ts` runs the made-up fixtures (`scripts/evals/matter-fixtures`) through the
   real filter and observer on his provider and scores recall, precision, closures, nudges and wording (`mustNotSay`; a fixture's `{{owner}}` and `{{ownerFirst}}` are his name as the prompts give it). It is a gate: `--check`
   exits non-zero under `MATTER_EVAL_BAR` (`scripts/evals/matter-eval.ts`). Manual and publication checks run this eval for substantive changes to the observer, its actions, its filter or their prompts, even when other checks are reused.

@@ -6,10 +6,12 @@ import { isoDate, isoDateTime, PersonRef, slug } from "../../records/fields";
 import { isAnswerWord, NextStep } from "../../records/matter";
 import type { MatterNow } from "../../records/matter-event";
 import {
+  isOneOfTheFour,
   MaterialChange,
   MatterDelivery,
   MatterEnding,
   MatterEvidence,
+  MatterFollowedFor,
   MatterImpact,
   MatterStepKind,
   MatterWatch,
@@ -32,10 +34,12 @@ import {
   unsupportedOf,
 } from "../matters/matter-support";
 import type { MatterEventDraft } from "../matters/matter-writer";
+import { isDerivedRefOf } from "../refs/refs";
 import {
   isSameOpeningOf,
   replyPeopleOf,
   replyRejectionOf,
+  isReplyMatterKeyOf,
 } from "../replies/reply-matter";
 import type { ObserverReaders } from "./matter-observer-readers";
 import type { ObserverReadResult } from "./matter-reread";
@@ -141,8 +145,11 @@ const sharedFields = {
   delayCost: str(240).nullable().optional(),
   delivery: MatterDelivery.optional(),
   evidence: MatterEvidence.optional(),
+  followedFor: MatterFollowedFor.optional(),
   goal: goalStr.optional(),
   impact: MatterImpact.optional(),
+  /** The standing instruction `followedFor: "instruction"` rests on: checked, never stored. */
+  instruction: str(40).optional(),
   materialChange: MaterialChange.optional(),
   matterKey: str(120).optional(),
   nextLook: isoDateTime.nullable().optional(),
@@ -164,6 +171,8 @@ export const ObserverAction = z.preprocess(
       ...sharedFields,
       action: z.literal("open"),
       evidence: MatterEvidence,
+      // `none` opens nothing; left out, the matter opens unjudged, so protected, rather than being lost.
+      followedFor: MatterFollowedFor.exclude(["none"]).optional(),
       goal: goalStr,
       impact: MatterImpact,
       matterKey: str(120),
@@ -205,18 +214,25 @@ type MutateAction = Extract<
   { action: "open" | "revise" | "reopen" }
 >;
 
+/** Why part of an answer was not taken; `parse`: an answer that failed or could not be read, so worth asking again. */
 export interface ObserveRejection {
+  /** What is wrong with its form, field by field (`invalid_schema`). */
+  form?: string;
   id?: string;
   kind: "action" | "parse";
   missing?: string[];
   numbers?: string[];
   reason: string;
 }
+/** Refused: `instruction` as a reason, with no standing instruction shown in the run behind it. */
+const NO_SUCH_INSTRUCTION = "no_such_instruction";
 export type RoundNotes = Map<string, { benefit?: string; delayCost?: string }>;
 
 export interface BuildContext {
   at: string;
   byId: Map<string, MatterNow>;
+  /** The standing instructions this run was shown; absent, none. */
+  instructionIds?: ReadonlySet<string>;
   items: readonly MatterBatchItem[];
   lookup: readonly MatterNow[];
   nowMs: number;
@@ -549,12 +565,18 @@ function buildMutateDrafts(
     unknowns: a.unknowns,
   });
   const goal = a.goal ?? existing?.goal ?? "";
+  // Never lowered from one of the four: left out, so the rest of the reading isn't refused with it.
+  const followedFor =
+    isOneOfTheFour(existing?.followedFor) && !isOneOfTheFour(a.followedFor)
+      ? undefined
+      : a.followedFor;
   if (a.action === "open" && !existing) {
     drafts.push({
       ...timing,
       ...base,
       ...(a.body ? { body: a.body } : {}),
       evidence: a.evidence,
+      ...(a.followedFor && { followedFor: a.followedFor }),
       goal: a.goal,
       impact: a.impact,
       kind: "opened",
@@ -588,6 +610,7 @@ function buildMutateDrafts(
       ...defined({
         body: a.body,
         evidence: a.evidence,
+        followedFor,
         goal: a.goal,
         impact: a.impact,
         matterKey: a.matterKey,
@@ -605,6 +628,55 @@ function buildMutateDrafts(
   }
   return drafts;
 }
+
+/**
+ * Whether the reason `a` gives would lift the protection of `existing` on what `items` show. What he asked for
+ * (`origin`) keeps it whoever looks. Else only a look at the matter
+ * itself (no items) may judge it `none`; one not judged yet becomes `instruction` only on a line of his own among the
+ * items, which `a` cites (never on an episode, Life's own account).
+ */
+const isLiftingProtection = (
+  a: MutateAction,
+  existing: MatterNow | undefined,
+  sources: readonly RawRef[],
+  items: readonly MatterBatchItem[]
+): boolean => {
+  if (a.followedFor === undefined || isOneOfTheFour(a.followedFor)) {
+    return false;
+  }
+  if (existing && existing.origin !== "inferred") {
+    return true;
+  }
+  if (items.length === 0) {
+    return false;
+  }
+  if (a.followedFor === "none") {
+    return true;
+  }
+  return (
+    existing !== undefined &&
+    existing.followedFor === undefined &&
+    !items.some(
+      (i) =>
+        i.sender === undefined &&
+        !isDerivedRefOf(i.ref) &&
+        sources.some((s) => s.ref === i.ref)
+    )
+  );
+};
+
+/** Whether `a` would newly store `instruction` on a matter that is no reply owed, naming no instruction shown in this run. */
+const isInstructionUnfounded = (
+  a: MutateAction,
+  existing: MatterNow | undefined,
+  { instructionIds, items }: BuildContext
+): boolean =>
+  a.followedFor === "instruction" &&
+  existing?.followedFor !== "instruction" &&
+  !isOneOfTheFour(existing?.followedFor) &&
+  !isLiftingProtection(a, existing, refsOfAction(a), items) &&
+  !isReplyMatterKeyOf(a.matterKey ?? existing?.matterKey) &&
+  instructionIds?.has(a.instruction ?? "") !== true;
 
 function primarySourceOf(
   a: MutateAction,
@@ -659,6 +731,10 @@ export function buildObserverAction(
   if (a.action === "close" || a.action === "closing") {
     return buildCloseOrClosing(a, ctx);
   }
+  const target = existingOf(a, ctx);
+  if (isInstructionUnfounded(a, target, ctx)) {
+    return reject(NO_SUCH_INSTRUCTION, target?.id);
+  }
   const valid = validateMutateAction(a, ctx);
   if ("rejection" in valid) {
     return valid;
@@ -679,7 +755,13 @@ export function buildObserverAction(
     watch: watchNow,
   });
   const drafts = buildMutateDrafts(
-    { ...a, nextLook: valid.nextLook },
+    {
+      ...a,
+      nextLook: valid.nextLook,
+      ...(isLiftingProtection(a, existing, sources, ctx.items) && {
+        followedFor: undefined,
+      }),
+    },
     existing,
     matterId,
     primary,

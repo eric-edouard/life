@@ -923,10 +923,10 @@
     "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30. The owner approved the five fixes of plan/2026-12-22-agent-context.md on 22 Dec 2026 (\"ALL YES\"; PR #4650): an agent reads a matter's body and steps once each, and the help says what it leaves out."
   },
   {
-    "after": ["sha256:77763e3608085af9"],
+    "after": ["sha256:0f8770eed94d9344"],
     "before": ["sha256:f434193b30d825f6"],
     "key": "tool:read_matters",
-    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30. The owner approved the five fixes of plan/2026-12-22-agent-context.md on 22 Dec 2026 (\"ALL YES\"; PR #4650): `lastStep` is new, and an agent gets people as `ref` and `name`, without what only a screen draws."
+    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30. The owner approved the five fixes of plan/2026-12-22-agent-context.md on 22 Dec 2026 (\"ALL YES\"; PR #4650): `lastStep` is new, and an agent gets people as `ref` and `name`, without what only a screen draws.; owner approved 22 Dec 2026 in chat: follow less, and how asleep and let go are stored and read (plan/2026-12-22-quiet-attention.md)"
   },
   {
     "after": ["sha256:12a803469192b874"],
@@ -1497,10 +1497,10 @@
     "ruling": "Owner-approved pre-release Matter & agent replacement (15 Dec 2026, b094516bd + explicit prompt/legacy authorization)"
   },
   {
-    "after": ["\"memory-matter-observer.v18\""],
+    "after": ["\"memory-matter-observer.v19\""],
     "before": ["\"memory-matter-observer.v12\""],
     "key": "const:MATTER_OBSERVER_PROMPT",
-    "ruling": "Owner approved 17 Dec 2026 (plan/2026-12-16-unhobbled-replies-and-preferences.md): observer prompt v15 (groups, strangers, mute context, standing instructions). Owner approved 19 Dec 2026 in chat (relayed in #3612): bump v15 to v16, the observer marks his payment step (nextStep.pays) instead of an English verb regex; re-observing open matters was not approved. Owner's \"make plan for all, neon review, full send\" of 22 Dec 2026, as recorded in plan/2026-12-22-asked-messages-and-standing-asks.md (section B): v17, a request to him is also work on the open matter it serves; prospective only. v18: owner request 22 Dec 2026 (\"fix the stale matter titles too\"): a title, goal or next step that is no longer true is rewritten."
+    "ruling": "Owner approved 17 Dec 2026 (plan/2026-12-16-unhobbled-replies-and-preferences.md): observer prompt v15 (groups, strangers, mute context, standing instructions). Owner approved 19 Dec 2026 in chat (relayed in #3612): bump v15 to v16, the observer marks his payment step (nextStep.pays) instead of an English verb regex; re-observing open matters was not approved. Owner's \"make plan for all, neon review, full send\" of 22 Dec 2026, as recorded in plan/2026-12-22-asked-messages-and-standing-asks.md (section B): v17, a request to him is also work on the open matter it serves; prospective only. v18: owner request 22 Dec 2026 (\"fix the stale matter titles too\"): a title, goal or next step that is no longer true is rewritten. Owner approved 22 Dec 2026 (plan/2026-12-22-quiet-attention.md, PR 2): v19, a matter opens only for his ask, his standing instruction, money, legal, health or a promise, stored as followedFor; prospective only."
   },
   {
     "after": null,
