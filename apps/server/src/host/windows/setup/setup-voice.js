@@ -5,7 +5,7 @@
 import { esc, mark, whyLine } from "./setup-agents.js";
 import SETUP_CATALOG from "./setup-catalog.js";
 import { json } from "./setup-run.js";
-import { clock, pageNow } from "./setup-steps.js";
+import { elapsedClock, pageNow } from "./setup-steps.js";
 
 /** @typedef {{ end: number, jobId: string, start: number, text: string, turnIndex: number }} Turn */
 /** @typedef {{ id: string, line?: string }} Notice */
@@ -34,7 +34,7 @@ const headOf = (title, lead) =>
   `${mark()}<h2 class="q">${esc(title)}</h2><p class="lead">${esc(lead)}</p>`;
 /** @param {string} words @param {number} since */
 const waitOf = (words, since) =>
-  `<div class="wait"><span class="spin"></span><span>${esc(words)}</span>${clock(since)}</div>`;
+  `<div class="wait"><span class="spin"></span><span>${esc(words)}</span>${elapsedClock(since)}</div>`;
 const SENTENCE = `<div class="big">“${esc(WORDS.sentence)}”</div>`;
 const PLAY =
   '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg>';

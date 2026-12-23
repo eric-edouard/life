@@ -90,6 +90,17 @@ describe("server-lifetime", () => {
     expect(
       remadeOf(() => registeredAgentToolServer(agentService, id, grant))
     ).toStrictEqual([[], true]);
+    // Neither server a turn reaches says its list changes: Claude then keeps no stream open after the turn.
+    for (const server of [
+      registeredAgentToolServer(agentService, id, grant),
+      registeredAgentToolServer(agentService, id, { ...grant, power: "reads" }),
+      buildServer("reads"),
+      buildServer("connector"),
+    ]) {
+      expect(server.mcp.server.getCapabilities().tools).toStrictEqual({
+        listChanged: false,
+      });
+    }
   });
 
   it("lists a compiled schema's JSON made once", () => {

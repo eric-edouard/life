@@ -166,10 +166,11 @@ export function registeredAgentToolServer(
 ) {
   const server = lifeServerOf(
     "registered-agent-tools",
-    // Declared here, not by the first tool: a role with none still answers an empty list.
+    // Declared here, not by the first tool: a role with none still answers an empty list. `listChanged` false: each
+    // request builds its own server, so the list never changes under one, and Claude keeps no stream open to hear it.
     new McpServer(
       { name: "agent_service", version: "1" },
-      { capabilities: { tools: {} } }
+      { capabilities: { tools: { listChanged: false } } }
     )
   );
   // A turn of read-only power gets the reader's tools alone, whatever its runtime let through (`AgentPower`).

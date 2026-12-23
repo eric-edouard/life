@@ -5,7 +5,7 @@ import type { RecordingsPick, TrayFailure } from "./tray";
 // The tray's "Voice recordings…" and "Export recordings…" (the Mac's `archive`, MenuBar.swift): his folder handed to
 // `life voice import|export`, one at a time, off the supervisor's loop.
 
-const REASONS = {
+const JOB_FAILURES = {
   export: "Life couldn’t export these recordings.",
   import: "Life couldn’t import these recordings.",
 } as const satisfies Record<RecordingsPick["action"], string>;
@@ -47,7 +47,7 @@ export function recordingsJobOf(machine: {
         throw new Error(`voice ${action} exited ${code}`);
       }
     } catch (error) {
-      failed.set(action, REASONS[action]);
+      failed.set(action, JOB_FAILURES[action]);
       machine.onError(error);
     } finally {
       isRunning = false;

@@ -1,0 +1,307 @@
+import { afterAll, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { createMcpHandler } from "@modelcontextprotocol/server";
+
+import { fakeModels } from "../../../../../../scripts/e2e/fake-models";
+import { watchedDoors } from "../../../../../../scripts/e2e/watched-doors";
+import { AGENT_ACTS_ENV, ROOT_SESSIONS_ENV } from "../../../core/agent-acts";
+import { embeddedT3Dir } from "../../../core/platform";
+import { buildServer } from "../../../host/http/mcp";
+import { register } from "../../assignments/assignment-writes";
+import { registeredAgentToolServer } from "../../registered-agent-tools/agent-tool-mcp";
+import { openAgentServiceStore } from "../../store/agent-service-writes";
+import { fakeRuntime } from "../../test-support/fake-runtime";
+import type { Agent } from "../contract";
+import { SEND_FACTS_ENV } from "../send-guard";
+import { guardToolHooksOf } from "../send-guard-env";
+import { REAL_T3_CLIENT_DEPS, t3ClientOf } from "./t3-client";
+import { REAL_T3_RUNTIME_DEPS, t3RuntimesOf } from "./t3-runtime";
+import {
+  embeddedT3FilesOf,
+  REAL_T3_SERVER_DEPS,
+  startT3Server,
+} from "./t3-server";
+
+// warm-session-live: the real embedded T3 server (`LIFE_EMBEDDED_T3_DIR`), the real Claude Code and Life's two real tool
+// servers, on a made-up model. After a turn Claude opens no stream again, so its process answers the next turns, each
+// under its own key; it has no scheduled-job tool; what it leaves in the background ends it. The control turns both
+// causes back on and must fail the way his Mac did, or this test could not see them. Skipped where either is missing.
+
+const CLAUDE = Bun.which("claude");
+const BUILT = embeddedT3Dir();
+const GUARD = join(import.meta.dir, "..", "send-guard-hook.ts");
+const dir = mkdtempSync(join(tmpdir(), "life-t3-warm-live-"));
+afterAll(() => rmSync(dir, { force: true, recursive: true }), 60_000);
+
+const CONTEXT = "CALL-mcp__agent_service__read_agent_turn_context";
+const READ = "CALL-mcp__life_connector__read_matters";
+const LISTEN = "subscriptions/listen";
+
+const freePort = () =>
+  new Promise<number>((resolve, reject) => {
+    const s = createServer();
+    s.on("error", reject);
+    s.listen(0, "127.0.0.1", () => {
+      const at = s.address();
+      s.close(() =>
+        at !== null && typeof at === "object"
+          ? resolve(at.port)
+          : reject(new Error("no port"))
+      );
+    });
+  });
+
+/** A T3 server of its own on one agent; `isControl`: the tool lists say they change and Claude keeps its scheduled jobs. */
+async function startLife(isControl: boolean) {
+  const base = join(dir, isControl ? "control" : "fixed");
+  const work = join(base, "work");
+  const login = join(base, "claude-login");
+  for (const d of [work, login, join(base, "t3", "userdata")]) {
+    mkdirSync(d, { recursive: true });
+  }
+  const agentService = {
+    db: openAgentServiceStore(join(base, "agent-service.sqlite")),
+    runtimes: { fake: fakeRuntime().runtime },
+  };
+  const id = register(agentService, { brief: "Test brief", runtime: "fake" });
+  const doors = watchedDoors((req, { key, path }) => {
+    const server =
+      path === "mcp"
+        ? registeredAgentToolServer(agentService, id, {
+            agentId: id,
+            assignmentId: "asg_test",
+            key,
+            power: key === "trn_reads" ? "reads" : "full",
+            traceId: "trace_test",
+            turnId: 1,
+          })
+        : buildServer("reads");
+    if (isControl) {
+      server.mcp.server.registerCapabilities({ tools: { listChanged: true } });
+    }
+    return createMcpHandler(() => server.mcp).fetch(req, {
+      authInfo: { clientId: "test", extra: {}, scopes: [], token: "" },
+    });
+  });
+  const models = fakeModels(100, 0, {
+    Bash: {
+      command: "sleep 120",
+      description: "Wait",
+      run_in_background: true,
+    },
+  });
+  writeFileSync(
+    join(login, ".claude.json"),
+    JSON.stringify({ hasCompletedOnboarding: true })
+  );
+  const environment = Object.entries({
+    ANTHROPIC_API_KEY: "sk-made-up",
+    ANTHROPIC_BASE_URL: models.url,
+    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+    PATH: process.env.PATH ?? "/usr/bin:/bin",
+    ...(isControl ? { CLAUDE_CODE_DISABLE_CRON: "0" } : {}),
+  }).map(([name, value]) => ({ name, sensitive: false, value }));
+  writeFileSync(
+    join(base, "t3", "userdata", "settings.json"),
+    JSON.stringify({
+      providerInstances: {
+        claudeAgent: {
+          config: { binaryPath: CLAUDE, homePath: login },
+          driver: "claudeAgent",
+          enabled: true,
+          environment,
+        },
+      },
+    })
+  );
+  const port = await freePort();
+  let server: Awaited<ReturnType<typeof startT3Server>> | undefined;
+  const unloaded: string[] = [];
+  const bridge = (path: string) => ({
+    enabled: true,
+    transport: { type: "http", url: `${doors.url}/${path}/host-armed` },
+  });
+  const runtimes = t3RuntimesOf({
+    ...REAL_T3_RUNTIME_DEPS,
+    clientOf: (endpoint) => {
+      const client = t3ClientOf(endpoint, REAL_T3_CLIENT_DEPS);
+      return {
+        ...client,
+        // A made-up Life arms its agent tool server alone (`isReadingThisLife`): the reads join here, as on his own.
+        armMcpDoors: async (input) => {
+          const own = input.doors.agent_service;
+          await client.armMcpDoors?.({
+            ...input,
+            doors: own
+              ? {
+                  ...input.doors,
+                  life_connector: { ...own, url: `${doors.url}/reads/${id}` },
+                }
+              : input.doors,
+          });
+        },
+        unloadThread: async (threadId) => {
+          unloaded.push(threadId);
+          await client.unloadThread?.(threadId);
+        },
+      };
+    },
+    holdTurnSession: () => true,
+    keepTurnPlan: () => undefined,
+    prepare: () =>
+      Promise.resolve({
+        mcpServers: {
+          agent_service: bridge("mcp"),
+          life_connector: bridge("reads"),
+        },
+        toolHooks: guardToolHooksOf(GUARD),
+      }),
+    start: async (settings) => {
+      server = await startT3Server(REAL_T3_SERVER_DEPS, {
+        base: join(base, "t3"),
+        env: {
+          [AGENT_ACTS_ENV]: join(base, "acts.jsonl"),
+          BUN_BE_BUN: "1",
+          [ROOT_SESSIONS_ENV]: join(base, "roots.json"),
+          [SEND_FACTS_ENV]: JSON.stringify({ ownAddresses: [] }),
+        },
+        files: embeddedT3FilesOf(BUILT ?? ""),
+        port,
+        settings,
+      });
+      return server;
+    },
+  });
+  const runtime = runtimes.runtime("claudeAgent");
+  /** One turn under key `key`, then a pause: what it called, and whether its session was unloaded by its end. */
+  const turn = async (
+    key: string,
+    message: string,
+    ref: string | null,
+    over: Partial<Agent> = {}
+  ) => {
+    const [from, before] = [doors.heard.length, unloaded.length];
+    const run = await runtime.talk(
+      {
+        agentToolConnection: { key, url: `${doors.url}/mcp/${id}` },
+        folder: work,
+        id,
+        isMainSession: true,
+        power: "full",
+        rules: "Test rules.",
+        selection: { instanceId: "claudeAgent", model: null },
+        title: "Life",
+        ...over,
+      },
+      ref,
+      `${key} ${message}`,
+      () => undefined,
+      undefined,
+      ref === null
+    );
+    const end = await run.ended;
+    expect(end.ok || end.why).toBe(true);
+    await doors.quietAfterTurn();
+    const heard = doors.heard.slice(from);
+    return {
+      calls: heard
+        .filter((h) => h.method === "tools/call")
+        .map((h) => `${h.path} ${h.key}`),
+      heard,
+      ref: run.ref,
+      unloads: unloaded.length - before,
+    };
+  };
+  return {
+    doors,
+    models,
+    stop: async () => {
+      await server?.stop();
+      await models.server.stop(true);
+      await doors.server.stop(true);
+    },
+    turn,
+  };
+}
+
+/** Whether a request offers `CronCreate`: a tool's definition, or a line of the loadable tools' names. `ScheduleWakeup`'s help says the word too. */
+const offersCron = (body: string) =>
+  body.includes('"name":"CronCreate"') || body.includes("\\nCronCreate\\n");
+
+const isLive = BUILT !== undefined && CLAUDE !== null;
+
+test.skipIf(!isLive)(
+  "the control, with both causes on, is seen: a stream opened, the session ended, Claude's scheduled jobs offered",
+  async () => {
+    const life = await startLife(true);
+    try {
+      const first = await life.turn("trn_first", `${CONTEXT} ${READ}`, null);
+      expect(first.heard.map((h) => h.method)).toContain(LISTEN);
+      expect(first.unloads).toBe(1);
+      expect(life.models.heard.some((h) => offersCron(h.body))).toBe(true);
+    } finally {
+      await life.stop();
+    }
+  },
+  120_000
+);
+
+test.skipIf(!isLive)(
+  "a main session's Claude process answers turn after turn, each under its own key, until it leaves work behind",
+  async () => {
+    const life = await startLife(false);
+    try {
+      const first = await life.turn("trn_first", `${CONTEXT} ${READ}`, null);
+      expect(first.calls).toEqual(["mcp trn_first", "reads trn_first"]);
+      expect(first.unloads).toBe(0);
+      expect(life.doors.heard.filter((h) => h.isOpen)).toEqual([]);
+
+      // The same process: neither server is greeted or listed again, only called, under the new key.
+      const second = await life.turn(
+        "trn_second",
+        `${CONTEXT} ${READ}`,
+        first.ref
+      );
+      expect(second.heard.map((h) => `${h.path} ${h.method} ${h.key}`)).toEqual(
+        ["mcp tools/call trn_second", "reads tools/call trn_second"]
+      );
+      expect(second.unloads).toBe(0);
+
+      // A read-only turn between two full ones: its own thread, no native tool, and the full session is untouched.
+      const reads = await life.turn("trn_reads", `CALL-Bash ${CONTEXT}`, null, {
+        isMainSession: false,
+        power: "reads",
+      });
+      expect(reads.ref).not.toBe(first.ref);
+      expect(reads.unloads).toBe(1);
+      expect(
+        life.models.heard.some(
+          (h) =>
+            h.body.includes("trn_reads") && h.body.includes("a read-only turn")
+        )
+      ).toBe(true);
+      const third = await life.turn("trn_third", CONTEXT, first.ref);
+      expect(third.calls).toEqual(["mcp trn_third"]);
+      expect(third.unloads).toBe(0);
+
+      // No scheduled-job tool was ever offered.
+      expect(life.models.heard.some((h) => offersCron(h.body))).toBe(false);
+
+      // A command left in the background ends the process, by Life's unload or T3's own stop: the next turn's greets
+      // the servers anew, as the first did, so nothing of this turn acts in it.
+      await life.turn("trn_leaving", "CALL-Bash", first.ref);
+      const last = await life.turn("trn_last", CONTEXT, first.ref);
+      const greeting = first.heard[0]?.method;
+      expect(greeting).not.toBe("tools/call");
+      expect(last.heard[0]?.method).toBe(greeting);
+      expect(last.calls).toEqual(["mcp trn_last"]);
+    } finally {
+      await life.stop();
+    }
+  },
+  240_000
+);

@@ -14,7 +14,6 @@ import { sourcesOfMatter } from "../records/matter-event";
 import type { Unit } from "../records/unit";
 import { backendPrefix } from "../todo-list/backend";
 import { openTodoItemsOf } from "../todo-list/todo-items-from-ledger";
-import { readStore, withStore } from "../voice-server/voice-store";
 import { readCorrections } from "./corrections/corrections";
 import type { DeletionLayers, HoldsDeleted } from "./corrections/deletions";
 import {
@@ -48,9 +47,8 @@ import { lifeRefsOf } from "./refs/refs";
 import { reindex } from "./search/index-writer";
 import { locked } from "./store/memory-lock";
 import { SITUATIONS } from "./store/memory-paths";
-import { dayStart } from "./time/zone-store";
 import { contiguousDayWindows } from "./time/zone-time";
-import { gather, voiceUnits } from "./units/gather";
+import { gather, readVoiceHashes } from "./units/gather";
 import { locate } from "./units/quote-check";
 import { readUnitDays } from "./units/read-units";
 import { readTwinsOfDeleted } from "./units/twin-deletions";
@@ -230,15 +228,14 @@ async function readShownDerived(
   );
 }
 
-/** The voice units among `units` whose hash this deletion changes once their day is read again (`voiceUnits`, the one maker of it). */
-async function readUnitsChangedBy(
+/** The hash each of these voice units would have once its day is read again after this deletion (`readVoiceHashes`); none for one no longer built. */
+async function readHashesAfter(
   units: readonly Unit[],
   refs: string[],
   cuts: Cut[]
-): Promise<ReadonlySet<string>> {
-  const [first] = units.map((u) => u.date).sort();
-  if (first === undefined) {
-    return new Set();
+): Promise<ReadonlyMap<string, string>> {
+  if (units.length === 0) {
+    return new Map();
   }
   const after = deletionsOf([
     ...readCorrections(),
@@ -255,16 +252,7 @@ async function readUnitsChangedBy(
     },
   ]);
   const truth = await loadTruth();
-  const { built } = await withStore(
-    (store) => voiceUnits(store, dayStart(first), truth, after),
-    readStore
-  );
-  const hashes = new Map(built.map((b) => [b.unit.id, b.unit.hash]));
-  return new Set(
-    units
-      .filter((u) => (hashes.get(u.id) ?? u.hash) !== u.hash)
-      .map((u) => u.id)
-  );
+  return readVoiceHashes(units, truth, after);
 }
 
 /** What a deletion would reach: its refs read, its cuts made, the stored layers holding them, the days to read again. */
@@ -337,22 +325,42 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
   days.push(...twinDays);
   days.sort();
   const twinUnits = new Set(twins.map((t) => t.unit));
-  const changed = await readUnitsChangedBy(
-    units.filter((u) => twinUnits.has(u.id)),
-    wholeRefs,
-    cuts
-  );
-  const reached = [...asked, ...twinRefs, ...changed];
   const askedKeys = new Set([...asked].map(refKeyOf));
-  // A copy's unit whose hash stays is not read again: its other facts would never come back, so only what cites the
-  // copy goes.
-  const isRefOf = (unit: string, ref: string) =>
-    !(
-      twinUnits.has(unit) &&
-      !changed.has(unit) &&
-      twinKeys.has(refKeyOf(ref))
-    ) || askedKeys.has(refKeyOf(ref));
   const extraUnitRefs = extraUnitRefsOf(resolved, units);
+  const unitRefs = new Map(
+    units.map((u) => [
+      u.id,
+      [
+        ...u.refs.map((r) => sourceRefOf(u.source, r)),
+        ...(extraUnitRefs.get(u.id) ?? []),
+      ],
+    ])
+  );
+  const isNamedIn = (u: Unit) =>
+    (unitRefs.get(u.id) ?? []).some((r) => askedKeys.has(refKeyOf(r)));
+  // The voice units holding a turn he named or its copy, not those he named whole.
+  const holding = units.filter(
+    (u) =>
+      u.source === "voice" &&
+      !asked.has(u.id) &&
+      (twinUnits.has(u.id) || isNamedIn(u))
+  );
+  const hashesAfter = await readHashesAfter(holding, wholeRefs, cuts);
+  // One whose hash stays is not read again, the words hidden or gone from it already: its other facts would never come
+  // back, so only what cites the turn goes. One that is no longer built is retired if he named a turn of it.
+  const staying = new Set(
+    holding
+      .filter(
+        (u) =>
+          (hashesAfter.get(u.id) ?? (isNamedIn(u) ? null : u.hash)) === u.hash
+      )
+      .map((u) => u.id)
+  );
+  const reached = [
+    ...asked,
+    ...twinRefs,
+    ...[...twinUnits].filter((id) => !staying.has(id)),
+  ];
   const observations = readObservationsForRefs({
     ids: [...asked],
     sourceRefs: [...asked, ...twinRefs],
@@ -396,10 +404,11 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
     units: units.map((u) => ({
       id: u.id,
       quotes: u.quotes?.map((r) => sourceRefOf(u.source, r)),
-      refs: [
-        ...u.refs.map((r) => sourceRefOf(u.source, r)),
-        ...(extraUnitRefs.get(u.id) ?? []),
-      ].filter((r) => isRefOf(u.id, r)),
+      refs: (unitRefs.get(u.id) ?? []).filter(
+        (r) =>
+          !staying.has(u.id) ||
+          !(askedKeys.has(refKeyOf(r)) || twinKeys.has(refKeyOf(r)))
+      ),
     })),
   };
   // Only reached units contribute to derived reads.
@@ -407,7 +416,7 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
   // A fact deleted alone reaches what its unit could have been shown to as well.
   const told = new Set([
     ...reaches.units,
-    ...twinUnits,
+    ...holding.map((u) => u.id),
     ...observations.flatMap((o) =>
       reaches.facts.includes(o.id) ? [o.unit] : []
     ),

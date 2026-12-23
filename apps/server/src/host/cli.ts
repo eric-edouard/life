@@ -548,7 +548,11 @@ export function buildProgram(
           });
           const neverSleep =
             v.neverSleep === undefined ? undefined : v.neverSleep === "true";
-          await init({ email: v.email, name: v.name, phone: phones });
+          const leftover = await init({
+            email: v.email,
+            name: v.name,
+            phone: phones,
+          });
           await changeBySetup(
             initialChangesOf(choice, before, v.language, neverSleep, {
               capableLocalVoice:
@@ -556,7 +560,9 @@ export function buildProgram(
             }),
             choice
           );
-          console.log("Life: data ready");
+          console.log(
+            `Life: data ready${leftover === undefined ? "" : `; ${leftover}`}`
+          );
           return 0;
         }
       )

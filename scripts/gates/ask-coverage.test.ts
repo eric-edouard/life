@@ -21,9 +21,13 @@ const text = (root: string, ext: string) =>
     .map((f) => readFileSync(join(root, f), "utf8"))
     .join("\n");
 const WIRE = "fixtures/wire/life";
-// The connector's fixtures only: `life_*` are Life.app's helper answers (`LifeAppWire`), never an ask.
+// The connector's fixtures only: `life_*` are Life.app's helper answers (`LifeAppWire`), never an ask, and
+// `server_enums` lists enum values, never an answer that carries one.
 const fixtures = dir(WIRE)
-  .filter((f) => f.endsWith(".json") && !f.startsWith("life_"))
+  .filter(
+    (f) =>
+      f.endsWith(".json") && !f.startsWith("life_") && f !== "server_enums.json"
+  )
   .map((f) => readFileSync(join(WIRE, f), "utf8"))
   .join("\n");
 const kit = ["Kit", "LifeWire"]

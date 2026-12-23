@@ -96,7 +96,11 @@ export function buildServer(
       title: "Life",
       version: "1.0.0",
     },
-    { instructions: instructions() }
+    {
+      // Each request builds its own server: the list never changes under one, so no client is told to keep listening.
+      capabilities: { tools: { listChanged: false } },
+      instructions: instructions(),
+    }
   );
   const server = lifeServerOf(mode, mcp);
   for (const t of CONNECTOR_TOOLS) {

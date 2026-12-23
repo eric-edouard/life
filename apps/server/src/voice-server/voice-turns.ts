@@ -6,6 +6,7 @@ import type { LedgerEntry } from "../records/ledger-entry";
 import {
   IS_COMPUTER,
   isCaughtUp,
+  SHARED_DAYS,
   SHARES_HALF,
   readStore,
   requireCaughtUp,
@@ -284,15 +285,17 @@ export interface VoiceTurnRow {
  * The live conversations still going at `since` or after it that have words (silent ones and the owner's dictation
  * have none), with their turns, oldest first, whatever their state (late audio can reopen one: its units stay). A
  * retired conversation is gone: its successor comes through the feed. `byId`: the voice server's person id -> the name in the directory.
+ * `which`: `since`, or those with these ids whenever they were.
  */
 export function readConversations(
   store: Store,
-  since: Date,
+  which: Date | { ids: readonly string[] },
   byId = new Map<string, string>()
 ): VoiceConversation[] {
   const db = dbOf(store);
-  const live = `from conversations c where ${LIVE} and c.end_at >= ?`;
-  const from = since.toISOString();
+  const live = `from conversations c where ${LIVE} and ${which instanceof Date ? "c.end_at >= ?" : "c.id in (select value from json_each(?))"}`;
+  const from =
+    which instanceof Date ? which.toISOString() : JSON.stringify(which.ids);
   const turns = Map.groupBy(
     db
       .query<VoiceTurnRow, [string]>(
@@ -589,9 +592,13 @@ export const hasComputerRecordings = (store: Store) =>
     )
     .get() !== null;
 
+/** Whether `o` holds words of a deleted turn `t`: a line merged from several shares less than half of each, but whole seconds. */
+const IS_COPY = (t: string, o: string) =>
+  `(${SHARES_HALF(t, o, "shorter")} or ${SHARED_DAYS(t, o)} > ${SAME_ASK_S} / 86400.0)`;
+
 /**
  * The twins between a computer and another source of every turn of these recordings, each with its conversation, whoever
- * is said to speak and whichever of the two is hidden: those of the same moment (`SHARES_HALF`) or, when the other
+ * is said to speak and whichever of the two is hidden: those of the same moment (`IS_COPY`) or, when the other
  * source has none, those within `SAME_ASK_S`.
  */
 export const computerTwinsOf = (store: Store, jobIds: string[]) =>
@@ -614,10 +621,10 @@ export const computerTwinsOf = (store: Store, jobIds: string[]) =>
         from ${TWINS}
         where t.job_id in (select value from json_each(?))
           and (${IS_COMPUTER("j.source_id")} or ${IS_COMPUTER("k.source_id")})
-          and (${SHARES_HALF("t", "o", "shorter")} or not exists (select 1 from turns x
+          and (${IS_COPY("t", "o")} or not exists (select 1 from turns x
             join transcription_jobs y on y.id = x.job_id and y.source_id = k.source_id
             where x.start_at >= strftime('%Y-%m-%dT%H:%M:%fZ', t.start_at, '-1 hour')
-              and x.start_at <= coalesce(t.end_at, t.start_at) and ${SHARES_HALF("t", "x", "shorter")}))`
+              and x.start_at <= coalesce(t.end_at, t.start_at) and ${IS_COPY("t", "x")}))`
     )
     .all(JSON.stringify([...new Set(jobIds)]));
 

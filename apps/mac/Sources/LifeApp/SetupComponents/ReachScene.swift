@@ -26,7 +26,7 @@ struct ReachScene: View {
     /// The drawing's own geometry, as the design draws it.
     private enum Look {
         static let height: CGFloat = 216
-        static let macLeft = 0.08, macWidth = 0.54, phoneRight = 0.09
+        static let macLeft: CGFloat = 0.08, macWidth: CGFloat = 0.54, phoneRight: CGFloat = 0.09
         static let macTop: CGFloat = 30, macHeight: CGFloat = 156, light: CGFloat = 7, lights: CGFloat = 5
         static let phoneTop: CGFloat = 22, phone = CGSize(width: 96, height: 176), phoneRadius: CGFloat = 20
         static let box: CGFloat = 20, miniBox: CGFloat = 14, miniRadius: CGFloat = 4
