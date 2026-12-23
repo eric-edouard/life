@@ -10,7 +10,7 @@ The owner, 23 Dec 2026: "hey, remind me to do this every day" must work in a cha
 
 - "Remind me" becomes an item in Apple Reminders (`change_todo_item`). It rings once at its time, from another app, and is never heard of again. Google Tasks has no time at all.
 - "When I'm in <town>" becomes a note on the item. Nothing watches for it, though Life knows when he arrives (`stay.arrived`).
-- His agents can wait for a time, a message, a payment, an arrival or a recording (`set_assignment_wake_conditions`). His main session, the one he asks, cannot.
+- His agents can wait for a time, a message, a payment, an arrival or something said in a recording (`set_assignment_wake_conditions`). His main session, the one he asks, cannot.
 - `notifyPhone` already carries an ids-only push, and a tap opens that exact entry of the thread (`thread.answered`).
 
 ## What others do
@@ -28,6 +28,15 @@ Worth taking: asked and answered in the chat; ring again until answered, when it
 3. **Before it rings, Life checks whether it is already done.** The payment went out, the message was sent: then it doesn't ring, and says so where he will see it.
 4. **It rings**, and he answers on the notification: Done, Later, or his own words ("tomorrow after lunch"). Most reminders never need the app.
 5. **If he doesn't answer, Life decides what missing it costs.** See below.
+
+### Things said out loud
+
+The owner, 23 Dec: it must also wait for things that come from transcription, and agents must know they can.
+
+- **Works today for his agents:** a wait on a recorded conversation, by person, by words or by a time window, and on a call that ended (`conversation.recorded`, `call.ended`).
+- **Missing:** his main session can't set it, and its tool help names only a place or a time. The help is fixed first; reminders give it the wait itself.
+- **Its limits, said plainly when he asks:** Life hears it minutes after the conversation closes, not while he is talking. Words are matched as written, so a waking agent reads the conversation and judges the meaning before telling him. Who said it is not part of the match.
+- A reminder can be asked by voice like anything else: "Hey Life, remind me…" already reaches the main session.
 
 ### Two authors, one notification
 
@@ -95,7 +104,7 @@ The three holes of quiet attention come first. Designs run in parallel and he pi
 
 ## Done when
 
-- Eight real sentences work end to end on his phone: once, daily, every minute, a place, a person, "once a month at a good moment", something with a deadline, something benign.
+- Nine real sentences work end to end on his phone: once, daily, every minute, a place, a person, "once a month at a good moment", something with a deadline, something benign. A ninth waits for something said out loud ("when the plumber mentions the invoice, remind me to send the photos").
 - All of it works on an install with no to-do list connected.
 - A reminder rings on time with the computer off.
 - One that is already done doesn't ring when the phone can be reached.
