@@ -65,4 +65,18 @@ internal struct SetupComputerScreenRenderedUITests {
         #expect(!page.says("Off: ") && page.button("Open again") == nil)
         try await page.capture("mac-computer-screen-4-on")
     }
+
+    @Test("rendered-computer-screen-alone: from his settings on a Mac already set up, it ends where it began")
+    internal func openedAlone() async throws {
+        let mac: MadeUpMac = .init()
+        mac.isChosen = true
+        mac.access = ["screen_recording": "done", "microphone": "done", "accessibility": "done"]
+        let page: Page = try .init(
+            info: ["started": true, "fullDiskAccess": true], step: .computerScreen, run: { mac.answer($0) })
+        defer { page.close() }
+        await page.show { page.button("Done") != nil }
+        #expect(page.button("Done") != nil && page.button("Continue") == nil)
+        #expect(page.button("Not now") == nil && page.button("Back") == nil && !page.says("Step "))
+        try await page.capture("mac-computer-screen-5-alone")
+    }
 }
