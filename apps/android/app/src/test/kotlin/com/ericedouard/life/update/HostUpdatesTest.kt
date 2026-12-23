@@ -11,6 +11,12 @@ import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.connector.VersionFit
 import com.ericedouard.life.connector.hostUpdate
+import com.ericedouard.life.settings.SettingsFacts
+import com.ericedouard.life.settings.SettingsModel
+import com.ericedouard.life.settings.SettingsReminders
+import com.ericedouard.life.settings.homeTitle
+import com.ericedouard.life.settings.readHome
+import com.ericedouard.life.settings.settingsOf
 import com.ericedouard.life.update.HostUpdates.Next
 import com.ericedouard.life.update.HostUpdates.Silence
 import com.ericedouard.life.update.HostUpdates.Step
@@ -61,6 +67,41 @@ class HostUpdatesTest {
     }
 
     private fun HostUpdates.says(hasNetwork: Boolean = true, areChecksOn: Boolean? = true) = words(hasNetwork, areChecksOn, offered)
+
+    /** Settings' first page over reads where all is well but, perhaps, the update. */
+    private fun homeTitle(isReading: Boolean): String? {
+        val view = settingsOf(
+            """{"sections":[],"settings":[],"macSteps":[],"setupSteps":[],"aiOverview":{"memory":{"provider":"Claude"},"askLife":{"effective":"Work"},"agents":{"effective":"Work"}}}""",
+        )
+        val facts = SettingsFacts(view, emptyList())
+        return facts.homeTitle(facts.needs(SettingsReminders(), clock), isReading, updates)?.first
+    }
+
+    @Test fun allGoodWaitsForAFailedUpdateThatAnswersLate() = runBlocking {
+        val answer = CompletableDeferred<HostUpdateReply>()
+        read = { answer.await() }
+        var isReading = true
+        val reading = launch {
+            readHome(SettingsModel({ null }, this), updates)
+            isReading = false
+        }
+        yield()
+        assertEquals("One moment", homeTitle(isReading))
+        answer.complete(HostUpdateReply.Status(status("failed")))
+        reading.join()
+        assertNull(homeTitle(isReading))
+    }
+
+    @Test fun anUpdateThatCannotBeReadIsNeverAllGood() = runBlocking {
+        repeat(3) {
+            updates.hear(null as HostUpdateReply?)
+            assertEquals("Unknown right now", homeTitle(isReading = false))
+            clock += 60_000
+        }
+        // A phone paired by typed code is refused, which is an answer.
+        updates.hear(HostUpdateReply.Unavailable)
+        assertEquals("All good", homeTitle(isReading = false))
+    }
 
     @Test fun anUpdateHeStartedIsSentOnceAndStaysUntilTheComputerProvesIt() = runBlocking {
         val offer = status("available")
