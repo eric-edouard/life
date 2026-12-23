@@ -6,7 +6,7 @@ import { join } from "node:path";
 
 import { eq } from "drizzle-orm";
 
-import type { OldTranscripts } from "./index";
+import type { PlainTranscripts } from "./index";
 import { connect, migrateDb } from "./index";
 import { transcriptionJobs, transcripts } from "./schema";
 
@@ -167,7 +167,7 @@ test("plain-text transcripts of v0.10 and older are compressed once, after one s
       const taken = join(dir, "archive.before-zstd-transcripts.partial");
       mkdirSync(join(taken, "x"), { recursive: true });
       const steps: string[] = [];
-      const tell = (step: OldTranscripts) => {
+      const tell = (step: PlainTranscripts) => {
         steps.push(step.state);
       };
       migrateDb(db, tell);

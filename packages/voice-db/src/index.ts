@@ -89,7 +89,7 @@ export const MIGRATIONS = join(import.meta.dir, "migrations");
 const CONVERT_BATCH = 50;
 
 // What became of the old transcripts at this start: how many, or why they wait.
-export type OldTranscripts =
+export type PlainTranscripts =
   | { count: number; state: "done" | "started" }
   | { error: unknown; state: "skipped" };
 
@@ -97,7 +97,7 @@ export type OldTranscripts =
 // update already left behind are found too; one snapshot beside the archive first, then all of them or none.
 function compressPlainTranscripts(
   { $client }: ReturnType<typeof connect>,
-  tell: (step: OldTranscripts) => void
+  tell: (step: PlainTranscripts) => void
 ) {
   const isPlain = "(typeof(raw) = 'text' or typeof(parsed) = 'text')";
   const count =
@@ -142,7 +142,7 @@ function compressPlainTranscripts(
 // next start, and `tell` hears why.
 export const migrateDb = (
   db: ReturnType<typeof connect>,
-  tell: (step: OldTranscripts) => void = () => undefined
+  tell: (step: PlainTranscripts) => void = () => undefined
 ) => {
   migrate(db, { migrationsFolder: MIGRATIONS });
   try {
