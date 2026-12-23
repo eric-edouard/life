@@ -2,6 +2,8 @@
 paths:
   - "apps/ios/**"
   - "apps/mac/**"
+  - "apps/android/**"
+  - "apps/server/src/host/windows/setup/**"
   - "apps/design/**"
   - "docs/design/**"
   - "apps/server/src/host/outputs/report*.ts"
@@ -11,7 +13,7 @@ paths:
 
 # What he sees: product, brand, designs
 
-Start from `.claude/skills/life-design/SKILL.md`; `docs/design/sources-of-truth.md` is the lookup.
+Start from `.claude/skills/life-ui-ux-design/SKILL.md`; `docs/design/sources-of-truth.md` is the lookup.
 Optional SwiftUI references in `.claude/skills/` include `apple-motion-feel`, `liquid-glass`, `liquid-glass-motion`, `swiftui-ui-patterns`, `swiftui-animation`, `mobile-ios-design`, `swiftui-performance-audit`, `debugging-instruments` and `argent-profiler`.
 
 - Nightly mail's exception is in the brief; the report implementation is documented in `docs/operations.md`,
@@ -41,8 +43,8 @@ Optional SwiftUI references in `.claude/skills/` include `apple-motion-feel`, `l
 
 - For substantial autonomous UI work (new screens, interaction flows, layout redesigns or motion), run a back-to-back builder ↔ independent UI reviewer loop; skip minor tweaks (copy, single-token/spacing or narrow bug fixes) without justification.
 - Builder captures light + dark renders (and short clips when motion matters) on both **iPhone 18** (`iPhone 18 Pro` or standard) and **iPhone Duo** using synthetic/inert data; captures stay local, never committed.
-- Pick an independent reviewer (different model from the builder) via `model-router` (`--task design`; pair Astra with `design-taste-frontend` or Opus with `frontend-design`).
-- Limit the reviewer's scope strictly to the captures, the flow's goal and `.claude/skills/life-design/SKILL.md`: visual, hierarchy, contrast, spacing, motion and UX feedback only — no code reading, edits or architecture review.
+- Pick an independent reviewer (a fresh session, never the builder) via `model-router` (`--task design`), with the design skill the brief names for its model.
+- Limit the reviewer's scope strictly to the captures, the flow's goal and `.claude/skills/life-ui-ux-design/SKILL.md`: visual, hierarchy, contrast, spacing, motion and UX feedback only — no code reading, edits or architecture review.
 - Keep **one warm reviewer session** across back-to-back rounds of the same review to save tokens, re-capturing only affected screens/flows; stop early when it looks right (2–3 rounds max). Builder overrides reviewer advice that conflicts with explicit owner picks.
 
 ## Live owner design iteration (fast loop)

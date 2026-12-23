@@ -1,0 +1,67 @@
+---
+name: life-ui-ux-design
+description: >
+  Life's UI and UX brief. Always read it before anything that touches pixels or words a person sees: designing, building,
+  fixing or reviewing any screen, component, icon, motion, copy, notification, widget or mail, on any device,
+  however small the change.
+---
+
+# Life UI/UX design
+
+**Make the technology disappear.** Life does the work and the person gets the result, spoon-fed. The bar is a 70-year-old who doesn't know how to use an iPhone.
+
+The principles are goals, not a recipe: use your judgment. The owner's picks are settled. Newest explicit pick wins within scope; never re-ask settled picks. Label gaps picked/not built.
+
+**Also load the design skill made for your model:** `frontend-design` if you are Claude, `design-taste-frontend` if you are any other (GPT, Gemini…). Take its taste and self-critique, not its website recipes. Life's look and picks win over it.
+
+## Principles
+
+- **Do it for them.** What the app, the computer or Life can find out, prepare or fix, it does, quietly. It never asks for that, nor shows an error it could have repaired. Silence means handled (`docs/product.md`).
+- **Ask only for what only they can give:** a choice, a permission, a yes. One thing at a time, everything ready, solved where they tap. Always with the exact content before sends, spending or irreversible acts (`.claude/rules/acts-and-sends.md`, `SECURITY.md`).
+- **Show, don't explain.** Draw what a choice does and let the picture change with it. The deepest page gets as much care as the first.
+- **Clear at a glance.** Judgment over navigation, never a dashboard: what is this about, and what is asked of me? One simple choice on top, details one level down. Simplifying never removes something they could do.
+- **Plain names.** Cover everything but the label: could someone guess what's behind it? One name per thing, everywhere (`docs/design/2026-12-22-settings/wording.md`).
+- **No surprises.** What can be tapped looks it and does what it says, there and then. They always know what is happening.
+- **True.** Every fact on screen comes from a read. Unknown says so.
+
+The test: could someone tired and distracted get it right the first time, without thinking? The owner's favourite example: `docs/design/2026-12-23-settings-depth/index.html`.
+
+## Look and motion
+
+Use Life's tokens (`Palette`, `Metrics`, `Typography`, `Glyph`, `PillStyle`) and native platform parts.
+
+- **Brand:** pure black dark theme and light theme (both count), cream (`fg`), SF Pro to read (`<= 19 pt`), DM Sans (variable, true italics) for large headlines (`>= 24 pt`), quiet fills, lots of space (`assets/brand/tokens.css`, `docs/brand.md`, `apps/ios/Shared/`).
+- **No borders:** no strokes, outlines, hairlines or drop shadows on cards, option rows, previews or viewfinders. Only the draft's dashed outline.
+- **Airy, floaty chrome:** native Liquid Glass for floating controls. The bars and the composer (ask pill, chat composer, top bar, search field and Close) are one light glass a touch lighter than the page with a thin edge, keys in round wells (`Glass.bar`); an ask page's cards are clear glass. Bare tabs under the field, never a sidebar: the chosen one on a flat quiet pill that is glass only in motion, content blurred behind (`bare-lens-tabs`); the system's bar on the right when the Duo is sideways. Footers float (`.safeAreaBar(edge: .bottom)`), content softens under both bars in iOS's own scroll edge, faintly visible through the glass; never an opaque bar slicing it.
+- **Motion:** beauty comes from simplicity, never layered rings, gradients or discs. A guided flow is one continuous stage: a step leaves fully before the next enters, and a tap on a confirmed state moves on early.
+- **Calm semantic colour:** `flag` (needs you), `ai` (agent or guess; also what opens in chat: row title + `↗`, a name in Life's words), `ok` (calm sage green, on the confirmed control or checkmark alone, never flooding glow, hero and button together).
+- **Icons:** always the app's own (`Glyph(.mic)`); Life's L is `Brand.lifeL` on the Mac, `Glyph(.life)` on the phone. Other apps and services show their real logo.
+- **Loading:** draw what is known at once, then `PageLoading` (Life's spinner, centred, after 0.3 s), then the content in order (`arrivesAfterLoading`). Never a skeleton, a shimmer of made-up content or the system's indicator.
+- **Accessibility:** Dynamic Type, 44 pt tap targets, pills padded wider than tall, Reduce Motion (cross-fade instead of travel). iPhone Duo is the iPhone view, wider.
+
+## The owner's picks by screen (Dec 2026)
+
+- **Inbox tab (20 Dec):** pending asks live on their own tab (`AppTab.inbox`, between Life and Messaging, badged with `waitingCount`), never in the chat. Plain non-sticky headings (`"Waiting on you"`, `"Questions"`, `"Done, or still on?"` with `"Looks done"` / `"Still open"`), compact `ChatLinkRow` list (bare source mark, `ai` title in ≤2 lines leading with what matters, no underline, `↗` glued to the last word, no preview), `"Show N more"` / `"Show less"` past 5 rows, settled rows kept for Undo/Rate, `"Nothing’s waiting on you."` when empty.
+- **Life chat (20 Dec):** a pure, continuous, bottom-anchored chat: no opening briefing (Life may say at most one short ordinary message a day on opening, 22 Dec), sticky headers, `"Show earlier"` button or 5-minute reset; older history loads as you scroll up. Owner: subtle bubble on the right. Life: plain Markdown on the left, no bubble. Never unfold full Ask cards or inject settings turns: tapping pushes a full-screen `PageShell` with system push/zoom and swipe back, no custom zoom/blur. Long press on Life's words selects in place; dynamic things get native context menus, never a send; Life's reaction sits on his bubble's corner.
+- **Toasts** float as a pure Liquid Glass overlay (`ToastHost` / `Toasts`): never push content down, never leave top gaps or fade masks.
+- **Ask actions & push landing:** actions sit directly below the draft/card with live send progress (`Sending…` / `Confirming…` → calm sage `✓ Sent` / `✓ Done`, returning by itself after 2 s). Failures keep the exact server reason, stay up, and block a re-send when uncertain (`May have gone`). Notifications open straight into `CardFullScreenView`: no chat flash, no keyboard; any drag dismisses the keyboard.
+- **Messaging tab:** Messaging's chats are his real chats; they match their native network look (`ChatLook`), with no field until the chat's own composer; draft notifications (`"Draft for X is ready"`) land straight on that chat, its name and Life's spinner first (messages never notify).
+- **Faces (23 Dec):** a person is round, an organization a rounded square, picture or initial alike, everywhere (`Face.outline` alone decides); a group or someone unknown is round.
+- **Reaching someone (23 Dec):** right under their name and line, one round button per app, last used first, a call second; an organization with no way in shows its people there.
+- **A chat (23 Dec):** nothing pops, blinks or empties; what he reads moves only when he moves it. A glass capsule (face, name) at the top left, one icon per network at the top right opening its own app; round bubbles, plain muted dates, no "…" menu. "By person" / "By app" sits in the list's filter row. Pendant and Settings are on every tab, side by side, never merged.
+- **A draft (23 Dec):** one bubble in every surface, the same from writing to sent. One trailing row under it: trash, pencil, sparkle, **Send**, all liquid glass, Send alone a word and tinted, in the network's colour. **Pencil: he writes; sparkle: Life writes**, everywhere; either opens from the other, ✕ leaves. Pencil or a tap on a message: that message alone in the composer, key a tick, the bubble follows his typing, the others dimmed. Sparkle: an empty field, "What should Life change?", "Life changes the draft" and quick edits as chips on one line as high as the pencil's, key the sparkle; with no draft open, the sparkle in Send's slot asks for one; never two at once. Being written: shimmer and Stop, the bubble one size (full width, two lines) whatever the step says. Changing: its old words dimmed, and Stop. Sending: no buttons. Not sent: the reason and Try again. Maybe sent: Check in the app, never a second Send. No working toast or "Draft ready" banner while that chat shows; elsewhere both. Discard drops this draft alone, with Undo. Later shows on the Inbox and matter pages, never in the chat.
+- **Cards:** question or verb-first title, what/why/consequence, one full-width primary action, equal secondary pills, ≤3-word sentence-case button labels, never agent, model or system names. A quoted message has a quiet left bar and a muted source row beneath (channel mark, who, channel, day, open mark). Rhythm: 8 pt within a control group, 12 pt from draft to right-aligned chips, 24 pt between sections.
+- **Copy:** direct, zero-fluff; never an em dash (`—`) or en dash (`–`) on screen; break lines on purpose in centered titles/captions; Life on Mac has a window and a Dock icon, and an L in the menu bar. Show 2–3 useful follow-ups only under latest answer; no rotating empty-field suggestions.
+- Semantic blocks only: `items`, `phrase`, `pictures`, `place`, `question`, `settings`, `visual`, `which_person`.
+
+## Before you call it done
+
+The owner picks a design before it is built, each new element included; variants differ in structure. Draw the empty, loading, failed and long states too. Then check the real screen, light and dark (`.claude/rules/surfaces.md`). Never commit personal data or screenshots.
+
+## Lookup
+
+| Need | Paths and symbols |
+|---|---|
+| Decision history | `docs/design/philosophy.md` |
+| Answer blocks | `apps/server/src/wire/answer-blocks.ts` → `BLOCKS`, `Life/Blocks/`, `Life/DesignSystem/`, `Thread/BlockViews.swift` |
+| Cards, drafts & rules | `apps/server/src/memory/owner-requests/request-submission.ts` → `Ask`, `LifeUI/DraftView.swift` (+ `Items/DraftCard.swift`, `Items/DraftAnswerBar.swift`), `.claude/rules/acts-and-sends.md` |

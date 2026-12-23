@@ -709,6 +709,7 @@ def main():
         "read_agent_work",
         "read_hey_life_readiness",
         "read_hey_life_request_end",
+        "read_next_calendar_event",
         "read_signed_in_site",
         "read_web_pages",
         "change_reminder",

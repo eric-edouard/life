@@ -1,8 +1,8 @@
 diff --git a/apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts b/apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts
-index a2a879d73..e0a788f14 100644
+index ac453c9..9866b61 100644
 --- a/apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts
 +++ b/apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts
-@@ -3178,6 +3178,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
+@@ -3191,6 +3191,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
            );
  
          const promptSuggestionsEnabled = input.promptSuggestions ?? Effect.succeed(false);
@@ -10,7 +10,7 @@ index a2a879d73..e0a788f14 100644
          // Best effort: older Codex lacks thread/sample, and a sample fails once the user sends again.
          // Delegated threads share this session but have no one typing, so they never sample.
          const samplePromptSuggestion = Effect.fn("CodexAdapter.samplePromptSuggestion")(
-@@ -3188,6 +3189,10 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
+@@ -3201,6 +3202,10 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
            ) {
              if (
                isDelegatedAppThread(context.input.appThread) ||
@@ -22,7 +22,7 @@ index a2a879d73..e0a788f14 100644
              ) {
                return;
 diff --git a/apps/server/src/orchestration-v2/ProviderSessionManager.ts b/apps/server/src/orchestration-v2/ProviderSessionManager.ts
-index c89b61c93..5b128081e 100644
+index 61f65d7..dccc7b7 100644
 --- a/apps/server/src/orchestration-v2/ProviderSessionManager.ts
 +++ b/apps/server/src/orchestration-v2/ProviderSessionManager.ts
 @@ -572,6 +572,21 @@ export const layerWithOptions = (
@@ -49,13 +49,13 @@ index c89b61c93..5b128081e 100644
          : serverSettings.value.getSettings.pipe(
 @@ -594,11 +609,13 @@ export const layerWithOptions = (
          ? Effect.succeed({
-             personalHooksAndPlugins: true,
+             personalConfig: true,
              hostedWebSearchOffThreads: [] as ReadonlyArray<string>,
 +            promptSuggestionsOnThreads: null as ReadonlyArray<string> | null,
            })
          : serverSettings.value.getSettings.pipe(
              Effect.map((settings) => ({
-               personalHooksAndPlugins: settings.personalHooksAndPlugins,
+               personalConfig: settings.personalConfig,
                hostedWebSearchOffThreads: settings.hostedWebSearchOffThreads,
 +              promptSuggestionsOnThreads: settings.promptSuggestionsOnThreads,
              })),
@@ -91,10 +91,10 @@ index c89b61c93..5b128081e 100644
                      toolHooks: sessionToolHooks,
                      ...(yield* hostSettings.pipe(
 diff --git a/packages/contracts/src/settings.ts b/packages/contracts/src/settings.ts
-index 6a083672a..60f343c81 100644
+index a84fefd..2f397aa 100644
 --- a/packages/contracts/src/settings.ts
 +++ b/packages/contracts/src/settings.ts
-@@ -1774,6 +1774,13 @@ export const ServerSettings = Schema.Struct({
+@@ -1775,6 +1775,13 @@ export const ServerSettings = Schema.Struct({
    hostedWebSearchOffThreads: Schema.Array(Schema.String).pipe(
      Schema.withDecodingDefault(Effect.succeed([])),
    ),
@@ -109,11 +109,11 @@ index 6a083672a..60f343c81 100644
      Schema.withDecodingDefault(Effect.succeed([])),
    ),
 diff --git a/packages/provider-core/src/server/ProviderAdapter.ts b/packages/provider-core/src/server/ProviderAdapter.ts
-index 1da4bf9b6..5f577ee02 100644
+index fc0d597..66f5ce5 100644
 --- a/packages/provider-core/src/server/ProviderAdapter.ts
 +++ b/packages/provider-core/src/server/ProviderAdapter.ts
 @@ -604,6 +604,8 @@ export interface ProviderAdapterOpenSessionInput {
-   readonly personalHooksAndPlugins?: boolean;
+   readonly personalConfig?: boolean;
    /** The settings' `hostedWebSearchOffThreads`: threads by id prefix with hosted web search off. */
    readonly hostedWebSearchOffThreads?: ReadonlyArray<string>;
 +  /** The settings' `promptSuggestionsOnThreads`: thread id prefixes allowed to sample prompt suggestions (null: all). */

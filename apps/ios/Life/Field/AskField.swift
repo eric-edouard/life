@@ -15,6 +15,8 @@ struct FillAsk {
     let fill: @MainActor (String) -> Void
     /// His next words reply to this answer; the words already in the field stay.
     let reply: @MainActor (ThreadEntry) -> Void
+    /// His next words answer that question of the answer.
+    let answer: @MainActor (ThreadEntry, Int) -> Void
     @MainActor func callAsFunction(_ words: String) { fill(words) }
 }
 

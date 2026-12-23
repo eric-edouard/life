@@ -1,16 +1,11 @@
-import { mkdirSync } from "node:fs";
-
 import { Command } from "commander";
 import { z } from "zod";
 
 import { SECOND } from "../../core/clock";
-import { checkCodexHome, voiceCodexHome } from "../../core/codex-login";
 import { IS_COMPILED_HELPER } from "../../core/helper-environment";
-import { isMac } from "../../core/platform";
 import type { Settings } from "../../core/settings";
 import { settings } from "../../core/settings";
 import { SOURCES } from "../../memory/units/sources";
-import { ensureManagedCodex } from "../../models/runtime-auth";
 import {
   confirmOwnerVoice,
   readOwnerVoiceClip,
@@ -20,7 +15,6 @@ import { effectiveVoiceTranscriberOf } from "../platform/computer";
 import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
 import {
   hasVoiceJobs,
-  passedWith,
   removeRetiredVoiceJob,
   VOICE_CHILDREN,
   voiceRun,
@@ -46,7 +40,7 @@ import {
   setExit,
 } from "./cli-output";
 
-const USAGE = `usage: life voice start [--refresh] | stop | status | backup-password | sign-in-chatgpt | owner-state | owner-turns <since> | owner-clip <jobId> <turnIndex> | owner-confirm <json> | export <folder> | import <folder> | run <${VOICE_CHILDREN.join("|")}>`;
+const USAGE = `usage: life voice start [--refresh] | stop | status | backup-password | owner-state | owner-turns <since> | owner-clip <jobId> <turnIndex> | owner-confirm <json> | export <folder> | import <folder> | run <${VOICE_CHILDREN.join("|")}>`;
 
 /**
  * Whether `voice start --refresh` should ensure voice jobs are running: always when jobs already exist, and on a
@@ -101,60 +95,6 @@ function isCompiledHelper(): boolean {
   return false;
 }
 
-const EXIT_FAILED = 1;
-type FailedExit = typeof EXIT_FAILED;
-
-const writeStderr = (message: string): void => {
-  process.stderr.write(`${message}\n`);
-};
-
-/**
- * Ensures Life's managed Codex binary first, then becomes `codex login` in the browser so Life.app's Cancel stops it;
- * uses voice's own `CODEX_HOME` login directory.
- */
-const signInVoiceChatgpt = async ({
-  codexHome = voiceCodexHome(),
-  ensureCodex = ensureManagedCodex,
-  execve = process.execve,
-  mkdir = mkdirSync,
-  onError = writeStderr,
-}: {
-  codexHome?: string;
-  ensureCodex?: () => Promise<string>;
-  execve?: (path: string, args: string[], env: Record<string, string>) => void;
-  mkdir?: typeof mkdirSync;
-  onError?: (message: string) => void;
-} = {}): Promise<FailedExit> => {
-  const codex = await ensureCodex().then(
-    (path: string): string => {
-      const trimmed = path.trim();
-      if (!trimmed) {
-        onError("Managed Codex binary path is unavailable.");
-      }
-      return trimmed;
-    },
-    (error: unknown): string => {
-      onError(error instanceof Error ? error.message : String(error));
-      return "";
-    }
-  );
-  if (!codex) {
-    return EXIT_FAILED;
-  }
-  mkdir(codexHome, { mode: 0o700, recursive: true });
-  if (isMac) checkCodexHome(codexHome);
-  if (!execve) {
-    onError("process.execve is unavailable on this platform.");
-    return EXIT_FAILED;
-  }
-  execve(
-    codex,
-    [codex, "login"],
-    passedWith(Object.fromEntries([["CODEX_HOME", codexHome]]))
-  );
-  return EXIT_FAILED;
-};
-
 const VOICE_ACTIONS: readonly [
   string,
   string,
@@ -193,11 +133,6 @@ const VOICE_ACTIONS: readonly [
       console.log(target.password);
       return 0;
     },
-  ],
-  [
-    "sign-in-chatgpt",
-    "Run codex login in the browser",
-    (): Promise<FailedExit> => signInVoiceChatgpt(),
   ],
 ];
 
@@ -314,5 +249,3 @@ export function buildVoiceCommand(slot: ExitSlot): Command {
 export function voiceCommand(args: string[]): Promise<number> {
   return runCommander(buildVoiceCommand, args);
 }
-
-export { signInVoiceChatgpt };

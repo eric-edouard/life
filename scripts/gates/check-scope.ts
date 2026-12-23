@@ -199,7 +199,7 @@ export const isPhoneFile = (f: string) =>
   f.startsWith("apps/ios/") && !APP_GUIDE.test(f);
 
 /** Life's own skills; the rest of `.claude/skills/` is vendored upstream text, never scrubbed. */
-export const OWN_SKILLS = ["life-design", "score-borrowed"];
+export const OWN_SKILLS = ["life-ui-ux-design", "score-borrowed"];
 export const isVendoredSkill = (f: string) =>
   f.startsWith(".claude/skills/") &&
   !OWN_SKILLS.some((skill) => f.startsWith(`.claude/skills/${skill}/`));

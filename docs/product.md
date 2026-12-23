@@ -109,9 +109,13 @@ that safe.
     share one grounded finding and the question still open. Keep the words above the line through later
     steps and reconnects. Offline or reconnecting, show that instead of animated work. Once complete,
     the checked reply stands on its own (16 Dec 2026).
-    A question's buttons stay under its answer while the chat goes on, and nothing waits on them (his "ok go" of 23 Dec
-    2026, replacing his ask of 5 Dec 2026). They go once he taps one, sent as his reply to that answer, or once a later
-    answer of Life's says the question is settled, never by age. Faces to pick from and offers still take a tap on the latest answer
+    Life's questions stay under their answer while the chat goes on, and nothing waits on them (his "ok go" of 23 Dec
+    2026, replacing his ask of 5 Dec 2026). One plain question has two buttons. Several, or answers that need a line of
+    explanation, all show with one open (`docs/design/2026-12-23-questions-in-chat/`): a tap folds it into its name and
+    answer, in place of his bubble, and opens the next; "Something else" takes his own words. His answers stay on the
+    phone and go as one reply to that answer: after the last, before what he says next, or when he leaves the chat. An
+    answered line opens again, and the new answer is a new reply. One that a later answer of Life's settles becomes a
+    line saying how Life knows, with "Not right?"; none goes by age. Faces to pick from and offers still take a tap on the latest answer
     alone. When the keyboard opens while he reads the end, the chat and a page ride
     up with it so their end stays above it; scrolled back to earlier lines, nothing moves (his ask of 6 Dec 2026).
 

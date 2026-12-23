@@ -41,6 +41,7 @@
         "body": "Tap to see what it asks.",
         "title": "Life needs your answer"
       },
+      "content-available": 1,
       "mutable-content": 1,
       "category": "life.requestForOwner",
       "thread-id": "life-requests-for-owner",

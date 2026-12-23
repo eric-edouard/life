@@ -60,10 +60,10 @@ const provider = {
   ],
   status: "ready",
 };
-/** The settings Life writes for T3: the send guard as tool hooks, his own hooks and plugins off, web search off on reads threads. */
+/** The settings Life writes for T3: the send guard as tool hooks, his own provider setup off, web search off on reads threads. */
 const lifeSettings = {
   hostedWebSearchOffThreads: ["life-reads-"],
-  personalHooksAndPlugins: false,
+  personalConfig: false,
   toolHooks: [{ argv: ["guard"], event: "preToolUse" }],
 };
 const config = {
@@ -109,10 +109,7 @@ test("the catalog lists only instances T3 refuses nothing (t3RefusalOf): a missi
         Promise.resolve({ providers: lacking, settings: lifeSettings }),
     })
   ).toEqual([]);
-  for (const settings of [
-    {},
-    { ...lifeSettings, personalHooksAndPlugins: true },
-  ]) {
+  for (const settings of [{}, { ...lifeSettings, personalConfig: true }]) {
     expect(
       await readT3Catalog({
         config: () => Promise.resolve({ ...config, settings }),
@@ -374,7 +371,7 @@ test("signed-out accounts point to Life’s account menu without exposing raw pr
 test("a driver short of any host hook refuses, naming each it lacks", async () => {
   const { hostHooks: _, ...bare } = provider;
   expect(await refusalOf([bare])).toBe(
-    "its unfamiliar driver lacks the send guard's tool hooks, host instructions, keeping his own hooks and plugins out"
+    "its unfamiliar driver lacks the send guard's tool hooks, host instructions, keeping his own provider setup out"
   );
   expect(
     await refusalOf([
@@ -383,7 +380,19 @@ test("a driver short of any host hook refuses, naming each it lacks", async () =
         hostHooks: { hostInstructions: true, toolHooks: true },
       },
     ])
-  ).toBe("its unfamiliar driver lacks keeping his own hooks and plugins out");
+  ).toBe("its unfamiliar driver lacks keeping his own provider setup out");
+});
+
+test("a Codex account outside Life's Codex home is refused, saying why", async () => {
+  // What T3 reports for an instance naming a home of its own, or set up as managed (patch 0009).
+  const elsewhere = {
+    ...provider,
+    driver: "codex",
+    hostHooks: { ...provider.hostHooks, personalConfigOff: false },
+  };
+  expect(await refusalOf([elsewhere])).toBe(
+    "its codex driver lacks Life's own Codex home (this account names a home of its own, or is set up as managed)"
+  );
 });
 
 test("T3 on its defaults (it rejected Life's settings) runs no agent, whatever its drivers report", async () => {
@@ -393,11 +402,9 @@ test("T3 on its defaults (it rejected Life's settings) runs no agent, whatever i
   expect(
     await refusalOf([provider], {
       ...lifeSettings,
-      personalHooksAndPlugins: true,
+      personalConfig: true,
     })
-  ).toBe(
-    "T3 lets his own hooks and plugins run (it didn't take Life's settings)"
-  );
+  ).toBe("T3 loads his own provider setup (it didn't take Life's settings)");
   expect(
     await refusalOf([provider], {
       ...lifeSettings,

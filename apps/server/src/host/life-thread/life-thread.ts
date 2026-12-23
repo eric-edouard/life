@@ -610,7 +610,7 @@ function readThreadStorePage(
       ...entriesOf(db, { from, to, now, beforeId: o.beforeId }),
       openQuestions:
         o.before === undefined
-          ? openQuestionsOf(db, gone).map((q) => q.entry)
+          ? [...new Set(openQuestionsOf(db, gone).map((q) => q.entry))]
           : [],
       deleted:
         o.before === undefined

@@ -16,6 +16,7 @@ import {
   blockRefsOf,
   blockSplitter,
   parseBlock,
+  questionWordsOf,
   visualOf,
 } from "../../wire/answer-blocks";
 import type { MainSessionLine } from "../../wire/main-session-wire";
@@ -81,6 +82,12 @@ export const checkedBlockOf = (
   readBlockCheck(...args).catch((e: unknown) => ({
     why: `check: ${errorOf(e).error}`,
   }));
+
+/** What stands in the answer for block `f` that can't be drawn: a question's words; nothing for the others. */
+const wordsInsteadOf = (f: FencedBlock): string => {
+  const words = f.kind === "question" ? questionWordsOf(f) : "";
+  return words && `\n${words}\n\n`;
+};
 
 /** A visual's body with any `ref` among `dropped` (`life:` dropped) removed from its allowed `refs`; the visual stays. */
 const visualWithoutRefsOf = (
@@ -418,6 +425,11 @@ export function hearAnswer(
         }
         logBlockCheck(entry, f.kind, c, traceId);
         if ("why" in c) {
+          const words = wordsInsteadOf(f);
+          if (words) {
+            parts.push(words);
+            say({ kind: "words", text: words });
+          }
           return;
         }
         const b = c.block;
@@ -502,7 +514,7 @@ export async function checkedTextOf(db: AgentService["db"], text: string) {
       parts.push(
         checkedBlockOf(db, f, isOpen, undefined, reads).then((c) => {
           if ("why" in c) {
-            return "";
+            return wordsInsteadOf(f);
           }
           refs.push(...blockRefsOf(c.block));
           return `\`\`\`life:${c.block.kind}\n${JSON.stringify(c.block.body)}\n\`\`\`\n`;

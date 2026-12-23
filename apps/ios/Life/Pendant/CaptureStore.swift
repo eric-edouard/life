@@ -469,7 +469,7 @@ final class CaptureStore {
                 heyLifeDetector.observe(page)
                 heyLifeLiveWords.observe(
                     packets: page.packets, deviceTimeMillis: page.deviceTimeMillis, receivedAt: page.receivedAt,
-                    pageIndex: page.pageIndex)
+                    pageIndex: page.pageIndex, boot: page.boot, uptimeMillis: page.uptimeMillis)
             })
         self.transport = transport
         self.sourceStore = store

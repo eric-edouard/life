@@ -48,6 +48,43 @@ const SETTINGS_BLOCK_KEYS = [
   ...SETTING_DEFINITIONS.filter((d) => d.isUnlisted !== true).map((d) => d.key),
 ] as const;
 
+/** What one of several questions is called, on its answered line and in his reply (`<name>: <answer>`). */
+const QuestionName = z
+  .string()
+  .trim()
+  .min(1)
+  .max(24)
+  .regex(/^[^:\n]+$/, "a question's `name` has no colon");
+
+/** One written twice is one: the phone draws it once. */
+const TWO_ANSWERS = "at least two different `answers`";
+
+/** One of a question block's `questions`. */
+const AskedQuestion = z
+  .object({
+    answers: z
+      .array(
+        z
+          .object({
+            answer: z.string().trim().min(1).max(80),
+            why: z.string().trim().min(1).max(140).optional(),
+          })
+          .strict()
+      )
+      .min(2)
+      .max(4)
+      .refine((all) => new Set(all.map((a) => a.answer)).size > 1, TWO_ANSWERS),
+    name: QuestionName.optional(),
+    question: z.string().trim().min(1).max(160).optional(),
+    recommended: z.string().trim().min(1).max(80).optional(),
+    several: z.boolean().optional(),
+  })
+  .strict()
+  .refine(
+    (q) => !q.recommended || q.answers.some((a) => a.answer === q.recommended),
+    { message: "`recommended` is one of `answers`" }
+  );
+
 export const BLOCKS = {
   /** Things that wait: asks, matters, their steps, drawn live in their states. */
   items: {
@@ -100,8 +137,10 @@ export const BLOCKS = {
   },
   /**
    * Life's question's likely answers, each sent as his words on a tap; `recommended`, one of them, drawn first. It stays
-   * open until his tap or `settles`, the older questions Life now knows the answer of, by entry (`openQuestionsOf`);
-   * alone, it draws nothing. `how`: how Life knows.
+   * open until his answer or `settles`, the older questions Life now knows the answer of, by entry (`openQuestionsOf`),
+   * one of several by its `name`; alone, it draws nothing. `how`: how Life knows. `questions`, instead of `answers`: 1 to
+   * 4 at once, or one whose answers are explained (`why`) or may be `several`; his picks come back as one reply, a line
+   * `<name>: <answer>` each (`answeredNamesOf`).
    */
   question: {
     body: z
@@ -110,6 +149,23 @@ export const BLOCKS = {
           .array(z.string().trim().min(1).max(80))
           .min(2)
           .max(4)
+          .refine((all) => new Set(all).size > 1, TWO_ANSWERS)
+          .optional(),
+        questions: z
+          .array(AskedQuestion)
+          .min(1)
+          .max(4)
+          .refine(
+            (all) =>
+              all.length === 1 ||
+              (all.every((q) => q.name && q.question) &&
+                new Set(all.map((q) => q.name?.toLowerCase())).size ===
+                  all.length),
+            {
+              message:
+                "several `questions` each have a `question` and a `name` of their own",
+            }
+          )
           .optional(),
         recommended: z.string().trim().min(1).max(80).optional(),
         settles: z
@@ -118,6 +174,7 @@ export const BLOCKS = {
               .object({
                 entry: z.int().min(1),
                 how: z.string().trim().min(1).max(120).optional(),
+                name: QuestionName.optional(),
               })
               .strict()
           )
@@ -126,15 +183,21 @@ export const BLOCKS = {
           .optional(),
       })
       .strict()
-      .refine((q) => q.answers !== undefined || q.settles !== undefined, {
-        message: "a question has `answers`, `settles` or both",
-      })
+      .refine(
+        (q) =>
+          !(q.answers && q.questions) &&
+          (q.answers ?? q.questions ?? q.settles) !== undefined,
+        {
+          message:
+            "a question has `answers` or `questions`, `settles`, or one of them with `settles`",
+        }
+      )
       .refine((q) => !q.recommended || q.answers?.includes(q.recommended), {
         message: "`recommended` is one of `answers`",
       }),
     example: { answers: ["Yes", "No"], recommended: "Yes" },
     guide:
-      "the question itself in the words just before it, then 2 to 4 short `answers` he may tap, each sent as his words, optional `recommended`, one of them; one question an answer. It stays tappable while the conversation goes on. `settles`, `[{entry, how}]`: Life's open questions whose answer is now known, or that no longer matter, `how` a few words on how Life knows; a block with `settles` alone shows nothing",
+      'a question he answers with a tap, right after the words that lead to it. A plain one: 2 to 4 short `answers`, optional `recommended`, one of them, the question itself in those words. Or `questions`, 1 to 4 of `{name, question, answers: [{answer, why}], recommended, several}`: `why` one short sentence on what that answer means for him, `several` true when more than one can be picked, `name` one or two words ("Train"). One alone needs no `name` or `question`, the words before it ask; several each need both. One block an answer. The phone always adds a way to answer in his own words, so no "Other". It stays tappable while the conversation goes on, and his answers come back as one reply, maybe not to every question. `settles`, `[{entry, name, how}]`: Life\'s open questions whose answer is now known, or that no longer matter, `name` only for one of several, `how` a few words on how Life knows, shown to him in its place; a block with `settles` alone shows nothing itself',
     since: 1,
   },
   /**
@@ -294,6 +357,51 @@ export const questionOf = (b: AnswerBlock): QuestionBody | undefined =>
   b.kind === "question"
     ? BLOCKS.question.body.safeParse(b.body).data
     : undefined;
+
+/** The words of `value`: its own strings, or itself; never a mark for code (`name`, `recommended`). */
+const wordsIn = (value: unknown): string =>
+  typeof value === "string"
+    ? value
+    : Object.entries(value ?? {})
+        .flatMap(([k, v]) =>
+          typeof v === "string" && k !== "name" && k !== "recommended"
+            ? [v]
+            : []
+        )
+        .join(": ");
+
+/**
+ * What a `question` fence that can't be drawn says, as plain words, so its questions never vanish: each question, then
+ * its answers as a list to read, whatever names their fields have. Never something to tap: that takes the exact shape.
+ */
+export function questionWordsOf({ json }: FencedBlock): string {
+  let body: unknown;
+  try {
+    body = JSON.parse(json);
+  } catch {
+    // Cut short or badly quoted: the questions that are whole.
+    return Array.from(
+      json.matchAll(/"question"\s*:\s*"(?<words>[^"\\\n]+)"/gu),
+      (m) => m.groups?.words ?? ""
+    ).join("\n\n");
+  }
+  const { questions } = z
+    .object({ questions: z.array(z.unknown()).default([body]) })
+    .catch({ questions: [body] })
+    .parse(body);
+  return questions
+    .map((q) => {
+      const lists = Object.entries(
+        typeof q === "object" && q !== null ? q : {}
+      ).flatMap(([k, v]: [string, unknown]) =>
+        Array.isArray(v) && k !== "settles" ? v.map(wordsIn) : []
+      );
+      const answers = lists.filter(Boolean).map((words) => `- ${words}`);
+      return [wordsIn(q), answers.join("\n")].filter(Boolean).join("\n\n");
+    })
+    .filter(Boolean)
+    .join("\n\n");
+}
 
 /** The refs a block names (`life:` dropped): what must open for it to be drawn. */
 export function blockRefsOf(b: AnswerBlock): string[] {

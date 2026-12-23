@@ -1,0 +1,19 @@
+{
+  "name": "Several questions in the chat: Life settles one itself",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_life_conversation": "wire/life/read_life_conversation.json"
+      }
+    }
+  ],
+  "answers": [],
+  "items": [],
+  "text": "Three things for the move, and I book the rest.\n\n```life:question\n{\"questions\": [{\"name\": \"Van\", \"question\": \"Which van do you want for the move?\", \"recommended\": \"Small\", \"answers\": [{\"answer\": \"Large\", \"why\": \"Everything in one trip, harder to park.\"}, {\"answer\": \"Small\", \"why\": \"Two trips, and it fits your street.\"}]}, {\"name\": \"Day\", \"question\": \"Which day suits you?\", \"answers\": [{\"answer\": \"Friday\", \"why\": \"The lift is free all morning.\"}, {\"answer\": \"Saturday\", \"why\": \"Sam can help from ten.\"}]}, {\"name\": \"Things\", \"question\": \"What do you still need?\", \"several\": true, \"answers\": [{\"answer\": \"Boxes, large\"}, {\"answer\": \"Tape\"}, {\"answer\": \"Blankets\"}]}]}\n```",
+  "replies": [
+    "Friday it is.\n\n```life:question\n{\"settles\": [{\"entry\": 901, \"name\": \"Day\", \"how\": \"Friday, you told Sam\"}]}\n```"
+  ]
+}

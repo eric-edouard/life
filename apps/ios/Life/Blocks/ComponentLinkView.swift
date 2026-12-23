@@ -1,3 +1,4 @@
+import LifeThreadState
 import LifeWire
 import LifeUI
 import SwiftUI
@@ -25,8 +26,7 @@ import Wire
             switch (link.list, link.kind) {
             case ("answer block", _):
                 if let block = LifeBlock(kind: link.kind, json: props(Self.blocks[link.kind] ?? "{}")) {
-                    AnswerView(
-                        parts: [.block(block)], actions: BlockActions(say: { _ in false }, answerQuestion: { _ in }))
+                    AnswerView(parts: [.block(block)], actions: actions(for: [.block(block)]))
                 } else {
                     notLinkable
                 }
@@ -43,11 +43,22 @@ import Wire
                 StepsLine(verb: value("verb") ?? "Looking at", what: value("what") ?? "your calendar")
             case ("main-session line", "thinking"): StepsLine()
             case ("main-session line", "words"), ("main-session line", "block"):
-                AnswerView(
-                    parts: AnswerPart.parts(of: value("text") ?? "Sunday at 10:00."),
-                    actions: BlockActions(say: { _ in false }, answerQuestion: { _ in }))
+                let parts = AnswerPart.parts(of: value("text") ?? "Sunday at 10:00.")
+                AnswerView(parts: parts, actions: actions(for: parts))
             default: notLinkable
             }
+        }
+
+        /// Every control drawn, none of them sending.
+        private func actions(for parts: [AnswerPart]) -> BlockActions {
+            var actions = BlockActions(say: { _ in false })
+            for case .block(.questions(let asked)) in parts {
+                actions.questions = QuestionTurn(
+                    asked: asked.enumerated().map {
+                        AskedQuestion(id: $0.offset, question: $0.element, isAlone: asked.count == 1)
+                    })
+            }
+            return actions
         }
 
         private var notLinkable: some View { Text("Not linkable yet: \(link.list): \(link.kind)").font(.line) }

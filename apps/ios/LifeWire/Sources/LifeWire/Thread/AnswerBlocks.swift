@@ -17,9 +17,55 @@ public enum LifeBlock: Equatable, Sendable {
 
         public init(address: String, name: String) { (self.address, self.name) = (address, name) }
     }
+    /// One of the 1 to 4 questions a `question` block asks.
     public struct Question: Equatable, Sendable {
-        public let answers: [String]
+        public struct Answer: Equatable, Sendable {
+            public let answer: String
+            /// What it means for him, one sentence.
+            public let why: String?
+            public init(answer: String, why: String? = nil) { (self.answer, self.why) = (answer, why) }
+        }
+        /// What it is called on its answered line and in his reply; one alone may have none.
+        public let name: String?
+        /// Its words; one alone may be asked in the words before the block.
+        public let question: String?
+        /// Life's own pick first.
+        public let answers: [Answer]
         public let recommended: String?
+        public let isSeveral: Bool
+        /// Bare answers, drawn as two buttons.
+        public let isPlain: Bool
+
+        public init(
+            name: String? = nil, question: String? = nil, answers: [Answer], recommended: String? = nil,
+            isSeveral: Bool = false, isPlain: Bool = false
+        ) {
+            (self.name, self.question, self.recommended) = (name, question, recommended)
+            // One answer written twice is one row.
+            let once = answers.enumerated().filter { at, answer in
+                !answers[..<at].contains { $0.answer == answer.answer }
+            }.map(\.element)
+            self.answers = once.filter { $0.answer == recommended } + once.filter { $0.answer != recommended }
+            (self.isSeveral, self.isPlain) = (isSeveral, isPlain)
+        }
+
+        /// Several ticked answers as his one answer (`ticked(in:)` reads it back).
+        public func words(ticked: Set<String>) -> String {
+            answers.map(\.answer).filter(ticked.contains).joined(separator: ", ")
+        }
+
+        /// Which answers `words` ticked, whatever commas they hold; none when they are his own.
+        public func ticked(in words: String) -> Set<String> {
+            (1..<(1 << answers.count)).map { bits in
+                Set(answers.indices.filter { bits & (1 << $0) != 0 }.map { answers[$0].answer })
+            }
+            .filter { self.words(ticked: $0) == words }.min { $0.count < $1.count } ?? []
+        }
+    }
+    /// An older question Life closed itself: all of entry `entry`'s, or the one of them named; `how` Life knows.
+    public struct SettledQuestion: Equatable, Sendable {
+        public let entry: Int
+        public let name, how: String?
     }
     /// One setting offered where it helps: `key` the setting, `label` the question, sent as his words on a tap.
     public struct Offer: Equatable, Sendable {
@@ -106,7 +152,7 @@ public enum LifeBlock: Equatable, Sendable {
     case phrase(Phrase)
     case pictures([String])
     case place(Place)
-    case question(Question)
+    case questions([Question])
     case settings(keys: [String]?, offer: Offer?)
     case visual(Visual)
     /// Several people a name could be, drawn as face tiles; a tap sends the tile's words, `<name> (<line>)`, as his words.
@@ -139,8 +185,8 @@ public enum LifeBlock: Equatable, Sendable {
             guard let lang = string("lang"), let mine = string("mine"), let text = string("text") else { return nil }
             self = .phrase(Phrase(lang: lang, mine: mine, text: text, to: string("to")))
         case "question":
-            guard let answers = strings(o["answers"]), answers.count >= 2 else { return nil }
-            self = .question(Question(answers: answers, recommended: string("recommended")))
+            guard let questions = Self.questions(o) else { return nil }
+            self = .questions(questions)
         case "which_person":
             guard let people = Self.people(o["people"]) else { return nil }
             self = .whichPerson(people)
@@ -166,6 +212,43 @@ public enum LifeBlock: Equatable, Sendable {
         }
         if case .items(let refs) = self, refs.isEmpty { return nil }
         if case .pictures(let refs) = self, refs.isEmpty { return nil }
+    }
+
+    /// A `question` body's questions; nil when it asks none (it only settles older ones) or one does not read whole.
+    private static func questions(_ body: [String: Any]) -> [Question]? {
+        if let answers = (body["answers"] as? [Any])?.compactMap({ $0 as? String }), Set(answers).count >= 2 {
+            return [
+                Question(
+                    answers: answers.map { .init(answer: $0) }, recommended: body["recommended"] as? String,
+                    isPlain: true)
+            ]
+        }
+        guard let items = body["questions"] as? [[String: Any]], !items.isEmpty else { return nil }
+        let questions = items.compactMap { item -> Question? in
+            let answers = (item["answers"] as? [[String: Any]] ?? []).compactMap { answer in
+                (answer["answer"] as? String).map { Question.Answer(answer: $0, why: answer["why"] as? String) }
+            }
+            let (name, question) = (item["name"] as? String, item["question"] as? String)
+            guard Set(answers.map(\.answer)).count >= 2, items.count == 1 || (name != nil && question != nil) else {
+                return nil
+            }
+            return Question(
+                name: name, question: question, answers: answers, recommended: item["recommended"] as? String,
+                isSeveral: item["several"] as? Bool ?? false)
+        }
+        return questions.count == items.count ? questions : nil
+    }
+
+    /// The older questions `answer`'s blocks settle; the blocks themselves draw nothing for it.
+    public static func settledQuestions(in answer: String) -> [SettledQuestion] {
+        guard answer.contains("\"settles\"") else { return [] }
+        return AnswerPart.bodies(of: "question", in: answer).flatMap { body in
+            (body["settles"] as? [[String: Any]] ?? []).compactMap { settled in
+                (settled["entry"] as? Int).map {
+                    SettledQuestion(entry: $0, name: settled["name"] as? String, how: settled["how"] as? String)
+                }
+            }
+        }
     }
 
     /// A `which_person` body's people: each a `Party` with an `unknown:` ref, two at least. A tile may name someone Life
@@ -196,8 +279,18 @@ public enum AnswerPart: Equatable, Sendable {
 
     /// An answer's parts in order. A fence of any indent, with ``` or ~~~, whose first word is `life:<kind>`, is a block
     /// (shown when it reads, dropped when it does not), never Markdown. Life requests every block of an answer before it
-    /// sends it (`checkedBlockOf`), so each one that reads is drawn.
+    /// sends it (`checkedBlockOf`), so each one that reads is drawn; of blocks that ask, the first alone
+    /// (`openQuestionsOf` on the server).
     public static func parts(of text: String) -> [AnswerPart] {
+        var hasAsked = false
+        return read(text).filter { part in
+            guard case .block(.questions) = part else { return true }
+            defer { hasAsked = true }
+            return !hasAsked
+        }
+    }
+
+    private static func read(_ text: String) -> [AnswerPart] {
         scan(text).compactMap { piece in
             switch piece {
             case .prose(let text): return .markdown(text)
@@ -206,6 +299,14 @@ public enum AnswerPart: Equatable, Sendable {
                 if kind == "visual", !isClosed { return nil }
                 return LifeBlock(kind: kind, json: json).map(AnswerPart.block)
             }
+        }
+    }
+
+    /// The bodies of `text`'s closed blocks of `kind`.
+    fileprivate static func bodies(of kind: String, in text: String) -> [[String: Any]] {
+        scan(text).compactMap { piece in
+            guard case .fence(kind, let json, true) = piece else { return nil }
+            return try? JSONSerialization.jsonObject(with: json) as? [String: Any]
         }
     }
 

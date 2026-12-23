@@ -17,10 +17,8 @@ struct BlockView: View {
             PhraseBlock(text: phrase.text, mine: phrase.mine, lang: phrase.lang)
                 .contextMenu { copy([phrase.text]) }
         case .place(let place): PlaceAnswer(place: place)
-        case .question(let q):
-            if let answer = actions.answerQuestion {
-                QuestionBlock(answers: q.answers, recommended: q.recommended, say: answer)
-            }
+        case .questions:
+            if let questions = actions.questions { QuestionsBlock(turn: questions) }
         case .whichPerson(let people):
             // Faces always draw: they say who the people are. Only the latest turn takes a tap.
             WhichPersonBlock(people: people, say: { _ = actions.say?($0) }).disabled(actions.say == nil)

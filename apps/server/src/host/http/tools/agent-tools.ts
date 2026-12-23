@@ -150,12 +150,17 @@ export const CHANGE_REGISTERED_AGENT = sharedWrite({
     if (caller.agent !== undefined && change.agent === caller.agent) {
       throw notDone("the main session never changes itself.");
     }
+    const { context, ...keyed } = change;
+    if (context !== undefined && change.action !== "start") {
+      throw notDone("`context` goes with a start alone.");
+    }
     const words = caller.hisWords(said);
     // An agent he starts in his own words is an ask of his, handed to it: its result comes back to him.
     const entry =
       change.action === "start" ? caller.hisQuotedEntryOf(said) : undefined;
+    // The same start again is one start, however Life words its note.
     const ref = caller.askLifeRefOf("change_registered_agent", {
-      change,
+      change: keyed,
       words,
     });
     const done = await changeRegisteredAgent(

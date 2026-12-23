@@ -374,6 +374,21 @@ struct CatalogView: View {
         ]
     }
 
+    private var trainQuestion: LifeBlock.Question {
+        .init(
+            name: "Train", question: "Which train on Friday?",
+            answers: [
+                .init(answer: "16:40", why: "Arrives 19:55."), .init(answer: "18:40", why: "Arrives 21:55, 24 € less."),
+            ], recommended: "16:40")
+    }
+
+    private var choresQuestion: LifeBlock.Question {
+        .init(
+            name: "Help", question: "What should I take care of?",
+            answers: [.init(answer: "Guest list"), .init(answer: "Cake", why: "Two bakeries can still do Friday.")],
+            isSeveral: true)
+    }
+
     var answerBlockSamples: [Sample] {
         [
             Sample("AskList", model: .items) { items },
@@ -381,6 +396,19 @@ struct CatalogView: View {
                 QuestionBlock(answers: ["Sunday", "Saturday"])
                 QuestionBlock(answers: ["Sunday", "Saturday", "Neither"], recommended: "Sunday")
                 QuestionBlock(answers: ["Thanks", "Does the background setting work now?"])
+            },
+            Sample("QuestionsBlock", route: ("asks", 2), model: .question) {
+                QuestionsBlock(turn: QuestionTurn(asked: [AskedQuestion(id: 0, question: trainQuestion)]))
+                QuestionsBlock(
+                    turn: QuestionTurn(asked: [
+                        AskedQuestion(id: 0, question: trainQuestion, state: .answered("16:40"), isAlone: false),
+                        AskedQuestion(id: 1, question: choresQuestion, isAlone: false),
+                    ]))
+                QuestionsBlock(
+                    turn: QuestionTurn(asked: [
+                        AskedQuestion(
+                            id: 0, question: trainQuestion, state: .settled(how: "You bought the ticket"))
+                    ]))
             },
             Sample("PhraseBlock", route: ("asks", 7), model: .phrase) {
                 PhraseBlock(text: "Où est la gare ?", mine: "Where is the station?", lang: "fr")
