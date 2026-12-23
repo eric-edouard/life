@@ -220,6 +220,9 @@ final class LifeStore {
             guard file.id.wholeMatch(of: /file_[a-f0-9]{64}/) != nil,
                 ![".", ".."].contains((file.name as NSString).lastPathComponent)
             else { return }
+            // Decoded too: an attached photo's key, and a made picture's.
+            Thumbnails.drop(file.id)
+            Thumbnails.drop("made-\(file.id)")
             do {
                 try FileManager.default.removeItem(at: LifeStore.keptFile(file))
             } catch {

@@ -763,7 +763,7 @@ struct RootView: View {
 
     /// The files the phone may keep a copy of: his thread's, and the tray's.
     private var keptFileIDs: Set<String> {
-        Set(thread.entries.flatMap { $0.files ?? [] }.map(\.id) + attachments.compactMap(\.sent?.id))
+        thread.shownFileIDs.union(attachments.compactMap(\.sent?.id))
     }
 
     /// Puts `words` in the field to send or change, and focuses it.

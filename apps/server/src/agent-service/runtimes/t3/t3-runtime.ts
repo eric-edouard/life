@@ -194,6 +194,10 @@ const DELEGATED_TASKS =
 /** Life's own skills, named by file: no provider lists them, and none of the owner's own reaches an agent on Claude. */
 const LIFE_SKILLS = `Life's skills, each a file to read before that work: browsing or using a website, \`${lifeSkillFileOf("web-automation")}\`; writing a web page's \`html\`, \`${lifeSkillFileOf("frontend-design")}\`.`;
 
+/** How an image file reaches the owner: said up front, as an agent that found no way put one on a provider's page (23 Dec 2026). */
+const MADE_PICTURES =
+  "An image file you made or found for the owner shows in Life's thread itself: `keep_picture`, then the `pictures` block it returns, in your final answer, or the work result the owner asked for. `life:visual` is for what you draw in code.";
+
 /**
  * Where a page or anything shared through a link goes, on every provider: the owner's ruling of 23 Dec 2026, a
  * provider's own only when "specifically asked for". The guard knows provider tools by name alone
@@ -206,7 +210,7 @@ const LIFE_WEB_PAGES =
  * A turn's own instructions: the agent's standing rules, then what holds on every request (`Agent.inForce`: Life's
  * voice, his standing instructions), then a read-only turn's limit (`readsLimitOf` its
  * tool servers, `toolBridgesOf`'s) or, on a full turn, what holds for its delegated tasks (a worker's), where Life's skills are, where a page to share goes and, on the
- * owner's own Life, the computer it runs on (`host-access`), then which instances its scope lets see its work (`Agent.recipients`). All go at instruction priority,
+ * owner's own Life, how a picture shows and the computer it runs on (`host-access`), then which instances its scope lets see its work (`Agent.recipients`). All go at instruction priority,
  * never into the message as quoted text. Pure.
  */
 export const instructionsOf = (
@@ -228,6 +232,7 @@ export const instructionsOf = (
           agent.isMainSession === true ? undefined : DELEGATED_TASKS,
           LIFE_SKILLS,
           LIFE_WEB_PAGES,
+          isOwn ? MADE_PICTURES : undefined,
         ]
           .filter(Boolean)
           .join("\n"),

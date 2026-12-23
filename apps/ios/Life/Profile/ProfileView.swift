@@ -67,7 +67,7 @@ struct ProfileView: View {
                 }
                 .arrivesAfterLoading(1)
                 VStack(alignment: .leading, spacing: top == nil ? Metrics.Spacing.l : Self.sectionRoom) {
-                    details(read.detailsBelow)
+                    details([read.row.party.lineBelow].compactMap(\.self) + read.detailsBelow.map(\.text))
                     if read.row.party.ref != "person:me" {
                         HowLifeHandles(
                             title: "How Life handles this", subject: read.instructionSubject, name: read.row.party.name)
@@ -109,7 +109,7 @@ struct ProfileView: View {
             if let name = party?.name ?? name {
                 Text(name).font(.profileName).multilineTextAlignment(.center).transition(Motion.replaces)
             }
-            if let line = party?.line {
+            if let line = party?.shortLine {
                 Text(line).foregroundStyle(Palette.muted).multilineTextAlignment(.center).transition(Motion.replaces)
             }
             if let facts = read?.facts() {
@@ -139,11 +139,11 @@ struct ProfileView: View {
 
     /// Their work, family, handles and home's whole address (`detailsBelow`: the facts line has the rest), as his directory and
     /// Contacts give them.
-    @ViewBuilder private func details(_ details: [PersonNow.Detail]) -> some View {
+    @ViewBuilder private func details(_ details: [String]) -> some View {
         if !details.isEmpty {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
                 ForEach(Array(details.enumerated()), id: \.offset) { _, detail in
-                    Text(detail.text).font(.line).foregroundStyle(Palette.muted)
+                    Text(detail).font(.line).foregroundStyle(Palette.muted)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
