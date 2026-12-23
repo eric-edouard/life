@@ -85,9 +85,6 @@ const CAPS: Record<string, Record<string, number>> = {
   "Messaging/ChatPage.swift": {
     sleep: 2,
   },
-  "Messaging/DateSeparator.swift": {
-    capsule: 1,
-  },
   "Messaging/NewMessagesPill.swift": {
     capsule: 1,
   },
@@ -111,9 +108,6 @@ const CAPS: Record<string, Record<string, number>> = {
   },
   "Pendant/Permissions.swift": {
     sleep: 1,
-  },
-  "Root/CompactTabBar.swift": {
-    capsule: 2,
   },
   "Root/LaunchSplashView.swift": {
     sleep: 3,

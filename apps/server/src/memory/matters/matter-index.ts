@@ -48,6 +48,7 @@ import {
   recordInstantsNow,
 } from "./matter-events";
 import { INDEX_VERSION, SCHEMA } from "./matter-index-schema";
+import { datedLookAtOf, judgingLookAtOf } from "./matter-look";
 import { matterMatchKeysOf } from "./matter-match-keys";
 // Disposable log projection: synchronize under one transaction, then query candidate, ID, merge or extraction windows.
 // log_refs scopes deletion rebuilds; due bounds and arrival keys decode candidates only.
@@ -132,10 +133,7 @@ function upsertFoldMatters(
       JSON.stringify(holdsByMatter.get(m.id) ?? []),
       JSON.stringify(accepted),
       (() => {
-        const next = Math.min(
-          m.nextLook ? Date.parse(m.nextLook) : Number.POSITIVE_INFINITY,
-          m.watch?.until ? Date.parse(m.watch.until) : Number.POSITIVE_INFINITY
-        );
+        const next = Math.min(datedLookAtOf(m), judgingLookAtOf(m));
         return Number.isFinite(next) ? next : null;
       })(),
       (() => {

@@ -41,6 +41,6 @@ public final class PartyBook {
 
     /// Another Life is paired: the generation moves on, and no party of the last one stays.
     public func startOver() {
-        generation.next(); (byRef, readAt, insertionOrder) = ([:], [:], []); pictures.forgetAsked()
+        generation.next(); (byRef, readAt, insertionOrder) = ([:], [:], []); pictures.clear()
     }
 }

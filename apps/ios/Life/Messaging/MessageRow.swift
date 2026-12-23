@@ -5,6 +5,8 @@ import SwiftUI
 import UIKit
 
 private let kMessageHighlightMultiplier: Double = 1.5
+/// The mark of the network a merged chat moved to.
+private let kNetworkChangeMark: CGFloat = 12
 
 @ViewBuilder internal func messageHighlight(_ radius: CGFloat, _ isOn: Bool) -> some View {
     if isOn {
@@ -40,6 +42,7 @@ struct MessageRow: View {
     /// Just jumped to via a reply quote or search hit: highlight clipped strictly to the bubble's shape.
     internal var isHighlighted: Bool = false
     @Environment(LifeStore.self) private var life
+    @Environment(Toasts.self) private var toasts
     @Environment(MessagingStore.self) private var messaging
     @Environment(ComposerStore<AskAttachment>.self) private var composers
     @Environment(OutsideThreadDoor.self) private var door
@@ -76,9 +79,26 @@ struct MessageRow: View {
     /// A group's others: the face's gutter on every bubble, the face on a run's first.
     private var hasGutter: Bool { isGroup && !isMine && !isLine }
     private var isLine: Bool { message.kind == .call || message.kind == .system }
+    /// The first message through another network of a merged chat: its mark stands over it, and no bubble joins across.
+    private var changesNetwork: Bool { chat.networks.count > 1 && page.isNetworkChange(at: item.index) }
+    private var opensRun: Bool { item.place.opensRun || changesNetwork }
+    private var closesRun: Bool {
+        item.place.closesRun || (chat.networks.count > 1 && page.isNetworkChange(at: item.index + 1))
+    }
+    /// The bubble of its words comes after its files' own, and before its link's card.
+    private var opensRunWithWords: Bool { opensRun && (captioned != nil || message.files.isEmpty) }
+    /// The message's own chat in its app.
+    private var open: ChatOpen? { chat.open(in: message.chat) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
+            if changesNetwork {
+                HStack { NetworkMark(network: message.chat.source, size: kNetworkChangeMark) }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(NetworkName.name(message.chat.source))
+                    .padding(.horizontal, ChatLook.insetX)
+                    .frame(maxWidth: .infinity, alignment: isLine ? .center : isMine ? .trailing : .leading)
+            }
             if let tone = item.place.senderTone, let sender = message.sender, !isLine {
                 SenderName(name: sender.name, tone: tone)
                     .padding(.leading, hasGutter ? Metrics.Chat.headFace + Metrics.Spacing.s : Metrics.Spacing.zero)
@@ -97,7 +117,7 @@ struct MessageRow: View {
                 shown
             }
         }
-        .padding(.top, item.place.opensRun ? Metrics.Spacing.s : Metrics.Spacing.optical)
+        .padding(.top, opensRun ? Metrics.Spacing.row : Metrics.Spacing.optical)
         .task(id: message.id) { await readThumbnails() }
     }
 
@@ -123,8 +143,8 @@ struct MessageRow: View {
     @ViewBuilder private var drawn: some View {
         if let unsending {
             DeletedLine(
-                text: unsending ? "Unsending…" : "You unsent this message", isMine: true, look: look, time: time,
-                mark: nil, isHighlighted: isHighlighted)
+                text: unsending ? "Unsending…" : "You unsent this message", isMine: true, isFirstOfRun: opensRun,
+                isLastOfRun: closesRun, look: look, time: time, mark: nil, isHighlighted: isHighlighted)
         } else {
             drawn(as: item.look.body)
         }
@@ -135,7 +155,7 @@ struct MessageRow: View {
         case .deletedByOthers:
             DeletedLine(
                 text: message.text.isEmpty ? ChatPage.word(of: message.files.first?.kind ?? .file) : message.text,
-                isMine: isMine, look: look, time: chatTimeOf(message.at, calendar: .autoupdatingCurrent),
+                isMine: isMine, isFirstOfRun: opensRun, isLastOfRun: closesRun, look: look, time: time,
                 isHighlighted: isHighlighted)
         case .hidden:
             kind.hiddenInLife(isMine: isMine)
@@ -152,7 +172,7 @@ struct MessageRow: View {
         } else if message.kind == .system {
             CallLine(text: message.text, isHighlighted: isHighlighted)
         } else {
-            VStack(alignment: isMine ? .trailing : .leading, spacing: Metrics.Spacing.xs) {
+            VStack(alignment: isMine ? .trailing : .leading, spacing: Metrics.Spacing.optical) {
                 if let sticker = message.sticker {
                     StickerView(format: sticker.format, alt: sticker.alt ?? "🙂", token: sticker.token, time: time) {
                         form in try await page.readFile(token: sticker.token, form: form)
@@ -162,8 +182,9 @@ struct MessageRow: View {
                 } else if let captioned {
                     // Its words caption it: one bubble, as the network draws it.
                     TextBubble(
-                        text: shownText, look: look, isMine: isMine, isLastOfRun: item.place.closesRun,
-                        quote: quote, time: chatTimeOf(message.at, calendar: .autoupdatingCurrent),
+                        text: shownText, look: look, isMine: isMine, isFirstOfRun: opensRunWithWords,
+                        isLastOfRun: closesRun, quote: quote,
+                        time: chatTimeOf(message.at, calendar: .autoupdatingCurrent),
                         delivery: page.delivery(of: message), isEdited: item.look.isEdited || hisEdit != nil,
                         isHighlighted: isHighlighted,
                         openVersions: { door.open(.messageVersions(message.id)) }
@@ -176,8 +197,9 @@ struct MessageRow: View {
                 }
                 if !shownText.isEmpty, captioned == nil {
                     TextBubble(
-                        text: shownText, look: look, isMine: isMine, isLastOfRun: item.place.closesRun,
-                        quote: quote, time: chatTimeOf(message.at, calendar: .autoupdatingCurrent),
+                        text: shownText, look: look, isMine: isMine, isFirstOfRun: opensRunWithWords,
+                        isLastOfRun: closesRun, quote: quote,
+                        time: chatTimeOf(message.at, calendar: .autoupdatingCurrent),
                         delivery: page.delivery(of: message), isEdited: item.look.isEdited || hisEdit != nil,
                         isHighlighted: isHighlighted,
                         openVersions: { door.open(.messageVersions(message.id)) },
@@ -263,27 +285,31 @@ struct MessageRow: View {
 
     /// One file: a GIF's loop, else its bubble; a photo, video or document opens full page on a tap.
     @ViewBuilder private func file(_ file: ChatFile, isCaptioned: Bool = false) -> some View {
+        let isFirst = opensRun && file.token == message.files.first?.token
+        let isLast = closesRun && file.token == message.files.last?.token && shownText.isEmpty
         if file.kind == .gif, file.present {
             // Loading, playing or failed: one tile, its size from the data (`ChatTile`).
             let tile = Self.tile(of: file)
+            let shape = look.bubble(isMine: isMine, isFirstOfRun: isFirst, isLastOfRun: isLast)
             Group {
                 if let pageID, page.isLoopUnread(file.token, on: pageID) {
                     FileBubble(
-                        kind: .video, name: ChatPage.word(of: file.kind), look: look, isMine: isMine, hasFailed: true,
-                        failedWords: "Couldn’t load this GIF", open: chat.open, time: time,
+                        kind: .video, name: ChatPage.word(of: file.kind), look: look, isMine: isMine,
+                        isFirstOfRun: isFirst, isLastOfRun: isLast, hasFailed: true,
+                        failedWords: "Couldn’t load this GIF", open: open, time: time,
                         isHighlighted: isHighlighted && !isCaptioned, tile: tile)
                 } else {
                     ZStack {
                         Palette.tint
                         if let pageID, let url = page.loop(of: file.token, on: pageID) {
-                            LoopingVideo(url: url, open: chat.open, radius: look.radius, time: time)
+                            LoopingVideo(url: url, open: open, fills: true, time: time)
                                 .transition(.opacity)
                         }
                     }
                     .frame(width: tile.width, height: tile.height)
-                    .clipShape(.rect(cornerRadius: look.radius))
+                    .clipShape(shape)
                     .motion(Motion.standard, value: pageID.flatMap { page.loop(of: file.token, on: $0) })
-                    .overlay { messageHighlight(look.radius, isHighlighted && !isCaptioned) }
+                    .overlay { messageHighlight(shape, isHighlighted && !isCaptioned) }
                 }
             }
             .frame(maxWidth: .infinity, alignment: isMine ? .trailing : .leading)
@@ -295,7 +321,7 @@ struct MessageRow: View {
         } else if file.kind == .voice, file.present {
             VoiceNoteBubble(
                 token: file.token, durationMs: message.voice?.durationMs ?? 0, transcript: message.voice?.transcript,
-                look: look, isMine: isMine,
+                look: look, isMine: isMine, isFirstOfRun: isFirst, isLastOfRun: isLast,
                 read: { try await page.readFile(token: $0, form: .playable) },
                 loadWords: { await messaging.voiceNoteWords(of: message.id) }, time: time,
                 isHighlighted: isHighlighted)
@@ -311,8 +337,8 @@ struct MessageRow: View {
             } label: {
                 FileBubble(
                     kind: Self.kind(of: file), name: file.name ?? ChatPage.word(of: file.kind), size: file.size,
-                    look: look, isMine: isMine, decodedThumb: thumb,
-                    hasFailed: failedThumbnails.contains(file.token), isPresent: file.present, open: chat.open,
+                    look: look, isMine: isMine, isFirstOfRun: isFirst, isLastOfRun: isLast, decodedThumb: thumb,
+                    hasFailed: failedThumbnails.contains(file.token), isPresent: file.present, open: open,
                     isCaptioned: isCaptioned,
                     time: isCaptioned ? nil : time,
                     isHighlighted: isHighlighted && !isCaptioned,
@@ -363,10 +389,10 @@ struct MessageRow: View {
                     title: PhoneCopy.hideInLife, subtitle: PhoneCopy.onlyInLife, mark: .minus,
                     isEnabled: !isOff
                 ) { hide(true) })
-        if let open = chat.open,
+        if let open,
             open.isShown(isInstalled: { isAppInstalled($0, isEveryAppInstalled: isEveryAppInstalled) })
         {
-            acts.append(.init(title: open.label, mark: .open) { Task { _ = await ChatOpenLink.opens(open) } })
+            acts.append(.init(title: open.label, mark: .open) { ChatOpenLink.follow(open, toasts: toasts) })
         }
         let day = chatDayOf(message.at, now: life.now(), calendar: .autoupdatingCurrent)
         return FocusedMessage(

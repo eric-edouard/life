@@ -14,6 +14,7 @@
     "apps/voice-server/src/thin-phone/vad-worker.ts",
     "apps/voice-server/src/naming/voice-map-worker.ts",
     "apps/voice-server/src/backup/archive-copy-worker.ts",
+    "apps/voice-server/src/backup/archive-health-worker.ts",
     "oxfmt.config.ts",
     "oxlint.config.ts",
     "rules/lint/life.ts",

@@ -7,8 +7,8 @@ import { z } from "@hono/zod-openapi";
 import { clock, DAY } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 
-import type { Restic } from "../backup/index";
-import { archiveHealth, backupStatus } from "../backup/index";
+import type { HealthWatch, Restic } from "../backup/index";
+import { backupStatus } from "../backup/index";
 import type { Rolling } from "../intelligence/index";
 import type { ModelCalls } from "../mac/index";
 import type { ExcerptSampler } from "../naming/index";
@@ -31,6 +31,7 @@ import { latency } from "./latency";
 interface Parts {
   calls: ModelCalls;
   excerpts: ExcerptSampler;
+  health: HealthWatch;
   restic: Restic | null;
   rolling: Rolling;
   wakeDrift?: WakeDriftCache;
@@ -42,7 +43,7 @@ interface Parts {
 // backups and the switches.
 export function liveStatus(
   db: Db,
-  { calls, excerpts, restic, rolling }: Parts
+  { calls, excerpts, restic, rolling }: Omit<Parts, "health">
 ) {
   const beat = latestHeartbeat(db);
   return {
@@ -64,14 +65,14 @@ export function liveStatus(
 
 // `GET /status`: the live part, and the scans of the last day: the archive's invariants, latency,
 // the chain's steps and the problems reported.
-export function status(db: Db, parts: Parts) {
+export async function status(db: Db, parts: Parts) {
   const live = liveStatus(db, parts);
   const day = new Date(clock().getTime() - DAY);
   const problems = diagnosticsSince(db, day);
   return {
     ...live,
     // Every turn in exactly one live conversation, nothing left of retired ones: each count 0.
-    archive: archiveHealth(db),
+    archive: await parts.health.check(),
     // Summaries run only on the Mac (the Max plan); what waits is `pipeline.ai`. Chapters: seconds
     // from a chapter's end to its summary, median and 90th percentile over the last day.
     // Where each chain last got to: a push sent, a token stored, what the phone saw.

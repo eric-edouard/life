@@ -82,6 +82,7 @@ loadSwitches(db);
 // failed as possibly charged without replay; unbilled local speech claims requeue.
 resumeInterruptedRuns(db);
 settleInterruptedSends(db);
+// Before anything is received: a part file found later could be an upload being written.
 if (config.AUDIO_DIR) {
   await clearAudioParts(config.AUDIO_DIR);
 }
@@ -101,6 +102,16 @@ const s = services(config, db, {
 });
 const { excerpts, health, nudge, rolling, search, speakerUpkeep, worker } = s;
 const app = createApp(s);
+
+// Before the sweeps below, whose first rounds read the most: a phone or Life asking now is answered between two of them.
+Bun.serve({
+  fetch: app.fetch,
+  hostname: config.LISTEN_HOST,
+  // The feed holds a request up to 60 s (`wait`), and an upload from a slow phone takes a
+  // while; Bun's 10 s default would cut both off.
+  idleTimeout: 255,
+  port: config.PORT,
+});
 
 const CHECK_IN_MS = 15 * 60_000;
 
@@ -192,12 +203,3 @@ setInterval(() => {
       .catch((error: unknown) => reportError(db, "archive health", error));
   });
 }, TICK_MS);
-
-export default {
-  fetch: app.fetch,
-  hostname: config.LISTEN_HOST,
-  // The feed holds a request up to 60 s (`wait`), and an upload from a slow phone takes a
-  // while; Bun's 10 s default would cut both off.
-  idleTimeout: 255,
-  port: config.PORT,
-};

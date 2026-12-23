@@ -366,12 +366,13 @@ extension Array {
     #expect(store.page(person).read.value?.chat.ref == nil)
 
     await store.list.refresh()
-    #expect(store.canSendDraftEdit(ref, in: person))
+    let channel = store.page(person).draftCard(ref)?.draft?.channel
+    #expect(store.canSendDraft(through: channel, in: person))
     #expect(store.canSend(in: person, through: "telegram") == false)
 
     life.listed = { _ in draftsDown }
     await store.list.refresh()
-    #expect(store.canSendDraftEdit(ref, in: person) == false)
+    #expect(store.canSendDraft(through: channel, in: person) == false)
     #expect(store.canSend(in: person, through: "telegram"))
 }
 

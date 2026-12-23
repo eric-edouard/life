@@ -182,8 +182,9 @@ export function extraDesignDecisionChecksOf({
     "send-in-place": () => {
       expect(app("Root/RootView")).not.toContain("SendFlightCopy");
       expect(app("Thread/ThreadView")).toContain("ThreadTurnQuestion(");
+      // His message stands in the draft's own bubble: the swap itself never animates.
       expect(app("Messaging/ChatPageSends")).toContain(
-        "outgoing(one).transition(.identity)"
+        ".transition(.identity)"
       );
     },
     "settings-from-the-read": () => {
@@ -199,11 +200,10 @@ export function extraDesignDecisionChecksOf({
       expect(app("Pendant/PendantView")).not.toContain("settingsEntry");
       const rootView = app("Root/RootView");
       expect(rootView).toContain("GlassEffectContainer(");
-      expect(rootView).toContain('.glassEffectID("primary-nav", in: navGlass)');
+      // Two buttons, never merged (the owner, 23 Dec 2026).
       expect(rootView).toContain('.glassEffectID("settings", in: navGlass)');
-      expect(rootView).toContain(
-        'door.open(.settings(nil), zoomFrom: "toolbar.settings")'
-      );
+      expect(rootView).toContain('.glassEffectID("pendant", in: navGlass)');
+      expect(app("Root/PhoneControls")).toContain("door.open(.settings(nil),");
       const door = app("Root/OutsideThread");
       expect(door).toContain("case settings(SettingsPlace?)");
       expect(door).toContain("case settingInfo(Setting.Info)");

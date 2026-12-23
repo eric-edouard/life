@@ -983,7 +983,8 @@ const agentsReadinessOf = (engine, overview) => {
 
 /** Independent verified Memory and Agents/Ask Life readiness, for `AIStep` and (`isClosing`) the closing page.
  * @param {unknown} rawState
- * @param {{ problem?: string, state?: string } | undefined} aiInt */
+ * @param {{ problem?: string, state?: string, why?: string } | undefined} aiInt
+ * @param {boolean} [isClosing] */
 export const aiReadinessOf = (rawState, aiInt, isClosing = false) => {
   if (typeof rawState !== "object" || rawState === null) {
     return null;
@@ -1029,7 +1030,7 @@ export const aiReadinessOf = (rawState, aiInt, isClosing = false) => {
 
 /** Renders the independent verified Memory and Agents/Ask Life readiness tile for `AIStep`.
  * @param {unknown} rawState
- * @param {{ problem?: string, state?: string } | undefined} aiInt */
+ * @param {{ problem?: string, state?: string, why?: string } | undefined} aiInt */
 export const aiReadinessTileOf = (rawState, aiInt) => {
   const readiness = aiReadinessOf(rawState, aiInt);
   if (readiness === null) {

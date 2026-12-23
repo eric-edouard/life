@@ -624,6 +624,65 @@ test("bridge deletes only the target stanza even beside a same-second sibling", 
   expect(db.query("select count(*) n from deleted").get()).toEqual({ n: 2 });
 });
 
+test("whatsapp-single-tick: a linked 1:1 chat's read and delivered points come from its room's receipts and send statuses", () => {
+  const { archive, bridges, add } = setUp();
+  mkdirSync(join(BRIDGES, "whatsapp"), { recursive: true });
+  writeFileSync(join(BRIDGES, "whatsapp", "config.yaml"), "appservice: {}\n");
+  using bridge = new Database(join(bridges, "whatsapp", "whatsapp.db"));
+  bridge.run(`create table user_login(bridge_id,user_mxid,id);
+ create table user_portal(bridge_id,user_mxid,login_id,portal_id,portal_receiver,last_read);
+ create table portal(bridge_id,id,receiver,mxid,avatar_mxc,other_user_id);
+ create table whatsmeow_lid_map(lid,pn);
+ create table message(bridge_id,room_id,room_receiver,id,part_id,mxid);
+ insert into user_login values ('','@owner:life.local','123');
+ insert into whatsmeow_lid_map values ('900000000001','33600000001');
+ insert into user_portal values ('','@owner:life.local','123','${BEN_LID}','123',null);
+ insert into portal values ('','${BEN_LID}','123','!dm','','lid-900000000001');`);
+  for (const [i, stanza] of ["one", "two", "three"].entries()) {
+    add(BEN, stanza, i + 1, stanza, { fromMe: 1 });
+    bridge.run("insert into message values ('',?,'123',?,'',?)", [
+      BEN_LID,
+      `${BEN_LID}:123@s.whatsapp.net:${stanza}`,
+      `$${stanza}`,
+    ]);
+  }
+  mkdirSync(join(bridges, "synapse"));
+  using hs = new Database(join(bridges, "synapse", "homeserver.db"));
+  hs.run(`create table events(event_id,room_id,type,stream_ordering);
+ create table event_json(event_id,json);
+ create table receipts_linearized(room_id,receipt_type,user_id,event_id);
+ insert into receipts_linearized values
+  ('!dm','m.read','@whatsapp_lid-900000000001:life.local','$one'),
+  ('!dm','m.read','@owner:life.local','$three');`);
+  const ghost = "@whatsapp_lid-900000000001:life.local";
+  // A delivery told late never moves the point back, and sent alone is no delivery.
+  for (const [i, [on, delivered]] of (
+    [
+      ["$two", [ghost]],
+      ["$one", [ghost]],
+      ["$three", []],
+    ] as const
+  ).entries()) {
+    hs.run(
+      "insert into events values (?,'!dm','com.beeper.message_send_status',?)",
+      [`$s${i}`, i]
+    );
+    hs.run("insert into event_json values (?,?)", [
+      `$s${i}`,
+      JSON.stringify({
+        content: {
+          delivered_to_users: delivered,
+          "m.relates_to": { event_id: on, rel_type: "m.reference" },
+          status: "SUCCESS",
+        },
+      }),
+    ]);
+  }
+  expect(
+    whatsappMessaging({ archive, bridges }).readThrough([BEN]).get(BEN)
+  ).toMatchObject({ delivered: id(BEN, "two"), theirs: id(BEN, "one") });
+});
+
 test("linked rooms refresh active reactions, marks and local avatars without Desktop", () => {
   const { archive, bridges, add } = setUp();
   add(BEN, "target", 1, "hello");

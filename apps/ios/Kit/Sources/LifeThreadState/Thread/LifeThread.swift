@@ -1216,6 +1216,17 @@ public final class LifeThread {
         }
     }
 
+    /// Lets go of an ask still waiting for Life, which never got it: nothing sends it once Life is back.
+    public func drop(waiting id: UUID) {
+        guard let ask = pending.first(where: { $0.id == id }), ask.phase == .waiting, !flying.contains(id) else {
+            return
+        }
+        live[id] = nil
+        update(id) { $0.phase = .stopped }
+        endTrace(ask.key, .stopped)
+        save()
+    }
+
     /// Stop the first active ask, including during backoff.
     public func stop() async {
         let pairing = currentPairing

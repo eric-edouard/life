@@ -22,13 +22,17 @@ private func card(
     return try JSONDecoder.wire.decode(RequestForOwner.self, from: Data(json.utf8))
 }
 
-// Case offline-send-never-queued: a card with a chat draft is never queued for draft edits; a mail draft's or a plain card's may be.
-@Test func aChatDraftsAnswerIsNeverQueued() throws {
-    #expect(SendTap.delivery(on: try card()) == .sendNow)
+// Case offline-send-never-queued: a hand edit or a change of a draft is never queued, on any card; with no card to tell
+// what an option does, only Later is.
+@Test func aDraftsChangeIsNeverQueuedNorAnOptionOfAnUnknownCard() throws {
     let mail = #"{"to":"Mai Okafor","channel":"mail","from":"me@example.test","text":"Signed."}"#
-    #expect(SendTap.delivery(on: try card(draft: mail)) == .queueIfOutOfReach)
-    #expect(SendTap.delivery(on: try card(draft: nil)) == .queueIfOutOfReach)
-    #expect(SendTap.delivery(on: nil) == .queueIfOutOfReach)
+    let edit = AnswerRequest.editing("dec_1", bubbles: [.init(i: 0, text: "See you at 9")])
+    for shown in [try card(), try card(draft: mail), try card(draft: nil), nil] {
+        #expect(SendTap.delivery(for: edit, on: shown) == .sendNow)
+        #expect(SendTap.delivery(for: .revising("dec_1", "Shorter"), on: shown) == .sendNow)
+        #expect(SendTap.delivery(for: .later("dec_1"), on: shown) == .queueIfOutOfReach)
+    }
+    #expect(SendTap.delivery(for: AnswerRequest(ref: "dec_1", options: ["send"]), on: nil) == .sendNow)
 }
 
 // SHARED-RULES §5 & §12: every outward action (chat send, mail send, sign-in, calendar add, computer

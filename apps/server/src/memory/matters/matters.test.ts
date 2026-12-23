@@ -5,12 +5,14 @@ import { appendJsonl } from "../../core/jsonl";
 import { Correction } from "../../records/correction";
 import type { MatterNow } from "../../records/matter-event";
 import type { Observation } from "../../records/observation";
+import { action } from "../../test-data/record-fixtures";
 import type { MatterSeed } from "../../test-data/test-matters";
 import {
   gateMatterFixture,
   matterNowFixture,
   projectMatterLog,
 } from "../../test-data/test-matters";
+import { todoItemsOf } from "../../todo-list/todo-items-from-ledger";
 import { readCorrections } from "../corrections/corrections";
 import { OWNER } from "../identity/read-truth";
 import { readPeople } from "../people/read-people";
@@ -83,6 +85,35 @@ describe("matterBookOf", () => {
     expect(v?.steps[0]?.ref).toBe("msg:whatsapp|m1");
     expect(v?.goal?.text).toBe("Pay the electricity invoice");
     expect(v?.with).toEqual(["person:p-one"]);
+  });
+
+  test("lost-item-step-stays-open: a step whose to-do item his list only lost still shows as open; ticked, it is done", () => {
+    const key = "entry_00000000e001";
+    const m = baseMatter({
+      followedFor: "money",
+      steps: [{ kind: "todo_item", ref: key }],
+    });
+    const viewAfter = (after: Record<string, unknown>) => {
+      const lines = [
+        action({ id: key, target: "reminder:e1" }),
+        action({
+          after,
+          at: "2026-12-02T09:00:00.000Z",
+          id: "entry_00000000e002",
+          kind: "edit",
+          target: "reminder:e1",
+        }),
+      ];
+      return matterBookOf(
+        [m],
+        { ...baseRecords(), todoItems: [...todoItemsOf(lines).values()] },
+        "2026-12-02"
+      )[0];
+    };
+    const lost = viewAfter({ lost: true });
+    expect(lost?.lifecycle).toBe("open");
+    expect(lost?.openSteps.map((s) => s.ref)).toEqual([key]);
+    expect(viewAfter({ completed: true })?.openSteps).toEqual([]);
   });
 
   // stale-6-replaced-fact-as-step (#2120): the observer named a September fact, since replaced, as a to-do due in

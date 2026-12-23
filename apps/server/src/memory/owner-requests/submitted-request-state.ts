@@ -22,6 +22,7 @@ import {
   TURN_NEVER_CAME,
 } from "./send-outcome";
 import type {
+  Answered,
   AnswerWithdrawn,
   Delivered,
   DoneSeen,
@@ -156,6 +157,26 @@ function withDeliveryTimes(
   };
 }
 
+/** The id of the option Discard replaced (23 Dec 2026), as answers before it are stored. */
+const RETIRED_TAKE_OVER = /^take-over(-\d+)?$/;
+
+/** `d` as he answered it by the retired "I'll handle it": it sent nothing and left the reply owed, so it reads as its Discard, under the id and words he tapped. */
+function withRetiredTakeOver(
+  d: Omit<SubmittedRequestForOwner, "state">,
+  { options: [picked] }: Pick<Answered, "options">
+): Omit<SubmittedRequestForOwner, "state"> {
+  return picked !== undefined &&
+    RETIRED_TAKE_OVER.test(picked) &&
+    !d.options.some((o) => o.id === picked)
+    ? {
+        ...d,
+        options: d.options.map((o) =>
+          isDiscardOf(o) ? { ...o, id: picked, label: "I'll handle it" } : o
+        ),
+      }
+    : d;
+}
+
 /** `d` with its line `l` read: the first answer, withdrawal and end stand; a `not sent:` outcome voids the answer. */
 function withLine(
   d: Omit<SubmittedRequestForOwner, "state">,
@@ -177,7 +198,7 @@ function withLine(
       return d.answer
         ? d
         : {
-            ...d,
+            ...withRetiredTakeOver(d, l),
             answer: l,
             doneSeen: d.doneSeen?.state === "seen" ? d.doneSeen : undefined,
           };
@@ -193,6 +214,10 @@ function withLine(
       return d.answer ? voidedBy(d, l) : d;
     case "draft-edited":
       return withHandEdit(d, l);
+    case "revision-stopped": {
+      const { revision: _stopped, ...rest } = d;
+      return rest;
+    }
     default:
       // Only `ended` is left: the lines kept by their field went above.
       return d.end ? d : { ...d, end: l as Ended };
@@ -225,6 +250,7 @@ function withHandEdit(
 export const RESERVED_LIFE_OPTION_IDS: ReadonlySet<string> = new Set([
   "handle-it",
   "no-reply",
+  "discard",
   "take-over",
 ]);
 
@@ -244,26 +270,26 @@ const uniqueLifeOptionId = (
   return `${base}-${n}`;
 };
 
-/** Whether an option is the owner's "I'll handle it" take-over on a draft card (keeps obligation open, stops Life drafting; distinct from plain no / Drop). */
-export const isTakeOverOf = (o: Pick<FoldedOption, "takesOver">) =>
-  o.takesOver === true;
+/** Whether an option is Life's Discard on a draft card: only this draft goes, the reply stays owed and the matter Life's (distinct from plain no / Drop). */
+export const isDiscardOf = (o: Pick<FoldedOption, "discards">) =>
+  o.discards === true;
 
-/** Whether he answered card `d` with "I'll handle it" (`isTakeOverOf`: obligation stays open, Life stops drafting). */
-export const isTakenOverOf = (
+/** Whether he discarded card `d`'s draft (`isDiscardOf`): the same draft is asked again only as `repeatProblemOf` allows. */
+export const isDiscardedOf = (
   d: Pick<SubmittedRequestForOwner, "answer" | "options">
 ) =>
   d.answer?.options.some((id) =>
-    d.options.some((o) => o.id === id && isTakeOverOf(o))
+    d.options.some((o) => o.id === id && isDiscardOf(o))
   ) === true;
 
-/** Whether an option is the card's plain no: his drop (a `DROP_ICONS` icon, which its asker sets) or "No reply needed", never by its id, never a `takesOver` or `outgoing` option and never ticked with others on a multi-select card. */
+/** Whether an option is the card's plain no: his drop (a `DROP_ICONS` icon, which its asker sets) or "No reply needed", never by its id, never a `discards` or `outgoing` option and never ticked with others on a multi-select card. */
 export const isPlainNoOf = (o: {
   closesReply?: true;
+  discards?: true;
   icon?: string;
   outgoing?: true;
-  takesOver?: true;
 }) =>
-  !isTakeOverOf(o) &&
+  !isDiscardOf(o) &&
   o.outgoing !== true &&
   (o.closesReply === true ||
     (o.icon !== undefined && o.icon !== "" && DROP_ICONS.includes(o.icon)));
@@ -271,15 +297,15 @@ export const isPlainNoOf = (o: {
 /** Whether `o` is Life's explicit "No reply needed" option on a non-typed draft card (identified by Life-owned `closesReply`, never by an asker-supplied id). */
 export const isDraftNoReplyOptionOf = (
   d: Pick<SubmittedRequestForOwner, "draft" | "origin">,
-  o: Pick<FoldedOption, "closesReply" | "outgoing" | "takesOver">
+  o: Pick<FoldedOption, "closesReply" | "discards" | "outgoing">
 ) =>
   d.draft !== undefined &&
   !isOwnerComposedMessage(d) &&
-  !isTakeOverOf(o) &&
+  !isDiscardOf(o) &&
   o.outgoing !== true &&
   o.closesReply === true;
 
-/** Whether he answered card `d` with its plain no (`isPlainNoOf`: its drop icons or `closesReply` count as his Drop / No reply needed; never `takesOver`). */
+/** Whether he answered card `d` with its plain no (`isPlainNoOf`: its drop icons or `closesReply` count as his Drop / No reply needed; never `discards`). */
 export const isDroppedOf = (
   d: Pick<SubmittedRequestForOwner, "answer" | "options">
 ) =>
@@ -295,15 +321,15 @@ export const isNoReplyNeededAnsweredOf = (
     d.options.some((o) => o.id === id && isDraftNoReplyOptionOf(d, o))
   ) === true;
 
-/** Distinct semantic outcome for a draft card's non-sending negative answer: `"take_over"` ("I'll handle it") vs `"no_reply_needed"` ("No reply needed"); undefined otherwise. */
+/** Distinct semantic outcome for a draft card's non-sending negative answer: `"discarded"` ("Discard") vs `"no_reply_needed"` ("No reply needed"); undefined otherwise. */
 export const draftReplyOutcomeOf = (
   d: Pick<SubmittedRequestForOwner, "answer" | "draft" | "options" | "origin">
-): "no_reply_needed" | "take_over" | undefined => {
+): "discarded" | "no_reply_needed" | undefined => {
   if (d.draft === undefined || isOwnerComposedMessage(d) || !d.answer) {
     return undefined;
   }
-  if (isTakenOverOf(d)) {
-    return "take_over";
+  if (isDiscardedOf(d)) {
+    return "discarded";
   }
   if (isNoReplyNeededAnsweredOf(d)) {
     return "no_reply_needed";
@@ -313,7 +339,7 @@ export const draftReplyOutcomeOf = (
 
 /**
  * Every card can be dropped for good (his ask of 8 Dec 2026); on a non-typed draft card, Life also adds read-time
- * non-outgoing options for "I'll handle it" (`role: "take-over"`) and "No reply needed" (`closes`) with guaranteed-unique
+ * non-outgoing options for "Discard" (`role: "discard"`) and "No reply needed" (`closes`) with guaranteed-unique
  * ids so DraftAnswerBar binds by role and `closes` without relying on labels and never collides with an asker's option,
  * while preserving original `askedOptions` for storage copies.
  */
@@ -322,11 +348,11 @@ const withRequiredOptionsOf = (
 ): Omit<SubmittedRequestForOwner, "state"> => {
   if (d.draft !== undefined && !isOwnerComposedMessage(d)) {
     const options: FoldedOption[] = [...d.options];
-    if (!options.some(isTakeOverOf)) {
+    if (!options.some(isDiscardOf)) {
       options.push({
-        id: uniqueLifeOptionId(options, "take-over"),
-        label: "I'll handle it",
-        takesOver: true,
+        discards: true,
+        id: uniqueLifeOptionId(options, "discard"),
+        label: "Discard",
       });
     }
     if (!options.some((o) => isDraftNoReplyOptionOf(d, o))) {
@@ -526,7 +552,7 @@ const isStepClosingReplyOf = (
   d.subject !== d.matter &&
   isDraftNoReplyOptionOf(d, o);
 
-/** What an option does when he picks it alone with no words: Life's read-time draft options (`takesOver` -> none; `closesReply` -> `end` only on an open step subject, never `send`), else `send` (`outgoing`), `look` (`looks`), `end` (`ends`), `add`, or nothing. */
+/** What an option does when he picks it alone with no words: Life's read-time draft options (`discards` -> none; `closesReply` -> `end` only on an open step subject, never `send`), else `send` (`outgoing`), `look` (`looks`), `end` (`ends`), `add`, or nothing. */
 export const actOfOption = (
   d: Pick<
     SubmittedRequestForOwner,
@@ -534,7 +560,7 @@ export const actOfOption = (
   >,
   o?: FoldedOption
 ) => {
-  if (!o || o.takesOver === true) {
+  if (!o || o.discards === true) {
     return undefined;
   }
   if (o.closesReply === true) {
@@ -573,7 +599,7 @@ export const actOf = (
   const picked =
     d.options.find(
       (o) =>
-        o.id === options[0] && (o.takesOver === true || o.closesReply === true)
+        o.id === options[0] && (o.discards === true || o.closesReply === true)
     ) ?? d.options.find((o) => o.id === options[0]);
   return actOfOption(d, picked);
 };

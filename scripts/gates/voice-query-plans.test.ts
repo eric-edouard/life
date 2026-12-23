@@ -246,7 +246,7 @@ function indexedVoiceQueries(db: ReturnType<typeof connect>) {
 const REQUIRED_INDEXES = {
   busy: "transcription_jobs_state_created",
   claim: "transcription_jobs_claim_due",
-  completed: "transcription_jobs_state_created",
+  completed: "transcription_jobs_completed",
   meaning: "search_passages_model_captured",
   reconcile: "transcription_jobs_submitted_sent",
   split: "speaker_assignments_split_candidates",

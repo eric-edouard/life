@@ -567,7 +567,9 @@ final class SyncStore {
 
     /// A run or pull reached the server.
     private func reached() {
-        (pull, tokenRefused) = (PullHealth(), false)
+        // Only on a change: every pull lands here, and the thread redraws on each write.
+        if pull != PullHealth() { pull = PullHealth() }
+        if tokenRefused { tokenRefused = false }
     }
 
     private func noteFailure(_ error: any Error, isPull: Bool = true, isAsked: Bool = false) {

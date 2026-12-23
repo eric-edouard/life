@@ -1,12 +1,11 @@
 import Foundation
 
 /// A draft card's answers as its answer bar (`DraftAnswerBar`) draws them, picked by each option's role and marks,
-/// never by its words: "Send to <name>" (the outgoing option), Later, "I'll handle it" (`role == take-over`, sending
-/// nothing, `takesOver`) and, in •••, "No reply needed" (`role == no-reply`, sending nothing, whatever its minted id). A card
-/// from a Life that marks neither keeps today's options: each other answer that sends nothing goes in •••.
+/// never by its words: Send (the outgoing option), Discard (`role == discard`, sending nothing), Later and "No reply
+/// needed" (`role == no-reply`, sending nothing, whatever its minted id).
 public struct DraftAnswers: Sendable, Equatable {
     public let send: RequestForOwner.Option?
-    public let takeOver: RequestForOwner.Option?
+    public let discard: RequestForOwner.Option?
     public let closes: RequestForOwner.Option?
     /// The card's other one-tap answers that send nothing, in its order: never an asker's Drop or plain no, which
     /// live in ••• alone (`menu`).
@@ -27,11 +26,11 @@ public struct DraftAnswers: Sendable, Equatable {
         // A put-off, by its role alone (`later` or `put-off`), whatever its id: the bar's own Later stands for it.
         let isPutOff: (RequestForOwner.Option) -> Bool = { $0.isPutOff }
         let send = options.first { $0.outgoing == true && $0.takes == nil }
-        let takeOver = options.first { ($0.role == .takeOver || $0.takesOver == true) && $0.outgoing != true }
+        let discard = options.first { $0.isDiscard && $0.outgoing != true }
         // Life's "No reply needed", by its role alone: its id may be minted (`no-reply-2`) and its words are the asker's.
-        let closes = options.first { RequestForOwner.isNoReplyNeeded($0, isDraft: true) && $0.id != takeOver?.id }
-        let picked = Set([send?.id, takeOver?.id, closes?.id].compactMap(\.self))
-        (self.send, self.takeOver, self.closes) = (send, takeOver, closes)
+        let closes = options.first { RequestForOwner.isNoReplyNeeded($0, isDraft: true) && $0.id != discard?.id }
+        let picked = Set([send?.id, discard?.id, closes?.id].compactMap(\.self))
+        (self.send, self.discard, self.closes) = (send, discard, closes)
         // "Not yet" waits for Life's return time like Later does: hidden until the wire names one.
         let isUnbackedNotYet: (RequestForOwner.Option) -> Bool = {
             $0.role == .notYet && ($0.askAgainAt ?? askAgainAt) == nil
@@ -41,7 +40,7 @@ public struct DraftAnswers: Sendable, Equatable {
             !picked.contains($0.id) && !isPutOff($0) && !isUnbackedNotYet($0) && !isMenu($0) && $0.outgoing != true
                 && $0.takes == nil
         }
-        menu = RequestForOwner.overflowMenuOptions(options.filter { $0.id != takeOver?.id }, isDraft: true)
+        menu = RequestForOwner.overflowMenuOptions(options.filter { $0.id != discard?.id }, isDraft: true)
         laterAt = options.first(where: \.isPutOff)?.askAgainAt ?? askAgainAt
         (self.askAgainAt, self.isDebt) = (askAgainAt, isDebt)
     }
@@ -50,8 +49,7 @@ public struct DraftAnswers: Sendable, Equatable {
     /// line the card shows (`RequestForOwner.effect`); nil when the wire says nothing, never guessed from its words.
     public func effect(of option: RequestForOwner.Option, now: Date) -> String? {
         RequestForOwner.effect(
-            of: option, isNoReply: option.id == closes?.id, isTakeOver: option.id == takeOver?.id,
-            isDrop: isDrop(option), isDebt: isDebt,
+            of: option, isNoReply: option.id == closes?.id, isDrop: isDrop(option), isDebt: isDebt,
             askAgainAt: askAgainAt, now: now)
     }
 

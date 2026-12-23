@@ -23,7 +23,6 @@ const DOOR_THEN_RAIL = `.outsideThreadDoor(door)
         .environment(\\.hasTrailingSideBar`;
 /** The bars' glass of 16 Dec (`clear-bar-glass`), superseded by `soft-glass-composer`. */
 const CLEAR_BAR_RECIPE = /\.clear\.tint|floatingGlass/u;
-const OVER_CONTENT_GLASS = /glassEffect\(\.(?:regular|overContent)/u;
 const SUPERSEDED = /^superseded by `([\w-]+)`$/;
 
 const root = join(import.meta.dir, "../..");
@@ -178,11 +177,6 @@ const checks: Record<string, () => void> = {
         FROSTED_GLASS,
       ],
       [
-        "Life/Root/CompactTabBar",
-        ".glassEffect(.bar.interactive(), in: .capsule)",
-        FROSTED_GLASS,
-      ],
-      [
         "Life/Root/RootView",
         ".glassEffect(.bar.interactive(), in: .circle)",
         FROSTED_GLASS,
@@ -190,7 +184,7 @@ const checks: Record<string, () => void> = {
       [
         "Life/Messaging/ChatComposer",
         ".glassEffect(.bar, in: .rect(cornerRadius: Metrics.Radius.sheet))",
-        OVER_CONTENT_GLASS,
+        FROSTED_GLASS,
       ],
       [
         "Life/Onboarding/OnboardingFlowView",
@@ -234,8 +228,8 @@ const checks: Record<string, () => void> = {
       throw new Error(problems.join("\n"));
     }
   },
-  "chatgpt-tabs": () => {
-    // No sidebar anywhere. With no vertical bar on the side (an iPhone, the Duo open upright): Life's glass tabs drawn
+  "bare-lens-tabs": () => {
+    // No sidebar anywhere. With no vertical bar on the side (an iPhone, the Duo open upright): Life's bare tabs drawn
     // once over the tab view, in the room each tab keeps under its field, the system's bar hidden; hidden on the
     // keyboard's own notice (or the field focused with none). With one (the Duo on its side, or folded and held
     // sideways): the system's own tabs in it.
@@ -255,22 +249,26 @@ const checks: Record<string, () => void> = {
     // The gallery is in Settings → Diagnostics, never in the thread's top bar.
     expect(rootView).not.toContain("galleryButton");
     const bar = app("Root/CompactTabBar");
-    // Compact Liquid Glass capsule backed by a trackless UISegmentedControl for native lensing, drag-scrub and reselect.
-    for (const part of [
-      "TracklessSegmentedControl: UISegmentedControl",
-      "CompactTabSegment(",
-      ".glassEffect(.bar.interactive(), in: .capsule)",
-      "onReselect?()",
-    ]) {
+    // The system bar's own lens (flat at rest, glass in motion), bare: no glass of Life's behind or under the icons.
+    for (const part of ["LensTabBar: UITabBar", "parent.reselected()"]) {
       expect(bar).toContain(part);
     }
-    expect(bar).not.toContain("glassPill");
+    expect(bar).not.toContain("glassEffect");
+    // What scrolls behind them is blurred into the page, under the field and never taking its touches.
+    const slot = app("Root/CompactTabsSlot");
+    for (const part of [
+      "AnyShapeStyle(.ultraThinMaterial)",
+      ".zIndex(-1)",
+      ".allowsHitTesting(false)",
+    ]) {
+      expect(slot).toContain(part);
+    }
     expect(app("Items/InboxTab")).toContain("CompactTabsSlot()");
     expect(app("Messaging/MessagingTab")).toContain("CompactTabsSlot()");
   },
   "native-soft-edges": () => {
     // Content softens under the top and bottom bars in iOS's own soft edge, which follows each `safeAreaBar` and shows
-    // what scrolls under it through the glass; nothing of Life's is drawn over the scroll.
+    // what scrolls under it through the glass; nothing of Life's is drawn over the scroll but behind its own tabs.
     for (const screen of [
       "Thread/ThreadView",
       "Items/InboxTab",
@@ -394,14 +392,12 @@ const checks: Record<string, () => void> = {
     expect(components).not.toContain("variants.map");
   },
   "full-conversation-both": () => {
-    // The card's head opens the chat page; the page's open link and a message's menu open the real app.
+    // The card's head opens the chat page; the page's bar and a message's menu open the real app.
     expect(phone("LifeUI/DraftView.swift")).toContain(
       "Button(PhoneCopy.seeFullChat"
     );
-    expect(app("Messaging/MessagingComponents")).toContain(
-      "ChatOpenLink(open: open)"
-    );
-    expect(app("Messaging/MessageRow")).toContain("ChatOpenLink.opens(open)");
+    expect(app("Messaging/ChatPageBar")).toContain("ChatOpenLink.follow(open");
+    expect(app("Messaging/MessageRow")).toContain("ChatOpenLink.follow(open");
   },
   "full-screen-matter-and-ask": () => {
     const ask = askScreen();
@@ -426,7 +422,8 @@ const checks: Record<string, () => void> = {
   },
   "home-three-parts": () => {
     const view = app("Items/InboxTab");
-    expect(view).toContain("ForEach(cards.inbox.parts");
+    expect(view).toContain("cards.inbox.parts.compactMap");
+    expect(view).toContain("ForEach(parts");
     expect(view).toContain("expanded.insert(part.part)");
   },
   "indigo-chat-links": () => {
@@ -680,10 +677,14 @@ describe("composer", () => {
     );
   });
 
-  test("the app link has its own ground over scrolling translations", () => {
-    const header = app("Messaging/MessagingComponents");
-    const link = header.slice(header.indexOf("ChatOpenLink(open: open)"));
-    expect(link.split("}")[0]).toContain(".background(Palette.bg)");
+  // The owner, 23 Dec 2026: a draft's answers and the chat's "Draft ready" pill in the thread's own glass.
+  test("a draft's answers and the chat's pill are the bars' glass", () => {
+    expect(app("Items/DraftAnswerBar")).toContain(
+      ".glassEffect(glass.interactive(isEnabled), in: .capsule)"
+    );
+    expect(app("Messaging/NewMessagesPill")).toContain(
+      ".glassEffect(.bar.interactive(), in: .capsule)"
+    );
   });
 
   test("the rail is read before either tab appears", () => {

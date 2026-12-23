@@ -31,7 +31,7 @@ extension TabbedPage {
 
 /// Which tabs the app shows: the system's (where its tabs are not a bar at the bottom: its side bar on the Duo unfolded
 /// and in regular width, or the Duo's side rail),
-/// Life's compact tabs (a compact-width iPhone: small glass icons under the field), or none (there, while he types or
+/// Life's compact tabs (a compact-width iPhone: bare icons under the field), or none (there, while he types or
 /// on a page that hides them).
 public enum TabsShown: Equatable, Sendable {
     case system, compact, none

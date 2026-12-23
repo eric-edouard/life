@@ -55,7 +55,7 @@ public final class ThreadRequests {
     public func changeOpenedAsk(id: UUID, _ change: CardViewResolution.OpenedAskChange) {
         let before = openedAsks.change(id, change)
         guard change == .clear || change == .unresolve, let ref = before else { return }
-        if change == .clear || draftEdits[ref]?.chat == nil { endDraftEdit(ref) }
+        if change == .clear || draftEdits[ref]?.chat == nil { setAsideDraftEdit(ref) }
         if naming == ref { (naming, namingWords) = (nil, "") }
     }
 
@@ -76,9 +76,7 @@ public final class ThreadRequests {
             self.naming = nil
             self.namingWords = ""
         }
-        if let edit = draftEdit(), !mountedRefs.contains(edit.ref) {
-            cancelDraftEdit()
-        }
+        if let edit = draftEdit(), !mountedRefs.contains(edit.ref) { setAsideDraftEdit(edit.ref) }
     }
 
     /// The resolved ref for a specific mounted Ask presentation `id`, or `nil` once settled, withdrawn, or closed.
@@ -109,14 +107,82 @@ public final class ThreadRequests {
 
     /// One draft edit as it is open.
     public struct OpenDraftEdit: Equatable, Sendable {
-        public let edit: DraftEdit
+        public fileprivate(set) var edit: DraftEdit
         /// Where it is open: a chat page's field, or nil for Life's.
         public fileprivate(set) var chat: ChatPageTarget?
         /// Moves between fields preserve this ID. Reopening changes it to fence out stale submissions.
         public let session: UUID
-        /// The last bubble is the field text. Keep every bubble until cancellation or accepted submission.
-        public fileprivate(set) var words: [String]
+        /// Every message of the draft as he has it; the field holds `edit.bubble`'s. Kept until he leaves or it is saved.
+        public fileprivate(set) var bubbles: [ComposerBubble]
+        /// What he writes goes in the chat's language.
+        public fileprivate(set) var isTranslated = false
+        fileprivate var submission: DraftEditSubmission {
+            DraftEditSubmission(session: session, edit: edit, bubbles: bubbles, isTranslated: isTranslated)
+        }
+        fileprivate var active: Int? { bubbles.indices.contains(edit.bubble) ? edit.bubble : nil }
+
+        /// Message `i` as Life drafted it.
+        fileprivate mutating func restore(_ i: Int) {
+            guard case .byHand(let original) = edit.kind, original.indices.contains(i) else { return }
+            bubbles[i] = ComposerBubble(drafted: original[i])
+        }
+
+        /// Leaving the message in the field: one he had emptied is as it was.
+        fileprivate mutating func restoreEmptied() {
+            guard let active, bubbles[active].words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                return
+            }
+            restore(active)
+        }
+
+        /// The messages he changed in `mine`, over the ones here, but for those in `newer`. One the draft no longer has
+        /// joins its last.
+        fileprivate mutating func takeBack(_ mine: DraftEditSubmission, except newer: [Int] = []) {
+            let mine = chat == nil ? mine.untranslated : mine
+            for i in mine.changed where !newer.contains(i) {
+                if bubbles.indices.contains(i) {
+                    bubbles[i] = mine.bubbles[i]
+                } else if let last = bubbles.indices.last {
+                    bubbles[last].words += "\n" + mine.bubbles[i].words
+                }
+            }
+            if !mine.changed.isEmpty { isTranslated = mine.isTranslated }
+        }
+
+        /// The draft reads otherwise now: his changes stand over its new words.
+        fileprivate mutating func follow(_ words: [String], cardVersion: String) {
+            edit.cardVersion = cardVersion
+            guard edit.isByHand, edit.kind != .byHand(original: words) else { return }
+            let mine = submission
+            edit.kind = .byHand(original: words)
+            edit.bubble = max(0, min(edit.bubble, words.count - 1))
+            bubbles = words.map { ComposerBubble(drafted: $0) }
+            takeBack(mine)
+        }
     }
+
+    // Until Life has them, the words he wrote in a draft are here and nowhere else: open in a field (`draftEdits`), on
+    // their way (`savedEdits`, `asked`), or set aside when their field went to something else (`keptEdits`,
+    // `heldChanges`). No caller puts any back.
+
+    /// A hand edit Life was given: what the draft shows until a read brings the version it made.
+    private struct SavedEdit {
+        let submission: DraftEditSubmission
+        let chat: ChatPageTarget?
+        let words: [ComposerBubble.Outgoing]
+        /// The version it made, once Life says it.
+        var made: String?
+        var isTaken = false
+        /// A page shows another version than the one he edited.
+        var isReplaced = false
+    }
+    private var savedEdits: [String: SavedEdit] = [:]
+    /// The change he asked of Life, on its way.
+    private var asked: (submission: DraftEditSubmission, chat: ChatPageTarget?)?
+    /// His hand edits left unsaved, by card: back when he writes in that draft again.
+    private var keptEdits: [String: DraftEditSubmission] = [:]
+    /// What he had begun asking Life to change, by card: back when he asks again.
+    private var heldChanges: [String: String] = [:]
 
     /// The draft edit open in a field (`chat`, nil for Life's).
     public func draftEdit(in chat: ChatPageTarget? = nil) -> DraftEdit? { openDraftEdit(in: chat)?.edit }
@@ -127,24 +193,82 @@ public final class ThreadRequests {
         draftEdit(in: chat)?.ref == ref
     }
 
-    /// His words in the field's own text while a draft edit is open there (its last bubble); empty when none is.
-    public func draftEditWords(in chat: ChatPageTarget? = nil) -> String { openDraftEdit(in: chat)?.words.last ?? "" }
+    /// The field's words while a draft edit is open there: the message he edits, or what to change; empty when none is.
+    public func draftEditWords(in chat: ChatPageTarget? = nil) -> String {
+        openDraftEdit(in: chat).flatMap { open in open.active.map { open.bubbles[$0].words } } ?? ""
+    }
 
-    /// He typed in the field's own text while a draft edit is open there.
+    /// He typed in the field while a draft edit is open there.
     public func setDraftEditWords(_ words: String, in chat: ChatPageTarget? = nil) {
-        guard let open = openDraftEdit(in: chat), !open.words.isEmpty else { return }
-        draftEdits[open.edit.ref]?.words[open.words.count - 1] = words
+        guard let open = openDraftEdit(in: chat), let i = open.active else { return }
+        draftEdits[open.edit.ref]?.bubbles[i].words = words
     }
 
-    /// Manual edits preceding the final bubble, in display order.
-    public func draftEditRows(in chat: ChatPageTarget? = nil) -> [String] {
-        openDraftEdit(in: chat).map { Array($0.words.dropLast()) } ?? []
+    /// Every message of the draft he edits in a field, for its translation.
+    public func draftEditBubbles(in chat: ChatPageTarget? = nil) -> [ComposerBubble] {
+        openDraftEdit(in: chat)?.bubbles ?? []
+    }
+    public func setDraftEditBubble(_ i: Int, _ bubble: ComposerBubble, in chat: ChatPageTarget? = nil) {
+        guard let open = openDraftEdit(in: chat), open.bubbles.indices.contains(i) else { return }
+        draftEdits[open.edit.ref]?.bubbles[i] = bubble
+    }
+    public func setDraftEditTranslated(_ isTranslated: Bool, in chat: ChatPageTarget? = nil) {
+        guard let open = openDraftEdit(in: chat), open.isTranslated != isTranslated else { return }
+        draftEdits[open.edit.ref]?.isTranslated = isTranslated
     }
 
-    /// He typed in bubble row `i` above the field.
-    public func setDraftEditRow(_ i: Int, _ words: String, in chat: ChatPageTarget? = nil) {
-        guard let open = openDraftEdit(in: chat), i < open.words.count - 1 else { return }
-        draftEdits[open.edit.ref]?.words[i] = words
+    /// Another message of the draft he edits comes into the field; what he wrote in the last one stays, unless he had
+    /// emptied it: that one is as it was.
+    public func editDraftBubble(_ i: Int, in chat: ChatPageTarget? = nil) {
+        guard var open = openDraftEdit(in: chat), open.edit.isByHand, open.bubbles.indices.contains(i) else { return }
+        if open.active != i { open.restoreEmptied() }
+        open.edit.bubble = i
+        draftEdits[open.edit.ref] = open
+    }
+
+    /// ✕ over the field: the message there is as it was. The edit ends unless he changed others: those are for the caller
+    /// to save.
+    public func undoDraftBubble(in chat: ChatPageTarget? = nil) {
+        guard var open = openDraftEdit(in: chat) else { return }
+        open.restore(open.edit.bubble)
+        if open.submission.changed.isEmpty {
+            cancelDraftEdit(in: chat)
+        } else {
+            draftEdits[open.edit.ref] = open
+        }
+    }
+
+    /// The words the draft `ref` shows in place of the ones read: his edit open in this place's field, as he types, then
+    /// the one on its way to Life until its version is read. Nil: as read.
+    public func editedWords(of ref: String, cardVersion: String?, in chat: ChatPageTarget? = nil)
+        -> [ComposerBubble.Outgoing]?
+    {
+        if let open = draftEdits[ref], open.chat == chat, open.edit.isByHand {
+            return open.bubbles.map { $0.shown(isTranslated: open.isTranslated) }
+        }
+        return isSavingEdit(of: ref, cardVersion: cardVersion) ? savedEdits[ref]?.words : nil
+    }
+
+    /// His edit of the draft at this version is on its way: its Send waits for the version it makes.
+    public func isSavingEdit(of ref: String, cardVersion: String?) -> Bool {
+        savedEdits[ref].map { $0.submission.edit.cardVersion == cardVersion } ?? false
+    }
+
+    /// A page shows the draft `ref` at `cardVersion`, reading `words`: an edit saved over an older version stands in for
+    /// it no more. In Life's field (`isInLifesField`) the edit open there goes on over these words, so Done names a
+    /// version Life takes; a chat's composer has its own rule (`ChatComposer.followDraft`).
+    public func draftShown(_ ref: String, words: [String], cardVersion: String, isInLifesField: Bool) {
+        guard !isSavingEdit(of: ref, cardVersion: cardVersion) else { return }
+        savedEdits[ref]?.isReplaced = true
+        dropReplaced(ref)
+        guard isInLifesField, var open = draftEdits[ref], open.chat == nil, open.edit.cardVersion != cardVersion
+        else { return }
+        open.follow(words, cardVersion: cardVersion)
+        draftEdits[ref] = open
+    }
+
+    private func dropReplaced(_ ref: String) {
+        if let saved = savedEdits[ref], saved.isTaken, saved.isReplaced { savedEdits[ref] = nil }
     }
 
     private func openDraftEdit(in chat: ChatPageTarget?) -> OpenDraftEdit? {
@@ -153,7 +277,7 @@ public final class ThreadRequests {
 
     /// Captures a field's edit session and exact visible words at Send tap time.
     public func captureDraftEditSubmission(in chat: ChatPageTarget? = nil) -> DraftEditSubmission? {
-        openDraftEdit(in: chat).map { DraftEditSubmission(session: $0.session, edit: $0.edit, words: $0.words) }
+        openDraftEdit(in: chat)?.submission
     }
     /// His words on what to change, on their way, until Life's card carries them as `revision`.
     public private(set) var sentChange: SentChange?
@@ -230,6 +354,7 @@ public final class ThreadRequests {
         inbox = InboxState()
         inFlightQueuedRefs.removeAll()
         (naming, namingWords, namedVoices, draftEdits, sentChange, shownRows) = (nil, "", [], [:], nil, [])
+        (savedEdits, keptEdits, heldChanges, asked) = ([:], [:], [:], nil)
     }
 
     // MARK: Asks
@@ -294,7 +419,10 @@ public final class ThreadRequests {
         pushedCards.reconcile(
             read, asked: asked,
             watching: openedAsks.cardRefs.map(latestRef(from:)).filter { !onMatters.contains($0) })
-        for ref in draftEdits.keys where isClosed(ref, in: read) { endDraftEdit(ref) }
+        for ref in Set(draftEdits.keys).union(keptEdits.keys) where isClosed(ref, in: read) {
+            keptEdits[ref] = nil
+            endDraftEdit(ref)
+        }
         // A name he is typing also ends when nothing knows its ask any more.
         if let naming,
             isClosed(naming, in: read)
@@ -513,24 +641,92 @@ public final class ThreadRequests {
 
     // MARK: Draft edit
 
-    /// Move an existing edit with its words, session and hold. Replace any other edit in the destination.
+    /// An edit of the same words already open is the same one, wherever it was: it moves here with its words, session and
+    /// hold, on this card version and message. Any other edit in the destination is set aside, its words kept.
     /// Manual edits share one hold per matter until the last edit ends.
     public func beginDraftEdit(_ edit: DraftEdit, in chat: ChatPageTarget? = nil) {
-        if let other = draftEdit(in: chat), other.ref != edit.ref { endDraftEdit(other.ref) }
-        if let open = draftEdits[edit.ref], open.chat != chat, open.edit.kind == edit.kind {
-            draftEdits[edit.ref]?.chat = chat
+        if let other = draftEdit(in: chat), other.ref != edit.ref { setAsideDraftEdit(other.ref) }
+        var edit = edit
+        // The page still shows the version his last Done replaced: this edit is of the one it made.
+        if isSavingEdit(of: edit.ref, cardVersion: edit.cardVersion), let made = savedEdits[edit.ref]?.made {
+            edit.cardVersion = made
+        }
+        if var open = draftEdits[edit.ref], open.edit.kind == edit.kind {
+            // Life's field translates nothing: what each message says goes there as his words.
+            if chat == nil { (open.bubbles, open.isTranslated) = (open.submission.untranslated.bubbles, false) }
+            (open.chat, open.edit) = (chat, edit)
+            draftEdits[edit.ref] = open
             return
         }
-        endDraftEdit(edit.ref)
+        setAsideDraftEdit(edit.ref)
         let isHeld = edit.matter.map(isHolding) ?? false
-        let words =
+        let bubbles =
             switch edit.kind {
-            case .byHand(let original): original
-            case .byWords: [""]
+            case .byHand(let original): original.map { ComposerBubble(drafted: $0) }
+            case .byWords: [ComposerBubble(words: heldChanges.removeValue(forKey: edit.ref) ?? "")]
             }
-        draftEdits[edit.ref] = OpenDraftEdit(edit: edit, chat: chat, session: UUID(), words: words)
+        var open = OpenDraftEdit(edit: edit, chat: chat, session: UUID(), bubbles: bubbles)
+        if edit.isByHand, let kept = keptEdits.removeValue(forKey: edit.ref) { open.takeBack(kept) }
+        draftEdits[edit.ref] = open
         guard edit.isByHand, let matter = edit.matter, !isHeld else { return }
         matterTakes[matter] = lease.reuse(matter, pairing: pairing) ?? takeMatter(matter, pairing: pairing)
+    }
+
+    /// From his own writing to asking Life for a change. What he changed is Life's to change too, so it is saved first:
+    /// the submission to save, the ask opening once that is on its way; nil when it opened at once.
+    public func askForChange(_ edit: DraftEdit, in chat: ChatPageTarget? = nil) -> DraftEditSubmission? {
+        guard var open = openDraftEdit(in: chat), open.edit.ref == edit.ref, open.edit.isByHand else {
+            beginDraftEdit(edit, in: chat)
+            return nil
+        }
+        open.restoreEmptied()
+        draftEdits[edit.ref] = open
+        guard !open.submission.changed.isEmpty else {
+            beginDraftEdit(edit, in: chat)
+            return nil
+        }
+        var submission = open.submission
+        submission.next = edit
+        return submission
+    }
+
+    /// The field leaves this edit for something else, or its draft for a discard he may undo: his unsaved words wait until
+    /// he comes back to it.
+    public func setAsideDraftEdit(_ ref: String) {
+        guard var open = draftEdits[ref] else { return }
+        open.restoreEmptied()
+        if !open.edit.isByHand {
+            heldChanges[ref] = open.bubbles.first?.words
+        } else if !open.submission.changed.isEmpty {
+            keptEdits[ref] = open.submission
+        }
+        endDraftEdit(ref)
+    }
+
+    /// Life did not take his edit. Still writing in that draft, what he saved joins what he writes now, all unsaved
+    /// again; else it opens again as he had it, or waits when its field holds another draft.
+    private func putBack(_ saved: SavedEdit) {
+        let (mine, ref) = (saved.submission, saved.submission.edit.ref)
+        if var open = draftEdits[ref], open.edit.isByHand {
+            let newer = open.submission.changed
+            open.takeBack(mine, except: newer)
+            // Begun over the words Life refused: they are his, not the draft's.
+            if open.edit.cardVersion == mine.edit.cardVersion {
+                open.edit = DraftEdit(
+                    ref: ref, title: open.edit.title, matter: open.edit.matter, kind: mine.edit.kind,
+                    cardVersion: mine.edit.cardVersion, bubble: open.edit.bubble)
+            }
+            draftEdits[ref] = open
+            return
+        }
+        keptEdits[ref] = mine
+        if draftEdit(in: saved.chat).map({ $0.ref == ref }) ?? true { beginDraftEdit(mine.edit, in: saved.chat) }
+    }
+
+    /// Life did not take the change he asked for: it opens again with his words, or waits when the field is taken.
+    public func putBackChange(_ mine: DraftEditSubmission, in chat: ChatPageTarget? = nil) {
+        heldChanges[mine.edit.ref] = mine.words.first
+        if draftEdit(in: chat) == nil { beginDraftEdit(mine.edit, in: chat) }
     }
 
     /// Whether an open hand edit names `matter`: its hold is his.
@@ -551,7 +747,16 @@ public final class ThreadRequests {
 
     /// Leaves the edit open in a field (`chat`, nil for Life's).
     public func cancelDraftEdit(in chat: ChatPageTarget? = nil) {
-        if let ref = draftEdit(in: chat)?.ref { endDraftEdit(ref) }
+        guard let ref = draftEdit(in: chat)?.ref else { return }
+        (heldChanges[ref], keptEdits[ref]) = (nil, nil)
+        endDraftEdit(ref)
+    }
+
+    /// The draft `ref` is discarded, its Undo over: nothing he wrote in it comes back, even if a save on its way fails.
+    public func forgetDraftEdit(_ ref: String) {
+        (heldChanges[ref], keptEdits[ref], savedEdits[ref]) = (nil, nil, nil)
+        if asked?.submission.edit.ref == ref { asked = nil }
+        endDraftEdit(ref)
     }
 
     /// Release only the final manual edit’s acquired hold, on the same pairing and without a newer edit.
@@ -562,13 +767,8 @@ public final class ThreadRequests {
         lease.release(take, of: matter) { [weak self] in self?.matterTakes[matter]?.token == take.token }
     }
 
-    /// Hands `matter` back to Life (`holdMatter(matter, false)`) unless an open hand edit names it again or a hand-back
-    /// is already on its way; a take begun meanwhile waits for it. A changed draft's matter once a new message stopped
-    /// its send: his sent edit had kept the matter his (`commitDraftEdit`), and Life redrafts it now.
-    public func handBackMatter(_ matter: String) async { if !isHolding(matter) { await lease.handBack(matter) } }
-
     /// His words sent from a field (`chat`, nil for Life's; `text`, the field's own text when given): by hand, one
-    /// answer replacing the card with every bubble he changed; by words, what to change, kept as `sentChange` until
+    /// answer saving every message he changed; by words, what to change, kept as `sentChange` until
     /// `changeSettled`. Nil when a bubble is empty, when another answer is already running on the card (`isCardBusy`),
     /// or when a hand edit is unchanged (handed back, as Cancel).
     public func commitDraftEdit(_ text: String? = nil, in chat: ChatPageTarget? = nil, isCardBusy: Bool = false)
@@ -579,33 +779,35 @@ public final class ThreadRequests {
 
     /// Commit only the session and text seen at Send. A newer edit remains open.
     private func commitDraftEdit(
-        _ ref: String, text: String?, isCardBusy: Bool, expectedSession: UUID? = nil, expectedWords: [String]? = nil
+        _ ref: String, text: String?, isCardBusy: Bool, expected: DraftEditSubmission? = nil
     ) -> AnswerRequest? {
-        guard !isCardBusy, let open = draftEdits[ref] else { return nil }
-        if let expectedSession, expectedSession != open.session { return nil }
-        if let expectedWords, expectedWords != open.words { return nil }
-        var words = open.words
-        if let text, !words.isEmpty { words[words.count - 1] = text }
-        let trimmed = words.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-        guard !trimmed.isEmpty, !trimmed.contains(where: \.isEmpty) else { return nil }
+        guard !isCardBusy, var open = draftEdits[ref] else { return nil }
+        if let expected, expected.session != open.session || expected.words != open.bubbles.map(\.words) { return nil }
+        if let text, let i = open.active { open.bubbles[i].words = text }
+        guard let going = open.submission.going, !going.isEmpty else { return nil }
         switch open.edit.kind {
-        case .byHand(let original):
-            let changed = trimmed.indices.filter { trimmed[$0] != original[safe: $0] }
+        case .byHand:
+            let changed = open.submission.changed
             guard !changed.isEmpty else {
                 endDraftEdit(ref)
                 return nil
             }
             // Sent, his edit keeps the matter his: no hand-back, the take forgotten once no open edit names it.
             draftEdits[ref] = nil
+            savedEdits[ref] = SavedEdit(submission: open.submission, chat: open.chat, words: going)
             if let matter = open.edit.matter, !isHolding(matter), let take = matterTakes.removeValue(forKey: matter) {
                 lease.keep(matter, token: take.token)
             }
+            if let next = expected?.next { beginDraftEdit(next, in: open.chat) }
             return .editing(
-                ref, bubbles: changed.map { .init(i: $0, text: trimmed[$0]) }, cardVersion: open.edit.cardVersion)
+                ref,
+                bubbles: changed.map { .init(i: $0, text: going[$0].text, translation: going[$0].translation) },
+                cardVersion: open.edit.cardVersion)
         case .byWords:
             draftEdits[ref] = nil
-            sentChange = SentChange(ref: ref, words: trimmed[0])
-            return .revising(ref, trimmed[0], cardVersion: open.edit.cardVersion)
+            sentChange = SentChange(ref: ref, words: going[0].text)
+            asked = (open.submission, open.chat)
+            return .revising(ref, going[0].text, cardVersion: open.edit.cardVersion)
         }
     }
 
@@ -620,8 +822,7 @@ public final class ThreadRequests {
         committingDraftSessions.remove(submission.session)
         guard startPairing == pairing else { return nil }
         if let request = commitDraftEdit(
-            ref, text: nil, isCardBusy: isCardBusy(), expectedSession: submission.session,
-            expectedWords: submission.words)
+            ref, text: nil, isCardBusy: isCardBusy(), expected: submission)
         {
             return request
         }
@@ -639,12 +840,28 @@ public final class ThreadRequests {
     /// His words on what to change in the card `ref`, while on their way.
     public func sentChange(_ ref: String) -> String? { sentChange?.ref == ref ? sentChange?.words : nil }
 
-    /// Life answered his change: the card now carries it, or says why not.
-    public func changeSettled(_ ref: String) { if sentChange?.ref == ref { sentChange = nil } }
-}
-
-extension Array {
-    fileprivate subscript(safe i: Int) -> Element? { indices.contains(i) ? self[i] : nil }
+    /// Life answered his change: the card now carries it, or says why not and his words are back with him.
+    /// Taken, `made` is the version it made: an edit begun meanwhile is of that one.
+    public func changeSettled(_ ref: String, isTaken: Bool, made: String? = nil) {
+        if sentChange?.ref == ref { sentChange = nil }
+        if let mine = asked, mine.submission.edit.ref == ref {
+            asked = nil
+            if !isTaken { putBackChange(mine.submission, in: mine.chat) }
+            return
+        }
+        guard var saved = savedEdits[ref], !saved.isTaken else { return }
+        guard isTaken else {
+            savedEdits[ref] = nil
+            putBack(saved)
+            return
+        }
+        (saved.isTaken, saved.made) = (true, made)
+        savedEdits[ref] = saved
+        dropReplaced(ref)
+        if let made, draftEdits[ref]?.edit.cardVersion == saved.submission.edit.cardVersion {
+            draftEdits[ref]?.edit.cardVersion = made
+        }
+    }
 }
 
 extension ReadCache {

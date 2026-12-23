@@ -40,7 +40,8 @@
     "Items",
     "Playback",
     "Root",
-    "Settings"
+    "Settings",
+    "Toasts"
   ],
   "Onboarding": [
     "Connection",
@@ -97,7 +98,8 @@
     "Pendant",
     "Playback",
     "Root",
-    "Sync"
+    "Sync",
+    "Toasts"
   ],
   "Siri": ["Connector"],
   "Sync": ["Connection", "Health", "Pendant", "Root"],
@@ -112,6 +114,5 @@
     "Root",
     "Settings",
     "Sync"
-  ],
-  "Toasts": ["Root"]
+  ]
 }

@@ -444,6 +444,35 @@ test("a merged page reads one person's chats newest first, its calls once, each 
   expect(paged).toStrictEqual([ids, ids, ids]);
 });
 
+test("merged-page-ticks: each network's messages keep their ticks on a merged page, and on a page around an old one", async (): Promise<void> => {
+  for (const n of [1, 2, 3]) {
+    wa.add(WA, { at: at(n), fromMe: true, id: waId(n), sender: "me" });
+  }
+  im.add(IM, {
+    at: at(4),
+    delivery: "read",
+    fromMe: true,
+    id: imId(1),
+    sender: "me",
+  });
+  wa.through(WA, { delivered: waId(2), theirs: waId(1) });
+  const ticksOf = (p: Page) => p.messages.map((m) => m.delivery);
+  expect(ticksOf(await read()({ person: "person:ben" }))).toStrictEqual([
+    "read",
+    null,
+    "delivered",
+    "read",
+  ]);
+  // The bound is a message the page doesn't hold.
+  wa.through(WA, { theirs: waId(3) });
+  const around = await read()({
+    around: `msg:whatsapp|${waId(1)}`,
+    chat: `chat:whatsapp|${WA}`,
+    limit: 1,
+  });
+  expect(ticksOf(around)).toStrictEqual(["read"]);
+});
+
 test("person-languages-list: a chat's languages are a person's own list, or each member's first by count; none known, none", (): void => {
   const people = fakePeople(
     {},

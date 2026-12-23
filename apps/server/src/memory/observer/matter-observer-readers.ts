@@ -4,11 +4,14 @@ import { paymentLineOf, sanitizePaymentAccount } from "../../payments/contract";
 import type { MatterStepKind, RawRef } from "../../records/matter-event";
 import type { ProjectShown } from "../../records/project";
 import { projectsShownOf } from "../../records/project";
+import type { LedgerTodoItem } from "../../todo-list/todo-items-from-ledger";
 import { readStoredAppointments } from "../appointments/appointments";
+import { deletionsNow } from "../corrections/corrections";
+import { deletedWordsOf } from "../corrections/deletions";
 import type { ChatState, MatterBatchItem } from "../matters/matter-candidates";
 import type { FreshRead } from "../matters/matter-support";
 import type { MatterView } from "../matters/matters";
-import { readMatterBook } from "../matters/matters";
+import { readMatterBookAndTodoItems } from "../matters/matters";
 import type { People } from "../people/read-people";
 import { readPeople } from "../people/read-people";
 import { search } from "../search/search";
@@ -28,9 +31,13 @@ import {
 // The matter observer's read-only lookups (`matter-observer.ts`): answered from Life's deletion-aware readers
 // by default (offline-safe, no network).
 
+const MOST_NOTE = 2000;
+
 export interface ShownStep {
   due?: string;
   kind: MatterStepKind;
+  /** The to-do item's own note (`todoNotes`): what the step is really about, read before it ends. */
+  note?: string;
   ref: string;
   text: string;
 }
@@ -53,12 +60,33 @@ export interface ObserverReaders {
   ) => Promise<ObserverReadResult>;
   /** One record a model cites, read again now, before a write may rest on it. */
   source: (cited: Pick<RawRef, "at" | "ref">) => Promise<FreshRead | undefined>;
+  /** Each to-do item's own note, by its ledger key. */
+  todoNotes?: () => Promise<ReadonlyMap<string, string>>;
   /** The spoken turns around a cited one, to find which hold the words quoted from it. */
   turnsNear: (ref: string) => Promise<readonly SpokenTurn[]>;
   unit: (
     req: Extract<ReadRequest, { kind: "unit" }>
   ) => Promise<ObserverReadResult>;
 }
+
+/** Each to-do item's own note by its key, words he deleted left out. */
+const todoNotesOf = (
+  items: readonly Pick<LedgerTodoItem, "fields" | "key">[]
+) => {
+  const d = deletionsNow();
+  return new Map(
+    items.flatMap((it) =>
+      typeof it.fields.notes === "string"
+        ? [
+            [
+              it.key,
+              deletedWordsOf(it.key, it.fields.notes, d).slice(0, MOST_NOTE),
+            ] as const,
+          ]
+        : []
+    )
+  );
+};
 
 const openStepsOf = (book: readonly MatterView[]) =>
   new Map(
@@ -73,12 +101,15 @@ const openStepsOf = (book: readonly MatterView[]) =>
     ])
   );
 
-async function readBookNow(
-  today: string
-): Promise<{ book: MatterView[]; people: People } | undefined> {
+async function readBookNow(today: string): Promise<
+  | (Awaited<ReturnType<typeof readMatterBookAndTodoItems>> & {
+      people: People;
+    })
+  | undefined
+> {
   try {
     const people = await readPeople();
-    return { book: await readMatterBook(people, today), people };
+    return { ...(await readMatterBookAndTodoItems(people, today)), people };
   } catch {
     return undefined; // unreadable: the look goes on without the book
   }
@@ -165,6 +196,7 @@ export function defaultObserverReaders(
       }
     },
     source: readSourceAgain,
+    todoNotes: async () => todoNotesOf((await bookNow())?.todoItems ?? []),
     turnsNear: readTurnsNear,
     unit: readUnitForObserver,
   };

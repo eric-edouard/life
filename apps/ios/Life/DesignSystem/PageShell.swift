@@ -38,6 +38,9 @@ struct PageShell<Content: View, Actions: View, Trailing: View>: View {
     @State private var contextHeight: CGFloat = 0
     @State private var actionsHeight: CGFloat = 0
     @State private var scrollState = DuoCardLayout.ScrollState()
+    /// Where the draft he edits ends, in the scroll that holds it.
+    @State private var singleFoot: CGFloat?
+    @State private var actionsFoot: CGFloat?
     @State private var liveContextOffset: CGFloat = 0
     @State private var liveActionsOffset: CGFloat = 0
     @State private var pendingRestore: PendingScrollRestore?
@@ -126,6 +129,7 @@ struct PageShell<Content: View, Actions: View, Trailing: View>: View {
             ) {
                 paneScroll(
                     position: $contextPosition,
+                    editedFoot: .constant(nil),
                     followsKeyboard: false,
                     measuredHeight: $contextHeight,
                     onMetrics: { metrics in
@@ -147,6 +151,7 @@ struct PageShell<Content: View, Actions: View, Trailing: View>: View {
                 if hasActionsPane {
                     paneScroll(
                         position: $actionsPosition,
+                        editedFoot: $actionsFoot,
                         followsKeyboard: isSplit,
                         measuredHeight: $actionsHeight,
                         onMetrics: { metrics in
@@ -170,6 +175,7 @@ struct PageShell<Content: View, Actions: View, Trailing: View>: View {
             .padding(.trailing, hasTrailingSideBar ? Metrics.Spacing.xs : Metrics.Spacing.l)
             .padding(.top, isSplit ? Metrics.Spacing.zero : Metrics.Spacing.s)
             .padding(.bottom, isSplit ? Metrics.Spacing.zero : bottomClearance)
+            .readsEditedDraftFoot($singleFoot)
         }
         .scrollDisabled(isSplit)
         // Even a short page drags in single-column mode, so a drag down pulls the keyboard away, as on the thread.
@@ -178,7 +184,7 @@ struct PageShell<Content: View, Actions: View, Trailing: View>: View {
         .scrollEdgeEffectStyle(.soft, for: .vertical)
         .scrollDismissesKeyboard(.interactively)
         .scrollPosition($singlePosition)
-        .scrollsToBottomWithKeyboard($singlePosition, isEnabled: !isSplit)
+        .scrollsToBottomWithKeyboard($singlePosition, isEnabled: !isSplit, editedFoot: singleFoot)
         .onScrollGeometryChange(for: ScrollMetrics.self) {
             ScrollMetrics(
                 offsetY: max(0, $0.contentOffset.y + $0.contentInsets.top),
@@ -302,7 +308,7 @@ struct PageShell<Content: View, Actions: View, Trailing: View>: View {
     }
 
     private func paneScroll<Pane: View>(
-        position: Binding<ScrollPosition>, followsKeyboard: Bool,
+        position: Binding<ScrollPosition>, editedFoot: Binding<CGFloat?>, followsKeyboard: Bool,
         measuredHeight: Binding<CGFloat>,
         onMetrics: @escaping (ScrollMetrics) -> Void, @ViewBuilder body: () -> Pane
     ) -> some View {
@@ -314,6 +320,7 @@ struct PageShell<Content: View, Actions: View, Trailing: View>: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.top, isSplit ? splitTopPadding : Metrics.Spacing.zero)
             .padding(.bottom, isSplit ? Metrics.Spacing.l : Metrics.Spacing.zero)
+            .readsEditedDraftFoot(editedFoot)
             .onGeometryChange(for: CGFloat.self) {
                 $0.size.height
             } action: { height in
@@ -329,7 +336,7 @@ struct PageShell<Content: View, Actions: View, Trailing: View>: View {
         .scrollEdgeEffectStyle(.soft, for: .vertical)
         .scrollDismissesKeyboard(.interactively)
         .scrollPosition(position)
-        .scrollsToBottomWithKeyboard(position, isEnabled: followsKeyboard)
+        .scrollsToBottomWithKeyboard(position, isEnabled: followsKeyboard, editedFoot: editedFoot.wrappedValue)
         .onScrollGeometryChange(for: ScrollMetrics.self) {
             ScrollMetrics(
                 offsetY: max(0, $0.contentOffset.y + $0.contentInsets.top),
@@ -425,24 +432,56 @@ private struct PageZoomSource: ViewModifier {
 extension View {
     /// When the keyboard opens while he reads the end, the top layer's end (the newest lines, a page's buttons) rides
     /// up with it; scrolled back to earlier lines, nothing moves. Off by `isEnabled`, never by leaving it out: the page's
-    /// content keeps its identity as the Duo turns.
-    func scrollsToBottomWithKeyboard(_ position: Binding<ScrollPosition>, isEnabled: Bool = true) -> some View {
-        modifier(ScrollsToBottomWithKeyboard(position: position, isEnabled: isEnabled))
+    /// content keeps its identity as the Duo turns. While he edits a draft (`editedFoot`, where it ends), it is the draft
+    /// that stays above the keyboard and the field, wherever on the page it stands.
+    func scrollsToBottomWithKeyboard(
+        _ position: Binding<ScrollPosition>, isEnabled: Bool = true, editedFoot: CGFloat? = nil
+    ) -> some View {
+        modifier(ScrollsToBottomWithKeyboard(position: position, isEnabled: isEnabled, editedFoot: editedFoot))
     }
 
+    /// This draft is the one open in the field: its page keeps its foot in view.
+    func isEditedDraft(_ isEdited: Bool) -> some View {
+        anchorPreference(key: EditedDraftBounds.self, value: .bounds) { isEdited ? $0 : nil }
+    }
+
+    /// Where the edited draft ends, counted from this view's top.
+    fileprivate func readsEditedDraftFoot(_ foot: Binding<CGFloat?>) -> some View {
+        backgroundPreferenceValue(EditedDraftBounds.self) { bounds in
+            GeometryReader { proxy in
+                Color.clear.onChange(of: bounds.map { proxy[$0].maxY }, initial: true) { _, new in
+                    foot.wrappedValue = new
+                }
+            }
+        }
+    }
 }
 
-/// The scroll's bottom edge: its visible height, the offset that shows the end, and whether he reads it.
+private struct EditedDraftBounds: PreferenceKey {
+    static var defaultValue: Anchor<CGRect>? { nil }
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) { value = value ?? nextValue() }
+}
+
+/// The scroll's bottom edge: its visible height, where it stands, the offset that shows the end, and whether he reads it.
 private struct ScrollBottom: Equatable {
-    var height: CGFloat
-    var end: CGFloat
-    var isNear: Bool
+    var height: CGFloat = 0
+    var offset: CGFloat = 0
+    var end: CGFloat = 0
+    var isNear = true
+
+    /// The offset that shows the draft he edits: here if it is in view already, else just far enough.
+    func showing(foot: CGFloat?) -> CGFloat {
+        guard let foot else { return end }
+        return min(end, max(offset, foot + Metrics.Spacing.s - height))
+    }
 }
 
 private struct ScrollsToBottomWithKeyboard: ViewModifier {
     @Binding var position: ScrollPosition
     let isEnabled: Bool
+    let editedFoot: CGFloat?
     @Environment(\.isTopLayer) private var isTopLayer
+    @State private var bottom = ScrollBottom()
     /// Whether he was reading the end before the keyboard came.
     @State private var isNear = true
     /// While the keyboard opens over the end he was reading: the end rides up with it.
@@ -455,24 +494,30 @@ private struct ScrollsToBottomWithKeyboard: ViewModifier {
             .onScrollGeometryChange(for: ScrollBottom.self) { geometry in
                 // `scrollTo(y:)` counts from the content's top; `contentOffset` from above the top inset.
                 let end = max(0, geometry.contentSize.height - geometry.containerSize.height)
+                let offset = geometry.contentOffset.y + geometry.contentInsets.top
                 return ScrollBottom(
-                    height: geometry.containerSize.height, end: end,
-                    isNear: geometry.contentOffset.y + geometry.contentInsets.top >= end - geometry.containerSize.height
-                        / 4)
+                    height: geometry.containerSize.height, offset: offset, end: end,
+                    isNear: offset >= end - geometry.containerSize.height / 4)
             } action: { old, new in
+                bottom = new
                 // The keyboard's part of the inset lands in one step the system animates: one ride on its curve. The
                 // composer's part comes frame by frame; retargeting each frame would stall it, so it joins at the end.
                 if isFollowing {
-                    if ride == nil { Motion.animate(Motion.keyboard) { position.scrollTo(y: new.end) } }
-                    ride = new.end
+                    let target = new.showing(foot: editedFoot)
+                    if ride == nil { Motion.animate(Motion.keyboard) { position.scrollTo(y: target) } }
+                    ride = target
+                } else if editedFoot != nil, new.height < old.height {
+                    keepEditedInView()
                 } else if new.height >= old.height {
                     // Not as the height shrinks: the keyboard shrinks it a frame before its notice and the inset come.
                     isNear = new.isNear
                 }
             }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
-                isFollowing = isEnabled && isTopLayer && isNear
+                isFollowing = isEnabled && isTopLayer && (isNear || editedFoot != nil)
             }
+            // His words wrap onto one more line: the draft grows, and its foot stays.
+            .onChange(of: editedFoot) { old, _ in if old != nil, !isFollowing { keepEditedInView() } }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
                 if let ride { Motion.animate(Motion.standard) { position.scrollTo(y: ride) } }
                 (isFollowing, ride) = (false, nil)
@@ -481,5 +526,12 @@ private struct ScrollsToBottomWithKeyboard: ViewModifier {
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
                 (isFollowing, ride) = (false, nil)
             }
+    }
+
+    /// The field grew or the draft did, frame by frame: the page keeps up at once, never with a ride of its own.
+    private func keepEditedInView() {
+        guard isEnabled, isTopLayer, editedFoot != nil else { return }
+        let target = bottom.showing(foot: editedFoot)
+        if target > bottom.offset { position.scrollTo(y: target) }
     }
 }

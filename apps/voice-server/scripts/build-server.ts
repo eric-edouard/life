@@ -1,7 +1,7 @@
 // Self-contained Bun bundle for the voice server (Mac `Contents/Resources/voice-server/` and Windows
 // `resources/voice-server/`): executed as its own separate OS process by the shared compiled `life`
 // helper under `BUN_BE_BUN=1` with `--config=<bundle>/bunfig.toml --no-env-file --no-install` so neither
-// platform ships a second ~160 MiB Bun runtime. Contains `index.js`, all three worker bundles,
+// platform ships a second ~160 MiB Bun runtime. Contains `index.js`, every worker bundle,
 // `migrations/`, `assets/` (Silero VAD ONNX + onnxruntime-web WASM/glue), `bunfig.toml`, and `NOTICE`.
 //   bun run --cwd apps/server build:server [out]
 import { copyFile, cp, mkdir, rm, writeFile } from "node:fs/promises";
@@ -53,6 +53,7 @@ export async function buildServer(out: string): Promise<string> {
       "./src/thin-phone/vad-worker.ts",
       "./src/naming/voice-map-worker.ts",
       "./src/backup/archive-copy-worker.ts",
+      "./src/backup/archive-health-worker.ts",
     ],
     { cwd: root, timeout: 300_000 }
   );

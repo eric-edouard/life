@@ -245,7 +245,8 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   links or texts, copies to the phone, then Life opens on the main chat with it in the composer, after anything he
   had typed there. Nothing is sent until he taps Send. What Life can't take (a folder) is named
   before Life opens. A draft he is editing keeps its page, and the share waits.
-- A draft's Edit opens it in that same field, holding the matter while open and handing it back if cancelled unchanged.
+- A draft's pencil and sparkle use that same field (below, "A draft is one card"). Writing in one holds its matter while
+  open and hands it back if cancelled unchanged.
 - An ask's answers sit right under its draft or card. Only the tapped button shows progress ("Sending…",
   "Confirming…", then a calm "✓ Sent" or "✓ Done"), the others fade, and the screen goes back on its own after a
   second; the row then stays settled in place. A failure shows Life's reason, never goes away on its own, and a send
@@ -313,16 +314,18 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   paired computer needs a profile. Closing it returns to onboarding and checks again. **Open Life** works throughout
   the wait. Pendant setup and the final screen distinguish a remembered pairing, a live link and the last completed
   pendant sync on this iPhone. **Cancel pairing and finish later** stops this attempt. Pair again in Settings.
-- Once paired, the phone has two tabs, Life and Messaging (no tab bar during onboarding). There is no sidebar. On an iPhone and on the
-  Duo open upright they are two small icons centred under the field, the chosen one in a clear glass capsule that
-  slides to the other, Messaging's with its unread count; they hide while he types and on a chat page. On the Duo open
+- Once paired, the phone has three tabs, Life, Inbox and Messaging (no tab bar during onboarding). There is no sidebar. On an iPhone and on the
+  Duo open upright they are three small icons centred under the field, the chosen one on a flat quiet pill that turns
+  to clear glass only while it moves, Inbox's and Messaging's with their counts; they hide while he types and on a chat page. On the Duo open
   on its side, or folded and held sideways, they are the system's own tabs in the vertical bar on the right edge, with
-  Settings and the Pendant above them. It opens on Life after a
+  the Pendant and Settings above them. It opens on Life after a
   cold launch or 5 minutes or more away, else on the tab he left; a link or push opens on its own tab. A `chat:` link
   (in an answer or a card's context) opens that chat in Messaging; a `msg:` link still opens the message as evidence.
 - Messaging lists his chats from every network Life reads on his Mac: a network filter, pinned chats first, then the
-  rest, and "Archived (N)" last; search finds chats and messages (newest first). Settings → Messaging's "Show chats
-  by" shows one row per chat or one per person, and per network its draft notifications (On, Quiet, Off) and, where
+  rest, and "Archived (N)" last; search finds chats and messages (newest first). A network's
+  filter keeps everyone with a chat there. The filter row is one line: a
+  switch between chats by person and by app, All, then each network's mark alone.
+  Settings → Messaging has, per network, its draft notifications (On, Quiet, Off) and, where
   the network carries them, "Send read receipts" and "Show when you're typing" (both off until he turns them on). Above
   the networks, "Keep out of my list" holds his chat filters: what he doesn't want to see, in his own words, with how many
   chats each keeps out. A fresh install has one, "Ads, promotions and marketing", on. "Add a filter" takes any words
@@ -334,21 +337,34 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   archived himself stops them). Pin, Mute, Archive, Read, Unread, Hide in Life and Show in Life again are marks
   in Life only, from swipes and menus; opening a chat at its newest marks it read (and sends a read receipt only where
   he switched them on). A chat page shows every kind of message, reactions, "Edited" versions and others' typing,
-  with Copy and "Open in <app>"; its head opens the chat's info sheet (faces, name and network, the network's trouble,
+  with Copy and "Open in <app>"; scrolled up, one pill says what waits at the foot: "3 new", or "Draft ready" for a
+  draft out of view. Its bar opens each of its networks' own app; in a merged chat a small mark shows where the network
+  changes. Its head opens the chat's info sheet (faces, name and network, the network's trouble,
   and under "Only in Life" its draft notifications for this chat and, on a 1:1, for that person (Default, On, Quiet,
   Off), then Pin, Mute, Archive, Unread and "Show hidden messages"). The Messaging tab's badge counts his
   chats with unread, read while Life is in front too; while Messaging is in front one held poll keeps the list and the
   open chat live. Messaging sends the exact draft shown on his Send; replies, reactions and edits use the same card flow.
 - A draft is one card wherever it shows (`DraftCard`): the chat page (every draft of its chats, a person's page every
-  network's), the card page and the matter page draw the same draft and answers, trimmed by place: the chat page and
-  the card offer everything, the matter page Send, Later, I'll handle it and Edit. "Goes to <name> on <network>" sits
-  right above "Send to <name>"; Later is one tap, offered only when Life names when it
-  comes back, and says so under it ("Back tomorrow 9:00"); each answer's line under it or in ••• comes from Life's
-  card alone ("I'll handle it": nothing is sent and Life stops drafting); ••• holds "No reply needed". On the chat
-  page, its quick edits and "Change something…" (typed in the chat's composer) ask the draft's own card to be redone,
-  never Ask Life. While Life redrafts after someone wrote or on his change, "Updating reply…"
-  stands in Send's place. His edit anywhere is the draft everywhere, and takes back the notification that showed the
-  old words.
+  network's), the card page and the matter page draw the same bubble and one row under it: a trash, a pencil, a
+  sparkle, then Send, the one word, filled in the network's colour. The trash removes this draft at once, with Undo for a few seconds; the reply stays
+  owed and Life drafts there again only when they write or he asks. The pencil means he writes, the sparkle
+  that Life does (his ask of 23 Dec 2026).
+  - Pencil, or a tap on a message: that one message is in the field, the draft stays where it is and follows his typing,
+    the others a little dimmed. "Editing message 2 of 3" says which; a tap on another moves there and keeps what he
+    wrote. The key is a tick: Done saves every message he changed to the card and sends nothing, then Send sends the
+    draft as shown. ✕ brings the message back as it was. An emptied message can't be saved.
+  - Sparkle, only where Life can change the draft: the field is empty and asks "What should Life change?". "Life changes the draft"
+    and its quick edits as chips stand over it, on one line as high as the pencil's, so going from one to the other moves
+    nothing; its key is the sparkle. It answers the draft's own card, never Ask Life. What he had written himself is
+    saved first, so Life changes that.
+  - Either opens straight from the other. Words he wrote and did not save are never dropped: leaving for another draft
+    or page keeps them for when he writes in that draft again, and a save Life refuses gives them back with why. Only ✕
+    and the trash let them go, once its Undo is over.
+  While Life writes or changes one the row is Stop; one that didn't go
+  says why and offers Try again. Away from his computer only Send is off ("Your computer is offline"), and a Send never
+  waits in a queue. Later (one tap, with when it comes back) is on the card and matter page, "No reply needed" on the
+  card. His edit anywhere is the draft everywhere, and takes back the
+  notification that showed the old words.
 - Where a draft shows follows one rule (`DRAFT_READERS`): the chat page hides a card he put off; its matter's page
   keeps it and says when it comes back, its matter's row still counts it, and his conversation keeps it as put off;
   its notification leaves his phone and none comes while it is put off. A card he deleted, or one on a step he
@@ -356,10 +372,11 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   (deleted by him or at its source) shows nowhere and can't be answered; once closed, it stays in his conversation's
   history with its bank details taken out. The gate's holds
   delay only a card's buzz: the card shows from the start.
-- A draft he sends from a chat page stays where it is, header and all: each bubble turns from dashed to sent in place,
-  then "✓ Sent" with where it went, and leaves the foot as its own message lands above, so the page never jumps and no
-  words show twice. One that may have gone offers only "Open the chat ↗" and "Copy the text", never a second Send. A
-  draft sent from another page or a notification still leaves the page once answered.
+- A draft he sends from a chat page is the same bubble throughout: written, waiting, sending, then solid in place as his
+  message, so the page never jumps and no words show twice. One that may have gone offers only "Check in <app>", never a
+  second Send. A draft sent from another page or a notification still leaves the page once answered.
+- A chat's composer is one row: on a merged chat the network it sends on, the words, the microphone, and a sparkle that
+  drafts a reply and becomes Send once he writes. With a draft open the sparkle is in the draft's row alone.
 - A chat page has its composer and a failed send stays as "Not sent" with Try again. Long press lifts a message with
   its reaction bar; swipe replies, and the menu offers Forward and Translate. Voice notes light their words as they play.
 - Above the composer, “Pair again to send from Messaging” appears when this phone is not paired to send, with Pair again opening pairing in Settings.
@@ -383,7 +400,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   Only installing a bridge or adding Telegram’s keys appears as computer setup, below the network controls.
   An optional network never marks the whole Messaging section as needing a computer.
 - An agent's chat-draft card notifies as "Draft for Mai is ready", every bubble whole in its body and its expanded view,
-  never a chat strip or picture. Its actions are Send, Edit… (opens the chat) and Later; no Send on a card that asks who it goes to or whose draft is being redone. Send reads the draft again
+  never a chat strip or picture. None shows while that chat is in front of him. Its actions are Send, Edit… (opens the chat) and Later; no Send on a card that asks who it goes to or whose draft is being redone. Send reads the draft again
   first and sends nothing if it changed ("That draft changed. Open the chat"); "Mai wrote since" stops it as Life words
   it. A tap opens on Messaging at once, under the chat's name with Life's spinner while the draft is read (never the last screen, no keyboard), then the chat page takes its place; a
   card with no chat draft opens the card. A draft already answered says "That draft was already handled" atop its chat

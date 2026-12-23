@@ -14,6 +14,7 @@ import {
   uncarriedOpenMattersOf,
 } from "./matter-events";
 import { isLockBusy, writeOnMatterRows } from "./matter-index";
+import { isLettingGoProtected } from "./matter-protection";
 import type { FreshRead } from "./matter-support";
 import { unsupportedEventOf, withSendersOf } from "./matter-support";
 
@@ -27,11 +28,9 @@ const tryMatterGroup = (
   opts: AppendEventsOptions
 ) => {
   const refused: AppendedMatterEvents["refused"] = [];
+  const start = state.byId.get(matterId);
   const expected = opts.expectedRevisions?.get(matterId);
-  if (
-    expected !== undefined &&
-    state.byId.get(matterId)?.revision !== expected
-  ) {
+  if (expected !== undefined && start?.revision !== expected) {
     return {
       pending: [] as MatterEvent[],
       refused: group.map((draft) => ({ draft, reason: "stale" as const })),
@@ -60,7 +59,10 @@ const tryMatterGroup = (
     const bad =
       !before && event.kind !== "opened"
         ? ("no_such_matter" as const)
-        : unsupportedEventOf(event, before, opts.evidence);
+        : (unsupportedEventOf(event, before, opts.evidence) ??
+          (isLettingGoProtected(event, start, before, instants, opts.evidence)
+            ? ("protected" as const)
+            : undefined));
     if (bad) {
       refused.push({ draft, reason: bad });
       continue;
@@ -112,6 +114,8 @@ export type MatterEventRefusal =
   | "no_such_matter"
   | "not_accepted"
   | "number_not_in_source"
+  /** It would let go of a protected matter without his word or proof (`isLettingGoProtected`). */
+  | "protected"
   | "stale"
   | "uncarried"
   | "unverified";

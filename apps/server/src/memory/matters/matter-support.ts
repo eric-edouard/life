@@ -31,6 +31,10 @@ export interface FreshRead {
   summary?: string;
   /** Someone's own words in the source (a message, a voice turn, a unit's lines), never Life's summary of them. */
   text?: string;
+  /** The cited turn whose quote led to this one (`citeTurnsNear`), no one having read it before. */
+  foundBeside?: string;
+  /** A line the matter already cited, or a turn found beside one, read again by the night's look only to write on it: no new proof that it is over. */
+  isStoredLine?: true;
 }
 
 /** The mark a summary leaves where it cut a quote, which a model may copy: the words before it must still be the source's. */

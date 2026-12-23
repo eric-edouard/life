@@ -249,7 +249,7 @@ import XCTest
     }
 }
 
-/// C1b: a draft card keeps one rhythm: its chips in one run under the draft, the answers 24 pt under them.
+/// C1b: a draft's answers stand in one row: the trash, the pencil, the sparkle, then Send.
 @MainActor final class C1DraftRhythmTests: FlowTest {
     func testTheDraftCardsRhythm() {
         launch("C1")
@@ -259,9 +259,9 @@ import XCTest
         tap(AID.askRow(Self.ask))
         let send = element(AID.askAnswer(Self.ask, "send"))
         appears(send, "Send")
-        // A chip's frame is its 44 pt tap area around its 32 pt capsule.
-        let edit = app.buttons["Edit"]
-        XCTAssertEqual(send.frame.minY - (edit.frame.maxY - 6), 24, accuracy: 1)
+        let row = [element(AID.draftEdit(Self.ask)), element(AID.draftChange(Self.ask)), send]
+        XCTAssertEqual(row.map(\.frame.minX), row.map(\.frame.minX).sorted())
+        for key in row { XCTAssertEqual(key.frame.midY, send.frame.midY, accuracy: 1) }
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.lifetime = .keepAlways
         add(shot)
@@ -872,16 +872,17 @@ import XCTest
     }
 }
 
-/// M2: a chat page's open link sits under the bar, where a tap reaches it; on a phone without the app (the gallery
-/// counts every app as installed, the simulator has none), the tap leaves a quiet line naming the app.
+/// M2: a chat page's bar opens the chat in its network's own app; on a phone without it (the gallery counts every app as
+/// installed, the simulator has none), a toast names the app.
 @MainActor final class M2ChatPageHeadLinkTests: FlowTest {
     func testTheHeadsOpenLinkTakesATap() {
         app.launchArguments = ["-catalog", "messaging"]
         app.launch()
         let link = app.descendants(matching: .any).matching(identifier: "Open in Telegram").firstMatch
         for _ in 0..<10 where !link.exists { app.swipeUp() }
-        appears(link, "the chat page head's open link")
+        appears(link, "the chat page bar's app button")
         link.tap()
-        appears(app.staticTexts["Telegram isn't on this phone"], "the quiet line naming the app")
+        let missing = NSPredicate(format: "label CONTAINS %@", "Telegram isn’t on this phone")
+        appears(app.descendants(matching: .any).matching(missing).firstMatch, "the toast naming the app")
     }
 }

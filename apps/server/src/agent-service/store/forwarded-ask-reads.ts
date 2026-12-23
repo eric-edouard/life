@@ -34,6 +34,14 @@ export const handedEntryOfAsk = (
     )
     .get(assignmentId, handedAt)?.entryId;
 
+/** When he last gave assignment `id` words of his own (`handed_work`): after a Discard, they ask for a draft again. */
+export const lastToldAtOf = (db: Database, id: string) =>
+  db
+    .query<{ at: string | null }, [string]>(
+      "select max(handed_at) as at from handed_work where assignment_id = ?"
+    )
+    .get(id)?.at ?? undefined;
+
 /** Stored screen JSON on `thread_entry` `entryId`, or null/undefined when absent. */
 export const threadEntryScreenOf = (db: Database, entryId: number) =>
   db

@@ -187,6 +187,18 @@
       "issue": 1411
     },
     {
+      "kind": "request line: revision-stopped",
+      "lacks": ["fixture", "decode", "view"],
+      "reason": "ends a card's `revision`, never shown as a line; same as revision-asked",
+      "issue": 1411
+    },
+    {
+      "kind": "card change: edit:tap",
+      "lacks": ["view"],
+      "reason": "a tapped Shorter or Warmer revises the card itself (`revise`) since the draft's three controls (the owner, 23 Dec 2026), so no view asks Life with `tap`",
+      "issue": 1411
+    },
+    {
       "kind": "request line: parts-deleted",
       "lacks": ["fixture", "decode", "view"],
       "reason": "a server-side record of the messages his Undo deleted, read only so a retry skips them, never shown as a line; same as revision-asked (the card's look is the iOS UI thread's)",

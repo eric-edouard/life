@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { z } from "zod";
 
 import * as logs from "../../core/log";
+import { isObject } from "../../core/settings";
 import type { MatterSeed } from "../../test-data/test-matters";
 import {
   matterNowFixture,
@@ -763,13 +764,17 @@ describe("held-matter-missed-on-arrival", () => {
   });
 });
 
-test("an accepted sibling survives a rejected action and new evidence on retry", async () => {
+test("an accepted sibling survives a failed second ask and new evidence on retry", async () => {
   const file = join(tempDir(), "matter-log.jsonl");
   const { actions } = await contractAsk();
   const screen = (items: MatterBatchItem[], proposals: unknown[]) =>
     screenChunk(items, file, (r) => r, {
       now: NOW,
-      observerAsk: () => Promise.resolve({ actions: proposals }),
+      // The second ask, about a refused part, fails.
+      observerAsk: (payload) =>
+        isObject(payload) && "refused" in payload
+          ? Promise.reject(new Error("no answer"))
+          : Promise.resolve({ actions: proposals }),
       readers: stubReaders,
     });
   expect(
@@ -900,4 +905,25 @@ describe("the reserve's gate over a whole pass", () => {
       CHUNK_ITEMS
     );
   });
+});
+
+test("refused-part-costs-no-second-screening: a part refused and then left out marks its chunk seen, after one more ask", async () => {
+  let calls = 0;
+  const res = await screenChunk(
+    [askItem],
+    join(tempDir(), "matter-log.jsonl"),
+    (r) => r,
+    {
+      now: NOW,
+      observerAsk: () => {
+        calls += 1;
+        return Promise.resolve({
+          actions: calls === 1 ? [{ action: "close" }] : [],
+        });
+      },
+      readers: stubReaders,
+    }
+  );
+  expect(res).toMatchObject({ applied: 0, isSeen: true });
+  expect(calls).toBe(2);
 });

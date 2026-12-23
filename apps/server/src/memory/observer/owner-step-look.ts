@@ -13,6 +13,7 @@ import { isoDate, isoDateTime } from "../../records/fields";
 import type { MatterNow } from "../../records/matter-event";
 import {
   MatterDelivery,
+  OWNER_STEP_KEY,
   RawRef,
   titleOfMatter,
 } from "../../records/matter-event";
@@ -277,7 +278,7 @@ const isWait = ({ step }: ShownStep) =>
 
 /** One key per step, its id's digits as letters: the writer refuses a long number no source holds, keys included. */
 const keyOfStep = (id: string) =>
-  `owner-step:${id.replaceAll(/\d/g, (d) => "ghijklmnop"[Number(d)] ?? d)}`;
+  `${OWNER_STEP_KEY}${id.replaceAll(/\d/g, (d) => "ghijklmnop"[Number(d)] ?? d)}`;
 
 /** A future deadline as a matter keeps one: a day alone is its last second where he is. None when it is no date or past. */
 function deadlineOf(given: unknown, now: Date) {
@@ -303,6 +304,8 @@ function openActionOf(v: Follow, steps: readonly ShownStep[], now: Date) {
     deadline: deadlineOf(v.deadline, now),
     delivery: MatterDelivery.catch("private").parse(v.delivery),
     evidence: "strong",
+    // What he asked for stores none: its key keeps it (`isAskedForMatter`).
+    followedFor: v.why === "asked" ? undefined : v.why,
     goal: v.goal,
     impact: v.impact,
     matterKey: keyOfStep(steps[0]?.step.id ?? ""),

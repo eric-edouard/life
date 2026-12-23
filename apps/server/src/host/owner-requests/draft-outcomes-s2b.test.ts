@@ -10,11 +10,12 @@ import { rmSync } from "node:fs";
 
 import { DAY, HOUR } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
+import { OWNER_ASKER } from "../../core/life-names";
 import { OWNER_REQUEST_ANSWERED, pollOwnerRequests } from "../../events/events";
 import { recordCorrection } from "../../memory/corrections/record-corrections";
-import { recordMatterControl } from "../../memory/matters/matter-controls";
 import { deliveriesFileOf } from "../../memory/matters/matter-delivery";
 import { readMatterById } from "../../memory/matters/matter-index-reads";
+import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import {
   readSubmittedRequestVersion,
   readSubmittedRequestVersionAndClosures,
@@ -22,13 +23,14 @@ import {
 import { agentRequestOf } from "../../memory/owner-requests/owner-request-problems";
 import { STALE_OWNER_REQUEST } from "../../memory/owner-requests/owner-request-version";
 import {
+  Answered,
   OWNER_REQUESTS,
   SubmittedRequestDetails,
 } from "../../memory/owner-requests/submitted-request-events";
 import {
   draftReplyOutcomeOf,
+  isDiscardedOf,
   isDroppedOf,
-  isTakenOverOf,
   readAll,
 } from "../../memory/owner-requests/submitted-request-state";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
@@ -53,10 +55,10 @@ const must = <T>(value: T | undefined): T => {
 };
 
 // Consumer-level tests for vertical 1 S2b:
-// 1. Draft cards expose distinct non-outgoing options for "I'll handle it" (role: "take-over") and "No reply needed"
+// 1. Draft cards expose distinct non-outgoing options for "Discard" (role: "discard") and "No reply needed"
 //    (closes: action "drop") without relying on labels, both bound into cardVersion.
-// 2. "I'll handle it" sends nothing, keeps obligation and linked to-dos open, moves matter to owner control (`take`),
-//    stops re-drafting until a source changes or hand-back, and reports outcome "take_over".
+// 2. "Discard" sends nothing, keeps obligation and linked to-dos open and the matter Life's, refuses the same draft
+//    until a source changes or he asks for one, and reports outcome "discarded". The retired "I'll handle it" reads as one.
 // 3. "No reply needed" sends nothing, closes linked step/to-do/matter as dropped (`remove`), and reports outcome
 //    "no_reply_needed".
 // 4. Stale cardVersion is refused with zero side effects for both options.
@@ -144,7 +146,26 @@ const seedDraftCard = (opts: {
   appendJsonl(OWNER_REQUESTS, SubmittedRequestDetails, [line]);
 };
 
-test("S2b take-over ('I'll handle it'): sends nothing, keeps obligation open, takes matter control, blocks re-drafting until hand-back", async () => {
+/** What an agent's new draft on Nora's reply is refused for, after `earlier`. */
+const redraftProblemOf = (
+  earlier: Parameters<typeof agentRequestOf>[1],
+  on: Parameters<typeof agentRequestOf>[2],
+  subject?: string
+) =>
+  agentRequestOf(
+    {
+      ask: "Send updated reply",
+      draft: { channel: "whatsapp", text: "Still on for six?", to: "Nora" },
+      options: [{ id: "send" }, { id: "drop" }],
+      push: "none",
+      recommended: "send",
+      ...(subject === undefined ? {} : { subject }),
+    },
+    earlier,
+    on
+  ).problem;
+
+test("Discard on a matter: sends nothing, the reply stays owed and the matter Life's; the same draft waits for his ask", async () => {
   const matterId = "matter_2b0000000001";
   const todo1 = "entry_2b0000000001";
   const cardId = "dec_2b0000000001";
@@ -183,13 +204,13 @@ test("S2b take-over ('I'll handle it'): sends nothing, keeps obligation open, ta
     const card = must(cards.find((c) => c.ref === cardId));
     expect(card).toBeDefined();
 
-    // Wire options: DraftAnswerBar picks by role ("take-over") and `closes` ("No reply needed"), never by label.
-    const takeOver = must(card.options.find((o) => o.role === "take-over"));
+    // Wire options: DraftAnswerBar picks by role ("discard") and `closes` ("No reply needed"), never by label.
+    const discard = must(card.options.find((o) => o.role === "discard"));
     const noReply = must(card.options.find((o) => o.closes !== undefined));
-    expect(takeOver).toBeDefined();
-    expect(takeOver.outgoing).toBeUndefined();
-    expect(takeOver.closes).toBeUndefined();
-    expect(takeOver.takesOver).toBe(true);
+    expect(discard).toBeDefined();
+    expect(discard.outgoing).toBeUndefined();
+    expect(discard.closes).toBeUndefined();
+    expect(discard.discards).toBe(true);
     expect(noReply).toBeDefined();
     expect(noReply.outgoing).toBeUndefined();
     expect(noReply.closes).toMatchObject({
@@ -214,48 +235,50 @@ test("S2b take-over ('I'll handle it'): sends nothing, keeps obligation open, ta
     await expect(
       call(cardId, {
         cardVersion: "0000000000000000",
-        options: [takeOver.id],
+        options: [discard.id],
       })
     ).rejects.toThrow(STALE_OWNER_REQUEST);
     expect(readMatterById(matterId)?.control).toBe("life");
     expect(readMatterById(matterId)?.lifecycle).toBe("open");
     expect(todoSpy).not.toHaveBeenCalled();
 
-    // Answering "I'll handle it" with matching cardVersion.
+    // Answering "Discard" with matching cardVersion.
     const beforeCursor = Buffer.from(
       JSON.stringify({ at: NOW.getTime() - 1000 })
     ).toString("base64url");
     setSystemTime(new Date(NOW.getTime() + 1000));
     const result = await call(cardId, {
       cardVersion: card.cardVersion,
-      options: [takeOver.id],
+      options: [discard.id],
     });
     expect(result).toMatchObject({
       changed: {
         ended: undefined,
-        options: [takeOver.id],
-        outcome: "take_over",
+        options: [discard.id],
+        outcome: "discarded",
         state: "answered",
       },
       send: null,
     });
 
-    // Obligation stays open and linked to-do untouched, while matter moves to owner control (`take`).
+    // The obligation stays open, its to-do untouched, and the matter stays Life's.
     expect(todoSpy).not.toHaveBeenCalled();
     const matterAfter = readMatterById(matterId);
     expect(matterAfter?.lifecycle).toBe("open");
-    expect(matterAfter?.control).toBe("owner");
-    expect(matterAfter?.heldSince).toBeDefined();
+    expect(matterAfter?.control).toBe("life");
+    expect(matterAfter?.heldSince).toBeUndefined();
 
-    // Stored state distinguishes take-over from drop/no-reply, and Undo is disabled once matter control changed.
+    // Stored state distinguishes a Discard from a drop or no-reply; it did nothing outside Life, so its Undo stays.
     const storedAfter = must(readAll().get(cardId));
     expect(storedAfter).toBeDefined();
-    expect(isTakenOverOf(storedAfter)).toBe(true);
+    expect(isDiscardedOf(storedAfter)).toBe(true);
     expect(isDroppedOf(storedAfter)).toBe(false);
-    expect(draftReplyOutcomeOf(storedAfter)).toBe("take_over");
-    expect(undoOf({ ...storedAfter, state: "answered" })).toBeNull();
+    expect(draftReplyOutcomeOf(storedAfter)).toBe("discarded");
+    expect(undoOf({ ...storedAfter, state: "answered" })).toEqual({
+      line: null,
+    });
 
-    // Asker hears his take-over pick (with no send and no end) in `requestForOwner.answered`.
+    // Asker hears his Discard (with no send and no end) in `requestForOwner.answered`.
     setSystemTime(new Date(NOW.getTime() + 2000));
     const polled = pollOwnerRequests(
       OWNER_REQUEST_ANSWERED,
@@ -263,52 +286,104 @@ test("S2b take-over ('I'll handle it'): sends nothing, keeps obligation open, ta
       "agent_reply"
     );
     expect(polled.events).toHaveLength(1);
-    expect(polled.events[0]?.data.answer?.options).toEqual([takeOver.id]);
+    expect(polled.events[0]?.data.answer?.options).toEqual([discard.id]);
     expect(polled.events[0]?.data.end).toBeUndefined();
     expect(polled.events[0]?.data.send).toBeUndefined();
 
-    // Re-drafting on the same matter is refused while unchanged and held by the owner.
-    const repeat = agentRequestOf(
-      {
-        ask: "Send updated reply",
-        draft: {
-          channel: "whatsapp",
-          text: "Still on for six?",
-          to: "Nora",
-        },
-        options: [{ id: "send" }, { id: "drop" }],
-        push: "none",
-        recommended: "send",
-        subject: todo1,
-      },
-      [storedAfter],
-      { matter: matterId }
-    );
-    expect(repeat.problem).toContain("handle this reply himself");
-
-    // Once the owner explicitly hands the matter back, drafting is permitted again.
-    setSystemTime(new Date(NOW.getTime() + 5000));
-    recordMatterControl(matterId, { kind: "hand_back" });
-    const afterHandBack = agentRequestOf(
-      {
-        ask: "Send updated reply",
-        draft: {
-          channel: "whatsapp",
-          text: "Still on for six?",
-          to: "Nora",
-        },
-        options: [{ id: "send" }, { id: "drop" }],
-        push: "none",
-        recommended: "send",
-        subject: todo1,
-      },
-      [storedAfter],
-      { matter: matterId }
-    );
-    expect(afterHandBack.problem).toBeFalsy();
+    // Nothing new: no draft comes back.
+    const problemOf = (askedAt?: string) =>
+      redraftProblemOf([storedAfter], { askedAt, matter: matterId }, todo1);
+    expect(problemOf()).toContain("he discarded a draft on this matter");
+    // His words to its agent from before the Discard ask for nothing now; "Draft a reply" after it does.
+    expect(problemOf(NOW.toISOString())).toContain("he discarded a draft");
+    expect(problemOf(new Date(NOW.getTime() + 5000).toISOString())).toBe(false);
   } finally {
     todoSpy.mockRestore();
   }
+});
+
+test("Discard off a matter: nothing new, no draft into that chat comes back; his own ask gets one", async () => {
+  const cardId = "dec_2b0000000021";
+  const chat = "whatsapp:nora@s.whatsapp.net";
+  seedDraftCard({ id: cardId });
+  const card = must((await readInboxCards()).find((c) => c.ref === cardId));
+  const discard = must(card.options.find((o) => o.role === "discard"));
+
+  // A stale card is refused, and stays open.
+  await expect(
+    call(cardId, { cardVersion: "0000000000000000", options: [discard.id] })
+  ).rejects.toThrow(STALE_OWNER_REQUEST);
+  expect(must(readAll().get(cardId)).answer).toBeUndefined();
+
+  await call(cardId, {
+    cardVersion: card.cardVersion,
+    options: [discard.id],
+  });
+  const discarded = must(readAll().get(cardId));
+  expect(redraftProblemOf([discarded], { chat })).toContain(
+    "he discarded this draft"
+  );
+  expect(
+    redraftProblemOf([discarded], { chat: "whatsapp:theo@s.whatsapp.net" })
+  ).toBe(false);
+  expect(
+    redraftProblemOf([discarded], {
+      askedAt: new Date(NOW.getTime() + 5000).toISOString(),
+      chat,
+    })
+  ).toBe(false);
+
+  // "Draft a reply" is the main session's own card: his Discard never refuses it.
+  const later = new Date(NOW.getTime() + 5000);
+  setSystemTime(later);
+  const { id } = await submitOwnerRequest(
+    OWNER_ASKER,
+    {
+      ask: "Send reply to Nora",
+      context: "Nora asked whether dinner is still on at six.",
+      deadline: new Date(later.getTime() + 6 * HOUR).toISOString(),
+      draft: { channel: "whatsapp", text: "Still on for six?", to: "Nora" },
+      onSilence: null,
+      options: [
+        { id: "send", label: "Send", outgoing: true },
+        { id: "wait", label: "Not now" },
+      ],
+      question: "Send this reply to Nora?",
+      recommended: "send",
+      title: "Reply to Nora",
+    },
+    later,
+    () =>
+      Promise.resolve({
+        channel: "whatsapp",
+        chat,
+        text: "Still on for six?",
+        to: "Nora",
+      }),
+    { mainSession: { cards: new Map() } }
+  );
+  expect(must(readAll().get(id)).answer).toBeUndefined();
+});
+
+test('an answer stored before Discard, by the retired "I\'ll handle it", reads as one under its own words', () => {
+  const cardId = "dec_2b0000000022";
+  seedDraftCard({ id: cardId });
+  appendJsonl(OWNER_REQUESTS, Answered, [
+    {
+      at: NOW.toISOString(),
+      id: cardId,
+      kind: "answered",
+      options: ["take-over"],
+      schemaVersion: 3,
+      via: "connector",
+    },
+  ]);
+  const stored = must(readAll().get(cardId));
+  expect(draftReplyOutcomeOf(stored)).toBe("discarded");
+  expect(isDroppedOf(stored)).toBe(false);
+  expect(stored.options.filter((o) => o.discards)).toEqual([
+    { discards: true, id: "take-over", label: "I'll handle it" },
+  ]);
 });
 
 test("S2b 'No reply needed': sends nothing, closes linked step and to-do as dropped, rejects stale version", async () => {
@@ -391,7 +466,7 @@ test("S2b 'No reply needed': sends nothing, closes linked step and to-do as drop
     const storedAfter = must(readAll().get(cardId));
     expect(storedAfter).toBeDefined();
     expect(isDroppedOf(storedAfter)).toBe(true);
-    expect(isTakenOverOf(storedAfter)).toBe(false);
+    expect(isDiscardedOf(storedAfter)).toBe(false);
     expect(draftReplyOutcomeOf(storedAfter)).toBe("no_reply_needed");
 
     setSystemTime(new Date(NOW.getTime() + 2000));
@@ -461,9 +536,9 @@ test("S2b 'No reply needed' on multi-step matter closes only its step and keeps 
   ).mockResolvedValue([]);
 
   try {
-    // Owner-composed typed card does NOT get synthetic take-over / no-reply options.
+    // Owner-composed typed card does NOT get synthetic discard / no-reply options.
     const typedStored = readAll().get(typedCardId);
-    expect(typedStored?.options.some((o) => o.takesOver === true)).toBe(false);
+    expect(typedStored?.options.some((o) => o.discards === true)).toBe(false);
 
     const cards = await readInboxCards();
     const multiCard = must(cards.find((c) => c.ref === multiCardId));

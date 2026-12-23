@@ -83,6 +83,7 @@ enum AID {
     static func askChange(_ ref: String) -> String { "ask.change.\(ref)" }
     // A draft's answer bar (`DraftAnswerBar`), by its card; its Send and Later are `askAnswer`s
     static func draftMore(_ ref: String) -> String { "draft.more.\(ref)" }
+    static func draftChange(_ ref: String) -> String { "draft.change.\(ref)" }
     static func draftEdit(_ ref: String) -> String { "draft.edit.\(ref)" }
     static func matterHold(_ id: String) -> String { "matter.hold.\(id)" }
     // The folded voices row and its card (`VoicesRow`)

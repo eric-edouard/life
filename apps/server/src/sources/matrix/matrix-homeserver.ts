@@ -29,6 +29,9 @@ export const OWNER = `@owner:${SERVER}`;
 /** A Matrix user id on the homeserver. */
 export const userOn = (localpart: string) => `@${localpart}:${SERVER}`;
 
+/** A bridge bot's word on a message he sent: taken, failed, or (`delivered_to_users`) on the other person's phone. */
+export const SEND_STATUS = "com.beeper.message_send_status";
+
 /** A YAML file's content, the one reader of bridge and homeserver configs. */
 export const readYaml = (path: string) =>
   parse(readFileSync(path, "utf-8")) as Record<string, unknown>;
@@ -483,7 +486,7 @@ export interface SyncAnswer {
       string,
       {
         ephemeral?: { events?: { content?: unknown; type: string }[] };
-        timeline?: { events?: unknown[] };
+        timeline?: { events?: { event_id?: string; type?: string }[] };
       }
     >;
   };

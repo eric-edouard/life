@@ -153,7 +153,7 @@ waiting, the backup and the last day's problems. Spending stays out of chats.
 
 `archive-health.ts` counts five things that must be 0: turns in no live conversation, live conversations that
 overlap, search passages of a conversation that isn't live, the owner's speaker names on a job no live
-conversation holds, and pages held twice (by two jobs that aren't failed, or two fragments). It runs every hour, emails the owner when a count rises (at most once per 12 hours) and is read
+conversation holds, and pages held twice (by two jobs that aren't failed, or two fragments). It reads most of the archive, so a worker runs it while the server answers. It runs every hour, emails the owner when a count rises (at most once per 12 hours) and is read
 by `GET /status` and `bun run --cwd apps/voice-server check:archive`.
 
 ## After the cutover
