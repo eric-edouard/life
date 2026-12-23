@@ -3,17 +3,21 @@ package com.ericedouard.life.pairing
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.ericedouard.life.LifeTransport
 import com.ericedouard.life.PairLink
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.LifeOAuth
+import com.ericedouard.life.maclink.MacLink
+import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** A pairing link, from its arrival to what pairing did: `paired` runs once Life is paired. */
-class PairingModel(private val store: PairingStore, private val scope: CoroutineScope, private val paired: suspend () -> Unit) {
+class PairingModel(
+    private val store: PairingStore, private val macLink: MacLink,
+    private val scope: CoroutineScope, private val paired: suspend () -> Unit,
+) {
     /** A pairing link waiting for the owner's yes: a link never repoints the app alone. */
     var offered by mutableStateOf<PairLink?>(null)
         private set
@@ -33,29 +37,29 @@ class PairingModel(private val store: PairingStore, private val scope: Coroutine
         offered = null
     }
 
-    /** His yes: each half this phone can reach is kept; a half it cannot is said, never tried. */
+    /** His yes. Over the Mac link the computer takes this phone first, by the code and its secret; either half is
+     * asked only then. */
     fun pair(link: PairLink) {
         offered = null
         note = PairNote("Pairing…", isProblem = false)
         scope.launch {
-            val notes = mutableListOf<String>()
-            link.server?.let { server ->
-                LifeTransport.refusal(server.server, link.macLink)?.let(notes::add) ?: run { store.pairing = server }
-            }
-            link.life?.let { life ->
-                val refusal = LifeTransport.refusal(life.origin, link.macLink)
-                if (refusal != null) {
-                    notes += refusal
+            val problem = try {
+                if (!macLink.takesThisPhone(link)) {
+                    "Your computer did not pair this phone. Make a new link on your computer."
                 } else {
-                    try {
-                        store.save(withContext(Dispatchers.IO) { LifeOAuth().pair(life) })
-                        paired()
-                    } catch (e: LifeError) {
-                        notes += e.reason
-                    }
+                    // Kept only once Life took it: a pairing that fails leaves the one before working.
+                    val credentials = link.life?.let { withContext(Dispatchers.IO) { LifeOAuth(macLink::client).pair(it) } }
+                    link.server?.let { store.pairing = it }
+                    credentials?.let(store::save)
+                    paired()
+                    null
                 }
+            } catch (e: LifeError) {
+                e.reason
+            } catch (e: IOException) {
+                LifeError.of(e).reason
             }
-            note = PairNote(notes.distinct().joinToString("\n").ifEmpty { "Paired." }, isProblem = notes.isNotEmpty())
+            note = PairNote(problem ?: "Paired.", isProblem = problem != null)
         }
     }
 }

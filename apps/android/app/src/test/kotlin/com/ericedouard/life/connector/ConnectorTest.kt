@@ -16,6 +16,12 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Request
+import kotlin.concurrent.thread
+import java.util.concurrent.atomic.AtomicInteger
+import java.net.ServerSocket
+import java.net.InetAddress
 
 /** The sign-in and calls, end to end against a made-up Life on the loopback. */
 class ConnectorTest {
@@ -90,6 +96,20 @@ class ConnectorTest {
         assertEquals(null, store.held)
     }
 
+    /** The computer sleeps behind a proxy that answers for it: not reached, nothing sent, the pairing kept. */
+    @Test fun aRefreshAnswered502KeepsThePairingAndSendsNothing() {
+        val held = life.pair().let { it.copy(tokens = it.tokens.copy(expiresAt = 0)) }
+        val store = FakeLife.Memory(held)
+        var asked = 0
+        life.token = { exchange, _ -> asked++; exchange.answer(502) }
+        val error = failure { MCPClient(store).call(held.pairingId, "answer_request_for_owner", answerKey = "tap-1") }
+        assertEquals(LifeError.Unreachable, error)
+        assertEquals("Your computer cannot be reached.", (error as LifeError).reason)
+        assertEquals(2, asked)
+        assertEquals(held, store.held)
+        assertTrue(life.bodies.isEmpty())
+    }
+
     // Pairing again while a call of the last pairing is under way.
 
     @Test fun aRefusalOfTheLastPairingNeverClearsTheNewOne() {
@@ -158,6 +178,30 @@ class ConnectorTest {
         life.discovery = null
         life.token = { exchange, _ -> exchange.cutOff(500, """{"access_token":""") }
         assertTrue(runCatching { life.pair() }.exceptionOrNull() is LifeError.Unreachable)
+    }
+
+    /** A kept connection that ends after a POST went out: OkHttp would send it again on a new one, unasked. */
+    @Test fun aPostWhoseBytesWentOutIsNeverSentAgain() {
+        val posts = AtomicInteger()
+        ServerSocket(0, 5, InetAddress.getLoopbackAddress()).use { server ->
+            thread(isDaemon = true) {
+                while (true) {
+                    val socket = runCatching { server.accept() }.getOrNull() ?: break
+                    val reader = socket.getInputStream().bufferedReader()
+                    while (true) {
+                        // To the end of the head; the body is empty.
+                        while (!reader.readLine().isNullOrEmpty()) Unit
+                        if (posts.incrementAndGet() > 1) break
+                        socket.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n".toByteArray())
+                    }
+                    socket.close()
+                }
+            }
+            val request = Request.Builder().url("http://127.0.0.1:${server.localPort}/").post(ByteArray(0).toRequestBody()).build()
+            LifeOAuth.defaultHttp.newCall(request).execute().close()
+            assertTrue(runCatching { LifeOAuth.defaultHttp.newCall(request).execute().close() }.isFailure)
+            assertEquals(2, posts.get())
+        }
     }
 
     @Test fun aServerGoneIsUnreachable() {

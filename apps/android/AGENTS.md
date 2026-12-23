@@ -33,9 +33,15 @@ One package per feature under `com.ericedouard.life`, so a feature is added as f
 
 - `Pairing.kt` reads the Mac's pairing link as the iPhone's `PairLink.swift` does, both halves (Life's `life`+`code`,
   the voice server's `url`+`token`) and the Mac link (`mac`+`relay`); `PairingTest` reads the shared
-  `fixtures/wire/pairing-links.json`. Android has no iroh yet: `LifeTransport` reaches HTTPS (Tailscale) and the
-  loopback without a Mac link (`adb reverse tcp:<port> tcp:<port>` to a Life on the Mac); an address only the Mac
-  link reaches is refused with why, never tried.
+  `fixtures/wire/pairing-links.json`.
+  An `http` address without a Mac link is taken for Life on the loopback alone (`adb reverse` to a demo Life).
+- `maclink/` is the Mac link, over iroh's own Android build, the server's version. `MacLink.client(address)` is one
+  `OkHttpClient` per pairing, given to sign-in, the connector and the uploads: its interceptor writes each request once,
+  as HTTP/1.0 on a stream of its own, and never falls back to the network. A computer that does not know the phone is
+  `MacLinkNotPaired` (`LifeError.UnknownPhone`), never a 401. iroh cannot see a network change on Android, so each new
+  network, and each minute unused, starts a new endpoint. The phone's key comes from `MacLinkSecret`, sealed by a
+  Keystore key. Tests run both ends of real iroh in one process (`MadeUpComputer`), on JDK 21 as its classes ask;
+  what only a phone shows is `docs/plans/2026-12-23-android-parity/mac-link-proof.md`.
 - `connector/` is Life's connector client, ported from the iPhone's `LifeConnector`: `LifeOAuth` (discovery,
   registration, PKCE, the pairing code as the approval, refresh), `MCPClient` (JSON-RPC tool calls over POST, JSON
   or SSE, one retry after a 401, refreshes one at a time), `LifeAPI` with its `…API.kt` files (the one place tool names appear: `read_life_conversation`,

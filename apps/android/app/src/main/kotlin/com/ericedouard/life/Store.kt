@@ -7,6 +7,7 @@ import com.ericedouard.life.answers.HostUnlock
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.connector.answerRequestForOwner
+import com.ericedouard.life.maclink.AppMacLink
 import com.ericedouard.life.pairing.PairingStore
 import com.ericedouard.life.pendant.PendantStore
 import com.ericedouard.life.settings.SettingsModel
@@ -34,7 +35,7 @@ class Store(context: Context) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val settingsModel by lazy { SettingsModel(::api, scope, settings::follow) }
 
-    private val client by lazy { MCPClient(pairing) }
+    private val client by lazy { MCPClient(pairing, AppMacLink.of(context)::client) }
 
     /** Life's connector under the pairing held now; null when not paired. */
     fun api(): LifeAPI? = pairing.load()?.let { LifeAPI(client, it.pairingId) }
