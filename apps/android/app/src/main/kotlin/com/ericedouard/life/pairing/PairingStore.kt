@@ -3,9 +3,9 @@ package com.ericedouard.life.pairing
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import com.ericedouard.life.Pairing
+import com.ericedouard.life.answers.AnswerStore
 import com.ericedouard.life.connector.LifeCredentials
 import com.ericedouard.life.connector.TokenStore
-import com.ericedouard.life.thread.AnswerKeyStore
 import com.ericedouard.life.thread.ToldStore
 import java.net.URI
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,7 +16,8 @@ import kotlinx.serialization.json.Json
  * `left` runs as a pairing with Life ends, for what it shows outside the app. */
 class PairingStore(private val prefs: SharedPreferences, private val left: () -> Unit) : TokenStore {
     var pairing: Pairing?
-        get() = prefs.getString("server", null)?.let { Pairing(it, prefs.getString("token", null)!!) }
+        // One snapshot: read one by one around a new pairing, the old address could take the new token.
+        get() = prefs.all.let { all -> (all["server"] as? String)?.let { Pairing(it, all["token"] as String) } }
         set(value) = prefs.edit(commit = true) {
             putString("server", value?.server)
             putString("token", value?.token)
@@ -44,11 +45,17 @@ class PairingStore(private val prefs: SharedPreferences, private val left: () ->
         status.update { it.copy(life = credentials?.endpoint?.origin?.let { o -> URI(o).host }) }
     }
 
+    init {
+        // The tap keys of the app before `AnswerTaps`, which nothing reads.
+        val left = prefs.all.keys.filter { it.startsWith("answerKey/") }
+        if (left.isNotEmpty()) prefs.edit { left.forEach(::remove) }
+    }
+
     val status = MutableStateFlow(PairingStatus(server = pairing?.host, life = load()?.endpoint?.origin?.let { URI(it).host }))
 
     private companion object {
         /** What belongs to one pairing with Life, by the start of its name: gone in the same write as the pairing. */
-        val OF_PAIRING = listOf(AnswerKeyStore.PREFIX, ToldStore.NAME)
+        val OF_PAIRING = listOf(AnswerStore.PREFIX, ToldStore.NAME)
     }
 }
 

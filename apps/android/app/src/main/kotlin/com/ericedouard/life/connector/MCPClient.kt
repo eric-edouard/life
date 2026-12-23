@@ -23,6 +23,7 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
+import java.net.SocketTimeoutException
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
@@ -49,6 +50,7 @@ class MCPClient(
     private val oauth: LifeOAuth = LifeOAuth(),
     private val http: OkHttpClient = LifeOAuth.defaultHttp,
     private val now: () -> Long = System::currentTimeMillis,
+    private val actionIdleMillis: Long = ACTION_IDLE_TIMEOUT_MILLIS,
 ) {
     private val refreshing = Mutex()
 
@@ -75,7 +77,7 @@ class MCPClient(
             // A read gives up after its silence; a call with progress after an idle stretch: its progress keeps it alive.
             val client = http.newBuilder()
                 .callTimeout(0, TimeUnit.SECONDS)
-                .readTimeout(if (onProgress == null) READ_TIMEOUT_SECONDS else ACTION_IDLE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+                .readTimeout(if (onProgress == null) READ_TIMEOUT_SECONDS * 1000 else actionIdleMillis, TimeUnit.MILLISECONDS)
                 .eventListener(object : EventListener() {
                     override fun requestHeadersStart(call: Call) { hasGone = true }
                 })
@@ -93,9 +95,9 @@ class MCPClient(
                 val response = try {
                     client.newCall(request).execute()
                 } catch (e: IOException) {
-                    throw if (hasGone && answerKey != null) LifeError.StreamDropped else LifeError.Unreachable(e.message)
+                    throw if (hasGone && answerKey != null) cut(e, isTap = true) else LifeError.Unreachable(e.message)
                 }
-                val result = response.use { read(it, progressToken, onProgress) }
+                val result = response.use { read(it, progressToken, isTap = answerKey != null, onProgress) }
                 if (result != null) return@failingAsLifeError result
                 if (attempt == 1) throw LifeError.NotPaired
                 bearer = bearer(pairingId, rejected = bearer)
@@ -104,8 +106,13 @@ class MCPClient(
         }
     }
 
-    /** The answer's result; null for a 401. A body cut off once the call went is `StreamDropped`: it may have run. */
-    private fun read(response: Response, progressToken: String?, onProgress: ((String) -> Unit)?): String? {
+    /** Why a call that went has no answer: it may have run. A tap of his that Life left in silence is told apart from a
+     * connection that broke, on every client alike (`SocketTimeoutException`): only a break is worth repeating. */
+    private fun cut(error: IOException, isTap: Boolean): LifeError =
+        if (isTap && error is SocketTimeoutException) LifeError.TimedOut else LifeError.StreamDropped
+
+    /** The answer's result; null for a 401. */
+    private fun read(response: Response, progressToken: String?, isTap: Boolean, onProgress: ((String) -> Unit)?): String? {
         if (response.code == 401) return null
         if (response.code !in 200..299) throw LifeError.Failed("Life answered ${response.code}.")
         val isStream = response.header("content-type")?.contains("text/event-stream") == true
@@ -121,8 +128,8 @@ class MCPClient(
                 val event = events.feed(line) ?: continue
                 message(event, progressToken, onProgress)?.let { return it }
             }
-        } catch (_: IOException) {
-            throw LifeError.StreamDropped
+        } catch (e: IOException) {
+            throw cut(e, isTap)
         }
         throw LifeError.StreamDropped
     }
@@ -150,7 +157,7 @@ class MCPClient(
     companion object {
         const val PROTOCOL_VERSION = "2026-07-28"
         const val READ_TIMEOUT_SECONDS = 10L
-        const val ACTION_IDLE_TIMEOUT_SECONDS = 15L
+        const val ACTION_IDLE_TIMEOUT_MILLIS = 15_000L
         private const val MARGIN_MILLIS = 60_000L
         private val json = Json { ignoreUnknownKeys = true }
 

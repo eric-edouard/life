@@ -1,7 +1,7 @@
 package com.ericedouard.life.connector
 
+import com.ericedouard.life.answers.RequestThreadItem
 import java.time.Instant
-import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -34,7 +34,7 @@ fun LifeAPI.Companion.parseThread(text: String): ThreadPage = failingAsLifeError
         runCatching {
             when (item["kind"]?.jsonPrimitive?.contentOrNull) {
                 "entry" -> json.decodeFromJsonElement<ThreadItem.Entry>(item)
-                "ask" -> json.decodeFromJsonElement<ThreadItem.OwnerRequest>(item)
+                "ask" -> RequestThreadItem.of(item)?.let(ThreadItem::OwnerRequest)
                 else -> null
             }
         }.getOrNull()
@@ -61,22 +61,9 @@ sealed interface ThreadItem {
         val follows: Int? = null,
     ) : ThreadItem
 
-    /** A card Life asks him: answerable while `state` is `needs_you` and it still holds a card. */
-    @Serializable data class OwnerRequest(
-        val ref: String,
-        override val at: String,
-        val state: String,
-        val isOpen: Boolean? = null,
-        @SerialName("requestForOwner") val card: RequestForOwner? = null,
-    ) : ThreadItem {
-        val isAnswerable: Boolean get() = state == "needs_you" && isOpen != false && card != null
-
-        /** He answered it with its send, and Life never saw it go: said on the card wherever and whenever he looks. Words
-         * beside the option go to the asker and send nothing. */
-        val isSendUnconfirmed: Boolean
-            get() = isOpen == false && card?.sent == null && card?.answer?.let { given ->
-                given.note.isNullOrBlank() && card.options.any { it.outgoing && it.id in given.options }
-            } == true
+    /** A card Life asks him, open or closed. */
+    data class OwnerRequest(val item: RequestThreadItem) : ThreadItem {
+        override val at: String get() = item.at?.toString().orEmpty()
     }
 }
 
