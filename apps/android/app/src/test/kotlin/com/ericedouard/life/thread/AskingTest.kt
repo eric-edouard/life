@@ -2,6 +2,7 @@ package com.ericedouard.life.thread
 
 import com.ericedouard.life.connector.AskedFrom
 import com.ericedouard.life.connector.FailureAction
+import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.thread.ThreadEntry.Phase
 import com.ericedouard.life.thread.ThreadKit.Companion.asked
 import com.ericedouard.life.thread.ThreadKit.Companion.at
@@ -10,6 +11,7 @@ import com.ericedouard.life.thread.ThreadKit.Companion.pageOf
 import com.ericedouard.life.thread.ThreadKit.Companion.until
 import java.util.concurrent.CountDownLatch
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
@@ -69,6 +71,16 @@ class AskingTest {
         assertEquals(listOf(1, 1), listOf(thread.answersBegun, thread.answersLanded))
         // Nothing of it is left to send, now or after a restart.
         assertFalse("Hello" in kit.records.held.getValue("asks"))
+    }
+
+    /** Its sign-in failed on Life's side: the ask itself never left, so trying again is a new one. */
+    @Test fun anAskWhoseSignInFailedNeverLeft() = kit.run { thread ->
+        kit.life.accessToken = "access-2"
+        kit.life.token = { exchange, _ -> exchange.answer(500) }
+        thread.ask("Hello")
+        until("it failed") { thread.phases == listOf(Phase.Failed) }
+        assertFalse(thread.entries.single().mayHaveGone)
+        assertTrue(keys.isEmpty())
     }
 
     @Test fun joiningAgainKeepsTheWordsDrawnAndSkipsTheirReplay() = kit.run { thread ->
@@ -249,20 +261,127 @@ class AskingTest {
 
     /** With no word from Life the ask may be there: the same key. After Life's own word it is a new ask. */
     @Test fun askedAgainItKeepsItsKeyUnlessLifeAnswered() = kit.run { thread ->
-        then({ fail(502) }, { end("""{"kind":"error","what":"Off","code":"agent_service_off"}""") }, { refuse("words: too long", "invalid_arguments") }, { reply(4, "Done.") })
+        val off = """{"kind":"error","what":"Off","code":"agent_service_off"}"""
+        then(
+            { end(off) }, { refuse("words: too long", "invalid_arguments") }, { fail(502) }, { end(off) },
+            { end("""{"kind":"error","entry":4,"what":"No answer"}""") }, { reply(5, "Done.") },
+        )
         val row = thread.ask("Hello")!!
         val failures = mutableListOf<String>()
-        repeat(3) { time ->
+        repeat(5) { time ->
             until("failure $time") { thread.asksFailed == time + 1 }
             failures += thread.entries.single().failure
             thread.askAgain(row)
         }
         until("the answer") { thread.phases == listOf(Phase.Answered) }
-        assertEquals(keys[0], keys[1])
-        assertEquals(4, keys.size)
-        assertEquals(3, keys.toSet().size)
-        assertEquals("Life’s agents are off, so nothing can answer yet.", failures[1])
-        assertEquals("Life couldn’t accept this message. Check the text and attachments, then try again.", failures[2])
+        // Nothing ran, twice: new asks. A proxy's error, then a refusal of the repeat: still the ask Life may hold, until its own word.
+        assertEquals(listOf(0, 1, 2, 2, 2, 3), keys.map { keys.distinct().indexOf(it) })
+        assertEquals("Life’s agents are off, so nothing can answer yet.", failures[0])
+        assertEquals("Life couldn’t accept this message. Check the text and attachments, then try again.", failures[1])
+    }
+
+    /** The refusal is of the repeat: the try cut off before it may have run, and is asked again as the same one. */
+    @Test fun aCutAskThenRefusedIsNeverASecondAsk() = kit.run { thread ->
+        then({ line("""{"kind":"status","state":"received"}"""); drop() }, { refuse("Not now", "busy") }, { reply(4, "Sent.") })
+        val row = thread.ask("Send Bo the address")!!
+        until("the refusal") { thread.phases == listOf(Phase.Failed) }
+        thread.askAgain(row)
+        until("the answer") { thread.phases == listOf(Phase.Answered) }
+        assertEquals(3, keys.size)
+        assertEquals(1, keys.toSet().size)
+    }
+
+    /** Life may have it: out of reach it is no ask that waits, so it can be stopped, never let go. */
+    @Test fun aCutAskOutOfReachIsNeverLetGo() = kit.run { thread ->
+        var pauses = 0
+        kit.pausing = { if (pauses++ == 0) kit.isAway = true }
+        then({ drop() }, { reply(4, "Done.") })
+        val row = thread.ask("Hello")!!
+        until("out of reach") { thread.live[row]?.stage == LiveAnswer.Stage.OutOfReach }
+        thread.drop(row)
+        assertEquals(listOf(Phase.Sending), thread.phases)
+        assertTrue(thread.canStop)
+        kit.isAway = false
+        thread.refresh()
+        until("its answer") { thread.phases == listOf(Phase.Answered) }
+        assertEquals(1, keys.toSet().size)
+    }
+
+    @Test fun anAnswerLifeGaveReplacesAStopItNeverHeard() = kit.run { thread ->
+        val gate = CompletableDeferred<Unit>()
+        kit.pausing = { gate.await() }
+        then({ drop() })
+        val row = thread.ask("Hello")!!
+        until("the drop") { thread.live[row]?.stage == LiveAnswer.Stage.Reconnecting }
+        kit.isAway = true
+        thread.stop()
+        assertEquals(listOf(Phase.Stopped), thread.phases)
+        delay(100)
+        kit.isAway = false
+        assertEquals(1, kit.calls.size)
+        kit.page = { pageOf(asked(4, "Hello", more = """"error":"Stopped","askKey":"${keys.single()}"""")) }
+        thread.refresh()
+        assertEquals(listOf(Phase.Stopped), thread.phases)
+        kit.page = { pageOf(asked(4, "Hello", "Done.", """"askKey":"${keys.single()}"""")) }
+        thread.refresh()
+        assertTrue(thread.entries.single().let { it.id == row && it.answer == "Done." })
+    }
+
+    /** Android ended the app while the call was out: after the restart it is the ask Life may have, not one that waits. */
+    @Test fun anAskTheAppsEndCutOffIsJoinedAgain() {
+        val finish = CountDownLatch(1)
+        kit.run { thread ->
+            then({ finish.hold() }, { reply(4, "Done.") })
+            thread.ask("Hello")
+            until("it left") { kit.asks.size == 1 }
+        }
+        kit.isAway = true
+        kit.run { thread ->
+            thread.refresh()
+            val row = thread.entries.single()
+            assertEquals(Phase.Sending to LiveAnswer.Stage.Reconnecting, row.phase to thread.live[row.id]?.stage)
+            thread.drop(row.id)
+            assertEquals(listOf(Phase.Sending), thread.phases)
+            assertTrue(thread.canStop)
+            kit.isAway = false
+            thread.refresh()
+            until("its answer") { thread.phases == listOf(Phase.Answered) }
+        }
+        finish.countDown()
+        assertEquals(2, keys.size)
+        assertEquals(1, keys.toSet().size)
+    }
+
+    /** Life is back and the phone has not read it yet: what he writes now still goes after what waits. */
+    @Test fun newWordsNeverOvertakeThoseThatWait() = kit.run { thread ->
+        kit.pausing = { awaitCancellation() }
+        kit.isAway = true
+        thread.ask("First")
+        until("it waits") { thread.phases == listOf(Phase.Waiting) }
+        kit.isAway = false
+        kit.clock = at(1)
+        then({ reply(1, "One.") }, { reply(2, "Two.") })
+        thread.ask("Second")
+        until("both answered") { thread.phases == listOf(Phase.Answered, Phase.Answered) }
+        assertEquals(listOf("First", "Second"), kit.asks.map { it.words })
+    }
+
+    /** The new ask stands for the failure, after a restart too, whatever Life's record still holds. */
+    @Test fun aFailureAskedAgainNeverStandsBesideTheNewAsk() {
+        kit.run { thread ->
+            then({ end("""{"kind":"error","entry":4,"what":"No answer"}""") }, { reply(5, "Done.") })
+            val row = thread.ask("Hello")!!
+            until("the failure") { thread.phases == listOf(Phase.Failed) }
+            thread.askAgain(row)
+            until("the answer") { thread.phases == listOf(Phase.Answered) }
+        }
+        kit.page = {
+            pageOf(asked(4, "Hello", more = """"error":"No answer","askKey":"${keys[0]}""""), asked(5, "Hello", "Done.", """"askKey":"${keys[1]}""""))
+        }
+        kit.run { thread ->
+            thread.refresh()
+            assertEquals(listOf("Done."), thread.entries.map { it.answer })
+        }
     }
 
     /** Life took an ask whose answer was a proxy's error: its record stands, not a failure that never was. */

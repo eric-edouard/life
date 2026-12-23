@@ -121,7 +121,9 @@ class App(application: Application) : AndroidViewModel(application) {
     fun check(ref: String) {
         viewModelScope.launch {
             if (!thread.refresh()) return@launch toasts.say("Life can’t say yet. Try again when your computer answers.")
-            thread.page?.card(ref)?.let(store.answers::checked)
+            val card = thread.page?.card(ref) ?: return@launch
+            if (store.answers.isLifesDoubt(card)) toasts.say("Life isn’t sure it went. Look for it before you answer again.")
+            else store.answers.checked(card)
         }
     }
 

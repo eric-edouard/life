@@ -20,7 +20,12 @@ internal data class PhoneSide(
     val changes: List<PhoneChange> = emptyList(),
     /** The last value seen of each permission: only a change is told. */
     val known: Map<String, String> = emptyMap(),
+    /** Failures he asked again as new asks, by key and by Life's number: the new ask stands for them. */
+    val retiredKeys: Set<String> = emptySet(),
+    val retiredEntries: Set<Int> = emptySet(),
 ) {
+    fun hasRetired(record: WireEntry) = record.id in retiredEntries || record.askKey in retiredKeys
+
     companion object {
         private const val NAME = "asks"
         /** Asks that ended without Life's record taking them over; one still to go is never dropped. */
@@ -29,8 +34,10 @@ internal data class PhoneSide(
         fun read(records: AnswerRecords, pairingId: String): PhoneSide {
             val kept = records.read(NAME)?.let { runCatching { wireJson.decodeFromString<PhoneSide>(it) }.getOrNull() }
                 ?.takeIf { it.pairingId == pairingId } ?: return PhoneSide(pairingId)
-            // Its call ended with the app: it goes again, under its own key.
-            return kept.copy(asks = kept.asks.map { if (it.phase == ThreadEntry.Phase.Sending) it.copy(phase = ThreadEntry.Phase.Waiting) else it })
+            // The app ended before its call left: Life never got it.
+            return kept.copy(asks = kept.asks.map {
+                if (it.phase == ThreadEntry.Phase.Sending && !it.mayHaveGone) it.copy(phase = ThreadEntry.Phase.Waiting) else it
+            })
         }
 
         fun write(records: AnswerRecords, side: PhoneSide) {

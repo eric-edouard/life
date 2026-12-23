@@ -13,6 +13,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -125,9 +126,10 @@ class AnswersTest {
         // Closed or out of its hands: Life's record tells, and nothing is offered.
         for (other in listOf(ask(null), ask(card, RequestThreadItem.State.UNDER_WAY))) assertNull(answers.checked(other))
         assertEquals(listOf("wait", "later"), answers.offered(card))
+        assertFalse(answers.isLifesDoubt(ask(card)))
         answers.checked(ask(card))!!.join()
         assertEquals(listOf("send", "wait", "later"), answers.offered(card))
-        assertEquals("Life never got it. Nothing was sent.", openLine(answers.states.value["dec_1"], answers.answerGiven("dec_1"), card, answers.unsureSends.value, clock24)?.words)
+        assertEquals("Life has no answer to this card.", openLine(answers.states.value["dec_1"], answers.answerGiven("dec_1"), card, answers.unsureSends.value, clock24)?.words)
         // Sent again it is the same tap, for the first try that may still land.
         answers.answer(card.answer(card.option("send"))!!, card, DRAWN_DRAFT_FIELDS)!!.join()
         assertEquals(call.keys[0], call.keys[1])
@@ -138,7 +140,9 @@ class AnswersTest {
         val answers = answers(says("""{"ref":"dec_1","kind":"k","send":{"state":"may_have_gone"}}"""))
         val card = drafted()
         answers.tap(card, "send")!!.join()
-        assertNull(answers.checked(RequestThreadItem("dec_1", state = RequestThreadItem.State.NEEDS_YOU, card = card)))
+        val open = RequestThreadItem("dec_1", state = RequestThreadItem.State.NEEDS_YOU, card = card)
+        assertTrue(answers.isLifesDoubt(open))
+        assertNull(answers.checked(open))
         assertEquals(listOf("wait", "later"), answers.offered(card))
     }
 
