@@ -748,14 +748,19 @@ import XCTest
         appears(text("An answer."), "the short answer")
         field.tap()
         let keyboard = app.keyboards.firstMatch
-        appears(keyboard, "the software keyboard")
+        keyboardComesUp("the software keyboard")
+        comesToRest(field)
         let oneLineHeight = field.frame.height
-        let send = app.buttons["Send"]
+        // Send is there once he has words (acceptance #10); the microphone always is, on the same row.
+        let dictate = app.buttons["Dictate"]
         // In the field, his words take their own row above the keys, all above the keyboard.
-        XCTAssertLessThan(field.frame.midY, send.frame.minY)
-        XCTAssertLessThanOrEqual(send.frame.maxY, keyboard.frame.minY)
+        XCTAssertLessThan(field.frame.midY, dictate.frame.minY)
+        XCTAssertLessThanOrEqual(dictate.frame.maxY, keyboard.frame.minY)
         field.typeText(
             "Could you plan a weekend trip with a few options for each day and some time to explore the town?")
+        let send = app.buttons["Send"]
+        appears(send, "Send")
+        comesToRest(field)
         XCTAssertGreaterThan(field.frame.height, oneLineHeight)
         XCTAssertLessThan(field.frame.midY, send.frame.minY)
         XCTAssertLessThanOrEqual(send.frame.maxY, keyboard.frame.minY)
@@ -765,13 +770,14 @@ import XCTest
         poll("the beginning of the long answer is visible") { text("Weekend plans").isHittable }
         // Out of the field, the words and the keys share one row again.
         let isOneRow = {
-            abs(self.field.frame.height - oneLineHeight) <= 1 && abs(self.field.frame.midY - send.frame.midY) <= 1
+            abs(self.field.frame.height - oneLineHeight) <= 1 && abs(self.field.frame.midY - dictate.frame.midY) <= 1
         }
         poll("the composer, one row again", isOneRow)
         app.scrollViews.firstMatch.swipeDown()
         field.tap()
-        appears(keyboard, "keyboard while reading earlier")
-        XCTAssertLessThanOrEqual(send.frame.maxY, keyboard.frame.minY)
+        keyboardComesUp("keyboard while reading earlier")
+        comesToRest(dictate)
+        XCTAssertLessThanOrEqual(dictate.frame.maxY, keyboard.frame.minY)
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.3)).press(
             forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.97)))
         vanishes(keyboard, "interactive keyboard dismissal")
@@ -787,6 +793,8 @@ import XCTest
         let tabs = element(AID.messagingTab)
         appears(tabs, "the compact tabs")
         XCTAssertLessThanOrEqual(field.frame.maxY, tabs.frame.minY, "the field above the tabs")
+        // Read at once: the tabs may leave between a look for them and a look at their frame.
+        let tabsFrame = { (try? tabs.snapshot())?.frame }
         let keyboard = app.keyboards.firstMatch
         var lowest = field.frame.minY
         field.tap()
@@ -794,12 +802,13 @@ import XCTest
             let top = field.frame.minY
             XCTAssertLessThanOrEqual(top, lowest + 1, "the field only moves up")
             lowest = min(lowest, top)
-            if tabs.exists { XCTAssertFalse(field.frame.intersects(tabs.frame), "the field over the tabs") }
+            if let shown = tabsFrame() { XCTAssertFalse(field.frame.intersects(shown), "the field over the tabs") }
             return keyboard.exists && !tabs.exists
         }
+        keyboardComesUp("the software keyboard")
         app.scrollViews.firstMatch.swipeDown()
         poll("the keyboard down and the tabs back under the field") {
-            if tabs.exists { XCTAssertFalse(field.frame.intersects(tabs.frame), "the field over the tabs") }
+            if let shown = tabsFrame() { XCTAssertFalse(field.frame.intersects(shown), "the field over the tabs") }
             return !keyboard.exists && tabs.exists
         }
     }

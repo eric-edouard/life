@@ -13,6 +13,14 @@ extension FlowTest {
         }
     }
 
+    /// The software keyboard, up on the screen: with a hardware keyboard it exists too, under the screen's edge.
+    internal func keyboardComesUp(_ what: String) {
+        let keyboard: XCUIElement = app.keyboards.firstMatch
+        appears(keyboard, what)
+        poll("\(what), on the screen") { keyboard.frame.maxY <= app.frame.maxY + 1 }
+        comesToRest(keyboard)
+    }
+
     internal func tapAtRest(_ element: XCUIElement) {
         comesToRest(element)
         element.tap()
