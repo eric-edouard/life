@@ -12,7 +12,6 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -129,8 +128,7 @@ class OmiCopiesTest {
         status = status.after(LinkState.Failed(PhoneFull()), 6_000)
         assertEquals(CopyFailure.PhoneFull, status.failure)
         assertEquals("said until a copy works", CopyFailure.PhoneFull, status.after(LinkState.Failed(LinkLost()), 7_000).failure)
-        assertTrue(status.needsHim)
-        assertFalse(status.copied(8_000).needsHim)
+        assertNull(status.copied(8_000).failure)
     }
 
     @Test fun anotherOmiStartsWithNothingKnownOfTheLast() = runBlocking {

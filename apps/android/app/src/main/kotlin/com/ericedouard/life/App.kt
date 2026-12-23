@@ -134,7 +134,7 @@ class App(application: Application) : AndroidViewModel(application) {
     var design by mutableStateOf(Design.builtIn)
         private set
     val voice = OwnerVoice(store::ownerVoice, store::api, store.scope)
-    val sleptComputer = SleptComputer(viewModelScope) { store.settingsModel.landed + thread.pagesRead }
+    val sleptComputer = SleptComputer(viewModelScope) { store.settingsModel.landed }
     val look = LookChanges(store::api, viewModelScope, ::tookLook)
 
     init {
@@ -143,6 +143,8 @@ class App(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             store.pairing.status.map { it.isPairedWithLife }.distinctUntilChanged().drop(1).collect { if (!it) forget() }
         }
+        // His thread was read after Sleep now: the computer may be awake, and its settings say how.
+        viewModelScope.launch { snapshotFlow { thread.pagesRead }.collect { if (sleptComputer.isAsleep) store.settingsModel.refresh() } }
         // Said on another phone, or in Settings.
         viewModelScope.launch {
             store.settings.phone.map { it.hasNoPendant }.distinctUntilChanged().collect { it?.let(setup::setNoPendant) }
@@ -202,6 +204,7 @@ class App(application: Application) : AndroidViewModel(application) {
         look.forget()
         voice.forget()
         sleptComputer.forget()
+        store.pairedApps.forget()
         withContext(Dispatchers.IO) { store.reads.dropOthers() }
     }
 
