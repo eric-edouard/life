@@ -1,6 +1,6 @@
 # Sources of truth
 
-Start with the [current brief](../../.claude/skills/life-design/SKILL.md). Everything else is a lookup, not a reading list.
+Start with the [current brief](../../.claude/skills/life-ui-ux-design/SKILL.md). Everything else is a lookup, not a reading list.
 
 1. [Product](../product.md), [privacy](../../SECURITY.md), [acts and sends](../../.claude/rules/acts-and-sends.md) — constraints on every design.
 2. [Picked scenes](README.md) — picked scenes by scope; newest explicit pick wins, even before implementation.

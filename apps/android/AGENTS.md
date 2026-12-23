@@ -211,7 +211,7 @@ more case of `App.openRef`.
   front tells too. A first look notifies nothing. What he was told belongs to the pairing, and pairing again takes the
   old one's notifications down. The app and the service share one connector client (`Store.api`): two refreshing apart
   would end the pairing.
-- The brand is Life's (`assets/brand/tokens.css`, `.claude/skills/life-design/SKILL.md`): colours copied in
+- The brand is Life's (`assets/brand/tokens.css`, `.claude/skills/life-ui-ux-design/SKILL.md`): colours copied in
   `ui/Brand.kt`, the system sans to read, IBM Plex Mono bundled to count (OFL, licence in `fonts/`), no borders but the
   draft's dashed outline.
 

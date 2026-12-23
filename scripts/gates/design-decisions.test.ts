@@ -128,7 +128,7 @@ const checks: Record<string, () => void> = {
     expect(lifeThreadItems).toContain('subtitle: "Nothing\'s waiting on you."');
   },
   "brief-authority": () => {
-    const brief = read(".claude/skills/life-design/SKILL.md");
+    const brief = read(".claude/skills/life-ui-ux-design/SKILL.md");
     expect(brief).toContain("Newest explicit pick wins within scope");
     expect(brief).toContain("Label gaps picked/not built");
   },
@@ -483,7 +483,7 @@ const checks: Record<string, () => void> = {
     });
   },
   "latest-suggestions": () => {
-    expect(read(".claude/skills/life-design/SKILL.md")).toContain(
+    expect(read(".claude/skills/life-ui-ux-design/SKILL.md")).toContain(
       "follow-ups only under latest answer; no rotating empty-field suggestions"
     );
   },
@@ -516,7 +516,7 @@ const checks: Record<string, () => void> = {
     );
   },
   "messaging-not-doing-scope": () => {
-    expect(read(".claude/skills/life-design/SKILL.md")).toContain(
+    expect(read(".claude/skills/life-ui-ux-design/SKILL.md")).toContain(
       "Messaging's chats are his real chats"
     );
   },

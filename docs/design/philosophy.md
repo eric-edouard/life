@@ -1,7 +1,7 @@
 # Design decision history
 
 This is the dated ledger of the owner’s design decisions and their rationale, not a current rulebook or reading requirement.
-Use the [life-design brief](../../.claude/skills/life-design/SKILL.md) for current rules. The older entries below stay as
+Use the [life-ui-ux-design brief](../../.claude/skills/life-ui-ux-design/SKILL.md) for current rules. The older entries below stay as
 recorded; supersession notes point to the later decision and qualify only the affected scope. Record new picks here
 and update the brief in the same change. Product and brand semantics live in [product.md][product] and [brand.md][brand].
 
@@ -667,7 +667,7 @@ His rulings of 8 Dec 2026 (`docs/plans/2026-12-08-chats-tab/decisions.md`), word
 - Words on controls: keep destination words ("Maps", "Open app") where they clarify the action, and the approved worded exceptions (answers, confirms, quick edits, Later, Tell Life, Allow/Why?); icons elsewhere. <!-- picks: destination-words -->
 - Phone permissions: [picked list in the thread](2026-11-29-setup-permissions/index.html), Allow and Why? in each row, Why? expands in place, microphone during setup, and both iOS location asks explained. <!-- picks: permission-reason -->
 - Typed blocks: semantic content kinds only, extend an existing block or items ref first; see [the thread decision](#the-thread) (30 Nov). <!-- picks: semantic-answers -->
-- Brief consolidation: the latest explicit pick governs its scope, even if not yet in App v4 or Swift; implementation gaps are tracked separately. The life-design skill is the current brief. <!-- picks: brief-authority -->
+- Brief consolidation: the latest explicit pick governs its scope, even if not yet in App v4 or Swift; implementation gaps are tracked separately. The life-ui-ux-design skill is the current brief. <!-- picks: brief-authority -->
 
 #### Checked picks
 
@@ -701,7 +701,7 @@ The scene illustrates the behavior named here. Other choices in that scene keep 
 | `messaging-full-history` | approved | A chat page scrolls its whole history, paged, opening on the newest; the chat strip stays bounded | [ChatPage](../../apps/ios/Life/Messaging/ChatPage.swift) |
 | `messaging-network-reactions` | approved | A chat page shows the network's reactions, any emoji, in colour | [ReactionPills](../../apps/ios/Life/Messaging/MessagingComponents.swift) |
 | `messaging-offline-muted` | superseded by `stacking-toasts` | Out of reach, every Messaging screen shows the one out-of-reach mark inline at its top with Messaging's line, never a toast | [MessagingTab](../../apps/ios/Life/Messaging/MessagingTab.swift) |
-| `messaging-not-doing-scope` | approved | "Not doing: many conversations" means AI-chat conversations, never his real chats | [Current brief](../../.claude/skills/life-design/SKILL.md) |
+| `messaging-not-doing-scope` | approved | "Not doing: many conversations" means AI-chat conversations, never his real chats | [Current brief](../../.claude/skills/life-ui-ux-design/SKILL.md) |
 | `draft-ready-notification` | approved | A chat draft notifies "Draft for X is ready", every bubble whole; the tap lands on its chat page, its name and Life's spinner first, never the last screen; messages never notify | [DraftLandingPage](../../apps/ios/Life/Messaging/DraftLandingPage.swift) |
 | `one-loading-look` | approved | First loads: what is known at once, then Life's spinner centred after 0.3 s, then the content in order; no made-up placeholder and no system indicator | [PageLoading](../../apps/ios/Life/DesignSystem/PageLoading.swift) |
 | `messaging-message-menu` | approved | A long-pressed message lifts with the reaction bar over it and Reply, Edit, Unsend, Forward…, Translate as its chat takes them; a swipe right replies; every send goes as his card's answer | [ChatPage](../../apps/ios/Life/Messaging/ChatPage.swift) |
@@ -750,7 +750,7 @@ The scene illustrates the behavior named here. Other choices in that scene keep 
 | `latest-suggestions` | approved | Follow-ups belong under the latest answer. Rotating suggestions in the empty field are superseded. The brief carries both parts. | [Thread](2026-11-28-turn-by-turn-v3/index.html) |
 | `rotating-field` | approved, pending | App v4 still rotates empty-field suggestions on a timer. Remove that rotation when the prototype adopts the 30 Nov decision. | [App v4][v4] |
 | `faces-stay` | approved | A `which_person` block draws its faces on every turn; only the latest takes a tap; earlier tiles fade but the picked one. | [WhichPersonBlock](../../apps/ios/Life/Blocks/WhichPersonBlock.swift) |
-| `brief-authority` | approved | The current brief governs new work; dated history records supersessions. | [Current brief](../../.claude/skills/life-design/SKILL.md) |
+| `brief-authority` | approved | The current brief governs new work; dated history records supersessions. | [Current brief](../../.claude/skills/life-ui-ux-design/SKILL.md) |
 
 ### 29 Nov 2026
 
@@ -782,7 +782,7 @@ The scene illustrates the behavior named here. Other choices in that scene keep 
   answer's content) rather than whole apps. Chat replies get their own exploration: three variations of the one chat
   component.
 - Top controls on the iPhone Duo all on the right, in every posture; on a regular iPhone the count left, the pendant
-  right. The life-design skill holds the rules in force.
+  right. The life-ui-ux-design skill holds the rules in force.
 - Cards: one main button with the rest as small pills; the middle of a card drawn its own way per kind; shown: what
   happens if he doesn't answer, Life's plan steps, the sources read, next suggestions. One shape for every card or a
   shape per kind is explored in variations on App v4's data, unfolding on a tap.

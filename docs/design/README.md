@@ -17,7 +17,7 @@ The older turn by turn pages share [`2026-11-27-turns.css`](2026-11-23-chat-firs
 
 | Design | What it is |
 |---|---|
-| [Current design brief](../../.claude/skills/life-design/SKILL.md) | The one current rulebook |
+| [Current design brief](../../.claude/skills/life-ui-ux-design/SKILL.md) | The one current rulebook |
 | [Sources of truth](sources-of-truth.md) | Ordered lookup links, only as needed |
 
 ## Prototype
