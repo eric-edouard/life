@@ -33,12 +33,14 @@ const RUN = {
   userMessageId: "id_2",
 };
 
-/** How often the session was unloaded between a first main session turn that left `left` (or a failed read) and the next. */
+/** How often the session was unloaded between a first main session turn that left `left` (or a read that failed or never answered) and the next. */
 async function unloadsAfter(
-  left: Partial<T3Projection> | Error,
+  left: Partial<T3Projection> | Error | "never answered",
   over: Parameters<typeof t3TestAgent>[0] = {}
 ) {
-  const f = fakeT3Runtime();
+  const f = fakeT3Runtime({
+    quietReadLimitMs: left === "never answered" ? 0 : undefined,
+  });
   const { clientOf } = f.deps;
   let unloads = 0;
   // The end-of-turn read is the first; the next turn's own starts clean.
@@ -55,10 +57,14 @@ async function unloadsAfter(
         if (left instanceof Error && reads === 1) {
           throw left;
         }
+        if (left === "never answered" && reads === 1) {
+          return await Promise.withResolvers<never>().promise;
+        }
         return {
           ...(await client.projection(threadId)),
-          runs: [RUN],
-          ...(left instanceof Error || reads > 1 ? {} : left),
+          ...(typeof left === "string" || left instanceof Error || reads > 1
+            ? {}
+            : left),
         };
       },
       unloadThread: () => {
@@ -94,6 +100,17 @@ test("a turn that left nothing keeps its session, whatever it ran before", async
   ).toBe(0);
 });
 
+test("a run under way, or a newer one than the turn's, ends the session", async () => {
+  // T3 lists no background work while a run is active: a result's own run, or his message from T3's app.
+  for (const status of ["queued", "preparing", "running", "waiting"]) {
+    const next = { ...RUN, id: "run_2", ordinal: 2, status };
+    expect(await unloadsAfter({ runs: [RUN, next] })).toBe(1);
+  }
+  const over = { ...RUN, id: "run_2", ordinal: 2 };
+  expect(await unloadsAfter({ runs: [over, RUN] })).toBe(1);
+  expect(await unloadsAfter({ runs: [] })).toBe(1);
+});
+
 test("background work still under way ends the session", async () => {
   const task = { id: "t", kind: "monitor" };
   expect(
@@ -102,7 +119,7 @@ test("background work still under way ends the session", async () => {
     })
   ).toBe(1);
   for (const type of ["command_execution", "dynamic_tool", "subagent"]) {
-    for (const status of ["pending", "running", "waiting"]) {
+    for (const status of ["pending", "running", "waiting", "idle", "new"]) {
       expect(await unloadsAfter({ turnItems: [item({ status, type })] })).toBe(
         1
       );
@@ -116,8 +133,12 @@ test("background work still under way ends the session", async () => {
   ).toBe(1);
 });
 
-test("a failed read, and a row Life can't read, end the session", async () => {
+test("a read that failed or took too long, a missing list and a row Life can't read end the session", async () => {
   expect(await unloadsAfter(new Error("projection failed"))).toBe(1);
+  expect(await unloadsAfter("never answered")).toBe(1);
+  expect(await unloadsAfter({ providerThreads: [] })).toBe(1);
+  expect(await unloadsAfter({ subagents: undefined })).toBe(1);
+  expect(await unloadsAfter({ runs: [{ id: "run_1" }] })).toBe(1);
   expect(await unloadsAfter({ providerThreads: [{ id: "pt_1" }] })).toBe(1);
   expect(await unloadsAfter({ turnItems: [{ id: "item_1" }] })).toBe(1);
   expect(await unloadsAfter({ subagents: [{ status: "completed" }] })).toBe(1);

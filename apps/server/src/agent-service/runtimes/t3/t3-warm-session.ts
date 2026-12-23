@@ -1,11 +1,17 @@
 import type { T3Projection } from "./t3-wire";
-import { T3ProviderThread, T3Subagent, T3TurnItem } from "./t3-wire";
+import {
+  IS_RUN_END,
+  T3ProviderThread,
+  T3Run,
+  T3Subagent,
+  T3TurnItem,
+} from "./t3-wire";
 
 // Whether a main session's Claude process may stay warm after its turn: only one with nothing left to act on its own.
 
-/** T3's statuses of work under way (`isOrchestrationV2WorkActive`). */
-const ACTIVE = new Set(["pending", "running", "waiting"]);
-/** The turn items T3 counts as background work while they are active. */
+/** T3's statuses of an item or a subagent that is over; any other, one Life doesn't know included, may still act. */
+const SETTLED = new Set(["cancelled", "completed", "failed", "interrupted"]);
+/** The turn items T3 counts as background work until they settle. */
 const BACKGROUND_ITEMS = new Set([
   "command_execution",
   "dynamic_tool",
@@ -20,27 +26,39 @@ const SELF_WAKING_TOOLS = new Set(["CronCreate", "ScheduleWakeup"]);
 
 /**
  * Why the thread `projection` shows can't be kept warm after the turn that ran `runIds`, none when nothing of it is
- * left: no background task, command, tool or subagent under way, no wake it planned for itself. A row Life can't read
- * throws, as a failed read would: what it says is unknown.
+ * left: the turn's runs are the newest and every run has ended (while one is active, T3 lists no background work), no
+ * background task, command, tool or subagent unsettled, no wake it planned for itself. What Life can't read throws or
+ * is a reason, as a failed read would be: what it says is unknown.
  */
 export function whyNotKeptWarm(
   projection: T3Projection,
   runIds: ReadonlySet<string>
 ): string | undefined {
+  const runs = T3Run.array().parse(projection.runs);
   const threads = T3ProviderThread.array().parse(projection.providerThreads);
   const items = T3TurnItem.array().parse(projection.turnItems);
-  const subagents = T3Subagent.array().parse(projection.subagents ?? []);
+  const subagents = T3Subagent.array().parse(projection.subagents);
+  if (runs.some((r) => !IS_RUN_END.has(r.status))) {
+    return "an active run";
+  }
+  const newest = runs.toSorted((a, b) => a.ordinal - b.ordinal).at(-1);
+  if (!(newest && runIds.has(newest.id))) {
+    return "a newer run than the turn's";
+  }
+  if (threads.length === 0) {
+    return "no provider thread";
+  }
   if (threads.some((t) => t.pendingBackgroundTasks.length > 0)) {
     return "a background task";
   }
   const item = items.find(
-    (i) => BACKGROUND_ITEMS.has(i.type) && ACTIVE.has(i.status)
+    (i) => BACKGROUND_ITEMS.has(i.type) && !SETTLED.has(i.status)
   );
   if (item) {
-    return `an active ${item.type}`;
+    return `an unsettled ${item.type}`;
   }
-  if (subagents.some((s) => ACTIVE.has(s.status))) {
-    return "an active subagent";
+  if (subagents.some((s) => !SETTLED.has(s.status))) {
+    return "an unsettled subagent";
   }
   const waking = items.find(
     (i) =>

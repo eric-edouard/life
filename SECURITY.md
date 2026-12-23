@@ -230,7 +230,8 @@ other script. Life's two tool servers reach the thread through T3's own MCP
 gateway under a key Life arms for one turn and disarms at its end (`host.armMcpDoors`, T3 patch 0015), so a call
 outliving its turn is refused, never served under the next turn's key. A healthy main session stays loaded between his turns,
 only when T3's own record, read after the turn, shows nothing left that could act by itself (`whyNotKeptWarm`), and no
-Claude session there can schedule a job of its own (`CLAUDE_CODE_DISABLE_CRON`);
+Claude session there can schedule a job of its own (`CLAUDE_CODE_DISABLE_CRON`), unless his own Claude settings turn scheduled jobs back
+on: a turn that made one is then unloaded, but one made by a subagent is not seen;
 every worker, `reads` turn and failed or stopped turn is unloaded. A session with no claimed turn gets an empty key, which arms nothing and authenticates nowhere.
 Real Claude Code delegating to real Codex on the embedded T3 (`t3-delegation.test.ts`, 19 Dec 2026): a waited local task
 let through; the child's Life call authenticated as the root's turn with its own key; its send refused by the guard

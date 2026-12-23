@@ -55,6 +55,8 @@ export interface T3TurnDeps {
   newId: () => string;
   /** Max time to wait after a completed main-session turn for T3's prompt suggestion before detaching (default 5 s). */
   promptSuggestionWaitMs?: number;
+  /** How long the read that decides whether a session stays warm may take before it is unloaded instead (default 5 s). */
+  quietReadLimitMs?: number;
   /** The in-turn spending stop of a turn under `agentToolConnection`. */
   spendingStop: typeof inTurnSpendingStop;
   /** What a running turn cost so far at its model's list price (`<instance>:<model>`). */
@@ -666,9 +668,15 @@ export async function runT3Turn(
     });
     /** Whether the ended turn left nothing in its session that acts by itself. */
     const isLeftQuiet = async () => {
+      const late = Promise.withResolvers<never>();
+      // His next ask waits for this: never the client's own minute.
+      const limit = setTimeout(
+        () => late.reject(new Error("the thread's read took too long")),
+        deps.quietReadLimitMs ?? 5000
+      );
       try {
         const why = whyNotKeptWarm(
-          await r.client.projection(threadId),
+          await Promise.race([r.client.projection(threadId), late.promise]),
           new Set(followers.flatMap((f) => f.runId ?? []))
         );
         if (why !== undefined) {
@@ -683,6 +691,8 @@ export async function runT3Turn(
       } catch (error) {
         observed("warm session read")(error);
         return false;
+      } finally {
+        clearTimeout(limit);
       }
     };
     // Disarm host MCP doors immediately (aborting any open relay and reporting quiescence), then stop left tasks

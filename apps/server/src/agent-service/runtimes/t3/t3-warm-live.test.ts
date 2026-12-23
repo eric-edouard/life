@@ -291,10 +291,13 @@ test.skipIf(!isLive)(
         false
       );
 
-      // A command left in the background ends the process: nothing of this turn acts in the next.
-      const leaving = await life.turn("trn_leaving", "CALL-Bash", first.ref);
-      expect(leaving.unloads).toBe(1);
+      // A command left in the background ends the process, by Life's unload or T3's own stop: the next turn's greets
+      // the servers anew, as the first did, so nothing of this turn acts in it.
+      await life.turn("trn_leaving", "CALL-Bash", first.ref);
       const last = await life.turn("trn_last", CONTEXT, first.ref);
+      const greeting = first.heard[0]?.method;
+      expect(greeting).not.toBe("tools/call");
+      expect(last.heard[0]?.method).toBe(greeting);
       expect(last.calls).toEqual(["mcp trn_last"]);
     } finally {
       await life.stop();

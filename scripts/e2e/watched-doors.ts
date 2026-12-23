@@ -1,5 +1,5 @@
 // A loopback MCP front for the warm session's live check (`t3-warm-live.test.ts`): each request is recorded with its key
-// and whether its answer is still open, then served by `serve`.
+// and whether its answer is still open, then served by `serve`. Life's own spending reports are answered, not recorded.
 
 /** One request a door heard. */
 export interface DoorRequest {
@@ -24,6 +24,9 @@ export function watchedDoors(
     async fetch(req) {
       const body = await req.text();
       const path = new URL(req.url).pathname.split("/")[1] ?? "";
+      if (path === "spending") {
+        return Response.json({ stop: null });
+      }
       const key = (req.headers.get("authorization") ?? "").slice(
         "Bearer ".length
       );
