@@ -13,11 +13,12 @@ import UIKit
     /// Each drawn message's frame in the content, as last laid out.
     var frames: [MessageRef: CGRect] = [:]
 
-    /// Puts the foot right over the field, at once. By the offset: `scrollTo` does nothing to a position already set to
-    /// the bottom. By UIKit's own measures: SwiftUI's leave out the room it keeps over a chat shorter than the screen.
-    func moveToFoot() {
+    /// Puts the foot right over the `field`'s room, at once. By the offset: `scrollTo` does nothing to a position already
+    /// set to the bottom. From UIKit's offset: SwiftUI's leaves out the room it keeps over a chat shorter than the
+    /// screen; with SwiftUI's `field`: UIKit's is a beat late when the field grows.
+    func moveToFoot(over field: CGFloat) {
         guard let scroll else { return }
-        let inSight = scroll.contentOffset.y + scroll.bounds.height - scroll.adjustedContentInset.bottom
+        let inSight = scroll.contentOffset.y + scroll.bounds.height - field
         let off = scroll.contentSize.height - inSight
         if abs(off) >= 1 { scroll.contentOffset.y += off }
     }

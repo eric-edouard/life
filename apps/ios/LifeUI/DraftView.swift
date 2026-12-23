@@ -341,7 +341,10 @@ public struct DraftView: View {
                         .asymmetric(
                             insertion: .opacity.combined(with: .offset(y: -Metrics.Spacing.xl))
                                 .animation(Motion.turn.delay(Double(i) * DraftReveal.beat)),
-                            removal: .identity),
+                            // Rewritten into fewer, it folds back into the one above; sent, its message took its place.
+                            removal: isRedrafting
+                                ? .opacity.combined(with: .offset(y: -Metrics.Spacing.xl)).animation(Motion.yields)
+                                : .identity),
                         reduced: .asymmetric(insertion: Motion.fade, removal: .identity)
                     )
                     .zIndex(-Double(i))

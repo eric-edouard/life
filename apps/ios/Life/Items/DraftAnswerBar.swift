@@ -57,7 +57,10 @@ struct DraftAnswerBar: View {
                 // One container, no closer than they stand: neighbours never melt into each other.
                 GlassEffectContainer(spacing: Metrics.Spacing.zero) {
                     RightFlow(spacing: Metrics.Spacing.zero, lineSpacing: Metrics.Spacing.zero) {
-                        if state == .redrafting { rewritingStep.appears(Motion.fade) }
+                        if state == .redrafting {
+                            rewritingStep.appears(
+                                .asymmetric(insertion: Motion.fade, removal: .opacity.animation(Motion.yields)))
+                        }
                         ForEach(state.controls, id: \.self) { control(for: $0).appears(Motion.fade) }
                     }
                 }
