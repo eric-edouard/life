@@ -45,12 +45,17 @@ struct ProfilePage: View {
 
     var body: some View {
         SettingsScroll {
-            switch part {
-            case .called: field("Your name", initial: profile?.called) { .called($0) }
-            case .about: field("A short note about you", initial: profile?.about) { .about($0) }
-            case .mayKeep: field("What Life may and may not keep", initial: profile?.mayKeep) { .mayKeep($0) }
-            case .goals: GoalsEditor(goals: profile?.goals ?? [])
-            case .languages: LanguagesEditor(initial: profile?.languages ?? [])
+            // An editor starts from what is stored: opened on nothing, its Save would replace it.
+            if let profile {
+                switch part {
+                case .called: field("Your name", initial: profile.called) { .called($0) }
+                case .about: field("A short note about you", initial: profile.about) { .about($0) }
+                case .mayKeep: field("What Life may and may not keep", initial: profile.mayKeep) { .mayKeep($0) }
+                case .goals: GoalsEditor(goals: profile.goals)
+                case .languages: LanguagesEditor(initial: profile.languages)
+                }
+            } else {
+                ReadWait(state: settings[""])
             }
             if let failure { Text(failure).font(.line).foregroundStyle(Palette.flag) }
         }

@@ -818,13 +818,11 @@ struct RootView: View {
             thread.scroll.go(.bottom)
         case .share: showShare()
         case .talk:
-            let isHisTap = isInApp || TalkToLifeIntent.isOpening
-            TalkToLifeIntent.isOpening = false
             // Onboarding has no field; a draft being edited or a name being typed keeps its own.
             guard !showsDedicatedOnboarding, cards.draftEdit() == nil, cards.naming == nil else { return }
             toThread(animated: false)
             thread.scroll.go(.bottom)
-            startsTalking = isHisTap
+            startsTalking = isInApp
         case .pendant:
             show(.pendant)
         case .pendantPair:
@@ -1066,6 +1064,8 @@ struct RootView: View {
     /// app, so a place in Settings opens over where he is, and back returns there.
     private func openAppURL(_ url: URL, isInApp: Bool = false) {
         let offer: PairOffer? = PairOffer(link: url)
+        let isTalkTap = TalkToLifeIntent.isOpening
+        TalkToLifeIntent.isOpening = false
         switch LinkAction(url: url, isPairLink: offer != nil, isPairing: life.pairOffer?.phase == .pairing) {
         case .pair:
             guard let offer else { return }
@@ -1084,7 +1084,7 @@ struct RootView: View {
             if isInApp, !showsDedicatedOnboarding, door.modals.isEmpty, case .settings(let key?) = screen {
                 door.openPage(SettingsPlace(key), in: settings.value, zoomFrom: nil)
             } else {
-                openScreen(screen, isInApp: isInApp)
+                openScreen(screen, isInApp: isInApp || (isTalkTap && screen == .talk))
             }
         case .ignore: break
         }

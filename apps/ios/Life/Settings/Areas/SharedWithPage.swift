@@ -25,6 +25,8 @@ struct SharedWithPage: View {
                 case .apple: apple(view)
                 case .developer: EmptyView()
                 }
+            } else if view != nil, agentsRead.value == nil {
+                ReadWait(state: agentsRead[""])
             } else if view != nil {
                 Text("Nothing is shared with it now.").font(.titleLight).foregroundStyle(Palette.muted)
             } else {
