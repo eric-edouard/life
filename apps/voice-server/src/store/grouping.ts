@@ -110,7 +110,7 @@ export function groupingSpans(
         overlapping(timelineSpans.startAt, timelineSpans.endAt, bounds)
       )
     )
-    .orderBy(asc(timelineSpans.startAt))
+    .orderBy(asc(timelineSpans.startAt), asc(timelineSpans.firstPage))
     .all();
 }
 

@@ -401,6 +401,15 @@ extension Array {
     let windows = try detector.windows(start: start, millis: Int64(samples.count / 16))
     #expect(windows.prefix(3).allSatisfy { $0.activity == .speech })
     #expect(windows.suffix(3).allSatisfy { $0.activity == .silence })
+
+    // Leave both recurrent state and an incomplete frame behind before the next file.
+    try detector.append(Array(samples.prefix(777)))
+    try detector.reset()
+    let fresh = try SileroDetector()
+    let next = Array(samples.prefix(4096))
+    try detector.append(next)
+    try fresh.append(next)
+    #expect(detector.probabilities == fresh.probabilities)
 }
 
 @Test func manifestFollowsSidecarWritesAndRemovals() throws {

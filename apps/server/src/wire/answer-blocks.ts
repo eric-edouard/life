@@ -98,20 +98,43 @@ export const BLOCKS = {
       "whenever he asks where somewhere is or how to get there (his dentist, a shop, a hotel), the likeliest one (the one he goes to, else the nearest to where he is), never words alone: its `name` and `address`, from Life or, when Life has no address, the web; the phone opens the maps",
     since: 1,
   },
-  /** Life's question's likely answers, each sent as his words on a tap; `recommended`, one of them, drawn first. */
+  /**
+   * Life's question's likely answers, each sent as his words on a tap; `recommended`, one of them, drawn first. It stays
+   * open until his tap or `settles`, the older questions Life now knows the answer of, by entry (`openQuestionsOf`);
+   * alone, it draws nothing. `how`: how Life knows.
+   */
   question: {
     body: z
       .object({
-        answers: z.array(z.string().trim().min(1).max(80)).min(2).max(4),
+        answers: z
+          .array(z.string().trim().min(1).max(80))
+          .min(2)
+          .max(4)
+          .optional(),
         recommended: z.string().trim().min(1).max(80).optional(),
+        settles: z
+          .array(
+            z
+              .object({
+                entry: z.int().min(1),
+                how: z.string().trim().min(1).max(120).optional(),
+              })
+              .strict()
+          )
+          .min(1)
+          .max(20)
+          .optional(),
       })
       .strict()
-      .refine((q) => !q.recommended || q.answers.includes(q.recommended), {
+      .refine((q) => q.answers !== undefined || q.settles !== undefined, {
+        message: "a question has `answers`, `settles` or both",
+      })
+      .refine((q) => !q.recommended || q.answers?.includes(q.recommended), {
         message: "`recommended` is one of `answers`",
       }),
     example: { answers: ["Yes", "No"], recommended: "Yes" },
     guide:
-      "2 to 4 short `answers` he may tap, each sent as his words, optional `recommended`, one of them",
+      "the question itself in the words just before it, then 2 to 4 short `answers` he may tap, each sent as his words, optional `recommended`, one of them; one question an answer. It stays tappable while the conversation goes on. `settles`, `[{entry, how}]`: Life's open questions whose answer is now known, or that no longer matter, `how` a few words on how Life knows; a block with `settles` alone shows nothing",
     since: 1,
   },
   /**
@@ -262,6 +285,15 @@ export type VisualBody = z.infer<(typeof BLOCKS)["visual"]["body"]>;
 /** A checked block's visual body, if it is a visual. */
 export const visualOf = (b: AnswerBlock): VisualBody | undefined =>
   b.kind === "visual" ? BLOCKS.visual.body.safeParse(b.body).data : undefined;
+
+/** A question block's body as checked. */
+export type QuestionBody = z.infer<(typeof BLOCKS)["question"]["body"]>;
+
+/** A checked block's question body, if it is a question. */
+export const questionOf = (b: AnswerBlock): QuestionBody | undefined =>
+  b.kind === "question"
+    ? BLOCKS.question.body.safeParse(b.body).data
+    : undefined;
 
 /** The refs a block names (`life:` dropped): what must open for it to be drawn. */
 export function blockRefsOf(b: AnswerBlock): string[] {

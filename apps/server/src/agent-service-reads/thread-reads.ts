@@ -41,6 +41,7 @@ export const deletedThreadEntriesOf = (
     .all(JSON.stringify([...gone]));
 
 interface OwnerAskRow {
+  askKey: string | null;
   id: number;
   screen: string | null;
   words: string;
@@ -216,7 +217,7 @@ export const recentOwnerAsksBefore = (
 ): OwnerAskRow[] =>
   db
     .query<OwnerAskRow, [number]>(
-      `select id, words, screen from thread_entry where id < ? and deleted_at is null and turn_id is not null and words != '' order by id desc limit 10`
+      `select id, ask_key as askKey, words, screen from thread_entry where id < ? and deleted_at is null and turn_id is not null and words != '' order by id desc limit 10`
     )
     .all(entry);
 

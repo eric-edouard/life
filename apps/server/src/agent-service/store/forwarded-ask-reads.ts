@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 
 import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
+import { isQuestionAskKey } from "../../agent-service-reads/open-questions";
 import { currentSubjectOf } from "../../agent-service-reads/requested-work";
 import { shownEntryOf } from "../../agent-service-reads/thread-reads";
 import { notDone } from "../../core/refused";
@@ -49,6 +50,16 @@ export const threadEntryScreenOf = (db: Database, entryId: number) =>
       "select screen from thread_entry where id = ?"
     )
     .get(entryId)?.screen;
+
+/** Whether thread entry `entryId` holds his tap on words Life wrote, never words of his own. */
+export const isTappedEntry = (db: Database, entryId: number) =>
+  isQuestionAskKey(
+    db
+      .query<{ askKey: string | null }, [number]>(
+        "select ask_key as askKey from thread_entry where id = ?"
+      )
+      .get(entryId)?.askKey ?? null
+  );
 
 /** His screen as entry kept it with his ask (`openEntry` writes it), or nothing; its `title` is the open thing's, never his words. */
 export const screenOf = (stored: string | null | undefined) => {
