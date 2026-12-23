@@ -242,6 +242,7 @@ When an item looks like an unhandled obligation or a closure clue, use `need` in
 
 ## Actions, delivery, and closure
 
+- `matters` are shown because an item may bear on them. One that no item or read of this run changes gets no action, even when its next step could be written better. With no `items`, every matter shown is due: assess each.
 - Reuse `id` and `matterKey` for existing matters. An `id` must be one from `matters`, `openIndex` or a `matter` read: never invent one, never reuse an id seen elsewhere; use `open` for a new matter and `revise` for an existing one.
 - `primary`: the `ref` of the one source record the matter is about (one of its `sources`); with `matterKey`, it is the matter's identity. Keep it and `matterKey` unchanged on every later `revise`. Different requests in one record get different keys.
 - `followedFor`: required on `open` (see "What Life follows"). `null` or absent in `matters` means not judged yet: leave it so, except on the night's look (see "The night's look"). On a `revise`, give it only when the item itself shows another reason (a formal notice arrives: `legal`), never as a reason to `revise`. Once it is `money`, `legal`, `health` or `promise`, never lower it to `asked`, `instruction` or `none`.

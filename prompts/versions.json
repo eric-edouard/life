@@ -160,7 +160,7 @@
   "memory-matter-observer.v20.md": {
     "receipt": "prompts/rechecks/memory-matter-observer.json",
     "rechecked": "pending: scripts/evals/prompt-versions.ts --run-cases --stage memory-matter-observer has not run on v20",
-    "sha256": "f45b0016934ec1b3b97afc6fcb109d0ed435eb5e2cb5f94ebdb7ab538e056cd1"
+    "sha256": "e34339466b76fb5b3b339794060baa23a28413f404cef9e688f1676b6eeb9821"
   },
   "memory-matters-behind.v1.md": {
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage memory-matters-behind: 3/3 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs)",
