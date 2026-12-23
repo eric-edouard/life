@@ -390,6 +390,14 @@ public final class ChatPageStore {
         } else if let chat = chats.first {
             points[chat] = page.readThrough.mine
         }
+        // What he answered he had read, in the network's own app: no line over a message older than his last one there.
+        guard page.later == nil else { return points }
+        for (chat, mine) in points {
+            for message in page.messages where message.chat == chat {
+                if message.id == mine { break }
+                if message.fromMe { points[chat] = message.id; break }
+            }
+        }
         return points
     }
 

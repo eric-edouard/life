@@ -8,11 +8,11 @@ struct ChatPageBar: ViewModifier {
     @Environment(\.isEveryAppInstalled) private var isEveryAppInstalled
     /// The page's width, and where the head's words begin and must end, all as the bar laid them out: on the Duo the
     /// clock and the island share its row, which no width says.
-    @State private var width: CGFloat = 0
+    @State private var width = Self.windowWidth
     @State private var start: CGFloat?
     @State private var end: Measured?
-    /// The name's room once the bar stands still.
-    @State private var settled: Measured?
+    /// The name's room on this page, by how the bar is laid out: the name opens in it, and only ever gives some back.
+    @State private var rooms: [[CGFloat]: CGFloat] = [:]
     /// The room found, by the page's width and how many apps stand beside it: the next chat opens with it.
     @MainActor private static var known: [[CGFloat]: CGFloat] = [:]
     private var key: [CGFloat] { [width, CGFloat(opens.count)] }
@@ -22,29 +22,42 @@ struct ChatPageBar: ViewModifier {
         let key: [CGFloat]
     }
 
+    private var wordsRoom: CGFloat { rooms[key] ?? Self.known[key] ?? expected }
+
     private var fitted: ChatPageHead {
         var head = head
-        head.wordsRoom = (settled?.key == key ? settled?.at : nil) ?? Self.known[key] ?? careful
+        head.wordsRoom = wordsRoom
         return head
     }
 
-    /// Before it is measured, less than any bar leaves: the bar folds apps it has no room for into "…", and then says
-    /// no more where they stood.
-    private var careful: CGFloat {
-        let taken = CGFloat(opens.count + 2) * (Metrics.tapTarget + Metrics.Spacing.m) + Self.gap
-        return min(max(width - taken - ChatPageHead.besideWords, 0), ChatPageHead.firstWords)
+    /// What the bar leaves the name between Back and the apps, right from the first frame: a long name never opens cut and
+    /// then grows (the owner, 23 Dec 2026). On a page wider than any iPhone but the Duo's, less by what may share its
+    /// row: the bar folds apps it has no room for into "…", and then says no more where they stood.
+    private var expected: CGFloat {
+        let edges = 2 * Metrics.Spacing.l + Metrics.tapTarget + Metrics.Spacing.m
+        let shared = width > Self.widestPlain ? Metrics.tapTarget + Metrics.Spacing.m : 0
+        let taken = edges + (opens.isEmpty ? 0 : ChatOpenButtons.width(of: opens.count) + Self.gap) + shared
+        return max(width - taken - ChatPageHead.besideWords, 0)
     }
 
     /// From the head's leading edge to the apps, past a small gap; nil before the bar is laid out.
     private var room: CGFloat? {
         let apps = end?.key == key ? end?.at : nil
         guard let start, let end = opens.isEmpty ? width - Metrics.Spacing.l : apps, end > start else { return nil }
-        return max(end - start - Self.gap - ChatPageHead.besideWords, 0)
+        return max(end - start - (opens.isEmpty ? 0 : Self.gap) - ChatPageHead.besideWords, 0)
     }
-    /// The least between the head's glass and the apps', the apps' own margin in it.
-    private static let gap = Metrics.Spacing.xl
+    /// The least between the head's glass and the apps'.
+    private static let gap = Metrics.Spacing.l
+    /// The widest iPhone's page, the Duo's aside.
+    private static let widestPlain: CGFloat = 440
 
     private static let rest = Duration.milliseconds(300)
+
+    /// Before the page is laid out, its window's.
+    private static var windowWidth: CGFloat {
+        UIApplication.shared.connectedScenes.lazy.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.bounds.width
+            ?? 0
+    }
 
     /// The networks whose app is on the phone; one whose link isn't read yet keeps its place.
     private var opens: [ChatNetworkOpen] {
@@ -63,8 +76,10 @@ struct ChatPageBar: ViewModifier {
         .task(id: key + [room ?? 0]) {
             guard let room, (try? await Task.sleep(for: Self.rest)) != nil else { return }
             Self.known[key] = room
-            Motion.animate(Motion.standard) { settled = Measured(at: room, key: key) }
+            // Less than it opened with: the apps would fold away. More: the next chat's, this one's name stands still.
+            if room < wordsRoom - 1 { Motion.animate(Motion.standard) { rooms[key] = room } }
         }
+        .onChange(of: key, initial: true) { rooms[key] = wordsRoom }
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 fitted.onGeometryChange(for: CGFloat.self) {
@@ -75,19 +90,39 @@ struct ChatPageBar: ViewModifier {
             }
             .fillingItsGlass()
             if !opens.isEmpty {
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    ForEach(opens) { one in
-                        ChatOpenButton(network: one.network, open: one.open)
-                            .onGeometryChange(for: Measured.self) { [key] in
-                                Measured(at: $0.frame(in: .global).minX, key: key)
-                            } action: {
-                                if one.id == opens.first?.id { end = $0 }
-                            }
+                ToolbarItem(placement: .topBarTrailing) {
+                    ChatOpenButtons(opens: opens).onGeometryChange(for: Measured.self) { [key] in
+                        Measured(at: $0.frame(in: .global).minX, key: key)
+                    } action: {
+                        end = $0
                     }
                 }
+                .fillingItsGlass()
                 .staysOnTop()
             }
         }
+    }
+}
+
+/// His apps with them, side by side in one glass: closer than the bar sets its own buttons, so the name has the room.
+private struct ChatOpenButtons: View {
+    let opens: [ChatNetworkOpen]
+
+    /// One alone is the bar's own round button; several share a capsule.
+    static func width(of count: Int) -> CGFloat {
+        count == 1 ? Metrics.tapTarget : CGFloat(count) * each + 2 * end
+    }
+    private static let each: CGFloat = 38
+    private static let end = Metrics.Spacing.xs
+
+    var body: some View {
+        HStack(spacing: Metrics.Spacing.zero) {
+            ForEach(opens) { one in
+                ChatOpenButton(network: one.network, open: one.open).frame(maxWidth: .infinity)
+            }
+        }
+        .padding(.horizontal, opens.count == 1 ? 0 : Self.end)
+        .frame(width: Self.width(of: opens.count), height: Metrics.tapTarget)
     }
 }
 
@@ -102,9 +137,11 @@ private struct ChatOpenButton: View {
         Button {
             if let open { ChatOpenLink.follow(open, toasts: toasts) }
         } label: {
-            NetworkMark(network: network, size: kOpenMark).frame(minHeight: Metrics.Spacing.xl)
+            NetworkMark(network: network, size: kOpenMark)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .contentShape(.rect)
         }
+        .buttonStyle(.plain)
         .disabled(open == nil)
         .accessibilityLabel(open?.label ?? "Open in \(NetworkName.name(network))")
         .accessibilityHint("Opens another app")

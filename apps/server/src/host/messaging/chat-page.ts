@@ -378,8 +378,16 @@ function replyOf(
       parent?.unavailable && quote.preview !== null
         ? previewOf(parent)
         : quote.preview,
-    senderName: parent?.fromMe ? "You" : (parent?.senderName ?? null),
+    senderName: parent ? quotedNameOf(fold, parent, source) : null,
   };
+}
+
+/** Who a quote is from: as Life knows them, else as they call themselves there; never a bare handle. */
+function quotedNameOf(fold: ChatFoldNow, m: ChatMessage, source: SourceName) {
+  const name = m.fromMe ? "You" : senderOf(fold, m, source)?.name;
+  return name === undefined || (name === m.sender && !m.senderName)
+    ? null
+    : name;
 }
 
 /** Who wrote a message, as Life knows them: none for his own. */

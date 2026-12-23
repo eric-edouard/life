@@ -106,6 +106,8 @@ const KINDS: Record<number, ChatMessage["kind"]> = {
 const STICKER = 15;
 const DOCUMENT = 8;
 const CALL = 59;
+/** The line WhatsApp's bridge writes over what was forwarded: no words of the message's. */
+const FORWARDED = /^↷ Forwarded\n\n/u;
 
 /**
  * Why a row with nothing to draw can't be shown. Type 5 is a location and 12 a message WhatsApp gave only his phone, its
@@ -252,9 +254,10 @@ function messageOf(
   const kind = isGif
     ? "gif"
     : (KINDS[r.type] ?? kindOfFiles(files, link !== null));
+  const text = r.text.replace(FORWARDED, "");
   const isBlank = isSticker
     ? file?.present !== true
-    : r.text === "" && files.length === 0 && link === null && r.type !== CALL;
+    : text === "" && files.length === 0 && link === null && r.type !== CALL;
   return {
     at: r.at,
     call: callOf(r),
@@ -274,7 +277,7 @@ function messageOf(
     sticker: isSticker
       ? { alt: null, animated: format !== "image", format }
       : null,
-    text: r.text,
+    text,
     ...(isBlank ? { unavailable: unavailableOf(r, kept) } : {}),
   };
 }

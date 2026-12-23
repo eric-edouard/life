@@ -3,8 +3,8 @@ import LifeUI
 import SwiftUI
 
 /// Who a chat is with, in the bar's own glass: the face concentric with the capsule's edge, then the name; a tap opens
-/// their page (a group's, the chat's info). Its size comes from the name alone: a face, a read or someone typing
-/// changes what is in it, never how big it is.
+/// their page (a group's, the chat's info). It is as wide as its name, however short (the owner, 23 Dec 2026); a face or a
+/// read never changes that, and only a name shorter than "typing…" widens while they type.
 struct ChatPageHead: View {
     let faces: [ChatFace]
     let name: String
@@ -64,25 +64,27 @@ struct ChatPageHead: View {
         [name, isTyping ? typingText : subline].filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
-    /// The name, in the middle; it rises to let the typing line in, in room the capsule always keeps.
+    /// The name, in the middle; it rises to let the typing line in, in the height the capsule always has.
     private var words: some View {
         ZStack(alignment: .leading) {
             Text(name).font(.rowTitle).foregroundStyle(Palette.fg).accessibleLineLimit(1, accessibility: 1)
                 // A long name draws a little smaller before it is cut.
                 .minimumScaleFactor(0.85)
                 .offset(y: isTyping ? -Metrics.Spacing.s : 0)
-            // The least the line needs, so a two-letter name leaves it room.
-            Text(Self.typing).font(.meta).hidden()
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .overlay(alignment: .leading) {
-                    ViewThatFits(in: .horizontal) {
-                        Text(typingText)
-                        Text(Self.typing)
+            if isTyping {
+                // The least the line needs.
+                Text(Self.typing).font(.meta).hidden()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .overlay(alignment: .leading) {
+                        ViewThatFits(in: .horizontal) {
+                            Text(typingText)
+                            Text(Self.typing)
+                        }
+                        .font(.meta).foregroundStyle(Palette.ai).accessibleLineLimit(1, accessibility: 1)
                     }
-                    .font(.meta).foregroundStyle(Palette.ai).accessibleLineLimit(1, accessibility: 1)
-                    .opacity(isTyping ? 1 : 0)
-                }
-                .offset(y: Metrics.Spacing.row)
+                    .offset(y: Metrics.Spacing.row)
+                    .appears(Motion.fade)
+            }
         }
         .motion(Motion.standard, value: isTyping)
     }

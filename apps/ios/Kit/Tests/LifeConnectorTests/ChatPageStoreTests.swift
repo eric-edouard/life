@@ -305,6 +305,21 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     #expect(page.unreadDividers == [msg(3)])
 }
 
+/// Case `new-messages-line-after-his-answer`: he read and answered in the network's own app, so what came before his
+/// answer is not new; only what followed it is.
+@Test @MainActor func whatHeAnsweredElsewhereIsNotNew() async throws {
+    let life = FakeLife()
+    life.paged = { _ in try pageText([1, 2, 3, 4], fromMe: [3], readMine: 1) }
+    let page = quietMessaging(life).page(.chat(ben))
+    await page.open()
+    #expect(page.unreadDividers == [msg(4)])
+    page.close()
+    life.paged = { _ in try pageText([1, 2, 3], fromMe: [3], readMine: 1) }
+    let answered = quietMessaging(life).page(.chat(ben))
+    await answered.open()
+    #expect(answered.unreadDividers.isEmpty)
+}
+
 /// Out of reach no call is made, and the next poll that returns runs the read on open.
 @Test @MainActor func aReadOnOpenOutOfReachRunsOnceLifeAnswers() async throws {
     let life = FakeLife()

@@ -101,6 +101,8 @@ public enum Metrics {
     public enum Chat {
         public static let rowFace: CGFloat = 52
         public static let badge: CGFloat = 16
+        /// How much of the next network's badge each one covers.
+        public static let badgeOverlap: CGFloat = 8
         public static let stackedFace: CGFloat = 20
         public static let headFace: CGFloat = 28
         /// A lifted message's menu.

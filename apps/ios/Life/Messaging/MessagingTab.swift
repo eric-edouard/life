@@ -13,6 +13,8 @@ struct MessagingTab: View {
     @Environment(MessagingStore.self) private var messaging
     @State private var words = ""
     @State private var pull = ListPull()
+    /// Chats passing under the bar.
+    @State private var isScrolledUnder = false
 
     var body: some View {
         PageRouter(path: Bindable(door).messagingPath) {
@@ -30,6 +32,11 @@ struct MessagingTab: View {
             } action: { [pull] _, y in
                 pull.y = y
             }
+            .onScrollGeometryChange(for: Bool.self) {
+                $0.contentOffset.y + $0.contentInsets.top > Metrics.Spacing.xs
+            } action: { _, isUnder in
+                isScrolledUnder = isUnder
+            }
             .toastsUnderHeader()
             .environment(\.isTopLayer, door.isTopLayer(nil, in: .messaging))
             // Always in place: the large title, the field and the pills rest at the same height on every visit.
@@ -40,6 +47,15 @@ struct MessagingTab: View {
                 }
                 .motion(Motion.standard, value: hasFilter)
                 .modifier(MovesWithTitle(pull: pull))
+                // The system's soft edge ends with the bar, so names passed sharp between the filters: they are gone
+                // before they get there (the owner, 23 Dec 2026).
+                .background {
+                    EdgeVeil(edge: .top)
+                        .padding(.bottom, -Metrics.CompactTab.veilRise)
+                        .ignoresSafeArea(edges: .top)
+                        .opacity(isScrolledUnder ? 1 : 0)
+                        .motion(Motion.standard, value: isScrolledUnder)
+                }
             }
             .onChange(of: words) { _, words in messaging.search.type(words) }
             .navigationTitle(GlanceCopy.messaging)
