@@ -341,11 +341,9 @@ struct MessagingNetworkPage: View {
             )
         }
 
-        static let offered = [
-            ("line", "LINE"), ("instagram", "Instagram"), ("messenger", "Messenger"), ("linkedin", "LinkedIn"),
-        ]
-        .map { source, name in
-            MessagingNetwork(
+        static let offered = ["line", "instagram", "messenger", "linkedin"].map { source in
+            let name = NetworkName.name(source)
+            return MessagingNetwork(
                 source: source, label: name,
                 integration: integration(source, name, #""state":"off","setup":"offered","canAddFromPhone":true"#))
         }
