@@ -500,7 +500,7 @@ export interface MatterNow extends Pick<
 
 const ONE_OF_THE_FOUR: ReadonlySet<MatterFollowedFor | undefined> = new Set<
   MatterFollowedFor | undefined
->(["money", "legal", "health", "promise"]);
+>(["legal", "money", "health", "promise"]);
 
 /** Whether missing it costs him: money, legal, health or a promise. Pure. */
 export const isOneOfTheFour = (f: MatterFollowedFor | undefined) =>
