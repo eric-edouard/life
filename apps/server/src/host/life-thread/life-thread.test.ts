@@ -651,6 +651,26 @@ it("a due your move card opens his screen, never the thread", async () => {
   expect(items.map((i) => i.ref).filter(Boolean)).toEqual(["voice:v1"]);
 });
 
+// Regression case thread-never-unchanged (23 Dec 2026): each read stamped an undated request with its own instant, so his phone took the whole page every time.
+it("an undated request leaves the version alone: a later read with nothing new is unchanged", async () => {
+  const open = spyOn(await import("../inbox/inbox"), "readOpenRequests");
+  const undated = [
+    check("voice:v1", "voice", null),
+    check("move:m1/step", "your move", null),
+  ];
+  open.mockResolvedValue(undated);
+  const first = (await readLifeConversation()) as { version: string };
+  await Bun.sleep(5);
+  expect(await readLifeConversation({ ifNot: first.version })).toEqual({
+    unchanged: true,
+    version: first.version,
+  });
+  open.mockResolvedValue([...undated, check("voice:v2", "voice", null)]);
+  expect(
+    await readLifeConversation({ ifNot: first.version })
+  ).not.toHaveProperty("unchanged");
+});
+
 it("a card carries its matters' icons for the row's face; a matter with none stays as it was", () => {
   const looks = new Map([
     ["matter_leak", { icon: "water", status: "moving" as const }],

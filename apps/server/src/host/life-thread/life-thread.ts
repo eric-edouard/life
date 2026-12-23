@@ -788,8 +788,12 @@ export async function readLifeConversation(
         (c) => lifeRequestThreadItemOf(c, c.at ?? to, laterUntil, looks),
         endedMoveItemsOf(readCorrections(), now, gone)
       );
+  // An undated request is placed at `to`, the instant of the read: in the version, no two reads would ever match.
   const version = answerVersionOf(
-    JSON.stringify({ items, opening, deleted, promptSuggestion })
+    JSON.stringify(
+      { items, opening, deleted, promptSuggestion },
+      (key, value: unknown) => (key === "at" && value === to ? null : value)
+    )
   );
   if (o.ifNot === version) {
     return unchangedOf(version);
