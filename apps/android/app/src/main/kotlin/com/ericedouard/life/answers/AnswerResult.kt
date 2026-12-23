@@ -17,7 +17,7 @@ import java.time.Instant
     /** His Send of several messages that stopped partway. */
     val stopped: Stopped? = null,
     val asker: Asker? = null,
-    /** A new matter's Start: the agent service's start. */
+    /** A Hand over: the agent service's start. */
     val start: AgentChangeResult? = null,
     val doneSeen: DoneSeen? = null,
     val computerHandoff: ComputerHandoff? = null,
@@ -107,7 +107,7 @@ import java.time.Instant
     val isSent: Boolean get() = send?.state == SendState.SENT
 }
 
-/** What `change_registered_agent` returns (`host/change-registered-agent.ts`), and a new matter's Start. */
+/** What `change_registered_agent` returns (`host/change-registered-agent.ts`), and a Hand over. */
 @Serializable data class AgentChangeResult(
     val action: String,
     val state: State,

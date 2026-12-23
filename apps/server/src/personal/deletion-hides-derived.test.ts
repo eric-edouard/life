@@ -15,6 +15,11 @@ import {
 import { readCorrections } from "../memory/corrections/corrections";
 import { deleteFromMemory } from "../memory/delete-from-memory";
 import {
+  PERSON_NOW_DIR,
+  readPersonNow,
+  writePersonNow,
+} from "../memory/pages/person-now-pass";
+import {
   PERSON_PORTRAIT_DIR,
   portraitInputOf,
   readPersonPortrait,
@@ -105,6 +110,7 @@ afterEach(() => {
     HISTORIES,
     join(PAGES, "people"),
     PERIOD_CURSORS,
+    PERSON_NOW_DIR,
     PERSON_PORTRAIT_DIR,
     PERSONAS,
     READ_REPLIES,
@@ -388,6 +394,44 @@ test("a deletion while a month is being read refuses that month: it was read fro
     ask.mockResolvedValue({ quotes: [], summary: "They met." });
     await histories({ ...pending, readAt: new Date("2026-10-27T00:00:00Z") });
     expect(readHistory(HER).months.map((m) => m.month)).toEqual(["2026-09"]);
+  } finally {
+    ask.mockRestore();
+  }
+});
+
+test("any deletion takes away the top of a page still up for a newer text", async () => {
+  const inputOf = (markdown: string) => ({
+    kind: "person" as const,
+    name: "Test Ana",
+    shownUnder: {
+      addOns: [],
+      hiddenSources: [],
+      projects: [],
+      situationPrompt: "p",
+    },
+    texts: [
+      { label: "situation" as const, passages: [{ cites: [], markdown }] },
+    ],
+  });
+  const ask = spyOn(models, "askOnce").mockResolvedValue({
+    headline: "The secret beacon",
+    lately: [],
+    rows: [],
+    text: "She told you.",
+  });
+  const citesStand = () => true;
+  try {
+    await writePersonNow({
+      citesStand,
+      isEveryone: true,
+      mayAsk: () => Promise.resolve(true),
+      readInput: () => Promise.resolve(inputOf("The secret beacon.")),
+      subjects: [HER],
+    });
+    const newer = inputOf("She is well.");
+    expect(readPersonNow(HER, newer, citesStand)).toBeDefined();
+    await deleteDay({});
+    expect(readPersonNow(HER, newer, citesStand)).toBeUndefined();
   } finally {
     ask.mockRestore();
   }

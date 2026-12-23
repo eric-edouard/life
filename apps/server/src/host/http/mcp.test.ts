@@ -36,7 +36,7 @@ import {
 } from "../../test-data/store-fixtures";
 import { apply } from "../../voice-server/voice-server-feed";
 import type { Stay } from "../../voice-server/voice-server-places";
-import { requestsForReaderOf } from "../inbox/inbox";
+import { requestsForReaderOf } from "../open-requests/open-requests";
 import { acceptsGzip, buildServer, maybeGzipMcpResponse } from "./mcp";
 import { capabilitiesAtConnector, notHis, withinBudgetOf } from "./mcp-tool";
 
@@ -513,10 +513,10 @@ test("a paired agent's card submits directly with shown and cursor; only he answ
   expect(deepLink).toBe(`life://open?kind=requestForOwner&ref=${id}`);
   expect(cursor).toBeString();
   const his = { agent: undefined };
-  const inbox = async () =>
+  const readListed = async () =>
     JSON.parse((await call("read_pending_owner_requests", {})).content[0].text)
       .requestsForOwner;
-  const [listed] = await inbox();
+  const [listed] = await readListed();
   expect(listed).toMatchObject({
     asker: "Orbit",
     group: "agent question",
@@ -558,7 +558,7 @@ test("a paired agent's card submits directly with shown and cursor; only he answ
     steps: [{ step: "plan" }, { step: "recorded" }],
     tool: "answer_request_for_owner",
   });
-  expect(await inbox()).toEqual([]);
+  expect(await readListed()).toEqual([]);
   const poll = async (over = {}) =>
     JSON.parse(
       (

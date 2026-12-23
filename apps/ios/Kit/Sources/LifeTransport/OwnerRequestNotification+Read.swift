@@ -53,14 +53,14 @@ extension OwnerRequestNotification {
         return nil
     }
 
-    /// Read only from the pairing at arrival. Use that read's origin and inbox badge. Pushes carry no count. The badge
+    /// Read only from the pairing at arrival. Use that read's origin and badge. Pushes carry no count. The badge
     /// comes back even when the card is gone (answered elsewhere before its push landed): nil only when unread.
     @preconcurrency
     public static func read(
         pushId: String, pairedWith paired: PairingTarget?, readPush: @Sendable (PairingTarget) async throws -> String
     ) async -> (card: OwnerRequestNotification?, life: URL, badge: Int?)? {
-        guard let paired, let inbox = try? await readPush(paired) else { return nil }
-        return (of(pushId: pushId, inbox: inbox), paired.origin, Inbox.badge(in: inbox))
+        guard let paired, let reply = try? await readPush(paired) else { return nil }
+        return (of(pushId: pushId, in: reply), paired.origin, PendingOwnerRequests.badge(in: reply))
     }
 
 }

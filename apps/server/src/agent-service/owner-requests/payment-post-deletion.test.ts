@@ -7,21 +7,21 @@ import { clock, DAY, MIN, SECOND } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
 import { readSettings, setSettings } from "../../core/settings";
 import { openReadOnly } from "../../core/sqlite";
+import { readLifeConversation } from "../../host/life-thread/life-thread";
+import { matterRowsNowOf } from "../../host/matters/matter-rows";
 import {
   readOpenRequestForOwner,
   readOpenRequests,
   readOpenRequestsAndKey,
   readPendingOwnerRequests,
   requestsForReaderOf,
-} from "../../host/inbox/inbox";
-import { readLifeConversation } from "../../host/life-thread/life-thread";
-import { matterRowsNowOf } from "../../host/matters/matter-rows";
+} from "../../host/open-requests/open-requests";
 import {
   readPaymentEvidenceProblem,
   withoutUnsafePaymentDetails,
 } from "../../memory/lookups/payment-evidence";
 import { answerSubmittedRequest } from "../../memory/needs-owner/answer-submitted-request";
-import type { InboxRequestForOwner } from "../../memory/needs-owner/owner-request-model";
+import type { OpenRequestForOwner } from "../../memory/needs-owner/owner-request-model";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
@@ -53,7 +53,7 @@ const requestModel: typeof import("../../memory/needs-owner/owner-request-model"
   await import("../../memory/needs-owner/owner-request-model");
 
 // Post-submission deletion safety (#3072): once a cited payment source is deleted after submission or delivery,
-// gate sends back pending cards, inbox withholds delivered cards and invalidates ifNot, Life thread never leaks
+// gate sends back pending cards, the open requests withhold delivered cards and invalidates ifNot, Life thread never leaks
 // them via closedCardOf, and withPayeeAccountsOf drops deleted IBANs.
 
 const CHAT = "1550002@s.whatsapp.net";
@@ -239,22 +239,18 @@ const readCardPresence = async (
   cardId: string,
   ifNot?: string
 ): Promise<{
-  inInbox: boolean;
-  inOpening: boolean;
+  isListed: boolean;
   inThread: boolean;
   version: string;
 }> => {
-  const inbox = requireFull(
+  const pending = requireFull(
     await readPendingOwnerRequests(PAGE_LIMIT, { his: true, ifNot })
   );
   const thread = requireFull(await readLifeConversation());
   return {
-    inInbox: inbox.requestsForOwner.some((c) => c.ref === cardId),
-    inOpening:
-      thread.opening?.asks.some((a) => a.kind === "ask" && a.ref === cardId) ??
-      false,
+    isListed: pending.requestsForOwner.some((c) => c.ref === cardId),
     inThread: thread.items.some((i) => i.kind === "ask" && i.ref === cardId),
-    version: inbox.version,
+    version: pending.version,
   };
 };
 
@@ -347,9 +343,9 @@ const seedIndexedIbanObs = async (
 const setupYourMoveIbanCard = async (
   obsId: string,
   spies: ReturnType<typeof spyOn>[]
-): Promise<InboxRequestForOwner> => {
+): Promise<OpenRequestForOwner> => {
   await seedIndexedIbanObs(obsId, "unit_0000000000aa");
-  const card: InboxRequestForOwner = JSON.parse(
+  const card: OpenRequestForOwner = JSON.parse(
     JSON.stringify({
       about: [],
       asker: "life",
@@ -369,7 +365,7 @@ const setupYourMoveIbanCard = async (
         },
       ],
       onMatters: [],
-      openingPart: "now",
+      isWaitingOnOwner: true,
       options: [{ id: "done", label: "Done" }],
       pushId: "0000000000000001",
       question: "Done?",
@@ -393,15 +389,15 @@ const setupYourMoveIbanCard = async (
 };
 
 describe("payment-post-deletion: delivered card withholding", () => {
-  it("withholds delivered payment cards after source deletion across inbox, ifNot and Life thread without leaking closedCardOf", async () => {
+  it("withholds delivered payment cards after source deletion across the open requests, ifNot and Life thread without leaking closedCardOf", async () => {
     await withEnv(async () => {
       const { id } = await submitLivePaymentCard();
       recordDelivered(id, { rules: ["good moment"], verdict: "deliver" });
       const before = await readCardPresence(id);
       expect({
-        inInbox: before.inInbox,
+        isListed: before.isListed,
         inThread: before.inThread,
-      }).toStrictEqual({ inInbox: true, inThread: true });
+      }).toStrictEqual({ isListed: true, inThread: true });
       expect(
         await readPendingOwnerRequests(PAGE_LIMIT, {
           his: true,
@@ -412,10 +408,9 @@ describe("payment-post-deletion: delivered card withholding", () => {
       const after = await readCardPresence(id, before.version);
       expect(after.version).not.toBe(before.version);
       expect({
-        inInbox: after.inInbox,
-        inOpening: after.inOpening,
+        isListed: after.isListed,
         inThread: after.inThread,
-      }).toStrictEqual({ inInbox: false, inOpening: false, inThread: false });
+      }).toStrictEqual({ isListed: false, inThread: false });
     });
   });
 

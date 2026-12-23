@@ -40,10 +40,6 @@
       "name": "Spoken question state reducer",
       "description": "Tracks each “Hey Life” question from speech to answer by its audio time span, including follow-ups and cancels."
     },
-    "apps/ios/Kit/Sources/LifeThreadState/Thread/InboxState.swift": {
-      "name": "Inbox sections",
-      "description": "Builds Inbox sections from the conversation read, keeping just-settled requests so they can still be undone or rated."
-    },
     "apps/ios/Kit/Sources/LifeThreadState/Thread/InlineFaceID.swift": {
       "name": "Pending Face ID check",
       "description": "Holds the state of a Face ID confirmation requested within a live answer."

@@ -30,7 +30,7 @@ afterAll(() => setSettings({ agentService: null }));
 
 const LIFE_SETTINGS = {
   hostedWebSearchOffThreads: ["life-reads-"],
-  personalHooksAndPlugins: false,
+  personalConfig: false,
   toolHooks: [{ argv: ["guard"], event: "preToolUse" }],
 };
 

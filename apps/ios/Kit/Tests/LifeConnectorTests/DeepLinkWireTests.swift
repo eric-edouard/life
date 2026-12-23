@@ -4,7 +4,7 @@ import Testing
 
 @Test func everyServerWireDeepLinkRoutesToItsIntendedPageWithoutHeldAsks() throws {
     struct LinkHolder: Decodable { let deepLink: String }
-    struct InboxWire: Decodable { let requestsForOwner: [LinkHolder] }
+    struct PendingWire: Decodable { let requestsForOwner: [LinkHolder] }
     struct MattersWire: Decodable { let matters: [LinkHolder] }
     struct PeopleWire: Decodable { let people: [LinkHolder] }
 
@@ -17,11 +17,11 @@ import Testing
         return LifeRefPage(ref, kind: kind, hasHeldAsk: false)
     }
 
-    let inbox = try JSONDecoder().decode(
-        InboxWire.self, from: Data(wireText("life/read_pending_owner_requests.json").utf8))
-    #expect(!inbox.requestsForOwner.isEmpty)
-    for card in inbox.requestsForOwner {
-        #expect(route(of: card.deepLink) == .ask, "Inbox card link misrouted: \(card.deepLink)")
+    let open = try JSONDecoder().decode(
+        PendingWire.self, from: Data(wireText("life/read_pending_owner_requests.json").utf8))
+    #expect(!open.requestsForOwner.isEmpty)
+    for card in open.requestsForOwner {
+        #expect(route(of: card.deepLink) == .ask, "A card link misrouted: \(card.deepLink)")
     }
 
     let matters = try JSONDecoder().decode(MattersWire.self, from: Data(wireText("life/read_matters.json").utf8))

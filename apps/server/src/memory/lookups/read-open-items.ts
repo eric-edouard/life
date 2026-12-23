@@ -222,6 +222,11 @@ export async function dueContext(
       ...matterItems([...book, ...ownerSteps], people.nameOf, date),
       ...replies,
     ],
+    // Only noticed (no card): the one read that lists them all, as they stand today.
+    open: rankedItems(matterItems(ownerSteps, people.nameOf, today), {
+      date: today,
+      ...rankContextOf(people),
+    }).map(itemLine),
     shown,
     today,
   };

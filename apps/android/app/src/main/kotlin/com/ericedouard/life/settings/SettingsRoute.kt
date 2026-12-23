@@ -1,6 +1,8 @@
 package com.ericedouard.life.settings
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
@@ -17,6 +19,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
+import com.ericedouard.life.cards.CardPage
+import com.ericedouard.life.cards.CardRow
+import com.ericedouard.life.onboarding.SetupRow
 import com.ericedouard.life.pairing.Half
 import com.ericedouard.life.pairing.PairingRoute
 import com.ericedouard.life.pendant.PendantPage
@@ -92,6 +97,12 @@ private fun Home(app: App) {
                 if (it.kind == SettingsProblem.Kind.OutOfReach) {
                     SettingsRow(app, SettingsPath.Phone(PhonePage.Connection), "Connection", "How this phone reaches Life")
                 }
+            }
+            // All that is broken, each opening its fix, and setup left to finish: the thread's one line leads here.
+            val page = app.thread.page
+            Column(Modifier.inset, Arrangement.spacedBy(8.dp)) {
+                page?.brokenSetup.orEmpty().mapNotNull { page?.card(it.ref) }.forEach { CardRow(it, app.store.answers) { app.pages.open(CardPage(it.ref)) } }
+                SetupRow(app.setup)
             }
             for (area in SettingsArea.entries) {
                 val line = when (area) {

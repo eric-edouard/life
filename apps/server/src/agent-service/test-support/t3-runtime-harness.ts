@@ -93,7 +93,7 @@ export function fakeT3Runtime(
           .map(listed),
         settings: {
           hostedWebSearchOffThreads: ["life-reads-"],
-          personalHooksAndPlugins: false,
+          personalConfig: false,
           toolHooks: [{ argv: ["guard"], event: "preToolUse" }],
         },
       }),

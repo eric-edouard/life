@@ -29,7 +29,7 @@ import {
   LEDGER,
   MATTER_LOG,
 } from "../../memory/store/memory-paths";
-import { readPendingOwnerRequests } from "../inbox/inbox";
+import { readPendingOwnerRequests } from "../open-requests/open-requests";
 import { answerWithResult } from "./answer-result";
 
 const NOW = new Date("2026-12-18T10:00:00.000Z");
@@ -62,10 +62,10 @@ const call = (
     report: () => undefined,
   });
 
-const readInboxCards = async () => {
+const readOpenCards = async () => {
   const res = await readPendingOwnerRequests(20, { his: true });
   if ("unchanged" in res) {
-    throw new Error("expected full inbox response");
+    throw new Error("expected full read");
   }
   return res.requestsForOwner;
 };
@@ -136,12 +136,12 @@ test("S2b P2 hand edit: 3-option draft card folds to 5 options on read, edits in
   expect(copy?.options.some((o) => o.discards === true)).toBe(true);
   expect(copy?.options.some((o) => o.id === "no-reply")).toBe(true);
 
-  // The hand-edited card is answerable in inbox with the returned cardVersion.
-  const cards = await readInboxCards();
-  const inboxCopy = cards.find((c) => c.ref === cardId);
-  expect(inboxCopy?.cardVersion).toBe(edited.cardVersion);
-  expect(inboxCopy?.options.some((o) => o.role === "discard")).toBe(true);
-  expect(inboxCopy?.options.some((o) => o.closes !== undefined)).toBe(true);
+  // The hand-edited card is answerable with the returned cardVersion.
+  const cards = await readOpenCards();
+  const openCopy = cards.find((c) => c.ref === cardId);
+  expect(openCopy?.cardVersion).toBe(edited.cardVersion);
+  expect(openCopy?.options.some((o) => o.role === "discard")).toBe(true);
+  expect(openCopy?.options.some((o) => o.closes !== undefined)).toBe(true);
 });
 
 test("S2b P0 security: reserved Life option ids are refused on submission and Life's draft options never resolve to send even on legacy colliding JSONL", async () => {
@@ -190,7 +190,7 @@ test("S2b P0 security: reserved Life option ids are refused on submission and Li
   ).mockResolvedValue(["$should_never_send"]);
 
   try {
-    const cards = await readInboxCards();
+    const cards = await readOpenCards();
     const card1 = cards.find((c) => c.ref === cardNoReplyId);
     const noReplyOpt = card1?.options.find((o) => o.closes !== undefined);
     expect(card1).toBeDefined();
@@ -281,7 +281,7 @@ test("S2b 6-option wire shape: a 4-option stored draft card folds to 6 wire opti
     ],
   });
 
-  const cards = await readInboxCards();
+  const cards = await readOpenCards();
   const card = cards.find((c) => c.ref === cardId);
   expect(card?.options).toHaveLength(6);
   expect(card?.options.some((o) => o.role === "discard")).toBe(true);

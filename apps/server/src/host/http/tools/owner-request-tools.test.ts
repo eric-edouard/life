@@ -595,9 +595,9 @@ const saysOfTool = (name: string): readonly [string, string | undefined] => {
 describe("connector-answer-says-names-card-version", () => {
   it("names `cardVersion` in answer_request_for_owner's line and both tools' pages", () => {
     const [answerLine, answerPage] = saysOfTool("answer_request_for_owner");
-    const [, inboxPage] = saysOfTool("read_pending_owner_requests");
+    const [, pendingPage] = saysOfTool("read_pending_owner_requests");
     expect(
-      [answerLine, answerPage, inboxPage].map((t) =>
+      [answerLine, answerPage, pendingPage].map((t) =>
         t?.includes("`cardVersion`")
       )
     ).toStrictEqual([true, true, true]);

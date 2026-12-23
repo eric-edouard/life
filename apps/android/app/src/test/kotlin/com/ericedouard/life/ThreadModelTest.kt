@@ -310,7 +310,7 @@ class ThreadModelTest {
     @Test fun aDamagedKeptPageIsNoPage() {
         val dir = createTempDirectory().toFile()
         val reads = ReadCache(dir) { store.held?.pairingId }
-        for (damaged in listOf("", "{\"items\":[{\"kind\"", "[]", "{\"opening\":{\"parts\":3}}")) {
+        for (damaged in listOf("", "{\"items\":[{\"kind\"", "[]", "{\"items\":3}")) {
             reads.write(store.held!!.pairingId, "thread", damaged)
             life.mcp = { exchange, _ -> exchange.answer(502) }
             runBlocking {
@@ -334,17 +334,6 @@ class ThreadModelTest {
         val arguments = Json.parseToJsonElement(body).jsonObject["params"]!!.jsonObject["arguments"]!!.jsonObject
         assertEquals("About Ask Kit: Why him?", arguments["words"]!!.jsonPrimitive.content)
         assertEquals(Json.parseToJsonElement("""{"open":"dec_000000000001","title":"Ask Kit"}"""), arguments["screen"])
-    }
-
-    @Test fun openingDecodesGreetingAndOptionalSubtitle() {
-        lateinit var model: ThreadModel
-        runBlocking {
-            model = model(this)
-            life.answer = { fixture("read_life_conversation.json") }
-            model.refresh()
-        }
-        assertEquals("Hi", model.page?.opening?.greeting)
-        assertEquals("Nothing's waiting on you.", model.page?.opening?.subtitle)
     }
 
     @Test fun askDispatchesProgressOnScopeThreadInOrderWithoutOverwritingCompletion() {

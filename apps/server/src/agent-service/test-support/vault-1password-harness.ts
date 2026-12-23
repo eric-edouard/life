@@ -12,7 +12,7 @@ import { admittedPort } from "../../host/http/auth";
 import { signInRoutes } from "../../host/http/sign-in-routes";
 import { vaultConnectRoute } from "../../host/http/vault-connect-route";
 import { vaultRoutes } from "../../host/http/vault-routes";
-import { readOpenRequestForOwner } from "../../host/inbox/inbox";
+import { readOpenRequestForOwner } from "../../host/open-requests/open-requests";
 import type {
   OpExecResult,
   OpRunner,

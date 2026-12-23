@@ -15,7 +15,10 @@ import { NO_DELETIONS } from "../../memory/corrections/deletions";
 import { TRUTH } from "../../memory/identity/read-truth";
 import { INSTRUCTIONS } from "../../memory/matters/instructions";
 import { readToldLife, TOLD_LIFE } from "../../memory/units/told-life";
-import { receiptOfStored } from "../../wire/main-session-wire";
+import {
+  confirmedChangesOf,
+  receiptOfStored,
+} from "../../wire/main-session-wire";
 import { keepThreadEntryAct } from "../store/thread-writes";
 import type { TestAgentService } from "../test-support/test-agent-service";
 import {
@@ -223,6 +226,15 @@ test("Continue knows that a memory write landed without repeating its contents",
   const message = t.fake.said.at(-1)?.message;
   expect(message).toContain("Saved to memory");
   expect(message).not.toContain(savedWords);
+});
+
+test("a reminder it set stays in what a returning session is told, though its row on the phone replaces the line", () => {
+  const acts = JSON.stringify([
+    { kind: "done", reminder: "rem_000000000001", what: "Reminder set" },
+    { kind: "done", savedWords: "The spare key is blue", what: "Saved" },
+  ]);
+  expect(confirmedChangesOf(acts)).toEqual(["Reminder set", "Saved"]);
+  expect(receiptOfStored(acts)?.rows.map((r) => r.what)).toEqual(["Saved"]);
 });
 
 test("Continue omits an interrupted ask and its receipt after deletion", async () => {

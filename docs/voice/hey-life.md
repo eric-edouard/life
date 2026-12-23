@@ -57,6 +57,10 @@ One "Hey Life" ask, from the wake to Life's answer. Start here before changing a
   message on its card too: that tap sends his words to Life, not the message.
 - `closed` travels with the speech end: the phone's ask, the marked job, `hey_life_ask`, the feed, Life's voice store. Test
   that mark, never `windowClosed`: that one is also true when the listening time runs out.
+- Sound lost inside a request refuses the send by itself. A live page is placed where its first packet plays, as the
+  timeline places it, never where the page opened: a recording's first page often opens a second before its audio. Between
+  pages whose indexes follow each other, the pendant's uptime says whether sound is missing (`lostMillis`), since a clock
+  set moves only their stamps. A missing index is measured by both, and a restart refuses (`pendant_restarted`).
 - An accepted wake loads the voice check's models at once, on the paired computer, while he still talks
   (`warmVerifiedHeyLife`; `hey_life.warmed` says how long it took): idle ones would else load inside the 4 s his phone waits.
 - The voice check judges the packets up to the cut only (1 s more after quiet). The model never says whose words they are.

@@ -8,8 +8,7 @@ import { Glob } from "bun";
 // cases, presented from one file. A sheet, cover, alert, dialog, popover, inspector, file panel, photo picker or Quick Look anywhere else under
 // the iPhone app fails here, and so does a layer in the views that hold the thread beyond its fixed frame.
 // The thread is only turns: ThreadView's scroll content draws the turn list (his turns, Life's brought asks, the
-// notices) and the opening screen, nothing beside them, and the opening's waiting list only while no conversation is on
-// it. A row added outside the turn list (like that list once kept under the setup conversation) fails here.
+// notices), nothing beside them. A row added outside the turn list fails here.
 
 const APP = join(import.meta.dir, "../../apps/ios/Life");
 const DOOR = "Root/OutsideThread.swift";
@@ -26,7 +25,7 @@ const NOT_A_CHILD = /^[}.]|^let /;
 const OPENS = /{/g;
 const CLOSES = /}/g;
 const INTERVIEW_VISIBILITY =
-  /case \.interview\(let words\):\s*if isLatest && onboarding\.next == \.setupInterview \{\s*lifeSays\(words\)\s*\.onScrollVisibilityChange/;
+  /private var interview: some View \{[^}]*?MarkdownView\([^\n]*\)\s*\.fixedSize\([^\n]*\)\s*\.onScrollVisibilityChange/;
 // The views around the thread: each layer they draw is listed below.
 const HOLD_THE_THREAD = [
   "Root/RootView.swift",
@@ -159,11 +158,7 @@ test("the system tab bar is RootView's alone, and the Messaging tab layers only 
         !file.startsWith("DesignSystem/Catalog/") &&
         code(file).some((line) => line.includes("CompactTabsSlot()"))
     )
-  ).toEqual([
-    "Items/InboxTab.swift",
-    "Messaging/MessagingTab.swift",
-    "Root/RootView.swift",
-  ]);
+  ).toEqual(["Messaging/MessagingTab.swift", "Root/RootView.swift"]);
   expect(
     code("Messaging/MessagingTab.swift")
       .filter((line) => LAYERS.test(line))
@@ -251,7 +246,7 @@ test("the thread is only turns: its scroll content draws the turn list, pending 
 });
 
 test("setup interview visibility belongs to its current question, not Later", () => {
-  const setup = code("Onboarding/OnboardingView.swift").join("\n");
+  const setup = code("Thread/ThreadView.swift").join("\n");
   expect(setup).toMatch(INTERVIEW_VISIBILITY);
   expect(setup.match(/\.onScrollVisibilityChange/g)).toHaveLength(1);
 });
@@ -297,7 +292,6 @@ test("external deep links close open modals before opening the target (deep-link
 const STACKS: Record<string, string> = {
   "DesignSystem/Sheets.swift":
     "sheetStack(): a sheet's own bar and Close (Pendant, Edited versions)",
-  "Items/InboxTab.swift": "the Inbox tab's stack, on the door's inboxPath",
   "Messaging/MessagingTab.swift":
     "the Messaging tab's stack, on the door's messagingPath",
   "Root/RootView.swift": "the Life tab's stack, on the door's lifePath",

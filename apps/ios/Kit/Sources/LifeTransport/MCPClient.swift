@@ -438,7 +438,7 @@ public struct MCPClient: Sendable {
     private func send(
         _ request: URLRequest, progressToken: String?, isToolCall: Bool, onProgress: (@Sendable (Data) -> Void)?
     ) async throws -> String {
-        // A call with no progress to give is one JSON body: read whole (`AsyncBytes` is slow byte by byte, and the inbox is large).
+        // A call with no progress to give is one JSON body: read whole (`AsyncBytes` is slow byte by byte, and some reads are large).
         guard let onProgress else {
             let (data, answer) = try await readBody(request)
             try Self.check(answer)

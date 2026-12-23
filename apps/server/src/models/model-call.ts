@@ -156,6 +156,8 @@ export interface ProviderCheck {
   installed: boolean;
   /** It answered that the key he set is not good, never that it couldn't be asked. */
   isKeyRefused?: true;
+  /** It couldn't be asked (its program or its API didn't answer): the rest then proves nothing. */
+  isUnread?: true;
   signedIn: boolean;
 }
 

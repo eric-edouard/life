@@ -228,9 +228,6 @@ export function extraDesignDecisionChecksOf({
       const view = app("Thread/ThreadView");
       expect(view).toContain(".scrollPosition($position)");
       expect(view).not.toContain("ScrollViewReader");
-      const setup = app("Onboarding/OnboardingView");
-      expect(setup).not.toContain("ScrollViewReader");
-      expect(setup).not.toContain("scrollTo(");
       const rootView = app("Root/RootView");
       expect(rootView).toContain(".safeAreaBar(edge: .bottom");
       expect(rootView).not.toContain("fieldHeight");

@@ -14,9 +14,8 @@ struct VoicesRow: View {
 
     var body: some View {
         if !asks.isEmpty {
-            let title = asks.count == 1 ? "Name one voice" : "Name \(asks.count) voices"
             ChatLinkRow(
-                title: title,
+                title: PhoneCopy.nameVoices(asks.count),
                 marker: .bullet,
                 face: .mark(.wave),
                 accessibilityID: AID.voicesRow

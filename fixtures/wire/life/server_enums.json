@@ -133,7 +133,6 @@
       "signed_out",
       "unknown"
     ],
-    "OpeningPart": ["done", "now", "questions"],
     "Party.Kind": ["organization", "person"],
     "PersonNow.Detail.Kind": ["birthday", "family", "handles", "home", "work"],
     "PersonNow.Top.Row.Kind": ["coming", "open", "todo"],
@@ -199,7 +198,6 @@
       "fix",
       "guessed person",
       "name",
-      "new matter",
       "same person",
       "voice",
       "your move"

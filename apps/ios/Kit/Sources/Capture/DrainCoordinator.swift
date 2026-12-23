@@ -9,15 +9,31 @@ import Timeline
 /// One durably stored Limitless Pendant page handed to bounded, non-blocking observers after `PageSink.persist`.
 public struct StoredAudioPage: Sendable {
     public var pageIndex: UInt64
+    /// When its first packet plays on the device's clock.
     public var deviceTimeMillis: Int64
     public var packets: [Data]
     public var receivedAt: Date
+    /// Which boot of the Pendant wrote it, and that boot's uptime when its first packet plays; `nil` for an Omi. Setting
+    /// the clock between two pages moves their stamps apart, never their uptimes (`ClockModel`).
+    public var boot: UInt64?
+    public var uptimeMillis: Int64?
 
     public init(pageIndex: UInt64, deviceTimeMillis: Int64, packets: [Data], receivedAt: Date) {
         self.pageIndex = pageIndex
         self.deviceTimeMillis = deviceTimeMillis
         self.packets = packets
         self.receivedAt = receivedAt
+    }
+
+    /// A Pendant's page stamped `openedMillis` when it opened. Its audio starts at its first packet's offset, as in
+    /// `CaptureTimeline`: a recording's first page often opens a second before it.
+    init(pageIndex: UInt64, openedMillis: Int64, content: DecodedPage, receivedAt: Date) {
+        let offset = content.packets.first?.offsetMillis ?? 0
+        self.init(
+            pageIndex: pageIndex, deviceTimeMillis: openedMillis &+ offset, packets: content.packets.map(\.data),
+            receivedAt: receivedAt)
+        boot = content.boot
+        uptimeMillis = content.uptimeMillis.map { Int64(clamping: $0) &+ offset }
     }
 }
 

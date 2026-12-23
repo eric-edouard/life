@@ -457,7 +457,7 @@ export const isOpenAndNotDormant = (
   v: Pick<MatterReading, "lifecycle" | "status">
 ) => isOpenMatter(v) && v.status !== "dormant";
 
-/** A lone unconditional owner promise/to-do always gets a row (owner, 27 Nov 2026); waits require top importance. Conditional promises owe nothing yet (`conditional-promise-no-matter`). */
+/** What makes a lone observation an owner step: any unconditional promise or to-do of his; waits require top importance. It is read, never carded (owner, 22 Dec 2026). Conditional promises owe nothing yet (`conditional-promise-no-matter`). */
 const isOpenKind = (o: StepObservation) =>
   o.modality !== "conditional" &&
   (o.type === "promise" ||

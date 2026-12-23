@@ -8,8 +8,7 @@ import XCTest
         launch("SI1")
         appears(field, "the thread")
         step(1)
-        tap(AID.inboxTab)
-        tap(AID.askRow(Self.ask))
+        openCard()
         tap(AID.askAnswer(Self.ask, "sign-in"))
         let password = app.secureTextFields["Password"]
         appears(password, "the form's password")
@@ -23,11 +22,10 @@ import XCTest
         code.typeText("123456")
         keep("the code step")
         tap(AID.signInVerify(Self.ask))
-        // Signed in, Life answered the card itself: its Sign in reads Done, and its row in the thread is settled.
+        // Signed in, Life answered the card itself: its Sign in reads Done.
         poll("Sign in, done") { element(AID.askAnswer(Self.ask, "sign-in")).label == "Done" }
         keep("signed in")
         goBack("the ask")
-        rowSays(Self.settled)
         let signIns = calls().filter { $0["signIn"] != nil }
         XCTAssertEqual(signIns.map { $0["signIn"] as? String }, ["/sign-in", "/sign-in/code"])
         XCTAssertEqual(

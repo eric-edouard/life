@@ -66,7 +66,7 @@ const Instance = z
     driver: z.string(),
     /**
      * Life's T3 patches 0004 and 0006: whether the driver runs `toolHooks` on every call, takes a thread's host
-     * instructions, and keeps the user's own hooks and plugins out under `personalHooksAndPlugins: false`.
+     * instructions, and keeps the user's own provider setup out under `personalConfig: false`.
      */
     hostHooks: z
       .object({
@@ -95,7 +95,7 @@ const Config = z
     settings: z
       .object({
         hostedWebSearchOffThreads: z.array(z.string()).optional(),
-        personalHooksAndPlugins: z.boolean().optional(),
+        personalConfig: z.boolean().optional(),
         toolHooks: z.array(z.unknown()).optional(),
       })
       .loose()
@@ -138,11 +138,8 @@ function settingsRefusalOf(settings: T3Config["settings"]): string | undefined {
   if ((settings?.toolHooks ?? []).length === 0) {
     return "T3 runs without the send guard's tool hooks (it didn't take Life's settings)";
   }
-  if (
-    settings?.personalHooksAndPlugins === undefined ||
-    settings.personalHooksAndPlugins
-  ) {
-    return "T3 lets his own hooks and plugins run (it didn't take Life's settings)";
+  if (settings?.personalConfig === undefined || settings.personalConfig) {
+    return "T3 loads his own provider setup (it didn't take Life's settings)";
   }
   if (!settings.hostedWebSearchOffThreads?.includes(READS_THREAD)) {
     return "T3 leaves Codex's web search on read-only turns (it didn't take Life's settings)";
@@ -159,7 +156,11 @@ function missingHostHooksOf(p: T3CatalogInstance): string[] {
     missing.push("host instructions");
   }
   if (p.hostHooks?.personalConfigOff !== true) {
-    missing.push("keeping his own hooks and plugins out");
+    missing.push(
+      p.driver === "codex"
+        ? "Life's own Codex home (this account names a home of its own, or is set up as managed)"
+        : "keeping his own provider setup out"
+    );
   }
   return missing;
 }

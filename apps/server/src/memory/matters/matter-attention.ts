@@ -2,7 +2,7 @@ import { DAY } from "../../core/clock";
 import type { Preferences } from "../../core/preferences";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import type { MatterNow } from "../../records/matter-event";
-import { ASK_WITHIN_DAYS } from "../asks/opening-part";
+import { ASK_WITHIN_DAYS } from "../asks/what-waits";
 import type { InstructionSubject, OwnerInstruction } from "./instructions";
 import { effectOf, instructionsOn } from "./instructions";
 
@@ -20,7 +20,7 @@ type Impact = NonNullable<MatterNow["impact"]>;
 export const workLevelOf = (level: InterruptionLevel): InterruptionLevel =>
   level === "asked" ? PREFERENCE_DEFAULTS.minInterruptImpact : level;
 
-/** Whether `impact` is too small to lead his inbox at `level`. */
+/** Whether `impact` is too small to lead the open requests at `level`. */
 const isBelow = (impact: Impact, level: InterruptionLevel) =>
   impact === "low" || (level === "high" && impact !== "high");
 

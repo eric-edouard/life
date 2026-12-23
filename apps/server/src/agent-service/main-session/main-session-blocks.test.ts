@@ -32,19 +32,10 @@ let t: TestAgentService;
 
 /** His thread's read holding `asks` (open, no Later, unless said), the asks an `items` block may name. */
 const threadHolding = (
-  asks: { isOpen?: boolean; later?: string; ref: string }[],
-  opening: { ref: string }[] = []
+  asks: { isOpen?: boolean; later?: string; ref: string }[]
 ) =>
   spyOn(lifeThread, "readLifeConversation").mockResolvedValue({
     items: asks.map((a) => ({ isOpen: true, kind: "ask", later: null, ...a })),
-    opening: {
-      asks: opening.map((a) => ({
-        isOpen: true,
-        kind: "ask",
-        later: null,
-        ...a,
-      })),
-    },
   } as never);
 beforeEach(() => {
   t = setup();
@@ -154,7 +145,7 @@ test("“I paid the lawyer” closes the matter's open steps with his words; “
 });
 
 // Owner-reported (26 Nov 2026): "what's waiting on me?" lost its items, a fix ask's ref being no card, matter or step.
-test("an items block citing an open ask by its inbox ref is drawn; one citing an ask not open is dropped", async () => {
+test("an items block citing an open ask by its ref is drawn; one citing an ask not open is dropped", async () => {
   const open = threadHolding([{ ref: "fix:signed-out/line" }]);
   try {
     const { answer } = await asked("What's waiting on me?", (r) =>
@@ -173,7 +164,7 @@ test("an items block citing an open ask by its inbox ref is drawn; one citing an
 });
 
 // items-card-refs: "what's waiting on me?" drew no list: each card's ref was refused as a request no read fetches.
-test("items-card-refs: an items block citing open cards by their inbox ref is drawn; a card not open is dropped", async () => {
+test("items-card-refs: an items block citing open cards by their ref is drawn; a card not open is dropped", async () => {
   const open = threadHolding([
     { ref: "dec_0a0a0a0a0a0a" },
     { ref: "dec_0b0b0b0b0b0b" },
@@ -222,14 +213,12 @@ test("items-asks-the-phone-holds: an items block keeps the asks his thread holds
   const book = spyOn(matters, "readMatterBook").mockResolvedValue([
     lawyer,
   ] as never);
-  const open = threadHolding(
-    [
-      { ref: "fix:signed-out/line" },
-      { later: "2026-12-10T08:00:00Z", ref: "fix:signed-out/mail" },
-      { isOpen: false, ref: "dec_0a0a0a0a0a0a" },
-    ],
-    [{ ref: `move:${lawyer.id}/obs_000000000002` }]
-  );
+  const open = threadHolding([
+    { ref: "fix:signed-out/line" },
+    { later: "2026-12-10T08:00:00Z", ref: "fix:signed-out/mail" },
+    { isOpen: false, ref: "dec_0a0a0a0a0a0a" },
+    { ref: `move:${lawyer.id}/obs_000000000002` },
+  ]);
   try {
     const { answer } = await asked("What's waiting on me?", (r) =>
       t.fake.hear(r, {

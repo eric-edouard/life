@@ -118,7 +118,7 @@ test("a runtime that cannot start ends a new agent, not started, and frees its m
     why_not_started: "cannot start",
   });
   expect(holderOfMatter(agentService.db, "matter_b002")).toBeNull();
-  // Not held for the inbox either: the new matter card comes back for another Start.
+  // Not held for the open requests either: his step's card offers a Start again.
   expect(holds(agentService, "matter_b002")).toBe(false);
   expect(turns(id)).toEqual([{ cause: "deadline", outcome: "failed" }]);
 });

@@ -58,7 +58,6 @@ interface Read {
   decisions?: { ref: string }[];
   items?: (RequestForOwner & { id?: unknown })[];
   kind?: string;
-  opening?: { asks?: RequestForOwner[] };
   without?: string[];
 }
 
@@ -86,13 +85,11 @@ const readFixture = (path: string): Read => {
   };
 };
 
-/** The requests a step's thread read holds, by ref: its items' and its opening's. */
+/** The requests a step's thread read holds, by ref. */
 const threadRequestsOf = (thread: string | undefined) => {
   const read = thread ? readFixture(thread) : {};
   return new Set(
-    [...(read.items ?? []), ...(read.opening?.asks ?? [])]
-      .filter((i) => i.kind === "ask")
-      .map((i) => i.ref)
+    (read.items ?? []).filter((i) => i.kind === "ask").map((i) => i.ref)
   );
 };
 

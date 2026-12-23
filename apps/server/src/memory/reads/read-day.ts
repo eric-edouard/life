@@ -147,6 +147,7 @@ type DayTextSection =
   | "done"
   | "due"
   | "facts"
+  | "open"
   | "payments"
   | "summaries";
 
@@ -185,6 +186,10 @@ export const dayLines = (input: DayLinesInput): string[] => {
     ...labelledSection(
       `Due (open items, most pressing first: to-dos, promises and ${owner}'s to-do items for this day or up to a week overdue, waiting items on their day, undated ones and replies ${owner} owes the day after and 3 days after):`,
       input.due ?? []
+    ),
+    ...labelledSection(
+      `Open on no matter (as of today, most pressing first: every to-do, promise and to-do item of ${owner}'s Life follows no matter for):`,
+      input.open ?? []
     ),
     ...labelledSection(
       "Done (matters that ended this day, and how):",
@@ -250,6 +255,8 @@ export interface DayParts {
   due: string[];
   episodes: DayEpisode[];
   facts: string[];
+  /** His owner steps (`ownerStepsOf`), whatever their day: shown only when section `open` is named. */
+  open: string[];
   payments: string[];
   refs: DayRefs;
   summaries: string[];
@@ -425,6 +432,7 @@ const assembleDayParts = (args: AssembleDayPartsArgs): DayParts | string => {
         buildDayEpisode(ep, observationsOf, epCtx)
       ),
       facts: observationsOf(undefined),
+      open: args.context.open,
       payments:
         args.ofDays.error === undefined
           ? args.ofDays.list.toSorted(byTime).map(paymentLine)
@@ -505,6 +513,7 @@ export const DAY_SECTIONS = [
   "record",
   "birthdays",
   "due",
+  "open",
   "done",
   "episodes",
   "summaries",
@@ -569,6 +578,7 @@ const daySectionsText = (
     due: pick.has("due") ? parts.due : [],
     episodes: pick.has("episodes") ? parts.episodes : [],
     facts: pick.has("facts") ? parts.facts : [],
+    open: pick.has("open") ? parts.open : [],
     payments: pick.has("payments") ? parts.payments : [],
     ...(pick.has("record") && recordLines !== undefined
       ? { record: recordLines }
@@ -623,6 +633,7 @@ const daySummaryText = (
     ...(parts.due.length > TOP_SUMMARY_ITEMS
       ? [`  (+${parts.due.length - TOP_SUMMARY_ITEMS} more in section "due")`]
       : []),
+    `- open on no matter: ${parts.open.length} (section "open")`,
     `- done: ${parts.done.length}`,
     `- episodes: ${parts.episodes.length}`,
     ...parts.episodes
@@ -682,6 +693,7 @@ export const day = async (
     record === undefined ? undefined : dayRecordLines(record.reply);
   const full = dayLines({
     ...parts,
+    open: [],
     ...(recordLines === undefined ? {} : { record: recordLines }),
   });
   // Default call (no view, no sections, no cursor): preserve exact historical output byte-for-byte.
@@ -695,7 +707,11 @@ export const day = async (
   ) {
     return asData(full);
   }
-  const version = digest("sha256", full.join("\n"), VERSION_HEX_LEN);
+  const version = digest(
+    "sha256",
+    [...full, ...parts.open].join("\n"),
+    VERSION_HEX_LEN
+  );
   const { staleNote, startOffset } = cursorStateOf(
     date,
     version,

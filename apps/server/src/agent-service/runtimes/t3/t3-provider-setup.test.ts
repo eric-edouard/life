@@ -874,7 +874,7 @@ describe("usage limits and confirmed backup controls", () => {
     ],
     settings: {
       hostedWebSearchOffThreads: ["life-reads-"],
-      personalHooksAndPlugins: false,
+      personalConfig: false,
       toolHooks: [{ command: ["guard"] }],
       ...extraSettings,
     },

@@ -68,7 +68,7 @@ class Setup(
         if (record.isOpen) start()
     }
 
-    /** Still to do, and not told to stop asking: Inbox's "Set up your phone". */
+    /** Still to do, and not told to stop asking: Settings' "Set up your phone". */
     val left: List<SetupStep> get() = steps.filter { it.id !in done && it.id !in record.dismissed }
 
     fun has(step: SetupStep) = step.id in done
@@ -85,7 +85,7 @@ class Setup(
         start()
     }
 
-    /** Paired before this app had setup: what is missing waits in Inbox, and nothing covers what he opened. */
+    /** Paired before this app had setup: what is missing waits in Settings, and nothing covers what he opened. */
     fun beginClosed() {
         if (!record.isBegun) record = record.copy(isBegun = true)
     }
@@ -97,7 +97,7 @@ class Setup(
         start()
     }
 
-    /** Stopped halfway, what he already said "Not now" to waits for Inbox. */
+    /** Stopped halfway, what he already said "Not now" to waits in Settings. */
     private fun start() {
         asked = left.filter { it.id !in record.later }
         show(null)

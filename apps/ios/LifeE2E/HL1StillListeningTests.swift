@@ -1,7 +1,8 @@
 import XCTest
 
 /// HL1: his "Hey Life" went; the working line says "Still listening" until the real window closes, and his new words
-/// move it to the composer. Nothing in the row moves. Keeps a picture of each state, light and dark.
+/// move it to the composer. His request and Life's step keep their place as the label leaves, and his request keeps it
+/// while he adds to it (`docs/design/thread-scroll-acceptance.md` #6, #7). Keeps a picture of each state, light and dark.
 @MainActor internal final class HL1StillListeningTests: FlowTest {
     private var line: XCUIElement { text("Still listening") }
 
@@ -27,12 +28,16 @@ import XCTest
 
     private func closes(in appearance: XCUIDevice.Appearance) {
         send(in: appearance)
-        appears(text("Reading your asks"), "Life's step beside it")
-        // Life's answer may start before the window closes, so his own words are what must not move.
+        // The scenario's pace: the step comes at 9 s, the window closes at 13 s, the answer starts at 18 s.
+        let step = text("Reading your asks")
+        appears(step, "Life's step beside it")
         let request = text("Hey Life, plan my week")
-        let place = request.frame
         keep("2 still listening")
+        // Read after the picture: the step has settled by then.
+        let (place, stepPlace) = (request.frame, step.frame)
+        XCTAssertTrue(line.exists)
         vanishes(line, "Still listening, once the window closed")
+        XCTAssertEqual(step.frame, stepPlace)
         XCTAssertEqual(request.frame, place)
         keep("4 window closed")
     }
@@ -42,11 +47,28 @@ import XCTest
         step(2)
         Thread.sleep(forTimeInterval: 0.6)
         XCTAssertTrue(line.exists)
+        let request = text("Hey Life, plan my week")
+        let (place, fieldTop) = (request.frame, field.frame.minY)
         keep("3a speaking again")
         step(3)
-        appears(text("and keep Friday free"), "his new words")
+        let words = text("and keep Friday free")
+        appears(words, "his new words")
         vanishes(line, "Still listening, in the composer now")
+        settles(words, "the composer, grown to his words")
+        XCTAssertLessThan(words.frame.minY, fieldTop)
+        XCTAssertEqual(request.frame, place)
         keep("3b his new words")
+    }
+
+    /// Waits until `element` holds one frame over five reads, a tenth of a second apart: what it grows in has stopped.
+    private func settles(_ element: XCUIElement, _ what: String) {
+        appears(element, what)
+        var (last, held) = (CGRect.null, 0)
+        poll("\(what), at rest") {
+            let now = element.frame
+            (last, held) = (now, now == last ? held + 1 : 0)
+            return held >= 4
+        }
     }
 
     private func keep(_ name: String) {

@@ -26,7 +26,6 @@ import type { AtOrganization } from "../people/at-organization";
 import type { People, Shown } from "../people/read-people";
 import type { samePersonPairsOf } from "../people/same-person";
 import type { GuessedQueueItem } from "../people/voice-guesses";
-import { newMatterOffersOf } from "./matter-list";
 import type { Quote } from "./owner-request-quotes";
 import type { NameContext, nameGroupsOf } from "./owner-request-sentences";
 import type { YourMoveInputs } from "./your-move";
@@ -61,24 +60,20 @@ export interface RequestInputs {
   atOrganizations: readonly AtOrganization[];
   /** Every ref he deleted (`deletionsOf`): a card on one never shows again. */
   deleted: ReadonlySet<string>;
-  /** The ids of the matters he dismissed as new-matter cards (`readDismissedMatterIds`). */
+  /** The ids of the matters he said no agent should start on (`readDismissedMatterIds`). */
   dismissed: ReadonlySet<string>;
   /** Life's own questions he said are not worth asking, by subject (`requestSubjectOf`, `readDismissedChecks`): never asked again. */
   dismissedChecks: ReadonlySet<string>;
   /** The fix asks now (`fixesNow`), code's fixed list. */
   fixes?: readonly Fix[];
-  /** Every registered agent's anchors as facts (host's `heldByAgents`), for the hold rule (`isHeldOf`); null while the agent service is off or unreadable: then no new matter is offered. */
+  /** Every registered agent's anchors as facts (host's `heldByAgents`), for the hold rule (`isHeldOf`); null while the agent service is off or unreadable: then no card offers a Start. */
   heldByAgents: readonly AgentHold[] | null;
   /** Closing matters with a closing ref surface as ending checks until confirmed or rejected. */
   heldMatter?: readonly MatterNow[];
   /** Whether automatic assignment takes a matter (by its id): the agent service is on and it is one of his (`isOneOfHis`); it then gets no Start. */
   isForAutomaticAssignment: (matter: string) => boolean;
-  /** Whether he holds a matter (by its id, `ownerHeldIdsOf`): not offered until his hand-back, as automatic assignment. */
-  isOwnerHolding?: (matter: string) => boolean;
   /** Whether a matter (by its id) is of a parked or done project (`isParkedMatterOf`): automatic assignment starts none, nor is one offered, nor is his move asked. */
   isParked: (matter: string) => boolean;
-  /** Whether a matter (by its id) waits on its expected fact (`waitingIdsOf`): not offered until its next look, as automatic assignment. */
-  isWaiting?: (matter: string) => boolean;
   /** Every observation that shows, and the ids of those that are kept: active, at or above `KEEP_AT`. */
   kept: ReadonlySet<string>;
   lines: readonly Line[];
@@ -114,7 +109,8 @@ export interface RequestInputs {
   nameContexts: ReadonlyMap<string, NameContext>;
   /** The names Life cannot place, one group per name (`nameGroupsOf`), worked out once by the reader. */
   nameGroups: ReturnType<typeof nameGroupsOf<Line>>;
-  ownerSteps?: YourMoveInputs["ownerSteps"];
+  /** His owner steps (`ownerStepsOf`): what an agent's card on one closes (`optionClosuresLookupOf`); never a card of their own. */
+  ownerSteps?: readonly { steps: readonly ClosingStep[] }[];
   paged: ReadonlySet<string>;
   payerOf?: YourMoveInputs["payerOf"];
   payWith?: YourMoveInputs["payWith"];
@@ -149,9 +145,9 @@ export interface RequestInputs {
   })[];
   /** The guesses that may be someone else (`samePersonPairsOf`), worked out once by the reader. */
   samePersons: ReturnType<typeof samePersonPairsOf>;
-  /** The chat or thread a unit is in, by unit id: where a step was said (`to`); only the units the steps of endings and new matters are in. */
+  /** The chat or thread a unit is in, by unit id: where a step was said (`to`); only the units the steps of endings are in. */
   titles: ReadonlyMap<string, string>;
-  /** His day now (`dayNow`): a new matter is offered for `NEW_MATTER_DAYS` from its first step's day. */
+  /** His day now (`dayNow`). */
   today: string;
   /** The voices the voice server asks him to name (`readNamingQueue`), with the voice naming's guesses (`withVoiceGuesses`). */
   voices: readonly GuessedQueueItem[];
@@ -164,7 +160,7 @@ export interface Ranked {
     RequestForOwner,
     "cardVersion" | "confirm" | "lifeLinks" | "matter"
   >;
-  /** For the order (`inboxOrderOf`): when a request was asked, else the newest day among the lines it rides on; a request's `matter` as its ask resolved it, the finder's pick on a tie. */
+  /** For the order (`requestOrderOf`): when a request was asked, else the newest day among the lines it rides on; a request's `matter` as its ask resolved it, the finder's pick on a tie. */
   day: string;
   /** Option id of Life's read-time "No reply needed" option (`closesReply: true`) on a non-typed draft card, carried for closure resolution without leaking an internal flag onto the wire. */
   draftNoReplyOptionId?: string;
@@ -187,8 +183,6 @@ export interface Ctx extends RequestInputs {
   /** The open matters holding a step, by the step's ref, and involving a person, by the person's ref. */
   mattersByPerson: ReadonlyMap<string, Set<MatterId>>;
   mattersByStep: ReadonlyMap<string, Set<MatterId>>;
-  /** The matters offered as new matters (`newMatterOffersOf`), by id: their your move card waits until the offer ends. */
-  offered: ReturnType<typeof newMatterOffersOf>;
 }
 
 export function ctxOf(c: RequestInputs): Ctx {
@@ -210,7 +204,6 @@ export function ctxOf(c: RequestInputs): Ctx {
     matterSteps: new Set(c.matters.flatMap((m) => m.steps.map((s) => s.ref))),
     mattersByPerson,
     mattersByStep,
-    offered: newMatterOffersOf(c),
   };
 }
 

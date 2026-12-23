@@ -5,7 +5,7 @@ import { join } from "node:path";
 // Who reads his typed cards (chats-tab spec §5.1, "Who reads typed cards: none by default"): `agentQuestionsNow` leaves
 // them out unless a caller passes `includeOwnerComposedMessages: true`, and only the readers of what is true of a chat or a record may.
 // A new keeper is a request in review: add it here with why. Every other reader (Ask Life's prompt, read_life_conversation, his
-// inbox, the push, agents' polls and matters) stays on the default, so his composer never reaches them.
+// open requests, the push, agents' polls and matters) stays on the default, so his composer never reaches them.
 
 const SRC = join(import.meta.dir, "../..");
 

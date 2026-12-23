@@ -23,6 +23,11 @@ import CaptureTypes
             public var stopsSession = false
             /// A firmware log line, as `Chunk.log_output`.
             public var log: String?
+            /// How long after the page opened its first packet plays.
+            var audioOffsetMillis: Int64 = 0
+            /// Which boot wrote it, and that boot's uptime when it opened.
+            var boot: UInt64 = 0
+            var uptimeMillis: UInt64?
         }
 
         nonisolated public let events: AsyncStream<TransportEvent>
@@ -448,6 +453,7 @@ import CaptureTypes
             var buffer = ProtoWriter()
             buffer.varint(1, 2)
             buffer.varint(2, UInt64(page.session))
+            if page.boot > 0 { buffer.varint(3, page.boot) }
             buffer.varint(5, page.index)
             if let error = page.error {
                 buffer.varint(7, error.rawValue)
@@ -460,12 +466,14 @@ import CaptureTypes
             }
             buffer.message(6) { flash in
                 flash.varint(1, page.timestampMillis)
+                if let uptime = page.uptimeMillis { flash.varint(2, uptime) }
                 if page.startsSession {
                     flash.message(3) { $0.message(12) { $0.bool(1, true) } }
                 }
                 for (offset, packet) in page.opusPackets.enumerated() {
                     flash.message(3) { chunk in
-                        chunk.varint(1, UInt64(Int64(offset) * DeviceKind.packetMillis))
+                        chunk.varint(
+                            1, UInt64(page.audioOffsetMillis + Int64(offset) * DeviceKind.packetMillis))
                         chunk.message(2) { audio in
                             if page.encrypted {
                                 audio.message(13) { $0.bytes(2, packet) }

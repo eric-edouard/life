@@ -40,7 +40,7 @@ import { backendPrefix, canRestoreTodoItems } from "../../todo-list/backend";
 import { todoItemsOf } from "../../todo-list/todo-items-from-ledger";
 import { changeMatterTodoItems, TICK_LIMIT_MS } from "../acts/change-todo-item";
 import type { ToolCall } from "../connector/tool-call";
-import { readOpenRequestForOwner } from "../inbox/inbox";
+import { readOpenRequestForOwner } from "../open-requests/open-requests";
 
 // His word on a whole matter, by its id (`correct_memory` with `matter`): Life reads which of its steps he means as
 // the matter stands now (`matterOf`), so his app never decides what is open or what a goal is pinned to.
@@ -157,7 +157,7 @@ export async function correctByHisWord(
   if (forbidden !== undefined) {
     throw notDone(forbidden);
   }
-  // His Later on a card or question of his inbox (`ref`): the same Later his tap writes, its matter held with it.
+  // His Later on a card or question of the open requests (`ref`): the same Later his tap writes, its matter held with it.
   if (correction.kind === "deferred") {
     return await checkLaterByHisWord(correction, words);
   }
