@@ -1,6 +1,5 @@
 import { expect, spyOn, test } from "bun:test";
 import {
-  existsSync,
   mkdirSync,
   mkdtempSync,
   rmSync,
@@ -412,7 +411,8 @@ test("a memory index that can't be read leaves its own sources uncounted; one ne
   if (inMemory === undefined) {
     throw new Error("no source kept in memory alone");
   }
-  expect(existsSync(INDEX)).toBe(false);
+  // Another test file run before this one may have built the made-up index.
+  rmSync(INDEX, { force: true });
   forgetCached("holding:memory");
   try {
     expect((await OVERVIEW_READS.holdings()).uncounted).not.toContain(inMemory);
