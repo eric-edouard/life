@@ -105,6 +105,8 @@ has none to wipe. The sealing is Apple's own (`HPKE` in CryptoKit, iOS 17, macOS
 - **The first real unlock proves the password.** macOS can check one without unlocking (`ODRecordVerifyPassword`), free when
   right. We don't use it here: it sends the password once more and
   adds a second path that takes it. A typo costs one failed try and typing it again on the phone.
+- **The catch is said under More info**, on the setup sheet and on the manage page, not in the steps (the owner, 23 Dec 2026):
+  "One catch: a harmful program already on your computer could see it too."
 - **"Not tried yet"** shows beside Unlock until the first success. The phone keeps that mark; a newly typed password clears it.
 - **What a wrong try costs:** Apple lists a wait of 1 minute from the 4th wrong try, and says those limits aren't enforced
   once he has logged in since the Mac started ([Apple](https://support.apple.com/guide/security/sec20230a10d/web)). A
@@ -154,7 +156,7 @@ The Android app has no Unlock today and gets none here.
 
 ## Order
 
-1. **VM proof** (section 10), and the screens approved (section 9). Neither way passes, or a required case skips: we stop.
+1. **VM proof** (section 10), its result reviewed. Neither way passes, or a required case skips: we stop.
 2. **PR 1:** the deletion and the removal that stands alone. Unlock still reads Paused.
 3. **PR 2:** helper, routes, phone, docs; takes `UNLOCK_PAUSED` away. Its own strict review.
 4. The owner's Mac: Remove, one admin prompt. Then one real unlock with them there.
@@ -167,7 +169,8 @@ password in the server's memory path (`/unlock/finish` accepts only sealed bytes
 
 ## 9. Outcomes and their screens
 
-The drawing: panel "Unlock from iPhone" in `docs/design/2026-12-23-settings-depth/`, not approved by the owner yet.
+The drawing: panel "Unlock from iPhone" in `docs/design/2026-12-23-settings-depth/`. **Approved in full by the
+owner, 23 Dec 2026.** That approves the screens, not the build: no product code until the proof passes and its result is reviewed.
 
 | What happened | Password | Screen |
 |---|---|---|
@@ -187,7 +190,7 @@ The drawing: panel "Unlock from iPhone" in `docs/design/2026-12-23-settings-dept
 | Accessibility missing | kept | "Let Life type there" |
 | Old Unlock installed; our rule without its files | kept | "Remove the old Unlock first"; the alert "Your computer could open without a password" |
 
-**A refused clear stays on screen** until a try reports the field cleared, or the computer reads open. A try that never reached
+**A refused clear is a red card with no way to put it off** (the owner, 23 Dec 2026). It stays on screen until a try reports the field cleared, or the computer reads open. A try that never reached
 the computer doesn't remove it, nor does closing the app. Try again clears the field before it types anything; if that is
 refused too, nothing is typed and the card stays.
 
