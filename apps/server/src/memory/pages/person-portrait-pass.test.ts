@@ -290,6 +290,8 @@ test("its years are real, apart and newest first, and about holds three lines at
   expect(years([2024, 2024], [2025, 2026])().years.map((y) => y.from)).toEqual([
     2025, 2024,
   ]);
+  // A year Life holds nothing from is left out.
+  expect(years([2024, 2024], [2026, 2026])).not.toThrow();
   for (const list of [
     [[2023, 2024]],
     [[2026, 2027]],

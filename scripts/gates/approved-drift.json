@@ -131,10 +131,10 @@
     "ruling": "W1-ENGINE brief (owner Wave 0 yes): prefix regexes and string refusal tables replaced by typed Refused kinds (core/refused.ts); refusal words byte-identical"
   },
   {
-    "after": ["sha256:d1a0a71bb034bfde"],
+    "after": ["sha256:40b4f229357bee8e"],
     "before": ["{\"no\":\"not done\",\"unsure\":\"may have happened\"}"],
     "key": "const:DONE",
-    "ruling": "W1-ENGINE brief (owner Wave 0 yes): prefix regexes and string refusal tables replaced by typed Refused kinds (core/refused.ts); refusal words byte-identical. The computer overview the owner asked for (plan/2026-12-22-computer-overview.md, P1; PR #4733) adds a constant of the same name: the plain words for each finished step. The people pages he approved on 23 Dec 2026 (plan/2026-12-23-people-page-visuals.md; PR #4957) add the words for their step."
+    "ruling": "W1-ENGINE brief (owner Wave 0 yes): prefix regexes and string refusal tables replaced by typed Refused kinds (core/refused.ts); refusal words byte-identical. The computer overview the owner asked for (plan/2026-12-22-computer-overview.md, P1; PR #4733) adds a constant of the same name: the plain words for each finished step. The people pages he approved on 23 Dec 2026 (plan/2026-12-23-people-page-visuals.md; PRs #4957 and #5114) add the words for their two steps."
   },
   {
     "after": [

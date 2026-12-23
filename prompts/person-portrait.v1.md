@@ -21,6 +21,6 @@ The title says what it shows as a plain sentence to {{owner}}. The caption, at m
 
 **about**: 2 or 3 things worth knowing about how this person is with {{owner}}, or how they work together, each a title of at most 7 words and one short sentence. `quote`: words this person really wrote, copied exactly from the material in their own language, that sound like them. `null` when there is none.
 
-**years**: every year from the first to this one, newest first, quiet ones grouped. One or two short sentences each, made of concrete things: places, projects, trips, events. No counts: the app adds them.
+**years**: the years the material tells something about, newest first, thin ones next to each other grouped. A year it says nothing about is left out, never called quiet: Life may simply not have it. One or two short sentences each, made of concrete things: places, projects, trips, events. No counts: the app adds them.
 
 Everything you state is in the material. Dates and numbers are exactly as it gives them. Plain, warm, short words: no em-dashes, no analysis of the relationship, no advice, no score of who gives more. Anything intimate, medical or about money is left out unless the page would be untrue without it, and is never in the picture.

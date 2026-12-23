@@ -71,7 +71,7 @@ struct PersonNowTests {
     private static let about =
         #""about":{"title":"Turns up with the pan","lines":[{"title":"Lends her van","text":"Without being asked."}],"quote":{"text":"rich in eel, poor in sleep","by":"Test Ana","at":"2024-06-08"}}"#
     private static let years =
-        #""years":[{"from":2026,"to":2026,"text":"The stall."},{"from":2019,"to":2021,"text":"Quiet ones."}]"#
+        #""years":[{"from":2026,"to":2026,"text":"The stall."},{"from":2019,"to":2021,"text":"Small fairs."}]"#
 
     private func portrait(_ parts: String..., since: String = "2026-12-01T03:00:00.000Z") throws -> PersonNow {
         let shown = (parts + [#""shownSince":"\#(since)""#]).joined(separator: ",")

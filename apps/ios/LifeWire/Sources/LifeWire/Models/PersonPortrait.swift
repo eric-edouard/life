@@ -47,7 +47,7 @@ extension PersonNow {
             public let quote: Quote?
         }
 
-        /// A year, or a run of quiet ones, in a sentence or two.
+        /// A year, or a run of thin ones, in a sentence or two.
         public struct Year: Decodable, Sendable, Equatable {
             public let from: Int
             public let to: Int

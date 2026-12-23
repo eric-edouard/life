@@ -253,7 +253,7 @@
   "person-portrait.v1.md": {
     "receipt": "prompts/rechecks/person-portrait.json",
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage person-portrait: 2/2 passed (live claude/opus, fabricated inputs, 23 Dec 2026)",
-    "sha256": "fc58cac128811015af8229f625c6f0371761e4e5d7435855b0fc82e5c5f8ae14"
+    "sha256": "d685797c3cf6790d38e0db570473a8f26234206954508e9cd4303e73dac3d869"
   },
   "photo-description.v2.md": {
     "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded",

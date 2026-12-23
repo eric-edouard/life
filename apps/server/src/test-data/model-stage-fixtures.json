@@ -6210,6 +6210,10 @@
             "path": "about.lines.0.title"
           },
           {
+            "equals": 2025,
+            "path": "years.0.to"
+          },
+          {
             "path": "years.0.text"
           }
         ]
@@ -6302,6 +6306,10 @@
               "seven bridges and only one ice cream",
               "nine herons, I will die on this hill"
             ]
+          },
+          {
+            "equals": 2025,
+            "path": "years.0.to"
           },
           {
             "path": "years.0.text",
