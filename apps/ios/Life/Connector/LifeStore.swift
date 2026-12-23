@@ -362,11 +362,10 @@ final class LifeStore {
     private var tapReads = 0
 
     /// Records an on-device "Hey Life" wake in both memory and AppGroup so tapping "Life is listening…" (even on cold launch)
-    /// opens straight to its live state. With Life out of reach a while already (`HeyLifeEnd.holds`), it says Life will
-    /// hear it once back; a shorter loss is left to the next reads, as for any ask (`recordConnection`).
+    /// opens straight to its live state. Life out of reach is left to the next reads (`recordConnection`): an earlier
+    /// one's failure says nothing of now.
     func noteSpokenWake(start: Date, end: Date) {
         thread.noteSpokenWake(start: start, end: end)
-        if isOutOfReach, let since = outOfReachSince { thread.outOfReach(isOffline: isOffline, since: since) }
         // Kept even out of reach: a delay, so a cold tap restores it and its entry still moves it on.
         if let endpoint = tokens.load()?.endpoint {
             ThreadNotificationCache.keepPendingWake(

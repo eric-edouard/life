@@ -307,10 +307,6 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                 let life = sync.feed.switches?.heyLife == true ? self.life : nil
                 if let life, life.isPaired {
                     life.noteSpokenWake(start: start, end: end)
-                    // Uploads already failing a while: this ask's words won't go either, until they do.
-                    if let since = sync.uploadsFailingSince {
-                        life.thread.uploadsFailing(sentThrough: sync.uploads?.sentThrough, since: since)
-                    }
                 } else {
                     // Posted with no ask to follow it: this is its one end here.
                     let ending = HeyLifeWakeEnding(

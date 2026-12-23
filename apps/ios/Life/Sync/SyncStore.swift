@@ -61,7 +61,7 @@ final class SyncStore {
     /// Told on every read how far the uploads reached the computer (`UploadStatus.sentThrough`).
     @ObservationIgnored var onSentThrough: ((Date) -> Void)?
     /// Since when uploads have failed, read by read (`UploadStatus.failingSince`); nil while they go through.
-    private(set) var uploadsFailingSince: Date?
+    private var uploadsFailingSince: Date?
     /// Called on server forget or pairing change so any cached wake model is cleared.
     @ObservationIgnored var onHeyLifePairingReset: (() -> Void)?
     /// Live conversations waiting, by the feed's reason.

@@ -780,9 +780,16 @@ public struct HeyLifeAsks: Equatable, Sendable {
         rebuildProjected()
     }
 
+    /// Whether a failure going on `since` has lasted `HeyLifeEnd.holds` into the newest ask. One from before its wake
+    /// counts from the wake: nothing may have been tried since, and his computer may be back.
+    private func isDelaying(since: Date, now: Date) -> Bool {
+        let wake = tracked.last?.wakes.last?.start ?? since
+        return now.timeIntervalSince(max(since, wake)) >= HeyLifeEnd.holds
+    }
+
     /// The phone's uploads have failed `since` (`now`), sent only before `sentThrough`.
     public mutating func uploadsFailing(sentThrough: Date?, since: Date, now: Date) {
-        guard now.timeIntervalSince(since) >= HeyLifeEnd.holds, let last = tracked.indices.last,
+        guard isDelaying(since: since, now: now), let last = tracked.indices.last,
             var active = tracked[last].active, active.kind == .listening || active.kind == .transcribing,
             (sentThrough ?? .distantPast) < tracked[last].joinsUntil
         else { return }
@@ -795,7 +802,7 @@ public struct HeyLifeAsks: Equatable, Sendable {
 
     /// Life has been out of reach `since` (`now`).
     public mutating func outOfReach(isOffline: Bool, since: Date, now: Date) {
-        guard now.timeIntervalSince(since) >= HeyLifeEnd.holds else { return }
+        guard isDelaying(since: since, now: now) else { return }
         ended(isOffline ? .offline : .macNotAnswering)
     }
 

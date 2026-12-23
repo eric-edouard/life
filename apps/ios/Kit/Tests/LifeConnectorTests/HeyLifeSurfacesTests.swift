@@ -259,11 +259,24 @@ private func opens(_ url: URL) -> ScreenLink? {
         unsent.uploadsFailing(sentThrough: sentThrough, since: since, now: held)
         #expect(unsent.shown?.phase == .ended(.uploadFailed))
     }
-    // Failing a while before the wake: said at once.
-    var already = HeyLifeAsks()
-    already.heard(wake(60), joinGap: 15)
-    already.uploadsFailing(sentThrough: t0, since: since, now: t0.addingTimeInterval(61))
-    #expect(already.shown?.phase == .ended(.uploadFailed))
+}
+
+/// 23 Dec 2026: his computer restarted, came back, and a wake 33 s after the last failed read stopped listening at once.
+@Test func aFailureFromBeforeTheWakeNeverStopsItsListeningAtOnce() {
+    let before = t0.addingTimeInterval(-33)
+    let fails: [(HeyLifeEnd, (inout HeyLifeAsks, Date) -> Void)] = [
+        (.uploadFailed, { $0.uploadsFailing(sentThrough: nil, since: before, now: $1) }),
+        (.macNotAnswering, { $0.outOfReach(isOffline: false, since: before, now: $1) }),
+    ]
+    for (end, fail) in fails {
+        var asks = HeyLifeAsks()
+        asks.heard(wake(0), joinGap: 15)
+        fail(&asks, t0.addingTimeInterval(HeyLifeEnd.holds - 1))
+        #expect(asks.shown?.phase == .listening)
+        // Still failing that far into the ask: said.
+        fail(&asks, t0.addingTimeInterval(HeyLifeEnd.holds))
+        #expect(asks.shown?.phase == .ended(end))
+    }
 }
 
 @Test func lifeOutOfReachEndsAnAskOnlyOnceItLasted() {
