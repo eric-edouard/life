@@ -111,6 +111,11 @@ export const atTimesBefore = (
 ): Reminder =>
   reminderOf({ ...r, ...parseJsonWith(before, Times, "reminder before") });
 
+const DueBefore = z.object({ due_at: z.string().nullable() });
+/** The time the ring standing `before` his newest change or answer was for: a Later moves `due_at` itself. */
+export const dueBefore = (before: string) =>
+  parseJsonWith(before, DueBefore, "reminder before").due_at;
+
 /** Every reminder not yet blanked, for a deletion's preview. */
 export const undeletedReminders = (db: Database) => readRows(db, "1");
 

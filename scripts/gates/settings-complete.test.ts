@@ -324,6 +324,8 @@ const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
     "voice-setup invitation offers the owner dismissed, hashed per paired server id",
   webAddressDone: "pairings whose one-time web-address setup completed",
   webAddressTried: "retry timing for one-time web-address setup",
+  reminderAnswers: "his reminder answers waiting to reach Life",
+  reminderPlan: "the reminder rings this phone last set",
 };
 
 const PHONE_DEFAULTS_KEY = /^.*\bforKey:\s*(.+?)\s*$/s;

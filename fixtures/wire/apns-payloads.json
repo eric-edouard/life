@@ -63,6 +63,7 @@
         "title": "Life answered you"
       },
       "mutable-content": 1,
+      "content-available": 1,
       "category": "life.thread",
       "thread-id": "life-thread",
       "sound": "default"

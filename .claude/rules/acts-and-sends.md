@@ -214,7 +214,8 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
   Life's first message (`speakFirstOnOpen`), prepared by a call with no tools (`prepareFirstMessage`), its records re-read
   first and refused when closed, deleted or changed since; no turn, no push, no act; with `reminder` alone, his phone only: his Done,
   Later, Stop or Undo on one (`{id, revision, ring, answer}`, Later with `at` or `minutes`, an hour without; Undo with the `answeredAt` it saw, a newer answer never taken back), once, safe to repeat, no turn,
-  answered with the reminder as it now stands
+  answered with the reminder as it now stands; with `due` (a ring his phone sounded itself) it is first rung here if it
+  was not; with `ringing` alone, his phone only: which rings it holds and its push token, kept in `reminder-phones.json`, answered with the next ones to set (`reminder-ringing.ts`); no memory write, no turn, no send
 - `change_directory_entry`; `delete_from_memory` (his token, or the main session through the agent tool server on his words; preview,
   then the write on its digest; an instruction by its `ins_…`; a saved line on his phone's token only)
 - `apply_owner_instruction` (his token, his screen's tap included, `via: "tap"`; or the main session through the agent tool server on his

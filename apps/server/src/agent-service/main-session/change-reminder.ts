@@ -11,6 +11,7 @@ import {
   reminderById,
   zoneOfReminder,
 } from "../../agent-service-reads/reminder-reads";
+import { isPhoneRinging } from "../../agent-service-reads/reminder-ringing";
 import {
   nextRingOf,
   ReminderSchedule,
@@ -29,11 +30,12 @@ import {
   updateReminder,
 } from "../store/reminder-writes";
 import {
-  finishRing,
   LATER_MINUTES,
+  finishRing,
   putOffRing,
   reminderLineOf,
   stopReminder,
+  tellRingingPhones,
 } from "./reminders";
 
 // What the main session writes of his reminders, on his words (`change_reminder`): set, change, stop, and his answer in
@@ -335,7 +337,7 @@ export function changeReminder(
   said: string,
   askedEntry: number | null
 ) {
-  return writing(db, () => {
+  const out = writing(db, () => {
     const now = clock();
     const before =
       c.reminder === undefined ? undefined : reminderById(db, c.reminder);
@@ -367,14 +369,18 @@ export function changeReminder(
           : {}),
         ...(c.action === "set" || c.action === "change"
           ? {
-              tellHim:
-                "In one short line, when it starts, from `nextTimes`, and that his computer must be on for it to ring. His phone draws its title and schedule under your words.",
+              tellHim: `In one short line, when it starts, from \`nextTimes\`, and ${isPhoneRinging() ? "that his iPhone rings it even with his computer off, once it has picked it up" : "that his computer must be on for it to ring"}. His phone draws its title and schedule under your words.`,
             }
           : {}),
       },
       what: `${DONE_LINES[c.action]}: ${r.title}`,
     };
   });
+  // A new one has rung nowhere: the answer's push has the phones ask.
+  if (c.action !== "set") {
+    tellRingingPhones([out.result.id]);
+  }
+  return out;
 }
 
 function answerInWords(

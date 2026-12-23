@@ -161,8 +161,8 @@ export const blankReminders = (
   writing(db, () =>
     ids.flatMap((id) => {
       const gone = db
-        .query<{ entry: number | null }, [string, string]>(
-          "update reminder set said = '', title = '', line = null, before = null, state = 'stopped', again_at = null, ended_at = coalesce(ended_at, ?1), deleted_at = ?1 where id = ?2 and deleted_at is null returning entry_id as entry"
+        .query<{ entry: number | null; id: string }, [string, string]>(
+          "update reminder set said = '', title = '', line = null, before = null, state = 'stopped', again_at = null, ended_at = coalesce(ended_at, ?1), deleted_at = ?1 where id = ?2 and deleted_at is null returning id, entry_id as entry"
         )
         .get(at, id);
       return gone ? [gone] : [];

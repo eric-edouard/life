@@ -1008,6 +1008,12 @@ set it), `ring` (how many times it rang), `since_ring` (the first ring for the t
 change or answer, for his Undo; null once it rings, is undone or is deleted; store step `reminder-undo`), `created_at`, `ended_at`, `deleted_at` (blanked by his deletion).
 A ring is a `thread_entry` of kind `reminder`.
 
+State for the phones that ring by themselves (`reminder-ringing.ts`), no words in it. `LIFE_STATE_DIR/reminder-phones.json`,
+by the phone's OAuth client, rebuilt at its next contact
+and dropped on his revoke of that client or when the same push token comes under another: `isAllowed`, `seenAt`, `token` (its push token) and
+`held`, the rings it set: `id`, `revision`, `at`, `repeat` (every time from then on), `wall` (set by his wall clock).
+`LIFE_STATE_DIR/reminder-rung.json`: by ring entry, the push tokens of the phones that held it, so its push skips them.
+
 ## Screen words (`archive/screen.sqlite`, table `screen_words`)
 
 What the front window of his computer said (his yes of 23 Dec 2026), beside Screen Time's `events` and never made into a unit. Append-only.

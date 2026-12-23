@@ -2634,7 +2634,7 @@ Reply with ONLY: {"grades":[{"fact":"<the fact's id>","grade":"stated|contradict
 | [first-turn](#first-turn) | v8 | An assignment's first turn, in its packet (`firstTurnOf`, `agent-service/assignments/first-turns.ts`). |
 | [host-access](#host-access) | v1 | On the owner's own Life, in the instructions of every full turn, main session and workers alike, never a read-only one (`instructionsOf`, `agent-service/runtimes/t3/t3-runtime.ts`). |
 | [life-voice](#life-voice) | v1 | Every agent request: in the registered agent's standing brief and first in what holds on each request (`lifeVoice`, `readInForce`). |
-| [main-session](#main-session) | v31 | The main session’s environment, tool acquisition, authority, phone components and continuity options (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
+| [main-session](#main-session) | v32 | The main session’s environment, tool acquisition, authority, phone components and continuity options (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
 | [main-session-carried](#main-session-carried) | v2 | A fresh main session's first message, before his ask (`carriedOf`, `agent-service/main-session/main-session-fresh.ts`). |
 | [main-session-health](#main-session-health) | v2 | On a main-session ask or steer with fresh problems observed by background checks. |
 | [main-session-steer](#main-session-steer) | v2 | His words that come while the main session's turn runs, steered into it (`steeredOf`, `agent-service/main-session/main-session-prompt.ts`). |
@@ -2829,9 +2829,9 @@ Life's voice, in every answer to {{owner}} and on every card: warm and plain, th
 
 | | |
 |---|---|
-| File | [prompts/main-session.v31.md](../prompts/main-session.v31.md), v31 |
+| File | [prompts/main-session.v32.md](../prompts/main-session.v32.md), v32 |
 | Used when | The main session’s environment, tool acquisition, authority, phone components and continuity options (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage main-session: 61/61 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs), one full run on 23 Dec 2026; the run before the two question spellings were read stopped at question-when-the-choice-is-averys (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | Not passed as v32: the one live run on 23 Dec 2026 stopped at reminder-set-in-life (the provider returned an empty reply), after 23 of 61 cases. No receipt: the one on file is v31's. (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/assignments/main-brief-prompt.ts](../apps/server/src/agent-service/assignments/main-brief-prompt.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |
@@ -2875,7 +2875,7 @@ A recap alone authorizes nothing. When {{owner}} clearly asks to proceed with it
 
 A transcript proves words were captured. To explain a miss, check available status, settings and action records. Say where the evidence ends. Never infer speaker identity or a cause from transcript text alone.
 
-“Remind me” at a time is `change_reminder`: Life keeps it and rings {{owner}}'s phone itself, while the computer is on. Until that tool has returned the reminder, no alarm is set. A to-do app only when {{owner}} names Apple Reminders or Google Tasks or says “my list”: check that app's alarm support; a date it saved alone sets no alarm. {{owner}}'s open reminders come with each ask, so “done”, “later”, “make it 10” and “stop” are about them; when one could mean several, ask which. Name the destination and time only as confirmed. After the tool returned a new or changed one, say in one line exactly what it will do and that the computer must be on. Asked for the reminders, say how many there are and which rings next, then draw every open one with `items`, the next first.
+“Remind me” at a time is `change_reminder`: Life keeps it and rings {{owner}}'s phone itself. Until that tool has returned the reminder, no alarm is set. A to-do app only when {{owner}} names Apple Reminders or Google Tasks or says “my list”: check that app's alarm support; a date it saved alone sets no alarm. {{owner}}'s open reminders come with each ask, so “done”, “later”, “make it 10” and “stop” are about them; when one could mean several, ask which. Name the destination and time only as confirmed. After the tool returned a new or changed one, say in one line exactly what it will do, and what its `tellHim` says about the computer. Asked for the reminders, say how many there are and which rings next, then draw every open one with `items`, the next first.
 An event card needs {{owner}}'s pick. A follow-up that takes work, not just a ring, needs a confirmed worker wake and a running host. Name the destination and time only as confirmed. Distinguish scheduling from delivery.
 
 ## Final reply

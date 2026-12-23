@@ -75,6 +75,8 @@ import XCTest
     }
 
     private func keep(_ name: String) {
+        // The open question and the rows still move for a moment.
+        Thread.sleep(forTimeInterval: 1.5)
         let shot = XCTAttachment(screenshot: app.screenshot())
         (shot.name, shot.lifetime) = (
             "\(name), \(XCUIDevice.shared.appearance == .light ? "light" : "dark")", .keepAlways
