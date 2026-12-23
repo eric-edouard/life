@@ -63,14 +63,19 @@ struct NightPicture: View {
 struct PastPicture: View {
     /// How many weeks back Life reads.
     let weeks: Int
+    /// How strong a week Life doesn't read is.
+    var unlit = 0.13
     private static let all = 520
     private static let columns = 26
 
     var body: some View {
         // Each dot lights after the one before it, so a longer choice is seen reaching further back.
         DayBeat(animation: Motion.fills.delay(0.3)) { hasLanded in
-            PhasedDots(lit: hasLanded ? Double(min(weeks, Self.all)) : 0, all: Self.all, columns: Self.columns)
-                .motion(Motion.fills, value: weeks)
+            PhasedDots(
+                lit: hasLanded ? Double(min(weeks, Self.all)) : 0, all: Self.all, columns: Self.columns,
+                unlit: unlit
+            )
+            .motion(Motion.fills, value: weeks)
         }
         .aspectRatio(CGSize(width: 353, height: 262), contentMode: .fit)
         .accessibilityElement()
@@ -83,6 +88,7 @@ private struct PhasedDots: View, Animatable {
     var lit: Double
     let all: Int
     let columns: Int
+    let unlit: Double
 
     nonisolated var animatableData: Double {
         get { lit }
@@ -97,7 +103,7 @@ private struct PhasedDots: View, Animatable {
                 let place = all - 1 - week
                 let center = CGPoint(
                     x: (Double(place % columns) + 0.5) * step.width, y: (Double(place / columns) + 0.5) * step.height)
-                let strength = 0.13 + 0.87 * min(max(lit - Double(week), 0), 1)
+                let strength = unlit + (1 - unlit) * min(max(lit - Double(week), 0), 1)
                 context.fill(
                     Path(
                         ellipseIn: CGRect(
@@ -151,7 +157,9 @@ struct MapPicture: View {
                 path.move(to: points[0])
                 path.addCurve(to: points[3], control1: points[1], control2: points[2])
                 context.stroke(
-                    path, with: .color(Palette.line), style: .init(lineWidth: width, lineCap: .round))
+                    // Off, the whole map steps back: its roads start stronger, so they are still seen.
+                    path, with: .color(isOn ? Palette.line : Palette.frame),
+                    style: .init(lineWidth: width, lineCap: .round))
             }
             road(17, [.init(x: -10, y: 196), .init(x: 120, y: 160), .init(x: 220, y: 230), .init(x: 370, y: 74)])
             road(10, [.init(x: 60, y: -10), .init(x: 80, y: 80), .init(x: 60, y: 160), .init(x: 122, y: 280)])
@@ -387,35 +395,14 @@ struct ChatsPicture: View {
     }
 }
 
-/// A voice's rays: they bloom, faint until it is known.
+/// A voice's rays, faint until it is known.
 struct KnownVoicePicture: View {
     let isKnown: Bool
-    private static let rays = 24
-    private static let reach: [CGFloat] = [48, 36, 56, 42, 60, 39]
 
     var body: some View {
-        DayBeat(animation: Motion.blooms) { hasLanded in
-            ZStack {
-                ForEach(0..<Self.rays, id: \.self) { ray in
-                    let length = Self.reach[ray * 5 % Self.reach.count]
-                    Capsule().fill(Palette.fg.opacity(isKnown ? 1 : Metrics.Opacity.wash))
-                        .frame(width: Metrics.Day.ray, height: length)
-                        .scaleEffect(y: hasLanded ? 1 : 0, anchor: .bottom)
-                        .offset(y: -Metrics.Day.rayStart - length / 2)
-                        .rotationEffect(.degrees(Double(ray) * 360 / Double(Self.rays)))
-                        .motion(Motion.blooms.delay(0.08 + Double(ray) * 0.016), value: hasLanded)
-                        .motion(Motion.onboardingStep.delay(Double(ray) * 0.016), value: isKnown)
-                }
-                Ripple(Palette.ok, once: isKnown).frame(width: Metrics.Day.key, height: Metrics.Day.key)
-                Glyph(isKnown ? .tick : .mic, size: Metrics.Day.key * 0.36)
-                    .foregroundStyle(isKnown ? Palette.ok : Palette.fg)
-                    .frame(width: Metrics.Day.key, height: Metrics.Day.key)
-                    .background(Palette.tint, in: .circle)
-            }
-        }
-        .frame(width: Metrics.Day.rays, height: Metrics.Day.rays)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(isKnown ? "Your voice, known" : "Your voice, not known yet")
+        HeyLifeRing(
+            lit: isKnown ? HeyLifeRing.rays : 0, key: isKnown ? .tick : .mic,
+            label: isKnown ? "Your voice, known" : "Your voice, not known yet")
     }
 }
 

@@ -112,9 +112,9 @@
       "name": "Wake phrase detector",
       "description": "Detects “Hey Life” in live Pendant audio with a downloaded on-device model, when enabled."
     },
-    "apps/ios/Life/Pendant/HeyLifeReadinessCard.swift": {
-      "name": "Wake phrase readiness card",
-      "description": "Shows whether “Hey Life” is ready, from the phone's and host's current state."
+    "apps/ios/Life/HeyLife/HeyLifePage.swift": {
+      "name": "Hey Life page",
+      "description": "Sets up “Hey Life” in one flow and shows where it stands, from setup, the Pendant screen and Settings."
     },
     "apps/ios/Life/Dictation/SparkleKey.swift": {
       "name": "Draft reply button",

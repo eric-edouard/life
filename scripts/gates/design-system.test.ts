@@ -299,13 +299,10 @@ test("phone-haptics: every haptic of the phone goes through LifeUI's Haptics", (
 });
 
 // One loading look (the owner, 22 Dec 2026): Life's `Spinner`, never the system's, and never made-up content standing in
-// for what is still being read. Settings' two files wait for their own rework; the list only shrinks.
+// for what is still being read. Settings' updates page waits for its own rework; the list only shrinks.
 const LOADING_LOOKS: Record<string, { allowed: string[]; pattern: RegExp }> = {
   "a system spinner or bar (Spinner, ProgressBar)": {
-    allowed: [
-      `${APP}/Settings/OwnerVoicePage.swift`,
-      `${APP}/Settings/UpdatesPage.swift`,
-    ],
+    allowed: [`${APP}/Settings/UpdatesPage.swift`],
     pattern: /\bProgressView\s*[({]/,
   },
   "a system pull to refresh (.refreshes)": {

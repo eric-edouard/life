@@ -69,6 +69,24 @@ public enum VoiceRecognitionWords {
     }
 }
 
+/// The lines he reads, lit word by word at a calm reading pace: a guide for his eyes. The phone doesn't follow his words.
+public enum VoiceReadAlong {
+    private static let wordsPerSecond = 2.4
+
+    /// `lines` up to where a calm reader is after `seconds`, then the rest.
+    public static func split(_ lines: String, after seconds: TimeInterval) -> (read: String, ahead: String) {
+        let words = lines.split(separator: " ", omittingEmptySubsequences: false)
+        let read = min(max(Int(seconds * wordsPerSecond), 0), words.count)
+        let (said, left) = (words.prefix(read).joined(separator: " "), words.dropFirst(read).joined(separator: " "))
+        return (read == 0 || left.isEmpty ? said : said + " ", left)
+    }
+
+    /// How long all of it takes.
+    public static func length(of lines: String) -> TimeInterval {
+        Double(lines.split(separator: " ").count) / wordsPerSecond
+    }
+}
+
 /// The ring of rays: one for each sample, clockwise from the top. Below `places` the empty places still show. Past
 /// `most` the ring is full and goes around again: a new sample makes one ray longer, so every sample still shows.
 public enum VoiceRays {

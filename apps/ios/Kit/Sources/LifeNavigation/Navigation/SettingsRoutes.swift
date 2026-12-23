@@ -16,7 +16,6 @@ public enum SettingsPlace: Hashable, Sendable {
     /// A messaging network's reconnect page, by its source (a sign-in fix's Sign in on this phone).
     case reconnectNetwork(String)
     case setting(String)
-    case ownerVoice
 
     public init(_ raw: String) {
         self = PhonePage(rawValue: raw).map(Self.phone) ?? .setting(raw)

@@ -159,78 +159,9 @@ public enum PendantVoiceReadiness: Equatable, Sendable {
         }
     }
 
-    public var promptLine: String {
-        switch self {
-        case .ready:
-            "Your pendant is ready."
-        case .syncing(let received, let expected) where expected > 0:
-            "Syncing earlier audio (\(min(received, expected)) of \(expected)). You can wait a moment or record on iPhone now."
-        case .syncing:
-            "Syncing earlier audio. You can wait a moment or record on iPhone now."
-        case .checking:
-            "Getting your pendant ready in the background."
-        case .paused:
-            "Your pendant is paused. Resume recording on it first, or record on iPhone now."
-        case .idle:
-            "Tap Start when you’re ready, or record on iPhone now."
-        case .waiting:
-            "Waiting for your pendant to connect. You can also record on iPhone now."
-        }
-    }
-
-    public var startingLine: String {
-        switch self {
-        case .ready:
-            "Starting with your pendant…"
-        case .syncing(let received, let expected) where expected > 0:
-            "Syncing earlier audio (\(min(received, expected)) of \(expected))…"
-        case .syncing:
-            "Syncing earlier audio…"
-        case .checking, .idle:
-            "Checking your pendant…"
-        case .paused:
-            "Your pendant is paused."
-        case .waiting:
-            "Waiting for your pendant to connect…"
-        }
-    }
-
     public var startingProgress: Double? {
         guard case .syncing(let received, let expected) = self, expected > 0 else { return nil }
         return min(1, Double(received) / Double(expected))
-    }
-}
-
-/// Notification readiness for instant "Hey Life" feedback ("Life is listening…" banner).
-public enum VoiceNotificationPrompt: Equatable, Sendable {
-    case authorized
-    case notDetermined
-    case denied
-
-    public var headline: String? {
-        switch self {
-        case .authorized: nil
-        case .notDetermined: "Turn on notifications for “Life is listening…”"
-        case .denied: "Notifications are off"
-        }
-    }
-
-    public var detail: String? {
-        switch self {
-        case .authorized: nil
-        case .notDetermined:
-            "Allow notifications so your iPhone can show “Life is listening…” right when it hears “Hey Life”."
-        case .denied:
-            "Allow notifications for Life in iPhone Settings so “Life is listening…” can appear when your pendant hears “Hey Life”."
-        }
-    }
-
-    public var actionLabel: String? {
-        switch self {
-        case .authorized: nil
-        case .notDetermined: "Turn on notifications"
-        case .denied: "Open Settings"
-        }
     }
 }
 

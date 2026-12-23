@@ -119,64 +119,35 @@ import XCTest
         appears(text("Your pendant is connected"), "it comes back updated, and setup goes on", within: 30)
     }
 
-    /// Voice setup surfaces live backlog sync progress with immediate iPhone escape, and ready screen shows live wake
-    /// check + non-blocking Done (plus notification prompt when notifications aren't authorized).
-    func testVoiceSetupBacklogEscapeAndNotificationPrompt() {
+    /// A pendant still sending older recordings says so and gives his iPhone instead; a known voice goes back to where
+    /// Hey Life stands, never to a dead end.
+    func testHeyLifeBacklogEscapeAndCancel() {
         launch("OV1", open: "life://open?screen=settings", extraArguments: ["-fakePendant", "firstSync"])
-        tap(AID.settingsArea("pendant"))
-        tap(AID.settingsMore("pendant"))
-        let yourVoice = app.buttons.containing(NSPredicate(format: "label BEGINSWITH %@", "Voice recognition"))
-            .firstMatch
-        appears(yourVoice, "Voice recognition row in Settings")
-        yourVoice.tap()
-        let record = app.buttons.containing(NSPredicate(format: "label BEGINSWITH %@", "Record with your pendant"))
-            .firstMatch
-        appears(record, "Record with your pendant")
-        record.tap()
-        let readiness = element("ownerVoice.pendantReadiness")
-        appears(readiness, "live pendant readiness on prompt")
-        poll("pending backlog surfaces live sync count on prompt") {
-            readiness.label.contains("Syncing earlier audio")
-        }
-        let startWithPendant = app.buttons["Start with pendant"]
-        appears(startWithPendant, "Start with pendant button")
-        startWithPendant.tap()
-        let starting = element("ownerVoice.pendantStarting")
-        appears(starting, "pendant starting sync progress while draining backlog")
-        poll("pendant starting state shows active backlog sync") {
-            starting.label.contains("Syncing earlier audio") || self.text("Syncing earlier audio").exists
-        }
-        let usePhone = element("ownerVoice.usePhoneInstead")
-        appears(usePhone, "Record on iPhone instead escape while pendant prepares")
-        usePhone.tap()
-        vanishes(starting, "escaped pending pendant backlog into iPhone mic")
-        appears(text("Speak now into your iPhone"), "positive iPhone recording state after escaping backlog")
+        openPendantRecording()
+        appears(text("Teach Life your voice"), "the reading's own page")
+        tap(AID.dayAct)
+        appears(text("Your pendant is catching up"), "older recordings first, said as such")
+        appears(element(AID.heyLifePendantWait), "it starts by itself")
+        tap(AID.dayQuiet)
+        appears(text("Your iPhone is listening."), "the iPhone listens instead of a pendant still syncing")
         app.terminate()
 
         launch("OV2", open: "life://open?screen=settings", extraArguments: ["-fakePendant", "healthyRecording"])
-        tap(AID.settingsArea("pendant"))
-        tap(AID.settingsMore("pendant"))
-        let yourVoiceReady = app.buttons.containing(NSPredicate(format: "label BEGINSWITH %@", "Voice recognition"))
-            .firstMatch
-        appears(yourVoiceReady, "Voice recognition row in Settings (ready)")
-        yourVoiceReady.tap()
-        let recordMore = app.buttons.containing(NSPredicate(format: "label BEGINSWITH %@", "Record with your pendant"))
-            .firstMatch
-        appears(recordMore, "Record with your pendant, his voice being known")
-        recordMore.tap()
+        openPendantRecording()
+        appears(text("Add another sample"), "his voice being known, another sample")
         let cancel = app.buttons["Cancel"]
         appears(cancel, "the recording's way out")
         cancel.tap()
-        appears(text("Your voice is set up"), "voice ready screen")
-        let enableFeedback = app.buttons["Enable instant feedback"]
-        appears(enableFeedback, "Enable instant feedback button")
-        enableFeedback.tap()
-        appears(text("Instant feedback is on"), "instant feedback enabled state")
-        appears(element("ownerVoice.liveWakeTest"), "non-blocking Try saying Hey Life card")
-        appears(element("ownerVoice.notificationPrompt"), "inline notification permission prompt when not authorized")
-        let done = app.buttons["Done"]
-        appears(done, "Done remains immediately available")
-        XCTAssertTrue(
-            done.isEnabled && done.isHittable, "Done must never be blocked by live wake or notification prompt")
+        appears(app.buttons["Add a voice sample"], "back where Hey Life stands, with the way to add one")
+    }
+
+    private func openPendantRecording() {
+        tap(AID.settingsArea("pendant"))
+        tap(AID.settingsMore("pendant"))
+        for row in ["Voice recognition", "Record with your pendant"] {
+            let button = app.buttons.containing(NSPredicate(format: "label BEGINSWITH %@", row)).firstMatch
+            appears(button, row)
+            button.tap()
+        }
     }
 }

@@ -73,3 +73,18 @@ private func status(_ state: OwnerVoiceState, _ samples: Int? = nil, takesRecord
     #expect(VoiceSampleLength.line(after: 9.2) == "Listening, 1 second to go")
     #expect(VoiceSampleLength.line(after: 10) == "Listening. Stop when you like.")
 }
+
+@Test func theLinesReadAloudLightInOrderAndFitTheRecording() {
+    let lines = VoiceRecognitionWords.lines
+    #expect(VoiceReadAlong.split(lines, after: -1).read.isEmpty)
+    #expect(VoiceReadAlong.split(lines, after: 0).ahead == lines)
+    #expect(VoiceReadAlong.split(lines, after: 60).read == lines)
+    #expect(VoiceReadAlong.split(lines, after: 60).ahead.isEmpty)
+    for second in stride(from: 0.0, through: 20, by: 0.5) {
+        let (read, ahead) = VoiceReadAlong.split(lines, after: second)
+        #expect(read + ahead == lines)
+    }
+    // Read calmly, it is long enough for his computer and done before the recording stops by itself.
+    #expect(VoiceReadAlong.length(of: lines) > VoiceSampleLength.enough)
+    #expect(VoiceReadAlong.length(of: lines) < VoiceSampleLength.most - 2)
+}

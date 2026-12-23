@@ -18,7 +18,7 @@
       "summary": "The owner reads a sentence aloud, or confirms a clip already heard, so that Life knows this voice.",
       "details": "There are two ways. The iPhone can record 8 to 20 seconds, which are checked for a single speaker. Or the owner speaks near the pendant, listens to the clip Life found and says yes; computer setup on Mac and Windows uses this way.\n\nA confirmed clip needs at least 3 seconds with nobody else speaking. Playing or finding a clip saves nothing: only the yes does. An AI agent cannot give it.\n\nA computer that only recognizes voices takes no direct recording, but a clip can still be confirmed.",
       "code": [
-        "apps/ios/Life/Settings/OwnerVoicePage.swift",
+        "apps/ios/Life/HeyLife/HeyLifePage.swift",
         "apps/voice-server/src/speakers/owner-voice.ts",
         "apps/voice-server/src/naming/owner-voice-recovery.ts",
         "apps/server/src/voice-server/teach-owner-voice.ts"
