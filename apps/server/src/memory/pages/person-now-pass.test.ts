@@ -265,7 +265,7 @@ test("a day of Lately is private unless the reply says it is not", () => {
   expect(isPrivate({})).toBe(true);
 });
 
-test("dates are real, Lately is never ahead, and what is coming with no day reads as open", () => {
+test("dates are real, Lately is never ahead, and what is coming may have no day", () => {
   const check = (more: object) => () =>
     checkedPersonNow(said(more), inputOf(TEXT), "2026-05-02");
   const day = (date: string) => ({ date, text: "", title: "The stall" });
@@ -285,7 +285,7 @@ test("dates are real, Lately is never ahead, and what is coming with no day read
   }
   // One row told by its month alone cost a whole page its text (23 Dec 2026).
   expect(check({ rows: [row("coming", null)] })().rows).toEqual([
-    { date: null, kind: "open", text: "", title: "The stall" },
+    { date: null, kind: "coming", text: "", title: "The stall" },
   ]);
   const kept = check({
     lately: [day("2026-04-28"), day("2026-05-02"), day("2026-04-30")],
