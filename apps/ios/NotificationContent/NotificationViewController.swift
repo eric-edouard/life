@@ -13,8 +13,10 @@ import UserNotificationsUI
 /// draft's chat header open in their app (`UNNotificationExtensionUserInteractionEnabled`). Every answer is given by
 /// the app (`IncidentNotifier`).
 final class NotificationViewController: UIViewController, UNNotificationContentExtension {
-    /// The hosted card view: iOS calls `didReceive` again when another card of the same thread arrives while it is open.
     private let card = UIHostingController<AnyView?>(rootView: nil)
+    /// The notification he is reading. iOS calls `didReceive` again when another of its thread arrives while it is open:
+    /// that one never takes its place, or his Send would reach a card he hasn't read.
+    private var shown: UNNotificationRequest?
     private var lastMeasuredWidth: CGFloat = 0
     private var currentLife: String?
     private var currentClient: String?
@@ -39,7 +41,14 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
         }
     }
 
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        shown = nil
+    }
+
     func didReceive(_ notification: UNNotification) {
+        guard shown == nil else { return }
+        shown = notification.request
         let content = notification.request.content
         currentLife = content.userInfo[OwnerRequestNotification.lifeKey] as? String
         currentClient = content.userInfo[OwnerRequestNotification.pairingKey] as? String
@@ -98,10 +107,16 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
         }
     }
 
+    /// The app answers only the card on screen. A tap iOS names for another opens Life instead: nothing is answered.
     func didReceive(
-        _: UNNotificationResponse,
+        _ response: UNNotificationResponse,
         completionHandler completion: (UNNotificationContentExtensionResponseOption) -> Void
     ) {
+        guard let shown, OwnerRequestNotification.isSame(response.notification.request, as: shown) else {
+            completion(.doNotDismiss)
+            extensionContext?.performNotificationDefaultAction()
+            return
+        }
         completion(.dismissAndForwardAction)
     }
 }

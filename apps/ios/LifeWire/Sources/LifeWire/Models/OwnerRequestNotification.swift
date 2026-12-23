@@ -73,6 +73,12 @@ public struct OwnerRequestNotification: Sendable, Equatable {
         (userInfo[refKey] as? String).flatMap { $0.isEmpty ? nil : $0 }
     }
 
+    /// Whether two notifications are one card with the same words: a changed card is another to answer.
+    public static func isSame(_ one: UNNotificationRequest, as other: UNNotificationRequest) -> Bool {
+        one.identifier == other.identifier
+            && shownVersion(in: one.content.userInfo) == shownVersion(in: other.content.userInfo)
+    }
+
     /// His answer from a notification bound to what it showed: an acting answer (one naming a `cardVersion`) names the
     /// version the notification stored, never the one read again; nil (open the card to answer) when it stored none.
     /// Later and other answers that name no version go as they are.

@@ -155,7 +155,7 @@ His decision: exactly as shown, on his answer to its outgoing option, into the o
   first (`sendBubbles`, `memory/owner-requests/draft-send-parts.ts`); each bubble its own send id. Stopped after some went, the card
   stays answered (`may have gone:`) and, when the rest surely did not go, `sendOnAnswer` asks a remainder card
   holding only the unsent bubbles; none when the next may have gone.
-- His notification's Send (phone or Watch) is the same `answer_request_for_owner`; a card that asks who its recipient is has none.
+- His notification's Send (phone or Watch) is the same `answer_request_for_owner`; a card that asks who its recipient is has none. An open notification never changes card under him, and a tap iOS names for another card, or for other words, answers nothing and opens Life (`NotificationViewController`).
 - Nothing is sent when anyone wrote in the chat since the card was asked or his last failed attempt; his own message
   there withdraws the card (life#731). Only his typed reaction or any edit skips it (`isChatCheckedOf`); a reaction or edit, typed or an agent's, withdraws no
   other card and holds no chat (`isNewMessageDraft`).
