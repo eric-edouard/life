@@ -44,7 +44,7 @@ export interface ToolServer {
 export interface CallerCapabilities {
   /** Acts only on a turn of his words (the main session). */
   actsOnHisTurnOnly: boolean;
-  /** His own read: his token on the connector, with no agent: his whole inbox, every card of a matter. */
+  /** His own read: his token on the connector, with no agent: every open request, every card of a matter. */
   isHisRead: boolean;
   /** Opens a matter from his words in `said` (the main session); any other agent names the `ask` holding them. */
   requiresSaid: boolean;

@@ -25,9 +25,6 @@ final class LifeStore {
     /// The thread's cards and his part in them.
     let cards: ThreadRequests
     let hostUpdates = HostUpdates()
-    var inboxWaitingCount: Int {
-        (cards.waitingCount ?? 0) + hostUpdates.inboxWaitingCount
-    }
 
     var hostExchange: HostUpdates.Exchange? {
         guard let connector = api as? MCPLifeAPI else { return nil }
@@ -251,7 +248,6 @@ final class LifeStore {
         if let kept = thread.keptRead, let value = try? ThreadRead.parsed(kept.text) {
             parties.remember(value.parties, at: kept.at, pairing: parties.generation.current)
             cards.read.apply(.succeeded(value, kept.at))
-            cards.syncInbox(value)
             thread.seedCachedHistoryCursor(from: value)
             thread.setPromptSuggestion(value.promptSuggestion)
             thread.setOpenQuestions(value.openQuestions)
@@ -484,12 +480,6 @@ final class LifeStore {
         return outcome
     }
 
-    /// Explicit pull-to-refresh on the Inbox tab: refreshes the latest read and clears retained settled rows.
-    func refreshInbox() async {
-        _ = await refreshItemsChecked()
-        if let read = cards.read.value { cards.refreshInbox(read) }
-    }
-
     /// A card answered anywhere (here, in another app, withdrawn) leaves his notifications too: on a read, only one
     /// delivered before the read was asked, or on Life's push naming the cards that left (`NotificationRoute.removed`),
     /// which spares the result of his answer from a notification (`sparingResults`).
@@ -677,7 +667,12 @@ final class LifeStore {
     }
 
     /// The count of cards waiting on him, once a read says it.
-    func updateBadge() { if let count = cards.waitingCount { setBadge(count) } }
+    func updateBadge() {
+        let isDiscarded = { [self] (card: RequestForOwner) in
+            isDraftDiscarded(card.ref, cardVersion: card.cardVersion, options: card.options)
+        }
+        if let count = cards.waitingCount(isDiscarded: isDiscarded) { setBadge(count) }
+    }
 
     // MARK: Pairing
 

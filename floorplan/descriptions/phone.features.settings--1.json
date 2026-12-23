@@ -52,10 +52,6 @@
       "name": "Animated success checkmark",
       "description": "Draws a checkmark with haptic feedback when setup completes."
     },
-    "apps/ios/Life/Onboarding/AllSetInlineCard.swift": {
-      "name": "Setup complete card",
-      "description": "Shows the completion message inside the inline setup card."
-    },
     "apps/ios/Life/Onboarding/CinematicStageElement.swift": {
       "name": "Staggered stage animation",
       "description": "Fades and slides onboarding elements in one after another, respecting Reduce Motion."
@@ -63,10 +59,6 @@
     "apps/ios/Life/Onboarding/InlineScannerState.swift": {
       "name": "QR scanner states",
       "description": "Defines whether the camera for scanning is not yet asked, live or denied."
-    },
-    "apps/ios/Life/Onboarding/NumberedSteps.swift": {
-      "name": "Numbered instruction steps",
-      "description": "Shows the steps to tap, in order, on a tile."
     },
     "apps/ios/Life/Onboarding/OnboardingAmbientGlow.swift": {
       "name": "Onboarding background glow",
@@ -104,10 +96,6 @@
       "name": "First pairing answers",
       "description": "Keeps the setup questions and fills their answers from granted permissions, pendant and integrations."
     },
-    "apps/ios/Life/Onboarding/OnboardingView.swift": {
-      "name": "Setup cards in thread",
-      "description": "Shows the unfinished phone setup items and the setup interview in the thread."
-    },
     "apps/ios/Life/Onboarding/OnboardingVisualKind.swift": {
       "name": "Onboarding step kinds",
       "description": "Defines the kinds of setup step that have a visual."
@@ -115,10 +103,6 @@
     "apps/ios/Life/Onboarding/OpenAppSettings.swift": {
       "name": "Open iOS app settings",
       "description": "Opens the app's page in iOS Settings."
-    },
-    "apps/ios/Life/Onboarding/OptionCardGroup.swift": {
-      "name": "Option card choice",
-      "description": "Shows a single choice as cards, marking the first as Life's pick."
     },
     "apps/ios/Life/Onboarding/PairMenuBarInstruction.swift": {
       "name": "Pairing menu instructions",
@@ -143,14 +127,6 @@
     "apps/ios/Life/Onboarding/QRScannerView.swift": {
       "name": "Inline QR camera preview",
       "description": "Shows a live camera preview that reads the pairing QR code."
-    },
-    "apps/ios/Life/Onboarding/Row+Setup.swift": {
-      "name": "Permission setup row",
-      "description": "Builds a list row for one permission with its flag and control."
-    },
-    "apps/ios/Life/Onboarding/SetupDismissButton.swift": {
-      "name": "Setup close button",
-      "description": "Shows a small close button with a full-size tap area."
     },
     "apps/ios/Life/Settings/AgentPage.swift": {
       "name": "Registered agent settings",

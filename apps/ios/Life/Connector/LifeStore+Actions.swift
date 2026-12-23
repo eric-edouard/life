@@ -328,6 +328,7 @@ extension LifeStore {
                 mark: .trash, title: "Draft discarded",
                 action: .init(label: GlanceCopy.undo) { [toasts] in
                     Motion.animate(Motion.turn) { DraftTaps.shared.undoDiscard(of: ref) }
+                    self.updateBadge()
                     self.publishHomeCards()
                     toasts.withdraw(subject)
                 }),
@@ -336,6 +337,7 @@ extension LifeStore {
         awake.id = UIApplication.shared.beginBackgroundTask(withName: "discard") { awake.end() }
         Task {
             await DraftTaps.shared.discard(ref, cardVersion: cardVersion) {
+                self.updateBadge()
                 self.publishHomeCards()
                 await Self.undoTime()
                 toasts.withdraw(subject)
@@ -347,6 +349,7 @@ extension LifeStore {
             }
             // Refused, it waits on him again.
             self.publishHomeCards()
+            self.updateBadge()
             awake.end()
         }
     }

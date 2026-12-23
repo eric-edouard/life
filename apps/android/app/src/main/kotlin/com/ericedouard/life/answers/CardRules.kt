@@ -10,7 +10,6 @@ import com.ericedouard.life.answers.RequestForOwner.Option.Role
 import com.ericedouard.life.answers.RequestForOwner.Option.Takes
 import com.ericedouard.life.answers.RequestForOwnerGroup.AGENT_QUESTION
 import com.ericedouard.life.answers.RequestForOwnerGroup.NAME
-import com.ericedouard.life.answers.RequestForOwnerGroup.NEW_MATTER
 import com.ericedouard.life.answers.RequestForOwnerGroup.VOICE
 import com.ericedouard.life.answers.RequestForOwnerGroup.YOUR_MOVE
 import java.time.Instant
@@ -71,8 +70,11 @@ fun RequestForOwner.answer(ticked: Set<String>): AnswerRequest? =
     options.filter { it.id in ticked }.takeIf { multiSelect && it.isNotEmpty() && it.all { pick -> pick.takes == null } }
         ?.let { AnswerRequest(ref, it.map(Option::id), cardVersion) }
 
+/** Something that worked stopped, and Life could not repair it: the only fix that waits on him. */
+val RequestForOwner.isBrokenSetup: Boolean get() = group == RequestForOwnerGroup.FIX && isWaitingOnOwner
+
 /** Whether `option` starts an agent on the card's matter. */
-fun RequestForOwner.isHandOver(option: Option): Boolean = option.role == Role.START && (group == NEW_MATTER || group == YOUR_MOVE)
+fun RequestForOwner.isHandOver(option: Option): Boolean = option.role == Role.START && group == YOUR_MOVE
 
 /** His own words: with the option he picked that takes them, else a request's note. A sign-in card takes none, anywhere:
  * a password typed as words would be an ordinary answer. */

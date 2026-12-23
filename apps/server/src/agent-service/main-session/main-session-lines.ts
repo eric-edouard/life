@@ -1,3 +1,4 @@
+import { reminderById } from "../../agent-service-reads/reminder-reads";
 import { readThreadVisual } from "../../agent-service-reads/thread-reads";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
@@ -5,7 +6,7 @@ import { recordSpan } from "../../core/trace";
 import { readLifeConversation } from "../../host/life-thread/life-thread";
 import type { SharedReads } from "../../memory/lookups/find-refs";
 import { readRefsProblem, readsOnce } from "../../memory/lookups/find-refs";
-import { lifeRefsOf, parseRef } from "../../memory/refs/refs";
+import { isReminderRef, lifeRefsOf, parseRef } from "../../memory/refs/refs";
 import type {
   AnswerBlock,
   FencedBlock,
@@ -27,12 +28,12 @@ import type { AgentService } from "../store/agent-service-writes";
 // code from the tool and its arguments, and each block once it passed its checks.
 
 /**
- * The requests an `items` block may name: those his phone draws, the open requests for the owner `readLifeConversation` holds (its items and its
- * opening's), but one his Later holds. Any other ref must be a matter (philosophy.md "Items and asks").
+ * The requests an `items` block may name: those his phone draws, the open requests for the owner among `readLifeConversation`'s items, but one his
+ * Later holds. Any other ref must be a matter (philosophy.md "Items and asks").
  */
 async function readVisibleRequestsForOwner() {
   const t = await readLifeConversation();
-  const held = "items" in t ? [...t.items, ...(t.opening?.asks ?? [])] : [];
+  const held = "items" in t ? t.items : [];
   return new Set(
     held.flatMap((i) =>
       i.kind === "ask" && i.isOpen && !i.later ? [i.ref] : []
@@ -107,7 +108,7 @@ const visualWithoutRefsOf = (
 };
 
 async function readBlockCheck(
-  _db: AgentService["db"],
+  db: AgentService["db"],
   f: FencedBlock,
   isOpen: boolean | undefined,
   catalog: number | undefined,
@@ -122,8 +123,13 @@ async function readBlockCheck(
   }
   const all = blockRefsOf(b);
   // An `items` ref is a request his phone draws (`readVisibleRequestsForOwner`), by the ref `read_pending_owner_requests` gives it, or a matter (never
-  // its thread: his phone draws no row for one). The thread is read only when a ref is no matter.
+  // its thread: his phone draws no row for one), or one of his reminders. The thread is read only when a ref is neither.
+  const isShownReminder = (r: string) =>
+    b.kind === "items" && isReminderRef(r) && reminderById(db, r) !== undefined;
   const isOther = (r: string) => {
+    if (isReminderRef(r)) {
+      return false;
+    }
     const ref = parseRef(r);
     return "error" in ref || ref.kind !== "matter" || Boolean(ref.thread);
   };
@@ -132,7 +138,7 @@ async function readBlockCheck(
       ? await readVisibleRequestsForOwner()
       : new Set<string>();
   const isBad = async (r: string) => {
-    if (requests.has(r)) {
+    if (requests.has(r) || isShownReminder(r)) {
       return false;
     }
     const ref = parseRef(r);

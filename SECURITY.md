@@ -137,7 +137,7 @@ lookup of deferred tool schemas (`ToolSearch`, `tool_search`, by exact name: it 
 it. Web: Claude Code's WebSearch and WebFetch are its own tools, so the guard sees and refuses them; Codex's hosted web
 search is off on a `reads` thread (`hostedWebSearchOffThreads`, Life's T3 patch 0006), so its page opens can't carry
 his data to an address a stranger's words named; Pi has no web tool. It runs on the same T3 instance as a full turn, so,
-its context carries no more of his own setup than a full turn's: nothing on Claude or Codex; on Pi, by the owner's decision of 19 Dec 2026, his instruction files, skill list and MCP servers' tool lists (those servers start for it), never his plugins or hooks (`personalConfig: false`, T3 patch 0006); it is told up front which of its tool servers it can call
+its context carries no more of his own setup than a full turn's: nothing, on any provider (`personalConfig: false`, T3 patch 0006); it is told up front which of its tool servers it can call
 (`readsLimitOf`: `agent_service`, and `life_connector` on his own Life), and the
 guard refuses the rest. A reads thread is resumed only by a read-only turn (its nudge), never by a full one. If he
 forks a reads thread in his own T3 app, the fork is an ordinary thread with full power: his own act. T3 gives every session its
@@ -204,12 +204,11 @@ On the embedded T3 (`agent-service/runtimes/t3/`), a turn is one T3 thread run o
 T3 owns their setup, sign-in, installs, updates and catalog (the owner's direction of 19 Dec 2026), and Life writes
 none (it took out once the ones it had written into its old homes, `t3SettingsOf`). They run signed in as he is
 and otherwise fresh, with only what Life gives them (the owner's ruling of 23 Dec 2026, "fresh context, only what they need from life", which reverses his "intelligence parity with personal T3" of 18 Dec 2026):
-on Claude nothing of his own setup loads: no settings file, instruction file, skill, plugin, hook, MCP server or claude.ai connector, and no memory of Claude's own; nor on Codex, which runs in Life's own Codex home (`MACHINE_DIR/codex`, one ChatGPT sign-in for memory, voice summaries and every Codex agent) with apps, plugins, skills (listed or named by `$name`; one added while a thread is loaded is caught when it next starts or resumes) and project instructions off; on Pi none of his hooks or plugins, while its instruction files, skills and MCP servers still load until it has a home of Life's own (`plan/2026-12-23-fresh-agents.md`)
+on Claude nothing of his own setup loads: no settings file, instruction file, skill, plugin, hook, MCP server or claude.ai connector, and no memory of Claude's own; nor on Codex, which runs in Life's own Codex home (`MACHINE_DIR/codex`, one ChatGPT sign-in for memory, voice summaries and every Codex agent) with apps, plugins, skills (listed or named by `$name`; one added while a thread is loaded is caught when it next starts or resumes) and project instructions off; nor on Pi, which keeps his Pi sign-in, model list and settings file (a package listed there and not yet installed may still be installed from npm at start, never loaded) and runs with no extension of his, skill, prompt template, instruction or system prompt file, project-local file or `mcp.json`
 (cases `agents-start-fresh`). Life holds
 T3's `personalConfig: false` (`T3_SETTINGS_LIFE_HOLDS`), and Life's T3 patch 0006 enforces it for every
 driver while T3's own tool hooks keep running: Claude Code starts with no settings source and only T3's own MCP servers (`settingSources: []`, `strictMcpConfig`); Codex runs in Life's home (`LIFE_CODEX_PRIMARY_HOME`, patch 0009) with `features.apps`, `features.plugins`, `skills.include_instructions` off and `project_doc_max_bytes` 0, and each hook it lists (but T3's own and managed ones) and each installed plugin off by name;
-Pi starts with `--no-extensions`, its own built-ins and T3's extension loaded by name, in sessions and probes (a Pi
-package's skills and prompt templates still load: Pi has no switch for them). Tests start the real programs on a made-up home: Claude Code and Codex load none of it (`t3-tool-hooks-personal.test.ts`), Pi none of its extensions, and still its instruction file, skill and MCP server (`t3-pi-parity.test.ts`). The server runs in his shell's home and PATH, the guard's facts and the agents' mark
+Pi starts, in sessions, probes and its title and text generation, with `--no-extensions`, its own built-ins and T3's extension loaded by name, `--no-skills`, `--no-prompt-templates`, `--no-context-files`, `--no-approve`, an empty system prompt and appended one (so no `SYSTEM.md` or `APPEND_SYSTEM.md` loads) and `--no-mcp` (T3's extension brings Pi's MCP support for the settings' servers alone). Tests start the real programs on a made-up home: Claude Code and Codex load none of it (`t3-tool-hooks-personal.test.ts`), Pi none of them either (`t3-pi-parity.test.ts`). The server runs in his shell's home and PATH, the guard's facts and the agents' mark
 (`agentEnvOf`), never a secret of Life's. A turn runs only on an instance T3 lists ready, signed in and with every
 host hook (`hostHooks`: the send guard as tool hooks on every call, the agent's instructions on its own thread, his own provider setup kept out), while T3 runs on the settings Life wrote (its `toolHooks` and `personalConfig: false` in force; `readT3Refusal`); any other is refused before the prompt, in T3's words. T3 itself opens no session
 with tool hooks on a driver that doesn't declare it runs them (patch 0004, `runsToolHooks`: Claude Code, Codex and Pi),
@@ -687,15 +686,15 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   (cached standard encoder, room and noise pools, packed public “Hey Life” phrase set and local public
   background speech); an unprovisioned computer stays offline and does not train or download assets.
 - To his own voice server, which Life's helper runs on the Mac: his corrections about recordings, and the pushes to his
-  phone, ids only (his yes of 28 Nov 2026; `apps/push-relay/push.ts`): a push kind from a fixed list (a new card, an appointment
-  added to his calendar, a voice ask heard, answered or failed, a reminder of his ringing (sent as an answer), cards gone from his inbox, the
+  phone, ids only (his yes of 28 Nov 2026; `apps/push-relay/push.ts`): a push kind from a fixed list (a new card or a broken setup's fix, an appointment
+  added to his calendar, a voice ask heard, answered or failed, a reminder of his ringing (sent as an answer), cards no longer open, the
   Pendant's audio waiting or processed, a new Life for his computer ready to install: its kind alone, never the version,
   off with `updateChecks`; under his Only what I ask neither the appointment nor the update is pushed), a push level (passive, active or time-sensitive) and opaque push ids of 16 hex characters made with a
   key that never leaves the Mac. Never a word of his or Life's, a ref, a name, a title or a count, and no badge: the
-  phone counts its inbox itself. An alert's words are fixed per kind ("Life needs your answer", "Added to your calendar", "Life heard
+  phone counts what waits on him itself. An alert's words are fixed per kind ("Life needs your answer", "Added to your calendar", "Life heard
   you"…), the same for everyone, written where it is sent (`apps/push-relay/apns-request.ts`); his phone then reads the card or the
   event from the connector and writes the notification's text itself, on his lock screen and his Watch. When cards
-  leave his inbox (answered, withdrawn, lapsed), a background push carries their same opaque ids alone, and the phone
+  are no longer open (answered, withdrawn, lapsed), a background push carries their same opaque ids alone, and the phone
   removes their notifications.
 - To Apple's push service (`api.push.apple.com`; `api.sandbox.push.apple.com` for a development build), from an
   install holding the app's own APNs key: the same pushes as above, ids only.
@@ -946,11 +945,11 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   `answer_request_for_owner` once he approved the exact text in its chat, which sends it (his word of 19 Nov 2026). A page or
   message the client reads could steer it into both: the gate is the client's honesty about his yes, policy not
   enforcement, as for any answer his token records; the card stamps the chat and text, and the send is logged.
-- Typed cards (his own messages, silent: never pushed, never in his inbox), asked **and answered** (Send, edit), and his
+- Typed cards (his own messages, silent: never pushed, never among his open requests), asked **and answered** (Send, edit), and his
   chat acts (removing a reaction, unsending his message for everyone, read receipts, typing) are taken only from a native app redeeming the QR-only phone proof with its code, or an existing Mac-link-proved phone client
   (the `phone` claim, decided by `isPhoneClient` and re-read at every token), never from another app holding his token (claude.ai, ChatGPT), never from the main
   session and never from `bun life memory answer-request-for-owner`. The six-character code shown beside the QR approves an ordinary app only. New phone OAuth bindings and Mac-link proofs require the separate QR secret; browser and agent pairings grant no phone claim. Existing Mac-link phones retain theirs without re-pairing. Another client on his token can still ask and answer an ordinary card, as today: that card pushes to
-  his phone and stays in his inbox.
+  his phone and stays open.
 - The phone's notification extension reads the app's tokens (Life's and the voice server's: one Keychain group), to read a card
   for its notification (`NotificationService`). A draft sent from a notification, on the phone or the Watch, rests on
   that device being unlocked (`NotificationContent`). Life asks no Face ID before a send (his ruling of 9 Dec 2026).

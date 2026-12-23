@@ -507,7 +507,7 @@ private let fieldAtRest = ComposerRest(text: "", isFocused: false, isDictating: 
     var setup = Onboarding()
     setup.begin()
     let screen = Onboarding.screen(
-        MainSessionScreen(tab: "thread"), asking: setup.next(known: []), isOpeningShown: true)
+        MainSessionScreen(tab: "thread"), asking: setup.next(known: []), isQuestionShown: true)
     if resumed.ask("I run a shop", screen: screen) != nil, screen.tab == Onboarding.setupInterviewTab {
         setup.answer(.setupInterview, isLeft: false)
     }
@@ -724,12 +724,12 @@ func wireEntry(
     #expect(thread.entries[0].phase == .answered)
     #expect(life.askedRequests.withLock { $0.last?.screen?.tab } == Onboarding.setupInterviewTab)
     life.asked = { _ in throw MCPError.offline }
-    thread.ask("And this one?", screen: MainSessionScreen(open: "matter:mat_a", tab: "inbox"))
+    thread.ask("And this one?", screen: MainSessionScreen(open: "matter:mat_a", tab: "messaging"))
     try await until { thread.entries.last?.phase == .waiting }
     life.asked = { _ in replyText }
     await thread.sendWaiting(screen: MainSessionScreen(tab: "thread"))
     let late = try #require(life.askedRequests.withLock { $0.last })
-    #expect(late.screen == MainSessionScreen(open: "matter:mat_a", tab: "inbox"))
+    #expect(late.screen == MainSessionScreen(open: "matter:mat_a", tab: "messaging"))
     #expect(late.wroteAt == thread.entries.last?.at.formatted(.iso8601))
 }
 
@@ -1133,7 +1133,7 @@ func wireEntry(
 
     // Replace the cached value with an empty sentinel for the same key to prove an identical call hits the cache.
     let sentinel = ThreadTimeline(entries: [], lateReplies: { _ in [] }, calendar: calendar)
-    thread.timelineCache = (calendar, hidden, sentinel)
+    thread.timelineCache = (calendar, hidden, [], sentinel)
     let cached = thread.timeline(calendar: calendar, hiding: hidden)
     #expect(cached.lines.isEmpty && cached.latest == nil)
 
@@ -1148,7 +1148,7 @@ func wireEntry(
     #expect(restored.latest == secondID)
 
     // Adopting a new entry invalidates the cache even for the same `hiddenIDs`.
-    thread.timelineCache = (calendar, hidden, sentinel)
+    thread.timelineCache = (calendar, hidden, [], sentinel)
     let thirdAt = Date(timeIntervalSince1970: 1_700_000_120)
     thread.adopt([try wireEntry(3, words: "Third", answer: "Three.", at: thirdAt)])
     let thirdID = try #require(thread.entries.first { $0.entry == 3 }?.id)

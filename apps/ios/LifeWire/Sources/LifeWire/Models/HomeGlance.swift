@@ -285,11 +285,13 @@ public struct HomeGlance: Codable, Sendable, Equatable {
 }
 
 extension HomeGlance {
-    /// The cards that wait on him in a thread read, in Life's order, less those `isGone` says he has dealt with here:
-    /// `make` draws each.
+    /// The cards that wait on him in a thread read, soonest deadline first and else as the thread has them, less those
+    /// `isGone` says he has dealt with here: `make` draws each.
     public static func waiting(
         in read: ThreadRead, isGone: (RequestThreadItem) -> Bool, make: (RequestForOwner) -> Card
     ) -> [Card] {
-        read.nowAsks.filter { !isGone($0) }.compactMap { $0.requestForOwner.map(make) }
+        read.waiting.filter { !isGone($0) }.compactMap(\.requestForOwner)
+            .sorted { ($0.deadline ?? .distantFuture) < ($1.deadline ?? .distantFuture) }
+            .map(make)
     }
 }

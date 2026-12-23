@@ -11,7 +11,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { checkCodexHome } from "../../../core/codex-login";
-import { askCodexWith, readCodexReadiness, signInCodex } from "./codex";
+import {
+  askCodexWith,
+  codexCheckOf,
+  readCodexReadiness,
+  signInCodex,
+} from "./codex";
 import type { CodexResolveResult, StagedCodexBinary } from "./codex-binary";
 import type { CodexReadiness, CodexVerificationReport } from "./codex-verify";
 import { verifyCodexBinary } from "./codex-verify";
@@ -364,6 +369,10 @@ describe("uncreated-codex-home-login-status: codex verified readiness", (): void
       async (dir: string): Promise<void> => {
         const [signedOut, exitTwo, missingBin] =
           await runUncreatedHomeCases(dir);
+        // Only an answer says he is signed out (#4994: one crash read as a sign-out).
+        expect(
+          [signedOut, exitTwo].map((r) => codexCheckOf(r).isUnread)
+        ).toEqual([undefined, true]);
         expect(signedOut).toMatchObject({
           failure: "signed_out",
           installed: true,

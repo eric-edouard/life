@@ -8,8 +8,8 @@ import { readJson, writeJson } from "../../core/files";
 import { appendJsonl } from "../../core/jsonl";
 import { OWNER_DATA_DIR } from "../../core/paths";
 import { SETTINGS, settings, writeSettings } from "../../core/settings";
-import { readPendingOwnerRequests } from "../../host/inbox/inbox";
 import { readLifeConversation } from "../../host/life-thread/life-thread";
+import { readPendingOwnerRequests } from "../../host/open-requests/open-requests";
 import {
   pushNewRequestsForOwner,
   pushNewRequestsIfChanged,
@@ -48,7 +48,7 @@ const memoryLock: typeof import("../../memory/store/memory-lock") =
 const voiceServerPush: typeof import("../../phone-push/voice-server-push") =
   await import("../../phone-push/voice-server-push");
 
-// The gate's tick on a real store: a hold delays a card's push alone. The card is in his inbox and thread from the first
+// The gate's tick on a real store: a hold delays a card's push alone. The card is in the open requests and thread from the first
 // look (#3072, D06, once for urgent cards only), its push survives a sleeping computer, and his words and level act on
 // cards already waiting.
 
@@ -244,19 +244,19 @@ const tell = (
 
 const readVisibilitySnapshot = async (
   id: string
-): Promise<{ inInbox: boolean; inThread: boolean }> => {
-  const inbox = requireFull(
+): Promise<{ isListed: boolean; inThread: boolean }> => {
+  const pending = requireFull(
     await readPendingOwnerRequests(PAGE_LIMIT, { his: true })
   );
   const thread = requireFull(await readLifeConversation());
   return {
-    inInbox: inbox.requestsForOwner.some((c) => c.ref === id),
+    isListed: pending.requestsForOwner.some((c) => c.ref === id),
     inThread: thread.items.some((i) => i.kind === "ask" && i.ref === id),
   };
 };
-const SHOWN = { inInbox: true, inThread: true };
+const SHOWN = { isListed: true, inThread: true };
 
-describe("held-card-in-inbox: every hold delays the push, never the card", () => {
+describe("held-card-shows: every hold delays the push, never the card", () => {
   for (const [name, rule, hold] of [
     [
       "a bad moment",
@@ -268,7 +268,7 @@ describe("held-card-in-inbox: every hold delays the push, never the card", () =>
     ["Urgent only", "urgent only", () => setLevel("high")],
     ["Only what I ask", "only what he asks", () => setLevel("asked")],
   ] as const) {
-    it(`${name}: in his inbox and thread at once, answerable, not pushed nor marked seen`, async () => {
+    it(`${name}: in the open requests and thread at once, answerable, not pushed nor marked seen`, async () => {
       await withGateEnv(async (h) => {
         hold(h);
         const id = await submitAndGate(h.store, "good_moment");
@@ -280,7 +280,7 @@ describe("held-card-in-inbox: every hold delays the push, never the card", () =>
         expect(card.state).toBe("open");
         expect(deliveryOf(card, clock())).toMatchObject({
           state: "held",
-          visibleInInbox: true,
+          visibleInLife: true,
         });
         expect(await readVisibilitySnapshot(id)).toStrictEqual(SHOWN);
         await runBothPushWatchers(h.spies);
@@ -296,7 +296,7 @@ describe("held-card-in-inbox: every hold delays the push, never the card", () =>
     });
   }
 
-  it("a card at `none` lands in his inbox with no push, ever", async () => {
+  it("a card at `none` lands in the open requests with no push, ever", async () => {
     await withGateEnv(async (h) => {
       const id = await submitAndGate(h.store, "none");
       expect(await tickAt(h, inHours(1))).toBe(0);
@@ -343,7 +343,7 @@ describe("held-push-survives: a hold that ended waits for the gate", () => {
       setSystemTime(new Date(BAD_UNTIL + SECOND));
       expect(deliveryOf(requireCard(id), clock())).toStrictEqual({
         state: "pending",
-        visibleInInbox: true,
+        visibleInLife: true,
       });
       await runBothPushWatchers(h.spies);
       expect(h.pushed).toStrictEqual([]);
@@ -671,7 +671,7 @@ describe("face-id-inline-once: a check his phone confirms inline", () => {
       expect(requireCard(id).state).toBe("held");
       expect(isVisibleToOwner(requireCard(id))).toBe(false);
       expect(await readVisibilitySnapshot(id)).toStrictEqual({
-        inInbox: false,
+        isListed: false,
         inThread: false,
       });
       expect(await tickAt(h, until + SECOND)).toBe(1);

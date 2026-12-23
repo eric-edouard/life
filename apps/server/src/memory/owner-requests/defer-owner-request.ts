@@ -152,7 +152,7 @@ const matterIdOfRef = (key: string, matterNow: (id: string) => string) => {
 
 /**
  * The matter his Later on check `ref` holds now: the one its `deferred` line named, followed to where it was folded;
- * for a line from before it named one, a your move check's own (`laterKeyOf`) or a new matter check's, also followed.
+ * for a line from before it named one, a your move check's own (`laterKeyOf`) or a matter's own id, also followed.
  */
 export const laterMatterOf = (ref: string, matterNow = readMergedInto()) => {
   const named = readRawCardLaters().latest.get(

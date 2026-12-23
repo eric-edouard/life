@@ -31,7 +31,7 @@ and Android refuses to update Life with a file signed by anyone else.
 
 ## Update it
 
-Once releases carry Life for Android, it shows a new version in **Inbox** and **Settings** when your computer knows of it:
+Once releases carry Life for Android, it shows a new version in **Settings** when your computer knows of it:
 tap **Get Life**. A file you were given works the same way. Install it over the old one. Your pairing and what waits to be sent stay. Don't
 uninstall Life first: that erases both.
 

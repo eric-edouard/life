@@ -9,7 +9,7 @@ private let thursday = Date(timeIntervalSince1970: 1_795_111_200)
 
 private func ownerRequest(_ extra: String, group: String = "agent question") throws -> RequestForOwner {
     let json = """
-        {"ref":"c1","cardVersion":"0000000000000000","group":"\(group)","title":"t","question":"q","asker":"Codex","openingPart":"now",
+        {"ref":"c1","cardVersion":"0000000000000000","group":"\(group)","title":"t","question":"q","asker":"Codex",
          "options":[{"id":"go","label":"Go"},{"id":"stop","label":"Stop"}],"clips":[],"likelyPeople":[],"links":[],
          "deadline":"2026-11-19T18:00:00Z"\(extra)}
         """

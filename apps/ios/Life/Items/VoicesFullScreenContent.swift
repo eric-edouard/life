@@ -129,7 +129,7 @@ struct VoicesFullScreenContent: View {
             cards.changeOpenedAsk(id: presentationID, ref.map { .open($0) } ?? .clear)
         }
         .onDisappear {
-            let isStillMounted = door?.allFieldPages.contains { $0.what.askID == presentationID } ?? false
+            let isStillMounted = door?.fieldPages.contains { $0.what.askID == presentationID } ?? false
             guard !isStillMounted else { return }
             if life.voiceNameTypedHandler?.id == presentationID { life.voiceNameTypedHandler = nil }
             cards.closeOpenedAsk(id: presentationID)

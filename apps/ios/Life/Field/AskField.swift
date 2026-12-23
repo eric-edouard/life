@@ -21,7 +21,7 @@ struct FillAsk {
 }
 
 extension ComposerOwner {
-    /// Life's field's owner, from the active Life or Inbox tab's pages only (never Messaging's).
+    /// Life's field's owner, from Life's pages only (never Messaging's).
     @MainActor static func current(
         door: OutsideThreadDoor, cards: ThreadRequests, matters: ReadStore<Matter>, people: ReadStore<PersonNow>
     ) -> Self {
@@ -90,6 +90,8 @@ struct AskField: View {
     var isFocused: FocusState<Bool>.Binding
     /// Context-aware placeholder when an Ask, Matter, or Profile overlay is open.
     var contextPrompt: String?
+    /// The placeholder as VoiceOver says it, when the screen alone says what it is about.
+    var spokenPrompt: String?
     /// Predicted follow-up prompt offered when the main Life thread composer is empty and idle.
     var promptSuggestion: String?
     /// Active pendant wake-word request shown inside the composer pill while listening or confirming.
@@ -183,7 +185,8 @@ struct AskField: View {
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
             AskComposer(
-                prompt: prompt, promptSuggestion: canOfferPromptSuggestion ? promptSuggestion : nil,
+                prompt: prompt, spokenPrompt: spokenPrompt,
+                promptSuggestion: canOfferPromptSuggestion ? promptSuggestion : nil,
                 pendant: draftEdit == nil ? pendant : nil,
                 pendantNotice: pendantNotice,
                 text: $text, focused: isFocused,

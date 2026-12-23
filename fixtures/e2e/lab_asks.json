@@ -109,7 +109,7 @@
             "why": "You called Nora at 14:20, and this voice is on that call."
           }
         ],
-        "openingPart": "questions",
+        "isWaitingOnOwner": false,
         "cardVersion": "0000000000000000",
         "subject": "person:nora"
       },
@@ -218,7 +218,7 @@
         "question": "Who is this?",
         "ref": "dec_000000000012",
         "title": "Name a voice",
-        "openingPart": "questions",
+        "isWaitingOnOwner": false,
         "cardVersion": "0000000000000000"
       },
       "kind": "ask",
@@ -310,69 +310,12 @@
         "ref": "dec_000000000036",
         "title": "Name a voice",
         "conversations": 1,
-        "openingPart": "questions",
+        "isWaitingOnOwner": false,
         "cardVersion": "0000000000000000"
       },
       "kind": "ask",
       "later": null,
       "ref": "dec_000000000036",
-      "state": "needs_you",
-      "isOpen": true
-    },
-    {
-      "at": "2026-11-18T10:00:00.000Z",
-      "requestForOwner": {
-        "about": [],
-        "agent": null,
-        "asker": "life",
-        "at": "2026-11-18T10:00:00.000Z",
-        "clips": [],
-        "context": null,
-        "deadline": "2026-11-18T10:00:00.000Z",
-        "draft": null,
-        "group": "new matter",
-        "isPlan": false,
-        "kind": "new matter",
-        "likelyPeople": [],
-        "links": [],
-        "onMatters": [],
-        "onSilence": "wait",
-        "ask": null,
-        "changed": null,
-        "doneSeen": null,
-        "doneSeenBy": "tap",
-        "edits": null,
-        "gathered": null,
-        "needs": [],
-        "notSent": null,
-        "options": [
-          {
-            "id": "start",
-            "label": "Start an agent",
-            "takes": null,
-            "icon": "agent"
-          },
-          {
-            "id": "dismiss",
-            "label": "No agent",
-            "takes": null,
-            "icon": "no"
-          }
-        ],
-        "plan": null,
-        "recommended": "start",
-        "replaces": null,
-        "pushId": "push-dec_000000000013",
-        "question": "Start an agent on this?",
-        "ref": "dec_000000000013",
-        "title": "Deposit back from Kit",
-        "goal": "Kit says your 800 € deposit comes back after the inspection. I follow it up until the money is back.",
-        "openingPart": "questions",
-        "cardVersion": "0000000000000000"
-      },
-      "kind": "ask",
-      "later": null,
-      "ref": "dec_000000000013",
       "state": "needs_you",
       "isOpen": true
     },
@@ -437,7 +380,7 @@
           "text": "Got the photos, thanks! Coming Thursday",
           "to": null
         },
-        "openingPart": "done",
+        "isWaitingOnOwner": false,
         "cardVersion": "0000000000000000"
       },
       "kind": "ask",
@@ -501,7 +444,7 @@
         "question": "One Ben Carter, or two? +33 6 12 40 77 81 on WhatsApp, ben@fernway.co in mail",
         "ref": "dec_000000000015",
         "title": "Join one person",
-        "openingPart": "questions",
+        "isWaitingOnOwner": false,
         "cardVersion": "0000000000000000"
       },
       "kind": "ask",
@@ -563,7 +506,7 @@
           "name": "Max W.",
           "handles": ["+33 6 44 12 90 03"]
         },
-        "openingPart": "now",
+        "isWaitingOnOwner": false,
         "cardVersion": "0000000000000000"
       },
       "kind": "ask",
@@ -627,7 +570,7 @@
         "question": "Is Lea at Fernway, as designer?",
         "ref": "dec_000000000017",
         "title": "Link someone to an organization",
-        "openingPart": "questions",
+        "isWaitingOnOwner": false,
         "cardVersion": "0000000000000000"
       },
       "kind": "ask",
@@ -713,7 +656,7 @@
         "question": "Pay Mali 4,500 THB",
         "ref": "dec_000000000018",
         "title": "Pay Mali",
-        "openingPart": "now",
+        "isWaitingOnOwner": true,
         "cardVersion": "0000000000000000"
       },
       "kind": "ask",
@@ -775,7 +718,7 @@
         "question": "Book Pharmacie du Centre, Thursday 10:00?",
         "ref": "dec_000000000019",
         "title": "Book your flu jab",
-        "openingPart": "now",
+        "isWaitingOnOwner": true,
         "cardVersion": "0000000000000000"
       },
       "kind": "ask",
@@ -840,7 +783,7 @@
         "question": "Add the parents' meeting?",
         "ref": "dec_000000000020",
         "title": "Add the parents' meeting",
-        "openingPart": "now",
+        "isWaitingOnOwner": true,
         "cardVersion": "0000000000000000"
       },
       "kind": "ask",
@@ -923,7 +866,7 @@
         "question": "Get your deposit back from Kit?",
         "ref": "dec_000000000022",
         "title": "Get your deposit back",
-        "openingPart": "now",
+        "isWaitingOnOwner": true,
         "cardVersion": "0000000000000000"
       },
       "kind": "ask",
@@ -996,7 +939,7 @@
         "question": "Pay Paul 240 €?",
         "ref": "dec_000000000023",
         "title": "Pay Paul 240 €",
-        "openingPart": "now",
+        "isWaitingOnOwner": true,
         "cardVersion": "0000000000000000"
       },
       "kind": "ask",
@@ -1082,7 +1025,7 @@
         "question": "Did Sam say nine?",
         "ref": "dec_000000000024",
         "title": "Did Sam say 9 or 10?",
-        "openingPart": "now",
+        "isWaitingOnOwner": true,
         "cardVersion": "0000000000000000"
       },
       "kind": "ask",
@@ -1144,7 +1087,7 @@
         "question": "Lunch with Nora?",
         "ref": "dec_000000000030",
         "title": "Lunch with Nora",
-        "openingPart": "now",
+        "isWaitingOnOwner": true,
         "cardVersion": "0000000000000000"
       },
       "kind": "ask",
@@ -1206,7 +1149,7 @@
         "question": "Pay Sam back?",
         "ref": "dec_000000000031",
         "title": "Pay Sam back",
-        "openingPart": "now",
+        "isWaitingOnOwner": true,
         "cardVersion": "0000000000000000"
       },
       "kind": "ask",
@@ -1268,7 +1211,7 @@
         "question": "Be home for the parcel?",
         "ref": "dec_000000000032",
         "title": "Be home for the parcel",
-        "openingPart": "now",
+        "isWaitingOnOwner": true,
         "cardVersion": "0000000000000000"
       },
       "kind": "ask",
@@ -1330,7 +1273,7 @@
         "question": "Call with Ben?",
         "ref": "dec_000000000033",
         "title": "Call with Ben",
-        "openingPart": "now",
+        "isWaitingOnOwner": true,
         "cardVersion": "0000000000000000"
       },
       "kind": "ask",
@@ -1392,7 +1335,7 @@
         "question": "Reply to Kit?",
         "ref": "dec_000000000034",
         "title": "Reply to Kit",
-        "openingPart": "now",
+        "isWaitingOnOwner": true,
         "cardVersion": "0000000000000000"
       },
       "kind": "ask",
@@ -1454,7 +1397,7 @@
         "question": "Order the cake?",
         "ref": "dec_000000000035",
         "title": "Order the cake",
-        "openingPart": "now",
+        "isWaitingOnOwner": true,
         "cardVersion": "0000000000000000"
       },
       "kind": "ask",

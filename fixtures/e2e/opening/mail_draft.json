@@ -63,7 +63,7 @@
         "notSent": null,
         "onMatters": [],
         "onSilence": "wait",
-        "openingPart": "now",
+        "isWaitingOnOwner": true,
         "options": [
           {
             "id": "send",
@@ -91,16 +91,5 @@
       "state": "needs_you"
     }
   ],
-  "opening": {
-    "asks": [],
-    "greeting": "Hi",
-    "parts": [
-      {
-        "part": "now",
-        "refs": ["dec_000000000001"],
-        "says": "Here's what's waiting on you right now:"
-      }
-    ]
-  },
   "version": "opening-mail-1"
 }

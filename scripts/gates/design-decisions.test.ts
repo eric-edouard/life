@@ -120,11 +120,6 @@ const checks: Record<string, () => void> = {
     expect(linkRow).toContain("ItemDisc(face: face, bare: faceSize)");
     expect(linkRow).not.toContain("Circle()");
     expect(app("Items/ItemRow")).toContain("face: face");
-    const lifeThreadItems = read(
-      "apps/server/src/host/life-thread/life-thread-items.ts"
-    );
-    expect(lifeThreadItems).toContain('greeting: "Hi"');
-    expect(lifeThreadItems).toContain('subtitle: "Nothing\'s waiting on you."');
   },
   "brief-authority": () => {
     const brief = read(".claude/skills/life-ui-ux-design/SKILL.md");
@@ -228,6 +223,13 @@ const checks: Record<string, () => void> = {
     expect(app("Messaging/ChatPage")).toContain("isNewest: item.id == newest");
     expect(app("Messaging/MessageRow")).toContain("chatTimeOf(message.at");
   },
+  "no-inbox": () => {
+    const root = app("Root/RootView");
+    expect(root.match(/\bTab\(/g)).toHaveLength(2);
+    expect(
+      phone("Kit/Sources/LifeNavigation/Navigation/AppTab.swift")
+    ).not.toMatch(/inbox/i);
+  },
   "bare-lens-tabs": () => {
     // No sidebar anywhere. With no vertical bar on the side (an iPhone, the Duo open upright): Life's bare tabs drawn
     // once over the tab view, in the room each tab keeps under its field, the system's bar hidden; hidden on the
@@ -256,7 +258,6 @@ const checks: Record<string, () => void> = {
     expect(bar).not.toContain("glassEffect");
     // What scrolls behind them softens in the system's own scroll edge, nothing of Life's.
     expect(app("Root/CompactTabsSlot")).not.toContain(".background");
-    expect(app("Items/InboxTab")).toContain("CompactTabsSlot()");
     expect(app("Messaging/MessagingTab")).toContain("CompactTabsSlot()");
   },
   "settings-left-pendant-right": () => {
@@ -264,9 +265,9 @@ const checks: Record<string, () => void> = {
     expect(app("Root/PhoneControls")).toContain(
       "ToolbarItem(placement: rail == nil ? .topBarLeading : .topBarTrailing)"
     );
-    for (const tab of ["Items/InboxTab", "Messaging/MessagingTab"]) {
-      expect(app(tab)).toContain(".navigationBarTitleDisplayMode(.inline)");
-    }
+    expect(app("Messaging/MessagingTab")).toContain(
+      ".navigationBarTitleDisplayMode(.inline)"
+    );
     expect(app("Messaging/MessagingTab")).not.toContain("search");
   },
   "native-soft-edges": () => {
@@ -274,7 +275,6 @@ const checks: Record<string, () => void> = {
     // what scrolls under it through the glass; nothing of Life's is drawn over the scroll.
     for (const screen of [
       "Thread/ThreadView",
-      "Items/InboxTab",
       "DesignSystem/PageShell",
       "Messaging/ChatListScreen",
       "Messaging/ChatPage",
@@ -414,20 +414,6 @@ const checks: Record<string, () => void> = {
     expect(matter).toContain("MatterStepRow(");
     expect(matter).toContain("MatterEvidenceRow(");
   },
-  "home-done-or-still-on": () => {
-    expect(
-      read("apps/server/src/host/life-thread/life-thread-items.ts")
-    ).toContain('says: "Done, or still on?"');
-    expect(read("apps/server/src/memory/asks/opening-part.ts")).toContain(
-      'return c[HOW_ASKED]?.isBlocking ? "now" : "done";'
-    );
-  },
-  "home-three-parts": () => {
-    const view = app("Items/InboxTab");
-    expect(view).toContain("cards.inbox.parts.compactMap");
-    expect(view).toContain("ForEach(parts");
-    expect(view).toContain("expanded.insert(part.part)");
-  },
   "indigo-chat-links": () => {
     expect(app("Items/ChatLinkRow")).toContain(
       ".foregroundStyle(isSettled || marker == .later ? Palette.muted : Palette.ai)"
@@ -449,13 +435,6 @@ const checks: Record<string, () => void> = {
     expect(primitives).toContain("struct OnboardingPairStage");
     expect(primitives).toContain("struct PairMenuBarInstruction");
     expect(primitives).toContain("struct PairOtherOptionsSheet");
-  },
-  "inline-setup-card": () => {
-    const view = app("Onboarding/OnboardingView");
-    expect(view).toContain("Row(");
-    expect(view).toContain("AllSetInlineCard(");
-    expect(view).toContain("isOpen: whyOpen == access");
-    expect(app("DesignSystem/PageShell")).toContain("struct PageShell");
   },
   "later-asks-when": () => {
     const pills = app("Items/AnswerPills");

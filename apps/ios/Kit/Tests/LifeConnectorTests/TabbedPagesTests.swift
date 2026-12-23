@@ -177,54 +177,22 @@ enum FakePage: TabbedPage {
     pages.replace(with: .ask(linked))
     #expect(pages.askPages == [linked])
     #expect(pages.topField?.askID == linked)
-
-    // Inbox keeps its own pushed stack and AskField tracks whichever of Life or Inbox is active.
-    pages.selectedTab = .inbox
-    let inboxAskID = UUID()
-    pages.open(.ask(inboxAskID))
-    #expect(pages.inboxPath.count == 1)
-    #expect(pages.askPages == [inboxAskID])
-    #expect(pages.topField?.askID == inboxAskID)
-    pages.selectedTab = .life
-    #expect(pages.askPages == [linked])
-    #expect(pages.topField?.askID == linked)
-    pages.selectedTab = .inbox
-    #expect(pages.askPages == [inboxAskID])
-    pages.closeAll(in: .life)
-    #expect(pages.selectedTab == .life)
-    #expect(pages.lifePath.isEmpty)
-    #expect(pages.inboxPath.count == 1)
 }
 
-@MainActor @Test func allFieldPagesStaysStableAcrossTabSwitchesAndChangesOnlyOnPushOrDismiss() {
+/// The field's pages change only on a push or a dismiss, never on a tab switch, so a draft edit outlives one.
+@MainActor @Test func fieldPagesStayAcrossTabSwitches() {
     let pages = TabbedPages<FakePage> { _ in /* no-op */ }
-    let lifeAsk = UUID()
-    let inboxAsk = UUID()
-
-    pages.open(.ask(lifeAsk))
-    pages.selectedTab = .inbox
-    pages.open(.ask(inboxAsk))
-
-    let mounted = pages.allFieldPages.map(\.id)
-    #expect(mounted.count == 2)
-    #expect(pages.topField?.askID == inboxAsk)
-
-    // Switching across Life, Messaging, and back to Inbox never alters `allFieldPages`, keeping inactive draft edits alive.
-    pages.selectedTab = .life
-    #expect(pages.allFieldPages.map(\.id) == mounted)
-    #expect(pages.topField?.askID == lifeAsk)
-
-    pages.selectedTab = .messaging
-    #expect(pages.allFieldPages.map(\.id) == mounted)
-
-    pages.selectedTab = .inbox
-    #expect(pages.allFieldPages.map(\.id) == mounted)
-    #expect(pages.topField?.askID == inboxAsk)
-
-    // Actually dismissing the Inbox page removes it from `allFieldPages`.
+    let ask = UUID()
+    pages.open(.ask(ask))
+    let mounted = pages.fieldPages.map(\.id)
+    #expect(mounted.count == 1)
+    for tab in [AppTab.messaging, .life] {
+        pages.selectedTab = tab
+        #expect(pages.fieldPages.map(\.id) == mounted)
+        #expect(pages.topField?.askID == ask)
+    }
     pages.closeOverlays()
-    #expect(pages.allFieldPages.count == 1)
-    #expect(pages.allFieldPages.first?.what.askID == lifeAsk)
+    #expect(pages.fieldPages.isEmpty)
 }
 
 /// Regression case `compact-tabs-hide-on-focus`: compact width shows Life's own tabs, hidden while the keyboard is up

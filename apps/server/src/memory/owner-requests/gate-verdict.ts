@@ -107,7 +107,7 @@ function verdictOf(f: GateFacts): GateVerdict {
   const asked = f.push ?? (deadline - now <= MAX_HOLD ? "now" : "none");
   if (asked === "none") {
     return {
-      rules: [f.push ? "inbox only" : "no push asked"],
+      rules: [f.push ? "no push" : "no push asked"],
       silent: true,
       verdict: "deliver",
     };

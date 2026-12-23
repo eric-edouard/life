@@ -20,7 +20,7 @@ import {
   GRAN_PICTURE,
   kitOnWhatsapp,
   madeUpBase,
-  madeUpInbox,
+  madeUpRequests,
   madeUpPartyOf,
   ROBIN_PICTURE,
 } from "../../test-data/connector/mcp-phone-reads-fixture";
@@ -47,7 +47,7 @@ const parseWireText = <S extends z.ZodType>(raw: string, schema: S) =>
 
 const record = z.record(z.string(), z.unknown());
 
-const InboxWire = z.object({
+const PendingWire = z.object({
   requestsForOwner: z.array(record),
   version: z.string(),
 });
@@ -244,11 +244,11 @@ it("the phone's reads: read_pending_owner_requests, read_matters, read_matter, r
     spyOn(requestsForOwner, "ownerRequestsAndKeyNow").mockImplementation(
       async (_held, _budget, o) => ({
         generation: 0,
-        // As the inbox shows them (`inboxRequestsForOwnerOf`: push ids, urgency), under a made-up key.
-        requestsForOwner: requestsForOwner.inboxRequestsForOwnerOf(
+        // As the open requests show them (`openRequestsForOwnerOf`: push ids, urgency), under a made-up key.
+        requestsForOwner: requestsForOwner.openRequestsForOwnerOf(
           // The matter view reads no network identities, as the real one.
           requestsForOwner
-            .requestsForOwnerOf(madeUpInbox)
+            .requestsForOwnerOf(madeUpRequests)
             .map((c) =>
               o?.forMatters
                 ? c
@@ -509,9 +509,9 @@ it("the phone's reads: read_pending_owner_requests, read_matters, read_matter, r
       );
       return toolWireText(call.json);
     };
-    const inbox = await read("read_pending_owner_requests");
-    expectWire("read_pending_owner_requests", inbox);
-    const inboxWire = parseWireText(inbox, InboxWire);
+    const pending = await read("read_pending_owner_requests");
+    expectWire("read_pending_owner_requests", pending);
+    const pendingWire = parseWireText(pending, PendingWire);
     const zone = spyOn(
       await import("../../memory/time/zone-store"),
       "readEventZone"
@@ -519,11 +519,11 @@ it("the phone's reads: read_pending_owner_requests, read_matters, read_matter, r
     try {
       const refreshed = parseWireText(
         await read("read_pending_owner_requests", {
-          ifNot: inboxWire.version,
+          ifNot: pendingWire.version,
         }),
-        InboxWire
+        PendingWire
       );
-      expect(refreshed.version).not.toBe(inboxWire.version);
+      expect(refreshed.version).not.toBe(pendingWire.version);
       const voiceCard = refreshed.requestsForOwner.find(
         (c) => c.group === "voice"
       );
@@ -534,7 +534,7 @@ it("the phone's reads: read_pending_owner_requests, read_matters, read_matter, r
     } finally {
       zone.mockRestore();
     }
-    const shown = inboxWire.requestsForOwner;
+    const shown = pendingWire.requestsForOwner;
     expect(
       shown.find((c) => c.group === "contacts card")?.contactsCard
     ).toEqual({ handles: ["+33600000009"], name: "Lou" });

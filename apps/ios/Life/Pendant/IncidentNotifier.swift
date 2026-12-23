@@ -81,6 +81,11 @@ final class IncidentNotifier: NSObject {
         identifier: OwnerRequestNotification.signInCategory,
         actions: [OwnerRequestNotification.laterAction], intentIdentifiers: [], options: [.hiddenPreviewsShowTitle])
 
+    /// Broken setup: Fix it alone, which opens the app on the fix.
+    private static let fixCategory = UNNotificationCategory(
+        identifier: OwnerRequestNotification.fixCategory,
+        actions: [OwnerRequestNotification.fixAction], intentIdentifiers: [], options: [.hiddenPreviewsShowTitle])
+
     /// An appointment Life added: Remove (in the background) and Open in Calendar, under the expanded notification.
     private static let calendarCategory = UNNotificationCategory(
         identifier: CalendarNotification.category, actions: CalendarNotification.actions, intentIdentifiers: [])
@@ -127,8 +132,8 @@ final class IncidentNotifier: NSObject {
         // Must be set before launch finishes so a response that relaunched the app is delivered.
         center.delegate = self
         center.setNotificationCategories([
-            Self.cardCategory, Self.sendCategory, Self.whoCategory, Self.signInCategory, Self.calendarCategory,
-            Self.threadCategory, Self.endedThreadCategory, Self.reminderCategory,
+            Self.cardCategory, Self.sendCategory, Self.whoCategory, Self.signInCategory, Self.fixCategory,
+            Self.calendarCategory, Self.threadCategory, Self.endedThreadCategory, Self.reminderCategory,
         ])
     }
 
@@ -285,7 +290,7 @@ final class IncidentNotifier: NSObject {
 }
 
 extension IncidentNotifier: UNUserNotificationCenterDelegate {
-    /// On the main actor, as `didReceive`: a card's push also has the inbox read again, and still presents as a native
+    /// On the main actor, as `didReceive`: a card's push also has the thread read again, and still presents as a native
     /// banner with sound and badge while Life is open; a thread push presents once the open thread shows it.
     func userNotificationCenter(
         _: UNUserNotificationCenter, willPresent notification: UNNotification
@@ -323,7 +328,7 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
         let request = response.notification.request
         let userInfo = request.content.userInfo
         switch response.actionIdentifier {
-        case UNNotificationDefaultActionIdentifier, DraftReadyNotification.edit:
+        case UNNotificationDefaultActionIdentifier, DraftReadyNotification.edit, OwnerRequestNotification.fix:
             NotificationRoute(userInfo: userInfo, title: request.content.title).map { open?($0) }
         case UNNotificationDismissActionIdentifier: break
         case CalendarNotification.remove, CalendarNotification.openInCalendar:

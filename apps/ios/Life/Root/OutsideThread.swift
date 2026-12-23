@@ -209,20 +209,13 @@ extension OutsideThread: TabbedPage {
         get { pages.lifePath }
         set { pages.lifePath = newValue }
     }
-    /// Inbox's `NavigationStack` path (`InboxTab`).
-    var inboxPath: [Shown] {
-        get { pages.inboxPath }
-        set { pages.inboxPath = newValue }
-    }
     /// Messaging's `NavigationStack` path (`MessagingTab`).
     var messagingPath: [Shown] {
         get { pages.messagingPath }
         set { pages.messagingPath = newValue }
     }
-    /// The Ask/Matter/Profile pages `AskField` speaks to on the active Life or Inbox tab.
+    /// The Ask/Matter/Profile pages `AskField` speaks to on Life's tab.
     var fieldPages: [Shown] { pages.fieldPages }
-    /// All mounted Ask/Matter/Profile pages across both Life and Inbox stacks (stable across tab switches).
-    var allFieldPages: [Shown] { pages.allFieldPages }
     var askPages: [UUID] { pages.askPages }
     /// The top Life page (Ask, Matter, or Profile) `AskField` speaks to.
     var topField: OutsideThread? { pages.topField }
@@ -247,10 +240,10 @@ extension OutsideThread: TabbedPage {
         animate(animated) { pages.open(what, zoomFrom: zoomFrom, closed: closed) }
     }
 
-    /// Leave Settings or chat info, keeping the current tab and its conversation underneath the PIN card.
-    func openSignInCard(_ ref: String) {
+    /// Leave Settings or chat info for a request's page, keeping the current tab and its conversation underneath.
+    func openAsk(_ ask: AskPresentation) {
         pages.closeModal(from: 0)
-        open(.ask(.ref(ref)))
+        open(.ask(ask))
     }
 
     /// External deep links and pushes: opens `what` in place of what its tab shows, with zero animation.

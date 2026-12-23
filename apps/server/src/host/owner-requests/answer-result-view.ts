@@ -303,12 +303,6 @@ export function changedOf(c: RequestForOwner, a: OwnerAnswer, done: unknown[]) {
       ...(held === undefined ? {} : { until: held.until }),
     };
   }
-  if (c.group === "new matter") {
-    return {
-      answer: a.options[0],
-      matter: c.matter,
-    };
-  }
   if (c.group === "your move") {
     const until = a.options[0] === "not-yet" ? untilOfDone(done[0]) : undefined;
     return {
@@ -341,7 +335,7 @@ export function changedOf(c: RequestForOwner, a: OwnerAnswer, done: unknown[]) {
   };
 }
 
-/** The steps an answer will report, in order: a request's (and its send's, or its end's ticks), a new matter's Start (the agent service's start stages), else Life's guesses' (a your move's ticks, or removals on Drop: `isDropped`). */
+/** The steps an answer will report, in order: a request's (and its send's, or its end's ticks), a your move's Start (the agent service's start stages), else Life's guesses' (a your move's ticks, or removals on Drop: `isDropped`). */
 export function planOf(
   known: SubmittedRequestForOwner | undefined,
   act: ReturnType<typeof actOf>,

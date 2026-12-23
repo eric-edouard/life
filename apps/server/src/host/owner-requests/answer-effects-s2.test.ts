@@ -41,7 +41,7 @@ import { seedMatterEvents } from "../../test-data/test-matters";
 import {
   readOpenRequestForOwner,
   readPendingOwnerRequests,
-} from "../inbox/inbox";
+} from "../open-requests/open-requests";
 import { answerWithResult } from "./answer-result";
 
 const must = <T>(value: T | undefined): T => {
@@ -86,10 +86,10 @@ const call = (
     report: () => undefined,
   });
 
-const readInboxCards = async () => {
+const readOpenCards = async () => {
   const res = await readPendingOwnerRequests(20, { his: true });
   if ("unchanged" in res) {
-    throw new Error("expected full inbox response");
+    throw new Error("expected full read");
   }
   return res.requestsForOwner;
 };
@@ -146,7 +146,7 @@ test("S2 closure on wire + cardVersion binding: stale replay rejected when linke
     });
 
     // 1. Pre-tap wire exposes `closes` (step, linked to-dos, matter outcome); `askAgainAt` stays hidden when not persisted.
-    const cardV1 = must((await readInboxCards()).find((c) => c.ref === id));
+    const cardV1 = must((await readOpenCards()).find((c) => c.ref === id));
     expect(cardV1).toBeDefined();
     expect(cardV1.askAgainAt).toBeUndefined();
     expect(cardV1.options.find((o) => o.id === "done")?.closes).toEqual({
@@ -183,7 +183,7 @@ test("S2 closure on wire + cardVersion binding: stale replay rejected when linke
       text: "Pick up car",
     });
 
-    const cardV2 = must((await readInboxCards()).find((c) => c.ref === id));
+    const cardV2 = must((await readOpenCards()).find((c) => c.ref === id));
     expect(cardV2.cardVersion).not.toBe(cardV1.cardVersion);
     expect(cardV2.options.find((o) => o.id === "done")?.closes).toEqual({
       action: "done",
@@ -270,7 +270,7 @@ test("S2 your move card through readPendingOwnerRequests: exposes closes + askAg
   ]);
 
   const v1 = must(
-    (await readInboxCards()).find((c) => c.ref === `move:${matterId}/${todo1}`)
+    (await readOpenCards()).find((c) => c.ref === `move:${matterId}/${todo1}`)
   );
   expect(v1).toBeDefined();
   expect(v1.askAgainAt).toBe(askAgainAt);
@@ -312,7 +312,7 @@ test("S2 your move card through readPendingOwnerRequests: exposes closes + askAg
   });
 
   const v2 = must(
-    (await readInboxCards()).find((c) => c.ref === `move:${matterId}/${todo1}`)
+    (await readOpenCards()).find((c) => c.ref === `move:${matterId}/${todo1}`)
   );
   expect(v2.cardVersion).not.toBe(v1.cardVersion);
   expect(v2.options.find((o) => o.id === "done")?.closes).toEqual({
@@ -525,7 +525,7 @@ test("S2 read-time deadline cap: Not yet with no deadline is cut short when a de
     },
   ]);
 
-  const cards = await readInboxCards();
+  const cards = await readOpenCards();
   const moveCard = cards.find((c) => c.ref === moveRef);
   expect(moveCard).toBeDefined();
   await call(moveRef, {
@@ -737,7 +737,7 @@ test("S2 ending Yes, done through readPendingOwnerRequests + answerWithResult: e
   }
 });
 
-test("S2 Not yet tapped after shown askAgainAt passes: inbox cache key rotates and stale tap returns STALE_OWNER_REQUEST instead of past-time error", async () => {
+test("S2 Not yet tapped after shown askAgainAt passes: open requests cache key rotates and stale tap returns STALE_OWNER_REQUEST instead of past-time error", async () => {
   const matterId = "matter_200000000007";
   const stepRef = "entry_200000000071";
   const moveRef = `move:${matterId}/${stepRef}`;

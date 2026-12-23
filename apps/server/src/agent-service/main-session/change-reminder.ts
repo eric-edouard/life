@@ -23,12 +23,17 @@ import { newId } from "../../core/hash";
 import { notDone } from "../../core/refused";
 import { isTimeZone } from "../../core/time-zone";
 import { writing } from "../store/agent-service-writes";
-import { insertReminder, updateReminder } from "../store/reminder-writes";
+import {
+  insertReminder,
+  keepBefore,
+  updateReminder,
+} from "../store/reminder-writes";
 import {
   finishRing,
   LATER_MINUTES,
   putOffRing,
   reminderLineOf,
+  stopReminder,
 } from "./reminders";
 
 // What the main session writes of his reminders, on his words (`change_reminder`): set, change, stop, and his answer in
@@ -344,6 +349,9 @@ export function changeReminder(
         );
       }
       id = before.id;
+      if (c.action !== "stop" || before.state !== "stopped") {
+        keepBefore(db, id);
+      }
       answerInWords(db, before, c, said, now);
     }
     const r = reminderById(db, id);
@@ -360,7 +368,7 @@ export function changeReminder(
         ...(c.action === "set" || c.action === "change"
           ? {
               tellHim:
-                "In one line, exactly what it will do, from `nextTimes`, and that his computer must be on for it to ring.",
+                "In one short line, when it starts, from `nextTimes`, and that his computer must be on for it to ring. His phone draws its title and schedule under your words.",
             }
           : {}),
       },
@@ -382,14 +390,7 @@ function answerInWords(
     return;
   }
   if (c.action === "stop") {
-    if (r.state !== "stopped") {
-      // `again_at` stays: put back, his Later still holds.
-      updateReminder(db, r.id, {
-        ended_at: now.toISOString(),
-        revision: r.revision + 1,
-        state: "stopped",
-      });
-    }
+    stopReminder(db, r, now);
     return;
   }
   if (r.state !== "open") {

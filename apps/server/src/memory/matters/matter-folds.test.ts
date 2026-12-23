@@ -132,7 +132,7 @@ test("his Later on a matter merged since holds on the matter it went into, even 
   }
 });
 
-test("his Later on a new matter check, from before its line named a matter, holds the matter it was folded into", () => {
+test("his Later on a matter's own card, from before its line named a matter, holds the matter it was folded into", () => {
   const mergedInto = new Map([["matter_aaaaaaaaaaaa", "matter_bbbbbbbbbbbb"]]);
   const matterNow = <T extends string | undefined>(id: T) =>
     (mergedInto.get(id ?? "") ?? id) as T;

@@ -7,9 +7,6 @@ import type { ComputerHandoffSummary } from "../asks/computer-handoff";
 import { recordCorrection } from "../corrections/record-corrections";
 import { nextLookOfMatter } from "../matters/matter-attention";
 import { recordMatterControl, reopenMatter } from "../matters/matter-controls";
-import { matterOfSteps } from "../matters/matter-steps";
-import { appendMatterEvent } from "../matters/matter-writer";
-import { readMatterBook } from "../matters/matters";
 import {
   answerVoice,
   checkUntilOf,
@@ -58,7 +55,6 @@ import {
 import type { People } from "../people/read-people";
 import { readPeople } from "../people/read-people";
 import { samePersonPairOf } from "../people/same-person";
-import { dayNow } from "../time/zone-store";
 import type { EndByHisWord, LookForDone } from "./answer-submitted-request";
 import { answerSubmittedRequest } from "./answer-submitted-request";
 import { readVersionClosures } from "./submitted-request-version-reads";
@@ -71,11 +67,11 @@ export {
 
 // His answer to a check (`answer_request_for_owner`, `bun life memory answer-request-for-owner`): one call for every kind. Each option goes to
 // the writer its kind already has, and the line written names the check it settled (the request's id, the fact
-// check's ref, the person, card or name, the matter's steps). A new matter's Start and a request's `ends` option are
+// check's ref, the person, card or name, the matter's steps). A your move's Start and a request's `ends` option are
 // the answers that act through host: it hands them in (`startAgent`, `end`, `addDirectoryEntry`), since only host reaches the
 // agent service, the to-do list and his directory.
 
-/** Asks the agent service to start an agent on the new matter `c` with the goal he saw as its brief (host: `changeRegisteredAgent`); gives the ask's ledger line id. */
+/** Asks the agent service to start an agent on `c`'s matter with the goal he saw as its brief (host: `changeRegisteredAgent`); gives the ask's ledger line id. */
 export type StartAgent = (
   c: RequestForOwner,
   goal: string
@@ -217,17 +213,6 @@ const correct = (said: object[], a: OwnerAnswer) =>
 /** His "I don't care" on one of Life's own questions: that question (`ref`) is never asked again (`owner-request-dismissed`), as his words through Ask Life dismiss it. */
 const dismissedOf = (c: Pick<RequestForOwner, "ref">, a: OwnerAnswer) =>
   correct([{ kind: "owner-request-dismissed", ref: c.ref }], a);
-
-/** The new matter a check offers, as it reads now: its steps (what his word is pinned to) and its goal. */
-async function readExistingMatter(c: Pick<RequestForOwner, "ref">) {
-  const v = matterOfSteps(await readMatterBook(await readPeople(), dayNow()), [
-    c.ref,
-  ]);
-  if (!v?.goal) {
-    throw notDone(`no matter ${c.ref} with a goal.`);
-  }
-  return { goal: v.goal, id: v.id, steps: v.steps.map((s) => s.ref) };
-}
 
 /** The pair an at organization card asks about, while Life still finds it as he saw it, its role too (its ref). */
 async function atOrganizationNow(c: Pick<RequestForOwner, "ref">) {
@@ -520,35 +505,6 @@ const WRITERS: {
       );
     },
   },
-  "new matter": {
-    dismiss: async (c, a) => {
-      const { id } = await readExistingMatter(c);
-      const words = a.note?.trim();
-      const done = appendMatterEvent({
-        action: "dismissed",
-        at: clock().toISOString(),
-        by: "owner",
-        kind: "control",
-        matterId: id,
-        ...(words && words.length <= 2000 ? { said: words } : {}),
-      });
-      return "event" in done ? [done.event] : [];
-    },
-    // His words (from `note`, else the goal as it reads now) reach the agent verbatim as `said`, never saved as the matter's goal.
-    start: async (c, a, x) => {
-      if (!x.startAgent) {
-        throw notDone(
-          "Start comes only through his own answer_request_for_owner."
-        );
-      }
-      return [
-        await x.startAgent(
-          c,
-          a.note ?? (await readExistingMatter(c)).goal.text
-        ),
-      ];
-    },
-  },
   // Bound to the pair he saw (`samePersonRefOf`): "Same person" folds the guess into the other; "Different"
   // says each of the guess's handles is not them, so the pair is never asked again.
   "same person": {
@@ -613,7 +569,7 @@ const readVersionClosuresOfCard = async (ref: string) => {
  * Records his answer to the open check `check` (host finds it: `readOpenRequestForOwner`) through its kind's writer (a request's
  * draft is sent only `via` his app); returns the check, the lines written and, for a voice, its queue item. `onStep`
  * hears `recorded` once they are, and a send's or a start's own steps; `answerKey` is his app's key for this tap, kept on a
- * request's answer; `startAgent` (a new matter's Start), `end` (a request's `ends` option), `look` (its `looks` option) and `addDirectoryEntry` (a new
+ * request's answer; `startAgent` (a your move's Start), `end` (a request's `ends` option), `look` (its `looks` option) and `addDirectoryEntry` (a new
  * person or organization he names, `partyNamed`), `addOrganizationPerson` (an at organization card's Yes) and `checkMessagesAutomation` (the Messages automation fix ask's "Check Messages again" / `run-check`, his phone's alone) are given only for his own token's `answer_request_for_owner`. Throws when the
  * option is not one of its own.
  */

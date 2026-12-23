@@ -103,6 +103,13 @@ export function signInOf(
     : undefined;
 }
 
+/** A login state that says he is in. */
+const SIGNED_IN = new Set(["BACKFILLING", "CONNECTED"]);
+
+/** Whether the bridge says every login is in: only that proves a signed-out one is back, never one still connecting. */
+export const areSignedIn = (logins: Login[]) =>
+  logins.every((l) => SIGNED_IN.has(l.state?.state_event ?? ""));
+
 /** Whether each login has reported a state: just after a start one has none yet, which `blockOf` would read as down. */
 export const hasStates = (logins: Login[]) =>
   logins.every((l) => l.state?.state_event);

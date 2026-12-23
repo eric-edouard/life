@@ -436,7 +436,7 @@ test("every kind's push: the words, the category, and no id or word of ours besi
     "apns-push-type": "alert",
     "apns-topic": TOPIC,
   });
-  // Background: the ids of what left his inbox, or that what waits is ready.
+  // Background: the ids of what is no longer open, or that what waits is ready.
   expect(
     payload({ kind: "requestsForOwner.removed", removed: [PUSH_ID] })
   ).toEqual({

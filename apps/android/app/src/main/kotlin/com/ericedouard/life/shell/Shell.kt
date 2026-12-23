@@ -51,7 +51,6 @@ import androidx.navigation3.scene.SinglePaneSceneStrategy
 import androidx.navigation3.ui.NavDisplay
 import com.ericedouard.life.App
 import com.ericedouard.life.R
-import com.ericedouard.life.inbox.InboxRoute
 import com.ericedouard.life.messaging.MessagingRoute
 import com.ericedouard.life.onboarding.SetupScreen
 import com.ericedouard.life.settings.FollowAppearance
@@ -86,7 +85,7 @@ fun Shell(app: App, cameForward: suspend () -> Unit) {
         NavigationSuiteScaffold(
             navigationItems = {
                 Tab.entries.forEach { tab ->
-                    val waiting = if (tab == Tab.Inbox) app.thread.page?.waiting?.size ?: 0 else 0
+                    val waiting = if (tab == Tab.Life) app.thread.page?.waiting?.size ?: 0 else 0
                     NavigationSuiteItem(
                         selected = app.pages.selected == tab,
                         onClick = {
@@ -120,7 +119,7 @@ fun Shell(app: App, cameForward: suspend () -> Unit) {
     }
 }
 
-/** A tab's words grow with his text size, up to what three tabs side by side can hold. */
+/** A tab's words grow with his text size, up to what tabs side by side can hold. */
 @Composable
 private fun TabWords(content: @Composable () -> Unit) {
     val density = LocalDensity.current
@@ -130,7 +129,6 @@ private fun TabWords(content: @Composable () -> Unit) {
 private val Tab.icon
     get() = when (this) {
         Tab.Life -> R.drawable.ic_mark
-        Tab.Inbox -> R.drawable.ic_inbox
         Tab.Messaging -> R.drawable.ic_chat
     }
 
@@ -171,7 +169,6 @@ private fun Pages(app: App) {
 @Composable
 private fun Root(app: App, tab: Tab) = when (tab) {
     Tab.Life -> ThreadRoute(app)
-    Tab.Inbox -> InboxRoute(app)
     Tab.Messaging -> MessagingRoute(app)
 }
 

@@ -93,7 +93,7 @@ afterEach(() => rmSync(INSTRUCTIONS, { force: true }));
 it("matter-override-offer: his offer and high-impact on its person lift a private, low, strong matter's quiet gate", () => {
   expect(matterGateOf(quietOne, NOW)).toBe("quiet");
   const offerOnly = [rule(1, "offer", "person:kit")];
-  // Offer alone: still too small to lead his inbox.
+  // Offer alone: still too small to lead the open requests.
   expect(matterGateOf(quietOne, NOW, undefined, offerOnly)).toBe("quiet");
   const both = [...offerOnly, rule(2, "high-impact", "person:kit")];
   expect(matterGateOf(quietOne, NOW, undefined, both)).toBeUndefined();

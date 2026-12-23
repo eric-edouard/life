@@ -1,7 +1,10 @@
 package com.ericedouard.life.thread
 
 import androidx.compose.runtime.Immutable
+import com.ericedouard.life.answers.RequestForOwnerGroup.ENDING
+import com.ericedouard.life.answers.RequestForOwnerGroup.YOUR_MOVE
 import com.ericedouard.life.answers.RequestThreadItem
+import com.ericedouard.life.answers.isBrokenSetup
 import java.time.DateTimeException
 import java.time.Instant
 import java.time.LocalDate
@@ -38,6 +41,10 @@ class ThreadTimeline private constructor(val lines: List<Line>) {
     val latest: String? get() = lines.lastOrNull { it is Line.Turn }?.key
 
     companion object {
+        /** Never a row: his own steps and whether one is done are Life's to bring up, and broken setup is the line above. */
+        private val RequestThreadItem.isRow: Boolean
+            get() = card?.let { it.group != YOUR_MOVE && it.group != ENDING && !it.isBrokenSetup } ?: true
+
         /** `entries` oldest first; `late` gives the replies that came later to an entry of Life's. */
         fun of(entries: List<ThreadEntry>, late: Map<Int, List<ThreadEntry>>, cards: List<RequestThreadItem>, zone: ZoneId): ThreadTimeline {
             val turns = (entries.map { Line.Turn(it, null, it, null) } +
@@ -56,7 +63,7 @@ class ThreadTimeline private constructor(val lines: List<Line>) {
                 turns[index] = turn.copy(response = response.copy(handed = response.handed + turn.entry.handed))
                 answers[shared] = index
             }
-            val lines = (turns.map { it.entry.at to it as Line } + cards.map { (it.at ?: Instant.EPOCH) to Line.Card(it, null) as Line }).sortedBy { it.first }
+            val lines = (turns.map { it.entry.at to it as Line } + cards.filter { it.isRow }.map { (it.at ?: Instant.EPOCH) to Line.Card(it, null) as Line }).sortedBy { it.first }
             var last: LocalDate? = null
             return ThreadTimeline(lines.map { (at, line) ->
                 val day = at.atZone((line as? Line.Turn)?.entry?.timeZone.zoneOr(zone)).toLocalDate()

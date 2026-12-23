@@ -179,7 +179,7 @@ struct ChatNetworkNotice: View {
             if let candidate, let reach, !needsAccess {
                 let card = life.signInCard(for: candidate)
                 if let ref = card?.signInPINRef(for: candidate) {
-                    Button(PhoneCopy.showSignInPIN) { door.openSignInCard(ref) }
+                    Button(PhoneCopy.showSignInPIN) { door.openAsk(.ref(ref)) }
                         .buttonStyle(.pill(.filled, size: .compact))
                         .fixedSize()
                         .accessibilityLabel("Show \(NetworkName.name(candidate)) PIN")

@@ -15,7 +15,7 @@ import {
 
 const later = (days: number) => new Date(clock().getTime() + days * DAY);
 
-const card = (n: number): checks.InboxRequestForOwner => ({
+const card = (n: number): checks.OpenRequestForOwner => ({
   about: [],
   asker: "agent_service",
   at: null,
@@ -35,7 +35,7 @@ const card = (n: number): checks.InboxRequestForOwner => ({
   notSent: null,
   onMatters: [],
   onSilence: null,
-  openingPart: null,
+  isWaitingOnOwner: false,
   options: [],
   pushId: n.toString(16).padStart(16, "0"),
   question: "Pay Kit's invoice?",
@@ -47,7 +47,7 @@ const card = (n: number): checks.InboxRequestForOwner => ({
   title: "It is due.",
 });
 
-let open: checks.InboxRequestForOwner[] = [];
+let open: checks.OpenRequestForOwner[] = [];
 let look: ReturnType<typeof spyOn<typeof checks, "readRequestsForOwner">>;
 let push: ReturnType<typeof spyOn<typeof voiceServerPush, "notifyPhone">>;
 

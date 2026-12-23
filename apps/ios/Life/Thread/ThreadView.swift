@@ -6,7 +6,8 @@ import ServerAPI
 import SwiftUI
 
 /// The Life tab's conversation: one continuous, bottom-anchored chat of the turns `ThreadTimeline` works out, older
-/// history read as he scrolls up (`LifeThread.loadEarlier`). His asks waiting on him live in the Inbox tab.
+/// history read as he scrolls up (`LifeThread.loadEarlier`). An agent's question or draft is a row at
+/// its own time until he answers it; everything else that is open is on its own page.
 struct ThreadView: View {
     let thread: LifeThread
     @Binding var isInterviewShown: Bool
@@ -145,11 +146,17 @@ struct ThreadView: View {
                     turn: turn, isLatest: isLatest, isLatestAsk: isLatestAsk, isNew: turn.id == sentBubbleID,
                     isVoiceConfirmed: turn.response.map(isVoiceConfirmed) ?? false,
                     questions: asked(in: turn).map(thread.questions) ?? [],
-                    gap: catalog.number("thread.speakerGap")
+                    gap: catalog.number("thread.speakerGap"), today: calendar.startOfDay(for: life.now())
                 ) { turnView(turn, isLatest: isLatest, isLatestAsk: isLatestAsk) }
                 .equatable()
             }
             .padding(.top, max(0, topGap - catalog.number("thread.itemGap")))
+        case .request(let ask, let day, let isDayApart):
+            VStack(alignment: .leading, spacing: catalog.number("thread.itemGap")) {
+                if let day { mark(day).padding(.top, isDayApart ? Metrics.Spacing.s : Metrics.Spacing.zero) }
+                ItemRow(ask: ask)
+            }
+            .padding(.top, max(0, catalog.number("thread.turnGap") - catalog.number("thread.itemGap")))
         case .spokenWake:
             // All live pendant listening and ended/error notices live inside the composer, never as fake chat bubbles.
             EmptyView()
@@ -175,7 +182,9 @@ struct ThreadView: View {
                 ) { thread.askAgain(entry.id, screen: cards.threadScreen(onTop: door?.askPages ?? [])) }
                 .modifier(SentBubbleArrival(isNew: turn.id == sentBubbleID))
             }
-            if let origin = turn.origin {
+            if !turn.rings.isEmpty {
+                RingsTogether(rings: turn.rings, thread: thread)
+            } else if let origin = turn.origin {
                 LateReplyView(late: entry, origin: origin, actions: actions) {
                     thread.scroll.go(.entry(origin.id))
                 }
@@ -185,6 +194,7 @@ struct ThreadView: View {
                     entry: response,
                     thread: thread,
                     isLatestAsk: isLatestAsk,
+                    isLatest: isLatest,
                     actions: actions,
                     voiceCandidate: candidate(for: response),
                     isVoiceConfirmed: isVoiceConfirmed(for: response),
@@ -418,14 +428,20 @@ struct ThreadView: View {
                 prependAnchorID = lines[first].turnID
             }
         } else if isNearTop, scrollState.hasUserScrolled, thread.hasEarlier {
-            prependAnchorID = lines.first?.turnID
+            // A turn, never an ask older than all that is loaded: the turns coming in take their places around it.
+            let firstTurn = lines.first { if case .turn = $0 { true } else { false } }
+            prependAnchorID = (firstTurn ?? lines.first)?.turnID
             Task { await thread.loadEarlier() }
         }
     }
 
+    private var threadRows: [RequestThreadItem] {
+        cards.threadRows { life.isDraftDiscarded($0.ref, cardVersion: $0.cardVersion, options: $0.options) }
+    }
+
     var body: some View {
         let hiddenIDs = hiddenUnverifiedRefusalIDs
-        let timeline = thread.timeline(calendar: calendar, hiding: hiddenIDs)
+        let timeline = thread.timeline(calendar: calendar, hiding: hiddenIDs, requests: threadRows)
         let latestVisibleEntryID = thread.entries.last { !hiddenIDs.contains($0.id) }?.id
         let lines = timeline.lines
         // Answers to the questions above keep their turn where he reads it: they share its pinned room.
@@ -602,7 +618,8 @@ struct ThreadView: View {
                 door?.interviewAsks = 0
                 scrollToPinnedTurn(id)
                 thread.scroll.clear(jump.token)
-            case .entry(let id):
+            case .entry(let entry):
+                let id = timeline.turnID(of: entry)
                 if let target = lines[..<first].firstIndex(where: { $0.turnID == id }) {
                     firstDrawnTurn = lines[max(0, target - Self.drawnTurns)].turnID
                 }
@@ -618,7 +635,7 @@ struct ThreadView: View {
         .onAppear {
             resolveRefusedVoiceCandidates()
         }
-        .task(id: thread.nextRingEnd) {
+        .task(id: thread.nextRedraw(calendar: calendar)) {
             await waitForRingEnd()
         }
         .task(id: visualMeasure) {
@@ -628,10 +645,10 @@ struct ThreadView: View {
     }
 
     private func waitForRingEnd() async {
-        guard let end = thread.nextRingEnd else { return }
+        guard let next = thread.nextRedraw(calendar: calendar) else { return }
         // Just past it, so the ring reads as over.
-        do { try await Task.sleep(for: .seconds(end.timeIntervalSinceNow + 0.5)) } catch { return }
-        thread.leaveOverRings()
+        do { try await Task.sleep(for: .seconds(next.timeIntervalSince(life.now()) + 0.5)) } catch { return }
+        thread.drawAgain()
     }
 
     private func measureVisuals() async {
@@ -715,6 +732,8 @@ private struct UnchangedTurn<Content: View>: View, Equatable {
     let isVoiceConfirmed: Bool
     let questions: [AskedQuestion]
     let gap: CGFloat
+    /// A reminder's row says "Tomorrow" and "Done at 9:04" by the day.
+    let today: Date
     @ViewBuilder let content: () -> Content
 
     var body: some View { content() }
@@ -722,7 +741,7 @@ private struct UnchangedTurn<Content: View>: View, Equatable {
     nonisolated static func == (a: Self, b: Self) -> Bool {
         a.turn == b.turn && a.isLatest == b.isLatest && a.isLatestAsk == b.isLatestAsk && a.isNew == b.isNew
             && a.isVoiceConfirmed == b.isVoiceConfirmed && a.questions == b.questions
-            && a.gap == b.gap
+            && a.gap == b.gap && a.today == b.today
     }
 }
 
@@ -754,6 +773,7 @@ private struct EntryView: View {
     let entry: ThreadEntry
     let thread: LifeThread
     let isLatestAsk: Bool
+    let isLatest: Bool
     let actions: BlockActions
     var voiceCandidate: OwnerVoiceCandidate?
     var isVoiceConfirmed = false
@@ -855,7 +875,9 @@ private struct EntryView: View {
         // Read here, not by the thread: `live` changes only as an ask starts or ends, and a streamed word changes this
         // entry's own `LiveAnswer`, so it redraws this turn alone.
         let live = thread.live[entry.id]
-        let items = answerItems(live: live)
+        // A ring he answered or stopped folds into its row, its words with it.
+        let isFolded = entry.reminder.map { [.done, .later, .stopped].contains($0.state) } == true
+        let items = isFolded ? [] : answerItems(live: live)
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
             if live == nil, let receipt = entry.memoryReceipt, !receipt.isEmpty {
                 WriteReceiptRow(receipt: receipt)
@@ -900,7 +922,12 @@ private struct EntryView: View {
                 }
             } else {
                 if entry.answer != nil {
-                    if let reminder = entry.reminder { ReminderAnswers(reminder: reminder, thread: thread) }
+                    if let reminder = entry.reminder, isFolded || reminder.state == .waiting {
+                        ReminderRows(reminders: [reminder], thread: thread, isAlone: true)
+                    }
+                    if let reminders = entry.reminders, !reminders.isEmpty {
+                        ReminderRows(reminders: reminders, thread: thread, isLatest: isLatest)
+                    }
                     if let mine = entry.ownerReaction.flatMap(Reaction.init(rawValue:)) { ReactionMark(reaction: mine) }
                 } else if entry.phase == .failed {
                     VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {

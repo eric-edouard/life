@@ -284,7 +284,7 @@ public enum LifeLinkRead: Sendable, Equatable {
     }
 
     /// Resolves `ref` for a full-screen overlay: checks issuing `stamp` and `pairing` before and after every `await`,
-    /// skips inbox refresh for known evidence, never fetches a missing card (`dec_…`), preserves the pass's exact
+    /// skips the refresh for known evidence, never fetches a missing card (`dec_…`), preserves the pass's exact
     /// failure reason (`.unreachable` vs `.failed(reason)`) instead of falsely claiming "Already handled", and never
     /// sends a fetch to a newer pairing.
     @preconcurrency

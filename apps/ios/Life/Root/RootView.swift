@@ -11,11 +11,11 @@ import Sharing
 import SwiftUI
 import UIKit
 
-/// The whole app: once paired and past onboarding, three tabs (Life's bare tabs under the field, `CompactTabs`, unless
+/// The whole app: once paired and past onboarding, two tabs (Life's bare tabs under the field, `CompactTabs`, unless
 /// the system has a vertical bar on the right edge, the Duo open on its side or folded and held sideways: there the
 /// system's own tabs; never a sidebar, owner 18 Dec 2026): Life, a pure chat with a bottom input bar and a top-right
-/// Pendant dot, Asks, Matters, and Profiles pushed natively over it (`OutsideThread`); Inbox, what waits on him
-/// (`InboxTab`); and Messaging, his chats (`MessagingTab`). Before that, onboarding alone, no tab bar.
+/// Pendant dot, Asks, Matters, and Profiles pushed natively over it (`OutsideThread`); and
+/// Messaging, his chats (`MessagingTab`). Before that, onboarding alone, no tab bar.
 struct RootView: View {
     private struct UpdateWatch: Equatable {
         let pairing: PairedLife?
@@ -104,15 +104,6 @@ struct RootView: View {
                         Label(GlanceCopy.life, image: "tab.life")
                     }
                     .accessibilityIdentifier(AID.lifeTab)
-                    Tab(value: AppTab.inbox) {
-                        lifeEnvironment(InboxTab { page in bottomBar(under: page) })
-                            .toolbarVisibility(systemTabBar, for: .tabBar)
-                    } label: {
-                        let isOn: Bool = door.selectedTab == .inbox
-                        Label(GlanceCopy.inbox, image: isOn ? "tab.inbox" : "tab.inbox.outline")
-                    }
-                    .badge(life.inboxWaitingCount)
-                    .accessibilityIdentifier(AID.inboxTab)
                     Tab(value: AppTab.messaging) {
                         MessagingTab()
                             .toolbarVisibility(systemTabBar, for: .tabBar)
@@ -195,10 +186,10 @@ struct RootView: View {
                 isAsking = false
             }
         }
-        .onChange(of: door.allFieldPages.map(\.id)) {
+        .onChange(of: door.fieldPages.map(\.id)) {
             // Only actual push/dismiss clears naming, opened asks, or unmounted draft edits; tab switches keep them.
-            let mountedIDs = Set(door.allFieldPages.compactMap(\.what.askID))
-            let mountedRefs = Set(door.allFieldPages.compactMap { askRef(of: $0.what) })
+            let mountedIDs = Set(door.fieldPages.compactMap(\.what.askID))
+            let mountedRefs = Set(door.fieldPages.compactMap { askRef(of: $0.what) })
             cards.reconcileMountedAskPages(mountedIDs: mountedIDs, mountedRefs: mountedRefs)
         }
         .environment(\.designCatalog, designs.value ?? .builtIn)
@@ -295,7 +286,18 @@ struct RootView: View {
             door.closeAll(animated: false)
         }
         // The field's words go with the page they were for (`AskField`), and so does the answer they reply to.
-        .onChange(of: door.topField == nil) { thread.replyTarget = nil }
+        .onChange(of: door.topField == nil) { (thread.replyTarget, thread.changedReminder) = (nil, nil) }
+        .onChange(of: changedReminder) { _, changed in
+            if changed != nil {
+                isAsking = true
+            } else if door.topField == nil, text.isEmpty, thread.replyTarget == nil {
+                isAsking = false
+            }
+        }
+        // The keyboard put away with nothing written leaves the change.
+        .onChange(of: isAsking) {
+            if !isAsking, text.isEmpty { Motion.animate { thread.changedReminder = nil } }
+        }
         .onChange(of: capture.routeToOpen, initial: true) {
             guard let route = capture.routeToOpen else { return }
             capture.routeToOpen = nil
@@ -376,7 +378,7 @@ struct RootView: View {
         }
     }
 
-    /// On Life's and Inbox's stacks, so the thread, the Inbox and every page pushed on them take them.
+    /// On Life's stack, so the thread and every page pushed on it take them.
     private func lifeEnvironment(_ stack: some View) -> some View {
         stack
             .environment(\.fillAsk, FillAsk(fill: fillAsk, reply: replyToAnswer, answer: answerInOwnWords))
@@ -403,7 +405,15 @@ struct RootView: View {
     }
 
     @ViewBuilder private var topControls: some View {
-        if !hasControlsInSystemBar, !isPhraseShown { buttons }
+        if !isPhraseShown {
+            if hasControlsInSystemBar {
+                SetupLineView()
+                    .padding(.horizontal, Metrics.Spacing.l)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                buttons
+            }
+        }
     }
 
     private var activeOverlayContext: OverlayContext? {
@@ -562,8 +572,8 @@ struct RootView: View {
         }
     }
 
-    /// The active draft edit only when its Ask or matter page is on top of the selected tab, so an inactive Inbox draft
-    /// edit never hijacks Life's own chat field while staying preserved across tab switches.
+    /// The active draft edit only when its Ask or matter page is on top of the selected tab, so a draft edit
+    /// under another page never hijacks Life's own chat field.
     private var activeDraftEdit: DraftEdit? {
         guard let edit = cards.draftEdit(), let top = door.topField,
             askRef(of: top, fallbackAskPages: door.askPages) == edit.ref
@@ -591,34 +601,45 @@ struct RootView: View {
             } else {
                 $text
             }
-        return AskField(
-            owner: fieldOwner,
-            text: fieldText,
-            attachments: $attachments, canAttach: !isNaming,
-            canTakeShares: door.isTopLayer(nil, in: .life), startsTalking: $startsTalking,
-            isWorking: thread.canStop && !isNaming,
-            isFocused: $isAsking,
-            contextPrompt: isNaming
-                ? "Type or say their name"
-                : activeOverlayContext?.prompt ?? (isAnsweringQuestion ? "Your answer" : nil),
-            promptSuggestion: thread.offeredPromptSuggestion,
-            pendant: pendantComposer,
-            pendantNotice: activeDraftEdit == nil ? pendantNotice : nil,
-            draftEdit: activeDraftEdit,
-            send: isNaming
-                ? { _ in
-                    let target = life.pairedLife
-                    Task { await life.nameTyped(for: target) }
-                } : send,
-            stop: { Task { await thread.stop() } },
-            cancelDraftEdit: cancelDraftEdit,
-            messageTarget: replyBar,
-            cancelMessageTarget: { Motion.animate { thread.replyTarget = nil } },
-            pickQuickEdit: { label in
-                cards.setDraftEditWords(label)
-                send(label)
+        return VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+            if let changedReminder, changedReminder.asks == .change {
+                ReminderChanges(reminder: changedReminder.reminder) { send($0) }
+                    .disabled(!text.isEmpty)
+                    .appears(Motion.fade)
             }
-        )
+            AskField(
+                owner: fieldOwner,
+                text: fieldText,
+                attachments: $attachments, canAttach: !isNaming,
+                canTakeShares: door.isTopLayer(nil, in: .life), startsTalking: $startsTalking,
+                isWorking: thread.canStop && !isNaming,
+                isFocused: $isAsking,
+                contextPrompt: isNaming
+                    ? "Type or say their name"
+                    : changedReminder?.asks.prompt ?? activeOverlayContext?.prompt
+                        ?? (isAnsweringQuestion ? "Your answer" : nil),
+                spokenPrompt: isNaming ? nil : changedReminder?.spokenPrompt,
+                promptSuggestion: thread.offeredPromptSuggestion,
+                pendant: pendantComposer,
+                pendantNotice: activeDraftEdit == nil ? pendantNotice : nil,
+                draftEdit: activeDraftEdit,
+                send: isNaming
+                    ? { _ in
+                        let target = life.pairedLife
+                        Task { await life.nameTyped(for: target) }
+                    } : send,
+                stop: { Task { await thread.stop() } },
+                cancelDraftEdit: cancelDraftEdit,
+                messageTarget: replyBar,
+                cancelMessageTarget: {
+                    Motion.animate { thread.replyTarget = nil }
+                },
+                pickQuickEdit: { label in
+                    cards.setDraftEditWords(label)
+                    send(label)
+                }
+            )
+        }
         .frame(maxWidth: door.topField == nil ? Metrics.cardReadingWidth : .infinity)
         .frame(maxWidth: .infinity)
         .padding(.leading, Metrics.Spacing.l)
@@ -640,6 +661,11 @@ struct RootView: View {
 
     private var isAnsweringQuestion: Bool {
         if case .answering = replyBar { true } else { false }
+    }
+
+    /// The reminder his next words are about, in the thread's field alone.
+    private var changedReminder: LifeThread.ChangedReminder? {
+        door.topField == nil && !isFieldHeldByPendant ? thread.changedReminder : nil
     }
 
     private var pendantComposer: PendantComposer? {
@@ -810,6 +836,11 @@ struct RootView: View {
         replaceAll: Bool = false
     ) {
         dismissKeyboard()
+        if let request = cards.ask(ref)?.requestForOwner, request.isBrokenSetup {
+            if replaceAll { toThread(animated: false) }
+            door.openFix(of: request)
+            return
+        }
         let destination: OutsideThread
         switch LifeRefPage.forLink(ref, kind: kind, hasHeldAsk: cards.ask(ref) != nil) {
         case .artifact:
@@ -953,12 +984,12 @@ struct RootView: View {
         let about = activeOverlayContext
         let screen = Onboarding.screen(
             cards.threadScreen(onTop: door.askPages), asking: onboarding.next,
-            isOpeningShown: life.isPaired && isInterviewShown && door.lifePath.isEmpty && door.modals.isEmpty)
+            isQuestionShown: life.isPaired && isInterviewShown && door.lifePath.isEmpty && door.modals.isEmpty)
         // Words alone answer the question on the bar; with files, or once it closed, they are a reply like any.
         if about == nil, files.isEmpty, let target = thread.replyTarget, let question = target.question,
             thread.answerQuestion(question, in: target.entry, with: words, screen: screen)
         {
-            thread.replyTarget = nil
+            (thread.replyTarget, thread.changedReminder) = (nil, nil)
             text = ""
             isAsking = false
             return
@@ -970,12 +1001,12 @@ struct RootView: View {
                 thread.ask(words, files: files, screen: thread.replying(on: screen))
             }
         guard sent != nil else { return }
-        thread.replyTarget = nil
+        (thread.replyTarget, thread.changedReminder) = (nil, nil)
         text = ""
         isAsking = false
         attachments = []
         if about != nil {
-            // Back on Life's chat root, wherever the item was open (Life's stack or Inbox's), to see the answer come.
+            // Back on Life's chat root, to see the answer come.
             door.closeOverlays()
             door.closeAll(in: .life)
         } else if screen.tab == Onboarding.setupInterviewTab {
@@ -1006,6 +1037,7 @@ struct RootView: View {
             SettingsButton(scope: Self.lifeScope)
                 .buttonStyle(FloatingDisc())
                 .pageZoomSource(SettingsButton.zoomID(Self.lifeScope))
+            SetupLineView()
             Spacer(minLength: 0)
             if !hasOnlyPhone {
                 PendantButton(scope: Self.lifeScope)
@@ -1042,6 +1074,12 @@ struct RootView: View {
             if card == nil {
                 let draft = DraftLandingPresentation.Subject.draft(pushId: pushId, name: name)
                 door.replace(with: .draftLanding(.init(subject: draft, life: origin, client: client)))
+            } else if let request = OwnerRequestNotification.decodeRequestForOwner(
+                card, pushId: pushId, life: origin, client: client, pairedWith: life.pairedLife?.target),
+                request.isBrokenSetup
+            {
+                toThread()
+                door.openFix(of: request)
             } else {
                 door.replace(with: .ask(.notification(pushId: pushId, kept: card, origin: origin, client: client)))
             }

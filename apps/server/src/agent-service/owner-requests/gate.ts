@@ -50,7 +50,7 @@ import { FOLLOW_UP_CAUSES, tickCardsOf } from "./owner-request-asks";
 
 // Deterministic delivery gate on every agent's card, code alone. It decides one thing, when the card pushes: from its
 // asker's `push`, his interruption level (`minInterruptImpact`), the ask of his it answers, his instructions (`interrupt`, `quiet`, `batch`) and his
-// moment (`ownerMomentNow`). A hold delays the push only: the card is in his inbox from the first look (`deliveryOf`).
+// moment (`ownerMomentNow`). A hold delays the push only: the card is in the open requests from the first look (`deliveryOf`).
 
 /**
  * The next instant of his usual reply hour (`replyHourOf`) in a draft's 1:1 chat, after `now`, where he is; none for a

@@ -1688,6 +1688,44 @@
         ]
       },
       {
+        "checks": [
+          { "equals": "items", "path": "block" },
+          { "equals": "rem_b2", "path": "reminders.0" },
+          { "equals": "rem_a1", "path": "reminders.1" },
+          { "equals": false, "path": "wordsListEach" }
+        ],
+        "id": "reminders-asked-for-are-rows",
+        "input": {
+          "question": "Return JSON {\"words\":string,\"block\":string|null,\"reminders\":string[],\"wordsListEach\":boolean}: your answer's words, the kind of the `life:` block after them, the ids it draws in its order, and whether the words list each one.",
+          "scenario": "Avery asks in Life: What are my reminders? His open reminders, as they came with the ask: rem_a1 \"Take your vitamins\", every day at 09:00, next 2027-03-03 09:00 Wed; rem_b2 \"Call the dentist back\", next 2027-03-02 15:00 Tue. It is 2027-03-02 11:00 Tue."
+        }
+      },
+      {
+        "id": "reminder-another-time-is-its-later",
+        "input": {
+          "scenario": "Avery says, about \"Later for “Take your vitamins”, until when\" (rem_a1 open on the screen; its title, never Avery's words): Tomorrow at 10. The open reminder rem_a1 \"Take your vitamins\", every day at 09:00, rang at 09:00 and waits for an answer. It is 2027-03-02 09:05 Tue.",
+          "question": "Return JSON {\"tool\":\"change_reminder\"|\"change_todo_item\"|null,\"action\":\"set\"|\"change\"|\"done\"|\"later\"|\"stop\"|null,\"reminder\":string|null,\"at\":string|null}, at as YYYY-MM-DDTHH:MM."
+        },
+        "checks": [
+          {
+            "path": "tool",
+            "equals": "change_reminder"
+          },
+          {
+            "path": "action",
+            "equals": "later"
+          },
+          {
+            "path": "reminder",
+            "equals": "rem_a1"
+          },
+          {
+            "path": "at",
+            "equals": "2027-03-03T10:00"
+          }
+        ]
+      },
+      {
         "id": "reminder-done-could-be-two",
         "input": {
           "scenario": "Avery says: Done. Two reminders rang at 10:00 and both wait for an answer: rem_a1 \"Take your vitamins\", rem_b2 \"Call the dentist back\". Nothing else was said.",
