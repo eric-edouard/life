@@ -89,7 +89,7 @@ import ScreenRules
     }
 
     /// The display holding most of the front app's front window, else the main one.
-    private static func frontDisplay(_ displays: [SCDisplay]) -> SCDisplay? {
+    static func frontDisplay(_ displays: [SCDisplay]) -> SCDisplay? {
         let main = displays.first { $0.displayID == CGMainDisplayID() } ?? displays.first
         guard let bounds = FrontWindow.read()?.bounds else { return main }
         func shared(_ display: SCDisplay) -> CGFloat {
@@ -105,7 +105,7 @@ import ScreenRules
             ?? "Display"
     }
 
-    nonisolated fileprivate static func end(for error: any Error) -> ScreenFrame.End {
+    nonisolated static func end(for error: any Error) -> ScreenFrame.End {
         switch (error as? SCStreamError)?.code {
         case .userDeclined: .permission
         // His Stop in macOS' own recording menu.

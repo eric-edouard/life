@@ -9,7 +9,8 @@ import { isOverMacLink } from "./mac-link";
 import { isHisPhone, signInJsonOf } from "./sign-in-routes";
 
 // His computer on his phone (his "full on, full permission" of 22 Dec 2026): `GET /computer-screen` streams it and
-// `POST /computer-screen/input` carries his hands, his phone's app only (the `phone` claim) and over the Mac link only:
+// `POST /computer-screen/input` carries his hands; `GET /computer-screen/still` is one small picture for Settings >
+// Computer. All of them his phone's app only (the `phone` claim) and over the Mac link only:
 // his phone's own token through the tunnel is refused. Never a connector tool, never an agent.
 
 const BAD_REQUEST = 400;
@@ -26,7 +27,7 @@ const refusalOf = (c: Context<Admitted>) =>
       ? undefined
       : text("over the Mac link only", FORBIDDEN);
 
-/** `GET /computer-screen` and `POST /computer-screen/input`. */
+/** `GET /computer-screen`, `GET /computer-screen/still` and `POST /computer-screen/input`. */
 export const computerScreenRoutes = (
   screen = createComputerScreen()
 ): Hono<Admitted> =>
@@ -51,6 +52,19 @@ export const computerScreenRoutes = (
           "x-life-view": view.id,
         },
       });
+    })
+    .get("/computer-screen/still", async (c) => {
+      const refused = refusalOf(c);
+      if (refused) {
+        return refused;
+      }
+      const { clientId, expiresAt } = c.get("auth");
+      const still = await screen.still({ clientId, expiresAt });
+      return typeof still === "string"
+        ? text(still, CONFLICT)
+        : new Response(still, {
+            headers: { ...HEADERS, "content-type": "image/jpeg" },
+          });
     })
     .post(
       "/computer-screen/input",

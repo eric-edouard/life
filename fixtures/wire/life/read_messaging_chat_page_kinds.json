@@ -49,8 +49,112 @@
   "earlier": null,
   "isStart": true,
   "later": null,
-  "resume": "eyJhdCI6IjIwMjYtMTItMDlUMTA6MjA6MDAuMDAwWiIsImlkIjoid2hhdHNhcHA6MzM2MDAwMDAwMDFAcy53aGF0c2FwcC5uZXQvMjAifQ",
+  "resume": "eyJhdCI6IjIwMjYtMTItMDlUMTA6MjM6MDAuMDAwWiIsImlkIjoid2hhdHNhcHA6MzM2MDAwMDAwMDFAcy53aGF0c2FwcC5uZXQvMjMifQ",
   "messages": [
+    {
+      "at": "2026-12-09T10:23:00.000Z",
+      "call": null,
+      "chat": "chat:whatsapp|33600000001@s.whatsapp.net",
+      "deleted": null,
+      "delivery": null,
+      "edited": null,
+      "files": [
+        {
+          "kind": "photo",
+          "mime": "image/jpeg",
+          "present": false,
+          "token": "cf_token"
+        }
+      ],
+      "fromMe": false,
+      "hidden": false,
+      "id": "msg:whatsapp|whatsapp:33600000001@s.whatsapp.net/23",
+      "kind": "photo",
+      "link": {
+        "description": null,
+        "image": null,
+        "title": "Instagram post",
+        "url": "https://www.instagram.com/p/AbC123/"
+      },
+      "reactions": [],
+      "replyTo": null,
+      "sender": {
+        "name": "Ben",
+        "picture": {
+          "id": "p_ben"
+        },
+        "ref": "person:ben"
+      },
+      "sentByCard": null,
+      "sticker": null,
+      "text": "",
+      "unavailable": null,
+      "voice": null
+    },
+    {
+      "at": "2026-12-09T10:22:00.000Z",
+      "call": null,
+      "chat": "chat:whatsapp|33600000001@s.whatsapp.net",
+      "deleted": null,
+      "delivery": null,
+      "edited": null,
+      "files": [],
+      "fromMe": false,
+      "hidden": false,
+      "id": "msg:whatsapp|whatsapp:33600000001@s.whatsapp.net/22",
+      "kind": "text",
+      "link": null,
+      "reactions": [],
+      "replyTo": {
+        "id": "msg:whatsapp|whatsapp:33600000001@s.whatsapp.net/21",
+        "kind": "text",
+        "preview": "Photo",
+        "senderName": "Ben"
+      },
+      "sender": {
+        "name": "Ben",
+        "picture": {
+          "id": "p_ben"
+        },
+        "ref": "person:ben"
+      },
+      "sentByCard": null,
+      "sticker": null,
+      "text": "What was it?",
+      "unavailable": null,
+      "voice": null
+    },
+    {
+      "at": "2026-12-09T10:21:00.000Z",
+      "call": null,
+      "chat": "chat:whatsapp|33600000001@s.whatsapp.net",
+      "deleted": null,
+      "delivery": null,
+      "edited": null,
+      "files": [],
+      "fromMe": false,
+      "hidden": false,
+      "id": "msg:whatsapp|whatsapp:33600000001@s.whatsapp.net/21",
+      "kind": "text",
+      "link": null,
+      "reactions": [],
+      "replyTo": null,
+      "sender": {
+        "name": "Ben",
+        "picture": {
+          "id": "p_ben"
+        },
+        "ref": "person:ben"
+      },
+      "sentByCard": null,
+      "sticker": null,
+      "text": "This image can only be viewed once.",
+      "unavailable": {
+        "kind": "photo",
+        "reason": "view-once"
+      },
+      "voice": null
+    },
     {
       "at": "2026-12-09T10:20:00.000Z",
       "call": null,
@@ -84,6 +188,7 @@
       "sentByCard": null,
       "sticker": null,
       "text": "",
+      "unavailable": null,
       "voice": {
         "durationMs": null,
         "state": "unavailable",
@@ -115,6 +220,7 @@
       "sentByCard": null,
       "sticker": null,
       "text": "Not for you to see",
+      "unavailable": null,
       "voice": null
     },
     {
@@ -164,6 +270,7 @@
       "sentByCard": null,
       "sticker": null,
       "text": "Friday works, see you at 8",
+      "unavailable": null,
       "voice": null
     },
     {
@@ -193,6 +300,7 @@
       "sentByCard": null,
       "sticker": null,
       "text": "Forget what I said",
+      "unavailable": null,
       "voice": null
     },
     {
@@ -224,6 +332,7 @@
       "sentByCard": null,
       "sticker": null,
       "text": "",
+      "unavailable": null,
       "voice": null
     },
     {
@@ -263,6 +372,7 @@
         "token": "cf_token"
       },
       "text": "",
+      "unavailable": null,
       "voice": null
     },
     {
@@ -302,6 +412,7 @@
         "token": "cf_token"
       },
       "text": "",
+      "unavailable": null,
       "voice": null
     },
     {
@@ -341,6 +452,7 @@
         "token": "cf_token"
       },
       "text": "",
+      "unavailable": null,
       "voice": null
     },
     {
@@ -380,6 +492,7 @@
         "token": "cf_token"
       },
       "text": "",
+      "unavailable": null,
       "voice": null
     },
     {
@@ -412,6 +525,7 @@
         "token": "cf_token"
       },
       "text": "",
+      "unavailable": null,
       "voice": null
     },
     {
@@ -452,6 +566,7 @@
       "sentByCard": null,
       "sticker": null,
       "text": "See you at dinner at 8",
+      "unavailable": null,
       "voice": null
     },
     {
@@ -473,6 +588,7 @@
       "sentByCard": "dec_00000000000c",
       "sticker": null,
       "text": "Dinner on friday?",
+      "unavailable": null,
       "voice": null
     },
     {
@@ -507,6 +623,7 @@
       "sentByCard": null,
       "sticker": null,
       "text": "",
+      "unavailable": null,
       "voice": {
         "durationMs": null,
         "state": "ready",
