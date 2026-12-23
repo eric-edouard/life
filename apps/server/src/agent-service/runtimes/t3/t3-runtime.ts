@@ -196,7 +196,7 @@ const LIFE_SKILLS = `Life's skills, each a file to read before that work: browsi
 
 /** How an image file reaches the owner: said up front, as an agent that found no way put one on a provider's page (23 Dec 2026). */
 const MADE_PICTURES =
-  "An image file you made or found for the owner shows in Life's thread itself: `keep_picture`, then the `pictures` block it returns, in your final answer or work result. `life:visual` is for what you draw in code.";
+  "An image file you made or found for the owner shows in Life's thread itself: `keep_picture`, then the `pictures` block it returns, in your final answer, or the work result the owner asked for. `life:visual` is for what you draw in code.";
 
 /**
  * Where a page or anything shared through a link goes, on every provider: the owner's ruling of 23 Dec 2026, a

@@ -257,3 +257,62 @@ test("a picture in a work result still waiting to be told outlives its unclaimed
   expect(existsSync(askFilePathOf(waiting))).toBe(true);
   expect(existsSync(askFilePathOf(loose))).toBe(false);
 });
+
+test("a delivered result lets go of a picture once the reply showing it is deleted; an undelivered one holds", async () => {
+  const at = clock().toISOString();
+  const records = {
+    carded: { card: {}, deliveredAt: at },
+    reported: { deliveredAt: at, result: {} },
+    waiting: { card: {} },
+  };
+  const ids: Record<string, string> = {};
+  for (const [name, record] of Object.entries(records)) {
+    let id = "";
+    await askedOf(t, `Make ${name}`, async () => {
+      const made = picture(
+        `${name}.png`,
+        Buffer.concat([PNG, Buffer.from(name)])
+      );
+      id = idIn((await keep(main(), made)).content[0]?.text ?? "");
+    });
+    ids[name] = id;
+    const reply = await saidOn(id);
+    recordThreadEntryOutcome(t.agentService.db, reply, {
+      answer: blockOf(id),
+      answeredAt: at,
+      refs: [`file:${id}`],
+    });
+    const words = blockOf(id);
+    saveCursor(
+      t.agentService.db,
+      `work:${reply + 100}:ask_${name}`,
+      JSON.stringify(
+        "result" in record
+          ? { ...record, result: { text: words } }
+          : { ...record, card: { text: words } }
+      )
+    );
+    blankThreadEntries(t.agentService.db, [reply], [], clock().toISOString());
+  }
+  sweepAskFiles(t.agentService.db);
+  const kept = Object.fromEntries(
+    Object.entries(ids).map(([name, id]) => [
+      name,
+      existsSync(askFilePathOf(id)),
+    ])
+  );
+  expect(kept).toEqual({ carded: false, reported: false, waiting: true });
+});
+
+test("a held picture whose turn then fails is swept a day later", async () => {
+  const id = await keptId();
+  const entry = await saidOn(id);
+  sweepAskFiles(t.agentService.db);
+  recordThreadEntryOutcome(t.agentService.db, entry, {
+    answeredAt: clock().toISOString(),
+    error: "made-up failure",
+  });
+  setSystemTime(new Date(clock().getTime() + 2 * DAY));
+  sweepAskFiles(t.agentService.db);
+  expect(existsSync(askFilePathOf(id))).toBe(false);
+});

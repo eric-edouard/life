@@ -292,15 +292,24 @@ function sweepSeenOf(db: Database) {
   return `${d?.n} ${d?.last} ${statSync(ASK_FILES_DIR).mtimeMs}`;
 }
 
-/** Pictures named in a work result still waiting to be told: on a card, or on the assignment it reports to. */
-const waitingPicturesOf = (db: Database) =>
+/**
+ * Pictures a work result names: on a card, or on the assignment it reports to. A result already delivered keeps its
+ * words, so it holds only a picture no deleted entry names (`isDeleted`): the reply that showed it may be gone.
+ */
+const waitingPicturesOf = (db: Database, isDeleted: (id: string) => boolean) =>
   new Set(
     db
       .query<{ value: string }, []>(
         "select value from cursor where name >= 'work:' and name < 'work;' and value like '%file:file_%'"
       )
       .all()
-      .flatMap((r) => r.value.match(/file_[0-9a-f]{64}/g) ?? [])
+      .flatMap(({ value }) => {
+        const ids = value.match(/file_[0-9a-f]{64}/g) ?? [];
+        const { deliveredAt } = JSON.parse(value) as { deliveredAt?: string };
+        return deliveredAt === undefined
+          ? ids
+          : ids.filter((id) => !isDeleted(id));
+      })
   );
 
 /**
@@ -324,7 +333,7 @@ export function sweepAskFiles(db: Database) {
     )
     .all();
   const held = new Map(rows.map((r) => [r.id, r]));
-  const waiting = waitingPicturesOf(db);
+  const waiting = waitingPicturesOf(db, (id) => !!held.get(id)?.deletedAt);
   const before = now - UNCLAIMED_FOR;
   let removed = 0;
   let dueAt = Number.POSITIVE_INFINITY;
@@ -333,11 +342,12 @@ export function sweepAskFiles(db: Database) {
     const h = HEX.test(name) ? held.get(`file_${name}`) : undefined;
     const uploadedAt = statSync(path, { throwIfNoEntry: false })?.mtimeMs;
     // Gone while it looked: an upload's part, kept or refused since.
-    if (
-      uploadedAt === undefined ||
-      h?.isLive === 1 ||
-      waiting.has(`file_${name}`)
-    ) {
+    if (uploadedAt === undefined) {
+      continue;
+    }
+    if (h?.isLive === 1 || waiting.has(`file_${name}`)) {
+      // A turn that fails lets go with no deletion and no upload: look again in a day.
+      dueAt = Math.min(dueAt, now + UNCLAIMED_FOR);
       continue;
     }
     if (uploadedAt < before || uploadedAt <= Date.parse(h?.deletedAt ?? "")) {

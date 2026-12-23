@@ -93,7 +93,9 @@ private struct MadePicture: View {
         } label: {
             Group {
                 if let image {
+                    // Narrower when very tall, so it is never taller than a phone is wide; the full page shows it whole.
                     Image(uiImage: image).resizable().scaledToFit()
+                        .frame(maxWidth: Metrics.phoneWidth * image.size.width / image.size.height)
                 } else {
                     ZStack {
                         Palette.tint
@@ -118,7 +120,7 @@ private struct MadePicture: View {
         .pageZoomSource(zoomID(zoomScope, file.id))
         .accessibilityLabel(isGone ? "Life couldn’t open this picture." : "Picture")
         // Again once his computer is back in reach.
-        .task(id: "\(file.id) \(life?.hasPath == true)") { await load() }
+        .task(id: "\(file.id) \(life?.isOutOfReach == true)") { await load() }
     }
 
     private func load() async {
