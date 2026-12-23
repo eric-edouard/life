@@ -280,7 +280,13 @@ export const CATALOG: Record<string, Entry> = {
     input:
       "Input: the `items` (with optional `chatState`), the `matters` they touch, the open index (`openIndex`), `projects`, earlier read results (`reads`), the owner's standing instructions in words (`instructions`), rounds left (`roundsRemaining`).",
     subgroup: "Arrivals",
-    when: "On each arrival chunk, in rounds; and in the night's matter sweep (`sweepMatters`).",
+    when: "On each arrival chunk, in rounds; on each matter an episode shows to be behind (`showEpisodesToMatters`); and in the night's matter sweep (`sweepMatters`).",
+  },
+  "memory-matters-behind": {
+    input:
+      "Input: open `matters` (title, goal, next step, the day of its newest words), 20 a call; `accounts`, the episodes to read them against; `now`.",
+    subgroup: "Matters",
+    when: "By day after each pass with a new or changed episode, against those; at night against the whole window (`showEpisodesToMatters`).",
   },
   "memory-mentions": {
     input:

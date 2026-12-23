@@ -15,11 +15,12 @@ on:
   workflow_dispatch:
     inputs:
       group:
-        description: Check group to run (all, static, voice, application, apple, windows, mac-e2e)
+        description: Check group to run (all, linux = static + voice + application, static, voice, application, apple, windows, mac-e2e)
         default: all
         type: choice
         options:
           - all
+          - linux
           - static
           - voice
           - application
@@ -99,7 +100,7 @@ jobs:
             --github-output "$GITHUB_OUTPUT"
       - id: proof-voice-full
         name: Check full voice proof cache
-        if: (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && inputs.title == '' && inputs.filter == '' && !startsWith(github.ref, 'refs/heads/promote/'))) && steps.digests.outputs.voice_full_key != '' && (github.event_name != 'workflow_dispatch' || inputs.group == '' || inputs.group == 'all' || inputs.group == 'voice')
+        if: (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && inputs.title == '' && inputs.filter == '' && !startsWith(github.ref, 'refs/heads/promote/'))) && steps.digests.outputs.voice_full_key != '' && (github.event_name != 'workflow_dispatch' || inputs.group == '' || inputs.group == 'all' || inputs.group == 'voice' || inputs.group == 'linux')
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .build/hosted-proof/voice
@@ -107,7 +108,7 @@ jobs:
           lookup-only: true
       - id: proof-voice
         name: Check voice proof cache
-        if: (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && inputs.title == '' && inputs.filter == '' && !startsWith(github.ref, 'refs/heads/promote/'))) && steps.proof-voice-full.outputs.cache-hit != 'true' && steps.digests.outputs.voice_key != '' && (github.event_name != 'workflow_dispatch' || inputs.group == '' || inputs.group == 'all' || inputs.group == 'voice')
+        if: (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && inputs.title == '' && inputs.filter == '' && !startsWith(github.ref, 'refs/heads/promote/'))) && steps.proof-voice-full.outputs.cache-hit != 'true' && steps.digests.outputs.voice_key != '' && (github.event_name != 'workflow_dispatch' || inputs.group == '' || inputs.group == 'all' || inputs.group == 'voice' || inputs.group == 'linux')
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .build/hosted-proof/voice
@@ -115,7 +116,7 @@ jobs:
           lookup-only: true
       - id: proof-application-full
         name: Check full application proof cache
-        if: (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && inputs.title == '' && inputs.filter == '' && !startsWith(github.ref, 'refs/heads/promote/'))) && steps.digests.outputs.application_full_key != '' && (github.event_name != 'workflow_dispatch' || inputs.group == '' || inputs.group == 'all' || inputs.group == 'application')
+        if: (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && inputs.title == '' && inputs.filter == '' && !startsWith(github.ref, 'refs/heads/promote/'))) && steps.digests.outputs.application_full_key != '' && (github.event_name != 'workflow_dispatch' || inputs.group == '' || inputs.group == 'all' || inputs.group == 'application' || inputs.group == 'linux')
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .build/hosted-proof/application
@@ -123,7 +124,7 @@ jobs:
           lookup-only: true
       - id: proof-application
         name: Check application proof cache
-        if: (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && inputs.title == '' && inputs.filter == '' && !startsWith(github.ref, 'refs/heads/promote/'))) && steps.proof-application-full.outputs.cache-hit != 'true' && steps.digests.outputs.application_key != '' && (github.event_name != 'workflow_dispatch' || inputs.group == '' || inputs.group == 'all' || inputs.group == 'application')
+        if: (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && inputs.title == '' && inputs.filter == '' && !startsWith(github.ref, 'refs/heads/promote/'))) && steps.proof-application-full.outputs.cache-hit != 'true' && steps.digests.outputs.application_key != '' && (github.event_name != 'workflow_dispatch' || inputs.group == '' || inputs.group == 'all' || inputs.group == 'application' || inputs.group == 'linux')
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .build/hosted-proof/application

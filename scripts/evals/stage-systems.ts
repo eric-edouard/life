@@ -3,6 +3,8 @@ import { join } from "node:path";
 
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import type { Tier } from "@life/server/src/models/model-call";
+import { TIERS } from "@life/server/src/models/model-call";
+import { z } from "zod";
 
 import context from "../../apps/server/src/test-data/agent-prompt-context.json" with { type: "json" };
 import stageData from "../../apps/server/src/test-data/model-stage-fixtures.json" with { type: "json" };
@@ -38,7 +40,14 @@ export interface StageFixture {
 }
 
 /** The one stage, suite and case inventory, shared by replay and live evaluation. */
-export const STAGES = stageData as Record<string, StageFixture>;
+export const STAGES: Record<string, StageFixture> = Object.fromEntries(
+  Object.entries<Omit<StageFixture, "tier"> & { tier?: string }>(stageData).map(
+    ([stage, { tier, ...fixture }]) => [
+      stage,
+      { ...fixture, tier: z.enum(TIERS).optional().parse(tier) },
+    ]
+  )
+);
 
 const MD_END = /\.md$/;
 const SLOT = /\{\{(\w+)\}\}/g;
