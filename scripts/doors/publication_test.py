@@ -97,6 +97,31 @@ class Contention(Fixture):
         subprocess.run(self.cmd, cwd=cwd, check=True)
         self.assertEqual(turn.fetch_main(), winner)
 
+    def test_fetch_outlasts_a_ref_another_worktree_holds(self):
+        lock = Path(".git/refs/remotes/origin/main.lock")
+        lock.parent.mkdir(parents=True, exist_ok=True)
+        lock.touch()
+        run, tries = subprocess.run, []
+        def release_after_first(*args, **kwargs):
+            result = run(*args, **kwargs)
+            if "fetch" in args[0]:
+                tries.append(result.returncode)
+            lock.unlink(missing_ok=True)
+            return result
+        with patch.object(turn.subprocess, "run", release_after_first):
+            self.assertEqual(turn.fetch("main"), self.base)
+        self.assertEqual([code == 0 for code in tries], [False, True])
+
+    def test_fetch_still_fails_on_a_held_ref_or_any_other_error(self):
+        lock = Path(".git/refs/remotes/origin/main.lock")
+        lock.parent.mkdir(parents=True, exist_ok=True)
+        lock.touch()
+        for branch, tries in (("main", turn.FETCH_TRIES), ("no-such-branch", 1)):
+            with patch.object(turn.subprocess, "run", wraps=subprocess.run) as run:
+                with self.assertRaises(subprocess.CalledProcessError):
+                    turn.fetch(branch)
+            self.assertEqual(run.call_count, tries)
+
 
 class Interruption(Fixture):
     def test_interrupted_confirmation(self):

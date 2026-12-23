@@ -115,6 +115,21 @@ const droppedOf = (db: AgentService["db"], a: LedgerEntry) => {
     : { entryId: held.id, why: "sent by tap" as const };
 };
 
+/** Each turn of ask `a` with words, when the hearing put several in it. */
+const turnsSaidOf = (a: LedgerEntry) =>
+  (Array.isArray(a.after.turnsSaid) ? a.after.turnsSaid : []).flatMap(
+    (t: unknown) =>
+      typeof t === "object" &&
+      t !== null &&
+      "at" in t &&
+      "quote" in t &&
+      typeof t.at === "string" &&
+      typeof t.quote === "string" &&
+      t.quote !== ""
+        ? [{ at: t.at, quote: t.quote }]
+        : []
+  );
+
 /**
  * The turns of spoken ask `a` he said after his tap or speech-end send went (`sentAt`, ms), when the send holds it and
  * one span held both (both recordings heard together): what he said after it is words of their own, asked as a
@@ -126,29 +141,50 @@ const laterWordsOf = (
   a: LedgerEntry,
   sentAt: number
 ) => {
-  const said = Array.isArray(a.after.turnsSaid) ? a.after.turnsSaid : [];
-  const later = said.flatMap((t: unknown) =>
-    typeof t === "object" &&
-    t !== null &&
-    "at" in t &&
-    "quote" in t &&
-    typeof t.at === "string" &&
-    typeof t.quote === "string" &&
-    Date.parse(t.at) > sentAt &&
-    t.quote !== "" &&
-    tappedEntryHolding(db, { saidAt: t.at }) === undefined
-      ? [{ at: t.at, quote: t.quote }]
-      : []
+  const later = turnsSaidOf(a).filter(
+    (t) =>
+      Date.parse(t.at) > sentAt &&
+      tappedEntryHolding(db, { saidAt: t.at }) === undefined
   );
   const first = later[0];
   return first && { at: first.at, words: later.map((t) => t.quote).join(" ") };
 };
 
-/** The later turns of ask `a` a send holds (`laterWordsOf`), or undefined when no send holds it. */
-const heldLaterWordsOf = (db: AgentService["db"], a: LedgerEntry) => {
+/**
+ * The turns of ask `a` left to ask when not all of them are: those after the send that holds it (`isLater`), or, when
+ * none holds it, those outside what he dropped with his × (`dropWakeRest`), a turn before its own "Hey Life" counting as
+ * said there. Undefined: it is asked whole.
+ */
+const turnsLeftOf = (db: AgentService["db"], a: LedgerEntry) => {
   const held = sentByTapOf(db, a);
-  return held && !held.isCancelled
-    ? laterWordsOf(db, a, held.sentAt)
+  if (held) {
+    const later = held.isCancelled
+      ? undefined
+      : laterWordsOf(db, a, held.sentAt);
+    return later && { ...later, isLater: true };
+  }
+  if (a.after.trigger === "press") {
+    return undefined;
+  }
+  const { wakeStart } = a.after;
+  const said = turnsSaidOf(a).map((t) => ({
+    ...t,
+    held: tappedEntryHolding(db, {
+      saidAt:
+        typeof wakeStart === "string" &&
+        Date.parse(t.at) < Date.parse(wakeStart)
+          ? wakeStart
+          : t.at,
+    }),
+  }));
+  const left = said.filter((t) => t.held === undefined);
+  const [first] = left;
+  return first && said.some((t) => t.held?.isCancelled === true)
+    ? {
+        at: first.at,
+        isLater: false,
+        words: left.map((t) => t.quote).join(" "),
+      }
     : undefined;
 };
 
@@ -362,16 +398,17 @@ function askSpoken(agentService: AgentService, a: LedgerEntry) {
   }
   // Not waited for: a turn of minutes never holds the tick.
   // Record only grounded tool steps so notification/thread reads show real progress, never fake activity.
-  // Held by a send that took its first turns: only what he said after it, as a continuation.
-  const later = heldLaterWordsOf(db, a);
+  // Held by a send that took its first turns: only what he said after it, as a continuation. Never what he dropped.
+  const left = turnsLeftOf(db, a);
   const answered = askLife(
     agentService,
     {
       key: a.id,
-      spoken: later
-        ? { ...spokenOf(a), at: localTime(later.at), trigger: "continuation" }
-        : spokenOf(a),
-      words: later?.words ?? a.instruction?.quote ?? "",
+      spoken:
+        left?.isLater === true
+          ? { ...spokenOf(a), at: localTime(left.at), trigger: "continuation" }
+          : spokenOf(a),
+      words: left?.words ?? a.instruction?.quote ?? "",
     },
     (line) => recordSpokenStepProgress(db, a.id, line)
   );

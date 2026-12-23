@@ -741,3 +741,120 @@ private func entry(
     #expect(bounds.start == t0.addingTimeInterval(4.5))
     #expect(bounds.end == t0.addingTimeInterval(7))
 }
+
+// 22 Dec 2026: Life was already on his request when his tap reached it, the phone still listened, and his × on the
+// rest stopped the request.
+@MainActor @Test func cancellingTheRestAfterASendNeverCancelsWhatWasSent() async throws {
+    let life = FakeLife()
+    life.asked = { _ in
+        #"{"kind":"error","entry":475,"code":"wake_already_asked","text":"Life already has this one."}"#
+    }
+    let clock = Mutex(t0.addingTimeInterval(1))
+    let thread = LifeThread(api: life, cache: nil, now: { clock.withLock { $0 } })
+    thread.noteSpokenWake(start: t0, end: t0.addingTimeInterval(1))
+    let ask = try #require(thread.heyLife.shown?.id)
+    let sentEnd = t0.addingTimeInterval(35)
+    for second in stride(from: 2.0, to: 39, by: 1.5) {
+        clock.withLock { $0 = t0.addingTimeInterval(second) }
+        thread.heardLevel(0.9, at: t0.addingTimeInterval(second))
+    }
+    thread.heardWords("Hey Life, add oat milk", start: t0, end: sentEnd, ask: ask)
+    #expect(thread.sendHeyLifeWords(screen: MainSessionScreen()) != nil)
+    try await until { life.askedRequests.withLock { $0.count == 1 } }
+    // The recording's own entry covers less than he sent: what he sent past it is no rest.
+    thread.adopt([try entry(475, at: 30, wakeStart: 0, speechStart: 0, speechEnd: 20)])
+    #expect(thread.heyLife.shown?.isContinuation == true)
+
+    clock.withLock { $0 = t0.addingTimeInterval(48) }
+    life.asked = { _ in throw MCPError.offline }
+    thread.cancelHeyLife(ask: ask)
+    try await until { life.askedRequests.withLock { $0.count == 2 } }
+    // Kept, and sent again as it was on reconnect.
+    clock.withLock { $0 = t0.addingTimeInterval(90) }
+    life.asked = { _ in #"{"done":true}"# }
+    await thread.sendWaiting(screen: MainSessionScreen())
+    let cancels = life.askedRequests.withLock { Array($0.dropFirst()) }
+    #expect(cancels.count == 2)
+    for cancel in cancels {
+        #expect(cancel.stop == true)
+        #expect(cancel.wakeStart == MainSessionRequest.instant(t0))
+        #expect(cancel.speechStart == MainSessionRequest.instant(sentEnd))
+        #expect(cancel.wroteAt == MainSessionRequest.instant(t0.addingTimeInterval(48)))
+    }
+    // The request still shows, and its answer still lands; the rest opens nothing more.
+    #expect(thread.heyLife.shown?.phase == .answering(entry: 475, step: nil))
+    thread.heardLevel(0.9, at: t0.addingTimeInterval(49))
+    #expect(thread.heyLife.shown?.phase == .answering(entry: 475, step: nil))
+    thread.adopt([try entry(475, at: 30, wakeStart: 0, speechStart: 0, speechEnd: 20, answer: "Added.")])
+    #expect(thread.heyLife.shown?.phase == .answered(entry: 475, firstLine: "Added."))
+    // A new "Hey Life" listens and cancels as a wake of its own.
+    let next = t0.addingTimeInterval(95)
+    thread.noteSpokenWake(start: next, end: next.addingTimeInterval(1))
+    #expect(thread.heyLife.shown?.phase == .listening)
+    thread.cancelHeyLife(ask: try #require(thread.heyLife.shown?.id))
+    try await until { life.askedRequests.withLock { $0.count == 4 } }
+    let whole = try #require(life.askedRequests.withLock { $0.last })
+    #expect(whole.wakeStart == MainSessionRequest.instant(next))
+    #expect(whole.speechStart == nil)
+}
+
+@Test func cancellingNamesTheWholeWakeBeforeAnySendAndOnlyTheRestAfterAHandsFreeOne() throws {
+    var asks = HeyLifeAsks()
+    asks.heard(wake(0), joinGap: 15)
+    asks.heard(level: 0.9, at: t0.addingTimeInterval(3), joinGap: 15)
+    var before = asks
+    let ask = try #require(asks.shown?.id)
+    #expect(before.cancel(ask: ask) == HeyLifeCancel(wakeStart: t0, rest: nil))
+    #expect(before.shown == nil)
+
+    let end = t0.addingTimeInterval(3)
+    asks.speechEnded(wakeStart: t0, at: end)
+    #expect(
+        asks.sentVerified(ask: ask, words: "Hey Life, add milk", speechEnd: end, audioStart: t0, audioEnd: end) == true)
+    asks.heard(level: 0.9, at: t0.addingTimeInterval(6), joinGap: 15)
+    #expect(asks.cancel(ask: ask) == HeyLifeCancel(wakeStart: t0, rest: end))
+    // Its words still wait for their entry: shown as sent.
+    #expect(asks.shown?.sent == "Hey Life, add milk")
+}
+
+// The recording's request shows in the thread before he tapped Send: his × is for the words after it.
+@Test func cancellingAfterTheRecordingAskedDropsOnlyTheWordsAfterItOnceItsEntryShows() throws {
+    var asks = HeyLifeAsks()
+    asks.heard(wake(0), joinGap: 15)
+    asks.heard(level: 0.9, at: t0.addingTimeInterval(9), joinGap: 15)
+    let ask = try #require(asks.shown?.id)
+    // Life may have it already, but he can't see that yet.
+    var unseen = asks
+    #expect(unseen.cancel(ask: ask) == HeyLifeCancel(wakeStart: t0, rest: nil))
+
+    asks.received([try entry(5, at: 6, wakeStart: 0, speechStart: 0, speechEnd: 4)])
+    #expect(asks.shown?.isContinuation == true)
+    asks.heard(level: 0.9, at: t0.addingTimeInterval(11), joinGap: 15)
+    #expect(asks.cancel(ask: ask) == HeyLifeCancel(wakeStart: t0, rest: t0.addingTimeInterval(4)))
+    #expect(asks.shown?.phase == .answering(entry: 5, step: nil))
+
+    // An entry that doesn't say where its words end: the rest starts where he was heard again.
+    var bare = HeyLifeAsks()
+    bare.heard(wake(0), joinGap: 15)
+    bare.received([try entry(5, at: 6, wakeStart: 0)])
+    bare.heard(level: 0.9, at: t0.addingTimeInterval(8), joinGap: 15)
+    #expect(bare.cancel(ask: ask) == HeyLifeCancel(wakeStart: t0, rest: t0.addingTimeInterval(8)))
+}
+
+// The phone app restarted: nothing here remembers a send, but the thread it kept shows the request.
+@MainActor @Test func cancellingAfterARelaunchNeverStopsARequestTheKeptThreadShows() async throws {
+    let life = FakeLife()
+    life.asked = { _ in #"{"done":true}"# }
+    let thread = LifeThread(api: life, cache: nil, now: { t0.addingTimeInterval(12) })
+    thread.adopt([try entry(5, at: 6, wakeStart: 0, speechStart: 0, speechEnd: 4)])
+    thread.noteSpokenWake(start: t0, end: t0)
+    #expect(thread.heyLife.shown?.phase == .answering(entry: 5, step: nil))
+    thread.heardLevel(0.9, at: t0.addingTimeInterval(11))
+    thread.cancelHeyLife(ask: try #require(thread.heyLife.shown?.id))
+    try await until { life.askedRequests.withLock { $0.count == 1 } }
+    let cancel = try #require(life.askedRequests.withLock { $0.first })
+    #expect(cancel.stop == true)
+    #expect(cancel.wakeStart == MainSessionRequest.instant(t0))
+    #expect(cancel.speechStart == MainSessionRequest.instant(t0.addingTimeInterval(4)))
+    #expect(thread.heyLife.shown?.phase == .answering(entry: 5, step: nil))
+}
