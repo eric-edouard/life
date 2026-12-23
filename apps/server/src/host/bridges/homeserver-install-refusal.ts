@@ -10,9 +10,9 @@ const NO_SPACE = /No space left on device/u;
 const REFUSED_CERTIFICATE = /invalid peer certificate/u;
 const NO_CONNECTION = /error sending request/u;
 const CAUSE_LINE = /^\s*cause: .+$/gmu;
-/** uv itself, or the wheel Life.app carries (`bundleSynapse`), isn't there. */
+/** uv itself, or the wheel Life carries (`bundleSynapse`, `stageWindowsSynapse`), isn't there; PyPI has no version of Windows' label at all. */
 const INCOMPLETE_LIFE =
-  /Executable not found|`--find-links` directory|matrix-synapse==\S+ has no usable wheels/u;
+  /Executable not found|`--find-links` directory|no version of matrix-synapse==|matrix-synapse==\S+ has no usable wheels/u;
 
 /** Why an install step failed and what helps, from uv's words (0.12.24); a cause uv doesn't name is never guessed. */
 function installRefusalOf(cause: unknown): Refused {

@@ -7,6 +7,7 @@ import {
   readFile,
   rename,
   rm,
+  stat,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -43,6 +44,22 @@ const SOURCE_ARCHIVE = "synapse-source.tar.gz";
 const LICENSE = "LICENSE-AGPL-3.0";
 /** maturin's arguments: Synapse's crates are checked against its own `Cargo.lock`. */
 const BUILD = ["build", "--release", "--locked", "--strip"];
+/** The Rust libraries compiled into the wheel, with each one's licence, beside it. */
+const RUST_LICENSES = "RUST-LICENSES";
+/** cargo's list of them for this target: name and version, licence, address. */
+const CRATES = [
+  "tree",
+  "--locked",
+  "--package=synapse",
+  "--edges=normal",
+  "--target=x86_64-pc-windows-msvc",
+  "--prefix=none",
+  "--format={p}|{l}|{r}",
+];
+const CRATE = /^(\S+) v([^\s|]+)[^|]*\|([^|]*)\|(\S*)/u;
+const LICENSE_FILE =
+  /(?:^|[\\/])(?:un)?(?:licen[cs]e|copying|copyright|notice)[^\\/]*$/iu;
+const CODE_FILE = /\.(?:rs|py|go|c|h)$/iu;
 
 /** Synapse's pinned source in the new folder `dest`, patched: each hunk fits exactly, or the build stops. */
 export async function patchedSynapseSource(dest: string, tar = "tar") {
@@ -63,13 +80,47 @@ export async function patchedSynapseSource(dest: string, tar = "tar") {
   });
 }
 
-/** The folder of the built wheel, its patched source and licence, made once per source, patch, tools and build line. */
+/** Each crate `cargo tree` lists, with the licence texts its own source in `sources` carries. */
+export async function rustLicensesOf(tree: string, sources: string) {
+  const crates = new Map<string, string>();
+  for (const line of tree.split("\n")) {
+    const [, name, version, license, url] = CRATE.exec(line) ?? [];
+    if (!name || name === "synapse") {
+      continue;
+    }
+    const id = `${name}-${version}`;
+    const dir = join(sources, id);
+    const files = (await readdir(dir, { recursive: true }))
+      .filter((file) => LICENSE_FILE.test(file) && !CODE_FILE.test(file))
+      .sort();
+    const texts = await Promise.all(
+      files.map(async (file) =>
+        (await stat(join(dir, file))).isFile()
+          ? `--- ${file}\n${await readFile(join(dir, file), "utf-8")}`
+          : ""
+      )
+    );
+    crates.set(
+      id,
+      [`=== ${name} ${version}: ${license} ${url}`, ...texts].join("\n")
+    );
+  }
+  if (crates.size === 0) {
+    throw new Error("windows: cargo named no library of the messaging server");
+  }
+  return `The Rust libraries compiled into Synapse's wheel, unchanged, each with its licence as its authors ship it.
+Rust's standard library (https://github.com/rust-lang/rust) is in it too, under the Apache License 2.0.
+
+${[...crates.values()].join("\n")}`;
+}
+
+/** The folder of the built wheel, its patched source and licences, made once per source, patch, tools and build line. */
 async function builtWindowsSynapse(tar: string) {
   const key = digest(
     "sha256",
     JSON.stringify([
       [SYNAPSE_SOURCE, MATURIN_WINDOWS, ...RUST_WINDOWS_PARTS],
-      BUILD,
+      [BUILD, CRATES],
       await readFile(SYNAPSE_PATCH, "utf-8"),
     ]),
     16
@@ -79,7 +130,10 @@ async function builtWindowsSynapse(tar: string) {
     return built;
   }
   const partial = `${built}.partial`;
-  const work = await mkdtemp(join(tmpdir(), "life-synapse-"));
+  // Never in Temp: that is in the user's home, and cargo obeys a `.cargo` in any folder above the one it builds.
+  const work = await mkdtemp(
+    join(process.env.ProgramData ?? "C:\\ProgramData", "life-synapse-")
+  );
   try {
     const name = `matrix_synapse-${SYNAPSE_WINDOWS_VERSION}`;
     const src = join(work, name);
@@ -106,28 +160,37 @@ async function builtWindowsSynapse(tar: string) {
     }
     // Only what Windows and its C++ tools need, so no key, flag or other Rust of the machine reaches the build.
     const system = process.env.SystemRoot ?? "C:\\Windows";
+    const env = allowlistEnv(
+      [
+        "ProgramData",
+        "ProgramFiles",
+        "ProgramFiles(x86)",
+        "SystemDrive",
+        "SystemRoot",
+      ],
+      {
+        CARGO_HOME: join(work, "cargo"),
+        PATH: `${join(rust, "bin")};${join(system, "System32")}`,
+        TEMP: work,
+        TMP: work,
+        USERPROFILE: work,
+      }
+    );
     await execOk(
       [join(rust, "bin", "maturin.exe"), ...BUILD, "--out", partial],
-      {
-        cwd: src,
-        env: allowlistEnv(
-          [
-            "ProgramData",
-            "ProgramFiles",
-            "ProgramFiles(x86)",
-            "SystemDrive",
-            "SystemRoot",
-          ],
-          {
-            CARGO_HOME: join(work, "cargo"),
-            PATH: `${join(rust, "bin")};${join(system, "System32")}`,
-            TEMP: work,
-            TMP: work,
-            USERPROFILE: work,
-          }
-        ),
-        timeout: 1_800_000,
-      }
+      { cwd: src, env, timeout: 1_800_000 }
+    );
+    const tree = await execOk([join(rust, "bin", "cargo.exe"), ...CRATES], {
+      cwd: src,
+      env,
+      timeout: 300_000,
+    });
+    // cargo keeps what it downloaded under one folder per registry, and Synapse uses crates.io alone.
+    const registries = join(work, "cargo", "registry", "src");
+    const [registry = ""] = await readdir(registries);
+    await writeFile(
+      join(partial, RUST_LICENSES),
+      await rustLicensesOf(tree, join(registries, registry))
     );
     const wheels = (await readdir(partial)).filter((f) => f.endsWith(".whl"));
     if (wheels.length !== 1 || !wheels[0]?.startsWith(`${name}-`)) {
@@ -147,6 +210,7 @@ export const synapseNotice = () =>
   `Synapse ${SYNAPSE_WINDOWS_VERSION}, GNU Affero General Public License v3 (${LICENSE}).
 Changed by Life from Synapse ${SYNAPSE_VERSION} (${SYNAPSE_SOURCE.url}) so that it runs on Windows.
 Its complete changed source is ${SOURCE_ARCHIVE}, beside this file. Each changed file says so and when, near its top.
+The Rust libraries compiled into it, with their licences, are in ${RUST_LICENSES}.
 Built with maturin (${MATURIN_WINDOWS.url})
 and Rust (${RUST_WINDOWS_PARTS[0]?.url}): maturin ${BUILD.join(" ")}
 `;

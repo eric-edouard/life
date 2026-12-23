@@ -412,7 +412,7 @@ jobs:
             if ($install.ExitCode -ne 0) { throw "Setup failed ($($install.ExitCode))" }
             $current = Join-Path $env:LOCALAPPDATA 'LifeApp/current'
             $bridges = @('instagram', 'line', 'linkedin', 'messenger', 'telegram', 'whatsapp') | ForEach-Object { "bridges/$_.exe" }
-            foreach ($file in @('life.exe', 't3/bin/node.exe', 'uv.exe', 'life-listen.exe', 'life-screen.exe', 'whatsapp-link.exe', 'whatsapp-link-source.tar.gz', 'resources/synapse/synapse-source.tar.gz', 'licenses/bridges/NOTICE.txt') + $bridges) {
+            foreach ($file in @('life.exe', 't3/bin/node.exe', 'uv.exe', 'life-listen.exe', 'life-screen.exe', 'whatsapp-link.exe', 'whatsapp-link-source.tar.gz', 'resources/synapse/synapse-source.tar.gz', 'resources/synapse/RUST-LICENSES', 'resources/synapse/matrix_synapse-*.whl', 'licenses/bridges/NOTICE.txt') + $bridges) {
               if (!(Test-Path (Join-Path $current $file))) { throw "Installed Life has no $file" }
             }
             ./scripts/packaging/check-windows-install.ps1
