@@ -57,12 +57,12 @@ a new one. A build without the encrypted link needs a reachable HTTPS connector 
 
 ## See this PC from your iPhone
 
-Once paired, open **Settings → Your computer → See my computer → Open** on your iPhone to see this PC and use its mouse and
+Once paired, open **Settings → Computer → See my computer → Open** on your iPhone to see this PC and use its mouse and
 keyboard. There is nothing to set up. If it says it is off, tap **Turn it on**. [How it works, and what Windows keeps to itself](computer-screen.md#on-windows).
 
 ## Remember your calls
 
-On your iPhone, open **Settings → Your computer** and turn on **Listens to calls**. It is off until you do. Life then
+On your iPhone, open **Settings → Computer → More** and turn on **Listens to calls**. It is off until you do. Life then
 remembers the calls you take on this PC, what you say and what they say. The people you talk to are not told: telling
 them is up to you.
 
@@ -142,7 +142,7 @@ the **L** menu.
 
 You can also do it from your phone. Recording a phrase there needs local speech: its check that only one person
 speaks uses the local models.
-Once local speech is ready, open **Settings → Your voice** on the paired iPhone.
+Once local speech is ready, open **Settings → Pendant → More → Voice recognition** on the paired iPhone.
 Choose **Start with pendant** and wait for **Speak now**, or record on the iPhone. Read the phrase alone,
 listen back, confirm it’s just you and save. Life keeps a voice reference on the PC.
 

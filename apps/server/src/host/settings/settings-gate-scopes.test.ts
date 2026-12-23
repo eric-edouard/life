@@ -97,7 +97,7 @@ describe("phone dictation", (): void => {
     expect(readSettings().phone).toBeUndefined();
   });
 
-  it("ios-apple-local-dictation: projects Mac label to Computer on Windows", async (): Promise<void> => {
+  it("ios-apple-local-dictation: says nothing of a Mac on Windows", async (): Promise<void> => {
     const {
       settings: [win],
     } = await readSettingsView(
@@ -106,9 +106,9 @@ describe("phone dictation", (): void => {
       true
     );
     expect(win?.choices?.map((c) => c.label)).toStrictEqual([
-      "Apple on-device",
-      "Computer",
-      "Remote (MAI)",
+      "On your phone",
+      "On your computer",
+      "Cloud",
     ]);
     expect(JSON.stringify(win)).not.toContain("Mac");
   });

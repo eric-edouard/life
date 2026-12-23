@@ -705,7 +705,7 @@ jobs:
   # Ask Life in the installed app (plan 2026-12-19-windows-device-free, M5, G5), once per provider: its CLI is installed
   # and set up the way its own users do (on PATH, its own config with an API key), except that the config's base URL is
   # a made-up model endpoint on loopback and the key is made up. Life's embedded T3 runs it as T3's own instance, picked
-  # in Life's Settings › Agents; no switch in Life. Setup runs as its first command (M3 drives the page itself). A plain
+  # in Life's Settings › AI usage; no switch in Life. Setup runs as its first command (M3 drives the page itself). A plain
   # ask must come back answered, and an ask the model answers with a send must come back with the send guard's refusal.
   ask-life:
     name: Ask Life in the installed app on ${{ matrix.instance }} and a loopback model; a send refused

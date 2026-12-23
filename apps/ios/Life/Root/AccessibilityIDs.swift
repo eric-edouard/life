@@ -32,7 +32,18 @@ enum AID {
     static let chatHit = "messaging.search.hit"
 
     // Settings (`SettingsScreen`): a section's row on the root, a setting's row, a Mac step's button, a paired app's
-    // Revoke, the Instructions page's History and Add
+    // Revoke, an area's tile and its More, a line in his words
+    static func settingsArea(_ id: String) -> String { "settings.area.\(id)" }
+    static func settingsMore(_ area: String) -> String { "settings.more.\(area)" }
+    static func settingsWords(_ id: String) -> String { "settings.words.\(id)" }
+    static let settingsAsk = "settings.ask"
+    static let settingsAll = "settings.all"
+    static let settingsDefaults = "settings.defaults"
+    static let settingsUndo = "settings.undo"
+    static let settingsParts = "settings.parts"
+    static let wordsSave = "settings.words.save"
+    static let wordsRemove = "settings.words.remove"
+    static let exceptionAdd = "settings.exception.add"
     static func settingsSection(_ id: String) -> String { "settings.section.\(id)" }
     static func settingsRow(_ key: String) -> String { "settings.row.\(key)" }
     static func macStep(_ id: String) -> String { "settings.macStep.\(id)" }
@@ -44,10 +55,10 @@ enum AID {
     static let chatFilterOn = "settings.messaging.filter.on"
     static let chatFilterKeep = "settings.messaging.filter.keep"
     static let chatFilterRemove = "settings.messaging.filter.remove"
+    static func connectedApp(_ name: String) -> String { "settings.connectedApp.\(name)" }
     static func pairedAppRevoke(_ client: String) -> String { "settings.pairedApp.revoke.\(client)" }
     internal static let pairingCodeMint: String = "settings.pairingCode.mint"
     internal static let pairingCodeValue: String = "settings.pairingCode.value"
-    static let preferences = "settings.preferences"
     static let vault = "settings.vault"
     static let vaultToken = "settings.vault.1password.token"
     static let vaultConnect = "settings.vault.1password.connect"

@@ -42,8 +42,21 @@ public enum SettingValue: Codable, Hashable, Sendable {
 
     public var isOn: Bool { self == .bool(true) }
     public var number: Int? { if case .number(let n) = self { Int(n) } else { nil } }
+    public var amount: Double? { if case .number(let n) = self { n } else { nil } }
     public var text: String? { if case .string(let s) = self { s } else { nil } }
     public var items: [SettingValue] { if case .list(let l) = self { l } else { [] } }
+
+    /// The list with `item` in it or not, everything else as it is.
+    public func with(_ item: SettingValue, isIn: Bool) -> SettingValue {
+        .list(items.filter { $0 != item } + (isIn ? [item] : []))
+    }
+
+    /// The record with `part` set, or gone when nil, every other part as it is.
+    public func with(part: String, _ value: SettingValue?) -> SettingValue {
+        var parts = if case .record(let parts) = self { parts } else { [String: SettingValue]() }
+        parts[part] = value
+        return .record(parts)
+    }
 }
 
 /// How the screen draws a setting (`controlOf` on Life's side): decided there from its definition, so a new setting
@@ -124,7 +137,9 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
         public let word: String
         public let isBefore: Bool
 
-        public func words(_ number: String) -> String { isBefore ? word + number : "\(number) \(word)" }
+        public func words(_ number: String) -> String {
+            isBefore ? word + number : word == "%" ? number + word : "\(number) \(word)"
+        }
     }
 
     /// How a change gets through: `typed` never on spoken words, `confirm` only after "Are you sure?", `disable`
@@ -138,6 +153,8 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
     public var id: String { key }
     public let key: String
     public let label: String
+    /// Every other name search finds it by: Life's own label and the older ones (`SettingNames`).
+    private let otherNames: [String]
     public let caption: String?
     public let section: String
     public let choices: [Choice]?
@@ -167,6 +184,7 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
     ) {
         (self.key, self.label, self.caption, self.section, self.choices, self.control) =
             (key, label, caption, section, choices, .pills)
+        otherNames = []
         needs = nil
         editor = nil
         isUnavailable = false
@@ -178,10 +196,16 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
         let c = try decoder.container(keyedBy: Keys.self)
         needs = try c.decodeIfPresent(String.self, forKey: .needs)
         key = try c.decode(String.self, forKey: .key)
-        label = try c.decode(String.self, forKey: .label)
+        let given = try c.decode(String.self, forKey: .label)
+        let named = SettingNames.all[key]
+        label = named?.name ?? given
+        otherNames = [given] + (named?.also ?? [])
         caption = try c.decodeIfPresent(String.self, forKey: .caption)
         section = try c.decode(String.self, forKey: .section)
-        choices = try c.decodeIfPresent([Choice].self, forKey: .choices)
+        let names = SettingNames.choices[key] ?? [:]
+        choices = try c.decodeIfPresent([Choice].self, forKey: .choices)?.map {
+            Choice(label: names[$0.label] ?? $0.label, value: $0.value, agent: $0.agent)
+        }
         control = try c.decodeIfPresent(SettingControl.self, forKey: .control) ?? .unknown
         struct ControlEditor: Decodable { let editor: SettingEditor? }
         editor = try c.decodeIfPresent(ControlEditor.self, forKey: .control)?.editor
@@ -304,6 +328,9 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
         return Self.words(value)
     }
 
+    /// What leaving it empty means, in words.
+    public var unsetWords: String { SettingNames.unset[key] ?? "Not set" }
+
     /// Its value on the root's line, or nil when it has no short form there.
     var short: String? {
         switch control {
@@ -328,9 +355,9 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
         }
     }
 
-    /// Whether it matches what he searched: its words, caption or "i".
+    /// Whether it matches what he searched: its names, old ones too, its caption or "i".
     public func matches(_ search: String) -> Bool {
-        [label, caption ?? "", info?.what ?? ""].contains { $0.localizedCaseInsensitiveContains(search) }
+        (otherNames + [label, caption ?? "", info?.what ?? ""]).contains { $0.localizedCaseInsensitiveContains(search) }
     }
 }
 
@@ -478,6 +505,9 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
 
     public func settings(in section: String) -> [Setting] { settings.filter { $0.section == section } }
     public func setting(_ key: String) -> Setting? { settings.first { $0.key == key } }
+
+    /// A step on the computer, by its id.
+    public func macStep(_ id: String) -> MacStep? { macSteps.first { $0.id == id } }
 
     /// Developer reporting's two standing switches, which the onboarding's last step shows as one (Windows setup's own
     /// `reporting.setup` turns itself off once set up, so it is not one of them).

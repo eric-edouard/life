@@ -31,6 +31,12 @@ public protocol LifeAPI: Sendable {
     func readHeyLifeRequestEnd(lines: [String]) async throws -> Int?
     /// His settings (`read_settings`), as `SettingsView`.
     func readSettings(ifNot: String?) async throws -> VersionedReadResponse<SettingsView>
+    /// What Life asked or told him yesterday: `read_settings` gives it with its notifications section alone.
+    func readYesterdayNotifications() async throws -> YesterdayNotifications?
+    /// The AI accounts with each one's plan usage: `read_settings` gives the usage with its AI section alone.
+    func readAIAccounts() async throws -> AIAccountsOverview?
+    /// `month` is `YYYY-MM`; nil: his current one.
+    func readModelSpending(month: String?) async throws -> ModelSpending
     /// His tap on a setting (`change_setting`): each as it now stands.
     func changeSetting(_ request: SettingChangeRequest) async throws -> String
     /// His instructions (`read_instructions`), with the lines replaced or ended when `history`.
@@ -145,7 +151,7 @@ public protocol LifeAPI: Sendable {
     /// Sign in with one matched 1Password login (`POST /sign-in/1password`).
     func signInWithOnePassword(_ request: SiteSignIn.OnePasswordSignIn, for target: PairingTarget) async throws
         -> SiteSignIn.Answer
-    /// Settings → Vault 1Password status (`GET /vault/1password`).
+    /// Settings → Privacy → Saved logins 1Password status (`GET /vault/1password`).
     func readOnePasswordStatus() async throws -> VaultOnePassword.Status
     /// Connect a 1Password service account token (`POST /vault/1password/connect`).
     func connectOnePassword(_ connect: VaultOnePassword.Connect) async throws -> VaultOnePassword.Status
@@ -240,6 +246,16 @@ public struct MCPLifeAPI: LifeAPI {
     public func readSettings(ifNot: String?) async throws -> VersionedReadResponse<SettingsView> {
         try await VersionedReadResponse.decoded(
             try await client.call("read_settings", ReadPageRequest(ifNot: ifNot)), parse: SettingsView.parsed)
+    }
+    public func readYesterdayNotifications() async throws -> YesterdayNotifications? {
+        try SettingsView.parsed(try await client.call("read_settings", ["section": "notifications"])).yesterday
+    }
+    public func readAIAccounts() async throws -> AIAccountsOverview? {
+        try SettingsView.parsed(try await client.call("read_settings", ["section": "ai"])).aiOverview
+    }
+    public func readModelSpending(month: String?) async throws -> ModelSpending {
+        try ModelSpending.parsed(
+            try await client.call("read_model_spending", ["month": month].compactMapValues(\.self)))
     }
     public func changeSetting(_ request: SettingChangeRequest) async throws -> String {
         try await client.call("change_setting", request)

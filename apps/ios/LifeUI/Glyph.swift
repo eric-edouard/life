@@ -9,7 +9,7 @@ public struct Glyph: View {
             stop, clock, card, wave, life, bank, speak, full, paintbrush, bell, heart, camera, moon, pulse, play,
             shield, copy, mail,
             settings, pinned, muted, pause, alert, archive, unarchive, reply, forward, trash, info, minus, translate,
-            playOff, phone, more, sparkle, pencil
+            playOff, phone, more, sparkle, lock, unlock, plane, pendant, pencil, chat
 
         fileprivate var path: (d: String, weight: CGFloat) {
             switch self {
@@ -44,6 +44,8 @@ public struct Glyph: View {
             case .tick: ("m5 12.5 4.5 4.5L19 7.5", 2.2)
             case .copy: ("M9 9h11v11H9zM15 9V4H4v11h5", 1.8)
             case .bubble: ("M4 5.5h16v10H9l-5 4z", 1.8)
+            // A round bubble: a messaging app beside iMessage's square one.
+            case .chat: ("M20.5 11.5a8.5 8.5 0 0 1-12.4 7.6L3.5 20.5l1.4-4.6A8.5 8.5 0 1 1 20.5 11.5Z", 1.8)
             case .mail:
                 (
                     "M5.5 5.5h13A2.5 2.5 0 0 1 21 8v8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 16V8a2.5 2.5 0 0 1 2.5-2.5ZM3.5 7.5l8.5 6 8.5-6",
@@ -94,6 +96,18 @@ public struct Glyph: View {
             case .phone:
                 ("M8.5 2.5h7a2 2 0 0 1 2 2v15a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-15a2 2 0 0 1 2-2ZM10.5 18.5h3", 1.8)
             case .more: ("M5.5 12h0M12 12h0M18.5 12h0", 3)
+            case .lock:
+                (
+                    "M6.5 11h11a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2ZM8 11V7a4 4 0 0 1 8 0v4",
+                    1.8
+                )
+            case .pendant: ("M17 15.5a5 5 0 1 1-10 0 5 5 0 0 1 10 0ZM6 3l3.5 8M18 3l-3.5 8", 1.8)
+            case .plane: ("M21 4 3 11.5l6.5 2.5L15 20.5 21 4ZM9.5 14 21 4M9.5 14v6l3-3", 1.8)
+            case .unlock:
+                (
+                    "M6.5 11h11a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2ZM8 11V7a4 4 0 0 1 7.8-1.2",
+                    1.8
+                )
             case .sparkle: ("M12 2Q13 11 22 12Q13 13 12 22Q11 13 2 12Q11 11 12 2Z", 1.8)
             // Lucide's pencil (lucide-static 1.89.0).
             case .pencil:

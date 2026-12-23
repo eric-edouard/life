@@ -495,7 +495,7 @@ const LIMIT_MAX = 100;
 
 /**
  * A source's network reach as the list shows it, with the unread messages its chats hold, neither muted nor archived in
- * Life (the filter chips' number, counted as the tab's badge is), and what Settings → Messaging shows of it: his notify
+ * Life (the filter chips' number, counted as the tab's badge is), and what Settings’ Messaging networks shows of it: his notify
  * mark on it (null: `on`, the default), his signals switches (`readMessagingSignals`) and which of them it takes at all
  * (`takes`: one of its chats takes it, by its send path's `takes`).
  */
@@ -516,7 +516,7 @@ export type ChatListAnswer =
       chats: ReturnType<typeof listedRowOf>[];
       earlier: string | null;
       /**
-       * His chat filters (Settings → Messaging), each with how many chats it keeps out of his list now (`caught`) and how
+       * His chat filters (Settings’ Chat filters), each with how many chats it keeps out of his list now (`caught`) and how
        * many chats it has still to be asked about (`toRead`, 0 while off).
        */
       filters: (ChatFilter & { caught: number; toRead: number })[];

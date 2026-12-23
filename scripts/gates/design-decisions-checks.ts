@@ -190,7 +190,9 @@ export function extraDesignDecisionChecksOf({
     "settings-from-the-read": () => {
       const screen = app("Settings/SettingsScreen");
       expect(screen).toContain("struct SettingsScreen");
-      expect(screen).toContain(".searchable(text: $search");
+      expect(app("Settings/Areas/SettingsListPages")).toContain(
+        ".searchable(text: $search"
+      );
       expect(app("Settings/SettingsSectionPage")).toContain(
         "LiveSettingRow(setting: setting)"
       );

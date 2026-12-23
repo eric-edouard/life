@@ -3,13 +3,17 @@ import LifeWire
 import LifeUI
 import SwiftUI
 
-/// A read not there yet: waiting, or why it failed.
+/// What a page needs and has not: waiting for its read, why that failed, or, once it is read, that it holds no such part.
 struct ReadWait<V: Sendable>: View {
     let state: ReadState<V>
+    /// What to say when the read came without it: a computer from before it was added sends nothing for it.
+    var missing = PhoneCopy.olderComputer
 
     var body: some View {
         if let why {
-            Text(why).font(.line).foregroundStyle(Palette.flag).padding(.horizontal, Metrics.gutter)
+            Text(why).font(.line).foregroundStyle(Palette.flag).fixedSize(horizontal: false, vertical: true)
+        } else if state.value != nil {
+            Text(missing).font(.titleLight).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
         } else {
             Spinner().frame(maxWidth: .infinity)
         }

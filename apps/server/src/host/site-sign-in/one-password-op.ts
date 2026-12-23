@@ -17,7 +17,7 @@ import { isOnOrigin } from "./signed-in-page";
 //
 // Privacy: `op` talks to his 1Password account's servers with his service account token to list Login items in the one
 // vault he chose and reveal one item he tapped to sign in with (SECURITY.md, "What leaves the Mac"). Off: Disconnect in
-// Settings → Vault (deletes `SECRETS.onePassword` and closes every 1Password-started sign-in).
+// Settings → Privacy → Saved logins (deletes `SECRETS.onePassword` and closes every 1Password-started sign-in).
 
 /** Bounded timeout for every `op` CLI call. */
 const OP_TIMEOUT_MS = 15_000;

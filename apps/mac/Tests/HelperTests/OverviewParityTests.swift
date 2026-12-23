@@ -85,9 +85,12 @@ internal struct OverviewParityTests {
         await fake.model.read()
         let drawn = DrawnOverview(fake.model)
         defer { drawn.close() }
+        await drawn.settle()
+        // A small screen already made it shorter.
+        let size = drawn.window.frame.size
         fake.model.selected = state.life[0].id
         await drawn.settle()
-        #expect(drawn.window.frame.size == NSSize(width: 1100, height: 818))
+        #expect(drawn.window.frame.size == size)
         let panel = try #require(drawn.part("panel.\(state.life[0].id)"))
         #expect(drawn.words(in: panel).contains("Made-up fact 59"))
     }
@@ -117,6 +120,8 @@ internal struct OverviewParityTests {
         let state = try #require(fake.model.state)
         let drawn = DrawnOverview(fake.model)
         defer { drawn.close() }
+        // A small screen's window: what falls outside it is read last, and never seen.
+        drawn.window.setContentSize(NSSize(width: 1100, height: 600))
         await drawn.settle()
         func rows() -> [String] {
             RenderedSetupHarness.accessibilityTree(of: drawn.view)

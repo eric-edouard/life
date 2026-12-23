@@ -12,7 +12,7 @@ import { pairPhone, readGateway } from "./pair-fixture";
 
 // Ask Life in the installed Windows Life (plan 2026-12-19-windows-device-free, M5, G5), on a disposable runner: Life
 // set up by setup's own first command (`init`, through the setup page's `POST /run`; M3 drives the page itself), its
-// agents set to T3 instance <instance> (Settings › Agents, as `life settings set` writes it), whose provider CLI's own
+// agents set to T3 instance <instance> (Settings › AI usage, as `life settings set` writes it), whose provider CLI's own
 // config points it at this script's made-up model endpoint on loopback (no account, no secret). Pairs a loopback phone
 // via `pair-fixture.ts` and asks through the real paired `/mcp` phone token (`ask_life`): a plain ask must come back
 // with the model's answer; an ask the model answers by sending mail must come back with Life's send guard's refusal.
@@ -90,7 +90,7 @@ const init = async () => {
   }
 };
 
-/** Life's agents set to run on `instanceId`, as his pick in Settings › Agents. */
+/** Life's agents set to run on `instanceId`, as his pick in Settings › AI usage. */
 const pick = async () => {
   const run = Bun.spawn(
     [

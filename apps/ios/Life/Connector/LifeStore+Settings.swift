@@ -1,4 +1,6 @@
 import FieldDictation
+import LifeNavigation
+import LifeReadState
 import LocalAuthentication
 import LifeTransport
 import LifeUI
@@ -8,17 +10,111 @@ import LifeWire
 // `delete_from_memory`, a Mac step, a paired app, a thread basic, his directory, his agents. Each read again after, so
 // the screen shows what Life holds; a failure is Life's reason in words.
 extension LifeStore {
-    /// His tap on `setting`: `value` (null: its default), `confirmed` once he said "Are you sure?". Nil when done, else
-    /// why not.
-    func changeSetting(_ setting: Setting, to value: SettingValue, confirmed: Bool) async -> String? {
+    /// His pick of `setting`'s whole value (null: its default), `confirmed` once he said "Are you sure?". A pick passed
+    /// by a newer one while it waited is not sent, and says so.
+    func changeSetting(_ setting: Setting, to value: SettingValue, confirmed: Bool) async -> SettingSave {
         PhoneDictationMode.applyOwnerSelection(
             settingKey: setting.key, value: value,
             lifeOrigin: pairedOrigin?.absoluteString, lifeClientID: pairedClientID)
-        return await write({
-            try await $0.changeSetting(SettingChangeRequest(key: setting.key, value: value, confirmed: confirmed))
+        return await settingSaves.pick(setting.key) { await sendSetting(setting.key, value, confirmed: confirmed) }
+    }
+
+    /// His change of one part of a value that holds several (a source, a kind's words, an account's start): `change`
+    /// turns what Life holds when it is sent into what it should hold, so two quick ones never undo each other.
+    func changeSetting(
+        _ setting: Setting, confirmed: Bool, by change: (SettingValue) -> SettingValue
+    ) async -> SettingSave {
+        await settingSaves.change(
+            setting.key,
+            read: {
+                guard await rereadSettings(), let held = settings.value?.setting(setting.key), !held.isUnavailable
+                else { return nil }
+                return held.value
+            }, by: change, send: { await sendSetting(setting.key, $0, confirmed: confirmed) })
+    }
+
+    private func sendSetting(_ key: String, _ value: SettingValue, confirmed: Bool) async -> String? {
+        await write({
+            try await $0.changeSetting(SettingChangeRequest(key: key, value: value, confirmed: confirmed))
         }) {
             await self.refreshSettings()
         }
+    }
+
+    /// His automation level, or the Undo of an earlier one: what stands now and what puts it back, or Life's reason.
+    func changeAutomation(_ request: SettingChangeRequest) async -> (change: AutomationChange?, failure: String?) {
+        if let why = whyOutOfReach { return (nil, why) }
+        do {
+            let change = try AutomationChange.parsed(try await api.changeSetting(request))
+            await refreshSettings()
+            return (change, nil)
+        } catch {
+            await refreshSettings()
+            return (nil, MCPError.of(error).reason)
+        }
+    }
+
+    /// Yesterday's notifications, for the picture on Interruptions; nil when Life has none or can't be reached.
+    func readYesterday() async -> YesterdayNotifications? {
+        guard whyOutOfReach == nil else { return nil }
+        return await picture { try await self.api.readYesterdayNotifications() }
+    }
+
+    /// What is left on each AI account Life runs on; nil when it can't be read.
+    func readAccountShares() async -> [AccountShare]? {
+        guard whyOutOfReach == nil else { return nil }
+        async let spending = readSpending()
+        guard let overview = await picture({ try await self.api.readAIAccounts() }) else { return nil }
+        return AccountShare.of(overview, spending: await spending, choices: agentChoices)
+    }
+
+    /// What T3 lists for his agents to run on, each account's models and efforts.
+    var agentChoices: [Setting.Choice] { settings.value?.setting(SettingsMap.agentAI)?.choices ?? [] }
+
+    /// What Life costs in the month that starts at `month` (nil: this one); nil when it can't be read.
+    func readSpending(of month: Date? = nil) async -> ModelSpending? {
+        guard whyOutOfReach == nil else { return nil }
+        return await picture { try await self.api.readModelSpending(month: month.map { AIMonth.key($0) }) }
+    }
+
+    /// Life's own use in the four months before this one.
+    func readEarlierAIMonths(now: Date) async -> [AIMonth] {
+        guard let current = Calendar.current.dateInterval(of: .month, for: now)?.start else { return [] }
+        var months: [AIMonth] = []
+        for back in 1...4 {
+            guard let start = Calendar.current.date(byAdding: .month, value: -back, to: current) else { continue }
+            months.append(AIMonth(start: start, spending: await readSpending(of: start)))
+        }
+        return months
+    }
+
+    /// His act on one AI account, after "Are you sure?", with the account as he saw it. Sent once, one at a time, and
+    /// never again by itself; the accounts are read again whatever came of it.
+    func actOnAIAccount(_ act: AIAccountAct, on account: AccountPlanUsage) async -> AIAccountActResult {
+        if let why = whyOutOfReach { return .failed(why) }
+        guard !isActingOnAIAccount else { return .failed("Life is still working on your last tap.") }
+        let request: AIAccountChangeRequest? =
+            switch act {
+            case .allowUsageAccess: .allowUsageAccess(to: account)
+            case .useSavedReset(let creditId): .useSavedReset(of: account, creditId: creditId)
+            }
+        guard let request else { return .failed("This account has no saved reset left.") }
+        isActingOnAIAccount = true
+        defer { isActingOnAIAccount = false }
+        let result: AIAccountActResult
+        do {
+            let answer = try await api.changeAIAccount(request)
+            result = answer.result == .done ? .done : .unsure(answer.note ?? request.unsure.note ?? "")
+        } catch {
+            result = .failed(MCPError.of(error).reason)
+        }
+        await refreshSettings()
+        return result
+    }
+
+    /// A picture's own read: when it fails the picture says it doesn't know, and the page's settings still work.
+    private func picture<Fact: Sendable>(_ read: @Sendable @MainActor () async throws -> Fact?) async -> Fact? {
+        do { return try await read() } catch { return nil }
     }
 
     func enableHeyLife() async -> String? {

@@ -307,7 +307,7 @@ export async function openMacSetupStep(
   const was = (await readMacStepStatuses([step], now)).get(id);
   if (was === undefined) {
     throw new Error(
-      "Not done: no computer setup is needed for this network. Check Settings → Messaging in Life."
+      "Not done: no computer setup is needed for this network. Check Settings → Phone → More → Messaging networks in Life."
     );
   }
   await open(step, access);

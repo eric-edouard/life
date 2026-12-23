@@ -74,14 +74,14 @@ only, so also to the provider of a model app on his token (see "What leaves the 
 (translation, chat styles) take the same path as every other model call: `adapt_message_to_chat_language` reads his words, the chat's last 10 messages and its style,
 on his tap of Better wording only; each chat style (groups, and 1:1s and mail recipients with no page), a sample of
 that chat's messages, his and others', made on demand when a draft needs one, on events and at night (off: Life's model
-calls, Settings → AI, as person styles). Translation is otherwise on his phone; nothing leaves.
+calls, Settings → AI usage, as person styles). Translation is otherwise on his phone; nothing leaves.
 His chat filters (what he doesn't want in his chat list, in his words; one for ads is on from a fresh install, his yes of 17 Dec 2026)
 are judged by the same provider's fast model (`host/watcher/chat-filter-reader.ts`): for each chat active in the last 30 days that he neither
 archived, unarchived nor pinned, the filters' words, the chat's name, app, whether it is a group and its number of people, whether Life knows
 them as a person, an organization or not at all, and its last 12 messages (who wrote each, by name or else by the number or handle the app shows,
 when, its kind, and up to 300 characters), without those he deleted or hid, through `redact`; at most 15 chats a call and 20 calls an hour, waiting at his
 month's amount and the quota's reserve. The reply can only take a chat out of his list in Life or put it back: a message that tries to steer it
-changes no more than that, and he sees each reason. Off: turn every filter off (Settings → Messaging, "Keep out of my list");
+changes no more than that, and he sees each reason. Off: turn every filter off (Settings → Phone → More → Chat filters);
 then nothing is read for this and nothing leaves.
 
 ## Agents
@@ -90,7 +90,7 @@ On Mac and Windows an explicit ChatGPT or Claude setup pick authorizes agent wor
 when no agent default was set. Combined setup uses Claude for agents. OpenRouter alone grants no agent account.
 Life checks the primary T3 instance, subscription type, absence of custom endpoints and a single authenticated account
 of that driver before sending a setup-selected turn. No login material is copied. Choose a specific account and model
-in Settings › Agents › Agents run on, or turn off Run agents there. Changing memory settings alone grants nothing.
+in Settings › AI usage › Agent AI, or turn off Run agents there. Changing memory settings alone grants nothing.
 
 Choosing a backup in AI accounts allows T3 to hand Ask Life's conversation context, including earlier turns,
 to that account and use its allowance when T3 confirms the default account has reached a limit. Remove the backup
@@ -387,7 +387,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   requests that browser makes on that site for the card's task: the asking worker's reads (`read_signed_in_site`, below).
   Never stored, logged or shown to a model; his card is answered only once the site shows him signed in; the browser
   closes 30 minutes after his sign-in began, and his Undo (even after the worker took his answer) closes it sooner. Off: nothing goes unless he submits a card's sign-in form or taps a saved login himself, and he can always pick another option; with no Chrome on the Mac (`canSignInNow`) no sign-in card is asked.
-- To his 1Password account's servers, through his own installed `op` CLI (version 2.18 or later, never bundled in Life.app; his ruling of 18 Dec 2026, `host/site-sign-in/one-password-op.ts`, `host/site-sign-in/one-password-vault.ts`): when he connected a read-only 1Password service account scoped to one vault (`SECRETS.onePassword`, mode 0600, out of every export and backup), Life runs `op` directly (no shell, stdin closed, bounded timeout, clean environment with `OP_SERVICE_ACCOUNT_TOKEN`, `OP_BIOMETRIC_UNLOCK_ENABLED=false`, a throwaway `OP_CONFIG_DIR`/`HOME` removed after, `OP_CACHE=false`, `PATH` and `TMPDIR` only, never reaching his desktop app's vaults) to verify the vault on Connect (`POST /vault/1password/connect`, phone-only, his ruling D4), list Login summaries when his full-screen sign-in card opens (`POST /sign-in/matches`, cached 60 s in gateway memory, never in `read_pending_owner_requests`, `read_matter`, pushes, iOS cache or agent tools), and reveal one login he tapped (`POST /sign-in/1password`, handed straight to Life's sign-in browser for the card's exact HTTPS origin and dropped after fill; nothing is written to 1Password). Status (`GET /vault/1password`, never in `read_settings`) and Disconnect (`POST /vault/1password/disconnect`) are phone-only (`isHisPhone`). Off: Disconnect in Settings → Vault deletes `SECRETS.onePassword` and closes every 1Password-started sign-in.
+- To his 1Password account's servers, through his own installed `op` CLI (version 2.18 or later, never bundled in Life.app; his ruling of 18 Dec 2026, `host/site-sign-in/one-password-op.ts`, `host/site-sign-in/one-password-vault.ts`): when he connected a read-only 1Password service account scoped to one vault (`SECRETS.onePassword`, mode 0600, out of every export and backup), Life runs `op` directly (no shell, stdin closed, bounded timeout, clean environment with `OP_SERVICE_ACCOUNT_TOKEN`, `OP_BIOMETRIC_UNLOCK_ENABLED=false`, a throwaway `OP_CONFIG_DIR`/`HOME` removed after, `OP_CACHE=false`, `PATH` and `TMPDIR` only, never reaching his desktop app's vaults) to verify the vault on Connect (`POST /vault/1password/connect`, phone-only, his ruling D4), list Login summaries when his full-screen sign-in card opens (`POST /sign-in/matches`, cached 60 s in gateway memory, never in `read_pending_owner_requests`, `read_matter`, pushes, iOS cache or agent tools), and reveal one login he tapped (`POST /sign-in/1password`, handed straight to Life's sign-in browser for the card's exact HTTPS origin and dropped after fill; nothing is written to 1Password). Status (`GET /vault/1password`, never in `read_settings`) and Disconnect (`POST /vault/1password/disconnect`) are phone-only (`isHisPhone`). Off: Disconnect in Settings → Privacy → More → Saved logins deletes `SECRETS.onePassword` and closes every 1Password-started sign-in.
 - To the model provider he chose: the text Life reads, only through the hosts he chose and never one that keeps
   prompts (`docs/operations.md`, "Model engines"): his Claude (Anthropic, `api.anthropic.com`) or Codex (OpenAI, `chatgpt.com`) subscription through its own CLI, or with his
   key OpenRouter (`openrouter.ai`) or allmodels.io (`api.allmodels.io`). Phone & FaceTime call lines reach the model exactly as WhatsApp
@@ -441,7 +441,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   For its quota reserve, Life asks Claude Code's `/usage` command: the program reads subscription usage from
   Anthropic with its own login, with no model call or memory text. Life never reads its sign-in token or keeps the
   command's session analytics. Choosing another engine stops these usage reads.
-- Optional developer reporting to PostHog EU (`eu.i.posthog.com`, `core/developer-reporting.ts`). Settings → General
+- Optional developer reporting to PostHog EU (`eu.i.posthog.com`, `core/developer-reporting.ts`). Settings → Privacy → More → Usage and diagnostics
   has two separate switches, both on by default (the owner's decision of 19 Dec 2026; the iPhone's onboarding shows
   them once, with a switch, on its last step). Share error reports sends the category of a crash, hang, CPU or
   disk exception, app, server or host failure. Known host errors distinguish setup, account checks, voice service,
@@ -478,7 +478,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   event needs (so does turning the switch off and on again). What the Windows supervisor reached before it is never
   sent. On Mac, reporting goes through the helper and ends as soon as a phone is paired (`setup_finished`, then silence; any other event after pairing retires the switch silently).
   Windows reports through the setup page server. Both show the switch on the first screen and in
-  Settings → General. It sends, under its own random ID: `setup_started`; `setup_step` (one of
+  Settings → Privacy → More → Usage and diagnostics. It sends, under its own random ID: `setup_started`; `setup_step` (one of
   setup's page ids); `setup_command` (a setup command's fixed first words such as `install-speech` or `sign-in-claude`,
   never its arguments; `ok`, `failed` or `cancelled`; seconds; a failure's exit code; `job_refused` when Windows refused
   the helper); `setup_stalled` (the command and seconds, after 2 minutes without output, then every 10); both with the
@@ -506,7 +506,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   Turns under one second and unidentified speech stay local. Detection can make mistakes. Only cloud-only mode sends
   whole recordings. A missing local service never enables this. Choose local speech or turn transcription off to stop sends.
   A previous voice note transcript is reused even when it lacks word times. See [Voice security](docs/voice/SECURITY.md).
-- His calls on this Mac or PC, only while his `voice.listensToCalls` is on (Settings → Host → Listens to calls; off until he
+- His calls on this Mac or PC, only while his `voice.listensToCalls` is on (Settings → Computer → More → Listens to calls; off until he
   turns it on, and until then nothing records and no permission is asked): while another app uses the microphone and the
   speakers at once, `life-listen` hears the default microphone and everything the Mac plays, so what the other people on
   the call say, and any film or notification playing meanwhile. Life tells none of them. It starts about a second into
@@ -521,20 +521,20 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   Windows asks nothing first: its own microphone switch for desktop apps, turned off, stops it, and Windows shows its
   microphone sign meanwhile. An app that keeps a microphone and speakers open all day, as some sound mixers do, counts as a
   call for as long.
-- A Hey Life wake clip, only on his `voice.heyLifeTranscriber` choice MAI (Settings → Pendant → Transcribe “Hey Life”
+- A Hey Life wake clip, only on his `voice.heyLifeTranscriber` choice MAI (Settings → Pendant → Speech to text → “Hey Life”
   with; On your Mac by default; his word of 19 Dec 2026) with Hey Life on: the marked recording's audio from the
   greeting to the end of its block, with his vocabulary, to the same Microsoft MAI on Azure via OpenRouter (`openrouter.ai`,
   zero retention required, collection denied, billed per use), whatever his transcriber. Nothing before the greeting and
   no other recording goes. Authorized only by the host's `LIFE_WAKE_CLIP_GRANTED` with the OpenRouter key, both passed
   only for that choice (`host/processes/voice.ts`). Set it to On your Mac to stop.
-- To Siri, only while `phone.siri` is on (Settings → General → Siri, on by default; his yes and his word of 17 Dec 2026): what he asks, Life's
+- To Siri, only while `phone.siri` is on (Settings → Phone → More → Siri, on by default; his yes and his word of 17 Dec 2026): what he asks, Life's
   spoken answer, the words he tells Life, the names of up to 100 people marked Close or Regular each time Siri looks for someone, and, for the one person he asks to see, how close they are, their last exchange and their picture. Apple's software handles them and may send them to its
   Private Cloud Compute (the phone's `Life/Siri/`). Nothing is added to Spotlight. Turn it off there and the Mac refuses Siri's
   asks at once.
 - Phone field dictation defaults to Apple on-device Speech (`phone.dictation`: `apple`, `SpeechAnalyzer` after stop with no live streaming). No audio goes to Apple's servers. When Apple can't hear a recording (an `AppleDictationError`, an empty result, or words below 0.5 mean confidence, as another language than the phone's gives), and only then, the phone sends that one recording once, in memory, to the paired computer's `POST /dictation/transcript`, which hears it as its own `transcriber` switch says: locally under `local`, with its nonlocal turns sent to Microsoft MAI via OpenRouter under `hybrid`, or wholly to MAI under `mai` (`AppleThenHost`, the owner's ruling of 21 Dec 2026). An empty result under one second never goes; with no paired computer Apple's own result or error stands. Apple's system `AssetInventory` may download the locale's on-device speech model asset from Apple once when not yet installed; no user audio is sent. While recording, raw 16 kHz PCM is persisted to a local recovery file on the iPhone (`lifelog/dictation-recovery/`, excluded from iCloud backup) until transcribed words land in the draft or the user discards it, and at most 7 days.
-- When `phone.dictation` is set to `host` in Settings → General → Dictation:
+- When `phone.dictation` is set to `host` in Settings → Pendant → Speech to text → Dictation:
   - Life and Messaging composers stream accumulated Ogg Opus audio to the paired Mac during recording for live previews (`X-Preview: 1`), then send the complete recording after stop (`POST /dictation/composer`). Live previews always go only to the loopback Parakeet Ultra service (`POST /dictate`) with full priority over background voice-pipeline work and no provider fallback. Finals follow `hybrid` routing when both `voice.transcriber` and `LIFE_CLOUD_SPEECH_SCOPE` are `hybrid` (Parakeet locally; identified nonlocal turns of at least one second sent to Microsoft MAI on Azure via OpenRouter with zero data retention), otherwise finals stay on loopback Parakeet Ultra with clip-level language checks so unsupported speech returns no words while preserving the recovery audio for retry.
-- When `phone.dictation` is set to `remote` in Settings → General → Dictation:
+- When `phone.dictation` is set to `remote` in Settings → Pendant → Speech to text → Dictation:
   - Life and Messaging composers stream bounded non-overlapping Ogg Opus chunks (`X-Preview: 1`) and the complete recording after stop (`POST /dictation/composer/remote`) through the paired voice server to Microsoft MAI (`microsoft/mai-transcribe-2.5`) on Azure via OpenRouter (`zdr: true`, `data_collection: "deny"`, no redirects). Authorized solely by `LIFE_REMOTE_DICTATION_GRANTED=1` + `OPENROUTER_API_KEY` (never widening Pendant cloud transcription scope). Other phone fields remain on `POST /dictation/transcript`.
   - Other phone field dictation goes to the voice server once recording stops (`POST /dictation/transcript`). No live audio is streamed.
     It follows the same audio scope and vocabulary rules as pendant recordings. Turning transcription off stops processing.
@@ -612,7 +612,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   8 Dec 2026, and named in the morning mail): a delete for everyone of one of his own messages, after a confirmation
   naming the chat's window, and the removal of his own reaction (`act_in_chat`). Never mail.
 - Only for networks he turned on (off by default, his choice of 8 Dec 2026): a read receipt when he reads a chat in
-  Messaging, and his typing while he types there, through its bridge or iMessage automation. Off: Settings → Messaging.
+  Messaging, and his typing while he types there, through its bridge or iMessage automation. Off: Settings → Privacy → More → Read receipts and typing.
 - To Google, when he set it: the Past calendar (its episodes, and its screen blocks: a device, its time span and its top apps by name; his yes of 22 Nov 2026), the appointments (`appointmentsCalendar` setting, his request of 8 Nov 2026), an agent's event he said yes to on its card (its title, times, reminders and place, once, into the same calendar; his word of 21 Nov 2026),
   and the to-do items with Google Tasks as the backend. All through `gog`, to Google's APIs; unset, none.
   Every gog call runs under Life's own OAuth client (a desktop client; a user may store their own) with the owner's
@@ -818,7 +818,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   (`host.screenOnPhone`, `voice.listensToCalls`, `screen.remembersWords`); Not now leaves all three off. Only setup and
   his own hands run `life computer-screen ask` (`OWNER_WRITES`), never an agent. On Windows it reads the microphone's
   privacy switches and opens their page; it never flips one.
-- The words of this Mac's screen, only while his `screen.remembersWords` is on (Settings → Host → Remembers your screen;
+- The words of this Mac's screen, only while his `screen.remembersWords` is on (Settings → Privacy → Data sources → Remembers your screen;
   off until he turns it on, and until then no helper runs). `life-screen words`, a child of Life.app under its Screen
   Recording, takes a picture of the front window in memory when it changed and settled, reads its words with macOS' own
   text recognition on this Mac, and drops the picture: never on disk, sent or logged. It never asks for the permission: without it

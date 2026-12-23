@@ -9,10 +9,14 @@
   --card: light-dark(#e8e9eb, #0b0c0e);
   --tile: light-dark(#e8e9eb, #111214);
   --sheet: light-dark(#f3f4f5, #000000);
+  /* A small sheet over a page of the same black: lifted, so its edge shows. */
+  --raised: light-dark(#f3f4f5, #1a1c20);
   --paper: light-dark(#fbfbfa, #131416);
   --muted: light-dark(#57544f, #8a867e);
   --faint: light-dark(#6c6964, #85817a);
   --line: light-dark(#d8d9dc, #1f2024);
+  /* The body of a thing drawn in Settings: a pendant, a phone, a laptop. */
+  --frame: light-dark(#aeb1b7, #44474e);
   /* Needs the owner, a deadline, a failure. */
   --flag: light-dark(#b3412b, #f0896f);
   /* An agent, or a guess of Life's. */

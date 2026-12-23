@@ -61,7 +61,7 @@ afterAll(() => {
 test("a role takes its own selection from the settings, and workers take the agent service's default", async () => {
   // Claude not driven: main refuses visibly, never another runtime in its place.
   expect(await roleStartBlockOf(agentService, "main", () => "")).toBe(
-    "claude is not an instance the agent service runs: pick another in Settings › Agents"
+    "claude is not an instance the agent service runs: pick another in Settings › AI usage"
   );
   agentService.runtimes.claude = fakeRuntime().runtime;
   roleAssignmentOf(agentService, "main", "answer his words", undefined);
@@ -279,7 +279,7 @@ test("a fresh install with no agent choice: no main session stands and a start i
     "no agent choice is set"
   );
   expect(await startBlockOf(agentService, { runtime: "unknownInstance" })).toBe(
-    "unknownInstance is not an instance the agent service runs: pick another in Settings › Agents"
+    "unknownInstance is not an instance the agent service runs: pick another in Settings › AI usage"
   );
   setSettings({
     agentService: {

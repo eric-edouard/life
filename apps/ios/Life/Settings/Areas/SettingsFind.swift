@@ -1,0 +1,75 @@
+import LifeNavigation
+import LifeWire
+
+/// One line of All settings and of a search: a setting, or a page with no setting of its own.
+struct SettingsFind: Identifiable {
+    enum Target: Hashable { case setting(String), path(SettingsPath) }
+
+    var id: Target { target }
+    let title: String
+    let detail: String?
+    let target: Target
+    /// Other words it is found by.
+    var also: [String] = []
+
+    var accessibilityID: String? { if case .setting(let key) = target { AID.settingsRow(key) } else { nil } }
+
+    /// The pages no setting leads to.
+    private static let pages: [SettingsFind] = [
+        page("AI usage", .aiUsage, .area(.aiUsage), ["AI", "AI accounts", "Backup AI", "Plenty of AI left", "Limits"]),
+        page("Agents", .automation, .agents, ["Run agents", "AI accounts"]),
+        page("Earlier instructions", .automation, .history, ["Preferences", "History"]),
+        page("Text size and spacing", .phone, .textAndSpacing, ["Text and spacing", "Font", "Size"]),
+        page("Permissions", .phone, .phone(.permissions), ["This phone allows"]),
+        page("Connection", .computer, .phone(.connection), ["Server", "Offline"]),
+        page("Diagnostics", .phone, .phone(.diagnostics), ["Log", "Report a problem"]),
+        page("Recordings on this phone", .phone, .phone(.phoneBackup), ["Backup", "Phone backup"]),
+        page("Voice recognition", .pendant, .voiceRecognition, ["Your voice", "Hey Life"]),
+        page("Practice “Hey Life”", .pendant, .ownerVoice, ["Instant feedback", "Voice setup"]),
+        page("Pair with your computer", .computer, .phone(.pair), ["Pairing code"]),
+        page("Computer sleep", .computer, .computerSleep, ["Sleep", "Stay awake"]),
+        page(
+            "Computer setup", .computer, .computerSetup, ["Steps on the computer", "macOS permissions"]),
+        page("Messaging networks", .phone, .messagingNetworks, ["Sign in", "Reconnect", "Draft notifications"]),
+        page("Chat filters", .phone, .chatFilters, ["Keep out of my list"]),
+        page("Updates", .computer, .updates, ["Computer updates", "iPhone updates", "TestFlight", "Version"]),
+        page("Saved logins", .privacy, .vault, ["Vault", "1Password", "Logins", "Passwords"]),
+        page("About you", .privacy, .privacy(.aboutYou), ["Profile", "Goals", "Languages", "You"]),
+        page("Connected apps", .privacy, .privacy(.connectedApps), ["Paired apps", "Connect an app", "Pairing code"]),
+        page("Data sharing", .privacy, .area(.privacy), ["Who sees what?", "Other services"]),
+        SettingsFind(
+            title: "Developer", detail: "For building and testing Life", target: .path(.developer),
+            also: ["Component gallery", "Developer tools"]),
+    ]
+
+    private static func page(_ title: String, _ area: SettingsArea, _ path: SettingsPath, _ also: [String])
+        -> SettingsFind
+    {
+        SettingsFind(title: title, detail: area.title, target: .path(path), also: also)
+    }
+
+    static func pages(of area: SettingsArea) -> [SettingsFind] { pages.filter { $0.detail == area.title } }
+
+    /// Everything Settings holds, A to Z. Developer's settings show once Developer is on; `includesDeveloper` finds
+    /// them anyway.
+    static func all(in view: SettingsView?, includesDeveloper: Bool) -> [SettingsFind] {
+        let settings = (view?.settings ?? []).filter { isVisibleSetting($0, view: view) }.compactMap {
+            setting -> SettingsFind? in
+            let home = SettingsMap.home(of: setting.key, in: setting.section)
+            guard home != .developer || includesDeveloper else { return nil }
+            return SettingsFind(
+                title: setting.label, detail: home == .developer ? "Developer" : home.area.title,
+                target: .setting(setting.key))
+        }
+        return (settings + pages).sorted {
+            $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending
+        }
+    }
+
+    static func matches(_ words: String, in view: SettingsView?) -> [SettingsFind] {
+        all(in: view, includesDeveloper: true).filter { item in
+            if case .setting(let key) = item.target, view?.setting(key)?.matches(words) == true { return true }
+            return ([item.title] + item.also).contains { $0.localizedCaseInsensitiveContains(words) }
+        }
+    }
+}

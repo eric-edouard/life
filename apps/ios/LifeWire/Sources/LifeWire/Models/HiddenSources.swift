@@ -11,9 +11,4 @@ public enum HiddenSources {
         guard case .list(let items) = value else { return [] }
         return items.compactMap { if case .string(let s) = $0 { s } else { nil } }
     }
-
-    /// The setting's next value: `hidden` with `name` hidden, or shown again when `isHidden`.
-    public static func after(_ hidden: [String], _ name: String, isHidden: Bool) -> SettingValue {
-        .list((isHidden ? hidden.filter { $0 != name } : hidden.filter { $0 != name } + [name]).map { .string($0) })
-    }
 }

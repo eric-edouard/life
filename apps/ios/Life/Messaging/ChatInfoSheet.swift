@@ -87,7 +87,7 @@ struct ChatInfoSheet: View {
         }
     }
 
-    /// How network `source`'s drafts notify, as Settings → Messaging shows it (On when nothing is picked).
+    /// How network `source`'s drafts notify, as Settings’ Messaging networks shows it (On when nothing is picked).
     private func networkNotify(_ source: String?) -> ChatNotify {
         let list = messaging.list
         let read = list.read.value?.networkReach.first { $0.source == source }?.notify

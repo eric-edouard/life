@@ -1,3 +1,4 @@
+import LifeReadState
 import LifeWire
 import LifeUI
 import SwiftUI
@@ -91,7 +92,7 @@ struct LiveSettingEditor: View {
             RowGroup {
                 ForEach(setting.value.items, id: \.self) { item in
                     Row(title: Setting.words(item) ?? "") {
-                        RowButton(title: GlanceCopy.remove) { change(.list(setting.value.items.filter { $0 != item })) }
+                        RowButton(title: GlanceCopy.remove) { edit { $0.with(item, isIn: false) } }
                     }
                 }
             }
@@ -99,7 +100,7 @@ struct LiveSettingEditor: View {
                 let word = added.trimmingCharacters(in: .whitespaces)
                 guard !word.isEmpty else { return }
                 // The word stays in the field until Life keeps it, so a refused save loses nothing.
-                change(.list(setting.value.items + [.string(word)])) { added = "" }
+                edit({ $0.with(.string(word), isIn: true) }) { added = "" }
             }
         case .multi(let options):
             RowGroup {
@@ -108,10 +109,12 @@ struct LiveSettingEditor: View {
                     let label = setting.words(.string(option)) ?? option
                     Row(title: label) {
                         RowSwitch(title: label, isOn: isOn) { on in
-                            change(
+                            // In Life's own order, whatever order he picks them in.
+                            edit { held in
                                 .list(
-                                    options.filter { $0 == option ? on : setting.value.items.contains(.string($0)) }
-                                        .map(SettingValue.string)))
+                                    options.filter { $0 == option ? on : held.items.contains(.string($0)) }
+                                        .map(SettingValue.string))
+                            }
                         }
                     }
                 }
@@ -149,13 +152,22 @@ struct LiveSettingEditor: View {
         }
     }
 
-    /// His change through the row's confirm-and-write; `kept` once Life took it.
-    private func change(_ value: SettingValue, kept: @escaping () -> Void = {}) {
+    /// His change through the row's confirm-and-write.
+    private func change(_ value: SettingValue) {
         door.change(setting, to: value) { confirmed in
             failure = nil
+            Task { failure = await life.changeSetting(setting, to: value, confirmed: confirmed).refusal }
+        }
+    }
+
+    /// The same for one item of a list, made to the list Life holds when it is sent; `kept` once Life took it.
+    private func edit(_ change: @escaping (SettingValue) -> SettingValue, kept: @escaping () -> Void = {}) {
+        door.change(setting, to: change(setting.value)) { confirmed in
+            failure = nil
             Task {
-                failure = await life.changeSetting(setting, to: value, confirmed: confirmed)
-                if failure == nil { kept() }
+                let save = await life.changeSetting(setting, confirmed: confirmed, by: change)
+                failure = save.refusal
+                if save == .saved { kept() }
             }
         }
     }

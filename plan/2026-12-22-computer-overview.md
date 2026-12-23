@@ -145,7 +145,7 @@ Independent plan review, Opus 5.6 in a fresh session, on `cb8b3a93f8`: reshape, 
 ## Milestones
 - [x] Contract, fixtures and pictures · P0 (#4713)
 - [x] The host's answer · P1 (#4733, #4765, #4781)
-- [ ] The Mac window · P2 (#4738 merged; open until the whole app compiles on GitHub's Mac)
+- [x] The Mac window · P2 (#4738, #4858, #4863; the whole app and its 120 window tests pass on GitHub’s Mac, run 51239112646)
 - [x] Importing ChatGPT and Claude · P3 (#4724)
 - [x] The Windows page · P4 (#4748; not tried on a real PC)
 - [x] Life's memory use · P5 (#4728; the live effect is read in P6)

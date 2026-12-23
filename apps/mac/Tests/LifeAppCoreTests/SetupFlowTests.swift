@@ -2269,7 +2269,7 @@ func farSaveBlocksBackAndDuplicateSubmits() async throws {
     #expect(setup.step == .far && setup.canGoBack)
 
     let saveTask = Task { await setup.submitFar() }
-    try? await Task.sleep(for: .milliseconds(30))
+    try await eventually { gate != nil }
     #expect(setup.savingFar)
     #expect(setup.farAnswer == "Saving your choice…")
     // Duplicate submit and Back must both be blocked while the write is in flight.

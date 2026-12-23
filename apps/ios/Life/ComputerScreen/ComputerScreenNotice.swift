@@ -50,13 +50,13 @@ struct ComputerScreenNotice: View {
     /// Locked, and not to be unlocked from here: a Windows computer, or a Mac where that is off.
     private var needsHim: Bool { phase == .ended(.locked) && !canUnlock }
 
-    /// Unlock from iPhone is on and set up with this phone (`HostUnlockRows`).
+    /// Unlock from iPhone is on and set up with this phone (`UnlockState`).
     private var canUnlock: Bool {
         guard let unlock = settings.value?.hostUnlock,
             settings.value?.setting("host.unlockFromPhone")?.value == .bool(true)
         else { return false }
         let mine = UnlockKey.kept().map { HostUnlock.shortCodeOf(UnlockKey.publicKeyOf($0)) }
-        if case .ready = HostUnlockRows.stateOf(unlock, myCode: mine, hasEnclave: UnlockKey.isAvailable) { return true }
+        if case .ready = UnlockState.of(unlock, myCode: mine, hasEnclave: UnlockKey.isAvailable) { return true }
         return false
     }
 
@@ -78,7 +78,7 @@ struct ComputerScreenNotice: View {
         Task {
             if settings.value == nil { await life.refreshSettings() }
             if let setting = settings.value?.setting("host.screenOnPhone") {
-                failure = await life.changeSetting(setting, to: .bool(true), confirmed: false)
+                failure = await life.changeSetting(setting, to: .bool(true), confirmed: false).refusal
                 if failure == nil { open() }
             } else {
                 failure = "Your computer didn’t answer. Try again."

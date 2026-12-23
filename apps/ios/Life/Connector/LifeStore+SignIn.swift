@@ -47,7 +47,7 @@ extension LifeStore {
         }
     }
 
-    /// Settings → Vault 1Password status (`GET /vault/1password`). Never in `read_settings`.
+    /// Settings → Privacy → Saved logins 1Password status (`GET /vault/1password`). Never in `read_settings`.
     func readOnePasswordStatus() async throws -> VaultOnePassword.Status {
         if let why = whyOutOfReach { throw MCPError.failed(why) }
         return try await api.readOnePasswordStatus()

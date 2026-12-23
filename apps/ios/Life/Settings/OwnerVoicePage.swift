@@ -98,8 +98,10 @@ private struct VoiceOffer: View {
                     }
                 }
             } else if isOnboarding && !skipped && !isOpen && status == .waiting && sync.voiceChecks.hasProfile != true {
-                Text("Voice setup isn’t ready yet. You can continue and check Settings › Your voice later.")
-                    .font(.line).foregroundStyle(Palette.muted)
+                Text(
+                    "Voice setup isn’t ready yet. You can continue and check Settings › Pendant › More › Voice recognition later."
+                )
+                .font(.line).foregroundStyle(Palette.muted)
             }
         }
         .onAppear { skipped = VoiceSetupSkipped.isSkipped(server: offer.dismissalID) }
@@ -157,6 +159,8 @@ struct OwnerVoicePage: View {
 
     /// Optional override for tests/previews; `nil` reads `read_hey_life_readiness` from the paired Life host.
     var missedWakes: (any MissedWakeTurnsSource)?
+    /// He asked for another sample: the recording opens at once, his voice already set up.
+    var recordsAtOnce = false
     @Environment(SyncStore.self) private var sync
 
     var body: some View {
@@ -165,13 +169,13 @@ struct OwnerVoicePage: View {
                 if let demoFixture {
                     OwnerVoiceSetup(server: "demo", missedWakes: missedWakes, demoFixture: demoFixture)
                 } else if let server = sync.pairedServerID {
-                    OwnerVoiceSetup(server: server, missedWakes: missedWakes).id(server)
+                    OwnerVoiceSetup(server: server, missedWakes: missedWakes, recordsAtOnce: recordsAtOnce).id(server)
                 } else {
                     SettingsScroll { Text("Pair this iPhone with your computer first.") }
                 }
             #else
                 if let server = sync.pairedServerID {
-                    OwnerVoiceSetup(server: server, missedWakes: missedWakes).id(server)
+                    OwnerVoiceSetup(server: server, missedWakes: missedWakes, recordsAtOnce: recordsAtOnce).id(server)
                 } else {
                     SettingsScroll { Text("Pair this iPhone with your computer first.") }
                 }
@@ -180,7 +184,7 @@ struct OwnerVoicePage: View {
     }
 }
 
-private struct LiveMissedWakeTurns: MissedWakeTurnsSource {
+struct LiveMissedWakeTurns: MissedWakeTurnsSource {
     let api: any LifeAPI
 
     func readMissedWakeTurns() async throws -> [OwnerVoiceTurnInput] {
@@ -193,6 +197,7 @@ private struct LiveMissedWakeTurns: MissedWakeTurnsSource {
 private struct OwnerVoiceSetup: View {
     let server: String
     let missedWakes: (any MissedWakeTurnsSource)?
+    var recordsAtOnce = false
     #if DEBUG
         var demoFixture: OwnerVoicePage.DemoFixture?
     #endif
@@ -227,6 +232,8 @@ private struct OwnerVoiceSetup: View {
     @State private var reports = PhoneReport.Screen()
     @State private var stage = Stage.checking
     @State private var liveWake: LiveWakeConfirmation?
+    /// The recording `recordsAtOnce` asked for has opened: once, so what follows it is the usual page.
+    @State private var hasOpenedRecording = false
 
     private var hasKnownPendant: Bool {
         #if DEBUG
@@ -975,6 +982,10 @@ private struct OwnerVoiceSetup: View {
             } else {
                 feedbackEnabled = sync.feed.switches?.heyLife == true
                 enterReadyState()
+                if recordsAtOnce, !hasOpenedRecording, sample == nil, status.canRecord {
+                    hasOpenedRecording = true
+                    startAddingPendantSample()
+                }
             }
             guard !Task.isCancelled, sync.pairedServerID == server else { return }
             if status.isThin, let client {

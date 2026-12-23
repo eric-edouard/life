@@ -23,7 +23,6 @@ nonisolated public enum GlanceCopy {
         "End-to-end encrypted.\nYour data stays on your computer."
     public static let file = "File"
     public static let incidents = "Incidents"
-    public static let instructions = "Preferences"
     public static let life = "Life"
     public static let lifeIsnTReadyYet = "Life isn’t ready yet."
     public static let lifeSPick = "Life’s pick"

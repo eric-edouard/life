@@ -190,7 +190,7 @@ extension LifeStore {
     }
 
     /// Runs Face ID (with device passcode fallback) off the main thread; returns false on cancel or failure.
-    @concurrent nonisolated private static func authenticateDeviceOwner(reason: String) async -> Bool {
+    @concurrent nonisolated static func authenticateDeviceOwner(reason: String) async -> Bool {
         let context = LAContext()
         var error: NSError?
         guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else { return false }

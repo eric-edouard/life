@@ -1,0 +1,124 @@
+#if DEBUG
+    import LifeTransport
+    import LifeUI
+    import LifeWire
+    import SwiftUI
+    import Wire
+
+    /// Made-up reads for Privacy's previews, decoded as Life's own are.
+    enum PrivacySample {
+        case normal, long, empty
+        /// Nothing was read yet.
+        case unknown
+
+        static let networks: [ListedReach] =
+            decoded(
+                """
+                [{"source":"whatsapp","label":"WhatsApp","unread":0,"state":"ready","reads":true,
+                  "signals":{"readReceipts":true,"typing":false},"takes":{"readReceipts":true,"typing":true}},
+                 {"source":"imessage","label":"iMessage","unread":0,"state":"ready","reads":true,
+                  "signals":{"readReceipts":false,"typing":false},"takes":{"readReceipts":false,"typing":false}}]
+                """) ?? []
+
+        var settings: SettingsView? {
+            switch self {
+            case .unknown: nil
+            case .empty: Self.decoded(#"{"sections":[],"settings":[\#(Self.sources([]))]}"#)
+            case .normal: Self.decoded(Self.full(isLong: false))
+            case .long: Self.decoded(Self.full(isLong: true))
+            }
+        }
+
+        var integrations: IntegrationList? {
+            guard self == .normal || self == .long else { return nil }
+            return Self.decoded(
+                """
+                [{"id":"notes","source":"notes","name":"Apple Notes","group":"sources","icon":"notes","privacy":"",
+                  "requirements":[],"state":"working","holds":"214 notes since 2021"},
+                 {"id":"network:telegram","source":"telegram","name":"Telegram","group":"messaging","icon":"telegram",
+                  "privacy":"","requirements":[],"state":"waiting_on_user","needsSignIn":true,
+                  "canReconnectFromPhone":true,"why":"Telegram signed Life out."}]
+                """)
+        }
+
+        private static func decoded<Value: Decodable>(_ json: String) -> Value? {
+            madeUp { try JSONDecoder.wire.decode(Value.self, from: Data(json.utf8)) }
+        }
+
+        private static let names = [
+            ("whatsapp", "WhatsApp"), ("imessage", "iMessage"), ("mail", "Apple Mail"), ("notes", "Apple Notes"),
+            ("photos", "Apple Photos"), ("telegram", "Telegram"), ("voice", "Pendant"), ("phone", "Phone & FaceTime"),
+            ("gmail", "Gmail"), ("screen", "Screen Time"), ("apple-health", "Apple Health"), ("git", "Git"),
+        ]
+
+        private static func sources(_ on: [String]) -> String {
+            let choices = names.map { #"{"value":"\#($0.0)","label":"\#($0.1)"}"# }.joined(separator: ",")
+            let value = on.map { #""\#($0)""# }.joined(separator: ",")
+            return row("sources", "[\(value)]", #","choices":[\#(choices)]"#)
+        }
+
+        private static func row(_ key: String, _ value: String, _ more: String = "") -> String {
+            #"{"key":"\#(key)","label":"\#(key)","section":"x","value":\#(value),"default":null,"isChanged":false,"rules":[],"control":{"kind":"switch"}\#(more)}"#
+        }
+
+        private static func full(isLong: Bool) -> String {
+            let settings = [
+                sources(names.prefix(isLong ? 11 : 7).map(\.0)), row("memory.hiddenSources", #"["photos"]"#),
+                row("reporting.diagnostics", "true"), row("reporting.analytics", "true"),
+                row("reporting.setup", isLong ? "true" : "false"),
+                row("voice.transcriber", isLong ? #""mai""# : "null"), row("phone.dictation", #""apple""#),
+                row("voice.heyLifeTranscriber", #""local""#), row("phone.siri", "true"),
+                row("personal.aboutMe", "false"), row("personal.personas", "true"),
+                row(
+                    "engine", #""openrouter""#,
+                    #","choices":[{"value":"openrouter","label":"OpenRouter"},{"value":"claude","label":"Claude"},{"value":"codex","label":"ChatGPT"}]"#
+                ),
+                row(
+                    "agentService.defaultSelection", #"{"instanceId":"a","model":"one"}"#,
+                    #","choices":[{"value":{"instanceId":"a","model":"one"},"label":"One","agent":{"account":"Claude","instanceId":"a","model":"One","modelId":"one"}},{"value":{"instanceId":"b","model":"two"},"label":"Two","agent":{"account":"\#(isLong ? "ChatGPT for the allotment society" : "ChatGPT")","instanceId":"b","model":"Two","modelId":"two"}}]"#
+                ),
+            ]
+            let about =
+                isLong ? "Architect, two children, cooks on Sundays and keeps bees behind the old mill" : "Architect"
+            let apps = (0..<(isLong ? 6 : 2)).map { index in
+                let name = index < 2 ? "Life on iPhone" : "Travel planner \(index)"
+                return #"{"client":"c\#(index)","name":"\#(name)","isPhone":\#(index < 2)}"#
+            }
+            return """
+                {"sections":[],"settings":[\(settings.joined(separator: ","))],
+                 "pairedApps":[\(apps.joined(separator: ","))],
+                 "profile":{"called":"Robin","about":"\(about)","goals":[],"languages":["English","Welsh"]},
+                 "aiOverview":{"at":"2026-12-21T22:30:00Z","memory":{"provider":"OpenRouter","engine":"openrouter"},
+                  "askLife":{"effective":"Claude · One","configured":"","source":"custom","instanceId":"a"},
+                  "agents":{"effective":"Claude · One","configured":"","instanceId":"a"},
+                  "accounts":[{"instanceId":"a","driver":"claudeAgent","label":"Claude","checkedAt":"2026-12-21T22:20:00Z","windows":[]}]}}
+                """
+        }
+    }
+
+    /// Signed in nowhere.
+    nonisolated private struct NoTokens: TokenStore {
+        func load() -> LifeCredentials? { nil }
+        func save(_ credentials: LifeCredentials) -> Bool { false }
+        func clear() { /* made up */  }
+    }
+
+    /// One of Privacy's pages over a store that holds only `sample`: signed in nowhere, so it reads and sends nothing.
+    struct PrivacyPreview<Content: View>: View {
+        @ViewBuilder let content: Content
+        @State private var life: LifeStore
+        @State private var door = OutsideThreadDoor()
+
+        init(_ sample: PrivacySample = .normal, @ViewBuilder content: () -> Content) {
+            self.content = content()
+            let store = LifeStore(tokens: NoTokens(), path: NetworkPath())
+            if let settings = sample.settings { store.settings.apply(.succeeded(settings, .now)) }
+            if let integrations = sample.integrations { store.integrations.apply(.succeeded(integrations, .now)) }
+            _life = State(initialValue: store)
+        }
+
+        var body: some View {
+            content.inPreviewStack().stores(in: life).environment(life).environment(door)
+        }
+    }
+#endif

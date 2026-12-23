@@ -28,7 +28,7 @@ iOS examples: `testPairByLink`, `testBadPairingKeepsTheOld`, `testNoTabBarUntilP
 
 Connect an assistant or withdraw its access
 
-Evidence: [PairedApps.swift](../../../apps/ios/Life/Settings/PairedApps.swift), [MenuBar.swift](../../../apps/mac/Sources/LifeApp/MenuBar.swift), [oauth.ts](../../../apps/server/src/host/http/oauth.ts)
+Evidence: [ConnectedAppsPage.swift](../../../apps/ios/Life/Settings/Areas/ConnectedAppsPage.swift), [MenuBar.swift](../../../apps/mac/Sources/LifeApp/MenuBar.swift), [oauth.ts](../../../apps/server/src/host/http/oauth.ts)
 
 Related tests: [pairing-tools.test.ts](../../../apps/server/src/host/http/tools/pairing-tools.test.ts), [Flows.swift](../../../apps/ios/LifeE2E/Flows.swift), [oauth.test.ts](../../../apps/server/src/host/http/oauth.test.ts)
 

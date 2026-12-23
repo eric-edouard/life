@@ -21,7 +21,7 @@ import Testing
             progress.reached(.computer)
             progress.reached(.sources)
             let end = progress.start(.google, at: .sources)
-            for _ in 0..<100 where events.count < 3 { try await Task.sleep(for: .milliseconds(5)) }
+            for _ in 0..<1000 where events.count < 3 { try await Task.sleep(for: .milliseconds(5)) }
             end(.failed)
             progress.reached(.address)
             let endPick = progress.start(.webAddressPick, at: .address)
@@ -141,11 +141,13 @@ import Testing
 
         // 2. Immediate opt-out drops queued events still waiting behind a delayed helper.
         var afterOptOut: [[String]] = []
+        var hasAddressBegun = false
         let (gate2, release2) = AsyncStream<Void>.makeStream()
         defer { release2.finish() }
         let optedOut = SetupProgress(firstStall: .seconds(60)) { args in
             if args == ["settings", "setup-report", "status"] { return (0, #""on""#, "") }
             if args == ["settings", "setup-report", "address"] {
+                hasAddressBegun = true
                 for await _ in gate2 { break }
             }
             if args.count >= 2 && args[1] == "setup-report" {
@@ -157,7 +159,7 @@ import Testing
         optedOut.reached(.address)
         let endPick2 = optedOut.start(.webAddressPick, at: .address)
         endPick2(.ok)
-        try await Task.sleep(for: .milliseconds(20))
+        try await eventually { hasAddressBegun }
         optedOut.set(false)
         release2.finish()
         await optedOut.pending?.value

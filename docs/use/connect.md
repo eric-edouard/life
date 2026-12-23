@@ -73,7 +73,7 @@ claude plugin install life@life
 Use one or the other, not both.
 
 With your agents on (the agent service), Life keeps Ask Life's main session standing from the start. Settings ›
-Diagnostics on your phone shows each agent's health, and says when one is not listening.
+Phone › More › Diagnostics on your phone shows each agent's health, and says when one is not listening.
 
 ## Any other MCP client
 

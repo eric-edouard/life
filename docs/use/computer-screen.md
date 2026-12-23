@@ -3,8 +3,8 @@
 How-to: open your computer's screen on your paired iPhone, then tap and type on it. If you chose **Turn it on** when you
 set Life up, step 1 is enough.
 
-1. On your iPhone, open Life, then **Settings → Your Mac → See my computer → Open** (**Your computer** on
-   Windows). If it says it is off, tap **Turn it on**; on a Windows PC, that is all.
+1. On your iPhone, open Life, then **Settings → Computer → See my computer → Open**. If it says it is off, tap
+   **Turn it on**; on a Windows PC, that is all.
 2. The first time, macOS asks on your Mac. In **System Settings → Privacy & Security**, turn on Life under **Screen &
    System Audio Recording** to see it, and under **Accessibility** to tap and type.
 3. Tap **Try again** on your iPhone.
@@ -25,7 +25,7 @@ when you close it, leave the app, lock your computer or open it on another phone
 When something on your computer needs you, like a check that you are human, Life's card on your iPhone can offer **See my
 computer**. It opens the same screen; the card is still there when you come back.
 
-To turn it off, open **Settings → Your Mac → Screen on your phone**.
+To turn it off, open **Settings → Computer → Screen on your phone**.
 
 Life keeps nothing of what you see or type, only that you looked and for how long. The picture goes straight from your
 computer to your iPhone, encrypted between the two.

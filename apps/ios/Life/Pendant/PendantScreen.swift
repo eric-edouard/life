@@ -145,7 +145,7 @@ struct PendantScreen: View {
             }
             if reading.state != .noPendant {
                 Button {
-                    door?.open(.settingsPage(.section("pendant")))
+                    door?.open(.settingsPage(.more(.pendant)))
                 } label: {
                     HStack(spacing: Metrics.Spacing.xs) {
                         Glyph(.settings, size: 13)

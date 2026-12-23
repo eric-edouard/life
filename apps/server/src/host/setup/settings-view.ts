@@ -100,7 +100,7 @@ export const SettingsQuery = z
   })
   .strict();
 
-/** His profile from truth/ (`me.md` + owner entry in `people.yaml`), for Settings → Profile. */
+/** His profile from truth/ (`me.md` + owner entry in `people.yaml`), for Settings → Privacy → About you. */
 function readProfile() {
   const me = readMeSync();
   const owner = readOwnerEntry();

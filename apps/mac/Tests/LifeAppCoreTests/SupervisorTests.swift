@@ -26,6 +26,11 @@ import os
         if condition() { return }
         await Task.yield()
     }
+    // Work off this actor needs time, not turns: a few seconds at most.
+    for _ in 0..<500 {
+        if condition() { return }
+        try await Task.sleep(for: .milliseconds(10))
+    }
     #expect(condition())
 }
 

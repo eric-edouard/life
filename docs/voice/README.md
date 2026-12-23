@@ -122,8 +122,8 @@ the Pendant screen.
 
 - **Status at a glance:** Life's menu shows **Voice** and **Pendant**, each with a dot, red when something is wrong
   ([set up voice](../../docs/use/voice.md)).
-- **Pause processing:** Settings → Processing on the phone (transcription and AI, each on or off).
-- **Switch the summary engine:** Settings → Processing → AI model on the phone, or Settings › Voice in Life.
+- **Pause processing:** Settings → Pendant → Speech to text on the phone (Transcribe audio, on or off).
+- **Switch the summary engine:** Settings → AI usage → Memory AI on the phone.
 - **Connect a reader:** `bun run --cwd apps/voice-server mint-token read` prints a token for a program that follows your
   conversations ([docs/voice/voice-source.md](voice-source.md)) and its hash: put `READ_TOKEN_HASH=<hash>` in
   `~/Library/Application Support/Life/voice/server.env`, then restart the voice server

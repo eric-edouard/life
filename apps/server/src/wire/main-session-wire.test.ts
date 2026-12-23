@@ -333,7 +333,7 @@ test("pre-prompt refusal wire encoding maps every reason to fixed copy, action, 
       action: "open_agents_settings",
       canContinue: false,
       reason: "account_mismatch",
-      text: "Ask Life is set to a different account than this session. Choose one in Settings › Agents.",
+      text: "Ask Life is set to a different account than this session. Choose one in Settings › AI usage.",
     },
     {
       action: "open_agents_settings",

@@ -33,7 +33,7 @@ Life keeps syncing on that version. Otherwise you can finish setup without pairi
 Omi CV1 versions 3.0.20 and 3.0.21 can sync and stream live audio. Life skips wireless updates on
 these versions because some units can’t install them.
 
-In **Settings → Diagnostics**, **Live audio** means your iPhone has opened the Omi audio stream.
+In **Settings → Phone → More → Diagnostics**, **Live audio** means your iPhone has opened the Omi audio stream.
 To check that recordings are reaching your computer, compare **Audio waiting on the phone** with the
 latest time in **Just heard** on the Pendant page. The time to catch up at the top covers only the
 transfer from the pendant to the phone.
@@ -48,11 +48,11 @@ Life's menu.
 You can also do it on your iPhone:
 
 On the last iPhone setup screen, tap **Set up** under **Help Life recognize your voice**.
-If your computer is still getting ready, tap **Open Life** and use **Settings → Your voice** later.
+If your computer is still getting ready, tap **Open Life** and use **Settings → Pendant → More → Voice recognition** later.
 **Skip** hides the invitation for that computer. Pairing your first pendant can bring it back.
 Life acts on “Hey Life” only in your voice, so until your voice is set up it answers each one with
 **Life hasn’t recognized your voice yet** and says where to teach it: Life’s setup on your computer, or
-**Settings → Your voice** on iPhone.
+**Settings → Pendant → More → Voice recognition** on iPhone.
 Closing voice setup returns you to onboarding. You can try again if you haven’t saved a profile.
 
 1. Wear your pendant as usual. Tap **Start with pendant** and wait for **Speak now**. Life syncs first so older audio stays out of the sample.
@@ -73,7 +73,7 @@ time under **Just heard** to see when Life last transcribed speech.
 Say “Hey Life” once at each of three prompts. The recording stops automatically.
 Optional “Hey Life” training keeps a separate local clip on your paired computer when you save it.
 Phone detection starts off. Choose **Set up instant feedback** and save your voice with a paired pendant, or choose **Enable instant feedback** if your voice is already set up. Skipping keeps your current choice.
-To check it, go to **Settings → Pendant → Hear “Hey Life” on your phone**.
+To check it, go to **Settings → Pendant → Hey Life**.
 Allow notifications for Life to see “Life is listening…”. That alert means the phone heard a possible wake phrase.
 Check the conversation for the result. Without the alert, the computer can still
 recognize a request later when the recording reaches it.

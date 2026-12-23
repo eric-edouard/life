@@ -67,6 +67,9 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     }
     /// What `read_settings` answers (the design's by default): a test turns a switch, or fails it.
     var settingsRead: @Sendable () throws -> String = { try designText("read_settings") }
+    func readYesterdayNotifications() async throws -> YesterdayNotifications? { nil }
+    func readAIAccounts() async throws -> AIAccountsOverview? { nil }
+    func readModelSpending(month _: String?) async throws -> ModelSpending { ModelSpending(openRouter: nil) }
     func readSettings(ifNot _: String?) async throws -> VersionedReadResponse<SettingsView> {
         try await VersionedReadResponse.decoded(try settingsRead(), parse: SettingsView.parsed)
     }

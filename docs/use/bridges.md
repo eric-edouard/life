@@ -36,7 +36,7 @@ source, and Life starts copying it within seconds.
 
 In the chat list, a conversation or its chat info, tap **Reconnect** beside the signed-out network.
 On Home, open the card or tap its notification, then tap **Sign in on this phone**.
-You can also choose the network in **Settings → Messaging**, even if it has no chats yet.
+You can also choose the network in **Settings → Phone → More → Messaging networks**, even if it has no chats yet.
 If LINE is waiting for confirmation, tap **Show PIN** to open the existing card and enter the code in LINE.
 
 For an added network, Life uses a pairing code or QR for WhatsApp and Telegram, Telegram’s two-step password if needed, a PIN or email and password for LINE, and a private web view for Instagram, Messenger and LinkedIn. Only your paired phone can call `reconnect_messaging_network`. Initial bridge installation and Telegram’s one-time app keys still need desktop setup.

@@ -60,7 +60,7 @@ struct ComputerScreenPage: View {
     private var top: some View {
         HStack {
             Spacer()
-            GlassKey(label: GlanceCopy.close, action: close) { Glyph(.close, size: Metrics.CompactTab.icon) }
+            ComputerScreenKey(label: GlanceCopy.close, action: close) { Glyph(.close, size: Metrics.CompactTab.icon) }
                 .accessibilityIdentifier(AID.computerScreenClose)
         }
         .padding(.horizontal, Metrics.Spacing.l)

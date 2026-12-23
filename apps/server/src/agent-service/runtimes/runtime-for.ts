@@ -23,7 +23,7 @@ const now = () => clock().toISOString();
 
 /** A start's refusal while nothing he set names what it runs on (a fresh install): his to pick. */
 export const NO_AGENT_CHOICE =
-  "no agent choice is set: pick one in Settings › Agents";
+  "no agent choice is set: pick one in Settings › AI usage";
 
 /** The runtime `agentService` drives for instance `name`, if any: the one lookup every agent service caller uses. */
 export const runtimeFor = (
@@ -75,7 +75,7 @@ export const blockOf = async (
   const r = runtimeFor(agentService, runtime);
   return r
     ? await r.block(mode)
-    : `${runtime} is not an instance the agent service runs: pick another in Settings › Agents`;
+    : `${runtime} is not an instance the agent service runs: pick another in Settings › AI usage`;
 };
 
 /** Classified refusal for `runtime`, keeping raw provider or host diagnostics out of owner-facing text. */
@@ -87,7 +87,7 @@ export async function runtimeRefusalOf(
   const r = runtimeFor(agentService, runtime);
   if (!r) {
     return {
-      detail: `${runtime} is not an instance the agent service runs: pick another in Settings › Agents`,
+      detail: `${runtime} is not an instance the agent service runs: pick another in Settings › AI usage`,
       refusal: {
         program: programLabelOf(runtime),
         reason: "account_unavailable",

@@ -316,8 +316,8 @@ export function withReasoningOf<
 }
 
 /**
- * His defaults (his words of 19 Dec 2026), in order, for what he set none of: Claude on Opus 5.5 at medium effort, Codex
- * on GPT-6.3-Astra at medium, Pi on DeepSeek V4.1 (1214). Each names T3's driver, so every account of that provider
+ * His defaults (his words of 19 and 23 Dec 2026), in order, for what he set none of: Claude on Sonnet 5.6 at medium effort
+ * (on Opus 5.5 while an account doesn't list it), Codex on GPT-6.3-Astra at medium, Pi on DeepSeek V4.1 (1214). Each names T3's driver, so every account of that provider
  * ("Codex 2" too) has it, and counts only while T3's catalog lists that model and those options on the instance
  * (`builtInOf`); Life adds none T3 doesn't offer.
  */
@@ -327,6 +327,11 @@ const BUILT_IN_SELECTIONS: readonly {
   modelId: string;
   options?: SelectionOption[];
 }[] = [
+  {
+    driver: "claudeAgent",
+    modelId: "claude-sonnet-5-6",
+    options: [{ id: "effort", value: "medium" }],
+  },
   {
     driver: "claudeAgent",
     modelId: "claude-opus-5-5",

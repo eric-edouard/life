@@ -33,7 +33,7 @@ export function storeHeartbeat(db: Db, h: z.infer<typeof HeartbeatUpload>) {
   if (h.timeZone !== undefined && h.timeZone !== "") {
     refreshOwnerTimeZone(db);
   }
-  // Share error reports (Settings → General) lets PostHog EU receive a fixed category only.
+  // Share error reports (Settings → Privacy → Usage and diagnostics) lets PostHog EU receive a fixed category only.
   // Never send the heartbeat or its queue length. Use observation time to check consent.
   if (
     stored.length > 0 &&

@@ -174,7 +174,7 @@ test("p0-1-classified-pre-prompt-refusals: every reason shows its fixed line, ac
     expect(mismatch).toMatchObject({
       action: "open_agents_settings",
       kind: "error",
-      what: "Ask Life is set to a different account than this session. Choose one in Settings › Agents.",
+      what: "Ask Life is set to a different account than this session. Choose one in Settings › AI usage.",
     });
     expect("code" in mismatch ? mismatch.code : undefined).toBeUndefined();
     expect(reports.mock.calls.at(-1)?.[1]).toBe("ask_refused_account_mismatch");

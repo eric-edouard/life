@@ -254,7 +254,7 @@ interface Ending {
 
 /** What he reads when his agent choices refused work on his standing ask (`scopeRefusalOf` names instances and refs). */
 const NOT_ALLOWED =
-  "Your agent choices for this work don’t allow the agent that was on it. Change them in Settings › Agents.";
+  "Your agent choices for this work don’t allow the agent that was on it. Change them in Settings › AI usage.";
 
 /** Settles turn `turn` as `ending` says, writing its ask context's settle-time row in the same transaction. */
 const settleWith = async (

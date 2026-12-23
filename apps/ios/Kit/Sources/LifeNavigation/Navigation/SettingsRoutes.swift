@@ -12,8 +12,6 @@ public enum ProfilePart: String, CaseIterable, Hashable, Sendable {
 }
 
 public enum SettingsPlace: Hashable, Sendable {
-    /// A new instruction on one subject, its scope fixed (a matter's or a chat's Add rule).
-    case newInstruction(InstructionScope)
     case phone(PhonePage)
     /// A messaging network's reconnect page, by its source (a sign-in fix's Sign in on this phone).
     case reconnectNetwork(String)
@@ -25,26 +23,54 @@ public enum SettingsPlace: Hashable, Sendable {
     }
 }
 
+/// A page of AI usage under its own.
+public enum AIPage: Hashable, Sendable { case memory, agents, spendingLimit, limits, models }
+
 /// A page Settings pushes.
 public enum SettingsPath: Hashable, Sendable {
+    case area(SettingsArea)
+    /// An area's settings under its one choice.
+    case more(SettingsArea)
+    /// What he changed in an area, each with its way back.
+    case defaults(SettingsArea)
+    case ai(AIPage)
+    /// Every setting, A to Z.
+    case all
+    case developer
+    /// One of `read_settings`' sections this app has no area for.
     case section(String)
     /// A setting typed or with parts, on its own page, by its key.
     case value(String)
     case phone(PhonePage)
-    case instructions
-    case instruction(InstructionScope)
+    /// Exceptions and instructions he replaced or ended.
     case history
     case vault
     case updates
     case ownerVoice
+    /// The same setup, straight to its recording: he asked for another sample.
+    case ownerVoiceRecording
+    case voiceRecognition
+    case speechToText
     case textAndSpacing
     case profile(ProfilePart)
+    /// One of Privacy's pages.
+    case privacy(PrivacyPart)
     /// A registered agent's page, by its id.
     case agent(String)
     /// Reconnect a signed-out messaging bridge from this phone.
     case reconnectNetwork(source: String, label: String)
     /// A chat filter's page, by its id; nil: the page that adds one.
     case chatFilter(id: String?)
+    /// When the computer may sleep.
+    case computerSleep
+    /// The steps that finish at the computer, its permissions among them.
+    case computerSetup
+    case messagingNetworks
+    /// One messaging network, by its source.
+    case messagingNetwork(String)
+    case chatFilters
+    /// Who works for him.
+    case agents
     #if DEBUG
         /// The capture dump, from Diagnostics.
         case captureDump

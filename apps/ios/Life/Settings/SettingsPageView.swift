@@ -2,32 +2,57 @@ import LifeNavigation
 import LifeUI
 import SwiftUI
 
-/// A page Settings pushes, by its path: the one switch, for Settings in its sheet and pushed on a tab's stack.
+/// One page of Settings, however it was opened.
 struct SettingsPageView: View {
     let page: SettingsPath
-    @Binding var path: [SettingsPath]
-    /// Leaves as its holder does: the sheet closes whole, a pushed page goes back.
-    let close: () -> Void
 
     var body: some View {
+        content.background(Palette.bg.ignoresSafeArea())
+    }
+
+    @ViewBuilder private var content: some View {
         switch page {
-        case .section(let id): SettingsSectionPage(id: id, path: $path)
+        case .area(.interruptions): InterruptionsPage()
+        case .area(.automation): AutomationPage()
+        case .area(.privacy): PrivacyPage()
+        case .area(.computer): ComputerPage()
+        case .area(.pendant): PendantPage()
+        case .area(.phone): PhoneAreaPage()
+        case .area(.aiUsage): AIUsagePage()
+        case .ai(.memory): MemoryAIPage()
+        case .ai(.agents): AgentAIPage()
+        case .ai(.spendingLimit): SpendingLimitPage()
+        case .ai(.limits): AILimitsPage()
+        case .ai(.models): AIModelsPage()
+        case .more(.pendant): PendantMorePage()
+        case .more(.phone): PhoneMorePage()
+        case .more(let area): SettingsMorePage(area: area)
+        case .defaults(let area): SettingsDefaultsPage(area: area)
+        case .all: AllSettingsPage()
+        case .developer: DeveloperPage()
+        case .section(let id): SettingsSectionPage(id: id)
+        case .value(SettingsMap.notificationWording): NotificationWordingPage()
         case .value(let key): SettingValuePage(key: key)
-        case .phone(let phonePage): phonePage.view { path.append(.phone($0)) }
-        case .instructions: InstructionsPage(path: $path)
-        case .instruction(let scope):
-            SettingsScroll {
-                PreferenceEditor(line: nil, fixed: scope) { close() }
-            }.navigationTitle(GlanceCopy.instructions)
+        case .phone(let phonePage): phonePage.view
         case .history: InstructionsHistoryPage()
-        case .vault: VaultPage()
+        case .vault: SavedLoginsPage()
         case .updates: UpdatesPage()
         case .ownerVoice: OwnerVoicePage()
-        case .textAndSpacing: TextAndSpacingPage()
+        case .ownerVoiceRecording: OwnerVoicePage(recordsAtOnce: true)
+        case .voiceRecognition: VoiceRecognitionPage()
+        case .speechToText: SpeechToTextPage()
+        case .textAndSpacing: TextSizePage()
         case .profile(let part): ProfilePage(part: part)
+        case .privacy(let part): PrivacyPartView(part: part)
         case .agent(let id): AgentPage(id: id)
         case .reconnectNetwork(let source, let label): NetworkReconnectPage(source: source, label: label)
         case .chatFilter(let id): ChatFilterPage(id: id)
+        case .computerSleep: ComputerSleepPage()
+        case .computerSetup: ComputerSetupPage()
+        case .messagingNetworks: MessagingNetworksPage()
+        case .messagingNetwork(let source): MessagingNetworkPage(source: source)
+        case .chatFilters: ChatFiltersPage()
+        case .agents: AgentsPage()
         #if DEBUG
             case .captureDump: CaptureDump()
         #endif

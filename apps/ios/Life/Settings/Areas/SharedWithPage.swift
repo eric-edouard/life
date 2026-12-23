@@ -1,0 +1,156 @@
+import LifeNavigation
+import LifeReadState
+import LifeUI
+import LifeWire
+import SwiftUI
+
+/// What one company receives now, and what it never does. Every line is SECURITY.md's, "What leaves the Mac".
+struct SharedWithPage: View {
+    let id: String
+    @Environment(ReadStore<SettingsView>.self) private var settings
+    @Environment(ReadStore<RegisteredAgents>.self) private var agentsRead
+    @Environment(OutsideThreadDoor.self) private var door
+
+    var body: some View {
+        let view = settings.value
+        let recipient = view.flatMap { view in
+            DataRecipient.all(in: view, overview: view.aiOverview, agents: agentsRead.value).recipients
+                .first { $0.id == id }
+        }
+        SettingsPageScaffold(title: recipient.map { "Shared with \($0.name)" } ?? "Data sharing", ask: .privacy) {
+            if let view, let recipient {
+                switch recipient.kind {
+                case .ai, .someAgents: ai(recipient, view)
+                case .microsoft: microsoft(view)
+                case .apple: apple(view)
+                case .developer: EmptyView()
+                }
+            } else if view != nil {
+                Text("Nothing is shared with it now.").font(.titleLight).foregroundStyle(Palette.muted)
+            } else {
+                ReadWait(state: settings[""])
+            }
+        }
+    }
+
+    @ViewBuilder private func ai(_ recipient: DataRecipient, _ view: SettingsView) -> some View {
+        let memory =
+            recipient.buildsMemory
+            ? [
+                "New notes, mails and messages, with images and files in them", "Conversations near your pendant",
+                "What you say after “Hey Life”",
+            ] : []
+        let agents =
+            recipient.runsAgents ? ["Your questions and tasks", "What Life finds in your memory for them"] : []
+        ReceivedList(items: memory + agents)
+        SharedExample(quotes: recipient.buildsMemory ? SharedExample.memory : SharedExample.agents)
+        if recipient.runsAgents {
+            Text("An agent can read anything in your memory that its task needs.").font(.line)
+                .foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
+        } else {
+            NotShared(what: "Recordings, and the pictures in your photo library")
+        }
+        DataKept(words: terms(recipient, view).dataKept)
+        if recipient.buildsMemory {
+            SettingsRowButton(title: view.setting("engine")?.label ?? "Memory AI") {
+                door.openSettings(.ai(.memory))
+            }
+        }
+        if recipient.kind == .someAgents {
+            if let scopes = view.setting("agentService.scopes") {
+                SettingsRowButton(title: scopes.label) { door.openSetting(scopes) }
+            }
+            SettingsRowButton(title: "Agents") { door.openSettings(.agents) }
+        } else if recipient.runsAgents {
+            SettingsRowButton(title: view.setting("agentService.defaultSelection")?.label ?? "Agent AI") {
+                door.openSettings(.ai(.agents))
+            }
+        }
+    }
+
+    private func terms(_ recipient: DataRecipient, _ view: SettingsView) -> AccountTerms {
+        guard !recipient.buildsMemory else { return AccountTerms(view.aiOverview?.memory.engine) }
+        return AccountTerms(view.aiOverview?.accounts?.first { $0.instanceId == recipient.id }?.driver)
+    }
+
+    @ViewBuilder private func microsoft(_ view: SettingsView) -> some View {
+        ReceivedList(items: DataRecipient.speechShared(in: view) + ["Your custom words, so names are spelled right"])
+        NotShared(what: "Your messages and notes")
+        SettingsAside(text: "Microsoft keeps no recordings. They reach it through OpenRouter, which keeps none either.")
+        ForEach(DataRecipient.speechKeys.compactMap(view.setting)) { setting in
+            SettingsRowButton(title: setting.label, detail: setting.now, id: AID.settingsRow(setting.key)) {
+                door.openSetting(setting)
+            }
+        }
+    }
+
+    @ViewBuilder private func apple(_ view: SettingsView) -> some View {
+        let siri = view.setting("phone.siri")
+        ReceivedList(
+            items: [
+                "That Life has something for you",
+                "A “Hey Life” question and the first line of its answer",
+                siri?.value.isOn == false
+                    ? nil : "What you ask through Siri, its answer, and names of people close to you",
+                "Places, to find their address, if Life may use your location",
+            ].compactMap(\.self))
+        NotShared(what: "Pendant recordings")
+        SettingsAside(
+            text:
+                "Except for “Hey Life”, notification text goes from your computer to your phone, not through Apple. Notifications also pass through Life’s own relay."
+        )
+        if let siri {
+            SettingsRowButton(title: siri.label, detail: siri.now, id: AID.settingsRow(siri.key)) {
+                door.openSetting(siri)
+            }
+        }
+    }
+}
+
+/// What reaches services that only carry, fetch or publish something, said once.
+struct OtherServicesSheet: View {
+    let close: () -> Void
+
+    /// In the order he meets them. Each is SECURITY.md's.
+    private static let services: [(name: String, gets: String)] = [
+        (
+            "Connection",
+            "Your phone reaches your computer through a relay. It is encrypted, so the relay can’t read it."
+        ),
+        (
+            "Web address",
+            "The relay for your address on the web sees when it is used and from where, never what is said."
+        ),
+        ("Updates", "GitHub and Apple see that Life looks for a new version."),
+        ("Downloads", "Hugging Face sees your computer’s internet address when it fetches a speech or search model."),
+        ("Messaging apps and mail", "They get what you send, and read receipts and typing where you turned them on."),
+        ("Google Calendar", "It gets the appointments Life adds, if you chose a Google calendar."),
+        ("Websites you sign in to", "They get the login you agreed to use there."),
+        ("Backup", "Your cloud folder holds an encrypted copy, if you set up backup."),
+    ]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+            ForEach(Self.services, id: \.name) { service in
+                VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                    Text(service.name).font(.rowTitle).foregroundStyle(Palette.fg)
+                    Text(service.gets).font(.line).foregroundStyle(Palette.muted)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .sheetScroll { SheetHeader(title: "Other services", close: close) }
+        .fittedSheet()
+    }
+}
+
+#if DEBUG
+    #Preview("Shared with memory’s AI") { PrivacyPreview { SharedWithPage(id: "memory") } }
+    #Preview("Shared with an agents’ AI") { PrivacyPreview { SharedWithPage(id: "a") } }
+    #Preview("Shared with Microsoft") { PrivacyPreview(.long) { SharedWithPage(id: "microsoft") } }
+    #Preview("Shared with Apple") { PrivacyPreview { SharedWithPage(id: "apple") } }
+    #Preview("Shared with nobody now") { PrivacyPreview(.empty) { SharedWithPage(id: "gone") } }
+    #Preview("Shared with, unknown") { PrivacyPreview(.unknown) { SharedWithPage(id: "apple") } }
+    #Preview("Other services") { OtherServicesSheet { /* made up */  } }
+#endif

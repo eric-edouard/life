@@ -29,7 +29,7 @@ struct SettingsAnswerBlock: View {
                     }
                 case .phone(let page):
                     opens(page.title, icon: page.symbol, place)
-                case .newInstruction, .reconnectNetwork, .ownerVoice:
+                case .reconnectNetwork, .ownerVoice:
                     EmptyView()
                 }
             }

@@ -30,7 +30,7 @@ struct CatalogView: View {
             ("Building blocks", buildingBlockSamples),
             ("Thread", threadSamples),
             ("Asks", askSamples),
-            ("Settings", settingsSamples),
+            ("Settings", settingsSamples), ("Settings pictures", settingsPictureSamples),
             ("Ask parts", askPartSamples),
             ("Controls", controlSamples),
             ("Setup", setupSamples),
@@ -410,11 +410,6 @@ struct CatalogView: View {
                 ChoicePills(
                     choices: ["Only what I ask", "Urgent only", "Life decides"],
                     selection: .constant("Life decides"))
-            },
-            Sample("SettingValueRow") {
-                SettingValueRow(
-                    title: "Draft notifications", choices: ["On", "Quiet", "Off"], selection: "Quiet",
-                    note: "Delivered quietly, with no sound")
             },
             Sample("SettingStepper") {
                 SettingStepper(value: .constant(450), range: 200...800, step: 50)

@@ -22,17 +22,7 @@ struct DiagnosticsView: View {
             ("Life answers", isChecking ? LinkState.checking.mark : life.link.mark),
             ("Pendant server answers", isChecking ? LinkState.checking.mark : sync.link.mark),
         ]
-        let isConnected = if case .ready = capture.shown.connection { true } else { false }
-        let liveOmi = isConnected && capture.shown.deviceKind == .omi && capture.shown.isOmiLive
-        let resting = capture.guidanceKind == .omi && capture.shown.completedBatchAt != nil
-        rows.append(
-            (
-                "Pendant connection",
-                StateMark(
-                    glyph: isConnected || resting ? .ok : .off,
-                    word: liveOmi
-                        ? "Live audio" : resting ? "Between syncs" : isConnected ? "Connected" : "Not connected")
-            ))
+        rows.append(("Pendant connection", Self.pendantMark(capture)))
         let transfer = capture.status.omiTransfer
         if capture.guidanceKind == .omi, transfer.reads > 0 {
             func count(_ title: String, _ value: String) {
@@ -55,19 +45,12 @@ struct DiagnosticsView: View {
             if let code = transfer.lastRejection { count("Last Omi command error", "\(code)") }
             count("Unreadable messages", "\(capture.status.droppedMessages)")
         }
+        if let uploads = Self.uploadsMark(sync, capture) { rows.append(("Uploads", uploads)) }
         if let uploads = sync.uploads {
             // Match Pendant even before the phone has measured speech in the newest saved audio.
             let held = whatIsNotOnTheMac(backlog: capture.shown.backlog, uploads: uploads, now: .now)
             let pending = held.phoneDuration > .zero
             let unknown = !pending && held.isPhoneUnknown
-            let waiting = DerivedAudioWorker.allowsSpeech() ? "Waiting to send" : "Waiting for iPhone to cool"
-            rows.append(
-                (
-                    "Uploads",
-                    StateMark(
-                        glyph: uploads.lastError != nil ? .flag : pending || unknown ? .off : .ok,
-                        word: uploads.lastError != nil ? "Failing" : pending ? waiting : unknown ? "Unknown" : "Fine")
-                ))
             rows.append(
                 (
                     "Audio waiting on the phone",
@@ -77,39 +60,57 @@ struct DiagnosticsView: View {
                             ? DurationText.string(held.phoneDuration, width: .wide) : unknown ? "Unknown" : "None")
                 ))
         } else if sync.isPaired, capture.hasKnownPendant {
-            rows.append(("Uploads", StateMark(glyph: .off, word: "Not started")))
             rows.append(("Audio waiting on the phone", StateMark(glyph: .off, word: "Unknown")))
         }
         return rows
     }
 
+    private static func pendantMark(_ capture: CaptureStore) -> StateMark {
+        let isConnected = if case .ready = capture.shown.connection { true } else { false }
+        let liveOmi = isConnected && capture.shown.deviceKind == .omi && capture.shown.isOmiLive
+        let resting = capture.guidanceKind == .omi && capture.shown.completedBatchAt != nil
+        return StateMark(
+            glyph: isConnected || resting ? .ok : .off,
+            word: liveOmi ? "Live audio" : resting ? "Between syncs" : isConnected ? "Connected" : "Not connected")
+    }
+
+    /// Nil when there is nothing to upload from: no pendant this phone knows.
+    private static func uploadsMark(_ sync: SyncStore, _ capture: CaptureStore) -> StateMark? {
+        guard let uploads = sync.uploads else {
+            return sync.isPaired && capture.hasKnownPendant ? StateMark(glyph: .off, word: "Not started") : nil
+        }
+        if uploads.lastError != nil { return StateMark(glyph: .flag, word: "Failing") }
+        let held = whatIsNotOnTheMac(backlog: capture.shown.backlog, uploads: uploads, now: .now)
+        if held.phoneDuration > .zero {
+            return StateMark(
+                glyph: .off,
+                word: DerivedAudioWorker.allowsSpeech() ? "Waiting to send" : "Waiting for iPhone to cool")
+        }
+        return held.isPhoneUnknown ? StateMark(glyph: .off, word: "Unknown") : StateMark(glyph: .ok, word: "Fine")
+    }
+
+    /// What these same readings add up to, for a row that opens them; nil when one is neither fine nor failing.
+    static func summary(life: LifeStore, sync: SyncStore, capture: CaptureStore) -> String? {
+        let marks = [
+            life.link.mark, sync.link.mark, capture.hasKnownPendant ? pendantMark(capture) : nil,
+            uploadsMark(sync, capture),
+        ].compactMap(\.self)
+        if marks.contains(where: { $0.glyph == .flag }) { return "Needs attention" }
+        return marks.allSatisfy { $0.glyph == .ok } ? "Everything works" : nil
+    }
+
     private var version: String { "Build \(Bundle.main.buildWords) · iOS \(UIDevice.current.systemVersion)" }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
-            let readings = rows
-            let flagged = readings.filter { $0.mark.glyph == .flag }
-            Text(flagged.isEmpty ? "Current readings" : "Some readings need checking").font(.header)
-            Button("Run all checks") { checkAll() }
-                .buttonStyle(.pill(.filled, isBusy: isChecking))
-            readingsGroup(flagged, title: "Needs checking")
-            readingsGroup(readings.filter { $0.mark.glyph != .flag }, title: "Other readings")
-            Button(copied ? GlanceCopy.copied : "Copy report") {
-                UIPasteboard.general.string =
-                    ([version] + rows.map { "\($0.title): \($0.mark.word)" })
-                    .joined(separator: "\n")
-                copied = true
-            }
-            .task(id: copied) { await clearCopied() }
-            .buttonStyle(.pill(.quiet))
-            Text(version).font(.line).foregroundStyle(Palette.muted)
+        DiagnosticsReadings(
+            readings: rows, version: version, isChecking: isChecking, isCopied: copied, run: checkAll
+        ) {
+            UIPasteboard.general.string =
+                ([version] + rows.map { "\($0.title): \($0.mark.word)" })
+                .joined(separator: "\n")
+            copied = true
         }
-    }
-
-    private func readingsGroup(_ readings: [(title: String, mark: StateMark)], title: String) -> some View {
-        RowGroup(label: title, surface: .page) {
-            ForEach(readings, id: \.title) { row in Row(title: row.title) { row.mark } }
-        }
+        .task(id: copied) { await clearCopied() }
     }
 
     private func runAll() async {

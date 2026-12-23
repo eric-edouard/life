@@ -1092,7 +1092,7 @@ export function agentsPage(rawState, memoryHtml = "") {
     '<p class="lead">Manage the accounts your agents run on and the account Life uses for memory.</p>';
   const summary = overviewTileOf(aiOverviewOf(rawState));
   const heading =
-    '<h3 class="grp">Agent accounts<small>If you have several, pick one in Settings › Agents › Agents run on.</small></h3>';
+    '<h3 class="grp">Agent accounts<small>If you have several, pick one in Settings › AI usage › Agent AI.</small></h3>';
   const memory = `<h3 class="grp">Memory and summaries</h3>${memoryHtml}`;
   const { flows } = /** @type {{ flows?: { ai?: { running?: boolean } } }} */ (
     rawState ?? {}

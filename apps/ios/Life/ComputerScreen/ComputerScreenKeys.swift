@@ -16,7 +16,7 @@ struct ComputerScreenKeys: View {
                 if hands.isTyping { keys } else { Spacer() }
                 if screen.displays.count > 1 { displays }
                 if screen.canControl {
-                    GlassKey(label: hands.isTyping ? "Done" : "Type") {
+                    ComputerScreenKey(label: hands.isTyping ? "Done" : "Type") {
                         hands.isTyping.toggle()
                     } mark: {
                         Text(hands.isTyping ? "Done" : "Type").font(.bodyStrong).fixedSize()

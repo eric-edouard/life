@@ -16,7 +16,7 @@ import { hostPlatform } from "../platform/host-platform";
 import { isSetUp } from "./init";
 
 // Setup's progress, reported to Life's developer while setup is unfinished (`reporting.setup`, on until he refuses it on
-// setup's first screen or in Settings → General). Windows reports from the page server, Life.app through its helper.
+// setup's first screen or in Settings → Privacy → Usage and diagnostics). Windows reports from the page server, Life.app through its helper.
 
 /** The setup commands as reported: an allowlisted command's fixed first words, never its arguments. */
 const SETUP_REPORT_COMMANDS = [
@@ -263,7 +263,7 @@ export function createSetupReporter(deps: Partial<SetupReportingDeps> = {}) {
   let lastStep: SetupStep | undefined;
   const supervisorSaid = new Set<string>();
   // Privacy: only `setupCaptureOf`'s fixed fields and the switch's random ID, to PostHog EU (`sendToDeveloper`). Turn it off
-  // on setup's first screen or in Settings → General (`reporting.setup`); it stops itself once setup is finished.
+  // on setup's first screen or in Settings → Privacy → Usage and diagnostics (`reporting.setup`); it stops itself once setup is finished.
   // Nothing leaves before his Start: that press alone (the first page's step) draws the ID every other event needs.
   const emit = (event: SetupEvent, fields: SetupProperties = {}): boolean => {
     try {

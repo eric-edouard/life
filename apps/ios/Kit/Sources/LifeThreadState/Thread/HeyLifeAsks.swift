@@ -984,7 +984,8 @@ public struct HeyLifeAsks: Equatable, Sendable {
     /// An answer's first line as he reads it, without Markdown's marks or a link's address, never code or a table: his
     /// computer sends the same (`firstLineOf`, `live-activities.ts`).
     static func firstLine(_ answer: String) -> String? {
-        guard let parsed = try? AttributedString(markdown: answer) else {
+        let parsed: AttributedString
+        do { parsed = try AttributedString(markdown: answer) } catch {
             return words(answer.split(whereSeparator: \.isNewline).first.map(String.init))
         }
         for (block, range) in parsed.runs[\.presentationIntent] where block.map(isProse) ?? true {

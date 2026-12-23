@@ -203,6 +203,85 @@ public enum Metrics {
     /// A settings row outside a grouped list: one line or two, at least this tall.
     public static let settingsRow: CGFloat = 52
 
+    /// Settings' pages and what they draw.
+    public enum Settings {
+        /// The one choice inside its glass track.
+        public static let choice: CGFloat = 48
+        /// About one letter of its label, and the track's room on the narrowest phone.
+        public static let choiceLetter: CGFloat = 7.9
+        public static let choiceRoom: CGFloat = 320
+        public static let row: CGFloat = 58
+        /// The field for his own words: three lines.
+        public static let words: CGFloat = 90
+        /// "Ask for any change".
+        public static let askPill: CGFloat = 54
+        /// The first screen's row of things, and each one's height or width in it.
+        public static let scene: CGFloat = 176
+        public static let pendant: CGFloat = 146
+        public static let handset: CGFloat = 122
+        public static let laptop: CGFloat = 136
+        /// An area's tile and the picture in it.
+        public static let tile: CGFloat = 158
+        public static let tilePicture: CGFloat = 78
+        public static let tileRadius: CGFloat = 26
+        public static let tileMark: CGFloat = 12
+        /// The lock screen: its frame, its screen's corner, its notch, a notification and Life's mark in it.
+        public static let lockScreen: CGFloat = 332
+        public static let lockFrame: CGFloat = 8
+        public static let lockRadius: CGFloat = 46
+        public static let lockScreenRadius: CGFloat = 38
+        public static let notchWidth: CGFloat = 74
+        public static let notchHeight: CGFloat = 16
+        public static let lockTop: CGFloat = 34
+        public static let banner: CGFloat = 38
+        public static let bannerRadius: CGFloat = 13
+        public static let bannerMark: CGFloat = 24
+        public static let bannerMarkRadius: CGFloat = 7
+        /// A task's bar, on its page and in the tile.
+        public static let bar: CGFloat = 14
+        public static let tileBar: CGFloat = 18
+        /// An AI account's bar, on its page and in the tile.
+        public static let usageBar: CGFloat = 16
+        public static let usageTileBar: CGFloat = 14
+        public static let usageWindowBar: CGFloat = 12
+        /// A month's bars, and one bar.
+        public static let monthBars: CGFloat = 96
+        public static let monthBar: CGFloat = 20
+        /// The month's spending under its limit.
+        public static let spending: CGFloat = 150
+        /// A typed amount beside its name.
+        public static let amount: CGFloat = 176
+        /// Where an example's words go: the AI's mark, and the words beside it.
+        public static let flowMark: CGFloat = 72
+        public static let flowWords: CGFloat = 112
+        /// The broken link between two things.
+        public static let link: CGFloat = 96
+        public static let linkHeight: CGFloat = 10
+        public static let linkEnd: CGFloat = 34
+        public static let chain: CGFloat = 150
+        public static let linkedLaptop: CGFloat = 96
+        public static let linkedThing: CGFloat = 84
+        /// What he shares: a source's tile and its column, a source and the computer on the map, the lines in and out.
+        public static let sourceIcon: CGFloat = 58
+        public static let sourceTile: CGFloat = 76
+        public static let mapIcon: CGFloat = 30
+        public static let mapDisc: CGFloat = 52
+        public static let mapLaptop: CGFloat = 190
+        public static let mapInflow: CGFloat = 52
+        public static let mapOutflow: CGFloat = 90
+        /// One column of switches.
+        public static let switchColumn: CGFloat = 58
+        /// Computer's page: the laptop, its round keys, the sleep sheet's laptop and the day in 24 bars.
+        public static let computer: CGFloat = 240
+        public static let roundKey: CGFloat = 62
+        public static let sleepLaptop: CGFloat = 150
+        public static let hours: CGFloat = 108
+        /// The pendant and the phone on their own pages, and where speech goes at its widest.
+        public static let pendantOnPage: CGFloat = 276
+        public static let phoneOnPage: CGFloat = 230
+        public static let speech: CGFloat = 420
+    }
+
     /// Life's compact tab bar under the field.
     public enum CompactTab {
         /// The pill behind the selected tab, as ChatGPT's app draws it (owner, 23 Dec 2026).

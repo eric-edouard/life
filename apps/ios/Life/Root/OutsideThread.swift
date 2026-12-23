@@ -23,6 +23,21 @@ enum OutsideThread {
     case ownerVoiceClips(OwnerVoiceClipsPresentation)
     /// Over Settings: what one setting is (its "i").
     case settingInfo(Setting.Info)
+    /// Over Settings: one setting, or a few read as one, changed in place.
+    case settingDetail(SettingDetail)
+    /// Over Computer: putting it to sleep, `slept` once it went; its backup; its updates.
+    case computerSleepNow(slept: () -> Void)
+    case computerBackup, computerUpdates
+    /// Over AI usage: an account, a saved reset, a limit, a model (`AISheetView`).
+    case aiSheet(AISheet)
+    /// An exception or an instruction in his own words, read, changed or added.
+    case ownWords(OwnWords)
+    /// Over a page of Privacy: one source, one connected app, a new one, or the other services.
+    case privacySheet(PrivacySheet)
+    /// Over Settings: how one kind of notification reads, and part of the thread's text and spacing.
+    case notificationWording(WordingKind), textPart(TextPart)
+    /// "Ask for any change", zoomed out of its pill.
+    case settingsAsk(SettingsAsk)
     /// Full-screen Ask view (pushed from a chat link, or opened immediately from a push notification).
     case ask(AskPresentation)
     /// Full-screen Matter view (from a chat link, ask breadcrumb, or profile).
@@ -63,7 +78,7 @@ enum OutsideThread {
     case forward(ForwardPresentation)
     /// Alternative pairing options sheet (iPhone Camera app or paste pairing link).
     case pairOtherOptions
-    /// The component gallery, as its own screen (Settings › Developer tools).
+    /// The component gallery, as its own screen (Settings → Computer → More → Developer).
     case gallery
     /// "Working on": what his agents are doing now, zoomed out of the agents' pill (`AgentWorkPage`).
     case agentWork
@@ -113,7 +128,9 @@ extension OutsideThread: TabbedPage {
     /// draft edit untouched below it.
     var isFieldPage: Bool {
         switch self {
-        case .file, .artifact, .pendant, .settings, .settingsPage: false
+        case .file, .artifact, .pendant, .settings, .settingsPage, .settingDetail, .aiSheet, .ownWords, .settingsAsk,
+            .privacySheet, .computerSleepNow, .computerBackup, .computerUpdates, .notificationWording, .textPart:
+            false
         default: true
         }
     }
@@ -275,7 +292,7 @@ struct OverlayPage: View {
             case .agentWork: AgentWorkPage()
             case .pendant: PendantView()
             case .settings(let initial): SettingsScreen(initial: initial, isPushed: true)
-            case .settingsPage(let page): SettingsSubpageView(page: page)
+            case .settingsPage(let page): SettingsPageView(page: page)
             default: EmptyView()
             }
         }
@@ -384,6 +401,18 @@ private struct ModalLevel: ViewModifier {
             OwnerVoiceClipsSheet(presentation: presentation) { door.closeModal(from: level) }
                 .sheetStack()
         case .settingInfo(let info): SettingInfoSheet(info: info)
+        case .settingDetail(let detail): SettingDetailSheet(detail: detail) { door.closeModal(from: level) }
+        case .computerSleepNow(let slept): ComputerSleepSheet(slept: slept) { door.closeModal(from: level) }
+        case .computerBackup: BackupSheet { door.closeModal(from: level) }
+        case .computerUpdates: UpdatesSheet { door.closeModal(from: level) }
+        case .aiSheet(let sheet): AISheetView(sheet: sheet) { door.closeModal(from: level) }
+        case .ownWords(let own): OwnWordsSheet(own: own) { door.closeModal(from: level) }
+        case .privacySheet(let sheet): PrivacySheetView(sheet: sheet) { door.closeModal(from: level) }
+        case .notificationWording(let kind):
+            NotificationWordingSheet(kind: kind) { door.closeModal(from: level) }
+        case .textPart(let part): TextPartSheet(part: part) { door.closeModal(from: level) }
+        case .settingsAsk(let ask):
+            SettingsAskScreen(ask: ask) { door.closeModal(from: level) }
         case .pendantPair: PairPendantSheet().sheetStack()
         case .pendantLightGuide: LightGuide().sheetStack()
         case .pendantReplace:

@@ -3,7 +3,7 @@ import LifeUI
 import LifeWire
 import SwiftUI
 
-/// Reconnects a signed-out messaging bridge from Settings → Messaging (`reconnect_messaging_network`).
+/// Reconnects a signed-out messaging bridge from Settings’ Messaging networks (`reconnect_messaging_network`).
 internal struct NetworkReconnectPage: View {
     internal let source: String
     internal let label: String

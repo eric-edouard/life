@@ -18,10 +18,20 @@ struct UpdatesPage: View {
     @State private var expandedNotes = false
     @State private var distributionChannel: DistributionChannel = .unknown
 
-    private enum DistributionChannel {
+    /// Where this app came from, only as StoreKit verified it.
+    enum DistributionChannel {
         case appStore
         case testFlight
         case unknown
+
+        static func read() async -> Self {
+            do {
+                guard case .verified(let app) = try await AppTransaction.shared else { return .unknown }
+                return app.environment == .sandbox ? .testFlight : .appStore
+            } catch {
+                return .unknown
+            }
+        }
     }
 
     private var device: String { updates.deviceLabel }
@@ -97,7 +107,7 @@ struct UpdatesPage: View {
         }
         .task(id: life.pairedLife) { await followWhileOpen() }
         .task {
-            await detectDistributionChannel()
+            distributionChannel = await DistributionChannel.read()
         }
         .onChange(of: headline) { _, next in
             UIAccessibility.post(notification: .announcement, argument: next)
@@ -109,13 +119,6 @@ struct UpdatesPage: View {
         switch progress.unit {
         case .bytes: return phase == .downloading
         case .steps: return phase == .checking
-        }
-    }
-
-    private func detectDistributionChannel() async {
-        guard let result = try? await AppTransaction.shared else { return }
-        if case .verified(let tx) = result {
-            distributionChannel = (tx.environment == .sandbox) ? .testFlight : .appStore
         }
     }
 

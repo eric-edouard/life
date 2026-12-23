@@ -516,7 +516,7 @@ struct OnboardingFlowView: View {
         .frame(maxWidth: .infinity)
     }
 
-    /// Developer reporting, shown once: on by default, one switch over Life's two (Settings › General keeps each).
+    /// Developer reporting, shown once: on by default, one switch over Life's two (Settings › Privacy keeps each).
     private var reportingSwitch: some View {
         HStack(spacing: Metrics.Spacing.m) {
             Text("Share usage and error reports with Life’s developer. Never your words or recordings.")

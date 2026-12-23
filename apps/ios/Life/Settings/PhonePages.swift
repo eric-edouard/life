@@ -7,9 +7,6 @@ import SwiftUI
 /// The pages Settings holds on the phone itself, not settings of Life's: how it reaches the Mac and the server, what it
 /// allows. `settings/<page>` opens one.
 extension PhonePage {
-    /// The root's rows, in order (Pair opens from Connection and from pairing links).
-    static let listed: [PhonePage] = [.permissions, .connection, .diagnostics, .phoneBackup]
-
     var title: String {
         switch self {
         case .permissions: "This phone allows"
@@ -30,40 +27,18 @@ extension PhonePage {
         }
     }
 
-    @ViewBuilder func view(open: @escaping (PhonePage) -> Void) -> some View {
-        let page = SettingsScroll {
-            switch self {
-            case .permissions: PermissionsPage()
-            case .connection: ConnectionsPage { open(.pair) }
-            case .diagnostics: DiagnosticsView()
-            case .phoneBackup: BackupView()
-            case .pair: PairingCard()
-            }
-        }
-        .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
+    @ViewBuilder var view: some View {
         switch self {
-        case .connection: page.notesOpening(.connection)
-        case .diagnostics: page.notesOpening(.diagnostics)
-        default: page
+        case .connection: ComputerConnectionPage()
+        case .diagnostics: DiagnosticsPage()
+        case .permissions: page { PermissionsPage() }
+        case .phoneBackup: page { BackupView() }
+        case .pair: page { PairingCard() }
         }
     }
-}
 
-/// Life and the server, the one that doesn't answer first.
-private struct ConnectionsPage: View {
-    let pair: () -> Void
-    @Environment(LifeStore.self) private var life
-    @Environment(SyncStore.self) private var sync
-
-    var body: some View {
-        let serverFirst = life.link.mark.glyph != .flag && sync.link.mark.glyph == .flag
-        ForEach(serverFirst ? [Connection.server, .life] : [.life, .server], id: \.self) { connection in
-            VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-                Text(connection.name).font(.threadStrong).padding(.horizontal, Metrics.Spacing.l)
-                    .accessibilityAddTraits(.isHeader)
-                ConnectionPage(connection: connection, onPair: pair)
-            }
-        }
+    private func page(@ViewBuilder _ content: () -> some View) -> some View {
+        SettingsScroll(content: content).navigationTitle(title).navigationBarTitleDisplayMode(.inline)
     }
 }
 

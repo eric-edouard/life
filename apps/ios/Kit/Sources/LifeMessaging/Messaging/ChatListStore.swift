@@ -68,6 +68,9 @@ public final class ChatListStore {
     /// His signals switches here (`ChatMarkKey.signal`), shown until the list's next read once each run settled
     /// (`settleSettings`).
     var signalled: [ChatMarkKey: Bool] = [:]
+    /// What Life answered it kept of each network's switch, until a list read says so too.
+    @ObservationIgnored var signalsKept: [ChatMarkKey: Bool] = [:]
+    @ObservationIgnored let signalSaves = SettingSaves()
     /// His chat filters turned on or off here, by id, shown until the list's next read once each run settled
     /// (`settleSettings`).
     var filtersTurned: [String: Bool] = [:]
@@ -358,7 +361,7 @@ public final class ChatListStore {
         (read, rows, pages, cursorsAsked, chatsReadHere, typing, isReadingEarlier, marked) = (
             ReadState(), [], [], [], [], [:], false, [:]
         )
-        (notified, signalled, filtersTurned, reading) = ([:], [:], [:], nil)
+        (notified, signalled, signalsKept, filtersTurned, reading) = ([:], [:], [:], [:], nil)
         (shape.sources, readShape, base, isStandingIn, appearedEarly) = (nil, nil, [:], false, nil)
     }
 

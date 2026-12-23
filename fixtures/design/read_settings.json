@@ -62,11 +62,11 @@
     {
       "choices": [
         {
-          "label": "Apple on-device",
+          "label": "On your phone",
           "value": "apple"
         },
         {
-          "label": "Mac",
+          "label": "On your computer",
           "value": "host"
         }
       ],
@@ -75,8 +75,8 @@
       },
       "default": "apple",
       "info": {
-        "default": "Apple on-device, keeping dictation fast and on your iPhone unless it can't hear you.",
-        "effect": "Apple on-device transcribes locally on your iPhone; when it can't hear you, the recording goes once to your computer. Mac sends recorded dictation to your Mac's transcription pipeline instead.",
+        "default": "On your phone, fast and private unless it can't hear you.",
+        "effect": "On your phone transcribes with Apple's on-device speech; when it can't hear you, the recording goes once to your computer. On your computer sends recorded dictation there instead.",
         "note": "Switching to Mac sends field dictation audio to your Mac after you stop speaking.",
         "title": "Dictation",
         "what": "Chooses how Life turns spoken field dictation into text after you stop speaking."
@@ -338,12 +338,12 @@
           "value": "auto"
         },
         {
-          "label": "Dark",
-          "value": "dark"
-        },
-        {
           "label": "Light",
           "value": "light"
+        },
+        {
+          "label": "Dark",
+          "value": "dark"
         }
       ],
       "control": {
@@ -1500,15 +1500,15 @@
     {
       "choices": [
         {
-          "label": "Local only",
+          "label": "On your computer",
           "value": "local"
         },
         {
-          "label": "Local and cloud for other languages",
+          "label": "Cloud for some languages",
           "value": "hybrid"
         },
         {
-          "label": "Cloud only (whole audio)",
+          "label": "Cloud",
           "value": "mai"
         }
       ],
@@ -1517,11 +1517,11 @@
       },
       "default": null,
       "info": {
-        "default": "Local only, keeping audio on your Mac until you choose cloud transcription.",
-        "effect": "Local only keeps all audio on your Mac. Local and cloud keeps the six local languages on your Mac and sends any other identified language to the cloud, even if not ticked. Cloud only sends whole recordings. Clearing it returns to local only.",
+        "default": "On your computer, until you choose cloud transcription.",
+        "effect": "On your computer keeps all audio there. Cloud for some languages keeps the six languages your computer knows there and sends any other identified language to the cloud, even if not ticked. Cloud sends whole recordings. Clearing it returns to On your computer.",
         "note": "Cloud transcription requires an OpenRouter key and sends audio to Microsoft Azure via OpenRouter with zero retention required, billed by use. Vocabulary hints may include names.",
         "title": "Transcriber",
-        "what": "Chooses whether recordings stay on your Mac or use cloud transcription."
+        "what": "Chooses whether recordings stay on your computer or use cloud transcription."
       },
       "isChanged": false,
       "key": "voice.transcriber",

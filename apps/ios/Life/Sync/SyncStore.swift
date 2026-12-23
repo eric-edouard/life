@@ -529,6 +529,18 @@ final class SyncStore {
         }
     }
 
+    /// His "Back up now": a run, then the backup round it starts. Nil when nothing waits any more, else why.
+    func backUpNow() async -> String? {
+        guard isPaired else { return Self.notPaired }
+        guard mayBackUp else { return "Connect to Wi-Fi or a charger, then try again." }
+        run()
+        await current?.value
+        await backingUp?.value
+        if pull.hasFailed { return "Your computer didn’t answer. The recordings are safe on this phone." }
+        let packs = backup?.packs ?? 0
+        return packs == 0 ? nil : "Some recordings still wait on this phone. Life keeps trying."
+    }
+
     private static let importedAudioCheckedBuild = "importedAudioCheckedBuild"
 
     /// Drops the old app's recordings the server holds, after the backup round, once per build: a build asks again

@@ -1,7 +1,6 @@
 import LifeNavigation
 import LifeUI
 import SwiftUI
-import UIKit
 
 /// Life's compact tabs (owner, 9, 18, 21 and 23 Dec 2026): wherever the system has no vertical bar on the side (a
 /// standard iPhone, or the Duo open upright), the three tabs (Life, Inbox, Messaging) sit bare under the field, as in

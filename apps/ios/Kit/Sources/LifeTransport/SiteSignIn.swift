@@ -241,7 +241,7 @@ public enum SiteSignIn {
     }
 }
 
-/// Settings → Vault 1Password connection status and connect payload (`GET /vault/1password`,
+/// Settings → Privacy → Saved logins 1Password connection status and connect payload (`GET /vault/1password`,
 /// `POST /vault/1password/connect`, `POST /vault/1password/disconnect`). Never in `read_settings`.
 public enum VaultOnePassword {
     public struct Status: Decodable, Sendable, Equatable {

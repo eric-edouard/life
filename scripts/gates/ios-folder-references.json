@@ -99,6 +99,7 @@
     "Playback",
     "Root",
     "Sync",
+    "Thread",
     "Toasts"
   ],
   "Siri": ["Connector"],

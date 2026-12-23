@@ -96,11 +96,12 @@ internal struct SetupVoiceRenderedUITests {
         let (page, words): (Page, TeachVoiceWords) = try await open(answers)
         defer { page.close() }
         for (id, notice) in words.notices.sorted(by: { $0.key < $1.key }) {
-            answers.turns["notice"] = ["id": id, "line": "Downloading, 40%."]
+            let line = id == "failed" ? "Voice recognition setup stopped." : "Downloading, 40%."
+            answers.turns["notice"] = ["id": id, "line": line]
             page.setup.jump(to: .voice)
             await page.settle { page.setup.voice.notice?.id == id && page.says(notice.title) }
             #expect(page.says(notice.title), "\(id)")
-            #expect(page.says(notice.lead.replacingOccurrences(of: "{line}", with: "Downloading, 40%.")), "\(id)")
+            #expect(page.says(notice.lead.replacingOccurrences(of: "{line}", with: line)), "\(id)")
             #expect(page.says(words.sentence) == notice.isListening, "\(id)")
             if let button = notice.button { #expect(page.button(button) != nil, "\(id)") }
             try await page.capture("mac-voice-3-\(id)")

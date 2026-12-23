@@ -145,12 +145,7 @@ test("S2b P2 hand edit: 3-option draft card folds to 5 options on read, edits in
 });
 
 test("S2b P0 security: reserved Life option ids are refused on submission and Life's draft options never resolve to send even on legacy colliding JSONL", async () => {
-  for (const reservedId of [
-    "no-reply",
-    "discard",
-    "take-over",
-    "handle-it",
-  ]) {
+  for (const reservedId of ["no-reply", "discard", "take-over", "handle-it"]) {
     const ask = {
       ask: "Send reply to Nora",
       context: "Nora asked whether dinner is still on.",

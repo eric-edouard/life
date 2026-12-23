@@ -20,24 +20,24 @@
     "default": "apple",
     "choices": [
       {
-        "label": "Apple on-device",
+        "label": "On your phone",
         "value": "apple"
       },
       {
-        "label": "Mac",
+        "label": "On your computer",
         "value": "host"
       },
       {
-        "label": "Remote (MAI)",
+        "label": "Cloud",
         "value": "remote"
       }
     ],
     "info": {
       "title": "Dictation",
       "what": "Choose where Life transcribes your speech.",
-      "effect": "Apple on-device transcribes locally on your iPhone after you stop, without streaming. When it can't hear you (another language, a missing model), the recording goes once to your computer instead, which transcribes it as its own setting says. Mac streams live composer previews to Parakeet Ultra on your Mac with full voice-pipeline priority; finals follow your computer's hybrid mode for other languages when turned on, otherwise stay on Parakeet Ultra. Remote (MAI) streams composer dictation through your Mac to Microsoft MAI on Azure via OpenRouter with zero data retention.",
-      "default": "Apple on-device, keeping dictation fast and on your iPhone unless it can't hear you.",
-      "note": "With Mac or Remote (MAI) selected, the composer streams words as you speak and sends the full recording when you stop. Other fields send audio only when you stop. Remote (MAI) requires an OpenRouter key on your Mac."
+      "effect": "On your phone transcribes with Apple's on-device speech after you stop. When it can't hear you (another language, a missing model), the recording goes once to your computer instead, which transcribes it as Speech to text says. On your computer shows words as you speak, and follows Speech to text for other languages. Cloud sends what you dictate through your computer to Microsoft, through OpenRouter with zero data retention.",
+      "default": "On your phone, fast and private unless it can't hear you.",
+      "note": "Cloud needs OpenRouter connected on your computer."
     },
     "rules": ["typed", "leaves"]
   },
@@ -314,12 +314,12 @@
         "value": "auto"
       },
       {
-        "label": "Dark",
-        "value": "dark"
-      },
-      {
         "label": "Light",
         "value": "light"
+      },
+      {
+        "label": "Dark",
+        "value": "dark"
       }
     ],
     "info": {
@@ -586,20 +586,20 @@
     "default": "local",
     "choices": [
       {
-        "label": "On your Mac",
+        "label": "On your computer",
         "value": "local"
       },
       {
-        "label": "MAI",
+        "label": "Cloud",
         "value": "mai"
       }
     ],
     "info": {
       "title": "Transcribe “Hey Life” with",
       "what": "Chooses where Life transcribes what you say after “Hey Life” when your phone marks it. It takes effect once your phone's Life app supports it.",
-      "effect": "On your Mac keeps that audio on your Mac. MAI sends only that part of the recording, from “Hey Life” to the end of its block, to Microsoft MAI on Azure through OpenRouter with zero data retention, billed by use. Your Mac transcribes it first either way, so MAI adds a few seconds; if MAI can't answer within 5 seconds or fails, your Mac's words are used.",
-      "default": "On your Mac, so nothing leaves your Mac.",
-      "note": "MAI needs an OpenRouter key on your Mac and “Hear “Hey Life” on your phone” turned on. Your vocabulary, which may include names, goes with the audio."
+      "effect": "On your computer keeps that audio there. Cloud sends only that part of the recording, from “Hey Life” to the end of its block, to Microsoft through OpenRouter with zero data retention, billed by use. Your computer transcribes it first either way, so Cloud adds a few seconds; if Cloud can't answer within 5 seconds or fails, your computer's words are used.",
+      "default": "On your computer, so nothing leaves it.",
+      "note": "Cloud needs OpenRouter connected on your computer and “Hear “Hey Life” on your phone” turned on. Your vocabulary, which may include names, goes with the audio."
     },
     "rules": ["leaves"],
     "needs": "pendant"
@@ -1304,7 +1304,7 @@
       "title": "Models and effort",
       "what": "Sets the preferred model and reasoning effort for each agent program.",
       "effect": "Higher effort improves hard tasks at higher cost and latency; lower effort makes quick tasks faster.",
-      "default": "Claude: Opus 5.5 at medium. Codex: GPT-6.3-Astra at medium. Pi: DeepSeek V4.1. Another program: its own default."
+      "default": "Claude: Sonnet 5.6 at medium. Codex: GPT-6.3-Astra at medium. Pi: DeepSeek V4.1. Another program: its own default."
     }
   },
   {
@@ -1607,23 +1607,23 @@
     "default": null,
     "choices": [
       {
-        "label": "Local only",
+        "label": "On your computer",
         "value": "local"
       },
       {
-        "label": "Local and cloud for other languages",
+        "label": "Cloud for some languages",
         "value": "hybrid"
       },
       {
-        "label": "Cloud only (whole audio)",
+        "label": "Cloud",
         "value": "mai"
       }
     ],
     "info": {
       "title": "Transcriber",
-      "what": "Chooses whether recordings stay on your Mac or use cloud transcription.",
-      "effect": "Local only keeps all audio on your Mac. Local and cloud keeps the six local languages on your Mac and sends any other identified language to the cloud, even if not ticked. Cloud only sends whole recordings. Clearing it returns to local only.",
-      "default": "Local only, keeping audio on your Mac until you choose cloud transcription.",
+      "what": "Chooses whether recordings stay on your computer or use cloud transcription.",
+      "effect": "On your computer keeps all audio there. Cloud for some languages keeps the six languages your computer knows there and sends any other identified language to the cloud, even if not ticked. Cloud sends whole recordings. Clearing it returns to On your computer.",
+      "default": "On your computer, until you choose cloud transcription.",
       "note": "Cloud transcription requires an OpenRouter key and sends audio to Microsoft Azure via OpenRouter with zero retention required, billed by use. Vocabulary hints may include names."
     },
     "rules": ["developer", "leaves"]

@@ -114,7 +114,7 @@ export const PROVIDER_FAILURE = {
   permission_error:
     "The AI provider denied access. Check your sign-in and permissions under AI accounts on your computer.",
   validation_error:
-    "The AI provider rejected this request. Check the model in Settings › Agents or rephrase the request.",
+    "The AI provider rejected this request. Check the model in Settings › AI usage or rephrase the request.",
 };
 export const RUN_FAILURE = {
   ...PROVIDER_FAILURE,
@@ -399,7 +399,7 @@ export function presentPrePromptRefusal(refusal: PrePromptRefusal): {
         action: "open_agents_settings",
         canContinue: false,
         isBlocked: false,
-        text: "Ask Life is set to a different account than this session. Choose one in Settings › Agents.",
+        text: "Ask Life is set to a different account than this session. Choose one in Settings › AI usage.",
       };
     case "model_unavailable":
       return {
