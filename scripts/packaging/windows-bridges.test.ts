@@ -3,7 +3,11 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { licencesOf, strayLibrariesOf } from "./windows-bridges";
+import {
+  closingBeforeRename,
+  licencesOf,
+  strayLibrariesOf,
+} from "./windows-bridges";
 
 const imports = (...names: string[]) =>
   names.map((name) => `\tDLL Name: ${name}\n`).join("");
@@ -39,4 +43,14 @@ it("a bridge carries every licence text of what it is made of", async () => {
   } finally {
     await rm(dir, { force: true, recursive: true });
   }
+});
+
+it("LINE closes its config before Windows renames it, and says when that is no longer needed", () => {
+  const write = "\t\t_, err = tempFile.Write(output)\n";
+  const fixed = closingBeforeRename(`before\n${write}after\n`);
+  expect(fixed).toBe(`before\n${write}\t\t_ = tempFile.Close()\nafter\n`);
+  expect(() => closingBeforeRename(fixed)).toThrow("remove Life's own change");
+  expect(() => closingBeforeRename("another file")).toThrow(
+    "remove Life's own change"
+  );
 });

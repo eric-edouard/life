@@ -82,7 +82,7 @@ jobs:
       matrix:
         mode: [desktop, recovery]
     runs-on: windows-latest
-    timeout-minutes: 65
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -148,7 +148,7 @@ jobs:
     name: Verify Windows Codex signature & loopback
     if: inputs.release == ''
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
       PINNED_CLI: node_modules/@openai/codex-win32-x64/vendor/x86_64-pc-windows-msvc/bin/codex.exe
     steps:
@@ -579,7 +579,7 @@ jobs:
     needs: [t3-lookup, t3-stage]
     if: "!cancelled() && needs.t3-lookup.result == 'success' && (needs.t3-stage.result == 'success' || needs.t3-stage.result == 'skipped')"
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

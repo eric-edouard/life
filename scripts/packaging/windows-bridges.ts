@@ -32,6 +32,26 @@ export const WINDOWS_BRIDGE_CACHE = join(
   "../../dist/windows-cache"
 );
 
+const LINE = "cmd/matrix-line";
+/** The library LINE's bridge saves its config with, and the file of it that Life changes on Windows. */
+const LINE_LIBRARY = "go.mau.fi/util";
+const LINE_CHANGED = join("configupgrade", "upgrade.go");
+const WRITES = "\t\t_, err = tempFile.Write(output)\n";
+const CLOSES = "\t\t_ = tempFile.Close()\n";
+
+/**
+ * `source` closing the file it wrote before it takes the config's place, as the library does since v0.11.1: Windows
+ * renames no open file, so LINE's bridge could not be set up. Throws once LINE's own version no longer needs it.
+ */
+export function closingBeforeRename(source: string) {
+  if (source.split(WRITES).length !== 2 || source.includes(CLOSES)) {
+    throw new Error(
+      `LINE's ${LINE_LIBRARY} changed: remove Life's own change to it, or write it again`
+    );
+  }
+  return source.replace(WRITES, WRITES + CLOSES);
+}
+
 const IMPORTED = /DLL Name: (\S+)/gu;
 /** The libraries every Windows 10 and later has, among those a Go program with SQLite asks for. */
 const WINDOWS_LIBRARY = /^(?:api-ms-win-crt-[a-z]+-l1-1-0|kernel32)\.dll$/iu;
@@ -94,6 +114,7 @@ function windowsBridges(
       GOWORK: "off",
     }
   );
+  const changed = join(toolsDir, "line-upgrade.go");
   return {
     check: async (file, { cmd, src }) => {
       const stray = strayLibrariesOf(
@@ -111,13 +132,38 @@ function windowsBridges(
       );
       const dirs = new Set(modules.split(/\r?\n/u).filter(Boolean));
       dirs.delete(src);
+      const licences = await licencesOf([src, goRoot, ...dirs]);
       await writeFile(
         licenceFileOf(file),
-        await licencesOf([src, goRoot, ...dirs])
+        cmd === LINE
+          ? `${licences}\n==== ${LINE_LIBRARY}: ${LINE_CHANGED}, as Life changed it (one line, so Windows can save the config)\n\n${await readFile(changed, "utf-8")}`
+          : licences
       );
     },
     exe: ".exe",
-    key: () => Promise.resolve([GO, GCC]),
+    flags: async ({ cmd, src }) => {
+      if (cmd !== LINE) {
+        return [];
+      }
+      const options = { cwd: src, env, timeout: 300_000 };
+      await execOk([go, "mod", "download", LINE_LIBRARY], options);
+      const library = await execOk(
+        [go, "list", "-m", "-f", "{{.Dir}}", LINE_LIBRARY],
+        options
+      );
+      const original = join(library.trim(), LINE_CHANGED);
+      const overlay = join(toolsDir, "line-overlay.json");
+      await writeFile(
+        changed,
+        closingBeforeRename(await readFile(original, "utf-8"))
+      );
+      await writeFile(
+        overlay,
+        JSON.stringify({ Replace: { [original]: changed } })
+      );
+      return [`-overlay=${overlay}`];
+    },
+    key: () => Promise.resolve([GO, GCC, CLOSES]),
     tools: async () => {
       await unpack(GO, toolsDir);
       await unpack(GCC, toolsDir);
@@ -145,6 +191,9 @@ export async function stageWindowsBridges(
     ...built.map(({ cachedBin, name }) =>
       copyFile(licenceFileOf(cachedBin), join(licences, `${name}.txt`))
     ),
-    writeFile(join(licences, "NOTICE.txt"), `${bridgeNotices().join("\n")}\n`),
+    writeFile(
+      join(licences, "NOTICE.txt"),
+      `${bridgeNotices().join("\n")}\nLINE's bridge has one line of its library ${LINE_LIBRARY} (MPL 2.0) changed; the changed file ends line.txt.\n`
+    ),
   ]);
 }

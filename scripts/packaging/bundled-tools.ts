@@ -252,6 +252,8 @@ export interface BridgeTarget {
   ) => Promise<unknown>;
   /** The program's file ending. */
   exe: "" | ".exe";
+  /** Go's flags that this one bridge needs more than the others. */
+  flags?: (built: { cmd: string; src: string }) => Promise<string[]>;
   /** What the build depends on beside the source and `BRIDGE_GO_BUILD`: a change of any builds again. */
   key: () => Promise<unknown[]>;
   /** Go and the environment it builds in, asked for only when something is built. */
@@ -296,11 +298,11 @@ const buildUncachedBridges = async (
   for (const { cachedBin, cmd, src } of uncached) {
     const partial = `${cachedBin}.partial`;
     await rm(partial, { force: true });
-    await execOk([go, ...BRIDGE_GO_BUILD, "-o", partial, `./${cmd}`], {
-      cwd: src,
-      env,
-      timeout: 1_800_000,
-    });
+    const flags = (await target.flags?.({ cmd, src })) ?? [];
+    await execOk(
+      [go, ...BRIDGE_GO_BUILD, ...flags, "-o", partial, `./${cmd}`],
+      { cwd: src, env, timeout: 1_800_000 }
+    );
     await target.check(partial, { cmd, src });
     await rename(partial, cachedBin);
   }
