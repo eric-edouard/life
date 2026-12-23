@@ -10,6 +10,7 @@ import { isAlone, S as setupState } from "./setup-state.js";
  *   saveWhy: string,
  *   screenAccess: Record<Check, "done" | "missing" | "refused"> | null,
  *   screenAsked: Check[],
+ *   screenTurnedOn: boolean,
  *   settings: { host?: { screenOnPhone?: boolean }, voice?: { listensToCalls?: boolean } },
  * }} ScreenState */
 
@@ -132,18 +133,23 @@ export function createComputerScreen(ctx) {
   const answered = () =>
     busy("Saving…", async () => {
       if (isChosen() && nextPart() === undefined) {
-        // His calls are heard only through the computer's sound; a microphone he refused leaves the other side.
-        const listens = isOn("screen_recording");
-        if (
-          (S.settings.voice?.listensToCalls === true) === listens ||
-          (await writeSetting("voice.listensToCalls", listens))
-        ) {
+        // Only his "Turn it on" turns his calls on (or setup, where he never answered): a page that was on when it opened
+        // leaves them as they are.
+        const listens = S.settings.voice?.listensToCalls;
+        const turnsOn =
+          isOn("screen_recording") &&
+          listens !== true &&
+          (S.screenTurnedOn || (listens === undefined && !isAlone()));
+        if (!turnsOn || (await writeSetting("voice.listensToCalls", true))) {
           leave();
         }
         return;
       }
-      if (!isChosen() && !(await writeSetting("host.screenOnPhone", true))) {
-        return;
+      if (!isChosen()) {
+        if (!(await writeSetting("host.screenOnPhone", true))) {
+          return;
+        }
+        S.screenTurnedOn = true;
       }
       if (S.screenAccess === null) {
         await read();
@@ -173,6 +179,7 @@ export function createComputerScreen(ctx) {
 
   async function enter() {
     S.screenAsked = [];
+    S.screenTurnedOn = false;
     await read();
     draw();
   }

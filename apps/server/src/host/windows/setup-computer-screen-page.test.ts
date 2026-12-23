@@ -31,11 +31,14 @@ afterAll(async () => {
 });
 
 /** The page over a made-up PC: `isMicOff` is Windows' own switch, which only the PC's Settings turns on. */
-async function open({ isMicOff = false, isStarted = false } = {}) {
+async function open({
+  isMicOff = false,
+  isStarted = false,
+  settings = {} as Record<string, Record<string, unknown>>,
+} = {}) {
   if (!browser) {
     throw new Error("Chrome was checked before opening the page");
   }
-  const settings: Record<string, Record<string, unknown>> = {};
   const pc = {
     isMicOff,
     ran: [] as string[],
@@ -165,6 +168,45 @@ test.skipIf(!browser)(
       state: "detached",
     });
     expect(pc.ran).toEqual([]);
+  },
+  30_000
+);
+
+test.skipIf(!browser)(
+  "a page already on when it opens: Done leaves his calls off, or on, exactly as he had them",
+  async () => {
+    for (const listensToCalls of [false, true, undefined]) {
+      const { page, pc } = await open({
+        isStarted: true,
+        settings: { host: { screenOnPhone: true }, voice: { listensToCalls } },
+      });
+      await go(page, "Done").click();
+      await page.getByText("Let your computer reach you").waitFor({
+        state: "detached",
+      });
+      expect(pc.ran).toEqual([]);
+      await page.close();
+    }
+  },
+  30_000
+);
+
+test.skipIf(!browser)(
+  "turned on from off on a PC set up already, Done turns his calls on",
+  async () => {
+    const { page, pc } = await open({
+      isStarted: true,
+      settings: { voice: { listensToCalls: false } },
+    });
+    await go(page, "Turn it on").click();
+    await go(page, "Done").click();
+    await page.getByText("Let your computer reach you").waitFor({
+      state: "detached",
+    });
+    expect(pc.ran).toEqual([
+      "settings set host.screenOnPhone true --setup",
+      "settings set voice.listensToCalls true --setup",
+    ]);
   },
   30_000
 );

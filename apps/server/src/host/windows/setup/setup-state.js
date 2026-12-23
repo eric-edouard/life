@@ -128,9 +128,10 @@ export const S = {
   qrFailed: false,
   reportWanted: null,
   returnStep: "",
-  // "Let your computer reach you": what Windows allows, and the parts asked on this visit, in order.
+  // "Let your computer reach you": what Windows allows, and the parts asked on this visit, in order, and whether he turned it on in it.
   screenAccess: null,
   screenAsked: [],
+  screenTurnedOn: false,
   rowWhy: {},
   saveWhy: "",
   settings: {},

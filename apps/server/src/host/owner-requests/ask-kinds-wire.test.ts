@@ -45,11 +45,12 @@ beforeEach(() => {
   rmSync(OWNER_REQUESTS, { force: true });
   setSettings({
     appointmentsCalendar: { account: "me@example.com", calendar: "Life" },
+    host: { screenOnPhone: true },
   });
 });
 afterEach(() => {
   rmSync(OWNER_REQUESTS, { force: true });
-  setSettings({ appointmentsCalendar: null });
+  setSettings({ appointmentsCalendar: null, host: null });
 });
 
 const NEEDS: Record<(typeof NEED_KINDS)[number], RequestNeed> = {

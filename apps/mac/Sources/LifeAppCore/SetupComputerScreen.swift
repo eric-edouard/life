@@ -62,14 +62,13 @@ extension Setup {
         isSavingScreen = true
         defer { isSavingScreen = false }
         if isScreenChosen, nextPart == nil {
-            // His calls are heard and his screen read only through that one permission; a microphone he refused leaves the
-            // other side of a call.
-            guard await writeRemembering(isAllowed(.screen)) else { return }
+            guard await rememberWhatHeTurnedOn() else { return }
             leaveScreen()
             return
         }
         if !isScreenChosen {
             guard await writeSetting("host.screenOnPhone", true) else { return }
+            host.defaults.set(true, forKey: Self.turnedScreenOn)
         }
         if screenAccess.isEmpty { await readScreenAccess() }
         if let nextPart { await ask(nextPart) }
@@ -92,21 +91,33 @@ extension Setup {
         if !isScreenAlone {
             isSavingScreen = true
             defer { isSavingScreen = false }
-            guard await writeSetting("host.screenOnPhone", false), await writeRemembering(false) else { return }
+            guard await writeSetting("host.screenOnPhone", false) else { return }
+            for (key, isOn) in remembering where isOn == true {
+                guard await writeSetting(key, false) else { return }
+            }
         }
         leaveScreen()
     }
 
     /// What it remembers: his calls, and the words on his screen.
-    private func writeRemembering(_ on: Bool) async -> Bool {
-        for (key, isOn) in [("voice.listensToCalls", listensToCalls), ("screen.remembersWords", remembersWords)]
-        where (isOn == true) != on {
-            guard await writeSetting(key, on) else { return false }
+    private var remembering: [(key: String, isOn: Bool?)] {
+        [("voice.listensToCalls", listensToCalls), ("screen.remembersWords", remembersWords)]
+    }
+
+    /// Turns on what the page promised, last: each comes through the screen's permission alone, and its helper would ask
+    /// macOS by itself before then. Only his "Turn it on" does it (or setup, where he never answered): a page that was on
+    /// when it opened leaves both as they are.
+    private func rememberWhatHeTurnedOn() async -> Bool {
+        guard isAllowed(.screen) else { return true }
+        let turnedOn = host.defaults.bool(forKey: Self.turnedScreenOn)
+        for (key, isOn) in remembering where isOn != true && (turnedOn || (isOn == nil && !isScreenAlone)) {
+            guard await writeSetting(key, true) else { return false }
         }
         return true
     }
 
     private func leaveScreen() {
+        host.defaults.removeObject(forKey: Self.turnedScreenOn)
         guard isScreenAlone else {
             advance()
             return

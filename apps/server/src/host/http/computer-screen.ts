@@ -13,7 +13,7 @@ import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { allowlistEnv, exec } from "../../core/proc";
-import { settings } from "../../core/settings";
+import { isScreenOnPhone } from "../../core/settings";
 import { isPairedClient } from "../connector/oauth-store";
 import { recordOwnerChange } from "../health/owner-changes";
 import { hostPlatform } from "../platform/host-platform";
@@ -172,7 +172,7 @@ export interface ComputerScreenDeps {
   /** The host ends the helper after this long without a word from the phone. */
   hearEveryMs: number;
   isLocked: () => Promise<boolean | null>;
-  /** His switch in Settings (`host.screenOnPhone`): on unless he turned it off. */
+  /** His switch in Settings (`host.screenOnPhone`): off until he turns it on. */
   isOn: () => boolean;
   isPaired: (clientId: string) => boolean;
   /** Milliseconds that only go forward. */
@@ -193,7 +193,7 @@ const DEPS: ComputerScreenDeps = {
   },
   hearEveryMs: 10_000,
   isLocked: hostPlatform.readIsLocked,
-  isOn: () => settings().host?.screenOnPhone !== false,
+  isOn: isScreenOnPhone,
   isPaired: isPairedClient,
   now: () => performance.now(),
   record: (what) =>

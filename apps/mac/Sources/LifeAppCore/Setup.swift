@@ -14,6 +14,8 @@ public final class Setup {
     public static let keptTicked = "setupTickedSources"
     public static let keptNeverSleep = "setupNeverSleep"
     public static let returningFromSettings = "setupReturningFromSettings"
+    /// He tapped "Turn it on" and has not left that page yet: kept through macOS' Quit & Reopen, gone with the window.
+    public static let turnedScreenOn = "setupTurnedScreenOn"
 
     /// Whether setup's last page was ever reached: from then on Life opens on the map, a phone paired or not.
     public static let reachedEnd = "setupReachedEnd"
@@ -383,6 +385,7 @@ public final class Setup {
 
     /// The window closed: nothing is read for it any more.
     public func pause() {
+        host.defaults.removeObject(forKey: Self.turnedScreenOn)
         pendingPageID = nil
         explicit = nil
         inSourceFlow = false

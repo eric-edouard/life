@@ -341,7 +341,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   metadata (both devices' IP addresses, their endpoint ids, when they connect and how much moves), never content,
   encrypted end to end between the two keys. An install that never pairs a phone sends it nothing. Off with the
   connector (`connector.off: true`).
-- To his own paired iPhone, over that same encrypted link alone, only while he has it open there: his computer's screen
+- To his own paired iPhone, over that same encrypted link alone, only while he has it open there and once he turned it on: his computer's screen
   (`GET /computer-screen`, `host/http/computer-screen-routes.ts`; below). Nobody else gets it, and nothing keeps it. Off:
   turn off "Screen on your phone" (`host.screenOnPhone`: no view opens, an open one ends within a second), close it, Stop
   in the menu bar (on Windows, on the iPhone icon by the clock), or turn off Screen Recording for Life in System Settings

@@ -53,7 +53,7 @@ public struct SetupSettings: Decodable, Sendable {
         public let neverSleep: Bool?
         /// Unlock from iPhone, as his phone set it.
         public let unlockFromPhone: Bool?
-        /// His computer's screen on his phone: on unless false, chosen on setup's page when true.
+        /// His computer's screen on his phone: off unless true.
         public let screenOnPhone: Bool?
     }
 }

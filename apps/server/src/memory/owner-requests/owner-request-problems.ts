@@ -3,7 +3,7 @@ import { z } from "zod";
 import { clock } from "../../core/clock";
 import { isOn } from "../../core/outputs";
 import { permissionsHelperPath } from "../../core/platform";
-import { settings } from "../../core/settings";
+import { isScreenOnPhone } from "../../core/settings";
 import type { MatterNow } from "../../records/matter-event";
 import { sourcesOfMatter } from "../../records/matter-event";
 import { isLifeActIcon } from "../../wire/answer-icon";
@@ -347,8 +347,8 @@ function showsComputerProblemOf(
     return false;
   }
   return [
-    settings().host?.screenOnPhone === false &&
-      "he turned off his computer's screen on his phone: no `showsComputer` option",
+    !isScreenOnPhone() &&
+      "his computer's screen on his phone is off: no `showsComputer` option",
     marked.length > 1 &&
       "one `showsComputer` option at most: it only opens his computer's screen, and another answers the card",
     silence?.showsComputer &&

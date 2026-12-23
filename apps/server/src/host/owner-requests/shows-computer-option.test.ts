@@ -1,17 +1,22 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 
 import { DAY } from "../../core/clock";
-import { readSettings, SETTINGS, writeSettings } from "../../core/settings";
+import { isScreenOnPhone, setSettings } from "../../core/settings";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { storedCardVersionNow } from "../../test-data/card-version";
+import { changeSetting } from "../settings/settings-gate";
 import { answerWithResult } from "./answer-result";
 
 // "See my computer" on an agent's card (`showsComputer`): it opens his computer's screen on his phone and answers nothing.
 
+beforeEach(() => {
+  setSettings({ host: { screenOnPhone: true } });
+});
 afterEach(() => {
+  setSettings({ host: null });
   rmSync(OWNER_REQUESTS, { force: true });
 });
 
@@ -60,15 +65,18 @@ test("shows-computer-rules: one at most, with no other mark, no icon, no draft, 
   }
 });
 
-test("shows-computer-off: with his computer's screen turned off, no card offers it", async () => {
-  const before = readSettings();
-  try {
-    writeSettings(SETTINGS, {
-      ...before,
-      host: { ...before.host, screenOnPhone: false },
-    });
-    await expect(ask()).rejects.toThrow("turned off his computer's screen");
-  } finally {
-    writeSettings(SETTINGS, before);
+test("shows-computer-off: until he turns his computer's screen on, no card offers it and no view opens, turned off or never set", async () => {
+  for (const host of [{ screenOnPhone: false }, null]) {
+    setSettings({ host });
+    expect(isScreenOnPhone()).toBe(false);
+    await expect(ask()).rejects.toThrow("is off: no `showsComputer`");
   }
+  // "Turn it on" on his phone, on a computer that never had the setting.
+  await changeSetting(
+    [{ key: "host.screenOnPhone", value: true }],
+    "phone",
+    "tap"
+  );
+  expect(isScreenOnPhone()).toBe(true);
+  await ask();
 });

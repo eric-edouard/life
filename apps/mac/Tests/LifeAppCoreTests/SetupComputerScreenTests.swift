@@ -8,10 +8,11 @@ import Testing
 /// `allow` says, whatever setup asked.
 @MainActor private final class ScreenMac {
     let replay: Replay
-    private var settings: [String: Bool] = [:]
+    private var settings: [String: Bool]
     private var access = ["screen_recording": "needed", "microphone": "needed", "accessibility": "needed"]
 
-    init(started: Bool = false) throws {
+    init(started: Bool = false, settings: [String: Bool] = [:]) throws {
+        self.settings = settings
         replay = try Replay(started: started, paired: started)
         publish()
         replay.holdRun = { [weak self] args in
@@ -108,11 +109,44 @@ import Testing
         let mac = try ScreenMac()
         let first = await opened(mac)
         await first.answerScreen()
-        first.pause()
         mac.allow(.screen)
         let again = await opened(mac, step: nil)
-        defer { mac.replay.supervisor.stop(); again.pause() }
+        defer { mac.replay.supervisor.stop(); first.pause(); again.pause() }
         #expect(again.step == .computerScreen && again.isScreenChosen && again.screenAnswer == "Next: Microphone")
+    }
+
+    @Test(
+        "setup-screen-done-leaves: a page already on when it opens leaves his calls and screen words as he had them",
+        arguments: [true, false], [true, false])
+    func doneLeavesThemAsTheyAre(_ isOn: Bool, _ isScreenAllowed: Bool) async throws {
+        let mac = try ScreenMac(
+            started: true,
+            settings: ["host.screenOnPhone": true, "voice.listensToCalls": isOn, "screen.remembersWords": isOn])
+        for part in ScreenPart.allCases where part != .screen || isScreenAllowed { mac.allow(part) }
+        let setup = await opened(mac)
+        defer { mac.replay.supervisor.stop(); setup.pause() }
+        if !isScreenAllowed { await setup.answerScreen() }
+        #expect(setup.screenAnswer == "Done")
+        await setup.answerScreen()
+        #expect(mac.listensToCalls == isOn && mac.remembersWords == isOn)
+        #expect(!mac.replay.ran.contains { $0.starts(with: ["settings", "set"]) })
+    }
+
+    @Test("setup-screen-on-from-off: Turn it on, through Quit & Reopen, still turns both on at Done")
+    func turnedOnFromOff() async throws {
+        let mac = try ScreenMac(
+            started: true,
+            settings: ["host.screenOnPhone": false, "voice.listensToCalls": false, "screen.remembersWords": false])
+        mac.allow(.microphone)
+        mac.allow(.control)
+        let first = await opened(mac)
+        await first.answerScreen()
+        mac.allow(.screen)
+        let again = await opened(mac, step: nil)
+        defer { mac.replay.supervisor.stop(); first.pause(); again.pause() }
+        #expect(again.screenAnswer == "Done" && mac.listensToCalls == false)
+        await again.answerScreen()
+        #expect(mac.listensToCalls == true && mac.remembersWords == true)
     }
 
     @Test("setup-screen-set-up-before: a Mac set up before the page is never sent to it, and finds it in its settings")

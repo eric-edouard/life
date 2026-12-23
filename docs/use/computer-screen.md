@@ -1,10 +1,10 @@
 # See your computer from your iPhone
 
 How-to: open your computer's screen on your paired iPhone, then tap and type on it. If you chose **Turn it on** when you
-set Life up, or on a Windows PC, step 1 is enough.
+set Life up, step 1 is enough.
 
 1. On your iPhone, open Life, then **Settings → Your Mac → See my computer → Open** (**Your computer** on
-   Windows).
+   Windows). If it says it is off, tap **Turn it on**; on a Windows PC, that is all.
 2. The first time, macOS asks on your Mac. In **System Settings → Privacy & Security**, turn on Life under **Screen &
    System Audio Recording** to see it, and under **Accessibility** to tap and type.
 3. Tap **Try again** on your iPhone.
