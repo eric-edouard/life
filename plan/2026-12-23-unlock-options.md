@@ -168,14 +168,13 @@ password in the server's memory path (`/unlock/finish` accepts only sealed bytes
 ## 9. Outcomes and their screens
 
 The drawing: panel "Unlock from iPhone" in `docs/design/2026-12-23-settings-depth/`, not approved by the owner yet.
-**One outcome has no screen: a refused clear.**
 
 | What happened | Password | Screen |
 |---|---|---|
 | Unlocked; over 3 seconds, or "busy" | kept | "Unlocked"; "Still unlocking…" |
 | macOS counted a failed try | forgotten | "That password didn’t work" |
 | Unknown; the answer was lost; the time limit; macOS refused the words; the field changed or the helper was ended midway | kept | "No clear answer" |
-| **The clear was refused** | kept | **Proposed below** |
+| The clear was refused | kept | "Your password may still be typed there", then [Try again] |
 | Already open | kept | "Already unlocked" |
 | No field shown | kept | "No password field there" |
 | Another user, or the login window | kept | "Another user is on the screen" |
@@ -188,8 +187,9 @@ The drawing: panel "Unlock from iPhone" in `docs/design/2026-12-23-settings-dept
 | Accessibility missing | kept | "Let Life type there" |
 | Old Unlock installed; our rule without its files | kept | "Remove the old Unlock first"; the alert "Your computer could open without a password" |
 
-**Proposed for a refused clear:** "Your password may still be typed there" / "Someone at your computer could press Return and
-open it. Trying again clears it first." / [Try again]. Every try starts by clearing, so the button does what it says.
+**A refused clear stays on screen** until a try reports the field cleared, or the computer reads open. A try that never reached
+the computer doesn't remove it, nor does closing the app. Try again clears the field before it types anything; if that is
+refused too, nothing is typed and the card stays.
 
 ## 10. Proof, written and not run yet
 
@@ -227,10 +227,13 @@ after them would prove nothing.
 which needs the focus on a button (their failure was a key press landing on what had the focus), and before the real try, with them there, a read-only look at
 their lock screen says where the focus is with "?" showing.
 
-**Disk:** 40.5 GB for the image at most, unpacked straight into place, so the 34 GB download never sits beside it. Plus what
-the VM writes, about 5 GB (an estimate). It wants 48 GiB free (51 were on 23 Dec) and gives up, deleting everything, below 6. After:
-nothing but `results.txt`. **Time:** the download, about 45 minutes at 100 Mbit/s, then about 15 if writing passes, 25 with
-both, estimated from the waits in the scripts.
+**Disk:** 40.5 GB for the image at most, unpacked straight into place, plus about 5 GB the VM writes (an estimate). The Mac must
+keep 30 GB free on top, so it wants 71 GiB and gives up, deleting everything, below 28. **On 23 Dec 51 were free: it can't
+run on this Mac.** After: nothing but `results.txt`. **Time:** the download, about 45 minutes at 100 Mbit/s, then about 15 if
+writing passes, 25 with both, estimated from the waits in the scripts.
+
+**Without the disk:** GitHub's hosted `xcode-27` machine is a throwaway macOS 27.0.1, so the same cases could run there. Nobody
+has shown that its screen locks and asks for a password; a first step must prove that, or it stops.
 
 **A VM can't show**, so it is left for the real try: Touch ID or an Apple Watch hiding the field or unlocking at the same
 moment, SIP and FileVault on, Accessibility through Life.app, the newer keychain and protected files (no Secure Enclave

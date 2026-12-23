@@ -2,8 +2,8 @@
 # The whole proof in one command, only when the Mac's owner gave the slot: `host.sh all`. It fetches tart and the image
 # into a folder of its own, runs every case, writes `results.txt` here, then shuts the VM down and deletes that folder,
 # also when it fails or is stopped. `host.sh all keep` keeps the image for another go; `host.sh down` deletes it then.
-# Disk: the image is 40.5 GB written straight into place, plus what the VM writes. It wants 48 GiB free and gives up,
-# deleting everything, when less than 6 are left.
+# Disk: the image is 40.5 GB written straight into place, plus about 5 the VM writes, and the Mac keeps 30 GB free on top.
+# So it wants 71 GiB free and gives up, deleting everything, when less than 28 are left.
 set -euo pipefail
 cd "$(dirname "$0")"
 export TART_HOME="$HOME/.life-unlock-proof" TART_NO_AUTO_PRUNE=1
@@ -27,7 +27,7 @@ down() {
 }
 up() {
   # A kept image needs room only for what a fresh VM writes.
-  NEED=48; [ ! -d "$TART_HOME" ] || NEED=12
+  NEED=71; [ ! -d "$TART_HOME" ] || NEED=33
   [ "$(free)" -ge "$NEED" ] || { echo "$(free) GiB free, $NEED needed"; return 1; }
   if [ ! -d "$TART_HOME/tart.app" ]; then
     mkdir -p "$TART_HOME"
@@ -74,7 +74,7 @@ prove() {
 watchDisk() {
   local me child; me=$(sh -c 'echo $PPID')
   while sleep 10; do
-    [ "$(free)" -ge 6 ] && continue
+    [ "$(free)" -ge 28 ] && continue
     echo "only $(free) GiB free: stopping"; kill -TERM "$1"
     for child in $(pgrep -P "$1"); do [ "$child" = "$me" ] || kill -TERM "$child" 2>/dev/null || true; done
     return
