@@ -19,7 +19,9 @@ interface CardNotices {
 
     /** The version of each card a notification still asks, by the card's ref, or `UNDER_WAY`: never one that says an outcome. */
     fun asking(): Map<String, String>
-    fun remove(ref: String)
+
+    /** Takes down those of `refs`, together: what heads their stack goes with the last of it. */
+    fun remove(refs: Set<String>)
 
     /** Takes all of them down. */
     fun clear()
@@ -45,21 +47,17 @@ class CardsTold(private val prefs: SharedPreferences, private val pairing: Pairi
         val before = prefs.getString(NAME, null)?.let { runCatching { Json.decodeFromString<List<String>>(it) }.getOrNull() }
         val asking = notices.asking()
         val open = page.everyCard.filter { it.isAnswerable }
-        (asking.keys - open.map { it.ref }.toSet()).forEach(notices::remove)
         // No level: Life has not decided it, or could not say so this once. It is neither told nor seen, and may ring later.
         val decided = open.filter { it.pushLevel != null }
         val new = decided.filter { before != null && !isInFront && it.ref !in before && it.ref !in asking && it.pushLevel != PushLevel.NONE }
         val loudest = new.maxByOrNull { it.pushLevel!! }
+        val revised = decided.filter { ask -> asking[ask.ref].let { it != null && it != ask.card?.cardVersion && it != CardNotices.UNDER_WAY } }
+        // Of a revised one the words are old, and Life may keep the new ones quiet: he wrote them himself.
+        val quiet = revised.filter { it.pushLevel == PushLevel.NONE }
+        val gone = asking.keys - open.map { it.ref }.toSet() + quiet.map { it.ref }
+        if (gone.isNotEmpty()) notices.remove(gone)
         // Posted before it is kept: a stop in between posts it again in the same place, never loses it.
-        for (ask in decided) {
-            val version = asking[ask.ref]
-            when {
-                version == ask.card?.cardVersion || version == CardNotices.UNDER_WAY -> {}
-                // Its words are old, and Life keeps the new ones quiet: he wrote them himself.
-                ask.pushLevel == PushLevel.NONE -> if (version != null) notices.remove(ask.ref)
-                version != null || ask in new -> notices.post(ask, alerts = ask == loudest)
-            }
-        }
+        for (ask in decided) if (ask in new || (ask in revised && ask !in quiet)) notices.post(ask, alerts = ask == loudest)
         // A first look at a computer that marks none, an older one, counts them all: updated later, it marks them all at once.
         val seen = (if (before == null && decided.isEmpty()) open else decided).map { it.ref }
         // Never forgotten as it closes or is put off: a card whose Later ends, or whose chat he unmutes, is not new.
