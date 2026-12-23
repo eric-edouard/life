@@ -101,6 +101,7 @@ struct DraftCard: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .isEditedDraft(inField != nil)
         .motion(Motion.turn, value: card.cardVersion)
         .motion(Motion.standard, value: state)
     }
