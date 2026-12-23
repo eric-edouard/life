@@ -24,7 +24,7 @@ import XCTest
     private func writeInTwoMessages() {
         tap(AID.draftEdit(Self.card))
         appears(text("Editing message 1 of 3"), "which message he writes in")
-        poll("the first message in the chatField") { self.chatField.value as? String == "Perfect, see you there" }
+        poll("the first message in the field") { self.chatField.value as? String == "Perfect, see you there" }
         XCTAssertFalse(element(AID.askAnswer(Self.card, "send")).isEnabled, "the draft's Send waits for Done")
         saying("Table is at 8").tap()
         appears(text("Editing message 3 of 3"), "the message he tapped")
@@ -57,7 +57,7 @@ import XCTest
         writeInTwoMessages()
         tap(AID.draftChange(Self.card))
         let ask: XCUIElement = element(AID.askChange(Self.card))
-        appears(ask, "the chatField, asking what Life should change")
+        appears(ask, "the field, asking what Life should change")
         savesHisWords()
         XCTAssertTrue(saying("Table is at 8 Thanks!").exists, "his words stay in the draft")
         app.typeText("Mention Friday")
