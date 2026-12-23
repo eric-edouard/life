@@ -421,22 +421,6 @@ public final class LifeThread {
         deletedKeys.formUnion(saved.deletedKeys ?? [])
         restored = true
         forgetDeleted()
-        if unansweredNewest != nil, scroll.jump == nil { showNewest() }
-    }
-
-    /// His newest ask while Life still owes its answer, from this phone or not (spoken, another device). One that ended
-    /// with no answer of its own (its words joined an earlier ask) owes none, though its phase stays `.sending`.
-    private var unansweredNewest: UUID? {
-        guard let newest = entries.last, newest.phase == .sending || newest.phase == .waiting,
-            !wire.contains(where: { $0.id == newest.entry && Self.isSettled($0) })
-        else { return nil }
-        return newest.id
-    }
-
-    /// Arrives at the newest turn. An unanswered ask keeps the pin its sending gave it, across a relaunch too: at the
-    /// bottom, a long answer landing at once left every row off the screen.
-    public func showNewest() {
-        scroll.go(unansweredNewest.map(ThreadScroll.Target.unanswered) ?? .bottom)
     }
 
     /// Forget the previous pairing.

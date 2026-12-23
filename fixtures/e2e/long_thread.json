@@ -15,7 +15,7 @@
       "reactions": [],
       "refs": [],
       "timeZone": "UTC",
-      "words": "What is on today?"
+      "words": "Where did I park?"
     },
     {
       "answer": "The day has three fixed points. The first is a call at ten, which should take half an hour. The second is lunch with Morgan near the station, so leave by noon.\n\nThe last one is the parcel: it needs a signature, and the courier passes between four and six. Everything else can wait until tomorrow.",
@@ -498,7 +498,7 @@
       "words": "Who is coming on Friday?"
     },
     {
-      "answer": "Nothing new since this morning.",
+      "answer": "That week, day by day.\n\nMonday is light, with one call in the morning and the afternoon free for the things that slipped last week.\n\nTuesday has the dentist at ten and lunch with Morgan, so keep the evening quiet and move the shopping to another day.\n\nWednesday is the long day at the shop. Pack something to eat the night before, and leave early because the road works start that morning.\n\nThursday is open. It is the best day for the paperwork, and for the call to the bank that has waited since the start of the month.\n\nFriday ends with the train at six. The tickets are booked, the bag is not packed, and the plants still need someone to water them.\n\nThe weekend is yours: the house is booked from Friday night to Sunday noon, the walk by the lake takes about three hours, and the forecast is dry on Saturday with some rain on Sunday morning.\n\nTwo things still need a decision. The first is who picks up the keys on Friday, and the second is whether the parcel goes to the neighbour or waits at the post office until Monday.\n\nWhen it filled up, you moved the paperwork first. Nothing in it is due before the end of the month, and the bank also answers by message.\n\nThat week, day by day.\n\nMonday is light, with one call in the morning and the afternoon free for the things that slipped last week.\n\nTuesday has the dentist at ten and lunch with Morgan, so keep the evening quiet and move the shopping to another day.\n\nWednesday is the long day at the shop. Pack something to eat the night before, and leave early because the road works start that morning.\n\nThursday is open. It is the best day for the paperwork, and for the call to the bank that has waited since the start of the month.\n\nFriday ends with the train at six. The tickets are booked, the bag is not packed, and the plants still need someone to water them.\n\nThe weekend is yours: the house is booked from Friday night to Sunday noon, the walk by the lake takes about three hours, and the forecast is dry on Saturday with some rain on Sunday morning.\n\nTwo things still need a decision. The first is who picks up the keys on Friday, and the second is whether the parcel goes to the neighbour or waits at the post office until Monday.\n\nWhen it filled up, you moved the paperwork first. Nothing in it is due before the end of the month, and the bank also answers by message.",
       "answeredAt": "2026-11-17T16:15:00.000Z",
       "at": "2026-11-17T16:15:00.000Z",
       "error": null,
@@ -600,7 +600,7 @@
       "reactions": [],
       "refs": [],
       "timeZone": "UTC",
-      "words": "Remind me what to bring"
+      "words": "What should I pack?"
     }
   ],
   "opening": {

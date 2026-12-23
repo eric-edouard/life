@@ -4,7 +4,7 @@ Reference grid for any change touching `ThreadView`, `LifeThread` scroll/pinning
 
 | # | Scenario | Expected Behavior |
 |---|---|---|
-| **#1** | **Arrival** (cold launch, tab return, notification, Live Activity) | Thread opens directly at the latest messages at the bottom — never a blank black screen. A last ask Life still owes an answer opens pinned at the top instead, as when it was sent, so its answer grows below it (#6). |
+| **#1** | **Arrival** (cold launch, tab return, notification, Live Activity) | Thread opens directly at the latest messages at the bottom — never a blank black screen. |
 | **#2** | **Focus composer while at bottom** | Opening the keyboard (including when prompt suggestions expand the composer to 2 rows) pushes the chat smoothly upward so the latest messages stay visible right above the composer — zero black screen, zero blink. |
 | **#3** | **Focus composer while scrolled up** | When scrolled up (`↓` visible), focusing the composer does **not** jump or push the chat position. |
 | **#4** | **Scroll-to-bottom button (`↓`)** | Appears cleanly when scrolled >1 screen height above the real bottom, floats above the composer (or `AgentWorkPill`) without altering `safeAreaBar` height, and smoothly scrolls to the real bottom on tap. |
@@ -22,6 +22,7 @@ Reference grid for any change touching `ThreadView`, `LifeThread` scroll/pinning
 
 ## Invariants
 - **Single scroll owner:** `ThreadScrollState` (`LifeThreadState`) wired into `ThreadView` is the sole owner of scroll intent and `.defaultScrollAnchor(..., for: .sizeChanges)`.
+- **No guessed heights:** the thread is a plain `VStack` of the turns drawn so far, never a `LazyVStack`: its guessed heights left the chat black after a launch (#1). It opens on the newest turns, draws earlier ones while the thread rests (#8), and drops them once he is back at the bottom.
 - **No keyboard scroll hack:** `safeAreaBar` + `.defaultScrollAnchor(.bottom, for: .sizeChanges)` in `.bottom` mode alone handle keyboard and composer height changes — never add a `keyboardWillShowNotification` `scrollTo`.
 - **Geometry reports facts, never breaks a pin:** A short pinned answer can geometrically touch the bottom while still intentionally `.pinned(id)`.
 - **Floating `↓` never resizes `safeAreaBar` and stays inside hit-testable bounds:** Render `scrollToBottomButton` inside `lifeStack`'s `ZStack(alignment: .bottom)` (never as a `VStack` child of `bottomBar` and never negatively offset outside `safeAreaBar`'s hit-test frame).

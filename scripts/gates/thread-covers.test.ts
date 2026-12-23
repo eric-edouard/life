@@ -202,12 +202,12 @@ test("the thread is only turns: its scroll content draws the turn list, pending 
     children(
       thread,
       "var body: some View {",
-      'LazyVStack(alignment: .leading, spacing: catalog.number("thread.itemGap")) {'
+      'VStack(alignment: .leading, spacing: catalog.number("thread.itemGap")) {'
     )
   ).toEqual([
     "if thread.hasEarlier {",
     "if timeline.lines.isEmpty { empty }",
-    "ForEach(Array(timeline.lines.enumerated()), id: \\.element.turnID) { index, item in",
+    "ForEach(Array(lines.enumerated())[first...], id: \\.element.turnID) { index, item in",
     "Notices()",
   ]);
   expect(code(thread).join("\n")).not.toContain("openingRows");

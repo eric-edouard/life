@@ -1,90 +1,115 @@
 import XCTest
 
-/// Regression case `relaunched-ask-keeps-its-pin`, acceptance `#1` and `#6`: the first read after a cold start brings
-/// something long. Rows stay on the screen, with no touch from him.
+/// Regression case `long-entry-after-a-cold-start`, acceptance `#1`: the thread rests at its bottom after a launch, and
+/// the first read brings something long. Its end stands above the composer, with no touch from him.
 @MainActor internal final class C24LongAnswerAfterRelaunchTests: FlowTest {
-    /// He closes the app while Life writes a long answer and opens it again: the answer stands under his question.
+    /// Everything was answered when he closed the app, and Life wrote something long meanwhile.
+    internal func testALongEntryReadAfterAColdStartIsOnTheScreen() {
+        relaunchAllAnswered()
+        theAnswerEndsAboveTheComposer()
+    }
+
+    /// He reads older messages when it lands (`#3`): nothing under his eyes moves, and the arrow takes him to its end (`#4`).
+    internal func testReadingOlderMessagesIsNeverPulledDown() {
+        relaunchAllAnswered()
+        app.swipeDown(velocity: .fast)
+        let arrow = app.buttons["Scroll to bottom"]
+        appears(arrow, "the arrow, once he reads further up")
+        Thread.sleep(forTimeInterval: 1)
+        let before = questionsInView()
+        XCTAssertFalse(before.isEmpty, "older messages on the screen")
+        XCTAssertFalse(answerEnd.exists, "before the read")
+        poll("the read") { self.answerEnd.exists }
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertEqual(questionsInView(), before)
+        arrow.tap()
+        theAnswerEndsAboveTheComposer()
+    }
+
+    /// He closes the app while Life writes a long answer and opens it again.
     internal func testTheAnswerReadAfterARelaunchIsOnTheScreen() {
         relaunchWhileLifeAnswers()
-        XCTAssertTrue(isInUpperHalf(question), "his question at the top, at arrival")
-        aRowShowsOnceRead()
-
-        poll("the answer's first line on the screen, untouched") { self.startsOnScreen(self.answer) }
-        // It stays: the empty chat lasted as long as nobody scrolled.
-        Thread.sleep(forTimeInterval: 3)
-        XCTAssertTrue(startsOnScreen(answer), "the answer, still there")
-        XCTAssertTrue(isInUpperHalf(question), "his question above it")
+        theAnswerEndsAboveTheComposer()
         XCTAssertEqual(calls().filter { $0["tool"] as? String == "ask_life" }.count, 1, "asked once")
     }
 
-    /// The same, but he scrolled up and back down before the read: the thread rests at its bottom, its pin released.
+    /// The same, but he scrolled up and back down before the read.
     internal func testTheAnswerReadAfterHeScrolledBackDownIsOnTheScreen() {
         relaunchWhileLifeAnswers()
-        app.swipeDown()
-        app.swipeUp()
-        app.swipeUp()
-        XCTAssertTrue(waiting.exists, "back at the bottom before the read")
-        aRowShowsOnceRead()
+        app.swipeDown(velocity: .fast)
+        app.swipeUp(velocity: .fast)
+        app.swipeUp(velocity: .fast)
+        theAnswerEndsAboveTheComposer()
     }
 
-    /// Everything was answered when he closed the app, and Life wrote something long meanwhile (asked on his computer):
-    /// the thread rests at its bottom as the first read adds it.
-    internal func testALongEntryReadAfterAColdStartIsOnTheScreen() {
+    /// The thread draws its newest turns first: scrolling up brings every turn it kept, and the arrow brings him back.
+    internal func testScrollingUpReachesTheOldestKeptTurn() {
         launch("LongAnswer")
-        poll("the thread, all answered", showsKeptRow)
+        poll("the thread read") { self.isInView(self.kept) }
+        let oldest = text("Where did I park?")
+        for _ in 0..<25 where !isInView(oldest) { app.swipeDown(velocity: .fast) }
+        XCTAssertTrue(isInView(oldest), "the oldest turn")
+        app.buttons["Scroll to bottom"].tap()
+        poll("the newest turn again") { self.isInView(self.kept) }
+    }
+
+    /// The last question of the thread as it was kept.
+    private var kept: XCUIElement { text("What should I pack?") }
+    /// The answer's last paragraph (each paragraph is its own element).
+    private var answerEnd: XCUIElement { text("If the week fills up") }
+
+    /// His questions on the screen, each with its place, from one look at the tree: asking row by row outlasts the read.
+    private func questionsInView() -> [String] {
+        var found: [String] = []
+        func look(_ node: any XCUIElementSnapshot) {
+            if node.elementType == .staticText, node.label.hasSuffix("?") || node.label.hasPrefix("Remind me"),
+                node.frame.maxY > 0, node.frame.minY < 700
+            {
+                found.append("\(node.label) \(Int(node.frame.minY.rounded()))")
+            }
+            node.children.forEach(look)
+        }
+        (try? app.snapshot()).map(look)
+        return found
+    }
+
+    private func relaunchAllAnswered() {
+        launch("LongAnswer")
+        poll("the thread, all answered") { self.isInView(self.kept) }
         // The thread is written to disk just after it is drawn.
         Thread.sleep(forTimeInterval: 1)
         app.terminate()
         step(1)
         launch("LongAnswer", reset: false)
-        poll("the kept thread at its bottom", showsKeptRow)
-        XCTAssertFalse(answer.exists, "the kept thread is drawn before the read")
-
-        poll("the new entry on the screen, untouched") { self.isInView(self.answer) }
-        Thread.sleep(forTimeInterval: 3)
-        XCTAssertTrue(isInView(answer), "the new entry, still there")
-        XCTAssertFalse(calls().contains { $0["tool"] as? String == "ask_life" }, "nothing asked here")
+        poll("the kept thread at its bottom") { self.isInView(self.kept) }
+        XCTAssertFalse(answerEnd.exists, "the kept thread is drawn before the read")
     }
-
-    private var question: XCUIElement { text("Plan my week") }
-    private var answer: XCUIElement { text("Here is your whole week") }
-    private var waiting: XCUIElement { text("Waiting for a connection") }
 
     private func relaunchWhileLifeAnswers() {
         launch("LongAnswer")
-        poll("the thread read, and kept", showsKeptRow)
+        poll("the thread read, and kept") { self.isInView(self.kept) }
         askLife("Plan my week")
         appears(text("Here is your"), "the answer being written")
         app.terminate()
         step(1)
         launch("LongAnswer", reset: false)
-        appears(waiting, "his question, kept, before the read")
+        appears(text("Waiting for a connection"), "his question, kept, before the read")
     }
 
-    /// The empty chat itself: the read settled his question and no part of any row is on the screen.
-    private func aRowShowsOnceRead() {
-        vanishes(waiting, "the read, which settles his question")
-        Thread.sleep(forTimeInterval: 1)
-        XCTAssertTrue(
-            isInView(question) || isInView(answer) || showsKeptRow(), "EMPTY CHAT: no part of any row on the screen")
+    /// Untouched, and still so later: the empty chat lasted as long as nobody scrolled.
+    private func theAnswerEndsAboveTheComposer() {
+        poll("the end of the answer above the composer") { self.isInView(self.answerEnd) }
+        Thread.sleep(forTimeInterval: 3)
+        XCTAssertTrue(isInView(answerEnd), "still there")
+        let room = field.frame.minY - answerEnd.frame.maxY
+        XCTAssertTrue((0..<130).contains(room), "right above the composer, not \(room) pt over it")
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.lifetime = .keepAlways
+        add(shot)
     }
 
-    /// A row of the thread as the first launch kept it.
-    private func showsKeptRow() -> Bool {
-        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "since this morning"))
-            .allElementsBoundByIndex.contains { isInView($0) }
-    }
-
-    /// Some of it stands between the top of the screen and the composer: at the bottom, a long answer shows its end.
     private func isInView(_ row: XCUIElement) -> Bool {
         row.exists && row.frame.height > 0 && row.frame.maxY > 0 && row.frame.minY < field.frame.minY
-    }
-
-    private func startsOnScreen(_ row: XCUIElement) -> Bool { isInView(row) && row.frame.minY > 0 }
-
-    /// The upper half of the room above the composer.
-    private func isInUpperHalf(_ row: XCUIElement) -> Bool {
-        startsOnScreen(row) && row.frame.midY < field.frame.minY / 2
     }
 
     deinit { _ = () }

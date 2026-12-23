@@ -811,7 +811,7 @@ struct RootView: View {
         switch screen {
         case .thread:
             toThread(animated: false)
-            thread.showNewest()
+            thread.scroll.go(.bottom)
         case .share: showShare()
         case .pendant:
             door.replace(with: .pendant)
@@ -845,7 +845,7 @@ struct RootView: View {
             return
         }
         toThread(animated: false)
-        thread.showNewest()
+        thread.scroll.go(.bottom)
     }
 
     /// ✕ over the field: the message is as it was; others he changed are saved, or, while they can't be, he goes to the
@@ -996,7 +996,7 @@ struct RootView: View {
             readForTap(pushId: pushId, entryId: trustedEntryId)
         case .removed:
             toThread()
-            thread.showNewest()
+            thread.scroll.go(.bottom)
             readForTap()
         }
     }
