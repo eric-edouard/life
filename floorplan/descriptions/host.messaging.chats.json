@@ -1,0 +1,68 @@
+{
+  "files": {
+    "apps/server/src/host/messaging/card-sends-in-flight.ts": {
+      "name": "Sends in progress",
+      "description": "Keeps in memory which parts of an approved draft have gone, so the phone shows each message only once."
+    },
+    "apps/server/src/host/messaging/chat-acts.ts": {
+      "name": "Owner chat actions",
+      "description": "Removes a reaction, unsends, or sends receipts and typing when the owner taps it in the phone app."
+    },
+    "apps/server/src/host/messaging/chat-changes.ts": {
+      "name": "Chat change log reads",
+      "description": "Defines and reads the database of chat changes, typing and network status that the sync writes."
+    },
+    "apps/server/src/host/messaging/chat-draft-visibility.ts": {
+      "name": "Draft visibility in chats",
+      "description": "Chooses which drafts show in chats, dropping agent payment drafts whose evidence no longer holds."
+    },
+    "apps/server/src/host/messaging/chat-filter-change.ts": {
+      "name": "Chat filter edits",
+      "description": "Adds, rewords, switches or removes one of the owner's chat filters."
+    },
+    "apps/server/src/host/messaging/chat-filters.ts": {
+      "name": "Filtered chats",
+      "description": "Hides chats that a model judged to match a filter, showing them again when that judgment goes stale."
+    },
+    "apps/server/src/host/messaging/chat-fold.ts": {
+      "name": "Cached chat rows",
+      "description": "Builds one row per chat from every messaging source and rereads only the chats that changed."
+    },
+    "apps/server/src/host/messaging/chat-leases.ts": {
+      "name": "Watched chat leases",
+      "description": "Records which chats the phone is watching, each for a limited time."
+    },
+    "apps/server/src/host/messaging/chat-list.ts": {
+      "name": "Chat list",
+      "description": "Serves the chat list, merging chats by person and adding marks, open requests, names and pictures."
+    },
+    "apps/server/src/host/messaging/chat-marks.ts": {
+      "name": "Pins, mutes and read marks",
+      "description": "Stores Life's own pin, mute, notification and read marks on chats."
+    },
+    "apps/server/src/host/messaging/chat-page-drafts.ts": {
+      "name": "Drafts on a chat page",
+      "description": "Gathers every open draft that a chat or person page shows."
+    },
+    "apps/server/src/host/messaging/chat-page.ts": {
+      "name": "Chat history page",
+      "description": "Reads one chat or one person's merged chats, newest first, with calls included and deletions removed."
+    },
+    "apps/server/src/host/messaging/chat-sync.ts": {
+      "name": "Live chat sync",
+      "description": "Watches bridges and source databases, records chat changes and joins invited bridge rooms once proven safe."
+    },
+    "apps/server/src/host/messaging/network-reach.ts": {
+      "name": "Messaging network status",
+      "description": "Tells whether each network can be read and sent through right now."
+    },
+    "apps/server/src/host/messaging/translate-text.ts": {
+      "name": "Draft translation",
+      "description": "Translates the owner's text for a chat with a model, in the style used in that chat."
+    },
+    "apps/server/src/host/watcher/chat-filter-reader.ts": {
+      "name": "Chat filter judging",
+      "description": "Asks a model which recent chats match the owner's filters."
+    }
+  }
+}

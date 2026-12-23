@@ -1,0 +1,164 @@
+{
+  "files": {
+    "apps/server/src/sources/bridges/bridged-calls.ts": {
+      "name": "Bridged call pairing",
+      "description": "Matches call start and end notices from a bridge into single calls with their length."
+    },
+    "apps/server/src/sources/bridges/bridged-chats.ts": {
+      "name": "Bridged chat pages",
+      "description": "Reads a bridged network's chat list and message pages from its archive and the homeserver."
+    },
+    "apps/server/src/sources/bridges/bridged-copy.ts": {
+      "name": "Bridged message copying",
+      "description": "Copies new messages, edits and deletions of a bridged network from the homeserver into its archive."
+    },
+    "apps/server/src/sources/bridges/bridged-details.ts": {
+      "name": "Bridged reactions and details",
+      "description": "Reads replies, stickers, reactions and senders from homeserver events while copying them."
+    },
+    "apps/server/src/sources/bridges/bridged-read-through.ts": {
+      "name": "Bridged read position",
+      "description": "Works out up to which message each bridged chat has been read."
+    },
+    "apps/server/src/sources/bridges/bridged-reads.ts": {
+      "name": "Bridged message events",
+      "description": "Reads a bridged network's archived messages and ended calls as events for memory."
+    },
+    "apps/server/src/sources/bridges/bridged-sources.ts": {
+      "name": "Bridged source list",
+      "description": "Lists every bridged network as a source."
+    },
+    "apps/server/src/sources/bridges/bridged.ts": {
+      "name": "Bridged source builder",
+      "description": "Builds the source for one bridged network and maps its chat ids to homeserver rooms."
+    },
+    "apps/server/src/sources/imessage/imessage-automation-proof.ts": {
+      "name": "iMessage automation live test",
+      "description": "Sends test replies, edits and tapbacks to the owner's own chat and records which ones work, only when the owner taps the test."
+    },
+    "apps/server/src/sources/imessage/imessage-chats.ts": {
+      "name": "iMessage chat pages",
+      "description": "Reads chats, message pages, link previews and edit history live from the Messages database."
+    },
+    "apps/server/src/sources/imessage/imessage-source.ts": {
+      "name": "iMessage source entry",
+      "description": "Lists what the iMessage source can read and do, for the source registry."
+    },
+    "apps/server/src/sources/imessage/imessage-takes.ts": {
+      "name": "iMessage allowed actions",
+      "description": "Adds the message actions proven by the live test to what an iMessage chat accepts."
+    },
+    "apps/server/src/sources/imessage/imessage.ts": {
+      "name": "Messages database reading",
+      "description": "Reads iMessage and SMS messages, attachments and group names from Apple's Messages database."
+    },
+    "apps/server/src/sources/instagram/instagram-export-copy.ts": {
+      "name": "Instagram export import",
+      "description": "Writes the messages of a downloaded Instagram export into the Instagram archive and describes its photos."
+    },
+    "apps/server/src/sources/instagram/instagram-export-stage.ts": {
+      "name": "Instagram import scratch tables",
+      "description": "Provides private temporary database tables for an Instagram import that vanish when it closes."
+    },
+    "apps/server/src/sources/instagram/instagram-export.ts": {
+      "name": "Instagram export parser",
+      "description": "Recognizes an Instagram export, repairs its text encoding and reads its chats and files."
+    },
+    "apps/server/src/sources/matrix/matrix-content.ts": {
+      "name": "Matrix message content",
+      "description": "Builds the homeserver events for a draft and refuses what a room does not support."
+    },
+    "apps/server/src/sources/matrix/matrix-homeserver.ts": {
+      "name": "Homeserver and bridge access",
+      "description": "Reads bridge configs, the owner's homeserver account and the homeserver database of rooms and media."
+    },
+    "apps/server/src/sources/matrix/matrix-login.ts": {
+      "name": "Bridge sign-in",
+      "description": "Runs a network's bridge login steps and reports whether the bridge is linked and working."
+    },
+    "apps/server/src/sources/matrix/matrix-pasted-request.ts": {
+      "name": "Pasted sign-in request",
+      "description": "Extracts cookies and headers from a request the owner pasted to sign in a bridge."
+    },
+    "apps/server/src/sources/matrix/matrix-redact.ts": {
+      "name": "Bridged message deletion",
+      "description": "Deletes a sent message through the homeserver and waits for the bridge to confirm it."
+    },
+    "apps/server/src/sources/matrix/matrix-remembered-sign-in.ts": {
+      "name": "Automatic bridge re-sign-in",
+      "description": "Saves an accepted bridge sign-in form and restarts the login when the network signs the owner out."
+    },
+    "apps/server/src/sources/matrix/matrix-service.ts": {
+      "name": "Matrix public interface",
+      "description": "Exposes the permitted homeserver operations, such as joining rooms and syncing, to the rest of the host."
+    },
+    "apps/server/src/sources/phone/phone-copy.ts": {
+      "name": "Call history copying",
+      "description": "Copies phone calls from Apple's call history into the archive in small batches."
+    },
+    "apps/server/src/sources/phone/phone.ts": {
+      "name": "Phone call source",
+      "description": "Reads archived calls as chat events and finds the calls with a given contact."
+    },
+    "apps/server/src/sources/whatsapp/whatsapp-bridge-copy.ts": {
+      "name": "WhatsApp bridge copying",
+      "description": "Copies WhatsApp messages from the bridge's homeserver into the archive once the login is verified."
+    },
+    "apps/server/src/sources/whatsapp/whatsapp-bridge.ts": {
+      "name": "WhatsApp bridge lookups",
+      "description": "Finds the bridge room, login and message ids for a WhatsApp chat and builds its open link."
+    },
+    "apps/server/src/sources/whatsapp/whatsapp-chats.ts": {
+      "name": "WhatsApp chat pages",
+      "description": "Reads WhatsApp chat lists and message pages from the archive and the Mac app's database."
+    },
+    "apps/server/src/sources/whatsapp/whatsapp-copy.ts": {
+      "name": "WhatsApp desktop app copying",
+      "description": "Copies new messages, media and calls from the WhatsApp Mac app's database into the archive."
+    },
+    "apps/server/src/sources/whatsapp/whatsapp-details.ts": {
+      "name": "WhatsApp message details",
+      "description": "Copies reply and media details of WhatsApp messages, including a one-time backfill of older rows."
+    },
+    "apps/server/src/sources/whatsapp/whatsapp-export-copy.ts": {
+      "name": "Kept WhatsApp export files",
+      "description": "Saves an imported WhatsApp chat export unchanged, once per identical content."
+    },
+    "apps/server/src/sources/whatsapp/whatsapp-export-files.ts": {
+      "name": "WhatsApp export file detection",
+      "description": "Recognizes a WhatsApp chat export and finds its text file, chat name and saved copy."
+    },
+    "apps/server/src/sources/whatsapp/whatsapp-export.ts": {
+      "name": "WhatsApp export import",
+      "description": "Parses saved WhatsApp chat exports and writes their messages into the archive in batches."
+    },
+    "apps/server/src/sources/whatsapp/whatsapp-history.ts": {
+      "name": "WhatsApp older history copy",
+      "description": "Copies older history from the desktop app when the owner asks and its account matches the linked one."
+    },
+    "apps/server/src/sources/whatsapp/whatsapp-lids.ts": {
+      "name": "WhatsApp id and phone mapping",
+      "description": "Maps WhatsApp's private ids to phone numbers so one person's chat has one key."
+    },
+    "apps/server/src/sources/whatsapp/whatsapp-linked.ts": {
+      "name": "Windows linked message writer",
+      "description": "Validates text messages from the Windows linked device and appends them to the WhatsApp archive."
+    },
+    "apps/server/src/sources/whatsapp/whatsapp-pictures.ts": {
+      "name": "WhatsApp profile pictures",
+      "description": "Reads the avatars of linked chats, people and groups."
+    },
+    "apps/server/src/sources/whatsapp/whatsapp-reactions.ts": {
+      "name": "WhatsApp reactions reading",
+      "description": "Decodes reactions from the Mac app's receipt data for chosen messages or dates."
+    },
+    "apps/server/src/sources/whatsapp/whatsapp-source.ts": {
+      "name": "WhatsApp source entries",
+      "description": "Lists the WhatsApp source for Mac, reading the desktop app, and for the Windows linked device."
+    },
+    "apps/server/src/sources/whatsapp/whatsapp-window.ts": {
+      "name": "WhatsApp archive queries",
+      "description": "Builds the archive queries that pick each message's latest version for reads and chat pages."
+    }
+  }
+}

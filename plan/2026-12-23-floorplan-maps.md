@@ -42,7 +42,7 @@ Method: build all, then review all. Fix every finding, then a fresh full review 
 ## Steps
 
 - [x] 1. Ground truth: read docs, trace about 8 journeys through the code
-- [x] 2. Three layouts per map, compared with Brewline in screenshots; pick one each; freeze names in a naming guide
+- [x] 2. Layout chosen per map by rendering and correcting it (one line of drafts each, not three rival layouts); freeze names in a naming guide
 - [x] 3. Technical and product architecture files build and render
 - [ ] 4. Sonnet pilot batch, checked by Opus against the code; fix the brief
 - [ ] 5. Remaining description batches, sampled by Opus; bad batches redone

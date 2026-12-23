@@ -1,0 +1,104 @@
+{
+  "files": {
+    "apps/server/src/models/describer.ts": {
+      "name": "Local photo description server",
+      "description": "Runs a local vision model to describe photos, so no image leaves the computer."
+    },
+    "apps/server/src/models/llm.ts": {
+      "name": "Text model call",
+      "description": "Runs one tool-free model call on the owner's chosen provider and returns its JSON reply."
+    },
+    "apps/server/src/models/model-call.ts": {
+      "name": "Model call contract",
+      "description": "Defines the request, reply, token count and quota shape that every provider shares."
+    },
+    "apps/server/src/models/prompt-parts.ts": {
+      "name": "Optional prompt paragraphs",
+      "description": "Removes prompt paragraphs belonging to add-ons that are switched off."
+    },
+    "apps/server/src/models/providers/api-engines.ts": {
+      "name": "API provider models",
+      "description": "Chooses OpenRouter or allmodels models by tier and reads the OpenRouter balance."
+    },
+    "apps/server/src/models/providers/api-routes.ts": {
+      "name": "API host routing",
+      "description": "Streams a model call through routers, trying one allowed host at a time."
+    },
+    "apps/server/src/models/providers/claude.ts": {
+      "name": "Claude subscription calls",
+      "description": "Calls the Claude Code program without tools and reads its account and plan limits."
+    },
+    "apps/server/src/models/providers/cli-engines.ts": {
+      "name": "Command line model runs",
+      "description": "Runs provider programs in an empty folder with a minimal environment, a few at a time."
+    },
+    "apps/server/src/models/providers/codex/codex-binary.ts": {
+      "name": "Codex program discovery",
+      "description": "Finds installed Codex programs and checks their executable format without running them."
+    },
+    "apps/server/src/models/providers/codex/codex-catalog.ts": {
+      "name": "Restricted Codex model catalog",
+      "description": "Limits the Codex model list to the chosen model before a call."
+    },
+    "apps/server/src/models/providers/codex/codex-component-stage.ts": {
+      "name": "Codex install failure stages",
+      "description": "Names each install stage and failure reason and keeps diagnostics free of secrets."
+    },
+    "apps/server/src/models/providers/codex/codex-component.ts": {
+      "name": "Managed Codex install",
+      "description": "Installs, updates and removes Life's own copy of Codex."
+    },
+    "apps/server/src/models/providers/codex/codex-package.ts": {
+      "name": "Codex package download",
+      "description": "Downloads the Codex package from npm and unpacks it without running install scripts."
+    },
+    "apps/server/src/models/providers/codex/codex-probe.ts": {
+      "name": "Codex isolation test server",
+      "description": "Fakes the model service locally to record what tools and instructions Codex exposes."
+    },
+    "apps/server/src/models/providers/codex/codex-sign-in.ts": {
+      "name": "Codex account sign-in",
+      "description": "Signs in to ChatGPT through Codex, reusing a verified existing login."
+    },
+    "apps/server/src/models/providers/codex/codex-signature.ts": {
+      "name": "Codex publisher signature check",
+      "description": "Verifies that a staged Codex program is signed by its publisher on macOS or Windows."
+    },
+    "apps/server/src/models/providers/codex/codex-trust.ts": {
+      "name": "Trusted Codex staging",
+      "description": "Copies Codex to a private folder and verifies that exact copy before running it."
+    },
+    "apps/server/src/models/providers/codex/codex-use.ts": {
+      "name": "Codex switch locks",
+      "description": "Keeps the installed Codex from being replaced while a process is using it."
+    },
+    "apps/server/src/models/providers/codex/codex-verify.ts": {
+      "name": "Codex isolation verification",
+      "description": "Proves that a Codex program exposes no tools, plugins or memory before real use."
+    },
+    "apps/server/src/models/providers/codex/codex-windows-stage.ts": {
+      "name": "Windows Codex file placement",
+      "description": "Checks Windows file permissions and retries renaming a freshly downloaded program."
+    },
+    "apps/server/src/models/providers/codex/codex.ts": {
+      "name": "Codex subscription calls",
+      "description": "Calls Codex without tools from Life's own login folder and reads the plan usage."
+    },
+    "apps/server/src/models/providers/local-photo.ts": {
+      "name": "Local photo model request",
+      "description": "Sends one image to the vision model on this computer only."
+    },
+    "apps/server/src/models/providers/openrouter-catalog.ts": {
+      "name": "Zero-retention host discovery",
+      "description": "Reads OpenRouter's public model list to pick hosts that keep no prompts."
+    },
+    "apps/server/src/models/runtime-auth.ts": {
+      "name": "Provider access for callers",
+      "description": "Exposes sign-in status and provider settings to code outside the model folder."
+    },
+    "apps/server/src/models/voice-model-call.ts": {
+      "name": "Voice identification model call",
+      "description": "Runs the voice server's one model call on the owner's Claude or Codex subscription without tools."
+    }
+  }
+}

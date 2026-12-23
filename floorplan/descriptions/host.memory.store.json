@@ -1,0 +1,120 @@
+{
+  "files": {
+    "apps/server/src/memory/derived-stores.ts": {
+      "name": "Derived stores list",
+      "description": "Lists every store built from memory, used to leave them out of backups and to rebuild them."
+    },
+    "apps/server/src/memory/index/answered-checks.ts": {
+      "name": "Answered fact check index",
+      "description": "Indexes fact check answers and pages through them as corrections, newest first."
+    },
+    "apps/server/src/memory/index/hidden-source-reads.ts": {
+      "name": "Hidden source filtering",
+      "description": "Leaves out units, observations and episodes that were read from a source the owner has hidden."
+    },
+    "apps/server/src/memory/index/memory-episode-reads.ts": {
+      "name": "Episode index reads",
+      "description": "Reads episodes from the index by date, id or people, applying corrections."
+    },
+    "apps/server/src/memory/index/memory-reads.ts": {
+      "name": "Unit and observation reads",
+      "description": "Reads units, episodes and observations from the index, with corrections and current names applied."
+    },
+    "apps/server/src/memory/index/memory-store-schema.ts": {
+      "name": "Memory index schema",
+      "description": "Defines the tables and version of the memory index database."
+    },
+    "apps/server/src/memory/index/memory-store.ts": {
+      "name": "Memory index database",
+      "description": "Opens the memory index database and keeps its raw rows in step with the ledger files."
+    },
+    "apps/server/src/memory/index/observations-new-since.ts": {
+      "name": "New observations since a date",
+      "description": "Reads observations made since a given time from source lines that no earlier observation had cited."
+    },
+    "apps/server/src/memory/index/page-observation-reads.ts": {
+      "name": "Observations for page updates",
+      "description": "Reads the observations a page update needs: the cited, the recent and those affected since the last pass."
+    },
+    "apps/server/src/memory/index/voice-deletion-scope.ts": {
+      "name": "Deleted voice turn check",
+      "description": "Tells which recorded turns are hidden because their conversation or episode was deleted."
+    },
+    "apps/server/src/memory/ledger/icon-picks.ts": {
+      "name": "Icon pick records",
+      "description": "Builds what an icon request shows for a matter or owner request, and reads the stored picks."
+    },
+    "apps/server/src/memory/ledger/ledger-store.ts": {
+      "name": "Actions ledger index",
+      "description": "Copies the actions ledger into the index and answers narrow queries on it."
+    },
+    "apps/server/src/memory/ledger/pick-icons.ts": {
+      "name": "Icon selection by model",
+      "description": "Asks a model to choose icons for open matters and requests that have none, within a daily call limit."
+    },
+    "apps/server/src/memory/ledger/read-ledger.ts": {
+      "name": "Actions ledger reader",
+      "description": "Reads the actions ledger in order, one line at a time, and lists the requests made of agents."
+    },
+    "apps/server/src/memory/runs/model-context.ts": {
+      "name": "Shared model context",
+      "description": "Builds the description of the owner, people and projects that memory model calls share."
+    },
+    "apps/server/src/memory/runs/run-ids.ts": {
+      "name": "Run identifiers",
+      "description": "Makes a run's id from its start time and reads the time back."
+    },
+    "apps/server/src/memory/runs/run-log.ts": {
+      "name": "Processing run history",
+      "description": "Reads past processing runs, their steps, costs and errors, and system resource samples, from the logs."
+    },
+    "apps/server/src/memory/runs/run.ts": {
+      "name": "Memory run lifecycle",
+      "description": "Starts and logs a processing run, meters its quota use and batches its model calls."
+    },
+    "apps/server/src/memory/runs/schedule.ts": {
+      "name": "Nightly run schedule",
+      "description": "Decides at each half-hourly start whether the night runs, and whether model quota remains."
+    },
+    "apps/server/src/memory/runs/spends.ts": {
+      "name": "Model spending records",
+      "description": "Turns logged model calls, agent turns and voice usage into billed or estimated spending."
+    },
+    "apps/server/src/memory/runs/tally.ts": {
+      "name": "Fact accuracy scoring",
+      "description": "Defines the grades a judge gives remembered facts and sums up how accurate memory was."
+    },
+    "apps/server/src/memory/store/agent-tasks.ts": {
+      "name": "Agent requests from the ledger",
+      "description": "Groups actions ledger lines into each request made of an agent, with its outcome."
+    },
+    "apps/server/src/memory/store/appended-reads.ts": {
+      "name": "Latest line reads",
+      "description": "Reads append-only files incrementally, where the latest line for a key wins."
+    },
+    "apps/server/src/memory/store/commit-memory.ts": {
+      "name": "Data repository commit",
+      "description": "Commits changed data files to the local data repository."
+    },
+    "apps/server/src/memory/store/memory-lock.ts": {
+      "name": "Memory write lock",
+      "description": "Allows only one process at a time to write memory, across every checkout."
+    },
+    "apps/server/src/memory/store/memory-paths.ts": {
+      "name": "Memory file paths",
+      "description": "Lists the location of every memory file and derived index."
+    },
+    "apps/server/src/memory/store/page-cursor.ts": {
+      "name": "Page cursors",
+      "description": "Encodes and decodes the position used to fetch the next page of a list."
+    },
+    "apps/server/src/memory/store/projection.ts": {
+      "name": "File to database mirroring",
+      "description": "Copies new lines of append-only files into a database, rebuilding when a file is replaced."
+    },
+    "apps/server/src/memory/store/read-index.ts": {
+      "name": "Read-only index access",
+      "description": "Opens the memory index read-only, or reports that it is not built."
+    }
+  }
+}

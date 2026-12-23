@@ -1,0 +1,132 @@
+{
+  "files": {
+    "apps/server/src/host/matters/correct-matter.ts": {
+      "name": "Owner correction on matter",
+      "description": "Applies what the owner says about a whole matter to its open steps and to-do items."
+    },
+    "apps/server/src/host/matters/matter-rows.ts": {
+      "name": "Matter rows needing owner",
+      "description": "Adds to each matter row its pending owner requests and whether it needs the owner."
+    },
+    "apps/server/src/host/matters/matter-talk-read.ts": {
+      "name": "Matter conversation read",
+      "description": "Reads the words the owner told a matter's agents, with its deadline and cited evidence."
+    },
+    "apps/server/src/host/matters/matter-waits-replay.ts": {
+      "name": "New watch message replay",
+      "description": "Reads earlier messages for a newly added matter watch so nothing sent before registration is missed."
+    },
+    "apps/server/src/host/matters/matter-waits.ts": {
+      "name": "Matter watch loop",
+      "description": "Checks every open matter's watch against new events, closing exact matches and waking agents otherwise."
+    },
+    "apps/server/src/host/matters/observer-readers.ts": {
+      "name": "Observer live context",
+      "description": "Gives the matter observer local chat states and add-on situations when it runs on the host."
+    },
+    "apps/server/src/host/matters/running-matters-call.ts": {
+      "name": "Running matters request",
+      "description": "Fetches running matters and the owner's situation from the gateway for the Ask Life session."
+    },
+    "apps/server/src/memory/matters/close-junked-matters.ts": {
+      "name": "Junked mail matter closer",
+      "description": "Closes a matter once all its sources are emails moved to junk or trash."
+    },
+    "apps/server/src/memory/matters/held-matters.ts": {
+      "name": "Agent matter assignment rules",
+      "description": "Decides which matters agents already hold and which agent takes a new one."
+    },
+    "apps/server/src/memory/matters/matter-attention.ts": {
+      "name": "Matter interruption settings",
+      "description": "Derives how far Life's work on matters goes from the owner's importance and interruption preferences."
+    },
+    "apps/server/src/memory/matters/matter-candidates.ts": {
+      "name": "New record matter candidates",
+      "description": "Narrows which existing matters a new message, recording, payment or to-do item could belong to."
+    },
+    "apps/server/src/memory/matters/matter-controls.ts": {
+      "name": "Owner matter controls",
+      "description": "Logs actions on a matter such as handled, dismiss, snooze, take back and undo."
+    },
+    "apps/server/src/memory/matters/matter-delivery.ts": {
+      "name": "Shown matter marks",
+      "description": "Records when Life showed each matter to the owner, so the interruption check can compare."
+    },
+    "apps/server/src/memory/matters/matter-document.ts": {
+      "name": "Matter working document",
+      "description": "Renders a matter as a Markdown document and turns an agent's wait into a matter watch."
+    },
+    "apps/server/src/memory/matters/matter-due.ts": {
+      "name": "Owner-owed step kinds",
+      "description": "Lists which step kinds the owner owes and how far back a changed rule is rechecked."
+    },
+    "apps/server/src/memory/matters/matter-events.ts": {
+      "name": "Matter event folding",
+      "description": "Folds logged events into each matter's current state, giving the owner's word priority over Life's."
+    },
+    "apps/server/src/memory/matters/matter-folds.ts": {
+      "name": "Merged matter lookups",
+      "description": "Finds where a merged matter went and whether the owner holds each open one."
+    },
+    "apps/server/src/memory/matters/matter-hidden-sources.ts": {
+      "name": "Hidden source matter filter",
+      "description": "Removes steps from hidden sources, and matters left with no step, from what readers see."
+    },
+    "apps/server/src/memory/matters/matter-index-reads.ts": {
+      "name": "Matter index queries",
+      "description": "Reads open, due, recently closed and requested matters from the SQLite index."
+    },
+    "apps/server/src/memory/matters/matter-index-schema.ts": {
+      "name": "Matter index schema",
+      "description": "Defines the tables and version of the matter index database."
+    },
+    "apps/server/src/memory/matters/matter-index.ts": {
+      "name": "Matter index sync",
+      "description": "Keeps a rebuildable SQLite index in step with the matter log and deletions."
+    },
+    "apps/server/src/memory/matters/matter-match-keys.ts": {
+      "name": "Matter arrival search keys",
+      "description": "Derives the keys used to find matters a new arrival may concern."
+    },
+    "apps/server/src/memory/matters/matter-steps.ts": {
+      "name": "Matter step derivation",
+      "description": "Derives each matter's steps and status from current to-do items, promises, waits and dates."
+    },
+    "apps/server/src/memory/matters/matter-subject.ts": {
+      "name": "Matter people and channels",
+      "description": "Gathers a matter's people, projects and channels, used to apply instructions and check trust."
+    },
+    "apps/server/src/memory/matters/matter-support.ts": {
+      "name": "Matter evidence check",
+      "description": "Refuses a matter change without a freshly read raw source or with unsupported long numbers."
+    },
+    "apps/server/src/memory/matters/matter-titles.ts": {
+      "name": "Visible matter titles",
+      "description": "Returns the current names of matters the owner can still see, and those changed last."
+    },
+    "apps/server/src/memory/matters/matter-visual-backfill.ts": {
+      "name": "Matter visual generator",
+      "description": "Generates missing visual briefings for open matters in the background."
+    },
+    "apps/server/src/memory/matters/matter-visual-cache.ts": {
+      "name": "Matter visual cache",
+      "description": "Stores visual briefings with their audio and sources, discarding them when a matter or deletion changes."
+    },
+    "apps/server/src/memory/matters/matter-writer.ts": {
+      "name": "Matter log writer",
+      "description": "Validates and appends events to the matter log, refusing changes that alter nothing."
+    },
+    "apps/server/src/memory/matters/matters.ts": {
+      "name": "Matter book",
+      "description": "Builds the list of matters with their steps, and the owed steps that belong to no matter."
+    },
+    "apps/server/src/memory/matters/move-ended.ts": {
+      "name": "Ended step Undo rule",
+      "description": "Decides whether a step marked done or dropped can still be undone."
+    },
+    "apps/server/src/memory/needs-owner/matter-list.ts": {
+      "name": "Matter list views",
+      "description": "Shapes matter rows by project, area and open request for the app and connector."
+    }
+  }
+}

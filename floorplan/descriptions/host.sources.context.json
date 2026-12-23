@@ -1,0 +1,16 @@
+{
+  "files": {
+    "apps/server/src/sources/calendar/google-calendar-events.ts": {
+      "name": "Google Calendar event reading",
+      "description": "Lists events of a Google calendar in a time range and fetches one event by id."
+    },
+    "apps/server/src/sources/contacts/contacts.ts": {
+      "name": "Mac Contacts reading",
+      "description": "Reads names, phones, emails, birthdays and pictures from the Mac's Contacts and matches phones and emails to people."
+    },
+    "apps/server/src/sources/contacts/google-contacts.ts": {
+      "name": "Google Contacts reading",
+      "description": "Reads contact cards from every signed-in Google account that granted Contacts."
+    }
+  }
+}

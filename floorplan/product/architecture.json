@@ -297,8 +297,7 @@
         "apps/voice-server/src/naming/hey-life*.ts",
         "apps/server/src/host/watcher/hear-*.ts",
         "apps/server/src/host/watcher/hearing-queue.ts",
-        "apps/server/src/host/watcher/marked-wake-ends.ts",
-        "apps/ios/Life/Sounds/**"
+        "apps/server/src/host/watcher/marked-wake-ends.ts"
       ]
     },
     {
@@ -617,6 +616,17 @@
       ]
     },
     {
+      "id": "messaging.translation",
+      "parent": "messaging",
+      "label": "Translation",
+      "kind": "feature",
+      "summary": "Translates messages, and adapts a draft to the language of the chat.",
+      "paths": [
+        "apps/server/src/host/messaging/*translat*.ts",
+        "apps/ios/Life/Messaging/*Translat*.swift"
+      ]
+    },
+    {
       "id": "messaging.inbox",
       "parent": "messaging",
       "label": "Inbox",
@@ -625,7 +635,6 @@
       "paths": [
         "apps/server/src/host/messaging/chat-list*.ts",
         "apps/server/src/host/messaging/chat-marks*.ts",
-        "apps/server/src/host/messaging/chat-search*.ts",
         "apps/server/src/host/messaging/chat-filter*.ts",
         "apps/server/src/host/watcher/chat-filter-reader.ts"
       ]
@@ -640,18 +649,6 @@
         "apps/server/src/host/messaging/**",
         "apps/ios/Life/Messaging/**",
         "apps/ios/Kit/Sources/LifeMessaging/**"
-      ]
-    },
-    {
-      "id": "messaging.translation",
-      "parent": "messaging",
-      "label": "Translation",
-      "kind": "feature",
-      "summary": "Translates messages, and adapts a draft to the language of the chat.",
-      "paths": [
-        "apps/server/src/host/messaging/*translat*.ts",
-        "apps/server/src/host/messaging/*language*.ts",
-        "apps/ios/Life/Messaging/*Translat*.swift"
       ]
     },
     {
@@ -715,8 +712,7 @@
       "summary": "Lets Claude, ChatGPT and other paired assistants use Life’s memory and tools.",
       "paths": [
         "apps/server/src/host/http/mcp*.ts",
-        "apps/server/src/host/connector/**",
-        "apps/claude-plugin/**"
+        "apps/server/src/host/connector/**"
       ]
     },
     {

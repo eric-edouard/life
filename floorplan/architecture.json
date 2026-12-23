@@ -113,7 +113,6 @@
       "summary": "Detects “Hey Life” in the pendant sound, and turns speech into text in any field.",
       "paths": [
         "apps/ios/Life/Dictation/**",
-        "apps/ios/Life/Sounds/**",
         "apps/ios/Kit/Sources/FieldDictation/**",
         "apps/ios/Kit/Sources/HeyLife/**",
         "apps/ios/Life/Pendant/HeyLife*.swift"
@@ -830,8 +829,7 @@
       "paths": [
         "apps/server/src/agent-service/registered-agent-tools/**",
         "apps/server/src/agent-service/owner-requests/**",
-        "apps/server/src/agent-service/agent-tool-port.ts",
-        "apps/claude-plugin/**"
+        "apps/server/src/agent-service/agent-tool-port.ts"
       ]
     },
     {
@@ -1033,6 +1031,17 @@
       ]
     },
     {
+      "id": "host.operations.commands",
+      "parent": "host.operations",
+      "label": "Command line",
+      "kind": "script",
+      "summary": "Provides the “bun life” commands used by agents and the desktop apps.",
+      "paths": [
+        "apps/server/src/host/commands/**",
+        "apps/server/src/host/cli.ts"
+      ]
+    },
+    {
       "id": "host.operations.platform",
       "parent": "host.operations",
       "label": "Mac and Windows support",
@@ -1088,17 +1097,6 @@
       "summary": "Handles files, time, settings files, locks, secrets and logs.",
       "paths": [
         "apps/server/src/core/**"
-      ]
-    },
-    {
-      "id": "host.foundations.commands",
-      "parent": "host.foundations",
-      "label": "Command line",
-      "kind": "script",
-      "summary": "Provides the “bun life” commands used by agents and the desktop apps.",
-      "paths": [
-        "apps/server/src/host/commands/**",
-        "apps/server/src/host/cli.ts"
       ]
     },
     {
@@ -1381,11 +1379,8 @@
       "summary": "Configures packages, tools and coding agents.",
       "paths": [
         ".claude/**",
-        ".agents/**",
         "*.*",
-        "apps/**/Package.swift",
-        "apps/**/package.json",
-        "apps/**/tsconfig*.json"
+        "apps/**/Package.swift"
       ]
     }
   ],
@@ -1703,8 +1698,8 @@
     {
       "from": "phone.connection.tools",
       "to": "phone.formats",
-      "kind": "data",
-      "label": "answers to decode"
+      "kind": "call",
+      "label": "decodes answers"
     },
     {
       "from": "phone.connection.tools",
@@ -2199,28 +2194,22 @@
       "label": "starts processes on Windows"
     },
     {
-      "from": "host.operations.status",
-      "to": "host.requests.records",
-      "kind": "call",
-      "label": "problems to report"
-    },
-    {
-      "from": "host.foundations.commands",
+      "from": "host.operations.commands",
       "to": "host.operations.processes",
       "kind": "call",
       "label": "starts each process"
     },
     {
-      "from": "host.foundations.core",
-      "to": "host.foundations.models",
+      "from": "host.foundations.models",
+      "to": "host.foundations.core",
       "kind": "call",
       "label": "files and settings"
     },
     {
-      "from": "host.foundations.formats",
-      "to": "host.foundations.models",
-      "kind": "data",
-      "label": "expected answers"
+      "from": "host.foundations.models",
+      "to": "host.foundations.formats",
+      "kind": "call",
+      "label": "expected shape of an answer"
     },
     {
       "from": "host.memory.facts",
@@ -2303,20 +2292,20 @@
     {
       "from": "desktop.supervisor",
       "to": "phone.formats",
-      "kind": "data",
-      "label": "answers of the host"
+      "kind": "call",
+      "label": "decodes answers"
     },
     {
       "from": "host.operations.windows",
       "to": "development.release",
-      "kind": "data",
-      "label": "new versions for Windows"
+      "kind": "http",
+      "label": "downloads new versions"
     },
     {
       "from": "desktop.window",
       "to": "development.release",
-      "kind": "data",
-      "label": "new versions for Mac"
+      "kind": "http",
+      "label": "downloads new versions"
     },
     {
       "from": "development.release",

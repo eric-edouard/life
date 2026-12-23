@@ -1,0 +1,164 @@
+{
+  "files": {
+    "apps/mac/Sources/LifeApp/Brand.swift": {
+      "name": "Mac brand styles",
+      "description": "Defines the app's colors, type, spacing and sizes, copied from the shared brand tokens."
+    },
+    "apps/mac/Sources/LifeApp/Browser.swift": {
+      "name": "Browser page opener",
+      "description": "Opens sign-in pages in the default browser and offers Safari or Chrome links for the same page."
+    },
+    "apps/mac/Sources/LifeApp/Helper.swift": {
+      "name": "Bundled helper runner",
+      "description": "Runs the bundled host helper with Life's folders, tools and environment."
+    },
+    "apps/mac/Sources/LifeApp/HelperStream.swift": {
+      "name": "Streaming child process",
+      "description": "Streams a child process's output in its own process group, so cancelling also kills its descendants."
+    },
+    "apps/mac/Sources/LifeApp/IntegrationIcon.swift": {
+      "name": "Integration icons",
+      "description": "Picks each integration's icon from bundled brand marks or the installed app."
+    },
+    "apps/mac/Sources/LifeApp/IntegrationRow.swift": {
+      "name": "Integration menu row",
+      "description": "Shows one integration's state dot, name, waiting reason and any direct fix."
+    },
+    "apps/mac/Sources/LifeApp/Keychain.swift": {
+      "name": "Keychain secret store",
+      "description": "Reads and writes the app's few secrets as generic passwords in the Keychain."
+    },
+    "apps/mac/Sources/LifeApp/LaunchOrigin.swift": {
+      "name": "Launch origin check",
+      "description": "Tells whether a person or a script opened Life, so only a person's launch opens a window."
+    },
+    "apps/mac/Sources/LifeApp/LifeApp.swift": {
+      "name": "Mac app entry point",
+      "description": "Starts Life at launch, shows the menu bar item and opens setup or the overview window."
+    },
+    "apps/mac/Sources/LifeApp/LifeLSize.swift": {
+      "name": "Logo mark sizes",
+      "description": "Computes sizes that follow the logo letter in whole points at the brand's mark scale."
+    },
+    "apps/mac/Sources/LifeApp/MacSignInWebView.swift": {
+      "name": "Embedded messaging sign-in page",
+      "description": "Loads a network's sign-in page in a private web view and captures the session cookies and request values."
+    },
+    "apps/mac/Sources/LifeApp/MacUpdates.swift": {
+      "name": "App update control",
+      "description": "Sets up Sparkle update checks against GitHub releases and shows the update row."
+    },
+    "apps/mac/Sources/LifeApp/MenuBar.swift": {
+      "name": "Menu bar panel",
+      "description": "Shows enabled integrations with those needing attention first, plus failures, downloads and app actions."
+    },
+    "apps/mac/Sources/LifeApp/MenuBarIcon.swift": {
+      "name": "Menu bar icon",
+      "description": "Shows Life's mark, with a dot when an integration needs attention or an update waits."
+    },
+    "apps/mac/Sources/LifeApp/MenuRow.swift": {
+      "name": "Menu row hover style",
+      "description": "Shows menu rows at full width with padding and a highlight under the pointer."
+    },
+    "apps/mac/Sources/LifeApp/MessagesAutomationTile.swift": {
+      "name": "Messages automation tile",
+      "description": "Shows the offer to let Life react, reply and edit in the Messages app."
+    },
+    "apps/mac/Sources/LifeApp/MoveToApplications.swift": {
+      "name": "Move to Applications prompt",
+      "description": "Offers to copy the app to Applications, or opens the copy already there, before anything starts."
+    },
+    "apps/mac/Sources/LifeApp/NetworkSignInView.swift": {
+      "name": "Messaging sign-in screen",
+      "description": "Shows a network sign-in's waiting, entry and connected states."
+    },
+    "apps/mac/Sources/LifeApp/NetworkSignInWindow.swift": {
+      "name": "Messaging sign-in window",
+      "description": "Opens one sign-in window that floats above Life's windows only while Life is in front."
+    },
+    "apps/mac/Sources/LifeApp/Overview/ActivityView.swift": {
+      "name": "Activity history view",
+      "description": "Shows everything this Mac did, newest first, with plain words, content and the raw log line."
+    },
+    "apps/mac/Sources/LifeApp/Overview/OverviewDetail.swift": {
+      "name": "Overview node detail",
+      "description": "Shows one map node's state, holdings and action, including AI account limits and export imports."
+    },
+    "apps/mac/Sources/LifeApp/Overview/OverviewHost.swift": {
+      "name": "Overview outside actions",
+      "description": "Connects the overview to host reads, the helper, other windows and System Settings."
+    },
+    "apps/mac/Sources/LifeApp/Overview/OverviewIcon.swift": {
+      "name": "Overview node icon",
+      "description": "Shows a node's icon as a system symbol, a service mark or the installed app's icon."
+    },
+    "apps/mac/Sources/LifeApp/Overview/OverviewLayout.swift": {
+      "name": "Overview map positions",
+      "description": "Computes where rows, ports and connecting lines sit on the overview map."
+    },
+    "apps/mac/Sources/LifeApp/Overview/OverviewMap.swift": {
+      "name": "Overview connection map",
+      "description": "Shows this Mac in the middle with lines to each node and new arrivals moving along them."
+    },
+    "apps/mac/Sources/LifeApp/Overview/OverviewModel.swift": {
+      "name": "Overview window state",
+      "description": "Reads the host's overview every five seconds while visible and runs button presses and imports."
+    },
+    "apps/mac/Sources/LifeApp/Overview/OverviewView.swift": {
+      "name": "Overview window content",
+      "description": "Shows whether Life is healthy, what comes in, where it goes and what else can be added."
+    },
+    "apps/mac/Sources/LifeApp/Overview/OverviewWindow.swift": {
+      "name": "Overview window lifecycle",
+      "description": "Opens a single overview window, reading only while it is visible."
+    },
+    "apps/mac/Sources/LifeApp/QR.swift": {
+      "name": "Pairing QR code",
+      "description": "Shows the pairing link as a QR code on a quiet zone a camera can read."
+    },
+    "apps/mac/Sources/LifeApp/Quitting.swift": {
+      "name": "Quit behavior",
+      "description": "Lets the Mac sleep again only when the owner quits, not on updates, scripts, logouts or restarts."
+    },
+    "apps/mac/Sources/LifeApp/SetupComponents/AddressLine.swift": {
+      "name": "Web address line",
+      "description": "Shows a web address on one line with the chosen name large and the rest muted."
+    },
+    "apps/mac/Sources/LifeApp/SetupComponents/Chip.swift": {
+      "name": "Small action chip",
+      "description": "Shows a small button for stepping back or applying the fix a failure offers."
+    },
+    "apps/mac/Sources/LifeApp/SetupComponents/CopyChip.swift": {
+      "name": "Copy button chip",
+      "description": "Shows a button that copies text and reports whether copying worked."
+    },
+    "apps/mac/Sources/LifeApp/SetupComponents/CreamButton.swift": {
+      "name": "Primary answer button",
+      "description": "Shows the single filled capsule button that answers a setup page."
+    },
+    "apps/mac/Sources/LifeApp/SetupComponents/Field.swift": {
+      "name": "Labeled text field",
+      "description": "Shows a text field under a muted label."
+    },
+    "apps/mac/Sources/LifeApp/SetupComponents/FloatingGlass.swift": {
+      "name": "Floating glass styling",
+      "description": "Applies Liquid Glass to floating controls and pinned top bars, with a plain tint before macOS 26."
+    },
+    "apps/mac/Sources/LifeApp/SetupComponents/GroupHeading.swift": {
+      "name": "Group heading",
+      "description": "Shows a group's title with a short reason beside it in quiet type."
+    },
+    "apps/mac/Sources/LifeApp/SetupComponents/LabeledValue.swift": {
+      "name": "Label and value line",
+      "description": "Shows a muted label with its value at the right."
+    },
+    "apps/mac/Sources/LifeApp/SetupComponents/LanguagePill.swift": {
+      "name": "Language selection pill",
+      "description": "Shows one language as a pill with a warm tint and checkmark when selected."
+    },
+    "apps/mac/Sources/LifeApp/SetupComponents/Lead.swift": {
+      "name": "Step introduction line",
+      "description": "Shows the explanatory line under a setup step's question."
+    }
+  }
+}

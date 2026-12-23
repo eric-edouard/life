@@ -115,9 +115,9 @@
   ["system.status", "host.operations.processes"],
   ["system.status", "desktop.recovery"],
   ["system.status", "host.operations.platform"],
+  ["system.status", "host.operations.commands"],
   ["ask.conversation", "phone.android"],
   [null, "phone.formats"],
   [null, "host.foundations.formats"],
-  [null, "host.foundations.core"],
-  [null, "host.foundations.commands"]
+  [null, "host.foundations.core"]
 ]

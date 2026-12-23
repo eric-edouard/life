@@ -1,0 +1,48 @@
+{
+  "files": {
+    "apps/server/src/host/acts/deletion-door.ts": {
+      "name": "Deletion with to-do cleanup",
+      "description": "Previews or performs a deletion and removes the to-do items it reaches."
+    },
+    "apps/server/src/host/http/tools/memory-correction-tools.ts": {
+      "name": "Correction and deletion tools",
+      "description": "Lets the connector and Ask Life session record corrections and delete content on the owner's word."
+    },
+    "apps/server/src/memory/corrections/chat-deletions.ts": {
+      "name": "Chat view deletions",
+      "description": "Removes deleted messages, words and files from what Messaging shows."
+    },
+    "apps/server/src/memory/corrections/corrections.ts": {
+      "name": "Correction reader",
+      "description": "Reads recorded corrections and fact check answers and decides what each means."
+    },
+    "apps/server/src/memory/corrections/deletions.ts": {
+      "name": "Deletion rules",
+      "description": "Applies recorded deletions to every read and finds everything derived from removed words."
+    },
+    "apps/server/src/memory/corrections/hidden-sources.ts": {
+      "name": "Hidden source filter",
+      "description": "Leaves sources the owner hid out of memory reads without deleting anything."
+    },
+    "apps/server/src/memory/corrections/record-corrections.ts": {
+      "name": "Correction writer",
+      "description": "Checks and appends the owner's corrections to the correction file."
+    },
+    "apps/server/src/memory/corrections/status-folds.ts": {
+      "name": "Observation status rules",
+      "description": "Works out whether each observation or episode is current, hidden, outdated or deleted."
+    },
+    "apps/server/src/memory/corrections/visibility.ts": {
+      "name": "Reader identity types",
+      "description": "Defines whether memory is read by the owner's app, an agent or another app."
+    },
+    "apps/server/src/memory/delete-from-memory.ts": {
+      "name": "Memory deletion",
+      "description": "Previews what a deletion would remove, then records it and rereads the affected days."
+    },
+    "apps/server/src/memory/deletion-targets.ts": {
+      "name": "Deletion target lookup",
+      "description": "Resolves each item named for deletion to its kind, short line, day and unit."
+    }
+  }
+}

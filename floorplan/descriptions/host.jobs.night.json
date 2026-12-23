@@ -1,0 +1,32 @@
+{
+  "files": {
+    "apps/server/src/host/night/backfill.ts": {
+      "name": "History backfill",
+      "description": "Reads past history from the chosen day, a week at a time, during nightly ticks."
+    },
+    "apps/server/src/host/night/matter-night.ts": {
+      "name": "Matter updates at night",
+      "description": "Catches up matters against new episodes and messages within subscription limits."
+    },
+    "apps/server/src/host/night/mentions-read.ts": {
+      "name": "Mention count summary",
+      "description": "Summarizes stored mentions of people and how each was matched."
+    },
+    "apps/server/src/host/night/night-reads.ts": {
+      "name": "Nightly report inputs",
+      "description": "Gathers recent actions, owner requests and marked items for the nightly report."
+    },
+    "apps/server/src/host/night/nightly.ts": {
+      "name": "Nightly run",
+      "description": "Runs the memory steps, commits the memory repository and sends the report."
+    },
+    "apps/server/src/host/night/processing-step-context.ts": {
+      "name": "Shared step inputs",
+      "description": "Loads each heavy input once per run for the processing steps that need it."
+    },
+    "apps/server/src/host/night/processing-steps.ts": {
+      "name": "Processing step list",
+      "description": "Lists the memory processing steps in night order and runs them by day or night."
+    }
+  }
+}

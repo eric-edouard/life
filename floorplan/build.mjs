@@ -71,7 +71,7 @@ for (const map of MAPS) {
     result = build(kept);
   }
   console.log(`${map.label}: ${result.ok ? "built" : "FAILED"}`);
-  for (const line of [...(result.errors ?? []), ...(result.warnings ?? [])]) console.log(`  - ${line}`);
+  for (const line of [...(result.errors ?? []), ...(result.warnings ?? [])].filter((text) => map.id === "technical" || !/^\d+ described/u.test(text))) console.log(`  - ${line}`);
   if (!result.ok) process.exit(1);
 }
 

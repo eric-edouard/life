@@ -1,0 +1,36 @@
+{
+  "files": {
+    "apps/server/src/memory/pages/doubts.ts": {
+      "name": "Memory in plain words",
+      "description": "Phrases stored memory lines and episodes in plain language."
+    },
+    "apps/server/src/memory/pages/page-format.ts": {
+      "name": "Page merge rules",
+      "description": "Parses page files and merges model output with owner edits under size and aging limits."
+    },
+    "apps/server/src/memory/pages/pages.ts": {
+      "name": "Person and area pages",
+      "description": "Updates cited pages for people and areas from new observations."
+    },
+    "apps/server/src/memory/pages/project-situations.ts": {
+      "name": "Project situation step",
+      "description": "Rewrites each active project's cited summary when its entry or open matters change."
+    },
+    "apps/server/src/memory/pages/situation-parts.ts": {
+      "name": "Situation text checks",
+      "description": "Checks and reads the cited paragraphs shared by all situation summaries."
+    },
+    "apps/server/src/memory/pages/situation-reads.ts": {
+      "name": "Stored situation reader",
+      "description": "Reads saved situations and the episodes they cite."
+    },
+    "apps/server/src/memory/pages/situations.ts": {
+      "name": "Person situation step",
+      "description": "Writes what is true now about the owner, people and organizations from pages and recent episodes."
+    },
+    "apps/server/src/memory/pages/status-inputs.ts": {
+      "name": "Page parsing for status",
+      "description": "Parses all page files and checks whether any layout freezes a section."
+    }
+  }
+}

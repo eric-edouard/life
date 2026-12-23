@@ -1,0 +1,36 @@
+{
+  "files": {
+    "apps/voice-server/src/naming/hey-life-verified.ts": {
+      "name": "Owner-verified request words",
+      "description": "Returns only the words of a Hey Life request that match the owner's voice, checked on the computer."
+    },
+    "apps/voice-server/src/wake/clips.ts": {
+      "name": "Wake training clips",
+      "description": "Cuts two-second audio clips of classified wake examples for training."
+    },
+    "apps/voice-server/src/wake/drift.ts": {
+      "name": "Wake detection drift check",
+      "description": "Compares recent Hey Life detections and misses with the current model's baseline."
+    },
+    "apps/voice-server/src/wake/flywheel.ts": {
+      "name": "Wake model retraining",
+      "description": "Retrains the Hey Life model locally when detection has drifted and new examples exist."
+    },
+    "apps/voice-server/src/wake/index.ts": {
+      "name": "Wake exports",
+      "description": "Exposes wake seeds, models, drift and retraining to the rest of the voice server."
+    },
+    "apps/voice-server/src/wake/seeds.ts": {
+      "name": "Wake word seed recordings",
+      "description": "Saves the owner's consented first recordings of Hey Life on the computer."
+    },
+    "apps/voice-server/src/wake/wake-audio.ts": {
+      "name": "Wake audio decoding",
+      "description": "Decodes Ogg Opus recordings into WAV audio for wake word setup and training."
+    },
+    "apps/voice-server/src/wake/wake-model-files.ts": {
+      "name": "Wake model files",
+      "description": "Finds the active wake model, its fingerprint and the threshold in effect."
+    }
+  }
+}

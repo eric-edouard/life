@@ -1,0 +1,164 @@
+{
+  "files": {
+    "apps/ios/Kit/Sources/LifeNavigation/Navigation/AppointmentOpenResult.swift": {
+      "name": "Appointment notification opening",
+      "description": "Decides whether an appointment notification opens its Calendar date or shows why it cannot."
+    },
+    "apps/ios/Kit/Sources/LifeNavigation/Navigation/AppTab.swift": {
+      "name": "Main app tabs",
+      "description": "Defines the three tabs: Life, Inbox and Messaging."
+    },
+    "apps/ios/Kit/Sources/LifeNavigation/Navigation/ArtifactPreviewWebKit.swift": {
+      "name": "Artifact web view lockdown",
+      "description": "Configures the offline web view that shows a private artifact, blocking outside navigation and loads."
+    },
+    "apps/ios/Kit/Sources/LifeNavigation/Navigation/DuoCardLayout.swift": {
+      "name": "iPhone Duo card layout",
+      "description": "Computes card columns, split panes and scroll position across iPhone Duo poses."
+    },
+    "apps/ios/Kit/Sources/LifeNavigation/Navigation/ExactAlertTarget.swift": {
+      "name": "Exact alert destination",
+      "description": "Opens the message an exact alert matched, in its chat or as evidence."
+    },
+    "apps/ios/Kit/Sources/LifeNavigation/Navigation/LaunchTab.swift": {
+      "name": "Opening tab choice",
+      "description": "Chooses the tab to open: the link's target, Life after five minutes away, else the last one."
+    },
+    "apps/ios/Kit/Sources/LifeNavigation/Navigation/LinkAction.swift": {
+      "name": "App link handling",
+      "description": "Decides what a life:// link does: pair, open an item or open a screen."
+    },
+    "apps/ios/Kit/Sources/LifeNavigation/Navigation/NotifiedDraft.swift": {
+      "name": "Draft notification destination",
+      "description": "Opens a tapped draft notification on its chat page, or on the card if not a chat draft."
+    },
+    "apps/ios/Kit/Sources/LifeNavigation/Navigation/PageTempFiles.swift": {
+      "name": "Page temporary files",
+      "description": "Writes files a page previews into a protected folder and deletes them when the page closes."
+    },
+    "apps/ios/Kit/Sources/LifeNavigation/Navigation/RichVisualWebKit.swift": {
+      "name": "Answer visual web sandbox",
+      "description": "Locks down the web view for answer visuals and measures and stores their heights."
+    },
+    "apps/ios/Kit/Sources/LifeNavigation/Navigation/SettingsRoutes.swift": {
+      "name": "Settings page paths",
+      "description": "Lists the pages settings can push, including instruction subjects."
+    },
+    "apps/ios/Kit/Sources/LifeNavigation/Navigation/TabbedPages.swift": {
+      "name": "Tab navigation state",
+      "description": "Tracks each tab's pushed pages, the open modals and the selected tab."
+    },
+    "apps/ios/Kit/Sources/LifeNavigation/Navigation/ToastStack.swift": {
+      "name": "Toast queue",
+      "description": "Decides which toast messages show, wait or were dismissed."
+    },
+    "apps/ios/Kit/Sources/LifeNavigation/Navigation/ToastSwipe.swift": {
+      "name": "Toast swipe gesture",
+      "description": "Computes how a toast follows a finger and whether release dismisses it."
+    },
+    "apps/ios/Kit/Sources/Sharing/SharedInbox.swift": {
+      "name": "Shared items inbox",
+      "description": "Stores what other apps' share sheets send to Life until the question field picks it up."
+    },
+    "apps/ios/Life/DesignSystem/ActionPill.swift": {
+      "name": "Stateful action button",
+      "description": "Shows a pill button that switches to loading and then approved."
+    },
+    "apps/ios/Life/DesignSystem/Caps.swift": {
+      "name": "Capital section label",
+      "description": "Shows a small uppercase label above a block."
+    },
+    "apps/ios/Life/DesignSystem/Catalog/Catalog.swift": {
+      "name": "Component gallery",
+      "description": "Shows app components with made-up samples, for the gallery and screenshot fixtures."
+    },
+    "apps/ios/Life/DesignSystem/Catalog/CatalogAdditionalSamples.swift": {
+      "name": "Settings and page samples",
+      "description": "Adds gallery samples of rows, toasts and page layouts with made-up data."
+    },
+    "apps/ios/Life/DesignSystem/Catalog/CatalogGallery.swift": {
+      "name": "Gallery browser",
+      "description": "Shows the list of catalog samples and opens each one."
+    },
+    "apps/ios/Life/DesignSystem/Catalog/CatalogMessagingSamples.swift": {
+      "name": "Messaging samples",
+      "description": "Adds gallery samples of the messaging screens with made-up chats."
+    },
+    "apps/ios/Life/DesignSystem/Catalog/CatalogMetadata.swift": {
+      "name": "Component sample metadata",
+      "description": "Describes the component and state behind each gallery sample."
+    },
+    "apps/ios/Life/DesignSystem/Catalog/CatalogSample.swift": {
+      "name": "Gallery sample entry",
+      "description": "Defines one named sample in the component gallery."
+    },
+    "apps/ios/Life/DesignSystem/Catalog/CatalogView+Timeline.swift": {
+      "name": "Timeline samples",
+      "description": "Adds gallery samples of the timeline block with made-up events."
+    },
+    "apps/ios/Life/DesignSystem/CheckLine.swift": {
+      "name": "Progress check line",
+      "description": "Shows one check as passed, running, waiting or failed."
+    },
+    "apps/ios/Life/DesignSystem/CheckLines.swift": {
+      "name": "Progress check list",
+      "description": "Shows several check lines as a list with their state marks."
+    },
+    "apps/ios/Life/DesignSystem/Components.swift": {
+      "name": "Duration formatting",
+      "description": "Formats a duration as short or long text."
+    },
+    "apps/ios/Life/DesignSystem/CountBadge.swift": {
+      "name": "Count badge",
+      "description": "Shows a count in a small capsule on an icon, capped at 99+."
+    },
+    "apps/ios/Life/DesignSystem/DeliveryTicks.swift": {
+      "name": "Message delivery ticks",
+      "description": "Shows one tick for sent, two for delivered and coloured ticks once read."
+    },
+    "apps/ios/Life/DesignSystem/DesignSystemPreviews.swift": {
+      "name": "Xcode component previews",
+      "description": "Shows debug previews of notices and setting rows in Xcode."
+    },
+    "apps/ios/Life/DesignSystem/FieldBar.swift": {
+      "name": "Reply and edit bar",
+      "description": "Shows what the next send replies to or edits above the field, with a button to drop it."
+    },
+    "apps/ios/Life/DesignSystem/GroupedRowStyle.swift": {
+      "name": "List row tap style",
+      "description": "Makes a whole list row tappable and lights it when pressed or chosen."
+    },
+    "apps/ios/Life/DesignSystem/ItemDisc.swift": {
+      "name": "Item avatar disc",
+      "description": "Shows an item's round picture: who asks, or an icon."
+    },
+    "apps/ios/Life/DesignSystem/NetworkMark.swift": {
+      "name": "Messaging network logo",
+      "description": "Shows a network's own logo in its own colour."
+    },
+    "apps/ios/Life/DesignSystem/NoticeBlock.swift": {
+      "name": "Notice header",
+      "description": "Shows a notice with a round icon, title and muted line, without answers."
+    },
+    "apps/ios/Life/DesignSystem/OptionCard.swift": {
+      "name": "Selectable option card",
+      "description": "Shows a selectable choice with title, subtitle and optional badge."
+    },
+    "apps/ios/Life/DesignSystem/OutOfReachNotice.swift": {
+      "name": "Unreachable host notice",
+      "description": "Words and marks why the host cannot be reached, and since when."
+    },
+    "apps/ios/Life/DesignSystem/PageLoading.swift": {
+      "name": "Delayed page spinner",
+      "description": "Shows a centred spinner only if a page's first load takes over 0.3 seconds."
+    },
+    "apps/ios/Life/DesignSystem/PageLoadNotice.swift": {
+      "name": "Page load failure notice",
+      "description": "Shows that a full-screen page could not load, with a retry button."
+    },
+    "apps/ios/Life/DesignSystem/PageShell.swift": {
+      "name": "Pushed page scaffold",
+      "description": "Shows a pushed page's scroll area, placing context and actions side by side on an open iPhone Duo."
+    }
+  }
+}

@@ -1,0 +1,64 @@
+{
+  "files": {
+    "apps/server/src/host/owner-requests/answer-result-view.ts": {
+      "name": "Answer outcome wording",
+      "description": "Builds the proof of what an answer to an owner request did, from stored records."
+    },
+    "apps/server/src/host/owner-requests/answer-result.ts": {
+      "name": "Owner request answer execution",
+      "description": "Carries out an answer to an owner request once, even if retried, and returns its outcome."
+    },
+    "apps/server/src/host/owner-requests/answer-undo.ts": {
+      "name": "Answer undo and rating",
+      "description": "Undoes an answer that did nothing outside Life, and records how well Life did."
+    },
+    "apps/server/src/host/owner-requests/done-seen.ts": {
+      "name": "Automatic completion check",
+      "description": "Looks for a matching payment or granted access that shows a requested step was done."
+    },
+    "apps/server/src/host/owner-requests/draft-files.ts": {
+      "name": "Draft attachment copies",
+      "description": "Copies files uploaded from the phone for a draft and removes copies that no request names."
+    },
+    "apps/server/src/host/owner-requests/face-id-check.ts": {
+      "name": "Face ID confirmation",
+      "description": "Asks the owner to confirm with Face ID and waits a limited time for the answer."
+    },
+    "apps/server/src/host/owner-requests/owner-request-event-calendar.ts": {
+      "name": "Calendar event from answer",
+      "description": "Adds or removes the calendar event that the owner's answer to a request approved."
+    },
+    "apps/server/src/host/owner-requests/unlock-host-ask.ts": {
+      "name": "Computer unlock request",
+      "description": "Asks the owner to unlock the computer from the phone and waits for the answer."
+    },
+    "apps/server/src/host/owner-requests/yesterday-at-levels.ts": {
+      "name": "Notification level replay",
+      "description": "Replays yesterday's delivery rules to show what each interruption level would have done."
+    },
+    "apps/server/src/host/owner-requests/yesterday-notifications.ts": {
+      "name": "Yesterday's notifications",
+      "description": "Lists what Life asked or told the owner yesterday for the notification settings."
+    },
+    "apps/server/src/memory/needs-owner/answer-owner-request.ts": {
+      "name": "Owner request answers",
+      "description": "Records the owner's answer to any kind of request and applies it through the matching writer."
+    },
+    "apps/server/src/memory/needs-owner/answer-submitted-request.ts": {
+      "name": "Agent request answers",
+      "description": "Records an answer to a submitted request and runs its act, such as sending the draft."
+    },
+    "apps/server/src/memory/needs-owner/answered-himself.ts": {
+      "name": "Already answered drafts",
+      "description": "Withdraws a draft request when the owner has replied in that chat or mail thread."
+    },
+    "apps/server/src/memory/owner-requests/answer-owner-request-helpers.ts": {
+      "name": "Answer input rules",
+      "description": "Defines what an answer to an owner request holds and how stale answers are refused."
+    },
+    "apps/server/src/memory/owner-requests/owner-request-after-answer.ts": {
+      "name": "Post-answer ratings",
+      "description": "Picks at most one answered request a day to ask for a rating, and records it."
+    }
+  }
+}

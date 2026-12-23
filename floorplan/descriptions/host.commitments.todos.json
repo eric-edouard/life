@@ -1,0 +1,36 @@
+{
+  "files": {
+    "apps/server/src/host/acts/change-todo-item.ts": {
+      "name": "To-do item changes",
+      "description": "Makes each change the owner asked for on a to-do item and records it in the ledger."
+    },
+    "apps/server/src/host/watcher/todo-list-changes.ts": {
+      "name": "Owner to-do edit detection",
+      "description": "Compares each to-do item with what Life last wrote and records the owner's own edits."
+    },
+    "apps/server/src/host/watcher/todo-list-read.ts": {
+      "name": "To-do list watcher",
+      "description": "Reads the to-do list when its store changes or on a timer and records what changed."
+    },
+    "apps/server/src/todo-list/backend.ts": {
+      "name": "To-do backend choice",
+      "description": "Picks Apple Reminders or Google Tasks and writes each change through it."
+    },
+    "apps/server/src/todo-list/contract.ts": {
+      "name": "To-do list interface",
+      "description": "Defines what a to-do list backend offers and what a change asks of it."
+    },
+    "apps/server/src/todo-list/google.ts": {
+      "name": "Google Tasks backend",
+      "description": "Reads and writes Google Tasks through the gog command."
+    },
+    "apps/server/src/todo-list/remctl.ts": {
+      "name": "Apple Reminders backend",
+      "description": "Reads and writes Apple Reminders through the remctl command."
+    },
+    "apps/server/src/todo-list/todo-items-from-ledger.ts": {
+      "name": "Ledger to-do item state",
+      "description": "Rebuilds each to-do item's known state from the ledger's records."
+    }
+  }
+}

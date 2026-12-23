@@ -1,0 +1,28 @@
+{
+  "files": {
+    "apps/ios/Life/People/NetworkIdentityRow.swift": {
+      "name": "Person's network account row",
+      "description": "Shows an account on a messaging network with a button that opens the chat."
+    },
+    "apps/ios/Life/People/PersonCards.swift": {
+      "name": "Person choice tiles",
+      "description": "Shows a few people as large tiles to pick one."
+    },
+    "apps/ios/Life/People/PersonChips.swift": {
+      "name": "Person choice chips",
+      "description": "Shows people as small pills to pick one."
+    },
+    "apps/ios/Life/People/PersonPickList.swift": {
+      "name": "Person picker list",
+      "description": "Shows suggested people, everyone else and the option to create a new person."
+    },
+    "apps/ios/Life/Profile/ProfileFullScreenView.swift": {
+      "name": "Full-screen profile page",
+      "description": "Wraps a person's profile in a full-screen page with a loading state."
+    },
+    "apps/ios/Life/Profile/ProfileView.swift": {
+      "name": "Person profile",
+      "description": "Shows a person's relation, open requests and matters, situation and contact details."
+    }
+  }
+}

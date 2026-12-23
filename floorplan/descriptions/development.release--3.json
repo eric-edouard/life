@@ -1,0 +1,20 @@
+{
+  "files": {
+    "tools/release-targets.zsh": {
+      "name": "Release target rules",
+      "description": "Decides from changed files which devices and relays need a release, and drafts phone news."
+    },
+    "tools/swap-life.sh": {
+      "name": "Gated app swap",
+      "description": "Replaces the installed Mac app, restoring the previous one if helpers fail to start or crash-loop."
+    },
+    "tools/swap-wait.sql": {
+      "name": "Open turn count query",
+      "description": "Counts agent turns still running that an app swap must wait for."
+    },
+    "tools/sweep.sh": {
+      "name": "Work in flight overview",
+      "description": "Prints one read-only screen of everything in progress on the Mac."
+    }
+  }
+}

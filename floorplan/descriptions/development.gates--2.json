@@ -1,0 +1,24 @@
+{
+  "files": {
+    "scripts/gates/swift-lint.ts": {
+      "name": "Swift lint ceilings",
+      "description": "Runs SwiftLint and fails on code longer or more nested than the recorded worst case."
+    },
+    "scripts/gates/swift-periphery.ts": {
+      "name": "Unused Swift code scan",
+      "description": "Scans every Apple client's build index together to report unused Swift declarations."
+    },
+    "scripts/gates/swift-probes.ts": {
+      "name": "Swift review probes",
+      "description": "Runs chosen searches over Swift code that list candidates for review."
+    },
+    "scripts/gates/ts-probes.ts": {
+      "name": "TypeScript review probes",
+      "description": "Runs a numbered search that lists candidate code for review, with no pass or fail."
+    },
+    "scripts/gates/ts-static.ts": {
+      "name": "TypeScript static checks",
+      "description": "Runs lint and dead code tools over the repository and blocks counts that change from the recorded ones."
+    }
+  }
+}
