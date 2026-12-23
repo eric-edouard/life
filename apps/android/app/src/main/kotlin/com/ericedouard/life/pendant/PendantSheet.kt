@@ -42,7 +42,7 @@ import java.util.Date
 @Composable
 fun PendantSheet(
     reading: PendantReading, status: PendantStatus, isSyncOn: Boolean, pairing: PairingStatus, store: PendantStore, now: Long,
-    setSync: (Boolean) -> Unit, syncNow: () -> Unit, fix: (PendantFix) -> Unit,
+    setSync: (Boolean) -> Unit, syncNow: () -> Unit, fix: (PendantFix) -> Unit, pair: () -> Unit, replace: () -> Unit,
 ) {
     val brand = Brand.current
     val context = LocalContext.current
@@ -55,18 +55,14 @@ fun PendantSheet(
         Panel {
             BasicText(problem.means, style = body(brand.muted))
             BasicText(problem.todo, style = heading(brand.ink))
+            PendantLight.hint(problem, store.kind)?.let { BasicText(it, style = small(brand.muted)) }
             problem.fix?.let { Pill(it.label, primary = true, Modifier.fillMaxWidth()) { fix(it) } }
         }
     }
     if (reading.line == PendantReading.Line.NoPendant) {
-        if (isSyncOn) {
-            // A scan hears nothing until its problem above is over, and starts anew then.
-            if (reading.problems.isEmpty()) OmiPicker(LocalSyncSwitch.current) {}
-            SwitchRow("Sync with this phone", isOn = true, change = setSync)
-        } else {
-            BasicText("Life copies what your Omi recorded to this phone, then to your computer.", style = body(brand.muted))
-            Pill("Pair a pendant", primary = true, Modifier.fillMaxWidth()) { setSync(true) }
-        }
+        Said("Life copies what your pendant recorded to this phone, then to your computer.")
+        Wide("Pair a pendant", primary = true, pair)
+        if (isSyncOn) SwitchRow("Sync with this phone", isOn = true, change = setSync)
         return
     }
     if (status.catchUp != null && store.kind == PendantKind.Omi && OmiFirmware.freesOnDelivery(status.omi.firmware)) {
@@ -101,7 +97,9 @@ fun PendantSheet(
         RecordingRow(status.recording) { store.recordingAsked.trySend(it) }
     }
     SwitchRow("Sync with this phone", isSyncOn, change = setSync)
-    Firmware(status.omi)
+    Firmware(status.omi, store.kind)
+    LightGuide(store.kind)
+    Pill("Replace pendant", primary = false, onClick = replace)
     BasicText(
         "Say “Hey Life” and make a request with your pendant. Life can reply after the recording syncs and is transcribed. Android doesn’t give instant feedback yet.",
         style = small(brand.muted),
@@ -138,11 +136,11 @@ private fun SwitchRow(title: String, isOn: Boolean, isEnabled: Boolean = true, c
 }
 
 @Composable
-private fun Firmware(omi: OmiFacts) {
+private fun Firmware(omi: OmiFacts, kind: PendantKind) {
     val brand = Brand.current
     val version = OmiFirmware.words(omi.firmware) ?: return
-    BasicText("Omi firmware $version", style = small(brand.muted))
-    if (!OmiFirmware.cantUpdateWirelessly(omi.model, omi.firmware)) return
+    BasicText("${kind.label} firmware $version", style = small(brand.muted))
+    if (kind != PendantKind.Omi || !OmiFirmware.cantUpdateWirelessly(omi.model, omi.firmware)) return
     var isOpen by remember { mutableStateOf(false) }
     Pill("Why updates are off", primary = false) { isOpen = !isOpen }
     if (isOpen) {

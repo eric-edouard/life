@@ -222,6 +222,10 @@ more case of `App.openRef`.
   an Omi that is let go of is never connected to more often, unless he taps Sync now (`NextCopy`).
 - `PendantWidget` is the pendant on the home screen: `PendantGlance` shortens the same reading. The app draws it as that changes; the launcher reads resources alone, so its colours are a tested copy of `Brand`'s.
 - `SyncSwitch.access` is Nearby devices for the page and setup alike: refused once, Android still asks; refused for good, or taken back with sync on, only its Settings help (`NearbyAccess`).
+- `PairPendant`, on its page and in setup alike, finds the pendants near and he always picks, even when one is heard; `SyncSwitch.pair` is the one way a pendant becomes this phone's. Android's companion question comes before the sync service gets his pick: an Omi
+  already connected no longer advertises, so it couldn't be found for it. Paired means it answered (`PendantPairing`).
+  A Limitless Pendant is bonded first (`bond`), as he picks it: Android alone shows and keeps that bond, and forgetting the pendant leaves it. `forgetPendant` is the phone's
+  side alone: nothing is ever sent to the Omi, and what waits on the phone still uploads. `PendantLight` is the one table of its lights. A bond that is gone is ended the same way, by "Pair again".
 - `SyncService.start` is the one way in, from the app in front, `BootReceiver` (a reboot, an update) and `PendantPresence` (Android sees the paired Omi in range,
   even after it ended the app; its scan takes an address for a public one, an Omi's is random: not proved to see it). `UploadWorker` sends the outbox, whether or not the service lives.
 - `PendantAlerts` decides what he is told about his Omi (the iPhone's `IncidentReducer` and `PendantChangeReducer`): each alert once, cleared only on
@@ -256,7 +260,7 @@ more case of `App.openRef`.
 1. Enable USB debugging on the phone, plug it in, then `adb install -r app/build/outputs/apk/debug/app-debug.apk`.
 2. Open Life, tap "Pair with Life", then "Scan the code" (or "Paste the link"), confirm "Pair this phone". Setup opens once Life is
    paired, then the thread; an emulator reaches a Life on the Mac with `adb reverse` and a loopback link.
-3. In setup allow Notifications, then pick Omi, "Look for my Omi", grant Nearby devices and pair yours (or later: the pendant at the top, "Pair a pendant"). Keep the Omi near the phone and away from any other
+3. In setup allow Notifications, then pick Omi, "Pair a pendant", grant Nearby devices and pair yours (or later: the pendant at the top, "Pair a pendant"). Keep the Omi near the phone and away from any other
    phone's Omi app.
 4. Record a minute on the Omi, wait for a copy (up to 5 minutes): the page says "Synced to this phone at" the time, Waiting to upload
    goes to Nothing and Last upload shows the time.

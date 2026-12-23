@@ -6,12 +6,8 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
-import android.bluetooth.BluetoothAdapter
-import android.bluetooth.BluetoothManager
-import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.PowerManager
@@ -26,11 +22,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -82,7 +76,7 @@ class SyncService : Service() {
     /** A service stopped and started again may still be letting go: they never overlap. */
     private suspend fun keepLink(store: Store) = linkLock.withLock {
         val awake = wakeLock()
-        followLink(isBluetoothOn(), store.pendant, store.pendantAlerts) { omi ->
+        followLink(isBluetoothOn(this), store.pendant, store.pendantAlerts) { omi ->
             val kind = store.pendant.kind
             pendantKeeper(
                 store.pendant, store.pendantAlerts,
@@ -126,18 +120,6 @@ class SyncService : Service() {
     private fun watchedMillis() =
         if (getSystemService(PowerManager::class.java).isPowerSaveMode) WATCHED_SAVER_MILLIS else WATCHED_MILLIS
 
-    private fun isBluetoothOn() = callbackFlow {
-        val adapter = getSystemService(BluetoothManager::class.java).adapter
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(context: Context, intent: Intent) {
-                trySend(adapter.isEnabled)
-            }
-        }
-        registerReceiver(receiver, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED))
-        send(adapter.isEnabled)
-        awaitClose { unregisterReceiver(receiver) }
-    }
-
     /** Android gets no push: this reads his thread every few minutes, and what he was not told yet is notified
      * (`ToldStore`). Unreachable or unpaired, the next turn looks again; a computer silent for a while is told once (`ReachStore`). */
     private suspend fun keepTelling(store: Store) {
@@ -166,7 +148,7 @@ class SyncService : Service() {
         return Notification.Builder(this, "sync")
             .setSmallIcon(R.drawable.ic_mark)
             .setContentTitle("Life")
-            .setContentText("Omi sync is on")
+            .setContentText("Pendant sync is on")
             .setContentIntent(pendantPage(this))
             .setOngoing(true)
             .build()
@@ -202,6 +184,15 @@ class SyncService : Service() {
         internal fun mayRun(isSyncOn: Boolean, isGranted: (String) -> Boolean) =
             isSyncOn && isGranted(Manifest.permission.BLUETOOTH_SCAN) && isGranted(Manifest.permission.BLUETOOTH_CONNECT)
     }
+}
+
+/** This phone forgets its pendant: never anything on it, and what the phone holds of it still uploads. */
+fun forgetPendant(context: Context, store: Store) {
+    store.pendant.recorder = null
+    store.pendantAlerts.forget()
+    PendantPresence.forget(context)
+    // What waited for its next recording goes now: that one never comes.
+    UploadWorker.start(context, now = true)
 }
 
 /** Whether the phone couldn't store what came, whatever the pendant did. */
