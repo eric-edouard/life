@@ -40,7 +40,7 @@ class AskingTest {
 
     @Test fun anAskIsOnDiskBeforeItLeavesAndKeepsItsKeyThroughADrop() = kit.run { thread ->
         var onDisk = false
-        then({ onDisk = "Hello" in kit.records.held["asks"].orEmpty(); drop() }, { reply(4, "Done.") })
+        then({ onDisk = "Hello" in kit.records.held["asks"].orEmpty(); drop() }, { line("""{"kind":"status","state":"received"}"""); reply(4, "Done.") })
         thread.ask(" Hello ")
         assertEquals(listOf(Phase.Sending), thread.phases)
         until("its answer") { thread.phases == listOf(Phase.Answered) }
@@ -48,7 +48,7 @@ class AskingTest {
         assertEquals("Done.", thread.entries.single().answer)
         assertEquals(1, keys.toSet().size)
         assertEquals(2, keys.size)
-        assertEquals(listOf(1, 1, 1, 0), listOf(thread.asksSent, thread.answersBegun, thread.answersLanded, thread.asksFailed))
+        assertEquals(listOf(1, 0, 1, 1, 0), listOf(thread.asksTaken, thread.asksHeld, thread.answersBegun, thread.answersLanded, thread.asksFailed))
     }
 
     /** Silence and a break both leave an ask Life may have: joined again under its key, each pause twice the last. */
@@ -297,7 +297,9 @@ class AskingTest {
         kit.pausing = { if (pauses++ == 0) kit.isAway = true }
         then({ drop() }, { reply(4, "Done.") })
         val row = thread.ask("Hello")!!
-        until("out of reach") { thread.live[row]?.stage == LiveAnswer.Stage.OutOfReach }
+        until("out of reach") { kit.pauses.size >= 2 }
+        assertEquals(LiveAnswer.Stage.Reconnecting, thread.live[row]?.stage)
+        assertEquals(0, thread.asksHeld)
         thread.drop(row)
         assertEquals(listOf(Phase.Sending), thread.phases)
         assertTrue(thread.canStop)
@@ -350,6 +352,43 @@ class AskingTest {
         finish.countDown()
         assertEquals(2, keys.size)
         assertEquals(1, keys.toSet().size)
+    }
+
+    /** "Life is on it" is said once Life has it, never at the tap: one that waits, or stands behind one, is said to wait. */
+    @Test fun anAskCountsAsTakenOnlyOnceLifeSaysSo() = kit.run { thread ->
+        kit.isAway = true
+        thread.ask("First")
+        kit.clock = at(1)
+        thread.ask("Second")
+        until("both wait") { thread.phases == listOf(Phase.Waiting, Phase.Waiting) }
+        until("both said to wait") { thread.asksHeld == 2 }
+        assertEquals(0, thread.asksTaken)
+        val received = """{"kind":"status","state":"received"}"""
+        then({ line(received); drop() }, { line(received); reply(1, "One.") }, { line(received); reply(2, "Two.") })
+        kit.isAway = false
+        thread.refresh()
+        until("both answered") { thread.phases == listOf(Phase.Answered, Phase.Answered) }
+        assertEquals(listOf(2, 2), listOf(thread.asksTaken, thread.asksHeld))
+    }
+
+    /** Android ended the app before the stopped call did: the ask stays stopped and never goes again. */
+    @Test fun aStopSurvivesTheAppsEnd() {
+        val finish = CountDownLatch(1)
+        kit.run { thread ->
+            then({ line("""{"kind":"status","state":"received"}"""); finish.hold() })
+            thread.ask("Hello")
+            until("Life has it") { thread.asksTaken == 1 }
+            thread.stop()
+            assertFalse(thread.canStop)
+            until("Stop on the wire") { kit.calls.any { it.words == null } }
+        }
+        finish.countDown()
+        kit.run { thread ->
+            thread.refresh()
+            delay(50)
+            assertEquals(listOf(Phase.Stopped), thread.phases)
+        }
+        assertEquals(1, kit.asks.size)
     }
 
     /** Life is back and the phone has not read it yet: what he writes now still goes after what waits. */

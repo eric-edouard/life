@@ -34,6 +34,8 @@ data class ThreadEntry(
     /** A try under its key may have reached Life, which has not said how it ended: true from before a call leaves, and
      * until Life's own result. Asked again it keeps its key, and it can be stopped, never let go. */
     val mayHaveGone: Boolean = false,
+    /** He stopped it while its call was out: ended here at the call's end, or at the app's. */
+    val isStopping: Boolean = false,
     val screen: AskedFrom? = null,
     val matter: String? = null,
     val continues: Int? = null,
@@ -78,7 +80,7 @@ data class ThreadEntry(
 @Stable
 class LiveAnswer {
     /** Where his ask stands, as Life said it: never Thinking before something thinks. */
-    enum class Stage { Sending, Received, Reconnecting, OutOfReach, Queued, Thinking }
+    enum class Stage { Sending, Received, Reconnecting, Queued, Thinking }
 
     val stage: Stage get() = connection ?: progress
     var step by mutableStateOf<MainSessionLine.Step?>(null)

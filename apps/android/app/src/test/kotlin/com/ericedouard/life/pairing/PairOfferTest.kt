@@ -126,7 +126,7 @@ class PairOfferTest {
     @Test fun leavingSettingsDropsTheOfferAndSaysAnEndingNotSeen() = runBlocking {
         val computer = MadeUpComputer()
         try {
-            val model = PairingModel(PairingStore(MemoryPreferences(), FlipSeal(), left = {}), computer.phone(), this) { null }
+            val model = PairingModel(PairingStore(FakePreferences(), FlipSeal(), left = {}), computer.phone(), this) { null }
             // An address no request can be made of: it ends at once, asking nobody.
             val broken = "life://pair?url=https%3A%2F%2Fhome.example%3A99999%2Fvoice&token=home-token-1234567"
             model.offer(broken)
