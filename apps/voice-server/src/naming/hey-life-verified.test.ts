@@ -215,6 +215,26 @@ describe("hey-life-verified: candidate turns and boundary jitter", () => {
     expect(tail(theirs, mark)).toEqual({ why: "words_outside_turns" });
   });
 
+  it.each(["%", "€", "+", "&", "👍"])(
+    "never leaves out a spoken %p: outside every turn or between two voices, it refuses",
+    (text) => {
+      const words = said(0, "Hey Life, set heating to 50");
+      expect(
+        heyLifeCandidatesOf(
+          heardOf([turn("0", 0, 3)], [...words, { end: 3.9, start: 3.5, text }])
+        )
+      ).toEqual({ why: "words_outside_turns" });
+      expect(
+        heyLifeCandidatesOf(
+          heardOf(
+            [turn("0", 0, 3), turn("1", 3.2, 6)],
+            [...words, { end: 3.3, start: 2.9, text }]
+          )
+        )
+      ).toEqual({ why: "words_outside_turns" });
+    }
+  );
+
   it("absorbs 180 ms Parakeet-vs-Sortformer boundary jitter and expands the ECAPA sample range to verify it", () => {
     // Leading "Hey" ends 180 ms before Sortformer's turn onset (live observed jitter).
     const leadingJitter = heardOf(

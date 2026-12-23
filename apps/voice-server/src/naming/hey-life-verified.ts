@@ -71,6 +71,8 @@ const LEAD_IN_S = 1;
 const QUIET_SLACK_MS = 1000;
 
 const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
+/** Nothing but sentence marks. Never "%", "€" or "+": those are said, and leaving one out changes his request. */
+const SENTENCE_MARKS = /^[.,?!;:…。，、？！]+$/u;
 
 /** Whether all words spanning `[matchStart, matchEnd)` belong to one speaker with no pause over `WAKE_WORD_GAP_S`. */
 function isContiguousWake(
@@ -218,12 +220,12 @@ export function heyLifeCandidatesOf(
     const speakers = new Set(near.map((i) => heard.turns[i]?.speaker));
     return speakers.size === 1 ? near : [];
   };
-  // A mark alone that no turn holds is not a word anyone said: the local model can end quiet audio with a "." or "?"
-  // of no length, which refused his whole request (23 Dec 2026).
+  // A sentence mark alone that no turn holds is not a word anyone said: the local model can end quiet audio with a "."
+  // or "?" of no length, which refused his whole request (23 Dec 2026).
   const words = heard.words.filter(
     (w) =>
       w.text.trim() !== "" &&
-      (LETTER_OR_DIGIT.test(w.text) || turnsOf(w).length > 0)
+      (!SENTENCE_MARKS.test(w.text.trim()) || turnsOf(w).length > 0)
   );
   if (words.length === 0) {
     return { why: "no_speech" };
@@ -500,7 +502,8 @@ function outsideStatsOf(heard: Pick<Heard, "turns" | "words">): {
   let outsideCount = 0;
   let maxGapS = 0;
   for (const w of heard.words) {
-    if (!LETTER_OR_DIGIT.test(w.text)) continue;
+    const text = w.text.trim();
+    if (text === "" || SENTENCE_MARKS.test(text)) continue;
     let overlaps = 0;
     let nearest = Number.POSITIVE_INFINITY;
     for (const t of heard.turns) {
