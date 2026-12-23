@@ -2,41 +2,40 @@ import LifeUI
 import SwiftUI
 import UIKit
 
-/// What scrolls behind bare controls at a screen's edge, the tabs or the chat list's filters: blurred out of reading,
-/// still seen passing, neither grey nor black over it (the owner, 23 Dec 2026: "blurry and still kind of see the content
-/// underneath"). The system's soft edge alone leaves the words readable there; a whole material greys the page and blurs so
-/// wide that nothing shows through. It fades out over `Metrics.CompactTab.veilRise`, on the side away from its edge.
+/// What scrolls behind bare controls at a screen's edge, the tabs or the chat list's filters: blurred more and more
+/// toward the edge under a little of the page's own colour, black in the dark and never grey, so it is still seen passing
+/// (the owner, 23 Dec 2026). The system's soft edge alone leaves the words readable there; a whole material greys the page.
+/// It starts `Metrics.CompactTab.veilRise` away from its controls, from nothing.
 struct EdgeVeil: View {
     let edge: VerticalEdge
     @Environment(\.accessibilityReduceTransparency) private var isOpaque
 
     var body: some View {
-        Group {
+        ZStack {
             if isOpaque {
-                Palette.bg
+                Palette.bg.mask { rises(from: 0, to: 0.4) }
             } else {
-                PartialBlur(share: Metrics.CompactTab.blur).overlay(Palette.bg.opacity(Metrics.CompactTab.veil))
-            }
-        }
-        .mask {
-            VStack(spacing: Metrics.Spacing.zero) {
-                if edge == .top { Color.black }
-                LinearGradient(
-                    colors: [.clear, .black], startPoint: edge == .top ? .bottom : .top,
-                    endPoint: edge == .top ? .top : .bottom
-                )
-                .frame(height: Metrics.CompactTab.veilRise)
-                if edge == .bottom { Color.black }
+                // Each blurs what the ones before it blurred: light where it starts, deep at the edge.
+                ForEach(Metrics.CompactTab.blurs, id: \.share) { blur in
+                    ClearBlur(share: blur.share).mask { rises(from: blur.from, to: blur.to) }
+                }
+                Palette.bg.opacity(Metrics.CompactTab.veil).mask { rises(from: 0, to: 1) }
             }
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
+
+    /// Nothing until `from`, whole past `to`, both a share of the way to its edge.
+    private func rises(from: Double, to: Double) -> some View {
+        LinearGradient(
+            stops: [.init(color: .clear, location: from), .init(color: .black, location: to)],
+            startPoint: edge == .top ? .bottom : .top, endPoint: edge == .top ? .top : .bottom)
+    }
 }
 
-/// The system's blur held part of the way in, so both its radius and its grey are a share of a whole material's: no
-/// SwiftUI material goes that light.
-private struct PartialBlur: UIViewRepresentable {
+/// The system's blur alone, held part of the way in: its radius is a share of a whole material's, its tint left out.
+private struct ClearBlur: UIViewRepresentable {
     let share: Double
 
     func makeUIView(context: Context) -> HeldBlurView { .init(share: share) }
@@ -80,11 +79,13 @@ private final class HeldBlurView: UIVisualEffectView {
     private func hold() {
         letGo()
         let held = UIViewPropertyAnimator(duration: 1, curve: .linear) { [weak self] in
-            self?.effect = UIBlurEffect(style: .regular)
+            self?.effect = UIBlurEffect(style: .dark)
         }
         held.pausesOnCompletion = true
         held.fractionComplete = share
         self.held = held
+        // The first view blurs; the ones between it and the content lay the style's grey over it.
+        for tint in subviews.dropFirst() where tint !== contentView { tint.isHidden = true }
     }
 
     /// An animator let go while paused traps: it is stopped first.

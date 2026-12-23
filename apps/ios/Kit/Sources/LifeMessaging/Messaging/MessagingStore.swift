@@ -32,7 +32,6 @@ public final class MessagingStore {
     public let archived: ChatListStore
     public let versionReads: ReadStore<MessageVersions>
     public let forwardReads: ReadStore<[ChatMessage]>
-    public let search: ChatSearchStore
     /// Report read results to the shared reachability check.
     @ObservationIgnored public var noteRead: (Result<Void, MCPError>, Date) -> Void {
         get { reads.noteRead }
@@ -93,7 +92,6 @@ public final class MessagingStore {
             marks: marks)
         archived = ChatListStore(
             isArchived: true, rows: rows, api: api, reads: reads, calendar: calendar, sleep: sleep, marks: marks)
-        search = ChatSearchStore(list: list, api: api, reads: reads, sleep: sleep)
         list.isUnpairedToSend = { [weak self] in self?.isUnpairedToSend == true }
         archived.isUnpairedToSend = { [weak self] in self?.isUnpairedToSend == true }
         list.isPolling = { [weak self] in self?.poll != nil }
@@ -498,7 +496,6 @@ public final class MessagingStore {
         filtered = [:]
         recentChats = []
         chatSends = [:]
-        search.empty()
         follow(isActive: front.isActive, tab: front.tab)
     }
 
@@ -534,11 +531,10 @@ public final class MessagingStore {
             }
             self.cursor = news.cursor
             await apply(news.events.map(\.data))
-            // Life answered: a list, page or search asked out of reach is asked again; a read on open refused out of
+            // Life answered: a list or page asked out of reach is asked again; a read on open refused out of
             // reach goes now.
             for store in [list, archived] where store.needsRead { await store.refresh() }
             for page in pages.values { await page.openIfUnreached() }
-            await search.searchIfUnreached()
             await advancePages()
         }
     }

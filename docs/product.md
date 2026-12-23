@@ -345,7 +345,8 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   Duo open upright they are three small icons centred under the field, the chosen one on a flat quiet pill that turns
   to clear glass only while it moves, Inbox's and Messaging's with their counts; they hide while he types and on a chat page. On the Duo open
   on its side, or folded and held sideways, they are the system's own tabs in the vertical bar on the right edge, with
-  the Pendant and Settings above them. It opens on Life after a
+  the Pendant and Settings above them; anywhere else Settings is at the top left of each tab and the Pendant at the top
+  right. It opens on Life after a
   cold launch or 5 minutes or more away, else on the tab he left; a link or push opens on its own tab. A `chat:` link
   (in an answer or a card's context) opens that chat in Messaging; a `msg:` link to a chat message (an answer, a card,
   a matter, a person's page, `life://open?ref=`) opens that chat on the message, highlighted, as a search hit does.
@@ -369,7 +370,8 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   archived himself stops them). Pin, Mute, Archive, Read, Unread, Hide in Life and Show in Life again are marks
   in Life only, from swipes and menus; opening a chat at its newest marks it read (and sends a read receipt only where
   he switched them on). A row's picture carries the marks of up to four apps that person is on, stacked, the newest one on
-  top. What scrolls behind the search field and filters, and behind the tabs, stays faintly visible through a light blur.
+  top. The filters are round glass. What scrolls behind them, and behind the tabs, blurs more and more toward the edge and is still
+  seen passing.
   A chat's header is as wide as its name, from its first frame, up to a small gap before the apps' marks, each of which
   opens the chat in its app. "New messages" stands over what came since he last read or answered, on any device. A
   forwarded message shows its own words only. A chat page shows every kind of message, reactions, "Edited" versions and others' typing,

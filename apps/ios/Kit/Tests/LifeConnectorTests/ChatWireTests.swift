@@ -101,11 +101,7 @@ private let ben = ChatRef(source: "whatsapp", key: "33600000001@s.whatsapp.net")
     #expect(voice.kind == .voice && voice.files.map(\.kind) == [.voice] && voice.files.first?.mime == "audio/ogg")
 }
 
-@Test func searchVersionsAndMarksDecode() throws {
-    let search = try read(ChatSearch.self, "search_chat_messages")
-    #expect(search.hits.map(\.message.senderName) == ["Ben", "You"] && search.chats.isEmpty)
-    let names = try read(ChatSearch.self, "search_chat_messages_names")
-    #expect(names.chats.map(\.name) == ["Dinner club"] && names.chats.first?.ref.source == "whatsapp")
+@Test func versionsAndMarksDecode() throws {
     let versions = try read(MessageVersions.self, "read_message_versions")
     #expect(versions.versions.map(\.text) == ["See you at 8", "See you at dinner at 8"])
     let marks = try read(ChatMarksResult.self, "change_local_chat_state")
@@ -174,17 +170,6 @@ private let ben = ChatRef(source: "whatsapp", key: "33600000001@s.whatsapp.net")
     #expect(try value(ChatNotify.self) == .unknown)
     #expect(try value(ChatChanged.Change.self) == .unknown)
     #expect(try JSONDecoder().decode(Sticker.Format.self, from: Data(#""lottie""#.utf8)) == .lottie)
-}
-
-/// Case `search-hit-opens-around`'s snippet half: only the `\u{2}…\u{3}` spans are bold; a literal `<mark>` is text.
-@Test func aSnippetBoldsOnlyItsMatchSpans() {
-    #expect(
-        ChatSnippet.runsOf("See <mark>you</mark> at \u{2}dinner\u{3} on \u{2}friday\u{3}") == [
-            .init("See <mark>you</mark> at ", isMatch: false), .init("dinner", isMatch: true),
-            .init(" on ", isMatch: false), .init("friday", isMatch: true),
-        ])
-    #expect(ChatSnippet.runsOf("\u{2}open") == [.init("open", isMatch: true)])
-    #expect(ChatSnippet.runsOf("") == [])
 }
 
 @Test func chatMessageAndPersonRefsParseOnce() throws {

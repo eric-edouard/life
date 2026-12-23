@@ -15,7 +15,6 @@ const TABS_ONCE_SET_UP =
 /** A bar drawing its own frosted glass instead of the `Glass.bar` token (`soft-glass-composer`). */
 const FROSTED_GLASS = /glassEffect\(\.regular/u;
 /** The system's own search field and glass button, frosted (`clear-nav-glass`). */
-const SYSTEM_SEARCH = /\.searchable\(/u;
 const SYSTEM_GLASS = /buttonStyle\(\.glass/u;
 /** The rail's flag set around the door, whose sheets read it (`phone` drops whole-line comments, not their line ends). */
 const DOOR_THEN_RAIL = `.outsideThreadDoor(door)
@@ -204,15 +203,13 @@ const checks: Record<string, () => void> = {
     }
   },
   "clear-nav-glass": () => {
-    // Search and Close: Life's own in the bars' glass, the system's kept for the Duo's rail. Back stays the system's.
+    // Close: Life's own in the bars' glass, the system's kept for the Duo's rail. Back stays the system's.
     const problems = barGlassProblemsOf([
       [
         "Life/DesignSystem/Sheets",
         ".glassEffect(.bar.interactive(), in: .circle)",
         FROSTED_GLASS,
       ],
-      ["Life/Messaging/BarSearchField", ".barGlass(in:", FROSTED_GLASS],
-      ["Life/Messaging/MessagingTab", "BarSearchField(", SYSTEM_SEARCH],
       ["Life/DesignSystem/Sheets", "clearClose(close)", SYSTEM_GLASS],
       // The Duo's rail: the system's own Close, read inside the door's sheets too.
       ["Life/DesignSystem/Sheets", "Button(role: .close, action: close)"],
@@ -259,15 +256,21 @@ const checks: Record<string, () => void> = {
     expect(bar).not.toContain("glassEffect");
     // What scrolls behind them is blurred into the page, under the field and never taking its touches.
     const slot = app("Root/CompactTabsSlot");
-    for (const part of [
-      "PartialBlur(share: Metrics.CompactTab.blur)",
-      ".zIndex(-1)",
-      ".allowsHitTesting(false)",
-    ]) {
-      expect(slot).toContain(part);
-    }
+    expect(slot).toContain("EdgeVeil(edge: .bottom)");
+    expect(slot).toContain(".zIndex(-1)");
+    expect(app("DesignSystem/EdgeVeil")).toContain(".allowsHitTesting(false)");
     expect(app("Items/InboxTab")).toContain("CompactTabsSlot()");
     expect(app("Messaging/MessagingTab")).toContain("CompactTabsSlot()");
+  },
+  "settings-left-pendant-right": () => {
+    // Off the Duo's rail. Titles never fold: a large one over the chat list's filters made it tremble.
+    expect(app("Root/PhoneControls")).toContain(
+      "ToolbarItem(placement: rail == nil ? .topBarLeading : .topBarTrailing)"
+    );
+    for (const tab of ["Items/InboxTab", "Messaging/MessagingTab"]) {
+      expect(app(tab)).toContain(".navigationBarTitleDisplayMode(.inline)");
+    }
+    expect(app("Messaging/MessagingTab")).not.toContain("search");
   },
   "native-soft-edges": () => {
     // Content softens under the top and bottom bars in iOS's own soft edge, which follows each `safeAreaBar` and shows
@@ -278,7 +281,6 @@ const checks: Record<string, () => void> = {
       "DesignSystem/PageShell",
       "Messaging/ChatListScreen",
       "Messaging/ChatPage",
-      "Messaging/ChatSearchResults",
     ]) {
       expect(app(screen)).toContain(
         ".scrollEdgeEffectStyle(.soft, for: .vertical)"
@@ -318,7 +320,7 @@ const checks: Record<string, () => void> = {
     expect(rootView).toContain(".overlay(alignment: .top) { ToastHost() }");
     expect(rootView).toContain(".connectionToast()");
     expect(app("Items/Notices")).not.toContain("isOutOfReach");
-    for (const screen of ["ChatListScreen", "ChatPage", "ChatSearchResults"]) {
+    for (const screen of ["ChatListScreen", "ChatPage"]) {
       expect(app(`Messaging/${screen}`)).not.toContain("MessagingOutOfReach()");
     }
     for (const sheet of ["ChatInfoSheet", "ForwardSheet", "MessageVersions"]) {

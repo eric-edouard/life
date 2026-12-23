@@ -53,7 +53,7 @@ struct ChatListScreen: View {
         .motion(Motion.standard, value: life.isOutOfReach)
         // Chats a filter, a mode or a new message moves slide or fade, each one the same row throughout.
         .motion(Motion.standard, value: list.rows.map(\.target))
-        .refreshes(underLargeTitle: !list.isArchived) {
+        .refreshes {
             await list.refresh()
             if held?.networkReach.contains(where: { $0.notice != nil }) == true {
                 await life.refreshIntegrations()

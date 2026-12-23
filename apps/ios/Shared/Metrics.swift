@@ -13,6 +13,8 @@ public enum Metrics {
     public static let tapTarget: CGFloat = 44
     /// A quiet chip's capsule (`QuietChip`), inside its `tapTarget`.
     public static let chip: CGFloat = 32
+    /// A round glass filter over the chat list.
+    public static let filter: CGFloat = 40
     /// A row of a list (a grouped inset card): the asks, the matters, the people.
     public static let listRow: CGFloat = 60
     /// A round icon disc leading a thread row; a reaction's corner mark; a still pie (small, and in a line); a colour swatch.
@@ -377,10 +379,13 @@ public enum Metrics {
         public static let edge: CGFloat = 26
         /// How far above their room the blur behind them starts, so it has no edge of its own: the field's middle.
         public static let veilRise: CGFloat = 36
-        /// How much of the system's blur stands behind them.
-        public static let blur = 0.25
-        /// The page's colour over that blur.
-        public static let veil = 0.35
+        /// The blurs behind them, one over the other: how much of the system's each is, and where on the way to the
+        /// edge it comes in.
+        public static let blurs = [
+            (share: 0.05, from: 0.0, to: 0.3), (share: 0.1, from: 0.2, to: 0.6), (share: 0.2, from: 0.45, to: 0.9),
+        ]
+        /// The page's colour at the edge, over those blurs.
+        public static let veil = 0.5
     }
 
     /// Onboarding-only sizes from the pairing flow mockups.

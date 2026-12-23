@@ -200,16 +200,6 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
 
         return try await decodeWire(try await paged(ask), as: ChatPage.self)
     }
-    /// Each `search_chat_messages` asked (its words and cursor), and what it answers (the fixture by default).
-    let searches = Mutex<[(q: String, before: String?)]>([])
-    var searched: @Sendable (String, String?) async throws -> String = { _, _ in
-        try wireText("life/search_chat_messages.json")
-    }
-    func searchChatMessages(q: String, before: String?, sources _: [String]?) async throws -> ChatSearch {
-        searches.withLock { $0.append((q, before)) }
-
-        return try await decodeWire(try await searched(q, before), as: ChatSearch.self)
-    }
     func readMessageVersions(message _: MessageRef) async throws -> VersionedReadResponse<MessageVersions> {
         try await VersionedReadResponse.decoded(
             try wireText("life/read_message_versions.json"), parse: MessageVersions.parsed)

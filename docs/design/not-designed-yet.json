@@ -34,8 +34,6 @@
   "ChatPageHead": "Messaging/ChatPageHead.swift",
   "ChatPageSends": "Messaging/ChatPageSends.swift",
   "ChatRowCell": "Messaging/ChatRowCell.swift",
-  "ChatSearchResults": "Messaging/ChatSearchResults.swift",
-  "ChatSearchRow": "Messaging/ChatSearchRow.swift",
   "ChatTranslation": "Messaging/ChatTranslation.swift",
   "CheckLines": "DesignSystem/CheckLines.swift",
   "ChoicePills": "Settings/ChoicePills.swift",

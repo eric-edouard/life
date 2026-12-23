@@ -331,7 +331,6 @@ At the newest its foot stays in view as it grows; above, what he reads stays sti
 an earlier page is read only within a screen of the top, never under his finger, and the message he reads stays where it is as it goes in
 (`ScrollPlace`: the offset moves by what was added in the same layout, so a fling keeps its speed). Opening a page leaves list refreshes to the held poll while it runs.
 Each chat is read by its enabled receipt act, which also records Life's read point, or by the marks writer, never both.
-`ChatSearchStore` shows loaded name matches immediately, cancels superseded searches and reads after a 150 ms pause.
 `LifeToken` caches Keychain credentials in process, invalidated on save, clear and a 401 reload.
 Only list page one persists, through encrypted `ReadCache`, protected with complete file protection and excluded
 from backup. Its key derives from the install's Keychain secret and pairing; pairing changes, edit/marks/reread facts

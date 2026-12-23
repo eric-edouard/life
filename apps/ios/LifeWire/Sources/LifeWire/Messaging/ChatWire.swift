@@ -781,69 +781,6 @@ public struct ChatPage: Decodable, Sendable, Equatable {
 
 extension ChatPage: ParsedRead {}
 
-/// `search_chat_messages`: the chats named like the words (at most 5), then the messages holding them, newest first.
-public struct ChatSearch: Decodable, Sendable, Equatable {
-    public struct Chat: Decodable, Sendable, Equatable {
-        public let ref: ChatRef
-        public let name: String
-        public let source: String
-        /// What its face shows a 1:1's party as; nil: a group or no one known.
-        public let partyKind: Party.Kind?
-        public let picture: ChatPicture?
-        public init(ref: ChatRef, name: String, source: String, partyKind: Party.Kind?, picture: ChatPicture?) {
-            (self.ref, self.name, self.source, self.partyKind, self.picture) = (ref, name, source, partyKind, picture)
-        }
-    }
-
-    public struct Hit: Decodable, Sendable, Equatable {
-        public struct Message: Decodable, Sendable, Equatable {
-            public let id: MessageRef
-            public let at: Date
-            public let fromMe: Bool
-            public let senderName: String?
-            /// The matched words between `\u{2}` and `\u{3}` (`ChatSnippet.runsOf`).
-            public let snippet: String
-        }
-
-        public let chat: Chat
-        public let message: Message
-    }
-
-    public let chats: [Chat]
-    public let hits: [Hit]
-    public let earlier: String?
-}
-
-extension ChatSearch: ParsedRead {}
-
-/// A search hit's snippet as runs: the matched words bold, everything else as written (a literal `<mark>` is text).
-public enum ChatSnippet {
-    public struct Run: Sendable, Equatable {
-        public let text: String
-        public let isMatch: Bool
-
-        public init(_ text: String, isMatch: Bool) { (self.text, self.isMatch) = (text, isMatch) }
-    }
-
-    /// `\u{2}` opens a match and `\u{3}` closes it (FTS5 `snippet()`); an unclosed match runs to the end.
-    public static func runsOf(_ snippet: String) -> [Run] {
-        var runs: [Run] = []
-        var text = ""
-        var isMatch = false
-        for c in snippet {
-            guard c == "\u{2}" || c == "\u{3}" else {
-                text.append(c)
-                continue
-            }
-            if !text.isEmpty { runs.append(Run(text, isMatch: isMatch)) }
-            text = ""
-            isMatch = c == "\u{2}"
-        }
-        if !text.isEmpty { runs.append(Run(text, isMatch: isMatch)) }
-        return runs
-    }
-}
-
 /// `read_message_versions`: an edited message's texts, oldest first, the last its current text.
 public struct MessageVersions: Decodable, Sendable, Equatable {
     public struct Version: Decodable, Sendable, Equatable {
