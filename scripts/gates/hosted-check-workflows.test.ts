@@ -239,19 +239,21 @@ describe("hosted workflow wiring and macOS concurrency bounds", () => {
       (group) => group !== windowsStageGroup
     );
     audit.nonPromoteMacGroups.delete(windowsStageGroup);
-    expect(audit.staticLiteralGroups).toHaveLength(7);
-    expect(literalGroups).toHaveLength(5);
+    expect(audit.staticLiteralGroups).toHaveLength(9);
+    expect(literalGroups).toHaveLength(7);
     for (const group of literalGroups) {
       expect(group).not.toContain("${{");
     }
 
     expect(audit.boundedMacJobs.sort(compare)).toStrictEqual([
+      "mac-recovery.yml:build",
       "mac-recovery.yml:rehearse",
       "phone-build.yml:archive",
       "portable.yml:baseline",
       "portable.yml:check",
       "portable.yml:mac-packaged",
       "release-cache.yml:warm",
+      "release.yml:rehearse-recovery",
       "release.yml:release",
       "release.yml:stage",
       "windows-codex.yml:t3-stage",
@@ -269,6 +271,8 @@ describe("hosted workflow wiring and macOS concurrency bounds", () => {
     expect([...audit.nonPromoteMacGroups].sort(compare)).toStrictEqual([
       "mac-slot-main",
       "mac-slot-phone",
+      // Update rehearsals, by hand: one Mac at most.
+      "mac-slot-recovery",
       "mac-slot-release",
     ]);
   });

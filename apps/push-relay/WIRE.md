@@ -51,6 +51,10 @@ the push's own `priority` (10 for news, 5 for agents alone or a sign of life), o
 }
 ```
 
+A computer on Life 0.17.0 or older sends `heyLife.activity` instead (`{event, kind, state, staleAt?}`, `state` being the
+ask by voice alone). The relay turns it into the state above. Whichever computer sent it, an ask by voice reaches the
+phone with the older app's keys beside today's, when both fit, so either app draws it.
+
 A caller is held by the `fly-client-ip` header Fly's proxy stamps. The relay sends to Apple's production host with its
 key and topic (`APNS_TOPIC`), and answers what Apple answered.
 
@@ -86,3 +90,4 @@ names).
 | 3000 an hour per caller, 300 per token                                         | `push-relay-hourly-limits`              |
 | Each counter holds 10,000 keys, and a flood of one never resets the other      | `push-relay-token-flood-keeps-ip-limit` |
 | Every example here parses under `push.ts`                                      | `push-relay-wire-examples-parse`        |
+| Every push a public version of Life still sends is taken                       | `push-relay-public-versions`            |

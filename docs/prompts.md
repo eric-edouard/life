@@ -2516,7 +2516,7 @@ Reply with ONLY: {"grades":[{"fact":"<the fact's id>","grade":"stated|contradict
 | [life-voice](#life-voice) | v1 | Every agent request: in the registered agent's standing brief and first in what holds on each request (`lifeVoice`, `readInForce`). |
 | [main-session](#main-session) | v26 | The main session’s environment, tool acquisition, authority, phone components and continuity options (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
 | [main-session-carried](#main-session-carried) | v2 | A fresh main session's first message, before his ask (`carriedOf`, `agent-service/main-session/main-session-fresh.ts`). |
-| [main-session-health](#main-session-health) | v1 | On a main-session ask or steer with fresh problems observed by background checks. |
+| [main-session-health](#main-session-health) | v2 | On a main-session ask or steer with fresh problems observed by background checks. |
 | [main-session-steer](#main-session-steer) | v2 | His words that come while the main session's turn runs, steered into it (`steeredOf`, `agent-service/main-session/main-session-prompt.ts`). |
 | [move-lines](#move-lines) | v1 | An agent's first turn after a move or a return from a fallback, and a new holder's brief (`movedLinesOf`, `agent-service/moves/moved-lines.ts`). |
 | [owner-rule](#owner-rule) | v1 | First in every model call, before the prompt (`promptText`, `models/prompt-parts.ts`). |
@@ -2755,9 +2755,9 @@ Still open from it: work handed on whose result is owed, and cards waiting on {{
 
 | | |
 |---|---|
-| File | [prompts/main-session-health.v1.md](../prompts/main-session-health.v1.md), v1 |
+| File | [prompts/main-session-health.v2.md](../prompts/main-session-health.v2.md), v2 |
 | Used when | On a main-session ask or steer with fresh problems observed by background checks. |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage main-session-health: main-session-health-computer, main-session-health-phone; 2/2 passed (live claude/sonnet, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage main-session-health: main-session-health-whatsapp, main-session-health-computer, main-session-health-phone; 3/3 passed (live claude/haiku, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/main-session/main-session-prompt.ts](../apps/server/src/agent-service/main-session/main-session-prompt.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Shown | Only confirmed issues, with versions and confirmation location, provider families or messaging reach. |
@@ -2769,7 +2769,7 @@ Still open from it: work handed on whose result is owed, and cards waiting on {{
 ````md
 These recent Life checks apply only to this ask. Use them when relevant and give a brief heads-up at a useful moment. Avoid repeating a reminder or interrupting urgent work. Older checks in the conversation may have expired.
 For an update, name the newer version and where to confirm. For phone confirmation, point to Update in Life’s Inbox or Settings. For computer confirmation, use Life’s Windows tray menu or Check for Updates in the Mac menu. Leave installation and approval to Life’s updater. A request or offer proves no install.
-Sign-in belongs in Agent accounts in Life’s computer menu. A signed-out network may need a permission or sign-in in Settings. A down network may still support reads when marked. Never request credentials in chat.
+Sign-in belongs in AI accounts in Life’s computer menu. A signed-out network may need a permission or sign-in in Settings. A down network may still support reads when marked. Never request credentials in chat.
 ````
 
 </details>
