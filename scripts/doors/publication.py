@@ -23,6 +23,7 @@ DOOR_MEASURE = ("bun", str(ROOT / "scripts/doors/door-measure.ts"))
 VERIFIED_SQUASH = re.compile(r"\bVerified remote squash ([0-9a-f]{40})\b", re.IGNORECASE)
 MERGEABLE_RETRIES = 2
 MERGEABLE_RETRY_DELAY = 2
+FETCH_TRIES = 5
 
 
 def read(*args):
@@ -48,7 +49,15 @@ TARGETS = ("main", "production")
 
 
 def fetch(branch):
-    git("fetch", "--quiet", "--no-prune", "origin", f"+refs/heads/{branch}:refs/remotes/origin/{branch}")
+    command = ["git", "fetch", "--quiet", "--no-prune", "origin", f"+refs/heads/{branch}:refs/remotes/origin/{branch}"]
+    for left in reversed(range(FETCH_TRIES)):
+        fetched = subprocess.run(command, stderr=subprocess.PIPE, text=True)
+        # Worktrees share this ref: another agent's fetch at the same moment refuses this one. Anything else fails at once.
+        if fetched.returncode == 0 or left == 0 or "cannot lock ref" not in fetched.stderr:
+            break
+    if fetched.returncode != 0:
+        sys.stderr.write(fetched.stderr)
+        fetched.check_returncode()
     return git("rev-parse", f"refs/remotes/origin/{branch}")
 
 

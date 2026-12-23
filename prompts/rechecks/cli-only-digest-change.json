@@ -632,5 +632,57 @@
       }
     },
     "diff": "diff --git a/apps/server/src/agent-service/main-session/main-session-prompt.ts b/apps/server/src/agent-service/main-session/main-session-prompt.ts\nindex 5cc002db02..d3824196b8 100644\n--- a/apps/server/src/agent-service/main-session/main-session-prompt.ts\n+++ b/apps/server/src/agent-service/main-session/main-session-prompt.ts\n@@ -27,11 +27,8 @@ import {\n import { localTime } from \"../../memory/time/zone-store\";\n import { listening } from \"../../memory/units/sources\";\n import { briefText } from \"../../models/prompt-parts\";\n-import { latestLiveConversationBefore } from \"../../sources/voice-server/voice-server-conversations\";\n-import {\n-  readCaughtUpStore,\n-  storeFiles,\n-} from \"../../sources/voice-server/voice-store\";\n+import { latestLiveConversationBefore } from \"../../voice-server/voice-server-conversations\";\n+import { readCaughtUpStore, storeFiles } from \"../../voice-server/voice-store\";\n import type {\n   MainSessionAsk,\n   MainSessionScreen,\n"
+  },
+  "handedWorkPerAskPrompt": {
+    "kind": "non-prompt-code-digest-reattestation",
+    "sourceCommit": "307c0173b023277de489be41c509f5b9c4c9c973",
+    "reason": "PR #4719 passes handedActivityOf the handed work's own row instead of two of its fields, and landed while PR #4716 was open, so #4716 recorded a digest computed without it. #4716's import lines are in the diff too. The rendered system prompt of every case of these stages is byte-identical to its recorded one. No paid rerun.",
+    "files": {
+      "apps/server/src/agent-service/main-session/main-session-prompt.ts": {
+        "before": "9e5e255b793380da839c2ade8bee731ee2b7b2e01024d03678babe85f8820f4c",
+        "after": "0526c63c3ccb0495d33aa2ba3ad427b8a19935a6ab4a78b5cdbd9c707801b51d"
+      }
+    },
+    "receipts": {
+      "prompts/rechecks/main-session-health.json": {
+        "before": "95436356c71ef698a37a3f5489c460e0bee1edaad067b6d081fd1555dc62cd17",
+        "after": "0f8d4399a3e4c4d0cb82e975c41a515aa9347d935fcdeea4ed6e8af510d2f5d8"
+      },
+      "prompts/rechecks/main-session-steer.json": {
+        "before": "954bebc4258dff309074cd07b4fb5e228470d57781d3d927b7ec63fdd64be219",
+        "after": "3b5baa5873821702f62487a43792657de9723b1e08d79e1e8d50d11b7e76d41a"
+      },
+      "prompts/rechecks/setup-interview.json": {
+        "before": "c95f73ae677c4af903293028083ad45280c0bbeba8d975b77b8ade5356222596",
+        "after": "9d84357fccd9007963fd9b4e3e6cad4728506c0f75389f4d95603641addb655d"
+      }
+    },
+    "diff": "diff --git a/apps/server/src/agent-service/main-session/main-session-prompt.ts b/apps/server/src/agent-service/main-session/main-session-prompt.ts\nindex 5cc002db02..7eb9423567 100644\n--- a/apps/server/src/agent-service/main-session/main-session-prompt.ts\n+++ b/apps/server/src/agent-service/main-session/main-session-prompt.ts\n@@ -27,11 +27,8 @@ import {\n import { localTime } from \"../../memory/time/zone-store\";\n import { listening } from \"../../memory/units/sources\";\n import { briefText } from \"../../models/prompt-parts\";\n-import { latestLiveConversationBefore } from \"../../sources/voice-server/voice-server-conversations\";\n-import {\n-  readCaughtUpStore,\n-  storeFiles,\n-} from \"../../sources/voice-server/voice-store\";\n+import { latestLiveConversationBefore } from \"../../voice-server/voice-server-conversations\";\n+import { readCaughtUpStore, storeFiles } from \"../../voice-server/voice-store\";\n import type {\n   MainSessionAsk,\n   MainSessionScreen,\n@@ -224,7 +221,7 @@ const interruptedBefore = (\n       handed: handedWorkOfEntry(db, e.id).map((h) => ({\n         assignment: h.assignment_id,\n         kind: h.kind,\n-        state: handedActivityOf(db, e.id, h.assignment_id, h.handed_at),\n+        state: handedActivityOf(db, e.id, h),\n       })),\n     }));\n };\n"
+  },
+  "ownerRequestPushWords": {
+    "kind": "non-prompt-code-digest-reattestation",
+    "sourceCommit": "5a5ed78bbf755b664374dfce84231464a22d567d",
+    "reason": "PRs #4704 and #4711 reworded the comment and the schema description of a card's `push`, which these stages do not render, and PR #4676 moved sizeWords to its own file, so an import line changed. The rendered system prompt of every case of these stages is byte-identical to its recorded one. No paid rerun.",
+    "files": {
+      "apps/server/src/memory/owner-requests/request-submission.ts": {
+        "before": "cb0b60a40a1120806ef8966ecaa02981bede4c422f1188e952f37659b5e7946c",
+        "after": "5791b9e9f398568d1cc09e3f9a3bf47d7e66e35faf3e0367a1ae016679dbde7f"
+      },
+      "apps/server/src/memory/owner-requests/owner-request-preview.ts": {
+        "before": "9501fff22073acd1fd33264d934d06841461eced5b7baa2a6bbb10872da026c8",
+        "after": "d8c728ca6736019eadfe7a9d7cea6d226f4a136f8192e347c991cd63c3ed72fb"
+      }
+    },
+    "receipts": {
+      "prompts/rechecks/owner-request-rules.json": {
+        "before": "98c02ec9793b8b46faee3a1c159865831a9e54e63243a681ea766e3722abcf24",
+        "after": "dfc467a33b68101ebce41adabafad331fdf8b191ca5a2af0c89ce92fafa807a1"
+      },
+      "prompts/rechecks/owner-request-self-check.json": {
+        "before": "84ca687b7d146bc45ddce41be7e8d8ff68ea7a6f9b7d9998a1df69b9b6038110",
+        "after": "3e94420bc296cac201ae6cc3c4962abde365f2555030d971685668682bc98c52"
+      }
+    },
+    "diff": "diff --git a/apps/server/src/memory/owner-requests/owner-request-preview.ts b/apps/server/src/memory/owner-requests/owner-request-preview.ts\nindex 9e3909a8b5..883811ac4a 100644\n--- a/apps/server/src/memory/owner-requests/owner-request-preview.ts\n+++ b/apps/server/src/memory/owner-requests/owner-request-preview.ts\n@@ -1,10 +1,11 @@\n import type { z } from \"zod\";\n \n import { sliceWellFormedOf } from \"../../core/clip-words\";\n+import { sizeWords } from \"../../core/size-words\";\n import { SourceName } from \"../../core/source-name\";\n import { optionRoleOf } from \"../../wire/answer-icon\";\n import type { StoredDraft } from \"../asks/draft\";\n-import { bubblesOf, quotedWordsOf, sizeWords } from \"../asks/draft\";\n+import { bubblesOf, quotedWordsOf } from \"../asks/draft\";\n import { needsShownOf } from \"../asks/needs\";\n import { sourceOf } from \"../units/sources\";\n import type { HisMail } from \"./draft-ask\";\ndiff --git a/apps/server/src/memory/owner-requests/request-submission.ts b/apps/server/src/memory/owner-requests/request-submission.ts\nindex 7c2223b892..f5e203302c 100644\n--- a/apps/server/src/memory/owner-requests/request-submission.ts\n+++ b/apps/server/src/memory/owner-requests/request-submission.ts\n@@ -181,12 +181,12 @@ export const Ask = z\n     options: z.array(Option).min(2).max(4),\n     /** What happens after his yes, its steps in order (`fetch(\"ask/plan\")`), on any card. */\n     plan: z.array(PlanStep).min(1).max(12).optional(),\n-    /** The asker's call on telling him (`gate.ts`): `now` pushes at once, `good_moment` when his moment allows, `none` lands in his inbox with no push. Unset: pushed only when due within his `cardMaxHoldHours` (12 by default). His `interrupt`, `quiet`, `batch` and a bad moment still decide. */\n+    /** The asker's call on telling him (`gate.ts`): what each value does at his interruption level is `gateVerdictOf`'s table, told to the asker by `interruptionLevelLine`. Unset: `now` when due within 12 h, else `none`. His `interrupt`, `quiet`, `batch` and a bad moment still decide. */\n     push: z\n       .enum([\"now\", \"good_moment\", \"none\"])\n       .optional()\n       .describe(\n-        \"Your call on telling him: `now` (push at once), `good_moment` (push when his moment allows), `none` (his inbox, no push). Unset: pushed only when due within 12 h. His interrupt, quiet, batch and a bad moment still decide.\"\n+        \"Your call on telling him: `now` (push at once), `good_moment` (push when his moment allows), `none` (his inbox, no push). Unset: `now` when due within 12 h, else `none`. His interruption level, interrupt, quiet, batch and a bad moment still decide (`ask/push`).\"\n       ),\n     question: oneLine(120),\n     /** The id of the option Life recommends, drawn full width; required of a new card. */\n"
   }
 }
