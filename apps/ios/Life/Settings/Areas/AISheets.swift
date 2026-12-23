@@ -226,21 +226,23 @@ struct AILimitBar: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(name).font(.rowTitle)
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
+                    Text(name).font(.rowTitle).foregroundStyle(Palette.fg)
+                    if !isInUse { Text("Not the model in use").font(.line).foregroundStyle(Palette.muted) }
+                }
                 Spacer(minLength: Metrics.Spacing.m)
-                Text(left.map { "\(AccountShare.percent($0))% left" } ?? "Unknown").font(.header)
-                    .contentTransition(.numericText())
+                VStack(alignment: .trailing, spacing: Metrics.Spacing.optical) {
+                    Text(left.map { "\(AccountShare.percent($0))% left" } ?? "Unknown").font(.settingsFigure)
+                        .foregroundStyle(Palette.fg).contentTransition(.numericText())
+                    Text(AccountShare.reset(resetsAt, now: .now) ?? "Reset time unknown").font(.line)
+                        .foregroundStyle(Palette.muted)
+                }
+                .multilineTextAlignment(.trailing)
             }
-            .foregroundStyle(Palette.fg)
             UsageBar(left: left, color: color, height: Metrics.Settings.usageWindowBar, pace: pace)
                 .opacity(isInUse ? 1 : Metrics.Opacity.earlier)
-            UsageFoot(
-                pace: pace,
-                words: [
-                    isInUse ? nil : "Not the model in use",
-                    AccountShare.reset(resetsAt, now: .now) ?? "Reset time unknown",
-                ].compactMap(\.self).joined(separator: ". "))
+            if let pace { UsageFoot(pace: pace) }
         }
         .accessibilityElement(children: .combine)
     }

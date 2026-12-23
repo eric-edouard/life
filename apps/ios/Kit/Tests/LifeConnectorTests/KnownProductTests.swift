@@ -59,8 +59,10 @@ func aKnownProductHasAnAssetAndReadsOnItsTile(product: KnownProduct) {
     } else {
         #expect([.life, .pendant, .toldLife, .agentReports].contains(product), "only Life's own have no asset")
     }
-    for tile in [product.tile.dark, product.tile.light] {
-        #expect(1.05 / (luminance(tile) + 0.05) >= 3, "white on \(String(tile, radix: 16))")
+    let (mark, well) = (product.color, KnownProduct.well)
+    for (mark, well) in [(mark.dark, well.dark), (mark.light, well.light)] {
+        let lights = [luminance(mark), luminance(well)].sorted()
+        #expect((lights[1] + 0.05) / (lights[0] + 0.05) >= 3, "\(String(mark, radix: 16)) on its tile")
     }
 }
 
@@ -107,4 +109,15 @@ func aKnownProductHasAnAssetAndReadsOnItsTile(product: KnownProduct) {
     #expect(KnownProduct(runtime: "codex_a1b2c3", choices: choices, overview: nil) == nil)
     #expect(KnownProduct(runtime: "claudeAgent", choices: choices, overview: nil) == .claude)
     #expect(KnownProduct(runtime: "x", choices: choices, overview: nil) == .claude)
+}
+
+@Test func theMapsRowsAreEvenAndEndFull() {
+    #expect(DataSource.mapRows(0).isEmpty)
+    #expect(DataSource.mapRows(1) == [1] && DataSource.mapRows(7) == [7] && DataSource.mapRows(8) == [8])
+    #expect(DataSource.mapRows(9) == [4, 5] && DataSource.mapRows(20) == [6, 7, 7])
+    for count in 1...60 {
+        let rows = DataSource.mapRows(count)
+        #expect(rows.reduce(0, +) == count && rows.allSatisfy { (1...8).contains($0) }, "\(count)")
+        #expect(rows.max() == rows.last, "\(count) ends on a short row")
+    }
 }

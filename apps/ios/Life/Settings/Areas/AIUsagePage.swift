@@ -35,7 +35,7 @@ struct AIUsagePage: View {
                     VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
                         ForEach(shares) { share in
                             AIAccountButton(
-                                share: share,
+                                share: share, product: overview?.product(ofAccount: share.id, named: share.name),
                                 isReading: !hasRead && share.left == nil && share.id == AccountShare.memoryID
                             ) { door.open(.aiSheet(.account(share.id))) }
                         }
@@ -142,6 +142,7 @@ extension AIAccountsOverview.Agents {
 /// One AI account: what is left, whose work it does, when it is full again.
 struct AIAccountButton: View {
     let share: AccountShare
+    let product: KnownProduct?
     /// Its first read has not come back: neither known nor unknown.
     var isReading = false
     let open: () -> Void
@@ -150,22 +151,21 @@ struct AIAccountButton: View {
         let figure = share.figure
         let foot = share.foot(now: .now)
         let pace = share.pace(now: .now)
-        let color = share.isUsedUp ? Palette.flag : Palette.fg
         Button(action: open) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                 ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .firstTextBaseline) {
+                    HStack(alignment: .top) {
                         name.fixedSize()
                         Spacer(minLength: Metrics.Spacing.m)
-                        amount(figure, color: color)
+                        amount(figure, foot: foot, alignment: .trailing)
                     }
                     VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
                         name
-                        amount(figure, color: color)
+                        amount(figure, foot: foot, alignment: .leading)
                     }
                 }
                 UsageBar(left: share.left, color: share.jobs.contains(.memory) ? Palette.fg : Palette.ai, pace: pace)
-                if pace != nil || foot != nil { UsageFoot(pace: pace, words: foot, isFlagged: share.isUsedUp) }
+                if let pace { UsageFoot(pace: pace) }
             }
             .frame(minHeight: Metrics.tapTarget)
             .contentShape(.rect)
@@ -174,28 +174,36 @@ struct AIAccountButton: View {
         .accessibilityLabel(
             [
                 share.name, share.jobWords,
-                isReading ? "Reading" : figure.words + (figure.isAmount ? " left" : ""), pace?.words, foot,
+                isReading ? "Reading" : figure.words + (figure.isAmount ? " left" : ""), foot, pace?.spoken,
             ].compactMap(\.self).joined(separator: ", ")
         )
     }
 
     private var name: some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
-            Text(share.name).font(.rowTitle).foregroundStyle(Palette.fg)
-            Text(share.jobWords).font(.line).foregroundStyle(Palette.muted)
+        HStack(alignment: .top, spacing: Metrics.Spacing.s) {
+            if product != nil { ProductMark(product: product, name: share.name) }
+            VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
+                Text(share.name).font(.rowTitle).foregroundStyle(Palette.fg)
+                Text(share.jobWords).font(.line).foregroundStyle(Palette.muted)
+            }
         }
         .multilineTextAlignment(.leading)
     }
 
-    @ViewBuilder private func amount(_ figure: (words: String, isAmount: Bool), color: Color) -> some View {
+    @ViewBuilder private func amount(
+        _ figure: (words: String, isAmount: Bool), foot: String?, alignment: HorizontalAlignment
+    ) -> some View {
         if isReading {
             Spinner(size: .small)
         } else {
-            HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.xs) {
-                Text(figure.words).font(.settingsFigure).contentTransition(.numericText())
-                if figure.isAmount { Text("left").font(.lineStrong) }
+            VStack(alignment: alignment, spacing: Metrics.Spacing.optical) {
+                HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.xs) {
+                    Text(figure.words).font(.settingsFigure).contentTransition(.numericText())
+                    if figure.isAmount { Text("left").font(.lineStrong) }
+                }
+                .foregroundStyle(share.isUsedUp ? Palette.flag : Palette.fg)
+                if let foot { Text(foot).font(.line).foregroundStyle(Palette.muted) }
             }
-            .foregroundStyle(color)
         }
     }
 }

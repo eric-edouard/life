@@ -35,7 +35,7 @@ struct HandedToAIPicture: View {
                     .frame(minWidth: Metrics.Spacing.xxl, maxWidth: .infinity).frame(height: Metrics.Spacing.xs)
                 }
                 VStack(spacing: Metrics.Spacing.s) {
-                    ProductTile(product: product, name: name, size: Metrics.Settings.flowMark)
+                    ProductTile(product: product, name: name, size: Metrics.Settings.flowMark, isRound: true)
                     Text(name).font(.rowTitle).foregroundStyle(Palette.fg).multilineTextAlignment(.center)
                         // A line a word at most, so a long one shrinks a little rather than break in two.
                         .lineLimit(name.split(separator: " ").count).minimumScaleFactor(0.6)

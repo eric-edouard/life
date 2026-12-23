@@ -26,6 +26,9 @@ private func pace(used: Double?, gone: Double?, minutes: Int? = 100) throws -> U
     #expect(try pace(used: 60, gone: 40)?.words == "Ahead of pace")
     #expect(try pace(used: 42, gone: 40)?.words == "On pace")
     #expect(try pace(used: 20, gone: 40)?.words == "Under pace")
+    #expect(try pace(used: 60, gone: 40)?.spoken == "Ahead of pace: it is being used faster than the time passes.")
+    #expect(try pace(used: 42, gone: 40)?.spoken == "On pace: it lasts until it resets.")
+    #expect(try pace(used: 20, gone: 40)?.spoken == "Under pace: some will be left when it resets.")
     // Exactly 5 points is still on pace, each way.
     #expect(try pace(used: 55, gone: 50)?.state == .on)
     #expect(try pace(used: 56, gone: 50)?.state == .ahead)
@@ -35,15 +38,15 @@ private func pace(used: Double?, gone: Double?, minutes: Int? = 100) throws -> U
 
 @Test func theMarkSitsAtWhatAnEvenUseWouldLeave() throws {
     #expect(try pace(used: 20, gone: 25)?.evenLeft == 0.75)
-    #expect(try pace(used: 0, gone: 0) == UsagePace(state: .on, evenLeft: 1, isPressing: false), "just reset")
+    #expect(try pace(used: 0, gone: 0) == UsagePace(state: .on, evenLeft: 1), "just reset")
     // A reset further off than the window is long: the window has not begun.
     #expect(try pace(used: 0, gone: -10)?.evenLeft == 1)
 }
 
-@Test func aheadPressesOnlyWithLittleLeft() throws {
-    #expect(try pace(used: 60, gone: 40)?.isPressing == false)
-    #expect(try pace(used: 90, gone: 40)?.isPressing == true)
-    #expect(try pace(used: 90, gone: 90)?.isPressing == false)
+@Test func theMarkStaysInsideTheBar() throws {
+    #expect(try pace(used: 0, gone: 0)?.place == 0.98)
+    #expect(try pace(used: 98, gone: 99.5)?.place == 0.02)
+    #expect(try pace(used: 20, gone: 25)?.place == 0.75)
 }
 
 @Test func anUnknownPaceIsNeverGuessed() throws {

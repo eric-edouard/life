@@ -58,7 +58,7 @@ public enum KnownProduct: String, CaseIterable, Sendable {
         self = found.value
     }
 
-    /// Its mark's name in the asset catalogs, drawn in one colour; nil for Life's own.
+    /// Its mark's name in the asset catalogs; nil for Life's own.
     public var asset: String? {
         switch self {
         case .life, .pendant, .toldLife, .agentReports: nil
@@ -66,47 +66,52 @@ public enum KnownProduct: String, CaseIterable, Sendable {
         case .chatgpt: "openai.mark"
         case .openRouter, .allModels, .antigravity, .cursor, .openCode, .pi, .kiro, .grok, .gemini:
             "provider.\(rawValue)"
-        case .whatsapp, .messenger, .instagram, .gmail: "network.\(rawValue)"
+        case .whatsapp, .messenger, .telegram, .linkedin: "network.\(rawValue)"
         case .health: "product.health"
         case .screenTime: "product.screen-time"
         default: "product.\(rawValue)"
         }
     }
 
-    /// The tile of a black brand, of Life's own and of anything unknown: black in light, a grey that shows on black.
-    public static let ink = ChatColours.Pair(dark: 0x59616b, light: 0x24292f)
+    /// Drawn in the several colours its asset holds; every other mark takes `color`.
+    public var isManyColoured: Bool { [.photos, .gmail, .instagram, .microsoft].contains(self) }
 
-    /// Its tile: the brand's own colour, deepened only where white on it would not read (`KnownProductTests`).
-    public var tile: ChatColours.Pair {
+    /// The quiet tile every mark sits on.
+    public static let well = ChatColours.Pair(dark: 0x1b1d21, light: 0xffffff)
+    /// A black brand's mark, and Life's own: Life's ink.
+    public static let ink = ChatColours.Pair(dark: 0xfff8ea, light: 0x0d0e11)
+
+    /// The brand's own colour, moved only as far as it takes to read on `well` (`KnownProductTests`): its mark, and
+    /// the line it draws on the Privacy map.
+    public var color: ChatColours.Pair {
         switch self {
-        case .whatsapp: .init(0x1fa855)
-        case .imessage: .init(0x2ba84a)
-        case .line: .init(0x05a647)
-        case .telegram: .init(0x229ed9)
-        case .messenger, .facebook: .init(0x0866ff)
-        case .instagram: .init(0xe4405f)
-        case .linkedin: .init(0x0a66c2)
-        case .phone: .init(0x2a9d47)
-        case .mail: .init(0x1a8cff)
-        case .gmail: .init(0xea4335)
-        case .notes: .init(0xb98500)
-        case .photos: .init(0xc2559d)
-        case .health: .init(0xf0375c)
-        case .screenTime: .init(0x5856d6)
-        case .git: .init(0xf05032)
-        case .claude: .init(0xd97757)
-        case .chatgpt: .init(0x10a37f)
-        case .openRouter: .init(0x64748b)
-        case .antigravity: .init(0x5b87bf)
-        case .kiro: .init(0x9046ff)
-        case .gemini: .init(0x8e75b2)
-        case .perplexity: .init(0x20808d)
-        case .vsCode: .init(0x007acc)
-        case .microsoft: .init(0x5e5e5e)
-        case .google: .init(0x4285f4)
-        case .onePassword: .init(0x145fe4)
-        case .github, .allModels, .cursor, .openCode, .pi, .grok, .apple, .life, .pendant, .toldLife, .agentReports:
-            Self.ink
+        case .whatsapp: .init(dark: 0x25d366, light: 0x0f8f4c)
+        case .imessage, .phone: .init(dark: 0x34da50, light: 0x1c9c38)
+        case .line: .init(dark: 0x06c755, light: 0x04963f)
+        case .telegram: .init(dark: 0x2aabee, light: 0x1c82b8)
+        case .messenger, .facebook: .init(dark: 0x4e8dff, light: 0x0866ff)
+        case .instagram: .init(dark: 0xf0568f, light: 0xc32a78)
+        case .linkedin: .init(dark: 0x4b9be8, light: 0x0a66c2)
+        case .mail: .init(dark: 0x4aa8ff, light: 0x1677d8)
+        case .gmail: .init(dark: 0xea5a4c, light: 0xd93025)
+        case .notes: .init(dark: 0xffd257, light: 0xb07a00)
+        case .photos: .init(dark: 0xef7fa6, light: 0xc2467a)
+        case .health: .init(dark: 0xff6189, light: 0xd6275c)
+        case .screenTime: .init(dark: 0x8f8bff, light: 0x5650d6)
+        case .git: .init(dark: 0xf4573f, light: 0xd8321f)
+        case .claude: .init(dark: 0xd97757, light: 0xc15f3c)
+        case .openRouter: .init(dark: 0xa9b7ce, light: 0x56657d)
+        case .antigravity: .init(dark: 0x6f9bd3, light: 0x3f74b5)
+        case .kiro: .init(dark: 0xa97bff, light: 0x8036f0)
+        case .gemini: .init(dark: 0xab95d1, light: 0x7a5fa3)
+        case .perplexity: .init(dark: 0x45b3c1, light: 0x20808d)
+        case .vsCode: .init(dark: 0x3a9fe6, light: 0x007acc)
+        case .microsoft: .init(dark: 0x3aa0ee, light: 0x0078d4)
+        case .google: .init(dark: 0x6ba0ff, light: 0x3b78e7)
+        case .onePassword: .init(dark: 0x5b91ff, light: 0x145fe4)
+        case .pendant: .init(dark: 0xc4c7cf, light: 0x555963)
+        case .agentReports: .init(dark: 0x9aa8ec, light: 0x33468f)
+        case .chatgpt, .github, .allModels, .cursor, .openCode, .pi, .grok, .apple, .life, .toldLife: Self.ink
         }
     }
 }

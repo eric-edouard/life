@@ -7,18 +7,26 @@ public struct UsagePace: Sendable, Equatable {
     public let state: State
     /// What an even use would leave now, from 0 to 1: where the mark sits on a bar of what is left.
     public let evenLeft: Double
-    /// Ahead with little left: it may run out before its reset.
-    public let isPressing: Bool
 
-    public init(state: State, evenLeft: Double, isPressing: Bool) {
-        (self.state, self.evenLeft, self.isPressing) = (state, evenLeft, isPressing)
-    }
+    public init(state: State, evenLeft: Double) { (self.state, self.evenLeft) = (state, evenLeft) }
+
+    /// Where the mark sits: `evenLeft`, kept inside the bar at both ends.
+    public var place: Double { min(0.98, max(0.02, evenLeft)) }
 
     public var words: String {
         switch state {
         case .ahead: "Ahead of pace"
         case .on: "On pace"
         case .under: "Under pace"
+        }
+    }
+
+    /// The same for VoiceOver, with what the mark on the bar shows.
+    public var spoken: String {
+        switch state {
+        case .ahead: "\(words): it is being used faster than the time passes."
+        case .on: "\(words): it lasts until it resets."
+        case .under: "\(words): some will be left when it resets."
         }
     }
 }
@@ -32,8 +40,6 @@ extension AccountPlanUsage.Window {
         let duration = Double(windowDurationMins) * 60
         let elapsed = min(1, max(0, (duration - resetsAt.timeIntervalSince(now)) / duration))
         let lead = usedPercent - elapsed * 100
-        return UsagePace(
-            state: lead > 5 ? .ahead : lead < -5 ? .under : .on, evenLeft: 1 - elapsed,
-            isPressing: lead > 5 && usedPercent > 85)
+        return UsagePace(state: lead > 5 ? .ahead : lead < -5 ? .under : .on, evenLeft: 1 - elapsed)
     }
 }

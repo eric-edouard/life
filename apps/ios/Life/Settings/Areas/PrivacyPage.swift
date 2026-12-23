@@ -15,17 +15,9 @@ struct PrivacyPage: View {
 
     var body: some View {
         SettingsPageScaffold(title: SettingsArea.privacy.title, ask: .privacy) {
-            SettingsGroupTitle(title: "Data sharing", isFirst: true).padding(.bottom, Metrics.Spacing.m)
             if let view = settingsRead.value {
                 let sources = DataSource.all(in: view, integrations: integrationsRead.value)
-                let shared = DataRecipient.all(in: view, overview: view.aiOverview, agents: agentsRead.value)
-                DataSharingMap(
-                    sources: sources?.filter(\.isOn) ?? [], recipients: shared.recipients,
-                    openSources: { door.openSettings(.privacy(.sources)) },
-                    open: { door.openSettings(.privacy($0.kind == .developer ? .diagnostics : .sharedWith($0.id))) })
-                if !shared.unknown.isEmpty {
-                    SettingsAside(text: "Unknown right now: \(shared.unknown.formatted(.list(type: .and))).")
-                }
+                map(view, sources)
                 VStack(spacing: Metrics.Spacing.zero) { rows(view, sources) }.padding(.top, Metrics.Spacing.l)
             } else {
                 ReadWait(state: settingsRead[""])
@@ -36,6 +28,19 @@ struct PrivacyPage: View {
             async let integrations: Void = life.refreshIntegrations()
             async let agents: Void = life.refreshRegisteredAgents()
             _ = await (settings, integrations, agents)
+        }
+    }
+
+    @ViewBuilder private func map(_ view: SettingsView, _ sources: [DataSource]?) -> some View {
+        let shared = DataRecipient.all(in: view, overview: view.aiOverview, agents: agentsRead.value)
+        let on = sources?.filter(\.isOn) ?? []
+        SettingsGroupTitle(title: "Data sharing", isFirst: true).padding(.bottom, Metrics.Spacing.m)
+        DataSharingMap(
+            sources: on.isEmpty ? Array((sources ?? []).prefix(8)) : on, recipients: shared.recipients,
+            openSources: { door.openSettings(.privacy(.sources)) },
+            open: { door.openSettings(.privacy($0.kind == .developer ? .diagnostics : .sharedWith($0.id))) })
+        if !shared.unknown.isEmpty {
+            SettingsAside(text: "Unknown right now: \(shared.unknown.formatted(.list(type: .and))).")
         }
     }
 
@@ -123,7 +128,12 @@ struct PrivacyMoreRows: View {
 }
 
 #if DEBUG
-    #Preview("Privacy") { PrivacyPreview { PrivacyPage() } }
+    #Preview("Privacy, 7 sources") { PrivacyPreview { PrivacyPage() } }
+    #Preview("Privacy, 1 source") { PrivacyPreview(.one) { PrivacyPage() } }
+    #Preview("Privacy, 20 sources") { PrivacyPreview(.twenty) { PrivacyPage() } }
+    #Preview("Privacy, 20 sources, dark") {
+        PrivacyPreview(.twenty) { PrivacyPage() }.preferredColorScheme(.dark)
+    }
     #Preview("Privacy, long") { PrivacyPreview(.long) { PrivacyPage() } }
     #Preview("Privacy, nothing on") { PrivacyPreview(.empty) { PrivacyPage() } }
     #Preview("Privacy, unknown") { PrivacyPreview(.unknown) { PrivacyPage() } }

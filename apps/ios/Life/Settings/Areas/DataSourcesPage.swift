@@ -61,7 +61,7 @@ struct OtherSourcesPage: View {
                 if others.isEmpty {
                     Text("Life already reads everything it can.").font(.titleLight).foregroundStyle(Palette.muted)
                 }
-                SourceGrid(sources: others)
+                SourceGrid(sources: others, saysOff: false)
             } else {
                 ReadWait(state: settings[""], missing: DataSource.unknown)
             }
@@ -73,6 +73,8 @@ struct OtherSourcesPage: View {
 /// Sources as tiles: icon, name and, when it isn't simply read, the word that says so.
 private struct SourceGrid: View {
     let sources: [DataSource]
+    /// False where every one is off, so none says it.
+    var saysOff = true
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.dynamicTypeSize) private var size
 
@@ -93,7 +95,7 @@ private struct SourceGrid: View {
                     VStack(spacing: Metrics.Spacing.optical) {
                         SourceIcon(source: source).padding(.bottom, Metrics.Spacing.compact)
                         Text(source.name).font(.lineStrong).foregroundStyle(Palette.fg)
-                        if let word = source.word {
+                        if let word = source.word, saysOff || source.problem != nil {
                             Text(word).font(.line)
                                 .foregroundStyle(source.problem == nil ? Palette.muted : Palette.flag)
                         }
@@ -104,6 +106,8 @@ private struct SourceGrid: View {
                 }
                 .buttonStyle(SpringPressStyle(pressedScale: 0.96))
                 .accessibilityElement(children: .combine)
+                // The closed eye, when the word under the name says something more pressing.
+                .accessibilityValue(source.isOn && source.isHidden && source.problem != nil ? "Hidden" : "")
                 .accessibilityIdentifier("data.source.\(source.id)")
             }
         }

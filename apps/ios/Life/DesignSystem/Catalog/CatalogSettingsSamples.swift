@@ -35,12 +35,12 @@ extension CatalogView {
             Sample("UsageBar", route: ("settings-pictures", 4)) {
                 UsageBar(left: 0.72, color: Palette.fg)
                 UsageBar(left: 0.62)
-                let ahead = UsagePace(state: .ahead, evenLeft: 0.4, isPressing: true)
+                let ahead = UsagePace(state: .ahead, evenLeft: 0.4)
                 UsageBar(left: 0.12, pace: ahead)
-                UsageFoot(pace: ahead, words: "Resets Friday")
-                let under = UsagePace(state: .under, evenLeft: 0.4, isPressing: false)
+                UsageFoot(pace: ahead)
+                let under = UsagePace(state: .under, evenLeft: 0.4)
                 UsageBar(left: 0.8, color: Palette.fg, pace: under)
-                UsageFoot(pace: under, words: "Resets Friday")
+                UsageFoot(pace: under)
                 UsageBar(left: 0.01)
                 UsageBar(left: nil)
             },
@@ -64,6 +64,7 @@ extension CatalogView {
             Sample("ProductTile", route: ("settings-pictures", 8)) {
                 ProductTileGrid()
                 ProductTileGrid(isOn: false)
+                ProductTileGrid(isHidden: true)
             },
         ]
     }

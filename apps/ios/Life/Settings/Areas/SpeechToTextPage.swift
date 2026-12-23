@@ -191,7 +191,7 @@ private struct SpeechPicture: View {
                 Text("Your computer").font(.lineStrong).foregroundStyle(Palette.fg).fixedSize()
                     .position(x: 292 * scale, y: 112 * scale)
                 Group {
-                    ProductTile(product: .microsoft, name: "Microsoft", size: disc)
+                    ProductTile(product: .microsoft, name: "Microsoft", size: disc, isRound: true)
                         .position(x: 292 * scale, y: 176 * scale)
                     Text("Microsoft").font(.lineStrong).foregroundStyle(Palette.fg).fixedSize()
                         .position(x: 292 * scale, y: 224 * scale)

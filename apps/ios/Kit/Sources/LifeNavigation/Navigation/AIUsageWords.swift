@@ -16,7 +16,7 @@ extension AccountShare {
     }
 
     public func foot(now: Date, calendar: Calendar = .current) -> String? {
-        if credit != nil { return "Credit" }
+        if credit != nil { return "Pay as you go" }
         if needsAccess { return "Permission needed" }
         return Self.reset(resetsAt, now: now, calendar: calendar)
     }
