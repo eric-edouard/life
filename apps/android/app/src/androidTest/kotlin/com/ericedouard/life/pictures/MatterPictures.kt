@@ -25,6 +25,18 @@ class MatterPictures : Pictures() {
         see("What proved it")
     }
 
+    @Test fun closing() = picture("matter-close", "Matter, asked if it is done", "Nothing ends before he says yes.", Light, life = { life(OPEN) }) {
+        openIt()
+        tap("Mark matter done")
+        see("Every open step ends as done")
+    }
+
+    @Test fun conversation() = picture("matter-conversation", "Matter, scrolled to what he told it", "His words on it, one a change to its draft.", Light, life = { life(OPEN) }) {
+        openIt()
+        see("The goal")
+        scrollTo("Conversation")
+    }
+
     /** From the page of someone it is about. */
     private fun openIt() {
         tapIcon("Inês Carvalho")
@@ -49,6 +61,7 @@ class MatterPictures : Pictures() {
               {"ref":"obs_000000000001","at":"2026-12-12T10:00:00.000Z","day":"2026-12-12","kind":"task","text":"Order the cake","quote":"","ending":{"at":"2026-12-13T10:00:00.000Z","by":"record"}},
               {"ref":"obs_000000000002","at":"2026-12-14T10:00:00.000Z","day":"2026-12-14","kind":"promise","text":"Book a room","quote":"I’ll book it by Friday","with":{"ref":"person:ines","name":"Inês Carvalho","kind":"person"}}],
             "sources":[{"at":"2026-12-14T10:00:00.000Z","ref":"msg:whatsapp|1","channel":"whatsapp","quote":"I’ll book it by Friday"}],
+            "told":[{"at":"2026-12-12T09:00:00.000Z","kind":"ask","words":"Look for a room near the school"},{"at":"2026-12-14T09:30:00.000Z","kind":"redraft","words":"Ask for the big room"}],
             "unknowns":["Does anyone have an allergy?"],"requestsForOwner":[]}"""
         const val CLOSED = """{"id":"matter_aaaaaaaaaaaa","name":"Theo’s birthday party","status":"done","lifecycle":"closed",
             "closed":{"at":"2026-12-16T18:00:00.000Z","ending":"done","proof":"model","refs":[{"at":"2026-12-16T17:00:00.000Z","ref":"msg:whatsapp|2"}]},
