@@ -24,6 +24,7 @@ import { pageNow } from "./setup-steps.js";
  *   whatsapp: () => { canMove: boolean, olderChats: string, question: string }
  * }} MessagingStepDeps */
 
+const state = /** @type {{ key: string }} */ (/** @type {unknown} */ (S));
 const WORDS = SETUP_CATALOG.messaging;
 const SIGN_IN = WORDS.signIn;
 /** @type {Record<string, string | undefined>} */
@@ -123,7 +124,7 @@ export function messagingStep({
       const reply = await fetch("/network/sign-in", {
         body: JSON.stringify(asked),
         headers: {
-          authorization: `Bearer ${S.key}`,
+          authorization: `Bearer ${state.key}`,
           "content-type": "application/json",
         },
         method: "POST",
@@ -272,7 +273,10 @@ export function messagingStep({
   }
 
   document.addEventListener("input", ({ target }) => {
-    if (target instanceof HTMLInputElement && target.dataset.signIn) {
+    if (
+      target instanceof HTMLInputElement &&
+      target.dataset.signIn !== undefined
+    ) {
       typed[target.dataset.signIn] = target.value;
       const isFilled = (view.step?.fields ?? []).every(
         ({ id }) => (typed[id] ?? "").trim() !== ""
@@ -284,7 +288,7 @@ export function messagingStep({
     if (
       key === "Enter" &&
       target instanceof HTMLInputElement &&
-      target.dataset.signIn
+      target.dataset.signIn !== undefined
     ) {
       submit();
     }

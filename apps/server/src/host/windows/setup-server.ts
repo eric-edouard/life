@@ -706,7 +706,7 @@ export function serveSetup(
         return text("unavailable", 503);
       }
       const status = await answerWhatsappAccount(
-        await c.req.json().catch(() => undefined),
+        await c.req.json().catch(() => null),
         whatsapp
       );
       if (status === 204) {

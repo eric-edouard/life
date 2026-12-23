@@ -112,7 +112,7 @@ const gateway = Bun.serve({
 
 /** The made-up private window: what it answers, and the call it is open for. */
 let windowOf: (signal: AbortSignal) => Promise<Map<string, string>> = () =>
-  Promise.resolve(new Map());
+  Promise.resolve(new Map<string, string>());
 let windowStep: unknown;
 let reconciled = 0;
 /** The last bridge check dropped, so the rows after it are read anew. */
@@ -195,7 +195,7 @@ const captureOf = async (page: Page, name: string) => {
 
 async function open(
   browserNow: Browser,
-  { answers = [] as Answer[], apps = APPS as object[], step = "messaging" } = {}
+  { answers = [] as Answer[], apps = APPS, step = "messaging" } = {}
 ) {
   queue = [...answers];
   asked = [];
@@ -433,10 +433,11 @@ inChrome(
     await connect("telegram");
     await see(SIGN_IN.scan.telegram);
     expect(
-      await page.locator("img.qr").evaluate((el) => {
-        const image = el as HTMLImageElement;
-        return image.complete && image.naturalWidth > 0;
-      })
+      await page
+        .locator("img.qr")
+        .evaluate(
+          (image: HTMLImageElement) => image.complete && image.naturalWidth > 0
+        )
     ).toBe(true);
     expect(await page.locator("#body").innerHTML()).not.toContain(
       "made-up-code"

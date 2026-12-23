@@ -349,15 +349,19 @@ export function isAnswerOff() {
 /** The step's place among the ones he still has to answer. */
 export const stepAt = () => live().indexOf(String(stepNow()));
 
+const sourceFlow = /** @type {{ isAfterSources: boolean }} */ (
+  /** @type {unknown} */ (S)
+);
+
 /** Kept through a reload, as the step is. @param {boolean} isAfterSources */
 export function keepAfterSources(isAfterSources) {
-  S.isAfterSources = isAfterSources;
+  sourceFlow.isAfterSources = isAfterSources;
   storage?.setItem("afterSources", String(isAfterSources));
 }
 
 /** The Messaging page reached from Sources: it has a Back and the flow's dots; opened by itself it has neither. */
 export const isInSourceFlow = () =>
-  stepNow() === "messaging" && S.isAfterSources === true;
+  stepNow() === "messaging" && sourceFlow.isAfterSources;
 
 /** A page opened by itself (the closing screen, the tray, a Mac step): Back has nowhere to go, and its answer closes it. The
  * computer's screen is one of setup's pages too: alone once Life is set up. */
