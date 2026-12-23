@@ -99,7 +99,7 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
     val shown by rememberUpdatedState(rows)
     val hasAsked by rememberUpdatedState(hasOpened)
     /** What stands under the newest message. */
-    val underRows by rememberUpdatedState(if (typing.isEmpty()) 0 else 1)
+    val underRows by rememberUpdatedState(if (typing.isEmpty() && !model.isLaterMissing) 0 else 1)
 
     LaunchedEffect(state) {
         snapshotFlow { state.isScrollInProgress }.collect { isMoving ->
@@ -170,6 +170,7 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
             ) {
                 val line = Modifier.widthIn(max = READING_WIDTH).fillMaxWidth().padding(horizontal = gutter)
                 if (typing.isNotEmpty()) item("typing") { TypingBubble(typing, line.padding(top = 10.dp)) }
+                if (model.isLaterMissing) item("later missing") { MissingPage("Newer messages couldn’t be read.", line) { scope.launch { model.readLater(isAsked = true) } } }
                 itemsIndexed(rows, key = { _, row -> row.message.id }, contentType = { _, _ -> "message" }) { _, row ->
                     Column(line) {
                         row.newDay?.let { ChatLine(dayLine(it, now.atZone(clock.zone).toLocalDate())) }
@@ -181,12 +182,8 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
                     }
                 }
                 item("top") {
-                    if (model.isEarlierMissing) {
-                        Column(line.padding(vertical = 12.dp), Arrangement.spacedBy(12.dp)) {
-                            QuietNote("Older messages couldn’t be read.")
-                            Pill("Try again", primary = false) { scope.launch { model.readEarlier(isAsked = true) } }
-                        }
-                    } else if (model.hasEarlier) Box(Modifier.padding(16.dp).size(24.dp)) { if (model.isReadingEarlier) CircularProgressIndicator(color = Brand.current.muted) }
+                    if (model.isEarlierMissing) MissingPage("Older messages couldn’t be read.", line) { scope.launch { model.readEarlier(isAsked = true) } }
+                    else if (model.hasEarlier) Box(Modifier.padding(16.dp).size(24.dp)) { if (model.isReadingEarlier) CircularProgressIndicator(color = Brand.current.muted) }
                     else if (model.isStart) ChatLine(chat.startLine(rows.last().message.at, clock), line.padding(vertical = 12.dp))
                 }
             }
@@ -204,6 +201,12 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
         }
     }
     edited?.let { message -> Versions(app, message) { edited = null } }
+}
+
+@Composable
+private fun MissingPage(words: String, modifier: Modifier, tryAgain: () -> Unit) = Column(modifier.padding(vertical = 12.dp), Arrangement.spacedBy(12.dp)) {
+    QuietNote(words)
+    Pill("Try again", primary = false, onClick = tryAgain)
 }
 
 private val LazyListState.isAtFoot get() = firstVisibleItemIndex == 0 && firstVisibleItemScrollOffset < 48

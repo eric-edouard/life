@@ -114,4 +114,9 @@ class MessageRowsTest {
         assertEquals(2, links("http://a.example and http://b.example").size)
         assertEquals(emptyList<Any>(), links("life://card/1 tel:123 intent://x javascript:alert(1) ana@www.example.com"))
     }
+
+    @Test(timeout = 5_000) fun aHostileTailFreezesNothing() {
+        assertEquals("https://example.com/a", webLinks("https://example.com/a" + ")".repeat(100_000)).single().second)
+        assertEquals("https://example.com/a_(b)", webLinks("(https://example.com/a_(b)).").single().second)
+    }
 }

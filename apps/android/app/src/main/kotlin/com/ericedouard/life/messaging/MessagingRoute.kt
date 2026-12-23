@@ -47,7 +47,7 @@ fun KeepChatsUpToDate(app: App, life: String?) {
     val chats = app.chats
     val isLookedAt = app.pages.selected == Tab.Messaging
     LaunchedEffect(isLookedAt) { if (!isLookedAt) chats.list.keepNewest() }
-    if (isLookedAt) InFront(app, life) { chats.follow() } else KeepRead(app, chats.list, COUNTED_MILLIS)
+    if (isLookedAt) InFront(app, life) { chats.follow(app.pages::hasChat) } else KeepRead(app, chats.list, COUNTED_MILLIS)
     val settings by app.store.settings.phone.collectAsStateWithLifecycle()
     LaunchedEffect(settings.messagingRows) { chats.settingsRead() }
     InFront(app, settings.messagingRows, chats.isByPerson, chats.sources) {

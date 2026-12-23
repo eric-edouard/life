@@ -39,6 +39,9 @@ class ChatPageModel(private val api: () -> LifeAPI?, val target: ChatTarget) {
     var isReadingEarlier by mutableStateOf(false)
         private set
     private var isReadingLater = false
+    /** The page after the newest held did not come. */
+    var isLaterMissing by mutableStateOf(false)
+        private set
     /** The page before the oldest held did not come. */
     var isEarlierMissing by mutableStateOf(false)
         private set
@@ -84,23 +87,27 @@ class ChatPageModel(private val api: () -> LifeAPI?, val target: ChatTarget) {
     }
 
     /** Reads the newest page, or the one he came for; whether nothing is left to read again. */
-    suspend fun refresh(): Boolean = reading.withLock {
+    suspend fun refresh(): Boolean = reading.withLock { readAgain() }
+
+    private suspend fun readAgain(): Boolean {
         val around = wanted
         // The later pages bring the rest.
         if (around == null && later != null) {
             problem = null
-            return@withLock true
+            return true
         }
-        val (page, why) = read { readChatPage(target, around = around) } ?: return@withLock !isOpen
+        val (page, why) = read { readChatPage(target, around = around) } ?: return !isOpen
         problem = why
-        if (page == null) return@withLock false
+        if (page == null) return false
         wanted = null
+        // Life answers the same for a message it does not have, with none or with the chat's calls alone: what he reads stays.
+        if (around != null && page.messages.none { it.id == around && !it.hidden }) return readAgain()
         if (around == null) fold(page) else replace(page)
         chat = page.chat
         mineAtOpen = mineAtOpen ?: page.chat.merged?.mapNotNull { member -> member.mine?.let { member.ref to it } }?.toMap()
             ?: listOfNotNull(target.chat?.let { ref -> page.readThrough.mine?.let { ref to it } }).toMap()
         target.chat?.let { noteReach(it, page.readThrough) }
-        true
+        return true
     }
 
     /** What a poll told (null: anything may have changed); whether it could be read. */
@@ -130,13 +137,16 @@ class ChatPageModel(private val api: () -> LifeAPI?, val target: ChatTarget) {
         }
     }
 
-    suspend fun readLater() {
-        if (!isOpen || isReadingLater) return
+    /** The page after the newest held. One that failed waits for his Try again (`isAsked`). */
+    suspend fun readLater(isAsked: Boolean = false) {
+        if (!isOpen || isReadingLater || isLaterMissing && !isAsked) return
         isReadingLater = true
         try {
             reading.withLock {
                 val cursor = later ?: return
-                val page = read { readChatPage(target, after = cursor) }?.first ?: return
+                val (page) = read { readChatPage(target, after = cursor) } ?: return
+                isLaterMissing = page == null
+                if (page == null) return
                 pages += Held(new(page), page.earlier)
                 later = page.later
             }
@@ -201,11 +211,13 @@ class ChatPageModel(private val api: () -> LifeAPI?, val target: ChatTarget) {
     private fun replace(page: ChatPageRead) {
         pages = listOf(Held(page.messages.reversed(), page.earlier))
         later = page.later
+        isLaterMissing = false
         isStart = page.isStart
     }
 
     private fun drop() {
         isEarlierMissing = false
+        isLaterMissing = false
         pages = emptyList()
         later = null
         isStart = false
