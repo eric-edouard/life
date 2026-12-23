@@ -239,6 +239,8 @@ export function detailOf({ act, choose, close, node, work }) {
           node.action.words
         ));
   const press = button && h("div", { class: "press" }, button);
+  // The main button, and any on a broken thing, goes above its controls.
+  const leads = !isQuiet || node.health === "broken";
   return [
     h(
       "div",
@@ -265,7 +267,7 @@ export function detailOf({ act, choose, close, node, work }) {
         ...node.facts.map(({ label, value }) => fact(label, value))
       ),
     // What fixes it comes before what tunes it.
-    !isQuiet && press,
+    leads && press,
     node.controls.length > 0 &&
       h(
         "ul",
@@ -291,7 +293,7 @@ export function detailOf({ act, choose, close, node, work }) {
           )
         )
       ),
-    isQuiet && press,
+    !leads && press,
     node.privacy !== null &&
       h(
         "section",

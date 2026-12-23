@@ -280,8 +280,8 @@ starting a stopped part again, `life settings choose` with `--confirmed` only on
 no action of it is an agent's.
 
 Life's window on both computers saves a panel's control (`bun life settings choose`, `host/status/overview-controls.ts`)
-as his tap, through `changeSetting`, a choice that asks first only with his yes, and disconnects one paired app
-(`revokePairedApp`), never a phone or an agent. No agent may run it (`OWNER_WRITES`).
+as his tap, through `changeSetting`, a choice that asks first only with his yes, and disconnects the paired apps of one
+name (`revokePairedApp` for each connected under it at the press), never a proven phone or an agent. No agent may run it (`OWNER_WRITES`).
 
 ## Life signs its own tokens
 
