@@ -61,7 +61,11 @@ const shell = (toolName: string, input: unknown): Call => ({
 });
 
 test("provider-pages-main-only: a provider's own page runs on the main session's own thread alone, never for a worker, a helper or a read-only turn", async () => {
-  for (const toolName of ["Artifact", "mcp__claude-artifacts__publish_files"]) {
+  for (const toolName of [
+    "Artifact",
+    "mcp__claude-artifacts__publish_files",
+    "mcp__claude_ai_claude-artifacts-1a2b3c4d__publish_files",
+  ]) {
     const page = { input: {}, toolName };
     expect((await run({ ...page, threadId: "life-main-1" })).code).toBe(0);
     const worker = await run(page);
@@ -78,12 +82,14 @@ test("provider-publishing-refused: a provider's cloud agent, project, plugin or 
     [
       { input: { isolation: "remote", prompt: "x" }, toolName: "Agent" },
       ...[
+        "DesignSync",
         "PublishPlugin",
         "PushNotification",
         "RemoteTrigger",
         "SavePlugin",
         "SendToProjectContext",
         "SendUserFile",
+        "ShareOnboardingGuide",
       ].map((toolName) => ({ input: {}, toolName })),
     ].map((call) => run({ ...call, threadId: "life-main-1" }))
   );
