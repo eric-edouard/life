@@ -113,7 +113,7 @@ const pickProblemOf = (
   }
   if (picked.some((o) => o.verifiesOwner)) {
     if (!isOwnerVerified) {
-      return "Confirm on your iPhone.";
+      return "Confirm on your phone.";
     }
     if (note !== undefined) {
       return "a Face ID confirmation takes no words.";

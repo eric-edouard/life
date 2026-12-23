@@ -249,7 +249,7 @@ test("the held card refuses every answer but his iPhone's verified one", async (
       )
   );
   for (const answer of answers) {
-    await expect(answer()).rejects.toThrow("Confirm on your iPhone.");
+    await expect(answer()).rejects.toThrow("Confirm on your phone.");
   }
   expect(readSubmittedRequestById(ref, fake.now())?.state).toBe("held");
 });
