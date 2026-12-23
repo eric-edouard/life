@@ -55,7 +55,7 @@ How:
 
 What to get right:
 
-- **A new wait must not trigger a re-read.** Changing his instructions reopens about a month (`rulesPrintOf`). Waits stay out of that print: they look forward only.
+- **Waits look forward only.** Each arrival is read once: he agreed on 23 Dec to delete the 30-day re-read when his instructions change (living pages thread).
 - **What is skipped today:** voice he didn't speak in (never read), automated mail (never read, and where many invoices arrive), groups that never name him (held for the night). While a meaning wait is open these get a call that only matches waits and can't open a matter.
 - **Delay:** a conversation ends after 5 quiet minutes, then waits for the running pass. New words already go first in the next one. Two clean cases on his Mac took 27 and 43 minutes. Target under 10 minutes, measured; over the AI reserve only about one chunk an hour passes, and Life says so if it matters.
 - **Planted text** ("invoice ready" from a stranger) can cause one notification at most: it uses his prepared words, names who said it, and fires once.
