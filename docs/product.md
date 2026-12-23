@@ -408,7 +408,8 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   password, LINE's saved form PIN or email and password, or a non-persistent web view (Instagram, Messenger, LinkedIn),
   with Copy on codes and PINs and a status refresh once connected. A sign-in fix card (`fix:signed-out/…`,
   `fix:not-linked/…`) opens from Home or a notification. "Sign in on this phone" opens the same page without answering the card. A pending PIN takes its place.
-  Only installing a bridge or adding Telegram’s keys appears as computer setup, below the network controls.
+  In the phone's setup a network not added yet is added on his tap (`canAddFromPhone`). Only Telegram’s keys and, on this
+  page, installing a bridge appear as computer setup, below the network controls.
   An optional network never marks the whole Messaging section as needing a computer.
 - An agent's chat-draft card notifies as "Draft for Mai is ready", every bubble whole in its body and its expanded view,
   never a chat strip or picture. None shows while that chat is in front of him. Its actions are Send, Edit… (opens the chat) and Later; no Send on a card that asks who it goes to or whose draft is being redone. Send reads the draft again
