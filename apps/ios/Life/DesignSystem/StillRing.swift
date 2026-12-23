@@ -2,6 +2,8 @@ import LifeUI
 import SwiftUI
 import UIKit
 
+/// A long task's mark: a still ring in `muted` that fills at each milestone (docs/brand.md). It never turns, so it never
+/// reads as a spinner (owner, 26 Nov 2026).
 struct StillRing: View {
     /// 0 to 1.
     let progress: Double

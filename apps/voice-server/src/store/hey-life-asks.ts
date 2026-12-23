@@ -174,6 +174,14 @@ export const readWakeStartsInRange = (
     .all()
     .map((r) => r.wakeStart.getTime());
 
+/** His request in ask `askId` ended for good at `at` (epoch ms): no follow-up joins it (`followUpPendingOf`). */
+export const closeHeyLifeAsk = (db: Db, askId: string, at: number) =>
+  db
+    .update(heyLifeAsk)
+    .set({ closedAt: new Date(at) })
+    .where(eq(heyLifeAsk.askId, askId))
+    .run();
+
 export const readHeyLifeAsk = (db: Db, askId: string) =>
   db.select().from(heyLifeAsk).where(eq(heyLifeAsk.askId, askId)).get() ?? null;
 
@@ -220,7 +228,8 @@ export function keepHeyLifeState(
 /**
  * Whether follow-up speech or an in-flight transcription job can still extend ask `askId`: checks the ask's join window
  * (extended by any recorded speech spans since `wakeStart`, capped at `HEY_LIFE_LONGEST_LISTENING_MS`), any non-terminal
- * transcription job for its source(s) covering `wakeStart` onward, and the bounded `hardEndAt` upper limit.
+ * transcription job for its source(s) covering `wakeStart` onward, and the bounded `hardEndAt` upper limit. A closed
+ * ask (`closeHeyLifeAsk`) waits for neither.
  */
 export function followUpPendingOf(
   db: Db,
@@ -234,6 +243,13 @@ export function followUpPendingOf(
   const wakeEndMs = ask.wakeEnd.getTime();
   const maxListenAt = wakeStartMs + HEY_LIFE_LONGEST_LISTENING_MS;
   const hardEndAt = wakeStartMs + HEY_LIFE_MAX_FOLLOW_UP_HOLD_MS;
+  if (ask.closedAt) {
+    return {
+      hardEndAt,
+      hasPendingJob: false,
+      joinsUntil: ask.closedAt.getTime(),
+    };
+  }
   let joinsUntil = Math.min(heyLifeJoinsUntilOf(wakeEndMs), maxListenAt);
   const sources = [
     ...new Set(

@@ -1,9 +1,8 @@
 import Foundation
-import LifeWire
 
-/// Captures cookies, local storage, fetch/XHR headers/body, and `extractJs` values in memory only during a phone
-/// `cookies` reconnect step (Instagram, Messenger, LinkedIn).
-public struct PhoneSignInCatch: Sendable, Equatable {
+/// Captures cookies, local storage, fetch/XHR headers/body, and `extractJs` values in memory only during a
+/// `cookies` step (Instagram, Messenger, LinkedIn), on the Mac and the phone alike.
+public struct BridgeSignInCatch: Sendable, Equatable {
     /// Outcome of evaluating captured values against a `cookies` step.
     public enum Answers: Sendable, Equatable {
         /// At least one required field is still missing.
@@ -92,7 +91,7 @@ public struct PhoneSignInCatch: Sendable, Equatable {
     }
 
     /// Returns whether a fetch/XHR request to `url` should be buffered for `step` (only `.requestHeader` / `.requestBody` sources).
-    public static func shouldCaptureRequest(_ url: String, for step: NetworkReconnectStep.Cookies) -> Bool {
+    public static func shouldCaptureRequest(_ url: String, for step: BridgeSignInStep.Cookies) -> Bool {
         step.fields.contains { field in
             field.sources.contains { source in
                 [.requestHeader, .requestBody].contains(source.type) && Self.matches(url, source.requestUrlRegex)
@@ -106,9 +105,9 @@ public struct PhoneSignInCatch: Sendable, Equatable {
     }
 
     /// Resolves all fields for `step`; returns `.waiting` while any required field is still missing.
-    public func answers(for step: NetworkReconnectStep.Cookies) -> Answers {
+    public func answers(for step: BridgeSignInStep.Cookies) -> Answers {
         var answers: [String: String] = [:]
-        for field: NetworkReconnectStep.CookieField in step.fields {
+        for field: BridgeSignInStep.CookieField in step.fields {
             if let value: String = Self.nonEmpty(extracted[field.id])
                 ?? field.sources.lazy.compactMap(value(of:)).first
             {
@@ -120,7 +119,7 @@ public struct PhoneSignInCatch: Sendable, Equatable {
         return .ready(answers)
     }
 
-    private func value(of source: NetworkReconnectStep.CookieSource) -> String? {
+    private func value(of source: BridgeSignInStep.CookieSource) -> String? {
         switch source.type {
         case .cookie:
             cookies.last { cookie in

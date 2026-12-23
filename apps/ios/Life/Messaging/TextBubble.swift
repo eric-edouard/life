@@ -7,6 +7,10 @@ import UIKit
 private let kCaptionedMediaRim: CGFloat = 3
 private let kQuoteHighlightMultiplier: Double = 1.5
 
+/// One message of words in its network's bubble: the photo or video it captions (inside the bubble, as the network
+/// draws it), the quote it replies to, then its words with their links in `ai`, and at their last line's foot the time,
+/// "Edited" (a tap lists the versions) and, on his, how far it went: one tick sent, two delivered, two in `ai` read. Every
+/// bubble has its foot, as each network's app draws it.
 struct TextBubble<Media: View>: View {
     internal let text: String
     let look: ChatLook

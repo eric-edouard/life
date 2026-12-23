@@ -6,9 +6,11 @@ One "Hey Life" ask, from the wake to Life's answer. Start here before changing a
 | --- | --- | --- |
 | Wake | hears "Hey Life" on the Pendant's live pages, on the phone | `apps/ios/Life/Pendant/HeyLifeShadowDetector.swift` |
 | Run | where his request ends, the cut there, the voice check, the send by itself | `apps/ios/Kit/Sources/HeyLife/HeyLifeRun.swift` |
-| Speech end | the rule: 1.6 s of quiet, or 1 s when Smart Turn says he is done | Kit `Glance/HeyLifeSpeechEnd.swift` |
+| Voice | which live frames are speech: the voice check's word (Silero), never loudness | Kit `HeyLife/HeyLifeVoice.swift` |
+| Speech end | the rule: 1.2 s with no voice ends it; both numbers live here | Kit `Glance/HeyLifeSpeechEnd.swift` |
 | Live words | the audio kept in memory, his words as he speaks | Kit `AudioPipeline/HeyLifeLiveWords.swift` |
-| Request end | which line is the last still said to Life, read by his provider's fastest model; his phone asks (the asking is not built yet) | `apps/server/src/host/status/hey-life-request-end.ts` |
+| Request end, read | which line is the last still said to Life, by his provider's fastest model | `apps/server/src/host/status/hey-life-request-end.ts` |
+| Request end, weighed | what his phone asks, and when two answers close the ask | Kit `HeyLife/HeyLifeRequestEnd.swift` |
 | Ask state | the one place that says what an ask is doing; every surface draws it | Kit `LifeThreadState/Thread/HeyLifeAsks.swift` |
 | Outside Life | Live Activity, Dynamic Island, notification | `apps/ios/Life/Root/LifeApp.swift` wires `HeyLifeLiveActivity` |
 | Voice check | which words are his, for the send by itself | `apps/voice-server/src/naming/hey-life-verified.ts` |
@@ -18,11 +20,39 @@ One "Hey Life" ask, from the wake to Life's answer. Start here before changing a
 - The run decides and orders. It draws nothing, knows no thread and makes no request: `LifeApp` hands it those as
   closures (`HeyLifeRun.Needs`). A new rule about when to stop listening or send goes there, with a test.
 - The ask state is changed only through `HeyLifeAsks`. The run reads it again after every wait.
+- `HeyLifeVoice` alone decides what is speech, for the end, the listening again after it and the log. A loud room neither
+  holds a request open nor opens it again; anyone's voice does, a television's too. The meter still moves with the sound.
+  When Silero can't load, loudness decides and the phone logs `hey_life.voice_failed`.
 - A wrong send is worse than a refusal: with any doubt about whose words they are, the phone sends nothing and the
   recording decides.
 - A follow-up is his speech after a wake whose words already went. It names that wake as `wakeStart` and its own start
   as `speechStart`. Life matches a first send by its wake, and a follow-up only by its own start and span, so one never
   passes for the other. A cancelled wake refuses its follow-ups too.
+- × while his phone shows no request sent yet cancels the whole wake. Once it shows one, sent by him or from the
+  recording, × drops only the rest: what he said from the end of that request to the ×. The request keeps running and
+  keeps its answer. The computer keeps a mark for that span alone, so neither a late follow-up nor a recording asks those
+  words; a recording's other turns are still asked.
+  Turns count by when they start: one that starts within 1 s before the dropped part is held with it, and one that starts
+  earlier is asked whole, dropped words and all.
+- Two rules end an ask, side by side. Quiet cuts it, and he may speak on: that is a follow-up. Two readings of the request
+  end in a row, from two previews, that name the same line with words after it **close** it at that line's end. No answer,
+  null, a late one or no network closes nothing. A follow-up is never read this way.
+- A line's borders are where earlier previews' audio ended, so a line heard twice is the same stretch of time even when its
+  words were corrected.
+- Nothing said after a close is Life's: no follow-up, no live words, nothing from the recording. That includes a condition
+  or a "don't" said right after it, which stays in the recording only. A new "Hey Life" opens its own ask.
+- So a message a closed request asks to send waits on its card for his Send, or for a new "Hey Life, send it". One that
+  ended on quiet sends at once, and anything that isn't a message to someone goes at once either way. Code decides, from
+  the mark on that ask (`isRequestClosed`): his phone's (`ask_life` `closed`), or the recording's.
+- A recording keeps one close for all its "Hey Life", so any close in it holds every ask heard only from it: one tap each.
+  An ask his phone sent goes by its own mark and its own wake.
+- When it can't tell, the message waits: the ask can't be found, Life's voice store can't be read, or `said` quotes words
+  that two different asks share and either closed. The same request said again counts by the newest.
+- A mark that lands once the send has started changes nothing. His tap on Send in a closed request's bubble leaves the
+  message on its card too: that tap sends his words to Life, not the message.
+- `closed` travels with the speech end: the phone's ask, the marked job, `hey_life_ask`, the feed, Life's voice store. Test
+  that mark, never `windowClosed`: that one is also true when the listening time runs out.
+- The voice check judges the packets up to the cut only (1 s more after quiet). The model never says whose words they are.
 - The request starts at the first greeting with Life's own name ("ey Life" counts). "Hey Life" said again is part of it.
   One rule, `core/wake-words.ts`.
 - The voice check judges every word from the first greeting anyone said, or from 1 s into the audio (which opens 2 s before
@@ -30,4 +60,6 @@ One "Hey Life" ask, from the wake to Life's answer. Start here before changing a
   words before his greeting: they followed one the transcript wrote some other way ("Hi Life, don't call yet").
 - An ask listens 120 s at most from its first wake's start, on the phone and on the voice server.
 - Each wake ends once: the phone logs `hey_life.ended` with why (`bun run events hey_life.ended`), instants and codes only.
+  `hey_life.turn_end` says where and when his speech ended, by what (`quiet`, `pages_stopped`, `over` for a close, `limit`
+  for the listening time), and whether he spoke on within 15 s of a quiet: the first end, or the one for good after it.
 - Test the run with `swift test --package-path apps/ios/Kit --filter HeyLifeTests`: it needs no simulator.

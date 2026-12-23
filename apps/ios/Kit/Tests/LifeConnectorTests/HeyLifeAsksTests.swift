@@ -741,3 +741,204 @@ private func entry(
     #expect(bounds.start == t0.addingTimeInterval(4.5))
     #expect(bounds.end == t0.addingTimeInterval(7))
 }
+
+// 22 Dec 2026: Life was already on his request when his tap reached it, the phone still listened, and his × on the
+// rest stopped the request.
+@MainActor @Test func cancellingTheRestAfterASendNeverCancelsWhatWasSent() async throws {
+    let life = FakeLife()
+    life.asked = { _ in
+        #"{"kind":"error","entry":475,"code":"wake_already_asked","text":"Life already has this one."}"#
+    }
+    let clock = Mutex(t0.addingTimeInterval(1))
+    let thread = LifeThread(api: life, cache: nil, now: { clock.withLock { $0 } })
+    thread.noteSpokenWake(start: t0, end: t0.addingTimeInterval(1))
+    let ask = try #require(thread.heyLife.shown?.id)
+    let sentEnd = t0.addingTimeInterval(35)
+    for second in stride(from: 2.0, to: 39, by: 1.5) {
+        clock.withLock { $0 = t0.addingTimeInterval(second) }
+        thread.heardLevel(0.9, at: t0.addingTimeInterval(second))
+    }
+    thread.heardWords("Hey Life, add oat milk", start: t0, end: sentEnd, ask: ask)
+    #expect(thread.sendHeyLifeWords(screen: MainSessionScreen()) != nil)
+    try await until { life.askedRequests.withLock { $0.count == 1 } }
+    // The recording's own entry covers less than he sent: what he sent past it is no rest.
+    thread.adopt([try entry(475, at: 30, wakeStart: 0, speechStart: 0, speechEnd: 20)])
+    #expect(thread.heyLife.shown?.isContinuation == true)
+
+    clock.withLock { $0 = t0.addingTimeInterval(48) }
+    life.asked = { _ in throw MCPError.offline }
+    thread.cancelHeyLife(ask: ask)
+    try await until { life.askedRequests.withLock { $0.count == 2 } }
+    // Kept, and sent again as it was on reconnect.
+    clock.withLock { $0 = t0.addingTimeInterval(90) }
+    life.asked = { _ in #"{"done":true}"# }
+    await thread.sendWaiting(screen: MainSessionScreen())
+    let cancels = life.askedRequests.withLock { Array($0.dropFirst()) }
+    #expect(cancels.count == 2)
+    for cancel in cancels {
+        #expect(cancel.stop == true)
+        #expect(cancel.wakeStart == MainSessionRequest.instant(t0))
+        #expect(cancel.speechStart == MainSessionRequest.instant(sentEnd))
+        #expect(cancel.wroteAt == MainSessionRequest.instant(t0.addingTimeInterval(48)))
+    }
+    // The request still shows, and its answer still lands; the rest opens nothing more.
+    #expect(thread.heyLife.shown?.phase == .answering(entry: 475, step: nil))
+    thread.heardLevel(0.9, at: t0.addingTimeInterval(49))
+    #expect(thread.heyLife.shown?.phase == .answering(entry: 475, step: nil))
+    thread.adopt([try entry(475, at: 30, wakeStart: 0, speechStart: 0, speechEnd: 20, answer: "Added.")])
+    #expect(thread.heyLife.shown?.phase == .answered(entry: 475, firstLine: "Added."))
+    // A new "Hey Life" listens and cancels as a wake of its own.
+    let next = t0.addingTimeInterval(95)
+    thread.noteSpokenWake(start: next, end: next.addingTimeInterval(1))
+    #expect(thread.heyLife.shown?.phase == .listening)
+    thread.cancelHeyLife(ask: try #require(thread.heyLife.shown?.id))
+    try await until { life.askedRequests.withLock { $0.count == 4 } }
+    let whole = try #require(life.askedRequests.withLock { $0.last })
+    #expect(whole.wakeStart == MainSessionRequest.instant(next))
+    #expect(whole.speechStart == nil)
+}
+
+@Test func cancellingNamesTheWholeWakeBeforeAnySendAndOnlyTheRestAfterAHandsFreeOne() throws {
+    var asks = HeyLifeAsks()
+    asks.heard(wake(0), joinGap: 15)
+    asks.heard(level: 0.9, at: t0.addingTimeInterval(3), joinGap: 15)
+    var before = asks
+    let ask = try #require(asks.shown?.id)
+    #expect(before.cancel(ask: ask) == HeyLifeCancel(wakeStart: t0, rest: nil))
+    #expect(before.shown == nil)
+
+    let end = t0.addingTimeInterval(3)
+    asks.speechEnded(wakeStart: t0, at: end)
+    #expect(
+        asks.sentVerified(ask: ask, words: "Hey Life, add milk", speechEnd: end, audioStart: t0, audioEnd: end) == true)
+    asks.heard(level: 0.9, at: t0.addingTimeInterval(6), joinGap: 15)
+    #expect(asks.cancel(ask: ask) == HeyLifeCancel(wakeStart: t0, rest: end))
+    // Its words still wait for their entry: shown as sent.
+    #expect(asks.shown?.sent == "Hey Life, add milk")
+}
+
+// The recording's request shows in the thread before he tapped Send: his × is for the words after it.
+@Test func cancellingAfterTheRecordingAskedDropsOnlyTheWordsAfterItOnceItsEntryShows() throws {
+    var asks = HeyLifeAsks()
+    asks.heard(wake(0), joinGap: 15)
+    asks.heard(level: 0.9, at: t0.addingTimeInterval(9), joinGap: 15)
+    let ask = try #require(asks.shown?.id)
+    // Life may have it already, but he can't see that yet.
+    var unseen = asks
+    #expect(unseen.cancel(ask: ask) == HeyLifeCancel(wakeStart: t0, rest: nil))
+
+    asks.received([try entry(5, at: 6, wakeStart: 0, speechStart: 0, speechEnd: 4)])
+    #expect(asks.shown?.isContinuation == true)
+    asks.heard(level: 0.9, at: t0.addingTimeInterval(11), joinGap: 15)
+    #expect(asks.cancel(ask: ask) == HeyLifeCancel(wakeStart: t0, rest: t0.addingTimeInterval(4)))
+    #expect(asks.shown?.phase == .answering(entry: 5, step: nil))
+
+    // An entry that doesn't say where its words end: the rest starts where he was heard again.
+    var bare = HeyLifeAsks()
+    bare.heard(wake(0), joinGap: 15)
+    bare.received([try entry(5, at: 6, wakeStart: 0)])
+    bare.heard(level: 0.9, at: t0.addingTimeInterval(8), joinGap: 15)
+    #expect(bare.cancel(ask: ask) == HeyLifeCancel(wakeStart: t0, rest: t0.addingTimeInterval(8)))
+}
+
+// The phone app restarted: nothing here remembers a send, but the thread it kept shows the request.
+@MainActor @Test func cancellingAfterARelaunchNeverStopsARequestTheKeptThreadShows() async throws {
+    let life = FakeLife()
+    life.asked = { _ in #"{"done":true}"# }
+    let thread = LifeThread(api: life, cache: nil, now: { t0.addingTimeInterval(12) })
+    thread.adopt([try entry(5, at: 6, wakeStart: 0, speechStart: 0, speechEnd: 4)])
+    thread.noteSpokenWake(start: t0, end: t0)
+    #expect(thread.heyLife.shown?.phase == .answering(entry: 5, step: nil))
+    thread.heardLevel(0.9, at: t0.addingTimeInterval(11))
+    thread.cancelHeyLife(ask: try #require(thread.heyLife.shown?.id))
+    try await until { life.askedRequests.withLock { $0.count == 1 } }
+    let cancel = try #require(life.askedRequests.withLock { $0.first })
+    #expect(cancel.stop == true)
+    #expect(cancel.wakeStart == MainSessionRequest.instant(t0))
+    #expect(cancel.speechStart == MainSessionRequest.instant(t0.addingTimeInterval(4)))
+    #expect(thread.heyLife.shown?.phase == .answering(entry: 5, step: nil))
+}
+
+// MARK: A request that closed (he turned to something else)
+
+/// He asked up to 3 s and talked to someone else up to 7 s; the request closed at 3 s.
+private func closedAsk() throws -> (asks: HeyLifeAsks, ask: UUID) {
+    var asks = HeyLifeAsks()
+    asks.heard(wake(0), joinGap: 15)
+    let ask = try #require(asks.shown?.id)
+    asks.heard(level: 0.9, at: t0.addingTimeInterval(7), joinGap: 15)
+    asks.heard(words: "call the bank are you coming", start: t0, end: t0.addingTimeInterval(7), ask: ask)
+    asks.speechEnded(wakeStart: t0, at: t0.addingTimeInterval(3), request: "call the bank")
+    return (asks, ask)
+}
+
+@Test func talkAfterAClosedRequestNeitherReopensItNorFollowsIt() throws {
+    var (asks, ask) = try closedAsk()
+    #expect(asks.shown?.phase == .transcribing && asks.shown?.words == "call the bank")
+    asks.heard(level: 0.9, at: t0.addingTimeInterval(8), joinGap: 15)
+    #expect(asks.shown?.phase == .transcribing && asks.shown?.isHearing(at: t0.addingTimeInterval(8)) == false)
+    // A preview still on its way holds the other talk too.
+    asks.heard(words: "call the bank are you coming to", start: t0, end: t0.addingTimeInterval(8), ask: ask)
+    #expect(asks.shown?.words == "call the bank")
+    let isSent = asks.sentVerified(
+        ask: ask, words: "Hey Life, call the bank", speechEnd: t0.addingTimeInterval(3), audioStart: t0,
+        audioEnd: t0.addingTimeInterval(3))
+    #expect(isSent)
+    #expect(asks.shown?.sent == "Hey Life, call the bank" && asks.shown?.isContinuation == nil)
+    asks.heard(level: 0.9, at: t0.addingTimeInterval(9), joinGap: 15)
+    #expect(asks.shown?.sent == "Hey Life, call the bank" && asks.shown?.isContinuation == nil)
+}
+
+@Test func aClosedRequestsRecordingOrTappedSendShowsItsAnswer() throws {
+    var (asks, _) = try closedAsk()
+    asks.received([try entry(5, at: 6, wakeStart: 0, speechStart: 0, speechEnd: 3, answer: "Calling.")])
+    #expect(asks.shown?.phase == .answered(entry: 5, firstLine: "Calling."))
+    var (tapped, ask) = try closedAsk()
+    let bounds = tapped.sent(ask: ask, words: "call the bank")
+    #expect(bounds?.end == t0.addingTimeInterval(3))
+    #expect(tapped.shown?.sent == "call the bank" && tapped.shown?.isContinuation == nil)
+}
+
+@Test func aFollowUpSaidBeforeTheListeningTimeRanOutIsKept() throws {
+    // No close: the window ran out while he spoke on. The recording's entry covers only the first part.
+    var asks = HeyLifeAsks()
+    asks.heard(wake(0), joinGap: 15)
+    asks.heard(level: 0.9, at: t0.addingTimeInterval(7), joinGap: 15)
+    asks.advance(to: t0.addingTimeInterval(23))
+    #expect(asks.shown?.phase == .transcribing && asks.shown?.acceptsContinuation == false)
+    asks.received([try entry(5, at: 24, wakeStart: 0, speechStart: 0, speechEnd: 3, answer: "Calling.")])
+    #expect(asks.shown?.isContinuation == true)
+}
+
+@Test func theRestOfAClosedRequestIsStillWaitedFor() throws {
+    // Its recording came in two: the first entry covers up to 1 s of a request that closed at 3 s.
+    var (asks, _) = try closedAsk()
+    asks.received([try entry(5, at: 6, wakeStart: 0, speechStart: 0, speechEnd: 1, answer: "Which bank?")])
+    #expect(asks.shown?.isContinuation == true)
+}
+
+@Test func aNewHeyLifeAfterACloseOpensItsOwnAskAndOneAfterAQuietStillJoins() throws {
+    var (asks, ask) = try closedAsk()
+    asks.heard(wake(8), joinGap: 15)
+    #expect(asks.asks.count == 2 && asks.shown?.id != ask && asks.shown?.phase == .listening)
+    #expect(asks.asks.first?.phase == .transcribing)
+    var quiet = HeyLifeAsks()
+    quiet.heard(wake(0), joinGap: 15)
+    quiet.speechEnded(wakeStart: t0, at: t0.addingTimeInterval(3))
+    quiet.heard(wake(8), joinGap: 15)
+    #expect(quiet.asks.count == 1)
+}
+
+@Test func aPagesArrivalAfterHisLastWordOpensNoFollowUpOnceSent() throws {
+    // His last loud frame ended at 2 s, in a page that came at 3.8 s; the checked audio went to 3 s.
+    var asks = HeyLifeAsks()
+    asks.heard(wake(0), joinGap: 15)
+    let ask = try #require(asks.shown?.id)
+    asks.heard(level: 0.9, at: t0.addingTimeInterval(3.8), joinGap: 15)
+    asks.speechEnded(wakeStart: t0, at: t0.addingTimeInterval(2))
+    let isSent = asks.sentVerified(
+        ask: ask, words: "Hey Life, call the bank", speechEnd: t0.addingTimeInterval(2), audioStart: t0,
+        audioEnd: t0.addingTimeInterval(3))
+    #expect(isSent && asks.shown?.isContinuation == nil)
+    #expect(asks.shown?.acceptsContinuation == true)
+}
