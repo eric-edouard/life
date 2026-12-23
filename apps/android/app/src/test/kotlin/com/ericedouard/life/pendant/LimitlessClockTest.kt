@@ -42,6 +42,14 @@ class LimitlessClockTest {
         assertNull(openedAt(4, 893, boot = 5, uptime = Long.MAX_VALUE / 2))
     }
 
+    /** It would time nothing, and end the wait for one that does. */
+    @Test fun aPageWithADateThatCannotBeIsNoAnchor() {
+        fun anchor(openedAt: Long) = LimitlessClock.anchor(3, LimitlessPage(limitlessPage(3, openedAt, boot = 5, uptime = 60_000)), now = base)
+        assertEquals(ClockAnchor(3, 5, 60_000, base), anchor(base))
+        assertNull("days ahead", anchor(base + 3 * 86_400_000L))
+        assertNull("never set", anchor(60_000))
+    }
+
     @Test fun theLatestAnchorBeforeAPageTimesIt() {
         store.clockAnchors = listOf(ClockAnchor(3, 5, 60_000, base + 60_000), ClockAnchor(9, 5, 90_000, base + 90_500))
         assertEquals(base + 70_000, openedAt(5, null, boot = 5, uptime = 70_000))
