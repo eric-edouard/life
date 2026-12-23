@@ -3,141 +3,166 @@
 Created: 2026-12-23
 Updated: 2026-12-23
 Branch: thread/remove-saved-words (on top of thread/memory-rows, #5041)
-Exposure: Strict (memory deletion). No product code before the independent plan review clears.
+Exposure: Strict (memory deletion). No product code before the independent plan review passes.
 
 ## Goal
 
 The owner's words, 23 December: a tap on what Life saved opens it "so that people can delete it or edit it". #5041 opens
-saved words read only. This adds Remove, and it takes only what was made from that line.
+saved words read only. This adds Remove on the phone, and it takes only what was made from that line.
 
-Working means, on made-up data: a day holds three saved lines, with a fact on each, a card and a matter on the middle
-one. Removing the middle line hides its fact, card and matter. The other two facts, their cards and their matters stay
-visible right after, and after the next night.
+Working means, on made-up data: a day holds three saved lines with a fact on each, and a card and a matter on the
+middle one. Removing the middle line hides its fact, card and matter. The other facts, cards and matters stay visible
+right after, and after one rereading of the day.
 
 ## Why today's door is too wide
 
 A fact stores its exact line (`source`: `told-life`, `told-life:<at>`) and its day's unit. For any chat message,
-`planDeletion` adds the message to its day's unit (`extraUnitRefsOf`), and `dependentsOf` then takes every fact of the
-unit and records the unit's hash as deleted. All lines saved on one day share one unit, so one Remove would take the day.
-Today no door opens a saved line by its id, so this has never run.
+`planDeletion` adds the message to its day's unit (`extraUnitRefsOf`). `dependentsOf` then takes every fact of the unit,
+and the unit's hash is recorded as deleted. All lines saved on one day share one unit, so one Remove would take the day.
+No door opens a saved line by its id today, so this has never run.
 
-## Approved behaviour
+## Behaviour
 
-1. Reach: facts citing that line, then the cards and matters resting on those facts or on the line itself. The day's
-   other facts stay and its unit hash is not recorded as deleted.
-2. The question Life asked (`told-life:<at>#asked`) goes with its answer.
-3. Copies in chats, instructions, quiet lines and reminders stay, and the preview lists them (`retained`). This includes
-   a chat whose answer cites the line or its fact, which today's copy match takes (`threadEntriesHolding`, by refs as
-   well as words). A matter event that only repeats the words stays too.
-4. The day's derived reads (day record, episodes, situations, styles) are hidden until redone, as for any deletion.
-5. The phone shows the counts, waits longer than a read, and asks again when the answer is a second preview.
+1. **Facts.** Those citing the line go, then the cards and matters resting on them or on the line. The day's other facts
+   stay, and its hash is not recorded as deleted.
+2. **The question** Life asked (`told-life:<at>#asked`) goes with its answer.
+3. **Records citing the day's unit.** Life tells agents to link the unit, as a saved line can't be linked by id. A matter
+   event citing this unit goes when its quote is found in the removed line (`locate`). Any other matter event or card
+   citing the unit stays and is named by kind.
+4. **Copies** in chats, instructions, quiet lines and reminders stay and are named. This includes a chat whose answer
+   cites the line or its fact, which today's copy match takes.
+5. **A matter whose opening goes is hidden**, and its to-do items leave the list, as for a matter removed by name. This
+   includes steps the matter gathered later from other sources, which is why the sheet counts them first.
+6. **Text Life wrote from that day** (day record, episodes, situations, styles) is hidden until redone, with two
+   corrections for this unit:
+   - It never takes the "could be anyone's chat" branch (`isUnsaid` in `readUnitsWithWhom`). A line with no question
+     names only the owner, so that branch would hide every person's page.
+   - Every stored situation whose `shown` lists the unit is hidden, even though the unit itself stays.
+7. **Phone only.** Every other caller is refused.
 
-What he reads before confirming:
+## What the sheet says
 
 - Title: "Remove this from memory?"
-- Body: "Life forgets this and what it learned from it."
-- When reached: "This also withdraws 2 cards." and "1 matter loses this as a source."
-- When a matter was opened from it, so the matter itself goes: "1 matter goes with it." New line, needs approval: the
-  door hides a matter whose opening rests on what is removed, and "loses this as a source" would be untrue there.
-- When copies stay: "Your chat or instructions still contain these words."
-- Buttons: "Remove", "Cancel"
+- Body: "Life forgets this and the facts it took from it."
+- Said aloud: "You said this aloud. The recording stays, so Life can still learn from it."
+- Cards: "This also withdraws 2 cards."
+- Matters that stay: "1 matter loses this as a source."
+- Matters that go: "1 matter goes with it."
+- To-dos that go: "1 to-do goes with it."
+- Copies: "Your chat or instructions still contain these words."
+- Buttons: "Remove", "Cancel". When already gone: "Already removed from memory", with no Remove.
 
-## Does the day's rereading replace a fact informed by the removed line?
+All approved, except the "already gone" line and the two points below.
 
-A call reads the whole day, so a fact citing line C may carry something it learned from line B.
+**P1, needs a decision: matters and cards that only cite the day.** Decision 2 names them "by kind", but most will be
+about another line of that day, so "still contain these words" would often be false. Proposed: "1 matter and 1 card also
+cite that day. They stay."
 
-**Yes, once the day is read again. But only days in the night's last 7 are read again.**
+**P2, needs a yes: when the "said aloud" line shows.** The entry's `spoken` is set only for asks heard through the
+recording pipeline (`SPOKEN_KEY`). A "Hey Life" ask sent by the phone has `wakeStart` and no `spoken`. Proposed: show it
+for either, as `LifeThread.swift` already treats the two alike. Known limit: when the owner types "remember that" about
+something said earlier, the receipt sits on the typed entry, so the line does not show.
 
-- The changed day is read whole, never continued from its old reading, and that reading replaces every earlier fact of
-  the day. Proof: the new case in `apps/server/src/memory/observations/extract.test.ts` ("a day that loses one line is
-  read whole on its next reading"). It covers a middle line, the last line and a day read in two parts. It tests the
-  functions that decide this, not a model run.
-- Until then the informed fact stays visible, also proven there. If the line was the day's only one, the unit goes and
-  nothing of it stands.
-- The night gathers `lastDays(now, DAYS)`, with `DAYS = 7` (`units/gather.ts`, `night/nightly.ts`). The door republishes
-  an older day's unit (`readDaysAgain`) but calls no model. Only the history backfill reads older weeks, each once, so an
-  informed fact on an older day already read stays for good.
-- The same limit already affects every other chat message, the other way round: deleting one on an older day hides all
-  that day's facts, and nothing brings the innocent ones back. Not changed here.
-- A fact in another day, written while a call was shown the removed fact as an earlier one, is not found by any
-  deletion today. Not changed here.
+## The answers the phone reads
 
-**Decision D1, for the reviewer and coordinator.** Recommended: the night also reads older days that lost a saved line.
-Without it, "what it learned from it" is not fully true for old lines. No new stored state: the days come from the
-`deleted` corrections naming a `told-life` line, due while the unit's latest reading is older than that deletion. Each
-runs `episodes` and `extract` over that one day, on a full gather (the backfill's text-only gather leaves voice out),
-under the night's own lock and spending guard. Cost: a few model calls per old day, once. The alternative is to ship
-without it and record the limit in `docs/operations.md`.
+| Answer | Shape | The sheet |
+| --- | --- | --- |
+| Preview | counts, `retained` by kind, `confirm`, and new: `matters` as `{going, losingSource}` ids, `todoItems` | asks |
+| Done | `at`, `reindexed: true` | closes as removed |
+| Done, rebuild deferred | `at`, `rebuildError` | closes as removed: search already hides deleted lines when read |
+| Already removed | refusal kind `already_removed` | says so |
 
-## Who could newly do what
+`confirm` covers all of it, so a changed set comes back as a new preview, and the sheet asks again with the new counts.
+A lost answer is asked again with the same `confirm`: "already removed" then means it worked.
 
-| Caller | Can do today | With an open door | This plan |
-| --- | --- | --- | --- |
-| The iPhone app (`isHisPhone`) | delete a fact, a whole day's unit, an instruction | remove one saved line | allowed |
-| Main session, on the owner's words of that turn | same | same | allowed: narrower than the whole day it can already take |
-| Another app paired on the owner's token (a chat assistant) | same, as the tool accepts any token with no agent claim | same | refused |
-| A paired or registered agent | refused (`isHisOnly`, `allowedAgentRoles: ["main"]`) | refused | refused |
-| `bun life memory delete` | same as the phone | same | refused |
+## Who can do it
 
-The door takes an explicit permission for saved lines, off by default. Only the tool sets it, for `isHisPhone` or the
-main session. A caller that forgets it is refused.
+| Caller | Deletion today | Saved line |
+| --- | --- | --- |
+| The iPhone app (`isHisPhone`) | a fact, a day's unit, an instruction | allowed |
+| Main session, another app on the owner's token, `bun life memory delete` | same | refused |
+| A paired or registered agent | refused | refused |
 
-Two things seen, not changed here:
-- An app paired on the owner's token can already delete a whole day. This plan neither widens nor narrows that.
-- `memory delete` is missing from `OWNER_WRITES`, while `instructions delete` is there, so the CLI's own check does not
-  refuse it to a registered agent's shell. It deserves its own small fix. Saved lines are safe from it by the default above.
+The permission is a field of the door's host argument (`DeletionHostReads`), off by default and set only by the tool for
+`isHisPhone`. It is never a field of `DeletionRequest`, which callers fill in. The `memory delete` gap in `OWNER_WRITES`
+is its own PR, #5133.
+
+## What rereading does, and the limit
+
+A call reads the whole day, so a fact citing line C may carry something learned from line B.
+
+- When the changed day is read again, it is read whole and every earlier fact of it is replaced. Proof: "a day that
+  loses one line is read whole on its next reading" in `apps/server/src/memory/observations/extract.test.ts`. It tests
+  the functions that decide this, not a model run.
+- The night gathers only its last 7 days, and no other step reads an older day again.
+
+This ships with the limit. Reading older days again is out: it would not make the claim true, as a fact from another
+chat written in the same call would survive it. For `docs/operations.md`:
+
+> Removing a saved line hides every fact that cites it. A fact citing another line may still reflect it. The night
+> rereads that day's saved lines only within its last 7 days. On an older day, such a fact stays, and hidden episodes and
+> day records are not rebuilt.
 
 ## Build
 
 Server
-1. `deletion-targets.ts`: resolve a `told-life` message from its own file. No `messageAt` on the source: that would also
-   open saved lines to `fetch`, cards, matters and drafts, which nobody asked for.
-2. `delete-from-memory.ts`: a saved line goes alone, one per request, whole. Mixed refs and cuts are refused. Its unit is
-   treated like a voice chapter that stays (`staying`): not reached, its hash not recorded, its derived reads hidden, its
-   day republished. Word matches and thread entries go to `retained`, bound to `confirm`.
-3. `instruction-tools.ts`: the save's act carries `ref: msg:told-life|told-life:<at>`. The stored act already has `ref`,
+1. `deletion-targets.ts`: resolve a `told-life` message from its own file, with its question. A deleted one is
+   `already_removed`. No `messageAt` on the source: that would open saved lines to `fetch`, cards and drafts too.
+2. `delete-from-memory.ts`: one saved line per request, alone and whole; cuts and mixed refs are refused. Its unit stays
+   (`staying`), with behaviours 3 to 6.
+3. `core/refused.ts`: the kind `already_removed`.
+4. `instruction-tools.ts`: the save's act carries `ref: msg:told-life|told-life:<at>`. The stored act already has `ref`,
    so no stored shape changes and nothing migrates.
-4. `memory-correction-tools.ts`: the permission above.
-5. D1, if approved.
+5. `memory-correction-tools.ts`: the permission.
 
 Phone
-6. `MemoryReceipt`: a saved row with that ref opens the words with Remove. Rows saved before this have no ref and stay
-   read only.
-7. `SavedWordsSheet`: Remove, preview, confirm with counts. A changed preview shows the new counts and asks again; it
-   never reads as done. A lost answer says it is not known yet and reads again; it never says "failed".
-8. `LifeAPI`: the call passes its own `timeout`, 60 s, as the door may republish and reindex.
-9. Removed already: the sheet says "Already removed from memory" and offers no Remove.
+6. `MemoryReceipt`: a saved row with that ref opens the words with Remove. Older rows have no ref and stay read only.
+7. `SavedWordsSheet` and `LifeAPI`: preview, counts, confirm, the four answers, and a 60 s timeout on this call.
 
-Docs: `docs/product.md`, `docs/glossary.md`, `.claude/rules/memory.md`, `docs/operations.md`, `SECURITY.md` if its list
-of who can delete changes.
+Docs: `docs/product.md`, `docs/glossary.md`, `docs/operations.md`, `.claude/rules/memory.md`.
 
 ## Checks that would expose a wrong result
 
-- The Goal's day, through the real door: exact facts, cards and matters reached; the other two facts still found by
-  search before any rereading; `oldHashes` empty.
+Through the real door, on made-up data:
+- The Goal's day: exact facts, cards and matters reached; the others still found before any rereading; `oldHashes` empty.
+- The same day after one rereading with new ids, including a line with two facts of the same kind, where `succeedsOf`
+  takes over nothing. Run this first, on today's code without a removal: if a matter is already lost there, stop and
+  report it, as every reread day would have it.
+- A matter event citing the unit: quote in the removed line, it goes; quote elsewhere or none, it stays and is named. A
+  card citing the unit stays and is named.
+- Exact `shown` keys: a first line with nobody in it hides no person's page; a situation shown the unit is hidden though
+  no fact came from the line.
+- A matter that goes takes its to-do items, counted first; one that only loses a source keeps them.
 - The question goes with its answer. A day whose only line goes has no unit.
-- The saving chat, an instruction, a quiet line, a reminder and a matter event holding the words all stay and are listed.
-- Mixed refs, a cut and two lines are refused. A changed plan returns a new preview and writes nothing.
-- One case per row of the caller table, allowed and refused.
+- Chat, instruction, quiet line and reminder copies stay and are named.
+- Two lines, a cut and mixed refs are refused. A changed set returns a new preview and writes nothing.
+- Preview, done, done with a deferred rebuild, already removed: each in its own shape.
+- One case per row of the caller table.
 - An ordinary chat message, a voice turn and a whole unit reach exactly what they reach today.
-- D1: a day 30 days old is due once, then not again. A failed call leaves it due.
-- Phone, by Kit tests: counts in the text, second preview asks again, timeout, lost answer, already removed, old row.
-- One look on screen, light and dark, when the coordinator gives the simulator turn.
+
+Kit: every line of text above, the second preview, the lost answer, the four answers, an old row. Then one look on
+screen, light and dark, when the coordinator gives the simulator turn.
 
 ## Left out
 
-Choosing copies to remove from the sheet, editing saved words, Remove on rows saved before this, and narrowing other
-chats' deletions.
+Rereading older days, Remove from the main session, choosing copies to remove, editing saved words, Remove on rows saved
+before this, and narrowing other chats' deletions.
 
 ## Recovery
 
-A deletion is one appended `deleted` correction, and the source line stays in `told-life.jsonl`. Reverting the code
-leaves recorded removals in force, as they are applied at read.
+A deletion is one appended `deleted` correction, and the line stays in `told-life.jsonl`. Reverting the code leaves
+recorded removals in force, as they are applied at read. To-do items already taken off the list do not come back by
+themselves.
+
+## Decisions
+
+- 2026-12-23, coordinator: reach by cited line; copies stay and are named; phone only; older days not reread; a matter
+  that goes takes its to-do items; the sheet lines marked approved above.
+- 2026-12-23, first plan review (not passed): five gaps, all confirmed against the code and answered above.
 
 ## Milestones
 
-- [ ] Independent plan review · R01
-- [ ] Server: one line's reach, permission, act ref · S01
-- [ ] Night reads older days that lost a line (D1) · S02
-- [ ] Phone: Remove, counts, second preview, timeout · P01
+- [ ] Plan re-check passed · R02
+- [ ] Server: one line's reach, answers, permission, act ref · S01
+- [ ] Phone: Remove, counts, four answers, timeout · P01
 - [ ] Docs and checks · C01
