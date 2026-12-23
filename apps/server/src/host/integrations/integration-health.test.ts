@@ -69,7 +69,6 @@ test("an unmet requirement wins over a failing read", () => {
       requirements: [
         { check: "full_disk_access", done: false, kind: "permission" },
       ],
-      onMap: false,
       silentAfter: DAY,
     })
   ).toEqual({
@@ -90,7 +89,6 @@ test("an import that is not there yet waits, quiet", () => {
       on: true,
       read: { at: null, ok: true },
       requirements: [],
-      onMap: false,
       silentAfter: DAY,
     })
   ).toEqual({
@@ -109,7 +107,6 @@ test("a store that fails is broken, whatever it last read", () => {
       on: true,
       read: { at: ago(MIN), ok: true },
       requirements: [],
-      onMap: false,
       silentAfter: DAY,
       storeFailing: "database is locked",
     })
@@ -130,7 +127,6 @@ test("a bridge that is down is broken", () => {
       on: true,
       read: { at: ago(MIN), ok: true },
       requirements: [],
-      onMap: false,
       silentAfter: DAY,
     })
   ).toEqual({
@@ -149,7 +145,6 @@ test("a source that has read nothing yet is connecting", () => {
       on: true,
       read: { at: null, ok: true },
       requirements: [],
-      onMap: false,
       silentAfter: DAY,
     })
   ).toEqual({ state: "connecting", tone: "idle", word: "nothing yet" });
@@ -163,7 +158,6 @@ test("a source that just heard something is working", () => {
       on: true,
       read: { at: ago(10 * MIN), ok: true },
       requirements: [],
-      onMap: false,
       silentAfter: DAY,
     })
   ).toEqual({ state: "working", tone: "ok", word: "receiving" });
@@ -180,7 +174,6 @@ test("the pendant with a phone that stopped reporting is broken", () => {
       readable: true,
       recording: true,
       requirements: [],
-      onMap: false,
       silentAfter: DAY,
     })
   ).toEqual({
@@ -315,7 +308,6 @@ test("an absent local store (`storeAbsent: true`) is reported as not found befor
     requirements: [
       { check: "full_disk_access", done: false, kind: "permission" },
     ],
-    onMap: false,
     silentAfter: 7 * 24 * HOUR,
     storeAbsent: true,
   });

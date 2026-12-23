@@ -32,13 +32,17 @@ const written = (list: readonly { label: string }[]) =>
   JSON.stringify(list, null, 2).replaceAll("\n", "\n    ");
 
 /** Settings' rows with the two lists replaced and every other byte kept. */
-function settingRows(now: string) {
+export function settingRows(
+  now: string,
+  list: readonly { label: string }[] = choices
+) {
   return LISTING.reduce((text, key) => {
     const was = written(settingDefinitionOf(key)?.choices ?? []);
-    if (!text.includes(was)) {
+    // Asked of the file as it was: the two lists hold the same text, so the first pass writes both.
+    if (!now.includes(was)) {
       throw new Error(`${key}'s choices are not written as expected`);
     }
-    return text.replaceAll(was, written(choices));
+    return text.replaceAll(was, written(list));
   }, now);
 }
 
