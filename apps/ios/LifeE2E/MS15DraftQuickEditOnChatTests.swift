@@ -3,8 +3,8 @@ import XCTest
 /// MS15: Life changes a draft from its chat page through the sparkle ("Change the draft"): the field asks what to change,
 /// with Shorter and Warmer, and each answers the draft's own card with `revise`, its words and the `cardVersion` he saw
 /// (`answer_request_for_owner`), never Ask Life. A change after a Send that didn't go is a new answer: the draft stands
-/// under Stop while it is redone, never sending. The draft stays in view while he says what to change. Made-up people and chats only; every read is the server's
-/// (`read_messaging_chat_page_draft_quick_edits`, `_revising`, `_revised`).
+/// under Stop while it is redone, never sending. The draft stays in view while he says what to change. Made-up people
+/// and chats only; every read is the server's (`read_messaging_chat_page_draft_quick_edits`, `_revising`, `_revised`).
 @MainActor internal final class MS15DraftQuickEditOnChatTests: FlowTest {
     private static let card = "dec_000000000001"
     private static let revised = "dec_000000000002"

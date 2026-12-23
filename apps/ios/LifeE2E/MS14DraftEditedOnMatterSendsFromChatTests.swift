@@ -2,8 +2,9 @@ import XCTest
 
 /// MS14: one draft everywhere (plan 2026-12-18-unified-draft). His hand edit of a draft on its matter page keeps the same
 /// card (`kind: "edited"`, the same ref, a new `cardVersion`); its chat page then shows that card, and its Send there
-/// sends it once. Edited, the matter page's draft says "Your own words" once; the chat's shows the words alone. Made-up people and chats only. Step 1's chat page is the server's edited page
-/// (`read_messaging_chat_page_draft_edited.json`): his words end its last bubble.
+/// sends it once. Edited, the matter page's draft says "Your own words" once; the chat's shows the words alone. Made-up
+/// people and chats only. Step 1's chat page is the server's edited page (`read_messaging_chat_page_draft_edited.json`):
+/// his words end its last bubble.
 @MainActor internal final class MS14DraftEditedOnMatterSendsFromChatTests: FlowTest {
     private static let card = "dec_000000000001"
 
