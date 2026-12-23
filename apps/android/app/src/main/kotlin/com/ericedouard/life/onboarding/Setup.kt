@@ -90,8 +90,9 @@ class Setup(
         if (!record.isBegun) record = record.copy(isBegun = true)
     }
 
-    /** His tap on "Set up your phone": what is left, asked again. */
+    /** His tap on "Set up your phone": what is left, asked again. Already open, a pairing link stands before it: it goes on after. */
     fun reopen() {
+        if (record.isOpen) return
         record = record.copy(isOpen = true, isAgain = true)
         start()
     }

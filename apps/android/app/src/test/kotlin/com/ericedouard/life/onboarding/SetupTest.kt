@@ -112,12 +112,36 @@ class SetupTest {
         setup.setNoPendant(false)
         assertEquals(listOf(first, pendant, last), setup.left)
         // Life saying what the phone already has changes nothing he dismissed.
-        setup.begin()
+        setup.beginClosed()
         setup.reopen()
-        setup.goOn(first)
-        setup.leave(pendant)
+        setup.leave(first)
         setup.setNoPendant(false)
-        assertEquals(listOf(first, last), setup.left)
+        assertEquals(listOf(pendant, last), setup.left)
+    }
+
+    // Regression case: android-setup-finish-later-was-never.
+    @Test fun thePendantLeftForLaterFromInboxStaysThere() {
+        val setup = setup().apply { beginClosed() }
+        repeat(2) {
+            setup.reopen()
+            if (it == 0) setup.leave(first)
+            setup.leave(pendant)
+            setup.goOn(last)
+            assertEquals(listOf(SetupStage.AllSet), setup.stages.toList())
+            assertEquals(listOf(pendant, last), setup.left)
+            setup.close()
+        }
+        setup.setNoPendant(true)
+        assertEquals(listOf(last), setup.left)
+    }
+
+    /** A pairing link stands before the first setup, and he looks at Inbox. */
+    @Test fun reopenedWhileOpenItStaysTheFirstOne() {
+        val setup = setup().apply { begin() }
+        setup.reopen()
+        assertFalse(kept.isAgain)
+        setup.leave(first)
+        assertEquals(listOf(first, pendant, last), setup.left)
     }
 
     @Test fun lifeSayingHeHasNoPendantTakesItsStepOutUnlessItIsOnScreen() {

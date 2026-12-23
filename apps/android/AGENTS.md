@@ -71,8 +71,8 @@ more case of `App.openRef`.
   A phone paired before setup existed finds it in Inbox only.
 - A feature adds its step as a `SetupStep` in its own package, listed in `App.setup`. It says only what the app does
   today, and uses `AskPermission` for a permission: Android asks twice, then only its Settings can allow it.
-- "Not now" leaves a step in Inbox's "Set up your phone"; "Not now" from there is for good. A permission is asked by its
-  step alone, never beside another.
+- "Not now" leaves a step in Inbox's "Set up your phone"; "Not now" from there is for good, except on
+  the pendant's: only "I don't have one" ends it. A permission is asked by its step alone, never beside another.
 - On an empty thread Life asks its first question; words sent under it go from the screen `INTERVIEW_TAB`.
 
 ## Worth knowing

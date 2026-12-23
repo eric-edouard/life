@@ -23,11 +23,13 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,14 +71,23 @@ fun SetupScreen(app: App) {
     val step = (setup.stages.lastOrNull() as? SetupStage.Asking)?.step
     // Opened from Inbox, it can be put away; the first time, back leaves the app and setup waits.
     val canClose = setup.record.isAgain && setup.stages.size == 1 && step != null
-    BackHandler(canClose, setup::close)
+    val undo: () -> Unit by rememberUpdatedState(step?.onLeave(app) ?: {})
+    val back = {
+        undo()
+        if (canClose) setup.close() else setup.back()
+    }
+    BackHandler(canClose, back)
+    // Put away by a link he followed, too. Turned, or behind a pairing link, it is still open.
+    DisposableEffect(setup) {
+        onDispose { if (!setup.record.isOpen) undo() }
+    }
     Scaffold(
         topBar = {
             CenterAlignedTopAppBar(
                 title = { if (step != null) Progress(setup.asked.indexOf(step), setup.asked.size) },
                 navigationIcon = {
                     if (setup.stages.size > 1 || canClose) {
-                        IconButton({ if (canClose) setup.close() else setup.back() }) {
+                        IconButton(back) {
                             Icon(painterResource(R.drawable.ic_back), contentDescription = "Back")
                         }
                     }
@@ -102,7 +113,7 @@ fun SetupScreen(app: App) {
                 listOf(rememberSaveableStateHolderNavEntryDecorator()),
             ),
             modifier = Modifier.fillMaxSize(),
-            onBack = setup::back,
+            onBack = back,
         )
     }
 }
@@ -160,10 +171,10 @@ private fun Titled(heading: String, lead: String) {
 
 @Composable
 private fun AllSet(app: App) {
-    val left = app.setup.left.size
+    val left = app.setup.left.joinToString { it.title }
     Titled(
         "You’re all set",
-        "Life is ready on this phone." + if (left == 0) "" else " Inbox keeps what you left for later.",
+        "Life is ready on this phone." + if (left.isEmpty()) "" else " Inbox keeps what you left for later: $left.",
     )
     if (app.store.pendant.recorder != null) QuietNote("Your Omi is paired. The Pendant page shows its last sync.")
     Reporting(app)
@@ -195,11 +206,9 @@ private fun Reporting(app: App) {
                 isSaving = true
                 problem = null
                 scope.launch {
-                    try {
-                        app.store.api()?.setReporting(wanted)
-                        isOn = wanted
-                    } catch (e: LifeError) {
-                        problem = "Not changed. ${e.reason}"
+                    app.store.api()?.setReporting(wanted)?.let {
+                        isOn = it.isOn
+                        problem = it.problem
                     }
                     isSaving = false
                 }

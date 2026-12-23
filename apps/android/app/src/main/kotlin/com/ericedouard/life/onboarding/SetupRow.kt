@@ -22,11 +22,11 @@ import com.ericedouard.life.ui.small
  * (`SETUP_INTERVIEW`, `main-session-prompt.ts`). */
 const val INTERVIEW_TAB = "setup interview"
 
-/** What setup still has to ask, in Inbox. */
+/** What setup still has to ask, in Inbox. Not while setup is open: it comes back by itself once the pairing link before it is answered. */
 @Composable
 fun SetupRow(setup: Setup) {
     val left = setup.left.size
-    if (left == 0) return
+    if (left == 0 || setup.record.isOpen) return
     val brand = Brand.current
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(Brand.block)).background(brand.card)

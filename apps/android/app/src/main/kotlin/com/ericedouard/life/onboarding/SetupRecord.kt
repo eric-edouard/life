@@ -12,7 +12,7 @@ data class SetupRecord(
     val isBegun: Boolean = false,
     /** Setup fills the screen: from the first pairing until "Open Life", through a restart too. */
     val isOpen: Boolean = false,
-    /** He opened it again from Inbox: it can be put away, and "Not now" is for good. */
+    /** He opened it again from Inbox: it can be put away, and "Not now" is for good (`left`). */
     val isAgain: Boolean = false,
     /** Said "Not now" the first time: it stays in Inbox's "Set up your phone". */
     val later: Set<String> = emptySet(),
@@ -25,8 +25,8 @@ data class SetupRecord(
 ) {
     fun begun() = if (isBegun) this else copy(isBegun = true, isOpen = true)
 
-    /** His "Not now" on `step`. */
-    fun left(step: String) = if (isAgain) copy(dismissed = dismissed + step) else copy(later = later + step)
+    /** His "Not now" on `step`. The pendant's "Finish later" is never for good: only "I don't have one" ends that. */
+    fun left(step: String) = if (isAgain && step != PENDANT) copy(dismissed = dismissed + step) else copy(later = later + step)
 
     /** Whether he has no pendant: setup then never asks about one; taken back, it does again. */
     fun withNoPendant(hasNone: Boolean) = when (hasNone) {

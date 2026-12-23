@@ -1,6 +1,7 @@
 package com.ericedouard.life.connector
 
 import com.ericedouard.life.settings.Integration
+import com.ericedouard.life.settings.SettingsModel
 import com.ericedouard.life.settings.SettingsView
 import com.ericedouard.life.settings.isOn
 import kotlinx.coroutines.Dispatchers
@@ -52,4 +53,21 @@ private val REPORTING = listOf("reporting.analytics", "reporting.diagnostics")
 /** Whether both are on. */
 suspend fun LifeAPI.readReporting(): Boolean = readSettings().let { view -> REPORTING.all { view.setting(it)?.value?.isOn == true } }
 
-suspend fun LifeAPI.setReporting(isOn: Boolean) = changeSettings(REPORTING.associateWith { JsonPrimitive(isOn) }, confirmed = true)
+/** Where his tap on that switch left it: null, nobody knows. `problem`: why it is not what he asked. */
+data class ReportingChange(val isOn: Boolean?, val problem: String? = null)
+
+/** His tap on it. An answer that was lost is settled by reading what Life holds. */
+suspend fun LifeAPI.setReporting(isOn: Boolean): ReportingChange {
+    try {
+        changeSettings(REPORTING.associateWith { JsonPrimitive(isOn) }, confirmed = true)
+        return ReportingChange(isOn)
+    } catch (e: LifeError) {
+        if (!e.isLost) return ReportingChange(!isOn, "Not changed. ${e.reason}")
+    }
+    val held = try {
+        readReporting()
+    } catch (_: LifeError) {
+        return ReportingChange(null, SettingsModel.UNKNOWN)
+    }
+    return ReportingChange(held, SettingsModel.NOT_KEPT.takeIf { held != isOn })
+}

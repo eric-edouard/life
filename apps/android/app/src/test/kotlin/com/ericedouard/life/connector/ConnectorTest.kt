@@ -5,6 +5,7 @@ import com.ericedouard.life.LifePairing
 import com.ericedouard.life.answers.CallError
 import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.FakeLife.Companion.cutOff
+import com.ericedouard.life.settings.SettingsModel
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
@@ -101,6 +102,33 @@ class ConnectorTest {
             ),
             change,
         )
+    }
+
+    /** Its answer lost, Life is asked what it holds; that lost too, nobody knows. A refusal changed nothing. */
+    @Test fun aLostChangeOfTheReportsIsReadAgain() = runBlocking {
+        val credentials = life.pair()
+        val api = LifeAPI(MCPClient(FakeLife.Memory(credentials)), credentials.pairingId)
+        fun after(held: Boolean?, isRefused: Boolean = false) {
+            life.mcp = { exchange, body ->
+                val text = when {
+                    "change_setting" in body -> if (isRefused) "Not now." else null
+                    held == null -> null
+                    else -> """{"version":"v1","sections":[],"settings":[""" + listOf("analytics", "diagnostics").joinToString {
+                        """{"key":"reporting.$it","label":"Reports","section":"privacy","value":$held,"isChanged":false}"""
+                    } + "]}"
+                }
+                if (text == null) exchange.cutOff(500, """{"jsonrpc":"2.0","id":1,"res""")
+                else exchange.answer(200, """{"jsonrpc":"2.0","id":1,"result":{"isError":$isRefused,"content":[{"type":"text","text":${Json.encodeToString(text)}}]}}""")
+            }
+        }
+        after(held = false)
+        assertEquals(ReportingChange(false), api.setReporting(false))
+        after(held = true)
+        assertEquals(ReportingChange(true, SettingsModel.NOT_KEPT), api.setReporting(false))
+        after(held = null)
+        assertEquals(ReportingChange(null, SettingsModel.UNKNOWN), api.setReporting(false))
+        after(held = false, isRefused = true)
+        assertEquals(ReportingChange(true, "Not changed. Not now."), api.setReporting(false))
     }
 
     @Test fun aWrongCodeIsSaid() {
