@@ -139,8 +139,10 @@ public final class ChatSends {
     public private(set) var draftAskID: UUID?
     /// The asks this page is done with (landed, stopped, let go), though Life may still be ending them.
     public private(set) var endedAsks: Set<UUID> = []
-    /// The slot of each draft that landed in an ask's bubble, by its card.
-    private var slots: [String: UUID] = [:]
+    /// The bubble of each draft that landed in one already there, by its card: an ask's, or the draft it was redone from.
+    private var slots: [String: String] = [:]
+    /// The drafts Life was changing at the last read: the changed one comes as a new card, in the old one's bubble.
+    private var changing: [String] = []
     /// The version of each draft whose words this page has shown: only another one sweeps in. Nil until its first read.
     private var written: [String: String]?
     /// He stopped the ask: a draft that lands all the same is there, never shown as new.
@@ -185,39 +187,51 @@ public final class ChatSends {
     /// A newer message came: a draft landing from here answers it, not the ask he stopped.
     public func newestChanged() { isAskStopped = false }
 
-    /// The bubble a draft is drawn in: the one of the ask it answers, from the frame it lands, else its own.
+    /// The bubble a draft is drawn in, from the frame it lands: the draft it was redone from, the ask it answers, else its
+    /// own.
     public func slot(of ref: String, in drafts: [ChatPage.DraftCard]) -> String {
-        if let slot = slots[ref] { return Self.slot(of: slot) }
-        if let draftAskID, landing(in: drafts) == ref { return Self.slot(of: draftAskID) }
-        return ref
+        if let slot = slots[ref] { return slot }
+        guard let draft = drafts.first(where: { $0.requestForOwner == ref }) else { return ref }
+        return landingSlot(of: draft, in: drafts) ?? ref
     }
     public static func slot(of ask: UUID) -> String { "ask-\(ask)" }
 
-    private func landing(in drafts: [ChatPage.DraftCard]) -> String? { drafts.first(where: isNew)?.requestForOwner }
+    private func landingSlot(of draft: ChatPage.DraftCard, in drafts: [ChatPage.DraftCard]) -> String? {
+        if let old = changed(into: draft, in: drafts) { return slots[old] ?? old }
+        guard let draftAskID else { return nil }
+        let landing = drafts.first { isNew($0) && changed(into: $0, in: drafts) == nil }
+        return landing?.requestForOwner == draft.requestForOwner ? Self.slot(of: draftAskID) : nil
+    }
 
-    /// The page's drafts, as each read gives them: the first read's were there before he looked; one landing in the ask's
-    /// bubble takes its slot; one landing after his Stop counts as shown.
+    /// The draft that left as this one, never seen before, came: Life's change withdraws the card and asks a new one.
+    private func changed(into draft: ChatPage.DraftCard, in drafts: [ChatPage.DraftCard]) -> String? {
+        guard let written, written[draft.requestForOwner] == nil else { return nil }
+        return changing.first { old in !drafts.contains { $0.requestForOwner == old } }
+    }
+
+    /// The page's drafts, as each read gives them: the first read's were there before he looked; one landing in a bubble
+    /// already there keeps it; one landing after his Stop counts as shown.
     public func reads(_ drafts: [ChatPage.DraftCard]) {
+        defer {
+            changing = drafts.filter { $0.isRedrafting || $0.revision?.state == .redoing }.map(\.requestForOwner)
+        }
         guard written != nil else {
             written = Dictionary(
                 drafts.map { ($0.requestForOwner, $0.cardVersion) }, uniquingKeysWith: { _, last in last })
             return
         }
-        if let landed = drafts.first(where: isNew) { takeSlot(landed) }
         for draft in drafts where isUnseen(draft) {
-            let ref = draft.requestForOwner
-            let isChangeStopped = stoppedChanges.removeValue(forKey: ref) != nil
+            let (ref, old) = (draft.requestForOwner, changed(into: draft, in: drafts))
+            if let slot = landingSlot(of: draft, in: drafts) {
+                slots[ref] = slot
+                if draftAskID.map(Self.slot(of:)) == slot { endAsk() }
+            }
+            let isChangeStopped = stoppedChanges.removeValue(forKey: old ?? ref) != nil
             guard isAskStopped || isChangeStopped else { continue }
-            isAskStopped = isAskStopped && isChangeStopped
+            if !isChangeStopped { isAskStopped = false }
             written?[ref] = draft.cardVersion
             lateDrafts.insert(ref)
         }
-    }
-
-    private func takeSlot(_ draft: ChatPage.DraftCard) {
-        guard let draftAskID else { return }
-        slots[draft.requestForOwner] = draftAskID
-        endAsk()
     }
 
     private func isUnseen(_ draft: ChatPage.DraftCard) -> Bool {
@@ -227,14 +241,18 @@ public final class ChatSends {
     /// Whether Life wrote this version since the page was read: its words are still to come in. Never his own, nor one
     /// he stopped.
     public func isNew(_ draft: ChatPage.DraftCard) -> Bool {
-        isUnseen(draft) && draft.handEditedAt == nil && !isAskStopped
-            && stoppedChanges[draft.requestForOwner] == nil
+        guard isUnseen(draft), draft.handEditedAt == nil, !isAskStopped else { return false }
+        if stoppedChanges[draft.requestForOwner] != nil { return false }
+        return written?[draft.requestForOwner] != nil || !changing.contains { stoppedChanges[$0] != nil }
     }
 
     /// Takes the one sweep of this version: true the first time it is drawn, never on a reopen or a scroll back.
-    public func takesSweep(_ draft: ChatPage.DraftCard) -> Bool {
+    public func takesSweep(_ draft: ChatPage.DraftCard, in drafts: [ChatPage.DraftCard]) -> Bool {
         guard isNew(draft) else { return false }
-        takeSlot(draft)
+        if let slot = landingSlot(of: draft, in: drafts) {
+            slots[draft.requestForOwner] = slot
+            if draftAskID.map(Self.slot(of:)) == slot { endAsk() }
+        }
         written?[draft.requestForOwner] = draft.cardVersion
         return true
     }

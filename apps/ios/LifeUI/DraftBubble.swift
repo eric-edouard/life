@@ -7,6 +7,7 @@ import SwiftUI
 /// start (`TextBubble`), so nothing moves when the message replaces it.
 struct DraftBubble<Content: View>: View {
     let look: ChatLook
+    var isFirstOfRun = true
     var isLastOfRun = true
     /// He sent it: solid, whatever its delivery says yet.
     let isSolid: Bool
@@ -19,7 +20,7 @@ struct DraftBubble<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
-        let shape = look.bubble(isMine: true, isLastOfRun: isLastOfRun)
+        let shape = look.bubble(isMine: true, isFirstOfRun: isFirstOfRun, isLastOfRun: isLastOfRun)
         ZStack(alignment: .topLeading) {
             if let step {
                 StepShimmer(words: step, colour: look.accent).appears(Motion.fade)
@@ -28,7 +29,7 @@ struct DraftBubble<Content: View>: View {
             }
         }
         .foregroundStyle(look.ink(isSolid ? .sent : .washed))
-        .padding(.horizontal, Metrics.Spacing.m).padding(.vertical, Metrics.Spacing.s)
+        .padding(.horizontal, ChatLook.insetX).padding(.vertical, ChatLook.insetY)
         .background {
             shape.fill(look.fill(.washed))
                 .overlay {
@@ -43,6 +44,8 @@ struct DraftBubble<Content: View>: View {
         .animation(Motion.undrafted, value: isSolid)
         .motion(Motion.standard, value: isChanging)
         .motion(Motion.turn, value: step == nil)
+        // The bubble fits each step; when the words land, the spring above is the one that grows it.
+        .motion(Motion.standard, value: step)
     }
 }
 

@@ -53,6 +53,12 @@ public final class DraftTaps {
         discarded[ref] = nil
     }
 
+    /// His Undo ends now (he asks for another draft): Life hears the discard before the new ask.
+    public func endUndo(of ref: String) async {
+        guard let one = waiting.removeValue(forKey: ref), let cardVersion = discarded[ref] else { return }
+        if let why = await one.commit() { refused(ref, cardVersion: cardVersion, why: why) }
+    }
+
     /// Whether he discarded this version: a page read under way never brings it back; a newer one shows.
     public func isDiscarded(_ ref: String, cardVersion: String) -> Bool { discarded[ref] == cardVersion }
 
@@ -89,5 +95,13 @@ extension MessagingStore {
     public func rereadDrafts(in target: ChatPageTarget) async {
         await page(target).refreshDraftState()
         await list.refresh(isAfterChange: true)
+    }
+}
+
+extension ChatPageStore {
+    /// Whether a message of his sent now through `source` joins the last one drawn: the same run, so no new-run gap.
+    public func continuesHisRun(through source: String?, now: Date) -> Bool {
+        guard let last = shown.last?.message else { return false }
+        return last.fromMe && last.chat.source == source && now.timeIntervalSince(last.at) <= Self.runGap
     }
 }

@@ -300,6 +300,12 @@ extension LifeStore {
         }
     }
 
+    /// Ends the Undo of a draft he discarded: he asks for another, so this one is gone for good.
+    func endDiscardUndo(of ref: String) {
+        toasts.withdraw(.notice("discard-\(ref)"))
+        Task { await DraftTaps.shared.endUndo(of: ref) }
+    }
+
     /// Undo's few seconds, over at once when he leaves the app.
     private static func undoTime() async {
         let left = UIApplication.didEnterBackgroundNotification
@@ -391,9 +397,10 @@ extension LifeStore {
             cards.queued.entries.filter { entry in
                 cards.ask(entry.request.ref)?.requestForOwner?.options.contains {
                     $0.isDiscard && entry.request.options == [$0.id]
-                } == true || entry.request.cardVersion.map {
-                    DraftTaps.shared.isDiscarded(entry.request.ref, cardVersion: $0)
                 } == true
+                    || entry.request.cardVersion.map {
+                        DraftTaps.shared.isDiscarded(entry.request.ref, cardVersion: $0)
+                    } == true
             }.map(\.request.ref))
         await cards.flush(origin: origin, clientID: clientID, now: now) { entry in
             let key = ActionKey.answer(ref: entry.request.ref)

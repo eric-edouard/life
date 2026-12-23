@@ -54,4 +54,15 @@ extension RequestForOwner.Draft {
         )
         (self.from, self.cc, self.subject, self.recent, self.people, self.sendBlocked) = (nil, nil, nil, nil, nil, nil)
     }
+
+    /// The same draft in the words he gave it by hand: what it answers and who it goes to stay.
+    public init(_ draft: Self, inHisWords words: [String]) {
+        (self.to, self.channel, self.text, self.translation) = (draft.to, draft.channel, nil, nil)
+        (self.bubbles, self.translations, self.reaction, self.files, self.quoted, self.mentions) = (
+            words, nil, draft.reaction, draft.files, draft.quoted, draft.mentions
+        )
+        (self.from, self.cc, self.subject, self.recent, self.people, self.sendBlocked) = (
+            draft.from, draft.cc, draft.subject, draft.recent, draft.people, draft.sendBlocked
+        )
+    }
 }

@@ -2,12 +2,13 @@ import LifeWire
 import LifeUI
 import SwiftUI
 
-struct EditChips<More: View>: View {
+/// A draft's quick edits (the card's `edits`): up to three chips, muted, at their row's trailing edge. Its frame is the
+/// capsules', not their tap areas, so the space around it is the space he sees.
+struct EditChips: View {
     let edits: [String]
     /// The chip just tapped: it shows a spinner while Life changes the draft.
     var busy: String?
     var pick: (String) -> Void = { _ in }
-    @ViewBuilder var more: More
     @Environment(\.dynamicTypeSize) private var size
 
     /// A tap area's margin past its capsule, on each side: none at accessibility sizes, where the capsule fills it.
@@ -19,7 +20,6 @@ struct EditChips<More: View>: View {
             ForEach(edits.prefix(3), id: \.self) { edit in
                 QuietChip(edit, isMuted: true, isBusy: edit == busy) { pick(edit) }.fixedSize()
             }
-            more
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
         .padding(.vertical, -margin)
