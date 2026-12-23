@@ -27,3 +27,8 @@ public enum UnlockState: Hashable, Sendable {
         }
     }
 }
+
+extension MacStep {
+    /// Unlock's step only takes away what is left of it on the computer: nothing to set up.
+    public var removesUnlock: Bool { id == "unlock" }
+}

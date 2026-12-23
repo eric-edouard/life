@@ -1,3 +1,4 @@
+import LifeNavigation
 import LifeReadState
 import LifeTransport
 import LifeUI
@@ -84,8 +85,7 @@ private struct ComputerStepLine: View {
 
     var body: some View {
         let needsHim = step.status.needsHim
-        // Unlock's only takes away what is left of it there: nothing to set up.
-        let isRemoval = step.id == "unlock" && needsHim
+        let isRemoval = step.removesUnlock && needsHim
         let now = step.status == .waiting ? "Waiting for your computer" : word ?? "Unknown"
         SettingsFactRow(
             title: step.label,

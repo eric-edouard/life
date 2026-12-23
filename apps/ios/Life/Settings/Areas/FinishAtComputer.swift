@@ -322,8 +322,8 @@ private struct FinishWindowPicture: View {
                     .padding(.horizontal, Metrics.Spacing.s).padding(.vertical, Metrics.Spacing.xs)
                     .background(Palette.tint, in: .rect(cornerRadius: Metrics.Spacing.xs, style: .continuous))
                 Spacer(minLength: 0)
-                ForEach(["minus", "square", "xmark"], id: \.self) {
-                    Image(systemName: $0).font(.line).foregroundStyle(Palette.muted).accessibilityHidden(true)
+                ForEach(["\u{2212}", "\u{25A1}", "\u{2715}"], id: \.self) {
+                    Text($0).font(.line).foregroundStyle(Palette.muted)
                 }
             }
         case .unknown: EmptyView()
