@@ -45,7 +45,7 @@ import type { ChatFoldNow } from "./chat-fold";
 
 const VERSION = 1;
 /** `translations`: one row a message, its words in his language once made. `landed`: the chats a page has news of, for `chat-sync`. `notes`: the worker's own. */
-const SCHEMA = `create table if not exists translations (message text primary key, chat text not null, id text not null,
+const TRANSLATIONS_SCHEMA = `create table if not exists translations (message text primary key, chat text not null, id text not null,
   at text not null, digest text not null, target text not null, state text not null, text text, seen text not null default '[]',
   tries integer not null default 0, askedAt text not null, retryAt text);
 create index if not exists translations_wanted on translations (chat) where state = 'wanted';
@@ -107,7 +107,7 @@ export const readTranslations = <T>(
   read: (db: Database) => T,
   none: T,
   path = MESSAGE_TRANSLATIONS
-) => withReadOnlyDb(path, read, none, SCHEMA);
+) => withReadOnlyDb(path, read, none, TRANSLATIONS_SCHEMA);
 
 /** `write` in one transaction of the store, closed after, waiting at most `busyMs` for another writer. */
 export function writeTranslations(
@@ -116,7 +116,7 @@ export function writeTranslations(
 ) {
   const { db } = openProjection(path, {
     busyMs,
-    schema: SCHEMA,
+    schema: TRANSLATIONS_SCHEMA,
     version: VERSION,
   });
   try {

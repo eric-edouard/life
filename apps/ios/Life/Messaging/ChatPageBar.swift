@@ -10,16 +10,21 @@ struct ChatPageBar: ViewModifier {
     /// clock and the island share its row, which no width says.
     @State private var width: CGFloat = 0
     @State private var start: CGFloat?
-    @State private var end: CGFloat?
+    @State private var end: Measured?
     /// The name's room once the bar stands still.
-    @State private var settled: CGFloat?
+    @State private var settled: Measured?
     /// The room found, by the page's width and how many apps stand beside it: the next chat opens with it.
     @MainActor private static var known: [[CGFloat]: CGFloat] = [:]
     private var key: [CGFloat] { [width, CGFloat(opens.count)] }
+    /// A place in the bar, good only while the bar is as it was then: folded or turned, the Duo lays out another one.
+    private struct Measured: Equatable {
+        let at: CGFloat
+        let key: [CGFloat]
+    }
 
     private var fitted: ChatPageHead {
         var head = head
-        head.wordsRoom = settled ?? Self.known[key] ?? careful
+        head.wordsRoom = (settled?.key == key ? settled?.at : nil) ?? Self.known[key] ?? careful
         return head
     }
 
@@ -32,7 +37,8 @@ struct ChatPageBar: ViewModifier {
 
     /// From the head's leading edge to the apps, past a small gap; nil before the bar is laid out.
     private var room: CGFloat? {
-        guard let start, let end = opens.isEmpty ? width - Metrics.Spacing.l : end, end > start else { return nil }
+        let apps = end?.key == key ? end?.at : nil
+        guard let start, let end = opens.isEmpty ? width - Metrics.Spacing.l : apps, end > start else { return nil }
         return max(end - start - Self.gap - ChatPageHead.besideWords, 0)
     }
     /// The least between the head's glass and the apps', the apps' own margin in it.
@@ -54,10 +60,10 @@ struct ChatPageBar: ViewModifier {
             width = $0
         }
         // Sliding or zooming in, the bar's parts say where they pass, not where they stand.
-        .task(id: [width, room ?? 0]) {
+        .task(id: key + [room ?? 0]) {
             guard let room, (try? await Task.sleep(for: Self.rest)) != nil else { return }
             Self.known[key] = room
-            Motion.animate(Motion.standard) { settled = room }
+            Motion.animate(Motion.standard) { settled = Measured(at: room, key: key) }
         }
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
@@ -72,8 +78,8 @@ struct ChatPageBar: ViewModifier {
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     ForEach(opens) { one in
                         ChatOpenButton(network: one.network, open: one.open)
-                            .onGeometryChange(for: CGFloat.self) {
-                                $0.frame(in: .global).minX
+                            .onGeometryChange(for: Measured.self) { [key] in
+                                Measured(at: $0.frame(in: .global).minX, key: key)
                             } action: {
                                 if one.id == opens.first?.id { end = $0 }
                             }

@@ -182,11 +182,6 @@ const checks: Record<string, () => void> = {
         FROSTED_GLASS,
       ],
       [
-        "Life/Messaging/ChatComposer",
-        ".glassEffect(.bar, in: .rect(cornerRadius: Metrics.Radius.sheet))",
-        FROSTED_GLASS,
-      ],
-      [
         "Life/Onboarding/OnboardingFlowView",
         ".glassEffect(.bar.interactive(), in: .circle)",
         FROSTED_GLASS,
@@ -228,6 +223,14 @@ const checks: Record<string, () => void> = {
       throw new Error(problems.join("\n"));
     }
   },
+  "bare-message-bubbles": () => {
+    // No bubble says when: the menu does, and one quiet line under his newest how far it went.
+    for (const bubble of ["TextBubble", "FileBubble", "VoiceNoteBubble"]) {
+      expect(app(`Messaging/${bubble}`)).not.toContain("chatTimeOf");
+    }
+    expect(app("Messaging/ChatPage")).toContain("isNewest: item.id == newest");
+    expect(app("Messaging/MessageRow")).toContain("chatTimeOf(message.at");
+  },
   "bare-lens-tabs": () => {
     // No sidebar anywhere. With no vertical bar on the side (an iPhone, the Duo open upright): Life's bare tabs drawn
     // once over the tab view, in the room each tab keeps under its field, the system's bar hidden; hidden on the
@@ -257,7 +260,7 @@ const checks: Record<string, () => void> = {
     // What scrolls behind them is blurred into the page, under the field and never taking its touches.
     const slot = app("Root/CompactTabsSlot");
     for (const part of [
-      "AnyShapeStyle(.ultraThinMaterial)",
+      "PartialBlur(share: Metrics.CompactTab.blur)",
       ".zIndex(-1)",
       ".allowsHitTesting(false)",
     ]) {

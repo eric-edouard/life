@@ -149,7 +149,7 @@ struct ChatPageSends: View {
                 .transition(.identity)
             }
             MessageCaption(
-                status: pending.contains(true) ? MessageCaption.sending : MessageCaption.status(.sent), isMine: true)
+                status: pending.contains(true) ? UICopy.sending : MessageCaption.status(.sent), isMine: true)
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
     }

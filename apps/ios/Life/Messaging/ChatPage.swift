@@ -197,6 +197,7 @@ struct ChatPage: View {
                         .onScrollVisibilityChange(threshold: 0.5) { isShown in
                             Task { await page.shows(item.id, isShown) }
                         }
+                        .modifier(PlaysInSight())
                         // Outermost, or the row would only fade in.
                         .appears(page.arrivals.contains(item.id) ? Self.arrival : .identity, reduced: .identity)
                     }

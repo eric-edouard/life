@@ -11,8 +11,6 @@ struct MessageCaption: View {
     var openVersions: (() -> Void)?
     let isMine: Bool
 
-    static let sending = "Sending…"
-
     static func status(_ delivery: ChatMessage.Delivery) -> String? {
         switch delivery {
         case .sent: GlanceCopy.sent

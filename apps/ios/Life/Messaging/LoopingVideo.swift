@@ -15,13 +15,14 @@ struct LoopingVideo: View {
     /// Fills its container (a GIF's tile), else fits inside it (a sticker's box).
     var fills = false
     @Environment(\.accessibilityPlayAnimatedImages) private var playsAnimated
+    @Environment(\.isInSight) private var isInSight
     @State private var isPlayable: Bool?
 
     var body: some View {
         Group {
             switch isPlayable {
             case true?:
-                LoopingPlayer(url: url, isPlaying: playsAnimated, fills: fills)
+                LoopingPlayer(url: url, isPlaying: playsAnimated && isInSight, fills: fills)
             case false?:
                 // Inside its box (a GIF's tile, a sticker's), never a size of its own.
                 MediaFailed(

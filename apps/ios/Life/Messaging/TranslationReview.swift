@@ -14,6 +14,8 @@ struct TranslationReview {
     let indices: [Int]
     /// Each message he wrote, in order; its translation once Life has it.
     var bubbles: [ComposerBubble]
+    /// How many messages he has in all, those that need no translation too.
+    let count: Int
     /// Why there is no translation, word for word.
     var failure: String?
     /// Goes exactly as shown.
@@ -23,6 +25,10 @@ struct TranslationReview {
     let edit: () -> Void
 
     var isReady: Bool { bubbles.allSatisfy { $0.outgoing(isTranslated: true) != nil } }
+    /// Whether what it shows is still what would go: read by place, for a name or a link translates to itself.
+    func stands(over now: [ComposerBubble]) -> Bool {
+        isReady && now.count == count && indices.allSatisfy(now.indices.contains) && bubbles == indices.map { now[$0] }
+    }
     var differs: Bool { bubbles.contains { $0.differs != nil } }
 }
 

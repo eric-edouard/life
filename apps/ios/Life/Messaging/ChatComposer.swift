@@ -386,12 +386,12 @@ struct ChatComposer: View {
     }
 
     /// What he wrote goes, or is saved to his draft: as he typed it, or as its review showed it.
-    private func go() {
+    private func go(isTranslated: Bool = false) {
         if let submission = cards.captureDraftEditSubmission(in: target) {
             submission.edit.isByHand ? life.saveDraftEdit(submission, in: target) : changeDraft(submission)
             return
         }
-        guard let card = card(isTranslated: goesTranslated), card.editedMessage != nil || card.seenUpTo != nil else {
+        guard let card = card(isTranslated: isTranslated), card.editedMessage != nil || card.seenUpTo != nil else {
             return
         }
         sentInto = into
@@ -452,6 +452,7 @@ struct ChatComposer: View {
             review = TranslationReview(
                 his: languageName(hisLanguage), theirs: languageName(language), look: .of(into?.source),
                 isDraft: handEdit != nil, indices: indices, bubbles: indices.map { bubbles[$0] },
+                count: bubbles.count,
                 confirm: { confirmReview() },
                 retry: { translate() },
                 edit: {
@@ -467,10 +468,9 @@ struct ChatComposer: View {
     private func confirmReview() {
         guard let shown = review else { return }
         let isAsShown =
-            shown.isReady && shown.isDraft == (handEdit != nil) && shown.indices == translated
-            && shown.bubbles == translated.map { bubbles[$0] }
+            !sendsAsTyped && shown.isDraft == (handEdit != nil) && shown.stands(over: bubbles)
         closeReview()
-        if isAsShown { go() }
+        if isAsShown { go(isTranslated: true) }
     }
 
     private func closeReview() { Motion.animate(Motion.standard) { review = nil } }

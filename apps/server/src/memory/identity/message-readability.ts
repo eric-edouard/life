@@ -22,7 +22,7 @@ const FOREIGN_FROM = 0.12;
 const NO_WORDS = /https?:\/\/\S+|\S+@\S+|[@#]\S+|[^\p{L}\p{M}'’\s]/gu;
 const LETTER = /\p{L}/u;
 const TWO_LETTERS = /\p{L}.*\p{L}/su;
-const LATIN = /\p{Script=Latin}+/gu;
+const LATIN_LETTERS = /\p{Script=Latin}+/gu;
 const SPACES = /\s+/;
 
 /** The detector, read once per process at its first use (about 40 MB): only where he has set his languages. */
@@ -44,7 +44,7 @@ export async function loadReadability() {
     };
     // Letters none of his languages is written in need no length to be sure, nor do English words among them change it;
     // one alone among Latin ones is a drawing ("¯\_(ツ)_/¯").
-    const others = words.replaceAll(LATIN, " ");
+    const others = words.replaceAll(LATIN_LETTERS, " ");
     if (others === words || TWO_LETTERS.test(others)) {
       const { behind, his } = scored(others);
       if (his === 0 && behind > 0) {

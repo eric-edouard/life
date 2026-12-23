@@ -23,6 +23,8 @@ struct StickerView: View {
 
     @Environment(\.pageID) private var pageID
     @Environment(\.accessibilityPlayAnimatedImages) private var playsAnimated
+    @Environment(\.isInSight) private var isInSight
+    private var plays: Bool { playsAnimated && isInSight }
     @State private var shown: Shown?
 
     private enum Shown {
@@ -34,11 +36,11 @@ struct StickerView: View {
         ZStack {
             switch shown {
             case .image(let data, let still):
-                AnimatedImage(data: data, still: still, plays: playsAnimated).transition(.opacity)
+                AnimatedImage(data: data, still: still, plays: plays).transition(.opacity)
             case .video(let url): LoopingVideo(url: url).transition(.opacity)
             case .lottie(let animation):
                 LottieView(animation: animation)
-                    .playbackMode(playsAnimated ? .playing(.toProgress(1, loopMode: .loop)) : .paused(at: .progress(0)))
+                    .playbackMode(plays ? .playing(.toProgress(1, loopMode: .loop)) : .paused(at: .progress(0)))
                     .transition(.opacity)
             case .alt: altView.transition(.opacity)
             case nil: Color.clear

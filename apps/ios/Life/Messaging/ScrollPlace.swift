@@ -23,10 +23,12 @@ import UIKit
         if abs(off) >= 1 { scroll.contentOffset.y += off }
     }
 
-    /// `change` puts older messages in above; `order`: every message held, once it has.
+    /// `change` puts older messages in above; `order`: every message held, asked again once it has.
     func keep(through change: () async -> Void, order: () -> [MessageRef]) async {
+        let oldest = order().first
         await change()
-        guard let scroll else { return }
+        // Nothing came in above (a read that failed): the frames stay, for a message that doesn't move never says its own again.
+        guard let scroll, order().first != oldest else { return }
         let top = scroll.contentOffset.y + scroll.adjustedContentInset.top
         guard let (held, frame) = frames.filter({ $0.value.maxY > top }).min(by: { $0.value.minY < $1.value.minY })
         else { return }

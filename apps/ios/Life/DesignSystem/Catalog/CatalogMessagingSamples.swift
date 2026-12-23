@@ -21,6 +21,7 @@ extension CatalogView {
         TranslationReviewOverlay(
             review: TranslationReview(
                 his: "English", theirs: "Thai", look: .of("whatsapp"), isDraft: false, indices: [0], bubbles: [bubble],
+                count: 1,
                 confirm: {}, retry: {}, edit: {})
         )
         .frame(height: Metrics.phoneWidth)
@@ -427,7 +428,7 @@ extension CatalogView {
             },
             Sample("MessageCaption", route: ("messaging", 28)) {
                 VStack(spacing: Metrics.Spacing.s) {
-                    MessageCaption(status: MessageCaption.sending, isMine: true)
+                    MessageCaption(status: UICopy.sending, isMine: true)
                     MessageCaption(status: MessageCaption.status(.delivered), openVersions: {}, isMine: true)
                     MessageCaption(openVersions: {}, isMine: false)
                 }
