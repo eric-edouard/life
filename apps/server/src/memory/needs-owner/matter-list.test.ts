@@ -575,6 +575,60 @@ test.each([
   }
 );
 
+// A replaced plan ended without happening: beside the open plan that took its place, it read as the latest event (23 Dec 2026).
+test("replaced-plan-told-as-done: a plan a newer one replaced is not the last thing that happened", async () => {
+  const matters = await import("../matters/matters");
+  const plan = (id: string, date: string, text: string) => ({
+    area: null,
+    at: `${date}T09:00:00.000Z`,
+    date,
+    id,
+    importance: 3,
+    modality: "plan" as const,
+    quote: text,
+    speaker: "person:me",
+    subjects: ["person:p-two"],
+    text,
+    type: "promise" as const,
+    unit: "unit_000000000001",
+    when: null,
+  });
+  const old = plan("obs_00000tuesday", "2026-12-01", "Meet the shop Tuesday");
+  const now = plan("obs_000000friday", "2026-12-02", "Meet the shop Friday");
+  const matter = matterNowFixture({
+    at: now.at,
+    goal: "The shop's order is agreed",
+    id: "matter_111111111111",
+    primary: { at: old.at, ref: old.id },
+    sources: [],
+    steps: [
+      { kind: "promise", ref: old.id },
+      { kind: "promise", ref: now.id },
+    ],
+    title: "Shop order",
+  });
+  const views = matters.matterBookOf(
+    [matter],
+    {
+      episodeOf: new Map(),
+      isMailer: () => false,
+      ledger: [],
+      observations: [old, now],
+      refOf: (r) => r,
+      retired: new Map([
+        [old.id, { at: now.at, replacedBy: now.id, why: now.text }],
+      ]),
+      todoItems: [],
+    },
+    "2026-12-02"
+  );
+  const book = spyOn(matters, "readMatterBook").mockResolvedValue(views);
+  onTestFinished(() => book.mockRestore());
+  const [row] = (await openMatters({})).matters;
+  expect(row?.newestOpenStep?.text).toBe("Meet the shop Friday");
+  expect(row?.lastStep).toBeUndefined();
+});
+
 test("a scope holds the matters of an area, of a project, or of an area in no project: the one rule of the list and the chips' counts", () => {
   const truth = {
     projects: [{ id: "shop" }, { id: "old" }],

@@ -35,6 +35,7 @@ import {
   scopeRecipientsOf,
   scopeSelectionOf,
 } from "../matters/matter-scope";
+import type { MatterStepNow } from "../matters/matter-steps";
 import {
   isOpenAndNotDormant,
   isOpenStep,
@@ -134,6 +135,12 @@ const some = <T>(list: T[]) => (list.length > 0 ? list : undefined);
 const nameIn = (list: { id: string; name: string }[], id: string) =>
   list.find((x) => x.id === id)?.name ?? id;
 
+/** Whether a step tells something that happened: not one still open, dropped, or replaced by newer words (an old plan, wherever the newer one stands). */
+const hasHappened = (s: MatterStepNow) =>
+  !isOpenStep(s) &&
+  !(s.ending && "dropped" in s.ending && s.ending.dropped) &&
+  !(s.ending && "replacedBy" in s.ending && s.ending.replacedBy);
+
 function rowOf(
   v: MatterView,
   { partyOf, truth }: Pick<People, "partyOf" | "truth">,
@@ -150,10 +157,7 @@ function rowOf(
   const end = matterEndOf(v);
   const deletions = deletionsNow();
   const last = v.steps.findLast(
-    (s) =>
-      !isOpenStep(s) &&
-      !(s.ending && "dropped" in s.ending && s.ending.dropped) &&
-      isMatterRefVisibleSync(s, deletions)
+    (s) => hasHappened(s) && isMatterRefVisibleSync(s, deletions)
   );
   return {
     areas: some(v.areas.map((id) => nameIn(truth.areas, id))),
