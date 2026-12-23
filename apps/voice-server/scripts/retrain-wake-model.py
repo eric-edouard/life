@@ -455,7 +455,7 @@ def load_offline_inputs(cache_dir: Path) -> tuple[dict[str, Any], list[str]]:
 
 def load_onnxruntime():
     """ONNX Runtime with its usage reports to Microsoft off: the variable above stops the builds that send them
-    themselves, this call the Windows build that hands them to Windows (as `apps/voice-identity/app.py`)."""
+    themselves, this call asks the Windows build, which hands them to Windows, to stop (as `apps/voice-identity/app.py`)."""
     import onnxruntime
 
     onnxruntime.disable_telemetry_events()

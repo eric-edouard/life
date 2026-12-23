@@ -533,7 +533,8 @@ class Models:
 
 def load_onnxruntime():
     """ONNX Runtime with its usage reports to Microsoft off. Before anything else imports it: the Linux build sends them
-    itself, over HTTPS, and reads the variable as it loads; the Windows build hands them to Windows, off by the call."""
+    itself, over HTTPS, and reads the variable as it loads; the Windows build hands them to Windows, which can turn
+    them back on after the call (SECURITY.md)."""
     os.environ["ORT_DISABLE_TELEMETRY"] = "1"
     import onnxruntime
 
