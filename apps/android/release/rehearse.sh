@@ -25,6 +25,7 @@ sign ours "$1" "$4" "$3" "$folder/ours.sha256"
 refused "is not signed" "$here/check.sh" "$1" "$3" "$folder/ours.sha256"
 refused "is signed by" "$here/check.sh" "$2" "$3" "$folder/ours.sha256"
 refused "is signed by" sign other "$1" "$folder/other.apk" "$3" "$folder/ours.sha256"
+[ ! -e "$folder/other.apk" ] || { echo "A refused file was left behind" >&2; exit 1; }
 refused "is not Life" "$here/check.sh" "$4" 9.9.9 "$folder/ours.sha256"
 refused "no signer is written" "$here/check.sh" "$4" "$3" "$folder/none"
 refused "no signing key" "$here/sign.sh" "$1" "$folder/none.apk" "$3"

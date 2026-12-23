@@ -42,7 +42,7 @@ For details on what leaves your Mac and who receives it, see
 
 ## On your Android phone
 
-Follow the [Android guide](android.md) to install, pair and update Life.
+Life for Android isn't out yet. If you were given a test version, follow the [Android guide](android.md) to install, pair and update it.
 
 ## On your iPhone
 
