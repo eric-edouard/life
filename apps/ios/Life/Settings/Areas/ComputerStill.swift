@@ -47,14 +47,14 @@ struct ComputerStill: View {
         .onChange(of: known, initial: true) { _, known in stills.learn(known) }
         // The still knows of a lock, an unlock or a link that is back before the page does.
         .onChange(of: isSeenLocked) { _, isLocked in
-            if let isLocked, isLocked != state.isLocked { Task { await life?.refreshSettings() } }
+            if let isLocked, isLocked != state.isLocked { refreshSettings() }
         }
         .onChange(of: stills.seenAt) { _, seenAt in
-            if seenAt != nil, isOutOfReach { Task { await life?.refreshSettings() } }
+            if seenAt != nil, isOutOfReach { refreshSettings() }
         }
         // Turned off elsewhere: until the page knows, turning it on again changes nothing it sees, and asks for nothing.
         .onChange(of: stills.why) { _, why in
-            if why == .off { Task { await life?.refreshSettings() } }
+            if why == .off { refreshSettings() }
         }
     }
 
@@ -87,6 +87,10 @@ struct ComputerStill: View {
 
     /// "Not allowed yet": only the computer can.
     private func finishSetup() { door?.open(.finishAtComputer(.screen)) }
+
+    private func refreshSettings() {
+        Task { await life?.refreshSettings() }
+    }
 
     private func run(_ act: @escaping @MainActor () async -> String?) {
         (isBusy, failure) = (true, nil)
@@ -236,7 +240,7 @@ struct ComputerStillLook: View {
             if isBusy { Spinner(size: .small, track: Palette.on.opacity(Metrics.Opacity.dim)) } else { Text(title) }
         }
         .font(.lineStrong).foregroundStyle(Palette.on)
-        .lineLimit(1).minimumScaleFactor(0.6)
+        .multilineTextAlignment(.center).minimumScaleFactor(0.6)
         .padding(.horizontal, Metrics.Spacing.l).padding(.vertical, Metrics.Spacing.s)
         .background(Palette.fg, in: .capsule)
         .padding(.horizontal, Metrics.Spacing.s)
