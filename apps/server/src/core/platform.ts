@@ -1,3 +1,4 @@
+import { dlopen, FFIType } from "bun:ffi";
 import { existsSync, readlinkSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
@@ -18,6 +19,33 @@ import {
 
 export const WINDOWS = process.platform === "win32";
 export const isMac = process.platform === "darwin";
+const SYSTEM_DIRECTORY = /^[A-Za-z]:\\.+/u;
+const MAX_PATH = 260;
+
+/** Windows' system folder as Windows itself says it, never the environment, which any program of the account can set. */
+const readSystemDirectory = (): string => {
+  let said = "";
+  if (WINDOWS) {
+    try {
+      const { symbols } = dlopen("kernel32.dll", {
+        GetSystemDirectoryW: {
+          args: [FFIType.ptr, FFIType.u32],
+          returns: FFIType.u32,
+        },
+      });
+      const path = new Uint16Array(MAX_PATH);
+      const length = symbols.GetSystemDirectoryW(path, MAX_PATH);
+      said = String.fromCharCode(...path.subarray(0, length));
+    } catch {
+      // No answer: the usual folder below.
+    }
+  }
+  return SYSTEM_DIRECTORY.test(said) ? said : "C:\\Windows\\System32";
+};
+
+/** Windows' system folder, asked once. */
+export const WINDOWS_SYSTEM = readSystemDirectory();
+
 /** Whether a file can be deleted while a process holds it open: Windows deletes none, so a store kept open would block its rebuild. */
 export const canDeleteOpenFiles = !WINDOWS;
 /** Path passed to SQLite `ATTACH`: Linux bun:sqlite builds without SQLITE_USE_URI reject `file:...?mode=ro`. */

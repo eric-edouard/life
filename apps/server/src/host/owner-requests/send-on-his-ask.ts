@@ -9,7 +9,7 @@ import { isSendable } from "../../memory/asks/draft";
 import { effectOf } from "../../memory/matters/instructions";
 import { draftPersonOf } from "../../memory/owner-requests/draft-ask";
 import { requestInstructionsOf } from "../../memory/owner-requests/owner-request-problems";
-import { TURNED_AWAY } from "../../memory/owner-requests/owner-request-send";
+import { TURNED_AWAY } from "../../memory/owner-requests/send-outcome";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import {
   readAll,
