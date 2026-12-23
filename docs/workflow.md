@@ -63,7 +63,7 @@ sequenceDiagram
   participant Main as main
 
   B->>B: worktree from origin/main, bun install --ignore-scripts
-  B->>Mac: single test files (tools/heavy.sh for simulators and app builds)
+  B->>Mac: single test files, anything heavy on the build Mac (tools/mini.sh)
   opt a repo-wide gate, a suite, or a finished Swift change
     B->>GH: gh workflow run portable.yml -f group=...
     GH-->>B: Life CI / group on the head (never waited on)

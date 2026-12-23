@@ -56,7 +56,8 @@ The design data (`fixtures/design/`, one JSON file per connector read, wire shap
 - **Apple APIs.** Check Apple’s documentation, HIG and WWDC talks. Keep owner data out of queries.
 - **Build and preview** with your preferred tools. Claude Code users can optionally use [ios-builder](../../.claude/agents/ios-builder.md) for Xcode’s MCP.
 - **Regenerate the project** after editing `project.yml`: `bun run ios:project`.
-- **Test one Kit suite**, from Life's root: `swift test --package-path apps/ios/Kit --scratch-path .build/kit --filter <Suite>`. All of them run on [hosted CI](../../CONTRIBUTING.md#what-you-can-run), `group=apple`.
+- **Not on the owner's Mac:** Swift runs on [the build Mac](../../docs/operations.md#the-build-mac), which also says what to do for the `xcodebuild` and simulator steps below.
+- **Test one Kit suite**, from Life's root: `tools/mini.sh run swift test --package-path apps/ios/Kit --scratch-path .build/kit --filter <Suite>`. All of them run on [hosted CI](../../CONTRIBUTING.md#what-you-can-run), `group=apple`.
 - **Share simulators in T3.** Use up to two free simulators together for comparisons. Leave `e2e-1` and `life-e2e-*` to the test runners. If `device_open` names another thread, close only your panel without shutdown and use a free simulator or arrange a handoff.
 - **First boot matters.** T3's device hub lists iOS simulators after their first boot. Stagger cold starts to keep the Mac responsive.
 - **Claim before installing.** The panel alone reserves nothing. On a free iOS simulator use the bound command with `open com.apple.Preferences --wait 60000` before install. For an already installed app, start with `open <bundle-id> --wait 60000`. Proceed only after a successful open. Keep that session through the check.

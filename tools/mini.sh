@@ -5,7 +5,8 @@
 #   mini.sh snapshot                                    print the commit `run` would send
 # Privacy: sends this worktree's tracked and untracked files (never ignored ones) over SSH to the owner's own build Mac
 # (the `life-build` alias in his private SSH config). Without the alias nothing is sent.
-# Exit 75: the build Mac is unreachable and nothing ran. Pick another place; never fall back to the owner's Mac.
+# `mini: ... is unreachable` with exit 75: nothing ran. Pick another place; never fall back to the owner's Mac.
+# A command's own exit code passes through, 75 included.
 set -uo pipefail
 HOST=${LIFE_MINI_HOST:-life-build}
 SLOTS=2
@@ -29,14 +30,15 @@ snapshot() {
 
 busy() { [ -e "$1" ] && ! lockf -k -s -t 0 "$1" true; }
 
-# Every process of this user that belongs to slot $1: by its marker, its arguments or its working directory. An
+# Every process of this user that belongs to slot $1: by its marker, its program's path or its working directory. A path
+# merely named in arguments does not count: a log line quoted back would kill the other slot's job. An
 # Apple-signed process that left the slot and names no slot path escapes; it can waste CPU, not touch the checkout.
 slot_pids() {
   local n="$1" dir="$HOME/slots/$1" me=$$ all
   # Read before filtering: a filter running beside ps would find its own pattern and never end.
   all=$(ps -U "$(id -u)" -Eww -o pid=,command=)
   {
-    printf '%s\n' "$all" | grep -E "LIFE_MINI_SLOT=$n( |\$)|$dir/" | awk '{print $1}'
+    printf '%s\n' "$all" | grep -E "LIFE_MINI_SLOT=$n( |\$)|^ *[0-9]+ $dir/" | awk '{print $1}'
     lsof -a -u "$(id -u)" -d cwd -Fpn 2>/dev/null | awk -v d="$dir" '/^p/{p=substr($0,2)} /^n/{if (index(substr($0,2)"/", d"/")==1) print p}'
   } | sort -u | grep -vx "$me"
 }
@@ -92,17 +94,17 @@ hold() {
   rm -f "$(git -C "$slot" rev-parse --absolute-git-dir)/index.lock"
   # The runner itself sits in the slot, so the next holder finds it if this connection dies.
   cd "$slot" || return 1
-  git checkout -q -f --detach "$commit" && git clean -qffdx -e .build -e node_modules &&
-    bun install --frozen-lockfile --ignore-scripts >/dev/null || return 1
   echo "mini: slot $n" >&2
+  # Setup runs inside the job, so the limit covers a stalled download too.
   (
-    cd "$slot/$sub" || exit 1
+    git checkout -q -f --detach "$commit" && git clean -qffdx -e .build -e node_modules &&
+      bun install --frozen-lockfile --ignore-scripts >/dev/null && cd "$slot/$sub" || exit 1
     exec env LIFE_MINI_SLOT="$n" HEAVY_HELD=1 XCODE_XCCONFIG_FILE="$slot/tools/compile-cache.xcconfig" "$@" </dev/null
   ) &
   job=$!
   rm -f "$state/timeout.$ticket"
   (
-    cd "$HOME" && sleep $((limit * 60)) && : >"$state/timeout.$ticket" && clear_slot "$n"
+    cd "$HOME" && sleep $((10#$limit * 60)) && : >"$state/timeout.$ticket" && clear_slot "$n"
   ) >/dev/null 2>&1 &
   watch=$!
   wait "$job"
@@ -138,6 +140,8 @@ case "${1:-}" in
   __run)
     # Args: priority(0 first, 1 normal) run-id commit limit subdir command...
     mkdir -p "$HOME/mini/tickets" "$HOME/mini/slots" "$HOME/slots"
+    # What a dropped connection left behind.
+    find "$HOME/mini/run" "$HOME/mini" -maxdepth 1 -type f -mtime +1 -delete 2>/dev/null
     ticket="$2.$(date +%s).$3"
     lockf -k -s -t 0 "$HOME/mini/tickets/$ticket" bash "$0" __queued "$ticket" "${@:4}"
     exit $?
@@ -146,6 +150,9 @@ case "${1:-}" in
   __hold) hold "${@:2}"; exit $? ;;
   __status) remote_status; exit 0 ;;
 esac
+
+# Single quotes mean the same to every remote shell; bash 3.2's %q leaves `==` and `~` for zsh to expand.
+quoted() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
 
 # ---- local ----
 
@@ -192,7 +199,7 @@ case "${1:-}" in
     while :; do
       case "${1:-}" in
         --first) prio=0; shift ;;
-        --limit) limit="${2:-}"; shift 2 ;;
+        --limit) [ $# -ge 2 ] || die "--limit takes whole minutes"; limit="$2"; shift 2 ;;
         *) break ;;
       esac
     done
@@ -205,7 +212,7 @@ case "${1:-}" in
     git ls-files --others --exclude-standard --full-name :/ | sed 's/^/mini: sending untracked /' >&2
     git push -q "$HOST:life" "$commit:refs/mini/$id" || die "could not push the snapshot to $HOST"
     args=""
-    for a in "$prio" "$id" "$commit" "$limit" "./$sub" "$@"; do args="$args $(printf '%q' "$a")"; done
+    for a in "$prio" "$id" "$commit" "$limit" "./$sub" "$@"; do args="$args $(quoted "$a")"; done
     # A terminal, so a dropped or killed connection ends the job, queued or running.
     remote -q -tt "$HOST" "bash mini/run/$id.sh __run$args; rc=\$?; rm -f mini/run/$id.sh; git -C life update-ref -d refs/mini/$id; exit \$rc"
     rc=$?
