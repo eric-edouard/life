@@ -1,8 +1,8 @@
 {
   "id": "screen-words",
   "label": "Words on the screen",
-  "summary": "What Life keeps from the Mac's screen, what it leaves out, and who can read it. Off by default, Mac only.",
-  "details": "The owner can ask later about something seen on the Mac: an address on a page, a message in a work app, the name of a file. Life answers with the words, the time, the app and the window.\n\nA screen shows everything, also what nobody wants to keep. So Life collects as little as it can. It looks only at the front window, never keeps a picture, skips password managers, removes lines that look like secrets and keeps only lines that are new.\n\nThe second protection is separation. The words do not become part of Life's memory. No facts, pages or background work are made from them, and a test in the code enforces this. They are read only to answer the owner.\n\nIt is off until the owner turns it on, and it exists only on the Mac. It cannot recognise everything private: it reads a private browser window like any other, and also a password shown in plain text.",
+  "summary": "What Life keeps from the computer's screen, what it leaves out, and who can read it. Off by default.",
+  "details": "The owner can ask later about something seen on the computer: an address on a page, a message in a work app, the name of a file. Life answers with the words, the time, the app and the window.\n\nA screen shows everything, also what nobody wants to keep. So Life collects as little as it can. It looks only at the front window, never keeps a picture, skips password managers, removes lines that look like secrets and keeps only lines that are new.\n\nThe second protection is separation. The words do not become part of Life's memory. No facts, pages or background work are made from them, and a test in the code enforces this. They are read only to answer the owner.\n\nIt is off until the owner turns it on, and it works on a Mac and on a Windows PC. It cannot recognise everything private: it reads a private browser window like any other, and also a password shown in plain text.",
   "product": ["capture.screen"],
   "technical": ["host.sources.activity", "desktop.helpers"],
   "steps": [
@@ -10,24 +10,26 @@
       "id": "turn-on",
       "label": "Owner's permission",
       "runs": "owner",
-      "summary": "The owner turns on “Remembers your screen”. macOS must also allow Screen Recording for Life.",
-      "details": "Until then no helper program runs, and Life looks at nothing. The setting is in the privacy settings.\n\nThe setup on the Mac offers it too, together with the screen on the iPhone and the memory of calls. “Turn it on” there covers all three, but calls and screen words start only once macOS allows Screen Recording. “Not now” leaves all three off.\n\nThe helper never asks macOS for the permission. If it is missing, the helper says so and ends, and Life's status shows the reason. Life tries again after 30 seconds.",
+      "summary": "The owner turns on “Remembers your screen”. On a Mac, macOS must also allow Screen Recording for Life.",
+      "details": "Until then no helper program runs, and Life looks at nothing. The setting is in the privacy settings.\n\nThe setup on the computer offers it too, together with the screen on the iPhone and the memory of calls. “Turn it on” there covers all three, but calls and screen words start only once macOS allows Screen Recording. Windows asks for nothing here. “Not now” leaves all three off.\n\nThe helper never asks macOS for the permission. If it is missing, or if a Windows PC has no text recognition for its language, the helper says so and ends, and Life's status shows the reason. Life tries again after 30 seconds.",
       "code": [
         "apps/server/src/host/processes/remember-screen.ts",
         "apps/server/src/wire/settings/setting-rows.json",
-        "apps/mac/Sources/LifeAppCore/SetupComputerScreen.swift"
+        "apps/mac/Sources/LifeAppCore/SetupComputerScreen.swift",
+        "apps/server/src/host/windows/setup/setup-computer-screen.js"
       ]
     },
     {
       "id": "look",
       "label": "Look at the front window",
       "runs": "computer",
-      "summary": "Every 3 seconds, a small helper finds the front window, but only while the owner uses the Mac.",
-      "details": "It looks at nothing while the Mac is locked, its display is off or Low Power Mode is on. It also stops after one minute without a key, a click or a scroll.\n\nWhile a password field has the keyboard, it looks at nothing in any app. macOS itself reports this state.\n\nOnly the front window of the app in use counts. Windows behind it or on another display are not read.",
+      "summary": "Every 3 seconds, a small helper finds the front window, but only while the owner uses the computer.",
+      "details": "It looks at nothing while the computer is locked, a Mac's display is off, or Low Power Mode (on Windows, battery saver) is on. It also stops after one minute without a key, a click or a scroll.\n\nWhile a password field has the keyboard, it looks at nothing in any app. macOS itself reports this state. On Windows the helper asks the app in front, as a screen reader does.\n\nOnly the front window of the app in use counts. Windows behind it or on another display are not read.",
       "code": [
         "apps/mac/Sources/LifeScreen/WordsReader.swift",
         "apps/mac/Sources/ScreenRules/ScreenLook.swift",
-        "apps/mac/Sources/LifeScreen/FrontWindow.swift"
+        "apps/mac/Sources/LifeScreen/FrontWindow.swift",
+        "apps/windows-screen/src/words.rs"
       ]
     },
     {
@@ -35,7 +37,7 @@
       "label": "Apps left out",
       "runs": "computer",
       "summary": "Skips known password managers, Life itself, the mirrored iPhone and every app the owner has named.",
-      "details": "The app is checked before any picture is taken. The host checks it a second time before it stores words. An app that does not say who it is, is skipped.\n\nLife's own window is left out so that Life's words do not come back as something the owner saw. This does not cover Life's words shown in another app, such as a mail.\n\nThe list knows about 15 password managers. One that is missing, or one opened inside a browser, is read like any other window. The owner can add an app by name. A change restarts the helper within about a second.",
+      "details": "The app is checked before any picture is taken. The host checks it a second time before it stores words. An app that does not say who it is, is skipped.\n\nLife's own window is left out so that Life's words do not come back as something the owner saw. On Windows it is a page in the browser, so the host knows it by its title and drops its words. This does not cover Life's words shown in another app, such as a mail.\n\nThe list knows about 15 password managers. One that is missing, or one opened inside a browser, is read like any other window. The owner can add an app by name. A change restarts the helper within about a second.",
       "code": [
         "apps/server/src/sources/screen/screen-words.ts",
         "apps/mac/Sources/ScreenRules/ScreenLook.swift",
@@ -57,11 +59,12 @@
       "id": "recognise",
       "label": "Words read, picture dropped",
       "runs": "computer",
-      "summary": "macOS reads the text on the Mac itself. The picture stays in memory for that moment and is never written to disk.",
-      "details": "The helper takes one full picture of this window and gives it to the text recognition built into macOS. No AI provider is involved. It then passes on the lines, the app and the window's title, and nothing else.\n\nBefore reading, it checks again whether the Mac was locked or a password field was opened meanwhile. If so, it drops the picture unread.\n\nAutomatic correction is off. A name or a code stays as it was recognised and is not changed into a dictionary word. A letter can still be wrong, and every later result says so.",
+      "summary": "macOS or Windows reads the text on the computer itself. The picture stays in memory for that moment and is never written to disk.",
+      "details": "The helper takes one full picture of this window and gives it to the text recognition built into macOS or Windows. No AI provider is involved. It then passes on the lines, the app and the window's title, and nothing else.\n\nBefore reading, it checks again whether the computer was locked or a password field was opened meanwhile. If so, it drops the picture unread.\n\nOn a Mac, automatic correction is off and the language is recognised. Windows reads in one language, the first of the PC's that has text recognition. A name or a code stays as it was recognised and is not changed into a dictionary word. A letter can still be wrong, and every later result says so.",
       "code": [
         "apps/mac/Sources/LifeScreen/WordsReader.swift",
-        "apps/mac/Sources/LifeScreen/main.swift"
+        "apps/mac/Sources/LifeScreen/main.swift",
+        "apps/windows-screen/src/reader.rs"
       ]
     },
     {
@@ -69,7 +72,7 @@
       "label": "Secrets removed",
       "runs": "computer",
       "summary": "Replaces lines that look like passwords, keys, card numbers or bank accounts before anything is stored.",
-      "details": "Code looks for words such as “password”, “PIN” or “API key”, in English and partly in French. It also looks for the shapes of card numbers, IBANs, key blocks and Amazon access keys. A single word below a label such as “Password” is removed too.\n\nmacOS draws the text of a password field as dots, so it does not reach this step.\n\nThis filter works with patterns and can miss a secret. Examples are a token without a name beside it, or a recovery phrase of several words below its label.",
+      "details": "Code looks for words such as “password”, “PIN” or “API key”, in English and partly in French. It also looks for the shapes of card numbers, IBANs, key blocks and Amazon access keys. A single word below a label such as “Password” is removed too.\n\nBoth systems draw the text of a password field as dots, so it does not reach this step.\n\nThis filter works with patterns and can miss a secret. Examples are a token without a name beside it, or a recovery phrase of several words below its label.",
       "code": [
         "apps/server/src/sources/screen/screen-words.ts",
         "apps/server/src/core/redact.ts"
@@ -89,8 +92,8 @@
       "id": "store",
       "label": "Store beside the memory",
       "runs": "stored",
-      "summary": "Writes time, app, window title and new lines to a table on the Mac that no part of the memory reads.",
-      "details": "It is one table in the file that also holds the Mac's screen time records. The words stay there until the owner deletes them. They are also in the encrypted backup, if the owner has set one up.\n\nEverything else that Life reads becomes material for facts and pages. These words do not. A test lists the only files in the host that may touch the table or its reader, and fails if another one does.\n\nThe table has no protection of its own beyond the owner's Mac account. A program or agent with full access to that account could open the file.",
+      "summary": "Writes time, app, window title and new lines to a table on the computer that no part of the memory reads.",
+      "details": "It is one table in the file that also holds the Mac's screen time records. The words stay there until the owner deletes them. They are also in the encrypted backup, if the owner has set one up.\n\nEverything else that Life reads becomes material for facts and pages. These words do not. A test lists the only files in the host that may touch the table or its reader, and fails if another one does.\n\nThe table has no protection of its own beyond the owner's computer account. A program or agent with full access to that account could open the file.",
       "code": [
         "apps/server/src/sources/archive/archive-store.ts",
         "apps/server/src/sources/screen/screen-words.ts",
@@ -102,7 +105,7 @@
       "id": "question",
       "label": "Owner's question",
       "runs": "owner",
-      "summary": "The owner asks Life about something seen on the Mac, by its words or by the time.",
+      "summary": "The owner asks Life about something seen on the computer, by its words or by the time.",
       "details": "There is no list of screens to look through. The words come back only as part of an answer, for example to “What was the address on that page yesterday?”\n\nSearch by words works for Latin letters. Text in Thai or Chinese is found by its time instead.",
       "code": [
         "apps/server/src/host/http/tools/memory-read-tools.ts",
@@ -115,7 +118,7 @@
       "label": "Deletion",
       "runs": "owner",
       "summary": "The owner can delete one result, some words in it, a period of time, or one app during that period.",
-      "details": "Life shows what will go before it is done. Every later reading then leaves the deleted words out. Life can also hide the whole source.\n\nAs everywhere in Life, the deletion is a mark. The original row stays in the file on the Mac and in the backups.",
+      "details": "Life shows what will go before it is done. Every later reading then leaves the deleted words out. Life can also hide the whole source.\n\nAs everywhere in Life, the deletion is a mark. The original row stays in the file on the computer and in the backups.",
       "code": [
         "apps/server/src/memory/search/screen-words-read.ts",
         "apps/server/src/memory/deletion-targets.ts",

@@ -8,7 +8,7 @@ import { isCodeFieldNameOf, signInOnSite } from "./site-sign-in";
 
 /** Only macOS has codesign: on Linux the check can't finish, and Chrome is refused all the same. */
 const REFUSED = isMac
-  ? "Chrome failed publisher verification"
+  ? "Reinstall Chrome"
   : "couldn't finish checking that Chrome comes from Google";
 
 const temps: string[] = [];

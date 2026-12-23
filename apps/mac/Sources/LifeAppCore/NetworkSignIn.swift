@@ -23,6 +23,8 @@ public final class NetworkSignIn {
     }
 
     public let network: String
+    /// The setup catalog's words for a sign-in, which Windows' page shows too.
+    public let words: MessagingWords.SignIn
     public private(set) var phase = Phase.starting
     /// Live server-reported setup stage token while `.starting`, cleared once setup finishes or restarts.
     public private(set) var stage: String?
@@ -40,22 +42,24 @@ public final class NetworkSignIn {
     private var runGeneration = 0
 
     public init(
-        network: String, isDownloadingServer: Bool = false,
+        network: String, words: MessagingWords.SignIn, isDownloadingServer: Bool = false,
         progress: SetupProgress? = nil, call: @escaping @Sendable (SignInRequest) async throws -> SignInReply
     ) {
         self.progress = progress
         self.network = network
+        self.words = words
         self.isDownloadingServer = isDownloadingServer
         self.call = { req, _ in try await call(req) }
     }
 
     public init(
-        network: String, isDownloadingServer: Bool = false,
+        network: String, words: MessagingWords.SignIn, isDownloadingServer: Bool = false,
         progress: SetupProgress? = nil,
         streamingCall: @escaping StreamingCall
     ) {
         self.progress = progress
         self.network = network
+        self.words = words
         self.isDownloadingServer = isDownloadingServer
         self.call = streamingCall
     }
@@ -131,7 +135,7 @@ public final class NetworkSignIn {
                 else { return }
                 isDownloadingServer = false
                 stage = nil
-                phase = Self.ending(error)
+                phase = ending(error)
                 return
             }
             guard !isStopped, !Task.isCancelled, ownGeneration == runGeneration else { return }
@@ -143,14 +147,14 @@ public final class NetworkSignIn {
                 phase = .waiting(step)
                 request = .answering(step, of: network, with: nil)
             case .step(let step) where step.type == .unknown:
-                phase = .failed("This sign-in step needs a newer Life app. Update Life, then try again.")
+                phase = .failed(words.needsUpdate)
                 return
             case .step(let step):
                 phase = .step(step)
                 return
             case .waiting:
                 guard case .waiting(let step) = phase else {
-                    phase = .failed("Life's sign-in response couldn't be read.")
+                    phase = .failed(words.unreadable)
                     return
                 }
                 request = .answering(step, of: network, with: nil)
@@ -160,52 +164,27 @@ public final class NetworkSignIn {
 
     /// Live human-readable stage label and deterministic progress for the current server-reported setup stage.
     public var stageProgress: StageProgress? {
-        switch stage {
-        case "installing_python":
-            return StageProgress(label: "Installing private Python runtime…", completed: 1, total: 6)
-        case "installing_server":
-            return StageProgress(label: "Downloading private messaging server…", completed: 2, total: 6)
-        case "configuring":
-            return StageProgress(label: "Configuring messaging bridge…", completed: 3, total: 6)
-        case "starting_server":
-            return StageProgress(label: "Starting local messaging server…", completed: 4, total: 6)
-        case "waiting_bridge":
-            return StageProgress(label: "Waiting for the bridge to answer…", completed: 5, total: 6)
-        case "starting_login":
-            return StageProgress(label: "Requesting sign-in instructions…", completed: 6, total: 6)
-        default:
-            return nil
-        }
+        guard let at = words.stages.firstIndex(where: { $0.id == stage }) else { return nil }
+        return StageProgress(
+            label: words.stages[at].words, completed: Double(at + 1), total: Double(words.stages.count))
     }
 
     /// The line under "Setting up …" while the first sign-in downloads the messaging server, else none.
     public var startingNote: String? {
-        isDownloadingServer
-            ? "First, Life installs Python and a private messaging server on this Mac. Then it requests sign-in. This can take several minutes."
-            : nil
+        isDownloadingServer ? MessagingWords.on(words.firstTime) : nil
     }
 
     /// What a waiting step tells him: how to scan a WhatsApp or Telegram code from the phone, else the step's own words.
     public func waitingInstructions(for step: BridgeSignInStep) -> String? {
-        if step.display?.type == .qrCode {
-            switch network {
-            case "whatsapp":
-                return "Open WhatsApp on your phone → Settings → Linked Devices → Link a Device, then scan this code."
-            case "telegram":
-                return "Open Telegram on your phone → Settings → Devices → Link Desktop Device, then scan this code."
-            default:
-                break
-            }
-        }
-        return step.instructions
+        step.display?.type == .qrCode ? words.scan[network] ?? step.instructions : step.instructions
     }
 
-    public static func ending(_ error: any Error) -> Phase {
+    func ending(_ error: any Error) -> Phase {
         switch error {
         case NetworkSignInError.refused(let why):
             return .failed(why.hasPrefix("Not done: ") ? String(why.dropFirst("Not done: ".count)) : why)
         case NetworkSignInError.unreachable:
-            return .failed("Life isn't answering on this Mac right now.")
+            return .failed(MessagingWords.on(words.notAnswering))
         default:
             return .failed(error.localizedDescription)
         }

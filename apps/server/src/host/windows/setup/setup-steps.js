@@ -589,6 +589,7 @@ export function createStepsUI(ctx) {
     computerScreenPage,
     hasEnabledSources,
     integrationWithId,
+    messagingPage,
     phoneOriginProblem,
     picked,
     provider,
@@ -688,6 +689,7 @@ export function createStepsUI(ctx) {
   };
   return {
     /** The voice step keeps its own state (`setup-voice.js`). */
+    messaging: () => /** @type {() => string} */ (messagingPage)(),
     voice: () => /** @type {() => string} */ (voicePage)(),
     agents: () => agentsPage(S, memoryControls(true)),
     ai: () =>

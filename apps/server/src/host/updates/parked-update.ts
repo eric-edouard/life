@@ -1,7 +1,7 @@
 import { mkdirSync, renameSync } from "node:fs";
 import { join } from "node:path";
 
-import { writeJson } from "../../core/files";
+import { whileBusy, writeJson } from "../../core/files";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { reportParkedUpdate } from "./host-update-report";
 import {
@@ -11,25 +11,9 @@ import {
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
-export const isWindowsRenameBusy = (error: unknown): boolean =>
-  error instanceof Error &&
-  "code" in error &&
-  (error.code === "EPERM" || error.code === "EBUSY" || error.code === "EACCES");
-
 /** Concurrent Windows readers briefly block atomic renameSync with EPERM/EBUSY. */
-export const writeJsonRetried = (path: string, value: unknown): void => {
-  for (let attempt = 0; ; attempt += 1) {
-    try {
-      writeJson(path, value);
-      return;
-    } catch (error) {
-      if (attempt >= 5 || !isWindowsRenameBusy(error)) {
-        throw error;
-      }
-      Bun.sleepSync(20 * (attempt + 1));
-    }
-  }
-};
+export const writeJsonRetried = (path: string, value: unknown): void =>
+  whileBusy(() => writeJson(path, value));
 
 /**
  * Life runs again after a parked update (its admission passed): the journal joins its attempt's records, so the next

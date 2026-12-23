@@ -72,4 +72,35 @@ describe("bridge sign-in interrupt", (): void => {
     expect(exit).toBe(0);
     expect(JSON.parse(output.trim())).toEqual({ code: 0, restarted: 1 });
   });
+
+  it.each([[["restart"]], [["add", "line"]]])(
+    "bridge %p says why in words alone, exit 2, when it is refused",
+    async (args): Promise<void> => {
+      const code = `
+    import { mock } from "bun:test";
+    const bridges = await import("./apps/server/src/host/bridges/bridges");
+    const { notDone } = await import("./apps/server/src/core/refused");
+    mock.module("./apps/server/src/host/bridges/bridges", () => ({
+      ...bridges,
+      inBridgeTurn: async (fn) => await fn(),
+      ensureBridgeAdded: async () => { throw notDone("Life is updating."); },
+      restartBridges: async () => { throw notDone("Life is updating."); },
+    }));
+    const { buildBridgeCommand } = await import("./apps/server/src/host/commands/bridge-command");
+    const slot = { code: -1 };
+    await buildBridgeCommand(slot).parseAsync(${JSON.stringify(args)}, { from: "user" });
+    process.exit(slot.code);
+  `;
+      const child = Bun.spawn([process.execPath, "--eval", code], {
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+      const [errors, exit] = await Promise.all([
+        new Response(child.stderr).text(),
+        child.exited,
+      ]);
+      expect(errors).toBe("Not done: Life is updating.\n");
+      expect(exit).toBe(2);
+    }
+  );
 });

@@ -12,11 +12,7 @@ import { isPhoneNumber, shownChatNameOf } from "../../sources/archive/archived";
 import type { SendPath } from "../../sources/shared/chat-contract";
 import { takesWordsOf } from "../../sources/shared/chat-takes";
 import type { Descriptor, SentMail } from "../../sources/shared/contract";
-import {
-  isMailAddress,
-  messageIdOfMail,
-  withoutForwardedLine,
-} from "../../sources/shared/normalize";
+import { isMailAddress, messageIdOfMail } from "../../sources/shared/normalize";
 import type { Cursor, RecentMessage, StoredDraft } from "../asks/draft";
 import {
   bubblesOf,
@@ -465,9 +461,7 @@ function forwardedOf(
   }
   // As the chat page shows it: the preview's digest is of those words.
   const text = messageWordsOf(
-    s.name === "whatsapp"
-      ? withoutForwardedLine(found.event.text)
-      : found.event.text
+    s.shownTextOf?.(found.event.text) ?? found.event.text
   );
   if (!(text || files.length)) {
     throw notAsked("that message has no words or files to forward.");

@@ -4,8 +4,21 @@ import LifeAppWire
 import LifeWire
 import SwiftUI
 
+/// "Any messaging apps?": one row per network, its state and its one control. Its words are the setup catalog's, which
+/// Windows' page draws too.
 struct MessagingStep: View {
     let setup: Setup
+
+    var body: some View {
+        if let words = setup.catalog?.messaging {
+            MessagingRows(setup: setup, words: words)
+        }
+    }
+}
+
+private struct MessagingRows: View {
+    let setup: Setup
+    let words: MessagingWords
 
     private func checkAutomation() { Task { await setup.checkAutomation() } }
     private func turnAutomationOff() { Task { await setup.turnAutomationOff() } }
@@ -16,11 +29,9 @@ struct MessagingStep: View {
             answer: setup.messagingAnswer,
             act: { setup.advance() }
         ) {
-            Part(at: 0) { Question("Any messaging apps?") }
+            Part(at: 0) { Question(words.title) }
             Part(at: 1) {
-                Lead(
-                    "Choose the apps you use. If an app signs you out later, you can reconnect it in Life on your phone."
-                )
+                Lead(words.lead)
             }
             Part(at: 2) {
                 VStack(spacing: Brand.Spacing.section) {
@@ -61,7 +72,7 @@ struct MessagingStep: View {
             VStack(alignment: .leading, spacing: Brand.Spacing.xs) {
                 Text(integration.name).font(Brand.sans(Brand.TextSize.title, Brand.Weight.bold))
                 if integration.state != .working {
-                    Text(Self.methodNote(for: integration))
+                    Text(MessagingWords.on(words.methods[integration.network ?? ""] ?? words.methods["other"] ?? ""))
                         .font(Brand.sans(Brand.TextSize.line))
                         .foregroundStyle(Brand.muted)
                 }
@@ -83,38 +94,26 @@ struct MessagingStep: View {
         }
     }
 
-    private static func methodNote(for integration: Integration) -> String {
-        switch integration.network {
-        case "whatsapp":
-            "Scan a QR code with WhatsApp on your phone, or link with your phone number."
-        case "telegram":
-            "Uses your Telegram API keys and a QR code (or phone number)."
-        case "line":
-            "Sign in with your LINE email, password, and phone PIN."
-        case "instagram", "messenger", "linkedin":
-            "Signs in through a private window on this Mac, with your password or a code."
-        default:
-            "Connects locally through a bridge on this Mac."
-        }
-    }
-
     @ViewBuilder private func bridgeControl(_ integration: Integration) -> some View {
         switch integration.state {
         case .working:
-            Text("Ready").font(Brand.sans(Brand.TextSize.line, Brand.Weight.bold)).foregroundStyle(Brand.ok)
+            Text(words.states.ready).font(Brand.sans(Brand.TextSize.line, Brand.Weight.bold)).foregroundStyle(Brand.ok)
         case .connecting:
-            Text("Connecting").font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.muted)
+            Text(words.states.connecting).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.muted)
         case .broken, .waitingOnUser, .unknown:
             if integration.needsSignIn == true {
-                Chip(words: "Sign back in", small: true) { setup.openNetworkSignIn(integration) }
+                Chip(words: words.states.signBackIn, small: true) { setup.openNetworkSignIn(integration) }
             } else {
-                Chip(words: setup.restartingBridge == integration.id ? "Retrying…" : "Retry", small: true) {
+                Chip(
+                    words: setup.restartingBridge == integration.id ? words.states.restarting : words.states.restart,
+                    small: true
+                ) {
                     Task { await setup.restartBridge(integration) }
                 }
                 .disabled(setup.restartingBridge != nil)
             }
         case .off:
-            Chip(words: "Connect", small: true) { setup.openNetworkSignIn(integration) }
+            Chip(words: words.states.connect, small: true) { setup.openNetworkSignIn(integration) }
         }
     }
 }

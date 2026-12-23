@@ -16,13 +16,23 @@ import { GOG_SOURCE, SYNAPSE_VERSION } from "@life/server/src/core/pinned";
 import { execOk } from "@life/server/src/core/proc";
 import { NETWORKS } from "@life/server/src/sources/shared/networks";
 
-import { bundledNotice, cloneAtRef, packSynapse } from "./bundled-tools";
+import {
+  bridgeNotices,
+  bundledNotice,
+  cloneAtRef,
+  packSynapse,
+} from "./bundled-tools";
 
 it("every network's bridge has a pinned ref and a line in the notice", () => {
   for (const n of NETWORKS) {
     expect(n.ref).toBeTruthy();
     expect(bundledNotice()).toContain(`${n.label} bridge`);
   }
+  expect(bundledNotice()).not.toContain("changed in");
+  const windows = bridgeNotices({ line: "with one line changed" });
+  const changed = windows.filter((l) => l.includes("one line changed"));
+  expect(changed).toHaveLength(1);
+  expect(changed[0]).toContain("LINE bridge");
 });
 
 it.skipIf(process.platform !== "darwin")(
@@ -159,7 +169,7 @@ const runBundleWithStubs = async (
   const mod = join(import.meta.dir, "bundled-tools.ts");
   const out = await runWithStubs(
     stubs,
-    `import { bundleBridges } from ${JSON.stringify(mod)}; const signed = []; await bundleBridges(${JSON.stringify(dest)}, ${JSON.stringify(cache)}, async (f) => { signed.push(f); }); console.log(signed.sort().join("\\n"));`
+    `import { bundleBridges } from ${JSON.stringify(mod)}; const signed = []; await bundleBridges(${JSON.stringify(dest)}, ${JSON.stringify(cache)}, { sign: async (f) => { signed.push(f); } }); console.log(signed.sort().join("\\n"));`
   );
   return out.trim().split("\n").filter(Boolean);
 };

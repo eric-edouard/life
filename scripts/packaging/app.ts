@@ -489,7 +489,7 @@ await timedStep("parallel parts", () =>
 );
 
 await timedStep("bridges", () =>
-  bundleBridges(join(helpers, "bridges"), BUILD_CACHE, sign)
+  bundleBridges(join(helpers, "bridges"), BUILD_CACHE, { sign })
 );
 
 await timedStep("synapse", () =>

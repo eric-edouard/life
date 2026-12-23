@@ -106,8 +106,8 @@ One small native helper per platform, `life-screen`, does what only native code 
 - The same contract. The lock is read behind the host platform (`readIsLocked` is macOS only). Unlock from iPhone is Mac
   only, so the phone says "Unlock it at the computer". The helper is Rust with the `windows` crate, built on the existing `windows-latest` release job.
 - The system's capture border stays: it is the sign on the computer. `SendInput` can't reach an app running as
-  administrator, so the phone says so. `Windows.Media.Ocr` needs package identity, which Life's installer lacks: text
-  recognition there is unresolved and is settled before screen words land on Windows.
+  administrator, so the phone says so. Screen words use `Windows.Media.Ocr`: Microsoft's page
+  gives it to apps with package identity alone, which Life's installer lacks, but it works without (proven 23 Dec 2026, below).
 
 ## Privacy and authority
 
@@ -134,11 +134,11 @@ suggested. C5 also waits for his OK on the table, C2 for his OK on the page.
 ## Milestones
 
 - [x] See and control from the phone, Mac · C1 (23 Dec)
-- [x] Setup page and "See my computer" on a card, Mac and Windows · C2 (23 Dec; Windows leaves out finding things on the screen until C5's Windows half)
+- [x] Setup page and "See my computer" on a card, Mac and Windows · C2 (23 Dec)
 - [x] The same two on Windows · C3 (23 Dec)
 - [x] Call sound, Mac then Windows · C4 (23 Dec)
 - [x] Screen words, Mac · C5 (23 Dec)
-- [ ] Screen words, Windows: needs a text recognition that works without package identity
+- [x] Screen words, Windows · C5 (23 Dec)
 - [ ] Seen on real devices (below)
 
 ### Still to be seen on real devices
@@ -176,6 +176,13 @@ macOS does not, rather than the defaults. Microsoft documents no Opus encoder in
 One state is new, `no-speakers`: the other side is not heard. A microphone that brings
 only exact zeros for 30 s is said as `no-microphone`, whatever Windows answers when it is blocked. A hosted runner has no sound device: a real call waits
 for a real PC.
+
+C5 on Windows as built (23 Dec 2026): `life-screen.exe words`, with the Mac's lines and measures, so `remember-screen.ts` stays
+one; one state is new, `no-language`. `Windows.Media.Ocr` read a made-up picture in the unpackaged helper on hosted Windows 11 and
+Server 2025, as Microsoft's PowerToys does; Microsoft doesn't support it so, and the helper's test shows the day it stops.
+It reads in one language, the first of the PC's that has recognition. The picture is `PrintWindow`'s: Windows.Graphics.Capture draws a border
+around what it takes, which would flash at every look. Windows has no secure input: whether a password field has the keyboard
+is asked of the app in front through UI Automation. Life's own window there is a browser's page, left out by its title.
 
 ## Checks that would expose a wrong result
 

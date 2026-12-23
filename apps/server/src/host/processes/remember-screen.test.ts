@@ -14,8 +14,7 @@ import { join } from "node:path";
 import { readJson } from "../../core/files";
 import { sha256Hex } from "../../core/hash";
 import { LIFE_STATE_DIR } from "../../core/paths";
-import { WINDOWS } from "../../core/platform";
-import { setSettings, settings } from "../../core/settings";
+import { setSettings } from "../../core/settings";
 import { deleteFromMemory } from "../../memory/delete-from-memory";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { openScreenWords } from "../../memory/search/screen-words-read";
@@ -25,7 +24,6 @@ import { ARCHIVE, archiveDb } from "../../sources/archive/archived";
 import type { ScreenLook } from "../../sources/screen/screen-words";
 import { keepScreenWords } from "../../sources/screen/screen-words";
 import { rowsIn, stage } from "../backups/export";
-import { hostPlatform } from "../platform/host-platform";
 import { searchFor } from "../search/search-worker";
 import { screenWords } from "./remember-screen";
 
@@ -98,13 +96,11 @@ test("screen-words-off: off by default, no helper starts, and the job says it is
 
 test("screen-words-on: his setting starts it with the apps left out, and what it reads is kept", async () => {
   setSettings({ screen: { excludedApps: ["Diary"], remembersWords: true } });
-  expect(hostPlatform.readsScreenWords).toBe(!WINDOWS);
   await running(
     {
       command: helper(
         `say({ state: "watching" }); look("Ferry at dawn"); ${LEAVES}`
       ),
-      isOn: () => true,
     },
     async (kept) => {
       await until(() => kept.length === 1);
@@ -148,22 +144,30 @@ test("screen-words-left-out-changed: a new app left out starts the helper again 
   );
 }, 15_000);
 
-test("screen-words-not-allowed: a missing permission is said in the status in plain words, and it is not asked again at once", async () => {
-  await running(
-    {
-      command: helper(`say({ state: "not-allowed" });`),
-      isOn: () => true,
-    },
-    async () => {
-      await until(() => statusOf()?.lastError !== undefined);
-      expect(statusOf()?.lastError).toBe(
-        "Life can't remember what is on the screen: Screen Recording is off for Life in System Settings"
-      );
-      await Bun.sleep(1500);
-      expect(started()).toHaveLength(1);
-    }
-  );
-}, 15_000);
+test.each([
+  ["not-allowed", "Screen Recording is off for Life in System Settings"],
+  ["no-language", "this PC has no text recognition for its language"],
+  ["stuck", "the app in front doesn't answer"],
+])(
+  "screen-words-trouble: %s is said in the status in plain words, and it is not asked again at once",
+  async (state, why) => {
+    await running(
+      {
+        command: helper(`say({ state: ${JSON.stringify(state)} });`),
+        isOn: () => true,
+      },
+      async () => {
+        await until(() => statusOf()?.lastError?.includes(why) === true);
+        expect(statusOf()?.lastError).toStartWith(
+          "Life can't remember what is on the screen: "
+        );
+        await Bun.sleep(1500);
+        expect(started()).toHaveLength(1);
+      }
+    );
+  },
+  15_000
+);
 
 test("screen-words-upgrade: an install from before it is left as it was while off; turned on, it is copied, then gets the table", async () => {
   const store = archiveDb("screen");
@@ -259,8 +263,6 @@ test("screen-words-upgrade: an install from before it is left as it was while of
     await running(
       {
         command: helper(`look("Ferry at dawn"); ${LEAVES}`),
-        // The setting alone: this computer may be one that has no helper.
-        isOn: () => settings().screen?.remembersWords === true,
         keep: (look) => {
           isKept = keepScreenWords(look, {
             now: new Date("2026-12-21T09:00:00.000Z"),

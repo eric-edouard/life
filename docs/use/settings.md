@@ -48,8 +48,9 @@ bun life settings set deviceNames '{"ED032E56-…":"iPhone Duo","33DF71A7-…":"
 ## What was on your screen
 
 Turn on **Remembers your screen** under **Settings → Privacy → Data sources** and Life keeps the words of the window you are using, never
-pictures, so you can ask "where did I read about the lease?". It needs Screen Recording for Life in the Mac's System
-Settings. Add an app under **Apps left out** and Life never reads its windows; do that for a browser you use privately,
+pictures, so you can ask "where did I read about the lease?". A Mac needs Screen Recording for Life in System
+Settings. A Windows PC asks for nothing, but reads in one language: the first of your Windows languages that has text recognition installed.
+Life reads nothing while a password field is in use. On Windows it has to ask the app you are in, so an app that gets that wrong is still read. Apps running as administrator are never read. Add an app under **Apps left out** and Life never reads its windows; do that for a browser you use privately,
 since Life can't tell a private window. To delete, ask Life: "forget what was on my screen this morning", or "everything
 from Mail". Turning it off stops it at once and keeps what is there.
 

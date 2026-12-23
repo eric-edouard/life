@@ -58,6 +58,8 @@ public actor Uploader {
     var held: IndexSet?
     /// Kept speech past the cursor as the last pass measured it, and the `sentThrough` last said.
     var unsentSpeech = Duration.zero
+    /// This pass's time rendering and putting fragments, for `upload.pass`.
+    private var sending = Duration.zero
     /// What stopped the last run, other than the network or a cancellation: shown until a run ends.
     var runError: String?
     /// The server's status code for `runError`, when the server gave one.
@@ -207,11 +209,14 @@ public actor Uploader {
             try markPressPosted(id: press.id)
         }
         done("presses")
+        sending = .zero
         let analyzed: CaptureInstant? = try await analyzedEnd(timeline)
         let cuts: [CaptureInstant] = pendingPresses.map(\.at) + cutInstants
         let unsent: CaptureInstant? = try await sendSpeech(
             timeline, heardThrough: heard, state: &state, cutInstants: cuts)
         done("speech")
+        // The part of `speech` spent rendering and putting fragments; the rest read, analyzed or rested in the background.
+        laps.append("of it sending \(sending.millis)")
         // Every kept second before `unsent` (or all analyzed/heard, with none waiting) went: cuts at or before it did their work.
         if let through = unsent ?? analyzed ?? heard { cutInstants.removeAll { $0 <= through } }
         let pending = try await scanner.pendingStart(from: state.nextPage)
@@ -422,6 +427,8 @@ public actor Uploader {
         let url = prepared.appending(path: "\(firstPage).ogg")
         defer { try? FileManager.default.removeItem(at: url) }
         do {
+            // Ends with this block, before the background rest below: a rest is not a slow link.
+            defer { sending += started.duration(to: .now) }
             guard let map = TimeMap(segments: fragment.segments) else { throw UploadError.emptyFragment(firstPage) }
             let range = map.segments[0].lowerBound..<map.segments[map.segments.count - 1].upperBound
             let audio = SourceAudio(

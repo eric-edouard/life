@@ -8,8 +8,9 @@ import {
   DeletionRequest,
   deleteFromMemory,
 } from "../../memory/delete-from-memory";
-import { readLedger } from "../../memory/ledger/read-ledger";
+import { readLedgerForTodoPrefix } from "../../memory/ledger/ledger-store";
 import { addOnShownDerivedOf } from "../../personal/personal-add-ons";
+import { backendPrefix } from "../../todo-list/backend";
 import { todoItemsOf } from "../../todo-list/todo-items-from-ledger";
 import { sendReport, todosLeftReport } from "../outputs/report";
 import { changeMatterTodoItems } from "./change-todo-item";
@@ -42,8 +43,9 @@ async function reportTodosLeft(
   left: readonly { error: string; key: string }[]
 ) {
   try {
+    const ledger = readLedgerForTodoPrefix(backendPrefix() ?? "");
     const titles = new Map(
-      [...todoItemsOf(readLedger()).values()].map((it) => [
+      [...todoItemsOf(ledger).values()].map((it) => [
         it.key,
         typeof it.fields.title === "string" ? it.fields.title : "a to-do",
       ])

@@ -4,12 +4,12 @@ import { basename, dirname, join, win32 } from "node:path";
 
 import { sliceWellFormedOf } from "../../core/clip-words";
 import { HOUR, MIN, realTime, SECOND } from "../../core/clock";
+import { isWindowsRenameBusy } from "../../core/files";
 import { sha256Of } from "../../core/hash";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { isUpdateChecksAllowed } from "../health/update-checks-policy";
 import { takeHostUpdateCheck } from "../updates/host-update-status";
-import { isWindowsRenameBusy } from "../updates/parked-update";
 import type { FeedAsset } from "./feed-asset";
 import type { TrayUpdate } from "./tray";
 import {

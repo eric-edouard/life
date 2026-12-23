@@ -1,15 +1,20 @@
 import { Database } from "bun:sqlite";
 import { expect, jest, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { MIN } from "../../core/clock";
 import { isObject } from "../../core/settings";
 import { archiveDb } from "../../sources/archive/archived";
+import { portalOf } from "../../sources/bridges/bridged";
 import { readWhatsapp } from "../../sources/whatsapp/whatsapp";
+import {
+  readWhatsappLidPhones,
+  readWhatsappPortals,
+} from "../../sources/whatsapp/whatsapp-lids";
 import { appendLinkedWhatsapp } from "../../sources/whatsapp/whatsapp-linked";
-import { linkedWhatsappSource } from "../../sources/whatsapp/whatsapp-source";
+import { whatsappBridgeFixture } from "../../test-data/whatsapp-bridge-fixture";
 import { serveSetup } from "../windows/setup-server";
 import { publishLinkFailure, readLinkFailure } from "./whatsapp-link-health";
 import { whatsappLive, whatsappReader } from "./whatsapp-live";
@@ -24,7 +29,7 @@ const fixture = {
   text: "Coffee?",
   fromMe: false,
 };
-test("linked messages reach the archive reader once per chat and key, without any bridge actions", () => {
+test("linked messages reach the archive reader once per chat and key", () => {
   const archive = mkdtempSync(join(tmpdir(), "linked-wa-"));
   try {
     expect(appendLinkedWhatsapp(fixture, archive)).toBe(true);
@@ -73,15 +78,25 @@ test("linked messages reach the archive reader once per chat and key, without an
       ["Coffee?", false],
       ["Tea", true],
     ]);
-    expect(
-      linkedWhatsappSource.send ??
-        linkedWhatsappSource.messaging ??
-        linkedWhatsappSource.bridge ??
-        linkedWhatsappSource.store?.copy
-    ).toBeUndefined();
   } finally {
     rmSync(archive, { recursive: true, force: true });
   }
+});
+
+// On Windows, a reader that kept the bridge's database open would block the network's removal (EBUSY).
+test("WhatsApp's folder can be deleted after its names and chats were read", () => {
+  const { archive, db, hs, root } = whatsappBridgeFixture();
+  for (const made of [archive, db, hs]) {
+    made.close(true);
+  }
+  expect(readWhatsappLidPhones(root).get("22@lid")).toBe("+2");
+  // The fixture's portals have no picture column: the read opens the file, then refuses its shape.
+  expect(() => readWhatsappPortals(root)).toThrow();
+  // A failed portal read keeps nothing open either.
+  expect(portalOf("whatsapp", "!dm", root)).toBeUndefined();
+  rmSync(join(root, "whatsapp"), { recursive: true });
+  expect(existsSync(join(root, "whatsapp"))).toBe(false);
+  rmSync(join(root, ".."), { force: true, recursive: true });
 });
 
 test("setup keeps QR codes private, ignores stale events and reconnects only a linked active device", async () => {
@@ -133,19 +148,20 @@ test("setup keeps QR codes private, ignores stale events and reconnects only a l
     expect((await post("import")).status).toBe(400);
     expect((await post("send")).status).toBe(409);
     expect(enabled).toBe(false);
-    expect((await post("link")).status).toBe(204);
+    // Messaging links the bridge: no page makes an old link anew.
+    expect((await post("link")).status).toBe(409);
+    expect(mode).toBe("pause");
+    await live.command("link");
     expect(mode).toBe("link");
     live.receive({ id, type: "qr", code: "SECRET-CODE" }, child);
     const qr = await fetch(api, { headers });
     expect(qr.headers.get("cache-control")).toBe("no-store");
-    const body = await qr.text();
-    expect(body).toContain("<svg");
-    expect(body).not.toContain("SECRET-CODE");
+    expect(await qr.text()).not.toContain("SECRET-CODE");
     const stale = id;
     await post("cancel");
     live.receive({ id: stale, type: "connected" }, child);
     expect(live.status()).toEqual({ state: "idle", qr: "" });
-    await post("link");
+    await live.command("link");
     live.receive({ id, type: "connected" }, child);
     expect(live.status().state).toBe("connected");
     expect(readFileSync(file, "utf-8").trim()).toBe('"sync"');

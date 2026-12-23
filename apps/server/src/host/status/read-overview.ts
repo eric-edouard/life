@@ -42,7 +42,7 @@ import type { Descriptor, Holding } from "../../sources/shared/contract";
 import { readCaughtUpStore, storeFiles } from "../../voice-server/voice-store";
 import { conversationsHeldIn } from "../../voice-server/voice-turns";
 import type { Overview } from "../../wire/overview";
-import { latestBridgeChecks } from "../bridges/bridge-check";
+import { isReadByOldLink, latestBridgeChecks } from "../bridges/bridge-check";
 import { connectorOrigin } from "../connector/connector-http";
 import { readConnectedApps, readPairedApps } from "../connector/oauth-store";
 import { readBackup } from "../health/backup-status";
@@ -262,13 +262,19 @@ export const connectionsOf = (
   sources: readonly Descriptor[] = SOURCES
 ) => ({
   checking: sources.flatMap((s) =>
-    s.bridge?.hasOwnArchive === true && !checks.has(s.bridge.name)
+    s.bridge?.hasOwnArchive === true &&
+    // Without a check there, Windows holds an import alone: nothing is being checked.
+    s.linked === undefined &&
+    !checks.has(s.bridge.name)
       ? [s.name as string]
       : []
   ),
   down: [...checks].flatMap(([name, c]) =>
     c.ok || c.needsKeys === true ? [] : [name]
   ),
+  linked: sources
+    .filter((s) => isReadByOldLink(s, checks.get(s.name)))
+    .map((s) => s.name as string),
 });
 
 /** The nightly review as it stands, from its own small state file: a failure counts until a later one succeeds. */
@@ -635,7 +641,7 @@ export function createOverview(
         : accounts?.agents.effective;
     const sources = sourceNodesOf(
       {
-        bridges: bridges ?? { checking: [], down: [] },
+        bridges: bridges ?? { checking: [], down: [], linked: [] },
         engine: { id: engine, label },
         ...(google && { google }),
         hidden: hiddenSourcesNow(),
@@ -661,10 +667,7 @@ export function createOverview(
         registered
           .filter(
             (s) =>
-              s.integration !== undefined &&
-              s.retired !== true &&
-              appHere(s) &&
-              (s.bridge === undefined || host.bridges)
+              s.integration !== undefined && s.retired !== true && appHere(s)
           )
           .map((s) => s.name as string)
       )

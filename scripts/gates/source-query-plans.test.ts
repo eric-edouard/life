@@ -138,6 +138,7 @@ const READ_PATHS: Record<
   readSentTo: "plan",
   send: "no: a card's send, never a read",
   shownNameOf: "plan",
+  shownTextOf: "no: pure, a message's words from its text",
   stints: "no: the screen read, planned as `read`",
   store: "no: the copier's app store, its reads in the copier tests",
   storeAbsent: "no: a local file's ENOENT check",

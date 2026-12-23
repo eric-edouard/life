@@ -3,15 +3,16 @@ import { errorOf } from "../../core/log-line";
 import { TimedOut } from "../../core/proc";
 import type { Refused } from "../../core/refused";
 import { notDone } from "../../core/refused";
+import { hostPlatform } from "../platform/host-platform";
 
 const NO_SPACE = /No space left on device/u;
 /** Online, but a filtering proxy's certificate was refused: uv calls that a failed request too. */
 const REFUSED_CERTIFICATE = /invalid peer certificate/u;
 const NO_CONNECTION = /error sending request/u;
 const CAUSE_LINE = /^\s*cause: .+$/gmu;
-/** uv itself, or the wheel Life.app carries (`bundleSynapse`), isn't there. */
+/** uv itself, or the wheel Life carries (`bundleSynapse`, `stageWindowsSynapse`), isn't there; PyPI has no version of Windows' label at all. */
 const INCOMPLETE_LIFE =
-  /Executable not found|`--find-links` directory|matrix-synapse==\S+ has no usable wheels/u;
+  /Executable not found|`--find-links` directory|no version of matrix-synapse==|matrix-synapse==\S+ has no usable wheels/u;
 
 /** Why an install step failed and what helps, from uv's words (0.12.24); a cause uv doesn't name is never guessed. */
 function installRefusalOf(cause: unknown): Refused {
@@ -24,7 +25,7 @@ function installRefusalOf(cause: unknown): Refused {
   }
   if (NO_SPACE.test(said)) {
     return notDone(
-      "This Mac has no space left for Life's messaging server. Free up 1 GB, then try again.",
+      `This ${hostPlatform.computerWord} has no space left for Life's messaging server. Free up 1 GB, then try again.`,
       { cause }
     );
   }
@@ -36,7 +37,7 @@ function installRefusalOf(cause: unknown): Refused {
   }
   if (NO_CONNECTION.test(said) && !REFUSED_CERTIFICATE.test(said)) {
     return notDone(
-      "Life couldn't download its messaging server. Check that this Mac is online, then try again.",
+      `Life couldn't download its messaging server. Check that this ${hostPlatform.computerWord} is online, then try again.`,
       { cause }
     );
   }

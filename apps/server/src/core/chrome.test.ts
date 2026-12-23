@@ -13,7 +13,7 @@ import { isMac, WINDOWS } from "./platform";
 
 /** Only macOS has codesign: on Linux the check can't finish, and Chrome is refused all the same. */
 const REFUSED = isMac
-  ? "Chrome failed publisher verification"
+  ? "Reinstall Chrome"
   : "couldn't finish checking that Chrome comes from Google";
 
 const temps: string[] = [];
@@ -205,7 +205,7 @@ describe("verifyChrome", () => {
         run: () => 1,
         windows: true,
       })
-    ).rejects.toThrow("Chrome failed publisher verification");
+    ).rejects.toThrow("Reinstall Chrome");
   });
 
   test("Edge is held to Microsoft's signature, and its refusals name it", async () => {
@@ -222,9 +222,7 @@ describe("verifyChrome", () => {
     await check(0);
     expect(scripts[0]).toContain("CN=Microsoft Corporation");
     expect(scripts[0]).not.toContain("Google");
-    await expect(check(1)).rejects.toThrow(
-      "Edge failed publisher verification"
-    );
+    await expect(check(1)).rejects.toThrow("Reinstall Edge");
     await expect(check(null)).rejects.toThrow(
       "couldn't finish checking that Edge comes from Microsoft"
     );

@@ -474,14 +474,6 @@
     "ruling": "round-1-unaudited: Wave 4 audit Then the owner's pick of 22 Dec 2026 (setup teaches the voice through the pendant, option A; plan/2026-12-22-onboarding-unblock-pilots.md, section E): the owner-voice state, exact candidates and one offered clip."
   },
   {
-    "after": [
-      "[\"address\",\"ai\",\"agents\",\"computer_screen\",\"langs\",\"sources\",\"backup\",\"pair\",\"voice\"]"
-    ],
-    "before": ["[\"ai\",\"langs\",\"sources\",\"backup\",\"phone\"]"],
-    "key": "const:WINDOWS_PAGES",
-    "ruling": "12 Dec 2026 owner instruction to ship the debt backlog (#3106). #2879 renames the pairing page from phone to pair across Mac and Windows. Previously saved steps are interpreted on read. Then the owner's direction of 19 Dec 2026 (T3 owns provider setup; Life's setup pages pass his taps through): setup's Agents page and its helper verb `agent-service providers`, his write, refused to agents; it changes only T3's own state, so Windows setup need not restart services. Then the owner's yes of 20 Dec 2026 to #3960 (Windows setup: WhatsApp, web addresses, tray pairing): setup gains the address step (pick the web address) before phone pairing. Then the owner's pick of 22 Dec 2026 (setup teaches Life your voice through the pendant, design option A, #4633): the voice step, after pairing. Then: The owner approved setup's page \"Let your computer reach you\" and \"See my computer\" on a card on 23 Dec 2026 (plan/2026-12-22-computer-reaches-you.md, C2): the page joins setup on Windows."
-  },
-  {
     "after": ["\"/[\\\\p{L}\\\\p{M}\\\\p{N}']+/gu\"", "\"/\\\\s+/\""],
     "before": ["\"/[\\\\s,]+/\""],
     "key": "const:WORDS",
@@ -3633,6 +3625,32 @@
     "before": ["1"],
     "key": "refusal:Not done: no matter ${c.ref} with a goal.",
     "ruling": "The owner, 23 Dec 2026: \"I don't use my inbox by the way. The inbox is two days old and it's gonna be nuked.\" Starting a new matter's offer is gone with the Inbox."
+  },
+  {
+    "after": [
+      "[\"address\",\"ai\",\"agents\",\"computer_screen\",\"langs\",\"messaging\",\"sources\",\"backup\",\"pair\",\"voice\"]"
+    ],
+    "before": ["[\"ai\",\"langs\",\"sources\",\"backup\",\"phone\"]"],
+    "key": "const:WINDOWS_PAGES",
+    "ruling": "12 Dec 2026 owner instruction to ship the debt backlog (#3106). #2879 renames the pairing page from phone to pair across Mac and Windows. Previously saved steps are interpreted on read. Then the owner's direction of 19 Dec 2026 (T3 owns provider setup; Life's setup pages pass his taps through): setup's Agents page and its helper verb `agent-service providers`, his write, refused to agents; it changes only T3's own state, so Windows setup need not restart services. Then the owner's yes of 20 Dec 2026 to #3960 (Windows setup: WhatsApp, web addresses, tray pairing): setup gains the address step (pick the web address) before phone pairing. Then the owner's pick of 22 Dec 2026 (setup teaches Life your voice through the pendant, design option A, #4633): the voice step, after pairing. Then: The owner approved setup's page \"Let your computer reach you\" and \"See my computer\" on a card on 23 Dec 2026 (plan/2026-12-22-computer-reaches-you.md, C2): the page joins setup on Windows. Then the owner's \"maximum parity with mac\" (22 Dec 2026) and his yes to messaging on Windows (plan/2026-12-22-windows-messaging.md, section 6): the Messaging page joins setup on Windows."
+  },
+  {
+    "after": null,
+    "before": ["\"messaging bridges don't run on Windows yet\""],
+    "key": "const:NO_BRIDGES_ON_WINDOWS",
+    "ruling": "Owner's yes to messaging on Windows (22 Dec 2026, plan/2026-12-22-windows-messaging.md): Windows runs the messaging bridges, so nothing says it can't."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: ${NO_BRIDGES_ON_WINDOWS}.",
+    "ruling": "Owner's yes to messaging on Windows (22 Dec 2026, plan/2026-12-22-windows-messaging.md): Windows runs the messaging bridges, so nothing says it can't."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: ${n.label} isn't added to Life on your Mac.",
+    "ruling": "Owner's yes to messaging on Windows (22 Dec 2026, plan/2026-12-22-windows-messaging.md): the same sentence now says \"your computer\", for a Mac and a PC alike."
   },
   {
     "after": null,

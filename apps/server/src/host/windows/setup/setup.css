@@ -890,6 +890,24 @@ h2.q {
   font-weight: 650;
 }
 
+/* the Messaging step: a network's row and its sign-in's code */
+.irow .quiet {
+  font-size: var(--text-line);
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.irow .ok {
+  color: var(--ok);
+}
+
+.sign-in-code {
+  font-family: var(--font-mono);
+  text-align: center;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
 /* "Let your computer reach you": the approved page (23 Dec 2026): the scene, its title and words, three rows with a dot */
 .reach {
   /* a sheet on the tile: the dark theme's paper is the tile's own colour, near enough to vanish on it */

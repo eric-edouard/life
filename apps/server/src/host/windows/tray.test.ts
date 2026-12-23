@@ -126,7 +126,7 @@ const fixInWindow = (
   const nodes = [
     ...sourceNodesOf(
       {
-        bridges: { checking: [], down: [] },
+        bridges: { checking: [], down: [], linked: [] },
         engine,
         google: {
           accounts: [{ address: "me@example.com", valid: true }],
@@ -238,14 +238,16 @@ test.each<
     "an unreadable WhatsApp archive",
     "whatsapp",
     [whatsapp("broken", { why: archiveWhyOf("network:whatsapp") })],
-    { bridges: { checking: [], down: ["whatsapp"] } },
+    { bridges: { checking: [], down: ["whatsapp"], linked: [] } },
     { kind: "retry", part: "archive" },
   ],
   [
     "WhatsApp's connection down",
     "whatsapp",
     [whatsapp("broken")],
-    { bridges: { checking: [], down: ["whatsapp"] } },
+    {
+      bridges: { checking: [], down: ["whatsapp"], linked: ["whatsapp"] },
+    },
     { kind: "retry", part: "whatsapp" },
   ],
   [

@@ -308,7 +308,8 @@ On Windows, the phone can approve an update, and every eligible update, also one
 * **macOS live rehearsal:** Run [`mac-recovery.yml`](../.github/workflows/mac-recovery.yml) by hand on the branch to prove. It needs no secret. It builds three versions with phone updates switched on in that checkout alone, and a loopback phone pairs, reads the offer and taps Update while voice runs from Life.app. Four endings must hold: a version that stores data differently is kept (`update`), a failure before the first write (`before`) or a version that never stays healthy (`never`) brings the previous one back, and a failure after it (`after`) is never rolled back and clears once Life runs. Its builds have no signing team, so it can't show the team check or that Keychain and privacy grants survive.
 * **Signed macOS rehearsal:** From `production`, run [`release.yml`](../.github/workflows/release.yml) by hand with `rehearse_recovery` on. It signs the same versions with the release certificate, checks that each satisfies the other's signing requirement (what macOS ties permissions and Keychain items to), deletes the signing keychain, then runs `update` and `before` with the real team check. Nothing is notarized, uploaded or published. A tap on a real iPhone and a grant given on a Mac in use stay unproven.
 * **Published versions to the candidate, before every tag:** run `gh workflow run release.yml --ref production -f version=X.Y.0`. It publishes no release or feed, but GitHub keeps its signed app for a day, where anyone signed in can download it. The same day, run `gh workflow run mac-recovery.yml --ref production -f upgrade_to=<that run's id>`, then tag that same commit. On one Mac, each published version the job names is installed, set up with settings, words, voice data and a paired phone, then replaced as Sparkle does at the Mac. The candidate must convert it all, keep it and stay up. This path has no automatic return, so a failure stops the release.
-* A pin covers fresh installs, which take the Synapse wheel built into Life.app (`bundleSynapse`). Existing Synapse installations keep their version.
+* A pin covers fresh installs, which take the Synapse wheel built into Life.app (`bundleSynapse`) or, patched, into the Windows package (`stageWindowsSynapse`). Existing Synapse installations keep their version.
+* A Synapse update on Windows: `scripts/packaging/synapse-windows.patch` applies to the new source, `synapse-patch` and `packaged-homeserver` pass in `windows-codex.yml`, and a person reads what upstream changed in `synapse/media/filepath.py`, the check of file names a web page can ask for.
   Review installed version differences and any required security upgrade separately
   before enabling phone approval. Keep the host desktop-only if compatibility with
   the restored version cannot be established.
@@ -327,6 +328,11 @@ New downloads are named `LifeApp-<version>-win-Setup.exe` and `LifeApp-<version>
 builds are unsigned by the owner's choice (19 Dec 2026): Azure Artifact Signing certifies individuals only in the US
 and Canada, so SmartScreen shows "Unknown publisher" until a certificate exists. One publish job runs after both platforms: a Windows failure publishes nothing, so `releases/latest` never
 loses its Windows feed. When Windows builds are disabled, the last published Windows packages and feed remain available.
+
+The Windows package builds the six messaging bridges on its Windows runner with the Mac's recipe and refs, a Go and a C
+compiler pinned by hash (`scripts/packaging/windows-bridges.ts`). A bridge that fails to build, or needs a library Windows
+does not bring, stops the package. The proof scans the installed bridges with Defender, then starts and restarts each one
+(`scripts/packaging/check-windows-bridges.ts`). A release builds them without a cache.
 
 After a Windows release, check the file people download: `gh workflow run windows-codex.yml --ref v<version> -f release=v<version>`
 downloads the public installer, verifies its attestation, then installs it on clean Windows runners and drives setup, pairing

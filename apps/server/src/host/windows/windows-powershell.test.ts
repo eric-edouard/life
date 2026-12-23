@@ -149,12 +149,10 @@ describe.skipIf(!(WINDOWS && process.env.CI === "true"))(
       expect(existsSync(used)).toBe(true);
       rmSync(used);
 
-      await expect(verifyChrome(fake)).rejects.toThrow(
-        "Chrome failed publisher verification"
-      );
+      await expect(verifyChrome(fake)).rejects.toThrow("Reinstall Chrome");
       // Signed, by someone else.
       await expect(verifyChrome(WINDOWS_POWERSHELL)).rejects.toThrow(
-        "Chrome failed publisher verification"
+        "Reinstall Chrome"
       );
       const codex = await verifyOsPublisherSignature(fake, "win32");
       expect(codex.ok).toBe(false);

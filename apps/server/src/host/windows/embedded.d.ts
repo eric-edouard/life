@@ -36,6 +36,11 @@ declare module "*/setup-handlers.js" {
   export default path;
 }
 
+declare module "*/setup-messaging.js" {
+  const path: string;
+  export default path;
+}
+
 declare module "*/setup-run.js" {
   const path: string;
   export default path;
@@ -61,6 +66,7 @@ declare module "*/setup-state.js" {
     started?: boolean;
   }) => boolean;
   export const nextStep: () => string;
+  export const isAlone: () => boolean;
   export const live: () => string[];
   export const phoneOriginProblem: () => string;
   export const progressSteps: () => string[];

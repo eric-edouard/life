@@ -4,6 +4,7 @@ import type { Browser, Page, Route } from "playwright-core";
 import { chromium } from "playwright-core";
 
 import { isObject } from "../../core/settings";
+import { newSetupPage } from "../../test-data/setup-page-browser";
 import { setupPageUrlOf } from "../platform/children";
 import { createSetupReporter } from "../setup/setup-reporting";
 import { serveSetup } from "./setup-server";
@@ -132,7 +133,7 @@ test.skipIf(browser === null)(
     if (browser === null) {
       return;
     }
-    const page = await browser.newPage();
+    const page = await newSetupPage(browser);
     const errors: string[] = [];
     page.on("pageerror", (error) => {
       errors.push(error.stack ?? error.message);
@@ -152,9 +153,10 @@ test.skipIf(!browser)(
     if (!browser) {
       return;
     }
-    const page = await browser.newPage();
+    const page = await newSetupPage(browser);
     let starts = 0;
     let finishes = 0;
+    let isReloaded = false;
     try {
       await page.route("**/app", (route) =>
         route.fulfill({ json: { started: true } })
@@ -185,7 +187,11 @@ test.skipIf(!browser)(
           return reply({ phase: "starting", flowId: "one" });
         }
         if (ask?.op === "sign-in-state") {
-          return reply({ phase: "waiting", flowId: "one", pasteBack: "code" });
+          return reply(
+            isReloaded
+              ? { phase: "waiting", flowId: "one", pasteBack: "code" }
+              : { phase: "starting", flowId: "one" }
+          );
         }
         if (
           ask?.op === "finish-sign-in" &&
@@ -200,6 +206,7 @@ test.skipIf(!browser)(
       await page.goto(setupPageUrlOf(setup.url, "agents"));
       await page.getByRole("button", { name: "Sign in", exact: true }).click();
       await page.getByText("Preparing to sign in.").waitFor();
+      isReloaded = true;
       await page.reload();
       const paste = page.locator("#agent-paste");
       await paste.waitFor({ timeout: 4000 });
@@ -229,7 +236,7 @@ test.skipIf(!browser)(
     if (!browser) {
       return;
     }
-    const page = await browser.newPage();
+    const page = await newSetupPage(browser);
     const computer = Promise.withResolvers<void>();
     let pairs = 0;
     let stall = false;
@@ -309,7 +316,7 @@ test.skipIf(!browser)(
     if (!browser) {
       return;
     }
-    const page = await browser.newPage();
+    const page = await newSetupPage(browser);
     let attempts = 0;
     let connected = false;
     const finish = Promise.withResolvers<void>();
@@ -409,7 +416,7 @@ for (const [how, email, reply] of [
       if (!browser) {
         return;
       }
-      const page = await browser.newPage();
+      const page = await newSetupPage(browser);
       const never = Promise.withResolvers<void>();
       let saved: string[] = ["voice"];
       let asks = 0;
@@ -480,7 +487,7 @@ for (const [how, email, reply] of [
 
 /** Setup's page over a made-up Life that can stop answering: refused outright, or a hang on his accounts alone. */
 const openOverLife = async (browserNow: Browser, step: string, app: object) => {
-  const page = await browserNow.newPage();
+  const page = await newSetupPage(browserNow);
   const life = { down: false };
   const hung = Promise.withResolvers<void>();
   page.setDefaultTimeout(8000);
@@ -535,7 +542,7 @@ const pressableOf = async (
 
 /** Sources with Google and Git off, over a helper whose Google sign-in and settings write wait on the test. */
 const openSources = async (browserNow: Browser) => {
-  const page = await browserNow.newPage();
+  const page = await newSetupPage(browserNow);
   const google: Route[] = [];
   const writes: Route[] = [];
   const seen = { apps: 0, saved: ["voice"] };
@@ -589,6 +596,12 @@ const integrationReads = async (page: Page, count: number): Promise<void> => {
   for (let read = 0; read < count; read += 1) {
     await page.waitForResponse("**/integrations", { timeout: 20_000 });
   }
+};
+
+/** Messaging comes after Sources: its own answer moves on. */
+const passMessaging = async (page: Page): Promise<void> => {
+  await page.locator("h2.q", { hasText: "Any messaging apps?" }).waitFor();
+  await page.locator("#go:enabled").click();
 };
 
 /** Waits until `isDone` holds. */
@@ -673,6 +686,7 @@ test.skipIf(!browser)(
       // It landed after all: the next step, which draws its own refused save, starts clean.
       seen.saved = ["voice", "git"];
       await page.locator("#go:enabled", { hasText: "Continue" }).click();
+      await passMessaging(page);
       await page.getByText("Your pick is your OK").waitFor();
       expect(await late.count()).toBe(0);
     } finally {
@@ -741,7 +755,7 @@ for (const [id, name] of [
       if (!browser) {
         return;
       }
-      const page = await browser.newPage();
+      const page = await newSetupPage(browser);
       let engine = "";
       let state = "waiting_on_user";
       const waiting = "Sample account needs its sign-in.";
@@ -965,7 +979,7 @@ test.skipIf(!browser)(
     if (!browser) {
       return;
     }
-    const page = await browser.newPage();
+    const page = await newSetupPage(browser);
     const picked = Promise.withResolvers<void>();
     let engine = "claude";
     let fails = true;
@@ -1058,7 +1072,7 @@ test.skipIf(!browser)(
     if (!browser) {
       return;
     }
-    const page = await browser.newPage();
+    const page = await newSetupPage(browser);
     let folders: object[] = [];
     const starts: string[][] = [];
     try {
@@ -1219,13 +1233,13 @@ test.skipIf(!browser)(
 );
 
 test.skipIf(!browser)(
-  "WhatsApp linking and imports are independent of Google and never hold Sources",
+  "WhatsApp's old link and imports are independent of Google and never hold Sources",
   async () => {
     if (!browser) {
       return;
     }
-    const page = await browser.newPage();
-    let state = "idle";
+    const page = await newSetupPage(browser);
+    let state = "paused";
     const actions: string[] = [];
     try {
       page.setDefaultTimeout(4000);
@@ -1240,7 +1254,7 @@ test.skipIf(!browser)(
       );
       await page.route("**/whatsapp", (route) =>
         route.fulfill({
-          json: { state, image: state === "qr" ? "<svg/>" : "" },
+          json: { state },
         })
       );
       let importFileName: string | undefined;
@@ -1255,25 +1269,24 @@ test.skipIf(!browser)(
           await route.fulfill({ json: { imported: 1 } });
           return;
         }
-        state = action === "link" ? "qr" : "idle";
+        state = action === "sync" ? "connected" : "idle";
         await route.fulfill({ status: 204 });
       });
       await page.goto(setupPageUrlOf(setup.url, "sources"));
-      await page.getByText("Link WhatsApp", { exact: true }).click();
-      await page.locator("#whatsapp img").waitFor();
-      await page.getByText("Cancel linking").click();
-      await page.locator("#whatsapp img").waitFor({ state: "detached" });
+      await page.getByText("Resume", { exact: true }).click();
+      await page.getByText("Unlink", { exact: true }).click();
+      await page.getByText(/Connect WhatsApp in Messaging/).waitFor();
       await page.locator("#whatsapp-file").setInputFiles({
         name: "chat.txt",
         mimeType: "text/plain",
         buffer: Buffer.from("example"),
       });
       await page.getByText(/Chat saved/).waitFor();
-      expect(actions).toEqual(["link", "cancel", "import"]);
+      expect(actions).toEqual(["sync", "unlink", "import"]);
       expect(importFileName).toBe("chat.txt");
       expect(importBody).toBe("example");
       await page.locator("#go:enabled").click();
-      await page.locator("#whatsapp").waitFor({ state: "detached" });
+      await page.locator("h2.q", { hasText: "Any messaging apps?" }).waitFor();
     } finally {
       await page.close();
     }
@@ -1287,7 +1300,7 @@ test.skipIf(!browser)(
     if (!browser) {
       return;
     }
-    const page = await browser.newPage();
+    const page = await newSetupPage(browser);
     let isReadable = false;
     let isRelayUp = true;
     let status: object = { name: "abcdef2345.hostedbyme.app" };
@@ -1423,7 +1436,7 @@ test.skipIf(!browser)(
       expect(await res.text()).toContain("<svg");
     }
 
-    const page = await browser.newPage();
+    const page = await newSetupPage(browser);
     let folderAttempt = 0;
     let codexFail = true;
     let paired = false;
@@ -1559,6 +1572,7 @@ test.skipIf(!browser)(
         "permission to send mail"
       );
       await page.locator("[data-skip-sources]").click();
+      await passMessaging(page);
       await page.locator("h2.q", { hasText: "Almost ready" }).waitFor();
       expect(googleStarts).toEqual([]);
 
@@ -1611,7 +1625,7 @@ test.skipIf(!browser)(
     if (!browser) {
       return;
     }
-    const page = await browser.newPage();
+    const page = await newSetupPage(browser);
     let backup: { instanceId: string; model: string } | null = null;
     const writes: AgentAsk[] = [];
     try {
@@ -1752,7 +1766,7 @@ test.skipIf(!browser)(
     if (!browser) {
       return;
     }
-    const page = await browser.newPage();
+    const page = await newSetupPage(browser);
     try {
       page.setDefaultTimeout(4000);
       await page.route("**/app", (route) =>
@@ -1844,7 +1858,7 @@ test.skipIf(!browser)(
     if (!browser) {
       return;
     }
-    const page = await browser.newPage();
+    const page = await newSetupPage(browser);
     const initCommands: string[][] = [];
     try {
       page.setDefaultTimeout(4000);
@@ -1923,7 +1937,7 @@ test.skipIf(!browser)(
 
       // Verify fresh `#<key>&step=pair` before init (and when `/app` fails) hides Back so users cannot walk backward into AI without YouStep.
       for (const failApp of [false, true]) {
-        const pairPage = await browser.newPage();
+        const pairPage = await newSetupPage(browser);
         try {
           pairPage.setDefaultTimeout(4000);
           await pairPage.route("**/app", (route) =>
@@ -1965,7 +1979,7 @@ test.skipIf(!browser)(
     if (!browser) {
       return;
     }
-    const page = await browser.newPage();
+    const page = await newSetupPage(browser);
     const ranCommands: string[][] = [];
     let claudeAgentReady = false;
     let claudeMemory = "working";
@@ -2165,7 +2179,7 @@ test.skipIf(!browser)(
       return;
     }
     const captureDir = process.env.LIFE_CAPTURE_D5_DIR;
-    const page = await browser.newPage({
+    const page = await newSetupPage(browser, {
       viewport: { height: 760, width: 920 },
     });
     let paired = false;
@@ -2310,7 +2324,7 @@ test.skipIf(!browser)(
     if (!browser) {
       return;
     }
-    const page = await browser.newPage();
+    const page = await newSetupPage(browser);
     const captureDir = process.env.LIFE_CAPTURE_D6_DIR;
     let backupReady = false;
     let backupChecks = 0;
@@ -2501,7 +2515,7 @@ test.skipIf(!browser)(
       await page.locator("h2.q", { hasText: "You’re connected" }).waitFor();
 
       // 3. Open deferred `sources` via More settings on `You're connected` (even though Google is already working):
-      // shows Google unverified/Workspace disclosure, chains inline into `far`, Back returns to `sources`, saving `far` returns to `You're connected`.
+      // shows Google unverified/Workspace disclosure, chains inline into Messaging and `far`, Back returns through them to `sources`, saving `far` returns to `You're connected`.
       await page.getByText("More settings", { exact: true }).click();
       await page
         .locator('[data-open-step="sources"]', { hasText: "Sources" })
@@ -2523,6 +2537,7 @@ test.skipIf(!browser)(
         });
       }
       await page.locator("#go", { hasText: "Continue" }).click();
+      await passMessaging(page);
       await page
         .locator("h2.q", { hasText: "How far back should Life read?" })
         .waitFor();
@@ -2533,12 +2548,15 @@ test.skipIf(!browser)(
           path: `${captureDir}/windows-far.png`,
         });
       }
-      // Back from inline `far` returns cleanly to `sources`.
+      // Back from inline `far` returns cleanly through Messaging to `sources`.
+      await page.locator("#back").click();
+      await page.locator("h2.q", { hasText: "Any messaging apps?" }).waitFor();
       await page.locator("#back").click();
       await page
         .locator("h2.q", { hasText: "What should Life read?" })
         .waitFor();
       await page.locator("#go", { hasText: "Continue" }).click();
+      await passMessaging(page);
       await page
         .locator("h2.q", { hasText: "How far back should Life read?" })
         .waitFor();
@@ -2585,7 +2603,7 @@ test.skipIf(!browser)(
     if (!browser) {
       return;
     }
-    const page = await browser.newPage();
+    const page = await newSetupPage(browser);
     let origin = "";
     let pairCalls = 0;
     let qrCalls = 0;
@@ -2688,7 +2706,7 @@ test.skipIf(!browser)(
     if (!browser) {
       return;
     }
-    const page = await browser.newPage();
+    const page = await newSetupPage(browser);
     const reportWrites: string[] = [];
     let failFirstReport = true;
     let pairAttempts = 0;
@@ -2792,7 +2810,7 @@ const openOver = async (
   run: (args: string[], route: Route) => Promise<string | undefined>,
   limitMs?: number
 ) => {
-  const page = await browserNow.newPage();
+  const page = await newSetupPage(browserNow);
   page.setDefaultTimeout(8000);
   if (limitMs !== undefined) {
     // The page's two minutes, cut short.
@@ -2890,6 +2908,7 @@ test.skipIf(!browser)(
     );
     try {
       await page.locator("#go:enabled", { hasText: "Continue" }).click();
+      await passMessaging(page);
       const again = page.getByRole("button", { name: "Check again" });
       await again.waitFor();
       await captureOf(page, "windows-p2-far-reading");

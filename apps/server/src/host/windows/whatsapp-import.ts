@@ -4,8 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { exportContextNow } from "../../memory/intake/imports";
-import { SOURCES } from "../../memory/units/sources";
-import { enableWhatsapp } from "./connect-whatsapp";
+import { enableWhatsapp, whatsappHere } from "./connect-whatsapp";
 
 const LIMIT = 8 * 1024 * 1024;
 const DEVICE =
@@ -67,10 +66,9 @@ export async function importWhatsappUpload(req: Request): Promise<Response> {
     try {
       const file = join(dir, name);
       writeFileSync(file, bytes, { flag: "wx", mode: 0o600 });
-      const count = SOURCES.find((s) => Boolean(s.linked))?.linked?.keepExport(
-        file,
-        ctx
-      ).counts?.messages;
+      const count = whatsappHere()?.exports?.keep(file, ctx, {
+        requireMessages: true,
+      }).counts?.messages;
       imported = typeof count === "number" ? count : undefined;
     } finally {
       rmSync(dir, { recursive: true, force: true });

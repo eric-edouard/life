@@ -16,11 +16,16 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import { findSignInBrowser, verifyChrome } from "../../core/chrome";
 import type { SignInBrowser } from "../../core/chrome";
 import { WINDOWS } from "../../core/platform";
 import { untilAnswers } from "../../core/proc";
-import { WINDOWS_POWERSHELL } from "../../core/windows-powershell";
+import {
+  powershellCommandOf,
+  WINDOWS_POWERSHELL,
+} from "../../core/windows-powershell";
 import {
   forgetLeftSignIns,
   signInWithChrome,
@@ -41,6 +46,21 @@ const browserNamed = (name: SignInBrowser["name"]): SignInBrowser => {
     throw new Error(`No ${name} on this runner`);
   }
   return found;
+};
+
+const OPENED = z.object({ lines: z.array(z.string()), shown: z.number() });
+
+/** What Windows says of a sign-in's browser: its processes' command lines, and how many windows of it are shown. */
+const readOpened = () => {
+  const out = Bun.spawnSync(
+    powershellCommandOf(
+      "$all = @(CimCmdlets\\Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*--user-data-dir=*life-signin-*' -and $_.Name -match 'chrome|msedge' }); " +
+        "$shown = @($all | ForEach-Object { Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue } | Where-Object { $_.MainWindowHandle -ne 0 }); " +
+        "[Console]::Out.Write((@{ lines = @($all | ForEach-Object { $_.CommandLine }); shown = $shown.Count } | ConvertTo-Json -Compress))"
+    ),
+    { stderr: "inherit", windowsHide: true }
+  ).stdout.toString();
+  return OPENED.parse(JSON.parse(out));
 };
 
 describe
@@ -99,7 +119,7 @@ describe
     // The other browser, and a program of Windows' own.
     for (const path of [other.path, WINDOWS_POWERSHELL]) {
       await expect(verifyChrome(path, { name })).rejects.toThrow(
-        `${name} failed publisher verification`
+        `Reinstall ${name}`
       );
     }
     const dir = mkdtempSync(join(tmpdir(), "life-other-signer-"));
@@ -110,7 +130,7 @@ describe
         signInWithChrome(step("session"), new AbortController().signal, {
           browser: { name, path },
         })
-      ).rejects.toThrow("failed publisher verification");
+      ).rejects.toThrow(`Reinstall ${name}`);
     } finally {
       rmSync(dir, { force: true, recursive: true });
     }
@@ -132,7 +152,16 @@ describe
     const cancelled = signInWithChrome(step("never"), controller.signal, {
       browser,
     });
-    const cancel = opened().then(() => {
+    const cancel = opened().then(async () => {
+      // He sees it, and no port lets another program drive it.
+      await untilAnswers(
+        () => Promise.resolve(readOpened().shown > 0 || undefined),
+        "a visible window",
+        20_000
+      );
+      expect(readOpened().lines.join("\n")).not.toContain(
+        "remote-debugging-port"
+      );
       controller.abort(new Error("cancelled"));
     });
     await expect(cancelled).rejects.toThrow("cancelled");
@@ -145,7 +174,7 @@ describe
     ).rejects.toThrow("not signed in within");
   }, 120_000);
 
-  test("after Life itself is killed, the next look closes the window and deletes its profile", async () => {
+  test("after Life itself is killed, its window closes and the next look deletes its profile", async () => {
     agent = "";
     const life = Bun.spawn(
       [
@@ -160,6 +189,11 @@ await signInWithChrome(${JSON.stringify(step("never"))}, new AbortController().s
     life.kill("SIGKILL");
     await life.exited;
     expect(profiles()).toHaveLength(1);
+    await untilAnswers(
+      () => Promise.resolve(readOpened().lines.length === 0 || undefined),
+      "the window's end",
+      30_000
+    );
     await forgetLeftSignIns();
   }, 90_000);
 });

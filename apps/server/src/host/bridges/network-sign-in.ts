@@ -14,7 +14,6 @@ import {
   afterLinked,
   ensureBridgeAdded,
   hasCompleteBridgeSetup,
-  refuseBridges,
   saveAppKeys,
 } from "./bridges";
 
@@ -219,7 +218,7 @@ const fallbackFor = (n: Network, chosen: string) =>
 /** Whether an added network must be signed in (signed out, or never linked); one not added is refused. */
 async function readNeedsSignIn(n: Network, signal?: AbortSignal) {
   if (!isBridgeAdded(n.name)) {
-    throw notDone(`${n.label} isn't added to Life on your Mac.`);
+    throw notDone(`${n.label} isn't added to Life on your computer.`);
   }
   const logins = await readLogins(n.name, signal).catch((error: unknown) => {
     throw refusalOf(error, n);
@@ -503,8 +502,6 @@ export async function signInToNetwork(
   deps: SignInDeps = {},
   options: SignInOptions = {}
 ) {
-  // Before any bridge is asked: on Windows none can be, so every call is refused in one clear line.
-  refuseBridges();
   const { signal } = options;
   if (signal?.aborted === true) {
     throw abortError();
@@ -801,7 +798,6 @@ export const reconnectMessagingNetwork = async (
     throw new Refused("not_done", PHONE_RECONNECT_REFUSAL);
   }
   refuseOutwardInCopy("reconnecting a messaging network");
-  refuseBridges();
   const n = networkNamed(a.network);
   const hasStepFields =
     a.loginId !== undefined ||

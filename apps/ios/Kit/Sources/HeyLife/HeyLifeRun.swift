@@ -411,8 +411,16 @@ public final class HeyLifeRun {
     /// bounds (`LifeThread.sendHeyLifeWords(_:ask:speechEnd:audioStart:audioEnd:)`).
     private func sendVerifiedWords(ask: UUID, speechEnd: Date, through: Date, isContinuation: Bool) async {
         let why = VerdictWhy()
+        // Where the wait goes, in milliseconds: `builtMs` from this cut to the request leaving (the audio built),
+        // `askedMs` until its answer. Less the computer's own `ms`, `askedMs` is the way there and its queue.
+        let timing = VerdictTiming()
+        let cutAt = ContinuousClock.now
         let verify: HeyLifeLiveWords.Verify = { [needs] ogg, from, to in
+            let leftAt = ContinuousClock.now
+            timing.set("builtMs", leftAt - cutAt)
             let verdict = await needs.verdict(ogg, from, to, isContinuation)
+            // Given up on, its end is no answer.
+            if !Task.isCancelled { timing.set("askedMs", ContinuousClock.now - leftAt) }
             if let reason = verdict.why { why.set(reason) }
             return verdict.text
         }
@@ -427,7 +435,9 @@ public final class HeyLifeRun {
             } else {
                 reason = why.value ?? localSkip.value ?? "no_verdict"
             }
-            needs.log("hey_life.auto_send_skipped", ["sinceSpeechEndS": since, "why": reason])
+            needs.log(
+                "hey_life.auto_send_skipped",
+                timing.fields.merging(["sinceSpeechEndS": since, "why": reason]) { _, new in new })
             if reason == "held" {
                 // A quiet range held this wake; batch upload will also hold it, so clear the composer.
                 needs.dismissHeld(ask)
@@ -439,16 +449,20 @@ public final class HeyLifeRun {
             current.id == ask,
             current.phase == .transcribing
         else {
-            needs.log("hey_life.auto_send_skipped", ["sinceSpeechEndS": since, "why": "resumed_speaking"])
+            needs.log(
+                "hey_life.auto_send_skipped",
+                timing.fields.merging(["sinceSpeechEndS": since, "why": "resumed_speaking"]) { _, new in new })
             return
         }
         guard
             needs.send(verified, ask, speechEnd)
         else {
-            needs.log("hey_life.auto_send_skipped", ["sinceSpeechEndS": since, "why": "not_waiting"])
+            needs.log(
+                "hey_life.auto_send_skipped",
+                timing.fields.merging(["sinceSpeechEndS": since, "why": "not_waiting"]) { _, new in new })
             return
         }
-        needs.log("hey_life.auto_sent", ["sinceSpeechEndS": since])
+        needs.log("hey_life.auto_sent", timing.fields.merging(["sinceSpeechEndS": since]) { _, new in new })
     }
 
     /// Feeds the page or seeded chunk to its wake's record: a new wake logs the last one's first.
@@ -482,6 +496,15 @@ public final class HeyLifeRun {
         // Seconds only, never the words: the wake → first words time.
         needs.log(
             "hey_life.live_words", ["sinceWakeS": String(format: "%.1f", needs.now().timeIntervalSince(wake.end))])
+    }
+}
+
+/// A voice check's durations, as event fields; `askedMs` is missing when the phone stopped waiting first.
+private final class VerdictTiming: Sendable {
+    private let timing = Mutex<[String: String]>([:])
+    var fields: [String: String] { timing.withLock { $0 } }
+    func set(_ name: String, _ duration: Duration) {
+        timing.withLock { $0[name] = "\(Int(duration / .milliseconds(1)))" }
     }
 }
 

@@ -14,8 +14,8 @@ export const GATEWAY_COMMAND: LifeCommand = ["gateway"];
 export const NIGHTLY_COMMAND: LifeCommand = ["memory", "nightly"];
 
 /**
- * The helper commands a host keeps running: the archive, the gateway and the watcher always, `chat-sync` on the Mac (no
- * chat.db, ChatStorage or homeserver on Windows), the agent service when it is on, and voice's server on Windows when
+ * The helper commands a host keeps running: the archive, the gateway and the watcher always, `chat-sync` on the Mac and,
+ * once messaging is set up, on Windows beside the bridges' runner (on the Mac, launchd's job), the agent service when it is on, and voice's server on Windows when
  * an archive exists or cloud transcription is authorized and configured, with the speech service once what `speechMode`
  * needs is installed (on the Mac, voice runs under launchd).
  */
@@ -24,6 +24,8 @@ export const supervisedOf = (host: {
   /** Calls are listened to, or some heard before still have to go (`wantsCallSound`). */
   callSound?: boolean;
   canRunVoiceServer: boolean;
+  /** Messaging is set up here: its homeserver has a config. */
+  hasHomeserver?: boolean;
   speechMode?: SpeechMode;
   windows: boolean;
 }) => hostPlatformFor(host.windows).supervised(host);

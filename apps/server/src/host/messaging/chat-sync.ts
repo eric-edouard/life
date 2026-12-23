@@ -54,7 +54,7 @@ import { readLandedChats } from "./message-translations";
 import type { NetworkReach } from "./network-reach";
 import { networkReachesOf, recordNetworkReaches } from "./network-reach";
 
-// `chat-sync` (`bun life chat-sync`, supervised on the Mac only): the one writer of `chat-changes.sqlite`, the
+// `chat-sync` (`bun life chat-sync`, supervised on both systems, on Windows once a messaging server is there): the one writer of `chat-changes.sqlite`, the
 // `chat.changed` facts his app's held poll reads. Its producers, each on its own trigger so none waits on another:
 // - Matrix `/sync` as him: typing and receipts of the bridged rooms he joined, and a copy ask for a room whose timeline
 //   moved (the archive alone copies: this never calls a store's `copy()`). Rooms become chats through each source's

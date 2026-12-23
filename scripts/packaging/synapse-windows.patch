@@ -1,8 +1,30 @@
+diff --git a/pyproject.toml b/pyproject.toml
+index 172b1c3..91944d8 100644
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -1,6 +1,7 @@
++# Changed by Life on 2026-12-23 for Windows: this build carries its own version label.
+ [project]
+ name = "matrix-synapse"
+-version = "1.164.1"
++version = "1.164.1+life.1"
+ description = "Homeserver for the Matrix decentralised comms protocol"
+ readme = "README.rst"
+ authors = [
 diff --git a/rust/src/logging/context.rs b/rust/src/logging/context.rs
-index d01223e..31bd7e8 100644
+index d01223e..d6d6a8c 100644
 --- a/rust/src/logging/context.rs
 +++ b/rust/src/logging/context.rs
-@@ -235,6 +235,7 @@ fn logcontext_error(py: Python<'_>, msg: String) -> PyResult<()> {
+@@ -13,6 +13,8 @@
+  *
+  */
+ 
++// Changed by Life on 2026-12-23 for Windows: names the library its Python function comes from.
++
+ //! Rust storage for the Synapse "current logcontext".
+ //!
+ //! The storage lives in Rust rather than in a Python `threading.local` because
+@@ -235,6 +237,7 @@ fn logcontext_error(py: Python<'_>, msg: String) -> PyResult<()> {
      Ok(())
  }
  
@@ -11,10 +33,19 @@ index d01223e..31bd7e8 100644
      /// CPython's thread identifier (`pythread.h`) — the exact value
      /// `threading.get_ident()` returns. Part of the stable ABI, but not bound
 diff --git a/rust/src/twisted_dispatch.rs b/rust/src/twisted_dispatch.rs
-index 158dd0b..7dac43c 100644
+index 158dd0b..d7f499a 100644
 --- a/rust/src/twisted_dispatch.rs
 +++ b/rust/src/twisted_dispatch.rs
-@@ -58,10 +58,6 @@
+@@ -13,6 +13,8 @@
+  *
+  */
+ 
++// Changed by Life on 2026-12-23 for Windows: a loopback connection stands in for the socket pair.
++
+ //! Run closures on the Twisted reactor thread from Tokio worker threads,
+ //! without taking the GIL on the worker.
+ //!
+@@ -58,10 +60,6 @@
  use std::{
      any::Any,
      io::{ErrorKind, Read, Write},
@@ -25,7 +56,7 @@ index 158dd0b..7dac43c 100644
      panic::{catch_unwind, AssertUnwindSafe},
      sync::{Arc, Mutex},
  };
-@@ -72,6 +68,36 @@ use pyo3::prelude::*;
+@@ -72,6 +70,36 @@ use pyo3::prelude::*;
  
  use crate::logging::context::with_logcontext;
  
@@ -62,7 +93,7 @@ index 158dd0b..7dac43c 100644
  /// A queued closure. Runs on the Twisted reactor thread.
  type DispatchedCall = Box<dyn FnOnce(Python<'_>) + Send + 'static>;
  
-@@ -82,7 +108,7 @@ pub struct TwistedDispatcher {
+@@ -82,7 +110,7 @@ pub struct TwistedDispatcher {
      /// the dispatcher has been closed, indicating the homeserver has been
      /// shutdown.
      queue: Mutex<Option<Vec<DispatchedCall>>>,
@@ -71,7 +102,7 @@ index 158dd0b..7dac43c 100644
  }
  
  impl TwistedDispatcher {
-@@ -121,13 +147,16 @@ impl TwistedDispatcher {
+@@ -121,13 +149,16 @@ impl TwistedDispatcher {
  #[pyclass(frozen)]
  pub struct TwistedDispatchReader {
      dispatcher: Arc<TwistedDispatcher>,
@@ -90,7 +121,7 @@ index 158dd0b..7dac43c 100644
      }
  
      #[pyo3(name = "logPrefix")]
-@@ -269,7 +298,7 @@ fn panic_payload_as_str(payload: &dyn Any) -> &str {
+@@ -269,7 +300,7 @@ fn panic_payload_as_str(payload: &dyn Any) -> &str {
  /// Build a connected [`TwistedDispatcher`]/[`TwistedDispatchReader`] pair.
  pub fn new_pair() -> PyResult<(Arc<TwistedDispatcher>, TwistedDispatchReader)> {
      let (read_end, write_end) =
@@ -100,11 +131,14 @@ index 158dd0b..7dac43c 100644
      // Neither end may block. The writer is a Tokio worker and the reader is
      // the Twisted reactor thread.
 diff --git a/synapse/app/phone_stats_home.py b/synapse/app/phone_stats_home.py
-index cc5ccd0..a5ad0e5 100644
+index cc5ccd0..5eb1c9f 100644
 --- a/synapse/app/phone_stats_home.py
 +++ b/synapse/app/phone_stats_home.py
-@@ -20,9 +20,9 @@
+@@ -18,11 +18,12 @@
+ # [This file includes modifications made by New Vector Limited]
  #
+ #
++# Changed by Life on 2026-12-23 for Windows: `resource` does not exist there.
  import logging
  import math
 -import resource
@@ -115,7 +149,7 @@ index cc5ccd0..a5ad0e5 100644
  
  from prometheus_client import Gauge
  
-@@ -123,7 +123,7 @@ def phone_stats_home(
+@@ -123,7 +124,7 @@ def phone_stats_home(
          # Performance statistics. Keep this early in the function to maintain reliability of `test_performance_100` test.
          #
          old = stats_process[0]
@@ -124,7 +158,7 @@ index cc5ccd0..a5ad0e5 100644
          stats_process[0] = new
  
          # Get RSS in bytes
-@@ -214,6 +214,25 @@ def phone_stats_home(
+@@ -214,6 +215,25 @@ def phone_stats_home(
      )
  
  
@@ -150,7 +184,7 @@ index cc5ccd0..a5ad0e5 100644
  def start_phone_stats_home(hs: "HomeServer") -> None:
      """
      Start the background tasks which report phone home stats.
-@@ -226,7 +245,7 @@ def start_phone_stats_home(hs: "HomeServer") -> None:
+@@ -226,7 +246,7 @@ def start_phone_stats_home(hs: "HomeServer") -> None:
      def performance_stats_init() -> None:
          _stats_process.clear()
          _stats_process.append(
@@ -160,10 +194,18 @@ index cc5ccd0..a5ad0e5 100644
  
      # Rather than update on per session basis, batch up the requests.
 diff --git a/synapse/config/key.py b/synapse/config/key.py
-index bfeeac5..55b7bf8 100644
+index bfeeac5..22c4729 100644
 --- a/synapse/config/key.py
 +++ b/synapse/config/key.py
-@@ -232,7 +232,7 @@ class KeyConfig(Config):
+@@ -19,6 +19,7 @@
+ # [This file includes modifications made by New Vector Limited]
+ #
+ #
++# Changed by Life on 2026-12-23 for Windows: paths written into the YAML config use `/`.
+ 
+ import hashlib
+ import logging
+@@ -232,7 +233,7 @@ class KeyConfig(Config):
          generate_secrets: bool = False,
          **kwargs: Any,
      ) -> str:
@@ -173,10 +215,18 @@ index bfeeac5..55b7bf8 100644
          form_secret = ""
  
 diff --git a/synapse/config/logger.py b/synapse/config/logger.py
-index 4af7362..3484b77 100644
+index 4af7362..c6cdb37 100644
 --- a/synapse/config/logger.py
 +++ b/synapse/config/logger.py
-@@ -157,7 +157,9 @@ class LoggingConfig(Config):
+@@ -19,6 +19,7 @@
+ # [This file includes modifications made by New Vector Limited]
+ #
+ #
++# Changed by Life on 2026-12-23 for Windows: paths written into the YAML config use `/`.
+ import argparse
+ import logging
+ import logging.config
+@@ -157,7 +158,9 @@ class LoggingConfig(Config):
      def generate_config_section(
          self, config_dir_path: str, server_name: str, **kwargs: Any
      ) -> str:
@@ -188,10 +238,18 @@ index 4af7362..3484b77 100644
          log_config: "%(log_config)s"
          """ % locals()
 diff --git a/synapse/media/filepath.py b/synapse/media/filepath.py
-index df637f3..4b2aa6e 100644
+index df637f3..f4563bb 100644
 --- a/synapse/media/filepath.py
 +++ b/synapse/media/filepath.py
-@@ -127,6 +127,10 @@ ALLOWED_CHARACTERS = set(
+@@ -19,6 +19,7 @@
+ # [This file includes modifications made by New Vector Limited]
+ #
+ #
++# Changed by Life on 2026-12-23 for Windows: names it treats specially are refused.
+ 
+ import functools
+ import os
+@@ -127,6 +128,10 @@ ALLOWED_CHARACTERS = set(
      + "_-"
      + ".[]:"  # Domain names, IPv6 addresses and ports in server names
  )
@@ -202,7 +260,7 @@ index df637f3..4b2aa6e 100644
  FORBIDDEN_NAMES = {
      "",
      os.path.curdir,  # "." for the current platform
-@@ -148,6 +152,10 @@ def _validate_path_component(name: str) -> str:
+@@ -148,6 +153,10 @@ def _validate_path_component(name: str) -> str:
      """
      if not ALLOWED_CHARACTERS.issuperset(name) or name in FORBIDDEN_NAMES:
          raise ValueError(f"Invalid path component: {name!r}")
@@ -213,7 +271,7 @@ index df637f3..4b2aa6e 100644
  
      return name
  
-@@ -168,10 +176,10 @@ class MediaFilePaths:
+@@ -168,10 +177,10 @@ class MediaFilePaths:
          # platform.
          assert os.path.sep not in ALLOWED_CHARACTERS
          assert os.path.altsep not in ALLOWED_CHARACTERS
@@ -229,10 +287,17 @@ index df637f3..4b2aa6e 100644
      @_wrap_with_jail_check(relative=True)
      def local_media_filepath_rel(self, media_id: str) -> str:
 diff --git a/synapse/replication/tcp/protocol.py b/synapse/replication/tcp/protocol.py
-index 489a2c7..da7b03e 100644
+index 489a2c7..b90a3e3 100644
 --- a/synapse/replication/tcp/protocol.py
 +++ b/synapse/replication/tcp/protocol.py
-@@ -24,7 +24,6 @@ protocols.
+@@ -18,13 +18,13 @@
+ # [This file includes modifications made by New Vector Limited]
+ #
+ #
++# Changed by Life on 2026-12-23 for Windows: `fcntl` does not exist there.
+ """This module contains the implementation of both the client and server
+ protocols.
+ 
  An explanation of this protocol is available in docs/tcp_replication.md
  """
  
@@ -240,7 +305,7 @@ index 489a2c7..da7b03e 100644
  import logging
  import struct
  from inspect import isawaitable
-@@ -578,6 +577,8 @@ def transport_kernel_read_buffer_size(
+@@ -578,6 +578,8 @@ def transport_kernel_read_buffer_size(
              op = SIOCINQ
          else:
              op = SIOCOUTQ
@@ -250,18 +315,21 @@ index 489a2c7..da7b03e 100644
          return size
      return 0
 diff --git a/synapse/util/daemonize.py b/synapse/util/daemonize.py
-index 63e0571..5ae05bf 100644
+index 63e0571..e551eb7 100644
 --- a/synapse/util/daemonize.py
 +++ b/synapse/util/daemonize.py
-@@ -21,7 +21,6 @@
+@@ -19,9 +19,9 @@
+ # [This file includes modifications made by New Vector Limited]
  #
+ #
++# Changed by Life on 2026-12-23 for Windows: `fcntl` does not exist there.
  
  import atexit
 -import fcntl
  import logging
  import os
  import signal
-@@ -49,6 +48,8 @@ def daemonize_process(pid_file: str, logger: logging.Logger, chdir: str = "/") -
+@@ -49,6 +49,8 @@ def daemonize_process(pid_file: str, logger: logging.Logger, chdir: str = "/") -
          with open(pid_file) as pid_fh:
              old_pid = pid_fh.read()
  
@@ -271,11 +339,14 @@ index 63e0571..5ae05bf 100644
      try:
          lock_fh = open(pid_file, "w")
 diff --git a/synapse/util/rlimit.py b/synapse/util/rlimit.py
-index 40be3ae..e42cf27 100644
+index 40be3ae..c68c0b4 100644
 --- a/synapse/util/rlimit.py
 +++ b/synapse/util/rlimit.py
-@@ -20,12 +20,17 @@
+@@ -18,14 +18,20 @@
+ # [This file includes modifications made by New Vector Limited]
  #
+ #
++# Changed by Life on 2026-12-23 for Windows: `resource` does not exist there.
  
  import logging
 -import resource
