@@ -2695,7 +2695,7 @@
       },
       "default": null,
       "info": {
-        "default": "Claude: Opus 5.5 at medium. Codex: GPT-6.3-Astra at medium. Pi: DeepSeek V4.1. Another program: its own default.",
+        "default": "Claude: Sonnet 5.6 at medium. Codex: GPT-6.3-Astra at medium. Pi: DeepSeek V4.1. Another program: its own default.",
         "effect": "Higher effort improves hard tasks at higher cost and latency; lower effort makes quick tasks faster.",
         "title": "Models and effort",
         "what": "Sets the preferred model and reasoning effort for each agent program."
