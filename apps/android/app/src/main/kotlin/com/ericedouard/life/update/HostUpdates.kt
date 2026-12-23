@@ -11,7 +11,9 @@ import com.ericedouard.life.connector.HostUpdate.Phase
 import com.ericedouard.life.connector.HostUpdateReply
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.VersionFit
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -34,6 +36,8 @@ class HostUpdates(
     @Serializable
     private data class Attempt(
         val version: String, val current: String, val began: Long, val attemptId: String? = null,
+        /** The failure he answered with Try again, by the id the computer gave it: said once more, it is no new failure. */
+        val recoveryOffer: String? = null,
     )
 
     /** Which of the two is updated next. The computer goes first, unless it already needs a newer phone: the phone he
@@ -70,7 +74,7 @@ class HostUpdates(
     var silentFor by mutableStateOf<Long?>(null)
         private set
     private var silentSince: Long? = null
-    /** The offer he just put off, until the computer shows it knows. */
+    /** The offer he just put off, or the failure he skipped, until the computer shows it knows. */
     private var putOff by mutableStateOf<Pair<String, Long>?>(null)
     private var readFrom: String? = null
     /** Moved on by each of his answers and each new pairing: a read begun before says nothing any more. */
@@ -87,7 +91,7 @@ class HostUpdates(
     val device: String get() = if (status?.platform == HostUpdate.Platform.Windows) "PC" else "computer"
 
     val isUnderWay: Boolean get() = attempt != null || sending?.starts == true || status?.isUnderWay == true
-    val hasFailed: Boolean get() = !isUnderWay && status?.hasFailed == true
+    val hasFailed: Boolean get() = !isUnderWay && !isPuttingOff && status?.hasFailed == true
 
     val phoneNeedsUpdate: Boolean get() = fit == VersionFit.PhoneTooOld || phoneOffer() != null
     val isComputerTooOld: Boolean get() = fit == VersionFit.ComputerTooOld
@@ -181,8 +185,31 @@ class HostUpdates(
         }
     }
 
-    /** The computer had time enough: from then on what it says of itself stands, whatever became of his tap. */
-    private val Attempt.isLost get() = now() - began >= GIVEN_UP_MILLIS
+    /** Refreshed for as long as it is watched. A tap of his is followed at once, whatever it was waiting for. */
+    suspend fun follow(): Nothing {
+        while (true) {
+            refresh()
+            var waited = 0L
+            do {
+                pause(SOON_MILLIS)
+                waited += SOON_MILLIS
+            } while (waited < pace)
+        }
+    }
+
+    /** Often while something moves or the computer is back any moment, seldom while nothing does. */
+    private val pace: Long
+        get() = when {
+            isUnderWay || isPuttingOff -> SOON_MILLIS
+            silentFor != null -> if (silence == Silence.Endless) IDLE_MILLIS else SOON_MILLIS
+            !hasAnswered -> SOON_MILLIS
+            isAcceptedThere -> 15_000
+            else -> IDLE_MILLIS
+        }
+
+    /** The computer had time enough, or this phone's clock was moved back: from then on what the computer says of itself
+     * stands, whatever became of his tap. */
+    private val Attempt.isLost get() = now() - began !in 0 until GIVEN_UP_MILLIS
 
     private fun answered() {
         silentSince = null
@@ -202,13 +229,15 @@ class HostUpdates(
         status = fresh
         if (fresh.lastCheckedAt != null && fresh.lastCheckedAt != before?.lastCheckedAt || fresh.offer != before?.offer) isUnconfirmed = false
         putOff?.let { (offer, until) ->
-            if (fresh.isDeferred || fresh.offer != offer || now() >= until) putOff = null
+            if (fresh.isDeferred || fresh.answerable != offer || until - now() !in 1..PUT_OFF_MILLIS) putOff = null
         }
         val asked = attempt ?: return
         // A receipt lost for good must not hide a later offer: he may answer that one.
         if (!fresh.isUnderWay && asked.isLost) return keep(null)
         val isIt = fresh.target == asked.version || fresh.attemptId != null && fresh.attemptId == asked.attemptId
-        val hasEnded = when (fresh.phase) {
+        // The computer takes his Try again a moment later, and shows the failure he answered until then.
+        val isAnswered = asked.recoveryOffer != null && fresh.recoveryOffer == asked.recoveryOffer
+        val hasEnded = !isAnswered && when (fresh.phase) {
             Phase.Updated -> fresh.current == asked.version && (fresh.target == null || isIt)
             Phase.RolledBack -> isIt && fresh.current == asked.current
             Phase.Failed, Phase.Manual -> isIt
@@ -218,13 +247,16 @@ class HostUpdates(
         if (isIt && fresh.attemptId != null && fresh.attemptId != asked.attemptId) keep(asked.copy(attemptId = fresh.attemptId))
         notice = when {
             isIt && fresh.isUnderWay -> null
-            isIt && fresh.phase == Phase.Available && now() - asked.began < 30_000 -> "Waiting for confirmation…"
+            isIt && (isAnswered || fresh.phase == Phase.Available) && now() - asked.began < 30_000 -> "Waiting for confirmation…"
             else -> UNCONFIRMED
         }
     }
 
+    /** The id his answer is bound to: an offer's, or a failure's. */
+    private val HostUpdate.answerable get() = offer ?: recoveryOffer
+
     /** Whether he may answer `shown`, on screen now, so. */
-    fun allows(action: Action, shown: HostUpdate): Boolean = 
+    fun allows(action: Action, shown: HostUpdate): Boolean =
         !isUnderWay && sending == null && silentFor == null && shown.answer(action) != null && !isPuttingOff
 
     /** His answer to the update he sees: sent once. Until the computer says what came of it, nothing is claimed. */
@@ -234,13 +266,15 @@ class HostUpdates(
         if (this.pairing() != pairing || status != shown || !allows(action, shown) || answer == null) return
         sending = action
         val began = ++turn
-        if (action.starts) shown.target?.let { keep(Attempt(it, shown.current, now(), shown.attemptId)) }
+        if (action.starts) shown.target?.let { keep(Attempt(it, shown.current, now(), shown.attemptId, shown.recoveryOffer)) }
         val reply = ask(pairing, answer)
         if (began != turn) return
         sending = null
         turn++
         when (reply) {
-            HostUpdateReply.Received -> if (!action.starts) shown.offer?.let { putOff = it to now() + 30_000 }
+            HostUpdateReply.Received -> if (!action.starts) shown.answerable?.let { putOff = it to now() + PUT_OFF_MILLIS }
+            // Nothing left this phone, so nothing started: he may tap again.
+            HostUpdateReply.NotSent -> keep(null)
             HostUpdateReply.Stale, HostUpdateReply.Unavailable -> {
                 keep(null)
                 status = null
@@ -275,8 +309,11 @@ class HostUpdates(
 
     private suspend fun ask(pairing: String, answer: String?): HostUpdateReply? = try {
         exchange(pairing, answer)
-    } catch (_: LifeError) {
-        null
+    } catch (e: LifeError) {
+        // Stopped here, as he left the page: that says nothing of the computer.
+        currentCoroutineContext().ensureActive()
+        val hasStayed = e == LifeError.KeyUnusable || e == LifeError.UnknownPhone || e == LifeError.NotPaired || e is LifeError.Failed && !e.hasGone
+        if (answer != null && hasStayed) HostUpdateReply.NotSent else null
     }
 
     private fun kept(): Attempt? = prefs.getString(NAME, null)?.let { runCatching { Json.decodeFromString<Attempt>(it) }.getOrNull() }
@@ -294,6 +331,9 @@ class HostUpdates(
         const val NAME = "hostUpdate"
         private const val UNCONFIRMED = "The update isn’t confirmed yet. Life keeps checking."
         private const val GIVEN_UP_MILLIS = 600_000L
+        private const val PUT_OFF_MILLIS = 30_000L
+        private const val SOON_MILLIS = 5_000L
+        private const val IDLE_MILLIS = 60_000L
         /** The computer's own look takes up to a dozen seconds. */
         private const val CHECK_TRIES = 13
     }
