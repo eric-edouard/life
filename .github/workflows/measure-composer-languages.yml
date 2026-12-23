@@ -7,7 +7,7 @@ permissions:
 jobs:
   measure:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -15,7 +15,7 @@ jobs:
       - run: pipx install uv
       - run: uv sync --frozen
         working-directory: apps/voice-identity
-      - run: uv run --frozen --with pyarrow --with fsspec --with aiohttp --with requests python measure_languages.py en_us th_th accented:0
+      - run: uv run --frozen --with pyarrow --with fsspec --with aiohttp --with requests python measure_languages.py en_us th_th accented:0 it_it pt_br
         working-directory: apps/voice-identity
         env:
           MODEL_DIR: ${{ runner.temp }}/models
@@ -23,5 +23,5 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: rows-english-thai
+          name: rows-languages
           path: apps/voice-identity/rows.jsonl
