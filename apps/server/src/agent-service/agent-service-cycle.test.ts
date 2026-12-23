@@ -292,6 +292,30 @@ test("agent-service-freeze-names-its-read: a slow step's line says which of its 
   expect(span).not.toHaveProperty(["n.people"]);
 });
 
+test("agent-service-freeze-names-its-read: a system that can't say what the process used stops no step, and the line goes without it", async () => {
+  let at = 0;
+  spyOn(performance, "now").mockImplementation(() => at);
+  spyOn(process, "resourceUsage").mockImplementation(() => {
+    throw new Error("not supported");
+  });
+  await runAlone([
+    {
+      after: [],
+      isGuard: true,
+      name: "test_no_usage",
+      run: () => {
+        at += 2000;
+      },
+    },
+  ]);
+  const span = logEvents<Record<string, unknown>>(
+    logFileOf(lifeClock().toISOString()),
+    "perf.span"
+  ).find((e) => e.op === `${TICK_STEP}test_no_usage`);
+  expect(span).toMatchObject({ lateMs: 1900, ms: 2000, ok: true });
+  expect(span).not.toHaveProperty("cpuMs");
+});
+
 test("agent-service-tick-step-fails-past-midnight: a step failing with the same error past UTC midnight logs once more, in the new day's log", async () => {
   const errorsOn = (day: string) =>
     logEvents<{ step: string }>(logFileOf(day), "run.error").filter(

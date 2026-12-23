@@ -153,12 +153,23 @@ const BEAT_MS = 100;
 /** The shortest part of a slow phase its line names (`lap`). */
 const LAP_MS = 50;
 
+/** What the process has used so far; nothing where the system can't say, so measuring never stops a phase. */
+const readUsage = () => {
+  try {
+    const { majorPageFault, systemCPUTime, userCPUTime } =
+      process.resourceUsage();
+    return { cpuMs: (userCPUTime + systemCPUTime) / 1000, majorPageFault };
+  } catch {
+    return null;
+  }
+};
+
 /** Times a phase from here: its length, and its longest freeze (`lateMs`: how late a timer came at worst, the process answering nobody meanwhile). */
 function timePhase() {
   const start = performance.now();
   let last = start;
   let lateMs = 0;
-  const before = process.resourceUsage();
+  const before = readUsage();
   const beat = () => {
     const at = performance.now();
     lateMs = Math.max(lateMs, at - last - BEAT_MS);
@@ -168,18 +179,16 @@ function timePhase() {
   return () => {
     clearInterval(beats);
     beat();
-    const used = process.resourceUsage();
+    const used = readUsage();
     return {
-      cpuMs: Math.round(
-        (used.userCPUTime +
-          used.systemCPUTime -
-          before.userCPUTime -
-          before.systemCPUTime) /
-          1000
-      ),
+      ...(before && used
+        ? {
+            cpuMs: Math.round(used.cpuMs - before.cpuMs),
+            pageFaults: used.majorPageFault - before.majorPageFault,
+          }
+        : {}),
       lateMs: Math.round(lateMs),
       ms: last - start,
-      pageFaults: used.majorPageFault - before.majorPageFault,
     };
   };
 }
