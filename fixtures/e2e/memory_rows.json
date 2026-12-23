@@ -25,7 +25,8 @@
           },
           {
             "what": "Saved to memory",
-            "savedWords": "I like window seats"
+            "savedWords": "I like window seats",
+            "ref": "msg:told-life|told-life:2026-11-17T17:45:00.000Z"
           },
           {
             "what": "Added to-do \"Book the train\""

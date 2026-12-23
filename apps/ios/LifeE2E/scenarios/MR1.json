@@ -8,7 +8,8 @@
       "reads": {
         "read_life_conversation": "e2e/memory_rows.json",
         "read_instructions": "wire/life/read_instructions.json",
-        "read_settings": "design/read_settings.json"
+        "read_settings": "design/read_settings.json",
+        "delete_from_memory": "wire/life/delete_from_memory.saved_line.json"
       }
     }
   ],

@@ -12,14 +12,17 @@ import XCTest
 
     private func opens(in appearance: XCUIDevice.Appearance) {
         XCUIDevice.shared.appearance = appearance
-        launch("MR1")
+        launch("MR1", extraArguments: ["-appearance", appearance == .light ? "Light" : "Dark"])
         let saved = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "I like window seats")).firstMatch
         appears(saved, "the saved words' row")
         keep("1 rows")
         saved.tap()
         Thread.sleep(forTimeInterval: 1)
         keep("2 saved words")
-        launch("MR1")
+        app.buttons["Remove"].firstMatch.tap()
+        Thread.sleep(forTimeInterval: 1.5)
+        keep("4 what goes with it")
+        launch("MR1", extraArguments: ["-appearance", appearance == .light ? "Light" : "Dark"])
         let rule = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Keep quiet")).firstMatch
         appears(rule, "the instruction's row")
         rule.tap()
