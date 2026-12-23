@@ -88,9 +88,22 @@ public struct DataRecipient: Identifiable, Equatable, Sendable {
         }
     }
 
-    private static let products = ["claude": "Claude", "claudeAgent": "Claude", "codex": "ChatGPT"]
+    private static let names: [KnownProduct: String] = [
+        .claude: "Claude", .chatgpt: "ChatGPT", .openRouter: "OpenRouter", .antigravity: "Antigravity",
+        .cursor: "Cursor", .openCode: "OpenCode", .pi: "Pi", .kiro: "Kiro", .grok: "Grok", .gemini: "Gemini",
+    ]
     /// What to call an account Life has no name for: its maker's product, never its id.
-    public static func product(ofAccount id: String) -> String { products[id] ?? "Another AI" }
+    public static func product(ofAccount id: String) -> String {
+        KnownProduct(id: id).flatMap { names[$0] } ?? "Another AI"
+    }
+
+    /// Who really receives what an account is sent, by what runs it and never by its name: he may call a Codex account
+    /// "Claude". Nil when this app can't tell, and for OpenCode and Pi, which pass it on to any company he set: such an
+    /// account is a recipient of its own.
+    private static func company(ofAccount id: String, in overview: AIAccountsOverview?) -> KnownProduct? {
+        let runner = overview?.runner(ofAccount: id) ?? KnownProduct(id: id)
+        return runner == .openCode || runner == .pi ? nil : runner
+    }
 
     public static let speechKeys = ["voice.transcriber", "phone.dictation", "voice.heyLifeTranscriber"]
     public static let reportKeys = ["reporting.diagnostics", "reporting.analytics", "reporting.setup"]
@@ -102,13 +115,18 @@ public struct DataRecipient: Identifiable, Equatable, Sendable {
         var recipients = overview.map { ai($0) } ?? []
         var unknown = overview == nil ? ["your AI"] : []
         if view.setting("agentService.scopes")?.isUnavailable == true { unknown.append("AI for some projects") }
-        // One company is one recipient, whichever of his logins it works on.
+        // One company is one recipient, whichever of his logins it works on and whatever he calls them.
         for id in otherAgents(view, agents) where !recipients.contains(where: { $0.id == id }) {
             let used = [overview?.askLife.instanceId, overview?.agents.instanceId]
             guard !used.contains(id) else { continue }
             let label = agents?.choices.label(of: id) ?? id
-            let name = label == id ? product(ofAccount: id) : label
-            guard !recipients.contains(where: { $0.name == name && $0.runsAgents }) else { continue }
+            let company = company(ofAccount: id, in: overview)
+            if let company,
+                recipients.contains(where: { $0.runsAgents && self.company(ofAccount: $0.id, in: overview) == company })
+            {
+                continue
+            }
+            let name = company.flatMap { names[$0] } ?? (label == id ? product(ofAccount: id) : label)
             recipients.append(
                 DataRecipient(
                     id: id, name: name, kind: .someAgents, gets: "Some agents’ work",
@@ -159,10 +177,13 @@ public struct DataRecipient: Identifiable, Equatable, Sendable {
     private static func ai(_ overview: AIAccountsOverview) -> [DataRecipient] {
         var merged: [(id: String, name: String, jobs: [AccountShare.Job])] = []
         for share in AccountShare.of(overview, spending: nil) {
-            if let same = merged.firstIndex(where: { $0.name == share.name }) {
+            let company = company(ofAccount: share.id, in: overview)
+            if let company,
+                let same = merged.firstIndex(where: { self.company(ofAccount: $0.id, in: overview) == company })
+            {
                 merged[same].jobs += share.jobs
             } else {
-                merged.append((share.id, share.name, share.jobs))
+                merged.append((share.id, company.flatMap { names[$0] } ?? share.name, share.jobs))
             }
         }
         return merged.map { account in
@@ -194,11 +215,15 @@ public struct DataRecipient: Identifiable, Equatable, Sendable {
 }
 
 extension AIAccountsOverview {
-    /// What an account is, by what runs it, else by its id (a signed-out one may not be listed), and only then by its
-    /// name: his own name for it ("Work") says nothing.
-    public func product(ofAccount id: String, named name: String) -> KnownProduct? {
+    /// What runs an account, by its driver, else by its id: a signed-out one may not be listed.
+    func runner(ofAccount id: String) -> KnownProduct? {
         let runs = id == AccountShare.memoryID ? memory.engine : accounts?.first { $0.instanceId == id }?.driver
-        return KnownProduct(id: runs) ?? KnownProduct(id: id) ?? KnownProduct(appName: name)
+        return KnownProduct(id: runs) ?? KnownProduct(id: id)
+    }
+
+    /// What an account is, by what runs it, and only then by its name: his own name for it ("Work") says nothing.
+    public func product(ofAccount id: String, named name: String) -> KnownProduct? {
+        runner(ofAccount: id) ?? KnownProduct(appName: name)
     }
 }
 
