@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { LifeCommand } from "../../core/life-processes";
 import { SETUP_PAGE_FILE } from "../../core/platform";
 import { notDone } from "../../core/refused";
+import { powershellCommandOf } from "../../core/windows-powershell";
 import { windowsCloudFolders } from "./backup-windows";
 import { openInBrowser, setupPageUrlOf } from "./children";
 import {
@@ -48,14 +49,10 @@ export const WINDOWS_HOST: HostPlatform = {
   defaultArgs: (args) => (args.length === 0 ? ["supervise"] : args),
   claudeSignIn: {
     checksProgram: true,
-    installArgs: [
-      "powershell",
-      "-NoProfile",
-      "-ExecutionPolicy",
-      "Bypass",
-      "-Command",
+    installArgs: powershellCommandOf(
       "irm https://claude.ai/install.ps1 | iex",
-    ],
+      ["-ExecutionPolicy", "Bypass"]
+    ),
     isLoginDirNamed: true,
     isPageCaught: false,
     loginArgs: ["--claudeai"],
@@ -68,7 +65,7 @@ export const WINDOWS_HOST: HostPlatform = {
   hearsDictation: false,
   keepsVoice: "supervisor",
   localSpeechNeedsLanguages: true,
-  opensImports: false,
+  importsRecordings: false,
   phoneNeedsReachableAddress: true,
   runsEmbedder: false,
   signsInToSites: false,

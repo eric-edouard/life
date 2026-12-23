@@ -20,7 +20,7 @@ struct BackupStep: View {
         }
     }
 
-    /// A key he hasn't saved is on its way, or can't be read yet: no answer says it is done, and he can leave it for later.
+    /// A key he hasn't saved is on its way, or can't be read yet: no answer says it is done.
     private var unread: some View {
         SetupPage(setup: setup, answer: nil, act: {}) {
             Part(at: 0) { Question("Your recovery key") }

@@ -157,16 +157,17 @@ export function withFailures(
 export const trayMessageOf = (menu: TrayMenu, diagnostics: Diagnostics) =>
   JSON.stringify({ ...menu, diagnostics });
 
-/** The steps a tray click can ask the supervisor for: the menu's own five. */
+/** The steps a tray click can ask the supervisor for: the menu's own six. */
 export type TrayClick =
   | "agent-accounts"
+  | "open-life"
   | "pair-an-app"
   | "quit"
   | "set-up-life"
   | "teach-your-voice";
 
 const CLICK =
-  /^\{"click":"(agent-accounts|pair-an-app|quit|set-up-life|teach-your-voice)"\}$/;
+  /^\{"click":"(agent-accounts|open-life|pair-an-app|quit|set-up-life|teach-your-voice)"\}$/;
 
 /** The step a line from the tray asks for, or none when it is not a click of its own. */
 export function clickOf(line: string): TrayClick | undefined {

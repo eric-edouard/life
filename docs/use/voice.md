@@ -87,7 +87,7 @@ background speech), so an unprovisioned computer runs no training and downloads 
    If you choose cloud speech for other languages, Life uses OpenRouter and asks you to connect it if needed.
    Continue to start voice and turn on **Pendant**.
    Life.app runs voice on this Mac from then on, even while Life is closed. To bring recordings
-   from another Mac, choose **Imports** → **Voice recordings…** in Life’s menu.
+   from another Mac, open Life, choose **Pendant**, then **Import recordings**.
 2. Setup's last step shows a QR code (later: **Pair an app…** in Life's menu). Scan it with your iPhone's
    Camera: one scan pairs the phone with Life and with voice.
 

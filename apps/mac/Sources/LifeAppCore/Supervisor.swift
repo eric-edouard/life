@@ -99,6 +99,8 @@ public final class Supervisor {
     private var voiceRefreshNumber = 0
     /// Voice's jobs may be stopped or out of date: each pass tries again until a refresh works.
     private var isVoiceStale = false
+    /// A backup's recovery key is being made or is on setup's page unsaved: stopping the app now would lose it.
+    var isRecoveryKeyWaiting = false
     public var loginItemNeedsApproval = false
     public var onOpenAtLogin: ((Bool) -> Void)?
     public var onOpenLoginItems: (() -> Void)?
@@ -495,7 +497,7 @@ public final class Supervisor {
 
     public var canDrain: Bool {
         updateWorkers != nil && !isReading && nightly?.isRunning != true && info?.importRunning != true
-            && voiceRefresh == nil && handoffs.isEmpty
+            && voiceRefresh == nil && handoffs.isEmpty && !isRecoveryKeyWaiting
     }
 
     /// A routine refresh ends within seconds: it is waited for briefly, so it never costs an update he asked for.

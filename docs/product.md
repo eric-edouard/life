@@ -210,6 +210,9 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   stops): each other change inline with a calm tick (folding past 3 behind "Show N more"), and "Saved to memory"
   collapsed below them (tap to read the exact words kept, in order; owner's pick of 17 Dec 2026). Receipts come from
   the writers, never model text, and persist with the turn across history reads.
+- When he opens the app on the thread (not a glance at Control Center, and not while he types, dictates or reads further up), Life may have put one short message there, at most once a day: the one to three
+  things that matter now, each a link to its record, as an ordinary message of Life's. Often there is none. It never
+  notifies, scrolls or covers the thread, and "yes, do that" answers it.
 - The thread is chat-first. Asks and matters in it are text links (`ChatLinkRow`), never cards. A tapped ask, matter
   or person opens full screen over the thread with a blurred backdrop, zoomed from the centre, swiped sideways to close,
   the thread's scroll kept.

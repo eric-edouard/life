@@ -199,7 +199,9 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
 - `ask_life` (his token, over the door's loopback, keeping nothing but the files he attached, uploaded first by `POST /files`; with `matter`, his words told by code to
   that matter's worker; with `wakeStart`, a "Hey Life" wake's words his phone sent, verbatim: the live words by his tap in its bubble, or by itself at his
   speech end only the words the paired computer verified as his (`POST /dictation/hey-life/verified`, the owner's rulings of 21 Dec 2026), asked once per wake, his phone only: the pendant's asks of
-  what he said from that wake to that send then open no entry, and what he said after it is asked on its own)
+  what he said from that wake to that send then open no entry, and what he said after it is asked on its own); with `opened` alone, his phone only, his app opened on the thread (a cold launch or back from the background, his field and thread at rest: `LifeThread.opened`): writes at most one entry a day,
+  Life's first message (`speakFirstOnOpen`), prepared by a call with no tools (`prepareFirstMessage`), its records re-read
+  first and refused when closed, deleted or changed since; no turn, no push, no act
 - `change_directory_entry`; `delete_from_memory` (his token, or the main session through the agent tool server on his words; preview,
   then the write on its digest; an instruction by its `ins_…`)
 - `apply_owner_instruction` (his token, his screen's tap included, `via: "tap"`; or the main session through the agent tool server on his
@@ -257,6 +259,10 @@ local key on the public port (`docs/architecture.md`, "Pages").
 One exception, on Windows: setup's page (`host/windows/setup-server.ts`, its files under `setup/`) on 127.0.0.1, on a port
 of the system's choosing, behind the local key, with its own `Host` and the page's own origin checked. It serves setup's
 own files and reads, and runs setup's commands and nothing else (`isSetupCommand`). Never a page for anything but him.
+Life's window (`/overview`, `overview/`) is a page of the same server, under the same checks: it passes on the gateway's
+three overview reads, runs only what an `OverviewAction` names (`overview-actions.ts`: setup's commands, setup's pages,
+starting a stopped part again) and imports an export he gives it. It never sends, deletes or shows a word as markup, and
+no action of it is an agent's.
 
 ## Life signs its own tokens
 

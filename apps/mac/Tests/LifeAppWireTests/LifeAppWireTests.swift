@@ -319,3 +319,21 @@ func setupReportStatusDecodes() throws {
     #expect(HelperRead.parse(SetupReportStatus.self, code: 0, out: #""unknown""#) == .failure(.decode))
     #expect(HelperRead.parse(SetupReportStatus.self, code: 1, out: #""on""#) == .failure(.exited))
 }
+
+@Test("overview-from-a-newer-host: a health and a button this app does not know still draw their node")
+func overviewReadsWhatItDoesNotKnow() throws {
+    func node(health: String, action: String) throws -> OverviewState.Node {
+        let json = """
+            {"id":"notes","name":"Notes","icon":"notes","group":0,"health":"\(health)","line":"Today","arrived":1,
+            "status":"Working","about":"","facts":[],"accounts":[],"recentTitle":null,"recent":[],"privacy":null,
+            "action":\(action)}
+            """
+        return try JSONDecoder.life().decode(OverviewState.Node.self, from: Data(json.utf8))
+    }
+    let known = try node(health: "broken", action: #"{"does":{"kind":"permission"},"words":"Allow"}"#)
+    #expect(known.health == .broken && known.action?.does == .permission && known.action?.words == "Allow")
+    let newer = try node(health: "resting", action: #"{"does":{"kind":"sing"},"words":"Sing"}"#)
+    #expect(newer.health == .unknown && newer.action == nil && newer.status == "Working")
+    let none = try node(health: "ok", action: "null")
+    #expect(none.action == nil)
+}

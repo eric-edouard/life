@@ -12,6 +12,7 @@ Life starts every time you sign in. It carries its own git, Google command line,
 nothing else.
 
 Click the **L** to see how Life is doing: its rows, with **Try again** under a failure of Life's own,
+**Open Life** for the map of what comes in and what Life does with it,
 **Imports** to add voice recordings exported from another Life,
 **Voice** to export your recordings to a folder,
 **AI accounts…** to sign in the AI accounts your agents run on,
@@ -19,6 +20,15 @@ Click the **L** to see how Life is doing: its rows, with **Try again** under a f
 **Pair an app…** to pair your phone or another app,
 **Teach Life your voice…** so “Hey Life” answers you alone,
 and **Quit Life**. While something needs you, the **L** carries a flag.
+
+## See what Life does
+
+**Open Life** shows your sources on the left, this PC in the middle and what Life does on the right. Choose anything for
+its details and its one button. A red line stops short of this PC: something there needs you. **Activity** lists what Life
+did, newest first. Choose a line to read what is behind it.
+
+To import your past ChatGPT or Claude conversations, choose **ChatGPT** or **Claude**, then **Add a file**
+(**Add newer file** once you imported one). Drop the .zip you got by email. Life says what is new in it first and reads nothing until you choose **Import**.
 
 ## Sign in with Claude
 

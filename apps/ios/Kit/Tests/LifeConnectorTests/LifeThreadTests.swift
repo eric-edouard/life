@@ -118,6 +118,80 @@ private func holdReply(_ life: FakeLife) -> (hasStarted: () -> Bool, release: ()
     await warm.value
 }
 
+private let fieldAtRest = ComposerRest(text: "", isFocused: false, isDictating: false, hasAttachments: false)
+
+/// A thread in front with Life in reach, whose every opening Life answers `spoke`.
+@MainActor private func threadInFront(_ life: FakeLife, spoke: Bool = true) -> LifeThread {
+    life.asked = { _ in #"{"done":true,"spoke":\#(spoke)}"# }
+    let thread = LifeThread(api: life)
+    (thread.canReconnect, thread.isOnMainThread) = (true, true)
+    return thread
+}
+
+@MainActor @Test func openingTheAppReadsTheThreadAgainOnlyWhenLifeSpoke() async throws {
+    let life = FakeLife()
+    let thread = threadInFront(life)
+    let reads = Mutex(0)
+    thread.refreshConversation = { reads.withLock { $0 += 1 } }
+    await thread.opened(field: fieldAtRest)
+    #expect(life.askedRequests.withLock { $0 } == [.opened])
+    #expect(reads.withLock { $0 } == 1 && thread.entries.isEmpty)
+    life.asked = { _ in #"{"done":true,"spoke":false}"# }
+    thread.wentToBackground()
+    await thread.opened(field: fieldAtRest)
+    life.asked = { _ in throw MCPError.offline }
+    thread.wentToBackground()
+    await thread.opened(field: fieldAtRest)
+    #expect(life.askedRequests.withLock { $0.count } == 3)
+    #expect(reads.withLock { $0 } == 1 && thread.entries.isEmpty)
+}
+
+@MainActor @Test func onlyALaunchOrAReturnFromTheBackgroundIsAnOpening() async throws {
+    let life = FakeLife()
+    let thread = threadInFront(life, spoke: false)
+    await thread.opened(field: fieldAtRest)
+    // Inactive and active again: Control Center, a system prompt, the app switcher.
+    await thread.opened(field: fieldAtRest)
+    #expect(life.askedRequests.withLock { $0.count } == 1)
+    thread.wentToBackground()
+    await thread.opened(field: fieldAtRest)
+    await thread.opened(field: fieldAtRest)
+    #expect(life.askedRequests.withLock { $0.count } == 2)
+}
+
+@MainActor @Test func anOpeningTellsNothingWhileHeIsDoingSomething() async throws {
+    let busyFields = [
+        ComposerRest(text: "Call", isFocused: false, isDictating: false, hasAttachments: false),
+        ComposerRest(text: "", isFocused: true, isDictating: false, hasAttachments: false),
+        ComposerRest(text: "", isFocused: false, isDictating: true, hasAttachments: false),
+        ComposerRest(text: "", isFocused: false, isDictating: false, hasAttachments: true),
+    ]
+    for field in busyFields {
+        let life = FakeLife()
+        await threadInFront(life).opened(field: field)
+        #expect(life.askedRequests.withLock { $0.isEmpty })
+    }
+    let busyThreads: [@MainActor (LifeThread) -> Void] = [
+        { $0.isOnMainThread = false },
+        { $0.isAtBottom = false },
+        // His last ask pinned at the top with a short answer: at the bottom by measure, not resting there.
+        { $0.keepsBottomOnGrowth = false },
+        { $0.scroll.go(.entry(UUID())) },
+    ]
+    for become in busyThreads {
+        let life = FakeLife()
+        let thread = threadInFront(life)
+        become(thread)
+        await thread.opened(field: fieldAtRest)
+        #expect(life.askedRequests.withLock { $0.isEmpty })
+        // The opening is used: nothing is told later in the same visit.
+        (thread.isOnMainThread, thread.isAtBottom, thread.keepsBottomOnGrowth) = (true, true, true)
+        thread.scroll = ThreadScroll()
+        await thread.opened(field: fieldAtRest)
+        #expect(life.askedRequests.withLock { $0.isEmpty })
+    }
+}
+
 @MainActor @Test func anAskGetsItsAnswerAndAnOfflineOneWaits() async throws {
     let life = FakeLife()
     life.asked = { progress in

@@ -248,6 +248,19 @@ import Testing
         await pairing.setup.refresh()
         #expect(pairing.setup.step == .backup && pairing.setup.backupKey == "MADE-UP-KEY")
         #expect(pairing.asked.isEmpty)
+
+        // A key made just now, which the helper's last answer doesn't know yet.
+        let fresh = try VoiceHelper(paired: false)
+        defer { fresh.close() }
+        fresh.setup.sources = ["voice"]
+        await fresh.setup.refresh()
+        fresh.setup.backupKey = "MADE-UP-KEY"
+        fresh.setup.jump(to: .pair)
+        fresh.setup.enterPair()
+        fresh.replay.info = try answer(started: true, paired: true, wanted: [])
+        await fresh.setup.refresh()
+        try await fresh.until { fresh.setup.step == .backup }
+        #expect(fresh.setup.closingState == nil && fresh.asked.isEmpty)
     }
 
     @Test("teach-voice-late-backup-key: a backup that lands while he teaches his voice shows its key, then comes back")
