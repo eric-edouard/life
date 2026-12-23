@@ -1,6 +1,5 @@
 import { clock, HOUR } from "../../core/clock";
 import type { StoreShape } from "../../core/sqlite";
-import { StoreShapeError } from "../../core/sqlite";
 import {
   ARCHIVE,
   incomingArchived,
@@ -80,15 +79,12 @@ export function portalOf(
   return rooms.get(room);
 }
 
-/** A bridge's portals by room; none from a bridge on another schema (its chats open at the app's root). */
+/** A bridge's portals by room; none from one that can't be read: its chats open at the app's root, and a page is still read. */
 function portalRowsOf(bridge: string, bridges: string) {
   try {
     return readPortalRows(bridge, bridges);
-  } catch (error) {
-    if (error instanceof StoreShapeError) {
-      return [];
-    }
-    throw error;
+  } catch {
+    return [];
   }
 }
 
