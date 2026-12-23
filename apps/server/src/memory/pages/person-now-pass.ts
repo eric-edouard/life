@@ -62,7 +62,10 @@ const Row = z
     text: Words,
     title: Words.min(1),
   })
-  .refine((r) => r.kind !== "coming" || r.date !== null, "coming needs a date");
+  // Ahead with only a month told ("in February"): one such row never costs the page.
+  .transform((r) =>
+    r.kind === "coming" && r.date === null ? { ...r, kind: "open" as const } : r
+  );
 const LatelyDay = z.object({
   date: z.iso.date(),
   /** Covered on his phone until he taps it; a reply that leaves it out reads as private. */
