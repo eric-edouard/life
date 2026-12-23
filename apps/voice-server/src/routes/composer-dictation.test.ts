@@ -9,6 +9,7 @@ import {
   pendantOgg,
   speechServices,
   spokenTurn,
+  spokenPhrase,
   spokenWord,
   testDb,
 } from "../test-support/testing";
@@ -201,8 +202,8 @@ describe("composer remote MAI dictation", (): void => {
           await release.promise;
           return Response.json({
             durationSeconds: SHORT_SECONDS,
-            languages: ["en"],
             models: {},
+            phrases: [spokenPhrase("en")],
             words: [spokenWord(0, "Survived")],
           });
         },

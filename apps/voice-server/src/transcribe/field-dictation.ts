@@ -10,7 +10,6 @@ import { randomUUID } from "node:crypto";
 
 import { clock } from "@life/server/src/core/clock";
 import { digest } from "@life/server/src/core/hash";
-import { LOCAL_SPEECH_LANGUAGES } from "@life/server/src/core/local-speech-languages";
 import type { Db } from "@voice/db";
 
 import { blockKeyterms, record, switches } from "../store/index";
@@ -18,7 +17,12 @@ import type { TranscriptionConfig } from "./config";
 import { hearFirst, hearRouted, textFrom } from "./hear-routed";
 import type { JobWorker } from "./jobs";
 import { transcribeComposerRemote } from "./mai";
-import { transcribeComposer, withDictationPriority } from "./speech-service";
+import { isLocalPhrase, phrasesField } from "./route-turns";
+import {
+  transcribeComposer,
+  withDictationPriority,
+  type Phrase,
+} from "./speech-service";
 
 // The owner waits at the field: a MAI slot frees when any send ends, and dictation goes first.
 const SLOT_WAIT_MS = 60_000;
@@ -28,6 +32,8 @@ interface DictationOptions {
   isPreview?: boolean;
   /** The composer's own recording, heard on from its last preview; never the pendant's "Hey Life" words. */
   isResumable?: boolean;
+  /** What the composer's first hearing said of its phrases, for the event. */
+  phrases?: Phrase[];
   signal?: AbortSignal;
 }
 type Hearing = (
@@ -107,8 +113,10 @@ export function fieldDictation({
   async function hear(
     bytes: Uint8Array,
     seconds: number,
-    since: number
+    since: number,
+    options?: DictationOptions
   ): Promise<Said> {
+    const phrases = options?.phrases ? phrasesField(options.phrases) : {};
     const { signal } = new AbortController();
     const sentAt = performance.now();
     const said = await withDictationPriority(() =>
@@ -133,7 +141,12 @@ export function fieldDictation({
       totalMs: Math.round(performance.now() - since),
     };
     if (said.routed.length === 0) {
-      record(db, "dictation.heard", { route: "local", seconds, ...timings });
+      record(db, "dictation.heard", {
+        ...phrases,
+        ...timings,
+        route: "local",
+        seconds,
+      });
       return { text: said.text };
     }
     const required = said.route === "mai" ? "mai" : "hybrid";
@@ -156,6 +169,7 @@ export function fieldDictation({
           if (outcome.kind === "heard") {
             record(db, "dictation.heard", {
               billableSeconds: outcome.billableSeconds,
+              ...phrases,
               route: said.route,
               seconds,
               unheard: outcome.unheard,
@@ -205,20 +219,22 @@ export const composerDictation = ({
               message: "local speech service unavailable",
             };
       }
-      const { languages, words } = result.answer;
-      const isLocal = (language: string): boolean =>
-        LOCAL_SPEECH_LANGUAGES.some(([code]) => code === language);
+      const { phrases, words } = result.answer;
       // One stretch in another language is enough for the turn by turn hearing, where MAI hears it.
       if (
         hybridFinal &&
-        !languages.every(isLocal) &&
+        !phrases.every(isLocalPhrase) &&
         switches().transcriber === "hybrid" &&
         config.LIFE_CLOUD_SPEECH_SCOPE === "hybrid"
       ) {
-        return await hybridFinal(bytes, seconds, since, options);
+        return await hybridFinal(bytes, seconds, since, {
+          ...options,
+          phrases,
+        });
       }
-      const isSupported = languages.length === 0 || languages.some(isLocal);
+      const isSupported = phrases.length === 0 || phrases.some(isLocalPhrase);
       record(db, "dictation.heard", {
+        ...(isPreview ? {} : phrasesField(phrases)),
         preview: isPreview,
         route: "local",
         seconds,
