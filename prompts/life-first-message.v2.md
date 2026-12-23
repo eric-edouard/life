@@ -19,6 +19,7 @@ The user message:
 - `now` (with its weekday) and `today`: local time.
 - `situation`: where {{owner}} stands, as Life last wrote it.
 - `matters`: what Life follows. `next` is what moves it now, `open` its open steps, `last` its newest step, `waitsFor` what it waits on, `asleepUntil` when nothing is expected before then, `putOff` when {{owner}} said later, `uncertain` when Life only infers it.
+- `waitingForAnswer`: drafts and decisions {{owner}}'s agents have ready, each waiting for {{owner}}'s answer until `waitsUntil`. Nothing in it is done, and a `draft` is not sent. A "today", "tomorrow" or weekday in its words counts from `askedAt`. They already wait where {{owner}} can answer them: bring one up only when it earns its place among the one to three things, never because it waits.
 - `owed`: what {{owner}} said or was asked to do that no matter holds.
 - `noted`: what Life noticed since yesterday that is on none of these.
 - On every step and note, `recordedOn` is the day it was said or seen, never when it is due. `due` is only ever a date: an hour stands in `text` alone. A "today", "tomorrow" or weekday in `text` counts from `recordedOn`: "tomorrow", recorded yesterday, is today.

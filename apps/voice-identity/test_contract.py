@@ -490,6 +490,8 @@ class DictatePriorityAndSlicing(unittest.TestCase):
         orig_lang = app.language
         app.language = lambda models, samples: (lang_calls.append(len(samples)) or "en", {"en": 0.99, "fr": 0.01, "th": 0.0})
         self.addCleanup(setattr, app, "language", orig_lang)
+        self.addCleanup(setattr, app, "levels_of", app.levels_of)
+        app.levels_of = lambda samples: [0.0] * int(len(samples) / app.SAMPLE_RATE / app.LEVEL_SECONDS)
 
         class FakeParakeet:
             def tokens(self, samples):

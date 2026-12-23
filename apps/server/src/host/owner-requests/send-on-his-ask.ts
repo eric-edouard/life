@@ -8,7 +8,10 @@ import { clock } from "../../core/clock";
 import { isSendable } from "../../memory/asks/draft";
 import { effectOf } from "../../memory/matters/instructions";
 import { draftPersonOf } from "../../memory/owner-requests/draft-ask";
-import { requestInstructionsOf } from "../../memory/owner-requests/owner-request-problems";
+import {
+  requestInstructionsOf,
+  withDraftPerson,
+} from "../../memory/owner-requests/owner-request-problems";
 import { TURNED_AWAY } from "../../memory/owner-requests/send-outcome";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import {
@@ -72,11 +75,9 @@ export function sendNowProblemOf(
       };
     }
   }
-  const inForce = requestInstructionsOf({
-    draft,
-    matter: d.matter,
-    people: person === null || person === "" ? [] : [person],
-  });
+  const inForce = requestInstructionsOf(
+    withDraftPerson(people, { draft, matter: d.matter })
+  );
   if (effectOf(inForce, "send-on-ask", "ask-before-send") === false) {
     return {
       why: "he asked to approve each message here himself (Always ask before sending).",

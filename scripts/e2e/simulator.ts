@@ -258,6 +258,17 @@ export const grantAllPrivacy = (udid: string, bundleId = APP_ID) =>
 export const setAppearance = (udid: string, appearance: "dark" | "light") =>
   exec(["xcrun", "simctl", "ui", udid, "appearance", appearance]);
 
+/**
+ * Brings the on-screen keyboard up on `udid` alone: a simulator that has seen the Mac's keyboard keeps its own under the
+ * screen. Written in the booted device, read by each app at its launch.
+ */
+export const showSoftwareKeyboard = (udid: string) =>
+  execOk([
+    ...["xcrun", "simctl", "spawn", udid, "defaults", "write"],
+    ...["com.apple.keyboard.preferences", "AutomaticMinimizationEnabled"],
+    ...["-bool", "false"],
+  ]);
+
 /** Removes leftover xcodebuild `--set testing` clones of `cloneName`. */
 export async function cleanTestingClones(cloneName: string) {
   const { stdout } = await exec([

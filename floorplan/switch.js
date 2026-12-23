@@ -87,11 +87,12 @@
     ].join("");
   });
   map.on("ready", () => {
-    map.render();
-    document.title = `Life: ${links.label} map`;
-    map.refreshPanel();
     const params = new URLSearchParams(location.hash.slice(1));
     const item = params.get("s");
+    // The first drawing still had the import lines, so the map is placed again, unless the address points at a box.
+    map.render({ keepTransform: Boolean(item) });
+    document.title = `Life: ${links.label} map`;
+    map.refreshPanel();
     if (params.get("reveal") && item && map.exists(item)) map.reveal(item);
   });
 })();
