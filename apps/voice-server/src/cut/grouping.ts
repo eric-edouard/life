@@ -188,7 +188,7 @@ export function segment(input: GroupingInput) {
 export const anchorId = (anchor: number, sourceId?: string) =>
   `${idHead(sourceId)}-8000-${anchor.toString(16).padStart(12, "0")}`;
 function idHead(sourceId?: string) {
-  if (!(sourceId && isOwnRecorder(sourceId))) {
+  if (sourceId === undefined || !isOwnRecorder(sourceId)) {
     return "00000000-0000-8000";
   }
   if (isComputer(sourceId)) {

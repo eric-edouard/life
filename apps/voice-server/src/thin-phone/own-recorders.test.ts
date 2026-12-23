@@ -9,6 +9,7 @@ import {
   transcriptionJobs,
 } from "@voice/db/schema";
 import { eq, isNull } from "drizzle-orm";
+import { z } from "zod";
 
 import { archiveHealth } from "../backup/archive-health";
 import { cut } from "../cut/cutter";
@@ -24,6 +25,10 @@ import { storePages } from "./pages";
 
 const bench = await pageProcessingBench();
 const { db } = bench;
+const Expected = z.object({
+  pieces: z.tuple([z.object({ start: z.number() })]).rest(z.unknown()),
+});
+const START = Expected.parse(bench.expected).pieces[0].start;
 const SHARED = "android-omi";
 const ONE = "android-omi-c0ffee000001";
 const TWO = "android-omi-c0ffee000002";
@@ -31,8 +36,7 @@ const RECORD = 444;
 
 /** The bench's recording, `seconds` later. Another Omi hears the room its own way: its packets are the first's, one record on. */
 function recording(seconds: number, isOther = false) {
-  const { start } = bench.expected.pieces[0];
-  const bytes = bench.restamped(start, 0, seconds * 1000);
+  const bytes = bench.restamped(START, 0, seconds * 1000);
   if (!isOther) {
     return bytes;
   }
