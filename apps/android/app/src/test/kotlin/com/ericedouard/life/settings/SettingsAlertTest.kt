@@ -197,7 +197,7 @@ class SettingsAlertTest {
         val fine = from("ai", Integration.State.Working)
         assertEquals("All good", calm(view(mapOf("backup" to "done", "health" to "unknown")), fine))
         assertEquals("Unknown right now: Life can’t check google.", calm(view(mapOf("google" to "unknown")), fine))
-        assertEquals("Unknown right now: Life can’t check Signal and google.", calm(view(mapOf("google" to "unknown")), fine, signal(Integration.State.Broken).copy(canReconnectFromPhone = null)))
+        assertEquals("Unknown right now: Life can’t check Signal and google.", calm(view(mapOf("google" to "unknown")), fine, signal(Integration.State.Broken).copy(needsSignIn = false)))
         // Never used: nothing of his is missing.
         assertEquals("All good", calm(view(), fine, signal(Integration.State.Broken, holds = null)))
         assertEquals("Unknown right now: 2 parts of Settings couldn’t be read.", calm(view().copy(unread = 2), fine))
