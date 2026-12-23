@@ -3,8 +3,8 @@ package com.ericedouard.life.dictation
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
-import android.os.SystemClock
 import com.ericedouard.life.pairing.PairingStore
+import java.io.FileOutputStream
 import java.io.File
 import java.io.RandomAccessFile
 import kotlinx.coroutines.CoroutineScope
@@ -26,10 +26,8 @@ class FieldDictations(
     private val scope: CoroutineScope,
     private val pairing: PairingStore,
     private val recordings: DictationRecordings,
-    private val quietRanges: QuietRanges,
+    private val microphone: QuietMicrophone,
     private val api: () -> DictationAPI?,
-    /** A stretch is ready for his computer. */
-    private val leaveOut: () -> Unit,
     private val recognizer: PhoneRecognizer,
 ) {
     private val fields = mutableMapOf<String, Dictation>()
@@ -111,37 +109,22 @@ class FieldDictations(
         }
         return withContext(Dispatchers.IO) {
             val waiting = recordings.begin(mode, target, to)
-            var range: String? = null
             try {
-                val startedAt = System.currentTimeMillis()
-                val since = SystemClock.elapsedRealtime()
-                val quiet = quietRanges.open(startedAt).also { range = it }
-                if (!run.isWanted) throw DictationStartError(DictationProblem.NotStarted)
-                val microphone = PhoneMicrophone.open(context, recordings.sound(waiting.id), run::ended)
-                Opened(waiting, microphone, quiet, startedAt, since)
+                Opened(waiting, microphone.open(FileOutputStream(recordings.sound(waiting.id)), PhoneMicrophone.LONGEST, { run.isWanted }, run::ended))
             } catch (e: Exception) {
-                range?.let(quietRanges::drop)
                 recordings.delete(waiting.id)
                 throw e
             }
         }
     }
 
-    private inner class Opened(
-        private val waiting: DictationRecordings.Waiting, private val microphone: PhoneMicrophone,
-        private val quiet: String, private val startedAt: Long, private val since: Long,
-    ) : OpenMicrophone {
+    private inner class Opened(private val waiting: DictationRecordings.Waiting, private val microphone: QuietMicrophone.Open) : OpenMicrophone {
         override val recordingId get() = waiting.id
         override val pairing get() = waiting.pairing
         override fun level() = microphone.level()
 
         override suspend fun finish(): Recording = withContext(NonCancellable + Dispatchers.IO) {
-            try {
-                microphone.stop()
-            } finally {
-                quietRanges.close(quiet, startedAt, SystemClock.elapsedRealtime() - since)
-                leaveOut()
-            }
+            microphone.stop()
             Recording(recordings.read(waiting.id) ?: ByteArray(0), waiting.pairing)
         }
     }

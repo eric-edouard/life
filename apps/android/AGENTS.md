@@ -183,7 +183,8 @@ more case of `App.openRef`.
   upload first is handed over with `carryOut`. A change whose answer was lost shows as not known (`shown` is null). A new row in `setting-rows.json` without a place fails `SettingsMapTest`.
 - `voice/` is what his computer knows of his voice: `OwnerVoiceAPI` calls the voice server's `/owner-voice` routes by hand, over
   the pairing's own way (`Store.ownerVoice`), `OwnerVoice` keeps the answers for every page, `ClipPlayer` plays a clip from
-  memory. Recording a sample of his voice isn't built yet.
+  memory. `VoiceSample` records a sample: in memory alone, sent only on his "That's me", to the computer paired as he spoke.
+  Every microphone Life opens goes through `QuietMicrophone`, so his computer leaves the pendant's copy out.
 - `dictation/` ports the iPhone's `FieldDictation`, in every field of free words (`DictationInField`, over `FieldDictations`): a new one passes `rememberDictation` to `SettingField`, under a target that never changes. Numbers and searches are typed. `DictationConsent` holds his yes to sending sound off the phone, for one
   pairing only: anything unclear is the phone alone. `PairingStore` ends it as a half changes, `DictationChoice` joins it to Settings. `Dictation` is one field's run; its recording stays in `DictationRecordings` until its words are in the
   field, he discards it, or a day after he was told it goes. A recording names the pairing it was made under and goes to no other computer.

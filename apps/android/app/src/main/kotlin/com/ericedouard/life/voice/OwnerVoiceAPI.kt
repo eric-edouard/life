@@ -22,6 +22,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 
 /** Whether his computer knows his voice (`GET /owner-voice`). */
@@ -47,6 +48,34 @@ import okhttp3.RequestBody.Companion.toRequestBody
             State.Ready -> exemplars == null || exemplars >= ENOUGH
             State.Needed, State.Retry -> false
             State.Unavailable, State.Busy, State.Unknown -> null
+        }
+
+    /** Where his computer can learn from a sample he records here, and answers now. */
+    val canRecord get() = isConfirmed != null && takesRecordings != false
+
+    /** Why his computer can't say; null when it did. */
+    val unknownLine: String?
+        get() = when (state) {
+            State.Ready, State.Needed, State.Retry -> null
+            State.Unavailable ->
+                if (takesRecordings == false) "This computer can’t learn from a recording here. Teach it in Life’s setup on your computer."
+                else "Voice setup needs local speech recognition running on your computer."
+            State.Busy -> "Your computer is busy. Try again in a moment."
+            State.Unknown -> "Update Life on this phone and on your computer to set up your voice."
+        }
+
+    /** How far his voice is, under whether it is confirmed. */
+    val standing: String?
+        get() {
+            val held = exemplars ?: if (state == State.Ready) return null else 0
+            val samples = if (held == 1) "1 sample" else "$held samples"
+            return when {
+                isConfirmed == null -> unknownLine
+                isConfirmed == true -> samples
+                !canRecord -> "Teach Life more of your voice in Life’s setup on your computer."
+                held == 0 -> "Read a few lines, and Life knows you."
+                else -> "$samples. ${(ENOUGH - held).coerceAtLeast(1)} more and Life knows your voice."
+            }
         }
 }
 
@@ -102,21 +131,27 @@ class OwnerVoiceAPI(private val pairing: Pairing, http: OkHttpClient) {
         return ask<Confirmed>(url("confirm"), body).state == "added"
     }
 
+    /** A sample he recorded, checked by him: his computer learns from it, then deletes it. The same one sent again adds nothing. */
+    suspend fun teach(ogg: ByteArray): OwnerVoiceStatus {
+        require(ogg.size in 1..MOST_BYTES) { "Not a sample his computer takes" }
+        return read(send(url(), ogg.toRequestBody("audio/ogg".toMediaType())))
+    }
+
     private fun url(route: String? = null): HttpUrl =
         pairing.server.toHttpUrl().newBuilder().addPathSegment("owner-voice").apply { route?.let(::addPathSegment) }.build()
 
-    private suspend inline fun <reified T> ask(url: HttpUrl, body: JsonObject? = null): T {
-        val text = send(url, body)
-        return try {
-            LifeAPI.json.decodeFromString<T>(text)
-        } catch (_: IllegalArgumentException) {
-            throw LifeError.Failed(UNREADABLE)
-        }
+    private suspend inline fun <reified T> ask(url: HttpUrl, body: JsonObject? = null): T =
+        read(send(url, body?.toString()?.toRequestBody("application/json".toMediaType())))
+
+    private inline fun <reified T> read(text: String): T = try {
+        LifeAPI.json.decodeFromString<T>(text)
+    } catch (_: IllegalArgumentException) {
+        throw LifeError.Failed(UNREADABLE)
     }
 
-    private suspend fun send(url: HttpUrl, body: JsonObject?): String = withContext(Dispatchers.IO) {
+    private suspend fun send(url: HttpUrl, body: RequestBody?): String = withContext(Dispatchers.IO) {
         val request = Request.Builder().url(url).header("authorization", "Bearer ${pairing.token}")
-            .apply { body?.let { post(it.toString().toRequestBody("application/json".toMediaType())) } }.build()
+            .apply { body?.let(::post) }.build()
         try {
             runInterruptible {
                 http.newCall(request).execute().use {
@@ -132,9 +167,11 @@ class OwnerVoiceAPI(private val pairing: Pairing, http: OkHttpClient) {
         }
     }
 
-    private companion object {
-        const val MAX_TURNS = 500
-        const val UNREADABLE = "This phone can’t read your computer’s answer."
+    companion object {
+        /** The most his computer takes for one sample. */
+        const val MOST_BYTES = 1_048_576
+        private const val MAX_TURNS = 500
+        private const val UNREADABLE = "This phone can’t read your computer’s answer."
     }
 }
 

@@ -9,7 +9,7 @@
         tools:targetApi="s" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- Dictation, on screen only, from his tap or while he holds the microphone. Never a foreground service. -->
+    <!-- Dictation and a sample of his voice, on screen only, from his tap or while he holds the microphone. Never a foreground service. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />

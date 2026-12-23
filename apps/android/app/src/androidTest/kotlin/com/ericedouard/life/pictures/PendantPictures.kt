@@ -1,5 +1,7 @@
 package com.ericedouard.life.pictures
 
+import android.Manifest
+import androidx.test.platform.app.InstrumentationRegistry
 import com.ericedouard.life.pictures.Look.Dark
 import com.ericedouard.life.pictures.Look.LargeText
 import com.ericedouard.life.pictures.Look.Light
@@ -29,6 +31,21 @@ class PendantPictures : Pictures() {
         tap("More")
         tap("Voice recognition")
         scrollTo("call me back")
+    }
+
+    @Test fun recordVoice() {
+        InstrumentationRegistry.getInstrumentation().run { uiAutomation.grantRuntimePermission(targetContext.packageName, Manifest.permission.RECORD_AUDIO) }
+        at(
+            "settings-voice-recording", "Settings, Voice recognition", "His first sample: the lines he reads and how long still.", "pendant", Light, Dark, LargeText,
+            life = { MadeUpLife(voice = mapOf("/owner-voice" to """{"state":"needed","exemplars":0}""", "/owner-voice/candidates" to """{"candidates":[]}""")) },
+        ) {
+            see("Light brightness")
+            scrollTo("More")
+            tap("More")
+            tap("Voice recognition")
+            tap("Record your voice")
+            see("Listening")
+        }
     }
 
     private fun withVoice() = MadeUpLife(

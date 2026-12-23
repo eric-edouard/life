@@ -670,9 +670,11 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   (`sources/contacts/google-contacts.ts`). While any of these is set, and at each `connectGoogle`, one cheap read per service
   (Gmail labels, calendars, task lists, one contact) per signed-in account every 5 minutes, proving Google granted what
   was asked; the answers are dropped (his issue life#1667). Nothing goes to Life's developer.
-- Optional owner voice setup sends a confirmed pendant or iPhone clip to the paired Mac or Windows PC
+- Optional owner voice setup sends a confirmed pendant, iPhone or Android phone clip to the paired Mac or Windows PC
   (`POST /owner-voice`, device token). Only the local speech service on loopback receives it for analysis.
-  The separate setup clip has no cloud transcription, audio logs or retained copy. Ordinary pendant processing and backup still apply. The biometric reference, model revision, duration
+  The separate setup clip has no cloud transcription, audio logs or retained copy. On Android the recording (20 seconds at most) is held
+  in the app's memory only, never written to a file or a backup, and is gone when he records again or leaves the page. It is sent once he has
+  been able to play it back and says it is just him. Its start and end times go to his computer (`POST /quiet-ranges`), so the pendant's copy is left out. Ordinary pendant processing and backup still apply. The biometric reference, model revision, duration
   and owner link stay in the voice database and its backups. Skip setup or disable speaker recognition to prevent enrollment.
 - The computer's setup can teach the owner's voice from the pendant's ordinary recordings instead. Nothing extra
   is recorded or sent for it, but the sentence is transcribed like all pendant speech, by the cloud when that is his

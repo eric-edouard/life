@@ -100,15 +100,15 @@ equivalents come from platform knowledge, not a docs check: confirm each API aga
 
 | Id | Feature | iOS source | Calls | Now | Android way | iPhone assumption |
 | --- | --- | --- | --- | --- | --- | --- |
-| C61 | Reads a short phrase into the phone to set up the voice, 20 s at most | `Life/Settings/OwnerVoicePage.swift` | `GET` and `POST /owner-voice` | missing | `RECORD_AUDIO`, `AudioRecord` | |
+| C61 | Reads a short phrase into the phone to set up the voice, 20 s at most | `Life/Settings/OwnerVoicePage.swift` | `GET` and `POST /owner-voice` | present, on the Voice recognition page | `RECORD_AUDIO`, `AudioRecord` | |
 | C62 | Reads it into the pendant instead, with a prompt when it is ready | `OwnerVoicePage.swift`, `PendantExercise.swift`, `Kit/AudioPipeline/PendantVoiceSample.swift` | same | missing | Same, from stored pages | |
-| C63 | Plays the sample back, record again, "Is that just you?", save | `OwnerVoicePage.swift` | same | missing | Media player | |
-| C64 | Saving also turns on instant Hey Life feedback | `OwnerVoicePage.swift` | `change_setting` `voice.heyLife` | missing | Same | |
+| C63 | Plays the sample back, record again, "Is that just you?", save | `OwnerVoicePage.swift` | same | present | Media player | |
+| C64 | Saving also turns on instant Hey Life feedback | `OwnerVoicePage.swift` | `change_setting` `voice.heyLife` | missing: waits for C72 | Same | |
 | C65 | "Hey Life" three times as training samples | `OwnerVoicePage.swift` | `GET` and `POST /owner-voice/wake-seeds` | missing | Same recorder | |
 | C66 | Confirm up to 8 clips: Me, Not me, Skip, with words highlighted as they play | `OwnerVoiceClipsSheet.swift`, `Kit/ServerAPI/OwnerVoiceTeaching.swift` | `/owner-voice/candidates`, `/confirm`, `/clip` | missing | Sheet with a timed text player | |
 | C67 | Voice recognition page: does Life know my voice, clips, record more | `Areas/VoiceRecognitionPage.swift` | same | missing | Settings screen | |
 | C68 | "That was me" on a spoken ask refused for its voice | `OwnerVoiceConfirmControl.swift`, `Kit/ServerAPI/OwnerVoiceRecovery.swift` | same, `exact: true` | missing | Inline in the thread | |
-| C69 | Says why voice setup is unavailable and what to do | `OwnerVoicePage.swift` | `GET /owner-voice` | missing | Same words | |
+| C69 | Says why voice setup is unavailable and what to do | `OwnerVoicePage.swift` | `GET /owner-voice` | present | Same words | |
 | C70 | Checks the setup live: "Try saying Hey Life", then "Heard" | `OwnerVoicePage.swift` | | missing | Needs C72 | |
 
 ## 7. Hey Life

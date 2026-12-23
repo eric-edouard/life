@@ -54,6 +54,8 @@ import com.ericedouard.life.R
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.readReporting
 import com.ericedouard.life.connector.setReporting
+import com.ericedouard.life.settings.SettingsPath
+import com.ericedouard.life.settings.SettingsPathPage
 import com.ericedouard.life.shell.ScrollingColumn
 import com.ericedouard.life.toasts.ToastRoom
 import com.ericedouard.life.ui.Brand
@@ -182,6 +184,14 @@ private fun AllSet(app: App) {
         "Life is ready on this phone." + if (left.isEmpty()) "" else " Inbox keeps what you left for later: $left.",
     )
     if (app.store.pendant.recorder != null) QuietNote("Your Omi is paired. The Pendant page shows its last sync.")
+    LaunchedEffect(Unit) { app.voice.readStatus() }
+    if (app.voice.status?.run { isConfirmed == false && canRecord } == true) {
+        QuietNote("Life doesn’t know your voice yet. Read it a short phrase now, or later in Settings.")
+        Pill("Teach Life your voice", primary = false, Modifier.fillMaxWidth()) {
+            app.finishSetup()
+            app.pages.open(SettingsPathPage(SettingsPath.VoiceRecognition))
+        }
+    }
     Reporting(app)
     Pill("Open Life", primary = true, Modifier.fillMaxWidth(), onClick = app::finishSetup)
 }

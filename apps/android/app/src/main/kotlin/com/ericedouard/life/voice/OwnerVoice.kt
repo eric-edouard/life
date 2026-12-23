@@ -82,6 +82,14 @@ class OwnerVoice(private val server: () -> OwnerVoiceAPI?, private val life: () 
         }
     }
 
+    /** A sample he recorded and checked. Throws `LifeError` when his computer didn't answer. */
+    suspend fun teach(ogg: ByteArray): OwnerVoiceStatus {
+        val mine = pairing
+        val now = (server() ?: throw LifeError.NotPaired).teach(ogg)
+        if (mine == pairing && now.state == OwnerVoiceStatus.State.Ready) status = now
+        return now
+    }
+
     private fun putAway(clip: VoiceClip) {
         answered += clip.id
         clips = clips?.filter { it.id != clip.id }

@@ -152,6 +152,28 @@ fun rememberDictation(app: App, target: String, field: DictatedField, send: (() 
 @Suppress("DEPRECATION")
 private fun View.readOut(words: String) = announceForAccessibility(words)
 
+/** `start`, once Android has asked him for the microphone if it must. Refused, `start` says so, and where to allow it. */
+@Composable
+internal fun rememberMicrophoneAsked(app: App, start: () -> Unit): () -> Unit {
+    val haptics = LocalHapticFeedback.current
+    val activity = LocalActivity.current
+    fun isExplained() = activity?.shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO) == true
+    val ask = rememberLauncherForActivityResult(RequestPermission()) { isGranted ->
+        app.store.refusals.isForGood(Manifest.permission.RECORD_AUDIO, isGranted, isExplained())
+        app.setup.refresh()
+        start()
+    }
+    return {
+        if (app.store.dictations.isAllowed) {
+            start()
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        } else {
+            app.store.refusals.asking(Manifest.permission.RECORD_AUDIO, isExplained())
+            ask.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+}
+
 /** The microphone: a tap talks until the next one, a hold while it is held, a hold slid up sends. */
 @Composable
 fun DictationKey(app: App, dictation: DictationInField) {
@@ -160,23 +182,7 @@ fun DictationKey(app: App, dictation: DictationInField) {
     val scope = rememberCoroutineScope()
     val run = dictation.run
     val press = remember(dictation) { DictationPress(dictation.canSend) }
-    val activity = LocalActivity.current
-    fun isExplained() = activity?.shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO) == true
-    val ask = rememberLauncherForActivityResult(RequestPermission()) { isGranted ->
-        app.store.refusals.isForGood(Manifest.permission.RECORD_AUDIO, isGranted, isExplained())
-        app.setup.refresh()
-        // Refused, the run says so, and where to allow it.
-        dictation.start()
-    }
-
-    fun start() {
-        if (!app.store.dictations.isAllowed) {
-            app.store.refusals.asking(Manifest.permission.RECORD_AUDIO, isExplained())
-            return ask.launch(Manifest.permission.RECORD_AUDIO)
-        }
-        dictation.start()
-        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-    }
+    val start = rememberMicrophoneAsked(app, dictation::start)
 
     fun act(act: Act?) = when (act) {
         Act.Start -> start()
@@ -255,16 +261,21 @@ fun DictationLine(app: App, dictation: DictationInField) {
     if (run.phase != Phase.Rest) Listening(dictation) else run.problem?.let { Problem(app, dictation, it) }
 }
 
+/** While he speaks: a dark screen would end it. */
+@Composable
+internal fun KeepScreenOn(isOn: Boolean) {
+    val view = LocalView.current
+    DisposableEffect(view, isOn) {
+        view.keepScreenOn = isOn
+        onDispose { view.keepScreenOn = false }
+    }
+}
+
 @Composable
 private fun Listening(dictation: DictationInField) {
     val brand = Brand.current
     val run = dictation.run
-    val view = LocalView.current
-    DisposableEffect(view, dictation.isListening) {
-        // A dark screen would end it.
-        view.keepScreenOn = dictation.isListening
-        onDispose { view.keepScreenOn = false }
-    }
+    KeepScreenOn(dictation.isListening)
     var left by remember { mutableLongStateOf(PhoneMicrophone.LONGEST) }
     LaunchedEffect(run.startedAt) {
         while (true) {
@@ -289,16 +300,20 @@ private fun Listening(dictation: DictationInField) {
             style = small(brand.muted),
         )
         val isWriting = run.phase == Phase.Writing
-        Canvas(Modifier.weight(1f).height(24.dp)) {
-            val step = 5.dp.toPx()
-            val bar = 2.5.dp.toPx()
-            run.levels.takeLast((size.width / step).toInt()).asReversed().forEachIndexed { index, level ->
-                val height = maxOf(bar, size.height * level)
-                drawRoundRect(
-                    brand.ink, Offset(size.width - bar - index * step, (size.height - height) / 2), Size(bar, height), CornerRadius(bar / 2),
-                    alpha = if (isWriting) 0.35f else 1f,
-                )
-            }
+        Levels(run.levels, Modifier.weight(1f), alpha = if (isWriting) 0.35f else 1f)
+    }
+}
+
+/** How loud he is, one bar per `Dictation.SAMPLE_EVERY`, the newest at the end. */
+@Composable
+internal fun Levels(levels: List<Float>, modifier: Modifier, alpha: Float = 1f) {
+    val ink = Brand.current.ink
+    Canvas(modifier.height(24.dp)) {
+        val step = 5.dp.toPx()
+        val bar = 2.5.dp.toPx()
+        levels.takeLast((size.width / step).toInt()).asReversed().forEachIndexed { index, level ->
+            val height = maxOf(bar, size.height * level)
+            drawRoundRect(ink, Offset(size.width - bar - index * step, (size.height - height) / 2), Size(bar, height), CornerRadius(bar / 2), alpha = alpha)
         }
     }
 }

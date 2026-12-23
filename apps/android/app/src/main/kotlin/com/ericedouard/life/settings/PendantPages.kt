@@ -268,22 +268,16 @@ internal fun VoiceRecognitionRows(app: App, view: SettingsView) {
         voice.readClips()
     }
     val status = voice.status
-    val clipsLearned = status?.exemplars?.takeIf { status.isConfirmed != null }
     if (status != null) PlainRow(
         when (status.isConfirmed) {
             true -> "Your voice is confirmed"
             false -> "Your voice isn’t confirmed"
             null -> "Your computer can’t check your voice now"
         },
-        when {
-            status.state == OwnerVoiceStatus.State.Unavailable ->
-                if (status.takesRecordings == false) "Teach it your voice in Life’s setup on your computer."
-                else "Voice setup needs local speech recognition running on your computer."
-            status.state == OwnerVoiceStatus.State.Busy -> "Your computer is busy. Try again in a moment."
-            clipsLearned != null -> if (clipsLearned == 1) "1 training clip" else "$clipsLearned training clips"
-            else -> null
-        },
+        status.standing,
     )
+    // While he records or checks his sample, nothing else plays and nothing else asks.
+    if (recordsVoice(app, status)) return
     SettingsHeading("Is this you?")
     val clips = voice.clips
     voice.problem?.let {

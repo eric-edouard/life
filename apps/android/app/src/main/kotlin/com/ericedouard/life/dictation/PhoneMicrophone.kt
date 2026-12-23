@@ -11,9 +11,8 @@ import android.media.AudioRecordingConfiguration
 import android.media.MediaRecorder
 import android.os.Handler
 import android.os.Looper
-import java.io.File
-import java.io.FileOutputStream
 import java.io.IOException
+import java.io.OutputStream
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
@@ -23,11 +22,13 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
 /**
- * The phone's microphone for one dictation, 16 kHz mono 16-bit PCM written to `sound` as it comes: what he said is on disk
- * before anything else is done with it. It closes on its own after `LONGEST`, as a call or another app takes it, or as a write
+ * The phone's microphone for one dictation or one sample of his voice, 16 kHz mono 16-bit PCM written to `out` as it comes: a
+ * dictation is on disk before anything else is done with it. It closes on its own after `longest` ms, as a call or another app takes it, or as a write
  * fails; `ended` then hears of it once, on the main thread.
  */
-class PhoneMicrophone private constructor(private val audio: AudioManager, private val record: AudioRecord, private val ended: () -> Unit) {
+class PhoneMicrophone private constructor(
+    private val audio: AudioManager, private val record: AudioRecord, private val longest: Long, private val ended: () -> Unit,
+) {
     private val main = Handler(Looper.getMainLooper())
     private val isStopping = AtomicBoolean()
     private val isTold = AtomicBoolean()
@@ -58,7 +59,7 @@ class PhoneMicrophone private constructor(private val audio: AudioManager, priva
         last
     }
 
-    private fun start(out: FileOutputStream) {
+    private fun start(out: OutputStream) {
         ours += record
         try {
             if (audio.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) throw DictationStartError(DictationProblem.Busy)
@@ -74,9 +75,9 @@ class PhoneMicrophone private constructor(private val audio: AudioManager, priva
         reading = thread(name = "dictation") { out.use(::read) }
     }
 
-    private fun read(out: FileOutputStream) {
+    private fun read(out: OutputStream) {
         val buffer = ByteArray(PIECE)
-        var left = LONGEST_BYTES
+        var left = 32 * longest.toInt()
         try {
             while (!isStopping.get() && left > 0) {
                 val size = record.read(buffer, 0, minOf(PIECE, left))
@@ -135,24 +136,22 @@ class PhoneMicrophone private constructor(private val audio: AudioManager, priva
     companion object {
         /** His computer takes ten minutes at most. */
         const val LONGEST = 600_000L
-        private const val LONGEST_BYTES = 32 * LONGEST.toInt()
         /** 60 ms, a bar of the field's meter. */
         private const val PIECE = 1_920
         private const val LAST_PIECE_MILLIS = 1_000L
 
         /** Opens the microphone, never on the main thread; he has allowed it. Throws `DictationStartError`. */
         @SuppressLint("MissingPermission")
-        fun open(context: Context, sound: File, ended: () -> Unit): PhoneMicrophone {
+        fun open(context: Context, out: OutputStream, longest: Long, ended: () -> Unit): PhoneMicrophone {
             val audio = context.getSystemService(AudioManager::class.java)
             if (audio.mode == AudioManager.MODE_IN_CALL || audio.mode == AudioManager.MODE_IN_COMMUNICATION) throw DictationStartError(DictationProblem.Busy)
             val format = AudioFormat.Builder().setSampleRate(16_000).setChannelMask(AudioFormat.CHANNEL_IN_MONO).setEncoding(AudioFormat.ENCODING_PCM_16BIT).build()
             val least = AudioRecord.getMinBufferSize(16_000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-            val out = FileOutputStream(sound)
             try {
                 val record = AudioRecord.Builder().setAudioSource(MediaRecorder.AudioSource.VOICE_RECOGNITION).setAudioFormat(format)
                     // Two seconds, for a phone that is busy.
                     .setBufferSizeInBytes(maxOf(least, 64_000)).build()
-                return PhoneMicrophone(audio, record, ended).apply { start(out) }
+                return PhoneMicrophone(audio, record, longest, ended).apply { start(out) }
             } catch (e: Exception) {
                 out.close()
                 throw e

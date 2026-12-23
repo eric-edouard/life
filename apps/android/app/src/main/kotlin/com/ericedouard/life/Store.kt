@@ -17,6 +17,7 @@ import com.ericedouard.life.dictation.DictationPairing
 import com.ericedouard.life.dictation.DictationRecordings
 import com.ericedouard.life.dictation.FieldDictations
 import com.ericedouard.life.dictation.PhoneRecognizer
+import com.ericedouard.life.dictation.QuietMicrophone
 import com.ericedouard.life.dictation.QuietRangeWorker
 import com.ericedouard.life.dictation.QuietRanges
 import com.ericedouard.life.maclink.AppMacLink
@@ -110,11 +111,13 @@ class Store(context: Context) {
         return !quietRanges.isHeld(voice)
     }
 
+    val quietMicrophone by lazy { QuietMicrophone(context, quietRanges, leaveOut = { QuietRangeWorker.start(context) }) }
+
     /** Dictation in each Ask Life field. */
     val dictations by lazy {
         FieldDictations(
-            context, scope, pairing, DictationRecordings(File(context.filesDir, "dictation")), quietRanges, ::dictationAPI,
-            leaveOut = { QuietRangeWorker.start(context) }, recognizer = PhoneRecognizer(context, prefs),
+            context, scope, pairing, DictationRecordings(File(context.filesDir, "dictation")), quietMicrophone, ::dictationAPI,
+            recognizer = PhoneRecognizer(context, prefs),
         )
     }
 

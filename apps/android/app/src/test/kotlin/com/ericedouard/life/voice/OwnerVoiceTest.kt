@@ -34,12 +34,14 @@ class OwnerVoiceTest {
     private val asked: MutableList<String> = Collections.synchronizedList(mutableListOf())
     @Volatile private var exemplars = 2
     @Volatile private var isDown = false
+    @Volatile private var sentAs: String? = null
     @Volatile private var refuses = false
 
     init {
         computer.createContext("/voice/owner-voice") {
             val body = it.requestBody.readBytes().decodeToString()
             asked += "${it.requestMethod} ${it.requestURI} $body".trim()
+            if (it.requestMethod == "POST") sentAs = it.requestHeaders.getFirst("content-type")
             when {
                 it.requestHeaders.getFirst("authorization") != "Bearer $TOKEN" -> it.answer(401)
                 isDown -> it.answer(502)
@@ -135,6 +137,15 @@ class OwnerVoiceTest {
         voice.forget()
         settled()
         assertTrue(voice.clips == null && voice.status == null && voice.confirming == null)
+    }
+
+    @Test fun aSampleGoesAsItIsAndHisComputersAnswerIsShown() = runBlocking<Unit> {
+        exemplars = 3
+        val voice = voice()
+        assertEquals(OwnerVoiceStatus.State.Ready, voice.teach("OggS".toByteArray()).state)
+        assertEquals("POST /voice/owner-voice OggS", asked.last())
+        assertEquals("audio/ogg", sentAs)
+        assertEquals(true, voice.status!!.isConfirmed)
     }
 
     @Test fun aClipIsHeardAsItsComputerCutIt() = runBlocking<Unit> {
