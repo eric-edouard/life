@@ -46,19 +46,22 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.App
 import com.ericedouard.life.R
+import com.ericedouard.life.blocks.AnswerPart
+import com.ericedouard.life.blocks.AnswerParts
 import com.ericedouard.life.connector.FailureAction
 import com.ericedouard.life.connector.Handed
 import com.ericedouard.life.files.FilePage
 import com.ericedouard.life.files.SentFiles
 import com.ericedouard.life.settings.SettingsPage
 import com.ericedouard.life.ui.Brand
+import com.ericedouard.life.ui.CopyButton
 import com.ericedouard.life.ui.DesignBasic
 import com.ericedouard.life.ui.LocalDesign
 import com.ericedouard.life.ui.LocalOpenLink
 import com.ericedouard.life.ui.MarkdownWords
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
-import com.ericedouard.life.ui.SelectableWords
+import com.ericedouard.life.ui.UnderWords
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.copier
 import com.ericedouard.life.ui.heading
@@ -71,16 +74,16 @@ import java.util.Locale
 import kotlinx.coroutines.delay
 
 /** His words in a quiet bubble on the right, then what Life does and says. `isLatest`: his last ask, the one a failure
- * offers its way on. `drawn` runs each time it is drawn again, so a thread at its bottom stays there. */
+ * offers its way on. `isNewest`: the last turn, the only one whose question he can tap. `drawn` runs each time it is drawn again, so a thread at its bottom stays there. */
 @Composable
-internal fun Turn(line: ThreadTimeline.Line.Turn, app: App, isLatest: Boolean, drawn: () -> Unit) {
+internal fun Turn(line: ThreadTimeline.Line.Turn, app: App, isLatest: Boolean, isNewest: Boolean, drawn: () -> Unit) {
     SideEffect(drawn)
     val entry = line.entry
     val response = line.response
     Column(verticalArrangement = Arrangement.spacedBy(LocalDesign.current[DesignBasic.SpeakerGap].dp)) {
         if (line.hasQuestion) Question(entry, app, isLatest)
-        if (line.origin != null) LateReply(line.origin, entry, app)
-        else if (response != null && line.showsLife(app.thread.live[response.id], app.thread.working?.id == response.id)) Answer(response, app, isLatest, drawn)
+        if (line.origin != null) LateReply(line.origin, entry, app, isNewest)
+        else if (response != null && line.showsLife(app.thread.live[response.id], app.thread.working?.id == response.id)) Answer(response, app, isLatest, isNewest, drawn)
         // Its answer stands under a later ask of his; how the ask itself went still shows under it.
         if (response?.id != entry.id && (entry.phase == ThreadEntry.Phase.Failed || entry.phase == ThreadEntry.Phase.Stopped)) Ending(entry, app, isLatest)
     }
@@ -151,7 +154,7 @@ private fun Caption(icon: Int, words: String) = Row(horizontalArrangement = Arra
 
 /** An agent's late reply: his ask as a quiet line, which takes him back to it, then the reply. */
 @Composable
-private fun LateReply(origin: ThreadEntry, late: ThreadEntry, app: App) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+private fun LateReply(origin: ThreadEntry, late: ThreadEntry, app: App, isNewest: Boolean) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
     if (origin.isAsked) {
         BasicText(
             origin.words.ifEmpty { origin.files.joinToString { it.name } },
@@ -161,12 +164,12 @@ private fun LateReply(origin: ThreadEntry, late: ThreadEntry, app: App) = Column
             style = small(Brand.current.muted), maxLines = 2, overflow = TextOverflow.Ellipsis,
         )
     }
-    if (!late.answer.isNullOrBlank()) SettledWords(late, app) else if (late.phase == ThreadEntry.Phase.Failed) Failure(late.failure)
+    if (!late.answer.isNullOrBlank()) SettledWords(late, app, isNewest) else if (late.phase == ThreadEntry.Phase.Failed) Failure(late.failure)
 }
 
 /** What Life does and says for one ask: its words, the step it is at, the work it handed over, or how it ended. */
 @Composable
-private fun Answer(entry: ThreadEntry, app: App, isLatest: Boolean, drawn: () -> Unit) {
+private fun Answer(entry: ThreadEntry, app: App, isLatest: Boolean, isNewest: Boolean, drawn: () -> Unit) {
     // Read here: a streamed word draws this answer alone again.
     val live = app.thread.live[entry.id]
     SideEffect(drawn)
@@ -174,7 +177,7 @@ private fun Answer(entry: ThreadEntry, app: App, isLatest: Boolean, drawn: () ->
         if (live != null) {
             live.runs.forEach { MarkdownWords(it, isAnswer = true, isLive = true) }
         } else if (!entry.answer.isNullOrBlank()) {
-            SettledWords(entry, app)
+            SettledWords(entry, app, isNewest)
         }
         val isWorking = app.thread.working?.id == entry.id
         if (isWorking || live?.isCutOff == true) {
@@ -214,10 +217,18 @@ internal fun ExampleTurn(question: String, answer: String) {
 
 /** An answer that ended, with Copy and Reply under it. Life knows an answer by its number: one with none yet can't be named. */
 @Composable
-private fun SettledWords(entry: ThreadEntry, app: App) = SelectableWords(entry.answer.orEmpty(), isAnswer = true, copy = "Copy the answer") {
-    if (entry.entry != null) {
-        IconButton({ app.reply(entry) }) {
-            Icon(painterResource(R.drawable.ic_reply), contentDescription = "Reply to this answer", tint = Brand.current.muted)
+private fun SettledWords(entry: ThreadEntry, app: App, isNewest: Boolean) {
+    val parts = remember(entry.answer) { AnswerPart.of(entry.answer.orEmpty()) }
+    val words = remember(parts) { AnswerPart.plainText(parts) }
+    Column {
+        AnswerParts(parts, say = if (isNewest) { said -> app.thread.ask(said) != null } else null, tell = app.toasts::say)
+        UnderWords {
+            if (words.isNotEmpty()) CopyButton(words, "Copy the answer")
+            if (entry.entry != null) {
+                IconButton({ app.reply(entry) }) {
+                    Icon(painterResource(R.drawable.ic_reply), contentDescription = "Reply to this answer", tint = Brand.current.muted)
+                }
+            }
         }
     }
 }

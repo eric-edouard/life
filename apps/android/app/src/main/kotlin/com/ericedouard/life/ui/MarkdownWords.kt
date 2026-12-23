@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -61,7 +60,7 @@ fun MarkdownWords(words: String, isAnswer: Boolean = false, isLive: Boolean = fa
 fun WrittenWords(words: String, hasLinks: Boolean = true) = Column {
     val runs = remember(words, hasLinks) { writtenPieces(words, hasLinks).map { Inline(it.text, link = it.link, goesTo = it.goesTo) } }
     SelectionContainer { Words(runs, contextLook(), opensLinks = true) }
-    Row(Modifier.offset(x = (-12).dp)) { CopyButton(words) }
+    UnderWords { CopyButton(words) }
 }
 
 /** How a passage is drawn: its styles, and the gaps between its blocks, in dp. */
