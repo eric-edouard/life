@@ -106,6 +106,16 @@ test("bridged-group-left-with-one: a draft into a group by its bridge's record s
     to: "Ana, Ben",
   });
   expect((await read("!kit:life.local")).to).toBe("!kit:life.local");
+  // As it is stored, and a network that tells a group by its id.
+  const byId = { ...sendnet, group: () => true, isPortalGroup: undefined };
+  for (const s of [sendnet, byId]) {
+    const draft = await resolveDraft(
+      { channel: "sendnet", text: hi, to: "!pair:life.local" },
+      NOW,
+      [s]
+    );
+    expect(StoredDraft.parse(draft).people).toBe(2);
+  }
 });
 
 // Regression case draft-1-bridge-off-copy-card.
