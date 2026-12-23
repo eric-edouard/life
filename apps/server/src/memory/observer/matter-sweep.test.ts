@@ -254,9 +254,7 @@ test("quiet-closure-spares-protected: silence never closes money, legal, health,
   expect(
     (["money", "legal", "health", "promise", undefined] as const).map(closedFor)
   ).toEqual([0, 0, 0, 0, 0]);
-  expect((["asked", "instruction", "none"] as const).map(closedFor)).toEqual([
-    1, 1, 1,
-  ]);
+  expect((["instruction", "none"] as const).map(closedFor)).toEqual([1, 1]);
 });
 
 const linesOf = async (file: string): Promise<string[]> =>

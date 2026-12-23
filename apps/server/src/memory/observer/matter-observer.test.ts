@@ -894,8 +894,6 @@ test("arrivals-never-judge-optional: `none` on a matter not judged is ignored wi
   expect(await judgedWith([line], "instruction")).toBeUndefined();
   expect(await judgedWith([line], "instruction", cited)).toBe("instruction");
   expect(await judgedWith([theirs], "money", cited)).toBe("money");
-  // `asked` is the main session's: echoed on a revise, it is left out and the rest is kept.
-  expect(await judgedWith([line], "asked", cited)).toBeUndefined();
 });
 
 const QUOTE = "Can you pay invoice 42819 (250 EUR) by Friday?";
@@ -1058,6 +1056,69 @@ test("no-instruction-then-dropped: left out, or sent again with no reason or the
     [{ ...byRule({ followedFor: "money" }), part: "p1" }]
   );
   expect(res.applied[0]?.followedFor).toBe("money");
+});
+
+test("reason-never-shed: an open refused with a reason is not taken again with none, whatever refused it; one that gave none still has its quote repaired", async () => {
+  for (const followedFor of ["asked", "none"]) {
+    const { keys } = await answering(
+      [openOf("invoice", { followedFor })],
+      [{ ...openOf("invoice", { followedFor: undefined }), part: "p1" }]
+    );
+    expect(keys).toEqual([]);
+  }
+  const quote = await answering(
+    [{ ...unread("invoice"), followedFor: undefined }],
+    [{ ...openOf("invoice", { followedFor: undefined }), part: "p1" }]
+  );
+  expect(quote.keys).toEqual(["invoice"]);
+});
+
+test("asked-for-stays-protected: no look, with or without items, judges what he asked for optional; one of the four it may", async () => {
+  const judged = async (
+    origin: "agent" | "ask" | "inferred",
+    followedFor: string,
+    items: MatterBatchItem[] = []
+  ) => {
+    const matter = matterNowFixture({
+      at: "2026-12-01T09:00:00Z",
+      goal: "The visa appeal is filed",
+      id: "matter_000000000b04",
+      origin,
+      primary: { at: "2026-12-01T09:00:00Z", ref: "msg:whatsapp|b5" },
+      steps: [{ kind: "to_do", ref: "msg:whatsapp|b5" }],
+    });
+    const res = await observeMatter(
+      { items, matters: [matter] },
+      {
+        ask: () =>
+          Promise.resolve({
+            actions: [
+              {
+                action: "revise",
+                followedFor,
+                id: matter.id,
+                instruction: RULE,
+                sources: [items[0] ? openOf("x").sources[0] : matter.primary],
+                title: "File the appeal",
+              },
+            ],
+          }),
+        instructions: SHOWN_RULE,
+        now: NOW,
+        readers: stubReaders(),
+      }
+    );
+    expect(res.applied[0]?.title).toBe("File the appeal");
+    return res.applied[0]?.followedFor;
+  };
+  for (const origin of ["ask", "agent"] as const) {
+    expect(await judged(origin, "none")).toBeUndefined();
+    expect(await judged(origin, "instruction")).toBeUndefined();
+    expect(await judged(origin, "instruction", [item()])).toBeUndefined();
+    expect(await judged(origin, "legal")).toBe("legal");
+  }
+  expect(await judged("inferred", "none")).toBe("none");
+  expect(await judged("inferred", "instruction")).toBe("instruction");
 });
 
 test("no-instruction-on-a-revise: its facts are kept once it comes back without the reason, never dropped with it", async () => {

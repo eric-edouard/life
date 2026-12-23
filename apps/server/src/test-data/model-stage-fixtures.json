@@ -4243,6 +4243,74 @@
         ]
       },
       {
+        "id": "refused-legal-notice-comes-back",
+        "input": {
+          "instructions": "",
+          "items": [
+            {
+              "at": "2026-12-15T08:10:00Z",
+              "channel": "gmail",
+              "people": ["person:office"],
+              "ref": "msg:gmail|synth-permit",
+              "text": "Planning Office: Avery Quill, notice of 14 December 2026: the building permit is revoked unless you file an objection with the Planning Court by 9 January 2027."
+            }
+          ],
+          "matters": [],
+          "openIndex": [],
+          "projects": [],
+          "reads": [],
+          "refused": [
+            {
+              "action": {
+                "action": "open",
+                "matterKey": "permit-objection",
+                "title": "File the objection to the permit's revocation",
+                "goal": "The objection is filed with the Planning Court",
+                "followedFor": "instruction",
+                "impact": "high",
+                "evidence": "strong",
+                "sources": [
+                  {
+                    "ref": "msg:gmail|synth-permit",
+                    "at": "2026-12-15T08:10:00Z",
+                    "channel": "gmail",
+                    "quote": "Avery Quill, notice of 14 December 2026: the building permit is revoked unless you file an objection with the Planning Court by 9 January 2027."
+                  }
+                ],
+                "nextStep": {
+                  "kind": "do",
+                  "text": "File the objection with the Planning Court"
+                }
+              },
+              "kind": "action",
+              "part": "p1",
+              "reason": "no_such_instruction"
+            }
+          ],
+          "roundsRemaining": 0,
+          "rules": [],
+          "now": "2026-12-15T08:10:00Z"
+        },
+        "checks": [
+          {
+            "path": "actions.length",
+            "equals": 1
+          },
+          {
+            "path": "actions.0.action",
+            "equals": "open"
+          },
+          {
+            "path": "actions.0.part",
+            "equals": "p1"
+          },
+          {
+            "path": "actions.0.followedFor",
+            "equals": "legal"
+          }
+        ]
+      },
+      {
         "id": "same-words-sent-to-someone-else",
         "input": {
           "instructions": "",

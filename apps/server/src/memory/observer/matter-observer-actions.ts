@@ -136,11 +136,6 @@ const ObserverStep = z.strictObject({
   text: str(200).optional(),
 });
 
-/** The observer never writes `asked`: who asked is the matter's `origin`. One echoed is left out. */
-const JudgedReason = MatterFollowedFor.transform((r) =>
-  r === "asked" ? undefined : r
-);
-
 const sharedFields = {
   areas: z.array(slug).max(8).optional(),
   benefit: str(240).nullable().optional(),
@@ -149,7 +144,7 @@ const sharedFields = {
   delayCost: str(240).nullable().optional(),
   delivery: MatterDelivery.optional(),
   evidence: MatterEvidence.optional(),
-  followedFor: JudgedReason.optional(),
+  followedFor: MatterFollowedFor.optional(),
   goal: goalStr.optional(),
   impact: MatterImpact.optional(),
   /** The standing instruction `followedFor: "instruction"` rests on: checked, never stored. */
@@ -174,8 +169,8 @@ export const ObserverAction = z.preprocess(
       ...sharedFields,
       action: z.literal("open"),
       evidence: MatterEvidence,
-      // `none` and `asked` open nothing; left out, the matter opens unjudged, so protected, rather than being lost.
-      followedFor: MatterFollowedFor.exclude(["asked", "none"]).optional(),
+      // `none` opens nothing; left out, the matter opens unjudged, so protected, rather than being lost.
+      followedFor: MatterFollowedFor.exclude(["none"]).optional(),
       goal: goalStr,
       impact: MatterImpact,
       matterKey: str(120),
@@ -228,7 +223,7 @@ export interface ObserveRejection {
   reason: string;
 }
 /** Refused: `instruction` as a reason, with no standing instruction shown in the run behind it. */
-export const NO_SUCH_INSTRUCTION = "no_such_instruction";
+const NO_SUCH_INSTRUCTION = "no_such_instruction";
 export type RoundNotes = Map<string, { benefit?: string; delayCost?: string }>;
 
 export interface BuildContext {
@@ -633,7 +628,8 @@ function buildMutateDrafts(
 }
 
 /**
- * Whether the reason `a` gives would lift the protection of `existing` on what `items` show: only a look at the matter
+ * Whether the reason `a` gives would lift the protection of `existing` on what `items` show. What he asked for
+ * (`origin`) keeps it whoever looks. Else only a look at the matter
  * itself (no items) may judge it `none`; one not judged yet becomes `instruction` only on a line of his own among the
  * items, which `a` cites (never on an episode, Life's own account).
  */
@@ -643,7 +639,13 @@ const isLiftingProtection = (
   sources: readonly RawRef[],
   items: readonly MatterBatchItem[]
 ): boolean => {
-  if (items.length === 0 || a.followedFor === undefined) {
+  if (a.followedFor === undefined || isOneOfTheFour(a.followedFor)) {
+    return false;
+  }
+  if (existing && existing.origin !== "inferred") {
+    return true;
+  }
+  if (items.length === 0) {
     return false;
   }
   if (a.followedFor === "none") {
@@ -652,7 +654,6 @@ const isLiftingProtection = (
   return (
     existing !== undefined &&
     existing.followedFor === undefined &&
-    !isOneOfTheFour(a.followedFor) &&
     !items.some(
       (i) =>
         i.sender === undefined &&

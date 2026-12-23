@@ -6,6 +6,7 @@ import { clock } from "../../core/clock";
 import type { Engine } from "../../core/engine";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
+import { isObject } from "../../core/settings";
 import type { SourceName } from "../../core/source-name";
 import type { MatterNow } from "../../records/matter-event";
 import {
@@ -41,7 +42,6 @@ import type {
 } from "./matter-observer-actions";
 import {
   buildObserverAction,
-  NO_SUCH_INSTRUCTION,
   ObserverAction,
   rewriteActionRefs,
 } from "./matter-observer-actions";
@@ -428,8 +428,8 @@ const partOf = (i: number) => `p${i + 1}`;
 
 /**
  * The second answer's actions, for the refused parts alone: each names its `part`, answered once. A matter the first
- * answer wrote is taken only where the refused part was about it, so nothing accepted is written twice. An open refused
- * for want of its instruction and sent again with no reason is not taken: it would open protected.
+ * answer wrote is taken only where the refused part was about it, so nothing accepted is written twice. A part
+ * refused with a reason and sent again as an open with none is not taken: it would open protected.
  */
 function secondAnswersOf(
   actions: readonly unknown[],
@@ -452,7 +452,8 @@ function secondAnswersOf(
       taken.has(target) &&
       target !== targetOf(old?.action);
     const isReasonless =
-      old?.why.reason === NO_SUCH_INSTRUCTION &&
+      isObject(old?.action) &&
+      old.action.followedFor !== undefined &&
       action.action === "open" &&
       action.followedFor === undefined;
     if (old && !answers.has(n) && !isWritten && !isReasonless) {
@@ -524,7 +525,6 @@ export async function observeMatter(
   const written: Written = { applied: [], events: [] };
   let rejected: ObserveRejection[] = [];
   let rounds = 0;
-  let parseFailed = false;
   try {
     const sourceReads = readsOf(readItemsOf(input));
     const askRound = (payload: unknown, round: number) =>
@@ -559,7 +559,7 @@ export async function observeMatter(
       roundNotes,
     };
     const outcome = await runObserverRounds(run);
-    ({ parseFailed, rounds } = outcome);
+    ({ rounds } = outcome);
     const ctx = {
       at,
       byId,
@@ -581,7 +581,7 @@ export async function observeMatter(
       written
     );
     rejected = refused.map((r) => r.why);
-    if (parseFailed) {
+    if (outcome.parseFailed) {
       rejected.push(UNREADABLE);
     }
     if (refused.length > 0) {
@@ -623,7 +623,10 @@ export async function observeMatter(
       }
     }
   } finally {
-    step?.end({ ok: parseFailed ? 0 : 1, rounds });
+    step?.end({
+      ok: rejected.some((r) => r.kind === "parse") ? 0 : 1,
+      rounds,
+    });
   }
   return {
     ...written,

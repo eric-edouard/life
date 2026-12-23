@@ -138,7 +138,7 @@ describe("protected matters", () => {
   it("protected-never-lowered: one of the four moves only among the four; one not judged may be judged optional", () => {
     const health = logWith("health");
     expect(health.write(revise("none"))).toEqual(["protected"]);
-    expect(health.write(revise("asked"))).toEqual(["protected"]);
+    expect(health.write(revise("instruction"))).toEqual(["protected"]);
     expect(health.write(revise("money"))).toEqual([]);
     expect(health.now().followedFor).toBe("money");
     const unjudged = logWith(undefined);
