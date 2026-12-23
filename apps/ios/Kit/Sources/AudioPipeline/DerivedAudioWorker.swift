@@ -11,6 +11,7 @@ import Timeline
 /// touch ACK or capture: the job goes back to the queue with backoff (`SourceStore.failJob`). Each finished playback
 /// file has a sidecar written last, which is the checkpoint: a retried job skips finished files.
 public actor DerivedAudioWorker {
+    private var idleDetector: SileroDetector?
     private var backgroundMeter: BackgroundBudgetMeter?
     private let event: @Sendable (String, [String: String]) -> Void
     private let store: SourceStore
@@ -175,7 +176,9 @@ public actor DerivedAudioWorker {
             return segment
         }
         var energy: [ActivityWindow] = []
-        let silero = try SileroDetector()
+        // Take it out before suspending. A failed or interrupted file leaves no state for the next one.
+        let silero = try idleDetector ?? SileroDetector()
+        idleDetector = nil
         var gaps: [DecodeGap] = []
         let final = try await writeAudio(piece.pages, piece.interval, from: source) { chunk, start in
             energy += EnergyDetector.windows(chunk.samples, start: start)
@@ -190,6 +193,7 @@ public actor DerivedAudioWorker {
                 + silero.windows(start: piece.interval.lowerBound, millis: piece.interval.millis))
                 .map(StoredWindow.init))
         try output.write(segment)
+        if (try? silero.reset()) != nil { idleDetector = silero }
         return segment
     }
 

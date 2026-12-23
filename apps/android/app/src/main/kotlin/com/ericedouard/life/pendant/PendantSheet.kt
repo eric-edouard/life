@@ -140,12 +140,6 @@ private fun Firmware(omi: OmiFacts) {
     }
 }
 
-fun recorderTone(status: PendantStatus, brand: Brand) = when {
-    status.needsHim -> brand.flag
-    status.syncing -> brand.ok
-    else -> brand.muted
-}
-
 private const val BATTERY_LOW = 20
 
 private fun batteryTone(omi: OmiFacts, brand: Brand) = when {
