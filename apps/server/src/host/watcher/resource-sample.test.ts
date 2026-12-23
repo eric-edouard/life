@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { isMac } from "../../core/platform";
-import { readProcessFootprint } from "../../core/process-footprint";
 import { readSystemResourceSamples } from "../../memory/runs/run-log";
+import { readProcessFootprint } from "../platform/process-footprint";
 import { voiceServerLaunchOf } from "../processes/voice";
 import {
   envTargetsOf,

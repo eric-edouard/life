@@ -3,6 +3,7 @@ import LifeWire
 import LifeUI
 import SwiftUI
 
+/// The parts of section `id` drawn before (`isBefore`) or after its settings.
 struct SettingsSectionParts: View {
     let id: String
     let isBefore: Bool
@@ -60,7 +61,8 @@ struct SettingsSectionParts: View {
             // First on the page: what Life holds from each source, read or once read.
             YourDataRows()
         case ("host", true):
-            // First on the page: what his computer is doing now, and Sleep now.
+            // First on the page: his computer's screen, what it is doing now, and Sleep now.
+            HostScreenRow()
             if let power = view?.hostPower { HostPowerRows(power: power) }
             if let unlock = view?.hostUnlock, view?.setting("host.unlockFromPhone")?.value == .bool(true) {
                 HostUnlockRows(unlock: unlock)

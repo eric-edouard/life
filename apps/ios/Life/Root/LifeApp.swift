@@ -357,8 +357,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     private lazy var heyLifeRun = makeHeyLifeRun()
 
     private func makeHeyLifeRun() -> HeyLifeRun {
-        let (capture, sync, library, thread) = (capture, sync, library, life.thread)
-        let (words, smartTurn) = (capture.heyLifeLiveWords, capture.smartTurn)
+        let (capture, sync, library, thread, api) = (capture, sync, library, life.thread, life.api)
+        let (words, voice) = (capture.heyLifeLiveWords, capture.heyLifeDetector.voice)
         return HeyLifeRun(
             HeyLifeRun.Needs(
                 now: { .now },
@@ -380,6 +380,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                     }
                 },
                 retained: { HeyLifeLiveWords.decode(words.retainedChunks(since: $0)) },
+                frames: { voice.hear($0, start: $1).frames },
                 followWords: { [weak self] ask, since, isContinuation, rehearOnce in
                     words.follow(
                         listening: ask, since: since, isContinuation: isContinuation, rehearOnce: rehearOnce,
@@ -389,18 +390,19 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                         words: { [weak self] preview in await self?.heyLifeRun.heardLiveWords(preview) },
                         onEmptyRehear: { ask, since in await thread.rehearFoundNoSpeech(ask: ask, since: since) })
                 },
-                keepSmartTurn: { await smartTurn.keep($0) },
-                forgetSmartTurn: { await smartTurn.forget() },
-                smartTurn: { await smartTurn.probability(from: $0, to: $1) },
-                verifiedWords: { await words.verifiedWords(ask: $0, within: $1, onSkip: $2, verify: $3) },
+                requestEnd: { lines in try? await api.readHeyLifeRequestEnd(lines: lines) },
+                verifiedWords: {
+                    await words.verifiedWords(ask: $0, through: $1, within: $2, onSkip: $3, verify: $4)
+                },
                 verdict: { await Self.voiceCheck(sync, $0, from: $1, to: $2, isContinuation: $3) },
                 heardLevel: { thread.heardLevel($0, at: $1) },
                 heardWords: {
                     thread.heardWords($0.words, start: $0.audioStart, end: $0.audioEnd, ask: $0.ask)
                 },
-                speechEnded: { wakeStart, end in
-                    thread.speechEnded(wakeStart: wakeStart, at: end)
-                    sync.speechEnded(source: CaptureStore.deviceID, wakeStart: wakeStart, at: end)
+                speechEnded: { wakeStart, end, request in
+                    thread.speechEnded(wakeStart: wakeStart, at: end, request: request)
+                    sync.speechEnded(
+                        source: CaptureStore.deviceID, wakeStart: wakeStart, at: end, isClosed: request != nil)
                 },
                 dismissHeld: { thread.dismissHeldHeyLife(ask: $0) },
                 send: { words, ask, speechEnd in
@@ -447,7 +449,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     ) async -> HeyLifeLiveWords.Heard {
         guard let client = sync.client else { return .held }
         do {
-            return .words(try await client.heyLifeWords(ogg, from: from, to: to, isContinuation: isContinuation))
+            let heard = try await client.heyLifeWords(ogg, from: from, to: to, isContinuation: isContinuation)
+            return .words(heard.text, timed: heard.words.map { .init(text: $0.text, start: $0.start, end: $0.end) })
         } catch ServerClient.ClientError.server(status: 503, "held"?, _) {
             return .held
         } catch ServerClient.ClientError.server(status: 503, _?, _) {

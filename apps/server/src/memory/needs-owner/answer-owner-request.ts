@@ -40,6 +40,7 @@ import {
   laterOnOf,
 } from "../owner-requests/later-time";
 import type { AddEventByHisWord } from "../owner-requests/owner-request-add";
+import type { HeldNow } from "../owner-requests/owner-request-send";
 import {
   isLaterOptions,
   STALE_WORDS,
@@ -621,6 +622,7 @@ type AgentQuestionOptions = {
   answerKey?: string;
   end?: EndByHisWord;
   freshen?: Freshen;
+  heldNow?: HeldNow;
   /** Only from his paired iPhone app after Face ID or passcode passed (`isHisPhone` and `ownerVerified: true`). */
   isOwnerVerified?: true;
   /** Only from his card's own sign-in form, once the site showed him signed in (`signInByHisWord`). */
@@ -639,6 +641,7 @@ async function answerAgentQuestion(
     answerKey,
     end,
     freshen,
+    heldNow,
     isOwnerVerified,
     isSignedIn,
     look,
@@ -655,6 +658,7 @@ async function answerAgentQuestion(
       answerKey,
       end,
       freshen,
+      heldNow,
       ...(isOwnerVerified === true ? { isOwnerVerified } : {}),
       ...(isSignedIn === true ? { isSignedIn } : {}),
       look,
@@ -691,6 +695,7 @@ export async function answerRequestForOwner(
     endEnding,
     endYourMove,
     freshen,
+    heldNow,
     isOwnerVerified,
     isSignedIn,
     look,
@@ -733,6 +738,7 @@ export async function answerRequestForOwner(
       answerKey,
       end,
       freshen,
+      heldNow,
       isOwnerVerified,
       isSignedIn,
       look,

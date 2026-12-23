@@ -61,6 +61,7 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     var readinessRead: @Sendable () async throws -> String = {
         #"{"observedAt":"2026-12-21T12:00:00.000Z","missedWakeTurns":[],"wakes":{"verified":0,"refusedForVoice":0,"windowDays":7},"provider":{"lastAnswerAt":null,"lastFailureAt":null},"voiceServerReachable":true}"#
     }
+    func readHeyLifeRequestEnd(lines: [String]) async throws -> Int? { nil }
     func readHeyLifeReadiness() async throws -> HeyLifeReadiness {
         try HeyLifeReadiness.parsed(try await readinessRead())
     }
@@ -310,6 +311,12 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
         HostUnlock.Challenge(host: String(repeating: "ab", count: 16), nonce: String(repeating: "cd", count: 32))
     }
     func unlockHost(_: HostUnlock.Grant) -> HostUnlock.Done { HostUnlock.Done(unlocked: true) }
+    /// A view of his computer: what `ComputerScreenViewTests` says of it.
+    let computer = FakeComputer()
+    func viewComputerScreen(_ hear: @escaping @Sendable (ComputerScreen.Heard) -> Void) async throws {
+        try await computer.view(hear)
+    }
+    func sendComputerScreenInput(_ batch: ComputerScreen.Batch) async throws { try await computer.take(batch) }
     static var noOnePassword: VaultOnePassword.Status {
         VaultOnePassword.Status(connected: false, opFound: false, opSupported: false)
     }

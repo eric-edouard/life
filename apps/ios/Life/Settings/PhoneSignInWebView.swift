@@ -1,4 +1,3 @@
-import LifeMessaging
 import LifeWire
 import SwiftUI
 import WebKit
@@ -10,16 +9,16 @@ internal struct PhoneSignInWebView: UIViewRepresentable {
     @MainActor internal final class Catcher: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
         internal static let handler: String = "signIn"
 
-        internal let step: NetworkReconnectStep.Cookies
+        internal let step: BridgeSignInStep.Cookies
         internal let caught: ([String: String]) -> Void
         internal weak var view: WKWebView?
         internal var watch: NSKeyValueObservation?
-        private var found: PhoneSignInCatch = .init()
+        private var found: BridgeSignInCatch = .init()
         private var isChecking: Bool = false
         private var needsCheck: Bool = false
         private var isDone: Bool = false
 
-        internal init(step: NetworkReconnectStep.Cookies, caught: @escaping ([String: String]) -> Void) {
+        internal init(step: BridgeSignInStep.Cookies, caught: @escaping ([String: String]) -> Void) {
             self.step = step
             self.caught = caught
         }
@@ -29,7 +28,7 @@ internal struct PhoneSignInWebView: UIViewRepresentable {
             decidePolicyFor navigationAction: WKNavigationAction
         ) async -> WKNavigationActionPolicy {
             await Task.yield()
-            guard let url: URL = navigationAction.request.url, PhoneWebNavigationPolicy.isAllowed(url) else {
+            guard let url: URL = navigationAction.request.url, BridgeSignInPage.isAllowed(url) else {
                 return .cancel
             }
             return .allow
@@ -45,7 +44,7 @@ internal struct PhoneSignInWebView: UIViewRepresentable {
             for navigationAction: WKNavigationAction,
             windowFeatures _: WKWindowFeatures
         ) -> WKWebView? {
-            if let url: URL = navigationAction.request.url, PhoneWebNavigationPolicy.isAllowed(url) {
+            if let url: URL = navigationAction.request.url, BridgeSignInPage.isAllowed(url) {
                 webView.load(navigationAction.request)
             }
             return nil
@@ -55,7 +54,7 @@ internal struct PhoneSignInWebView: UIViewRepresentable {
             guard !isDone,
                 let body: [String: Any] = message.body as? [String: Any],
                 let url: String = body["url"] as? String,
-                PhoneSignInCatch.shouldCaptureRequest(url, for: step)
+                BridgeSignInCatch.shouldCaptureRequest(url, for: step)
             else { return }
             let headers: [String: String] = (body["headers"] as? [String: Any] ?? [:]).mapValues { "\($0)" }
             found.requests.append(.init(url: url, headers: headers, body: body["body"] as? String))
@@ -75,8 +74,7 @@ internal struct PhoneSignInWebView: UIViewRepresentable {
             let names: [String] = step.fields.flatMap(\.sources).filter { $0.type == .localStorage }.map(\.name)
             if !names.isEmpty {
                 let stored: [String: Any] = await script(
-                    "const o = {}; for (const n of names) { const v = localStorage.getItem(n); if (v !== null) o[n] = v; } return o;",
-                    arguments: ["names": names])
+                    BridgeSignInPage.readLocalStorage, arguments: ["names": names])
                 if !isDone, !stored.isEmpty { found.localStorage = stored.mapValues { "\($0)" } }
             }
             if let extractJs: String = step.extractJs {
@@ -96,9 +94,9 @@ internal struct PhoneSignInWebView: UIViewRepresentable {
             repeat {
                 needsCheck = false
                 guard !isDone, let view, let url: String = view.url?.absoluteString,
-                    PhoneSignInCatch.matches(url, step.waitForUrlPattern)
+                    BridgeSignInCatch.matches(url, step.waitForUrlPattern)
                 else { continue }
-                let cookies: [PhoneSignInCatch.Cookie] = await view.configuration.websiteDataStore.httpCookieStore
+                let cookies: [BridgeSignInCatch.Cookie] = await view.configuration.websiteDataStore.httpCookieStore
                     .allCookies().map { .init(name: $0.name, domain: $0.domain, value: $0.value) }
                 guard !isDone else { return }
                 found.cookies = cookies
@@ -127,7 +125,7 @@ internal struct PhoneSignInWebView: UIViewRepresentable {
         }
     }
 
-    internal let step: NetworkReconnectStep.Cookies
+    internal let step: BridgeSignInStep.Cookies
     internal let caught: ([String: String]) -> Void
 
     internal static func dismantleUIView(_ uiView: WKWebView, coordinator: Catcher) {
@@ -143,20 +141,20 @@ internal struct PhoneSignInWebView: UIViewRepresentable {
     internal func makeUIView(context: Context) -> WKWebView {
         let configuration: WKWebViewConfiguration = .init()
         configuration.websiteDataStore = .nonPersistent()
-        if PhoneWebNavigationPolicy.prefersDesktopContent(for: step.userAgent) {
+        if BridgeSignInPage.prefersDesktopContent(for: step.userAgent) {
             configuration.defaultWebpagePreferences.preferredContentMode = .desktop
         }
         let catcher: Catcher = context.coordinator
         configuration.userContentController.addUserScript(
             WKUserScript(
-                source: PhoneWebNavigationPolicy.noPasskeys,
+                source: BridgeSignInPage.noPasskeys,
                 injectionTime: .atDocumentStart,
                 forMainFrameOnly: false
             ))
         if step.fields.contains(where: { $0.sources.contains { [.requestHeader, .requestBody].contains($0.type) } }) {
             configuration.userContentController.addUserScript(
                 WKUserScript(
-                    source: PhoneWebNavigationPolicy.requestHook,
+                    source: BridgeSignInPage.requestHook,
                     injectionTime: .atDocumentStart,
                     forMainFrameOnly: false
                 ))
@@ -170,7 +168,7 @@ internal struct PhoneSignInWebView: UIViewRepresentable {
         catcher.watch = view.observe(\.url) { [weak catcher] _, _ in
             Task { @MainActor in await catcher?.check() }
         }
-        if PhoneWebNavigationPolicy.isAllowed(step.url) {
+        if BridgeSignInPage.isAllowed(step.url) {
             view.load(URLRequest(url: step.url))
         }
         return view

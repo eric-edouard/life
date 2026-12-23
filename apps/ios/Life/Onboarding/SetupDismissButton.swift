@@ -2,6 +2,7 @@ import LifeWire
 import LifeUI
 import SwiftUI
 
+/// Quiet dismiss (`×`) button with a 28 pt visible disc and a full 44 pt tap target aligned flush to card edges.
 struct SetupDismissButton: View {
     let label: String
     let action: () -> Void

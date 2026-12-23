@@ -488,10 +488,9 @@ final class LifeStore {
     }
 
     /// A person's or organization's page (`<ref>/now`), read when their profile opens, bound to `target`.
-    func refreshPerson(_ ref: String, for target: PairingTarget? = nil) async {
-        guard let bound = target ?? pairedTarget else { return }
-        await read(personStore, key: ref, target: bound) { [api] _ in
-            try await api.fetch("\(ref)/now", for: bound)
+    func refreshPerson(_ ref: String, for target: PairingTarget) async {
+        await read(personStore, key: ref, target: target) { [api] _ in
+            try await api.fetch("\(ref)/now", for: target)
         }
     }
 

@@ -4,7 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { chromeEnvOf, findChrome, verifyChrome } from "./chrome";
-import { WINDOWS } from "./platform";
+import { isMac, WINDOWS } from "./platform";
+
+/** Only macOS has codesign: on Linux the check can't finish, and Chrome is refused all the same. */
+const REFUSED = isMac
+  ? "Chrome failed publisher verification"
+  : "couldn't finish checking that Chrome comes from Google";
 
 const temps: string[] = [];
 const makeTemp = () => {
@@ -130,10 +135,10 @@ describe("verifyChrome", () => {
     chmodSync(fake, 0o755);
 
     await expect(verifyChrome(fake, { windows: false })).rejects.toThrow(
-      "Chrome failed publisher verification"
+      REFUSED
     );
     await expect(verifyChrome("/bin/sh", { windows: false })).rejects.toThrow(
-      "Chrome failed publisher verification"
+      REFUSED
     );
   });
 

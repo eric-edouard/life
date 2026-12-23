@@ -25,6 +25,7 @@ import {
   clearHeyLifeTokens,
   deleteStartToken,
   dropHeyLifeToken,
+  closeHeyLifeAsk,
   followUpPendingOf,
   heyLifeJoinsUntilOf,
   heyLifeNow,
@@ -597,6 +598,12 @@ export function heyLifeActivities(
     askIdOfWake(db, wakeStart) ?? activityIdOf(wakeStart);
 
   return {
+    /** His request after the wake at `wakeStart` ended for good at `at`: an answer already shown is final now. */
+    closed(wakeStart: number, at: number) {
+      const askId = askOf(wakeStart);
+      closeHeyLifeAsk(db, askId, at);
+      return finalizeAsk(askId);
+    },
     /** Bounded terminal finalization sweep for asks whose follow-up window closed without a new entry. */
     finalizeDue,
     /**

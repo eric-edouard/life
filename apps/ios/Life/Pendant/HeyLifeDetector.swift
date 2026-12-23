@@ -5,14 +5,15 @@ import CryptoKit
 import Darwin
 import Foundation
 import Glance
+import HeyLife
 import LiveKitWakeWord
 import PendantProtocol
 import ServerAPI
 import Synchronization
 import Timeline
 
-/// One live page's loudness: its level, when it ended, where it starts on the Pendant's clock, its frames' levels and
-/// its 16 kHz audio (`SmartTurnRunner`).
+/// One live page as heard (`HeyLifeVoice`): its level, when it ended, where it starts on the Pendant's clock, its frames'
+/// levels and its 16 kHz audio.
 typealias LiveLevel =
     @Sendable (_ level: Double, _ at: Date, _ start: Date?, _ frames: [Double], _ pcm: [Int16]) -> Void
 
@@ -52,10 +53,12 @@ nonisolated private struct CachedMeta: Codable, Sendable {
 /// first name, `hey_life.shadow.*`, so the logs of every build read as one.
 final class HeyLifeDetector {
     nonisolated private let worker: DetectorWorker
+    /// Which of the pendant's frames are speech, for the live pages here and the kept audio a wake opens with.
+    nonisolated let voice = HeyLifeVoice { appEvent("hey_life.voice_failed", ["error": String(describing: $0)]) }
     private var syncTask: Task<Void, Never>?
 
     init(cacheDirectory: URL = HeyLifeDetector.defaultCacheDirectory()) {
-        worker = DetectorWorker(cacheDirectory: cacheDirectory)
+        worker = DetectorWorker(voice: voice, cacheDirectory: cacheDirectory)
     }
 
     /// Sets the best-effort callback invoked when a wake candidate crosses the threshold.
@@ -241,6 +244,7 @@ private actor DetectorWorker {
     nonisolated let gate = Mutex(GateState())
     private let queue = DispatchSerialQueue(label: "com.ericedouard.life.hey-life-shadow", qos: .utility)
     private let cacheDirectory: URL
+    private let voice: HeyLifeVoice
 
     nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
 
@@ -258,7 +262,8 @@ private actor DetectorWorker {
     private var totalWorkMillis: Double = 0
     private var maxWorkMillis: Double = 0
 
-    init(cacheDirectory: URL) {
+    init(voice: HeyLifeVoice, cacheDirectory: URL) {
+        self.voice = voice
         self.cacheDirectory = cacheDirectory
     }
 
@@ -445,11 +450,11 @@ private actor DetectorWorker {
             deviceTimeMillis: page.deviceTimeMillis, packetCount: page.packets.count, receivedAt: page.receivedAt)
         let (onLevel, isQuietNow) = gate.withLock { ($0.onLevel, $0.isQuietNow) }
         if let onLevel, isQuietNow?(pageSpan.interval, .now) != true {
-            onLevel(
-                HeyLifeSpeechEnd.level(of: pcm), page.receivedAt,
+            let start =
                 pageSpan.hasValidDeviceClock
-                    ? Date(timeIntervalSince1970: Double(page.deviceTimeMillis) / 1000) : nil,
-                HeyLifeSpeechEnd.levels(of: pcm, sampleRate: Int(PendantAudio.sampleRate)), pcm)
+                ? Date(timeIntervalSince1970: Double(page.deviceTimeMillis) / 1000) : nil
+            let heard = voice.hear(pcm, start: start)
+            onLevel(heard.level, page.receivedAt, start, heard.frames, pcm)
         }
         guard self.model != nil, gate.withLock({ $0.active && $0.isLoaded }) else { return }
         let score: Float
@@ -564,6 +569,7 @@ private actor DetectorWorker {
             $0.droppedPages = 0
         }
         let afterMB = Self.footprintMB()
+        voice.prepare()
         appEvent(
             "hey_life.shadow.loaded",
             [

@@ -920,7 +920,7 @@ paired apps:
 app's OAuth client name>"), or his answer to a card; `from` (a setting's, since 9 Dec 2026; older lines have none) the
 door it came through: `agent`, `tap`, `typed`, `spoken`, `terminal`, `setup`, `card`, or `filter` (a chat filter of his caught chats or let them back: `allowedBy` is the filter's words). Written only inside `changeSetting` (`host/settings/settings-gate.ts`),
 `designCatalogAt().change` (`host/design/design-catalog-store.ts`), `changeDirectoryEntry` (`host/acts/change-directory-entry.ts`), `changeLocalChatState` (`host/messaging/chat-marks.ts`), `recordFilterReadings` (`host/messaging/chat-filters.ts`), `revokePairedApp`
-(`host/http/oauth.ts`) and, for his phone's
+(`host/http/oauth.ts`), a view of his computer's screen once it ended (`act: "host"`, `ref: "computer-screen"`, `what` how long, never what was seen or typed; `host/http/computer-screen.ts`) and, for his phone's
 settings (applied by his phone), the main session's `change_setting` agent tool server, through
 `recordOwnerChange` (`host/health/owner-changes.ts`); read only by the action log (`host/agents/action-log.ts`). Never rewritten or
 migrated.

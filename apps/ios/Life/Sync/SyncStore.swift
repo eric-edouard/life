@@ -212,7 +212,8 @@ final class SyncStore {
     /// His speech after the wake at `wakeStart` ended at `end` (`HeyLifeSpeechEnd`): his ask's fragment ends at the
     /// first page past its padding, sent now with no heard-through wait, and the voice server closes its block there
     /// (`POST /sources/{sourceId}/wakes/speech-end`) instead of waiting for a pause sent-through proves.
-    func speechEnded(source: String, wakeStart: Date, at end: Date) {
+    /// `isClosed`: he turned to something else there, so nothing he says later joins his ask.
+    func speechEnded(source: String, wakeStart: Date, at end: Date, isClosed: Bool) {
         guard feed.switches?.heyLife == true else { return }
         appEvent("wake.speech_end", ["sinceEndMs": "\(Int(Date.now.timeIntervalSince(end) * 1000))"])
         pressWindowUntil = max(pressWindowUntil, Date.now.addingTimeInterval(10))
@@ -227,7 +228,7 @@ final class SyncStore {
         guard let client else { return }
         Task {
             do {
-                try await client.postWakeSpeechEnd(source: source, start: wakeStart, speechEnd: end)
+                try await client.postWakeSpeechEnd(source: source, start: wakeStart, speechEnd: end, closed: isClosed)
             } catch {
                 appEvent("wake.speech_end_failed", ["error": "\(error)"])
             }
