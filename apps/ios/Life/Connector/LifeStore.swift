@@ -362,7 +362,8 @@ final class LifeStore {
     private var tapReads = 0
 
     /// Records an on-device "Hey Life" wake in both memory and AppGroup so tapping "Life is listening…" (even on cold launch)
-    /// opens straight to its live state. With no network path it says at once that Life will hear it once back.
+    /// opens straight to its live state. With no network path a while already
+    /// (`HeyLifeEnd.holds`), it says at once that Life will hear it once back.
     func noteSpokenWake(start: Date, end: Date) {
         thread.noteSpokenWake(start: start, end: end)
         tellAskOutOfReach(triedAt: connection.asked)
@@ -687,8 +688,14 @@ final class LifeStore {
         tellAskOutOfReach(triedAt: connection.asked)
     }
 
-    /// A "Hey Life" wake could not be posted: with Life out of reach already, it still is.
-    func wakeNotPosted() { tellAskOutOfReach(triedAt: now()) }
+    /// The post of the "Hey Life" wake at `start` failed: with Life out of reach already, it still is. As for a read
+    /// (`LifeConnection.note`), an answer, a cancel or a 5xx says nothing of that; nor does it of a newer wake.
+    func wakeNotPosted(_ error: any Error, start: Date) {
+        switch MCPError.of(error) {
+        case .unreachable, .offline: tellAskOutOfReach(triedAt: start)
+        default: return
+        }
+    }
 
     /// Life out of reach a while (`HeyLifeEnd.holds`) while a "Hey Life" ask waits on it: its words reach Life only once
     /// Life is back. `triedAt`: the newest try; no network path is known without one.
