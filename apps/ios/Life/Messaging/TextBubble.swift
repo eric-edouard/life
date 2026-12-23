@@ -30,7 +30,12 @@ struct TextBubble<Media: View>: View {
 
     var body: some View {
         MessageBubble(tone: tone, look: look, isFirstOfRun: isFirstOfRun, isLastOfRun: isLastOfRun) {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+            // With a quote, as wide as the wider of the two: a short reply stays a short bubble.
+            let column =
+                quote == nil
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: Metrics.Spacing.xs))
+                : AnyLayout(HuggingColumn(spacing: Metrics.Spacing.xs))
+            column {
                 media
                     .clipShape(
                         look.bubble(
@@ -120,5 +125,33 @@ struct TextBubble<Media: View>: View {
             words[start..<end].foregroundColor = colour
         }
         return words
+    }
+}
+
+/// Rows one under the other, each as wide as the widest needs: a row that fills its width (a quote) fills theirs, never
+/// the room there is.
+private struct HuggingColumn: Layout {
+    let spacing: CGFloat
+
+    private func width(_ room: CGFloat?, _ rows: Subviews) -> CGFloat {
+        rows.map { row in
+            let own = row.sizeThatFits(.unspecified).width
+            return row.sizeThatFits(.init(width: min(own, room ?? own), height: nil)).width
+        }.max() ?? 0
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
+        let width = width(proposal.width, subviews)
+        let heights = subviews.map { $0.sizeThatFits(.init(width: width, height: nil)).height }
+        return CGSize(width: width, height: heights.reduce(0, +) + spacing * CGFloat(max(subviews.count - 1, 0)))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
+        var y = bounds.minY
+        let room = ProposedViewSize(width: bounds.width, height: nil)
+        for row in subviews {
+            row.place(at: CGPoint(x: bounds.minX, y: y), proposal: room)
+            y += row.sizeThatFits(room).height + spacing
+        }
     }
 }

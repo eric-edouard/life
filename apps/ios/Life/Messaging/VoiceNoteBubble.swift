@@ -72,10 +72,10 @@ private struct VoiceNoteFoot: View {
 
     private var isCurrent: Bool { playback.playingID == id }
 
-    /// "0:42"; empty while neither its length nor its place is known.
+    /// "0:42"; what it is while neither its length nor its place is known.
     private var clock: String {
         let length = Double(durationMs) / 1000
-        guard isCurrent || length > 0 else { return "" }
+        guard isCurrent || length > 0 else { return "Voice message" }
         let shown = isCurrent ? max(playback.heardPosition, 0) : length
         return Duration.seconds(shown).formatted(.time(pattern: .minuteSecond))
     }
@@ -88,7 +88,6 @@ private struct VoiceNoteFoot: View {
                 .padding(.vertical, -Metrics.Spacing.row)
                 .opacity(isCurrent ? 1 : 0).disabled(!isCurrent).accessibilityHidden(!isCurrent)
                 .motion(Motion.standard, value: isCurrent)
-            Spacer(minLength: Metrics.Spacing.zero)
         }
         .font(.meta).foregroundStyle(ink.opacity(Metrics.Opacity.dim * 1.4))
     }
