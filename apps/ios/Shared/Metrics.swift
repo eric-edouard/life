@@ -347,7 +347,6 @@ public enum Metrics {
         public static let finishMark: CGFloat = 20
         public static let stepMark: CGFloat = 22
         public static let stepColumn: CGFloat = 28
-        public static let stepRow: CGFloat = 34
         /// Privacy and you: what he connects and the line to Life, a source's line, his name, the bar of how far back
         /// and its handle, a quote's rule, and the locked logins.
         public static let connectDisc: CGFloat = 72
