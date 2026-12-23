@@ -26,13 +26,13 @@ import {
 } from "../health/update-checks-policy";
 import { hostPlatform } from "../platform/host-platform";
 import { syncEmbedderModel } from "../watcher/watch-jobs";
-import { watchHolds } from "./gateway-holds";
 import { artifactRoutes } from "./artifact-routes";
 import { askFileRoutes } from "./ask-files-routes";
 import type { Admitted } from "./auth";
 import { admittedPort, ownerTokens } from "./auth";
 import { chatFileRoutes } from "./chat-files-routes";
 import { computerScreenRoutes } from "./computer-screen-routes";
+import { watchHolds } from "./gateway-holds";
 import { hostUpdateRoutes, watchServingConnector } from "./host-update-routes";
 import { liveActivityRoutes } from "./live-activity-routes";
 import { startMacLinkOnceKeyed } from "./mac-link";
