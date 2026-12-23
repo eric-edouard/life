@@ -75,7 +75,7 @@
                     state: asked(
                         .entryEnded(
                             entry: 7, line: "Claude’s limit is reached. Resets today at 17:00.", canContinue: false))),
-                .init(name: "faceID", state: asked(step, needs: .faceID)),
+                .init(name: "faceID", state: asked(step, needs: .face)),
                 .init(name: "sending", state: asked(.sending)),
                 .init(name: "sendingAsleep", state: asked(.sending), isStale: true),
                 .init(name: "answering", state: asked(.answering(entry: 7, step: nil))),

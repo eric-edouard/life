@@ -37,7 +37,7 @@ struct LifeActivityPushContractTests {
         // The Mac and the phone name the ask alike, so a pushed activity and the phone's own are one.
         #expect(state.id == HeyLifeState.id(wakeStart: start))
         #expect(state.at == Date(timeIntervalSince1970: 1_798_000_005))
-        #expect(state.needs == .faceID)
+        #expect(state.needs == .face)
         #expect(state.agentCount == 2)
         #expect(
             state.agents == [

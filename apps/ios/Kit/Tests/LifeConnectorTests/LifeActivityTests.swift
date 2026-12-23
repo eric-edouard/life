@@ -70,7 +70,7 @@ private let step = AskedState.Phase.answering(entry: 4, step: "Checking your cal
 }
 
 @Test func faceIDComesBeforeEverythingUntilHisComputerGoesQuiet() {
-    let state = asked(step, needs: .faceID, agents: [bike])
+    let state = asked(step, needs: .face, agents: [bike])
     let shown = LifeActivityPresentation(state)
     #expect((shown.title, shown.word) == ("Confirm with Face ID", "Needs you"))
     #expect(shown.agentsLine == nil)

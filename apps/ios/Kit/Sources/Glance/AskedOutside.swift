@@ -41,7 +41,9 @@ public struct AskedOutside: Equatable, Sendable {
     /// His computer wrote the state that shows: the phone changes no word of it.
     private var isComputers = false
 
-    public init() {}
+    public init() {
+        // Nothing followed yet.
+    }
 
     /// The newest typed ask moved (nil: the thread started over). `isInFront`: he looks at Life now.
     public mutating func follow(_ ask: AskedAsk?, isInFront: Bool) -> [Command] {
