@@ -75,6 +75,7 @@ const screenHeldArrivals = async (
   );
   let left = Number.POSITIVE_INFINITY;
   let stuck = 0;
+  let hasRead = false;
   for (let pass = 0; pass < HELD_PASSES; pass += 1) {
     const { items } = await runMatterArrival(evidence, people, {
       mayStart,
@@ -83,13 +84,14 @@ const screenHeldArrivals = async (
       onlyNew,
       readers: hostObserverReaders(now),
     });
+    hasRead ||= items < left && left !== Number.POSITIVE_INFINITY;
     stuck = items < left ? 0 : stuck + 1;
     if (items === 0 || stuck === stuckPasses) {
-      return left !== Number.POSITIVE_INFINITY;
+      return hasRead;
     }
     left = items;
   }
-  return true;
+  return hasRead;
 };
 
 /** Short: an app update waits while a tick runs. */
@@ -105,7 +107,7 @@ export const turnGate = (mayStart: () => Promise<boolean>, ms: number) => {
  * A change to his standing instructions makes the last 30 days due again, hours of calls: read a turn a tick once the
  * night is done, never inside it (23 Dec 2026: 3,222 re-reads kept every night from finishing between two restarts).
  * One call a turn with no quota reading. A chunk that keeps failing is given up within the turn: the count of its tries
- * dies with the tick. Whether there was anything to read.
+ * dies with the tick. Whether it read any.
  */
 export const rereadHeldArrivals = (now: Date) =>
   screenHeldArrivals(now, turnGate(nightGate(undefined, 1), REREAD_TURN_MS), {
