@@ -19,6 +19,7 @@ import {
   clearAudioParts,
   loadSwitches,
   logged,
+  record,
   refreshOwnerTimeZone,
   reportError,
   resumeInterruptedRuns,
@@ -67,7 +68,13 @@ process.on("SIGTERM", () => {
   stopVoiceModelCalls();
   process.exit(0);
 });
-migrateDb(db);
+migrateDb(db, (step) => {
+  if (step.state === "skipped") {
+    reportError(db, "compress old transcripts", step.error);
+  } else {
+    record(db, "archive.compress_transcripts", step);
+  }
+});
 refreshOwnerTimeZone(db);
 loadSwitches(db);
 // Nothing runs before this process: a run a restart (a deploy) cut off waits, and the next

@@ -333,7 +333,13 @@ export function backUpDb(path: string, prefix: string) {
     `${prefix}${clock().toISOString().replaceAll(":", "-")}.sqlite`
   );
   rmSync(partial, { force: true });
-  copyDb(path, partial);
-  renameSync(partial, to);
+  try {
+    copyDb(path, partial);
+    renameSync(partial, to);
+  } catch (error) {
+    // A full disk: what was copied gives its room back.
+    rmSync(partial, { force: true });
+    throw error;
+  }
   return to;
 }

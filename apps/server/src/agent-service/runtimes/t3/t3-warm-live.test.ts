@@ -35,11 +35,17 @@ const CLAUDE = Bun.which("claude");
 const BUILT = embeddedT3Dir();
 const GUARD = join(import.meta.dir, "..", "send-guard-hook.ts");
 const dir = mkdtempSync(join(tmpdir(), "life-t3-warm-live-"));
-afterAll(() => rmSync(dir, { force: true, recursive: true }), 60_000);
+// Windows frees an ended process's files a moment late. The retries last 1.5 s: a process that outlived its job still fails.
+afterAll(
+  () => rmSync(dir, { force: true, maxRetries: 5, recursive: true }),
+  60_000
+);
 
 const CONTEXT = "CALL-mcp__agent_service__read_agent_turn_context";
 const READ = "CALL-mcp__life_connector__read_matters";
 const LISTEN = "subscriptions/listen";
+/** T3 ends an idle session after 2 minutes unless told otherwise (`DEFAULT_IDLE_TIMEOUT_MS`, its ProviderSessionManager). */
+const PAST_T3_IDLE_MS = 130_000;
 
 const freePort = () =>
   new Promise<number>((resolve, reject) => {
@@ -223,6 +229,8 @@ async function startLife(isControl: boolean) {
       await server?.stop();
       await models.server.stop(true);
       await doors.server.stop(true);
+      // Windows deletes no file that is still open.
+      agentService.db.close();
     },
     turn,
   };
@@ -288,6 +296,13 @@ test.skipIf(!isLive)(
       expect(third.calls).toEqual(["mcp trn_third"]);
       expect(third.unloads).toBe(0);
 
+      // Past T3's own 2 idle minutes the process still answers (`idleTimeoutMsOnThreads`, T3 patch 0017).
+      await Bun.sleep(PAST_T3_IDLE_MS);
+      const later = await life.turn("trn_later", CONTEXT, first.ref);
+      expect(later.heard.map((h) => `${h.path} ${h.method} ${h.key}`)).toEqual([
+        "mcp tools/call trn_later",
+      ]);
+
       // No scheduled-job tool was ever offered.
       expect(life.models.heard.some((h) => offersCron(h.body))).toBe(false);
 
@@ -303,5 +318,5 @@ test.skipIf(!isLive)(
       await life.stop();
     }
   },
-  240_000
+  400_000
 );

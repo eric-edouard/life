@@ -38,7 +38,9 @@ The macOS app (SwiftUI, macOS 14+) that installs and runs Life, in the Dock and 
 - `Sources/LifeScreen`: `life-screen`, his computer's screen on his phone and his hands on it, run by Life's server only while
   his phone watches (`stream`; `release` lets go of a button a killed one left down). It draws the menu bar sign with Stop,
   so the sign lasts exactly as long as the view. Its rules (frames, how much picture may be on its way, what his hand
-  holds) are `Sources/ScreenRules`, tested by `Tests/ScreenRulesTests`.
+  holds) are `Sources/ScreenRules`, tested by `Tests/ScreenRulesTests`. `life-screen words <apps left out…>` is another life of it: the
+  front window's words, one JSON line each time it changed and settled, for the archive process while Remembers your
+  screen is on. The picture stays in memory; it asks macOS for nothing.
 - The app never reads Life's files: it asks the helper (`life app`, `life settings`, …).
 
 Build it from the repository root with `bun scripts/packaging/app.ts [out]` (it fetches the pinned Sparkle, compiles the helper

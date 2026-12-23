@@ -9,6 +9,7 @@ import {
 import { join } from "node:path";
 
 import { clock, DAY } from "../core/clock";
+import { appendJsonl } from "../core/jsonl";
 import { setSettings, settings } from "../core/settings";
 import { communicationStylePath } from "../memory/communication-styles/communication-style-read";
 import { communicationStyles } from "../memory/communication-styles/communication-styles";
@@ -21,10 +22,12 @@ import { writeMentions } from "../memory/people/mentions-writer";
 import * as readPeopleModule from "../memory/people/read-people";
 import {
   CLOSENESS,
+  CORRECTIONS,
   EXCHANGE_COUNTS,
   MENTIONS,
 } from "../memory/store/memory-paths";
 import type { AskOnceOptions } from "../models/model-call";
+import { Correction } from "../records/correction";
 import type { SourceEvent } from "../records/source";
 import { periodWorld } from "../test-data/period-world";
 import { personaPath, personas } from "./personas";
@@ -59,10 +62,12 @@ test("night-cold-cursor-zero-calls: an unchanged night reads no source; a cold c
   );
   const models = await import("../models/llm");
   let calls = 0;
+  let onCall = (): void => undefined;
   const textCalls: { askOnce: (opts: AskOnceOptions) => Promise<unknown> } =
     models;
   const askSpy = spyOn(textCalls, "askOnce").mockImplementation((opts) => {
     calls += 1;
+    onCall();
     const input = opts.input as {
       days?: { lines: string[] }[];
       people?: { person: string }[];
@@ -136,7 +141,34 @@ test("night-cold-cursor-zero-calls: an unchanged night reads no source; a cold c
     expect(cold.reads.length).toBeGreaterThan(0);
     expect(calls).toBe(0);
     expect(outputsNow()).toEqual(aged);
+    // deletion-hides-derived: words deleted while a persona or a style is being read leave neither, even a first one.
+    for (const path of [personaPath(REF), communicationStylePath(REF)]) {
+      rmSync(path);
+    }
+    onCall = () => {
+      appendJsonl(CORRECTIONS, Correction, [
+        {
+          at: new Date(clock().getTime() + 1).toISOString(),
+          cuts: [],
+          kind: "deleted",
+          oldHashes: [],
+          refs: ["cold:1"],
+          said: "0123456789abcdef",
+          schemaVersion: 1,
+          shown: [],
+          withSources: false,
+        },
+      ]);
+    };
+    const during = periodWorld();
+    during.set(events);
+    await communicationStyles({ sentDrafts: () => new Set() }, during.deps);
+    await personas({}, during.deps);
+    expect(calls).toBeGreaterThan(1);
+    expect(existsSync(personaPath(REF))).toBe(false);
+    expect(existsSync(communicationStylePath(REF))).toBe(false);
   } finally {
+    rmSync(CORRECTIONS, { force: true });
     setSettings({ personal: was ?? null });
     peopleSpy.mockRestore();
     pagedSpy.mockRestore();

@@ -224,6 +224,7 @@
     "runs/spends.ts",
     "search/chat-search-index.ts",
     "search/index-writer.ts",
+    "search/screen-words-read.ts",
     "search/search.ts",
     "search/vectors.ts",
     "store/commit-memory.ts",

@@ -9,6 +9,7 @@ import { readInstructions } from "./matters/instructions";
 import { readMatterById } from "./matters/matter-index-reads";
 import { readSubmittedRequestById } from "./owner-requests/submitted-requests";
 import { deletionRefusalOf, parseRef, parseThreadEntryRef } from "./refs/refs";
+import { readScreenWordsToDelete } from "./search/screen-words-read";
 import { localDate } from "./time/zone-store";
 import { readMessageById } from "./units/message-by-id";
 import { readFiles } from "./units/read-files";
@@ -31,6 +32,10 @@ export interface DeletionNamed {
 export interface ResolvedTarget {
   text?: string;
   conversation?: string;
+  /** Its text is too little to know a copy by (a window's title alone): copies are found by ref only. */
+  isKnownByRefAlone?: boolean;
+  /** Refs the named one stands for (a span's screen words): an answer citing one of them goes too. */
+  holds?: string[];
   named: DeletionNamed;
   turnAt?: string;
   unit?: string;
@@ -177,7 +182,7 @@ async function readRefTarget(
 }
 
 /**
- * A ref's kind, short line, day, and resolved unit id when known; a thread entry (`thread:<id>`) by its words, read by
+ * A ref's kind, short line, day, and resolved unit id when known; screen words by their own door; a thread entry (`thread:<id>`) by its words, read by
  * the host (`entryWords`). Throws when it is not there.
  */
 export async function readResolvedTarget(
@@ -195,6 +200,15 @@ export async function readResolvedTarget(
       throw new Error(`Not done: no thread entry ${id}.`);
     }
     return namedTargetOf(id, "thread entry", words || id);
+  }
+  const screen = readScreenWordsToDelete(id);
+  if (screen) {
+    return {
+      ...namedTargetOf(id, "screen words", screen.line),
+      holds: screen.refs,
+      isKnownByRefAlone: screen.isTitleAlone,
+      text: screen.text,
+    };
   }
   const ref = parseRef(id);
   if ("error" in ref) {

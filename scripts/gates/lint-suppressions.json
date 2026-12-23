@@ -7207,7 +7207,7 @@
   },
   "apps/server/src/memory/units/changed-periods.ts": {
     "typescript/no-unsafe-type-assertion": {
-      "count": 5
+      "count": 4
     },
     "typescript/prefer-nullish-coalescing": {
       "count": 1

@@ -651,6 +651,9 @@ it("matter-index-delete-log-only: a matter only the log holds is named by its go
     await deleteFromMemory({ ...ask, confirm }, NO_ADD_ON_SHOWN);
     expect(readOpenMatters()).toEqual([]);
     expect(readMatterById(id)).toBeNull();
+    // The record of the day it rests on may name it: hidden until redone.
+    const deleted = readCorrections().find((c) => c.kind === "deleted");
+    expect(deleted?.shown).toContain(shownKeyOf.dayRecord("2026-12-02"));
   } finally {
     rmSync(MATTER_LOG, { force: true });
     rmSync(MATTER_INDEX, { force: true });

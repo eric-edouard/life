@@ -421,10 +421,7 @@ const FOLDERS = {
 for (const { kept, version, written } of PUBLIC_VERSIONS) {
   for (const [host, { agents, repos }] of Object.entries(FOLDERS)) {
     test(`settings-from-a-public-version: ${version} on ${host} keeps every choice but the eight numbers and Everything, once`, async () => {
-      const on = (
-        whole: typeof kept | typeof written,
-        preferences: object
-      ) => ({
+      const on = (whole: typeof written, preferences: object) => ({
         ...whole,
         agentService: { ...whole.agentService, agentsRepo: agents },
         preferences,

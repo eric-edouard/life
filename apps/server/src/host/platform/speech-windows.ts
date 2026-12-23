@@ -237,32 +237,30 @@ const DOWNLOAD_BYTES: Record<Choice, number> = {
 };
 
 /** What each choice needs: the free space asked for before a first install (Python
- * and its packages, uv's cache of them and the models), the files that are its own, and how long the check may take
- * (recognition's imports torch, slow the first time on a cold disk). */
+ * and its packages, uv's cache of them and the models) and the files that are its own. */
 const NEEDS: Record<
   Choice,
   {
-    checkTimeout: number;
     freeGb: number;
     owns: (file: string) => boolean;
   }
 > = {
   recognition: {
-    checkTimeout: 5 * MIN,
     freeGb: 4,
     owns: (file) => file.startsWith("mect-b2"),
   },
   ultra: {
-    checkTimeout: MIN,
     freeGb: 12,
     owns: (file) => isShared(file) || file.startsWith("parakeet-ultra-"),
   },
   v3: {
-    checkTimeout: MIN,
     freeGb: 12,
     owns: (file) => isShared(file) || file.startsWith("parakeet-v3-"),
   },
 };
+
+/** How long the check may take: it loads the speech software, slow from a cold disk and while Life starts after an update. */
+const CHECK_TIMEOUT = 5 * MIN;
 
 type SpeechRun = (
   args: string[],
@@ -283,7 +281,7 @@ async function verifySpeechFiles(
   report("Checking speech files and software…");
   const r = await run([at.python, at.app, "verify"], {
     env: speechEnvironment(at, choice, true),
-    timeout: NEEDS[choice].checkTimeout,
+    timeout: CHECK_TIMEOUT,
   });
   try {
     writeFileSync(

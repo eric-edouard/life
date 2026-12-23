@@ -20,6 +20,7 @@ const stubReaders = (over: Partial<ObserverReaders> = {}): ObserverReaders => ({
   projects: () => Promise.resolve([]),
   search: (req) => Promise.resolve(unavailable(req)),
   source: () => Promise.resolve(undefined),
+  turnsNear: () => Promise.resolve([]),
   unit: (req) => Promise.resolve(unavailable(req)),
   ...over,
 });
@@ -338,6 +339,120 @@ test("observer-cites-a-unit, observer-cites-what-it-searched, attention-closure-
   expect(fromUnit.applied[0]?.lifecycle).toBe("closing");
   expect(fromUnit.applied[0]?.closingAskedAt).toBe(AT);
   expect(fromUnit.applied[0]?.closingRefs?.[0]?.ref).toBe("msg:whatsapp|m9");
+});
+
+test("observer-quote-across-turns: a quote copied from joined turns is kept under each turn that holds it, a short answer with its long question; words never said near it are refused", async () => {
+  const existing = matterNowFixture({
+    at: "2026-12-01T10:00:00Z",
+    goal: "The oven repair is paid and its receipt has come",
+    id: "matter_0000000000a1",
+    matterKey: "oven",
+    primary: { at: "2026-12-01T09:00:00Z", ref: "msg:whatsapp|m1" },
+    steps: [{ kind: "to_do", ref: "msg:whatsapp|m1" }],
+    title: "Oven repair",
+  });
+  const turn = (n: number) =>
+    `00000000-0000-4000-8000-000000000001:${n}@2026-12-02T09:00:0${n}.000Z`;
+  const said = [
+    "Is the oven repair paid yet, or are they still waiting for the transfer?",
+    "Yes, I",
+    "gave him the money already.",
+    "And the receipt?",
+  ];
+  const turns = said.map((text, n) => ({
+    at: `2026-12-02T09:00:0${n}.000Z`,
+    ref: turn(n),
+    text,
+  }));
+  const look = (...cited: [n: number, quote: string][]) =>
+    observeMatter(
+      { items: [], matters: [existing] },
+      {
+        ask: () =>
+          Promise.resolve({
+            actions: [
+              {
+                action: "close",
+                ending: "done",
+                id: existing.id,
+                refs: cited.map(([n, quote]) => ({
+                  at: AT,
+                  channel: "voice",
+                  quote,
+                  ref: turn(n),
+                })),
+              },
+            ],
+          }),
+        now: NOW,
+        readers: stubReaders({
+          source: ({ ref }) =>
+            Promise.resolve(turns.find((l) => l.ref === ref)),
+          turnsNear: () => Promise.resolve(turns),
+        }),
+      }
+    );
+  const cases: [
+    cited: [n: number, quote: string][],
+    kept: [n: number, words: string][],
+  ][] = [
+    [
+      [[0, "gave him the money already."]],
+      [[2, "gave him the money already."]],
+    ],
+    [
+      [[0, "Yes, I gave him the money already."]],
+      [
+        [1, "Yes, I"],
+        [2, "gave him the money already."],
+      ],
+    ],
+    [
+      [
+        [
+          0,
+          "still waiting for the transfer? / Sam (Me): Yes, I / gave him the money",
+        ],
+      ],
+      [
+        [0, "still waiting for the transfer?"],
+        [1, "Yes, I"],
+        [2, "gave him the money"],
+      ],
+    ],
+    // Each cited one turn too early: neither turn is lost to the other's ref.
+    [
+      [
+        [1, "gave him the money already."],
+        [2, "And the receipt?"],
+      ],
+      [
+        [2, "gave him the money already."],
+        [3, "And the receipt?"],
+      ],
+    ],
+  ];
+  for (const [cited, kept] of cases) {
+    const res = await look(...cited);
+    expect(res.rejected).toStrictEqual([]);
+    const [event] = res.events;
+    expect(event?.kind === "closed" ? event.refs : []).toMatchObject(
+      kept.map(([n, words]) => ({
+        at: turns[n]?.at,
+        quote: words,
+        ref: turn(n),
+      }))
+    );
+  }
+  // Invented words are refused, alone and beside a true quote.
+  for (const beside of [[], [[2, "gave him the money"]]] as [
+    n: number,
+    quote: string,
+  ][][]) {
+    const res = await look([0, "I paid him by card"], ...beside);
+    expect(res.events).toStrictEqual([]);
+    expect(res.rejected[0]?.reason).toBe("unverified_sources");
+  }
 });
 
 test("observer-namesake-relative: the observer's prompt keeps the namesake-relative rule", async () => {

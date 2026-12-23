@@ -80,6 +80,7 @@ export const MAC_HOST: HostPlatform = {
   readClipboard: () => execOk(["pbpaste"]),
   readComputer: readComputerOnMac,
   readIsLocked,
+  readsScreenWords: true,
   resources: (helpers) => resolve(helpers, "..", "Resources"),
   resticPlatform: "darwin",
   runChild: (binary, args, env) => {
