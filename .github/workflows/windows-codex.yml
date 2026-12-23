@@ -752,11 +752,6 @@ jobs:
           npm install --global --prefix $prefix --no-audit --no-fund $env:CLI
           if ($LASTEXITCODE -ne 0) { throw 'CLI installation failed' }
           $prefix >> $env:GITHUB_PATH
-          # Codex: the config and an API key login of Life's own Codex home (`memoryCodexHome`).
-          $codexHome = Join-Path $env:LOCALAPPDATA 'Life/codex'
-          New-Item -ItemType Directory -Force -Path $codexHome | Out-Null
-          Set-Content -LiteralPath (Join-Path $codexHome 'config.toml') -Value "model = `"gpt-fake`"`nopenai_base_url = `"http://127.0.0.1:$env:FAKE_MODELS_PORT/v1`"`n"
-          Set-Content -LiteralPath (Join-Path $codexHome 'auth.json') -Value '{"OPENAI_API_KEY":"sk-made-up"}'
           # Claude Code: the computer's managed settings, which load whatever a person's own say, and onboarding done.
           $claudeHome = Join-Path $env:ProgramFiles 'ClaudeCode'
           New-Item -ItemType Directory -Force -Path $claudeHome | Out-Null
@@ -773,6 +768,14 @@ jobs:
         run: |
           $version = if ($env:RELEASE) { $env:RELEASE.TrimStart('v') } else { bun -e 'import { DEFAULT_VERSION } from "./apps/server/src/host/windows/update"; console.log(DEFAULT_VERSION)' }
           ./scripts/e2e/windows-install.ps1 -Releases "$env:RUNNER_TEMP/windows-installer" -Version $version.Trim() -Icon apps/server/src/host/windows/tray.ico
+      - name: Point Life's own Codex at the loopback model
+        run: |
+          # Codex: the config and an API key login of Life's own Codex home (`memoryCodexHome`), after the install, which
+          # refuses a computer Life already has a folder on.
+          $codexHome = Join-Path $env:LOCALAPPDATA 'Life/codex'
+          New-Item -ItemType Directory -Force -Path $codexHome | Out-Null
+          Set-Content -LiteralPath (Join-Path $codexHome 'config.toml') -Value "model = `"gpt-fake`"`nopenai_base_url = `"http://127.0.0.1:$env:FAKE_MODELS_PORT/v1`"`n"
+          Set-Content -LiteralPath (Join-Path $codexHome 'auth.json') -Value '{"OPENAI_API_KEY":"sk-made-up"}'
       - name: Set up Life, ask it, then ask it to send
         timeout-minutes: 15
         run: bun scripts/e2e/windows-ask-life.ts "$env:LOCALAPPDATA/Life/setup.url" $env:FAKE_MODELS_PORT ${{ matrix.instance }} "$env:RUNNER_TEMP/ask-life"
