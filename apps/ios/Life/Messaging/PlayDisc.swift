@@ -5,7 +5,7 @@ import SwiftUI
 /// owner, 23 Dec 2026). It sits on the picture, not the page, so it is the same in both themes.
 struct PlayDisc: View {
     var body: some View {
-        Image(systemName: "play.fill").font(.meta).foregroundStyle(.white)
+        Glyph(.play, size: Metrics.Chat.badge).foregroundStyle(.white)
             .frame(width: Metrics.Chat.playDisc, height: Metrics.Chat.playDisc)
             .glassEffect(.clear, in: .circle)
             .environment(\.colorScheme, .dark)

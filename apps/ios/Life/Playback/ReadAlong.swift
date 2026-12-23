@@ -151,7 +151,8 @@ struct ReadAlong: View {
         } label: {
             ZStack {
                 // One mark that turns into the next, never two swapped.
-                Image(systemName: failed ? "exclamationmark" : isPlaying ? "pause.fill" : "play.fill")
+                (failed
+                    ? Image(systemName: "exclamationmark") : Image(systemName: isPlaying ? "pause.fill" : "play.fill"))
                     .contentTransition(.symbolEffect(.replace.downUp))
                     .font(.lineStrong).accessibilityHidden(true)
                     .opacity(isFetching ? 0 : 1)
