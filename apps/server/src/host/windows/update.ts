@@ -317,11 +317,12 @@ export function applyUpdate(
 }
 
 /**
- * How long the supervisor outlives the hand-off: `Update.exe` opens its parent handle within its first second (its log),
- * and exiting before it can open it makes `OpenProcess` fail instead of waiting cleanly. Past this, a late `Update.exe`
- * still stops whatever runs from its folder before it replaces it.
+ * How long the supervisor outlives the hand-off: `Update.exe` usually opens its parent handle within a second (its log),
+ * but took 5 on a busy PC, and exiting before it can open it makes `OpenProcess` fail instead of waiting cleanly. It then
+ * waits 60 s at most, so this stays well under that. Past this, a late `Update.exe` still stops whatever runs from its
+ * folder before it replaces it.
  */
-export const HANDOFF_GRACE_MS = 3 * SECOND;
+export const HANDOFF_GRACE_MS = 10 * SECOND;
 
 /** The version Life reports when the build names none (`LIFE_VERSION`): one place, for the update's look and the build. */
 export const DEFAULT_VERSION = "0.1.0";
