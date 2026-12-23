@@ -131,7 +131,7 @@ export async function bridgeChecksNow({
       .map((d) => d.name)
   );
   // No old link, nothing to ask: a Mac's bridges are read once, by their own check.
-  const oldCheckOf = (name: string) => {
+  const linkCheckOf = (name: string) => {
     const old = linkChecks.get(name);
     return old === undefined ||
       isLinked(name) ||
@@ -140,7 +140,7 @@ export async function bridgeChecksNow({
       : old;
   };
   const checkOf = async (n: Network) =>
-    oldCheckOf(n.name) ?? (await readBridgeCheck(n));
+    linkCheckOf(n.name) ?? (await readBridgeCheck(n));
   const on = new Set(enabled.map((d) => d.name as string));
   const networks = NETWORKS.filter(
     (n) => isAdded(n.name) || (on.has(n.name) && !importedOnly.has(n.name))
