@@ -67,7 +67,10 @@ test("matter-look-rereads-voice: a cited recorded turn is read again from the vo
       })
     );
     voiceDbOf(store).run("update feed_state set refolding = 0 where id = 1");
-    const read = await readSourceAgain({ at: second, ref: `job-1:1@${second}` });
+    const read = await readSourceAgain({
+      at: second,
+      ref: `job-1:1@${second}`,
+    });
     expect(read?.at).toBe(second);
     expect(read?.text).toContain("The shelf is up now");
     expect(read?.text).not.toContain("I'll fix the shelf");

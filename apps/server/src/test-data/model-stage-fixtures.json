@@ -4636,10 +4636,7 @@
         "checks": [
           {
             "path": "followedFor",
-            "oneOf": [
-              "legal",
-              "money"
-            ]
+            "oneOf": ["legal", "money"]
           }
         ]
       },
@@ -4687,10 +4684,7 @@
         "checks": [
           {
             "path": "followedFor",
-            "oneOf": [
-              "promise",
-              "health"
-            ]
+            "oneOf": ["promise", "health"]
           }
         ]
       },
@@ -4806,10 +4800,7 @@
         "checks": [
           {
             "path": "need.0.kind",
-            "oneOf": [
-              "payments",
-              "search"
-            ]
+            "oneOf": ["payments", "search"]
           }
         ]
       },

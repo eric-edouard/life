@@ -74,9 +74,7 @@
       "indexes": {
         "apple_health_id_unique": {
           "name": "apple_health_id_unique",
-          "columns": [
-            "id"
-          ],
+          "columns": ["id"],
           "isUnique": true
         }
       },
@@ -127,18 +125,12 @@
       "indexes": {
         "button_presses_source_pressed": {
           "name": "button_presses_source_pressed",
-          "columns": [
-            "source_id",
-            "pressed_at"
-          ],
+          "columns": ["source_id", "pressed_at"],
           "isUnique": false
         },
         "button_presses_pending": {
           "name": "button_presses_pending",
-          "columns": [
-            "pressed_at",
-            "source_id"
-          ],
+          "columns": ["pressed_at", "source_id"],
           "isUnique": false,
           "where": "\"button_presses\".\"ready_at\" is null"
         }
@@ -311,9 +303,7 @@
       "indexes": {
         "chapters_conversation": {
           "name": "chapters_conversation",
-          "columns": [
-            "conversation_id"
-          ],
+          "columns": ["conversation_id"],
           "isUnique": false
         }
       },
@@ -443,9 +433,7 @@
       "indexes": {
         "conversations_live_started": {
           "name": "conversations_live_started",
-          "columns": [
-            "capture_started_at"
-          ],
+          "columns": ["capture_started_at"],
           "isUnique": false,
           "where": "\"conversations\".\"retired_at\" is null"
         }
@@ -497,11 +485,7 @@
       "indexes": {
         "intelligence_calls_once": {
           "name": "intelligence_calls_once",
-          "columns": [
-            "run_id",
-            "stage",
-            "key"
-          ],
+          "columns": ["run_id", "stage", "key"],
           "isUnique": true
         }
       },
@@ -510,12 +494,8 @@
           "name": "intelligence_calls_run_id_intelligence_runs_id_fk",
           "tableFrom": "intelligence_calls",
           "tableTo": "intelligence_runs",
-          "columnsFrom": [
-            "run_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["run_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -668,32 +648,23 @@
       "indexes": {
         "intelligence_runs_conversation": {
           "name": "intelligence_runs_conversation",
-          "columns": [
-            "conversation_id",
-            "created_at"
-          ],
+          "columns": ["conversation_id", "created_at"],
           "isUnique": false
         },
         "intelligence_runs_created": {
           "name": "intelligence_runs_created",
-          "columns": [
-            "created_at"
-          ],
+          "columns": ["created_at"],
           "isUnique": false
         },
         "intelligence_runs_one_running": {
           "name": "intelligence_runs_one_running",
-          "columns": [
-            "conversation_id"
-          ],
+          "columns": ["conversation_id"],
           "isUnique": true,
           "where": "state = 'running'"
         },
         "intelligence_runs_valid_updated": {
           "name": "intelligence_runs_valid_updated",
-          "columns": [
-            "updated_at"
-          ],
+          "columns": ["updated_at"],
           "isUnique": false,
           "where": "state = 'valid'"
         }
@@ -820,10 +791,7 @@
       "foreignKeys": {},
       "compositePrimaryKeys": {
         "search_clusters_model_id_pk": {
-          "columns": [
-            "model",
-            "id"
-          ],
+          "columns": ["model", "id"],
           "name": "search_clusters_model_id_pk"
         }
       },
@@ -889,9 +857,7 @@
       "indexes": {
         "search_passage_people_passage": {
           "name": "search_passage_people_passage",
-          "columns": [
-            "passage_id"
-          ],
+          "columns": ["passage_id"],
           "isUnique": false
         }
       },
@@ -900,22 +866,15 @@
           "name": "search_passage_people_passage_id_search_passages_id_fk",
           "tableFrom": "search_passage_people",
           "tableTo": "search_passages",
-          "columnsFrom": [
-            "passage_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["passage_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
         "search_passage_people_person_id_passage_id_pk": {
-          "columns": [
-            "person_id",
-            "passage_id"
-          ],
+          "columns": ["person_id", "passage_id"],
           "name": "search_passage_people_person_id_passage_id_pk"
         }
       },
@@ -1041,35 +1000,22 @@
       "indexes": {
         "search_passages_conversation": {
           "name": "search_passages_conversation",
-          "columns": [
-            "conversation_id"
-          ],
+          "columns": ["conversation_id"],
           "isUnique": false
         },
         "search_passages_captured_from": {
           "name": "search_passages_captured_from",
-          "columns": [
-            "captured_from"
-          ],
+          "columns": ["captured_from"],
           "isUnique": false
         },
         "search_passages_cluster": {
           "name": "search_passages_cluster",
-          "columns": [
-            "model",
-            "cluster",
-            "\"captured_from\" desc",
-            "id"
-          ],
+          "columns": ["model", "cluster", "\"captured_from\" desc", "id"],
           "isUnique": false
         },
         "search_passages_model_captured": {
           "name": "search_passages_model_captured",
-          "columns": [
-            "model",
-            "\"captured_from\" desc",
-            "id"
-          ],
+          "columns": ["model", "\"captured_from\" desc", "id"],
           "isUnique": false
         }
       },
@@ -1145,10 +1091,7 @@
       "indexes": {
         "change_log_kind_ref": {
           "name": "change_log_kind_ref",
-          "columns": [
-            "kind",
-            "ref"
-          ],
+          "columns": ["kind", "ref"],
           "isUnique": false
         }
       },
@@ -1213,9 +1156,7 @@
       "indexes": {
         "diagnostics_received_at": {
           "name": "diagnostics_received_at",
-          "columns": [
-            "received_at"
-          ],
+          "columns": ["received_at"],
           "isUnique": false
         }
       },
@@ -1266,17 +1207,12 @@
       "indexes": {
         "events_at": {
           "name": "events_at",
-          "columns": [
-            "at"
-          ],
+          "columns": ["at"],
           "isUnique": false
         },
         "events_name_at": {
           "name": "events_name_at",
-          "columns": [
-            "name",
-            "at"
-          ],
+          "columns": ["name", "at"],
           "isUnique": false
         }
       },
@@ -1327,16 +1263,12 @@
       "indexes": {
         "heartbeats_observed_at": {
           "name": "heartbeats_observed_at",
-          "columns": [
-            "observed_at"
-          ],
+          "columns": ["observed_at"],
           "isUnique": false
         },
         "heartbeats_received_at": {
           "name": "heartbeats_received_at",
-          "columns": [
-            "received_at"
-          ],
+          "columns": ["received_at"],
           "isUnique": false
         }
       },
@@ -1389,10 +1321,7 @@
       "foreignKeys": {},
       "compositePrimaryKeys": {
         "hey_life_activity_token_ask_id_token_pk": {
-          "columns": [
-            "ask_id",
-            "token"
-          ],
+          "columns": ["ask_id", "token"],
           "name": "hey_life_activity_token_ask_id_token_pk"
         }
       },
@@ -1503,26 +1432,19 @@
       "indexes": {
         "hey_life_wake_ask": {
           "name": "hey_life_wake_ask",
-          "columns": [
-            "ask_id"
-          ],
+          "columns": ["ask_id"],
           "isUnique": false
         },
         "hey_life_wake_start": {
           "name": "hey_life_wake_start",
-          "columns": [
-            "wake_start"
-          ],
+          "columns": ["wake_start"],
           "isUnique": false
         }
       },
       "foreignKeys": {},
       "compositePrimaryKeys": {
         "hey_life_wake_source_id_wake_start_pk": {
-          "columns": [
-            "source_id",
-            "wake_start"
-          ],
+          "columns": ["source_id", "wake_start"],
           "name": "hey_life_wake_source_id_wake_start_pk"
         }
       },
@@ -1637,10 +1559,7 @@
       "indexes": {
         "location_history_instant": {
           "name": "location_history_instant",
-          "columns": [
-            "observed_at",
-            "source"
-          ],
+          "columns": ["observed_at", "source"],
           "isUnique": true
         }
       },
@@ -1739,16 +1658,12 @@
       "indexes": {
         "quiet_ranges_created_at": {
           "name": "quiet_ranges_created_at",
-          "columns": [
-            "created_at"
-          ],
+          "columns": ["created_at"],
           "isUnique": false
         },
         "quiet_ranges_started_at": {
           "name": "quiet_ranges_started_at",
-          "columns": [
-            "started_at"
-          ],
+          "columns": ["started_at"],
           "isUnique": false
         }
       },
@@ -1851,17 +1766,12 @@
       "indexes": {
         "backup_files_source": {
           "name": "backup_files_source",
-          "columns": [
-            "source_id",
-            "kind"
-          ],
+          "columns": ["source_id", "kind"],
           "isUnique": false
         },
         "backup_files_pack_prune_due": {
           "name": "backup_files_pack_prune_due",
-          "columns": [
-            "created_at"
-          ],
+          "columns": ["created_at"],
           "isUnique": false,
           "where": "\"backup_files\".\"kind\" = 'pack' and \"backup_files\".\"pruned_at\" is null"
         }
@@ -1943,36 +1853,24 @@
       "indexes": {
         "page_pieces_last": {
           "name": "page_pieces_last",
-          "columns": [
-            "source_id",
-            "last_page"
-          ],
+          "columns": ["source_id", "last_page"],
           "isUnique": false
         },
         "page_pieces_end": {
           "name": "page_pieces_end",
-          "columns": [
-            "source_id",
-            "end_at"
-          ],
+          "columns": ["source_id", "end_at"],
           "isUnique": false
         },
         "page_pieces_span": {
           "name": "page_pieces_span",
-          "columns": [
-            "source_id",
-            "span_first"
-          ],
+          "columns": ["source_id", "span_first"],
           "isUnique": false
         }
       },
       "foreignKeys": {},
       "compositePrimaryKeys": {
         "page_pieces_source_id_first_page_pk": {
-          "columns": [
-            "source_id",
-            "first_page"
-          ],
+          "columns": ["source_id", "first_page"],
           "name": "page_pieces_source_id_first_page_pk"
         }
       },
@@ -2057,37 +1955,24 @@
       "indexes": {
         "raw_pages_labeled": {
           "name": "raw_pages_labeled",
-          "columns": [
-            "source_id",
-            "labeled",
-            "page_index"
-          ],
+          "columns": ["source_id", "labeled", "page_index"],
           "isUnique": false
         },
         "raw_pages_received": {
           "name": "raw_pages_received",
-          "columns": [
-            "source_id",
-            "received_at"
-          ],
+          "columns": ["source_id", "received_at"],
           "isUnique": false
         },
         "raw_pages_codec": {
           "name": "raw_pages_codec",
-          "columns": [
-            "source_id",
-            "codec"
-          ],
+          "columns": ["source_id", "codec"],
           "isUnique": false
         }
       },
       "foreignKeys": {},
       "compositePrimaryKeys": {
         "raw_pages_source_id_page_index_pk": {
-          "columns": [
-            "source_id",
-            "page_index"
-          ],
+          "columns": ["source_id", "page_index"],
           "name": "raw_pages_source_id_page_index_pk"
         }
       },
@@ -2216,19 +2101,14 @@
       "indexes": {
         "timeline_spans_start_at": {
           "name": "timeline_spans_start_at",
-          "columns": [
-            "start_at"
-          ],
+          "columns": ["start_at"],
           "isUnique": false
         }
       },
       "foreignKeys": {},
       "compositePrimaryKeys": {
         "timeline_spans_source_id_first_page_pk": {
-          "columns": [
-            "source_id",
-            "first_page"
-          ],
+          "columns": ["source_id", "first_page"],
           "name": "timeline_spans_source_id_first_page_pk"
         }
       },
@@ -2294,12 +2174,8 @@
           "name": "owner_voice_person_id_people_id_fk",
           "tableFrom": "owner_voice",
           "tableTo": "people",
-          "columnsFrom": [
-            "person_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["person_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -2468,10 +2344,7 @@
       "indexes": {
         "speaker_assignments_split_candidates": {
           "name": "speaker_assignments_split_candidates",
-          "columns": [
-            "job_id",
-            "turn_index"
-          ],
+          "columns": ["job_id", "turn_index"],
           "isUnique": false,
           "where": "\"speaker_assignments\".\"source\" = 'recognized' and \"speaker_assignments\".\"turn_index\" is not null and \"speaker_assignments\".\"candidate_id\" is not null and \"speaker_assignments\".\"person_id\" is null"
         },
@@ -2490,12 +2363,8 @@
           "name": "speaker_assignments_job_id_transcripts_job_id_fk",
           "tableFrom": "speaker_assignments",
           "tableTo": "transcripts",
-          "columnsFrom": [
-            "job_id"
-          ],
-          "columnsTo": [
-            "job_id"
-          ],
+          "columnsFrom": ["job_id"],
+          "columnsTo": ["job_id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -2503,12 +2372,8 @@
           "name": "speaker_assignments_person_id_people_id_fk",
           "tableFrom": "speaker_assignments",
           "tableTo": "people",
-          "columnsFrom": [
-            "person_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["person_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -2552,9 +2417,7 @@
       "indexes": {
         "voice_profiles_sample_id_unique": {
           "name": "voice_profiles_sample_id_unique",
-          "columns": [
-            "sample_id"
-          ],
+          "columns": ["sample_id"],
           "isUnique": true
         }
       },
@@ -2563,12 +2426,8 @@
           "name": "voice_profiles_person_id_people_id_fk",
           "tableFrom": "voice_profiles",
           "tableTo": "people",
-          "columnsFrom": [
-            "person_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["person_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -2576,12 +2435,8 @@
           "name": "voice_profiles_sample_id_voice_samples_id_fk",
           "tableFrom": "voice_profiles",
           "tableTo": "voice_samples",
-          "columnsFrom": [
-            "sample_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["sample_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -2667,10 +2522,7 @@
       "indexes": {
         "voice_samples_turn": {
           "name": "voice_samples_turn",
-          "columns": [
-            "job_id",
-            "turn_index"
-          ],
+          "columns": ["job_id", "turn_index"],
           "isUnique": true
         }
       },
@@ -2679,12 +2531,8 @@
           "name": "voice_samples_job_id_transcripts_job_id_fk",
           "tableFrom": "voice_samples",
           "tableTo": "transcripts",
-          "columnsFrom": [
-            "job_id"
-          ],
-          "columnsTo": [
-            "job_id"
-          ],
+          "columnsFrom": ["job_id"],
+          "columnsTo": ["job_id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -2728,9 +2576,7 @@
       "indexes": {
         "quick_transcriptions_created_at": {
           "name": "quick_transcriptions_created_at",
-          "columns": [
-            "created_at"
-          ],
+          "columns": ["created_at"],
           "isUnique": false
         }
       },
@@ -2838,34 +2684,23 @@
       "indexes": {
         "speech_fragments_open": {
           "name": "speech_fragments_open",
-          "columns": [
-            "source_id",
-            "capture_start"
-          ],
+          "columns": ["source_id", "capture_start"],
           "isUnique": false,
           "where": "\"speech_fragments\".\"object_key\" is not null"
         },
         "speech_fragments_source_end": {
           "name": "speech_fragments_source_end",
-          "columns": [
-            "source_id",
-            "capture_end"
-          ],
+          "columns": ["source_id", "capture_end"],
           "isUnique": false
         },
         "speech_fragments_source_last": {
           "name": "speech_fragments_source_last",
-          "columns": [
-            "source_id",
-            "last_page"
-          ],
+          "columns": ["source_id", "last_page"],
           "isUnique": false
         },
         "speech_fragments_audio_object": {
           "name": "speech_fragments_audio_object",
-          "columns": [
-            "object_key"
-          ],
+          "columns": ["object_key"],
           "isUnique": false
         }
       },
@@ -2874,12 +2709,8 @@
           "name": "speech_fragments_job_id_transcription_jobs_id_fk",
           "tableFrom": "speech_fragments",
           "tableTo": "transcription_jobs",
-          "columnsFrom": [
-            "job_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["job_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -3118,101 +2949,66 @@
       "indexes": {
         "transcription_jobs_provider_request_id_unique": {
           "name": "transcription_jobs_provider_request_id_unique",
-          "columns": [
-            "provider_request_id"
-          ],
+          "columns": ["provider_request_id"],
           "isUnique": true
         },
         "transcription_jobs_identity": {
           "name": "transcription_jobs_identity",
-          "columns": [
-            "audio_sha256",
-            "settings_hash"
-          ],
+          "columns": ["audio_sha256", "settings_hash"],
           "isUnique": true
         },
         "transcription_jobs_state_created": {
           "name": "transcription_jobs_state_created",
-          "columns": [
-            "state",
-            "created_at"
-          ],
+          "columns": ["state", "created_at"],
           "isUnique": false
         },
         "transcription_jobs_completed": {
           "name": "transcription_jobs_completed",
-          "columns": [
-            "completed_at"
-          ],
+          "columns": ["completed_at"],
           "isUnique": false,
           "where": "\"transcription_jobs\".\"completed_at\" is not null"
         },
         "transcription_jobs_failed_updated": {
           "name": "transcription_jobs_failed_updated",
-          "columns": [
-            "state",
-            "updated_at"
-          ],
+          "columns": ["state", "updated_at"],
           "isUnique": false,
           "where": "\"transcription_jobs\".\"state\" = 'failed'"
         },
         "transcription_jobs_claim_due": {
           "name": "transcription_jobs_claim_due",
-          "columns": [
-            "state",
-            "last_attempt_at",
-            "created_at",
-            "id"
-          ],
+          "columns": ["state", "last_attempt_at", "created_at", "id"],
           "isUnique": false,
           "where": "\"transcription_jobs\".\"state\" = 'queued'"
         },
         "transcription_jobs_submitted_sent": {
           "name": "transcription_jobs_submitted_sent",
-          "columns": [
-            "state",
-            "request_sent_at",
-            "id"
-          ],
+          "columns": ["state", "request_sent_at", "id"],
           "isUnique": false,
           "where": "\"transcription_jobs\".\"state\" = 'submitted'"
         },
         "transcription_jobs_source_end": {
           "name": "transcription_jobs_source_end",
-          "columns": [
-            "source_id",
-            "capture_end"
-          ],
+          "columns": ["source_id", "capture_end"],
           "isUnique": false
         },
         "transcription_jobs_source_last": {
           "name": "transcription_jobs_source_last",
-          "columns": [
-            "source_id",
-            "last_page"
-          ],
+          "columns": ["source_id", "last_page"],
           "isUnique": false
         },
         "transcription_jobs_admitted": {
           "name": "transcription_jobs_admitted",
-          "columns": [
-            "admitted_at"
-          ],
+          "columns": ["admitted_at"],
           "isUnique": false
         },
         "transcription_jobs_audio_object": {
           "name": "transcription_jobs_audio_object",
-          "columns": [
-            "object_key"
-          ],
+          "columns": ["object_key"],
           "isUnique": false
         },
         "transcription_jobs_tier_due": {
           "name": "transcription_jobs_tier_due",
-          "columns": [
-            "audio_tier",
-            "completed_at"
-          ],
+          "columns": ["audio_tier", "completed_at"],
           "isUnique": false,
           "where": "\"transcription_jobs\".\"state\" = 'completed' and \"transcription_jobs\".\"object_key\" is not null and \"transcription_jobs\".\"audio_tier\" < 2"
         }
@@ -3292,11 +3088,7 @@
       "indexes": {
         "transcripts_excerpts_due": {
           "name": "transcripts_excerpts_due",
-          "columns": [
-            "excerpts_attempted_at",
-            "created_at",
-            "job_id"
-          ],
+          "columns": ["excerpts_attempted_at", "created_at", "job_id"],
           "isUnique": false,
           "where": "\"transcripts\".\"excerpts_at\" is null"
         }
@@ -3306,12 +3098,8 @@
           "name": "transcripts_job_id_transcription_jobs_id_fk",
           "tableFrom": "transcripts",
           "tableTo": "transcription_jobs",
-          "columnsFrom": [
-            "job_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["job_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -3383,11 +3171,7 @@
       "indexes": {
         "turns_start_at": {
           "name": "turns_start_at",
-          "columns": [
-            "start_at",
-            "job_id",
-            "turn_index"
-          ],
+          "columns": ["start_at", "job_id", "turn_index"],
           "isUnique": false
         }
       },
@@ -3396,22 +3180,15 @@
           "name": "turns_job_id_transcription_jobs_id_fk",
           "tableFrom": "turns",
           "tableTo": "transcription_jobs",
-          "columnsFrom": [
-            "job_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["job_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
         "turns_job_id_turn_index_pk": {
-          "columns": [
-            "job_id",
-            "turn_index"
-          ],
+          "columns": ["job_id", "turn_index"],
           "name": "turns_job_id_turn_index_pk"
         }
       },
@@ -3512,9 +3289,7 @@
       "indexes": {
         "voice_note_hearings_done": {
           "name": "voice_note_hearings_done",
-          "columns": [
-            "done_at"
-          ],
+          "columns": ["done_at"],
           "isUnique": false
         }
       },
