@@ -1132,6 +1132,10 @@ async function poll() {
     }
   } else {
     await readState(shownStep() === "pair");
+    // Nobody looks at a hidden tab; shown again, the next poll reads.
+    if (shownStep() === "done" && S.app?.started === true && !document.hidden) {
+      void pollAccounts();
+    }
     if (shownStep() === "computer_screen" && !isBusyNow()) {
       await computerScreen.read();
     }

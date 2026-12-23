@@ -1388,6 +1388,8 @@ h2.reach-title {
 }
 
 a.chip {
+  display: inline-flex;
+  align-items: center;
   color: inherit;
   text-decoration: none;
 }

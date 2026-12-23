@@ -5,6 +5,7 @@ import { clock, isMeasuredCopy } from "../core/clock";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import type { SourceName } from "../core/source-name";
+import { lap } from "../core/trace";
 import { OWNER } from "../memory/identity/read-truth";
 import { ownerRequestsHearingOf } from "../memory/owner-requests/draft-contest";
 import { slipRefOf } from "../memory/owner-requests/payment-slip";
@@ -670,6 +671,7 @@ export async function readMessageEvents<T>(
       const from = at[s.name];
       try {
         const r = readNewMessages(s, from, fallbackSince, prevReplay[s.name]);
+        lap(`new_messages.${s.name}`, r.messages.length);
         truncated ||= r.truncated;
         isCut ||= r.isCut;
         if ("replay" in r) {
@@ -703,10 +705,12 @@ export async function readMessageEvents<T>(
   ]).catch((error: unknown) =>
     log("source.read", { ...errorOf(error), ok: false, what: "voice notes" })
   );
+  lap("voice_notes");
   // What a filter matches is the text every reader sees: its files' lines included.
   const shown = new Map(
     showFiles(read, readFiles()).map((e) => [eventKey(e), e])
   );
+  lap("files", read.length);
   const page = feedPage(
     feeds,
     { ...at, ...Object.fromEntries(feeds.map((f) => [f.name, f.from])) },
@@ -716,6 +720,7 @@ export async function readMessageEvents<T>(
       return item(messagePayloadOf(e, people), e);
     }
   );
+  lap("match_messages", read.length);
   const finished = finishReplayCursor(page.cursor, prevReplay, replayFeeds);
   return {
     cursor: finished.cursor,

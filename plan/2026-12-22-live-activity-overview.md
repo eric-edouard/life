@@ -1,9 +1,9 @@
-# The Live Activity shows what Life is doing [IMPLEMENTING]
+# The Live Activity shows what Life is doing [DONE]
 
 Created: 2026-12-22
 Updated: 2026-12-23
 Branch: t3/expand-live-activity-status
-PRs: #4700, #4782, #4805, #4806, #4824
+PRs: #4700, #4782, #4805, #4806, #4824, #4839, #4847
 
 ## Goal
 
@@ -166,5 +166,6 @@ nothing stored changes shape except the `latest` JSON of asks under a day old, w
 - [x] Relay and voice server: generic delivery, agents · L05
 - [x] Life's server: one hook, Face ID, agents phase · L06
 - [x] Docs, privacy lines, glossary · L07
-- [ ] Proof, visual review, independent PR review · L08
-- [ ] Landed and seen on his phone · L09
+- [x] Proof, visual review, independent PR review · L08
+- [x] Landed and seen on his phone: thinking, answered and the expanded island. Not seen on a phone: agents leading,
+  "No news", light mode, the Duo, and #4847's line limits · L09

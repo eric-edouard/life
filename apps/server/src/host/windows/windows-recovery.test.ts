@@ -24,6 +24,12 @@ import {
   windowsVersion,
 } from "./windows-recovery";
 
+interface PublishedStatus {
+  phase?: string;
+  recoveryOfferId?: string;
+  target?: string;
+}
+
 const shape = "a".repeat(64);
 const full: FeedAsset = {
   Version: "1.2.3",
@@ -568,11 +574,6 @@ test("Windows advertises only executable capabilities, omits unverified dataStat
     ).toEqual(["check", "retry", "skip"]);
 
     // 3. updateLoopOf issues a real recoveryOfferId on rolledBack, executes retry, and permanently skips a skipped version until newer arrives.
-    interface PublishedStatus {
-      phase?: string;
-      recoveryOfferId?: string;
-      target?: string;
-    }
     const published: PublishedStatus[] = [];
     const decisions = new Map<string, "later" | "retry" | "skip" | "update">();
     let feed: FeedAsset | undefined = full;

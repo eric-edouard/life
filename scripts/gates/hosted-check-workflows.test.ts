@@ -1,7 +1,8 @@
 import { describe, expect, test as it } from "bun:test";
 import { readdir } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
+import { resticRelease } from "@life/server/src/core/pinned";
 import { YAML } from "bun";
 import { z } from "zod";
 
@@ -182,6 +183,14 @@ describe("hosted workflow wiring and macOS concurrency bounds", () => {
     );
   });
 
+  // Regression case hosted-linux-restic-is-lifes: Ubuntu's 0.16 left a tagged cold pack looked up by its old id.
+  it("tests backups on Linux with the restic Life ships", async () => {
+    const source = await Bun.file(".github/workflows/portable.yml").text();
+    const release = dirname(resticRelease("arm64").url);
+    expect(source).toContain(`${release}/restic_`);
+    expect(source).not.toMatch(/apt-get install.*\brestic\b/u);
+  });
+
   it("groups main, release and promotion Mac jobs and never makes one branch's Life CI Mac check wait for another's", async () => {
     const workflowDir = ".github/workflows";
     const files = (await readdir(workflowDir))
@@ -239,8 +248,8 @@ describe("hosted workflow wiring and macOS concurrency bounds", () => {
       (group) => group !== windowsStageGroup
     );
     audit.nonPromoteMacGroups.delete(windowsStageGroup);
-    expect(audit.staticLiteralGroups).toHaveLength(9);
-    expect(literalGroups).toHaveLength(7);
+    expect(audit.staticLiteralGroups).toHaveLength(10);
+    expect(literalGroups).toHaveLength(8);
     for (const group of literalGroups) {
       expect(group).not.toContain("${{");
     }
@@ -248,6 +257,7 @@ describe("hosted workflow wiring and macOS concurrency bounds", () => {
     expect(audit.boundedMacJobs.sort(compare)).toStrictEqual([
       "mac-recovery.yml:build",
       "mac-recovery.yml:rehearse",
+      "mac-recovery.yml:upgrade",
       "phone-build.yml:archive",
       "portable.yml:baseline",
       "portable.yml:check",
@@ -274,6 +284,7 @@ describe("hosted workflow wiring and macOS concurrency bounds", () => {
       // Update rehearsals, by hand: one Mac at most.
       "mac-slot-recovery",
       "mac-slot-release",
+      "mac-slot-upgrade",
     ]);
   });
 });

@@ -806,8 +806,19 @@ for (const [id, name] of [
         await page.locator("h2.q", { hasText: "Almost ready" }).waitFor();
         await page
           .locator(".kv", { hasText: "Memory" })
-          .getByText(why)
+          .getByText(waiting)
           .waitFor();
+        // A link and a button side by side hold their words on one line.
+        const [show, pair] = await Promise.all(
+          ["Show Life", "Pair now"].map((words) =>
+            page.getByText(words, { exact: true }).evaluate((el) => {
+              const range = document.createRange();
+              range.selectNodeContents(el);
+              return range.getBoundingClientRect().top;
+            })
+          )
+        );
+        expect(Math.abs((show ?? 0) - (pair ?? 99))).toBeLessThan(1);
         await captureOf(page, `windows-f4-${id}-finished`);
         // Paid or signed in since: the same page says so by itself.
         state = "working";
@@ -831,6 +842,61 @@ for (const [id, name] of [
     25_000
   );
 }
+
+test.skipIf(!browser)(
+  "The finished page reads the agent accounts again, but never in a hidden tab",
+  async () => {
+    if (!browser) {
+      return;
+    }
+    let reads = 0;
+    let states = 0;
+    const page = await openOver(
+      browser,
+      "",
+      { app: { phonePaired: true, started: true } },
+      (args) => {
+        reads += args[0] === "agent-service" ? 1 : 0;
+        return Promise.resolve(
+          args[0] === "agent-service" ? "[]\nexit: 0" : undefined
+        );
+      }
+    );
+    page.on("request", (request) => {
+      states += request.url().endsWith("/app") ? 1 : 0;
+    });
+    const until = async (isDone: () => boolean) => {
+      while (!isDone()) {
+        await page.waitForTimeout(100);
+      }
+    };
+    const hide = async (isHidden: boolean) => {
+      await page.evaluate((value) => {
+        Object.defineProperty(document, "hidden", {
+          configurable: true,
+          value,
+        });
+      }, isHidden);
+    };
+    try {
+      await page.locator("#go", { hasText: "Done" }).waitFor();
+      await until(() => reads >= 2);
+      await hide(true);
+      // A poll already running may still ask once.
+      let seen = states;
+      await until(() => states > seen);
+      const before = reads;
+      seen = states;
+      await until(() => states > seen + 1);
+      expect(reads).toBe(before);
+      await hide(false);
+      await until(() => reads > before);
+    } finally {
+      await page.close();
+    }
+  },
+  40_000
+);
 
 test.skipIf(!browser)(
   "Life stops answering on the finished page: Done still closes it",
@@ -2115,6 +2181,7 @@ test.skipIf(!browser)(
               askLife: {
                 configured: "Claude",
                 effective: "Claude",
+                instanceId: "claudeAgent",
                 source: "inherited_agents",
               },
               at: "2026-12-21T22:00:00Z",

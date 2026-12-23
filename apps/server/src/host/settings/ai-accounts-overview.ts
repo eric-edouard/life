@@ -5,7 +5,7 @@ import type {
   AgentChoices,
 } from "../../agent-service-reads/agent-choices";
 import {
-  builtInProgramNameOf,
+  accountLabelOf,
   readAgentChoices,
   selectionLabelOf,
   subscriptionReserveOf,
@@ -113,29 +113,6 @@ export const activeAccountLimitOf = (
     (account) => account.instanceId === instanceId
   )?.limit;
   return limit && isActiveReset(limit.resetsAt, now) ? limit : undefined;
-};
-
-/** Display label for an instance id from `catalog`, falling back to known driver names. */
-export const accountLabelOf = (
-  catalog: AgentChoices | undefined,
-  instanceId: string | undefined
-): string => {
-  const known =
-    catalog?.instances.find((instance) => instance.instanceId === instanceId)
-      ?.label ??
-    catalog?.planUsages?.find((account) => account.instanceId === instanceId)
-      ?.label;
-  // A custom account label may be an email: the shared read never carries one.
-  if (known !== undefined && known !== "" && !known.includes("@")) {
-    return known;
-  }
-  const program = builtInProgramNameOf(instanceId);
-  if (program !== undefined) {
-    return program;
-  }
-  return instanceId !== undefined && !instanceId.includes("@")
-    ? instanceId
-    : "Your account";
 };
 
 /** One-sentence limit summary for an active T3 usage window. */

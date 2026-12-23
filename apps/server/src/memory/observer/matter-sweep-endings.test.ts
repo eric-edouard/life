@@ -399,11 +399,11 @@ describe("why it is followed", () => {
   });
 
   it("sweep-judges-then-lets-go: a line only a step cites proves nothing either, until the look opens its unit", async () => {
-    const stepped = {
+    const stepped: Partial<MatterSeed> = {
       followedFor: "money",
       nextLook: "2026-12-19T09:00:00Z",
       steps: [{ kind: "to_do", ref: CLUE.ref }],
-    } as const;
+    };
     const m = nightsOf(stepped);
     await m.night(0, drop);
     expect(m.now().lifecycle).toBe("open");
@@ -416,12 +416,12 @@ describe("why it is followed", () => {
   });
 
   it("sweep-judges-then-lets-go: a turn beside a line it already cites, found only by that line's own quote, proves nothing until the look reads it", async () => {
-    const seed = {
+    const seed: Partial<MatterSeed> = {
       followedFor: "money",
       nextLook: "2026-12-19T09:00:00Z",
       primary: ACROSS,
       steps: [{ kind: "to_do", ref: ACROSS.ref }],
-    } as const;
+    };
     const close = {
       actions: [{ action: "close", ending: "dropped", id: ID, refs: [ACROSS] }],
     };

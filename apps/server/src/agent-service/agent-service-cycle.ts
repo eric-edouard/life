@@ -7,7 +7,7 @@ import { log, logFileOf } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { isOn } from "../core/outputs";
 import { requestedWorkSince } from "../core/settings";
-import { recordSpan } from "../core/trace";
+import { measureLaps, recordSpan } from "../core/trace";
 import { TICK_STEP } from "../host/health/crash-card";
 import { INSTRUCTIONS } from "../memory/matters/instructions";
 import { OWNER_REQUESTS } from "../memory/owner-requests/submitted-request-events";
@@ -150,12 +150,26 @@ const failing = new Map<string, string>();
 /** A phase this long is logged (`runPhases`). */
 const SLOW_PHASE_MS = SECOND;
 const BEAT_MS = 100;
+/** The shortest part of a slow phase its line names (`lap`). */
+const LAP_MS = 50;
+
+/** What the process has used so far; nothing where the system can't say, so measuring never stops a phase. */
+const readUsage = () => {
+  try {
+    const { majorPageFault, systemCPUTime, userCPUTime } =
+      process.resourceUsage();
+    return { cpuMs: (userCPUTime + systemCPUTime) / 1000, majorPageFault };
+  } catch {
+    return null;
+  }
+};
 
 /** Times a phase from here: its length, and its longest freeze (`lateMs`: how late a timer came at worst, the process answering nobody meanwhile). */
 function timePhase() {
   const start = performance.now();
   let last = start;
   let lateMs = 0;
+  const before = readUsage();
   const beat = () => {
     const at = performance.now();
     lateMs = Math.max(lateMs, at - last - BEAT_MS);
@@ -165,7 +179,17 @@ function timePhase() {
   return () => {
     clearInterval(beats);
     beat();
-    return { lateMs: Math.round(lateMs), ms: last - start };
+    const used = readUsage();
+    return {
+      ...(before && used
+        ? {
+            cpuMs: Math.round(used.cpuMs - before.cpuMs),
+            pageFaults: used.majorPageFault - before.majorPageFault,
+          }
+        : {}),
+      lateMs: Math.round(lateMs),
+      ms: last - start,
+    };
   };
 }
 
@@ -174,7 +198,9 @@ function timePhase() {
  * step `agent-service.tick.<name>` (once per phase, error and day; `agent-service.step_recovered` once it runs again; the crash card
  * counts it), and the rest still run. A guard's failure ends them instead and rejects (the helper crashes, as it always
  * did): its later phases would undo what it guards. One over a second is a `perf.span` of the same step: its length, and
- * its longest single freeze of the process (`lateMs`), never their sum.
+ * its longest single freeze of the process (`lateMs`), never their sum; the processor time the process used meanwhile
+ * (`cpuMs`: far under its length, it waited for the disk, a lock or its turn) and its reads from disk of memory swapped
+ * out (`pageFaults`); and its parts that took the longest (`lap`).
  */
 export async function runPhases(
   phases: readonly TickPhase[],
@@ -190,9 +216,10 @@ export async function runPhases(
   );
   for (const { name, run, isGuard } of due) {
     const timed = timePhase();
+    const laps = measureLaps(LAP_MS);
     let ok = false;
     try {
-      await run(agentService, inputs);
+      await laps.run(() => run(agentService, inputs));
       ok = true;
       if (failing.delete(name)) {
         log("agent-service.step_recovered", { step: `${TICK_STEP}${name}` });
@@ -212,9 +239,12 @@ export async function runPhases(
         });
       }
     } finally {
-      const { lateMs, ms } = timed();
+      const { ms, ...cost } = timed();
       if (ms > SLOW_PHASE_MS) {
-        recordSpan(`${TICK_STEP}${name}`, ms, { counters: { lateMs }, ok });
+        recordSpan(`${TICK_STEP}${name}`, ms, {
+          counters: { ...cost, ...laps.counters() },
+          ok,
+        });
       }
     }
   }

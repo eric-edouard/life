@@ -1,4 +1,5 @@
 import { clock } from "../../core/clock";
+import { notDone } from "../../core/refused";
 import type { ScreenWordRow } from "../../sources/screen/screen-words";
 import { readScreenWordRows } from "../../sources/screen/screen-words";
 import { deletionsNow } from "../corrections/corrections";
@@ -158,10 +159,10 @@ export function readScreenWordsToDelete(ref: string, now = clock()) {
     return undefined;
   }
   if ("error" in named) {
-    throw new Error(`Not done: ${named.error}.`);
+    throw notDone(`${named.error}.`);
   }
   if ("span" in named && Date.parse(named.span.to) > now.getTime()) {
-    throw new Error(`Not done: ${ref} ends in the future: end it by now.`);
+    throw notDone(`${ref} ends in the future: end it by now.`);
   }
   const rows: ScreenWordRow[] = [];
   readRowsLeft("id" in named ? named : named.span, (row) => {
@@ -172,7 +173,7 @@ export function readScreenWordsToDelete(ref: string, now = clock()) {
   });
   const [newest] = rows;
   if (!newest) {
-    throw new Error(`Not done: no screen words ${ref}.`);
+    throw notDone(`no screen words ${ref}.`);
   }
   const refs = rows.map((r) => screenWordsRefOf(r.id));
   return "id" in named

@@ -230,12 +230,22 @@ jobs:
         with:
           path: ~/Library/Caches/Homebrew
           key: brew-app-prereqs-xcode-27-v1
+      # The restic Life ships (`core/pinned.ts`): Ubuntu's 0.16 never says a tagged snapshot's new id.
+      - name: Install Life's restic on Linux
+        if: runner.os == 'Linux' && (matrix.group == 'application' || matrix.group == 'voice')
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/restic.bz2" https://github.com/restic/restic/releases/download/v0.19.1/restic_0.19.1_linux_amd64.bz2
+          echo "f415415624dcc452f2a02b8c33641791a8c6d6d3b65bbb3543fcf9a25151585c  $RUNNER_TEMP/restic.bz2" | sha256sum -c -
+          bunzip2 -c "$RUNNER_TEMP/restic.bz2" > "$RUNNER_TEMP/bin/restic"
+          chmod +x "$RUNNER_TEMP/bin/restic"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       - name: Install Linux application prerequisites
         if: runner.os == 'Linux' && matrix.group == 'application'
         run: |
-          if ! command -v zsh >/dev/null 2>&1 || ! command -v restic >/dev/null 2>&1 || ! command -v ffmpeg >/dev/null 2>&1 || ! command -v jq >/dev/null 2>&1; then
+          if ! command -v zsh >/dev/null 2>&1 || ! command -v ffmpeg >/dev/null 2>&1 || ! command -v jq >/dev/null 2>&1; then
             sudo apt-get update -qq
-            sudo apt-get install -y -qq zsh restic ffmpeg jq openssl
+            sudo apt-get install -y -qq zsh ffmpeg jq openssl
           fi
           command -v zsh jq timeout restic ffmpeg openssl
           timeout 5 jq --version

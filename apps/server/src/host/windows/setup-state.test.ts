@@ -1271,9 +1271,11 @@ describe("D4 independent AI readiness follows effective agent selection", () => 
               askLife: {
                 configured: "Chosen by you",
                 effective: "Codex",
+                instanceId: "codex",
                 source: "custom",
               },
               at: "2026-12-21T22:30:00Z",
+              choicesAt: "2026-12-21T22:29:00Z",
               memory: { provider: "Claude" },
             },
             started: true,
@@ -1330,4 +1332,111 @@ describe("D4 independent AI readiness follows effective agent selection", () => 
       AGENTS.rows = savedRows;
     }
   });
+
+  test.each(["inherited_setup", "inherited_agents", "custom", "hand_over"])(
+    "%s: an account nobody has read yet is being checked, never ready",
+    (source) => {
+      const savedRows = AGENTS.rows;
+      const savedWhy = AGENTS.why;
+      const readinessOf = (
+        choicesAt?: string,
+        isClosing = false,
+        engine = "claude"
+      ) =>
+        aiReadinessOf(
+          {
+            // A reload keeps no pick: only the saved engine.
+            ai: null,
+            app: {
+              aiOverview: {
+                agents: { configured: "c", effective: "Claude" },
+                askLife: {
+                  configured: "c",
+                  effective: "Claude",
+                  instanceId: "claudeAgent",
+                  source,
+                },
+                at: "2026-12-21T22:30:00Z",
+                ...(choicesAt === undefined ? {} : { choicesAt }),
+                memory: { provider: "Claude" },
+              },
+              started: true,
+            },
+            flows: {
+              ai: {
+                done: false,
+                running: false,
+                why: "Cancelled. Try again, or press Change account.",
+              },
+            },
+            settings: { engine },
+          },
+          { state: "waiting_on_user", why: "Add credits on OpenRouter." },
+          isClosing
+        );
+      const row = {
+        canAddAccount: false,
+        canInstall: false,
+        canRemove: false,
+        canSignIn: true,
+        canSignOut: false,
+        canUpdate: false,
+        enabled: true,
+        instanceId: "claudeAgent",
+        label: "Claude",
+        ready: false,
+        signedIn: false,
+      };
+      const readAt = "2026-12-21T22:29:00Z";
+      try {
+        AGENTS.rows = undefined;
+        expect(readinessOf()?.agents).toEqual({
+          kind: "checking",
+          label: "Checking agent account…",
+        });
+        expect(readinessOf(readAt)?.agents).toEqual({
+          kind: "ready",
+          label: "✓ Claude",
+        });
+
+        // A catalog saved before T3 stopped answering says nothing of now.
+        const staleAt = "2026-12-21T22:20:00Z";
+        expect(readinessOf(staleAt)?.agents.kind).toBe("checking");
+        AGENTS.why = "Life could not reach your agents.";
+        expect(readinessOf(staleAt)?.agents).toEqual({
+          detail: "Life could not reach your agents.",
+          kind: "not_ready",
+          label: "Not ready",
+        });
+        expect(readinessOf(readAt)?.agents.kind).toBe("ready");
+        AGENTS.why = savedWhy;
+
+        // "Claude and DeepSeek": memory runs on OpenRouter, agents on Claude.
+        expect(readinessOf(readAt, false, "openrouter")?.agents.kind).toBe(
+          "ready"
+        );
+
+        // T3's own row, signed out, wins over an older catalog that still lists it.
+        AGENTS.rows = [row];
+        for (const at of [undefined, readAt]) {
+          expect(readinessOf(at)?.agents).toEqual({
+            detail: "Sign in to Claude in AI accounts so Ask Life can run.",
+            kind: "not_ready",
+            label: "Not ready",
+          });
+        }
+        AGENTS.rows = [{ ...row, ready: true, signedIn: true }];
+        expect(readinessOf()?.agents.kind).toBe("ready");
+
+        // The buttons it names are on the AI page alone.
+        expect(readinessOf()?.memory.detail).toContain("Change account");
+        expect(readinessOf(readAt, true)?.memory.detail).toBe(
+          "Add credits on OpenRouter."
+        );
+      } finally {
+        AGENTS.rows = savedRows;
+        AGENTS.why = savedWhy;
+      }
+    }
+  );
 });
