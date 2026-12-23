@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.SystemClock
 import com.ericedouard.life.pairing.PairingStore
+import java.io.File
+import java.io.RandomAccessFile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -88,13 +90,13 @@ class FieldDictations(
     private fun destination(target: String): DictationDestination {
         val mode = mode
         val to = pairing.dictationPairing
-        return DictationDestination(isOnPhone = mode == DictationMode.Phone, open = { open(target, mode, to, it) }) { recording ->
+        return DictationDestination(isOnPhone = mode == DictationMode.Phone, open = { open(target, mode, to, it) }, words = { recording ->
             when (mode) {
                 DictationMode.Phone -> PhoneThenComputer(recognizer::hear, computer = to?.let(::ear)).words(recording)
                 DictationMode.Computer -> ask(recording, mode, to, DictationAPI.Route.Composer)
                 DictationMode.Cloud -> ask(recording, mode, to, DictationAPI.Route.Cloud)
             }
-        }
+        }, live = if (mode == DictationMode.Computer) ({ Live(recordings.sound(it.recordingId!!), to) }) else null)
     }
 
     private suspend fun open(target: String, mode: DictationMode, to: DictationPairing?, run: OpeningRun): OpenMicrophone {
@@ -152,8 +154,40 @@ class FieldDictations(
         if (recording.pcm.isEmpty()) return ""
         // The same bytes for the same recording: his computer answers it again without hearing it twice.
         val ogg = withContext(Dispatchers.Default) { OggOpus.encode(recording.pcm) }
-        val api = api()
-        if (to == null || recording.pairing != to || pairing.dictationPairing != to || this.mode != mode || api == null) throw ComputerSpeechError.NotReached()
-        return api.words(ogg, route)
+        if (recording.pairing != to) throw ComputerSpeechError.NotReached()
+        return apiFor(mode, to).words(ogg, route)
+    }
+
+    /** The computer `to`, while it is still the one paired and `mode` still his choice. */
+    private fun apiFor(mode: DictationMode, to: DictationPairing?): DictationAPI {
+        if (to == null || pairing.dictationPairing != to || this.mode != mode) throw ComputerSpeechError.NotReached()
+        return api() ?: throw ComputerSpeechError.NotReached()
+    }
+
+    /** What he says to his computer, heard there while he speaks: everything so far each time, encoded once as it is written. */
+    private inner class Live(private val sound: File, private val to: DictationPairing?) : LiveEar {
+        private var encoder: OpusEncoder? = null
+        private var read = 0L
+
+        override suspend fun words(): String? {
+            val ogg = withContext(Dispatchers.IO) { soFar() } ?: return null
+            return apiFor(DictationMode.Computer, to).words(ogg, DictationAPI.Route.Composer, isLive = true)
+        }
+
+        private fun soFar(): ByteArray? {
+            val encoder = this.encoder ?: OpusEncoder().also { this.encoder = it }
+            val new = RandomAccessFile(sound, "r").use {
+                it.seek(read)
+                ByteArray((it.length() - read).toInt()).also(it::readFully)
+            }
+            read += new.size
+            encoder.add(new)
+            val samples = encoder.packets.size * 960L - encoder.preSkip
+            return if (samples > 0) OggOpus.file(encoder.packets, encoder.preSkip, samples) else null
+        }
+
+        override fun close() {
+            encoder?.close()
+        }
     }
 }

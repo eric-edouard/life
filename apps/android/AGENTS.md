@@ -190,6 +190,7 @@ more case of `App.openRef`.
   It differs from the iPhone on purpose: a wider choice counts once Life took it, dropping a run leaves earlier recordings, and none goes unannounced.
   `PhoneRecognizer` is Android's on-device recognizer and never the ordinary one; it reads the finished recording through a pipe, and one that opens the microphone instead is
   stopped, and not used again after two recordings (`OnlyLive`). Life never downloads a language. `QuietRanges` tells whichever computer is paired when he dictated; `UploadWorker` holds the pendant's pages until it knows.
+  Live words (`LiveEar`, `StableWords`) come from his computer alone, are only shown, and never land.
 - Sync on is his setting on the Mac (`phone.androidSyncOn`), read and changed through `SettingsModel`: the app follows
   Life's on every foreground resume without echoing the value back. What he sets here holds at once and is owed to Life
   (`PendantStore.syncOwed`) until Life has it, as is a sync already on before Life held the switch;

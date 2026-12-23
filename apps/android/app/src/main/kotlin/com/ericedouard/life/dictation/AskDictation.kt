@@ -21,12 +21,15 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -73,6 +76,7 @@ import com.ericedouard.life.onboarding.openAppSettings
 import com.ericedouard.life.settings.SettingDetailPage
 import com.ericedouard.life.toasts.Toast
 import com.ericedouard.life.ui.Brand
+import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.small
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -255,6 +259,12 @@ private fun Listening(dictation: AskDictation) {
         while (true) {
             left = (PhoneMicrophone.LONGEST - (SystemClock.elapsedRealtime() - run.startedAt)).coerceAtLeast(0)
             delay(250)
+        }
+    }
+    if (run.live.isNotEmpty()) {
+        // The newest words stay in sight.
+        Box(Modifier.fillMaxWidth().heightIn(max = 192.dp).verticalScroll(rememberScrollState(), reverseScrolling = true).padding(horizontal = 18.dp).padding(top = 14.dp)) {
+            BasicText(run.live, style = body(brand.ink))
         }
     }
     Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 18.dp, top = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {

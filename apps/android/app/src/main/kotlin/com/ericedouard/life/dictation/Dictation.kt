@@ -39,10 +39,17 @@ interface OpeningRun {
     fun ended()
 }
 
+/** Hears a recording while it goes on, for him to read: never what the field gets. */
+interface LiveEar : AutoCloseable {
+    /** Everything said so far; null when there is nothing to hear yet. */
+    suspend fun words(): String?
+}
+
 /** Who hears a field: the microphone it opens, and who writes its words. Neither ever changes under a run. `isOnPhone`: the
- * phone is asked first, so a silence is its own. */
+ * phone is asked first, so a silence is its own. `live`: his words as he speaks, where that is. */
 class DictationDestination(
     val isOnPhone: Boolean, val open: suspend (OpeningRun) -> OpenMicrophone, val words: suspend (Recording) -> String,
+    val live: ((OpenMicrophone) -> LiveEar)? = null,
 )
 
 /** Words that came back, once each: the field puts them at its caret, then says so (`Dictation.landed`). */
@@ -67,6 +74,8 @@ class Dictation(
     private val clock: () -> Long = SystemClock::elapsedRealtime,
     /** The longest the spinner lasts, for the microphone's close and for the words. */
     private val answersWithin: Duration = 120.seconds,
+    /** From one live hearing to the next, or as long as the last one took. */
+    private val hearsEvery: Duration = 200.milliseconds,
 ) {
     enum class Phase { Rest, Starting, Listening, Writing }
 
@@ -79,6 +88,9 @@ class Dictation(
         private set
     /** The run's loudness, 0 to 1, one per `SAMPLE_EVERY`, newest last. */
     var levels by mutableStateOf(emptyList<Float>())
+        private set
+    /** What was heard of the run so far. Shown, never sent: the words that land are the whole recording's. */
+    var live by mutableStateOf("")
         private set
     /** This run sends once its words land. */
     var isSending by mutableStateOf(false)
@@ -95,6 +107,7 @@ class Dictation(
     private var run = 0
     private var starting: Job? = null
     private var sampling: Job? = null
+    private var hearing: Job? = null
     private var writing: Job? = null
     private var open: OpenMicrophone? = null
     /** What "Try again" is about, and where it is on disk. */
@@ -115,6 +128,7 @@ class Dictation(
         letGo()
         problem = null
         levels = emptyList()
+        live = ""
         isSending = false
         startedAt = clock()
         if (isRefused()) {
@@ -149,6 +163,7 @@ class Dictation(
             if (phase == Phase.Starting) {
                 phase = Phase.Listening
                 sample(microphone)
+                destination.live?.let { hear(it(microphone), current) }
             }
         }.also { it.start() }
     }
@@ -165,6 +180,8 @@ class Dictation(
         val destination = destination
         phase = Phase.Writing
         sampling?.cancel()
+        // Nobody reads more of it: the whole recording goes at once.
+        hearing?.cancel()
         val starting = starting
         writing = scope.launch {
             starting?.join()
@@ -262,6 +279,7 @@ class Dictation(
             return
         }
         landed = LandedWords(words, heldId, isSending, isComposer)
+        live = ""
         phase = Phase.Rest
         isSending = false
     }
@@ -285,10 +303,36 @@ class Dictation(
         }
     }
 
+    /** One hearing at a time. One that fails is no news: the next is of everything too. */
+    private fun hear(ear: LiveEar, current: Int) {
+        hearing = scope.launch {
+            val words = StableWords()
+            ear.use {
+                while (true) {
+                    val every = launch { delay(hearsEvery) }
+                    val heard = try {
+                        it.words()
+                    } catch (_: Exception) {
+                        currentCoroutineContext().ensureActive()
+                        null
+                    }
+                    if (run != current || phase != Phase.Listening) return@launch
+                    if (heard != null) {
+                        words.take(heard)
+                        live = words.shown
+                    }
+                    every.join()
+                }
+            }
+        }
+    }
+
     private fun stopWork() {
         if (phase == Phase.Rest) return
         run++
         sampling?.cancel()
+        hearing?.cancel()
+        live = ""
         // It may hold the microphone it is closing: only the asking stops, and `open` says which it is.
         val microphone = open
         open = null
@@ -304,6 +348,7 @@ class Dictation(
 
     private fun fail(problem: DictationProblem) {
         this.problem = problem
+        live = ""
         phase = Phase.Rest
         isSending = false
     }

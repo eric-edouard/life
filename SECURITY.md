@@ -583,7 +583,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   - When it can't hear a recording (an error, nothing in a second or more, or words below 0.5 confidence), and only then, that one recording goes once to the paired
     computer's `POST /dictation/transcript`, which hears it as its own `transcriber` switch says, so in the cloud when he chose that there, as on the iPhone.
   - On his computer or in the cloud (`host`, `remote`): the whole recording after he stops, to the same routes as the iPhone's (`POST /dictation/composer`,
-    `POST /dictation/composer/remote`). No live previews yet.
+    `POST /dictation/composer/remote`). With his computer alone, also what he said so far, about five times a second while he speaks, for live words
+    (`X-Preview: 1`), heard as the iPhone's are: by the computer's own speech service, never a provider. The cloud and the phone get no live sound.
   - The recording waits in the app's own files, never backed up, until its words are in the field or he discards it. One never written goes after 7 days, a day after
     he was told at the earliest.
   - With each dictation its start and end times go to his computer (`POST /quiet-ranges`), so the pendant's copy is left out; the pendant's pages

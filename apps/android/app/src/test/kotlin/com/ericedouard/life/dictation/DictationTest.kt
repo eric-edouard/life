@@ -226,7 +226,7 @@ class DictationTest {
     }
 
     @Test fun `a timeout inside the asking never leaves it writing`() = rig {
-        dictation.route(DictationDestination(false, destination().open) { withTimeout(1.milliseconds) { delay(10_000) }; "" })
+        dictation.route(DictationDestination(false, destination().open, words = { withTimeout(1.milliseconds) { delay(10_000) }; "" }))
         listen()
         dictation.stop()
         until { dictation.problem != null }
@@ -357,5 +357,37 @@ class DictationTest {
         until { dictation.levels.isNotEmpty() }
         assertEquals(1f, dictation.levels.last(), 1e-4f)
         assertNotNull(withTimeoutOrNull(5.seconds) { until { dictation.levels.size > 1 } })
+    }
+
+    @Test fun `what is heard live is only read, and goes as the whole recording's words land`() = rig {
+        var closes = 0
+        var hearings = 0
+        val live = object : LiveEar {
+            override suspend fun words(): String? = when (hearings++) {
+                0 -> null
+                1 -> throw ComputerSpeechError.NotReached()
+                else -> "part"
+            }
+            override fun close() { closes++ }
+        }
+        dictation.route(destination().let { DictationDestination(false, it.open, it.words, live = { live }) })
+        listen()
+        until { dictation.live == "part" }
+        assertNull(dictation.landed)
+        dictation.send()
+        until { asks.size == 1 && closes == 1 }
+        val heard = hearings
+        delay(300)
+        assertEquals("nothing more is heard once he stopped", heard, hearings)
+        assertEquals("it stays in sight meanwhile", "part", dictation.live)
+        asks[0].answer.complete("the whole sentence")
+        until { dictation.landed != null }
+        assertEquals("the whole sentence" to "", dictation.landed!!.words to dictation.live)
+        dictation.confirm(dictation.landed!!)
+        listen()
+        until { dictation.live == "part" }
+        dictation.cancel()
+        assertEquals("", dictation.live)
+        until { closes == 2 }
     }
 }

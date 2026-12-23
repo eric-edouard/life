@@ -31,9 +31,10 @@ class DictationAPI(private val pairing: Pairing, http: OkHttpClient) {
     // Ten minutes of his voice take their time; the field's own bound is shorter (`Dictation`).
     private val http = http.newBuilder().callTimeout(300, TimeUnit.SECONDS).readTimeout(300, TimeUnit.SECONDS).build()
 
-    /** The words of `ogg` (`OggOpus`); throws `ComputerSpeechError`. */
-    suspend fun words(ogg: ByteArray, route: Route): String {
-        val (status, body) = post(route.path, ogg.toRequestBody("audio/ogg".toMediaType()))
+    /** The words of `ogg` (`OggOpus`); throws `ComputerSpeechError`. `isLive`: he is still speaking; his computer hears it by itself,
+     * whatever its Speech to text says. */
+    suspend fun words(ogg: ByteArray, route: Route, isLive: Boolean = false): String {
+        val (status, body) = post(route.path, ogg.toRequestBody("audio/ogg".toMediaType()), isLive)
         if (status == 200) return parse<Words>(body)?.text ?: throw ComputerSpeechError.NotReached()
         val said = parse<Refusal>(body)
         // A way to the computer that answers for it, silent as it is.
@@ -53,9 +54,10 @@ class DictationAPI(private val pairing: Pairing, http: OkHttpClient) {
         return status in 200..299 || (status in 400..499 && status !in setOf(401, 408, 429))
     }
 
-    private suspend fun post(path: String, body: RequestBody): Pair<Int, String> = withContext(Dispatchers.IO) {
+    private suspend fun post(path: String, body: RequestBody, isLive: Boolean = false): Pair<Int, String> = withContext(Dispatchers.IO) {
         val url = pairing.server.toHttpUrl().newBuilder().addPathSegments(path).build()
-        val request = Request.Builder().url(url).header("authorization", "Bearer ${pairing.token}").post(body).build()
+        val request = Request.Builder().url(url).header("authorization", "Bearer ${pairing.token}").post(body)
+            .apply { if (isLive) header("X-Preview", "1") }.build()
         try {
             runInterruptible { http.newCall(request).execute().use { it.code to it.body.string() } }
         } catch (_: IOException) {

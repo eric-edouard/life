@@ -20,11 +20,13 @@ import org.junit.Test
 class DictationAPITest {
     private val computer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
     private val asked: MutableList<String> = Collections.synchronizedList(mutableListOf())
+    private val previews: MutableList<String> = Collections.synchronizedList(mutableListOf())
     @Volatile private var says: Pair<Int, String> = 200 to """{"text":"Book a table"}"""
 
     init {
         computer.createContext("/voice/") {
             val type = it.requestHeaders.getFirst("content-type")
+            it.requestHeaders.getFirst("x-preview")?.let(previews::add)
             asked += "${it.requestMethod} ${it.requestURI} $type ${it.requestHeaders.getFirst("authorization")} ${it.requestBody.readBytes().decodeToString()}"
             it.answer(says.first, says.second)
         }
@@ -46,6 +48,9 @@ class DictationAPITest {
         assertEquals(
             listOf("dictation/transcript", "dictation/composer", "dictation/composer/remote").map { "POST /voice/$it audio/ogg Bearer made-up-token-0001 ogg" }, asked,
         )
+        assertTrue("a whole recording is no preview", previews.isEmpty())
+        api.words("ogg".toByteArray(), DictationAPI.Route.Composer, isLive = true)
+        assertEquals(listOf("1"), previews)
     }
 
     @Test fun `its refusals are its own, and a silent one was never reached`() {
