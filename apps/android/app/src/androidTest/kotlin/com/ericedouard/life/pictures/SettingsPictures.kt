@@ -83,7 +83,27 @@ class SettingsPictures : Pictures() {
 
     @Test fun date() = at("settings-date", "Settings, Photo descriptions", "A day picked in a calendar.", "describePhotos.from", Light, LargeText) { see("Photo descriptions") }
 
-    @Test fun agents() = at("settings-agent", "Settings, Agent AI", "Whose AI runs agents, its model, then how hard it thinks.", "agentService.defaultSelection", Light, LargeText, life = ::withAgents) {
+    @Test fun agentAi() = at("settings-agent-ai", "Settings, Agent AI", "Each account with what it keeps and costs, one marked and not in use yet, then the backup.", "agentService.defaultSelection", Light, Dark, LargeText, Wide, life = { withAccounts(62) }) {
+        tap("Home account")
+        see("Use Home account")
+    }
+
+    @Test fun memoryAi() = at("settings-memory-ai", "Settings, Memory AI", "Which AI builds his memory: what each keeps and costs, side by side.", "engine", Light, Dark, LargeText) { see("OpenRouter") }
+
+    @Test fun spendingLimit() = at("settings-spending-limit", "Settings, Spending limit", "What this month cost against the limit, quick amounts, then any amount.", "budget.monthlyUsd", Light, Dark, LargeText, Wide, life = { withAccounts(62) }) {
+        see("\$5.80 spent")
+    }
+
+    @Test fun limit() = at("settings-limit", "Settings, one limit", "Its number to step or type, its default, and what it does.", "subscriptionReservePercent") { see("Any number") }
+
+    @Test fun modelsByAccount() = at("settings-models", "Settings, the model one account starts with", "Its models, each picked with one tap, then Save.", "agentService.instanceDefaults", life = { withAccounts(62) }) {
+        tap("Work account")
+        tap("Large")
+        see("Save")
+    }
+
+    @Test fun agents() = at("settings-agent", "Settings, the agents’ model and effort", "Whose AI runs agents, its model, then how hard it thinks.", "agentService.defaultSelection", Light, LargeText, life = ::withAgents) {
+        tap("Model and effort")
         tap("Work account")
         tap("Large")
         see("High")

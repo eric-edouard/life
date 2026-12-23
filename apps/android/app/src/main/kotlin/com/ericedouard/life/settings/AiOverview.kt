@@ -22,7 +22,10 @@ import kotlinx.serialization.Serializable
     }
 
     /** Ask Life or the agents: `instanceId` is the row of `accounts` it runs on, `effective` its name and model. */
-    @Serializable data class User(val effective: String, val instanceId: String? = null, val status: String? = null) {
+    @Serializable data class User(val effective: String, val instanceId: String? = null, val status: String? = null, val switch: Switch? = null) {
+        /** A move to another account, under way or failed. */
+        @Serializable data class Switch(val status: String? = null, val target: String, val reason: String)
+
         /** The same, as one sentence's part. */
         val words: String get() = effective.replace(" · ", ", ")
     }

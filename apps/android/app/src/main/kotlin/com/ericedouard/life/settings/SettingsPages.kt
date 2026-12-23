@@ -30,7 +30,7 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
         if (changed.isEmpty()) Said(view.unreadLine ?: "Everything here is as Life came.")
         changed.forEach { SettingEditorOf(app, view, it, isNamed = true) }
     }
-    is SettingsPath.Ai -> SettingsFrame(app, path.page.title, ask = SettingsAsk.of(SettingsArea.AiUsage)) { Editors(app, it, SettingsMap.keysOn(path.page)) }
+    is SettingsPath.Ai -> AiChoiceContent(app, path.page)
     SettingsPath.Privacy(PrivacyPage.Sources) ->
         SettingsFrame(app, PrivacyPage.Sources.title, "What can Life read?", SettingsAsk.of(SettingsArea.Privacy)) { DataSourcesRows(app, it) }
     SettingsPath.Privacy(PrivacyPage.ConnectedApps) ->
@@ -60,15 +60,6 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
     SettingsPath.Developer -> SettingsFrame(app, "Developer", "For building and testing Life") { DeveloperRows(app, it) }
     else -> SettingsFrame(app, "Settings") { Said("This page isn’t on Android yet.", isLarge = true) }
 }
-
-private val AiPage.title
-    get() = when (this) {
-        AiPage.Memory -> "Memory AI"
-        AiPage.Agents -> "Agent AI"
-        AiPage.SpendingLimit -> "Spending limit"
-        AiPage.Limits -> "Limits"
-        AiPage.Models -> "Models by account"
-    }
 
 private val PrivacyPage.title
     get() = when (this) {
@@ -143,7 +134,7 @@ private fun MoreRows(app: App, view: SettingsView, area: SettingsArea) {
     SettingGroups(app, view, SettingsMap.groups(area, view))
     InstructionDefaultRows(app, area)
     if (area == SettingsArea.Automation) SettingsRow(app, SettingsPath.History, "Earlier instructions", "What you changed or ended")
-    if (area == SettingsArea.AiUsage) SettingsRow(app, SettingsPath.Ai(AiPage.Limits), "Limits", "When Life slows down or stops")
+    if (area == SettingsArea.AiUsage) SettingsRow(app, SettingsPath.Ai(AiPage.Limits), "Limits", limitsSummary(view))
     if (area == SettingsArea.Computer) {
         SettingsMap.newSections(view).forEach { SettingsRow(app, SettingsPath.Section(it.id), it.title) }
         if (app.store.settings.isDeveloperShown) SettingsRow(app, SettingsPath.Developer, "Developer", "For building and testing Life")
