@@ -29,6 +29,7 @@ import {
   quota,
   readEngine,
   readEngineCheck,
+  readPortraitEngine,
 } from "./llm";
 import type { CallReads } from "./model-call";
 import { extractJson, TIERS } from "./model-call";
@@ -990,4 +991,28 @@ test("a single call for the main session runs on the model he picked for it, els
   ).toMatchObject({ engine: "codex", model: "gpt-6.3-astra" });
   expect(picked("opencode", "some-model")).toBe(llmFor("judge").model);
   expect(mainSessionLlm(undefined).model).toBe(llmFor("judge").model);
+});
+
+test("a pinned level keeps its model past his pick of memory's level, and the portraits' engine follows his main one unless he picks", () => {
+  const before = settings();
+  try {
+    for (const memoryTier of [null, "fast", "main"] as const) {
+      setSettings({ memoryTier });
+      expect(llmFor("deep", "claude", { isTierPinned: true }).model).toBe(
+        "opus"
+      );
+      expect(llmFor("deep", "claude").model).not.toBe("opus");
+    }
+    setSettings({ engine: "openrouter", portraitEngine: null });
+    expect(readPortraitEngine()).toBe("openrouter");
+    setSettings({ portraitEngine: "claude" });
+    expect(readPortraitEngine()).toBe("claude");
+    expect(readEngine()).toBe("openrouter");
+  } finally {
+    setSettings({
+      engine: before.engine ?? null,
+      memoryTier: before.memoryTier ?? null,
+      portraitEngine: before.portraitEngine ?? null,
+    });
+  }
 });

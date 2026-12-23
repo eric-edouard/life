@@ -23,7 +23,7 @@ struct SendKey: View {
             case .send: GlanceCopy.send
             case .review: "See the translation"
             case .save: GlanceCopy.done
-            case .askLife: "Ask Life"
+            case .askLife: GlanceCopy.askLife
             }
         }
     }

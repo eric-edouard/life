@@ -150,16 +150,20 @@ export const withCallsAlone = <T>(
  * `tier`: the step's tier, or the model itself (`mainSessionLlm`). `ask` is one model call, counted; `attempt` runs a piece of work whose failure costs only that piece (counted and
  * logged, not thrown: the next run retries it); `error` logs a failure that costs nothing; `end` logs the run as ended
  * and returns the step's summary. `ephemeral`: its calls leave nothing on disk and are asked once (`askOnce`), so it
- * has no folder.
+ * has no folder. `isTierPinned`: `tier` holds past `memoryTier` (`llmFor`).
  */
 export async function begin(
   step: string,
   tier: Tier | Llm,
   fields: Record<string, unknown>,
   engine?: Engine,
-  { ephemeral = false }: { ephemeral?: boolean } = {}
+  {
+    ephemeral = false,
+    isTierPinned = false,
+  }: { ephemeral?: boolean; isTierPinned?: boolean } = {}
 ) {
-  const llm = typeof tier === "string" ? llmFor(tier, engine) : tier;
+  const llm =
+    typeof tier === "string" ? llmFor(tier, engine, { isTierPinned }) : tier;
   const model = llmSpec(llm);
   const rec = recordRun(`memory.${step}`, { ...fields, model });
   const { now, run } = rec;

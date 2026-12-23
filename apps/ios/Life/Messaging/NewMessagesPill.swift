@@ -44,7 +44,7 @@ struct NewMessagesPill: View {
         case .messages(1): "1 new message"
         case .messages(let count): "\(count) new messages"
         case .reaction(let key): "\(key) to your message"
-        case .draft: "Draft ready"
+        case .draft: GlanceCopy.draftReady
         case .nothing: nil
         }
     }

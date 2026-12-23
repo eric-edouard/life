@@ -402,7 +402,7 @@ class DictatePriorityAndSlicing(unittest.TestCase):
         self.assertEqual(order[1], "interactive")
         self.assertIn("bg:1", order[2:])
         self.assertEqual(interactive_result["out"]["words"], [{"end": 0.4, "start": 0.0, "text": "hi"}])
-        self.assertEqual(interactive_result["out"]["languages"], [])
+        self.assertEqual(interactive_result["out"]["phrases"], [])
         self.assertEqual(app.interactive_active, 0)
 
     def test_dictate_goes_before_the_next_slice_of_an_interactive_transcribe(self):
@@ -504,9 +504,9 @@ class DictatePriorityAndSlicing(unittest.TestCase):
 
     def test_dictate_preview_skips_language_and_final_runs_clip_language(self):
         lang_calls = []
-        orig_lang = app.language
-        app.language = lambda models, samples: (lang_calls.append(len(samples)) or "en", {"en": 0.99, "fr": 0.01, "th": 0.0})
-        self.addCleanup(setattr, app, "language", orig_lang)
+        orig_scores = app.language_scores
+        app.language_scores = lambda models, samples: lang_calls.append(len(samples)) or {"en": 0.99, "fr": 0.004, "th": 0.0}
+        self.addCleanup(setattr, app, "language_scores", orig_scores)
         self.addCleanup(setattr, app, "levels_of", app.levels_of)
         app.levels_of = lambda samples: [0.0] * int(len(samples) / app.SAMPLE_RATE / app.LEVEL_SECONDS)
 
@@ -520,12 +520,12 @@ class DictatePriorityAndSlicing(unittest.TestCase):
         samples = [0.0] * int(2.0 * app.SAMPLE_RATE)
         preview = app.dictate(FakeModels(), samples, preview=True)
         self.assertEqual(lang_calls, [])
-        self.assertEqual(preview["languages"], [])
+        self.assertEqual(preview["phrases"], [])
         self.assertEqual(preview["words"], [{"end": 0.5, "start": 0.0, "text": "test"}])
 
         final = app.dictate(FakeModels(), samples, preview=False)
         self.assertEqual(len(lang_calls), 1)
-        self.assertEqual(final["languages"], ["en"])
+        self.assertEqual(final["phrases"], [{"language": "en", "scores": {"en": 0.99, "fr": 0.004, "th": 0.0}, "worded": True}])
 
     def test_interactive_transcribe_preempts_background_and_releases_gate(self):
         import io
@@ -661,9 +661,9 @@ class ResumedDictation(unittest.TestCase):
         self.models = FakeModels()
         self.recording = lambda seconds, of=0: array.array(
             "f", [of + i // app.SAMPLE_RATE for i in range(seconds * app.SAMPLE_RATE)])
-        original = app.language
-        app.language = lambda models, samples: (judged.append(len(samples) / app.SAMPLE_RATE) or "en", {})
-        self.addCleanup(setattr, app, "language", original)
+        original = app.language_scores
+        app.language_scores = lambda models, samples: judged.append(len(samples) / app.SAMPLE_RATE) or {"en": 1.0}
+        self.addCleanup(setattr, app, "language_scores", original)
         levels = app.levels_of
         app.levels_of = lambda samples: self.levels(len(samples) // (app.SAMPLE_RATE // 10))
         self.levels = lambda count: [0.0] * count
@@ -688,7 +688,7 @@ class ResumedDictation(unittest.TestCase):
         self.assertEqual(said, self.words(58))
         self.assertEqual([w["start"] for w in out["words"]], sorted(w["start"] for w in out["words"]))
         self.assertLess(self.heard[0], 25)
-        self.assertEqual(set(out["languages"]), {"en"})
+        self.assertEqual({p["language"] for p in out["phrases"]}, {"en"})
         self.assertTrue(all(3 <= s <= 15 for s in self.judged), self.judged)
         self.assertEqual(app.settled, app.Settled())  # the final leaves nothing behind
 
@@ -720,7 +720,7 @@ class ResumedDictation(unittest.TestCase):
         self.levels = lambda count: [1.0 if any(a <= (i + 0.5) / 10 < b for a, b in sounds) else noise for i in range(count)]
         starts = words if words is not None else [a + i for a, b in sounds for i in range(int(b - a))]
         words = [{"start": s, "end": s + 0.8, "text": "w"} for s in starts]
-        app.languages_of(self.models, self.recording(seconds), words, 0, seconds * app.SAMPLE_RATE)
+        self.phrases = app.judged_phrases(self.models, self.recording(seconds), words, 0, seconds * app.SAMPLE_RATE)
         return [round(s, 1) for s in self.judged]
 
     def test_each_phrase_is_judged_alone_and_a_short_one_with_its_neighbor(self):
@@ -738,6 +738,7 @@ class ResumedDictation(unittest.TestCase):
         self.assertEqual(self.judge([(0, 9), (10, 11.5), (13, 20)], 20, words=spoken), [9, 1.5, 7])
         # A short last phrase never joins it.
         self.assertEqual(self.judge([(0, 9), (10, 11.2), (12, 13.5)], 14, words=[*range(9), 12]), [9, 1.2, 1.5])
+        self.assertEqual([p["worded"] for p in self.phrases], [True, False, True])
 
     def test_a_pause_in_a_noisy_room_still_parts_phrases(self):
         self.assertEqual(self.judge([(0, 9), (10, 13), (14, 20)], 20, noise=0.5), [9, 3, 6])

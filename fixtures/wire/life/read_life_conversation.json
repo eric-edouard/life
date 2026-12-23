@@ -25,6 +25,7 @@
       "words": "When is the dentist?"
     }
   ],
+  "openQuestions": [],
   "opening": {
     "asks": [],
     "greeting": "Hi",

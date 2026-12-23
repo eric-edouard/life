@@ -77,6 +77,29 @@ test("his reactions put since his ask before this one reach the next turn as dat
   expect(line).not.toContain("👍");
 });
 
+test("Life's questions still open reach every ask as data, with the entry to settle, and one he tapped is gone", () => {
+  const db = openAgentServiceStore(
+    join(mkdtempSync(join(tmpdir(), "life-prompt-")), "d.sqlite")
+  );
+  const entry = (words: string, answer: string, key: string | null = null) =>
+    seeding(db).run(
+      "insert into thread_entry (asked_at, words, answer, ask_key) values ('2026-12-24T08:00:00.000Z', ?, ?, ?)",
+      [words, answer, key]
+    );
+  const label = "Your questions still open";
+  entry(
+    "Plan Saturday",
+    'Train or car?\n\n```life:question\n{"answers":["Train","Car"]}\n```\n'
+  );
+  entry("And Sunday", "Nothing planned.");
+  const asked = messageOf(db, { words: "What else?" }, 3).text;
+  expect(blockOf(asked, label)).toContain(
+    '{"answers":["Train","Car"],"asked":"Train or car?","entry":1}'
+  );
+  entry("Train", "", "00000000-0000-4000-8000-000000000001");
+  expect(messageOf(db, { words: "Train" }, 3).text).not.toContain(label);
+});
+
 test("a reaction is one per person: a new one replaces it, null takes it off, Life's stays; a missing entry says so", () => {
   const db = openAgentServiceStore(
     join(mkdtempSync(join(tmpdir(), "life-react-")), "d.sqlite")

@@ -249,11 +249,17 @@ targets:
     sources:
       - Widgets
       - Shared
+      # A face's app, drawn as in the app, and Life's type (`assets/fonts`), for the Home Screen widget.
+      - Life/DesignSystem/NetworkMark.swift
+      - Life/Marks.xcassets
+      - ../../assets/fonts/DMSans.ttf
       # Required-reason APIs: UserDefaults (the app group's defaults). The app's own is Life/PrivacyInfo.xcprivacy.
       - Privacy/PrivacyInfo.xcprivacy
     dependencies:
       - package: LifeWire
         product: Wire
+      - package: LifeWire
+        product: LifeWire
       - package: LifeKit
         product: CaptureTypes
       - package: LifeKit
@@ -277,6 +283,7 @@ targets:
         # The app group, read at run time (Shared/AppGroup.swift).
         LifeAppGroup: group.$(PHONE_BUNDLE_ID)
         CFBundleDevelopmentRegion: en
+        UIAppFonts: [DMSans.ttf]
         # The build's date, passed by the scripts that build (`CURRENT_PROJECT_VERSION=YYYYMMDD.HHMM`); left as a variable so it is never baked in.
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         # Only HTTPS/TLS, the Mac link's iroh (QUIC/TLS) and CryptoKit: exempt, so App Store Connect asks nothing.

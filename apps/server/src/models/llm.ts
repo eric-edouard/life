@@ -81,11 +81,23 @@ const EFFORTS = new Set([
   "max",
 ]);
 
-/** Read once at the start of a run, so the engine cannot change halfway through it. */
-export function llmFor(tier: Tier, engine = readEngine()): Llm {
+/** The engine a person's portrait is drawn on (`portraitEngine`), else his main one. Only Claude draws (`host/matters/person-portrait-inputs.ts`). */
+export const readPortraitEngine = (from = settings()): Engine =>
+  from.portraitEngine ?? readEngine(from);
+
+/**
+ * Read once at the start of a run, so the engine cannot change halfway through it. `isTierPinned`: a step that is worth
+ * nothing below its tier keeps it, whatever `memoryTier` says of the others.
+ */
+export function llmFor(
+  tier: Tier,
+  engine = readEngine(),
+  { isTierPinned = false }: { isTierPinned?: boolean } = {}
+): Llm {
   const p = PROVIDERS[engine];
   let resolvedTier = tier;
   if (
+    !isTierPinned &&
     (engine === "claude" || engine === "codex") &&
     tier !== "judge" &&
     tier !== "instant"

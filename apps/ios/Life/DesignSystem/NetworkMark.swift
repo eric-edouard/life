@@ -1,5 +1,6 @@
 import LifeUI
 import SwiftUI
+import WidgetKit
 
 /// A network's mark (`net_mark`, `net_logo`): the app's own mark in its own colour (`Marks.xcassets`, `network.<app>`;
 /// mail through Gmail takes Gmail's), never a bubble in a brand colour; a network with none of its own (the phone, one
@@ -18,7 +19,7 @@ struct NetworkMark: View {
     var body: some View {
         Group {
             if let asset {
-                Image(asset).resizable().scaledToFit()
+                Image(asset).resizable().widgetAccentedRenderingMode(.desaturated).scaledToFit()
             } else if network == "contacts" {
                 // His Contacts card: the person-in-a-card glyph.
                 Image(systemName: "person.text.rectangle").resizable().scaledToFit().foregroundStyle(Palette.fg)

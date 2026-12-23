@@ -16,7 +16,11 @@ import { readRecentVoice } from "../../memory/intake/arrival-intake";
 import { nameVoicesOnArrival } from "../../memory/intake/voice-naming-on-arrival";
 import { askItemsOf, ICON_PICKS } from "../../memory/ledger/icon-picks";
 import { pickIconsOnArrival } from "../../memory/ledger/pick-icons";
-import { findRef, readsOnce } from "../../memory/lookups/find-refs";
+import {
+  canOpenRefWith,
+  findRef,
+  readsOnce,
+} from "../../memory/lookups/find-refs";
 import { convertInstructionsAtStart } from "../../memory/matters/convert-instructions-v2";
 import { recordInboxDelivered } from "../../memory/matters/matter-delivery";
 import { isOpenMatter } from "../../memory/matters/matter-events";
@@ -34,7 +38,6 @@ import { runMatterArrival } from "../../memory/observer/matter-arrival";
 import { backfillOpenAskVisuals } from "../../memory/owner-requests/ask-visual-backfill";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import type { readPeople } from "../../memory/people/read-people";
-import { parseRef } from "../../memory/refs/refs";
 import {
   arrivalsGate,
   headroomEveryFiveMinutes,
@@ -55,6 +58,8 @@ import type { WatcherHealth } from "../health/watcher-health";
 import { readWatcherHealth, WATCHER_HEALTH } from "../health/watcher-health";
 import { readOpenRequests } from "../inbox/inbox";
 import { hostObserverReaders } from "../matters/observer-readers";
+import { writePersonNowPages } from "../matters/person-now-inputs";
+import { writePersonPortraits } from "../matters/person-portrait-inputs";
 import {
   OWNER_REQUESTS_TRIGGER,
   pushNewRequestsIfChanged,
@@ -258,15 +263,9 @@ const startArrivalReader = supervisedJob({
       recordInboxDelivered();
     }
     if (!isMeasuredCopy()) {
-      const reads = readsOnce();
       unlessOverReserve(() =>
         backfillOpenMatterVisuals({
-          canOpenRef: async (bare) => {
-            const parsed = parseRef(bare);
-            return "error" in parsed
-              ? false
-              : (await findRef(parsed, reads)).found;
-          },
+          canOpenRef: canOpenRefWith(readsOnce()),
         })
       ).catch((error: unknown) =>
         log("run.error", {
@@ -318,6 +317,22 @@ const cardVisuals = supervisedJob({
     ),
 });
 
+/** Writes the top of each person's page whose texts changed; an unchanged one costs no call. */
+const personNow = supervisedJob({
+  every: TODAY_EVERY,
+  isOn: () => !isMeasuredCopy(),
+  name: "watch.person-now",
+  run: () => unlessOverReserve(writePersonNowPages),
+});
+
+/** Draws each person's portrait whose months, story or persona changed; its own engine's reserve is read by the pass. */
+const personPortraits = supervisedJob({
+  every: TODAY_EVERY,
+  isOn: () => !isMeasuredCopy(),
+  name: "watch.person-portrait",
+  run: () => writePersonPortraits(),
+});
+
 const startIconPicks = supervisedJob({
   every: TODAY_EVERY,
   name: "watch.icons",
@@ -342,15 +357,9 @@ export async function watch(
     installCodex("startup").catch((error: unknown) =>
       log("run.error", { ...errorOf(error), step: "watch.codex" })
     );
-    const matterReads = readsOnce();
     unlessOverReserve(() =>
       backfillOpenMatterVisuals({
-        canOpenRef: async (bare) => {
-          const parsed = parseRef(bare);
-          return "error" in parsed
-            ? false
-            : (await findRef(parsed, matterReads)).found;
-        },
+        canOpenRef: canOpenRefWith(readsOnce()),
       })
     ).catch((error: unknown) =>
       log("run.error", {
@@ -365,7 +374,13 @@ export async function watch(
   for (const job of WATCH_JOBS) {
     job.start();
   }
-  const timers = WATCH_JOBS.map((job) => setInterval(job.run, job.every));
+  personNow.start();
+  personPortraits.start();
+  const timers = [
+    ...WATCH_JOBS.map((job) => setInterval(job.run, job.every)),
+    setInterval(personNow.start, personNow.every),
+    setInterval(personPortraits.start, personPortraits.every),
+  ];
   // Never sleep is matched at once: an update's restart must not leave a lid-closed Mac a minute to fall asleep.
   void WATCH_JOBS.find((job) => job.name === "watch.never-sleep")?.run();
   const stops = [

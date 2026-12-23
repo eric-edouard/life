@@ -531,8 +531,13 @@ function withDirectOf<I extends Ranked>(
   );
 }
 
-/** Which deciding model reads his standing instructions: the matter observer, an agent's turn, the main session, Life's first message. */
-export type StandingStep = "observer" | "agent" | "main" | "first_message";
+/** Which model reads his standing instructions: the matter observer, an agent's turn, the main session, Life's first message, the top of a person's page. */
+export type StandingStep =
+  | "observer"
+  | "agent"
+  | "main"
+  | "first_message"
+  | "person_now";
 
 /** The one precedence, in words, as every deciding model reads it (code holds its effects to the same: `decidingOf`). */
 const PRECEDENCE =
@@ -547,6 +552,8 @@ const USE: Record<StandingStep, string> = {
   main: "Follow them in every answer and act wherever they apply. When {{owner}} changes a preference, amend the current wording with apply_owner_instruction (replaces, alsoReplaces for a consolidation). Preserve unrelated details and exceptions. Add only a genuinely new preference.",
   observer:
     "Weigh them when you judge what to open, keep, close and how far Life goes; each is {{owner}}'s own wish, not a suggestion.",
+  person_now:
+    "Follow them in what you put on this page, what you leave out and how you say it, wherever their scope reaches this person or organization; never write about them.",
 };
 
 /** One line in force as a model reads it: when, where (his scope words), current wording and what code also does. Pure. */
@@ -563,16 +570,22 @@ const standingLineOf = (i: OwnerInstruction, step: StandingStep) => {
   return `- [${i.id}, ${i.at.slice(0, 10)}] Scope: ${i.scope}. ${unsaid}${i.text}${until}${enforced}`;
 };
 
+/** A page is only words: the lines that are words alone, and those on what to handle with care. An alert or a budget changes no page. */
+const reachesPage = ({ effect }: OwnerInstruction) =>
+  effect === undefined || effect.kind === "sensitive";
+
 /**
  * His standing instructions as a deciding model reads them (`step`: the observer's payload `instructions`, an agent's
- * and the main session's `readInForce`): every line in force, newest first, its scope in his words, with the
+ * and the main session's `readInForce`): every line in force (a page's, only those that reach one: `reachesPage`), newest first, its scope in his words, with the
  * precedence in words, as data; `lines`, the same lines. No line: an empty block.
  */
 export function standingInstructionsFor(
   ctx: { step: StandingStep },
   now = clock()
 ): { block: string; lines: OwnerInstruction[] } {
-  const lines = instructionsNow(now).toReversed();
+  const lines = instructionsNow(now)
+    .filter((i) => ctx.step !== "person_now" || reachesPage(i))
+    .toReversed();
   if (lines.length === 0) {
     return { block: "", lines };
   }
@@ -596,7 +609,10 @@ export const lifeVoice = () => briefText("life-voice.v1");
  * for an agent, his interruption level (the main session's cards answer his ask: no level holds them).
  */
 export const readInForce = (
-  step: Exclude<StandingStep, "first_message" | "observer"> = "agent",
+  step: Exclude<
+    StandingStep,
+    "first_message" | "observer" | "person_now"
+  > = "agent",
   now = clock()
 ) =>
   [

@@ -136,6 +136,7 @@
     "OpeningPart": ["done", "now", "questions"],
     "Party.Kind": ["organization", "person"],
     "PersonNow.Detail.Kind": ["birthday", "family", "handles", "home", "work"],
+    "PersonNow.Top.Row.Kind": ["coming", "open", "todo"],
     "ProjectStatus": ["active", "done", "dropped", "parked", "waiting"],
     "RegisteredAgent.Role": ["main"],
     "RegisteredAgent.RuntimeSwitch.Phase": [

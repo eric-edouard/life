@@ -143,6 +143,8 @@ public struct PersonNow: Decodable, Sendable, Equatable {
         }
         public let kind: Kind
         public let text: String
+        /// A home's city, as his Contacts hold it apart from the address (`text`); nil when they don't.
+        public let city: String?
         public let next: Next?
         /// Where it comes from: `reach` for an account `now` had no room for in reach.
         public let from: String?
@@ -192,6 +194,135 @@ public struct PersonNow: Decodable, Sendable, Equatable {
         public var line: String { until.map { "\(role) · until \($0)" } ?? role }
     }
 
+    /// The days they wrote to each other, counted by code (`exchangeYearsOf`, `memory/people/exchange-counts.ts`).
+    public struct ExchangeCounts: Decodable, Sendable, Equatable {
+        public struct Year: Decodable, Sendable, Equatable, Identifiable {
+            public let year: Int
+            /// The local days with a message.
+            public let days: Int
+            public var id: Int { year }
+        }
+        /// When the first counted message was written.
+        public let firstAt: Date
+        /// Oldest first; a year without a message is not there.
+        public let daysByYear: [Year]
+    }
+
+    /// What their page starts with, written by Life from the situation (`PersonNow`, `memory/pages/person-now-pass.ts`).
+    public struct Top: Decodable, Sendable, Equatable {
+        /// A day as Life writes it ("2026-12-26"), whatever zone he is in.
+        public struct Day: Decodable, Sendable, Hashable {
+            private let noon: Date
+
+            public init(from decoder: any Decoder) throws {
+                let container = try decoder.singleValueContainer()
+                let text = try container.decode(String.self)
+                let parts = text.split(separator: "-").compactMap { Int($0) }
+                guard parts.count == 3,
+                    let noon = Self.calendar.date(
+                        from: DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: 12))
+                else { throw DecodingError.dataCorruptedError(in: container, debugDescription: "not a day: \(text)") }
+                self.noon = noon
+            }
+
+            private static let calendar: Calendar = {
+                var calendar = Calendar(identifier: .gregorian)
+                calendar.timeZone = .gmt
+                return calendar
+            }()
+
+            private static func style(_ locale: Locale) -> Date.FormatStyle {
+                Date.FormatStyle(locale: locale, calendar: calendar, timeZone: .gmt)
+            }
+
+            /// "26 Dec".
+            public func short(locale: Locale = .current) -> String {
+                noon.formatted(Self.style(locale).day().month(.abbreviated))
+            }
+            /// "Saturday 26 December", as VoiceOver says it.
+            public func spoken(locale: Locale = .current) -> String {
+                noon.formatted(Self.style(locale).weekday(.wide).day().month(.wide))
+            }
+            /// "26".
+            public func number(locale: Locale = .current) -> String { noon.formatted(Self.style(locale).day()) }
+            /// "Dec".
+            public func month(locale: Locale = .current) -> String {
+                noon.formatted(Self.style(locale).month(.abbreviated))
+            }
+        }
+
+        /// What is still ahead or unfinished.
+        public struct Row: Decodable, Sendable, Equatable {
+            public enum Kind: String, UnknownTolerant, Sendable {
+                case coming, todo, open
+                case unknown
+            }
+            public let kind: Kind
+            public let date: Day?
+            public let title: String
+            public let text: String
+
+            /// Its short label: the day it comes ("26 Dec"), "To do" or "Open".
+            public func label(locale: Locale = .current) -> String {
+                switch kind {
+                case .coming: date?.short(locale: locale) ?? "Coming"
+                case .todo: "To do"
+                case .open, .unknown: "Open"
+                }
+            }
+            /// The row as VoiceOver says it, its label first.
+            public func spoken(locale: Locale = .current) -> String {
+                let first = kind == .coming ? date?.spoken(locale: locale) : nil
+                return [first ?? label(locale: locale), title, text].filter { !$0.isEmpty }.joined(separator: ". ")
+            }
+        }
+
+        /// A recent day with them.
+        public struct RecentDay: Decodable, Sendable, Hashable {
+            public let date: Day
+            public let title: String
+            public let text: String
+            /// Its words stay covered until he taps them. One that doesn't say is private.
+            public let isPrivate: Bool
+
+            private enum Key: String, CodingKey { case date, title, text, isPrivate }
+
+            public init(from decoder: any Decoder) throws {
+                let container = try decoder.container(keyedBy: Key.self)
+                date = try container.decode(Day.self, forKey: .date)
+                title = try container.decode(String.self, forKey: .title)
+                text = try container.decode(String.self, forKey: .text)
+                isPrivate = try container.decodeIfPresent(Bool.self, forKey: .isPrivate) ?? true
+            }
+
+            /// What a covered day says instead of its words.
+            public static let cover = "Private, tap to show"
+
+            /// The day as VoiceOver says it: never its words while they are covered.
+            public func spoken(isCovered: Bool, locale: Locale = .current) -> String {
+                let said = isCovered ? [Self.cover] : [title, text].filter { !$0.isEmpty }
+                return ([date.spoken(locale: locale)] + said).joined(separator: ". ")
+            }
+        }
+
+        public let headline: String
+        public let text: String
+        public let rows: [Row]
+        /// Newest first.
+        public let lately: [RecentDay]
+
+        /// Whether its recent days fall in more than one month, so each day's number needs its month.
+        public var spansMonths: Bool { Set(lately.map { $0.date.month() }).count > 1 }
+    }
+
+    /// An extra beside the text: one this app can't read is none, and never loses the page.
+    struct Extra<Value: Decodable>: Decodable {
+        let value: Value?
+        init(from decoder: any Decoder) {
+            do { value = try Value(from: decoder) } catch { value = nil }
+        }
+    }
+
     public let row: PersonRow
     public let reach: [Reach]
     public let details: [Detail]
@@ -210,10 +341,18 @@ public struct PersonNow: Decodable, Sendable, Equatable {
     public let domains: [String]
     /// The pictures he can pick from, one per source; none outside his directory (no pick can be written there).
     public let pictures: [PictureChoice]
+    /// What the page starts with, for his phone alone; nil: none, and the situation is the page.
+    public let top: Top?
+    /// nil: nothing was counted (or this app can't read it), never zeros.
+    public let exchangeCounts: ExchangeCounts?
+    /// Under what the page starts with, for his phone alone; nil: none, or Life hides it.
+    public let portrait: Portrait?
 
     private enum Key: String, CodingKey {
+        case exchangeCounts, portrait
         case reach, details, knows, open, situation, requestsForOwner, more, moreReach, domains, pictures
         case members = "people"
+        case top = "personNow"
     }
 
     public init(from decoder: any Decoder) throws {
@@ -226,7 +365,29 @@ public struct PersonNow: Decodable, Sendable, Equatable {
         more = try container.decodeIfPresent([String: Int].self, forKey: .more) ?? [:]
         moreReach = try container.decodeIfPresent(String.self, forKey: .moreReach)
         (members, domains, pictures) = (try list(.members), try list(.domains), try list(.pictures))
+        top = try container.decodeIfPresent(Extra<Top>.self, forKey: .top)?.value
+        exchangeCounts = try container.decodeIfPresent(Extra<ExchangeCounts>.self, forKey: .exchangeCounts)?.value
+        portrait = try container.decodeIfPresent(Extra<Portrait>.self, forKey: .portrait)?.value
     }
+
+    /// The facts line under who they are, what of it Life knows. Of a home, its city alone, never the address: someone beside
+    /// him may read it. "Age 34, birthday 14 March · Nantes · In touch since 2019".
+    public func facts(locale: Locale = .current, timeZone: TimeZone = .current) -> String? {
+        let born = details.first { $0.kind == .birthday }.map { detail in
+            let day = "irthday \(detail.shown(locale: locale).value)"
+            return detail.next?.ageNow.map { "Age \($0), b\(day)" } ?? "B\(day)"
+        }
+        let home = details.first { $0.kind == .home && $0.city != nil }?.city
+        let since = exchangeCounts.map {
+            "In touch since "
+                + $0.firstAt.formatted(Date.FormatStyle(locale: locale, timeZone: timeZone).year())
+        }
+        let words = [born, home, since].compactMap(\.self)
+        return words.isEmpty ? nil : words.joined(separator: " · ")
+    }
+
+    /// The details the facts line does not already say: a home's whole address is one of them.
+    public var detailsBelow: [Detail] { details.filter { $0.kind != .birthday } }
 
     /// What his pick names now: the source of the picture they show, `none` when they show none. Read off the party
     /// Life sent, never decided here.
@@ -267,6 +428,11 @@ public struct PersonNow: Decodable, Sendable, Equatable {
         default: known.part.capitalized
         }
     }
+}
+
+extension PersonNow.Detail.Next {
+    /// How old they are today: `age` is what they turn on `day`.
+    fileprivate var ageNow: Int? { age.map { left == 0 ? $0 : $0 - 1 } }
 }
 
 extension PersonNow.Detail {

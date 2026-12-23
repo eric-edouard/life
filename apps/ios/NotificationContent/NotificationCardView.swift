@@ -85,16 +85,15 @@ struct NotificationCardView: View {
                     Text(lead)
                         .font(.metaStrong)
                         .foregroundStyle(Palette.muted)
-                        .lineLimit(1)
                 }
                 Spacer(minLength: 0)
                 if let deadline {
                     Text(deadline)
                         .font(.metaStrong)
                         .foregroundStyle(isUrgent ? Palette.flag : Palette.muted)
-                        .lineLimit(1)
                 }
             }
+            .lineLimit(1)
             Text(requestForOwner.title)
                 .font(.header)
                 .foregroundStyle(Palette.fg)

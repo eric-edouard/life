@@ -1,12 +1,9 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-
-import { z } from "zod";
 
 import { VISUALS_STATE_DIR } from "../../core/paths";
 import type { VisualBody } from "../../wire/answer-blocks";
-import { BLOCKS } from "../../wire/answer-blocks";
 import { inputsOf } from "../runs/run";
+import { readVisualFile, writeVisualFile } from "../runs/visual-cache";
 import type { SubmittedRequestForOwner } from "./submitted-request-events";
 
 // Host-local rebuildable cache of backfilled `Ask.visual` payloads (`LIFE_STATE_DIR/visuals/asks/<id>.json`).
@@ -16,15 +13,6 @@ import type { SubmittedRequestForOwner } from "./submitted-request-events";
 export const ASK_VISUALS_DIR = join(VISUALS_STATE_DIR, "asks");
 /** Prompt used to backfill visuals for open requests created before `Ask.visual`. */
 export const ASK_VISUAL_PROMPT = "ask-visual-backfill.v1";
-
-const CachedAskVisual = z
-  .object({
-    generatedAt: z.string().min(1),
-    inputHash: z.string().min(1),
-    schemaVersion: z.literal(1),
-    visual: BLOCKS.visual.body.nullable(),
-  })
-  .strict();
 
 export type AskVisualCandidate = Pick<
   SubmittedRequestForOwner,
@@ -76,18 +64,10 @@ export function readCachedAskVisualEntry(
   if (!isAskVisualBackfillEligible(d)) {
     return undefined;
   }
-  try {
-    const raw = JSON.parse(
-      readFileSync(join(dir, `${d.id}.json`), "utf8")
-    ) as unknown;
-    const parsed = CachedAskVisual.safeParse(raw);
-    if (!parsed.success || parsed.data.inputHash !== askVisualInputHashOf(d)) {
-      return undefined;
-    }
-    return { visual: parsed.data.visual };
-  } catch {
-    return undefined;
-  }
+  const kept = readVisualFile(dir, d.id);
+  return kept?.inputHash === askVisualInputHashOf(d)
+    ? { visual: kept.visual }
+    : undefined;
 }
 
 /** Reads the validated cached `VisualBody` for `d`, or `null` if none/stale/ineligible/null-judged. */
@@ -104,15 +84,5 @@ export function writeCachedAskVisual(
   now: Date,
   dir = ASK_VISUALS_DIR
 ): void {
-  mkdirSync(dir, { recursive: true });
-  const target = join(dir, `${id}.json`);
-  const tmp = `${target}.${process.pid}.${now.getTime()}.tmp`;
-  const payload = {
-    generatedAt: now.toISOString(),
-    inputHash,
-    schemaVersion: 1 as const,
-    visual,
-  };
-  writeFileSync(tmp, `${JSON.stringify(payload)}\n`, "utf8");
-  renameSync(tmp, target);
+  writeVisualFile(dir, id, { inputHash, now, visual });
 }

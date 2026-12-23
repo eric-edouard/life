@@ -2233,6 +2233,36 @@
       "value": null
     },
     {
+      "choices": [
+        {
+          "label": "Same as AI",
+          "value": null
+        },
+        {
+          "label": "Claude",
+          "value": "claude"
+        }
+      ],
+      "control": {
+        "kind": "pills"
+      },
+      "default": null,
+      "hasLiveDefault": true,
+      "info": {
+        "default": "Same as AI, so portraits are drawn only when your memory provider is Claude.",
+        "effect": "Only Claude draws portraits, with its strongest model and your Claude plan, whatever Subscription memory says. It stops at your plan’s reserve.",
+        "note": "Claude reads the monthly summaries, quotes, story and description Life holds of each person it draws.",
+        "title": "Portrait provider",
+        "what": "The AI that draws the portrait on a person’s page: one picture, what they are like with you, and your years."
+      },
+      "isChanged": false,
+      "key": "portraitEngine",
+      "label": "Portrait provider",
+      "rules": ["leaves"],
+      "section": "ai",
+      "value": null
+    },
+    {
       "control": {
         "kind": "text"
       },

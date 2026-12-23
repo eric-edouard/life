@@ -114,7 +114,7 @@ struct InboxTab<BottomBar: View>: View {
     }
 
     private var empty: some View {
-        Text("Nothing’s waiting on you.")
+        Text(GlanceCopy.nothingWaitingOnYou)
             .font(.threadBody)
             .foregroundStyle(Palette.muted)
             .multilineTextAlignment(.center)

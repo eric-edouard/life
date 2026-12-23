@@ -18,7 +18,7 @@ test("the Debug gallery metadata is current (regenerate with bun scripts/gen/cat
 test("parameter lines keep nested paths, allowed values, presence and limits", () => {
   const lines = (kind: keyof typeof BLOCKS) =>
     parameterLinesOf(z.toJSONSchema(BLOCKS[kind].body, { io: "input" }));
-  expect(lines("question")).toContain("answers · required · array · 2–4 items");
+  expect(lines("question")).toContain("answers · optional · array · 2–4 items");
   expect(lines("question")).toContain(
     "answers[] · each item · string · 1–80 characters"
   );

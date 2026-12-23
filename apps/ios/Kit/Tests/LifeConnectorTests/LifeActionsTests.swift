@@ -116,6 +116,7 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func readAgentWork(ifNot _: String?) async throws -> VersionedReadResponse<AgentWorkNow> {
         try await VersionedReadResponse.decoded(#"{"running":[],"finished":[]}"#, parse: AgentWorkNow.parsed)
     }
+    func readNextCalendarEvent() throws -> NextCalendarEvent { NextCalendarEvent(event: nil) }
     func changeRegisteredAgent(_: AgentSettingChange) -> String { "{}" }
     func deleteInstruction(_: String, said _: String) -> String { "{}" }
     var matterOrigins: [URL?] = []
@@ -190,7 +191,7 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
             of: #""state": "unknown""#, with: #""state": "ready""#)
     }
     func readMessagingChatPage(
-        _ target: ChatPageTarget, before: String?, after: String?, around: MessageRef?, limit: Int?
+        _ target: ChatPageTarget?, before: String?, after: String?, around: MessageRef?, limit: Int?
     )
         async throws -> ChatPage
     {
@@ -366,7 +367,7 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
 
 /// One `read_messaging_chat_page` as asked.
 struct ChatPageAsk: Sendable, Equatable {
-    var target: ChatPageTarget
+    var target: ChatPageTarget?
     var before: String?
     var after: String?
     var around: MessageRef?

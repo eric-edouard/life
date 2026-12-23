@@ -133,7 +133,7 @@ and `histories/` never remove a file.
   The door records reached event ids among its refs; taking an opening hides its matter, another event alone does not.
   A rejected-closure pin keeps its other refs when one is deleted; the index tracks every ref for invalidation.
   Old version keys and `keptMatterVersions` stay parseable only; a deletion never reads version history.
-- Its one door is `deleteFromMemory` (his token, the main session on his words, `bun life memory delete`): a preview,
+- Its one door is `deleteFromMemory` (his token, the main session on his words, `bun life memory delete`, one of `OWNER_WRITES`: never a registered agent): a preview,
   then the write only on its digest.
 - One of his instructions he deletes (`ins_…`, a bare ref like `obs_`) is one `deleted` correction naming its id, hidden
   at read (`isGone`, `instructionsNow`), its line never rewritten and nothing cut from other layers; it reads no day
@@ -145,7 +145,9 @@ and `histories/` never remove a file.
 - For cuts, word-only matches remain visible unless selected by ID. Only matching quiet lines and matter events are selectable this way.
 - Text a model wrote from his words and kept (a situation, a persona, a history, a communication style, a day's record)
   has a key in `shownKeyOf`; the door records it and its one reader hides it until it is made again (`isHiddenUntilRedone`).
-  A new kind of stored text joins both, with a case in `personal/deletion-hides-derived.test.ts`. A stored unit's people are
+  Text kept in Life's state from several such layers may instead store when its inputs were read, and be hidden by any
+  deletion since (`hasDeletedSince`) until they are read again: a person's portrait (`readPersonPortrait`), no key.
+  A new kind of stored text joins one of the two, with a case in `personal/deletion-hides-derived.test.ts`. A stored unit's people are
   unresolved: map them with `unitNow` before matching a page.
 - The words stay in their sources, backups and git history; no code purges them (`SECURITY.md`).
 
