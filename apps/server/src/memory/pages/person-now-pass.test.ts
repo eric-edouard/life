@@ -156,6 +156,17 @@ test("once the text moved on, a deletion, a source no longer theirs or any chang
   }
 });
 
+test("a switch that took nothing of it is taken in by the next pass, so the news after it keeps it up", async () => {
+  await pass();
+  const switched = { ...UNDER, hiddenSources: ["telegram"] };
+  shown.set(ANA, { ...inputOf(TEXT), shownUnder: switched });
+  await pass();
+  expect(ask).toHaveBeenCalledTimes(1);
+  expect(
+    readKept(ANA, { ...inputOf("Ana is well."), shownUnder: switched })
+  ).toBeDefined();
+});
+
 test("any text, whose it is, the name, the kind and his instructions are all in the key; the clock is not", async () => {
   const base = inputOf(TEXT);
   const keys = [

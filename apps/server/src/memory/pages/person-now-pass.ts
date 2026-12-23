@@ -191,11 +191,16 @@ export const writePersonNow = ({
       if (kept?.inputHash !== personNowHashOf(input)) {
         return false;
       }
-      // Read again and the same: a deletion took nothing of it.
-      if (hasDeletedSince(new Date(kept.readAt))) {
+      // Read again and the same: neither a deletion nor what he switched took anything of it.
+      const rulesHash = rulesHashOf(input);
+      if (
+        kept.rulesHash !== rulesHash ||
+        hasDeletedSince(new Date(kept.readAt))
+      ) {
         writeJson(pageFileOf(dir, ref), {
           ...kept,
           readAt: readAt.toISOString(),
+          rulesHash,
         } satisfies KeptPersonNow);
       }
       return true;
