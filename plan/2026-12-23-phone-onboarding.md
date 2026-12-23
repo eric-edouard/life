@@ -192,8 +192,11 @@ Each is one PR that lands alone.
   the code never passes through T3's calls; a device code, a pasted code or a key stays on the computer; memory's own AI
   stays there too, since it signs in apart from the agent accounts; the Google address is a field, filled in; the sheet is
   `ASWebAuthenticationSession`.
-- [ ] Leftovers · D06: the `google` Mac step and the Mac window no longer ask to reconnect while offline; `readGoogle`'s
+- [x] Leftovers · D06: the `google` Mac step and the Mac window no longer ask to reconnect while offline; `readGoogle`'s
   offline mapping gets its test; the privacy link in the app; App Review's demo path (#1955) still reaches the thread.
+  Decided while building: an account Google couldn't be asked about reads "not checked", not waiting on anyone; the
+  privacy link sits in Settings → Privacy; a phone with no Life yet still has no Paste button, so App Review opens its
+  pairing link (from Safari, say) rather than pasting it in the app.
 
 D02 to D05 are independent after D01. The Mac builds one Swift thing at a time, so they run in order; D03 and D04's server
 halves can be written beside.
