@@ -17,6 +17,9 @@ class PairingModel(
     var offer by mutableStateOf<PairOffer?>(null)
         private set
 
+    /** He said yes, and it has not ended. */
+    val isUnderWay get() = offer?.phase == PairOffer.Phase.Pairing
+
     /** Why there is nothing to pair with, in words. */
     var problem by mutableStateOf<String?>(null)
 

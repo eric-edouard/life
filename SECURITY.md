@@ -559,6 +559,10 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   (`apps/android/app/src/main/kotlin/com/ericedouard/life/pairing/PairingRoute.kt`), which reads the code on the phone; Play
   services may send Google its own usage data about the scanner. Off: open or paste the pairing link instead of
   scanning.
+- The Android app keeps the last page of his thread and his design on the phone, to show before Life answers again
+  (`apps/android/app/src/main/kotlin/com/ericedouard/life/ReadCache.kt`): in the app's own files, never backed up,
+  deleted when the pairing ends. A link he taps in Life's words opens in the phone's app for it (a browser, mail, the
+  dialer), which then sees its address.
 - The Android app's notifications of his thread (the words of an answer to his ask, never a card) are made on the phone, from
   what it reads of Life itself: no push service sees them. Android keeps them until he opens the thread, dismisses them
   or pairs again; what was notified is kept as entry ids, never words. Off: Android's notification settings

@@ -9,6 +9,7 @@ import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.connector.answerRequestForOwner
 import com.ericedouard.life.maclink.AppMacLink
 import com.ericedouard.life.maclink.KeystoreSeal
+import com.ericedouard.life.pairing.Half
 import com.ericedouard.life.pairing.PairingStore
 import com.ericedouard.life.pendant.Outbox
 import com.ericedouard.life.pendant.PendantAlerts
@@ -22,6 +23,7 @@ import com.ericedouard.life.thread.ToldStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import java.io.File
 
 /**
  * What the phone keeps besides the outbox, in app-private preferences (the app opts out of backup): one part per
@@ -35,6 +37,7 @@ class Store(context: Context) {
     val pendant = PendantStore(prefs)
     val pendantAlerts = PendantAlerts(prefs, SystemPendantNotices(context), pendant::isSyncOn) { settings.phone.value }
     val outbox by lazy { Outbox(context.filesDir) }
+    val reads = ReadCache(File(context.filesDir, "reads"), isUnread = { Half.Life in pairing.status.value.unread }) { pairing.load()?.pairingId }
     val told = ToldStore(prefs, pairing, notices)
     val settings = SettingsStore(prefs)
 
