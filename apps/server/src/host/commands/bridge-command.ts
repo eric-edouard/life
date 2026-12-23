@@ -9,7 +9,7 @@ import type {
 import { matrixService } from "../../sources/matrix/matrix-service";
 import type { Network } from "../../sources/shared/networks";
 import { NETWORKS } from "../../sources/shared/networks";
-import { pendingAppKeys } from "../bridges/app-keys";
+import { carriedAppKeys, pendingAppKeys } from "../bridges/app-keys";
 import { forgetBridgeChecks } from "../bridges/bridge-check";
 import { HOMESERVER_PYTHON } from "../bridges/bridge-programs";
 import {
@@ -155,7 +155,10 @@ async function readAnswers(step: LoginStep) {
 
 async function link(n: Network, flow?: string): Promise<void> {
   const pending = await pendingAppKeys(n);
-  if (pending.length > 0) {
+  const carried = carriedAppKeys(n);
+  if (carried && pending.length === n.appKeys?.paths.length) {
+    await saveAppKeys(n, carried);
+  } else if (pending.length > 0) {
     console.log(
       `${n.label} needs your own keys, from ${n.appKeys?.opens}. ${n.appKeys?.hint}`
     );

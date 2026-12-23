@@ -460,7 +460,7 @@ private struct HeyLifeStages: View {
         case .noAnswer: noAnswerWays
         case .refused:
             DayButton(title: "Check again", act: flow.checkAgain)
-            skip
+            if isWalk, flow.isKnown { goOn } else { skip }
         case .trying:
             DayWait(words: "Listening")
             notNow

@@ -183,7 +183,8 @@ Each is one PR that lands alone.
 - [x] Hey Life · D02 (branch `t3/hey-life-one-flow`; a real pendant and microphone still to try): the one flow, in the walk, the Pendant screen
   and Settings. Decided while building: the page never waits for "was it you", since the computer says so a minute or
   more later; "Ready" turns into "It's you" or "Life wasn't sure" when its count moves.
-- [ ] Chats · D03: power 1's computer half landed (#4971, `d000fbf56d`); left: power 2, and the number filled in.
+- [x] Chats · D03 (branch `t3/telegram-for-everybody`): power 1's computer half landed (#4971, `d000fbf56d`); power 2 and the
+  number filled in are here. Left: the owner registers Life with Telegram, then the secret `LIFE_TELEGRAM_APP_JSON`.
 - [ ] Fewer trips to the computer · D04: powers 3 and 6.
 - [ ] Sign in on the phone · D05: power 5, after its proof.
 - [ ] Leftovers · D06: the `google` Mac step and the Mac window no longer ask to reconnect while offline; `readGoogle`'s

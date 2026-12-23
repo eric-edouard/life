@@ -24,7 +24,7 @@ import {
 } from "../../sources/matrix/matrix-homeserver";
 import { networkNamed } from "../../sources/shared/networks";
 import { hostPlatformFor } from "../platform/host-platform";
-import { pendingKeysOf } from "./app-keys";
+import { carriedAppKeys, pendingKeysOf } from "./app-keys";
 import { ensureOwnerHomeserverToken } from "./bridge-homeserver-token";
 import {
   BRIDGES_JOB,
@@ -174,6 +174,25 @@ test("a key still the example's is pending; one he set is not; writing keys keep
     network: { api_hash: "abcdef0123", api_id: 123_456, device: "d" },
   });
   expect(example.network.api_id).toBe(1);
+});
+
+test("Life's own registration is read by config path, and only where the build carries it", () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-carried-keys-"));
+  try {
+    const telegram = networkNamed("telegram");
+    expect(carriedAppKeys(telegram, dir)).toBeUndefined();
+    writeFileSync(
+      join(dir, "telegram-app.json"),
+      JSON.stringify({ api_hash: "0123456789abcdef".repeat(2), api_id: 42 })
+    );
+    expect(carriedAppKeys(telegram, dir)).toEqual({
+      "network.api_hash": "0123456789abcdef".repeat(2),
+      "network.api_id": "42",
+    });
+    expect(carriedAppKeys(networkNamed("whatsapp"), dir)).toBeUndefined();
+  } finally {
+    rmSync(dir, { force: true, recursive: true });
+  }
 });
 
 const modeOf = (path: string) => statSync(path).mode.toString(8).slice(-3);

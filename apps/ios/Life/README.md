@@ -29,6 +29,7 @@ The logic without a screen is next door, in `../Kit` and `../LifeWire`.
 | `Settings/`       | Every setting.                                                              |
 | `Export/`         | Backup and restore, on the phone.                                           |
 | `Health/`         | Apple Health, and reporting the app's own errors.                           |
+| `HeyLife/`        | Setting up “Hey Life”: the person's voice, the practice and what is ready.  |
 | `Intents/`        | "Am I recording?", asked of Siri or Shortcuts.                              |
 | `Siri/`           | Life's tools for Siri.                                                      |
 | `Toasts/`         | The short messages at the top.                                              |

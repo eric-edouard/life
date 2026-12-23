@@ -26,7 +26,7 @@ export interface NetworkSetupFacts {
   isLinkedDevice: boolean;
   /** Its source is on. */
   isOn: boolean;
-  /** It takes keys the person makes on its own site before it can be added. */
+  /** It takes keys the person makes on its own site: this build carries none of Life's for it. */
   takesOwnKeys: boolean;
 }
 
@@ -49,7 +49,7 @@ export function networkSetupOf({
     return "connected";
   }
   if (check?.needsKeys === true) {
-    return "needs_keys";
+    return takesOwnKeys ? "needs_keys" : "finish";
   }
   // Checked and neither linked nor signed out: the check itself failed.
   if (check !== undefined && check.needsSignIn !== true) {

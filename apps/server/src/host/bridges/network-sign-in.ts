@@ -8,7 +8,7 @@ import type { MatrixLoginStep as LoginStep } from "../../sources/matrix/matrix-s
 import { matrixService } from "../../sources/matrix/matrix-service";
 import type { Network } from "../../sources/shared/networks";
 import { NETWORKS, networkNamed } from "../../sources/shared/networks";
-import { pendingAppKeys } from "./app-keys";
+import { carriedAppKeys, pendingAppKeys } from "./app-keys";
 import type { BridgeStage } from "./bridges";
 import {
   afterLinked,
@@ -389,14 +389,14 @@ export interface SignInOptions {
 
 /** Optional dependency hooks for tests; production uses the real bridge helpers. */
 interface BringUpDeps {
+  carriedAppKeys?: typeof carriedAppKeys;
   ensureBridgeAdded?: typeof ensureBridgeAdded;
   hasCompleteBridgeSetup?: typeof hasCompleteBridgeSetup;
   pendingAppKeys?: typeof pendingAppKeys;
-}
-
-export interface SignInDeps extends BringUpDeps {
   saveAppKeys?: typeof saveAppKeys;
 }
+
+export type SignInDeps = BringUpDeps;
 
 /** Bridge step identifier in the bridgev2 wire shape. */
 const loginStepKey = (
@@ -422,7 +422,18 @@ const bringUpBridge = async (
       throw refusalOf(error, n);
     });
   }
-  const pending = await pendingOf(n).catch(() => []);
+  let pending = await pendingOf(n).catch(() => []);
+  const carried = (deps.carriedAppKeys ?? carriedAppKeys)(n);
+  // Life's own registration goes in whole, or not at all: never mixed with a key of his.
+  if (carried && pending.length === n.appKeys?.paths.length) {
+    await (deps.saveAppKeys ?? saveAppKeys)(n, carried, {
+      onStage,
+      signal,
+    }).catch((error: unknown) => {
+      throw refusalOf(error, n);
+    });
+    pending = [];
+  }
   if (pending.length > 0) {
     return { needsSignIn: true, pending };
   }
@@ -736,7 +747,8 @@ const startPhoneReconnect = async (
     `${n.label} needs its setup keys on your computer first.`
   );
   // Nothing is installed for an app that could not go on from here.
-  if (n.appKeys !== undefined && !isComplete(n)) {
+  const carried = (deps.carriedAppKeys ?? carriedAppKeys)(n);
+  if (n.appKeys !== undefined && carried === undefined && !isComplete(n)) {
     throw needsKeys;
   }
   const chosen = phoneFlowOf(n, requestedFlow);

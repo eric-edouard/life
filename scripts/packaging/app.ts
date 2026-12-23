@@ -44,6 +44,7 @@ import { EMBEDDED_T3_PIN } from "./embedded-t3-pin";
 import { copyGoogleClient } from "./google-client";
 import { buildHelper, writeEntitlements } from "./helper";
 import { writeRollbackShape } from "./rollback-shape";
+import { copyTelegramApp } from "./telegram-app";
 
 // Life.app, assembled: the app (apps/mac/, Swift) as its executable, the helper (scripts/packaging/helper.ts) in
 // Contents/Helpers with its files in Contents/Resources/life, and what voice's launchd jobs run (`host/processes/voice.ts`): its
@@ -290,6 +291,7 @@ const buildLifeHelper = async (): Promise<void> => {
   await buildHelper(join(helpers, "life"), lifeResources, version);
   await Promise.all([
     copyGoogleClient(lifeResources),
+    copyTelegramApp(lifeResources),
     signWith(entitlements, join(helpers, "life")),
   ]);
 };

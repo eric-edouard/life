@@ -181,6 +181,7 @@ jobs:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
           LIFE_GOOGLE_CLIENT_JSON: ${{ secrets.LIFE_GOOGLE_CLIENT_JSON }}
+          LIFE_TELEGRAM_APP_JSON: ${{ secrets.LIFE_TELEGRAM_APP_JSON }}
         run: bun scripts/release/release.ts build
 
       # Before anything is published: this build installs, the latest published release accepts it as its update, and
@@ -386,6 +387,7 @@ jobs:
           POSTHOG_PROJECT_TOKEN: ${{ vars.POSTHOG_PROJECT_TOKEN }}
           LIFE_RELEASES_REPO: ${{ github.repository }}
           LIFE_GOOGLE_CLIENT_JSON: ${{ secrets.LIFE_GOOGLE_CLIENT_JSON }}
+          LIFE_TELEGRAM_APP_JSON: ${{ secrets.LIFE_TELEGRAM_APP_JSON }}
           LIFE_WINDOWS_LOCAL_SPEECH: "1"
         run: |
           export LIFE_WINDOWS_T3_BUNDLE="$GITHUB_WORKSPACE/embedded-t3-win"
