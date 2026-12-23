@@ -210,7 +210,10 @@ export function callSound({
         },
         state: (next) => {
           helperTrouble = undefined;
-          state = next;
+          // A side not heard on the last call stays said until one is: hanging up mends nothing.
+          if (next !== "waiting" || STATE_TROUBLE[state] === undefined) {
+            state = next;
+          }
         },
       });
     } catch (error) {

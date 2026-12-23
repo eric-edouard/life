@@ -10,7 +10,7 @@ use windows::Win32::System::Com::{CLSCTX_ALL, CoCreateInstance, CoTaskMemFree};
 use windows::Win32::System::Performance::{QueryPerformanceCounter, QueryPerformanceFrequency};
 use windows::core::{Error, HSTRING, Interface, Result};
 
-use crate::rules::{SAMPLE_RATE, Session, Side, began_at};
+use crate::rules::{HELD, SAMPLE_RATE, Session, Side, began_at};
 
 /// Seconds of the clock Windows stamps sound with. It goes on through sleep.
 pub fn now() -> f64 {
@@ -76,8 +76,6 @@ fn devices() -> Result<IMMDeviceEnumerator> {
     unsafe { CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL) }
 }
 
-/// How much sound Windows keeps for a listener that is late, in its 100 ns units: 2 s.
-const HELD: i64 = 20_000_000;
 /// `WAVE_FORMAT_IEEE_FLOAT`.
 const FLOAT: u16 = 3;
 
@@ -107,7 +105,7 @@ impl Source {
         unsafe {
             let device = devices()?.GetDevice(&HSTRING::from(endpoint))?;
             let client: IAudioClient = device.Activate(CLSCTX_ALL, None)?;
-            client.Initialize(AUDCLNT_SHAREMODE_SHARED, flags, HELD, 0, &mono, None)?;
+            client.Initialize(AUDCLNT_SHAREMODE_SHARED, flags, (HELD * 1e7) as i64, 0, &mono, None)?;
             let buffers = client.GetService()?;
             client.Start()?;
             Ok(Self { client, buffers })

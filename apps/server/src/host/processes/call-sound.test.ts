@@ -221,6 +221,35 @@ test.each([
   expect(why).toContain(words);
 });
 
+test("a side not heard on a call stays the job's failure after it, until a call is heard", async () => {
+  const said = (...states: string[]) =>
+    states.map((state) => frame(2, Buffer.from(state)));
+  for (const [states, ok] of [
+    [["no-microphone", "waiting"], false],
+    [["no-speakers", "waiting"], false],
+    [["not-allowed", "waiting"], false],
+    [["no-microphone", "waiting", "listening", "waiting"], true],
+  ] as const) {
+    const dir = tmp("life-call-sound-");
+    const server = voice();
+    const sound = callSound({
+      // The page comes last: once it is held, every state was read.
+      command: helperOf([...said(...states), pageFrame(0)], dir),
+      dir: join(dir, "spool"),
+      isOn: () => true,
+      upload: server.upload,
+    });
+    await sound.tick();
+    for (let i = 0; i < 300 && server.held.size === 0; i += 1) {
+      await Bun.sleep(20);
+      await sound.tick();
+    }
+    expect(server.held.size).toBe(1);
+    expect((await sound.tick())?.ok).toBe(ok);
+    await sound.stop();
+  }
+});
+
 test("a frame Life can't read ends the reading", async () => {
   const read = readCallFrames(
     new Blob([new Uint8Array([0, 0, 0, 2, 9, 9])]).stream(),

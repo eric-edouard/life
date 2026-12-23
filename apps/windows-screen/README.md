@@ -27,7 +27,7 @@ microphone, and what the speakers play. `listener.rs` is the one loop over them.
   defaults: a browser plays a call and its music from one process.
 - A device that brings nothing for 3 s is opened again and said: `no-microphone`, or `no-speakers`, which the Mac never says.
 - A microphone that brings only exact zeros for 30 s, muted or blocked, is `no-microphone` too. The other side is still kept.
-- `not-allowed` stays said after that call, until one is heard.
+- `listening` is said once both sides were heard, never on opening: it is what clears a trouble in `call-sound.ts`.
 - A sleep or a clock set starts the capture again, since pages are placed from its start.
 
 It builds on Windows alone, with the pinned toolchain and `Cargo.lock`. `scripts/packaging/windows.ts` puts both beside

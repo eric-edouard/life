@@ -43,7 +43,7 @@ pub struct CallGate {
     /// Its microphone first, then every speakers it plays on: a browser plays a call and its music from one process, so
     /// which of them is the call can't be told.
     places: Vec<Place>,
-    /// The microphones of apps on a call at the last look.
+    /// Every microphone in use at the last look, the one opened last at the end.
     microphones: Vec<Session>,
     is_call: bool,
     last: f64,
@@ -55,16 +55,21 @@ impl CallGate {
     /// Process 0 is Windows' own sounds.
     pub fn see(&mut self, sessions: &[Session], own: u32, now: f64) {
         let uses = |process: u32, side: Side| sessions.iter().any(|s| s.process == process && s.side == side);
-        let (microphones, speakers): (Vec<_>, Vec<_>) = sessions
-            .iter()
-            .filter(|s| s.process != own && s.process != 0)
-            .filter(|s| uses(s.process, Side::Microphone) && uses(s.process, Side::Speakers))
-            .cloned()
-            .partition(|s| s.side == Side::Microphone);
+        let is_calling = |s: &&Session| {
+            s.process != own && s.process != 0 && uses(s.process, Side::Microphone) && uses(s.process, Side::Speakers)
+        };
+        self.microphones.retain(|m| sessions.contains(m));
+        for session in sessions {
+            if session.side == Side::Microphone && !self.microphones.contains(session) {
+                self.microphones.push(session.clone());
+            }
+        }
+        // The one opened last: a call opens its own, whatever its app held idle before.
+        let microphone = self.microphones.iter().rfind(is_calling).map(|m| m.endpoint.clone());
         for place in &mut self.places {
             place.is_in_use = false;
         }
-        if let Some(endpoint) = self.microphone_of(&microphones) {
+        if let Some(endpoint) = microphone {
             self.places.retain(|p| p.side == Side::Speakers);
             self.places.insert(0, Place { side: Side::Microphone, endpoint, is_in_use: true, last: now });
             self.last = now;
@@ -73,20 +78,13 @@ impl CallGate {
             self.since = None;
             self.is_call = self.is_call && now - self.last < LINGERS;
         }
-        for Session { side, endpoint, .. } in speakers {
+        for played in sessions.iter().filter(is_calling).filter(|s| s.side == Side::Speakers) {
+            let endpoint = played.endpoint.clone();
             self.places.retain(|p| p.endpoint != endpoint);
-            self.places.push(Place { side, endpoint, is_in_use: true, last: now });
+            self.places.push(Place { side: Side::Speakers, endpoint, is_in_use: true, last: now });
         }
         let is_kept = self.is_call || self.since.is_some();
         self.places.retain(|p| is_kept && now - p.last < LINGERS);
-        self.microphones = microphones;
-    }
-
-    /// The one opened since the last look: a call opens its own, whatever its app held idle before. Else where it is.
-    fn microphone_of(&self, microphones: &[Session]) -> Option<String> {
-        let opened = microphones.iter().find(|m| !self.microphones.contains(m));
-        let current = || microphones.iter().find(|m| self.places.iter().any(|p| p.endpoint == m.endpoint));
-        opened.or_else(current).or(microphones.first()).map(|m| m.endpoint.clone())
     }
 
     /// Where the call going on is heard; None without one.
@@ -95,10 +93,13 @@ impl CallGate {
     }
 }
 
+/// How long one turn of the loop may take, in seconds: a headset is slow to open.
+const STALLS_FOR: f64 = 10.0;
+
 /// Whether the computer slept, or its clock was set, since the last turn of the loop: what a capture that went on across
-/// it keeps would be hours of silence, or placed wrong. It is started again instead. A device slow to open takes seconds.
+/// it keeps would be hours of silence, or placed wrong. It is started again instead.
 pub fn has_jumped(before: std::time::SystemTime, after: std::time::SystemTime) -> bool {
-    !after.duration_since(before).is_ok_and(|passed| passed.as_secs() < 10)
+    !after.duration_since(before).is_ok_and(|passed| passed.as_secs_f64() < STALLS_FOR)
 }
 
 // MARK: Whether each device is heard
@@ -117,45 +118,55 @@ pub struct Hearing {
     brought: f64,
     /// When it last brought what counts as heard: from a microphone, more than exact zeros.
     sounded: f64,
-    is_missing: bool,
+    /// None until it was heard, or was not for too long.
+    is_heard: Option<bool>,
 }
 
 impl Hearing {
     pub fn new(side: Side, now: f64) -> Self {
-        Self { side, brought: now, sounded: now, is_missing: false }
+        Self { side, brought: now, sounded: now, is_heard: None }
     }
 
-    /// It has its own time to bring something. If it was missing, it is until it does.
+    /// It has its own time to bring something; missing before, it is until it does.
     pub fn open(&mut self, now: f64) {
         self.brought = now;
+    }
+
+    /// Its app is done with it: it owes nothing, and what was missing is not forgotten.
+    pub fn rest(&mut self, now: f64) {
+        (self.brought, self.sounded) = (now, now);
     }
 
     pub fn hear(&mut self, samples: &[f32], now: f64) {
         self.brought = now;
         if self.side == Side::Speakers || samples.iter().any(|s| *s != 0.0) {
             self.sounded = now;
-            self.is_missing = false;
+            self.is_heard = Some(true);
         }
     }
 
     /// Whether it stopped coming, so it is to be opened again. One that brings zeros is open already.
     pub fn is_lost(&mut self, now: f64) -> bool {
         let is_lost = now - self.brought > BRINGS_WITHIN;
-        self.is_missing |= is_lost || now - self.sounded > SOUNDS_WITHIN;
+        if is_lost || now - self.sounded > SOUNDS_WITHIN {
+            self.is_heard = Some(false);
+        }
         is_lost
     }
 }
 
-/// What is said of a call heard on these devices.
-pub fn state_of<'a>(devices: impl Iterator<Item = &'a Hearing>) -> State {
-    let missing: Vec<Side> = devices.filter(|d| d.is_missing).map(|d| d.side).collect();
-    if missing.contains(&Side::Microphone) {
-        State::NoMicrophone
-    } else if missing.is_empty() {
-        State::Listening
-    } else {
-        State::NoSpeakers
+/// What is said of a call heard on these devices; None while one of them can still go either way.
+pub fn state_of<'a>(devices: impl Iterator<Item = &'a Hearing>) -> Option<State> {
+    let mut state = Some(State::Listening);
+    for device in devices {
+        match (device.is_heard, device.side) {
+            (Some(false), Side::Microphone) => return Some(State::NoMicrophone),
+            (Some(false), Side::Speakers) => state = Some(State::NoSpeakers),
+            (None, _) if state == Some(State::Listening) => state = None,
+            _ => {}
+        }
     }
+    state
 }
 
 // MARK: One track
@@ -167,11 +178,15 @@ const PACKET_SAMPLES: usize = 320;
 const TOLERANCE: i64 = SAMPLE_RATE as i64 / 25;
 /// How long a buffer has to arrive before the track goes on without it.
 const PATIENCE: f64 = 0.5;
+/// How much sound Windows keeps for a listener that is late, in seconds.
+pub const HELD: f64 = 2.0;
 
 /// When `count` samples began. Windows stamps each buffer; a stamp it marks wrong (None), or that no buffer still held
 /// could have, gives way to the moment they were read.
 pub fn began_at(stamp: Option<f64>, count: usize, now: f64) -> f64 {
-    stamp.filter(|t| (now - 3.0..=now + PATIENCE).contains(t)).unwrap_or(now - count as f64 / SAMPLE_RATE as f64)
+    stamp
+        .filter(|t| (now - STALLS_FOR - HELD..=now + PATIENCE).contains(t))
+        .unwrap_or(now - count as f64 / SAMPLE_RATE as f64)
 }
 
 /// One device: its samples not given out yet, and where its last buffer ended.
@@ -469,6 +484,10 @@ mod tests {
         let heard = heard_at(&[&before, &before, &calling, &calling, &before]);
         let microphones: Vec<&str> = heard[1..].iter().map(|places| places[0].as_str()).collect();
         assert_eq!(microphones, ["webcam", "headset", "headset", "webcam"]);
+        // A silent moment, Windows listing them the other way round: still the one opened last.
+        let listed = [own.clone(), idle.clone(), out.clone()];
+        let heard = heard_at(&[&before, &before, &listed, &listed[..2], &listed]);
+        assert_eq!(heard[4][0], "headset");
         // Another app's call, over a browser that holds both all along.
         let mut calling = before.to_vec();
         calling.extend([on(3, Side::Microphone, "headset"), on(3, Side::Speakers, "headset out")]);
@@ -488,12 +507,12 @@ mod tests {
             state_of([&microphone, &speakers].into_iter())
         };
         for now in 1..=30 {
-            assert_eq!(second(f64::from(now), 0.0), State::Listening);
+            assert_eq!(second(f64::from(now), 0.0), None);
         }
-        assert_eq!(second(31.0, 0.0), State::NoMicrophone);
-        assert_eq!(second(32.0, 0.00001), State::Listening);
-        assert_eq!(second(62.0, 0.0), State::Listening);
-        assert_eq!(second(63.0, 0.0), State::NoMicrophone);
+        assert_eq!(second(31.0, 0.0), Some(State::NoMicrophone));
+        assert_eq!(second(32.0, 0.00001), Some(State::Listening));
+        assert_eq!(second(62.0, 0.0), Some(State::Listening));
+        assert_eq!(second(63.0, 0.0), Some(State::NoMicrophone));
     }
 
     #[test]
@@ -504,14 +523,34 @@ mod tests {
         speakers.open(3.5);
         // Its own three seconds, and still missing meanwhile.
         assert!(!speakers.is_lost(6.5));
-        assert_eq!(state_of([&speakers].into_iter()), State::NoSpeakers);
+        assert_eq!(state_of([&speakers].into_iter()), Some(State::NoSpeakers));
         speakers.hear(&[0.0], 6.5);
         assert!(!speakers.is_lost(7.0));
-        assert_eq!(state_of([&speakers].into_iter()), State::Listening);
+        assert_eq!(state_of([&speakers].into_iter()), Some(State::Listening));
         // Opened late in a call: no trouble before its time.
         let mut late = Hearing::new(Side::Speakers, 100.0);
         assert!(!late.is_lost(102.0));
-        assert_eq!(state_of([&speakers, &late].into_iter()), State::Listening);
+        assert_eq!(state_of([&speakers, &late].into_iter()), None);
+    }
+
+    /// `call-sound.ts` keeps a trouble until `listening`, so that is said once both sides were heard and never before.
+    #[test]
+    fn a_side_missing_at_the_end_of_a_call_is_until_the_next_one_is_heard() {
+        let mut speakers = Hearing::new(Side::Speakers, 0.0);
+        speakers.hear(&[0.0], 31.0);
+        let mut microphone = Hearing::new(Side::Microphone, 0.0);
+        microphone.hear(&[0.0], 31.0);
+        assert!(!microphone.is_lost(31.0));
+        assert_eq!(state_of([&microphone, &speakers].into_iter()), Some(State::NoMicrophone));
+        // He hangs up, and it is still open a while.
+        microphone.rest(32.0);
+        assert!(!microphone.is_lost(33.0));
+        assert_eq!(state_of([&microphone, &speakers].into_iter()), Some(State::NoMicrophone));
+        // The next call opens it anew.
+        let mut microphone = Hearing::new(Side::Microphone, 100.0);
+        assert_eq!(state_of([&microphone, &speakers].into_iter()), None);
+        microphone.hear(&[0.1], 101.0);
+        assert_eq!(state_of([&microphone, &speakers].into_iter()), Some(State::Listening));
     }
 
     #[test]
@@ -524,8 +563,9 @@ mod tests {
 
     #[test]
     fn a_wrong_stamp_gives_way_to_the_moment_it_was_read() {
-        assert_eq!(began_at(Some(99.0), 1600, 100.0), 99.0);
-        for wrong in [None, Some(0.0), Some(100.6)] {
+        // The second after a stall.
+        assert_eq!(began_at(Some(89.0), 1600, 100.0), 89.0);
+        for wrong in [None, Some(87.0), Some(100.6)] {
             assert_eq!(began_at(wrong, 1600, 100.0), 99.9);
         }
     }

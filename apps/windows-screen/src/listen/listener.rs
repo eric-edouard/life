@@ -80,10 +80,12 @@ impl Listener {
         // None: no encoder, which is not a call's doing; the next look tries again.
         let Some(capture) = &mut self.capture else { return };
         let state = capture.follow(call, &mut self.trouble);
-        if state == State::NotAllowed {
+        if state == Some(State::NotAllowed) {
             self.end();
         }
-        self.say(state);
+        if let Some(state) = state {
+            self.say(state);
+        }
     }
 
     /// Everything heard since the last read, as pages.
@@ -110,10 +112,7 @@ impl Listener {
     }
 
     fn say(&mut self, state: State) {
-        // Refused stays said once that call is over, until one is heard.
-        let is_known = self.said == Some(state) || (self.said, state) == (Some(State::NotAllowed), State::Waiting);
-        if !is_known {
-            self.said = Some(state);
+        if self.said.replace(state) != Some(state) {
             self.trouble.clear();
             write(&[state_frame(state)]);
         }
@@ -141,7 +140,7 @@ impl Capture {
 
     /// Hears the call where it is now: a headset put on, a device that failed or went silent is opened again. What it says
     /// is which side is not heard. The microphone comes first: refused, the other side is not heard either.
-    fn follow(&mut self, call: &[Place], trouble: &mut BTreeSet<String>) -> State {
+    fn follow(&mut self, call: &[Place], trouble: &mut BTreeSet<String>) -> Option<State> {
         self.devices.retain(|device| call.iter().any(|place| place.endpoint == device.endpoint));
         for Place { side, endpoint, is_in_use, .. } in call {
             let now = sound::now();
@@ -154,9 +153,8 @@ impl Capture {
                 self.devices.len() - 1
             });
             let device = &mut self.devices[at];
-            // Once the app is done with it, it owes nothing.
             if !is_in_use {
-                device.hearing = Hearing::new(*side, now);
+                device.hearing.rest(now);
             }
             if device.hearing.is_lost(now) {
                 device.source = None;
@@ -172,7 +170,7 @@ impl Capture {
                 Err(error) => {
                     report(trouble, &error);
                     if *side == Side::Microphone && error.code() == E_ACCESSDENIED {
-                        return State::NotAllowed;
+                        return Some(State::NotAllowed);
                     }
                 }
             }
