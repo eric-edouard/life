@@ -242,15 +242,15 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             self?.heyLifeRun.cancelCheck()
         }
         sync.onHeyLifeSwitch = { [capture, weak sync] enabled, threshold, modelSha, client in
-            capture.heyLifeShadow.setEnabled(enabled, threshold: threshold, modelSha: modelSha, client: client)
+            capture.heyLifeDetector.setEnabled(enabled, threshold: threshold, modelSha: modelSha, client: client)
             capture.heyLifeLiveWords.setEnabled(enabled && (sync?.feed.switches?.transcription ?? false))
         }
         sync.onHeyLifePairingReset = { [capture] in
-            capture.heyLifeShadow.resetForPairingChange()
+            capture.heyLifeDetector.resetForPairingChange()
             capture.heyLifeLiveWords.setEnabled(false)
         }
         if let library {
-            capture.heyLifeShadow.setIsQuiet(
+            capture.heyLifeDetector.setIsQuiet(
                 now: { range, now in library.isQuietOrDictatingNow(overlapping: range, at: now) },
                 full: { range, now in
                     do {
@@ -265,7 +265,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                     isActiveDictation: { library.hasActiveDictation(at: $0) },
                     quietRanges: { library.recentQuietRanges(overlapping: $0) }))
         }
-        capture.heyLifeShadow.setOnWakeCandidate { [weak self, capture, sync] start, end in
+        capture.heyLifeDetector.setOnWakeCandidate { [weak self, capture, sync] start, end in
             Task { @MainActor in
                 guard let self else { return }
                 if await self.isWakeSuppressed(start: start, end: end) {
@@ -368,7 +368,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 
     private func makeHeyLifeRun() -> HeyLifeRun {
         let (capture, sync, library, thread, api) = (capture, sync, library, life.thread, life.api)
-        let (words, voice) = (capture.heyLifeLiveWords, capture.heyLifeShadow.voice)
+        let (words, voice) = (capture.heyLifeLiveWords, capture.heyLifeDetector.voice)
         return HeyLifeRun(
             HeyLifeRun.Needs(
                 now: { .now },
@@ -382,8 +382,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                         == true
                 },
                 listen: { [weak self] isOn in
-                    guard isOn else { return capture.heyLifeShadow.setOnLevel(nil) }
-                    capture.heyLifeShadow.setOnLevel { [weak self] level, at, start, frames, pcm in
+                    guard isOn else { return capture.heyLifeDetector.setOnLevel(nil) }
+                    capture.heyLifeDetector.setOnLevel { [weak self] level, at, start, frames, pcm in
                         Task { @MainActor in
                             self?.heyLifeRun.heardPage(level: level, at: at, start: start, frames: frames, pcm: pcm)
                         }
@@ -574,5 +574,17 @@ extension View {
         environment(app.capture).environment(\.library, app.library).environment(app.sync).environment(app.life)
             .environment(app.playback).environment(app.appleHealth).environment(app.onboarding)
             .environment(\.facePictures, (app.life.parties.pictures).images)
+            .stores(in: app.life)
+    }
+
+    /// What Life says, each kind in its own store, read from here and never through `LifeStore`
+    /// (`scripts/gates/ios-life-store.test.ts`): each is one instance, for as long as `life` is.
+    private func stores(in life: LifeStore) -> some View {
+        environment(life.cards).environment(life.messaging).environment(life.thread).environment(life.composers)
+            .environment(life.hostUpdates).environment(life.parties).environment(life.toasts)
+            .environment(life.designReadStore).environment(life.settingsStore).environment(life.instructionsStore)
+            .environment(life.integrationsStore).environment(life.agentsStore).environment(life.agentWorkStore)
+            .environment(life.peopleStore).environment(life.personStore).environment(life.mattersStore)
+            .environment(life.linksStore)
     }
 }

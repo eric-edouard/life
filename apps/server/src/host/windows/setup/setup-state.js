@@ -104,12 +104,16 @@ export const S = {
   langs: {},
   // The pills started from his saved languages, or from this PC's when none are saved.
   langsRead: false,
+  // His choice to send the languages this PC doesn't cover to the cloud, beside `speechChoice`'s model.
+  isCloudForOthers: false,
   link: "",
   loadingCode: false,
   lost: false,
   markSvg: "",
   name: "",
   needsAI: false,
+  // Life has an AI already: the new pick is saved only once its sign-in worked, so a cancel or a quit keeps the old one.
+  keepsAI: false,
   openedUrl: "",
   origin: "",
   originWhy: "",
@@ -200,25 +204,22 @@ export const started = () => S.app?.started === true;
 
 /** Where his words go, and what each costs: the AI's picks from the latest `/app` refresh, falling back to the initial catalog. */
 export const AI_PICKS = SETUP_CATALOG.aiPicks;
-// Only offer standalone memory accounts on Windows. The combined plan requires a separate agent route.
 export const aiPicks = () =>
-  (S.app?.setup?.aiPicks ?? AI_PICKS)
-    .filter((pick) => ["claude", "codex", "openrouter"].includes(pick.id))
-    .map((pick) => {
-      if (pick.id === "claude") {
-        return {
-          ...pick,
-          line: "Use your Claude Pro or Max plan. Your words go to Anthropic.",
-        };
-      }
-      if (pick.id === "codex") {
-        return {
-          ...pick,
-          line: "Use your ChatGPT plan. Your words go to OpenAI.",
-        };
-      }
-      return pick;
-    });
+  (S.app?.setup?.aiPicks ?? AI_PICKS).map((pick) => {
+    if (pick.id === "claude") {
+      return {
+        ...pick,
+        line: "Use your Claude Pro or Max plan. Your words go to Anthropic.",
+      };
+    }
+    if (pick.id === "codex") {
+      return {
+        ...pick,
+        line: "Use your ChatGPT plan. Your words go to OpenAI.",
+      };
+    }
+    return pick;
+  });
 
 /** The PC's own language, named in English: what `init --language` writes his memory in. */
 export function memoryLanguage() {

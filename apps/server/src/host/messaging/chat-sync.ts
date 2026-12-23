@@ -357,7 +357,10 @@ export async function imessageTypingPass(
     until > now && ref.startsWith(IMESSAGE_CHAT) ? [ref] : []
   );
   const facts: Omit<ChatChangedFact, "at">[] = [];
-  const fact = (ref: string, isTyping: boolean) => ({
+  const fact = (
+    ref: string,
+    isTyping: boolean
+  ): Omit<ChatChangedFact, "at"> => ({
     changes: ["typing"],
     chat: ref,
     source: TYPING_SOURCE_NAME,
@@ -474,7 +477,7 @@ export function changedPass(
     const facts = [...chats].map((chat) => {
       const [newest] = s.messaging.page(chat, {}, 1);
       return {
-        changes: ["message"],
+        changes: ["message" as const],
         chat: chatRefOf(s.name, chat),
         source: s.name,
         ...(newest

@@ -12,7 +12,7 @@ import { Correction } from "../../records/correction";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { readerOf } from "../http/mcp-tool";
 import { endCardSendInFlight, noteCardPartSent } from "./card-sends-in-flight";
-import type { ChatChangedReads } from "./chat-changes";
+import type { ChatChange, ChatChangedReads } from "./chat-changes";
 import {
   CHAT_CHANGES_SCHEMA,
   pollChatChanges,
@@ -83,7 +83,7 @@ function pollFixture() {
       { clientId: "made-up-app", kind: "app" },
       reads
     );
-  const fact = (chat: string, changes: string[]) =>
+  const fact = (chat: string, changes: ChatChange[]) =>
     ({ changes, chat, source: "line" }) as const;
   return { cards, deps, dir, fact, marks, path, poll };
 }

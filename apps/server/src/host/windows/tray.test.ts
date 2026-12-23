@@ -10,13 +10,16 @@ import { dispatchTrayLine, handleWindowsHandoffClick } from "./supervise";
 import type { TrayUpdateAction } from "./tray";
 import {
   clickOf,
+  failureClickOf,
   handoffAckOf,
   handoffClickOf,
   handoffDismissOf,
+  recordingsPickOf,
   trayMenuOf,
   trayMessageOf,
   trayRowsOf,
   updateActionOf,
+  withFailures,
 } from "./tray";
 
 const NO_DIAGNOSTICS = diagnosticsRecordOf().summary({
@@ -117,6 +120,99 @@ test("the menu the tray reads is one JSON line, and its clicks are the ones it k
   expect(clickOf('{"click":"rm -rf"}')).toBeUndefined();
 });
 
+test("Life's own failures sit after the handed-off steps, in the Mac's order, and flag the icon", () => {
+  const menu = trayMenuOf(
+    [integration({ name: "Google", state: "working" })],
+    [
+      {
+        acknowledgedAt: null,
+        action: { kind: "none" as const },
+        id: "fix:sample",
+        requestedAt: "2026-12-18T14:00:00.000Z",
+        title: "Sample step",
+      },
+    ]
+  );
+  expect(withFailures(menu, [])).toBe(menu);
+  const failing = withFailures({ ...menu, broken: false }, [
+    { canRetry: true, id: "nightly", reason: "Night" },
+    { canDismiss: true, id: "voiceExport", reason: "Export" },
+    { canRetry: true, id: "gateway", reason: "Gateway" },
+    { canRetry: true, id: "integrations", reason: "Connections" },
+    { canRetry: true, id: "app", reason: "App" },
+  ]);
+  expect(failing.broken).toBe(true);
+  expect(failing.rows.map((row) => row.text)).toEqual([
+    "Sample step",
+    "App",
+    "Connections",
+    "Gateway",
+    "Export",
+    "Night",
+    "Google",
+  ]);
+  expect(failing.rows[4]).toEqual({
+    dot: "broken",
+    failure: { canDismiss: true, id: "voiceExport" },
+    text: "Export",
+  });
+});
+
+test("Try again and Dismiss name one failure, and nothing else is a failure's click", () => {
+  expect(failureClickOf('{"click":"failure-retry:voice run server"}')).toEqual({
+    action: "retry",
+    id: "voice run server",
+  });
+  expect(failureClickOf('{"click":"failure-dismiss:voiceImport"}')).toEqual({
+    action: "dismiss",
+    id: "voiceImport",
+  });
+  expect(failureClickOf('{"click":"failure-retry:"}')).toBeUndefined();
+  expect(failureClickOf('{"click":"failure-stop:gateway"}')).toBeUndefined();
+  expect(failureClickOf('{"click":"quit"}')).toBeUndefined();
+});
+
+test("a recordings folder is a full Windows path with one of two actions, its letters kept", () => {
+  const line = (recordings: unknown) => JSON.stringify({ recordings });
+  expect(
+    recordingsPickOf(
+      String.raw`{"recordings":{"action":"import","path":"D:\\Caf\u00e9 copies"}}`
+    )
+  ).toEqual({ action: "import", path: String.raw`D:\Café copies` });
+  expect(
+    recordingsPickOf(line({ action: "export", path: "--help" }))
+  ).toBeUndefined();
+  expect(
+    recordingsPickOf(line({ action: "delete", path: String.raw`D:\Copies` }))
+  ).toBeUndefined();
+  expect(recordingsPickOf("not json")).toBeUndefined();
+});
+
+test("Imports and Voice sit before AI accounts in the Mac's words, off while recordings run", () => {
+  const script = readFileSync(join(import.meta.dir, "tray.ps1"), "utf-8");
+  const mac = readFileSync(
+    join(import.meta.dir, "../../../../mac/Sources/LifeApp/MenuBar.swift"),
+    "utf-8"
+  );
+  for (const label of [
+    "Imports",
+    "Voice recordings",
+    "Voice",
+    "Export recordings",
+    "Try again",
+    "Dismiss",
+  ]) {
+    expect(script).toContain(`"${label}"`);
+    expect(mac).toMatch(new RegExp(`"${label}…?"`, "u"));
+  }
+  expect(script.indexOf("  AddRecordings (")).toBeLessThan(
+    script.indexOf('("AI accounts"')
+  );
+  expect(script.match(/\.Enabled = -not \$running/gu)).toHaveLength(2);
+  // Windows never downloads the search model, so its tray shows no download of it.
+  expect(script).not.toContain("semantic search");
+});
+
 test("S6 Windows tray: handed-off steps sit first with flag dot and broken badge, and ack/click lines parse cleanly", () => {
   const handoff = {
     acknowledgedAt: null,
@@ -161,7 +257,14 @@ test("S6 Windows supervisor wiring: tray lines dispatch clicks, acks, and dismis
   const handoffClicks: string[] = [];
   const handoffDismisses: string[] = [];
   const updateActions: TrayUpdateAction[] = [];
+  const others: unknown[] = [];
   const handlers = {
+    onFailureClick: (click: unknown) => {
+      others.push(click);
+    },
+    onRecordingsPick: (pick: unknown) => {
+      others.push(pick);
+    },
     onClick: (c: string) => {
       clicks.push(c);
     },
@@ -180,6 +283,11 @@ test("S6 Windows supervisor wiring: tray lines dispatch clicks, acks, and dismis
   };
 
   dispatchTrayLine('{"click":"pair-an-app"}', handlers);
+  dispatchTrayLine('{"click":"failure-retry:nightly"}', handlers);
+  dispatchTrayLine(
+    '{"recordings":{"action":"export","path":"D:\\\\Copies"}}',
+    handlers
+  );
   dispatchTrayLine('{"ack":["setup:backup"]}', handlers);
   dispatchTrayLine('{"click":"handoff:setup:backup"}', handlers);
   dispatchTrayLine('{"click":"handoff-dismiss:setup:backup"}', handlers);
@@ -193,6 +301,10 @@ test("S6 Windows supervisor wiring: tray lines dispatch clicks, acks, and dismis
   );
 
   expect(clicks).toEqual(["pair-an-app"]);
+  expect(others).toEqual([
+    { action: "retry", id: "nightly" },
+    { action: "export", path: "D:\\Copies" },
+  ]);
   expect(acks).toEqual([["setup:backup"]]);
   expect(handoffClicks).toEqual(["setup:backup"]);
   expect(handoffDismisses).toEqual(["setup:backup"]);
@@ -309,7 +421,14 @@ test("Windows tray update offer serializes cleanly and updateActionOf validates 
 test("tray.ps1 stays ASCII-safe, nonblocking, guards hidden-launch ShowWindow visibility, and exposes the native update prompt UIA contract", () => {
   const script = readFileSync(join(import.meta.dir, "tray.ps1"), "utf-8");
   expect(Array.from(script).every((ch) => ch.charCodeAt(0) < 128)).toBe(true);
-  expect(script).not.toContain("ShowDialog(");
+  // The one modal window, the folder's, runs on a thread of its own: never on the menu's.
+  const folder = script.slice(
+    script.indexOf("public static class LifeFolder"),
+    script.indexOf("public static class LifeStdin")
+  );
+  expect(folder).toContain("ApartmentState.STA");
+  expect(folder).toContain("t.IsBackground = true");
+  expect(script.replace(folder, "")).not.toContain("ShowDialog(");
   expect(script).not.toContain("MessageBox");
   for (const token of [
     '"LifeUpdatePrompt"',

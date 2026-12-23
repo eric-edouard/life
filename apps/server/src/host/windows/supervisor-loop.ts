@@ -1,11 +1,13 @@
 import { MIN, SECOND } from "../../core/clock";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import { runningImport } from "../integrations/unfinished-imports";
 import type { Child } from "../platform/children";
 import {
   NIGHTLY_EVERY_MINUTES,
   RESTART_AFTER_SECONDS,
 } from "../processes/supervised";
-import type { TrayMenu } from "./tray";
+import type { TrayFailure, TrayMenu } from "./tray";
 
 /** How long Quit lets a running nightly end on its own before stopping it: it may be writing memory. */
 export const QUIT_WAITS_FOR_NIGHTLY_MS = 30 * MIN;
@@ -35,6 +37,8 @@ export interface SupervisorMachine {
   fingerprints?: () => Promise<Partial<Record<string, string>>>;
   /** The tray's menu: the integrations now (`trayMenuOf`). */
   menu: () => Promise<TrayMenu>;
+  /** What `failures` answers may have changed: the tray's menu is told again. */
+  onFailures?: () => void;
   /** Now in ms, for how long a child ran: the wall clock, or a test's own. */
   now: () => number;
   /** Starts `args` as the child `name`, as a child of this same program. */
@@ -47,6 +51,10 @@ export interface SupervisorMachine {
 
 /** The longest a crashed child waits to start again, as the Mac's `CommandBackoff`. */
 const RESTART_MAX_SECONDS = 300;
+/** Crashes in a row past which the tray says Life keeps stopping, as the Mac's `CommandBackoff`. */
+export const CRASH_LOOP_THRESHOLD = 5;
+/** How long a voice import waits for the stopped server to let go of the archive. */
+const STOP_WAIT_MS = 10 * SECOND;
 /** A run this long was healthy: the child's next crash waits the answer's delay again. */
 export const HEALTHY_RUN_MS = 30 * SECOND;
 
@@ -87,7 +95,14 @@ export function supervisorOf(machine: SupervisorMachine) {
   const childFingerprints = new Map<string, string | undefined>();
   /** Crashes in a row by child, and the children waiting out their delay: a reconcile never starts one early. */
   const crashes = new Map<string, number>();
-  const backingOff = new Set<string>();
+  const backingOff = new Map<string, Child>();
+  const startedAts = new Map<string, number>();
+  /** Children kept stopped while a task needs what they hold (`whileStopped`). */
+  const held = new Set<string>();
+  /** Why Life's own state can't be read, in the Mac's words. */
+  let appFailure: string | undefined;
+  let toldAppFailure: string | undefined;
+  let hasNightlyFailed = false;
   let wanted = new Map<string, string[]>();
   let answer: SupervisorAnswer = {
     nightlyEveryMinutes: NIGHTLY_EVERY_MINUTES,
@@ -119,6 +134,7 @@ export function supervisorOf(machine: SupervisorMachine) {
     const startedAt = machine.now();
     const child = machine.start(name, args);
     children.set(name, child);
+    startedAts.set(name, startedAt);
     void child.exited.then(async () => {
       // Stopped on purpose: it is no child of ours any more.
       if (children.get(name) !== child) {
@@ -133,14 +149,20 @@ export function supervisorOf(machine: SupervisorMachine) {
           ? 1
           : (crashes.get(name) ?? 0) + 1;
       crashes.set(name, count);
-      backingOff.add(name);
+      backingOff.set(name, child);
+      machine.onFailures?.();
       await machine.wait(
         restartDelaySecondsOf(answer.restartAfterSeconds, count) * 1000
       );
+      // Tried again by hand meanwhile (`retry`): a newer run owns the name.
+      if (backingOff.get(name) !== child) {
+        return;
+      }
       backingOff.delete(name);
       if (wanted.has(name) && !children.has(name)) {
         keep(name, args);
       }
+      machine.onFailures?.();
     });
   }
 
@@ -162,6 +184,19 @@ export function supervisorOf(machine: SupervisorMachine) {
     };
   }
 
+  /** `step`'s answer; when it fails, `reason` is what the tray says until a later reconcile succeeds. */
+  async function failingAs<T>(
+    reason: string,
+    step: () => Promise<T>
+  ): Promise<T> {
+    try {
+      return await step();
+    } catch (error) {
+      appFailure = reason;
+      throw error;
+    }
+  }
+
   /** The set of children as `life app` answers it now: what went is stopped, what changed config is restarted, what came is started. */
   async function reconcileNow(): Promise<SupervisorAnswer> {
     if (machine.admit && !admitted) {
@@ -172,10 +207,11 @@ export function supervisorOf(machine: SupervisorMachine) {
       if (!children.has("gateway") && !backingOff.has("gateway")) {
         keep("gateway", ["gateway"]);
       }
-      await machine.admit();
+      await failingAs("Life couldn’t start.", machine.admit);
       admitted = true;
     }
-    const next = await machine.app();
+    const next = await failingAs("Life couldn’t read its status.", machine.app);
+    appFailure = undefined;
     const nextFingerprints = await readSupervisorFingerprints(next);
     // A read that was under way when Quit began: what it answers is no longer wanted.
     if (isQuitting) {
@@ -184,10 +220,9 @@ export function supervisorOf(machine: SupervisorMachine) {
     applyLogin(next.openAtLogin !== false);
     answer = next;
     wanted = new Map(
-      (answer.started ? answer.supervised : []).map((args) => [
-        nameOf(args),
-        args,
-      ])
+      (answer.started ? answer.supervised : [])
+        .filter((args) => !held.has(nameOf(args)))
+        .map((args) => [nameOf(args), args])
     );
     let stopError: { value: unknown } | undefined;
     for (const [name, child] of [...children]) {
@@ -225,7 +260,12 @@ export function supervisorOf(machine: SupervisorMachine) {
 
   /** Serializes concurrent reconciles (`minute` and setup mutations) so an older read never overwrites a newer one. */
   function reconcile(): Promise<SupervisorAnswer> {
-    const run = queue.then(reconcileNow, reconcileNow);
+    const run = queue.then(reconcileNow, reconcileNow).finally(() => {
+      if (appFailure !== toldAppFailure) {
+        toldAppFailure = appFailure;
+        machine.onFailures?.();
+      }
+    });
     // The caller observes its rejection; the next reconcile handles either completion above.
     queue = run;
     return run;
@@ -238,11 +278,82 @@ export function supervisorOf(machine: SupervisorMachine) {
     }
     const child = machine.start("memory nightly", ["memory", "nightly"]);
     nightly = child;
-    void child.exited.then(() => {
+    hasNightlyFailed = false;
+    void child.exited.then((code) => {
       if (nightly === child) {
         nightly = null;
+        hasNightlyFailed = code !== 0;
+        if (hasNightlyFailed) {
+          machine.onFailures?.();
+        }
       }
     });
+  }
+
+  /** Life's own failures now, in the Mac's words and order (`Supervisor.swift`, `failures`). */
+  function failures(): TrayFailure[] {
+    const rows: TrayFailure[] = [];
+    if (appFailure !== undefined) {
+      rows.push({ canRetry: true, id: "app", reason: appFailure });
+    }
+    for (const name of [...wanted.keys()].sort()) {
+      const isLooping =
+        (crashes.get(name) ?? 0) >= CRASH_LOOP_THRESHOLD &&
+        (backingOff.has(name) ||
+          machine.now() - (startedAts.get(name) ?? 0) < HEALTHY_RUN_MS);
+      if (isLooping || backingOff.has(name)) {
+        rows.push({
+          canRetry: true,
+          id: name,
+          reason: isLooping
+            ? "Life keeps stopping. It will try again shortly."
+            : "Life stopped unexpectedly.",
+        });
+      }
+    }
+    if (hasNightlyFailed) {
+      rows.push({
+        canRetry: true,
+        id: "nightly",
+        reason: "Life couldn’t finish updating your memory.",
+      });
+    }
+    return rows;
+  }
+
+  /** His "Try again": that failure alone starts now, without its delay, and everything is read again. */
+  async function retry(id: string): Promise<void> {
+    if (id === "nightly") {
+      nightlyNow();
+    }
+    backingOff.delete(id);
+    crashes.delete(id);
+    await reconcile();
+  }
+
+  /** Runs `task` with the child `name` stopped and kept stopped, then starts it again if it is still wanted. */
+  async function whileStopped<T>(
+    name: string,
+    task: () => Promise<T>
+  ): Promise<T> {
+    held.add(name);
+    try {
+      const child = children.get(name);
+      if (child) {
+        machine.stop(child);
+        children.delete(name);
+        childFingerprints.delete(name);
+        await Promise.race([child.exited, machine.wait(STOP_WAIT_MS)]);
+      }
+      wanted.delete(name);
+      return await task();
+    } finally {
+      held.delete(name);
+      // Never the task's own failure: the tray says it (`appFailure`), and the next minute tries again.
+      void reconcile().catch((error: unknown) => {
+        log("run.error", { ...errorOf(error), step: "supervisor" });
+      });
+    }
   }
 
   /** The supervisor's minute: the set again, the nightly on its interval, and the tray's rows. */
@@ -308,6 +419,7 @@ export function supervisorOf(machine: SupervisorMachine) {
     answer.started && !isNightlyRunning() && runningImport() === null;
 
   return {
+    failures,
     helperPids: () =>
       Object.fromEntries(
         [...children].map(([name, child]) => [name, child.pid])
@@ -320,6 +432,8 @@ export function supervisorOf(machine: SupervisorMachine) {
     minute,
     nightly: nightlyNow,
     reconcile,
+    retry,
     stop,
+    whileStopped,
   };
 }

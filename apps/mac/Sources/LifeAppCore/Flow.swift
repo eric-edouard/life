@@ -16,6 +16,8 @@ public struct FlowLine {
     /// What to say when it fails without words of its own, and the one chip that runs it again.
     public var why = ""
     public var fix = ""
+    /// It asks the new AI itself, so the pick is saved before it.
+    public var needsSavedAI = false
     /// Runs it, and how it ended.
     public var run: @MainActor () async -> Outcome = { .done }
 

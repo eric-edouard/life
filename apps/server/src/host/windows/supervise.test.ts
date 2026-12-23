@@ -7,6 +7,8 @@ import { clock } from "../../core/clock";
 import { releasePath, takeOwned } from "../../core/lock";
 import { logEvents, logFileOf } from "../../core/log";
 import { IMPORT_LOCK, IMPORTS_DIR } from "../integrations/unfinished-imports";
+import { RECORDINGS_OCCUPIED } from "../processes/voice-recordings-export";
+import { recordingsJobOf } from "./recordings";
 import {
   activateExistingSupervisor,
   quitOf,
@@ -15,6 +17,7 @@ import {
 } from "./supervise";
 import type { SupervisorAnswer, SupervisorMachine } from "./supervisor-loop";
 import {
+  CRASH_LOOP_THRESHOLD,
   HEALTHY_RUN_MS,
   QUIT_WAITS_FOR_NIGHTLY_MS,
   supervisorOf,
@@ -26,7 +29,7 @@ function fakeChild(pid: number) {
   const exited = new Promise<unknown>((done) => {
     end = done;
   });
-  return { ended: () => end(0), exited, pid };
+  return { ended: (code = 0) => end(code), exited, pid };
 }
 
 /** A machine with a fake clock: `wait` moves it on and resolves at once, so a restart lands on the next turn. */
@@ -116,6 +119,297 @@ test("a child crashing again and again waits twice as long each time, up to 5 mi
   expect(waited).toEqual([
     5000, 10_000, 20_000, 40_000, 80_000, 160_000, 300_000, 300_000,
   ]);
+});
+
+/** A machine whose waits last until the test ends them. */
+function waitingMachine(answer: SupervisorAnswer) {
+  const fake = fakeMachine(answer);
+  const waits: (() => void)[] = [];
+  let told = 0;
+  fake.machine.wait = () =>
+    new Promise((done) => {
+      waits.push(done);
+    });
+  fake.machine.onFailures = () => {
+    told += 1;
+  };
+  return { ...fake, told: () => told, waits };
+}
+
+test("a stopped helper is a failure until it starts again, and Try again starts it at once, once", async () => {
+  const { children, machine, started, told, waits } = waitingMachine(
+    answerOf({ supervised: [["gateway"], ["watch"]] })
+  );
+  const supervisor = supervisorOf(machine);
+  await supervisor.reconcile();
+  expect(supervisor.failures()).toEqual([]);
+  children[0]?.ended(1);
+  await later();
+  expect(told()).toBe(1);
+  expect(supervisor.failures()).toEqual([
+    { canRetry: true, id: "gateway", reason: "Life stopped unexpectedly." },
+  ]);
+  await supervisor.retry("gateway");
+  expect(supervisor.failures()).toEqual([]);
+  expect(started).toEqual([["gateway"], ["watch"], ["gateway"]]);
+  // It stops again: the first delay, ending late, must not start it ahead of the new one.
+  children[2]?.ended(1);
+  await later();
+  waits[0]?.();
+  await later();
+  expect(started).toHaveLength(3);
+  waits[1]?.();
+  await later();
+  expect(started).toHaveLength(4);
+});
+
+test("a helper that keeps stopping says so until a run of 30 s", async () => {
+  const {
+    children,
+    clock: fakeClock,
+    machine,
+  } = fakeMachine(answerOf({ supervised: [["gateway"]] }));
+  const supervisor = supervisorOf(machine);
+  await supervisor.reconcile();
+  for (let i = 0; i < CRASH_LOOP_THRESHOLD; i += 1) {
+    children.at(-1)?.ended(1);
+    await later();
+  }
+  expect(supervisor.failures().map((f) => f.reason)).toEqual([
+    "Life keeps stopping. It will try again shortly.",
+  ]);
+  fakeClock.ms += HEALTHY_RUN_MS;
+  expect(supervisor.failures()).toEqual([]);
+});
+
+test("a nightly that failed is a failure, and Try again runs it again", async () => {
+  const { children, machine, started } = fakeMachine(answerOf());
+  const supervisor = supervisorOf(machine);
+  await supervisor.reconcile();
+  supervisor.nightly();
+  children.at(-1)?.ended(1);
+  await later();
+  expect(supervisor.failures().map((f) => f.id)).toEqual(["nightly"]);
+  await supervisor.retry("nightly");
+  expect(nightlies(started)).toHaveLength(2);
+  expect(supervisor.failures()).toEqual([]);
+  children.at(-1)?.ended(0);
+  await later();
+  expect(supervisor.failures()).toEqual([]);
+});
+
+test("Life's unreadable state is a failure until a read succeeds, and starting is told apart from reading", async () => {
+  const { machine } = fakeMachine(answerOf());
+  const read = machine.app;
+  let told = 0;
+  machine.onFailures = () => {
+    told += 1;
+  };
+  machine.admit = () => Promise.reject(new Error("made up"));
+  const supervisor = supervisorOf(machine);
+  await supervisor.reconcile().catch(() => undefined);
+  expect(supervisor.failures().map((f) => f.reason)).toEqual([
+    "Life couldn’t start.",
+  ]);
+  machine.admit = () => Promise.resolve();
+  // Thrown before any promise, as reading unreadable settings does.
+  machine.app = () => {
+    throw new Error("made up");
+  };
+  await supervisor.retry("app").catch(() => undefined);
+  expect(supervisor.failures().map((f) => f.reason)).toEqual([
+    "Life couldn’t read its status.",
+  ]);
+  machine.app = read;
+  await supervisor.retry("app");
+  expect(supervisor.failures()).toEqual([]);
+  expect(told).toBe(3);
+});
+
+test("a voice import keeps the voice server stopped through a reconcile, then starts it again, failed or not", async () => {
+  const { children, machine, started, stopped } = waitingMachine(
+    answerOf({ supervised: [["watch"], ["voice", "run", "server"]] })
+  );
+  const supervisor = supervisorOf(machine);
+  await supervisor.reconcile();
+  const servers = () =>
+    started.filter((args) => args.join(" ") === "voice run server").length;
+  let hasRun = false;
+  const importing = supervisor.whileStopped("voice run server", async () => {
+    hasRun = true;
+    await supervisor.reconcile();
+    expect(servers()).toBe(1);
+    throw new Error("made up");
+  });
+  await later();
+  // The archive is still held until the server is really gone.
+  expect(stopped).toEqual([2]);
+  expect(hasRun).toBe(false);
+  children[1]?.ended();
+  await expect(importing).rejects.toThrow("made up");
+  await later();
+  expect(servers()).toBe(2);
+  expect(supervisor.failures()).toEqual([]);
+});
+
+/** Life with its voice server running and one import he picked, the server gone and the import under way. */
+async function importUnderWay() {
+  const answer = answerOf({ supervised: [["voice", "run", "server"]] });
+  const fake = waitingMachine(answer);
+  const supervisor = supervisorOf(fake.machine);
+  await supervisor.reconcile();
+  const outcome = Promise.withResolvers<{ code: number; error?: string }>();
+  const job = recordingsJobOf({
+    onChange: () => undefined,
+    onError: () => undefined,
+    run: () => outcome.promise,
+    whileServerStopped: (task) =>
+      supervisor.whileStopped("voice run server", task),
+  });
+  const done = job.start({
+    action: "import",
+    path: String.raw`D:\Sample folder`,
+  });
+  fake.children[0]?.ended();
+  await later();
+  expect(fake.stopped).toEqual([1]);
+  expect(fake.started).toHaveLength(1);
+  return { ...fake, answer, done, job, outcome, supervisor };
+}
+
+test.each([
+  ["failed", { code: 1, error: "made up" }],
+  ["was cancelled", { code: 1, error: "Cancelled." }],
+  ["had its process killed", { code: 137 }],
+  ["succeeded", { code: 0 }],
+])(
+  "the voice server starts again after an import that %s",
+  async (_how, result) => {
+    const { done, outcome, started, supervisor } = await importUnderWay();
+    outcome.resolve(result);
+    await done;
+    await later();
+    expect(started).toEqual([
+      ["voice", "run", "server"],
+      ["voice", "run", "server"],
+    ]);
+    expect(Object.keys(supervisor.helperPids())).toEqual(["voice run server"]);
+  }
+);
+
+test("the voice server starts again after an import that never started", async () => {
+  const { done, outcome, started } = await importUnderWay();
+  outcome.reject(new Error("made up"));
+  await done;
+  await later();
+  expect(started).toHaveLength(2);
+});
+
+test("after an import, a state that can't be read delays the voice server to the next minute, never longer", async () => {
+  const { done, machine, outcome, started, supervisor } =
+    await importUnderWay();
+  const read = machine.app;
+  machine.app = () => {
+    throw new Error("made up");
+  };
+  outcome.resolve({ code: 1 });
+  await done;
+  await later();
+  expect(started).toHaveLength(1);
+  machine.app = read;
+  await supervisor.minute();
+  expect(started).toHaveLength(2);
+});
+
+test("after an import, a voice server that stops at once (the archive still held) is tried again", async () => {
+  const { children, done, outcome, started, waits } = await importUnderWay();
+  outcome.resolve({ code: 137 });
+  await done;
+  await later();
+  children[1]?.ended(1);
+  await later();
+  waits.at(-1)?.();
+  await later();
+  expect(started).toHaveLength(3);
+});
+
+test("Life quit or killed halfway through an import: nothing starts while it quits, and the next Life starts the voice server", async () => {
+  const { answer, done, outcome, started, supervisor } = await importUnderWay();
+  await supervisor.stop();
+  outcome.resolve({ code: 1 });
+  await done;
+  await later();
+  await supervisor.reconcile();
+  expect(started).toHaveLength(1);
+  // A killed Life ran none of that. Either way what kept the server stopped was in memory only.
+  const next = fakeMachine(answer);
+  await supervisorOf(next.machine).reconcile();
+  expect(next.started).toEqual([["voice", "run", "server"]]);
+});
+
+test("recordings run one at a time; a failure says which, without his folder, until dismissed or done again", async () => {
+  const runs: string[][] = [];
+  const errors: string[] = [];
+  let code = 1;
+  let serverStops = 0;
+  const job = recordingsJobOf({
+    onChange: () => undefined,
+    onError: (error) => {
+      errors.push(String(error));
+    },
+    run: async (args) => {
+      runs.push(args);
+      await later();
+      return { code };
+    },
+    whileServerStopped: (task) => {
+      serverStops += 1;
+      return task();
+    },
+  });
+  const path = String.raw`D:\Sample folder`;
+  const first = job.start({ action: "export", path });
+  expect(job.isRunning()).toBe(true);
+  await job.start({ action: "import", path });
+  await first;
+  expect(runs).toEqual([["voice", "export", path]]);
+  expect(serverStops).toBe(0);
+  expect(job.isRunning()).toBe(false);
+  expect(errors.join("\n")).not.toContain("Sample folder");
+  expect(job.failures()).toEqual([
+    {
+      canDismiss: true,
+      id: "voiceExport",
+      reason: "Life couldn’t export these recordings.",
+    },
+  ]);
+  job.dismiss("voiceImport");
+  expect(job.failures()).toHaveLength(1);
+  job.dismiss("voiceExport");
+  expect(job.failures()).toEqual([]);
+  await job.start({ action: "import", path });
+  expect(serverStops).toBe(1);
+  expect(job.failures().map((f) => f.id)).toEqual(["voiceImport"]);
+  // Its place already holds something: what to do, and no "Try again", which can't work.
+  code = RECORDINGS_OCCUPIED;
+  await job.start({ action: "import", path });
+  await job.start({ action: "export", path });
+  expect(job.failures()).toEqual([
+    {
+      canDismiss: true,
+      id: "voiceExport",
+      reason: "Choose an empty folder.",
+    },
+    {
+      canDismiss: true,
+      id: "voiceImport",
+      reason: "This computer already has recordings.",
+    },
+  ]);
+  code = 0;
+  await job.start({ action: "export", path });
+  await job.start({ action: "import", path });
+  expect(job.failures()).toEqual([]);
 });
 
 test("a run of 30 s was healthy: the next crash waits the answer's delay again", async () => {

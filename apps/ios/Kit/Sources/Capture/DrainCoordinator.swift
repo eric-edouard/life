@@ -82,31 +82,8 @@ public actor DrainCoordinator: OmiUpdateDrain {
         var isLetGoWaiting = false
         /// The firmware gate's let-go waits for the battery read (`letGoTooOld`).
         var isLetGoAwaitingBattery = false
-        /// Custody live-streaming state on Omi `>= 3.0.24` (`DrainCoordinator+OmiLive`).
-        var omiCustodyState: OmiCustodyState = .inactive
-        var omiLiveAudio = OmiLiveAudioReassembler()
-        var omiLiveFrames: [Data] = []
-        var omiLiveBatchStartMillis: Int64?
-        var omiLiveBatchIndex: UInt64 = 0
-        var omiLiveIdleFlushTask: Task<Void, Never>?
-        var omiLiveIdleDeadline: Date?
-        var omiHadAdvanceTimeout = false
-        /// Last custody `ring_id` seen on this connection, so a clear while connected starts a new flash life cleanly.
-        var omiRingID: UInt64?
-        /// Disjoint flash life for pre-custody Omi (`3.0.20–3.0.22`) phone-persisted live `OmiRecord`s.
-        var omiLiveLife: FlashLife?
-        var omiLivePackFrames: [Data] = []
-        var omiLivePackStartMillis: Int64?
-        var omiLiveLastTimestampMillis: Int64?
-        var omiLiveNextSeq: UInt64 = 0
-        var omiLivePersistQueue: [OmiLiveRecord] = []
-        var omiLivePersisting = false
-        var omiLivePendingGap = false
-        var omiLiveLastPersistedSeq: UInt64?
-        var omiLiveLastPersistedAt: Date?
-        var omiLiveLastPublishedAt: Date?
-        /// True only once the offline SD ring drain on this connection has confirmed caught-up (never after `.incomplete`).
-        var omiOfflineDrainCaughtUp = false
+        /// All an Omi link holds beside the drain (`DrainCoordinator+OmiLive`); untouched on a Limitless Pendant.
+        var omi = OmiLive()
     }
 
     let transport: any PendantTransport
@@ -241,8 +218,8 @@ public actor DrainCoordinator: OmiUpdateDrain {
         if let drain = session?.drain, drain.downloadPaused, drain.queue.count <= Self.queuedPagesLowWater {
             await resumeDownloadIfReady(generation)
         } else if let current = session, current.kind == .omi,
-            case .live(.phonePersisted) = current.omiCustodyState,
-            current.drain == nil, current.omiOfflineDrainCaughtUp
+            case .live(.phonePersisted) = current.omi.custodyState,
+            current.drain == nil, current.omi.isOfflineDrainCaughtUp
         {
             await flushPhonePersistedLive(generation)
         } else {
@@ -254,7 +231,7 @@ public actor DrainCoordinator: OmiUpdateDrain {
     /// No-op while disconnected, before the Pendant first answered, or while another query is still open.
     func refreshStatus() async {
         guard let current = session, current.hasReplied, current.queries.isEmpty, omiWindow == nil else { return }
-        if current.kind == .omi, case .live(.phonePersisted) = current.omiCustodyState, current.drain == nil {
+        if current.kind == .omi, case .live(.phonePersisted) = current.omi.custodyState, current.drain == nil {
             await transport.readBattery()
             return
         }
@@ -359,21 +336,21 @@ public actor DrainCoordinator: OmiUpdateDrain {
         isHeldForFirmwareUpdate = true
         if let current = session, current.kind == .omi {
             let wasSubscribingOrLive: Bool =
-                switch current.omiCustodyState {
+                switch current.omi.custodyState {
                 case .subscribing, .live: true
                 default: false
                 }
             rescuePhonePersistedLiveFrames()
-            current.omiLiveIdleFlushTask?.cancel()
-            session?.omiLiveIdleFlushTask = nil
-            session?.omiLiveIdleDeadline = nil
-            session?.omiLiveFrames = []
-            session?.omiLiveBatchStartMillis = nil
-            if case .awaitingAck(let id) = current.omiCustodyState, var codec = current.codec as? OmiCodec {
+            current.omi.idleFlushTask?.cancel()
+            session?.omi.idleFlushTask = nil
+            session?.omi.idleDeadline = nil
+            session?.omi.frames = []
+            session?.omi.batchStartMillis = nil
+            if case .awaitingAck(let id) = current.omi.custodyState, var codec = current.codec as? OmiCodec {
                 codec.cancelCustodyEnable(id)
                 session?.codec = codec
             }
-            session?.omiCustodyState = .inactive
+            session?.omi.custodyState = .inactive
             status.isOmiLive = false
             if wasSubscribingOrLive { Task { await self.transport.setOmiLiveStreaming(false) } }
         }
@@ -537,12 +514,13 @@ public actor DrainCoordinator: OmiUpdateDrain {
             case .connect(let id): if !isOffLinkForFirmwareUpdate { await transport.connect(id) }
             case .disconnect: await transport.disconnect()
             case .sessionStarted(let id, let generation):
-                let kind = status.deviceKind ?? .limitless
+                // `ready` names the kind before a session starts. Without one nothing is read, stored or acknowledged.
+                guard let kind = status.deviceKind else { await transport.disconnect(); continue }
                 session = Session(
                     generation: generation, peripheral: id, kind: kind, codec: kind.makeCodec(),
-                    isFirmwareChecked: kind != .omi)
+                    isFirmwareChecked: !kind.traits.hasFirmwareGate)
                 watchStall(generation)
-                if kind == .omi {
+                if kind.traits.hasFirmwareGate {
                     await checkFirmware(generation)
                 } else {
                     watchHandshake(generation)
@@ -557,7 +535,7 @@ public actor DrainCoordinator: OmiUpdateDrain {
         // Pages that arrived are still stored: an Omi on 3.0.21 freed them on delivery. Nothing here ACKs; the drain
         // and partial fragments belong to the connection and go.
         rescuePhonePersistedLiveFrames()
-        session?.omiLiveIdleFlushTask?.cancel()
+        session?.omi.idleFlushTask?.cancel()
         if let drain = session?.drain, !drain.queue.isEmpty {
             let rescue = Task {
                 for page in drain.queue {
@@ -747,7 +725,8 @@ public actor DrainCoordinator: OmiUpdateDrain {
     /// Omi 3.0.21 can wait five seconds for storage to remount before answering INFO. Give it the
     /// full reply window. Silence alone does not identify another host.
     private func watchHandshake(_ generation: UInt64) {
-        let timeout = session?.kind == .omi ? configuration.replyTimeout : configuration.handshakeTimeout
+        let isSlow = session?.kind.traits.isSlowToAnswer == true
+        let timeout = isSlow ? configuration.replyTimeout : configuration.handshakeTimeout
         Task {
             try? await clock.sleep(for: timeout)
             await self.handshakeTimedOut(generation)
@@ -791,8 +770,8 @@ public actor DrainCoordinator: OmiUpdateDrain {
                 guard (try? await clock.sleep(for: delay)) != nil else { return }
                 guard let current = session, current.generation == generation else { return }
                 if current.kind == .omi {
-                    if case .live(.phonePersisted) = current.omiCustodyState,
-                        current.drain == nil, current.omiOfflineDrainCaughtUp
+                    if case .live(.phonePersisted) = current.omi.custodyState,
+                        current.drain == nil, current.omi.isOfflineDrainCaughtUp
                     {
                         await flushPhonePersistedLive(generation)
                     } else {
@@ -875,13 +854,13 @@ public actor DrainCoordinator: OmiUpdateDrain {
         guard var life = session?.life, let kind = session?.kind else { return }
         // On a persistent custody Omi link, a ring cleared while connected reports a new `ring_id` on the next INFO.
         if purpose == .drain, kind == .omi, let ringID = (session?.codec as? OmiCodec)?.ring?.ringID,
-            let previous = session?.omiRingID, ringID != previous
+            let previous = session?.omi.ringID, ringID != previous
         {
             do {
                 let newLife = try await sink.flashLife(
                     deviceID: deviceID, evidence: DeviceInfo(omiRingID: ringID).flashLifeEvidence)
                 if session?.generation == generation {
-                    session?.omiRingID = ringID
+                    session?.omi.ringID = ringID
                     session?.life = newLife
                     session?.verified = nil
                     session?.streamedThrough = nil

@@ -14,6 +14,14 @@ public struct DeviceTraits: Sendable {
     public let anchorsClock: Bool
     public let carriesDrainIntoNewLife: Bool
     public let restartsNumbersWhenCleared: Bool
+    /// Nothing is sent until the firmware revision was read and spoken by this build (`OmiFirmware.oldestSpoken`).
+    public let hasFirmwareGate: Bool
+    /// It can take up to the full reply window to answer the first request, so silence until then means nothing.
+    public let isSlowToAnswer: Bool
+    /// Its recordings can cover the same time twice (the ring and a live copy), each its own band of pages.
+    public let hasOverlappingRecordings: Bool
+    /// It sends pages by itself while a phone holds its link.
+    public var pushesPages: Bool { listening == .push }
 
     /// Existing capture defaults, kept byte-for-byte in behavior; protocol observations are recorded in docs/pendant.md.
     public static let ackBatchSize = 25
@@ -28,12 +36,14 @@ public struct DeviceTraits: Sendable {
         // docs/research/pendant-vad.md; docs/pendant.md
         .limitless: .init(
             deviceID: "limitless-pendant", advertisedService: PendantGATT.service, clockStepMillis: nil,
-            listening: .push, anchorsClock: true, carriesDrainIntoNewLife: false, restartsNumbersWhenCleared: false),
+            listening: .push, anchorsClock: true, carriesDrainIntoNewLife: false, restartsNumbersWhenCleared: false,
+            hasFirmwareGate: false, isSlowToAnswer: false, hasOverlappingRecordings: false),
         // docs/research/omi.md; transport.c 3.0.21 and 3.0.24
         .omi: .init(
             deviceID: "omi-pendant", advertisedService: OmiGATT.audioService, clockStepMillis: 1000,
             listening: .batches(rest: 30, lowPowerRest: 90), anchorsClock: false, carriesDrainIntoNewLife: true,
-            restartsNumbersWhenCleared: true),
+            restartsNumbersWhenCleared: true, hasFirmwareGate: true, isSlowToAnswer: true,
+            hasOverlappingRecordings: true),
     ]
 }
 

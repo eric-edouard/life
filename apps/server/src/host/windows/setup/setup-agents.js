@@ -862,7 +862,7 @@ const memoryReadinessOf = (engine, overview, aiInt, flow, needsAI) => {
     overview?.memory.provider ??
     (engine === "codex"
       ? "ChatGPT (Codex)"
-      : engine === "openrouter"
+      : engine === "openrouter" || engine === "both"
         ? "DeepSeek"
         : "Claude");
   // A payment or sign-in that lands after the failure is the newer truth.
@@ -1029,15 +1029,18 @@ export const aiReadinessOf = (rawState, aiInt) => {
     return null;
   }
   const state =
-    /** @type {{ ai?: string | null, app?: { started?: boolean } | null, flows?: { ai?: { done?: boolean, running?: boolean, why?: string } }, needsAI?: boolean, settings?: { engine?: string } | null }} */ (
+    /** @type {{ ai?: string | null, app?: { started?: boolean } | null, flows?: { ai?: { done?: boolean, running?: boolean, why?: string } }, keepsAI?: boolean, needsAI?: boolean, settings?: { engine?: string } | null }} */ (
       rawState
     );
   const flow = state.flows?.ai;
   if (flow?.running === true) {
     return null;
   }
+  // A change that didn't end in a sign-in: Life still runs on the AI before it.
+  const isKept = state.keepsAI === true && state.needsAI === true;
   const engine =
-    state.ai ?? (state.app?.started === true ? state.settings?.engine : null);
+    (isKept ? null : state.ai) ??
+    (state.app?.started === true ? state.settings?.engine : null);
   if (
     engine === null ||
     engine === undefined ||
@@ -1057,7 +1060,7 @@ export const aiReadinessOf = (rawState, aiInt) => {
       engine,
       overview,
       aiInt,
-      flow,
+      isKept ? undefined : flow,
       state.needsAI === true
     ),
   };
@@ -1119,23 +1122,33 @@ const agentMarkHtmlOf = (instanceId) => {
 };
 
 /** AI accounts: the AI accounts T3 runs his agents on, each turned on or off and signed in through T3.
- * @param {unknown} [rawState] */
-export function agentsPage(rawState) {
+ * Then the AI Life uses for memory, blocked and blocking while either signs in.
+ * @param {unknown} [rawState]
+ * @param {string} [memoryHtml] */
+export function agentsPage(rawState, memoryHtml = "") {
   const lead =
     '<p class="lead">Manage the accounts your agents run on and the account Life uses for memory.</p>';
   const summary = overviewTileOf(aiOverviewOf(rawState));
+  const heading =
+    '<h3 class="grp">Agent accounts<small>If you have several, pick one in Settings › Agents › Agents run on.</small></h3>';
+  const memory = `<h3 class="grp">Memory and summaries</h3>${memoryHtml}`;
+  const { flows } = /** @type {{ flows?: { ai?: { running?: boolean } } }} */ (
+    rawState ?? {}
+  );
+  const off = flows?.ai?.running === true ? " inert" : "";
   if (AGENTS.rows === undefined) {
-    return `${mark()}<h2 class="q">AI accounts</h2>${lead}${summary}<div class="say">${AGENTS.why === "" ? "Checking accounts…" : ""}</div>${whyLine(AGENTS.why)}`;
+    return `${mark()}<h2 class="q">AI accounts</h2>${lead}${summary}${heading}<div class="say">${AGENTS.why === "" ? "Checking accounts…" : ""}</div>${whyLine(AGENTS.why)}${memory}`;
   }
+  const backup = agentBackupTileOf(AGENTS.rows);
   // The why sits in a block that is always there, so a refusal redraws it alone and never blanks what he typed.
   const rows = AGENTS.rows
     .map((a) => {
       const limitLine = agentLimitSummaryOf(a);
       const icon = agentMarkHtmlOf(a.instanceId);
-      return `<div class="tile"><div class="kv"><span class="agent-head">${icon}${esc(a.label)}</span><b>${esc(agentStateOf(a))}</b></div>${limitLine !== "" ? `<div class="say flag">${esc(limitLine)}</div>` : ""}${a.signedIn && a.note !== undefined ? `<div class="say">${esc(a.note)}</div>` : ""}${agentSignInOf(a)}${agentChipsOf(a)}</div>`;
+      return `<div class="tile"${off}><div class="kv"><span class="agent-head">${icon}${esc(a.label)}</span><b>${esc(agentStateOf(a))}</b></div>${limitLine !== "" ? `<div class="say flag">${esc(limitLine)}</div>` : ""}${a.signedIn && a.note !== undefined ? `<div class="say">${esc(a.note)}</div>` : ""}${agentSignInOf(a)}${agentChipsOf(a)}</div>`;
     })
     .join("");
-  return `${mark()}<h2 class="q">AI accounts</h2>${lead}${summary}${rows}${agentBackupTileOf(AGENTS.rows)}<div${AGENTS.why !== "" ? "" : " hidden"}>${whyLine(AGENTS.why)}</div><div class="priv">Each account signs in on its own site. Life never stores passwords.</div>`;
+  return `${mark()}<h2 class="q">AI accounts</h2>${lead}${summary}${heading}${rows}${off === "" || backup === "" ? backup : `<div inert>${backup}</div>`}<div${AGENTS.why !== "" ? "" : " hidden"}>${whyLine(AGENTS.why)}</div>${memory}<div class="priv">Each account signs in on its own site. Life never stores passwords.</div>`;
 }
 
 export default null;

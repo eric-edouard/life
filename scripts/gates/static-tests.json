@@ -45,6 +45,7 @@
   "./scripts/e2e/demo.test.ts",
   "./scripts/gates/thread-covers.test.ts",
   "./scripts/gates/ios-folders.test.ts",
+  "./scripts/gates/ios-life-store.test.ts",
   "./scripts/gates/ask-coverage.test.ts",
   "./scripts/gates/check-scope.test.ts",
   "./scripts/gates/e2e-owner-requests.test.ts",

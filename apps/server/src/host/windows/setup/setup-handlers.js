@@ -55,6 +55,7 @@ import {
  *   rowWhy: Record<string, string | undefined>,
  *   saveWhy: string,
  *   settings: { reporting?: { setup?: boolean } },
+ *   isCloudForOthers: boolean,
  *   speechChoice: string,
  *   speechProgress: string,
  *   web: { address?: string | null, customPick?: string | null } | null,
@@ -244,6 +245,7 @@ export function createSetupHandlers(rawCtx) {
     const signInId = d.agentSignIn;
     if (signInId !== undefined) {
       AGENTS.backupDraft = undefined;
+      S.confirmingDeepSeek = false;
       closeSignInTab();
       signInTab = window.open("", "_blank");
       AGENTS.popupBlocked = signInTab === null;
@@ -484,7 +486,16 @@ export function createSetupHandlers(rawCtx) {
       return true;
     }
     if (data.speech !== undefined && data.speech !== "") {
-      S.speechChoice = data.speech;
+      if (data.speech === "hybrid") {
+        S.isCloudForOthers = true;
+        S.speechChoice =
+          S.speechChoice === "mai" ? "ultra" : S.speechChoice || "ultra";
+      } else {
+        S.speechChoice = data.speech;
+        if (data.onlyHere !== undefined) {
+          S.isCloudForOthers = false;
+        }
+      }
       S.saveWhy = "";
       draw();
       return true;
@@ -877,6 +888,7 @@ export function createSetupHandlers(rawCtx) {
   const STEP_ANSWER_HANDLERS = {
     address: () => actions.answerAddress(),
     agents: async () => {
+      S.confirmingDeepSeek = false;
       if (S.app?.started === false) {
         go(-stepAt());
         return;

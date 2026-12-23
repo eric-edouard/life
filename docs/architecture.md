@@ -355,6 +355,10 @@ Each row is something a check refuses. Main may be red, but production waits unt
 | Anything but `changeTodoItem` using an export that can write the to-do list, or a new export of `todo-list/backend.ts` nobody listed as reading or writing | `scripts/gates/todo-list-writers.test.ts` | The owner decides who writes; list a new reading export |
 | A host keeping a `life` command running that is not in the table, or a process with a field missing | the type check (`core/life-processes.ts`) | Add its row |
 | A new file asking which system Life runs on | `scripts/gates/platform-questions.test.ts` | Ask for a capability of `HostPlatform`; add one if none fits, and both hosts must answer it |
+| A shared view of the iPhone app naming a feature's type | `scripts/gates/ios-folders.test.ts` | Pass the view a value, or move it to the feature's folder |
+| A folder of the iPhone app using another that is not on its list, or a listed one it no longer uses | `scripts/gates/ios-folders.test.ts` | Edit its line in `scripts/gates/ios-folder-references.json` |
+| A view of the iPhone app reading a store through `LifeStore` (`life.cards`) | `scripts/gates/ios-life-store.test.ts` | Take the store from the environment: `@Environment(ThreadRequests.self)` |
+| A word the server sends that the iPhone app would not know | `scripts/gates/swift-enums.test.ts`, `apps/server/src/agent-service/server-enums.test.ts` | Add the word to the phone's enum |
 | A provider used from outside `models/` | `scripts/gates/provider-imports.test.ts` | Go through `llm.ts` or `runtime-auth.ts` |
 | A model called from a file nobody listed | `scripts/gates/imports.test.ts` | Add it to `MODEL_CALL_FILES` |
 | T3's files used from outside `runtimes/` | `scripts/gates/model-runtime-boundaries.test.ts` | Name the file in `T3_ENTRIES` |

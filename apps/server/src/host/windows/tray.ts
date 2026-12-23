@@ -1,3 +1,5 @@
+import { win32 } from "node:path";
+
 import { z } from "zod";
 
 import type { ComputerHandoff } from "../../memory/asks/computer-handoff";
@@ -11,9 +13,19 @@ import type { Diagnostics } from "./diagnostics";
 /** A row's dot: a state named, not a colour written, so the tray's own script paints it. */
 export type TrayDot = "ok" | "connecting" | "broken";
 
+/** One of Life's own failures, as the Mac's `Supervisor.Failure`. */
+export interface TrayFailure {
+  canDismiss?: boolean;
+  canRetry?: boolean;
+  id: string;
+  reason: string;
+}
+
 /** One row of the tray's menu: the integration or handed-off step's name, its dot, and what it says under it. */
 export interface TrayRow {
   dot: TrayDot;
+  /** Present when this row is a failure of Life's own: what "Try again" and "Dismiss" under it name. */
+  failure?: Omit<TrayFailure, "reason">;
   /** Present when this row is a step handed off from the phone; clicking it opens that step only on click. */
   handoffId?: string;
   /** What it says under its name, when it says anything. */
@@ -35,6 +47,8 @@ export interface TrayUpdate {
 /** What the tray shows: the rows, whether its icon carries the flag's dot, and any pending Windows update. */
 export interface TrayMenu {
   broken: boolean;
+  /** Recordings are being imported or exported: neither can start again until it ends. */
+  recordingsRunning?: boolean;
   rows: TrayRow[];
   update?: TrayUpdate;
 }
@@ -101,6 +115,44 @@ export function trayMenuOf(
   };
 }
 
+/** Where a failure sits among the others, as the Mac lists them; a helper's (any other id) between. */
+const FAILURE_ORDER = new Map([
+  ["app", 0],
+  ["integrations", 1],
+  ["voiceExport", 3],
+  ["voiceImport", 4],
+  ["nightly", 5],
+]);
+const HELPER_ORDER = 2;
+const orderOf = (failure: TrayFailure) =>
+  FAILURE_ORDER.get(failure.id) ?? HELPER_ORDER;
+
+/** `menu` with Life's own failures after the handed-off steps, before the integrations, as the Mac's. */
+export function withFailures(
+  menu: TrayMenu,
+  failures: readonly TrayFailure[]
+): TrayMenu {
+  if (failures.length === 0) {
+    return menu;
+  }
+  const isHandoff = (row: TrayRow) => row.handoffId !== undefined;
+  return {
+    ...menu,
+    broken: true,
+    rows: [
+      ...menu.rows.filter(isHandoff),
+      ...failures
+        .toSorted((a, b) => orderOf(a) - orderOf(b))
+        .map(({ reason, ...failure }): TrayRow => ({
+          dot: "broken",
+          failure,
+          text: reason,
+        })),
+      ...menu.rows.filter((row) => !isHandoff(row)),
+    ],
+  };
+}
+
 /** The menu as the tray reads it, with what "Save diagnostics" would save now: one JSON line on its stdin (`tray.ps1`). */
 export const trayMessageOf = (menu: TrayMenu, diagnostics: Diagnostics) =>
   JSON.stringify({ ...menu, diagnostics });
@@ -119,6 +171,52 @@ const CLICK =
 /** The step a line from the tray asks for, or none when it is not a click of its own. */
 export function clickOf(line: string): TrayClick | undefined {
   return CLICK.exec(line.trim())?.[1] as TrayClick | undefined;
+}
+
+/** A click under one of Life's own failures. */
+export interface TrayFailureClick {
+  action: "dismiss" | "retry";
+  id: string;
+}
+
+const FAILURE_CLICK =
+  /^\{"click":"failure-(?<action>dismiss|retry):(?<id>[\w -]{1,64})"\}$/u;
+
+/** The failure a line from the tray retries or dismisses, or none. */
+export function failureClickOf(line: string): TrayFailureClick | undefined {
+  const found = FAILURE_CLICK.exec(line.trim())?.groups;
+  return found?.id === undefined
+    ? undefined
+    : {
+        action: found.action === "retry" ? "retry" : "dismiss",
+        id: found.id,
+      };
+}
+
+const RecordingsLine = z
+  .object({
+    recordings: z
+      .object({
+        action: z.enum(["export", "import"]),
+        path: z
+          .string()
+          .max(32_767)
+          .refine((path) => win32.isAbsolute(path)),
+      })
+      .strict(),
+  })
+  .strict();
+
+/** The folder he picked for "Voice recordings…" or "Export recordings…". */
+export type RecordingsPick = z.infer<typeof RecordingsLine>["recordings"];
+
+/** The folder a line from the tray names, or none. */
+export function recordingsPickOf(line: string): RecordingsPick | undefined {
+  try {
+    return RecordingsLine.safeParse(JSON.parse(line.trim())).data?.recordings;
+  } catch {
+    return undefined;
+  }
 }
 
 const HandoffClickLine = z

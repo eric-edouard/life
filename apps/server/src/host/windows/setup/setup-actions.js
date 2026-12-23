@@ -65,6 +65,7 @@ import {
  *   loadingCode?: boolean,
  *   lost?: boolean,
  *   name: string,
+ *   keepsAI: boolean,
  *   needsAI: boolean,
  *   openedUrl: string,
  *   origin: string,
@@ -491,6 +492,40 @@ export function createSetupActions(rawCtx) {
     return false;
   }
 
+  /** Makes the AI he picked Life's own: `init` on a new install, else `ai`. Returns why it couldn't, or nothing.
+   * @returns {Promise<string>} */
+  async function saveAiPick() {
+    const readArgs = () =>
+      /** @type {string[] | null} */ (/** @type {unknown} */ (aiCommand()));
+    let args = readArgs();
+    if (args === null) {
+      return "Life couldn’t read your setup choices. Choose a provider again.";
+    }
+    let begun = await command(args);
+    if (begun.code !== 0 && args[0] === "init") {
+      // A page reloaded during `init` asks for it twice: once the first one set Life up, the pick is all that is left.
+      await readState();
+      const now = readArgs();
+      if (now !== null && now[0] === "ai") {
+        args = now;
+        begun = await command(args);
+      }
+    }
+    if (begun.code !== 0) {
+      return args[0] === "init"
+        ? "Life couldn’t set up its local folder. Check that you have space and permission to save files."
+        : "Life couldn’t save your provider choice.";
+    }
+    S.needsAI = false;
+    if (args[0] === "init") {
+      sessionStorage.removeItem("keepsAwake");
+      S.confirmedDraft = null;
+      S.youReviewNotice = "";
+    }
+    await readState();
+    return "";
+  }
+
   /** Runs a flow from its current line: each line once, in order, and a failed line stops it until its fix runs it again.
    * @param {string} id */
   async function runFlow(id) {
@@ -503,42 +538,7 @@ export function createSetupActions(rawCtx) {
       S.aiInterrupted = "";
     }
     const ok = await runFlowSteps(flow, {
-      before:
-        id === "ai" && S.needsAI
-          ? async () => {
-              const readArgs = () =>
-                /** @type {string[] | null} */ (
-                  /** @type {unknown} */ (aiCommand())
-                );
-              let args = readArgs();
-              if (args === null) {
-                return "Life couldn’t read your setup choices. Choose a provider again.";
-              }
-              let begun = await command(args);
-              if (begun.code !== 0 && args[0] === "init") {
-                // A page reloaded during `init` asks for it twice: once the first one set Life up, the pick is all that is left.
-                await readState();
-                const now = readArgs();
-                if (now !== null && now[0] === "ai") {
-                  args = now;
-                  begun = await command(args);
-                }
-              }
-              if (begun.code !== 0) {
-                return args[0] === "init"
-                  ? "Life couldn’t set up its local folder. Check that you have space and permission to save files."
-                  : "Life couldn’t save your provider choice.";
-              }
-              S.needsAI = false;
-              if (args[0] === "init") {
-                sessionStorage.removeItem("keepsAwake");
-                S.confirmedDraft = null;
-                S.youReviewNotice = "";
-              }
-              await readState();
-              return "";
-            }
-          : undefined,
+      before: id === "ai" && S.needsAI && !S.keepsAI ? saveAiPick : undefined,
       draw,
       onStartLine: () => {
         S.openedUrl = "";
@@ -566,8 +566,8 @@ export function createSetupActions(rawCtx) {
     if (choice === "claude") {
       return createClaudeLines({ command, draw });
     }
-    const lines = [];
-    if (choice === "openrouter") {
+    const lines = choice === "both" ? createClaudeLines({ command, draw }) : [];
+    if (choice === "openrouter" || choice === "both") {
       const authLine = {
         /** @type {AbortController | undefined} */
         controller: undefined,
@@ -617,11 +617,21 @@ export function createSetupActions(rawCtx) {
           creditsLine.controller = controller;
           openPage(OPENROUTER_CREDITS);
           try {
-            const ok = await waitFor(
-              () => Boolean(creditsDone()),
-              600,
-              controller.signal
-            );
+            // Until OpenRouter is Life's AI, `/integrations` says nothing of its credits.
+            const ok = S.keepsAI
+              ? (
+                  await command(
+                    ["sign-in", "openrouter", "credits"],
+                    undefined,
+                    undefined,
+                    controller.signal
+                  )
+                ).code === 0
+              : await waitFor(
+                  () => Boolean(creditsDone()),
+                  600,
+                  controller.signal
+                );
             if (controller.signal.aborted) {
               return { ok: false, why: CANCELLED };
             }
@@ -640,6 +650,7 @@ export function createSetupActions(rawCtx) {
         /** @type {AbortController | undefined} */
         controller: undefined,
         fix: "Try again",
+        needsSavedAI: true,
         run: async () => {
           const controller = new AbortController();
           firstWordLine.controller = controller;
@@ -650,7 +661,8 @@ export function createSetupActions(rawCtx) {
                 const aiInt = /** @type {{ state?: string } | undefined} */ (
                   /** @type {unknown} */ (aiIntegration())
                 );
-                return aiInt?.state === "working";
+                // Only OpenRouter has credits: never the word of the AI before it.
+                return aiInt?.state === "working" && Boolean(creditsDone());
               },
               120,
               controller.signal
@@ -674,6 +686,36 @@ export function createSetupActions(rawCtx) {
     return lines;
   }
 
+  /** `lines` with the pick saved at the end of the last one that works without it: its sign-in, or OpenRouter's credits.
+   * @param {{ needsSavedAI?: boolean, run: () => Promise<unknown> }[]} lines */
+  function savingAfterSignIn(lines) {
+    const last = lines.filter((line) => line.needsSavedAI !== true).at(-1);
+    if (last !== undefined) {
+      const { run } = last;
+      last.run = async () => {
+        const outcome = await run();
+        const isOk =
+          typeof outcome === "object" && outcome !== null && "ok" in outcome
+            ? outcome.ok === true
+            : Boolean(outcome);
+        const flow = S.flows.ai;
+        if (!isOk || !S.needsAI || flow === undefined) {
+          return outcome;
+        }
+        if (flow.cancelled === true) {
+          return { ok: false, why: CANCELLED };
+        }
+        // He is signed in: from here there is nothing left to cancel.
+        flow.cancellable = false;
+        draw();
+        const why = await saveAiPick();
+        flow.cancellable = true;
+        return why === "" ? { ok: true } : { ok: false, why };
+      };
+    }
+    return lines;
+  }
+
   /** Starts the chosen provider flow immediately (called after DeepSeek disclosure is confirmed, or directly for Claude/ChatGPT).
    * @param {string} choice */
   function confirmAi(choice) {
@@ -692,12 +734,20 @@ export function createSetupActions(rawCtx) {
     S.popupBlocked = false;
     S.ai = choice;
     S.needsAI = true;
+    const memoryAi = /** @type {{ state?: string } | undefined} */ (
+      /** @type {unknown} */ (aiIntegration())
+    );
+    // One that waits on him was never signed in: nothing to keep.
+    S.keepsAI =
+      S.app?.started === true &&
+      !["off", "waiting_on_user"].includes(memoryAi?.state ?? "") &&
+      S.settings.engine !== (choice === "both" ? "openrouter" : choice);
     S.flows.ai = {
       at: 0,
       cancellable: true,
       cancelled: false,
       done: false,
-      lines: aiLines(choice),
+      lines: S.keepsAI ? savingAfterSignIn(aiLines(choice)) : aiLines(choice),
       running: false,
       why: "",
     };
