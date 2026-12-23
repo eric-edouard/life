@@ -22,7 +22,7 @@ Reference grid for any change touching `ThreadView`, `LifeThread` scroll/pinning
 
 ## Invariants
 - **Single scroll owner:** `ThreadScrollState` (`LifeThreadState`) wired into `ThreadView` is the sole owner of scroll intent and `.defaultScrollAnchor(..., for: .sizeChanges)`.
-- **No guessed heights:** the thread is a plain `VStack` of the turns drawn so far, never a `LazyVStack`: its guessed heights left the chat black after a launch (#1). It opens on the newest turns, draws earlier ones while the thread rests (#8), and drops them once he is back at the bottom.
+- **No guessed heights:** the thread is a plain `VStack` of the turns drawn so far, never a `LazyVStack`: its guessed heights left the chat black after a launch (#1). It opens on the newest turns, draws earlier ones while the thread rests or a fling nears them (#8), and drops them once he is back at the bottom.
 - **No keyboard scroll hack:** `safeAreaBar` + `.defaultScrollAnchor(.bottom, for: .sizeChanges)` in `.bottom` mode alone handle keyboard and composer height changes — never add a `keyboardWillShowNotification` `scrollTo`.
 - **Geometry reports facts, never breaks a pin:** A short pinned answer can geometrically touch the bottom while still intentionally `.pinned(id)`.
 - **Floating `↓` never resizes `safeAreaBar` and stays inside hit-testable bounds:** Render `scrollToBottomButton` inside `lifeStack`'s `ZStack(alignment: .bottom)` (never as a `VStack` child of `bottomBar` and never negatively offset outside `safeAreaBar`'s hit-test frame).

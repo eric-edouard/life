@@ -437,7 +437,7 @@ struct ThreadView: View {
         let pinnedRoom = sharing.reduce(activeMinHeight) { room, line in
             max(0, room - (sharedHeights[line.turnID] ?? 0) - catalog.number("thread.itemGap"))
         }
-        let first = lines.firstIndex { $0.turnID == firstDrawnTurn } ?? max(0, lines.count - Self.drawnTurns)
+        let first = timeline.firstDrawn(from: firstDrawnTurn, count: Self.drawnTurns) { place.isDrawn($0) }
         return ScrollView {
             VStack(alignment: .leading, spacing: catalog.number("thread.itemGap")) {
                 if thread.hasEarlier {
@@ -571,8 +571,9 @@ struct ThreadView: View {
         }
         .onChange(of: lines.isEmpty ? nil : lines[first].turnID, initial: true) {
             firstDrawnTurn = $1
-            place.draws(lines[first...].map(\.turnID))
         }
+        // A turn that left (rings together) is never the one held.
+        .onChange(of: lines[first...].map(\.turnID), initial: true) { place.draws($1) }
         // Turns that came in above are drawn; asking his computer for more is left to his scrolling, or a failed read would
         // repeat without end.
         .onChange(of: lines.count) {
