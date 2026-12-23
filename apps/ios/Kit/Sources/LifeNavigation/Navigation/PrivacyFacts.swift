@@ -26,13 +26,13 @@ public struct DataSource: Identifiable, Equatable, Sendable {
     /// Under its name; nil when Life reads it as it should.
     public var word: String? { problem ?? (!isOn ? "Off" : isHidden ? "Hidden" : nil) }
 
-    /// How many icons each row of the map takes, 8 at most: as even as they go, a shorter row on top, so the lines
-    /// leave from a full one.
-    public static func mapRows(_ count: Int) -> [Int] {
+    /// The map's columns, 8 at most, in rows as even as they go: for each, the place of its last icon, where its line
+    /// starts. A shorter last row leaves the last columns ending a row above.
+    public static func mapColumns(_ count: Int) -> [Int] {
         guard count > 0 else { return [] }
         let rows = (count + 7) / 8
         let across = (count + rows - 1) / rows
-        return [count - across * (rows - 1)] + Array(repeating: across, count: rows - 1)
+        return (0..<across).map { count - 1 - (count - 1 - $0) % across }
     }
 
     /// Every source Life offers, in its order; nil when Life couldn't say which are on.
@@ -194,16 +194,16 @@ public struct DataRecipient: Identifiable, Equatable, Sendable {
 }
 
 extension AIAccountsOverview {
-    /// What an account is, by what runs it, else by its name: his own name for it ("Work") says nothing.
+    /// What an account is, by what runs it, else by its id (a signed-out one may not be listed), and only then by its
+    /// name: his own name for it ("Work") says nothing.
     public func product(ofAccount id: String, named name: String) -> KnownProduct? {
         let runs = id == AccountShare.memoryID ? memory.engine : accounts?.first { $0.instanceId == id }?.driver
-        return KnownProduct(id: runs) ?? KnownProduct(appName: name)
+        return KnownProduct(id: runs) ?? KnownProduct(id: id) ?? KnownProduct(appName: name)
     }
 }
 
 extension KnownProduct {
-    /// What an agent runs on. T3's id of an account added later ("codex_a1b2c3") names nothing, so the overview's
-    /// driver decides; until it is read, the id and the account's name do.
+    /// What an agent runs on: by the overview's driver of that account, else by its id, else by the account's name.
     public init?(runtime: String, choices: [AgentChoice], overview: AIAccountsOverview?) {
         let label = choices.label(of: runtime)
         let known = overview?.product(ofAccount: runtime, named: label) ?? Self(id: runtime) ?? Self(appName: label)
