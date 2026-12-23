@@ -108,6 +108,8 @@ test("an API engine: only his hosts, one at a time in his order, streamed; a hos
     cut?: string[];
     /** The hosts that put a stray word in their reply (5 Nov 2026: refuseless on 21 Oct). */
     garbled?: string[];
+    /** The hosts that finish without a word (23 Dec 2026: deepinfra). */
+    silent?: string[];
     /** The connection stays open after [DONE]. */
     open?: boolean;
     /** A host's own status, over `status`. */
@@ -134,6 +136,12 @@ test("an API engine: only his hosts, one at a time in his order, streamed; a hos
     prompt_tokens: 30,
     prompt_tokens_details: { cached_tokens: 20 },
   });
+  const lastWordsOf = (host: string) => {
+    if (reply.silent?.includes(host) === true) {
+      return "";
+    }
+    return reply.garbled?.includes(host) ? " 继续}" : " true}";
+  };
   const fetched = spyOn(globalThis, "fetch").mockImplementation(((
     url: string,
     init: RequestInit
@@ -161,14 +169,21 @@ test("an API engine: only his hosts, one at a time in his order, streamed; a hos
       : [
           opened,
           {
-            choices: [{ delta: { content: '{"ok":' } }],
+            choices: [
+              {
+                delta: {
+                  content:
+                    reply.silent?.includes(host) === true ? "" : '{"ok":',
+                },
+              },
+            ],
             provider: served,
           },
           {
             choices: [
               {
                 delta: {
-                  content: reply.garbled?.includes(host) ? " 继续}" : " true}",
+                  content: lastWordsOf(host),
                 },
                 finish_reason: reply.finish,
               },
@@ -269,7 +284,14 @@ test("an API engine: only his hosts, one at a time in his order, streamed; a hos
     await expect(ask()).rejects.toThrow("hopper: allmodels: not JSON");
     expect(lastLine()).toContain('"errorType":"not_json"');
     hostsAsked();
-    reply = { ...reply, garbled: [], provider: "Experiential Labs" };
+    // Regression case silent-host-gives-way: a finished reply without a word ended the call.
+    reply = { ...reply, garbled: [], silent: ["refuseless"] };
+    expect(await ask()).toEqual({ ok: true });
+    expect(hostsAsked()).toEqual(["refuseless", "hopper"]);
+    reply = { ...reply, silent: ["refuseless", "hopper"] };
+    await expect(ask()).rejects.toThrow("hopper: allmodels: stopped (stop)");
+    hostsAsked();
+    reply = { ...reply, provider: "Experiential Labs", silent: [] };
     await expect(ask()).rejects.toThrow("served by Experiential Labs");
     // Refused, yet spent: its tokens are in the log, its words never (a model's error keeps its type).
     // Regression case run-error-names-its-kind: a failed run logged only "Error", so no one could tell a missing key from a refusal.
