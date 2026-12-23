@@ -24,6 +24,7 @@ struct AdminForm: View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             if !isKept {
                 SignInField(prompt: "Mac password", text: $password, content: .password, isSecret: true)
+                    .submitLabel(.go)
                     .onSubmit(run)
                     .accessibilityIdentifier(AID.adminPassword(requestForOwner.ref))
             }
@@ -75,8 +76,8 @@ struct AdminForm: View {
                     requestForOwner, typed: typed, computer: command.computer, for: paired)
                 {
                 case .sent(.accepted), .notSent: break
-                case .sent(.refused): said = "\(command.computer) didn't accept that password."
-                case .sent(.notAsked): said = "macOS didn't ask for the password, so nothing ran."
+                case .sent(.refused): said = "\(command.computer) didn’t accept that password."
+                case .sent(.notAsked): said = "macOS didn’t ask for the password, so nothing ran."
                 }
             } catch {
                 said = MCPError.of(error).reason
