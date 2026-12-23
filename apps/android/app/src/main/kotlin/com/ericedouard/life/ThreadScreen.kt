@@ -136,14 +136,15 @@ class ThreadModel(private val api: () -> LifeAPI?, private val keys: AnswerKeys,
         }
     }
 
-    fun answer(ref: String, option: String) {
+    /** His tap on `option` of card `ref`, `cardVersion` the card as the screen drew it when he tapped, never a newer read. */
+    fun answer(ref: String, cardVersion: String?, option: String) {
         val api = current() ?: return
         if (answering[ref] == Answering.Sending) return
         val key = keys.keyOf(api.pairingId, ref, option)
         answering[ref] = Answering.Sending
         scope.launch {
             val outcome = try {
-                val failure = api.answerRequestForOwner(ref, option, key).failure
+                val failure = api.answerRequestForOwner(ref, cardVersion, option, key).failure
                 keys.forget(api.pairingId, ref, option)
                 failure
             } catch (e: LifeError) {
@@ -190,7 +191,7 @@ fun ThreadScreen(model: ThreadModel, isPaired: Boolean, openPairing: () -> Unit,
             items(items.reversed(), key = { it.key }) { item ->
                 when (item) {
                     is ThreadItem.Entry -> Entry(item)
-                    is ThreadItem.OwnerRequest -> RequestCard(item, model.answering[item.ref]) { model.answer(item.ref, it) }
+                    is ThreadItem.OwnerRequest -> RequestCard(item, model.answering[item.ref]) { model.answer(item.ref, item.card?.cardVersion, it) }
                 }
             }
             model.page?.opening?.let { opening ->
@@ -268,17 +269,20 @@ private fun RequestCard(ask: ThreadItem.OwnerRequest, answering: ThreadModel.Ans
         card?.question?.takeIf { it != card.title }?.let { BasicText(it, style = body(brand.ink)) }
         card?.context?.let { BasicText(it, style = body(brand.muted)) }
         card?.draft?.let { DraftBlock(it) }
-        if (!ask.isAnswerable || card == null) {
-            BasicText(stateWords(ask.state), style = small(brand.muted))
-            return@Column
-        }
+        // Said before the card's state: a send that may have gone leaves the card answered, and he must still see it.
         when (answering) {
             ThreadModel.Answering.Sending -> BasicText("Sending…", style = small(brand.muted))
             is ThreadModel.Answering.Failed -> BasicText(answering.reason, style = small(brand.flag))
             null -> {}
         }
+        if (!ask.isAnswerable || card == null) {
+            BasicText(stateWords(ask.state), style = small(brand.muted))
+            return@Column
+        }
         if (card.draft?.isShownWhole == false) {
             BasicText("Review and send on iPhone or Mac", style = small(brand.muted))
+        } else if (card.options.size > card.oneTapOptions.size) {
+            BasicText("More answers on your iPhone or Mac", style = small(brand.muted))
         }
         val options = card.oneTapOptions
         val recommended = options.firstOrNull { it.id == card.recommended } ?: options.firstOrNull()

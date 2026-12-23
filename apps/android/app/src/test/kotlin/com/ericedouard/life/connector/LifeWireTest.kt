@@ -32,6 +32,7 @@ class LifeWireTest {
         assertTrue(ask.isAnswerable)
         val card = ask.card!!
         assertEquals("Ask Kit", card.title)
+        assertEquals("0000000000000001", card.cardVersion)
         val draft = card.draft!!
         assertEquals(listOf("whatsapp", "Kit Moreau", "Can you come Friday?"), listOf(draft.channel, draft.to, draft.text))
         assertTrue(draft.isShownWhole)
@@ -58,9 +59,39 @@ class LifeWireTest {
         for (name in names) assertTrue(name, LifeAPI.json.decodeFromString<AnswerResult>(fixture(name)).ref.isNotEmpty())
         assertNull(LifeAPI.json.decodeFromString<AnswerResult>(fixture("answer_request_for_owner_sent.json")).failure)
         assertEquals(
-            "someone wrote in Kit Moreau since this card was asked",
+            "Not sent: someone wrote in Kit Moreau since this card was asked",
             LifeAPI.json.decodeFromString<AnswerResult>(fixture("answer_request_for_owner_not_sent.json")).failure,
         )
+    }
+
+    @Test fun onlyASentSendReadsAsSent() {
+        // A run of bubbles stopped after the first: never read as done.
+        assertEquals(
+            "1 of 3 sent. Not sent: Mai Tran wrote since",
+            LifeAPI.json.decodeFromString<AnswerResult>(fixture("answer_request_for_owner_stopped.json")).failure,
+        )
+        fun failure(rest: String) = LifeAPI.json.decodeFromString<AnswerResult>("""{"ref":"dec_1",$rest}""").failure
+        assertEquals(
+            "1 of 3 sent. The next may have gone (no answer).",
+            failure(""""stopped":{"sent":1,"of":3,"why":"no answer"},"send":{"state":"may_have_gone"}"""),
+        )
+        val enums = Json.parseToJsonElement(fixture("server_enums.json")).toString()
+        val states = Regex(""""AnswerResult.SendState":\[([^]]*)]""").find(enums)!!.groupValues[1].split(",").map { it.trim('"') }
+        assertTrue("sent" in states)
+        for (state in states + "someday") {
+            assertEquals(state, state == "sent", failure(""""send":{"state":"$state"}""") == null)
+        }
+        // No send at all (an answer about himself) went as asked.
+        assertNull(failure(""""send":null"""))
+    }
+
+    @Test fun anOptionThisPhoneCannotCarryOutIsNotOneTap() {
+        for (mark in listOf("signsIn", "verifiesOwner", "unlocksHost", "showsComputer", "adds")) {
+            val card = LifeAPI.json.decodeFromString<RequestForOwner>(
+                """{"options":[{"id":"go","label":"Go","$mark":true,"takes":null},{"id":"no","label":"No","takes":null}]}""",
+            )
+            assertEquals(mark, listOf("no"), card.oneTapOptions.map { it.id })
+        }
     }
 
     @Test fun readsTheAskLines() {

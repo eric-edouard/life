@@ -38,11 +38,13 @@ class LifeAPI(private val client: MCPClient, val pairingId: String) {
         return AskResult.parse(text)
     }
 
-    /** His answer to one card: the option he tapped, under the key of that one tap. */
-    suspend fun answerRequestForOwner(ref: String, option: String, answerKey: String): AnswerResult {
+    /** His answer to one card: the option he tapped, on the version of the card he saw (Life refuses any other), under
+     * the key of that one tap. */
+    suspend fun answerRequestForOwner(ref: String, cardVersion: String?, option: String, answerKey: String): AnswerResult {
         val arguments = buildJsonObject {
             put("ref", ref)
             put("options", buildJsonArray { add(JsonPrimitive(option)) })
+            cardVersion?.let { put("cardVersion", it) }
         }
         val text = client.call(pairingId, "answer_request_for_owner", arguments, answerKey) {}
         return failingAsLifeError { json.decodeFromString(text) }
@@ -115,6 +117,8 @@ sealed interface ThreadItem {
 }
 
 @Serializable data class RequestForOwner(
+    /** The digest of the card as Life showed it: his answer names it, so he never answers words he did not see. */
+    val cardVersion: String? = null,
     val title: String? = null,
     val question: String? = null,
     val context: String? = null,
@@ -191,21 +195,47 @@ data class Draft(
     }
 }
 
-/** One answer of a card; one that `takes` more (a time, a name) is answered on the iPhone or the Mac for now. */
+/** One answer of a card. One that `takes` more (a time, a name), or acts on something this phone cannot do or show yet
+ * (a sign-in, his face or finger, an unlock, the computer's screen, a calendar event), waits for the iPhone or the Mac. */
 @Serializable data class OwnerAnswerOption(
     val id: String,
     val label: String,
     val outgoing: Boolean = false,
     val takes: JsonElement? = null,
+    val signsIn: Boolean = false,
+    val verifiesOwner: Boolean = false,
+    val unlocksHost: Boolean = false,
+    val showsComputer: Boolean = false,
+    val adds: Boolean = false,
 ) {
-    val isOneTap: Boolean get() = takes == null || takes is JsonNull
+    val isOneTap: Boolean
+        get() = (takes == null || takes is JsonNull) &&
+            !signsIn && !verifiesOwner && !unlocksHost && !showsComputer && !adds
 }
 
-/** `answer_request_for_owner`'s answer, as far as the phone says it: whether a send failed, and why. */
-@Serializable data class AnswerResult(val ref: String, val send: Send? = null) {
+/** `answer_request_for_owner`'s answer, as far as the phone says it: whether a send surely went, and if not, why
+ * (`LifeActions.ending`, the iPhone's). Only `sent` is a send that went; a state this app does not know may have gone. */
+@Serializable data class AnswerResult(val ref: String, val send: Send? = null, val stopped: Stopped? = null) {
     @Serializable data class Send(val state: String, val reason: String? = null)
 
-    val failure: String? get() = send?.takeIf { it.state == "not_sent" }?.let { it.reason ?: "Not sent." }
+    /** A run of bubbles stopped after `sent` of `of`. With a `remainder` the rest surely did not go, and Life asks a new
+     * card for it; without, the next may have gone. */
+    @Serializable data class Stopped(val sent: Int, val of: Int, val why: String, val remainder: String? = null)
+
+    val failure: String?
+        get() = stopped?.let {
+            val went = "${it.sent} of ${it.of} sent."
+            if (it.remainder != null) "$went Not sent: ${it.why}" else "$went The next may have gone (${it.why})."
+        } ?: send?.let {
+            val reason = it.reason?.trim()?.ifEmpty { null }
+            when (it.state) {
+                "sent" -> null
+                "not_sent" -> if (reason == null) "It did not go. Nothing was sent." else "Not sent: $reason"
+                "may_have_gone" -> reason ?: "Life isn’t sure if this sent."
+                "pending" -> "The send had not ended when Life answered. Check the chat before sending again."
+                else -> "Life answered in a way this app does not read. It may have gone."
+            }
+        }
 }
 
 /** A line the session streams before its answer (`MainSessionWire.swift`). */
