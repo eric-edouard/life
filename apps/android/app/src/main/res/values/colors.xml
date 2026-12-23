@@ -3,4 +3,10 @@
     <color name="ink">#181818</color>
     <!-- `Brand.page`, for what the system draws before the app: the opening screen. -->
     <color name="page">#F3F4F5</color>
+    <!-- The widget is drawn by the launcher, from resources alone: `Brand`'s card, ink, muted, flag and ok. -->
+    <color name="widget_card">#E8E9EB</color>
+    <color name="widget_ink">#0D0E11</color>
+    <color name="widget_muted">#57544F</color>
+    <color name="widget_flag">#B3412B</color>
+    <color name="widget_ok">#2C7A4B</color>
 </resources>

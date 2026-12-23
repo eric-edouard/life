@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="page">#000000</color>
+    <color name="widget_card">#1A1C20</color>
+    <color name="widget_ink">#FFF8EA</color>
+    <color name="widget_muted">#8A867E</color>
+    <color name="widget_flag">#F0896F</color>
+    <color name="widget_ok">#78B88A</color>
 </resources>

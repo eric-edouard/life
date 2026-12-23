@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The words Android asks for by name; every other word is in the code. -->
+    <string name="pendant_widget">Whether your pendant is in sync, and its battery.</string>
+</resources>

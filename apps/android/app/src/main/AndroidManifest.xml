@@ -66,6 +66,14 @@
             </intent-filter>
         </service>
 
+        <!-- The pendant on the home screen. -->
+        <receiver android:name=".pendant.PendantWidget" android:exported="false" android:label="Pendant">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/pendant_widget" />
+        </receiver>
+
         <!-- Starts sync again after a reboot or an update of the app, only when the owner left it on (`PendantStore.isSyncOn`). -->
         <receiver android:name=".pendant.BootReceiver" android:exported="true">
             <intent-filter>

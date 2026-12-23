@@ -108,9 +108,17 @@
       "name": "Android stored pairings",
       "description": "Keeps the host's and the voice server's credentials and drops what belonged to the last pairing."
     },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/PendantGlance.kt": {
+      "name": "Android pendant at a glance",
+      "description": "Shortens what the Pendant page says to two lines and a battery for the widget."
+    },
     "apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/PendantRoute.kt": {
       "name": "Android pendant page",
       "description": "Opens the recorder's status and sync switch."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/PendantWidget.kt": {
+      "name": "Android pendant widget",
+      "description": "Draws the pendant on the home screen as what it says changes; a tap opens its page."
     },
     "apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/PendantSheet.kt": {
       "name": "Android pendant status",

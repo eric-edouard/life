@@ -196,8 +196,8 @@ equivalents come from platform knowledge, not a docs check: confirm each API aga
 
 | Id | Feature | iOS source | Calls | Now | Android way | iPhone assumption |
 | --- | --- | --- | --- | --- | --- | --- |
-| C132 | Home screen widget: recording state, how fresh, battery | `Widgets/RecordingWidget.swift`, `Kit/Glance/RecordingGlance.swift` | | missing | Glance widget | |
-| C133 | Lock screen widgets | same | | missing | The service notification covers it. Lock screen widgets depend on device and version | |
+| C132 | Home screen widget: recording state, how fresh, battery | `Widgets/RecordingWidget.swift`, `Kit/Glance/RecordingGlance.swift` | | partial | `pendant/PendantWidget`: in sync or not, how fresh, battery. Whether it records waits for a pendant that says so (Limitless) | |
+| C133 | Lock screen widgets | same | | partial | The same widget is offered where Android has lock screen widgets (by device and version). Elsewhere the service notification covers it | |
 | C134 | Pause or resume from the control centre without opening the app | `Widgets/RecordingControl.swift` | | missing | Quick Settings tile | |
 | C135 | Same from a hardware button | same (Action button) | | missing | No common Android button. Tile, app shortcut or the maker's own key setting | |
 | C136 | Shortcuts and automations: status, sync, pause, resume | `Life/Intents/PendantIntents.swift` | | missing | App shortcuts, plus an exported, permission-guarded intent for Tasker-style apps | |
