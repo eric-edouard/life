@@ -3,7 +3,15 @@ import { existsSync } from "node:fs";
 import { HOUR, iso } from "../core/clock";
 import { sha256Hasher } from "../core/hash";
 import type { LedgerEntry } from "../records/ledger-entry";
-import { readStore, type Store, storeFiles } from "./voice-store";
+import {
+  IS_COMPUTER,
+  isCaughtUp,
+  SHARES_HALF,
+  readStore,
+  requireCaughtUp,
+  type Store,
+  storeFiles,
+} from "./voice-store";
 import { dbOf } from "./voice-store-db";
 
 // The recorded turns and conversations Life reads from its store of the voice server's feed, and the hearing's marks.
@@ -38,6 +46,9 @@ export interface VoiceConversation {
 /** A live conversation (`c`) of the kinds Life reads: not replaced or retired (see `successor`), not dictation or silence. */
 export const LIVE =
   "c.successor is null and c.kind in ('conversation', 'imported')";
+/** A live conversation (`c`) Life still reads something of: not one whose every turn a computer recorded too (`heard_turns`). */
+export const HEARD = `${LIVE} and (not exists (select 1 from turns where conversation_id = c.id)
+  or exists (select 1 from heard_turns where conversation_id = c.id))`;
 /** A transcript turn's ref, the `<job>:<turn>@<instant>` every reader cites. */
 export const turnRef = (job: string, turn: number, at: string) =>
   `${job}:${turn}@${at}`;
@@ -285,7 +296,7 @@ export function readConversations(
   const turns = Map.groupBy(
     db
       .query<VoiceTurnRow, [string]>(
-        `select t.* from turns t where t.conversation_id in (select c.id ${live}) order by t.start_at, t.job_id, t.turn_index`
+        `select t.* from heard_turns t where t.conversation_id in (select c.id ${live}) order by t.start_at, t.job_id, t.turn_index`
       )
       .all(from),
     (t) => t.conversation_id
@@ -342,17 +353,17 @@ export const liveConversations = (store: Store) =>
   new Set(
     dbOf(store)
       .query<{ id: string }, []>(
-        `select c.id from conversations c where ${LIVE}`
+        `select c.id from conversations c where ${HEARD}`
       )
       .all()
       .map((c) => c.id)
   );
 
-/** Whether `id` is a live conversation with at least one turn. */
+/** Whether `id` is a live conversation with at least one turn Life reads. */
 export const hasLiveConversation = (store: Store, id: string) =>
   dbOf(store)
     .query(
-      `select 1 from conversations c join turns t on t.conversation_id = c.id where ${LIVE} and c.id = ? limit 1`
+      `select 1 from conversations c join heard_turns t on t.conversation_id = c.id where ${LIVE} and c.id = ? limit 1`
     )
     .get(id) !== null;
 
@@ -393,7 +404,7 @@ export const turnsBegun = (store: Store, from: string, to: string) =>
       >,
       [string, string]
     >(
-      `select t.conversation_id, t.end_at, t.job_id, t.start_at, t.turn_index from turns t
+      `select t.conversation_id, t.end_at, t.job_id, t.start_at, t.turn_index from heard_turns t
        join conversations c on c.id = t.conversation_id
        where ${LIVE} and t.start_at >= ? and t.start_at < ?`
     )
@@ -407,8 +418,25 @@ export const conversationsHeldIn = (store: Store) =>
     )
     .get() ?? { count: 0, earliest: null };
 
-/** The turns of a conversation between two instants (a unit's range; the whole conversation by default), in order. */
-export function turnsBetween(
+/** The turns of a conversation between two instants (a unit's range; the whole conversation by default), in order (`heard_turns`). */
+export const turnsBetween = (
+  store: Store,
+  conversationId: string,
+  start?: string,
+  end?: string,
+  byId?: Map<string, string>
+) => turnsFrom("heard_turns", store, conversationId, start, end, byId);
+
+/** `turnsBetween` as stored, a Pendant's that a computer recorded too included: for a press or a marked wake, the Pendant's own. */
+export const storedTurnsBetween = (
+  store: Store,
+  conversationId: string,
+  start?: string,
+  end?: string
+) => turnsFrom("turns", store, conversationId, start, end);
+
+function turnsFrom(
+  from: "heard_turns" | "turns",
   store: Store,
   conversationId: string,
   start = "",
@@ -417,7 +445,7 @@ export function turnsBetween(
 ): VoiceTurn[] {
   return dbOf(store)
     .query<VoiceTurnRow, [string, string, string]>(
-      "select * from turns where conversation_id = ? and start_at >= ? and start_at < ? order by start_at, job_id, turn_index"
+      `select * from ${from} where conversation_id = ? and start_at >= ? and start_at < ? order by start_at, job_id, turn_index`
     )
     .all(conversationId, start, end)
     .map((t) => voiceTurnOf(t, byId));
@@ -454,7 +482,7 @@ export function turnsOverlapping(
 ): VoiceTurn[] {
   return dbOf(store)
     .query<VoiceTurnRow, [string, string, string, string]>(
-      `select t.* from turns t where ${OVERLAPS} and t.conversation_id = ?4 order by t.start_at, t.job_id, t.turn_index`
+      `select t.* from heard_turns t where ${OVERLAPS} and t.conversation_id = ?4 order by t.start_at, t.job_id, t.turn_index`
     )
     .all(...overlapArgs(from, to), conversationId)
     .map((t) => voiceTurnOf(t, byId));
@@ -497,12 +525,121 @@ export function turnPlace(store: Store, jobId: string, turnIndex: number) {
       { at: string; conversation: string; offset: number },
       [string, number]
     >(
-      `select t.start_at as at, t.conversation_id as conversation, (select count(*) from turns o where o.conversation_id = t.conversation_id
+      `select t.start_at as at, t.conversation_id as conversation, (select count(*) from heard_turns o where o.conversation_id = t.conversation_id
         and (o.start_at, o.job_id, o.turn_index) < (t.start_at, t.job_id, t.turn_index)) as offset
         from turns t where t.job_id = ?1 and t.turn_index = ?2`
     )
     .get(jobId, turnIndex);
 }
+
+/** Whether Life reads this turn: false for a Pendant's that a computer recorded too (`heard_turns`). */
+export const isHeardTurn = (store: Store, jobId: string, turnIndex: number) =>
+  dbOf(store)
+    .query<unknown, [string, number]>(
+      "select 1 from heard_turns where job_id = ? and turn_index = ?"
+    )
+    .get(jobId, turnIndex) !== null;
+
+/** How far two sources may place the same words apart (their clocks). */
+const SAME_ASK_S = 2;
+
+/** Turns `o` another source recorded at the same time as turns `t` of recording `j`, within `SAME_ASK_S`: the same words, heard twice. */
+const TWINS = `turns t
+        join transcription_jobs j on j.id = t.job_id
+        join turns o on o.start_at >= strftime('%Y-%m-%dT%H:%M:%fZ', t.start_at, '-1 hour')
+          and o.start_at <= strftime('%Y-%m-%dT%H:%M:%fZ', coalesce(t.end_at, t.start_at), '+${SAME_ASK_S} seconds')
+          and julianday(coalesce(o.end_at, o.start_at)) >= julianday(t.start_at) - ${SAME_ASK_S} / 86400.0
+        join transcription_jobs k on k.id = o.job_id and k.source_id <> j.source_id`;
+
+/** The refs of one turn's twins (`TWINS`). */
+export const twinTurnRefs = (store: Store, jobId: string, turnIndex: number) =>
+  dbOf(store)
+    .query<
+      { job_id: string; start_at: string; turn_index: number },
+      [string, number]
+    >(
+      `select o.job_id, o.turn_index, o.start_at from ${TWINS}
+        where t.job_id = ? and t.turn_index = ?`
+    )
+    .all(jobId, turnIndex)
+    .map((o) => turnRef(o.job_id, o.turn_index, o.start_at));
+
+/** Throws while the feed replays and one of these recordings is a computer's or unknown: it can't be told apart from one with no twin. */
+export const requireKnownRecordings = (store: Store, jobIds: string[]) => {
+  if (isCaughtUp(store)) {
+    return;
+  }
+  const isUnsure =
+    dbOf(store)
+      .query(
+        `select 1 from json_each(?) w left join transcription_jobs j on j.id = w.value
+        where j.id is null or ${IS_COMPUTER("j.source_id")} limit 1`
+      )
+      .get(JSON.stringify([...new Set(jobIds)])) !== null;
+  if (isUnsure) {
+    requireCaughtUp(store);
+  }
+};
+
+/** Whether any computer ever recorded a call: with none, no turn has a twin of one. */
+export const hasComputerRecordings = (store: Store) =>
+  dbOf(store)
+    .query(
+      `select 1 from transcription_jobs where ${IS_COMPUTER("source_id")} limit 1`
+    )
+    .get() !== null;
+
+/**
+ * The twins between a computer and another source of every turn of these recordings, each with its conversation, whoever
+ * is said to speak and whichever of the two is hidden: those of the same moment (`SHARES_HALF`) or, when the other
+ * source has none, those within `SAME_ASK_S`.
+ */
+export const computerTwinsOf = (store: Store, jobIds: string[]) =>
+  dbOf(store)
+    .query<
+      {
+        at: string;
+        conversation: string;
+        job: string;
+        turn: number;
+        twinAt: string;
+        twinConversation: string;
+        twinJob: string;
+        twinTurn: number;
+      },
+      [string]
+    >(
+      `select t.job_id as job, t.turn_index as turn, t.start_at as at, t.conversation_id as conversation,
+          o.job_id as twinJob, o.turn_index as twinTurn, o.start_at as twinAt, o.conversation_id as twinConversation
+        from ${TWINS}
+        where t.job_id in (select value from json_each(?))
+          and (${IS_COMPUTER("j.source_id")} or ${IS_COMPUTER("k.source_id")})
+          and (${SHARES_HALF("t", "o", "shorter")} or not exists (select 1 from turns x
+            join transcription_jobs y on y.id = x.job_id and y.source_id = k.source_id
+            where x.start_at >= strftime('%Y-%m-%dT%H:%M:%fZ', t.start_at, '-1 hour')
+              and x.start_at <= coalesce(t.end_at, t.start_at) and ${SHARES_HALF("t", "x", "shorter")}))`
+    )
+    .all(JSON.stringify([...new Set(jobIds)]));
+
+/** The conversations a computer recorded some of, or was recording beside: the only ones with twins. */
+export const readConversationsNearComputer = (store: Store) =>
+  dbOf(store)
+    .query<{ endAt: string; id: string; startAt: string }, []>(
+      `select c.id, c.start_at as startAt, c.end_at as endAt from conversations c
+        where exists (select 1 from transcription_jobs k where ${IS_COMPUTER("k.source_id")}
+          and k.capture_start >= strftime('%Y-%m-%dT%H:%M:%fZ', c.start_at, '-1 hour')
+          and k.capture_start <= strftime('%Y-%m-%dT%H:%M:%fZ', c.end_at, '+${SAME_ASK_S} seconds'))`
+    )
+    .all();
+
+/** Every recording with a turn in this conversation, hidden ones too. */
+export const readRecordingIds = (store: Store, conversation: string) =>
+  dbOf(store)
+    .query<{ id: string }, [string]>(
+      "select distinct job_id as id from turns where conversation_id = ?"
+    )
+    .all(conversation)
+    .map((r) => r.id);
 
 /** The people the voice server names in the store's turns: its person id and the name it gave. */
 export function speakers(store: Store) {
@@ -534,7 +671,7 @@ export const digestTurnsUpTo = (
       return "refolding";
     }
     const hash = sha256Hasher();
-    const sql = `select ${DIGEST_COLUMNS} as row from turns t join conversations c on c.id = t.conversation_id where ${LIVE}${maxAt === undefined ? "" : " and t.start_at <= ?"} order by t.start_at, t.job_id, t.turn_index`;
+    const sql = `select ${DIGEST_COLUMNS} as row from heard_turns t join conversations c on c.id = t.conversation_id where ${LIVE}${maxAt === undefined ? "" : " and t.start_at <= ?"} order by t.start_at, t.job_id, t.turn_index`;
     const rows =
       maxAt === undefined
         ? db.query<{ row: string }, []>(sql).iterate()

@@ -170,13 +170,14 @@ export const mayHear = (
   job: {
     map: Parameters<typeof touchesQuiet>[1] | null;
     objectKey: string | null;
+    sourceId: string | null;
   }
 ) =>
   job.objectKey !== null &&
   job.objectKey !== "" &&
   isBlockKey(job.objectKey) &&
   job.map !== null &&
-  !touchesQuiet(db, job.map);
+  !touchesQuiet(db, job.map, job.sourceId);
 
 // The job whose audio the speech service may hear (`mayHear`). "never" for any other (an old job's, or one
 // with dictation or playback in it); null when there is nothing to cut (no audio, or cut already).

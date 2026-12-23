@@ -108,6 +108,9 @@ export const MAC_HOST: HostPlatform = {
     ["gateway"],
     ["watch"],
     ["chat-sync"],
+    ...(host.callSound === true
+      ? ([["call-sound"]] satisfies LifeCommand[])
+      : []),
     ...(host.agentService ? ([["agent-service"]] satisfies LifeCommand[]) : []),
   ],
   lifeExecutable: "life",

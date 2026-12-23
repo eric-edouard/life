@@ -93,7 +93,8 @@ export function explainedOf(
 ): ExplainedQuery[] | Promise<ExplainedQuery[]> {
   const explained: ExplainedQuery[] = [];
   recordOnProto((db, sql, runs) => {
-    if (!DML.test(sql) || sql.replace(TRAILING_SEMICOLON, "").includes(";")) {
+    const code = sql.replaceAll(QUOTED, "''").replace(TRAILING_SEMICOLON, "");
+    if (!DML.test(sql) || code.includes(";")) {
       return [];
     }
     const statement = original.prepare.call(db, `explain query plan ${sql}`);
@@ -173,6 +174,8 @@ export function queryProblemsOf(
 }
 
 const TRAILING_SEMICOLON = /;\s*$/;
+/** A string in SQL: a semicolon inside one (`'computer;'`) ends no statement. */
+const QUOTED = /'[^']*'/g;
 const CORRELATED = /CORRELATED (?:SCALAR|LIST) SUBQUERY/i;
 const SCAN = /^SCAN (?:TABLE )?["`[]?(\w+)/i;
 const INDEXED = /USING (?:COVERING )?INDEX|VIRTUAL TABLE INDEX/i;

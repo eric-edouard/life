@@ -9042,9 +9042,6 @@
   "apps/server/src/voice-server/voice-store.ts": {
     "life/no-raw-pragma-user-version": {
       "count": 1
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 1
     }
   },
   "apps/server/src/voice-server/voice-turns.ts": {

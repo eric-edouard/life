@@ -216,7 +216,11 @@ test("voice-search-passages-bounded: production queue and filtered candidate SQL
 function indexedVoiceQueries(db: ReturnType<typeof connect>) {
   return [
     ...explainedOf(() => {
-      earliestBusyCapture(db, new Date(1), new Date(2));
+      earliestBusyCapture(db, {
+        captureEndedAt: new Date(2),
+        captureStartedAt: new Date(1),
+        sourceId: null,
+      });
     }, "busy"),
     ...explainedOf(() => {
       completedJobTimes(db, new Date(1));

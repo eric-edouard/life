@@ -14,11 +14,13 @@ import { sourcesOfMatter } from "../records/matter-event";
 import type { Unit } from "../records/unit";
 import { backendPrefix } from "../todo-list/backend";
 import { openTodoItemsOf } from "../todo-list/todo-items-from-ledger";
+import { readStore, withStore } from "../voice-server/voice-store";
 import { readCorrections } from "./corrections/corrections";
 import type { DeletionLayers, HoldsDeleted } from "./corrections/deletions";
 import {
   cutOf,
   deletionDigestOf,
+  deletionsOf,
   dependentsOf,
   isGone,
   NO_DELETIONS,
@@ -28,7 +30,7 @@ import {
 } from "./corrections/deletions";
 import { recordCorrection } from "./corrections/record-corrections";
 import { extraUnitRefsOf, readResolvedTarget } from "./deletion-targets";
-import { OWNER } from "./identity/read-truth";
+import { loadTruth, OWNER } from "./identity/read-truth";
 import {
   readEpisodeLinesForUnits,
   readObservationsForRefs,
@@ -46,10 +48,12 @@ import { lifeRefsOf } from "./refs/refs";
 import { reindex } from "./search/index-writer";
 import { locked } from "./store/memory-lock";
 import { SITUATIONS } from "./store/memory-paths";
+import { dayStart } from "./time/zone-store";
 import { contiguousDayWindows } from "./time/zone-time";
-import { gather } from "./units/gather";
+import { gather, voiceUnits } from "./units/gather";
 import { locate } from "./units/quote-check";
 import { readUnitDays } from "./units/read-units";
+import { readTwinsOfDeleted } from "./units/twin-deletions";
 import { publishUnits } from "./units/unit-writer";
 import { isFrozen } from "./units/units";
 
@@ -226,6 +230,43 @@ async function readShownDerived(
   );
 }
 
+/** The voice units among `units` whose hash this deletion changes once their day is read again (`voiceUnits`, the one maker of it). */
+async function readUnitsChangedBy(
+  units: readonly Unit[],
+  refs: string[],
+  cuts: Cut[]
+): Promise<ReadonlySet<string>> {
+  const [first] = units.map((u) => u.date).sort();
+  if (first === undefined) {
+    return new Set();
+  }
+  const after = deletionsOf([
+    ...readCorrections(),
+    {
+      at: clock().toISOString(),
+      cuts,
+      kind: "deleted",
+      oldHashes: [],
+      refs,
+      said: "planned",
+      schemaVersion: 1,
+      shown: [],
+      withSources: false,
+    },
+  ]);
+  const truth = await loadTruth();
+  const { built } = await withStore(
+    (store) => voiceUnits(store, dayStart(first), truth, after),
+    readStore
+  );
+  const hashes = new Map(built.map((b) => [b.unit.id, b.unit.hash]));
+  return new Set(
+    units
+      .filter((u) => (hashes.get(u.id) ?? u.hash) !== u.hash)
+      .map((u) => u.id)
+  );
+}
+
 /** What a deletion would reach: its refs read, its cuts made, the stored layers holding them, the days to read again. */
 async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
   const thread = host.thread ?? NO_THREAD;
@@ -278,10 +319,43 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
     ...new Set(quoted.map((u) => u.date).filter((d) => !days.includes(d)))
   );
   days.sort();
+  // The same words in the other recording of a call go too: what cites them is recorded by its own id, never the copy's
+  // turns, whose times would spread to a third.
+  const twins = readTwinsOfDeleted(
+    [...asked].filter(
+      (r) =>
+        !r.startsWith("unit_") ||
+        units.some((u) => u.id === r && u.source === "voice")
+    )
+  );
+  const twinRefs = twins.map((t) => t.ref);
+  const twinKeys = new Set(twinRefs.map(refKeyOf));
+  const twinDays = [...new Set(twins.map((t) => t.day))].filter(
+    (day) => !days.includes(day)
+  );
+  units.push(...readUnitDays(twinDays));
+  days.push(...twinDays);
+  days.sort();
+  const twinUnits = new Set(twins.map((t) => t.unit));
+  const changed = await readUnitsChangedBy(
+    units.filter((u) => twinUnits.has(u.id)),
+    wholeRefs,
+    cuts
+  );
+  const reached = [...asked, ...twinRefs, ...changed];
+  const askedKeys = new Set([...asked].map(refKeyOf));
+  // A copy's unit whose hash stays is not read again: its other facts would never come back, so only what cites the
+  // copy goes.
+  const isRefOf = (unit: string, ref: string) =>
+    !(
+      twinUnits.has(unit) &&
+      !changed.has(unit) &&
+      twinKeys.has(refKeyOf(ref))
+    ) || askedKeys.has(refKeyOf(ref));
   const extraUnitRefs = extraUnitRefsOf(resolved, units);
   const observations = readObservationsForRefs({
     ids: [...asked],
-    sourceRefs: [...asked],
+    sourceRefs: [...asked, ...twinRefs],
     unitIds: units.map((u) => u.id),
   });
   const matters = readUnmergedMatters().map((m) => {
@@ -325,14 +399,15 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
       refs: [
         ...u.refs.map((r) => sourceRefOf(u.source, r)),
         ...(extraUnitRefs.get(u.id) ?? []),
-      ],
+      ].filter((r) => isRefOf(u.id, r)),
     })),
   };
   // Only reached units contribute to derived reads.
-  const reaches = dependentsOf([...asked], layers);
+  const reaches = dependentsOf(reached, layers);
   // A fact deleted alone reaches what its unit could have been shown to as well.
   const told = new Set([
     ...reaches.units,
+    ...twinUnits,
     ...observations.flatMap((o) =>
       reaches.facts.includes(o.id) ? [o.unit] : []
     ),
@@ -342,7 +417,7 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
     host.addOnShownDerivedOf
   );
   const reachedRefs = new Set(
-    [...asked].map(refKeyOf).concat(reaches.units, reaches.facts)
+    reached.map(refKeyOf).concat(reaches.units, reaches.facts)
   );
   reaches.shown = [
     ...new Set([
@@ -414,8 +489,16 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
   if (selectors.some((id) => !candidates.some((c) => c.id === id))) {
     throw new Error("Not done: select only matching copies from the preview.");
   }
+  const twinFacts = layers.observations.flatMap((o) =>
+    twinKeys.has(refKeyOf(o.source)) ? [o.id] : []
+  );
   const refs = [
-    ...new Set([...ask.refs, ...copies.map((c) => c.id), ...matterEvents]),
+    ...new Set([
+      ...ask.refs,
+      ...copies.map((c) => c.id),
+      ...matterEvents,
+      ...twinFacts,
+    ]),
   ];
   const retained = candidates.filter((c) => !refs.includes(c.id));
   // Frozen chapters keep their hashes, so unrelated facts stay visible.

@@ -1,3 +1,4 @@
+import type { Database } from "bun:sqlite";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
@@ -15,6 +16,45 @@ export const storeFiles = (dir = WATCH) => ({
   cursor: join(dir, "cursor.json"),
   file: join(dir, "voice.sqlite"),
 });
+
+/** A computer's recordings (`computer:<id>`, the contract's `SourceId`); a range, so an index can answer it. */
+export const IS_COMPUTER = (source: string) =>
+  `${source} >= 'computer:' and ${source} < 'computer;'`;
+const endOf = (turn: string) => `coalesce(${turn}.end_at, ${turn}.start_at)`;
+const daysOf = (turn: string) =>
+  `(julianday(${endOf(turn)}) - julianday(${turn}.start_at))`;
+/** Whether turns `a` and `b` share at least half of `a`, or of the shorter one: a split-second touch is two people taking turns. */
+export const SHARES_HALF = (a: string, b: string, of: "a" | "shorter") =>
+  `2 * (min(julianday(${endOf(a)}), julianday(${endOf(b)})) - max(julianday(${a}.start_at), julianday(${b}.start_at)))
+    >= ${of === "a" ? daysOf(a) : `min(${daysOf(a)}, ${daysOf(b)})`}`;
+/** How near a computer's turn must be for a named person's to be the same speech: their clocks and cuts differ by seconds. */
+const SAME_SPEECH_S = 5;
+
+/**
+ * The one read door for what was said, `heard_turns`: the turns, without a Pendant's that a computer recorded too. A
+ * call on the computer is read from the computer, which has both sides; what the Pendant heard of it stays stored,
+ * hidden here only. A turn is hidden when a computer's recording covers at least half of it and someone spoke in that
+ * recording within `SAME_SPEECH_S` of it, whichever came first. The computer may have heard the other person alone (a
+ * microphone that failed), so the owner's own turn is hidden only by one the computer has as the owner's, and a turn
+ * whose voice is unknown, maybe his, only by one that covers half of it: showing words twice beats losing them. Hearing a press or a marked wake reads `turns`, the
+ * Pendant's own (`scripts/gates/heard-turns.test.ts` lists who may).
+ * A view of the connection, never of the file: a read-only reader has it too, and nothing stored changes.
+ */
+const openHeardTurns = (db: Database) =>
+  db.run(`create temp view heard_turns as select t.* from main.turns t where not exists (
+    select 1 from main.transcription_jobs p join main.transcription_jobs c
+      on ${IS_COMPUTER("c.source_id")} and c.capture_start <= coalesce(t.end_at, t.start_at)
+        and c.capture_start >= strftime('%Y-%m-%dT%H:%M:%fZ', t.start_at, '-1 hour') and c.capture_end >= t.start_at
+      where p.id = t.job_id and p.source_id not like 'import:%' and not (${IS_COMPUTER("p.source_id")})
+        and 2 * (min(julianday(c.capture_end), julianday(coalesce(t.end_at, t.start_at)))
+            - max(julianday(c.capture_start), julianday(t.start_at)))
+          >= julianday(coalesce(t.end_at, t.start_at)) - julianday(t.start_at)
+        and exists (select 1 from main.turns s where s.job_id = c.id
+          and (coalesce(t.is_owner, 0) = 0 or s.is_owner = 1)
+          and case when t.is_owner = 1 or t.person_id is not null or t.person_name is not null
+            then julianday(s.start_at) <= julianday(coalesce(t.end_at, t.start_at)) + ${SAME_SPEECH_S} / 86400.0
+              and julianday(coalesce(s.end_at, s.start_at)) >= julianday(t.start_at) - ${SAME_SPEECH_S} / 86400.0
+            else ${SHARES_HALF("t", "s", "a")} end))`);
 
 // Increment when the projection changes: replay the feed instead of keeping incomplete old rows.
 const STORE_VERSION = 3;
@@ -110,19 +150,22 @@ export function openStore(dir = WATCH) {
       insert or replace into feed_state values (1, 1);
       pragma user_version = ${STORE_VERSION};`);
   }).immediate();
+  // A computer's recordings by time, for `heard_turns`: an index alone, so the version stays.
+  db.run(`create index if not exists computer_jobs on transcription_jobs (capture_start)
+    where ${IS_COMPUTER("source_id")}`);
+  openHeardTurns(db);
   return storeOver(cursor, db);
 }
 export type Store = ReturnType<typeof openStore>;
 
+export const isCaughtUp = (store: Store) =>
+  dbOf(store)
+    .query("select 1 from feed_state where id = 1 and refolding <> 0")
+    .get() === null;
+
 /** Memory reads must fail until the watcher has rebuilt the whole feed projection. */
 export function requireCaughtUp(store: Store) {
-  if (
-    dbOf(store)
-      .query<{ refolding: number }, []>(
-        "select refolding from feed_state where id = 1"
-      )
-      .get()?.refolding
-  ) {
+  if (!isCaughtUp(store)) {
     throw new Error("voice feed is refolding");
   }
 }
@@ -173,7 +216,9 @@ export const withCaughtUpStore = <T>(
 /** The store opened read-only, for a reader that must not create or change it (the status snapshot). */
 export const readStore = (dir = WATCH): Store => {
   const { cursor, file } = storeFiles(dir);
-  return storeOver(cursor, openReadOnly(file));
+  const db = openReadOnly(file);
+  openHeardTurns(db);
+  return storeOver(cursor, db);
 };
 
 /** The newest speech turn the watcher folded in (null with no store yet): the voice server sends turns once transcribed, minutes after they were spoken. */

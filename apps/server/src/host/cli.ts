@@ -28,6 +28,7 @@ import { stage } from "./backups/export";
 import { buildArchiveCommand } from "./commands/archive-command";
 import { buildBackupCommand } from "./commands/backup-command";
 import { buildBridgeCommand } from "./commands/bridge-command";
+import { buildCallSoundCommand } from "./commands/call-sound-command";
 import { buildChatMarksCommand } from "./commands/chat-marks-command";
 import { buildChatSyncCommand } from "./commands/chat-sync-command";
 import type { ExitSlot } from "./commands/cli-output";
@@ -278,6 +279,7 @@ export function buildProgram(
     buildArchiveCommand,
     buildBackupCommand,
     buildBridgeCommand,
+    buildCallSoundCommand,
     buildChatMarksCommand,
     buildChatSyncCommand,
     buildComputerCommand,

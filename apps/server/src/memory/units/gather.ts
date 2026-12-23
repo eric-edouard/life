@@ -31,6 +31,7 @@ import {
   SOURCES,
   safely,
 } from "./sources";
+import { readTwinDeletions } from "./twin-deletions";
 import { frozenBuilt, frozenUnits } from "./unit-chapters";
 import { applyRules, sourceUnitsOf } from "./unit-rules";
 import type { Built, Resolve } from "./units";
@@ -210,9 +211,14 @@ export async function hearChatVoiceNotes(window: Window) {
  * The voice units from `since` on, composed once for both writers (`gather`, `syncVoiceUnits`): the conversations
  * the voice server has that end at or after it, built into conversation-days; `have`, the stored voice units they replace (of a
  * conversation read, or ending at or after `since`), read from the earliest day either begins; the frozen chapters
- * among them (`frozenUnits`).
+ * among them (`frozenUnits`). `deletions`: his, or as they would be, to see what one would change.
  */
-export async function voiceUnits(store: Store, since: Date, truth: Truth) {
+export async function voiceUnits(
+  store: Store,
+  since: Date,
+  truth: Truth,
+  deletions = deletionsNow()
+) {
   const conversations = store.transaction(() => {
     requireCaughtUp(store);
     return readConversations(store, since, voiceNames(truth));
@@ -231,7 +237,12 @@ export async function voiceUnits(store: Store, since: Date, truth: Truth) {
     built: voiceUnitsOf(
       conversations,
       new Set(chapters.map((u) => u.key)),
-      deletionsNow()
+      deletions,
+      readTwinDeletions(
+        store,
+        conversations.flatMap((c) => c.turns.map((t) => t.jobId)),
+        deletions
+      )
     ),
     chapters,
     conversations,

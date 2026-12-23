@@ -23,6 +23,11 @@ secrets live, what an attacker could do with each piece, what Life does about it
 | Text sent for summaries                                                                                                                                                                                                               | Your ChatGPT or Claude account, through Codex or Claude Code                                                                                                                                                                                | Your subscription's consumer terms                                                                                                                                                                                                |
 | Audio for the speaker re-split (11 Nov 2026), once and only with the owner's OK; a one-off step since removed, so no code sends audio to Modal now                                                                                    | Modal's GPUs, in a container's memory for its call                                                                                                                                                                                          | Kept nowhere: no Volume, logs print counts only                                                                                                                                                                                   |
 
+A call Life hears on the Mac (`voice.listensToCalls`, off until the owner turns it on) holds everyone on the call, who
+are not told. It waits in Life's machine folder until the server has it, then sits in the archive and `audio/pages/`
+like any recording, under the same transcription settings. Life's token can store pages for a `computer:` source and no
+other ([what leaves the Mac](../../SECURITY.md#what-leaves-the-mac)).
+
 The phone reads sleep and workouts from Apple Health
 only after the Settings permission request. It writes nothing to Health. Measurements go to the paired server,
 where the device token writes `/apple-health` and Life's scoped `life` token reads `GET /apple-health` only when its Apple Health source is enabled; reader and corrections tokens cannot read them.

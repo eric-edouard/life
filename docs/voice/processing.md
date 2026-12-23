@@ -492,6 +492,20 @@ visit is sent again when its departure comes. A fix carries Apple's name for whe
 phone has one. The server names a conversation's place from its most accurate named fix (`places.ts`); grouping reads the fixes for
 travel; the history answers a reader's `GET /where` and `GET /visits`.
 
+## A computer's calls
+
+While the owner has Listens to calls on, Life sends the calls it hears on the Mac as raw pages of a source
+`computer:<uuid>`, codec `computer`: 20 ms Opus packets, 16 kHz mono, each after its 2-byte length, both sides of the
+call in one track. They go through the next section's steps as a thin phone's do, except:
+
+- **Placed by `startMs`.** Each page says when it plays; the server never reads a device's clock from it. A `computer`
+  page without `startMs`, or under another kind of source, is refused (400).
+- **Its own conversations.** A turn joins a conversation of the same computer only, never the Pendant's of the same
+  minutes. Both raw recordings stay.
+- **Each transcribes its own.** A computer's audio and a Pendant's never cover each other: the Pendant hears one side of
+  the call, and the computer may miss his (a muted headset, another microphone). Life hides the words heard twice.
+- **Quiet ranges are the source's own.** A range the phone or the Pendant opened cuts the Pendant's audio, never the call.
+
 ## Phones send pages, the server decides
 
 A thin phone (first the Android app, draining an Omi) labels nothing and renders nothing. It sends its raw pages, byte
