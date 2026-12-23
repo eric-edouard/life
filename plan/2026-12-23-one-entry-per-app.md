@@ -1,64 +1,57 @@
 # One entry per app
 
-Status: [PLANNED]. Base `8d756a99e2`. Branch prefix `soc/`.
+Status: [PLANNED], reshaped after the first independent review of `342a783a08`. Base `8d756a99e2`.
 
 ## Goal
 
-The owner, 23 Dec 2026, on "how to bring down" the number of files it takes to add one more thing: "Make sure there's no regressions and functionally everything stays the same but everything is just cleaner."
+The owner, 23 Dec 2026, on bringing down how many files it takes to add one more thing: "Make sure there's no regressions and functionally everything stays the same but everything is just cleaner."
 
-Adding a chat network touches about 30 files, a data source 9 to 12 ([second audit](../docs/plans/2026-12-22-separation-of-concerns/report-2.md)). Most repeat a fact the network's or source's own entry could say. After this: about 5 for a network, about 4 plus its reader for a source.
+Adding a chat network touches about 30 files, a data source 9 to 12 ([second audit](../docs/plans/2026-12-22-separation-of-concerns/report-2.md)). Most repeat a fact the app's entry could say.
 
-**Same behaviour is the first acceptance check.** No word, order, colour, link, refusal or stored value changes. Anything found wrong on the way is reported or filed, not changed here.
+**Same behaviour is the first acceptance check.** No word, order, link, refusal or stored value changes. Anything found wrong on the way is reported or filed, not changed here.
 
 ## Shape
 
-The entry exists already: `NETWORKS` (`sources/shared/networks.ts`) for a bridged network, `Descriptor` (`sources/shared/contract.ts`) for every source. Extend those two. No new registry, no plug-in loader, no runtime discovery.
-
-- The server reads the entry at run time.
-- Files another program reads (settings JSON, Swift, Kotlin) are written from it by one generator, `scripts/gen/source-lists.ts`, with a test that fails on a stale file, as `life-icons.ts` does.
-- A layer that may not import `sources/` is given the values by its caller.
+Extend the two entries that exist: `NETWORKS` (`sources/shared/networks.ts`) for a bridged network, `Descriptor` (`sources/shared/contract.ts`) for every source. No new registry, no loader. A value that differs from the label stays its own field: nothing is derived that is not equal today.
 
 ## Proof of sameness
 
-Each PR starts with a commit that only adds a test holding today's values as literals, passing on main. Later commits may move code but not edit those literals. Lists: overview map (every field, in order), activity names and nouns, send guard decisions per network site and app name, setup words, bridge usage text, bridge process names, settings choices, Windows marks, and on the phone names, app links, reconnect words, receipt signs, colours and marks per network.
+`scripts/gates/app-lists-record.test.ts` and its `.json`, recorded on main before any change: the map as a whole and each source in 320 states, activity words, guard decisions by site and app name, process groups, settings choices, setup words, Windows marks. Moving code may not edit the `.json`. Step 2 adds the same for the phone as literals in a Swift test, the three missing reconnect links included. Both go when the plan is done, except cases worth keeping.
 
-## Steps
+## Step 1. Server (strict: send guard)
 
-### 1. Server
-
-| Today | After |
+| List | Change |
 | --- | --- |
-| `host/status/source-nodes.ts` `MAP_SOURCES`, `IMPORTED`, `UNCOUNTED`, `NEW_WORDS` | `Descriptor.overview`: about, group, icon, name if it differs from the label, noun, order; the three sets become its fields. `NOT_ON_MAP` stays derived: no `overview` |
-| `host/status/activity-words.ts` source rows of `SOURCE_NAMES`, `SAVED_NOUN` | Same descriptor field; non-source rows ("contacts", "google accounts") stay |
-| `agent-service/runtimes/send-guard.ts` site and app patterns | `NETWORKS[].guard { apps, sites }`, required; non-bridged ones (Mail, Messages, Beeper, Signal) stay in the guard |
-| `wire/settings/messaging-words.ts` `methods`, `scan` | `NETWORKS[].signIn`; assembled where the setup catalog is answered |
-| Name unions in `network-sign-in.ts`, `resource-sample.ts`, `bridge-command.ts` | `Network["name"]` |
-| `wire/settings/setting-rows.json`, two lists | Written by the generator |
-| `host/windows/overview/overview-page.ts`, `overview-draw.js` | One list of marks in the page file; the drawing file asks for a mark by name |
+| `MAP_SOURCES` (`source-nodes.ts`) | `Descriptor.map`: about, group, icon, name, noun, order, or `"not-on-map"`. Required on every descriptor and in the `satisfies` clause of `NETWORKS`, so forgetting it does not compile. The bridged noun and group are the builder's. `NOT_ON_MAP` goes |
+| `SOURCE_NAMES`, `SAVED_NOUN` (`activity-words.ts`) | A separate optional `Descriptor.activity`: name, saved noun. A bridged network's noun is "<label> conversation". Rows that are no source (contacts, Google accounts, OpenRouter) stay |
+| App and site patterns (`send-guard.ts`) | `NETWORKS[].guard { apps, sites }`, required. Mail, Messages, Beeper, Signal stay in the guard. Exact pattern sets tested. Instagram and LinkedIn keep an empty `apps` (issue #4820, item 4): closing that is a behaviour change and the owner's to pick. `networks.ts` stays free of run-time imports, tested, since the hook refuses everything if it fails to load |
+| Name unions (`network-sign-in.ts`, `resource-sample.ts`, `bridge-command.ts`) | `Network["name"]` |
+| Two `choices` arrays (`setting-rows.json`) | Written by `scripts/gen/source-lists.ts` in `SOURCE_NAMES` order, from the label or an explicit `settingsLabel` (Apple Mail, Apple Photos, Apple Notes, Agent reports). Nothing else in that file is touched; a test fails on a stale file |
+| Bridged rows in `copier-tests`, `source-query-plans`, `source-metadata-query-plans` | Built from `NETWORKS`; same expected plans, no baseline loosened |
 
-The send guard is a safety path. Its decisions stay identical, including that Instagram and LinkedIn are absent from its app names (issue #4820, item 4). The entry makes that visible as an empty list. Closing it changes behaviour, so it is the owner's to pick afterwards.
+Kept as they are: the `id` branches in `source-nodes.ts` (one source's own wording, not a list to add to), setup's sign-in words (`other` already covers an unlisted network), and the Windows mark lists and `release.yml` (their imports and names must be literal). One test compares the last two with `NETWORKS`, so a missing one is named.
 
-### 2. iPhone, Mac, Android
+## Step 2. iPhone, Mac, Android
 
-- The generator writes one Swift file in `LifeWire` and one Kotlin file: each network's name, label, app link, reconnect words.
-- `NetworkName`, `NetworkReconnectWords`, `NetworkMark`, `ContextMarkdown`, Mac `IntegrationIcon` and Android `NetworkName` read it.
-- Colours, bubble look and receipt signs are the phone's own design. They stay hand-written and keep their fallback for a network without one. They are not required to add a network.
-- `LSApplicationQueriesSchemes` must be a literal in `project.yml`: a test compares it with the generated links.
+The same generator writes the network names to one Swift file in `LifeWire` and one Kotlin file. `NetworkName` (phone, Android), `NetworkMark.ownMarks` and Mac `bundledMarks` read them, and keep their own extra rows (iMessage, Gmail and Mail as "Mail", Google, iCloud, OneDrive).
 
-### 3. The lock
+Kept by hand, as the phone's own design, each with its fallback today: colours, bubbles, receipt signs, reconnect links and words, `KnownProduct`. `ContextMarkdown` does not depend on `LifeWire` and keeps its list. `project.yml`'s link schemes stay literal; a test checks each `chatOpenOf` and `appOpenUrl` scheme that is there today is still there.
 
-- A test adds a made-up network, "pigeon", to a copy of the entries in memory and checks that the map, activity, guard, setup words and generator output all include it with no other edit.
-- `source-names.test.ts` also refuses a branch on `id`, `network` and `startsWith`, and a hand-written list of two or more network names outside `sources/` and a short reasoned allowlist.
-- `sources/README.md` "Adding a source" rewritten to the real steps, plus "Adding a chat network".
+## Step 3. The lock and the count
+
+- `source-names.test.ts` refuses a comparison with one of the `NETWORKS` names outside `sources/`, whatever the variable is called, `startsWith` included. Existing ones are fixed or listed with a reason.
+- One test loops over the real `NETWORKS`: each is on the map, in activity, in settings, in the generated files, marked on Windows and packaged.
+- `sources/README.md`: the real steps for a source and for a network.
+- Count again by tracing, and report the true number. Expected for a network: about 6 code files and a logo, plus the privacy note and docs. For a source: about 4 plus its reader.
 
 ## Not doing
 
-Cloud transcription, answer blocks, AI provider facts, a plug-in loader. Stored source names, the archive and settings values are untouched. No migration.
+Cloud transcription, answer blocks, AI provider facts, a plug-in loader, a made-up network in tests. No stored name, archive or settings value changes. No migration.
 
 ## Checks
 
-- The sameness tests, unedited after their first commit (`git log -p` on the file shows it).
-- Focused tests of each changed file, gates for layers, names and folder order, `lint:changed`.
-- Hosted: `linux` once for step 1; `apple` and the Android workflow once for step 2, since Swift and Kotlin are not built on the Mac.
-- Independent review of this plan, then of each PR. Step 1 is strict (send guard).
-- Not provable here: the installed apps and a real phone. The generated Swift reaches the phone with the next app update.
+- The record passes unedited after every commit that moves a list.
+- Focused tests of changed files, gates for layers, names, folder order and the behaviour baseline, `lint:changed`.
+- Hosted once per PR, on the final head: `linux` for step 1, `apple` and Android for step 2.
+- Independent review of each PR.
+- Not provable here: installed apps, a real phone, a Windows PC.
