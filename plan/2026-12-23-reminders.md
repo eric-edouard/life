@@ -1,4 +1,4 @@
-# [APPROVED, IN REVIEW] Reminders, and what a notification opens
+# [IMPLEMENTING] Reminders, and what a notification opens
 
 The owner, 23 Dec 2026: "hey, remind me to do this every day" must work in a chat. Several can wait at once in one main thread. Ask "has this been done?". An important one comes back, a benign one doesn't. Easy to change or stop. No spam, but a notification every minute if that is what he asks. "How do we unhobble this as much as possible, without giving too much structure?" Part of [quiet attention](2026-12-22-quiet-attention.md).
 
@@ -94,7 +94,7 @@ Each answer belongs to its own message, so three waiting reminders never mix. A 
 
 ### Keeping the thread clean
 
-- One reminder has one message at a time. Each ring is a new entry at the bottom, and the one it replaces goes. Updating the old one in place would bury it far up the thread.
+- One reminder has one message at a time. Each ring is a new entry at the bottom carrying the reminder's id. The phone keeps only the newest per reminder and the server deletes the replaced row (not through his-deletion path, which keeps every deleted id forever). The push id comes from the reminder, so notifications replace each other and an old one opens the current entry. Updating the old one in place would bury it far up the thread.
 - A benign one nobody answered leaves no trace in the thread.
 - "What are my reminders?" draws them all in the answer, each with its next time, Change and Stop. Nothing permanent on screen.
 
@@ -102,7 +102,15 @@ Each answer belongs to its own message, so three waiting reminders never mix. A 
 
 **One small record per reminder**, in the agent service's store: his words, the words to ring with, the schedule, the exact filters, the meaning, its state, a revision, and its current thread entry. An assignment can't hold this: it has one wait with no repetition, and a 24-hour default that would make "every day at 9" drift. Code moves the schedule on; no model does.
 
-**Setting one** is the main session's, on his words: set, change, stop, list.
+**Setting one** is the main session's, on his words: set, change, stop, list. It also stores, from his words, what Later means, whether an unanswered one rings again and when, and when it stops mattering. Code applies them. It is shown the open reminders at each ask, so "done" and "stop" find theirs.
+
+**Done and Later** are one phone-only write, `{reminder, revision, ring, done | later}`, safe to repeat, listed in `acts-and-sends.md`.
+
+**Time** is stored as the wall time plus "where he is" or a named zone, never only an instant, and worked out again when his zone changes. No second 9:00 on a travel day.
+
+**Computer asleep at the time:** on waking it rings once, marked late, unless it no longer matters, then moves to the next future time. Never a pile of missed rings. Until the phone rings by itself (PR 2), Life's confirmation says the computer must be on.
+
+**What he deletes** covers reminders: they are in the deletion preview, then stopped and blanked.
 
 **Ringing at an exact time uses no model.** Code writes the entry and rings. It works with the AI down, over budget or in requests-only mode.
 
@@ -110,13 +118,13 @@ Each answer belongs to its own message, so three waiting reminders never mix. A 
 
 - A fresh read-only turn under its own standing role, with one outcome: tell, quiet, or wait again. No cards, no to-do ticks, no sends, no work started. A test proves it holds no shell and no send.
 - It may act only on its own open reminder at its current revision. The main session's rule (no tools without his words) stays as it is; `isWokenOnlyByHisWords` narrows to the main session.
-- Its own cause, retried after a restart. Telling him and updating the record are one transaction, so never twice.
-- Spending stops apply. When one blocks it, he gets the prepared words instead of silence.
+- Its own cause, retried after a restart. Telling him, the push and the next time are one transaction, so never twice.
+- Spending stops apply. When one blocks it, it waits and Life says so; the prepared words are for exact times only, or a line meaning the opposite would ring.
 - In requests-only mode it is let in by the time he asked for it.
 - The main session sees the result at his next ask, so "yes, do that" works.
 - His Done is ticked by code, because it is his tap.
 
-**Ringing with the computer off:** the phone reads the schedule over the connector, sets its own notifications, and confirms the revision it holds. Life says "set on your phone" only after that. **Each ring has one ringer:** the phone once it has confirmed, Life otherwise.
+**Ringing with the computer off:** the phone reads the schedule over the connector, sets its own notifications, and confirms the revision it holds and until when (not all rings fit in 64), and that notifications are allowed. Life says "set on your phone" only after that. **Each ring has one ringer:** the phone once it has confirmed, Life otherwise.
 
 - Changed or stopped elsewhere while the phone is unreachable: the old one can still ring. Said plainly, not hidden.
 - Done or Later with no network: applied on the phone at once, sent when back.
@@ -146,7 +154,7 @@ What he sees uses the blocks that exist until he picks a design; then it is draw
 - Nine real sentences work end to end on his phone: once, daily, every minute, a place, a person, "once a month at a good moment", something with a deadline, something benign. A ninth waits for something said out loud ("when the plumber mentions the invoice, remind me to send the photos"), once with the exact words and once in other words and another language. A sentence with the same words and the opposite meaning wakes nothing.
 - All of it works on an install with no to-do list connected.
 - A reminder rings on time with the computer off.
-- One that is already done doesn't ring when the phone can be reached.
+- One that is already done doesn't ring when the phone can be reached (from PR 3: a judged look shortly before an exact time).
 - Three waiting at once: each answered from its notification, none mixed up.
 - "Stop", "make it 10" and "not on weekends" work in one sentence, with Undo.
 
@@ -164,3 +172,5 @@ What he sees uses the blocks that exist until he picks a design; then it is draw
 ## Review
 
 Independent plan review on `51bd81370a`: changes needed. Four blocking findings (who wakes, the record, the observer's handover, who rings) and the PR order, all taken.
+
+Recheck on `2f30d4c56e`: the first four closed; four gaps in PR 1 (Done and Later, replaced entries, computer asleep, deletion), all taken as written. The PR's own review checks them in the code.
