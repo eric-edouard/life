@@ -228,6 +228,10 @@ async function startLife(isControl: boolean) {
   };
 }
 
+/** Whether a request offers `CronCreate`: a tool's definition, or a line of the loadable tools' names. `ScheduleWakeup`'s help says the word too. */
+const offersCron = (body: string) =>
+  body.includes('"name":"CronCreate"') || body.includes("\\nCronCreate\\n");
+
 const isLive = BUILT !== undefined && CLAUDE !== null;
 
 test.skipIf(!isLive)(
@@ -238,9 +242,7 @@ test.skipIf(!isLive)(
       const first = await life.turn("trn_first", `${CONTEXT} ${READ}`, null);
       expect(first.heard.map((h) => h.method)).toContain(LISTEN);
       expect(first.unloads).toBe(1);
-      expect(life.models.heard.some((h) => h.body.includes("CronCreate"))).toBe(
-        true
-      );
+      expect(life.models.heard.some((h) => offersCron(h.body))).toBe(true);
     } finally {
       await life.stop();
     }
@@ -286,10 +288,8 @@ test.skipIf(!isLive)(
       expect(third.calls).toEqual(["mcp trn_third"]);
       expect(third.unloads).toBe(0);
 
-      // No scheduled-job tool was ever offered, in a tool list or by name.
-      expect(life.models.heard.some((h) => h.body.includes("CronCreate"))).toBe(
-        false
-      );
+      // No scheduled-job tool was ever offered.
+      expect(life.models.heard.some((h) => offersCron(h.body))).toBe(false);
 
       // A command left in the background ends the process, by Life's unload or T3's own stop: the next turn's greets
       // the servers anew, as the first did, so nothing of this turn acts in it.
