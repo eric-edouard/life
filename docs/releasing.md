@@ -314,8 +314,7 @@ The phone can approve an update on both platforms, and it then runs under recove
 * A pin covers fresh installs, which take the Synapse wheel built into Life.app (`bundleSynapse`) or, patched, into the Windows package (`stageWindowsSynapse`). Existing Synapse installations keep their version.
 * A Synapse update on Windows: `scripts/packaging/synapse-windows.patch` applies to the new source, `synapse-patch` and `packaged-homeserver` pass in `windows-codex.yml`, and a person reads what upstream changed in `synapse/media/filepath.py`, the check of file names a web page can ask for.
   Review installed version differences and any required security upgrade separately
-  before enabling phone approval. Keep the host desktop-only if compatibility with
-  the restored version cannot be established.
+  before publishing: nothing else keeps a release from being taken from the phone.
 * On the first release with fingerprint checks, run the production workflow manually
   before tagging. With its exact artifacts, rehearse the two commands in the publish
   job on copies using test notes for that version. Verify the signed ZIP, Full package

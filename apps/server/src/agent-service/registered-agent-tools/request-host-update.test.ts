@@ -83,6 +83,18 @@ test("only a current main-session quote can ask for one native check, never a de
       expect(requestHostUpdate(dir, now, true)).toHaveProperty("error");
     }
     expect(takeHostUpdateCheck()).toBe(false);
+    const offered = { offerId: crypto.randomUUID(), target: "1.2.4" };
+    for (const [phase, confirmOn, offer] of [
+      ["current", "phone or computer", {}],
+      ["available", "phone or computer", offered],
+      ["desktop", "computer", {}],
+      ["rolledBack", "phone or computer", {}],
+      ["rolledBack", "computer", { platform: "mac" }],
+    ] as const) {
+      writeJson(status, { ...current, ...offer, phase });
+      expect(requestHostUpdate(dir, now, true)).toMatchObject({ confirmOn });
+    }
+    expect(takeHostUpdateCheck()).toBe(true);
     for (const value of [now - MIN, now + 1, { at: now, action: "update" }]) {
       writeJson(join(dir, "check.json"), value);
       expect(takeHostUpdateCheck(dir, now)).toBe(false);

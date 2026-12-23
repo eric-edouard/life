@@ -123,9 +123,13 @@ export function requestHostUpdate(
     return { error: "An update is already in progress." };
   }
   writeJson(join(dir, "check.json"), now);
+  // A Mac offers a version it put back only at the computer (`isSuppressed`).
+  const isAtComputer =
+    current.phase === "desktop" ||
+    (current.platform === "mac" && current.phase === "rolledBack");
   return {
     state: "check_queued",
-    confirmOn: current.phase === "available" ? "phone or computer" : "computer",
+    confirmOn: isAtComputer ? "computer" : "phone or computer",
   };
 }
 
