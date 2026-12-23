@@ -30,7 +30,10 @@ import Wire
     #expect(
         parts == [
             .markdown("You owe two."), .block(.items(["card/a", "card/b"])),
-            .block(.question(.init(answers: ["Tomas", "Nora"], recommended: "Nora"))),
+            .block(
+                .questions([
+                    .init(answers: [.init(answer: "Tomas"), .init(answer: "Nora")], recommended: "Nora", isPlain: true)
+                ])),
             .markdown("Done."),
         ])
 }

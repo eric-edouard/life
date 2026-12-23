@@ -224,7 +224,11 @@ export const instructionsOf = (
     agent.power === "reads"
       ? readsLimitOf(servers)
       : // The main session delegates none (`mainHelperRefusalOf`): its long work is a worker's.
-        [agent.isMainSession === true ? undefined : DELEGATED_TASKS, LIFE_SKILLS, LIFE_WEB_PAGES]
+        [
+          agent.isMainSession === true ? undefined : DELEGATED_TASKS,
+          LIFE_SKILLS,
+          LIFE_WEB_PAGES,
+        ]
           .filter(Boolean)
           .join("\n"),
     // A second Life's owner is not whose computer this is.

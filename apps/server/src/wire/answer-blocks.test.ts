@@ -436,3 +436,52 @@ test("a question asks, settles older ones, or both; never neither", () => {
     expect(isValid(bad)).toBe(false);
   }
 });
+
+test("a question block explains answers or asks up to 4 questions, each told apart by its name", () => {
+  const isValid = (body: unknown) =>
+    !("error" in parseBlock({ json: JSON.stringify(body), kind: "question" }));
+  const answers = [
+    { answer: "16:40", why: "Arrives 19:05." },
+    { answer: "18:40" },
+  ];
+  const train = { answers, name: "Train", question: "Which train?" };
+  const hotel = { ...train, name: "Hotel", question: "Where to sleep?" };
+  for (const ok of [
+    { questions: [{ answers }] },
+    { questions: [{ answers, recommended: "16:40", several: true }] },
+    { questions: [train, hotel], settles: [{ entry: 8, name: "Car" }] },
+  ]) {
+    expect(isValid(ok)).toBe(true);
+  }
+  for (const bad of [
+    { questions: [] },
+    { questions: [train, train] },
+    { questions: [train, { ...hotel, name: "train" }] },
+    { questions: [train, { answers }] },
+    { questions: [{ ...train, name: "Train: Friday" }] },
+    { questions: [{ answers, recommended: "9:00" }] },
+    { questions: [{ answers: answers.slice(1) }] },
+    {
+      questions: ["a", "b", "c", "d", "e"].map((name) => ({ ...train, name })),
+    },
+    { answers: ["Yes", "No"], questions: [train] },
+    { questions: [train], recommended: "16:40" },
+  ]) {
+    expect(isValid(bad)).toBe(false);
+  }
+});
+
+test("one answer written twice is no choice", () => {
+  for (const body of [
+    { answers: ["Yes", "Yes"] },
+    {
+      questions: [
+        { answers: [{ answer: "Yes" }, { answer: "Yes", why: "Sure." }] },
+      ],
+    },
+  ]) {
+    expect(
+      parseBlock({ json: JSON.stringify(body), kind: "question" })
+    ).toHaveProperty("error");
+  }
+});

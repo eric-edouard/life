@@ -1,7 +1,7 @@
 {
   "agent-service-brief.v19.md": {
     "receipt": "prompts/rechecks/agent-service-brief.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage agent-service-brief: 22/22 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs)",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage agent-service-brief: 22/22 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs), one full run on 23 Dec 2026. Prompt text unchanged; re-run because agent-packet.ts changed. Two case questions were clarified first, checks unchanged: worker-subject-on-short-turn now says the JSON only carries the free-form opening, and worker-missing-quote that no tool runs.",
     "sha256": "f3609841a0be8a1df7a8fed44cf3f37a2333a3384e2e627dd0ed93f0c4456595"
   },
   "answer-first.v3.md": {
@@ -106,10 +106,10 @@
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-steer: 2/2 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs)",
     "sha256": "092938a48841e1fcab87c98e78fb919522dff2b1839ee5ee5104a057ee61300b"
   },
-  "main-session.v29.md": {
+  "main-session.v30.md": {
     "receipt": "prompts/rechecks/main-session.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session: 57/57 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs) on the third full start of this wording, 23 Dec 2026. The first two stopped at siri-answer-spoken-plainly, which said the visit was yesterday without its date; alone it passes 9 of 10, v28 10 of 10. The seven cases on who does the work passed 3 of 3 each. An earlier wording of v29 against v28 on Claude Haiku 5.5: 15 of 15 against 8 of 15.",
-    "sha256": "79bd354b8de0dcea8d0c48d0e7eb8b17ef7fbb54d0f72ea4405e4486b3f48d20"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session: 59/59 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs), one full run on 23 Dec 2026",
+    "sha256": "c4850c792552f330415b1deb6a6c7acbf2122335d6ffe121b7ddc136ebd7b188"
   },
   "matter-visual.v1.md": {
     "receipt": "prompts/rechecks/matter-visual.json",

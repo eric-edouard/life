@@ -7,6 +7,7 @@ import { sha256Hex } from "@life/server/src/core/hash";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { askOnce, llmFor } from "@life/server/src/models/llm";
 import { missingFirstRouteKeyOf } from "@life/server/src/models/runtime-auth";
+import { blockSplitter, parseBlock } from "@life/server/src/wire/answer-blocks";
 import { z } from "zod";
 
 import { parseScriptArgs } from "../shared/script-cli";
@@ -94,6 +95,52 @@ export type CaseCall = z.infer<typeof CaseCall>;
 export type LiveReceipt = z.infer<typeof Receipt>;
 export const jsonDigest = (value: unknown) => sha256Hex(JSON.stringify(value));
 
+const blockBodyIn = (text: string, kind: string): unknown => {
+  let body: unknown;
+  const splitter = blockSplitter({
+    block: (f, isOpen) => {
+      const read = isOpen || f.kind !== kind ? undefined : parseBlock(f);
+      body = read && !("error" in read) ? read.body : body;
+    },
+    words: () => undefined,
+  });
+  splitter.push(text);
+  splitter.end();
+  return body;
+};
+
+/**
+ * What a case asked, from the model's raw `text` too: a case that asks for his reply is about the reply, and one sent
+ * as he gets it, outside the JSON the case wraps it in, is the same reply (its JSON is then only a block's own).
+ */
+export const outputOf = (
+  item: StageCase,
+  output: unknown,
+  text: string
+): unknown =>
+  item.checks?.every((c) => c.path.split(".")[0] === "reply") &&
+  text !== "" &&
+  !(typeof output === "object" && output !== null && "reply" in output)
+    ? { reply: text }
+    : output;
+
+/** The words the model sent in this run (`askOnce` keeps each route's answer beside its input). */
+const sentTextIn = async (dir: string): Promise<string> => {
+  const { readdirSync } = await import("node:fs");
+  const kept = readdirSync(dir)
+    .filter((f) => f.endsWith(".json") && f !== "input.json")
+    .map((f): unknown => JSON.parse(readFileSync(join(dir, f), "utf-8")));
+  const texts = kept.flatMap((k) =>
+    typeof k === "object" &&
+    k !== null &&
+    "text" in k &&
+    typeof k.text === "string"
+      ? [k.text]
+      : []
+  );
+  return texts.length === 1 ? (texts[0] ?? "") : "";
+};
+
 /** Grade the named fabricated expectations; missing data cannot be an expected null. */
 export function casePasses(fixture: StageCase, output: unknown) {
   return (
@@ -101,6 +148,11 @@ export function casePasses(fixture: StageCase, output: unknown) {
     fixture.checks.every((check) => {
       let value = output;
       for (const key of check.path.split(".")) {
+        // `reply.question`: what a reply's last block of that kind holds, only if Life can read it as his phone gets it.
+        if (typeof value === "string") {
+          value = blockBodyIn(value, key);
+          continue;
+        }
         // `action=open`: the list's first item with that value, for answers whose order carries no meaning.
         if (Array.isArray(value) && key.includes("=")) {
           const list: unknown[] = value;
@@ -118,6 +170,7 @@ export function casePasses(fixture: StageCase, output: unknown) {
         value = (value as Record<string, unknown>)[key];
       }
       return (
+        (value !== undefined || check.not !== undefined) &&
         (Object.hasOwn(check, "equals")
           ? JSON.stringify(value) === JSON.stringify(check.equals)
           : true) &&
@@ -537,16 +590,20 @@ async function evaluateCase(
   const dir = join(LIFE_STATE_DIR, "prompt-cases", run);
   const output = transport
     ? await transport(item.input, system, item.id)
-    : await askOnce({
-        dir,
-        input: item.input,
-        llm,
-        prompt: file.replace(MD_END, ""),
-        reads: readsOf([{ source: "memory", unit: item.id }]),
-        run,
-        system,
-        timeoutMs: 120_000,
-      });
+    : outputOf(
+        item,
+        await askOnce({
+          dir,
+          input: item.input,
+          llm,
+          prompt: file.replace(MD_END, ""),
+          reads: readsOf([{ source: "memory", unit: item.id }]),
+          run,
+          system,
+          timeoutMs: 120_000,
+        }),
+        await sentTextIn(dir)
+      );
   const log = await buildCaseLog(run, file, llm, transport !== undefined);
   const call = {
     id: item.id,

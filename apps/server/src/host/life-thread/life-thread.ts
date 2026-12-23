@@ -610,7 +610,7 @@ function readThreadStorePage(
       ...entriesOf(db, { from, to, now, beforeId: o.beforeId }),
       openQuestions:
         o.before === undefined
-          ? openQuestionsOf(db, gone).map((q) => q.entry)
+          ? [...new Set(openQuestionsOf(db, gone).map((q) => q.entry))]
           : [],
       deleted:
         o.before === undefined
@@ -819,9 +819,7 @@ export async function readLifeConversation(
   lap("cards", cards.length);
   const closed = cards.filter((d) => !open.has(d.id));
   const closedReads =
-    closed.length > 0
-      ? { access: readAccessStatuses(), offers, people }
-      : null;
+    closed.length > 0 ? { access: readAccessStatuses(), offers, people } : null;
   const laterUntil = readLaterUntil(now);
   const visibleEntries = entries.filter((e) => !isGoneOf(gone, e));
   const promptSuggestion = promptSuggestionFor(visibleEntries, o.before);

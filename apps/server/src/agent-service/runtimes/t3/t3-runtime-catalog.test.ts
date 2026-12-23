@@ -111,9 +111,7 @@ test("a Claude ask runs on T3's Claude instance at its effort, with its rules gi
   expect(f.instructionsSet).toHaveLength(1);
   expect(f.instructionsSet[0]?.subject).toBe("agt_test");
   expect(f.instructionsSet[0]?.threadId).toBe(r.ref);
-  expect(f.instructionsSet[0]?.text).toMatch(
-    /^Test rules\.\n\nLife's skills/
-  );
+  expect(f.instructionsSet[0]?.text).toMatch(/^Test rules\.\n\nLife's skills/);
   expect((await claimT3Tools(r.ref, "mcp", t3BridgeSecret()))?.key).toBe(
     "trn_test_a"
   );

@@ -165,10 +165,7 @@ test("cli-owner-writes-all-forms: every OWNER_WRITES entry is refused in 4 forms
 test("cli-memory-writes-owner-only: a registered agent is refused before the call is read; the owner's own shell reaches its door", async () => {
   // Each names nothing real, so its own door refuses it and nothing is written.
   const calls: [args: string[], door: string][] = [
-    [
-      ["delete", '{"said":"that goes"}'],
-      "a deletion names refs or cuts",
-    ],
+    [["delete", '{"said":"that goes"}'], "a deletion names refs or cuts"],
     [["correct", '{"kind":"deleted"}'], "goes through `delete_from_memory`"],
     [
       ["answer-request-for-owner", "person:inf_kit", "this-is"],

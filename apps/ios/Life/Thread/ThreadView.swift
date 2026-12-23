@@ -22,6 +22,8 @@ struct ThreadView: View {
     @State private var scrollOffset = ScrollOffset()
     @State private var sentBubbleID: UUID?
     @State private var viewportHeight: CGFloat = 0
+    /// The own heights of the pinned turn whose answer asks something and of his answers under it.
+    @State private var sharedHeights: [UUID: CGFloat] = [:]
     /// The thread's height with what lies under its bars, which the composer's size never changes.
     @State private var fullHeight: CGFloat = 0
     /// The oldest turn drawn. The thread opens on its newest turns and draws earlier ones as he scrolls up, all of them for
@@ -46,6 +48,7 @@ struct ThreadView: View {
     @Environment(SyncStore.self) private var sync
     @Environment(OnboardingStore.self) private var onboarding
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
+    @Environment(\.fillAsk) private var fillAsk
 
     /// A quick answer is sent as his words.
     private var actions: BlockActions {
@@ -55,16 +58,48 @@ struct ThreadView: View {
         })
     }
 
-    /// What `turn`'s answer takes: a question that waits, whatever was said since; anything else on the latest turn alone.
+    /// What the turns' stack is called, to place a question in it.
+    static let stack = "threadStack"
+
+    /// What `turn`'s answer takes: its questions, whatever was said since; anything else on the latest turn alone.
     private func blockActions(of turn: ThreadTimeline.Turn, isLatest: Bool) -> BlockActions {
         var actions = isLatest ? self.actions : BlockActions()
-        if let asked = turn.origin == nil ? turn.response : turn.entry, thread.canAnswerQuestion(in: asked) {
-            actions.answerQuestion = { words in
-                thread.answerQuestion(
-                    in: asked, with: words, screen: cards.threadScreen(onTop: door?.askPages ?? []))
+        if let entry = asked(in: turn) {
+            let questions = thread.questions(in: entry)
+            if !questions.isEmpty {
+                actions.questions = QuestionTurn(
+                    asked: questions,
+                    answer: { question, words in
+                        thread.answerQuestion(
+                            question, in: entry, with: words, screen: cards.threadScreen(onTop: door?.askPages ?? []))
+                    },
+                    reopen: { thread.reopenQuestion($0, in: entry) },
+                    writeOwn: { fillAsk?.answer(entry, $0) },
+                    keepInView: keepAboveField)
             }
         }
         return actions
+    }
+
+    /// The entry whose answer `turn` draws.
+    private func asked(in turn: ThreadTimeline.Turn) -> ThreadEntry? {
+        turn.origin == nil ? turn.response : turn.entry
+    }
+
+    private func hasQuestions(_ line: ThreadTimeline.Line) -> Bool {
+        guard case .turn(let turn, _, _, _) = line, let entry = asked(in: turn) else { return false }
+        return !thread.questions(in: entry).isEmpty
+    }
+
+    /// Scrolls up only as far as a question's end needs to clear the field, and never past its start.
+    private func keepAboveField(_ question: CGRect) {
+        scrollOffset.question = question
+        let inset = catalog.number("thread.gutter")
+        let (top, bottom) = (question.minY + inset, question.maxY + inset + Metrics.Spacing.s)
+        let by = min(bottom - scrollOffset.top - viewportHeight, top - scrollOffset.top)
+        guard viewportHeight > 0, by > 0 else { return }
+        let target = scrollOffset.top + by
+        Motion.animate { position.scrollTo(y: target) }
     }
 
     /// A quiet line naming a day.
@@ -109,7 +144,7 @@ struct ThreadView: View {
                 UnchangedTurn(
                     turn: turn, isLatest: isLatest, isLatestAsk: isLatestAsk, isNew: turn.id == sentBubbleID,
                     isVoiceConfirmed: turn.response.map(isVoiceConfirmed) ?? false,
-                    isQuestionOpen: blockActions(of: turn, isLatest: isLatest).answerQuestion != nil,
+                    questions: asked(in: turn).map(thread.questions) ?? [],
                     gap: catalog.number("thread.speakerGap")
                 ) { turnView(turn, isLatest: isLatest, isLatestAsk: isLatestAsk) }
                 .equatable()
@@ -122,7 +157,7 @@ struct ThreadView: View {
     }
 
     /// His ask's bubble (none on a late reply or a tapped quick edit), then what Life does and says. Its
-    /// question can be answered while it waits, on any turn (`blockActions(of:isLatest:)`).
+    /// questions can be answered on any turn (`blockActions(of:isLatest:)`).
     private func turnView(
         _ turn: ThreadTimeline.Turn, isLatest: Bool, isLatestAsk: Bool
     ) -> some View {
@@ -133,6 +168,7 @@ struct ThreadView: View {
                 ThreadTurnQuestion(
                     words: entry.words, spoken: entry.spoken, isFromPendant: entry.wakeStart != nil,
                     files: entry.files ?? [],
+                    answers: thread.questionAnswered(by: entry).map { AnswerPart.plainText(of: [.markdown($0)]) },
                     state: entry.phase == .waiting
                         ? .waiting : entry.phase == .failed && entry.canAskAgain ? .failed : .sent,
                     reaction: entry.lifeReaction.flatMap(Reaction.init(rawValue:))
@@ -351,6 +387,8 @@ struct ThreadView: View {
 
     private final class ScrollOffset {
         var top: CGFloat = 0
+        /// The question last kept in view: again once the keyboard rose for his own words.
+        var question = CGRect.zero
     }
 
     private struct ScrollMetrics: Equatable {
@@ -389,8 +427,14 @@ struct ThreadView: View {
         let hiddenIDs = hiddenUnverifiedRefusalIDs
         let timeline = thread.timeline(calendar: calendar, hiding: hiddenIDs)
         let latestVisibleEntryID = thread.entries.last { !hiddenIDs.contains($0.id) }?.id
-        let pinnedLastID = scrollState.pinnedTurnID(in: timeline, jump: thread.scroll.jump?.target)
         let lines = timeline.lines
+        // Answers to the questions above keep their turn where he reads it: they share its pinned room.
+        let pinnedLastID = scrollState.pinnedTurnID(in: timeline, jump: thread.scroll.jump?.target)
+        let lastDrawn = lines.lastIndex { !$0.isSpokenWake } ?? 0
+        let sharing = lines.prefix(lastDrawn).dropFirst(timeline.lastRead ?? 0)
+        let pinnedRoom = sharing.reduce(activeMinHeight) { room, line in
+            max(0, room - (sharedHeights[line.turnID] ?? 0) - catalog.number("thread.itemGap"))
+        }
         let first = lines.firstIndex { $0.turnID == firstDrawnTurn } ?? max(0, lines.count - Self.drawnTurns)
         return ScrollView {
             VStack(alignment: .leading, spacing: catalog.number("thread.itemGap")) {
@@ -403,12 +447,20 @@ struct ThreadView: View {
                 if timeline.lines.isEmpty { empty }
                 ForEach(Array(lines.enumerated())[first...], id: \.element.turnID) { index, item in
                     let prevHasResponse = index > 0 ? lineHasVisibleResponse(timeline.lines[index - 1]) : true
-                    let isPinnedRow = item.turnID == pinnedLastID
+                    let holdsRoom = pinnedLastID != nil && index == lastDrawn
                     line(
                         item, of: timeline, latestVisibleEntryID: latestVisibleEntryID,
                         previousHadResponse: prevHasResponse
                     )
-                    .frame(minHeight: isPinnedRow ? activeMinHeight : nil, alignment: .top)
+                    .onGeometryChange(for: CGFloat.self) {
+                        $0.size.height
+                    } action: { height in
+                        guard pinnedLastID != nil,
+                            item.isUnderItsQuestions || (item.turnID == pinnedLastID && hasQuestions(item))
+                        else { return }
+                        sharedHeights[item.turnID] = height
+                    }
+                    .frame(minHeight: holdsRoom ? pinnedRoom : nil, alignment: .top)
                     .id(item.turnID)
                     .modifier(
                         PrependAnchorTracker(isAnchor: item.turnID == prependAnchorID) { isPlaced in
@@ -429,7 +481,7 @@ struct ThreadView: View {
                 Notices()
             }
             .scrollTargetLayout()
-            .coordinateSpace(name: "threadStack")
+            .coordinateSpace(name: Self.stack)
             .frame(maxWidth: Metrics.cardReadingWidth, alignment: .leading)
             .onGeometryChange(for: CGFloat.self) {
                 $0.size.width
@@ -482,10 +534,13 @@ struct ThreadView: View {
                 isAtBottom: atBottom, screensAbove: above, viewportHeight: max(visibleHeight, insetHeight),
                 isScrolledFarUp: scrolledFarUp
             )
-        } action: { _, metrics in
+        } action: { before, metrics in
             screensAbove = metrics.screensAbove
             viewportHeight = metrics.viewportHeight
             thread.isAtBottom = metrics.isAtBottom
+            if thread.replyTarget?.question != nil, metrics.viewportHeight < before.viewportHeight {
+                keepAboveField(scrollOffset.question)
+            }
             if thread.showsScrollToBottom != metrics.isScrolledFarUp {
                 thread.showsScrollToBottom = metrics.isScrolledFarUp
             }
@@ -659,7 +714,7 @@ private struct UnchangedTurn<Content: View>: View, Equatable {
     let isLatestAsk: Bool
     let isNew: Bool
     let isVoiceConfirmed: Bool
-    let isQuestionOpen: Bool
+    let questions: [AskedQuestion]
     let gap: CGFloat
     @ViewBuilder let content: () -> Content
 
@@ -667,7 +722,7 @@ private struct UnchangedTurn<Content: View>: View, Equatable {
 
     nonisolated static func == (a: Self, b: Self) -> Bool {
         a.turn == b.turn && a.isLatest == b.isLatest && a.isLatestAsk == b.isLatestAsk && a.isNew == b.isNew
-            && a.isVoiceConfirmed == b.isVoiceConfirmed && a.isQuestionOpen == b.isQuestionOpen
+            && a.isVoiceConfirmed == b.isVoiceConfirmed && a.questions == b.questions
             && a.gap == b.gap
     }
 }
