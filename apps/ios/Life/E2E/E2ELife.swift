@@ -495,6 +495,15 @@ import LifeTransport
                 }
                 Self.advance(from: step, in: held.dir)
                 return Self.json(["outcome": "signedIn", "why": "Signed in."])
+            // His card's Run once: the made-up password is refused when it says so, else the command starts and the card
+            // moves to the scenario's next step. Only the field names are logged, never a value.
+            case "/admin/run":
+                let body = request.httpBody ?? request.httpBodyStream.map(Self.read) ?? Data()
+                let fields = Self.object(body) ?? [:]
+                log(["adminRun": true, "fields": fields.keys.sorted()])
+                if fields["password"] as? String == "wrong-password" { return Self.json(["outcome": "refused"]) }
+                Self.advance(from: step, in: held.dir)
+                return Self.json(["outcome": "accepted"])
             case "/files":
                 log(["blocked_upload": url.path(), "method": request.httpMethod ?? ""])
                 return Self.json(["error": "uploads are blocked in inert E2E mode"], status: E2EReplay.forbiddenStatus)

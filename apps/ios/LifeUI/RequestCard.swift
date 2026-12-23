@@ -51,6 +51,7 @@ public struct RequestCard<People: View, Link: View, Bank: View>: View {
                 case .link(let need): link(need)
                 case .event(let rows): EventBox(rows: rows)
                 case .call(let call): CallBox(call: call, canCall: canCall)
+                case .command(let command): CommandBox(command: command)
                 case .amount(let row):
                     if case .copy(let figure, _)? = row.action {
                         AmountBox(text: row.text, copy: figure)

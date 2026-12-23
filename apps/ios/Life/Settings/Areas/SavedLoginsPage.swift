@@ -11,10 +11,13 @@ struct SavedLoginsPage: View {
     @Environment(OutsideThreadDoor.self) private var door
     /// Nil until Face ID let him see them.
     @State private var shown: [SavedLogin]?
+    /// The paired computer's password is kept here: its one row, to delete it.
+    @State private var isPasswordKept = false
 
     var body: some View {
         let count = shown?.count ?? life.savedLogins.list().count
         SettingsPageScaffold(title: "Saved logins", question: "Which sign-ins can Life use?", ask: .privacy) {
+            if isPasswordKept { passwordRow }
             VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
                 Text("Saved on this phone").font(.rowTitle).foregroundStyle(Palette.fg)
                 Text(
@@ -33,7 +36,33 @@ struct SavedLoginsPage: View {
             SettingsGroupTitle(title: "1Password").padding(.top, Metrics.Spacing.l)
             OnePasswordPart()
         }
+        .onAppear { isPasswordKept = life.isMacPasswordKept }
         .onDisappear { shown = nil }
+    }
+
+    private var passwordRow: some View {
+        HStack(spacing: Metrics.Spacing.m) {
+            Glyph(.lock, size: 20).foregroundStyle(Palette.fg).frame(width: Metrics.tapTarget)
+                .accessibilityHidden(true)
+            SettingsRowWords(title: "Computer password", detail: "Kept on this phone for Run once", isFlagged: false)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            GlassKey(title: "Delete", action: confirmDeletePassword)
+                .accessibilityLabel("Delete the computer password")
+        }
+        .frame(minHeight: Metrics.Settings.row)
+    }
+
+    private func confirmDeletePassword() {
+        door.open(
+            .confirm(
+                .init(
+                    title: "Delete the computer password?",
+                    message: "You type it again the next time you run something.",
+                    action: "Delete", isDestructive: true
+                ) {
+                    if let link = life.pairedComputer { life.macPassword.forget(link) }
+                    isPasswordKept = life.isMacPasswordKept
+                }))
     }
 
     private func row(_ login: SavedLogin) -> some View {

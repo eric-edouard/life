@@ -11,6 +11,7 @@ import SwiftUI
 struct AskInProgressState {
     var ticked: Set<String>?
     var isSigningIn = false
+    var isApprovingRun = false
     var signInMatches: [SiteSignIn.Match] = []
     var signInMatchesError: String?
     var isLoadingMatches = false
@@ -190,6 +191,8 @@ struct AskActionsSection: View {
         // His sign-in form open: its own Sign in stands in for the card's.
         let options = (requestForOwner.isMultiSelect ? look.answers.filter { $0.plainNo == true } : look.answers)
             .filter { !(inProgress.isSigningIn && ask.isAnswerable && $0.signsIn == true) }
+            // The admin form's own Run once stands in for the card's.
+            .filter { !(inProgress.isApprovingRun && ask.isAnswerable && $0.runsAdmin == true) }
         let multi =
             requestForOwner.isMultiSelect ? [AnswerPills.Answer(id: AppPillID.donePicks, label: GlanceCopy.done)] : []
         let signInNetwork = ask.isAnswerable && door != nil ? requestForOwner.phoneSignInNetwork : nil
@@ -305,7 +308,9 @@ struct AskActionsSection: View {
                 if id == AppPillID.donePicks { return (id: id, label: GlanceCopy.done) }
                 let option = requestForOwner.options.first { $0.id == id }
                 // A send Life never saw go keeps its own words, never "Sent".
-                let isUnsent = id == picked && option?.outgoing == true && ask.closed?.sent == nil
+                // A command he approved is not "Done" until the computer says so: the card's header says how it goes.
+                let isUnsent =
+                    option?.runsAdmin == true || (id == picked && option?.outgoing == true && ask.closed?.sent == nil)
                 return (
                     id: id,
                     label: isUnsent ? option.map(look.label) ?? GlanceCopy.done : option?.doneLabel ?? GlanceCopy.done
@@ -337,9 +342,20 @@ struct AskActionsSection: View {
                     inProgress.selectedMatch = nil
                     return inProgress.isSigningIn.toggle()
                 }
+                // Run once opens its form: only the computer's password, accepted by macOS, answers it.
+                if requestForOwner.options.contains(where: { $0.id == id && $0.runsAdmin == true }) {
+                    inProgress.isApprovingRun = true
+                    return
+                }
                 answer(id)
             }
         )
+        if inProgress.isApprovingRun, ask.isAnswerable,
+            let command = requestForOwner.needs?.compactMap(\.adminCommand).first
+        {
+            AdminForm(requestForOwner: requestForOwner, command: command)
+                .appears(Motion.fade)
+        }
         if inProgress.isSigningIn, ask.isAnswerable,
             let need = requestForOwner.needs?.first(where: { $0.kind == .signin })
         {

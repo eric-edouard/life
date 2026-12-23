@@ -1,0 +1,87 @@
+import LifeTransport
+import LifeUI
+import LifeWire
+import MacLink
+import SwiftUI
+
+/// An admin command card's approval (Vault plan, section 4), under the command it shows. The first time he types the
+/// computer's password, then Face ID, then it is sent; later Face ID reads the one this phone keeps. The field is
+/// emptied on send, on close and when the app leaves the front. How the command ended comes back on the card.
+struct AdminForm: View {
+    let requestForOwner: RequestForOwner
+    let command: AdminCommand
+    @Environment(LifeStore.self) private var life
+    @Environment(\.scenePhase) private var scenePhase
+
+    @State private var password = ""
+    @State private var isKept = false
+    @State private var isBusy = false
+    @State private var said: String?
+    /// The Life the form was opened for: the password goes there or nowhere.
+    @State private var paired: PairedLife?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+            if !isKept {
+                SignInField(prompt: "Mac password", text: $password, content: .password, isSecret: true)
+                    .onSubmit(run)
+                    .accessibilityIdentifier(AID.adminPassword(requestForOwner.ref))
+            }
+            Button(action: run) {
+                if isBusy { Spinner(size: .small) } else { Text("Run once") }
+            }
+            .buttonStyle(.pill(.filled, size: .compact))
+            .disabled(!canRun)
+            .accessibilityIdentifier(AID.adminRun(requestForOwner.ref))
+            if let said {
+                Text(said).font(.line).foregroundStyle(Palette.flag)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier(AID.adminSaid(requestForOwner.ref))
+            }
+            Text(note).font(.line).foregroundStyle(Palette.muted)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .onAppear {
+            guard paired == nil else { return }
+            paired = life.pairedLife
+            isKept = life.isMacPasswordKept
+            // With one kept, his tap on Run once is enough: Face ID asks at once.
+            if isKept { run() }
+        }
+        .onDisappear { password = "" }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background { password = "" }
+        }
+    }
+
+    private var note: String {
+        if isKept { return "Used once on \(command.computer). Kept on this phone behind Face ID." }
+        return life.macPassword.canKeep
+            ? "Used once on \(command.computer), then kept on this phone behind Face ID."
+            : "Used once on \(command.computer). This phone has no Face ID, so it isn't kept."
+    }
+
+    private var canRun: Bool { !isBusy && (isKept || !password.isEmpty) && !life.isOutOfReach && paired != nil }
+
+    private func run() {
+        guard canRun, let paired else { return }
+        let typed = isKept ? nil : password
+        password = ""
+        (isBusy, said) = (true, nil)
+        Task {
+            defer { isBusy = false }
+            do {
+                switch try await life.runAsAdmin(
+                    requestForOwner, typed: typed, computer: command.computer, for: paired)
+                {
+                case .sent(.accepted), .notSent: break
+                case .sent(.refused): said = "\(command.computer) didn't accept that password."
+                case .sent(.notAsked): said = "macOS didn't ask for the password, so nothing ran."
+                }
+            } catch {
+                said = MCPError.of(error).reason
+            }
+            isKept = life.isMacPasswordKept
+        }
+    }
+}

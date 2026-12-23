@@ -38,6 +38,9 @@ import Security
         (try? await LAContext().evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)) ?? false
     }
 
+    /// Whether an accepted password can be kept here: only behind Face ID or Touch ID.
+    public var canKeep: Bool { hasBiometry() }
+
     /// Whether this phone keeps the password of the computer with this link id: attributes alone, no Face ID.
     public func isKept(for link: String) -> Bool { links().contains(link) }
 

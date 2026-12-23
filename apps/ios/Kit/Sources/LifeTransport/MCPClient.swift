@@ -295,6 +295,15 @@ public struct MCPClient: Sendable {
         return try JSONDecoder.json().decode(SiteSignIn.Answer.self, from: data)
     }
 
+    /// His "Run once" (`POST /admin/run`): macOS checks the password, then the computer answers at once. A refusal comes
+    /// back in Life's own words.
+    func runAsAdmin(_ form: AdminRun.Form, for target: PairingTarget) async throws -> AdminRun.Answer {
+        let data = try await files(
+            method: "POST", path: "admin/run", body: try JSONEncoder().encode(form), type: "application/json",
+            timeout: 120, for: target)
+        return try JSONDecoder.json().decode(AdminRun.Answer.self, from: data)
+    }
+
     /// Saved logins matching an open sign-in card (`POST /sign-in/matches`). Never cached on disk.
     func signInMatches(_ body: SiteSignIn.MatchesRequest, for target: PairingTarget)
         async throws -> SiteSignIn.MatchesAnswer
@@ -434,11 +443,12 @@ public struct MCPClient: Sendable {
             case 401:
                 guard attempt == 0 else { throw MCPError.notPaired }
                 bearer = try await session.refreshed(rejecting: bearer, of: pairing)
-            // His sign-in, vault and unlock refusals are Life's own words (`sign-in-routes.ts`, `vault-routes.ts`,
-            // `unlock-routes.ts`, `backup-routes.ts`): never secrets.
+            // His sign-in, admin, vault and unlock refusals are Life's own words (`sign-in-routes.ts`, `admin-routes.ts`,
+            // `vault-routes.ts`, `unlock-routes.ts`, `backup-routes.ts`): never secrets.
             case let status
             where
-                (path.hasPrefix("sign-in") || path.hasPrefix("vault/") || path.hasPrefix("unlock/")
+                (path.hasPrefix("sign-in") || path.hasPrefix("admin/") || path.hasPrefix("vault/")
+                || path.hasPrefix("unlock/")
                 || path.hasPrefix("backup"))
                 && [400, 403, 409, 413].contains(status):
                 throw MCPError.failed(words(data))

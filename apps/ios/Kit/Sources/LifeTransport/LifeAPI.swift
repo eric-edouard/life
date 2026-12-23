@@ -152,6 +152,8 @@ public protocol LifeAPI: Sendable {
         -> WebAddressProof.Answer
     /// His card's sign-in form (`POST /sign-in`): what the site showed.
     func signIn(_ form: SiteSignIn.Form, for target: PairingTarget) async throws -> SiteSignIn.Answer
+    /// His "Run once" on an admin command card (`POST /admin/run`).
+    func runAsAdmin(_ form: AdminRun.Form, for target: PairingTarget) async throws -> AdminRun.Answer
     /// The one-use code a sign-in waits on (`POST /sign-in/code`): what the site showed.
     func enterSignInCode(_ code: SiteSignIn.Code, for target: PairingTarget) async throws -> SiteSignIn.Answer
     /// Saved logins matching an open sign-in card (`POST /sign-in/matches`).
@@ -543,6 +545,10 @@ public struct MCPLifeAPI: LifeAPI {
 
     public func signIn(_ form: SiteSignIn.Form, for target: PairingTarget) async throws -> SiteSignIn.Answer {
         try await client.signIn(form, path: "sign-in", for: target)
+    }
+
+    public func runAsAdmin(_ form: AdminRun.Form, for target: PairingTarget) async throws -> AdminRun.Answer {
+        try await client.runAsAdmin(form, for: target)
     }
 
     public func enterSignInCode(_ code: SiteSignIn.Code, for target: PairingTarget) async throws -> SiteSignIn.Answer {

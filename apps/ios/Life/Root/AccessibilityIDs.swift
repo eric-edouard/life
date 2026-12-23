@@ -112,6 +112,9 @@ enum AID {
     static func signInMatch(_ ref: String, _ itemId: String) -> String { "ask.signIn.match.\(ref).\(itemId)" }
     static func signInVerify(_ ref: String) -> String { "ask.signIn.verify.\(ref)" }
     static func signInSaid(_ ref: String) -> String { "ask.signIn.said.\(ref)" }
+    static func adminPassword(_ ref: String) -> String { "ask.admin.password.\(ref)" }
+    static func adminRun(_ ref: String) -> String { "ask.admin.run.\(ref)" }
+    static func adminSaid(_ ref: String) -> String { "ask.admin.said.\(ref)" }
     static func askHandEdit(_ ref: String) -> String { "ask.handEdit.\(ref)" }
     static func askChange(_ ref: String) -> String { "ask.change.\(ref)" }
     // A draft's answer bar (`DraftAnswerBar`), by its card; its Send and Later are `askAnswer`s

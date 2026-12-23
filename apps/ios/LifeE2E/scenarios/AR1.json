@@ -1,0 +1,37 @@
+{
+  "name": "Run one command as administrator from a card",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_life_conversation": "e2e/opening.json"
+      }
+    },
+    {
+      "reads": {
+        "read_life_conversation": "e2e/opening/admin.json"
+      }
+    },
+    {
+      "reads": {
+        "read_life_conversation": "e2e/opening/admin_running.json"
+      }
+    },
+    {
+      "reads": {
+        "read_life_conversation": "e2e/opening/admin_done.json"
+      }
+    },
+    {
+      "reads": {
+        "read_life_conversation": "e2e/opening/admin_failed.json"
+      }
+    }
+  ],
+  "answers": [],
+  "items": [
+    "dec_000000000001"
+  ]
+}
