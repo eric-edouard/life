@@ -453,7 +453,7 @@ const namedInStepOf = (
 const onlyPartyOf = (m: MatterId, { byId, people }: Ctx) => {
   const named = currentStepsOf(m.steps).map((s) => namedInStepOf(s, byId));
   if (named.includes(undefined)) {
-    return;
+    return undefined;
   }
   const refs = new Set(
     [...matterPeopleOf(m), ...named.flatMap((r) => r ?? [])].map((ref) =>

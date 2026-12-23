@@ -167,7 +167,9 @@ export const currentStepsOf = <
 >(
   steps: readonly S[]
 ): S[] => {
-  const actionable = steps.filter((s) => s.kind && isActionable(s.kind));
+  const actionable = steps.filter(
+    (s) => s.kind !== undefined && isActionable(s.kind)
+  );
   return actionable.length > 0
     ? actionable.filter((s) => !isEnded(s))
     : [...steps];
