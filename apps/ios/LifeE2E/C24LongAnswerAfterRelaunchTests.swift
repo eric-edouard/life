@@ -65,6 +65,8 @@ import XCTest
     internal func testALateReplyReachesItsOldQuestion() {
         launch("LongAnswer")
         poll("the thread read") { self.isInView(self.kept) }
+        // The rows settle just after they are first drawn: a tap before that lands beside the button.
+        Thread.sleep(forTimeInterval: 1)
         app.buttons["Where did I park?"].firstMatch.tap()
         poll("his old question") { self.isInView(self.app.staticTexts["Where did I park?"]) }
         Thread.sleep(forTimeInterval: 2)
