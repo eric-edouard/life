@@ -342,11 +342,16 @@ test("the pendant: speech by its time, stopped speech to text, no contact, no ph
   const voice = integration("voice", "working", { id: "pendant" });
   const speech = (state: Integration["state"]) =>
     integration("voice", state, { id: "voice" });
-  const pendant = (i: Integration, s: Integration["state"] = "working") =>
+  const pendant = (
+    i: Integration,
+    s: Integration["state"] = "working",
+    isVoiceRead = false
+  ) =>
     OverviewNode.parse(
       sourceNodesOf(
         read({
           integrations: [i, speech(s)],
+          isVoiceRead,
           speech: { conversations: 3, ms: 8_040_000 },
         }),
         new Set(["voice"])
@@ -362,6 +367,12 @@ test("the pendant: speech by its time, stopped speech to text, no contact, no ph
     kind: "retry",
     part: "voiceRefresh",
   });
+  // One check missed on a busy computer, while Life still reads what it hears: not stopped.
+  expect(looks(pendant(voice, "broken", true))).toEqual([
+    "unknown",
+    "Slow to answer",
+    null,
+  ]);
   // The phone is blamed only when it is the cause.
   expect(
     [PHONE_SILENT_WHY, "Can't read what the pendant heard."].map((why) => {

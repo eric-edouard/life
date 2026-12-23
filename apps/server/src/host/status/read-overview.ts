@@ -19,6 +19,7 @@ import { isOn } from "../../core/outputs";
 import { AGENT_SERVICE_PARKED } from "../../core/paths";
 import { systemZone } from "../../core/platform";
 import { settings } from "../../core/settings";
+import { nowCountOf } from "../../memory/asks/opening-part";
 import { hiddenSourcesNow } from "../../memory/corrections/hidden-sources";
 import {
   readLatestMatterChanges,
@@ -429,7 +430,8 @@ export const OVERVIEW_READS = {
   people: async () => (await readPeople()).truth.people.length,
   spending: () => readPaidThisMonth(),
   today: readToday,
-  waiting: async () => (await readInboxRequestsForOwner()).length,
+  // The number on his phone's badge: his own steps and what can wait are in the inbox, not in it.
+  waiting: async () => nowCountOf(await readInboxRequestsForOwner()),
   work: readAgentWork,
 };
 type Read<T> = () => Promise<T | undefined> | T | undefined;
@@ -554,6 +556,7 @@ export function createOverview(
         }),
         ...(imports && { imports }),
         ...(integrations && { integrations }),
+        isVoiceRead: jobs?.watcher === "ok",
         host,
         now,
         ...(today?.screen && {

@@ -57,6 +57,8 @@ export interface SourcesRead {
   now: Date;
   screen?: { devices: number; ms: number };
   speech?: { conversations: number; ms: number };
+  /** Whether Life read what the voice server heard within its last minutes: then one check it missed is a busy computer. */
+  isVoiceRead?: boolean;
   /** The sources whose count failed: whether Life holds anything of them is not known. */
   uncounted?: readonly string[];
   transcriber: "hybrid" | "local" | "mai";
@@ -436,6 +438,14 @@ function pendantStateOf(one: One, speech: Integration | undefined): State {
     return {
       ...offStateOf(one),
       action: page("Connect a phone", "pair"),
+    };
+  }
+  if (speech?.state === "broken" && r.isVoiceRead === true) {
+    return {
+      action: null,
+      health: "unknown",
+      line: "Slow to answer",
+      status: "Speech to text is slow to answer. Recordings wait safely.",
     };
   }
   if (speech?.state === "broken") {
