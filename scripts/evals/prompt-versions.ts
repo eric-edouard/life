@@ -144,7 +144,8 @@ const sentTextIn = async (dir: string): Promise<string> => {
 /** Grade the named fabricated expectations; missing data cannot be an expected null. */
 export function casePasses(fixture: StageCase, output: unknown) {
   return (
-    (fixture.checks?.length ?? 0) > 0 &&
+    fixture.checks !== undefined &&
+    fixture.checks.length > 0 &&
     fixture.checks.every((check) => {
       let value = output;
       for (const key of check.path.split(".")) {
