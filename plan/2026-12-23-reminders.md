@@ -1,4 +1,4 @@
-# [PROPOSED] Reminders, and what a notification opens
+# [APPROVED, IN REVIEW] Reminders, and what a notification opens
 
 The owner, 23 Dec 2026: "hey, remind me to do this every day" must work in a chat. Several can wait at once in one main thread. Ask "has this been done?". An important one comes back, a benign one doesn't. Easy to change or stop. No spam, but a notification every minute if that is what he asks. "How do we unhobble this as much as possible, without giving too much structure?" Part of [quiet attention](2026-12-22-quiet-attention.md).
 
@@ -35,8 +35,30 @@ The owner, 23 Dec: it must also wait for things that come from transcription, an
 
 - **Works today for his agents:** a wait on a recorded conversation, by person, by words or by a time window, and on a call that ended (`conversation.recorded`, `call.ended`).
 - **Missing:** his main session can't set it, and its tool help names only a place or a time. The help is fixed first; reminders give it the wait itself.
-- **Its limits, said plainly when he asks:** Life hears it minutes after the conversation closes, not while he is talking. Words are matched as written, so a waking agent reads the conversation and judges the meaning before telling him. Who said it is not part of the match.
+- **Its limits, said plainly when he asks:** Life hears it minutes after the conversation closes, not while he is talking. A wait on words matches them as written and can't tell who spoke; a wait on meaning (next) can.
 - A reminder can be asked by voice like anything else: "Hey Life, remind me…" already reaches the main session.
+
+### Meaning as well as words
+
+The owner, 23 Dec: "we could do both, right? Because we do have a meaning embedder, and that runs continuously." Both, yes; but the reader that understands is another one.
+
+- **The embedder** (local) gives every new text its vector right after indexing, and every 10 minutes. It ranks by closeness, so "the plumber sent the invoice" and "the plumber forgot the invoice" look alike. Good for search, wrong as a trigger.
+- **The attention observer** already reads new messages, mail and ended conversations with a real model, as they arrive: speech in any language, who said it, and what it means. **It takes the meaning waits.**
+
+How:
+
+1. A wait can be words of his ("the plumber says the invoice is ready"), beside the exact filters (time, place, person, `text_matches`). The model setting it picks either, or both.
+2. The observer is shown the open meaning waits with each batch it reads anyway, and returns which one an item meets, citing the line. Code checks the wait is open and the line was shown, then queues the wake once. It is the second of the two ways words may already choose a wake (`agent-service.md`); the words never become an instruction.
+3. The main session wakes, reads around the line and judges before telling him.
+4. No open meaning wait: nothing changes, nothing costs more.
+
+What to get right:
+
+- **A new wait must not trigger a re-read.** Changing his instructions reopens a month of items (`rulesPrintOf`). Waits stay out of that print: they look forward, from when they were set.
+- **What the observer skips today:** a conversation he didn't speak in, a group that never names him (held for the night), text dropped by rule. While a meaning wait is open, what it could match is let through for that wait alone, never to open matters.
+- **Delay:** a conversation ends after 5 quiet minutes, then waits its turn. Two clean cases on his Mac took 27 and 43 minutes while a large re-read was running. Target: under 10 minutes. Measure new speech from its end to its read, and don't let a pass over old items hold it up.
+- **A long conversation is read only when it ends.** While a meaning wait is open, read its settled part as it goes, about every 10 minutes. Second step, only if the measured delay is a problem in real use.
+- Not built: a second reader, vectors as a trigger, a similarity threshold.
 
 ### Two authors, one notification
 
@@ -80,6 +102,7 @@ Each answer belongs to its own message, so three waiting reminders never mix. A 
 | Need | Already there | New |
 |---|---|---|
 | Wait for a time, place, message, payment | The agents' waits and event channels | The main session may set one |
+| Understand what was said or written | The attention observer, already reading | It sees the open meaning waits and names the one met |
 | Wake Life | The agent service's turns | A turn on words he said earlier: it may read, speak to him, tick his to-do and set its next wait. It never sends, never starts work he didn't ask for |
 | Reach his phone | Ids-only push, words fetched by the phone | One kind for a reminder, with Done, Later and reply |
 | Ring on time with the computer off | Nothing | The phone schedules the exact times itself |
@@ -97,6 +120,7 @@ Each answer belongs to its own message, so three waiting reminders never mix. A 
 ## Order
 
 1. The main session can wait and wake; the reminder reaches the phone through the push that exists; Done, Later and words. "Tell now" uses the same path.
+   Then the observer takes meaning waits.
 2. The phone rings exact times by itself.
 3. Drawn as designed: notification, thread, card, matter, the list on request.
 
@@ -104,7 +128,7 @@ The three holes of quiet attention come first. Designs run in parallel and he pi
 
 ## Done when
 
-- Nine real sentences work end to end on his phone: once, daily, every minute, a place, a person, "once a month at a good moment", something with a deadline, something benign. A ninth waits for something said out loud ("when the plumber mentions the invoice, remind me to send the photos").
+- Nine real sentences work end to end on his phone: once, daily, every minute, a place, a person, "once a month at a good moment", something with a deadline, something benign. A ninth waits for something said out loud ("when the plumber mentions the invoice, remind me to send the photos"), once with the exact words and once in other words and another language. A sentence with the same words and the opposite meaning wakes nothing.
 - All of it works on an install with no to-do list connected.
 - A reminder rings on time with the computer off.
 - One that is already done doesn't ring when the phone can be reached.
