@@ -1,6 +1,7 @@
 package com.ericedouard.life.pendant
 
 import java.util.TreeSet
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.ReceiveChannel
@@ -76,7 +77,6 @@ class LimitlessCopies(
     }
 
     private val reassembler = Reassembler()
-    private var hasReplied = false
 
     /** Came and not stored yet. */
     private val waiting = mutableListOf<LimitlessPage>()
@@ -97,8 +97,6 @@ class LimitlessCopies(
             // Set on each link: without it, a Pendant that started again would not record.
             device.send(LimitlessCommand.SetClock(now()))
             val info = ask(device, LimitlessCommand.DeviceInfo) { (it as? LimitlessMessage.Info)?.info }
-            // One bonded with another device leaves this phone unanswered.
-            if (!hasReplied) throw NoAnswer()
             beginLife(info)
             while (true) copyLife(device, settled)
         } finally {
@@ -121,6 +119,7 @@ class LimitlessCopies(
     /** Copies one life of its flash. Returns when it turns out to have been cleared: its numbers began again. */
     private suspend fun copyLife(device: LimitlessDevice, settled: () -> Unit) {
         waiting.clear()
+        // One bonded with another device leaves this phone unanswered here.
         val storage = status(device, null)
         val pages = Pages(storage.oldest, storage.newest)
         clockFrom = maxOf(storage.oldest, storage.newest + 1)
@@ -181,7 +180,8 @@ class LimitlessCopies(
 
     /** Stores each page as it is sealed, until it is time to look again or he asks; false on a cleared flash. */
     private suspend fun holdUntilNextLook(device: LimitlessDevice, pages: Pages): Boolean = coroutineScope {
-        val look = launch { store.nextCopy.pause(LinkKeeper.COPY_EVERY_MILLIS, watchedMillis()) }
+        // Undispatched: what he asks from here on is never taken for asked during the copy.
+        val look = launch(start = CoroutineStart.UNDISPATCHED) { store.nextCopy.pause(LinkKeeper.COPY_EVERY_MILLIS, watchedMillis()) }
         try {
             rest()
             while (look.isActive) {
@@ -281,7 +281,6 @@ class LimitlessCopies(
         while (true) {
             val left = (until - System.nanoTime()) / 1_000_000
             val message = (if (left > 0) next(device, left) else null) ?: return null
-            hasReplied = true
             take(message, pages)
             answer(message)?.let { return it }
         }
