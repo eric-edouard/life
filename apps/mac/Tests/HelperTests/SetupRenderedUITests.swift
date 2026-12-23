@@ -372,7 +372,7 @@ internal struct SetupRenderedUITests {
         await RenderedSetupHarness.pump(hosting)
         #expect(setup.paired)
         // Setup ends here: the last page is the overview's, `overview-setup-end`.
-        #expect(setup.closingState == .connected)
+        await FakeOverview.eventually("setup ends") { setup.closingState == .connected }
         #expect(setup.pairCheckNote == nil)
     }
 

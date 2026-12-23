@@ -51,11 +51,13 @@ final class Quitting {
     /// macOS asks Life to end. The Dock's Quit is his: it goes through `quit()`. Anything else ends Life at once.
     func reply(
         to event: NSAppleEventDescriptor?,
-        senderOf: (pid_t) -> String? = { NSRunningApplication(processIdentifier: $0)?.bundleIdentifier }
+        senderOf: (NSAppleEventDescriptor) -> String? = { event in
+            event.attributeDescriptor(forKeyword: keySenderPIDAttr)
+                .flatMap { NSRunningApplication(processIdentifier: $0.int32Value)?.bundleIdentifier }
+        }
     ) -> NSApplication.TerminateReply {
         guard !isQuitting, let event, event.eventClass == kCoreEventClass, event.eventID == kAEQuitApplication,
-            let sender = event.attributeDescriptor(forKeyword: keySenderPIDAttr)?.int32Value,
-            senderOf(sender) == "com.apple.dock"
+            senderOf(event) == "com.apple.dock"
         else { return .terminateNow }
         quit()
         return .terminateCancel
