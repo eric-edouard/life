@@ -31,7 +31,7 @@ object PendantStep : SetupStep {
 
     @Composable override fun Content(app: App, leave: () -> Unit) {
         var pick by rememberSaveable { mutableStateOf(Pick.Omi) }
-        val status by app.store.pendant.status.collectAsStateWithLifecycle()
+        val isSyncOn by app.store.pendant.syncOn.collectAsStateWithLifecycle()
         val sync = LocalSyncSwitch.current
         OptionCards(
             listOf(
@@ -50,8 +50,8 @@ object PendantStep : SetupStep {
             Pick.Omi -> {
                 QuietNote("Once it’s paired, Life copies your Omi’s recordings to this phone and sends them to your computer.")
                 when {
-                    status.syncing -> OmiPicker(sync, picked = app.setup::refresh)
-                    sync.isRefused -> OpenSettings("nearby devices")
+                    sync.access.needsSettings(isSyncOn) -> OpenSettings("nearby devices")
+                    isSyncOn -> OmiPicker(sync, picked = app.setup::refresh)
                     else -> Pill("Look for my Omi", primary = true, Modifier.fillMaxWidth()) { sync.set(true) }
                 }
             }

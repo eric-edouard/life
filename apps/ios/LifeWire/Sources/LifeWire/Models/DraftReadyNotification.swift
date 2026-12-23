@@ -85,6 +85,11 @@ public enum DraftReadyNotification {
 
     public static func title(to name: String) -> String { "Draft for \(name) is ready" }
 
+    /// His own title over the usual one: it cannot displace the recipient from the start of a sendable preview.
+    public static func title(_ own: String, over usual: String, to name: String) -> String {
+        own.hasPrefix(usual) ? own : "\(name) · \(own)"
+    }
+
     /// Who the draft is for, read back from a title shown (`title(to:)`): the name is kept nowhere else. Nil for any
     /// other title.
     public static func name(inTitle title: String) -> String? {

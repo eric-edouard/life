@@ -181,7 +181,7 @@ class Outbox(dir: File, private val sync: (File, FileOutputStream) -> Unit = { _
         /** One upload's worth, so what the server confirmed leaves the count at once. */
         const val SEGMENT = Uploader.MAX_PAGES
 
-        private const val MIN_FREE_BYTES = 16L shl 20
+        internal const val MIN_FREE_BYTES = 16L shl 20
 
         /** The source `file`'s records go to. */
         fun sourceOf(file: File) = file.nameWithoutExtension.substringAfter('-')

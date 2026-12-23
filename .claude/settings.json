@@ -9,5 +9,19 @@
   },
   "enabledPlugins": {
     "floorplan@floorplan": true
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "perl \"$CLAUDE_PROJECT_DIR/tools/heavy-guard.pl\" || exit 0",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
   }
 }

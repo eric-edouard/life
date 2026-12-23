@@ -270,6 +270,7 @@ export const NON_IMPORT_EDGES: Record<string, string[]> = {
     "./scripts/gates/heavy-lane-push.test.ts",
     "./scripts/gates/heavy-lane-memory.test.ts",
   ],
+  "tools/heavy-guard.pl": ["./scripts/gates/heavy-guard.test.ts"],
   "tools/memory-guard.sh": ["./scripts/gates/memory-guard.test.ts"],
   "scripts/doors/publication_test.py": publicationTests,
   "scripts/doors/publication.py": publicationTests,

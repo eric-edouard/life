@@ -71,6 +71,7 @@
       "state": "unknown"
     },
     "open": null,
+    "partyKind": "person",
     "person": "person:ben",
     "personNotify": {
       "notify": null,
@@ -108,6 +109,7 @@
       "replyTo": null,
       "sender": {
         "name": "Ben",
+        "partyKind": "person",
         "picture": {
           "id": "p_ben"
         },
@@ -136,6 +138,7 @@
       "replyTo": null,
       "sender": {
         "name": "Ben",
+        "partyKind": "person",
         "picture": {
           "id": "p_ben"
         },
@@ -182,6 +185,7 @@
       "replyTo": null,
       "sender": {
         "name": "Ben",
+        "partyKind": "person",
         "picture": {
           "id": "p_ben"
         },
@@ -239,6 +243,7 @@
       "replyTo": null,
       "sender": {
         "name": "Ben",
+        "partyKind": "person",
         "picture": {
           "id": "p_ben"
         },

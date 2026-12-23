@@ -19,7 +19,6 @@ import com.ericedouard.life.settings.SettingsModel
 import com.ericedouard.life.settings.isOn
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -35,8 +34,9 @@ class SyncSwitch(
     /** Has Android watch for the Omi at this address. */
     private val watch: (String) -> Unit,
 ) {
-    /** Nearby devices refused, and Android asks no more: only its Settings can allow it. */
-    var isRefused by mutableStateOf(false)
+    /** Nearby devices, for the Pendant page and setup alike. Read again as he comes back: he may have changed it in
+     * Android's Settings. */
+    var access by mutableStateOf(if (isGranted()) NearbyAccess.Allowed else NearbyAccess.NotAsked)
         private set
 
     /** His tap on it in Settings asks for the permissions first, as his tap in Recorder does. Called, it ends that. */
@@ -65,13 +65,17 @@ class SyncSwitch(
 
     /** Whether Nearby devices was granted; `isForGood`: Android asks no more. Refused, sync is off in Life too. */
     fun answered(isGranted: Boolean, isForGood: Boolean = false) {
-        isRefused = !isGranted && isForGood
+        access = when {
+            isGranted -> NearbyAccess.Allowed
+            isForGood -> NearbyAccess.Refused
+            else -> NearbyAccess.NotAsked
+        }
         hold(isGranted)
     }
 
-    /** Back in the app: he may have allowed Nearby devices in Android's Settings. */
+    /** Back in the app. */
     fun cameBack() {
-        if (isRefused && isGranted()) isRefused = false
+        if (isGranted()) access = NearbyAccess.Allowed else if (access == NearbyAccess.Allowed) access = NearbyAccess.NotAsked
     }
 
     /** The Omi he picked: the only one ever copied from. */
@@ -150,7 +154,7 @@ class SyncSwitch(
             SyncService.start(activity)
             UploadWorker.start(activity, now = true)
             store.scope.launch(Dispatchers.IO) {
-                store.pendant.status.update { it.copy(queued = store.outbox.count) }
+                store.pendant.change { it.copy(queued = store.outbox.count, phoneFree = activity.filesDir.usableSpace) }
                 if (!SyncService.mayRun(activity)) store.pendantAlerts.phoneLetGo()
                 store.pendantAlerts.phoneStorage(activity.filesDir.usableSpace)
                 if (store.outbox.hasRoom()) store.pendantAlerts.saved(true)

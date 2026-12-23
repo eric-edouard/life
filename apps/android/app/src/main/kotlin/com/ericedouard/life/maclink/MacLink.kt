@@ -201,7 +201,10 @@ class MacLink(
         builder.applyMinimal()
         builder.relayMode(relay(url))
         builder.secretKey(key)
-        return builder.bind()
+        // One that never ends would be held, and every later request would wait on it.
+        val started = now()
+        return scope.inTime(DIAL_MILLIS, late = { bound: Endpoint -> bound.shutdown() }) { builder.bind() }?.also { log("bound in ${now() - started} ms") }
+            ?: throw MacLinkUnreachable().also { log("not bound in ${now() - started} ms") }
     }
 
     private suspend fun dial(from: Endpoint, address: MacLinkAddress, alpn: ByteArray): Connection {
@@ -244,5 +247,16 @@ class MacLink(
         /** Whether the computer closed the connection as "not paired" (its reason, mac-link.ts). */
         internal fun isNotPaired(connection: Connection, error: Throwable?) =
             "not paired" in "${connection.closeReason()} ${error?.message}"
+    }
+}
+
+/** What `make` gives within `millis`, else null. What it gives once nobody waits any more goes to `late`, so it is never left open. */
+internal suspend fun <T : Any> CoroutineScope.inTime(millis: Long, late: suspend (T) -> Unit, make: suspend () -> T): T? {
+    val made = async { make() }
+    var isTaken = false
+    try {
+        return withTimeoutOrNull(millis) { made.await() }.also { isTaken = it != null }
+    } finally {
+        if (!isTaken) this@inTime.launch { runCatching { late(made.await()) } }
     }
 }

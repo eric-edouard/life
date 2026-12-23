@@ -50,6 +50,13 @@ extension LifeStore {
         }
     }
 
+    /// One setup step he doesn't need, or needs again.
+    func changeSkippedSetupStep(_ id: String, isSkipped: Bool) async -> String? {
+        await write({ try await $0.changeSkippedSetupStep(id, isSkipped: isSkipped) }) {
+            await self.refreshSettings()
+        }
+    }
+
     /// His automation level, or the Undo of an earlier one: what stands now and what puts it back, or Life's reason.
     func changeAutomation(_ request: SettingChangeRequest) async -> (change: AutomationChange?, failure: String?) {
         if let why = whyOutOfReach { return (nil, why) }

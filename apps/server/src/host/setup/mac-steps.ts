@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 
 import { readAgentChoices } from "../../agent-service-reads/agent-choices";
@@ -13,10 +14,11 @@ import { notDone } from "../../core/refused";
 import { refuseOutwardInCopy } from "../../core/replay";
 import { readOpenRouterKey } from "../../core/secret";
 import type { Settings } from "../../core/settings";
-import { isBackupOn, settings } from "../../core/settings";
+import { settings } from "../../core/settings";
 import type { AccessStatuses } from "../../memory/asks/access";
 import { readAccessStatuses } from "../../memory/asks/access";
 import { readOwnerEntry } from "../../memory/identity/read-truth";
+import { OBSERVATIONS } from "../../memory/store/memory-paths";
 import { SOURCES } from "../../memory/units/sources";
 import { matrixService } from "../../sources/matrix/matrix-service";
 import { NETWORKS } from "../../sources/shared/networks";
@@ -33,7 +35,6 @@ import { hasPairedPhone } from "../connector/oauth-store";
 import type { IntegrationState } from "../integrations/integration-health";
 import { isWorkingOrConnecting } from "../integrations/integration-health";
 import { integrationsNow } from "../integrations/integrations";
-import { readBackupTarget } from "../platform/backup-target";
 import { effectiveVoiceTranscriberOf } from "../platform/computer";
 import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
 import { readAccessNow } from "../platform/mac-access";
@@ -43,6 +44,8 @@ import {
   UNLOCK_PAUSED,
 } from "../platform/unlock-mac";
 import { clearDisplayProbes } from "../settings/display-probes";
+import type { SetupStepFact } from "./shared-setup-facts";
+import { readBackupStep, readReachStep } from "./shared-setup-facts";
 
 // The Mac steps on this computer (`wire/settings/mac-step-catalog.ts`): each one's status, read live, and `openMacSetupStep`, the one way
 // his phone, Ask Life and the terminal open one: setup's page in Life.app (its `life-setup://<page>` link) or Windows'
@@ -128,17 +131,9 @@ export const readAccess = async (): Promise<AccessStatuses> => {
   }
 };
 
-/** The backup's step: set with a password Life reads (done), set without one (broken), or not set. */
-async function readMacBackupStatus(current: Settings): Promise<MacStepStatus> {
-  if (!current.backup) {
-    return "needed";
-  }
-  // Paused is configured, not a missing setup step; do not run its password command.
-  if (!isBackupOn(current)) {
-    return "done";
-  }
-  return (await readBackupTarget()) ? "done" : "broken";
-}
+/** A shared fact as a Mac step says it: what he turned off leaves nothing to do there. */
+const statusOf = ({ state }: SetupStepFact): MacStepStatus =>
+  state === "broken" || state === "needed" ? state : "done";
 
 /**
  * Each step's status now, by id: from the integrations (the AI, Google, each network), the voice server's key, the
@@ -157,7 +152,8 @@ export async function readMacStepStatuses(
       needsSignIn?: boolean;
     }[]
   > = integrationsNow,
-  isAdded = matrixService.isBridgeAdded
+  isAdded = matrixService.isBridgeAdded,
+  hasLearned = () => existsSync(OBSERVATIONS)
 ) {
   // Each read only when a step asks for it: the integrations are the slow one.
   const needs = (is: (s: MacStep) => boolean) => steps.some(is);
@@ -175,7 +171,7 @@ export async function readMacStepStatuses(
       ? readAccess()
       : undefined,
     needs((s): boolean => s.id === "backup")
-      ? readMacBackupStatus(currentSettings)
+      ? readBackupStep(currentSettings, new Date(now)).then(statusOf)
       : ("needed" as const),
     needs((s): boolean => s.id === "power")
       ? hostPlatform.power.read()
@@ -186,14 +182,17 @@ export async function readMacStepStatuses(
   ]);
   const stateOf = (id: string) =>
     macStepStatusOf(integrations.find((i) => i.id === id)?.state);
-  const { connector } = currentSettings;
   const opened = readJson<Opened>(OPENED) ?? {};
   const readNow = (s: MacStep): MacStepStatus => {
     if (s.permission) {
       return access?.statuses[s.permission] === "done" ? "done" : "needed";
     }
     switch (s.id) {
-      case "ai":
+      case "ai": {
+        // Life already learned something with it: it stopped, rather than was never set up.
+        const status = stateOf(s.id);
+        return status === "needed" && hasLearned() ? "broken" : status;
+      }
       case "google": {
         return stateOf(s.id);
       }
@@ -207,7 +206,11 @@ export async function readMacStepStatuses(
         return hasPairedPhone() ? "done" : "needed";
       }
       case "power": {
-        return power?.isGranted === true ? "done" : "needed";
+        // Off is his choice, not setup left undone: a computer that may sleep needs no grant.
+        return currentSettings.host?.neverSleep === false ||
+          power?.isGranted === true
+          ? "done"
+          : "needed";
       }
       case "computer_screen": {
         // Off is his choice, and a hand or voice he refused leaves only its own part off: neither is asked for again. Any
@@ -228,7 +231,7 @@ export async function readMacStepStatuses(
         return "needed";
       }
       case "reach": {
-        return connector ? "done" : "needed";
+        return statusOf(readReachStep());
       }
       case "agents": {
         // Done once T3 offers his agents an account to run on (`AgentChoices`, written from T3's catalog).

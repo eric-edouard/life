@@ -87,7 +87,7 @@ private fun PhoneActions(app: App) {
     val brand = Brand.current
     val pendant by app.store.pendant.status.collectAsStateWithLifecycle()
     val state = when {
-        pendant.uploadError != null -> "Needs you"
+        pendant.needsHim -> "Needs you"
         pendant.syncing -> "Syncing"
         else -> "Sync off"
     }

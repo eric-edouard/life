@@ -6,8 +6,11 @@ import { join } from "node:path";
 import { forgetCached } from "../../core/cached";
 import { Engine } from "../../core/engine";
 import { writeJson } from "../../core/files";
+import { FLASH_MODEL } from "../../core/model-selection";
+import { SECRETS, writeSignInKey } from "../../core/secret";
 import { appHere, SOURCES } from "../../memory/units/sources";
-import { providerOf } from "../../models/llm";
+import { askOnce, providerOf, readEngineCheck } from "../../models/llm";
+import type { CallReads } from "../../models/model-call";
 import { writeCopierCheckpoint } from "../../sources/archive/archive-checkpoints";
 import { archiveCheckpointPath } from "../../sources/archive/archived";
 import { hasCopiedGmail } from "../../sources/mail/gmail-copy";
@@ -652,6 +655,93 @@ test("openrouter-zero-vs-unknown-credits: unset key or online null/zero credits 
   expect(isUnread({ credits: null, keySet: true, online: true })).toBe(true);
   expect(isUnread({ credits: null, keySet: false, online: true })).toBe(false);
   expect(isUnread({ credits: 0, keySet: true, online: true })).toBe(false);
+});
+
+test("ai-key-refused: a 401 says the key is refused; a 403, a 5xx or a timeout says nothing of it", async () => {
+  const terms = providerOf("openrouter").integration;
+  const was = process.env.OPENROUTER_API_KEY;
+  process.env.OPENROUTER_API_KEY = "sk-or-made-up";
+  const fetched = spyOn(globalThis, "fetch");
+  const readWith = async (status: number | "timeout") => {
+    fetched.mockImplementation((() =>
+      status === "timeout"
+        ? Promise.reject(new DOMException("made up", "TimeoutError"))
+        : Promise.resolve(new Response("{}", { status }))) as never);
+    const check = await readEngineCheck("openrouter");
+    const facts = aiFactsOf({ ...check, online: true }, terms);
+    const isUnread = facts.requirements.some((r) => r.isUnread === true);
+    return { isUnread, state: integrationHealthOf(facts).state };
+  };
+  try {
+    expect(await readWith(401)).toEqual({ isUnread: false, state: "broken" });
+    // A 403 is a key that works and may not read the balance: an organisation's.
+    for (const status of [403, 500, 503, "timeout"] as const) {
+      expect(await readWith(status)).toEqual({
+        isUnread: true,
+        state: "waiting_on_user",
+      });
+    }
+  } finally {
+    fetched.mockRestore();
+    if (was === undefined) {
+      delete process.env.OPENROUTER_API_KEY;
+    } else {
+      process.env.OPENROUTER_API_KEY = was;
+    }
+  }
+});
+
+test("ai-key-signed-in-again: a newer saved key is the one checked and called with, over the key Life started with", async () => {
+  const terms = providerOf("openrouter").integration;
+  const was = process.env.OPENROUTER_API_KEY;
+  process.env.OPENROUTER_API_KEY = "sk-or-stale";
+  const calledWith: (string | null)[] = [];
+  const fetched = spyOn(globalThis, "fetch").mockImplementation(((
+    url: string,
+    init?: RequestInit
+  ) => {
+    const key = new Headers(init?.headers).get("authorization");
+    if (url.endsWith("/chat/completions")) {
+      calledWith.push(key);
+    }
+    return Promise.resolve(
+      key === "Bearer sk-or-stale"
+        ? new Response("{}", { status: 401 })
+        : Response.json({ data: { total_credits: 10, total_usage: 1 } })
+    );
+  }) as never);
+  const stateNow = async () =>
+    integrationHealthOf(aiFactsOf(await readEngineCheck("openrouter"), terms))
+      .state;
+  const call = () =>
+    askOnce({
+      dir: mkdtempSync(join(tmpdir(), "life-key-")),
+      input: {},
+      llm: { engine: "openrouter", model: `${FLASH_MODEL}@deepinfra/fp8` },
+      prompt: "eval-judge.v4",
+      reads: { memory: 1 } as CallReads,
+      run: "r",
+    }).catch(() => undefined);
+  try {
+    expect(await stateNow()).toBe("broken");
+    await call();
+    writeSignInKey("OPENROUTER_API_KEY", "sk-or-new");
+    expect(await stateNow()).toBe("working");
+    await call();
+    expect(calledWith[0]).toBe("Bearer sk-or-stale");
+    expect(calledWith.at(-1)).toBe("Bearer sk-or-new");
+    // Saved alone, with none in the environment, it is set too.
+    delete process.env.OPENROUTER_API_KEY;
+    expect(await stateNow()).toBe("working");
+  } finally {
+    fetched.mockRestore();
+    rmSync(SECRETS.signInKeys, { force: true });
+    if (was === undefined) {
+      delete process.env.OPENROUTER_API_KEY;
+    } else {
+      process.env.OPENROUTER_API_KEY = was;
+    }
+  }
 });
 
 test("WhatsApp needs a link for both reading and sending, with phone recovery after installation", async () => {

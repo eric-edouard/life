@@ -5,6 +5,7 @@ import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.MCPClient
+import com.ericedouard.life.settings.PhoneSettings
 import com.ericedouard.life.settings.PhoneSettings.Companion.ANDROID_SYNC_ON
 import com.ericedouard.life.settings.SettingsModel
 import kotlinx.coroutines.CoroutineScope
@@ -176,18 +177,41 @@ class SyncSwitchTest {
         assertEquals(0, asks)
     }
 
-    /** Refused for good, then allowed in Android's Settings: the way to ask is back. */
-    @Test fun allowedInAndroidsSettingsItIsNoLongerRefused() = runBlocking<Unit> {
+    /** The Pendant page and setup's step both send him to Android's Settings, or neither does. Else their button asks. */
+    private fun App.sendsToSettings(): Boolean {
+        val page = PendantReading.of(pendant.status.value, hasPendant = false, pendant.isSyncOn, sync.access, PhoneSettings(), now = 0).problems
+        return sync.access.needsSettings(pendant.isSyncOn).also { assertEquals("the page says as setup does", it, PendantProblem.NotAllowed in page) }
+    }
+
+    @Test fun nearbyDevicesRefusedTakenBackOrAllowedIsSaidTheSameOnThePageAndInSetup() = runBlocking<Unit> {
         isGranted = false
-        val sync = app().sync
-        sync.answered(isGranted = false)
-        assertFalse("Android asks once more", sync.isRefused)
-        sync.answered(isGranted = false, isForGood = true)
-        sync.cameBack()
-        assertTrue(sync.isRefused)
+        val app = app()
+        assertFalse("never asked", app.sendsToSettings())
+        app.sync.answered(isGranted = false)
+        app.sync.cameBack()
+        assertEquals(NearbyAccess.NotAsked, app.sync.access)
+        assertFalse("refused once, Android asks again", app.sendsToSettings())
+        app.sync.answered(isGranted = false, isForGood = true)
+        app.sync.cameBack()
+        assertTrue("refused for good", app.sendsToSettings())
+        // Allowed in Android's Settings: his next tap asks nothing, and turns sync on.
         isGranted = true
-        sync.cameBack()
-        assertFalse(sync.isRefused)
+        app.sync.cameBack()
+        assertEquals(NearbyAccess.Allowed, app.sync.access)
+        assertFalse(app.sendsToSettings() || app.pendant.isSyncOn)
+        app.sync.answered(isGranted = true)
+        assertFalse(app.sendsToSettings())
+        assertTrue(app.pendant.isSyncOn)
+        settled()
+        // Taken back there with sync on: Android ends the app, and it starts again; or it is still there.
+        isGranted = false
+        val again = app()
+        app.sync.cameBack()
+        for (one in listOf(app, again)) assertTrue("taken back later", one.pendant.isSyncOn && one.sendsToSettings())
+        isGranted = true
+        again.sync.cameBack()
+        assertFalse(again.sendsToSettings())
+        assertTrue("sync was never turned off", again.pendant.isSyncOn)
         settled()
     }
 

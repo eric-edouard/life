@@ -149,6 +149,17 @@ describe("remembering a LINE login", () => {
     expect(starts).toBe(0);
   });
 
+  test("an app he stopped using is never signed back in", async () => {
+    remember();
+    at(11 * MIN);
+    await signBackIn(
+      () => undefined,
+      () => false
+    );
+    expect(starts).toBe(0);
+    expect(existsSync(SECRETS.networkForms)).toBe(true);
+  });
+
   test("the watcher signs a signed-out LINE back in; a PIN not confirmed leaves the card; he confirms the next", async () => {
     remember();
     let linked = 0;
