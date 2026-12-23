@@ -5,7 +5,7 @@
 // It adds no testers and targets only the internal group "Pilots" (no external beta or beta app review).
 import { join } from "node:path";
 
-import { clock } from "@life/server/src/core/clock";
+import { clock, SECOND } from "@life/server/src/core/clock";
 import { gitOut } from "@life/server/src/core/git";
 import { execOk } from "@life/server/src/core/proc";
 
@@ -51,6 +51,40 @@ interface BuildAndPublishOptions {
   sourceDir: string;
   target: PilotsTarget;
 }
+
+/**
+ * Uploads the IPA, then checks Apple until the build is in Pilots, has failed, or 30 minutes pass. `asc publish --ipa`
+ * can't do this wait: it compares build numbers as text, and Apple drops the leading zero of one pinned before 10:00
+ * UTC, so it held the release lane until its timeout. The caller's own check decides the outcome.
+ */
+const uploadToPilots = async (
+  runAsc: AscRunner,
+  upload: Parameters<typeof finishPilotsDelivery>[1] & { ipaPath: string },
+  pollEvery = 30 * SECOND
+): Promise<void> => {
+  const { ipaPath, ...target } = upload;
+  await runAsc(
+    [
+      "builds",
+      "upload",
+      "--app",
+      target.appId,
+      "--ipa",
+      ipaPath,
+      "--build-number",
+      target.buildNumber,
+    ],
+    RELEASE_TIMEOUT
+  );
+  for (let waited = 0; waited < RELEASE_TIMEOUT; waited += pollEvery) {
+    // A failed read is no answer: the bytes are at Apple, so look again.
+    const seen = await finishPilotsDelivery(runAsc, target).catch(
+      () => undefined
+    );
+    if (seen?.outcome === "confirmed" || seen?.outcome === "failed") return;
+    await Bun.sleep(pollEvery);
+  }
+};
 
 /**
  * Unlocks distribution signing, generates the Xcode project, archives from `sourceDir`, retains & verifies dSYMs
@@ -123,25 +157,13 @@ const archiveExportAndPublish = async (
     // Durable attempted receipt with pinned build number is written strictly before any bytes upload to ASC.
     await options.beforeUpload();
 
-    await runAsc(
-      [
-        "publish",
-        "testflight",
-        "--app",
-        options.target.appId,
-        "--group",
-        options.target.groupId,
-        "--wait",
-        "--ipa",
-        ipaPath,
-        "--build-number",
-        options.buildNumber,
-        ...(options.notes !== undefined && options.notes !== ""
-          ? ["--test-notes", options.notes, "--locale", "en-US"]
-          : []),
-      ],
-      RELEASE_TIMEOUT
-    );
+    await uploadToPilots(runAsc, {
+      appId: options.target.appId,
+      buildNumber: options.buildNumber,
+      groupId: options.target.groupId,
+      ipaPath,
+      notes: options.notes,
+    });
   });
 };
 
@@ -403,4 +425,4 @@ if (import.meta.main) {
 }
 
 export type { BuildAndPublishOptions };
-export { archiveExportAndPublish };
+export { archiveExportAndPublish, uploadToPilots };
