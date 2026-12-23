@@ -15,9 +15,13 @@ import com.ericedouard.life.connector.readDesignCatalog
 import com.ericedouard.life.evidence.EvidencePage
 import com.ericedouard.life.evidence.EvidenceReads
 import com.ericedouard.life.maclink.AppMacLink
+import com.ericedouard.life.onboarding.Setup
 import com.ericedouard.life.pairing.PairOffer
 import com.ericedouard.life.pairing.PairingModel
 import com.ericedouard.life.pendant.PendantPage
+import com.ericedouard.life.pendant.PendantStep
+import com.ericedouard.life.settings.PhoneSettings
+import com.ericedouard.life.settings.SettingSave
 import com.ericedouard.life.settings.SettingsPage
 import com.ericedouard.life.shell.LifeRef
 import com.ericedouard.life.shell.LinkAction
@@ -26,6 +30,7 @@ import com.ericedouard.life.shell.ScreenLink
 import com.ericedouard.life.shell.Tab
 import com.ericedouard.life.shell.TabbedPages
 import com.ericedouard.life.thread.EntryToShow
+import com.ericedouard.life.thread.NotificationsStep
 import com.ericedouard.life.thread.ThreadModel
 import com.ericedouard.life.toasts.Toast
 import com.ericedouard.life.toasts.Toasts
@@ -36,6 +41,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonPrimitive
 
 /** What the app holds while it runs, kept through a rotation, a fold or a resize: its models, its pages, its toasts. */
 class App(application: Application) : AndroidViewModel(application) {
@@ -44,9 +50,14 @@ class App(application: Application) : AndroidViewModel(application) {
     val toasts = Toasts()
     val thread = ThreadModel(store::api, store.answers, viewModelScope, store.reads) { pairingId, page ->
         // An ask may end after he left the app, or behind a page: only the thread in front tells him.
-        if (pages.isThreadInFront) withContext(Dispatchers.IO) { store.told.shown(pairingId, page) }
+        if (pages.isThreadInFront && !setup.record.isOpen) withContext(Dispatchers.IO) { store.told.shown(pairingId, page) }
     }
     val pairing = PairingModel(store.pairing, AppMacLink.of(application), viewModelScope, readThread = ::paired)
+
+    /** Setup's steps, in the order they are asked: a feature adds its own here. */
+    val setup: Setup = Setup(
+        listOf(NotificationsStep, PendantStep), { store.setup.record }, { store.setup.record = it }, isDone = { it.isDone(this) },
+    )
 
     private val drafts = mutableMapOf<String, TextFieldState>()
 
@@ -62,9 +73,14 @@ class App(application: Application) : AndroidViewModel(application) {
         private set
 
     init {
+        if (store.pairing.load() != null) setup.begin()
         // Life no longer knows this phone: nothing of it stays, on screen or on disk.
         viewModelScope.launch {
             store.pairing.status.map { it.isPairedWithLife }.distinctUntilChanged().drop(1).collect { if (!it) forget() }
+        }
+        // Said on another phone, or in Settings.
+        viewModelScope.launch {
+            store.settings.phone.map { it.hasNoPendant }.distinctUntilChanged().collect { it?.let(setup::setNoPendant) }
         }
         // A link nobody said yes to goes as Settings closes. One he did goes on, and says how it ended.
         viewModelScope.launch {
@@ -97,12 +113,30 @@ class App(application: Application) : AndroidViewModel(application) {
     /** Paired with Life, perhaps another: every page of the last one closes but Settings, which says how pairing goes.
      * Why his thread did not read, or null. */
     private suspend fun paired(): String? {
+        // First, before anything waits: following his sync switch would ask for a permission of its own.
+        setup.begin()
         val isOnSettings = pages.isOpen(SettingsPage)
         forget()
         if (isOnSettings) pages.open(SettingsPage)
         viewModelScope.launch { store.settingsModel.refresh() }
         viewModelScope.launch { readLook() }
         return if (thread.refresh()) null else thread.problem
+    }
+
+    /** "Open Life" at setup's end: his thread, whatever was open behind. */
+    fun finishSetup() {
+        pages.closeAll()
+        setup.close()
+        refresh()
+    }
+
+    /** Whether he has no pendant, for Life too (`phone.noPendant`), so it stops asking about one. */
+    fun sayNoPendant(hasNone: Boolean) {
+        setup.setNoPendant(hasNone)
+        store.scope.launch {
+            val save = store.settingsModel.save(PhoneSettings.NO_PENDANT, JsonPrimitive(hasNone))
+            if (save is SettingSave.Refused || save is SettingSave.Unknown) toasts.say("Your computer wasn’t told about your pendant.")
+        }
     }
 
     private suspend fun forget() {
@@ -160,6 +194,7 @@ class App(application: Application) : AndroidViewModel(application) {
             return
         }
         val endpoint = store.pairing.load()?.endpoint ?: return
+        if (action != LinkAction.Ignore) setup.makeWay()
         when (action) {
             is LinkAction.Open ->
                 if (action.isForAnotherPairing(endpoint)) toasts.say("That link is from another pairing.")

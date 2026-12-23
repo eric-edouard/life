@@ -22,7 +22,7 @@ on a push to main that touches the app or what it reads (its `paths`).
 One package per feature under `com.ericedouard.life`, so a feature is added as files, not as edits to shared ones:
 
 - `<feature>/`: its `…Route.kt` (its pages, wired to `App`), its screen, its model, its `…Store.kt`. Today `thread`, `cards`,
-  `inbox`, `messaging`, `evidence` (what a `life:` ref names, in Life's words), `pairing`, `pendant` and `settings`. What drains
+  `inbox`, `messaging`, `onboarding`, `evidence` (what a `life:` ref names, in Life's words), `pairing`, `pendant` and `settings`. What drains
   and uploads the pendant's records (`SyncService`, `Omi`, `OmiDrain`, `Outbox`, `Uploader`, `Bands`, `BootReceiver`) and
   `Pairing.kt` stand beside `Store`, in no package of their own.
 - `answers/` decides what is sent in his name, and draws nothing: a card's shapes and rules, its answer, the queue, its words.
@@ -57,6 +57,16 @@ more case of `App.openRef`.
   (`Brand`, checked against `assets/brand/tokens.css`); colours are never Material's own.
 - Every icon button has a spoken name, every heading is one, a gesture has a spoken action too, and what stands side by
   side stacks in large text (`isLargeText`). Haptics go through `LocalHapticFeedback`, which his switch turns off.
+
+## Setup
+
+- Setup opens once, at the first pairing, in place of the tabs (`onboarding/`): `Setup` holds which steps are left and the
+  way through them, `SetupRecord` what he answered, kept by the phone and not the pairing.
+- A feature adds its step as a `SetupStep` in its own package, listed in `App.setup`. It says only what the app does
+  today, and uses `AskPermission` for a permission: Android asks twice, then only its Settings can allow it.
+- "Not now" leaves a step in Inbox's "Set up your phone"; "Not now" from there is for good. A permission is asked by its
+  step alone, never beside another.
+- On an empty thread Life asks its first question; words sent under it go from the screen `INTERVIEW_TAB`.
 
 ## Worth knowing
 
@@ -145,9 +155,9 @@ more case of `App.openRef`.
 ## Hand check on a real phone
 
 1. Enable USB debugging on the phone, plug it in, then `adb install -r app/build/outputs/apk/debug/app-debug.apk`.
-2. Open Life, tap "Pair with Life", then "Scan the code" (or "Paste the link"), confirm "Pair this phone". The thread loads once Life is
-   paired; an emulator reaches a Life on the Mac with `adb reverse` and a loopback link.
-3. Tap the pendant at the top, then "Start syncing" and grant Nearby devices and Notifications. Keep the Omi near the phone and away from any other
+2. Open Life, tap "Pair with Life", then "Scan the code" (or "Paste the link"), confirm "Pair this phone". Setup opens once Life is
+   paired, then the thread; an emulator reaches a Life on the Mac with `adb reverse` and a loopback link.
+3. In setup allow Notifications, then pick Omi, "Look for my Omi", grant Nearby devices and pair yours (or later: the pendant at the top, "Start syncing"). Keep the Omi near the phone and away from any other
    phone's Omi app.
 4. Record a minute on the Omi, wait for a cycle (up to 5 minutes): the page says "Drained N records", Queue goes to 0
    and Last upload shows the time.

@@ -30,7 +30,7 @@ import com.ericedouard.life.ui.small
 /** Ask Life, the one field under the thread, Inbox and a card: his words, sent with the button or not at all. On a card
  * it says what it speaks about. Its words are kept while he looks elsewhere, and until Life is free to take them. */
 @Composable
-fun AskField(app: App, from: AskedFrom) {
+fun AskField(app: App, from: AskedFrom, sent: () -> Unit = {}) {
     val brand = Brand.current
     val haptics = LocalHapticFeedback.current
     val subject = from.open.orEmpty()
@@ -55,6 +55,7 @@ fun AskField(app: App, from: AskedFrom) {
                     haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                     app.thread.ask(words.trim().toString(), from)
                     draft.clearText()
+                    sent()
                 }
             }
         }

@@ -5,6 +5,9 @@ import android.content.Intent
 import androidx.activity.ComponentActivity
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.ericedouard.life.Store
@@ -27,6 +30,10 @@ class SyncSwitch(
     private val askPermissions: () -> Unit,
 ) {
     private var isHisTap = true
+
+    /** Nearby devices refused, and Android asks no more: only its Settings can allow it. */
+    var isRefused by mutableStateOf(false)
+        private set
 
     /** His tap on it in Settings asks for the permissions first, as his tap in Recorder does. Called, it ends that. */
     val release: () -> Unit = settings.carryOut(ANDROID_SYNC_ON) { set(it.isOn) }
@@ -82,17 +89,14 @@ class SyncSwitch(
                 store.pendant, store.settingsModel, store.scope,
                 start = { activity.startForegroundService(service) }, stop = { activity.stopService(service) },
                 askPermissions = {
-                    permissions.launch(
-                        arrayOf(
-                            Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT,
-                            Manifest.permission.POST_NOTIFICATIONS,
-                        ),
-                    )
+                    // Notifications are setup's to ask (`NotificationsStep`): the service runs without its own showing.
+                    permissions.launch(arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT))
                 },
             )
             permissions = activity.registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-                // Notifications are optional: the service runs without its notification showing.
-                sync.answered(it[Manifest.permission.BLUETOOTH_SCAN] == true && it[Manifest.permission.BLUETOOTH_CONNECT] == true)
+                val isGranted = it[Manifest.permission.BLUETOOTH_SCAN] == true && it[Manifest.permission.BLUETOOTH_CONNECT] == true
+                sync.isRefused = !isGranted && !activity.shouldShowRequestPermissionRationale(Manifest.permission.BLUETOOTH_CONNECT)
+                sync.answered(isGranted)
             }
             activity.lifecycle.addObserver(LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_DESTROY) sync.release() })
             return sync

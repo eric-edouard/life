@@ -42,7 +42,7 @@ import com.ericedouard.life.ui.title
 @Composable
 fun ThreadScreen(
     model: ThreadModel, padding: PaddingValues, entryToShow: EntryToShow?, wasShown: (Boolean) -> Unit,
-    openCard: (String) -> Unit, tryAgain: () -> Unit,
+    openCard: (String) -> Unit, tryAgain: () -> Unit, interview: (@Composable () -> Unit)?,
 ) {
     val brand = Brand.current
     val design = LocalDesign.current
@@ -88,6 +88,7 @@ fun ThreadScreen(
                     is ThreadItem.OwnerRequest -> CardRow(item.item, model.answers) { openCard(item.item.ref) }
                 }
             }
+            interview?.let { item(key = "interview") { it() } }
             val greeting = page?.opening?.greeting?.takeIf { it.isNotEmpty() }
             val subtitle = page?.opening?.subtitle?.takeIf { it.isNotEmpty() }
             if (greeting != null || subtitle != null) {

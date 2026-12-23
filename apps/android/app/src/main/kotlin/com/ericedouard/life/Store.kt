@@ -9,6 +9,7 @@ import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.connector.answerRequestForOwner
 import com.ericedouard.life.maclink.AppMacLink
 import com.ericedouard.life.maclink.KeystoreSeal
+import com.ericedouard.life.onboarding.SetupStore
 import com.ericedouard.life.pairing.Half
 import com.ericedouard.life.pairing.PairingStore
 import com.ericedouard.life.pendant.PendantStore
@@ -31,6 +32,7 @@ class Store(context: Context) {
     private val notices = SystemThreadNotices(context)
     val pairing = PairingStore(prefs, KeystoreSeal("pairing"), left = notices::clear)
     val pendant = PendantStore(prefs)
+    val setup = SetupStore(prefs)
     val reads = ReadCache(File(context.filesDir, "reads"), isUnread = { Half.Life in pairing.status.value.unread }) { pairing.load()?.pairingId }
     val told = ToldStore(prefs, pairing, notices)
     val settings = SettingsStore(prefs)

@@ -77,6 +77,30 @@ class ConnectorTest {
         assertTrue(failure { api.readSettings() } is LifeError.Failed)
     }
 
+    /** Setup's one switch over Life's two reports: on only when both are, and both change in one call. */
+    @Test fun theReportsToTheDeveloperAreOneSwitch() = runBlocking {
+        val credentials = life.pair()
+        val api = LifeAPI(MCPClient(FakeLife.Memory(credentials)), credentials.pairingId)
+        fun reports(analytics: Boolean, diagnostics: Boolean) {
+            val rows = mapOf("reporting.analytics" to analytics, "reporting.diagnostics" to diagnostics).map { (key, value) ->
+                """{"key":"$key","label":"Reports","section":"privacy","value":$value,"isChanged":false}"""
+            }
+            life.answer = { """{"version":"v1","sections":[],"settings":$rows}""" }
+        }
+        reports(analytics = true, diagnostics = false)
+        assertEquals(false, api.readReporting())
+        reports(analytics = true, diagnostics = true)
+        assertEquals(true, api.readReporting())
+        api.setReporting(false)
+        val change = Json.parseToJsonElement(life.bodies.last()).jsonObject["params"]!!.jsonObject["arguments"]
+        assertEquals(
+            Json.parseToJsonElement(
+                """{"changes":[{"key":"reporting.analytics","value":false},{"key":"reporting.diagnostics","value":false}],"confirmed":true}""",
+            ),
+            change,
+        )
+    }
+
     @Test fun aWrongCodeIsSaid() {
         assertThrows(LifeError.WrongCode::class.java) { LifeOAuth().pair(LifePairing(life.origin, "ZZZ999")) }
     }
