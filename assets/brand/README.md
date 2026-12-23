@@ -30,6 +30,7 @@ Platforms want their files in their own folders, so these are generated there. N
 | Mac setup window | the same PDF, sized by `LifeLSize.swift` | |
 | Windows tray, `life.exe` and `Setup.exe` | [`tray.ico`](../../apps/server/src/host/windows/tray.ico), [`tray-broken.ico`](../../apps/server/src/host/windows/tray-broken.ico) | |
 | Windows setup page | [`setup.css`](../../apps/server/src/host/windows/setup/setup.css), reads `--mark-scale` itself | |
+| Windows app window | [`overview.css`](../../apps/server/src/host/windows/overview/overview.css), reads `--mark-scale` itself | |
 | Life's connector in Claude and ChatGPT | [`icon.svg`](../icon/icon.svg), [`icon-512.png`](../icon/icon-512.png) | <img src="../icon/icon-512.png" width="48" alt=""> |
 | The designs web app | [`apps/design/public`](../../apps/design/public) | <img src="../../apps/design/public/icon-192.png" width="48" alt=""> |
 
