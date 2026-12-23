@@ -552,8 +552,8 @@ try {
     throw new Error(`planting the Gmail source failed: ${planted}`);
   }
   // Wait for the page's 3 s poll to observe the planted Gmail source (footer flips from Skip/Connect to Continue
-  // or "Continue, fix 1 later") so `nextStep()` transitions into inline `How far back` instead of closing early.
-  const continueSources = /^Continue(?:, fix \d+ later)?$/u;
+  // or "Continue, finish 1 later") so `nextStep()` transitions into inline `How far back` instead of closing early.
+  const continueSources = /^Continue(?:, finish \d+ later)?$/u;
   await tab
     .locator("#go", { hasText: continueSources })
     .waitFor({ state: "visible", timeout: STEP_MS });
@@ -598,9 +598,9 @@ try {
 
   // 6d. Custom web address (Settings-only, reachable via Web address chip).
   await openClosingStep(tab, '[data-web="open"], [data-open-step="address"]');
-  await heading(tab, "Your web address");
+  await heading(tab, "Your Life’s web address");
   await settle(tab, "10-address");
-  await answer(tab, /^(Keep random address|Continue)$/u);
+  await answer(tab, /^(?:Continue|Done)$/u);
   await heading(tab, closingHeading);
 
   // 6e. Teach Life your voice, as the tray opens it. Languages were skipped: it says what comes first, and he can leave.
