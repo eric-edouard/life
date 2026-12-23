@@ -81,6 +81,38 @@ class DataRecipientsTest {
         for (over in listOf("ended", "handed_over", "stopped")) assertFalse(over, all(view, agent(over)).recipients.any { it.name == "Grok" })
     }
 
+    /** Older history and imports go to the AI he picked for them, else to the memory's (SECURITY.md). */
+    @Test fun whoReadsOlderHistoryIsNeverLeftOut() {
+        fun history(value: String, engine: String, driver: String = "claudeAgent") =
+            all(view(row(DataRecipient.HISTORY, value, ""","choices":[{"label":"allmodels.io","value":"allmodels"}]"""), overview = overview(engine, driver, "Work")))
+        fun reader(everyone: DataRecipient.Everyone) = everyone.recipients.single { it.readsHistory }
+        assertTrue("not picked, the memory's own", reader(history("null", "openrouter")).buildsMemory)
+        assertTrue("picked, and the same", reader(history("\"claude\"", "claude")).buildsMemory)
+        val alone = reader(history("\"codex\"", "openrouter"))
+        assertEquals(listOf("ChatGPT", "Older messages and imports"), listOf(alone.name, alone.gets))
+        assertEquals("Set by your plan", DataRecipient.dataKept(alone, overview("openrouter", "claudeAgent", "Work")))
+        assertEquals("allmodels.io", reader(history("\"allmodels\"", "claude")).name)
+        val merged = reader(history("\"claude\"", "openrouter"))
+        assertEquals(listOf("Claude", "Older messages, questions and tasks"), listOf(merged.name, merged.gets))
+        val unread = all(view(row(DataRecipient.HISTORY, "null", ""","isUnavailable":true"""), overview = overview("openrouter", "claudeAgent", "Work")))
+        assertTrue("AI for older history" in unread.unknown)
+        assertFalse(unread.recipients.any { it.readsHistory })
+    }
+
+    @Test fun recordingsAreNotSharedOnlyWhereNoneCanPass() {
+        val everyWord = "Recordings, and the pictures in your photo library"
+        fun notShared(engine: String, vararg speech: String?): String? {
+            val held = DataRecipient.speechKeys.zip(speech).mapNotNull { (key, value) -> value?.let { row(key, "\"$it\"") } }
+            val view = view(*held.toTypedArray(), overview = overview(engine, "codex", "Work"))
+            return DataRecipient.notShared(all(view).recipients.first()) { view.setting(it)?.value }
+        }
+        assertEquals(everyWord, notShared("openrouter", "local", "local"))
+        assertEquals("The pictures in your photo library", notShared("openrouter", "hybrid", "local"))
+        assertEquals("The pictures in your photo library", notShared("openrouter", "local", "mai"))
+        assertEquals("unread, it may pass", "The pictures in your photo library", notShared("openrouter", "local", null))
+        assertEquals(everyWord, notShared("claude", "mai", "mai"))
+    }
+
     /** Portraits go to Claude alone, on a memory of its own or where he picked it (SECURITY.md). */
     @Test fun whoDrawsPortraitsIsNeverLeftOut() {
         fun drawing(value: String, engine: String, driver: String) = all(view(row(DataRecipient.PORTRAITS, value), overview = overview(engine, driver, "Work")))

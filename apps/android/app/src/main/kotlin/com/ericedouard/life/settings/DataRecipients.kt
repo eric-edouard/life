@@ -50,6 +50,8 @@ data class DataRecipient(
     val buildsMemory: Boolean = false, val runsAgents: Boolean = false,
     /** It runs some agents or projects only, not his usual ones. */
     val isForSome: Boolean = false,
+    /** It reads his older history and what he imports. */
+    val readsHistory: Boolean = false,
     /** It draws the portraits on people's pages. */
     val drawsPortraits: Boolean = false,
 ) {
@@ -61,6 +63,8 @@ data class DataRecipient(
     companion object {
         const val SCOPES = "agentService.scopes"
         val speechKeys = listOf("voice.transcriber", "voice.heyLifeTranscriber")
+        /** Who reads his older history and imports where he picked one; not picked, the memory's own AI. */
+        const val HISTORY = "backfillEngine"
         /** Who draws the portraits where he picked one: only Claude does. Not picked, only a memory on Claude draws them. */
         const val PORTRAITS = "portraitEngine"
 
@@ -87,6 +91,11 @@ data class DataRecipient(
                     recipients[same] = recipients[same].copy(gets = "Messages, notes, some agents’ work", runsAgents = true, isForSome = true)
                 }
             }
+            if (view.setting(HISTORY) != null && held(HISTORY) == null) {
+                unknown += "AI for older history"
+            } else {
+                (held(HISTORY)?.text ?: overview?.memory?.engine)?.let { recipients.addHistory(it, view, overview) }
+            }
             if (view.setting(PORTRAITS) != null && held(PORTRAITS) == null) unknown += "AI for portraits"
             // With no Histories none is drawn; unread, they count as on.
             if ((held(PORTRAITS)?.text == "claude" || overview?.memory?.engine == "claude") && held("personal.histories") != JsonNull) {
@@ -108,6 +117,27 @@ data class DataRecipient(
             }
             if (reports.size < SettingsMap.reports.size) unknown += "usage and diagnostics"
             return Everyone(recipients, unknown)
+        }
+
+        /** `engine` reads his older history: one more thing its company receives, or a recipient of its own. */
+        private fun MutableList<DataRecipient>.addHistory(engine: String, view: SettingsView, overview: AiOverview?) {
+            val product = Product.of(engine)
+            val same = indexOfFirst { if (it.buildsMemory) overview?.memory?.engine == engine else product != null && company(it.id, overview) == product }
+            if (same < 0) {
+                val name = product?.company ?: view.setting(HISTORY)?.choices?.firstOrNull { it.value.text == engine }?.label ?: "Another AI"
+                add(DataRecipient(engine, name, Kind.Ai, "Older messages and imports", product, readsHistory = true))
+            } else {
+                val gets = this[same].gets
+                this[same] = this[same].copy(gets = if (this[same].buildsMemory) gets else "Older messages, ${gets.replaceFirstChar(Char::lowercase)}", readsHistory = true)
+            }
+        }
+
+        /** What an AI never gets. Speech on its way to Microsoft passes through OpenRouter, so recordings are named only
+         * where every choice of speech was read and keeps them home. Null for one that runs agents: they can read anything. */
+        fun notShared(recipient: DataRecipient, held: (String) -> JsonElement?): String? {
+            if (recipient.runsAgents) return null
+            val mayCarrySpeech = recipient.product == Product.OpenRouter && (speech(held).isNotEmpty() || speechKeys.any { held(it) == null })
+            return if (mayCarrySpeech) "The pictures in your photo library" else "Recordings, and the pictures in your photo library"
         }
 
         /** The speech that goes to Microsoft; none when it all stays on his devices, or Life couldn't say. */

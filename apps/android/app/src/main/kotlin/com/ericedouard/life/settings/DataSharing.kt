@@ -42,6 +42,7 @@ import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.small
+import kotlinx.serialization.json.JsonElement
 
 private val ICON = 32.dp
 private val ROW_GAP = 8.dp
@@ -237,17 +238,19 @@ private fun SharedWithAi(app: App, view: SettingsView, recipient: DataRecipient)
         "New notes, mails and messages, with images and files in them", "Conversations near your pendant", "What you say after “Hey Life”",
     )
     val agents = listOf("Your questions and tasks", "What Life finds in your memory for them")
+    val history = listOf("Your older messages, mails and notes, and the chats you import")
     val portraits = listOf("Names, stories and monthly summaries of people, with short quotes, for their portraits")
     Received(
         (if (recipient.buildsMemory) memory else emptyList()) + (if (recipient.runsAgents) agents else emptyList()) +
-            if (recipient.drawsPortraits) portraits else emptyList(),
-        "Recordings, and the pictures in your photo library".takeIf { !recipient.runsAgents },
+            (if (recipient.readsHistory) history else emptyList()) + if (recipient.drawsPortraits) portraits else emptyList(),
+        DataRecipient.notShared(recipient, held(app.store.settingsModel, view)),
     )
     if (recipient.buildsMemory) Said("Example: “Dinner with Nadia on Friday”, “Rent is due”")
     else if (recipient.runsAgents) Said("Example: “When is my train?”, “Find a dentist”")
     if (recipient.runsAgents) Said("An agent can read anything in your memory that its task needs.")
     PlainRow("Data kept", DataRecipient.dataKept(recipient, view.aiOverview))
     if (recipient.buildsMemory) AiRow(app, view, AiPage.Memory, SettingsMap.MEMORY_AI)
+    if (recipient.readsHistory) view.setting(DataRecipient.HISTORY)?.let { SettingLine(app, view, it) }
     if (recipient.drawsPortraits) view.setting(DataRecipient.PORTRAITS)?.let { SettingLine(app, view, it) }
     if (recipient.isForSome) view.setting(DataRecipient.SCOPES)?.let { SettingLine(app, view, it) }
     else if (recipient.runsAgents) AiRow(app, view, AiPage.Agents, SettingsMap.AGENT_AI)
@@ -258,10 +261,13 @@ private fun AiRow(app: App, view: SettingsView, page: AiPage, key: String) {
     view.setting(key)?.let { SettingsRow(app, SettingsPath.Ai(page), it.label, it.now(app.store.settingsModel.shown(it))) }
 }
 
+/** What each setting is now; null where Life couldn't read it. */
+private fun held(model: SettingsModel, view: SettingsView): (String) -> JsonElement? =
+    { key -> view.setting(key)?.let { setting -> model.shown(setting)?.takeIf(setting::isKnown) } }
+
 @Composable
 private fun SharedWithMicrosoft(app: App, view: SettingsView) {
-    val model = app.store.settingsModel
-    val speech = DataRecipient.speech { key -> view.setting(key)?.let { setting -> model.shown(setting)?.takeIf(setting::isKnown) } }
+    val speech = DataRecipient.speech(held(app.store.settingsModel, view))
     Received(speech + "Your custom words, so names are spelled right", "Your messages and notes")
     Said("Microsoft keeps no recordings. They reach it through OpenRouter, which keeps none either.")
     DataRecipient.speechKeys.mapNotNull(view::setting).forEach { SettingLine(app, view, it) }
@@ -281,9 +287,13 @@ data object OtherServicesPage : SettingsPlace {
         "Updates" to "GitHub sees that your computer looks for a new version, and your phone when you download one.",
         "Downloads" to "Hugging Face sees your computer’s internet address when it fetches a speech or search model.",
         "Messaging apps and mail" to "They get what you send, and read receipts and typing where you turned them on.",
-        "Google Calendar" to "It gets the appointments Life adds, if you chose a Google calendar.",
+        "Google Calendar and Tasks" to "They get the appointments Life adds, your past days with the apps you used, and your to-dos, where you chose Google for them.",
+        "Notifications on an iPhone" to "If you also use Life on an iPhone, Life’s relay and Apple carry its notifications. While Life works on something you asked there, " +
+            "they can read your words, its steps, the first line of its answer and your agents’ tasks. Other notifications carry no words.",
+        "Emails to you" to "Resend delivers Life’s nightly report and alerts, if you set an address for them.",
+        "Pages you publish" to "Anyone with the link can open the page, until you ask Life to take it down.",
         "Websites you sign in to" to "They get the login you agreed to use there.",
-        "Backup" to "Your cloud folder holds an encrypted copy, if you set up backup.",
+        "Backup" to "Your cloud folder holds an encrypted copy, if you set up backup. If you set it up from an iPhone, iCloud Keychain keeps its key, encrypted so Apple can’t read it.",
     )
 
     @Composable override fun Content(app: App) =
