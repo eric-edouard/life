@@ -1,15 +1,18 @@
+import Incidents
 import LifeNavigation
 import LifeReadState
 import LifeUI
 import LifeWire
 import SwiftUI
 
-/// Settings' first screen: how Life is, its three things, and the four areas in pictures. What needs him leads.
+/// Settings' first screen: how Life is, its three things, and the four areas in pictures. What needs him leads, as a
+/// card in place of the title, and marks the thing it is about.
 struct SettingsHome: View {
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<SettingsView>.self) private var settingsRead
     @Environment(ReadStore<IntegrationList>.self) private var integrationsRead
     @Environment(ReadStore<RegisteredAgents>.self) private var agentsRead
+    @Environment(CaptureStore.self) private var capture
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.dynamicTypeSize) private var size
     @State private var scope = UUID()
@@ -17,17 +20,17 @@ struct SettingsHome: View {
     @State private var hasReadAccounts = false
 
     var body: some View {
-        let problem = SettingsProblem.first(
-            outOfReach: life.whyOutOfReach, in: settingsRead.value, integrationsRead.value)
         let view = settingsRead.value
+        let alerts = alerts(view)
         SettingsPageScaffold(
-            title: problem?.title ?? calm(view),
-            titleFont: (problem?.title.count ?? 0) > 18 ? .largeTitle : .settingsState, question: problem?.why,
-            bar: GlanceCopy.settings, ask: .home
+            title: alerts.isEmpty ? calm(view) : "", titleFont: .settingsState, bar: GlanceCopy.settings, ask: .home
         ) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-                if let problem, let fix = problem.fix { SettingsProblemCard(problem: problem, fix: fix) }
-                things(view)
+                // One at a time: the next shows once this one is settled.
+                if let alert = alerts.first {
+                    SettingsAlertCard(alert: alert).id(alert).transition(.opacity)
+                }
+                things(view, marked: Set(alerts.compactMap(\.thing)))
                 let isReading = settingsRead[""].isAwaitingFirstValue
                 let columns = Array(
                     repeating: GridItem(.flexible(), spacing: Metrics.Spacing.row),
@@ -51,6 +54,7 @@ struct SettingsHome: View {
                 }
             }
         }
+        .motion(Motion.standard, value: alerts)
         .notesOpening(.settings)
         .task {
             async let settings: Void = life.refreshSettings()
@@ -66,20 +70,31 @@ struct SettingsHome: View {
         }
     }
 
-    /// "All good" only once everything a problem is read from has been.
+    private func alerts(_ view: SettingsView?) -> [SettingsAlert] {
+        let pendant = PendantReading(
+            status: capture.status, context: capture.context, recordingSince: capture.recordingSince,
+            lowBatteryPercent: nil, now: .now)
+        return SettingsAlert.inOrder(
+            isOutOfReach: life.isOutOfReach, isOffline: life.isOffline, view: view,
+            integrations: integrationsRead.value, isPendantFull: pendant.state == .full)
+    }
+
+    /// "All good" only once everything an alert is read from has been.
     private func calm(_ view: SettingsView?) -> String {
         if view != nil, integrationsRead.value != nil { return "All good" }
         return settingsRead[""].isAwaitingFirstValue || integrationsRead[""].isAwaitingFirstValue
             ? "One moment" : "Unknown right now"
     }
 
-    private func things(_ view: SettingsView?) -> some View {
+    private func things(_ view: SettingsView?, marked: Set<SettingsArea>) -> some View {
         HStack(alignment: .bottom, spacing: Metrics.Spacing.row) {
-            thing(.pendant) {
+            thing(.pendant, needsHim: marked.contains(.pendant)) {
                 PendantPicture(light: light(view)).frame(height: Metrics.Settings.pendant)
             }
-            thing(.phone) { HandsetPicture().frame(height: Metrics.Settings.handset) }
-            thing(.computer) {
+            thing(.phone, needsHim: marked.contains(.phone)) {
+                HandsetPicture().frame(height: Metrics.Settings.handset)
+            }
+            thing(.computer, needsHim: marked.contains(.computer)) {
                 LaptopPicture(screen: life.isOutOfReach ? .dark : .life)
                     .frame(width: Metrics.Settings.laptop)
             }
@@ -87,13 +102,20 @@ struct SettingsHome: View {
         .frame(maxWidth: .infinity)
     }
 
-    private func thing<Picture: View>(_ area: SettingsArea, @ViewBuilder picture: () -> Picture) -> some View {
+    private func thing<Picture: View>(
+        _ area: SettingsArea, needsHim: Bool, @ViewBuilder picture: () -> Picture
+    ) -> some View {
         let id = zoomID(scope, area.rawValue)
         return Button {
             door.openSettings(.area(area), zoomFrom: id)
         } label: {
             VStack(spacing: Metrics.Spacing.row) {
-                picture()
+                picture().overlay(alignment: .topTrailing) {
+                    if needsHim {
+                        SettingsAlertMark(size: Metrics.Settings.alertBadge)
+                            .offset(x: Metrics.Spacing.s, y: -Metrics.Spacing.s).transition(.opacity)
+                    }
+                }
                 Text(area.title).font(.lineStrong).foregroundStyle(Palette.fg)
                     .accessibleLineLimit().minimumScaleFactor(0.6)
             }
@@ -102,7 +124,7 @@ struct SettingsHome: View {
         .buttonStyle(SpringPressStyle(pressedScale: 0.96))
         .pageZoomSource(id)
         .frame(maxWidth: .infinity, alignment: .bottom)
-        .accessibilityLabel(area.title)
+        .accessibilityLabel(needsHim ? "\(area.title), needs you" : area.title)
         .accessibilityIdentifier(AID.settingsArea(area.rawValue))
     }
 

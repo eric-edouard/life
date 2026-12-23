@@ -282,6 +282,9 @@ public enum Metrics {
         public static let pendantOnPage: CGFloat = 276
         public static let phoneOnPage: CGFloat = 230
         public static let speech: CGFloat = 420
+        /// The "!" of what needs him: on its card, and on the thing it is about.
+        public static let alertMark: CGFloat = 34
+        public static let alertBadge: CGFloat = 24
     }
 
     /// Life's compact tab bar under the field.

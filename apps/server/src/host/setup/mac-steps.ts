@@ -114,12 +114,12 @@ const readAccess = async (): Promise<AccessStatuses> => {
   }
 };
 
-/** The backup's step: set with a password Life reads (done), set without one (broken), or not set. */
+/** The backup's step: off by his choice (done), set with a password Life reads (done), set without one (broken), or not set. */
 async function readMacBackupStatus(current: Settings): Promise<MacStepStatus> {
   if (!current.backup) {
     return "needed";
   }
-  // Paused is configured, not a missing setup step; do not run its password command.
+  // Off is his choice, set up before or never: nothing left to do, and its password command never runs.
   if (!isBackupOn(current)) {
     return "done";
   }
@@ -193,7 +193,11 @@ export async function readMacStepStatuses(
         return hasPairedPhone() ? "done" : "needed";
       }
       case "power": {
-        return power?.isGranted === true ? "done" : "needed";
+        // Off is his choice, not setup left undone: a computer that may sleep needs no grant.
+        return currentSettings.host?.neverSleep === false ||
+          power?.isGranted === true
+          ? "done"
+          : "needed";
       }
       case "computer_screen": {
         // Off is his choice, and a hand or voice he refused leaves only its own part off: neither is asked for again. Any

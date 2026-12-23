@@ -127,15 +127,20 @@ export const Settings = z
     /**
      * The daily restic snapshot (`backup.ts`): its repository, and `password`, the shell command an older setting stored
      * that prints it (a command needs a `sh`: the Mac only). Left out, restic reads Life's key file itself
-     * (`SECRETS.backupKey`). Without the setting there is no backup.
+     * (`SECRETS.backupKey`). Without the setting there is no backup; `off` alone, with no repository, is his choice to
+     * go without one he never set up.
      */
     backup: z
       .object({
         off: z.boolean().optional(),
         password: z.string().optional(),
-        repository: z.string(),
+        repository: z.string().optional(),
       })
       .strict()
+      .refine(
+        (backup) => backup.off === true || backup.repository !== undefined,
+        "a backup that is on needs its repository"
+      )
       .optional(),
     /**
      * What Life may spend in a month, in billed dollars (his subscriptions don't count), changed by his word

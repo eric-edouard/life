@@ -758,6 +758,14 @@ test("settings-switches-preserve-config: pause/resume retains every configured s
   expect(isConnectorOn(SettingsSchema.parse({}))).toBe(true);
   setSettings({ backup: null });
   await expect(set("backup", true)).rejects.toThrow("Backup is set up");
+  // Going without a backup he never set up is his choice, kept; it still can't be turned on here, and Undo forgets it.
+  await set("backup", false);
+  expect(readSettings().backup).toStrictEqual({ off: true });
+  expect(isBackupOn(readSettings())).toBe(false);
+  await expect(set("backup", true)).rejects.toThrow("Backup is set up");
+  await set("backup", null);
+  expect(readSettings().backup).toBeUndefined();
+  expect(() => SettingsSchema.parse({ backup: {} })).toThrow("repository");
 });
 
 test("list and calendar access are checked independently on both hosts, only on a targeted read", async () => {

@@ -142,6 +142,29 @@ test("saved history alone does not count as a WhatsApp link", async () => {
   expect(statuses.get("network:whatsapp")).toBe("needed");
 });
 
+test("going without a backup is settled: never asked again, while one never answered still is", async () => {
+  const steps = macStepsOf().filter((step) => step.id === "backup");
+  const statusOf = async (settings: object) =>
+    (
+      await readMacStepStatuses(
+        steps,
+        Date.parse("2026-12-09T10:00:00Z"),
+        Settings.parse(settings)
+      )
+    ).get("backup");
+  expect(await statusOf({ backup: { off: true } })).toBe("done");
+  expect(await statusOf({})).toBe("needed");
+});
+
+test("a computer he lets sleep has no Never sleep setup left", async () => {
+  const statuses = await readMacStepStatuses(
+    macStepsOf().filter((step) => step.id === "power"),
+    Date.parse("2026-12-09T10:00:00Z"),
+    Settings.parse({ host: { neverSleep: false } })
+  );
+  expect(statuses.get("power")).toBe("done");
+});
+
 test("a paused backup remains set up without reading its password", async () => {
   const steps = macStepsOf().filter((step) => step.id === "backup");
   const statuses = await readMacStepStatuses(

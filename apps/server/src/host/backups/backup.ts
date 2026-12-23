@@ -145,7 +145,7 @@ function startBackup(folder: string): string {
   if (!isFolder) {
     throw new Error(`backup: needs a folder with no Life backup in it: ${dir}`);
   }
-  if (settings().backup) {
+  if (settings().backup?.repository !== undefined) {
     throw new Error("backup: a backup is already set");
   }
   const key = randomBytes(32).toString("base64url");
@@ -166,7 +166,7 @@ function startBackup(folder: string): string {
 /** Whether his backup's key was minted here and he hasn't said he saved it: the one time setup shows it again. */
 const isBackupKeyUnsaved = (): boolean =>
   existsSync(KEY_UNSAVED) &&
-  settings().backup !== undefined &&
+  settings().backup?.repository !== undefined &&
   existsSync(SECRETS.backupKey);
 
 /** The key he hasn't saved yet, for setup's window on this computer alone; refused once he said he saved it. */
@@ -405,7 +405,8 @@ const stageForBackup = async (
  */
 function runBackup(deps: BackupDeps = {}): Promise<BackupResult> {
   const target = settings().backup;
-  if (!(isOn("backup") && target)) {
+  const repository = target?.repository;
+  if (!isOn("backup") || target === undefined || repository === undefined) {
     return Promise.resolve({ state: "off" });
   }
   return inBackupTurn(async () => {
@@ -416,7 +417,7 @@ function runBackup(deps: BackupDeps = {}): Promise<BackupResult> {
     const env = {
       ...process.env,
       ...passwordOf(target),
-      RESTIC_REPOSITORY: expand(target.repository),
+      RESTIC_REPOSITORY: expand(repository),
     };
     const missed: string[] = [];
     const run = async (cmd: string[]) => {
