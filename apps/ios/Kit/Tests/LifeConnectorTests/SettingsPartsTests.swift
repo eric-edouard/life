@@ -86,13 +86,15 @@ import Wire
     #expect(view.effectChoices(selected: last, shown: 10).shown == effects.count + 1)
 }
 
-/// How Life handles a matter or chat: its own lines, then the broader lines still deciding that reach it.
+/// How Life handles a matter or chat: its own lines, then the broader lines still deciding that reach it, never the
+/// general ones, which would repeat on every page.
 @Test func howLifeHandlesASubjectListsItsOwnLinesThenTheBroaderOnes() throws {
     let view = try InstructionsView.parsed(wireText("life/read_instructions.json"))
     let person = try #require(view.groups.flatMap(\.lines).first { !$0.isAll })
     let chat = view.handling(own: ["channel:k1"], reaching: [person.subject])
     #expect(chat.own.isEmpty)
-    #expect(chat.broader.contains(person) && chat.broader.contains { $0.isAll })
+    #expect(chat.broader == [person])
+    #expect(view.groups.flatMap(\.lines).contains { $0.isAll })
     #expect(view.handling(own: [person.subject], reaching: []).own == [person])
 }
 

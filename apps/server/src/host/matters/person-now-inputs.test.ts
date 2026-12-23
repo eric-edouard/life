@@ -325,9 +325,16 @@ test("an organization with a project's text alone is written once, and again whe
     expect(JSON.stringify(ask.mock.calls)).toContain("New ovens");
     expect(await bakery()).toBeDefined();
     markdown = "The ovens are in.";
-    expect(await bakery()).toBeUndefined();
+    // News keeps the last one up until the next is written.
+    expect((await bakery())?.headline).toBe("The stall opens");
+    ask.mockResolvedValue({
+      headline: "The ovens are in",
+      lately: [],
+      rows: [],
+      text: "They bake.",
+    });
     await writeAll();
-    expect(await bakery()).toBeDefined();
+    expect((await bakery())?.headline).toBe("The ovens are in");
     // Every step he hid is out of the page's read: the top of the page goes with them.
     markdown = "";
     expect(await bakery()).toBeUndefined();

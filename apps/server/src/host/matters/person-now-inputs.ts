@@ -3,6 +3,7 @@ import { z } from "zod";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { readCorrections } from "../../memory/corrections/corrections";
+import { hiddenSourcesNow } from "../../memory/corrections/hidden-sources";
 import { OWNER } from "../../memory/identity/read-truth";
 import { withoutHiddenEpisodes } from "../../memory/index/hidden-source-reads";
 import { readEpisodesByIds } from "../../memory/index/memory-reads";
@@ -29,7 +30,10 @@ import type { People } from "../../memory/people/read-people";
 import { readPeople } from "../../memory/people/read-people";
 import { mayAskEngine } from "../../memory/runs/schedule";
 import { dayNow } from "../../memory/time/zone-store";
-import { situationReadingsNow } from "../../personal/personal-add-ons";
+import {
+  addOnInputsNow,
+  situationReadingsNow,
+} from "../../personal/personal-add-ons";
 import { SituationPart } from "../../records/situation";
 import { readMatterRowsNow } from "./matter-rows";
 import { readPersonPortraitNow } from "./person-portrait-inputs";
@@ -92,6 +96,10 @@ export async function personNowInputNow(
     ...(block ? { instructions: block } : {}),
     kind,
     name,
+    shownUnder: {
+      addOns: addOnInputsNow().on,
+      hiddenSources: hiddenSourcesNow(),
+    },
     texts: [
       ...(situation.length > 0
         ? [{ label: "situation" as const, passages: situation }]
@@ -134,7 +142,7 @@ const PersonRead = z.object({
   situation: z.array(SituationPart),
 });
 
-/** The person now of exactly the parts being sent, without what was coming and has passed; undefined when none is kept or it can't be told. */
+/** The person now for the parts being sent (`readPersonNow`), without what was coming and has passed; undefined when none may show or it can't be told. */
 async function personNowOfRead({
   ref,
   situation,

@@ -146,7 +146,8 @@ and `histories/` never remove a file.
 - Text a model wrote from his words and kept (a situation, a persona, a history, a communication style, a day's record)
   has a key in `shownKeyOf`; the door records it and its one reader hides it until it is made again (`isHiddenUntilRedone`).
   Text kept in Life's state from several such layers may instead store when its inputs were read, and be hidden by any
-  deletion since (`hasDeletedSince`) until they are read again: a person's portrait (`readPersonPortrait`), no key.
+  deletion since (`hasDeletedSince`) until they are read again: a person's portrait (`readPersonPortrait`) and,
+  once its texts moved on, the top of their page (`readPersonNow`), no key.
   A new kind of stored text joins one of the two, with a case in `personal/deletion-hides-derived.test.ts`. A stored unit's people are
   unresolved: map them with `unitNow` before matching a page.
 - The words stay in their sources, backups and git history; no code purges them (`SECURITY.md`).

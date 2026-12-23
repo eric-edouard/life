@@ -328,6 +328,8 @@ struct OverlayPage: View {
             default: EmptyView()
             }
         }
+        // A link puts a page in another's place: under the old one's identity it would never read.
+        .id(page.id)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Palette.bg.ignoresSafeArea())
         .environment(\.isTopLayer, door.isTopLayer(page.id, in: page.tab))

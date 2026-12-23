@@ -28,6 +28,7 @@ const BEN = "person:test-ben";
 const inputOf = (markdown: string): PersonNowInput => ({
   kind: "person",
   name: "Test Ana",
+  shownUnder: { addOns: [], hiddenSources: [] },
   texts: [
     {
       label: "situation",
@@ -83,13 +84,53 @@ test("unchanged text asks nothing, and changed text is written again", async () 
 
   const changed = inputOf(`${TEXT} You meet on 3 March.`);
   shown.set(ANA, changed);
-  // What was written from the old text is gone at once, before any call.
-  expect(readPersonNow(ANA, changed)).toBeUndefined();
+  // News alone never empties the page: the last one stays until the next is written.
+  expect(readPersonNow(ANA, changed)?.headline).toBe(
+    "The stall is nearly yours"
+  );
+  mayAsk = () => Promise.resolve(false);
+  await pass();
+  expect(readPersonNow(ANA, changed)).toBeDefined();
+  mayAsk = () => Promise.resolve(true);
   ask.mockResolvedValue(said({ headline: "You meet soon" }));
   await pass();
   await pass();
   expect(ask).toHaveBeenCalledTimes(2);
   expect(readPersonNow(ANA, changed)?.headline).toBe("You meet soon");
+});
+
+test("once the text moved on, a deletion, a correction or any changed rule takes the last one away at once", async () => {
+  await pass();
+  const moved = inputOf(`${TEXT} You meet on 3 March.`);
+  for (const [why, input] of Object.entries({
+    instructions: { ...moved, instructions: "Never mention the stall." },
+    "an add-on": {
+      ...moved,
+      shownUnder: { addOns: ["histories"], hiddenSources: [] },
+    },
+    "a hidden source": {
+      ...moved,
+      shownUnder: { addOns: [], hiddenSources: ["whatsapp"] },
+    },
+  })) {
+    expect(readPersonNow(ANA, input), why).toBeUndefined();
+  }
+  const corrected = spyOn(corrections, "hasCorrectedSince").mockReturnValue(
+    true
+  );
+  try {
+    expect(readPersonNow(ANA, moved)).toBeUndefined();
+    // The same text, read after the correction: it stands, and for a newer text too from then on.
+    await pass();
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(readPersonNow(ANA, inputOf(TEXT))).toBeDefined();
+    shown.set(ANA, moved);
+    mayAsk = () => Promise.resolve(false);
+    await pass();
+    expect(existsSync(fileOf(ANA))).toBe(false);
+  } finally {
+    corrected.mockRestore();
+  }
 });
 
 test("any text, whose it is, the name, the kind and his instructions are all in the key; the clock is not", async () => {

@@ -6,6 +6,7 @@ import { clock, MIN } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
 import { VISUALS_STATE_DIR } from "../../core/paths";
 import type { SituationPart } from "../../records/situation";
+import { hasCorrectedSince } from "../corrections/corrections";
 import { begin, inputsOf, readsOf } from "../runs/run";
 import { unsupportedNumbersOf } from "../units/quote-check";
 import type { PagePass } from "./page-pass";
@@ -13,9 +14,10 @@ import { pageFileOf, writePageParts } from "./page-pass";
 
 // The person now (docs/glossary.md): the top of a person's or organization's page, where things stand and the last
 // days, written from the texts the page shows. The texts stay the truth; it is kept under the digest of exactly what it
-// was written from, so a text that changed, was deleted or hidden takes it along. Host builds the input
-// (`host/matters/person-now-inputs.ts`) and gives it to the pass, to the check before writing and to the read that
-// serves it.
+// was written from. When only the texts moved on, the last one shows until the next is written (`isStanding`); a
+// deletion, a correction, or a changed instruction, hidden source or add-on takes it along at once. Host builds the
+// input (`host/matters/person-now-inputs.ts`) and gives it to the pass, to the check before writing and to the read
+// that serves it.
 
 export const PERSON_NOW_DIR = join(VISUALS_STATE_DIR, "people");
 export const PERSON_NOW_PROMPT = "person-now.v1";
@@ -39,6 +41,8 @@ export interface PersonNowInput {
   instructions?: string;
   kind: "organization" | "person";
   name: string;
+  /** What decides which texts may show: the add-ons on and the sources he hid. In the key, never told. */
+  shownUnder: { addOns: readonly string[]; hiddenSources: readonly string[] };
   texts: PersonNowText[];
 }
 
@@ -72,11 +76,18 @@ const KeptPersonNow = z.object({
   generatedAt: z.string().min(1),
   inputHash: z.string().min(1),
   personNow: PersonNow,
-  schemaVersion: z.literal(1),
+  /** When its input was last read: a deletion or a correction since stops it standing for a newer text. */
+  readAt: z.iso.datetime(),
+  /** The digest of its input without the texts. */
+  rulesHash: z.string().min(1),
+  schemaVersion: z.literal(2),
 });
+type KeptPersonNow = z.infer<typeof KeptPersonNow>;
 
 export const personNowHashOf = (input: PersonNowInput) =>
   inputsOf(PERSON_NOW_PROMPT, input);
+const rulesHashOf = (input: PersonNowInput) =>
+  personNowHashOf({ ...input, texts: [] });
 
 /** The texts' words a number may come from: never a ref's digits. */
 const supportOf = (input: PersonNowInput) => [
@@ -113,14 +124,23 @@ export function checkedPersonNow(
   };
 }
 
-/** What is kept for exactly `input`; undefined when nothing is. */
+const readKept = (ref: string, dir: string) =>
+  KeptPersonNow.safeParse(readJson(pageFileOf(dir, ref))).data;
+
+/** Whether what was written from an older text may still show: the same rules, and nothing he deleted or corrected since. */
+const isStanding = (kept: KeptPersonNow, input: PersonNowInput) =>
+  kept.rulesHash === rulesHashOf(input) &&
+  !hasCorrectedSince(new Date(kept.readAt));
+
+/** What his phone may show for `input`: written from exactly it, or the last one, still standing; undefined for neither. */
 export function readPersonNow(
   ref: string,
   input: PersonNowInput,
   dir = PERSON_NOW_DIR
 ): PersonNow | undefined {
-  const kept = KeptPersonNow.safeParse(readJson(pageFileOf(dir, ref))).data;
-  return kept?.inputHash === personNowHashOf(input)
+  const kept = readKept(ref, dir);
+  return kept &&
+    (kept.inputHash === personNowHashOf(input) || isStanding(kept, input))
     ? kept.personNow
     : undefined;
 }
@@ -141,7 +161,21 @@ export const writePersonNow = ({
     check: checkedPersonNow,
     dir,
     hashOf: personNowHashOf,
-    isCurrent: (ref, input) => readPersonNow(ref, input, dir) !== undefined,
+    isCurrent: (ref, input, readAt) => {
+      const kept = readKept(ref, dir);
+      if (kept?.inputHash !== personNowHashOf(input)) {
+        return false;
+      }
+      // Read again and the same: what he deleted or corrected was none of it.
+      if (hasCorrectedSince(new Date(kept.readAt))) {
+        writeJson(pageFileOf(dir, ref), {
+          ...kept,
+          readAt: readAt.toISOString(),
+        } satisfies KeptPersonNow);
+      }
+      return true;
+    },
+    isStillShown: (ref, input) => readPersonNow(ref, input, dir) !== undefined,
     prompt: PERSON_NOW_PROMPT,
     readsOf: (ref, input) =>
       readsOf(
@@ -150,14 +184,16 @@ export const writePersonNow = ({
           ...input.texts.flatMap((t) => t.passages.flatMap((p) => p.cites)),
         ].map((unit) => ({ source: "memory", unit }))
       ),
-    shownOf: (input) => input,
+    shownOf: ({ shownUnder: _, ...told }) => told,
     timeoutMs: TIMEOUT_MS,
-    write: (ref, personNow, { hash }) => {
+    write: (ref, personNow, { hash, input, readAt }) => {
       writeJson(pageFileOf(dir, ref), {
         generatedAt: clock().toISOString(),
         inputHash: hash,
         personNow,
-        schemaVersion: 1,
-      } satisfies z.infer<typeof KeptPersonNow>);
+        readAt: readAt.toISOString(),
+        rulesHash: rulesHashOf(input),
+        schemaVersion: 2,
+      } satisfies KeptPersonNow);
     },
   });

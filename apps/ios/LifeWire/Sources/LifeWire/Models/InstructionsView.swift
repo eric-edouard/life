@@ -33,12 +33,13 @@ public struct InstructionsView: Decodable, Sendable, Equatable, ParsedRead, Name
     }
 
     /// How Life handles one subject: the lines whose code effect is about `own` (`matter:<id>`, `channel:<key>`), then
-    /// the broader ones in force that reach it (`reaching`, `all` and his words alone always), each still deciding.
+    /// the broader ones in force that reach it (`reaching`), each still deciding. The general ones (`isAll`) stay in
+    /// Settings: they say nothing about this subject.
     public func handling(own: Set<String>, reaching: Set<String>) -> (own: [Instruction], broader: [Instruction]) {
         let lines = groups.flatMap(\.lines).filter { $0.replacedBy == nil }
         return (
             lines.filter { own.contains($0.subject) },
-            lines.filter { ($0.isAll || reaching.contains($0.subject)) && $0.deciding != false }
+            lines.filter { reaching.contains($0.subject) && $0.deciding != false }
         )
     }
 
