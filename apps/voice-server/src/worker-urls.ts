@@ -11,6 +11,10 @@ export const VOICE_MAP_WORKER_URL = new URL(
   import.meta.url
 ).href;
 
+export const ARCHIVE_HEALTH_WORKER_URL = new URL(
+  `backup/archive-health-worker.${EXT}`,
+  import.meta.url
+).href;
 export const ARCHIVE_COPY_WORKER_URL = new URL(
   `backup/archive-copy-worker.${EXT}`,
   import.meta.url

@@ -165,7 +165,8 @@ against. What the server owns and what the phone copies: `docs/voice/sync.md`.
   the normal local search sweep rebuilds them after restore. Voice identity samples and profiles stay.
   `importArchive` also rebuilds FTS for older exports that kept search data.
 - `GET /status` scans the last day; the Mac host and readers poll `GET /status/live` (`status.ts` `liveStatus`),
-  and `/status` is that plus the scans. Something cheap goes in the live part.
+  and `/status` is that plus the scans. Something cheap goes in the live part; a read of most of the archive goes in a
+  worker (`archive-health-worker.ts`).
 - A query-plan regression test explains the exported production SQL fragment itself, never a copied SQL string.
 - `voice-server export|import <folder>` (`export.ts`, dispatched at the top of `index.ts`) moves the archive and its
   audio as a folder; with `RESTIC_*` set, the daily snapshot is a restic one of an export (`restic.ts`) instead of

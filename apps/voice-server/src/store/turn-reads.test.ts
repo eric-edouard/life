@@ -7,6 +7,7 @@ import { eq, sql } from "drizzle-orm";
 import { seedTranscript, testDb } from "../test-support/testing";
 import { logPlacedIn } from "./change-log";
 import { feedTurns } from "./feed-rows";
+import { fingerprints } from "./runs";
 
 type Span = readonly [number, number];
 
@@ -172,16 +173,19 @@ describe("turns read by time", () => {
     expect(starts([], [])).toEqual([]);
   });
 
-  // Both ran on the thread that serves clips and the feed, and read every turn of the archive from disk.
-  test("voice-turn-reads-plan: neither walks the archive's turns", () => {
+  // They run on the thread that serves clips and the feed, and once read every turn of the archive from disk.
+  test("voice-turn-reads-plan: none walks the archive's turns", () => {
     const [first = ""] = seedJobs();
     const held = seedConversation([40, 61]);
     const plans = [
       ...turnPlans(() => logPlacedIn(env.db, [[at(50), at(61)]])),
       ...turnPlans(() => feedTurns(env.db, [], [held])),
       ...turnPlans(() => feedTurns(env.db, [`${first}:0`], [held])),
+      ...turnPlans(() => fingerprints(env.db, sql`true`)),
     ];
-    expect(plans).toHaveLength(3);
+    expect(plans).toHaveLength(4);
+    // Asked of every conversation as the server starts: it never opens a turn's wide row to tell its place.
+    expect(plans[3]?.join("\n")).toContain("COVERING INDEX turns_start_at");
     for (const plan of plans) {
       expect(plan.filter(isWholeArchive)).toEqual([]);
       expect(plan.join("\n")).toContain(

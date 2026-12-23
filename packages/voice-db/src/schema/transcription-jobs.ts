@@ -284,7 +284,8 @@ export const turns = sqliteTable(
   },
   (t) => [
     primaryKey({ columns: [t.jobId, t.turnIndex] }),
-    index("turns_start_at").on(t.startAt),
+    // Its last two columns let a range of time say which turns it holds without reading their wide rows (runs.ts).
+    index("turns_start_at").on(t.startAt, t.jobId, t.turnIndex),
   ]
 );
 

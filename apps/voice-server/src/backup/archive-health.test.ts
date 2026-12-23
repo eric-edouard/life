@@ -23,6 +23,7 @@ import {
   testConfig,
   testDb,
 } from "../test-support/testing";
+import { ARCHIVE_HEALTH_WORKER_URL } from "../worker-urls";
 import {
   archiveHealth,
   healthWatch,
@@ -149,7 +150,11 @@ test("the archive check counts each break, and only a count that rose alerts", (
 });
 
 test("the hourly check reads the last one back and records each", async () => {
-  const watch = healthWatch(env.db, testConfig("http://localhost:1"));
+  const watch = healthWatch(
+    env.db,
+    testConfig("http://localhost:1"),
+    ARCHIVE_HEALTH_WORKER_URL
+  );
   const at = Date.now();
   expect(await watch.hourly(at)).toEqual(clean);
   expect(await watch.hourly(at + 60_000)).toBeNull();
@@ -170,7 +175,8 @@ test("a rise whose mail failed is mailed again the next hour", async () => {
       ALERT_EMAIL_FROM: "life@example.test",
       ALERT_EMAIL_TO: "owner@example.test",
       RESEND_API_KEY: "test-resend-key",
-    })
+    }),
+    ARCHIVE_HEALTH_WORKER_URL
   );
   const at = start;
   expect(await watch.hourly(at)).toEqual(clean);

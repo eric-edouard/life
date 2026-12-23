@@ -42,6 +42,7 @@ import { jobWorker } from "./transcribe/index";
 import { createWakeDriftCache, createWakeFlywheel } from "./wake/index";
 import {
   ARCHIVE_COPY_WORKER_URL,
+  ARCHIVE_HEALTH_WORKER_URL,
   VAD_WORKER_URL,
   VOICE_MAP_WORKER_URL,
 } from "./worker-urls";
@@ -89,7 +90,7 @@ export function services(
       audio
     ),
     // The archive's invariants, hourly, with an email to the owner when one breaks.
-    health = healthWatch(db, config),
+    health = healthWatch(db, config, ARCHIVE_HEALTH_WORKER_URL),
     // The daily restic snapshot, when RESTIC_* is set.
     restic = resticFor(db, config, ARCHIVE_COPY_WORKER_URL),
     // Nightly tiered audio storage: transcode blocks >=30d/90d and prune cold restic-verified packs.
