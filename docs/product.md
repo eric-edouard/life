@@ -314,11 +314,11 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   paired computer needs a profile. Closing it returns to onboarding and checks again. **Open Life** works throughout
   the wait. Pendant setup and the final screen distinguish a remembered pairing, a live link and the last completed
   pendant sync on this iPhone. **Cancel pairing and finish later** stops this attempt. Pair again in Settings.
-- Once paired, the phone has two tabs, Life and Messaging (no tab bar during onboarding). There is no sidebar. On an iPhone and on the
-  Duo open upright they are two small icons centred under the field, the chosen one in a clear glass capsule that
-  slides to the other, Messaging's with its unread count; they hide while he types and on a chat page. On the Duo open
+- Once paired, the phone has three tabs, Life, Inbox and Messaging (no tab bar during onboarding). There is no sidebar. On an iPhone and on the
+  Duo open upright they are three small icons centred under the field, the chosen one on a flat quiet pill that turns
+  to clear glass only while it moves, Inbox's and Messaging's with their counts; they hide while he types and on a chat page. On the Duo open
   on its side, or folded and held sideways, they are the system's own tabs in the vertical bar on the right edge, with
-  Settings and the Pendant above them. It opens on Life after a
+  the Pendant and Settings above them. It opens on Life after a
   cold launch or 5 minutes or more away, else on the tab he left; a link or push opens on its own tab. A `chat:` link
   (in an answer or a card's context) opens that chat in Messaging; a `msg:` link still opens the message as evidence.
 - Messaging lists his chats from every network Life reads on his Mac: a network filter, pinned chats first, then the

@@ -914,25 +914,26 @@ struct RootView: View {
 
     private static let lifeScope = "life"
 
-    /// The thread's top bar where no vertical bar holds them (`PhoneControls`): Settings and the Pendant, each its own glass
-    /// circle (with no pendant, one: Settings). The component gallery lives in Settings › Developer tools, never here.
+    /// The thread's top bar where no vertical bar holds them (`PhoneControls`): the Pendant and Settings, in the order every tab
+    /// keeps, each its own glass circle (with no pendant, one: Settings). The component gallery lives in Settings › Developer tools, never here.
     private var buttons: some View {
         GlassEffectContainer(spacing: Metrics.Spacing.xs) {
             HStack(spacing: Metrics.Spacing.m) {
                 Spacer(minLength: 0)
-                SettingsButton(scope: Self.lifeScope)
-                    .buttonStyle(FloatingDisc())
-                    .glassEffectID("settings", in: navGlass)
-                    .pageZoomSource(SettingsButton.zoomID(Self.lifeScope))
                 if !hasOnlyPhone {
                     PendantButton(scope: Self.lifeScope)
                         .buttonStyle(FloatingDisc())
                         .glassEffectID("pendant", in: navGlass)
                         .pageZoomSource(PendantButton.zoomID(Self.lifeScope))
                 }
+                SettingsButton(scope: Self.lifeScope)
+                    .buttonStyle(FloatingDisc())
+                    .glassEffectID("settings", in: navGlass)
+                    .pageZoomSource(SettingsButton.zoomID(Self.lifeScope))
             }
             .padding(.horizontal, Metrics.Spacing.l)
-            .padding(.vertical, Metrics.Spacing.xs)
+            // None above: the discs stand where the system's bar puts them on the other tabs.
+            .padding(.bottom, Metrics.Spacing.xs)
         }
     }
 
