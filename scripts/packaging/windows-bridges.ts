@@ -23,7 +23,7 @@ const GO: Pin = {
 /** GCC for 64-bit Windows, which builds the bridges' SQLite. */
 const GCC: Pin = {
   sha256: "3c69305081e4a647144339a936244fcf7d3d9e558319e1ad7be2cd2886d4b6a1",
-  url: "https://github.com/brechtsanders/winlibs_mingw/releases/download/16.2.0posix-14.0.0-ucrt-r3/winlibs-x86_64-posix-seh-gcc-16.2.0-mingw-w64ucrt-14.0.0-r3.zip",
+  url: "https://github.com/brechtsanders/winlibs_mingw/releases/download/16.2.0posix-23.1.3-14.0.0-ucrt-r3/winlibs-x86_64-posix-seh-gcc-16.2.0-mingw-w64ucrt-14.0.0-r3.zip",
 };
 
 /** The bridges' cache, outside the package's folder, which each build empties; workflows keep its `bridges-bin`. */
