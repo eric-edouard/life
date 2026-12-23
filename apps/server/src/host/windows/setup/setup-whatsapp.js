@@ -66,6 +66,9 @@ const ACCOUNT_WHY = {
 const ACCOUNT_UNSURE =
   "Life couldn’t confirm your answer. Check the number, then answer again.";
 
+/** How long a taken answer may still be asked about: the archive saves it a moment after. Then it wasn't saved. */
+const ANSWER_SAVED_MS = 8000;
+
 /** The one question of the move to the bridge, while nothing else proves the account.
  * @param {{ account: string, accountWhy: string, isAnswering: boolean }} view */
 export function whatsappQuestion({ account, accountWhy, isAnswering }) {
@@ -108,8 +111,9 @@ export function whatsappSetup(draw, visible, readRows) {
     state: "",
     uploading: false,
   };
-  /** The number he answered for: a read that still asks about it is behind, not a new question. */
+  /** The number he answered for, and when: a read that still asks about it soon after is behind, not a new question. */
   let answered = "";
+  let answeredAt = 0;
   let revision = 0;
   let polling = false;
   /** @type {ReturnType<typeof setTimeout> | undefined} */
@@ -132,6 +136,12 @@ export function whatsappSetup(draw, visible, readRows) {
       }
       if (number === "") {
         view.accountWhy = "";
+      } else if (
+        number === answered &&
+        performance.now() - answeredAt > ANSWER_SAVED_MS
+      ) {
+        answered = "";
+        view.accountWhy = ACCOUNT_UNSURE;
       }
       view.account = answered === "" ? number : "";
       view.canMove = answer.canMove === true;
@@ -161,6 +171,7 @@ export function whatsappSetup(draw, visible, readRows) {
     const isTaken = status === 204;
     if (isTaken) {
       answered = number;
+      answeredAt = performance.now();
       view.account = "";
     }
     Object.assign(view, {

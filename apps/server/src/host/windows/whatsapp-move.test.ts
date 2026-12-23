@@ -158,6 +158,11 @@ test("what setup reads: the old link can move until the bridge is signed in, the
     state: "connected",
   });
   expect(
+    readWhatsappSetup(at("connected"), none, () => {
+      throw new Error("no such table: user_login");
+    })
+  ).toEqual({ canMove: true, state: "connected" });
+  expect(
     readWhatsappSetup(
       at("connected"),
       () => "33600000001",
@@ -220,4 +225,30 @@ test("while the old link reads, its check stands for WhatsApp; an import alone h
   });
   // Its bridge was added: the bridge says what to sign in.
   expect((await checkOf("signed_out", true))?.text).not.toContain("ended");
+});
+
+test("a bridge whose logins can't be read fails its own check alone, and with no old link it is never asked", async () => {
+  const sources = registeredSourcesOf(true).filter((s) =>
+    ["line", "whatsapp"].includes(s.name)
+  );
+  const asked: string[] = [];
+  const read = (link: "linked" | undefined) =>
+    bridgeChecksNow({
+      enabled: sources,
+      isAdded: (n) => n === "whatsapp",
+      isLinked: (n) => {
+        asked.push(n);
+        throw new Error("no such table: user_login");
+      },
+      readLink: () => link,
+    });
+  const checks = await read("linked");
+  expect(checks.get("whatsapp")).toEqual({
+    ok: false,
+    text: "no such table: user_login",
+  });
+  expect(checks.has("line")).toBe(true);
+  expect(asked).toEqual(["whatsapp"]);
+  expect((await read(undefined)).has("line")).toBe(true);
+  expect(asked).toEqual(["whatsapp"]);
 });

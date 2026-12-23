@@ -17,9 +17,17 @@ export function readWhatsappSetup(
 ): WhatsappSetup {
   const state = live?.status().state ?? "idle";
   const login = asked?.();
+  const canMove = () => {
+    try {
+      return !isBridgeLinked();
+    } catch {
+      // A bridge just added holds no logins to read yet.
+      return true;
+    }
+  };
   return {
     ...(login !== undefined && { account: { number: `+${login}` } }),
-    ...(state !== "idle" && !isBridgeLinked() && { canMove: true as const }),
+    ...(state !== "idle" && canMove() && { canMove: true as const }),
     state,
   };
 }
