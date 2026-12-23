@@ -16,7 +16,7 @@ enum class PendantAlert(val title: String, val body: String) {
     Disconnected("Pendant not answering", "Bring it near your phone."),
     Reconnected("Pendant reconnected", "It had nothing new to copy."),
     RecordingStopped("Pendant stopped recording", "It reported it isn’t recording, and you didn’t pause it."),
-    RecordingUnconfirmed("Pause or resume didn’t take effect", "The Pendant never confirmed it. Open Life to see whether it records."),
+    RecordingUnconfirmed("Pause or resume not confirmed", "Your Pendant never said it did it. Open Life to try again."),
     RecordingPaused("Recording paused on your Pendant", "It reported it isn’t recording. Hold its button about 2 s to resume."),
     RecordingResumed("Recording resumed on your Pendant", "It reported it’s recording again."),
 }

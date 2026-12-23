@@ -18,7 +18,9 @@ enum class PendantLink {
     Held,
 
     /** Let go of between two copies, so it records. */
-    Resting,
+    Resting;
+
+    val isUp: Boolean get() = this == Copying || this == Held
 }
 
 /** Why the last copy failed, when more than a lost link. */
