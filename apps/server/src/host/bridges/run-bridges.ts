@@ -68,7 +68,7 @@ function copyPackagedBridges() {
   for (const { name } of NETWORKS.filter(isAdded)) {
     const built = bundledBridge(name);
     try {
-      if (built && existsSync(built)) {
+      if (built !== undefined && existsSync(built)) {
         syncBundledBridge(built, bridgeProgram(name));
       }
     } catch (error) {

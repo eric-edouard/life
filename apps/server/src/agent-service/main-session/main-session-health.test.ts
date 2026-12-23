@@ -189,7 +189,7 @@ test("background evidence reaches ordinary asks, voice and steers as data only, 
 });
 
 test("a failed link of WhatsApp's is told once, even where its reach is published too", async () => {
-  const local = mkdtempSync(join(tmpdir(), "life-link-once-"));
+  const local = mkdtempSync(join(dir, "link-once-"));
   const signal = join(local, "health.json");
   const changes = join(local, "changes.sqlite");
   const chat = openChatChanges(changes);
@@ -219,7 +219,6 @@ test("a failed link of WhatsApp's is told once, even where its reach is publishe
     ]);
   } finally {
     chat.close();
-    rmSync(local, { force: true, recursive: true });
   }
 });
 
