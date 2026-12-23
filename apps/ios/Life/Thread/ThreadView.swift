@@ -16,6 +16,8 @@ struct ThreadView: View {
     /// Whole screens of turns drawn above the ones he sees.
     @State private var screensAbove = 0
     @State private var phase = ScrollPhase.idle
+    /// His finger moved the thread since the last jump: after one, `isPositionedByUser` stays false under his flings.
+    @State private var isPlacedByHim = false
     @State private var place = ThreadPlace()
     nonisolated private static let space = "thread"
     @State private var sentBubbleID: UUID?
@@ -98,6 +100,7 @@ struct ThreadView: View {
         let by = min(bottom - place.top - viewportHeight, top - place.top)
         guard viewportHeight > 0, by > 0 else { return }
         let target = place.top + by
+        isPlacedByHim = false
         Motion.animate { position.scrollTo(y: target) }
     }
 
@@ -411,7 +414,7 @@ struct ThreadView: View {
     /// computer.
     private func showEarlierIfNeeded(_ lines: [ThreadTimeline.Line], before first: Int) {
         guard viewportHeight > 0, phase == .idle || phase == .decelerating, !thread.isLoadingEarlier,
-            scrollState.anchorsBottomOnSizeChanges || position.isPositionedByUser
+            scrollState.anchorsBottomOnSizeChanges || isPlacedByHim || position.isPositionedByUser
         else { return }
         guard screensAbove < (phase == .idle ? Self.screensReady : Self.screensMoving) else { return }
         if first > 0 {
@@ -552,6 +555,7 @@ struct ThreadView: View {
         .onScrollPhaseChange { _, phase in
             self.phase = phase
             if phase == .interacting {
+                isPlacedByHim = true
                 scrollState.beginUserDrag()
                 thread.scroll.dragged()
             } else {
@@ -586,6 +590,7 @@ struct ThreadView: View {
         .onChange(of: thread.asksSent) { door?.interviewAsks = 0 }
         .onChange(of: thread.scroll.jump, initial: true) { _, jump in
             guard let jump else { return }
+            isPlacedByHim = false
             if jump.target == .bottom || jump.target == .firstMessage {
                 // A pinned turn gives up its room with the scroll, not in one cut.
                 Motion.animate(Motion.standard) { scrollState.applyJump(jump.target) }
