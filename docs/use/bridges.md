@@ -58,7 +58,7 @@ button: **Connect**, **Sign back in** when the network signed you out, or **Retr
 - **LINE**: your email and password, then a PIN to enter on your phone.
 - **Instagram, Messenger, LinkedIn**: a private browser window opens. Sign in there with your password or a code; it
   closes by itself. Life deletes the window's profile, and the setup page never sees your session.
-- **WhatsApp**: link this PC, or import a chat ([Windows](windows.md)).
+- **WhatsApp**: scan a QR code, or import a chat ([Windows](windows.md)).
 
 The first app also installs the messaging server, which can take several minutes. The page shows the step and the time.
 **Cancel** stops it. **Finish later**, closing the page or reloading it also stops the sign-in: open the page again and
