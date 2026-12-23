@@ -47,6 +47,9 @@ object SettingsMap {
     /** Turned on and finished in its own sheet, never by its switch alone. */
     const val UNLOCK_FROM_PHONE = "host.unlockFromPhone"
     const val TRANSCRIBER = "voice.transcriber"
+    const val HEY_LIFE = "voice.heyLife"
+    const val PENDANT_LIGHT = "phone.pendantLight"
+    const val PENDANT_LIGHT_OFF = "phone.pendantLightOff"
     const val CUSTOM_WORDS = "vocabulary"
     const val AGENT_AI = "agentService.defaultSelection"
     const val ASK_LIFE_AI = "agentService.roleSelections"
@@ -54,6 +57,7 @@ object SettingsMap {
     const val MEMORY_EFFORT = "memoryTier"
     const val SPENDING_LIMIT = "budget.monthlyUsd"
     const val ACCOUNT_DEFAULTS = "agentService.instanceDefaults"
+    const val NOTIFICATION_WORDING = "phone.notificationWording"
     /** The sources he hid from memory: Life keeps reading them, and memory's reads leave them out. */
     const val HIDDEN_SOURCES = "memory.hiddenSources"
 
@@ -74,8 +78,12 @@ object SettingsMap {
     /** The AI usage page a setting is changed on. */
     private fun aiPage(key: String): AiPage? = AiPage.entries.firstOrNull { key in keysOn(it) }
 
+    const val NEVER_SLEEP = "host.neverSleep"
+    const val KEEP_AWAKE = "agentService.keepAwake"
     /** The two settings of Computer sleep. */
-    val sleep = listOf("host.neverSleep", "agentService.keepAwake")
+    val sleep = listOf(NEVER_SLEEP, KEEP_AWAKE)
+    /** The two settings of Connection. */
+    val connection = listOf("connector.origin", "connector")
 
     /** The settings changed right on an AI usage page, in its order. */
     fun keysOn(page: AiPage): List<String> = when (page) {
@@ -109,7 +117,7 @@ object SettingsMap {
             Group(
                 "",
                 listOf(Entry(pendantAlerts, "Pendant alerts")) +
-                    one("preferences.cardDeadlineMarginHours", "mail", "phone.notificationWording"),
+                    one("preferences.cardDeadlineMarginHours", "mail", NOTIFICATION_WORDING),
             ),
         ),
         SettingsArea.Automation to listOf(
@@ -129,8 +137,8 @@ object SettingsMap {
         val computer = Area(SettingsArea.Computer)
         val connection = listOf(computer, More(SettingsArea.Computer), Phone(PhonePage.Connection))
         mapOf(
-            "host.neverSleep" to listOf(computer, ComputerSleep),
-            "agentService.keepAwake" to listOf(computer, ComputerSleep),
+            NEVER_SLEEP to listOf(computer, ComputerSleep),
+            KEEP_AWAKE to listOf(computer, ComputerSleep),
             "connector" to connection,
             "connector.origin" to connection,
             SCREEN_ON_PHONE to listOf(computer),
@@ -169,7 +177,7 @@ object SettingsMap {
 
     private val developer = listOf(
         Group("Agents and AI", one("agentService.claudeLogin", "openrouter.speed", "agentService.backgroundCompaction")),
-        Group("Pendant and voice", one("voice.heyLifeThreshold", "phone.pendantLightOff", "voice.ai", "voice.url")),
+        Group("Pendant and voice", one("voice.heyLifeThreshold", PENDANT_LIGHT_OFF, "voice.ai", "voice.url")),
         Group(
             "Files and screen",
             one("agentService.agentsRepo", "reposFolder", "githubRepos", "agentReportSenders", "phone.composerScreenCapture"),
@@ -183,7 +191,7 @@ object SettingsMap {
         // His default on card alerts, written as an instruction: about when Life notifies him.
         put("instruction.loudness", Home.More(SettingsArea.Interruptions))
         computerPages.keys.forEach { put(it, Home.Page(SettingsArea.Computer)) }
-        (listOf("phone.pendantLight", "voice.heyLife", TRANSCRIBER) + speechToText)
+        (listOf(PENDANT_LIGHT, HEY_LIFE, TRANSCRIBER) + speechToText)
             .forEach { put(it, Home.Page(SettingsArea.Pendant)) }
         listOf("phone.appearance", "phone.haptics").forEach { put(it, Home.Page(SettingsArea.Phone)) }
         more.forEach { (area, groups) -> groups.keys.forEach { put(it, Home.More(area)) } }

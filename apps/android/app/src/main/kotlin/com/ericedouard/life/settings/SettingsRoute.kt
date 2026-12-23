@@ -80,6 +80,9 @@ private fun Home(app: App) {
                     }
                     null -> TryAgain(app, "Try again")
                 }
+                if (it.kind == SettingsProblem.Kind.OutOfReach) {
+                    SettingsRow(app, SettingsPath.Phone(PhonePage.Connection), "Connection", "How this phone reaches Life")
+                }
             }
             for (area in SettingsArea.entries) {
                 SettingsRow(app, SettingsPath.Area(area), area.title, view?.homeLine(area, model::shown))
@@ -108,7 +111,8 @@ fun App.openSettings(opening: SettingsOpening) {
     opening.path.forEach {
         pages.open(
             when (it) {
-                SettingsPath.Phone(PhonePage.Pair), SettingsPath.Phone(PhonePage.Connection) -> PairPage
+                SettingsPath.Phone(PhonePage.Pair) -> PairPage
+                SettingsPath.Value(SettingsMap.NOTIFICATION_WORDING) -> NotificationWordingPage
                 is SettingsPath.Value -> SettingDetailPage(store.settingsModel.view?.setting(it.key)?.label.orEmpty(), listOf(it.key))
                 else -> SettingsPathPage(it)
             },

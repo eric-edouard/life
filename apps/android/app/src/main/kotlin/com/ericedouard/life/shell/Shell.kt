@@ -54,6 +54,7 @@ import com.ericedouard.life.R
 import com.ericedouard.life.inbox.InboxRoute
 import com.ericedouard.life.messaging.MessagingRoute
 import com.ericedouard.life.onboarding.SetupScreen
+import com.ericedouard.life.settings.FollowAppearance
 import com.ericedouard.life.settings.SettingsQuestion
 import com.ericedouard.life.thread.PhoneNotes
 import com.ericedouard.life.thread.ThreadRoute
@@ -73,6 +74,7 @@ import kotlinx.coroutines.launch
 fun Shell(app: App, cameForward: suspend () -> Unit) {
     val pairing by app.store.pairing.status.collectAsStateWithLifecycle()
     KeepUpToDate(app, pairing.life, cameForward)
+    FollowAppearance(app)
     LifeTheme(app.design, hasHaptics = { app.store.settings.phone.value.isHapticsOn != false }) {
         val haptics = LocalHapticFeedback.current
         val adaptive = NavigationSuiteScaffoldDefaults.navigationSuiteType(currentWindowAdaptiveInfoV2())

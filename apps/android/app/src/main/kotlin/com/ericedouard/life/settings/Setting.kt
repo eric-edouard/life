@@ -179,7 +179,11 @@ import kotlinx.serialization.json.JsonPrimitive
             key == "mail" -> held["to"]?.text?.let { "To $it" }
             else -> held["calendar"]?.text ?: held["backend"]?.text?.replaceFirstChar(Char::uppercase)
         }
-        is JsonArray -> held.mapNotNull { item ->
+        is JsonArray -> if (key == SettingsMap.CUSTOM_WORDS) when (held.size) {
+            0 -> "None yet"
+            1 -> "1 word"
+            else -> "${held.size} words"
+        } else held.mapNotNull { item ->
             val currency = item.parts["currency"]?.text
             item.parts["app"]?.parts?.get("name")?.text?.takeIf { currency != null }?.let { "$it for $currency" }
         }.joinToString(", ").ifEmpty { null }

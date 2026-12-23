@@ -55,6 +55,7 @@ abstract class Pictures {
                 set(look)
                 val pairing = Store.of(context).pairing
                 if (paired == null) pairing.forget(Half.Life) else pairing.save(paired.credentials)
+                pairing.pairing = paired?.voicePairing
                 // Waits for this screen: a tap never lands on the last picture's.
                 instrumentation.startActivitySync(
                     Intent(context, MainActivity::class.java).setData(link?.toUri())

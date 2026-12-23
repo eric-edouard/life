@@ -10,6 +10,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.ericedouard.life.cards.CardPage
+import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.openComputerSetup
 import com.ericedouard.life.connector.readDesignCatalog
@@ -22,6 +23,7 @@ import com.ericedouard.life.pairing.PairingModel
 import com.ericedouard.life.pairing.PairingStatus
 import com.ericedouard.life.pendant.PendantPage
 import com.ericedouard.life.pendant.PendantStep
+import com.ericedouard.life.settings.LookChanges
 import com.ericedouard.life.settings.PairPage
 import com.ericedouard.life.settings.PhoneSettings
 import com.ericedouard.life.settings.SettingSave
@@ -44,6 +46,7 @@ import com.ericedouard.life.thread.add
 import com.ericedouard.life.toasts.Toast
 import com.ericedouard.life.toasts.Toasts
 import com.ericedouard.life.ui.Design
+import com.ericedouard.life.voice.OwnerVoice
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -126,6 +129,8 @@ class App(application: Application) : AndroidViewModel(application) {
 
     var design by mutableStateOf(Design.builtIn)
         private set
+    val voice = OwnerVoice(store::ownerVoice, store::api, store.scope)
+    val look = LookChanges(store::api, viewModelScope, ::tookLook)
 
     init {
         if (store.pairing.status.value.let { it.life != null || Half.Life in it.unread }) setup.beginClosed()
@@ -187,6 +192,8 @@ class App(application: Application) : AndroidViewModel(application) {
         evidence.words.clear()
         entryToShow = null
         design = Design.builtIn
+        look.forget()
+        voice.forget()
         withContext(Dispatchers.IO) { store.reads.dropOthers() }
     }
 
@@ -194,13 +201,17 @@ class App(application: Application) : AndroidViewModel(application) {
     suspend fun readLook() {
         val api = store.api() ?: return
         try {
-            val text = api.readDesignCatalog()
-            // Paired again meanwhile: another Life's answer.
-            if (store.pairing.load()?.pairingId != api.pairingId) return
-            design = Design.of(text) ?: return
-            withContext(Dispatchers.IO) { store.reads.write(api.pairingId, DESIGN, text) }
+            // Never between a change of his and its answer: what it read would be older.
+            look.inTurn { tookLook(api, api.readDesignCatalog()) }
         } catch (_: LifeError) {
         }
+    }
+
+    private suspend fun tookLook(api: LifeAPI, text: String) {
+        // Paired again meanwhile: another Life's answer.
+        if (store.pairing.load()?.pairingId != api.pairingId) return
+        design = Design.of(text) ?: return
+        withContext(Dispatchers.IO) { store.reads.write(api.pairingId, DESIGN, text) }
     }
 
     /** Settings, then the page `place` names once Life's settings say where it is, unless he went elsewhere meanwhile. */

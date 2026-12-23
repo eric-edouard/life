@@ -1,13 +1,10 @@
 package com.ericedouard.life.ui
 
 import androidx.compose.ui.graphics.toArgb
-import com.ericedouard.life.connector.LifeAPI
-import kotlinx.serialization.json.float
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
@@ -27,13 +24,11 @@ class LookTest {
         assertEquals(listOf(token("card")[0], token("raised")[1]), listOf(light, dark).map { "%06x".format(it.card.toArgb() and 0xFFFFFF) })
     }
 
-    @Test fun theDesignBasicsAreTheSharedOnes() {
-        val shared = LifeAPI.json.parseToJsonElement(
-            File("../../ios/LifeWire/Sources/LifeWire/Resources/design-basics.json").readText(),
-        ).jsonObject
+    @Test fun everyBasicThisAppDrawsIsOneOfTheSharedOnes() {
+        assertEquals(17f, Design.builtIn[DesignBasic.AnswerSize])
         for (basic in DesignBasic.entries) {
-            val (default, min, max) = listOf("default", "min", "max").map { shared.getValue(basic.key).jsonObject.getValue(it).jsonPrimitive.float }
-            assertEquals(basic.key, listOf(default, min, max), listOf(basic.default, basic.min, basic.max))
+            val shared = Design.definitions.getValue(basic.key)
+            assertTrue(basic.key, Design.builtIn[basic] in shared.min!!..shared.max!!)
         }
     }
 

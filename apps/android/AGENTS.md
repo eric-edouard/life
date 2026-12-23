@@ -97,7 +97,7 @@ more case of `App.openRef`.
 - `connector/` is Life's connector client, ported from the iPhone's `LifeConnector`: `LifeOAuth` (discovery,
   registration, PKCE, the pairing code as the approval, refresh), `MCPClient` (JSON-RPC tool calls over POST, JSON
   or SSE, one retry after a 401, refreshes one at a time), `LifeAPI` with its `…API.kt` files (the one place tool names appear: `read_life_conversation`,
-  `ask_life`, `answer_request_for_owner`, `read_settings`, `change_setting`, `read_integrations`, `open_mac_setup_step`). `LifeWireTest` decodes Life's real answers in `fixtures/wire/life/`;
+  `ask_life`, `answer_request_for_owner`, `read_settings`, `change_setting`, `read_integrations`, `open_mac_setup_step`, `sleep_host`, `change_design`, `read_hey_life_readiness`). `LifeWireTest` decodes Life's real answers in `fixtures/wire/life/`;
   `ConnectorTest` runs the sign-in and calls against a made-up Life on the loopback.
 - `answers/` ports the iPhone's `LifeActions`, `ActionRuns`, `AnswerRoute`, `AnswerTaps`, `QueuedAnswers` and the rules of
   `RequestForOwner` and `Need`; its tests are the iPhone's cases, on the same fixtures. Change both or say why not.
@@ -170,10 +170,16 @@ more case of `App.openRef`.
   them through `App.openSettings`. A new page is a case of `SettingsPathContent` and leaves `isBuilt`'s list: until then no row and
   no search leads to it. Every row shows `SettingsModel.shown`, never `setting.value`; not known, it says "Unknown".
   "Are you sure?" (`SettingsQuestion`) shows over a `SettingsPlace` alone, and leaving Settings is a no. Pairing is its own `PairPage`.
+- The look (text size, spacing) is Life's design catalog: `Design` holds every basic of the shared `design-basics.json`, which the build puts in the
+  app, and `DesignBasic` names the ones Android draws. Settings offers them all and says which Android doesn't show yet. `LookChanges` sends his changes in order.
+- Light or dark is Android's own night mode for the app (`FollowAppearance`), never a second theme state.
 - `settings/` is the iPhone's Settings logic, one file per job: `SettingsModel` is the one path that reads and changes a
   setting (asks first, shows the pick at once, puts it back with why), `SettingsMap` says where each is found,
   `SettingsStore` keeps the `phone.*` values this phone uses out of reach. A setting that needs a permission or an
   upload first is handed over with `carryOut`. A change whose answer was lost shows as not known (`shown` is null). A new row in `setting-rows.json` without a place fails `SettingsMapTest`.
+- `voice/` is what his computer knows of his voice: `OwnerVoiceAPI` calls the voice server's `/owner-voice` routes by hand, over
+  the pairing's own way (`Store.ownerVoice`), `OwnerVoice` keeps the answers for every page, `ClipPlayer` plays a clip from
+  memory. Recording his voice needs the microphone, which this app doesn't ask for yet.
 - Sync on is his setting on the Mac (`phone.androidSyncOn`), read and changed through `SettingsModel`: the app follows
   Life's on every foreground resume without echoing the value back. What he sets here holds at once and is owed to Life
   (`PendantStore.syncOwed`) until Life has it, as is a sync already on before Life held the switch;

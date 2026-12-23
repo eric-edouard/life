@@ -89,7 +89,7 @@ fun copier(): (String) -> Unit {
 }
 
 @Composable
-private fun CopyButton(words: String, label: String) {
+fun CopyButton(words: String, label: String = "Copy") {
     val copy = copier()
     IconButton({ copy(words) }) { Icon(painterResource(R.drawable.ic_copy), contentDescription = label, tint = Brand.current.muted) }
 }

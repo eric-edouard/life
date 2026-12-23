@@ -51,6 +51,11 @@ suspend fun LifeAPI.openMacSetupStep(step: String) {
     call("open_mac_setup_step", buildJsonObject { put("step", step) })
 }
 
+/** Puts his computer to sleep (`sleep_host`), after his yes: Life answers nothing until someone wakes it there. */
+suspend fun LifeAPI.sleepHost() {
+    call("sleep_host", buildJsonObject { put("confirmed", true) }, isChange = true)
+}
+
 /** What he connected to Life (`read_integrations`). */
 suspend fun LifeAPI.readIntegrations(): List<Integration> {
     val text = call("read_integrations")

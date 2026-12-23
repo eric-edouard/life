@@ -23,8 +23,10 @@ import com.ericedouard.life.pendant.SystemPendantNotices
 import com.ericedouard.life.pendant.UploadWorker
 import com.ericedouard.life.settings.SettingsModel
 import com.ericedouard.life.settings.SettingsStore
+import com.ericedouard.life.settings.SleepChoices
 import com.ericedouard.life.thread.SystemThreadNotices
 import com.ericedouard.life.thread.ToldStore
+import com.ericedouard.life.voice.OwnerVoiceAPI
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -60,8 +62,10 @@ class Store(context: Context) {
     }
 
     val settingsModel by lazy { SettingsModel(::api, scope, settings::follow) }
+    val sleepChoices by lazy { SleepChoices(settingsModel, scope) }
 
-    private val client by lazy { MCPClient(pairing, AppMacLink.of(context)::client) }
+    private val macLink by lazy { AppMacLink.of(context) }
+    private val client by lazy { MCPClient(pairing, macLink::client) }
 
     /** A pairing with Life ended, the app open or not: its notifications and its kept pages go. */
     private fun left() {
@@ -72,6 +76,9 @@ class Store(context: Context) {
 
     /** Life's connector under the pairing held now; null when not paired. */
     fun api(): LifeAPI? = pairing.load()?.let { LifeAPI(client, it.pairingId) }
+
+    /** What his computer knows of his voice, under the pairing held now; null when not paired with its voice server. */
+    fun ownerVoice(): OwnerVoiceAPI? = pairing.pairing?.let { OwnerVoiceAPI(it, macLink.client(it.macLink)) }
 
     /** His answers, for as long as the app lives. Its two checks of him have no prompt yet: until then neither passes,
      * so no answer that needs one leaves. */
