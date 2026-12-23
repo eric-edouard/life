@@ -8,12 +8,14 @@ import {
   openTurn,
   siblingOn,
 } from "../../agent-service-reads/agent-service-read";
+import { readAssignmentPower } from "../../agent-service-reads/assignment-power";
 import { requestAssignmentsOf } from "../../agent-service-reads/owner-request-assignment-reads";
 import { clock } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { notDone } from "../../core/refused";
 import { isOnlyWhatHeAsks } from "../../core/settings";
 import { MAIN_QUESTION } from "../../events/events";
+import { adminRunProblem } from "../../host/admin/admin-readiness";
 import type { StoredDraft } from "../../memory/asks/draft";
 import { effectOf } from "../../memory/matters/instructions";
 import type { AgentChecks } from "../../memory/needs-owner/submit-owner-request";
@@ -276,6 +278,16 @@ export async function submitAgentRequest(
   const { home, matter, subject } = stop
     ? await readOwnerRequestHome(db, { ...s, matter_id: stop.matter_id })
     : await readOwnerRequestHome(db, s, ask.subject);
+  // An administrator command is asked only by work at full power, on a computer that can run it.
+  if ("needs" in ask && ask.needs?.some((n) => n.kind === "admin") === true) {
+    const problem =
+      (await readAssignmentPower(db, home)) === "full"
+        ? await adminRunProblem()
+        : "this task's power is read-only, so it asks no administrator command";
+    if (problem !== false) {
+      throw notDone(`${problem}.`);
+    }
+  }
   // Against the assignment the card will belong to: all the gate can check again later.
   const askProblem =
     ask.answersAsk === undefined

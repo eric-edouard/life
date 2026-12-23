@@ -75,6 +75,7 @@ export const MAC_HOST: HostPlatform = {
   importsRecordings: true,
   phoneNeedsReachableAddress: false,
   runsEmbedder: true,
+  runsAdminCommands: true,
   signsInToSites: true,
   // A checkout on Linux takes this host too.
   unlocksFromPhone: isMac,

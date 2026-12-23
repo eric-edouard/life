@@ -11,6 +11,7 @@ import { appendFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { queuedEvents } from "../../agent-service-reads/agent-service-read";
+import { readAssignmentPower } from "../../agent-service-reads/assignment-power";
 import { activeAssignmentOfMatter } from "../../agent-service-reads/matter-wake-reads";
 import { requestedWakeOf } from "../../agent-service-reads/requested-work";
 import { endedAsksBefore } from "../../agent-service-reads/thread-reads";
@@ -61,7 +62,6 @@ import { openStore, storeFiles } from "../../voice-server/voice-store";
 import { RUN_FAILURE } from "../../wire/main-session-wire";
 import { tick } from "../agent-service-cycle";
 import { reconcileAgentService } from "../agent-turns/recover-agent-turns";
-import { readAssignmentPower } from "../assignments/assignment-power";
 import { setAssignmentWakeConditions } from "../assignments/assignment-writes";
 import type { RunEnd } from "../runtimes/contract";
 import { readUnsentThreadPushes } from "../store/thread-push-queue";

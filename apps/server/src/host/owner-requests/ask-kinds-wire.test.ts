@@ -68,6 +68,11 @@ const NEEDS: Record<(typeof NEED_KINDS)[number], RequestNeed> = {
     number: "012-3-45678-9",
     scheme: "th_account",
   },
+  admin: {
+    affects: "Installs one system update",
+    command: ["/usr/sbin/softwareupdate", "--install", "--all"],
+    kind: "admin",
+  },
   amount: { currency: "THB", kind: "amount", value: 4500 },
   app: { kind: "app", name: "Grab", url: "https://grab.example.com/open" },
   call: {

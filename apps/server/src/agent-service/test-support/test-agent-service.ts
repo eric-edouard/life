@@ -12,6 +12,7 @@ import {
   handedCountOf,
   openTurn,
 } from "../../agent-service-reads/agent-service-read";
+import type { AgentPower } from "../../core/agent-role";
 import { clock, DAY, HOUR, iso } from "../../core/clock";
 import type { ListenedSource } from "../../events/events";
 import type { TurnRules } from "../../host/http/tools/shared-write";
@@ -45,7 +46,6 @@ import { submitAgentRequest } from "../owner-requests/owner-request-asks";
 import { agentToolRequestHandler } from "../registered-agent-tools/agent-tool-server";
 import { ENDS_WORK } from "../registered-agent-tools/registered-agent-tool";
 import { refuseAgentToolCall } from "../registered-agent-tools/turn-refusal";
-import type { AgentPower } from "../runtimes/contract";
 import {
   activeTurnCredentialOf,
   agentToolConnectionOf,

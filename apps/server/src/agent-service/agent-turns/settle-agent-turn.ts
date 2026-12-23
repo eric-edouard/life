@@ -13,6 +13,7 @@ import {
   turnOf,
 } from "../../agent-service-reads/agent-service-read";
 import { isReadsSession } from "../../agent-service-reads/agent-service-turn-reads";
+import { readAssignmentPower } from "../../agent-service-reads/assignment-power";
 import { HIS_WORDS } from "../../agent-service-reads/wake-policy";
 import { clock } from "../../core/clock";
 import { commitPaths } from "../../core/git";
@@ -29,7 +30,6 @@ import {
   presentWorkerLimitFailure,
   RUN_FAILURE,
 } from "../../wire/main-session-wire";
-import { readAssignmentPower } from "../assignments/assignment-power";
 import { stopOpenRun } from "../assignments/assignment-writes";
 import { isHoldingNews } from "../assignments/held-news";
 import { sessionAgentFor } from "../assignments/session-agent";

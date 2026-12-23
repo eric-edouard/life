@@ -9,6 +9,7 @@ import {
   currentAssignmentOf,
   eventHeard,
 } from "../../agent-service-reads/agent-service-read";
+import type { AgentPower } from "../../core/agent-role";
 import { clock, DAY, HOUR, iso } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { recentEvents } from "../../core/log";
@@ -19,7 +20,6 @@ import { ask as recordAsk } from "../../host/acts/asks";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { readAgentTurnContext } from "../assignments/agent-packet";
 import { register } from "../assignments/assignment-writes";
-import type { AgentPower } from "../runtimes/contract";
 import { issueTurnCredential } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
 import { openAgentServiceStore } from "../store/agent-service-writes";

@@ -1,5 +1,6 @@
 {
   "host": [
+    "admin/admin-readiness.ts",
     "acts/asks.ts",
     "acts/change-todo-item.ts",
     "agents/agent-work.ts",
@@ -45,6 +46,7 @@
     "appointments/calendar-events.ts",
     "appointments/planned-appointments.ts",
     "asks/access.ts",
+    "asks/admin-command.ts",
     "asks/computer-handoff.ts",
     "asks/draft.ts",
     "asks/needs.ts",

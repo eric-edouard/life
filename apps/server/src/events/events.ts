@@ -344,6 +344,18 @@ const OwnerRequestEventPayload = z.object({
     .object({ at: z.iso.datetime(), words: z.string() })
     .optional()
     .describe("His words asking to change its draft, as data"),
+  ran: z
+    .object({
+      error: z.string().optional(),
+      exitCode: z.number().int().optional(),
+      lastLine: z.string().optional(),
+      output: z.string().optional(),
+      result: z.enum(["done", "failed", "nothing", "unknown"]),
+    })
+    .optional()
+    .describe(
+      "Its admin command, run on his approval: `done` (exit 0), `failed` (`lastLine`, `output`), `nothing` (it never started, `error` why) or `unknown`: no result yet, it may still be running or Life stopped. Nothing wakes you when it ends after that: set your own check (a wait) and read the card again before doing anything else. Check the real result by your own reads and say that, never just that he approved it"
+    ),
   send: SentShown.optional().describe(
     "Its draft, sent on his answer: the event, or why not"
   ),
@@ -363,12 +375,27 @@ const OwnerRequestEventPayload = z.object({
 const sentShownOf = (s: NonNullable<SubmittedRequestForOwner["send"]>) =>
   s.kind === "sent" ? sentIdsOf(eventIdsOf(s)) : { error: s.error };
 
+/** An admin command's end as its asker hears it: the stored line without its bookkeeping. */
+const ranShownOf = ({
+  error,
+  exitCode,
+  lastLine,
+  output,
+  result,
+}: NonNullable<SubmittedRequestForOwner["ran"]>) => ({
+  ...(error === undefined ? {} : { error }),
+  ...(exitCode === undefined ? {} : { exitCode }),
+  ...(lastLine === undefined ? {} : { lastLine }),
+  ...(output === undefined ? {} : { output }),
+  result,
+});
+
 /** What came of a settled request besides his answer: Life saw its step done (`doneSeen`), its end, its send. */
 const outcomesOf = (
   d: SubmittedRequestForOwner
 ): Pick<
   z.infer<typeof OwnerRequestEventPayload>,
-  "added" | "doneSeen" | "end" | "send" | "slip"
+  "added" | "doneSeen" | "end" | "ran" | "send" | "slip"
 > => ({
   ...(isPaidRequestOf(d) ? { slip: slipRefOf(d.id) } : {}),
   ...(d.added
@@ -388,6 +415,7 @@ const outcomesOf = (
     : {}),
   ...(d.end ? { end: d.end.error ? { error: d.end.error } : {} } : {}),
   ...(d.send ? { send: sentShownOf(d.send) } : {}),
+  ...(d.ran ? { ran: ranShownOf(d.ran) } : {}),
 });
 
 /** A request events cursor: the instant the next window starts at (`submit_request_for_owner` returns one at the asking instant). */

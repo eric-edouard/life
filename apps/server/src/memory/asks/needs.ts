@@ -8,6 +8,7 @@ import { ACCESS_CHECKS } from "../../wire/integration";
 import { nameKey } from "../identity/unit-names";
 import type { AccessStatuses } from "./access";
 import { accessLineOf, accessStepsOf } from "./access";
+import { AdminUse, commandLineOf } from "./admin-command";
 import { oneLine } from "./draft";
 import { promptPayBahtOf } from "./promptpay";
 
@@ -56,6 +57,17 @@ const Account = z
     scheme: z
       .enum(["th_account", "promptpay", "iban", "swift", "other"])
       .optional(),
+  })
+  .strict();
+/** One command he approves with Face ID, run by Life as administrator (`runsAdmin`); `uses` is Life's, set when asked. */
+const Admin = z
+  .object({
+    /** What it affects, in the asker's words, shown to him as theirs. */
+    affects: oneLine(200),
+    /** The program by its full path, then its arguments: never a shell line. */
+    command: z.array(z.string().max(1000)).min(1).max(64),
+    kind: z.literal("admin"),
+    uses: z.array(AdminUse).optional(),
   })
   .strict();
 const Amount = z
@@ -153,6 +165,7 @@ const Qr = z
 export const RequestNeed = z.discriminatedUnion("kind", [
   Access,
   Account,
+  Admin,
   Amount,
   App,
   Call,
@@ -215,6 +228,18 @@ const KINDS: {
     line: (n) =>
       `${[n.bank, n.number].filter(Boolean).join(" ")}${n.holder ? `, ${n.holder}` : ""}${n.bic ? ` (BIC ${n.bic})` : ""}`,
     page: briefText("ask-account-page.v2", [], { owner: "{{owner}}" }),
+  },
+  admin: {
+    about: "one admin command he approves (command, affects)",
+    line: (n: Of<"admin">): string =>
+      [
+        `As administrator: ${commandLineOf(n.command)}`,
+        ...(n.uses ?? []).map(
+          (u) => `Also uses ${u.path}. Other programs can change it.`
+        ),
+        `The agent says it affects: ${n.affects}`,
+      ].join("\n"),
+    page: '`{kind: "admin", command: [path, ...args], affects}`: one command on his computer that needs the administrator password, when nothing you can do yourself works. He approves it with Face ID on his iPhone and Life runs it, never you: never ask him for the password, and never run `sudo` yourself. `command` is an argument list, never a shell line, at most 1,000 characters as he reads it; its program is a full real path that root alone can change (`/usr/sbin/softwareupdate`, never Homebrew\'s or `/usr/local`\'s). `affects` says in plain words what it changes. Give it with exactly one option marked `runsAdmin: true` ("Run once"); the card takes no words of his. Only a worker asks one, on its own assignment at full power. It runs once, never again by itself: after its outcome, read the real result yourself (a new card to try again). If the outcome says there is no result yet, set your own check (a wait) and read the card again before doing anything else. Example: `{"kind":"admin","command":["/usr/sbin/softwareupdate","--install","--all"],"affects":"installs the waiting macOS updates"}`.',
   },
   amount: {
     about: "what to pay (value, currency)",
@@ -435,6 +460,12 @@ export const needRefsOf = (needs: readonly RequestNeed[] = []) =>
   );
 
 /** The event a card's `adds` option writes: its one `event` need. */
+/** The card's one `admin` need, if it has one. */
+export const adminNeedOf = (
+  needs: readonly RequestNeed[] = []
+): Of<"admin"> | undefined =>
+  needs.find((n: RequestNeed): n is Of<"admin"> => n.kind === "admin");
+
 /** The card's one `signin` need, if it has one. */
 export const signInNeedOf = (
   needs: readonly RequestNeed[] = []

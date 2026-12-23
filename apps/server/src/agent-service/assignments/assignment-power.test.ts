@@ -5,12 +5,15 @@ import {
   agentOf,
   assignmentOf,
 } from "../../agent-service-reads/agent-service-read";
+import {
+  powerOf,
+  readAssignmentPower,
+} from "../../agent-service-reads/assignment-power";
 import { OWNER } from "../../memory/identity/read-truth";
 import { claimAgentTurn } from "../agent-turns/run-agent-turn";
 import { activeTurnCredentialOf } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
 import { setup } from "../test-support/test-agent-service";
-import { powerOf, readAssignmentPower } from "./assignment-power";
 import { openAssignment, register } from "./assignment-writes";
 import { sessionAgentFor } from "./session-agent";
 

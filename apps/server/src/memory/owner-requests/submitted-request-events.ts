@@ -190,6 +190,24 @@ export const Added = z
     schemaVersion: z.literal(OWNER_REQUESTS_VERSION),
   })
   .strict();
+/** How an admin card's command ended, written once when its process does, however late. */
+export const Ran = z
+  .object({
+    at: isoDateTime,
+    /** Why nothing ran. */
+    error: z.string().optional(),
+    exitCode: z.number().int().optional(),
+    id: SubmittedRequestId,
+    kind: z.literal("ran"),
+    /** Its last line of output. */
+    lastLine: z.string().optional(),
+    /** The last 4 KB it wrote, the password scrubbed. */
+    output: z.string().optional(),
+    /** `done`: exit 0. `failed`: another end. `nothing`: it never started. `unknown`: never stored, only read: no end yet. */
+    result: z.enum(["done", "failed", "nothing", "unknown"]),
+    schemaVersion: z.literal(OWNER_REQUESTS_VERSION),
+  })
+  .strict();
 /** What his answer's `ends` option closed (`endByHisWord`): `error` when it failed, or never finished. */
 export const Ended = z
   .object({
@@ -324,6 +342,7 @@ export const SubmittedRequestEvent = z.discriminatedUnion("kind", [
   SendStarted,
   Ended,
   Added,
+  Ran,
   DoneSeen,
   Delivered,
   AnswerWithdrawn,
@@ -381,6 +400,7 @@ export const withdrawnOf = (
 });
 export type SendFailed = z.infer<typeof SendFailed>;
 type Send = z.infer<typeof Sent> | SendFailed;
+export type Ran = z.infer<typeof Ran>;
 export type Ended = z.infer<typeof Ended>;
 export type Added = z.infer<typeof Added>;
 export type DoneSeen = z.infer<typeof DoneSeen>;
@@ -418,6 +438,8 @@ export type SubmittedRequestForOwner = Omit<
   /** Life's newest look: the one his answer's look made, a `seen` that settled the card, or a `not_found` that voided his answer (the card is open again). */
   doneSeen?: DoneSeen;
   end?: Ended;
+  /** His "Run once"'s outcome, or, read past the act's limit, that there is none yet. */
+  ran?: Ran;
   /** The holder's keep, while this card waits on its card. */
   kept?: z.infer<typeof Kept>;
   /** His latest mark on it. */

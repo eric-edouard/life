@@ -10,6 +10,7 @@ A folder uses only the folders above it, with no exceptions.
 | `health/` | Job, watcher and spending health, the networks the owner must sign in, and the record of what the owner changed. |
 | `open-requests/` | The open requests, as host code reads them. |
 | `connector/` | What every connector call needs: its address, its keys, its paired apps. |
+| `admin/` | Runs the one administrator command the owner approves on their phone. |
 | `updates/` | Updating and starting the host safely. |
 | `processes/` | The long-running jobs Life supervises: the voice server, the archive copier, the search model. |
 | `outputs/` | What Life writes for the owner: the report, the Past calendar, the appointments. |

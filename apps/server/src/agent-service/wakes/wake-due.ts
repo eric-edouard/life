@@ -19,6 +19,10 @@ import {
   SPENDING_STOP,
 } from "../../agent-service-reads/agent-service-read";
 import { isReadsSession } from "../../agent-service-reads/agent-service-turn-reads";
+import {
+  messageRefOfEvent,
+  readAssignmentPower,
+} from "../../agent-service-reads/assignment-power";
 import { isSessionClearOfDeletions } from "../../agent-service-reads/deleted-content-sessions";
 import {
   assignmentForTurn,
@@ -48,10 +52,6 @@ import { isReplyMatterKeyOf } from "../../memory/replies/reply-matter";
 import { isWokenOnlyByHisWords } from "../../records/registered-agent";
 import { runAgentTurn } from "../agent-turns/run-agent-turn";
 import { readAgentTurnContext } from "../assignments/agent-packet";
-import {
-  messageRefOfEvent,
-  readAssignmentPower,
-} from "../assignments/assignment-power";
 import { forwardedWordsOf } from "../assignments/forwarded-ask";
 import { resumedRecordOf } from "../assignments/packet-records";
 import { isUnaskedReplyOf } from "../assignments/reply-assignment";

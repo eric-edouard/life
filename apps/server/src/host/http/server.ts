@@ -27,6 +27,7 @@ import {
 import { hostPlatform } from "../platform/host-platform";
 import { watchBrokenSetup } from "../status/look-for-broken-setup";
 import { syncEmbedderModel } from "../watcher/watch-jobs";
+import { adminRoutes } from "./admin-routes";
 import { artifactRoutes } from "./artifact-routes";
 import { askFileRoutes } from "./ask-files-routes";
 import type { Admitted } from "./auth";
@@ -443,6 +444,7 @@ export function publicPortRoutes(
     .route("/", chatFileRoutes())
     .route("/", webAddressRoutes())
     .route("/", signInRoutes())
+    .route("/", adminRoutes())
     .route("/", unlockRoutes())
     .route("/", computerScreenRoutes())
     .route("/", vaultRoutes())

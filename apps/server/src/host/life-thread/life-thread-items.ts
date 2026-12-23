@@ -40,6 +40,17 @@ const closedWhyOf = (d: SubmittedRequestForOwner) => {
     : null;
 };
 
+/** An admin command's end as his card says it: its last line, never its whole output. */
+const ranItemOf = (ran: SubmittedRequestForOwner["ran"]) =>
+  ran
+    ? {
+        at: ran.at,
+        error: ran.error ?? null,
+        lastLine: ran.lastLine ?? null,
+        result: ran.result,
+      }
+    : null;
+
 /** A card he no longer needs to answer, as the thread shows it: the card as he was asked it (`agentQuestionCheckOf`, its chat's head and who it goes to), then his answer and what came of it, and his Undo while there is one. */
 export const closedCardOf = (
   d: SubmittedRequestForOwner,
@@ -58,6 +69,8 @@ export const closedCardOf = (
     ...shownCardOf(card),
     /** What his answer's `adds` option made, as the answer's proof says them (`ownerRequestResult`); only of the answer that stands: one a `not sent:` or his Undo voided made nothing shown. */
     added: d.answer ? (shownOutcomeOf(d.added, "eventId") ?? null) : null,
+    /** His "Run once": how the admin command ended (`unknown`: no result yet); null while it runs, or for any other card. */
+    ran: d.answer ? ranItemOf(d.ran) : null,
     answer: d.answer
       ? {
           at: d.answer.at,

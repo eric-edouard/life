@@ -243,6 +243,11 @@
       "count": 1
     }
   },
+  "apps/server/src/agent-service-reads/assignment-power.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 2
+    }
+  },
   "apps/server/src/agent-service-reads/handed-work-reads.ts": {
     "typescript/no-unsafe-assignment": {
       "count": 1
@@ -396,11 +401,6 @@
   "apps/server/src/agent-service/assignments/assignment-power.test.ts": {
     "typescript/no-unsafe-assignment": {
       "count": 1
-    }
-  },
-  "apps/server/src/agent-service/assignments/assignment-power.ts": {
-    "typescript/no-unsafe-type-assertion": {
-      "count": 2
     }
   },
   "apps/server/src/agent-service/assignments/assignment-writes.ts": {

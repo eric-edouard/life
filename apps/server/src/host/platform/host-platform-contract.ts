@@ -148,6 +148,8 @@ export interface HostPlatform {
   /** The terminal shows what he types again (`true`) or hides it (a pasted secret). */
   setTerminalEcho: (isOn: boolean) => void;
   setupPage: (page: string) => boolean;
+  /** Whether a command he approves on his phone runs here as administrator (`host/admin/`). */
+  runsAdminCommands: boolean;
   /** Whether Life's sign-in browser runs here (`site-sign-in/site-sign-in.ts`). */
   signsInToSites: boolean;
   /** The speech service, where it is a download Life installs. */

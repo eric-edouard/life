@@ -1,35 +1,34 @@
 import type { Database } from "bun:sqlite";
+import { existsSync } from "node:fs";
 
-import type {
-  AssignmentRow,
-  SelectedEvent,
-} from "../../agent-service-reads/agent-service-read";
+import type { AgentPower } from "../core/agent-role";
+import { AGENT_SERVICE_STORE } from "../core/paths";
+import { requestedWorkSince } from "../core/settings";
+import { openReadOnly } from "../core/sqlite";
+import type { MessagePayload } from "../events/events";
+import { MESSAGE_RECEIVED } from "../events/events";
+import { sourceRefOf } from "../memory/corrections/deletions";
+import { OWNER } from "../memory/identity/read-truth";
+import { isStandingAskOf } from "../memory/matters/matter-direct";
+import {
+  readMatterById,
+  readMergedInto,
+} from "../memory/matters/matter-index-reads";
+import { isMatterAuthorizedForUnattendedWork } from "../memory/matters/matter-subject";
+import type { People } from "../memory/people/read-people";
+import { readPeople } from "../memory/people/read-people";
+import { withWakingSenders } from "../memory/people/read-waking-sender";
+import { parseRef } from "../memory/refs/refs";
+import { isReplyMatterKeyOf } from "../memory/replies/reply-matter";
+import { messageSenderOf } from "../memory/units/message-by-id";
+import type { AssignmentRow, SelectedEvent } from "./agent-service-read";
+import { assignmentOf } from "./agent-service-read";
 import {
   isStandingAskEvent,
   readHandedByTurn,
   readStandingAskOf,
-} from "../../agent-service-reads/requested-work";
-import { isHisOwn } from "../../agent-service-reads/wake-policy";
-import { requestedWorkSince } from "../../core/settings";
-import type { MessagePayload } from "../../events/events";
-import { MESSAGE_RECEIVED } from "../../events/events";
-import type { MatterWake } from "../../host/matters/matter-waits";
-import { MATTER_WOKE } from "../../host/matters/matter-waits";
-import { sourceRefOf } from "../../memory/corrections/deletions";
-import { OWNER } from "../../memory/identity/read-truth";
-import { isStandingAskOf } from "../../memory/matters/matter-direct";
-import {
-  readMatterById,
-  readMergedInto,
-} from "../../memory/matters/matter-index-reads";
-import { isMatterAuthorizedForUnattendedWork } from "../../memory/matters/matter-subject";
-import type { People } from "../../memory/people/read-people";
-import { readPeople } from "../../memory/people/read-people";
-import { withWakingSenders } from "../../memory/people/read-waking-sender";
-import { parseRef } from "../../memory/refs/refs";
-import { isReplyMatterKeyOf } from "../../memory/replies/reply-matter";
-import { messageSenderOf } from "../../memory/units/message-by-id";
-import type { AgentPower } from "../runtimes/contract";
+} from "./requested-work";
+import { isHisOwn, MATTER_WOKE_EVENT } from "./wake-policy";
 
 // An agent's power matches who started its work (SECURITY.md, "Agents"; the owner's yes of 17 Dec 2026): work he opened,
 // or a matter involving someone he knows or holding a step of his own, runs as one of his sessions in full; work an
@@ -51,10 +50,13 @@ export const messageRefOfEvent = (
     const { id, source } = JSON.parse(e.payload) as Partial<MessagePayload>;
     return sourceRefOf(source, id ?? "");
   }
-  if (e.name !== MATTER_WOKE) {
+  if (e.name !== MATTER_WOKE_EVENT) {
     return undefined;
   }
-  const { source, why } = JSON.parse(e.payload) as Partial<MatterWake>;
+  const { source, why } = JSON.parse(e.payload) as {
+    source?: { channel?: string; sourceRef: string };
+    why?: string;
+  };
   return why === "watch" && NO_MESSAGE.has(source?.channel ?? "")
     ? undefined
     : source?.sourceRef;
@@ -184,5 +186,24 @@ export const readAssignmentPower = async (
       : "reads";
   } catch {
     return "reads";
+  }
+};
+
+/**
+ * Assignment `id`'s power read now from the agent service's store, for a reader outside it (an admin command's last
+ * look, `host/admin/`): undefined for no store, no such assignment or a closed one.
+ */
+export const readOpenAssignmentPower = async (
+  id: string
+): Promise<AgentPower | undefined> => {
+  if (!existsSync(AGENT_SERVICE_STORE)) {
+    return undefined;
+  }
+  const db = openReadOnly(AGENT_SERVICE_STORE);
+  try {
+    const s = assignmentOf(db, id);
+    return s?.closed_at === null ? await readAssignmentPower(db, s) : undefined;
+  } finally {
+    db.close();
   }
 };

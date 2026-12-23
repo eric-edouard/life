@@ -56,6 +56,7 @@ export function sendNowProblemOf(
     only.adds ||
     only.ends ||
     only.looks ||
+    only.runsAdmin ||
     only.signsIn ||
     only.verifiesOwner
   ) {

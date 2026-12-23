@@ -42,6 +42,8 @@ export const Option = z
     outgoing: z.literal(true).optional(),
     /** Opens his computer's screen on his phone and answers nothing: the card waits for another option (`fetch("ask/options")`). */
     showsComputer: z.literal(true).optional(),
+    /** The card's `admin` need's one option: answered only from his iPhone, with Face ID, over the Mac link (`POST /admin/run`), Life then running the command once; never taken on silence. */
+    runsAdmin: z.literal(true).optional(),
     /** The card's `signin` need's one option: answered only on his sign-in form (never `answer_request_for_owner`), Life then signs in once on the Mac; never taken on silence. */
     signsIn: z.literal(true).optional(),
     /** What his pick of it carries besides it: his words (`note`). */

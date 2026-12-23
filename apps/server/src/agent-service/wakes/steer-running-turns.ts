@@ -9,6 +9,7 @@ import {
   openAssignments,
   turnOf,
 } from "../../agent-service-reads/agent-service-read";
+import { readAssignmentPower } from "../../agent-service-reads/assignment-power";
 import { moveOn } from "../../agent-service-reads/move-read";
 import type { IsHeld } from "../../agent-service-reads/requested-work";
 import {
@@ -26,7 +27,6 @@ import { readIsDirect } from "../../memory/matters/matter-direct";
 import { isWokenOnlyByHisWords } from "../../records/registered-agent";
 import { activeTurnOf } from "../agent-turns/active-turns";
 import { handSteeredEventsTo } from "../agent-turns/settle-agent-turn";
-import { readAssignmentPower } from "../assignments/assignment-power";
 import { forwardedWordsOf } from "../assignments/forwarded-ask";
 import { isUnaskedReplyAssignmentOf } from "../assignments/reply-assignment";
 import { runtimeFor } from "../runtimes/runtime-for";

@@ -1,5 +1,5 @@
 import type { RequestNeed } from "../asks/needs";
-import { signInNeedOf } from "../asks/needs";
+import { adminNeedOf, signInNeedOf } from "../asks/needs";
 import type {
   Answered,
   SubmittedRequestForOwner,
@@ -127,7 +127,10 @@ const signInRefusalsOf = (cards: readonly Card[]): SignInRefusal[] =>
   cards.flatMap((d) => refusalOfCard(d, signInNeedOf(d.needs)));
 
 /** Whether decline `r` binds `task`: on a matter, the same matter; off one, both off and the same assignment. */
-const isSameTask = (r: SignInRefusal, task: SignInTask): boolean =>
+const isSameTask = (
+  r: { assignment?: string | undefined; matter?: string | undefined },
+  task: SignInTask
+): boolean =>
   task.matter === undefined
     ? r.matter === undefined &&
       task.assignment !== undefined &&
@@ -150,8 +153,34 @@ const signInRefusalFor = (
 const signInRefusalWordsOf = (r: SignInRefusal): string =>
   `he declined signing in to ${r.site} for this task (${r.card}): Life refuses every sign-in to that site for it, with any account, a code or a reset. Finish from evidence you already have, or end; only his Undo of that answer reopens it`;
 
+/** His decline that refuses `command` for `task`: the same command on a card of the same task he answered with anything but its "Run once", until his Undo. */
+const adminRefusalFor = (
+  cards: readonly Card[],
+  task: SignInTask,
+  command: readonly string[]
+): Card | undefined =>
+  cards.find((d) => {
+    const need = adminNeedOf(d.needs);
+    return (
+      need !== undefined &&
+      d.answer !== undefined &&
+      !d.options.some(
+        (o) => o.runsAdmin === true && d.answer?.options.includes(o.id) === true
+      ) &&
+      need.command.length === command.length &&
+      need.command.every((a, i) => a === command[i]) &&
+      isSameTask(d, task)
+    );
+  });
+
+/** What an asker reads when his no refuses a command. */
+const adminRefusalWordsOf = (card: string): string =>
+  `he said no to this command for this task (${card}): Life refuses it until his Undo of that answer. Finish without it, or end`;
+
 export type { SignInRefusal, SignInTask };
 export {
+  adminRefusalFor,
+  adminRefusalWordsOf,
   isSignedInBy,
   signInRefusalFor,
   signInRefusalsOf,

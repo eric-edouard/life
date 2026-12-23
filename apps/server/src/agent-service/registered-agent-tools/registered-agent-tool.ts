@@ -5,6 +5,7 @@ import type {
   AssignmentRow,
   openTurn,
 } from "../../agent-service-reads/agent-service-read";
+import type { AgentPower } from "../../core/agent-role";
 import type { CallerCapabilities } from "../../host/connector/tool-call";
 import type { ToolAnswer, ToolDefinition } from "../../host/http/mcp-tool";
 import type {
@@ -12,7 +13,6 @@ import type {
   TurnRules,
   WriteCaller,
 } from "../../host/http/tools/shared-write";
-import type { AgentPower } from "../runtimes/contract";
 
 // One tool of the agent tool server (`agent-tool-mcp.ts` registers each): its definition, the roles whose agent tool server lists it, and its
 // run, given the assignment its call acts on, that call's agent service turn and its caller.

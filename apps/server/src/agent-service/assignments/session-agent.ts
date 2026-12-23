@@ -5,7 +5,7 @@ import {
   selectionOf,
 } from "../../agent-service-reads/agent-service-read";
 import { isRegistrationAssignment } from "../../agent-service-reads/requested-work";
-import type { AgentRole } from "../../core/agent-role";
+import type { AgentPower, AgentRole } from "../../core/agent-role";
 import { sliceWellFormedOf } from "../../core/clip-words";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
@@ -22,7 +22,7 @@ import {
   scopeSelectionOf,
 } from "../../memory/matters/matter-scope";
 import { titleOfMatter } from "../../records/matter-event";
-import type { AgentPower, Agent as SessionAgent } from "../runtimes/contract";
+import type { Agent as SessionAgent } from "../runtimes/contract";
 import { PrePromptCancelled } from "../runtimes/contract";
 import type { TurnCredentialGrant } from "../runtimes/session-tool-credentials";
 import {
