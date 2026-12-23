@@ -75,12 +75,16 @@ struct DayFinale: View {
     private var foot: some View {
         let isSettingUp = !isPlaying && !isOn(page)
         return VStack(spacing: Metrics.Spacing.xs) {
-            DayButton(title: isSettingUp ? "Set this up" : "See what’s off") {
-                if isSettingUp { setUp(page) } else if let next = off.first { page = next }
+            if off.isEmpty {
+                DayButton(title: "Open Life", act: finish)
+            } else {
+                DayButton(title: isSettingUp ? "Set this up" : "See what’s off") {
+                    if isSettingUp { setUp(page) } else if let next = off.first { page = next }
+                }
+                .modifier(Kept(isShown: !isPlaying))
+                // Always here: a tap that comes late still opens Life.
+                DayQuiet(title: "Open Life", act: finish)
             }
-            .modifier(Kept(isShown: !isPlaying && !off.isEmpty))
-            // Always here: a tap that comes late still opens Life.
-            DayQuiet(title: "Open Life", act: finish)
             reporting.modifier(Kept(isShown: !isPlaying))
         }
         .frame(maxWidth: .infinity, minHeight: Metrics.Day.foot, alignment: .top)

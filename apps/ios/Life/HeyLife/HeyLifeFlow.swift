@@ -492,8 +492,8 @@ import Timeline
         if isPlaying { stores.playback.stop() }
     }
 
-    /// His "Only me": only then does the sample go, to his own computer. Sent again after a save that failed, his
-    /// computer knows it for the same one.
+    /// His "Only me": only then does the sample go, to his own computer. Sent again after a lost reply, his voice counts
+    /// once; a practice sample may be kept twice, which costs nothing.
     func save(_ heard: Data) {
         guard !isPosed, let client, isPaired else { return }
         stopPlayback()
