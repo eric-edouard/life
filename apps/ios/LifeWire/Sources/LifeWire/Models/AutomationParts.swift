@@ -31,7 +31,11 @@ public struct AutomationParts: Equatable, Sendable {
     /// The parts in one sentence, for Custom.
     public var sentence: String {
         let todos = addsTodos ? "adds to-dos" : "suggests to-dos"
-        guard works else { return "Automatic work is off. \(drafts ? "Draft replies" : "No drafts"), \(todos)." }
+        guard works else {
+            let still = [drafts ? "drafts replies" : nil, addsTodos ? "adds to-dos" : nil].compactMap(\.self)
+            let off = "Automatic work is off."
+            return still.isEmpty ? off : "\(off) Life still \(still.joined(separator: " and "))."
+        }
         return
             "\(onlyWhenAsked ? "Works only when asked" : "Works by itself"), \(drafts ? "drafts replies" : "drafts no replies"), \(todos)."
     }

@@ -32,6 +32,8 @@ private struct NotificationWordingContent: View {
     @State private var edit: WordingEdit?
     @State private var failure: String?
     @State private var isSaving = false
+    /// A save can still be refused after he has left the page.
+    @State private var hasLeft = false
     /// The open notification's height: another line in a field brings it back into view.
     @State private var height: CGFloat = 0
     /// The kind opened as the page appears: a preview's.
@@ -66,6 +68,7 @@ private struct NotificationWordingContent: View {
         }
         .onDisappear(perform: keepOnLeaving)
         .onAppear {
+            hasLeft = false
             if let opens, let kind = WordingKind.all(in: setting).first(where: { $0.id == opens }) { start(kind) }
         }
     }
@@ -134,6 +137,7 @@ private struct NotificationWordingContent: View {
 
     /// Leaving the page keeps the open one's words, as a tap on another one does; the page gone, a toast says why not.
     private func keepOnLeaving() {
+        hasLeft = true
         guard let edit, let setting, !isSaving else { return }
         let own = edit.kind.value(title: edit.title, text: edit.text)
         guard setting.value.with(part: edit.kind.id, own) != setting.value else { return }
@@ -143,11 +147,14 @@ private struct NotificationWordingContent: View {
                 isTooLong
                 ? Self.tooLong
                 : await life.changeSetting(setting, confirmed: true) { $0.with(part: edit.kind.id, own) }.refusal
-            guard let why else { return }
-            toasts.post(
-                Toast(mark: .alert, title: "\(edit.kind.name) not saved", detail: why),
-                about: .notice("notificationWording"), stay: .seconds(5))
+            if let why { tell(why, of: edit.kind) }
         }
+    }
+
+    private func tell(_ why: String, of kind: WordingKind) {
+        toasts.post(
+            Toast(mark: .alert, title: "\(kind.name) not saved", detail: why),
+            about: .notice("notificationWording"), stay: .seconds(5))
     }
 
     private static let tooLong = "\(WordingKind.longest) letters is the most."
@@ -169,6 +176,8 @@ private struct NotificationWordingContent: View {
             // Done, Usual or a tap on the next one is his yes.
             let save = await life.changeSetting(setting, confirmed: true) { $0.with(part: kind.id, own) }
             (failure, isSaving) = (save.refusal, false)
+            // Refused once he had left: the card that would say so is gone.
+            if hasLeft, let why = save.refusal { tell(why, of: kind) }
             if save == .saved { next() }
         }
     }
