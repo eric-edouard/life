@@ -27,7 +27,10 @@ import {
 import { turnsIn } from "../main-session/main-session-turn-state";
 import { activeTurnCredentialOf } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
-import { readForwardedOwnerAsk } from "../store/forwarded-ask-reads";
+import {
+  isTappedEntry,
+  readForwardedOwnerAsk,
+} from "../store/forwarded-ask-reads";
 import type { RegisteredAgentTool } from "./registered-agent-tool";
 import {
   agentToolCapabilitiesOf,
@@ -95,7 +98,8 @@ const OwnerRequestInput = {
 
 /**
  * Refuses unless the owner asked: the main session quotes his words of this turn (`said`); a worker names an ask handed
- * to it from his thread (`ask`). A told ask without a thread entry is a tapped Start, whose words are Life's goal text.
+ * to it from his thread (`ask`). A tap is no ask of his: its words are Life's, whether an answer to its question or a
+ * Start (told without a thread entry).
  */
 function requireOwnerRequest(
   agentService: AgentService,
@@ -115,10 +119,11 @@ function requireOwnerRequest(
     return;
   }
   requireFullTurn(agentService, turn);
-  if (
-    ask === undefined ||
-    readForwardedOwnerAsk(agentService, s, ask).entry === undefined
-  ) {
+  const entry =
+    ask === undefined
+      ? undefined
+      : readForwardedOwnerAsk(agentService, s, ask).entry;
+  if (entry === undefined || isTappedEntry(agentService.db, entry)) {
     throw notDone(
       "Name in `ask` the ask of the owner's that was handed to you (`read_forwarded_owner_ask`) and asks for it. Without one, return the private preview."
     );
