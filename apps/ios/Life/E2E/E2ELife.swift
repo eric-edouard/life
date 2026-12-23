@@ -520,7 +520,8 @@ import LifeTransport
             log(["voice": url.path()])
             switch url.path() {
             case "/owner-voice":
-                return json(["state": held.scenario.voice?.ownerVoice ?? "needed"])
+                let state = held.scenario.voice?.ownerVoice ?? "needed"
+                return json(["state": state, "exemplars": state == "ready" ? 4 : 0])
             case "/owner-voice/wake-seeds":
                 return json(["state": "needed", "count": 0, "target": 3])
             default: break

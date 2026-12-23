@@ -520,11 +520,9 @@ private struct HeyLifeStages: View {
 
     private var usePhone: some View { DayQuiet(title: "Use my iPhone", act: flow.usePhone) }
 
-    /// First setup has its own "Later" on top.
+    /// First setup has its own "Later" on top, until his voice is known.
     @ViewBuilder private var cancel: some View {
-        if !isWalk {
-            if flow.voice?.state == .ready { DayQuiet(title: "Cancel", act: flow.stand) } else { skip }
-        }
+        if flow.voice?.state == .ready { DayQuiet(title: "Cancel", act: flow.stand) } else { skip }
     }
 
     @ViewBuilder private var skip: some View {

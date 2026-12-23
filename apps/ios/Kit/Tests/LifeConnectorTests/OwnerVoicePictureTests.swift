@@ -9,7 +9,7 @@ private func status(_ state: OwnerVoiceState, _ samples: Int? = nil, takesRecord
     typealias Words = VoiceRecognitionWords
     #expect(Words.subtitle(status(.ready, 24)) == "Life knows your voice, from 24 samples.")
     #expect(Words.subtitle(status(.ready)) == "Life knows your voice.")
-    #expect(Words.subtitle(status(.ready, 1)) == "Life doesn’t know your voice yet. 1 sample so far.")
+    #expect(Words.subtitle(status(.ready, 1)) == "Life knows your voice, from 1 sample.")
     #expect(Words.subtitle(status(.needed, 0)) == "Life doesn’t know your voice yet.")
     for unsaid in [nil, status(.busy, 0), status(.unavailable, 0), status(.unknown)] {
         #expect(Words.subtitle(unsaid) == "Life can’t tell yet if it knows your voice.")
@@ -27,9 +27,8 @@ private func status(_ state: OwnerVoiceState, _ samples: Int? = nil, takesRecord
     #expect(known.title == "24 samples" && known.detail == "Nothing left to check")
     // Clips that couldn't be read are not "nothing left".
     #expect(VoiceRecognitionWords.standing(status(.ready, 24), hasLooked: false).detail == nil)
-    #expect(
-        VoiceRecognitionWords.standing(status(.ready, 1), hasLooked: true).detail
-            == "2 more and Life knows your voice")
+    // One sample is a known voice, here as on Hey Life's page.
+    #expect(status(.ready, 1).isConfirmed == true)
 }
 
 @Test(arguments: [0, 1, 3, 24, 55, 72, 73, 240, 900]) func theRaysHoldEverySampleAndNoMore(samples: Int) {

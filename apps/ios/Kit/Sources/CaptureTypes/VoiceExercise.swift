@@ -35,7 +35,6 @@ public struct VoiceProfileChecks: Sendable {
     private var issued = 0
     private var applied = 0
     public private(set) var hasProfile: Bool?
-    public private(set) var isThin = false
 
     public init() {
         // All check counters start at zero with no profile result yet.
@@ -46,17 +45,15 @@ public struct VoiceProfileChecks: Sendable {
         return issued
     }
 
-    public mutating func resolve(_ ticket: Int, hasProfile: Bool, isThin: Bool = false) {
+    public mutating func resolve(_ ticket: Int, hasProfile: Bool) {
         guard ticket > applied else { return }
         applied = ticket
         self.hasProfile = hasProfile
-        self.isThin = hasProfile && isThin
     }
 
     public mutating func reset() {
         applied = begin()
         hasProfile = nil
-        isThin = false
     }
 }
 

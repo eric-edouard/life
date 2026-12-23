@@ -6,9 +6,6 @@ public enum OwnerVoiceState: String, Sendable, UnknownTolerant {
 }
 
 public struct OwnerVoiceStatus: Sendable, Decodable, Equatable {
-    /// Profiles with fewer than this many exemplars for the current model are thin.
-    public static let readyExemplars = 3
-
     public let state: OwnerVoiceState
     /// Owner exemplar count for the current model; `nil` on older hosts that omit it.
     public let exemplars: Int?
@@ -24,7 +21,7 @@ public struct OwnerVoiceStatus: Sendable, Decodable, Equatable {
 
     public var canRecord: Bool { takesRecordings != false }
 
-    /// What more he can do when a thin voice has too few clips to confirm.
+    /// What more he can do when Life isn't sure of him and has too few clips to confirm.
     public var fewClipsLine: String {
         canRecord
             ? "Confirm a few more clips when prompted."
@@ -36,13 +33,6 @@ public struct OwnerVoiceStatus: Sendable, Decodable, Equatable {
         canRecord
             ? "Voice setup needs local speech recognition running on your computer."
             : "This computer can’t learn from a recording here. Teach it in Life’s setup on your computer."
-    }
-
-    /// True only when a profile exists (`ready`) and the host explicitly reports fewer than 3 exemplars.
-    /// Older hosts omit `exemplars` (`nil`), which stays non-thin and hides the teaching flow.
-    public var isThin: Bool {
-        guard state == .ready, let exemplars else { return false }
-        return exemplars < Self.readyExemplars
     }
 }
 

@@ -22,7 +22,7 @@ public enum SettingsLinks {
             "computer/sleep": [.area(.computer), .computerSleep],
             "computer/setup": [.area(.computer), .more(.computer), .computerSetup],
             "computer/updates": [.area(.computer), .updates],
-            "pendant/hey-life-practice": [.area(.pendant), .voiceRecognition, .ownerVoice],
+            "pendant/hey-life-practice": [.area(.pendant), .voiceRecognition, .ownerVoicePractice],
             "pendant/speech-to-text": [.area(.pendant), .speechToText],
             "pendant/voice-recognition": [.area(.pendant), .voiceRecognition],
             "phone/chat-filters": [.area(.phone), .more(.phone), .chatFilters],
