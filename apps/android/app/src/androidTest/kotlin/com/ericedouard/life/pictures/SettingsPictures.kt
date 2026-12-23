@@ -176,6 +176,34 @@ class SettingsPictures : Pictures() {
         seeSpoken("LINE sign-in QR code")
     }
 
+    @Test fun chatFilters() = at("settings-chat-filters", "Settings, Chat filters", "Each filter in his words, with what it keeps out.", "phone", Light, LargeText, life = ::withChatFilters) {
+        scrollTo("More")
+        tap("More")
+        scrollTo("Chat filters")
+        tap("Chat filters")
+        see("Football groups")
+    }
+
+    @Test fun chatFilter() = at("settings-chat-filter", "One chat filter", "Its words, its switch, the chats it keeps out with why, and Remove.", "phone", Light, Dark, LargeText, life = ::withChatFilters) {
+        scrollTo("More")
+        tap("More")
+        scrollTo("Chat filters")
+        tap("Chat filters")
+        tap("Football groups")
+        see("Keep in my list")
+    }
+
+    private fun withChatFilters(): MadeUpLife {
+        fun chat(ref: String, name: String, why: String) =
+            """{"ref":"chat:whatsapp|$ref","name":"$name","source":"whatsapp","caught":[{"filter":"cf_a","why":"$why"}]}"""
+        return MadeUpLife(
+            mapOf(
+                "read_life_conversation" to MadeUpDay.thread,
+                "read_chat_list" to """{"version":"1","networkReach":[],"filters":[{"id":"cf_a","words":"Football groups","on":true,"caught":2,"toRead":12},{"id":"cf_b","words":"Delivery updates","on":false,"caught":0,"toRead":0}],"chats":[${chat("1", "Sunday five-a-side", "A group that plans football matches.")},${chat("2", "Cup final bets", "A group about football scores.")}],"earlier":null}""",
+            ),
+        )
+    }
+
     private fun withNetworks() = withNetworks("reconnect_messaging_network_step")
 
     private fun withNetworks(signIn: String): MadeUpLife {
