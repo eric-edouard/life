@@ -8,7 +8,7 @@ A changed file points to questions. A missing link leaves those questions open.
 
 Run `bun scripts/gen/product-impact.ts "$(git merge-base origin/main HEAD)" HEAD` on a linear branch.
 The command compares committed snapshots in first-parent order. For a branch with merges, use
-the PR diff directly if the base is outside its first-parent chain. Check new paths, prompts and defaults even on a graph skip.
+the PR diff directly if the base is outside its first-parent chain. Check new paths, prompts and defaults.
 
 Use `openspec list --specs --json` and `openspec show decisions --type spec --json` (substitute the
 affected domain). Ask what a person can do, see, lose or recover. A moved file usually changes

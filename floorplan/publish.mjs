@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Publishes floorplan/site as the whole gh-pages branch, one commit without history: the pages are large and generated.
+// Builds the maps of a clean checkout that is on main, then publishes floorplan/site as the whole gh-pages branch,
+// one commit without history: the pages are large and generated.
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -7,6 +8,12 @@ import path from "node:path";
 
 const root = path.dirname(import.meta.dirname);
 const site = path.join(import.meta.dirname, "site");
+const run = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
+// Floorplan also reads untracked files, so only landed code may reach the public pages.
+if (run("status", "--porcelain")) throw new Error("Commit or remove local changes first. Not published.");
+run("fetch", "origin", "main");
+run("merge-base", "--is-ancestor", "HEAD", "FETCH_HEAD");
+execFileSync("node", [path.join(import.meta.dirname, "build.mjs")], { cwd: root, stdio: "inherit" });
 for (const page of ["index.html", "product.html", "technical.html"]) {
   const html = fs.readFileSync(path.join(site, page), "utf8");
   // A build path or a home folder must never reach the public page.

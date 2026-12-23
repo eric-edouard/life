@@ -72,3 +72,6 @@ Method: build all, then review all. Fix every finding, then a fresh full review 
 - The journey guide (`product-map.*`, `product-journeys.mjs`, `product-map.command`) went with the old map: it was broken too, and was a second product map.
 - Publishing: `node floorplan/publish.mjs` replaces the gh-pages branch.
 - After batches: rebuild, README pictures in `floorplan/images/`, then the independent Opus review loop.
+
+
+**Owner, 23 Dec 03:12:** "dont fall into judge review rabbit hole though, use judgment and stop and consider finished if reviewer is doing yo-yo". Round 3 is the last full review: fix what is false or unclear, then land. No round 4.

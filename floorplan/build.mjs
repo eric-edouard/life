@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Builds Life's two maps, Product and Technical, from the sources in this folder, then joins them.
-// Run it from the repo root: node floorplan/build.mjs. It needs Node 18 and the Floorplan plugin.
+// Run it from the repo root: node floorplan/build.mjs. It needs Node 20.11 and the Floorplan plugin.
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -34,7 +34,6 @@ const MAPS = [
 const links = json(path.join(here, "links.json"));
 const { withPolicy, scriptJson, scriptCode } = await import(pathToFileURL(path.join(skill, "assets/page-safety.mjs")));
 
-const only = process.argv.includes("--check");
 fs.mkdirSync(site, { recursive: true });
 const scan = path.join(here, ".cache/scan.json");
 script("scan", "--out", scan);
@@ -88,7 +87,6 @@ for (const [index, id] of [[0, "product"], [1, "technical"]])
     if (node.kind !== "external" && node.kind !== "test" && !["development"].includes(node.id.split(".")[0]) && !links.some((l) => l[index] === node.id))
       missing.push(`links.json: ${id} box "${node.id}" has no link`);
 for (const line of missing) console.log(`  - ${line}`);
-if (only) process.exit(missing.length > 0 ? 1 : 0);
 
 const ui = read(path.join(here, "switch.js"));
 for (const [index, map] of MAPS.entries()) {
@@ -112,7 +110,10 @@ for (const [index, map] of MAPS.entries()) {
     ["label: 'Developer tools', hint: 'scripts, tests, deployment'", "label: 'Development', hint: ''"],
   ];
   const html = headings
-    .reduce((text, [from, to]) => text.replace(from, to), read(page))
+    .reduce((text, [from, to]) => {
+      if (!text.includes(from)) throw new Error(`Floorplan changed its viewer. Update this text in build.mjs: ${from}`);
+      return text.replace(from, to);
+    }, read(page))
     .replace(/<title>[^<]*<\/title>/u, `<title>Life: ${map.label} map</title>`)
     .replace(/<\/body>(?![\s\S]*<\/body>)/u, () => `<script>window.LIFE_MAP_LINKS = ${scriptJson(data)};</script>\n<script>${scriptCode(ui)}</script>\n</body>`);
   fs.writeFileSync(page, withPolicy(html, "export"));
