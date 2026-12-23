@@ -276,7 +276,8 @@ it("asked-reply-reads-every-chat: whether a reply matter's chat exists reads tha
   onTestFinished(() => writeSettings(SETTINGS, before));
   setSettings({ messaging: { ...before.messaging, agentReplies: true } });
   const line = fakeMessaging([{ chat: "!chatKai", members: ["ana"] }]);
-  line.add("!chatKai", { at: clock().toISOString(), id: "line:!chatKai/7" });
+  // Newer than the read's own instant, so a read of every active chat lists it each time.
+  line.add("!chatKai", { at: ahead(MIN), id: "line:!chatKai/7" });
   const listed = spyOn(line.reads, "chatList");
   spyOn(chatMarks, "messagingNow").mockImplementation(() => line.reads);
   const replyIn = (chat: string) =>
