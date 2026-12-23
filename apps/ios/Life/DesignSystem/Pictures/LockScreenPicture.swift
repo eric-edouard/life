@@ -17,33 +17,20 @@ struct LockScreenPicture: View {
     var earlier = 0
 
     var body: some View {
-        VStack(spacing: Metrics.Spacing.xs) {
-            if notices.isEmpty {
-                Text("Nothing to show").font(.titleLight).foregroundStyle(Palette.muted)
-                    .frame(maxWidth: .infinity).padding(.top, Metrics.Spacing.xxl)
-            }
-            if earlier > 0 { Text("\(earlier) earlier").font(.line).foregroundStyle(Palette.muted) }
-            // Life may give one card twice in a day (held, then sent), so a line's place in the day is its identity.
-            ForEach(Array(notices.enumerated()), id: \.offset) { banner($0.element).appears() }
-            Spacer(minLength: Metrics.Spacing.xl)
-        }
-        .padding(.horizontal, Metrics.Spacing.row)
-        .padding(.top, Metrics.Settings.lockTop)
-        .frame(maxWidth: .infinity, minHeight: Metrics.Settings.lockScreen - Metrics.Settings.lockFrame)
-        .background(Palette.paper, in: top(Metrics.Settings.lockScreenRadius))
-        .overlay(alignment: .top) {
-            RoundedRectangle(cornerRadius: Metrics.Settings.notchHeight / 2, style: .continuous).fill(Palette.frame)
-                .frame(width: Metrics.Settings.notchWidth, height: Metrics.Settings.notchHeight)
-                .padding(.top, Metrics.Spacing.row)
-        }
-        .padding([.horizontal, .top], Metrics.Settings.lockFrame)
-        .background(Palette.frame, in: top(Metrics.Settings.lockRadius))
-        .mask {
-            LinearGradient(
-                stops: [.init(color: .black, location: 0.92), .init(color: .clear, location: 1)], startPoint: .top,
-                endPoint: .bottom)
+        PhoneTopPicture {
+            VStack(spacing: Metrics.Spacing.xs) { shown }.padding(.horizontal, Metrics.Spacing.row)
         }
         .motion(Motion.morph, value: notices)
+    }
+
+    @ViewBuilder private var shown: some View {
+        if notices.isEmpty {
+            Text("Nothing to show").font(.titleLight).foregroundStyle(Palette.muted)
+                .frame(maxWidth: .infinity).padding(.top, Metrics.Spacing.xxl)
+        }
+        if earlier > 0 { Text("\(earlier) earlier").font(.line).foregroundStyle(Palette.muted) }
+        // Life may give one card twice in a day (held, then sent), so a line's place in the day is its identity.
+        ForEach(Array(notices.enumerated()), id: \.offset) { banner($0.element).appears() }
     }
 
     private func banner(_ notice: LockScreenNotice) -> some View {
@@ -68,9 +55,5 @@ struct LockScreenPicture: View {
         .frame(minHeight: Metrics.Settings.banner)
         .background(
             notice.isShown ? Palette.tint : .clear, in: .rect(cornerRadius: Metrics.Settings.bannerRadius))
-    }
-
-    private func top(_ radius: CGFloat) -> some Shape {
-        UnevenRoundedRectangle(topLeadingRadius: radius, topTrailingRadius: radius, style: .continuous)
     }
 }

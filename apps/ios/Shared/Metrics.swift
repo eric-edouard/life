@@ -284,8 +284,6 @@ public enum Metrics {
         /// A line in, and the widest a recipient's words go under its disc when two rows share the map.
         public static let mapLine: CGFloat = 2.5
         public static let mapName: CGFloat = 108
-        /// One column of switches.
-        public static let switchColumn: CGFloat = 58
         /// Computer's page: the laptop at its widest and the room beside it, its round keys, the sleep sheet's laptop and the day in 24 bars.
         public static let computer: CGFloat = 400
         public static let computerSide: CGFloat = 26
@@ -309,6 +307,18 @@ public enum Metrics {
         public static let waitingCut: CGFloat = 3
         public static let waitingRow: CGFloat = 72
         public static let waitingIcon: CGFloat = 40
+        /// A notification to rewrite on the lock screen, Life's mark in it and a field's corner; the fade at a picture's foot.
+        public static let noticeRadius: CGFloat = 18
+        public static let noticeMark: CGFloat = 28
+        public static let noticeMarkRadius: CGFloat = 8
+        public static let noticeField: CGFloat = 9
+        public static let phoneFade: CGFloat = 26
+        /// The other person's phone, and an app under it: its tile, its column and that column's corner.
+        public static let theirPhone: CGFloat = 248
+        public static let receiptTile: CGFloat = 38
+        public static let receiptColumn: CGFloat = 46
+        public static let receiptColumnMost: CGFloat = 64
+        public static let receiptColumnRadius: CGFloat = 16
         /// Connection and setup: a picture tile, and the narrowest one.
         public static let setupTile: CGFloat = 178
         public static let setupTileMin: CGFloat = 130
