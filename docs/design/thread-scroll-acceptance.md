@@ -4,7 +4,7 @@ Reference grid for any change touching `ThreadView`, `LifeThread` scroll/pinning
 
 | # | Scenario | Expected Behavior |
 |---|---|---|
-| **#1** | **Arrival** (cold launch, tab return, notification, Live Activity) | Thread opens directly at the latest messages at the bottom — never a blank black screen. |
+| **#1** | **Arrival** (cold launch, tab return, notification, Live Activity) | Thread opens directly at the latest messages at the bottom — never a blank black screen. A last ask Life still owes an answer opens pinned at the top instead, as when it was sent, so its answer grows below it (#6). |
 | **#2** | **Focus composer while at bottom** | Opening the keyboard (including when prompt suggestions expand the composer to 2 rows) pushes the chat smoothly upward so the latest messages stay visible right above the composer — zero black screen, zero blink. |
 | **#3** | **Focus composer while scrolled up** | When scrolled up (`↓` visible), focusing the composer does **not** jump or push the chat position. |
 | **#4** | **Scroll-to-bottom button (`↓`)** | Appears cleanly when scrolled >1 screen height above the real bottom, floats above the composer (or `AgentWorkPill`) without altering `safeAreaBar` height, and smoothly scrolls to the real bottom on tap. |

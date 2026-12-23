@@ -421,6 +421,21 @@ public final class LifeThread {
         deletedKeys.formUnion(saved.deletedKeys ?? [])
         restored = true
         forgetDeleted()
+        if unansweredNewest != nil, scroll.jump == nil { showNewest() }
+    }
+
+    /// His newest ask while Life still owes its answer.
+    private var unansweredNewest: UUID? {
+        guard let newest = entries.last?.id,
+            pending.contains(where: { $0.id == newest && ($0.phase == .sending || $0.phase == .waiting) })
+        else { return nil }
+        return newest
+    }
+
+    /// Arrives at the newest turn. An unanswered ask keeps the pin its sending gave it, across a relaunch too: at the
+    /// bottom, a long answer landing at once left every row off the screen.
+    public func showNewest() {
+        scroll.go(unansweredNewest.map(ThreadScroll.Target.pin) ?? .bottom)
     }
 
     /// Forget the previous pairing.

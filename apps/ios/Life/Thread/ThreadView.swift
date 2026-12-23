@@ -446,8 +446,9 @@ struct ThreadView: View {
                 scrollToBottom(animated: viewportHeight > 0)
                 thread.scroll.clear(jump.token)
             case .pin(let id):
-                sentBubbleID = id
-                scrollToPinnedTurn(id)
+                // Before the first layout it is an ask of an earlier launch: in its place, never sent again on screen.
+                if viewportHeight > 0 { sentBubbleID = id }
+                scrollToPinnedTurn(id, animated: viewportHeight > 0)
                 thread.scroll.clear(jump.token)
             case .entry(let id):
                 jumpToEntry(id, token: jump.token)
@@ -477,10 +478,15 @@ struct ThreadView: View {
             answeredVisuals, width: columnWidth, dynamicTypeSize: dynamicTypeSize)
     }
 
-    private func scrollToPinnedTurn(_ id: UUID) {
+    private func scrollToPinnedTurn(_ id: UUID, animated: Bool) {
         Task { @MainActor in
             await Task.yield()
-            Motion.animate(Motion.standard) { position.scrollTo(id: id, anchor: .top) }
+            let scroll = { position.scrollTo(id: id, anchor: .top) }
+            if animated {
+                Motion.animate(Motion.standard, scroll)
+            } else {
+                scroll()
+            }
         }
     }
 

@@ -41,6 +41,36 @@ private func record(_ id: Int, words: String, answer: String, at: Date = Date())
     #expect(LifeThread(api: life, cache: cache).entries.map(\.id) == [id])
 }
 
+/// Regression relaunched-ask-keeps-its-pin: closed while Life answered, the app opened again at the thread's bottom, and
+/// the long answer its first read brought scrolled every row off the screen. The ask stays pinned, on the same row.
+@MainActor @Test internal func relaunchedAskKeepsItsPinAsItsAnswerIsRead() async throws {
+    let life: FakeLife = .init()
+    life.asked = { _ in throw MCPError.offline }
+    let cache: ReadCache = .init(directory: FileManager.default.temporaryDirectory.appending(path: "adopt-\(UUID())"))
+    let first: LifeThread = .init(api: life, cache: cache)
+    first.adopt([try record(3, words: "Earlier", answer: "Yes.", at: Date(timeIntervalSinceNow: -60))])
+    let id: UUID = try #require(first.ask("Plan my week", screen: MainSessionScreen()))
+    try await until { first.entries.last?.phase == .waiting }
+    await first.savesWritten()
+
+    let relaunched: LifeThread = .init(api: life, cache: cache)
+    #expect(relaunched.scroll.jump?.target == .pin(id))
+    let rows: [String] = relaunched.timeline(calendar: .current).lines.map(\.id)
+    var settled: ThreadWireEntry = try record(4, words: "Plan my week", answer: "Monday is light.")
+    settled.askKey = relaunched.entries.last?.key
+    relaunched.adopt([settled])
+    #expect(relaunched.entries.last?.phase == .answered)
+    #expect(relaunched.timeline(calendar: .current).lines.map(\.id) == rows)
+    #expect(relaunched.scroll.jump?.target == .pin(id))
+    await relaunched.savesWritten()
+
+    // Answered, it is history: the next launch opens at the bottom, as does a link to the thread.
+    let later: LifeThread = .init(api: life, cache: cache)
+    #expect(later.scroll.jump == nil)
+    later.showNewest()
+    #expect(later.scroll.jump?.target == .bottom)
+}
+
 /// A thread cache saved before row ids were kept still opens, whole.
 @MainActor @Test func aCacheSavedBeforeRowIDsStillOpens() throws {
     let cache = ReadCache(directory: FileManager.default.temporaryDirectory.appending(path: "adopt-\(UUID())"))

@@ -391,7 +391,7 @@ final class LifeStore {
         }
         if pushId == nil, entryId == nil, let wake = pendingSpokenWake() {
             takeUpSpokenWake(wake)
-            thread.scroll.go(.bottom)
+            thread.showNewest()
         }
     }
 

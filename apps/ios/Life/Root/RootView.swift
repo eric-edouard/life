@@ -790,7 +790,7 @@ struct RootView: View {
         switch screen {
         case .thread:
             toThread(animated: false)
-            thread.scroll.go(.bottom)
+            thread.showNewest()
         case .share: showShare()
         case .pendant:
             door.replace(with: .pendant)
@@ -824,7 +824,7 @@ struct RootView: View {
             return
         }
         toThread(animated: false)
-        thread.scroll.go(.bottom)
+        thread.showNewest()
     }
 
     private func send(_ words: String) {
@@ -1029,7 +1029,7 @@ struct RootView: View {
             readForTap(pushId: pushId, entryId: trustedEntryId)
         case .removed:
             toThread()
-            thread.scroll.go(.bottom)
+            thread.showNewest()
             readForTap()
         }
     }

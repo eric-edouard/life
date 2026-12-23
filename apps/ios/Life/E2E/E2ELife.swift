@@ -705,6 +705,15 @@ import LifeTransport
             }
         }
 
+        /// A made-up read's `"@askKey"`: the key of the last ask Life got, an earlier launch's too, so its entry settles it.
+        private static func withLastAskKey(_ text: String, in dir: URL) -> String {
+            guard text.contains("@askKey") else { return text }
+            let calls = String(decoding: contents(of: dir.appending(path: "calls.jsonl")) ?? Data(), as: UTF8.self)
+            let ask = calls.split(separator: "\n").compactMap { object(String($0)) }
+                .last { $0["tool"] as? String == "ask_life" }
+            return text.replacing("@askKey", with: ask?["key"] as? String ?? "")
+        }
+
         /// One `tools/call`.
         private func tool(
             held: Held, step: Int, steps: [E2EScenario.Step], log: ([String: Any]) -> Void
@@ -760,7 +769,8 @@ import LifeTransport
                     return ended(#"{"kind":"reply","entry":0,"text":"","refs":[],"acts":[]}"#)
                 }
                 let about = (arguments["screen"] as? [String: Any])?["title"] as? String
-                log(["tool": tool, "words": words].merging(about.map { ["about": $0] } ?? [:]) { $1 })
+                log(
+                    ["tool": tool, "words": words, "key": key ?? ""].merging(about.map { ["about": $0] } ?? [:]) { $1 })
                 if held.scenario.isInterrupted == true, arguments["continues"] == nil {
                     return ended(
                         #"{"kind":"error","entry":3,"what":"Life restarted before it finished this.","code":"interrupted"}"#,
@@ -814,6 +824,7 @@ import LifeTransport
                 }
                 var read = path.map { fixture($0, in: held) } ?? "{}"
                 if tool == "read_agent_work" { read = Self.relativeTimes(read) }
+                if tool == "read_life_conversation" { read = Self.withLastAskKey(read, in: held.dir) }
                 let caught = steps.reversed().compactMap { $0.reads?["read_chat_list.filter"] }.first
                 let text =
                     tool == "read_chat_list"
