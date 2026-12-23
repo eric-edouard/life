@@ -7,7 +7,6 @@ import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 
 import { swiftCodeOf } from "./gate-source.test";
 
-
 // "Finish at your computer" tells him to look for the Life window it draws: its words must be the ones the Mac app
 // shows, so a change there changes the drawing too.
 

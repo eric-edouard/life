@@ -80,7 +80,7 @@ struct RoundKey<Mark: View>: View {
 }
 
 /// The part of a key filled so far, from the bottom.
-private struct FillLevel: Shape {
+nonisolated private struct FillLevel: Shape {
     var level: Double
 
     var animatableData: Double {
@@ -188,14 +188,19 @@ struct UnlockScene: View {
     var hasFailed = false
 
     private static let box = Metrics.Settings.unlockScene
+    /// Where the phone and the computer stand in it.
+    private static let phone = CGRect(x: 8, y: 2, width: 74, height: 146)
+    private static let laptop = CGPoint(x: 147, y: 12)
+    private static let laptopWidth: CGFloat = 190
 
     var body: some View {
         GeometryReader { space in
             let scale: CGFloat = space.size.width / Self.box.width
             ZStack(alignment: .topLeading) {
                 HandsetFace(tint: isReady ? Palette.ok : state == .noFaceID ? Palette.faint : Palette.fg)
-                    .frame(width: 74, height: 146).offset(x: 8, y: 2)
-                computer.frame(width: 190).offset(x: 147, y: 12)
+                    .frame(width: Self.phone.width, height: Self.phone.height)
+                    .offset(x: Self.phone.minX, y: Self.phone.minY)
+                computer.frame(width: Self.laptopWidth).offset(x: Self.laptop.x, y: Self.laptop.y)
                 Image(systemName: "key.fill").font(.settingsFigure).rotationEffect(.degrees(-90))
                     .foregroundStyle(hasFailed ? Palette.flag : Palette.fg)
                     .opacity(isReady || state.isImpossible || state == .unknown ? 0 : 1)
@@ -244,7 +249,7 @@ private struct HandsetFace: View {
                 RoundedRectangle(cornerRadius: Metrics.Radius.block - Metrics.Spacing.xs, style: .continuous)
                     .fill(Palette.paper).padding(Metrics.Spacing.xs)
             }
-            .overlay { Image(systemName: "faceid").font(.largeTitle).foregroundStyle(tint) }
+            .overlay { Image(systemName: "faceid").font(.settingsTitle).foregroundStyle(tint) }
     }
 }
 
