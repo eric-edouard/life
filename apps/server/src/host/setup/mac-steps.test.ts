@@ -92,7 +92,7 @@ test("a Mac step opened reads waiting until its status changes, an hour at most;
 
 test("a step just opened reads waiting in Settings at once, never the status kept from before the tap", async () => {
   const readPair = async () =>
-    (await readSettingsView({ section: "devicesAndPairing" })).macSteps.find(
+    (await readSettingsView({ section: "devicesAndPairing" })).macSteps?.find(
       (s) => s.id === "pair"
     )?.status;
   try {
