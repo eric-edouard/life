@@ -858,3 +858,87 @@ private func entry(
     #expect(cancel.speechStart == MainSessionRequest.instant(t0.addingTimeInterval(4)))
     #expect(thread.heyLife.shown?.phase == .answering(entry: 5, step: nil))
 }
+
+// MARK: A request that closed (he turned to something else)
+
+/// He asked up to 3 s and talked to someone else up to 7 s; the request closed at 3 s.
+private func closedAsk() throws -> (asks: HeyLifeAsks, ask: UUID) {
+    var asks = HeyLifeAsks()
+    asks.heard(wake(0), joinGap: 15)
+    let ask = try #require(asks.shown?.id)
+    asks.heard(level: 0.9, at: t0.addingTimeInterval(7), joinGap: 15)
+    asks.heard(words: "call the bank are you coming", start: t0, end: t0.addingTimeInterval(7), ask: ask)
+    asks.speechEnded(wakeStart: t0, at: t0.addingTimeInterval(3), request: "call the bank")
+    return (asks, ask)
+}
+
+@Test func talkAfterAClosedRequestNeitherReopensItNorFollowsIt() throws {
+    var (asks, ask) = try closedAsk()
+    #expect(asks.shown?.phase == .transcribing && asks.shown?.words == "call the bank")
+    asks.heard(level: 0.9, at: t0.addingTimeInterval(8), joinGap: 15)
+    #expect(asks.shown?.phase == .transcribing && asks.shown?.isHearing(at: t0.addingTimeInterval(8)) == false)
+    // A preview still on its way holds the other talk too.
+    asks.heard(words: "call the bank are you coming to", start: t0, end: t0.addingTimeInterval(8), ask: ask)
+    #expect(asks.shown?.words == "call the bank")
+    let isSent = asks.sentVerified(
+        ask: ask, words: "Hey Life, call the bank", speechEnd: t0.addingTimeInterval(3), audioStart: t0,
+        audioEnd: t0.addingTimeInterval(3))
+    #expect(isSent)
+    #expect(asks.shown?.sent == "Hey Life, call the bank" && asks.shown?.isContinuation == nil)
+    asks.heard(level: 0.9, at: t0.addingTimeInterval(9), joinGap: 15)
+    #expect(asks.shown?.sent == "Hey Life, call the bank" && asks.shown?.isContinuation == nil)
+}
+
+@Test func aClosedRequestsRecordingOrTappedSendShowsItsAnswer() throws {
+    var (asks, _) = try closedAsk()
+    asks.received([try entry(5, at: 6, wakeStart: 0, speechStart: 0, speechEnd: 3, answer: "Calling.")])
+    #expect(asks.shown?.phase == .answered(entry: 5, firstLine: "Calling."))
+    var (tapped, ask) = try closedAsk()
+    let bounds = tapped.sent(ask: ask, words: "call the bank")
+    #expect(bounds?.end == t0.addingTimeInterval(3))
+    #expect(tapped.shown?.sent == "call the bank" && tapped.shown?.isContinuation == nil)
+}
+
+@Test func aFollowUpSaidBeforeTheListeningTimeRanOutIsKept() throws {
+    // No close: the window ran out while he spoke on. The recording's entry covers only the first part.
+    var asks = HeyLifeAsks()
+    asks.heard(wake(0), joinGap: 15)
+    asks.heard(level: 0.9, at: t0.addingTimeInterval(7), joinGap: 15)
+    asks.advance(to: t0.addingTimeInterval(23))
+    #expect(asks.shown?.phase == .transcribing && asks.shown?.acceptsContinuation == false)
+    asks.received([try entry(5, at: 24, wakeStart: 0, speechStart: 0, speechEnd: 3, answer: "Calling.")])
+    #expect(asks.shown?.isContinuation == true)
+}
+
+@Test func theRestOfAClosedRequestIsStillWaitedFor() throws {
+    // Its recording came in two: the first entry covers up to 1 s of a request that closed at 3 s.
+    var (asks, _) = try closedAsk()
+    asks.received([try entry(5, at: 6, wakeStart: 0, speechStart: 0, speechEnd: 1, answer: "Which bank?")])
+    #expect(asks.shown?.isContinuation == true)
+}
+
+@Test func aNewHeyLifeAfterACloseOpensItsOwnAskAndOneAfterAQuietStillJoins() throws {
+    var (asks, ask) = try closedAsk()
+    asks.heard(wake(8), joinGap: 15)
+    #expect(asks.asks.count == 2 && asks.shown?.id != ask && asks.shown?.phase == .listening)
+    #expect(asks.asks.first?.phase == .transcribing)
+    var quiet = HeyLifeAsks()
+    quiet.heard(wake(0), joinGap: 15)
+    quiet.speechEnded(wakeStart: t0, at: t0.addingTimeInterval(3))
+    quiet.heard(wake(8), joinGap: 15)
+    #expect(quiet.asks.count == 1)
+}
+
+@Test func aPagesArrivalAfterHisLastWordOpensNoFollowUpOnceSent() throws {
+    // His last loud frame ended at 2 s, in a page that came at 3.8 s; the checked audio went to 3 s.
+    var asks = HeyLifeAsks()
+    asks.heard(wake(0), joinGap: 15)
+    let ask = try #require(asks.shown?.id)
+    asks.heard(level: 0.9, at: t0.addingTimeInterval(3.8), joinGap: 15)
+    asks.speechEnded(wakeStart: t0, at: t0.addingTimeInterval(2))
+    let isSent = asks.sentVerified(
+        ask: ask, words: "Hey Life, call the bank", speechEnd: t0.addingTimeInterval(2), audioStart: t0,
+        audioEnd: t0.addingTimeInterval(3))
+    #expect(isSent && asks.shown?.isContinuation == nil)
+    #expect(asks.shown?.acceptsContinuation == true)
+}

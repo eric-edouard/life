@@ -56,6 +56,7 @@ import { oweThreadPush } from "../store/thread-push-queue";
 import {
   latestRootThreadEntryOf,
   linkThreadEntryTurn,
+  markRequestClosed,
   recordThreadEntryProgress,
   unlinkThreadEntryTurn,
 } from "../store/thread-writes";
@@ -879,6 +880,9 @@ export function askLife(
       : undefined;
   if (wakeEntry !== undefined) {
     log("spoken.dropped", { entryId: wakeEntry, why: "wake already asked" });
+    if (ask.closed === true) {
+      markRequestClosed(agentService.db, wakeEntry);
+    }
     // Its own code: his phone then drops the tap's row and shows that wake's entry, never on another error.
     return Promise.resolve({
       ...errorAnswerOf(wakeEntry, WAKE_ALREADY_ASKED),

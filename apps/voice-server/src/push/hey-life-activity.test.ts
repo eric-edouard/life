@@ -569,6 +569,44 @@ test("pending speech span or in-flight transcription job holds answered activity
   expect(readHeyLifeAsk(env.db, ASK)?.isOver).toBe(true);
 });
 
+test("an answer to a closed request ends at once: no speech or recording after it is waited for", async () => {
+  for (const isClosedFirst of [true, false]) {
+    env.reset();
+    sent = [];
+    clockMs = WAKE.start + 8000;
+    const a = activities();
+    await mark(a, WAKE, true, ASK);
+    await a.tokenStored(ACTIVITY, ASK, CLIENT_A);
+    env.db
+      .insert(transcriptionJobs)
+      .values({
+        audioSha256: "deadbeef",
+        billableSeconds: 5,
+        captureEnd: new Date(WAKE.start + 7000),
+        captureStart: new Date(WAKE.start),
+        preparedDurationSeconds: 5,
+        settings: { keyterms: [], languageCode: "en", numSpeakers: null },
+        settingsHash: "h1",
+        sourceId: SOURCE,
+        state: "queued",
+      })
+      .run();
+    const close = () => a.closed(WAKE.start, WAKE.start + 4000);
+    if (isClosedFirst) await close();
+    await a.told(
+      WAKE.start,
+      { answered: { entry: 10, firstLine: "Flight at 9." } },
+      "check my flight"
+    );
+    if (!isClosedFirst) await close();
+    expect(pushed()).toEqual([
+      ...(isClosedFirst ? [] : ["update:answered@bb"]),
+      "end:answered@bb",
+    ]);
+    expect(readHeyLifeAsk(env.db, ASK)?.isOver).toBe(true);
+  }
+});
+
 test("revoking phone A clears only A's tokens while still-paired phone B keeps receiving active ask updates and future starts", async () => {
   const s = services(
     testConfig("http://localhost:1", {
@@ -778,13 +816,14 @@ const AROUND = {
   agentsLead: false,
 };
 
-test("Life's hold for the agents an answer handed work to outlives the follow-up window, a sweep and a restart; its end ends it", async () => {
+test("Life's hold for the agents an answer handed work to outlives the follow-up window, a sweep, a restart and his request closing; its end ends it", async () => {
   const a = activities();
   await mark(a, WAKE, true, ASK);
   await a.tokenStored(ACTIVITY, ASK, CLIENT_A);
   const phase = { answered: { entry: 3, firstLine: "On it." } };
   await a.toldWith(WAKE.start, { around: AROUND, isEnd: false, phase });
   await activities().finalizeDue();
+  await a.closed(WAKE.start, WAKE.end + 1000);
   expect(pushed()).toEqual(["update:answered@bb"]);
   await a.toldWith(WAKE.start, { isEnd: true, phase });
   expect(pushed()).toEqual(["update:answered@bb", "end:answered@bb"]);

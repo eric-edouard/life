@@ -3,6 +3,7 @@ import LifeUI
 import SwiftUI
 import UIKit
 
+/// A version he redrafted past: a faded row above the one that replaced it, its face, its words and why (v3's `.a-old`).
 struct EarlierDraftRow: View {
     let words: String
     var why = String(localized: "Earlier draft")

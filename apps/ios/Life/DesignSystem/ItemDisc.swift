@@ -3,6 +3,22 @@ import LifeUI
 import SwiftUI
 import UIKit
 
+/// Whose face an item has: a person's picture or initial (who asks), else a mark (a thing with no one behind it).
+enum ItemFace: Equatable {
+    case party(Party)
+    case initial(String)
+    /// A network's own mark (`NetworkMark`): a fix of a network that signed Life out.
+    case network(String)
+    /// An SF Symbol (onboarding's rows).
+    case symbol(String)
+    /// An icon Life names by key (`LifeIcon`): the ask's own, else its matter's.
+    case icon(String)
+    /// The matter's icon the prototype draws with its own mark (a place's pin, a bank).
+    case mark(Glyph.Mark)
+}
+
+/// An item's round face, 40 pt (v3's `.disc`): who asks, else a mark. It grows with the text size. Bare (a chat row's
+/// lead, `ChatLinkRow`): the mark alone at `bare` points in the words' colour, no disc behind it.
 struct ItemDisc: View {
     let face: ItemFace?
     var icon = Glyph.Mark.doc

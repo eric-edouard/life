@@ -919,3 +919,115 @@ test("multi-hop verified continuation chain across jobs inherits rootWakeStart (
     await rm(LEDGER, { force: true });
   }
 });
+
+/**
+ * "Hey Life, dim the hall" (0 to 3 s), and what is said after it, each `[start, end, words, who]` a recording of its
+ * own; `end` is where his phone heard the request end. Hears each recording as it comes, or all at once.
+ */
+async function heardAfter(
+  after: [number, number, string, "me" | "other"][],
+  {
+    closed = true,
+    end = 3,
+    isAtOnce = false,
+  }: { closed?: boolean; end?: number; isAtOnce?: boolean } = {}
+): Promise<string[]> {
+  const at = (s: number) =>
+    new Date(Date.parse("2026-10-19T10:00:00Z") + s * 1000).toISOString();
+  const said = [[0, 3, "Hey Life, dim the hall", "me"] as const, ...after].map(
+    ([start, until, text, who], i) => ({
+      id: `job-${i}`,
+      start,
+      text,
+      until,
+      who,
+    })
+  );
+  const server = voiceServer(
+    Object.fromEntries(
+      said.map((j) => [
+        `/transcription-jobs/${j.id}/transcript`,
+        () => ({ turns: [{ speakerId: `p-${j.who}`, text: j.text }] }),
+      ])
+    )
+  );
+  const store = voiceStore();
+  try {
+    for (const [i, j] of said.entries()) {
+      apply(
+        store,
+        pageFixture({
+          conversations: [conversation("c1", { closed: false })],
+          jobs: [
+            {
+              captureEnd: at(j.until),
+              captureStart: at(j.start),
+              endedOnSilence: false,
+              id: j.id,
+              wakeRange:
+                i === 0
+                  ? { closed, end: at(1), speechEnd: at(end), start: at(0) }
+                  : NONE,
+            },
+          ],
+          turns: [
+            {
+              ...fed(0, at(j.start), `p-${j.who}`, j.who, "c1", j.who === "me"),
+              endAt: at(j.until),
+              jobId: j.id,
+            },
+          ],
+        }),
+        at(j.until + 1)
+      );
+      if (!isAtOnce || i === said.length - 1) {
+        await hear(
+          store,
+          "c1",
+          at(isAtOnce ? 0 : j.start),
+          Date.parse(at(j.until + 1))
+        );
+      }
+    }
+    // A late speaker update or a restart hears the conversation again, from any of its recordings.
+    for (const j of said) {
+      await hear(store, "c1", at(j.start), Date.parse(at(60)));
+    }
+    return readTasks().map((t) => t.ask.instruction.quote);
+  } finally {
+    server.close();
+    await rm(LEDGER, { force: true });
+  }
+}
+
+test("nothing said after a closed request joins it, by him or by someone else; without `closed` it still does", async () => {
+  const dinner: [number, number, string, "me" | "other"][] = [
+    [5, 7, "Are you coming to dinner?", "me"],
+    [8, 9, "Yes, at eight.", "other"],
+    [10, 12, "Great, see you there.", "me"],
+  ];
+  const only = ["Hey Life, dim the hall"];
+  expect(await heardAfter(dinner)).toEqual(only);
+  expect(await heardAfter(dinner, { isAtOnce: true })).toEqual(only);
+  // The same talk after a quiet end, as today.
+  expect((await heardAfter(dinner, { closed: false })).join(" ")).toContain(
+    "dinner"
+  );
+  expect(await heardAfter(dinner, { closed: false, isAtOnce: true })).toEqual([
+    "Hey Life, dim the hall Are you coming to dinner? Great, see you there.",
+  ]);
+});
+
+test("the rest of a request said before its close joins whole, and a new wake after it is its own ask", async () => {
+  const rest: [number, number, string, "me" | "other"][] = [
+    [5, 8, "and the kitchen too", "me"],
+    [9, 11, "Are you coming to dinner?", "me"],
+  ];
+  // His request ended inside the second recording: it counts whole.
+  expect(await heardAfter(rest, { end: 6, isAtOnce: true })).toEqual([
+    "Hey Life, dim the hall and the kitchen too",
+  ]);
+  expect(
+    await heardAfter([[5, 8, "Hey Life, call Ana", "me"]], { isAtOnce: true })
+  ).toEqual(["Hey Life, dim the hall", "Hey Life, call Ana"]);
+});

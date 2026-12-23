@@ -189,9 +189,11 @@ export const alertPushToken = sqliteTable("alert_push_token", {
 // ask's id: a wake's (the phone's and the Mac's alike, `activityIdOf`) or the key the app minted for a typed ask. Its
 // first wake (a typed ask's `wakeStart` and `wakeEnd` are when he asked), and the latest state composed for it
 // (`latestSeq`), its words kept until its outcome reached every activity of it (`isOver`), then cleared. `sentSeq` is
-// the state every activity shows from its start. Gone a day after its first wake.
+// the state every activity shows from its start. `closedAt`: where his spoken request ended for good, null while a
+// follow-up may still join it. Gone a day after its first wake.
 export const heyLifeAsk = sqliteTable("hey_life_ask", {
   askId: text("ask_id").primaryKey(),
+  closedAt: instant("closed_at"),
   isOver: boolean("is_over").notNull().default(false),
   latest: json("latest"),
   latestSeq: integer("latest_seq").notNull().default(0),

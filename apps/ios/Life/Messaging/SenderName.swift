@@ -3,6 +3,7 @@ import LifeUI
 import SwiftUI
 import UIKit
 
+/// A group sender's name over the first bubble of their run, in their colour (`ChatRuns.Place.senderTone`).
 struct SenderName: View {
 
     let name: String

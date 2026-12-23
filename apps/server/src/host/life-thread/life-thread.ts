@@ -242,6 +242,8 @@ export function spokenAsksOf(
     string,
     {
       isPress: boolean;
+      /** The recording its first turn is in. */
+      jobId?: string;
       refusedTurn?: { jobId: string; turnIndex: number };
       rootWakeStart?: string;
       saidAt: string;
@@ -292,6 +294,7 @@ export function spokenAsksOf(
           : undefined;
       asks.set(a.id, {
         isPress: a.after.trigger === "press",
+        ...(jobId !== undefined ? { jobId } : {}),
         ...(refused
           ? {
               refusedTurn: {
