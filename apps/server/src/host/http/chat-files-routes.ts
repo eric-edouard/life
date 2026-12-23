@@ -28,13 +28,14 @@ import type { Admitted } from "./auth";
 // A chat message's file for Messaging (`GET /chat-files/<token>?form=…`, glossary "chat file token"), his app's token
 // only (`isHis`), never a paired agent's. The token is the only key: it is opened, its source reads the file now, and
 // what he deleted is applied now (`chatFileShownOf`), never when the token was issued. Forms: `full` the bytes, `thumb`
-// a 512 px JPEG (`toJpeg`; a video's first frame, `posterInto`), `playable` an AAC m4a or a looping H.264 mp4 (ffmpeg), `lottie` a Lottie sticker's JSON.
+// a `THUMB_PX` JPEG (`toJpeg`; a video's first frame, `posterInto`), `playable` an AAC m4a or a looping H.264 mp4 (ffmpeg), `lottie` a Lottie sticker's JSON.
 // These files were sent by other people, so each converter is capped (see the constants); a failure is a 404 (the
 // phone shows the sticker's alt), never a 500 nor a partial file. No answer names a Mac path. Converted forms are cached
 // in `chat-files/`, rebuildable, least recently served evicted past the cap, never exported (`KEPT_OUT`).
 
 const MB = 1024 * 1024;
-const THUMB_PX = 512;
+/** A thumb's long side: the phone's 260 pt tile at 3x is 780 px. */
+const THUMB_PX = 780;
 /** A Lottie unpacked: at most this much JSON, a `.was` at most `WAS_ENTRIES` entries. */
 const LOTTIE_MAX = 10 * MB;
 const WAS_ENTRIES = 20;
@@ -170,7 +171,7 @@ async function ffmpegCapped(
 }
 
 /**
- * A video's first frame as a JPEG at `out`, its long side at most 512 px (never enlarged): false when ffmpeg failed, ran
+ * A video's first frame as a JPEG at `out`, its long side at most `THUMB_PX` (never enlarged): false when ffmpeg failed, ran
  * past `ms` or is missing (a Windows PC without it: the tile keeps its play mark). One frame, so no input cap.
  */
 export async function posterInto(
@@ -318,10 +319,15 @@ async function readServedChatFileForm(
     return { path, type: f.mime || "application/octet-stream" };
   }
   if (form === "thumb") {
-    const made = await readCachedFile(deps, named, "thumb", "jpg", (out) =>
-      f.mime.startsWith("video/")
-        ? posterInto(path, out, deps.ffmpegMs, deps.ffmpeg)
-        : deps.toJpeg(path, out, THUMB_PX)
+    const made = await readCachedFile(
+      deps,
+      named,
+      `thumb-${THUMB_PX}`,
+      "jpg",
+      (out) =>
+        f.mime.startsWith("video/")
+          ? posterInto(path, out, deps.ffmpegMs, deps.ffmpeg)
+          : deps.toJpeg(path, out, THUMB_PX)
     );
     return made ? { path: made, type: "image/jpeg" } : undefined;
   }

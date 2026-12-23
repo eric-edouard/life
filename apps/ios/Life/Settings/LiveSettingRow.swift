@@ -1,3 +1,4 @@
+import LifeNavigation
 import LifeReadState
 import LifeWire
 import LifeUI
@@ -13,19 +14,37 @@ struct LiveSettingRow: View {
     var instruction: ((SettingValue) -> InstructionRequest?)?
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
+    @Environment(ReadStore<SettingsView>.self) private var settings: ReadStore<SettingsView>?
     @State private var pending: SettingValue?
     @State private var failure: String?
     /// Counts his picks, so an older one of the same value is not taken for the newest.
     @State private var picks = 0
 
     var body: some View {
-        SettingRow(
-            setting: setting, value: pending ?? setting.value, failure: failure, look: look, change: change,
-            showInfo: { door?.open(.settingInfo($0)) }, open: open
-        )
-        .disabled(life.isOutOfReach)
+        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+            SettingRow(
+                setting: setting, value: pending ?? setting.value, failure: failure, look: look, change: change,
+                showInfo: { door?.open(.settingInfo($0)) }, open: open
+            )
+            .disabled(life.isOutOfReach)
+            if let missingStep {
+                SettingsFailure(text: "Setup not finished. Until then it does nothing.")
+                ComputerStepButton(
+                    step: missingStep.id, title: "Set up on your computer", isWaiting: missingStep.status == .waiting
+                )
+                .padding(.bottom, Metrics.Spacing.m)
+            }
+        }
         // An older pick landing while a newer one waits leaves the newer one shown.
         .onChange(of: setting.value) { _, now in if now == pending { pending = nil } }
+    }
+
+    /// The step at the computer that a switch he turned on still waits for.
+    private var missingStep: MacStep? {
+        guard setting.value.isOn, let id = SettingsMap.setupStep(of: setting.key),
+            let step = settings?.value?.macStep(id), step.status.needsHim || step.status == .waiting
+        else { return nil }
+        return step
     }
 
     private func change(_ value: SettingValue) {

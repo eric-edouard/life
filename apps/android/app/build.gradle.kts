@@ -36,3 +36,8 @@ dependencies {
     implementation(libs.coroutines.play)
     testImplementation(libs.junit)
 }
+
+// The tests open the shared fixtures by path: a changed fixture must run them again, never restore a cached pass.
+tasks.withType<Test>().configureEach {
+    inputs.dir(rootDir.resolve("../../fixtures/wire")).withPathSensitivity(PathSensitivity.RELATIVE)
+}

@@ -17,6 +17,7 @@ the fast model (`prompts/message-file-description.v3.md`), 8 per call, and a voi
 by the voice server (`POST /voice-notes/transcript`, `voice-server/voice-notes.ts`). Life converts other audio
 formats to Ogg Opus with `ffmpeg` and keeps the transcript as `text`. Voice notes follow the same
 [transcription settings](voice/processing.md#who-transcribes) as pendant recordings. Local transcription works offline.
+A bridge's `m.audio` is a voice note whatever type it wrote (Instagram's says `video/mp4`; `bridgedMimeOf`), and a file's name is never its message's words (`wordsSqlOf`).
 Without a voice server the note stays a tag. If the server is busy, Life tries again after 5 minutes. The event reader hears a page's voice notes
 before it matches (`hearVoiceNotes`), so a wait on words wakes on what was said. Video stays a tag. Originals stay in their app (or
 the archive's media copy); Life copies none, and a description outlives its file.

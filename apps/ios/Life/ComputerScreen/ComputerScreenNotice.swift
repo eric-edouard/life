@@ -1,3 +1,4 @@
+import LifeNavigation
 import LifeReadState
 import LifeTransport
 import LifeUI
@@ -10,6 +11,7 @@ struct ComputerScreenNotice: View {
     let open: () -> Void
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<SettingsView>.self) private var settings
+    @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @State private var isUnlocking = false
     @State private var isTurningOn = false
     @State private var failure: String?
@@ -23,21 +25,28 @@ struct ComputerScreenNotice: View {
                 let words = Self.words(phase)
                 VStack(spacing: Metrics.Spacing.s) {
                     Text(words.title).font(.header).foregroundStyle(Palette.fg)
-                    if let line = failure ?? (needsHim ? "Unlock it at the computer to see its screen." : words.line) {
+                    if let line = failure ?? lockedLine ?? words.line {
                         Text(line).font(.body15).foregroundStyle(Palette.muted)
                     }
                 }
                 .multilineTextAlignment(.center)
-                if phase == .ended(.locked), !needsHim {
-                    Button("Unlock", action: unlock)
-                        .buttonStyle(.pill(.filled, isBusy: isUnlocking))
-                        .accessibilityIdentifier(AID.computerScreenUnlock)
+                if phase == .ended(.locked), let unlockTap {
+                    Button(unlockTap == .unlock ? "Unlock" : "Set up Unlock") {
+                        if unlockTap == .unlock { unlock() } else { door?.open(.computerUnlock) }
+                    }
+                    .buttonStyle(.pill(.filled, isBusy: isUnlocking))
+                    .accessibilityIdentifier(AID.computerScreenUnlock)
                 } else if phase == .ended(.off) {
                     Button("Turn it on", action: turnOn)
                         .buttonStyle(.pill(.filled, isBusy: isTurningOn))
                         .accessibilityIdentifier(AID.computerScreenOpen)
                 } else if phase != .ended(.unsupported) {
-                    Button(PhoneCopy.tryAgain, action: open).buttonStyle(.pill(.filled))
+                    if phase == .ended(.permission), let step = settings.value?.macStep("computer_screen") {
+                        ComputerStepButton(
+                            step: step.id, title: "Set up on your computer", isWaiting: step.status == .waiting)
+                    }
+                    Button(PhoneCopy.tryAgain, action: open)
+                        .buttonStyle(.pill(phase == .ended(.permission) ? .quiet : .filled))
                         .accessibilityIdentifier(AID.computerScreenOpen)
                 }
             }
@@ -47,17 +56,19 @@ struct ComputerScreenNotice: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    /// Locked, and not to be unlocked from here: a Windows computer, or a Mac where that is off.
-    private var needsHim: Bool { phase == .ended(.locked) && !canUnlock }
+    /// What Unlock does on a locked computer; nil: only someone at the computer can.
+    private var unlockTap: UnlockState.Tap? {
+        let state = UnlockState.now(settings.value)
+        return state == .ready || !state.steps.isEmpty ? state.tap(isLocked: true) : nil
+    }
 
-    /// Unlock from iPhone is on and set up with this phone (`UnlockState`).
-    private var canUnlock: Bool {
-        guard let unlock = settings.value?.hostUnlock,
-            settings.value?.setting("host.unlockFromPhone")?.value == .bool(true)
-        else { return false }
-        let mine = UnlockKey.kept().map { HostUnlock.shortCodeOf(UnlockKey.publicKeyOf($0)) }
-        if case .ready = UnlockState.of(unlock, myCode: mine, hasEnclave: UnlockKey.isAvailable) { return true }
-        return false
+    private var lockedLine: String? {
+        guard phase == .ended(.locked) else { return nil }
+        return switch unlockTap {
+        case .unlock: nil
+        case .openSheet: "Unlocking from this iPhone isn’t set up. Finish it once at the computer."
+        case nil: "Unlock it at the computer to see its screen."
+        }
     }
 
     private func unlock() {

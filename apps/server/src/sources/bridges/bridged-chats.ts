@@ -10,6 +10,7 @@ import type {
   ChatFile,
   ChatMessage,
   ChatSummary,
+  ReactionToHim,
 } from "../../wire/chat-message";
 import { stickerFormatOf } from "../../wire/chat-message";
 import {
@@ -24,6 +25,7 @@ import {
   DELETED_OF_SHOWN,
   SHOWN_VERSIONS,
   shownChatNameOf,
+  wordsSqlOf,
 } from "../archive/archived";
 import {
   mediaOf,
@@ -53,6 +55,7 @@ import type { CallNotice, Network } from "../shared/networks";
 import { fileMimeOf, idPartsOf } from "../shared/normalize";
 import { CALL_CONTEXT, withCalls } from "./bridged-calls";
 import { bridgeContextOf } from "./bridged-copy";
+import { bridgedMimeOf } from "./bridged-details";
 import { readBridgedThrough, readRoomMembers } from "./bridged-read-through";
 import { asReadOf, readBridged } from "./bridged-reads";
 
@@ -119,7 +122,7 @@ const StickerFile = z.object({
 });
 
 /** The version of each message `read` shows (`SHOWN_VERSIONS`), with when it was deleted. */
-const VISIBLE = `select m.id, m.eventId, m.chat, m.sender, m.senderName, m.fromMe, m.at, m.type, m.text, f.files,
+const VISIBLE = `select m.id, m.eventId, m.chat, m.sender, m.senderName, m.fromMe, m.at, m.type, ${wordsSqlOf("m.text", "f.files")} as text, f.files,
     (select min(d.deletedSeenAt) ${DELETED_OF_SHOWN}) as deletedAt
   ${SHOWN_VERSIONS}`;
 
@@ -170,8 +173,8 @@ function chatFileOf(
   };
 }
 
-/** The read id of the event a reply or a reaction names: its message, else its sticker; none when the archive has neither. */
-function readMessageIdOfEvent(
+/** The event a reply or a reaction names, its read id and whose: its message, else its sticker; none when the archive has neither. */
+function readMessageOfEvent(
   ctx: Ctx,
   db: Database,
   chat: string,
@@ -182,26 +185,71 @@ function readMessageIdOfEvent(
   }
   const row =
     db
-      .query<{ id: number }, [string, string]>(
-        "select id from messages where chat = ? and eventId = ? limit 1"
+      .query<{ fromMe: number; id: number }, [string, string]>(
+        "select id, fromMe from messages where chat = ? and eventId = ? limit 1"
       )
       .get(chat, eventId) ??
     db
-      .query<{ id: number }, [string, string]>(
-        "select stream as id from stickers where chat = ? and eventId = ? limit 1"
+      .query<{ fromMe: number; id: number }, [string, string]>(
+        "select stream as id, fromMe from stickers where chat = ? and eventId = ? limit 1"
       )
       .get(chat, eventId);
-  return row ? archivedMessageId(ctx.source, chat, row.id) : null;
+  return row
+    ? {
+        fromMe: row.fromMe === 1,
+        id: archivedMessageId(ctx.source, chat, row.id),
+      }
+    : null;
+}
+
+const readMessageIdOfEvent = (
+  ...args: Parameters<typeof readMessageOfEvent>
+): string | null => readMessageOfEvent(...args)?.id ?? null;
+
+/** The reactions to him that came after `at` and still stand, newest first (`ChatSummary.reactionsToHim`). */
+function readReactionsToHim(
+  ctx: Ctx,
+  db: Database,
+  chat: string,
+  at: string
+): ReactionToHim[] {
+  const nameOf = db.query<{ name: string }, [string, string]>(
+    "select senderName as name from messages where chat = ? and sender = ? and senderName is not null order by at desc limit 1"
+  );
+  return db
+    .query<
+      { at: string; key: string; onEventId: string; sender: string },
+      [string, string]
+    >(
+      `select at, key, onEventId, sender from reactions
+        where chat = ?1 and at > ?2 and removed = 0 and fromMe = 0
+          and eventId not in (select eventId from reactions where chat = ?1 and removed = 1)
+        order by at desc`
+    )
+    .all(chat, at)
+    .flatMap(({ onEventId, ...r }) => {
+      const on = readMessageOfEvent(ctx, db, chat, onEventId);
+      return on?.fromMe === true
+        ? [
+            {
+              ...r,
+              on: on.id,
+              senderName: nameOf.get(chat, r.sender)?.name ?? null,
+            },
+          ]
+        : [];
+    });
 }
 
 /** A message's edit: its visible text versions counted, at its newest edit's own instant (approximate without one). */
 function editedOf(db: Database, r: MessageRow, d: DetailsRow[]) {
   const versions = textVersionsOf(
     db
-      .query<{ seenAt: string; text: string }, [string, string]>(
-        "select text, seenAt from messages where chat = ? and eventId = ? and deleted = 0 order by rowid"
+      .query<{ seenAt: string; text: string }, [string, string, string | null]>(
+        `select ${wordsSqlOf("text", "?3")} as text, seenAt from messages
+          where chat = ?1 and eventId = ?2 and deleted = 0 order by rowid`
       )
-      .all(r.chat, r.eventId)
+      .all(r.chat, r.eventId, r.files)
   );
   if (versions.length < 2) {
     return null;
@@ -303,7 +351,11 @@ function messagePartsOf(
 ) {
   const kind = d[0]?.kind;
   const files = parseChatJson(r.files, StoredFile.array(), []).map((f) =>
-    chatFileOf(ctx, f, { gif: kind === "gif", voice: kind === "voice" })
+    chatFileOf(
+      ctx,
+      { ...f, mimeType: bridgedMimeOf(r.type, f.mimeType) },
+      { gif: kind === "gif", voice: kind === "voice" }
+    )
   );
   const preview = parseChatJson(
     d.findLast((x) => x.preview)?.preview,
@@ -518,6 +570,14 @@ function readChanged(ctx: Ctx, from: Record<string, number>) {
   );
 }
 
+/** A message's newest files, as stored. */
+const readFilesOf = (db: Database, chat: string, eventId: string) =>
+  db
+    .query<{ files: string }, [string, string]>(
+      "select files from files where chat = ? and eventId = ? order by rowid desc limit 1"
+    )
+    .get(chat, eventId)?.files ?? null;
+
 /** A message's text versions, oldest first: the original at its own instant, each edit at its `editedAt` (stream order). */
 function readVersions(ctx: Ctx, chat: string, id: string) {
   return withArchive(
@@ -533,11 +593,12 @@ function readVersions(ctx: Ctx, chat: string, id: string) {
             db
               .query<
                 { at: string; seenAt: string; text: string },
-                [string, string]
+                [string, string, string | null]
               >(
-                "select at, seenAt, text from messages where chat = ? and eventId = ? and deleted = 0 order by rowid"
+                `select at, seenAt, ${wordsSqlOf("text", "?3")} as text from messages
+                  where chat = ?1 and eventId = ?2 and deleted = 0 order by rowid`
               )
-              .all(chat, event)
+              .all(chat, event, readFilesOf(db, chat, event))
           )
         : [];
       if (texts.length < 2) {
@@ -585,19 +646,22 @@ function readFile(ctx: Ctx, chat: string, id: string, part: FilePart) {
             )
           : undefined;
       }
-      const event = db
-        .query<{ eventId: string }, [string, number]>(
-          "select eventId from messages where chat = ? and id = ? limit 1"
+      const message = db
+        .query<{ eventId: string; type: string }, [string, number]>(
+          "select eventId, type from messages where chat = ? and id = ? limit 1"
         )
-        .get(chat, stream)?.eventId;
-      if (event && typeof part === "object") {
-        const files = db
-          .query<{ files: string }, [string, string]>(
-            "select files from files where chat = ? and eventId = ? order by rowid desc limit 1"
-          )
-          .get(chat, event)?.files;
+        .get(chat, stream);
+      const event = message?.eventId;
+      if (message && typeof part === "object") {
+        const files = readFilesOf(db, chat, message.eventId);
         const f = parseChatJson(files, StoredFile.array(), [])[part.file];
-        return f && chatFileOf(ctx, f);
+        return (
+          f &&
+          chatFileOf(ctx, {
+            ...f,
+            mimeType: bridgedMimeOf(message.type, f.mimeType),
+          })
+        );
       }
       const preview = event
         ? db
@@ -708,6 +772,7 @@ export function bridgedMessaging(
                   : null,
                 members,
                 name: shownChatNameOf(name),
+                reactionsToHim: readReactionsToHim(ctx, db, chat, last.at),
               },
             ];
           };

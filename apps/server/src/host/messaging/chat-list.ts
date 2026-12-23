@@ -5,7 +5,10 @@ import { byInstant } from "../../core/clock";
 import { digest } from "../../core/hash";
 import { readMessagingSignals } from "../../core/settings";
 import { bubblesOf } from "../../memory/asks/draft";
-import { chatMessagesShownOf } from "../../memory/corrections/chat-deletions";
+import {
+  chatMessagesShownOf,
+  isChatMessageGone,
+} from "../../memory/corrections/chat-deletions";
 import { messageRefOf } from "../../memory/corrections/deletions";
 import {
   readOwnerLanguages,
@@ -211,6 +214,40 @@ export function chatRowNameOf(e: ChatEntry, people: ChatPeople) {
     : (e.summary.name ?? (e.summary.members.join(", ") || e.summary.chat));
 }
 
+/**
+ * A row's reaction to him: the newest that still stands over its chats, on a message he sent and didn't delete, only
+ * when it came after the row's newest message. It moves neither the row's place nor its unread.
+ * ponytail: the summary holds those after the chat's newest stored message; with that one deleted by him, a reaction
+ * between it and the one shown is not told.
+ */
+function reactionOf(fold: ChatFoldNow, entries: ChatEntry[], lastAt: string) {
+  const [newest] = entries
+    .flatMap((e) =>
+      e.summary.reactionsToHim
+        .filter(
+          (r) =>
+            byInstant(r.at, lastAt) > 0 &&
+            !isChatMessageGone(e.source, r.on, fold.deletions)
+        )
+        .map((r) => ({ e, r }))
+    )
+    .toSorted((a, b) => byInstant(b.r.at, a.r.at));
+  if (!newest) {
+    return null;
+  }
+  const { e, r } = newest;
+  const person = fold.people.resolve(r.sender, e.source);
+  const unplaced = e.summary.isGroup
+    ? (r.senderName ?? r.sender)
+    : chatRowNameOf(e, fold.people);
+  return {
+    at: r.at,
+    key: r.key,
+    onMessage: messageRefOf(e.source, r.on),
+    senderName: person === null ? unplaced : fold.people.partyOf(person).name,
+  };
+}
+
 /** A card's draft as bubbles of words: its own (`bubblesOf`), else its reaction alone. */
 export const draftBubblesOf = (card: Card) => {
   const bubbles = card.draft ? bubblesOf(card.draft) : [];
@@ -264,6 +301,7 @@ export interface ChatRow {
   network: NetworkMarks;
   person?: string;
   picture: RowPicture | null;
+  reaction: ReturnType<typeof reactionOf>;
   ref: string | null;
   source: string;
   unread: number;
@@ -348,6 +386,7 @@ function chatRowOf(fold: ChatFoldNow, { entry: e, last }: RowMember): ChatRow {
     name: chatRowNameOf(e, fold.people),
     network: e.through?.network ?? NO_NETWORK_MARKS,
     picture: chatPictureOf(e, fold),
+    reaction: reactionOf(fold, [e], last.at),
     ref: e.ref,
     source: e.source,
     unread: e.unread,
@@ -405,6 +444,11 @@ function mergedRowOf(
     network: newest.entry.through?.network ?? NO_NETWORK_MARKS,
     person,
     picture: party.picture ?? null,
+    reaction: reactionOf(
+      fold,
+      sorted.map((m) => m.entry),
+      newest.last.at
+    ),
     ref: null,
     source: newest.entry.source,
     unread: sorted.reduce((n, m) => n + m.entry.unread, 0),

@@ -18,6 +18,19 @@ import { readIsLocked } from "./unlock-mac";
 
 const SETUP_LINK = "life-setup";
 
+/**
+ * How a setup page opens (pure): in the Life.app this helper runs from, never whichever copy macOS picks for the link;
+ * outside the app, by the link alone.
+ */
+export const openSetupOf = (page: string, helper: string | undefined) => {
+  const app = helper?.match(/^(?<app>.+\.app)\/Contents\//u)?.groups?.["app"];
+  return [
+    "open",
+    ...(app === undefined ? [] : ["-a", app]),
+    `${SETUP_LINK}://${page}`,
+  ];
+};
+
 /** Beside the permissions helper in Life.app; none outside it. */
 const helperInApp = (name: string) => {
   const helper = permissionsHelperPath();
@@ -69,7 +82,7 @@ export const MAC_HOST: HostPlatform = {
       );
       return;
     }
-    await execOk(["open", `${SETUP_LINK}://${step.page}`]);
+    await execOk(openSetupOf(step.page, permissionsHelperPath()));
   },
   pairAddress: (read) => read(),
   power: MAC_POWER,

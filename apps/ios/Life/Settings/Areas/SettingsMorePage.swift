@@ -26,7 +26,7 @@ struct SettingsMorePage: View {
                     if area == .privacy { PrivacyMoreRows() }
                     if area == .aiUsage { AIAccountRows() }
                     SettingGroups(groups: SettingsMap.groups(of: area, in: visible(view)))
-                    if area == .computer { ComputerMoreEnd(unlock: view.hostUnlock) }
+                    if area == .computer { ComputerMoreEnd() }
                     if area == .aiUsage { AILimitsRow() }
                     ForEach(defaults) { row in LiveSettingRow(setting: row.setting, instruction: row.pick) }
                     if area == .interruptions {
@@ -111,6 +111,7 @@ struct SettingGroups: View {
                 if let setting = settings.first, entry.title == nil {
                     if setting.control == .switch, !setting.isUnavailable {
                         LiveSettingRow(setting: setting, look: .line)
+                        if setting.key == SettingsMap.unlockFromPhone { UnlockSetupRow() }
                     } else {
                         SettingsRowButton(title: setting.label, detail: setting.now, id: AID.settingsRow(setting.key)) {
                             door.openSetting(setting)

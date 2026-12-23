@@ -1,7 +1,9 @@
 import CryptoKit
 import Foundation
-import LocalAuthentication
+import LifeNavigation
 import LifeTransport
+import LifeWire
+import LocalAuthentication
 import MacLink
 
 /// His phone's unlock key: a P-256 key made in this iPhone's Secure Enclave, usable only after Face ID with today's
@@ -51,5 +53,14 @@ nonisolated enum UnlockKey {
         let key = try SecureEnclave.P256.Signing.PrivateKey(
             dataRepresentation: wrapped, authenticationContext: context)
         return try key.signature(for: message).derRepresentation
+    }
+}
+
+extension UnlockState {
+    /// Where this iPhone stands with the computer `view` was read from.
+    static func now(_ view: SettingsView?) -> UnlockState {
+        of(
+            view, myCode: UnlockKey.kept().map { HostUnlock.shortCodeOf(UnlockKey.publicKeyOf($0)) },
+            hasFaceID: UnlockKey.isAvailable)
     }
 }

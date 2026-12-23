@@ -9,6 +9,7 @@ import { NO_MESSAGE_ACTS } from "../sources/shared/chat-takes";
 import type {
   ChatCursor,
   ChatMessage,
+  ReactionToHim,
   ReadThrough,
 } from "../wire/chat-message";
 import { NO_NETWORK_MARKS } from "../wire/chat-message";
@@ -74,6 +75,7 @@ export function fakeMessaging(
   // What `changed` sees, one entry per row written.
   const log: { chat: string; id: string }[] = [];
   const asked: string[][] = [];
+  const reactions = new Map<string, ReactionToHim[]>();
   const throughs = new Map<string, Partial<ReadThrough>>();
   const byKey = new Map(chats.map((c) => [c.chat, c]));
   const newestFirst = (chat: string) =>
@@ -96,6 +98,9 @@ export function fakeMessaging(
         lastIncoming: incoming ? { at: incoming.at, id: incoming.id } : null,
         members: c.members,
         name: c.name ?? null,
+        reactionsToHim: (reactions.get(chat) ?? [])
+          .filter((r) => r.at > last.at)
+          .toSorted((a, b) => b.at.localeCompare(a.at)),
       },
     ];
   };
@@ -191,6 +196,11 @@ export function fakeMessaging(
         m.text = text;
       }
       log.push({ chat, id });
+    },
+    /** Sets the reactions to him standing in a chat, a change `changed` sees. */
+    react: (chat: string, standing: ReactionToHim[]) => {
+      reactions.set(chat, standing);
+      log.push({ chat, id: standing[0]?.on ?? "" });
     },
     reads,
     /** Removes a message's row, unseen by `changed` (deleted in its app). */

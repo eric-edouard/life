@@ -1,7 +1,7 @@
 package com.ericedouard.life.connector
 
-import com.ericedouard.life.ThreadModel
-import com.ericedouard.life.closedWords
+import com.ericedouard.life.thread.ThreadModel
+import com.ericedouard.life.cards.closedWords
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import org.junit.Assert.assertEquals

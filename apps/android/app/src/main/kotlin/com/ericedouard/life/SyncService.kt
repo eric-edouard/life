@@ -43,7 +43,7 @@ class SyncService : Service() {
 
     override fun onDestroy() {
         scope.cancel()
-        Store.of(this).status.update { it.copy(syncing = false, recorderConnected = false) }
+        Store.of(this).pendant.status.update { it.copy(syncing = false, recorderConnected = false) }
     }
 
     private suspend fun loop() {
@@ -52,7 +52,7 @@ class SyncService : Service() {
         // Not reference-counted: a cycle past the timeout releases nothing instead of throwing.
         val lock = getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "life:drain").apply { setReferenceCounted(false) }
-        store.status.update { it.copy(syncing = true, queued = outbox.count) }
+        store.pendant.status.update { it.copy(syncing = true, queued = outbox.count) }
         while (scope.isActive) {
             // A service stopped and started again may still be finishing its last cycle: they never overlap.
             cycleLock.withLock {
@@ -69,16 +69,16 @@ class SyncService : Service() {
 
     private suspend fun cycle(store: Store, outbox: Outbox) {
         val recorder = attempt {
-            OmiDrain(this, store, outbox).run {
-                store.status.update { it.copy(recorder = "Draining", recorderConnected = true) }
+            OmiDrain(this, store.pendant, outbox).run {
+                store.pendant.status.update { it.copy(recorder = "Draining", recorderConnected = true) }
             }
         }.fold({ "Drained $it records" }, { if (it is TimeoutCancellationException) "Timed out" else "Lost: ${it.message}" })
-        store.status.update { it.copy(recorder = recorder, recorderConnected = false, queued = outbox.count) }
-        val pairing = store.pairing ?: return
-        val upload = attempt { Uploader(pairing, outbox, cacheDir, store::rebandFrom).upload() }
-        if (upload.getOrNull() == true) store.lastUpload = System.currentTimeMillis()
-        store.status.update {
-            it.copy(lastUpload = store.lastUpload.takeIf { t -> t > 0 }, uploadError = upload.exceptionOrNull()?.message, queued = outbox.count)
+        store.pendant.status.update { it.copy(recorder = recorder, recorderConnected = false, queued = outbox.count) }
+        val pairing = store.pairing.pairing ?: return
+        val upload = attempt { Uploader(pairing, outbox, cacheDir, store.pendant::rebandFrom).upload() }
+        if (upload.getOrNull() == true) store.pendant.lastUpload = System.currentTimeMillis()
+        store.pendant.status.update {
+            it.copy(lastUpload = store.pendant.lastUpload.takeIf { t -> t > 0 }, uploadError = upload.exceptionOrNull()?.message, queued = outbox.count)
         }
     }
 

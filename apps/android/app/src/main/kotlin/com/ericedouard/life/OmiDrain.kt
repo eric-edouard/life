@@ -13,6 +13,7 @@ import android.bluetooth.le.ScanFilter
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.Context
+import com.ericedouard.life.pendant.PendantStore
 import android.os.ParcelUuid
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.channels.Channel
@@ -49,11 +50,11 @@ fun nearbyOmis(context: Context) = callbackFlow<BluetoothDevice> {
  * Firmware before 3.0.24 frees a record as soon as Bluetooth delivered it (the owner accepted the risk,
  * `docs/research/omi.md`, "Custody risk"): the records are stored as they arrive, at most `FLUSH_MILLIS` after, and
  * kept when the link drops. Custody firmware (3.0.24) frees only on ADVANCE, sent as ADVANCE_ID with its ring's id.
- * Pages are `Store.lifeBase + seq`; a new ring id, or a write number at or below what the phone holds, is a cleared
+ * Pages are `PendantStore.lifeBase + seq`; a new ring id, or a write number at or below what the phone holds, is a cleared
  * ring, a new life.
  */
 @SuppressLint("MissingPermission") // The service runs only once BLUETOOTH_SCAN and BLUETOOTH_CONNECT are granted.
-class OmiDrain(private val context: Context, private val store: Store, private val outbox: Outbox) {
+class OmiDrain(private val context: Context, private val store: PendantStore, private val outbox: Outbox) {
     private val gattEvents = GattEvents(IDLE_MILLIS)
 
     /** Drains once; returns the records stored. */

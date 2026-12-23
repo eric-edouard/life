@@ -131,7 +131,6 @@
         {
           "kind": "photo",
           "mime": "image/jpeg",
-          "name": "IMG_1.jpg",
           "present": true,
           "size": 182000,
           "token": "cf_token"
