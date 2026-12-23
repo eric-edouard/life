@@ -105,6 +105,18 @@ export function isLoopbackOrigin(origin: string): boolean {
 }
 
 /**
+ * Where an assistant (Claude, ChatGPT, any MCP client) adds Life: the connector's `/mcp` on the address a tunnel or the
+ * web address gave it. None while the connector is off or only this Mac reaches it (its loopback origin).
+ */
+export function connectorAddressOf(origin: string | undefined): {
+  connectorAddress?: string;
+} {
+  return origin !== undefined && origin !== "" && !isLoopbackOrigin(origin)
+    ? { connectorAddress: `${origin}/mcp` }
+    : {};
+}
+
+/**
  * Why `origin` cannot be advertised in a phone pairing QR on this host, or null when ready.
  * Without a native link, the phone reaches Life directly over HTTPS and cannot reach loopback.
  */

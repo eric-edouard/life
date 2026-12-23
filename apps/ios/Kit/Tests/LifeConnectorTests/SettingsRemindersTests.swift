@@ -82,14 +82,22 @@ private func at(_ day: Int, _ hour: Int, _ calendar: Calendar) throws -> Date {
     #expect(SettingsNeeds(all: [], setup: SetupProgress(done: 3, left: []), reminders: reminders, now: .now).isSettled)
 }
 
+@Test func undoingOneKeepsTheOthersAway() {
+    var reminders = SettingsReminders()
+    reminders.putAway("backup", .tomorrow, now: .now)
+    reminders.putAway("access", .tomorrow, now: .now)
+    // What ✕'s Undo does, though another was put away since.
+    reminders.remindAgain("backup")
+    #expect(!reminders.isAway("backup", now: .now) && reminders.isAway("access", now: .now))
+}
+
 @Test func aSolvedProblemEndsAWaitButNotANever() {
     var reminders = SettingsReminders()
     reminders.putAway("backup", .inAWeek, now: .now)
     reminders.putAway("access", .never, now: .now)
     reminders.putAway("pendantFull", .tomorrow, now: .now)
     reminders.putAway("memoryAI", .tomorrow, now: .now)
-    // The pendant isn't here to say; Memory AI is still stopped.
-    reminders.forgetSolved(still: ["memoryAI"]) { $0 != "pendantFull" }
+    reminders.forgetSolved { ["backup", "access"].contains($0) }
     #expect(!reminders.isAway("backup", now: .now) && reminders.isAway("access", now: .now))
     #expect(reminders.isAway("pendantFull", now: .now) && reminders.isAway("memoryAI", now: .now))
     #expect(reminders.back("access", now: .now) == .distantFuture && reminders.back("backup", now: .now) == nil)

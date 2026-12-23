@@ -12,7 +12,7 @@ enum ComputerStepWords {
         "reach": ("Life answers when you are away from home.", "Choose your web address"),
         "computer_screen": ("See your computer here, and use it.", "Allow Life when your computer asks"),
         "power": ("Life keeps working with the lid closed.", "Enter your computer’s password"),
-        "unlock": ("Face ID here unlocks your computer.", "Check the code, enter your password"),
+        "unlock": ("Nothing of it stays on your computer.", "Remove it there, enter your password"),
         "backup": ("Your memory survives a broken computer.", "Choose where the copy goes"),
         "permission:full_disk_access": (
             "Life reads your messages, notes and mail.", "Turn on Life under Full Disk Access"
@@ -74,12 +74,12 @@ public struct ComputerStepStage: Hashable, Sendable {
         let isLocked = view?.hostUnlock?.isLocked == true
         let state: FinishStage.State =
             switch step?.status {
-            case .done: .done
+            case .done where view?.isStopped(id) != true: .done
             case _ where isOutOfReach: .noAnswer
             case .waiting: isLocked ? .locked : .open
-            case .needed, .broken: .ask
-            // A messaging app's step is gone once the computer did its part.
-            case nil where view != nil && isNetwork: .done
+            case .needed, .broken, .done: .ask
+            // A messaging app's step is gone once the computer did its part, and Unlock's once it is removed.
+            case nil where view != nil && (isNetwork || id == "unlock"): .done
             case .unknown, nil: .unknown
             }
         self.state = state
@@ -93,7 +93,7 @@ public struct ComputerStepStage: Hashable, Sendable {
             case .locked: "Unlock your computer there"
             case .noAnswer: "No answer"
             case .done: again?.done ?? "Done"
-            case .ask, .unknown, .check, .leftOff: name
+            case .ask, .unknown, .leftOff: name
             }
         lead =
             switch state {
@@ -101,9 +101,11 @@ public struct ComputerStepStage: Hashable, Sendable {
             case .locked: "It is waiting behind the lock."
             case .noAnswer: "Your computer may be asleep or offline. Wake it there, then try again."
             case .done:
-                isNetwork ? "Now sign in under Messaging networks, here." : step.map(ComputerStepWords.gain) ?? ""
+                isNetwork
+                    ? "Now sign in under Messaging networks, here."
+                    : step.map(ComputerStepWords.gain) ?? ComputerStepWords.known[id]?.gain ?? ""
             case .unknown: "Life couldn’t read this from your computer."
-            case .ask, .check, .leftOff:
+            case .ask, .leftOff:
                 again?.lead ?? step.map(ComputerStepWords.gain) ?? ""
             }
         let isAsked = [.open, .locked].contains(state)
@@ -127,7 +129,7 @@ public struct ComputerStepStage: Hashable, Sendable {
         case .unknown: nil
         case .done, .leftOff: "Done"
         case .noAnswer: isOpening ? "Trying" : "Try again"
-        case .open, .check, .locked: isOpening ? "Opening it there" : "Open it again"
+        case .open, .locked: isOpening ? "Opening it there" : "Open it again"
         case .ask: isOpening ? "Opening it there" : "Open it on my computer"
         }
     }

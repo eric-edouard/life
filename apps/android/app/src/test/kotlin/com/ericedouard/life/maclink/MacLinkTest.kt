@@ -86,7 +86,7 @@ class MacLinkTest {
 
         val outbox = Outbox(folder.root)
         val voice = Pairing("${life.origin}/voice", "device-token", computer.address)
-        outbox.append((0L until 1200).map { it to record(it.toInt()) })
+        outbox.append(Uploader.SHARED_SOURCE, (0L until 1200).map { it to record(it.toInt()) })
         outbox.close()
         computer.answer = { stream ->
             val first = stream.request().decodeToString().substringAfter("/pages/").substringBefore(" ").toLong()

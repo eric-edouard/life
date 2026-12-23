@@ -386,7 +386,7 @@ export {
   readTurn,
   RECENT_TURNS,
   storedTranscript,
-  computerJobs,
+  ownRecorderJobs,
   turnsIn,
 } from "./transcript-rows";
 export {

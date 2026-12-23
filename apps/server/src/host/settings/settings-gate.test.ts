@@ -29,13 +29,14 @@ import {
   changeRulesOf,
   settingDefinitionOf,
 } from "../../wire/settings/setting-definitions";
+import { connectorAddressOf } from "../connector/connector-http";
 import { OWNER_CHANGES } from "../health/owner-changes";
 import { effectiveVoiceTranscriberOf } from "../platform/computer";
 import { hostPlatform } from "../platform/host-platform";
 import * as neverSleep from "../platform/never-sleep";
 import * as unlockMac from "../platform/unlock-mac";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";
-import { connectorAddressOf, readSettingsView } from "../setup/settings-view";
+import { readSettingsView } from "../setup/settings-view";
 import { changeSetting } from "./settings-gate";
 
 const BEFORE: Settings = readSettings();

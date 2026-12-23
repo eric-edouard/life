@@ -27,8 +27,9 @@ struct SettingsHome: View {
         let view = settingsRead.value
         let needs = SettingsNeeds.now(
             life: life, capture: capture, onboarding: onboarding, reminders: reminders)
+        let calm = needs.isEmpty ? calm(view, needs) : nil
         SettingsPageScaffold(
-            title: needs.isEmpty ? calm(view, needs) : "", titleFont: .settingsState, bar: GlanceCopy.settings,
+            title: calm?.title ?? "", titleFont: .settingsState, question: calm?.line, bar: GlanceCopy.settings,
             ask: .home
         ) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
@@ -103,26 +104,20 @@ struct SettingsHome: View {
     private func forgetSolved() {
         let needs = SettingsNeeds.now(
             life: life, capture: capture, onboarding: onboarding, reminders: SettingsReminders())
-        let hasRead = !life.isOutOfReach && settingsRead.value != nil && integrationsRead.value != nil
         let isPendantHere = if case .ready = capture.status.connection { true } else { false }
-        reminders.forgetSolved(
-            still: Set(needs.alerts.map(\.id) + (needs.setup == nil ? [] : [SettingsReminders.setup]))
-        ) { id in
-            switch id {
-            case SettingsAlert.offline.id: !life.isOffline
-            case SettingsAlert.outOfReach.id: !life.isOutOfReach
-            case SettingsAlert.pendantFull.id: isPendantHere
-            default: hasRead
-            }
-        }
+        let now = SolvedNow(
+            isOffline: life.isOffline, isOutOfReach: life.isOutOfReach, view: settingsRead.value,
+            integrations: integrationsRead.value,
+            setup: SetupProgress.now(
+                in: settingsRead.value, phone: onboarding?.setupFacts ?? [:], alerts: needs.alerts),
+            hasPendantRoom: isPendantHere && capture.status.storage != nil && !capture.isPendantFull)
+        reminders.forgetSolved(now.isSolved)
     }
 
-    /// "All good" only once everything an alert is read from has been, and nothing he put away is still so.
-    private func calm(_ view: SettingsView?, _ needs: SettingsNeeds) -> String {
-        if !needs.isSettled { return "Nothing to do now" }
-        if view != nil, integrationsRead.value != nil { return "All good" }
-        return settingsRead[""].isAwaitingFirstValue || integrationsRead[""].isAwaitingFirstValue
-            ? "One moment" : "Unknown right now"
+    private func calm(_ view: SettingsView?, _ needs: SettingsNeeds) -> (title: String, line: String?) {
+        needs.calm(
+            unknowns: view?.unknowns(integrationsRead.value),
+            isReading: settingsRead[""].isAwaitingFirstValue || integrationsRead[""].isAwaitingFirstValue)
     }
 
     private func things(_ view: SettingsView?, marked: SettingsArea?) -> some View {

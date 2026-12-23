@@ -18,6 +18,7 @@ import {
 } from "../../wire/settings/mac-step-catalog";
 import { hostPlatform } from "../platform/host-platform";
 import * as unlockMac from "../platform/unlock-mac";
+import { readSetupSteps } from "../status/setup-steps";
 import {
   macStepStatusOf,
   macStepsOf,
@@ -281,6 +282,54 @@ test("a paused backup remains set up without reading its password", async () => 
     })
   );
   expect(statuses.get("backup")).toBe("done");
+});
+
+test("mac-steps-shared-facts: a stopped backup and an address nobody set stand the same here and among the setup steps", async () => {
+  const before = readSettings(SETTINGS);
+  const status = join(LIFE_STATE_DIR, "backup.json");
+  const both = async () => {
+    const mac = await readMacStepStatuses(
+      macStepsOf().filter((s) => ["backup", "reach"].includes(s.id)),
+      Date.parse("2026-12-09T10:00:00Z")
+    );
+    const steps = await readSetupSteps(new Date("2026-12-09T10:00:00Z"));
+    return ["backup", "reach"].map((id) => {
+      const step = steps.find((s) => s.id === id);
+      return [mac.get(id), step?.state, step?.reason?.includes("plug it in")];
+    });
+  };
+  try {
+    writeSettings(SETTINGS, {
+      ...before,
+      backup: { password: "echo made-up", repository: "/missing/drive" },
+      connector: { off: true },
+    });
+    // The drive is unplugged: its password still reads.
+    writeFileSync(
+      status,
+      JSON.stringify({
+        error: "restic cat config: stat /missing/drive: no such file",
+        okAt: "2026-12-08T03:00:00Z",
+      })
+    );
+    expect(await both()).toEqual([
+      ["broken", "broken", true],
+      ["needed", "needed", undefined],
+    ]);
+    rmSync(status);
+    writeSettings(SETTINGS, {
+      ...before,
+      backup: { password: "echo made-up", repository: "/missing/drive" },
+      connector: { origin: "https://life.example.com" },
+    });
+    expect(await both()).toEqual([
+      ["done", "done", undefined],
+      ["done", "done", undefined],
+    ]);
+  } finally {
+    rmSync(status, { force: true });
+    writeSettings(SETTINGS, before);
+  }
 });
 
 describe("transcription Mac step", () => {

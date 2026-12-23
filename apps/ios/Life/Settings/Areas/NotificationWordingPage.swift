@@ -4,52 +4,7 @@ import LifeUI
 import LifeWire
 import SwiftUI
 
-/// One kind of notification he can reword: its name and its usual words, with made-up content where Life fills it in.
-struct WordingKind: Identifiable {
-    let id: String
-    let name: String
-    let usualTitle: String?
-    let usualText: String?
-    /// Life takes a text for it, not only a title.
-    let hasText: Bool
-
-    private static let usual: [String: (name: String, title: String, text: String?)] = [
-        "answer": ("Answer ready", "Life", "Your train leaves at 14:10"),
-        "calendar": ("Appointment", "Soon", "Dentist at 15:00"),
-        "exactAlert": ("Reminder at a set time", "Reminder", "Take the bread out"),
-        "failure": ("Something failed", "Life", "That didn’t work. Open Life to try again"),
-        "heard": ("“Hey Life” heard you", "Life", "Working on it"),
-        "requestPreviewUnavailable": ("Request without a preview", "Life", "Something needs your answer"),
-        "voiceWaiting": ("Recordings waiting", "Pendant", "Open Life to upload your recordings"),
-        "draftReady": ("Draft ready", "A reply is ready", nil),
-    ]
-
-    /// The kinds Life takes, in its order; one this app doesn't know keeps Life's name for it.
-    static func all(in setting: Setting?) -> [WordingKind] {
-        guard case .object(let fields) = setting?.editor else { return [] }
-        return fields.map { field in
-            let parts = if case .object(let parts) = field.editor { parts.map(\.key) } else { [String]() }
-            let usual = Self.usual[field.key]
-            return WordingKind(
-                id: field.key, name: usual?.name ?? field.label, usualTitle: usual?.title, usualText: usual?.text,
-                hasText: parts.contains("body"))
-        }
-    }
-
-    /// His own words for one part of it, as he wrote them.
-    func own(_ part: String, in value: SettingValue?) -> String {
-        guard case .record(let kinds) = value, case .record(let parts) = kinds[id] else { return "" }
-        return parts[part]?.text ?? ""
-    }
-}
-
-/// `own` as the notification shows it: the usual words where he wrote none, or where he asked for them.
-private func wording(_ own: String, usual: String?) -> String? {
-    let said = own.trimmingCharacters(in: .whitespacesAndNewlines)
-    return said.isEmpty ? usual : said.replacingOccurrences(of: "{original}", with: usual ?? "")
-}
-
-/// How each kind of notification reads.
+/// How each kind of notification reads, rewritten on the lock screen itself.
 struct NotificationWordingPage: View {
     @Environment(LifeStore.self) private var life
 
@@ -58,157 +13,350 @@ struct NotificationWordingPage: View {
     }
 }
 
-private struct NotificationWordingContent: View {
-    @Environment(ReadStore<SettingsView>.self) private var settings
-    @Environment(OutsideThreadDoor.self) private var door
+/// The notification he is rewriting and its words so far.
+private struct WordingEdit: Equatable {
+    let kind: WordingKind
+    var title: String
+    var text: String
 
-    var body: some View {
-        let setting = settings.value?.setting(SettingsMap.notificationWording)
-        SettingsPageScaffold(
-            title: "Notification wording", question: "How should notifications read?", ask: .interruptions
-        ) {
-            if settings.value == nil {
-                ReadWait(state: settings[""])
-            } else if setting?.isUnavailable != false {
-                Text("Unknown").font(.titleLight).foregroundStyle(Palette.muted)
-            } else {
-                ForEach(WordingKind.all(in: setting)) { kind in
-                    SettingsRowButton(title: kind.name, detail: detail(kind, in: setting?.value)) {
-                        door.open(.notificationWording(kind))
-                    }
-                }
-                Text("Default: Usual wording").font(.line).foregroundStyle(Palette.muted)
-                    .padding(.top, Metrics.Spacing.l)
-            }
-        }
-    }
-
-    private func detail(_ kind: WordingKind, in value: SettingValue?) -> String? {
-        let parts = [
-            wording(kind.own("title", in: value), usual: kind.usualTitle),
-            kind.hasText ? wording(kind.own("body", in: value), usual: kind.usualText) : nil,
-        ].compactMap(\.self)
-        return parts.isEmpty ? nil : parts.joined(separator: ": ")
+    init(_ kind: WordingKind, in value: SettingValue?) {
+        self.kind = kind
+        (title, text) = (kind.own(.title, in: value), kind.own(.text, in: value))
     }
 }
 
-/// One kind's words, over the page: how it reads with them, then the words.
-struct NotificationWordingSheet: View {
-    let kind: WordingKind
-    let close: () -> Void
+private struct NotificationWordingContent: View {
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<SettingsView>.self) private var settings
-    @State private var title: String?
-    @State private var text: String?
+    @Environment(Toasts.self) private var toasts
+    @State private var edit: WordingEdit?
     @State private var failure: String?
     @State private var isSaving = false
+    /// A save can still be refused after he has left the page.
+    @State private var hasLeft = false
+    /// The open notification's height: another line in a field brings it back into view.
+    @State private var height: CGFloat = 0
+    /// The kind opened as the page appears: a preview's.
+    var opens: String?
 
-    private static let longest = 240
+    private var setting: Setting? { settings.value?.setting(SettingsMap.notificationWording) }
 
     var body: some View {
-        let setting = settings.value?.setting(SettingsMap.notificationWording)
-        let ownTitle = title ?? kind.own("title", in: setting?.value)
-        let ownText = text ?? kind.own("body", in: setting?.value)
-        let hasOwn = !(kind.own("title", in: setting?.value) + kind.own("body", in: setting?.value)).isEmpty
-        VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-            let shownTitle = wording(ownTitle, usual: kind.usualTitle)
-            let shownText = kind.hasText ? wording(ownText, usual: kind.usualText) : nil
-            if shownTitle != nil || shownText != nil {
-                ExampleFigure(
-                    caption: "Example", spoken: [shownTitle, shownText].compactMap(\.self).joined(separator: ". ")
-                ) {
-                    NotificationPicture(title: shownTitle, text: shownText)
+        let setting = setting
+        let isKnown = setting?.isUnavailable == false
+        ScrollViewReader { page in
+            PicturePage(title: "Notification wording", subtitle: isKnown ? "Tap one to rewrite it." : nil) {
+                if settings.value == nil {
+                    ReadWait(state: settings[""])
+                } else if !isKnown {
+                    Text("Unknown").font(.titleLight).foregroundStyle(Palette.muted)
+                } else {
+                    lockScreen(WordingKind.all(in: setting), value: setting?.value)
+                    Text("Default: Usual wording").font(.line).foregroundStyle(Palette.muted)
+                        .padding(.top, Metrics.Spacing.l)
                 }
+            } choices: {
+                EmptyView()
             }
-            field("Title", usual: kind.usualTitle, words: Binding(get: { ownTitle }, set: { title = $0 }), lines: 1)
-            if kind.hasText {
-                field("Text", usual: kind.usualText, words: Binding(get: { ownText }, set: { text = $0 }), lines: 2)
-            }
-            Text("Write {original} where the usual text should go. Empty means the usual text.")
-                .font(.line).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
-            if let failure {
-                Text(failure).font(.line).foregroundStyle(Palette.flag).fixedSize(horizontal: false, vertical: true)
+            .scrollDismissesKeyboard(.interactively)
+            .onChange(of: edit?.kind.id) { show(in: page) }
+            .onChange(of: height) { show(in: page) }
+            // The room over the keyboard is known only once it is up.
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
+                show(in: page)
             }
         }
-        .disabled(isSaving)
-        .sheetScroll {
-            SheetHeader(title: kind.name, close: close)
-        } buttons: {
-            VStack(spacing: Metrics.Spacing.s) {
-                Button("Save") { save(title: ownTitle, text: ownText, to: setting) }
-                    .buttonStyle(.pill(.filled, isBusy: isSaving))
-                    .accessibilityIdentifier(AID.wordsSave)
-                if hasOwn {
-                    Button("Use usual text") { save(title: "", text: "", to: setting) }
-                        .buttonStyle(.pill(.quiet)).disabled(isSaving)
-                        .accessibilityIdentifier(AID.wordsRemove)
-                }
-            }
-            .disabled(life.isOutOfReach || setting?.isUnavailable != false)
+        .onDisappear(perform: keepOnLeaving)
+        .onAppear {
+            hasLeft = false
+            if let opens, let kind = WordingKind.all(in: setting).first(where: { $0.id == opens }) { start(kind) }
         }
-        .fittedSheet()
     }
 
-    private func field(_ label: String, usual: String?, words: Binding<String>, lines: CGFloat) -> some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-            Text(label).font(.line).foregroundStyle(Palette.muted)
-            DictationField(
-                prompt: usual.map { "Usual: \($0)" } ?? "Usual text", label: label, text: words, axis: .vertical
-            )
-            .font(.titleLight).foregroundStyle(Palette.fg)
-            .padding(.horizontal, Metrics.Spacing.content).padding(.vertical, Metrics.Spacing.s)
-            .frame(minHeight: Metrics.Settings.askPill + (lines - 1) * Metrics.Spacing.xl, alignment: .topLeading)
-            .background(Palette.tint, in: .rect(cornerRadius: Metrics.Radius.block))
+    private func lockScreen(_ kinds: [WordingKind], value: SettingValue?) -> some View {
+        PhoneTopPicture(top: Metrics.Settings.lockTop + Metrics.Spacing.compact) {
+            VStack(spacing: Metrics.Spacing.s) {
+                ForEach(kinds) { kind in
+                    ZStack(alignment: .top) {
+                        if let edit, edit.kind.id == kind.id {
+                            WordingCard(
+                                edit: words(over: edit), failure: failure,
+                                isSaving: isSaving, hasOwn: kind.hasOwn(in: value),
+                                useUsual: { save(title: "", text: "", of: kind) { close() } },
+                                done: { keep { close() } }
+                            )
+                            .onGeometryChange(for: CGFloat.self) {
+                                $0.size.height
+                            } action: {
+                                height = $0
+                            }
+                            .appears(Motion.fade)
+                        } else {
+                            WordingNotice(kind: kind, value: value) { open(kind) }
+                                .opacity(edit == nil ? 1 : Metrics.Opacity.faded)
+                                .disabled(isSaving)
+                                .appears(Motion.fade)
+                        }
+                    }
+                    .id(kind.id)
+                }
+            }
+            .padding(.horizontal, Metrics.Spacing.s)
         }
     }
+
+    /// The open one's words. A late write from a card already closed never opens it again.
+    private func words(over shown: WordingEdit) -> Binding<WordingEdit> {
+        Binding(
+            get: { edit?.kind.id == shown.kind.id ? edit ?? shown : shown },
+            set: { if edit?.kind.id == shown.kind.id { edit = $0 } })
+    }
+
+    /// Clear of the bar and of the keyboard.
+    private func show(in page: ScrollViewProxy) {
+        guard let edit else { return }
+        Motion.animate(Motion.keyboard) { page.scrollTo(edit.kind.id, anchor: .center) }
+    }
+
+    /// Another one while one is open: that one's words are kept first, and it stays open when they can't be.
+    private func open(_ kind: WordingKind) {
+        if edit == nil { start(kind) } else { keep { start(kind) } }
+    }
+
+    private func start(_ kind: WordingKind) {
+        failure = nil
+        Motion.animate(Motion.morph) { edit = WordingEdit(kind, in: setting?.value) }
+    }
+
+    private func close() { Motion.animate(Motion.morph) { edit = nil } }
+
+    private func keep(then next: @escaping () -> Void) {
+        guard let edit else { return }
+        save(title: edit.title, text: edit.text, of: edit.kind, then: next)
+    }
+
+    /// Leaving the page keeps the open one's words, as a tap on another one does; the page gone, a toast says why not.
+    private func keepOnLeaving() {
+        hasLeft = true
+        guard let edit, let setting, !isSaving else { return }
+        let own = edit.kind.value(title: edit.title, text: edit.text)
+        guard setting.value.with(part: edit.kind.id, own) != setting.value else { return }
+        let isTooLong = WordingKind.isTooLong(edit.title) || WordingKind.isTooLong(edit.text)
+        Task {
+            let why =
+                isTooLong
+                ? Self.tooLong
+                : await life.changeSetting(setting, confirmed: true) { $0.with(part: edit.kind.id, own) }.refusal
+            if let why { tell(why, of: edit.kind) }
+        }
+    }
+
+    private func tell(_ why: String, of kind: WordingKind) {
+        toasts.post(
+            Toast(mark: .alert, title: "\(kind.name) not saved", detail: why),
+            about: .notice("notificationWording"), stay: .seconds(5))
+    }
+
+    private static let tooLong = "\(WordingKind.longest) letters is the most."
 
     /// Life keeps every kind's words as one value: only this kind's change here.
-    private func save(title: String, text: String, to setting: Setting?) {
+    private func save(title: String, text: String, of kind: WordingKind, then next: @escaping () -> Void) {
         guard let setting, !isSaving else { return }
-        let parts = [("title", title), ("body", kind.hasText ? text : "")].compactMap {
-            part, words -> (String, SettingValue)? in
-            let said = words.trimmingCharacters(in: .whitespacesAndNewlines)
-            return said.isEmpty ? nil : (part, .string(said))
-        }
-        guard !parts.contains(where: { ($0.1.text?.utf16.count ?? 0) > Self.longest }) else {
-            failure = "\(Self.longest) letters is the most."
+        guard !WordingKind.isTooLong(title), !WordingKind.isTooLong(text) else {
+            failure = Self.tooLong
             return
         }
-        let own: SettingValue? = parts.isEmpty ? nil : .record(Dictionary(uniqueKeysWithValues: parts))
+        let own = kind.value(title: title, text: text)
         guard setting.value.with(part: kind.id, own) != setting.value else {
-            close()
+            next()
             return
         }
         (isSaving, failure) = (true, nil)
         Task {
-            // Save, or Use usual text, is his yes.
+            // Done, Usual or a tap on the next one is his yes.
             let save = await life.changeSetting(setting, confirmed: true) { $0.with(part: kind.id, own) }
             (failure, isSaving) = (save.refusal, false)
-            if save == .saved { close() }
+            // Refused once he had left: the card that would say so is gone.
+            if hasLeft, let why = save.refusal { tell(why, of: kind) }
+            if save == .saved { next() }
         }
     }
 }
 
-/// A notification as his lock screen shows it.
-private struct NotificationPicture: View {
-    let title: String?
-    let text: String?
+/// Life's mark on a notification.
+private struct NoticeMark: View {
+    var body: some View {
+        Glyph(.life, size: Metrics.Settings.noticeMark * 0.54).foregroundStyle(Palette.on)
+            .frame(width: Metrics.Settings.noticeMark, height: Metrics.Settings.noticeMark)
+            .background(Palette.fg, in: .rect(cornerRadius: Metrics.Settings.noticeMarkRadius))
+            .accessibilityHidden(true)
+    }
+}
+
+extension View {
+    /// A notification's own shape on the lock screen.
+    fileprivate func notice(_ fill: Color) -> some View {
+        padding(.horizontal, Metrics.Spacing.m).padding(.vertical, Metrics.Spacing.row)
+            .frame(maxWidth: .infinity, minHeight: Metrics.tapTarget, alignment: .leading)
+            .background(fill, in: .rect(cornerRadius: Metrics.Settings.noticeRadius))
+    }
+}
+
+/// One notification as his lock screen shows it, its kind beside its title.
+private struct WordingNotice: View {
+    let kind: WordingKind
+    let value: SettingValue?
+    let open: () -> Void
 
     var body: some View {
-        HStack(spacing: Metrics.Spacing.s) {
-            Glyph(.life, size: Metrics.Settings.bannerMark * 0.62).foregroundStyle(Palette.on)
-                .frame(width: Metrics.Settings.bannerMark, height: Metrics.Settings.bannerMark)
-                .background(Palette.fg, in: .rect(cornerRadius: Metrics.Settings.bannerMarkRadius))
-            VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
-                if let title { Text(title).font(.lineStrong).foregroundStyle(Palette.fg) }
-                if let text { Text(text).font(.line).foregroundStyle(Palette.muted) }
-            }
-            .fixedSize(horizontal: false, vertical: true)
+        let title = kind.shown(.title, in: value)
+        let text = kind.shown(.text, in: value)
+        let name = Text(kind.name).font(.line).foregroundStyle(Palette.muted)
+        let head = Text(title ?? "Usual title").font(.bodyStrong).foregroundStyle(Palette.fg)
             .frame(maxWidth: .infinity, alignment: .leading)
+        Button(action: open) {
+            HStack(alignment: .top, spacing: Metrics.Spacing.row) {
+                NoticeMark()
+                VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
+                    // Beside the title while both fit on one line, else over it.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.row) {
+                            head
+                            name
+                        }
+                        VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
+                            name
+                            head
+                        }
+                    }
+                    if kind.hasText { Text(text ?? "Usual text").font(.body15).foregroundStyle(Palette.fg) }
+                }
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            .notice(Palette.tint)
+            .contentShape(.rect)
         }
-        .padding(.horizontal, Metrics.Spacing.s).padding(.vertical, Metrics.Spacing.xs)
-        .frame(minHeight: Metrics.Settings.banner)
-        .background(Palette.tint, in: .rect(cornerRadius: Metrics.Settings.bannerRadius))
+        .buttonStyle(SpringPressStyle(pressedScale: 0.98))
+        .accessibilityLabel([kind.name, title, text].compactMap(\.self).joined(separator: ". "))
+        .accessibilityHint("Rewrites it")
+    }
+}
+
+/// The notification he is rewriting, in its place: its words as fields, the usual ones showing where he wrote none.
+private struct WordingCard: View {
+    @Binding var edit: WordingEdit
+    let failure: String?
+    let isSaving: Bool
+    let hasOwn: Bool
+    let useUsual: () -> Void
+    let done: () -> Void
+
+    @State private var titleRun = FieldDictationRun()
+    @State private var textRun = FieldDictationRun()
+    /// The field he was in last: where the usual text goes.
+    @State private var part: WordingKind.Part?
+    @FocusState private var isInTitle: Bool
+    @FocusState private var isInText: Bool
+
+    var body: some View {
+        HStack(alignment: .top, spacing: Metrics.Spacing.row) {
+            NoticeMark()
+            VStack(alignment: .leading, spacing: Metrics.Spacing.compact) {
+                field("Title", .title, words: $edit.title, focused: $isInTitle, run: titleRun).font(.bodyStrong)
+                if edit.kind.hasText {
+                    field("Text", .text, words: $edit.text, focused: $isInText, run: textRun).font(.body15)
+                }
+                if let failure {
+                    Text(failure).font(.line).foregroundStyle(Palette.flag)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                keys
+                Text("\(WordingKind.original) stands for the usual text, so new details still come through.")
+                    .font(.line).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .notice(Palette.raised)
+        .disabled(isSaving)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(edit.kind.name)
+        .onChange(of: isInTitle) { if isInTitle { part = .title } }
+        .onChange(of: isInText) { if isInText { part = .text } }
+        .onAppear { focus(on: edit.kind.hasText ? .text : .title) }
+    }
+
+    private func field(
+        _ label: String, _ part: WordingKind.Part, words: Binding<String>, focused: FocusState<Bool>.Binding,
+        run: FieldDictationRun
+    ) -> some View {
+        DictationField(
+            prompt: edit.kind.usual(part) ?? "Usual \(label.lowercased())", label: label, text: words, axis: .vertical,
+            focused: focused, heldRun: run
+        )
+        .foregroundStyle(Palette.fg)
+        .padding(.leading, Metrics.Spacing.row).padding(.trailing, Metrics.Spacing.xs)
+        .background(Palette.tint, in: .rect(cornerRadius: Metrics.Settings.noticeField))
+    }
+
+    /// On one line while they fit: his large text, or Usual beside the others, takes two, then one each.
+    private var keys: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: Metrics.Spacing.compact) {
+                insertKey
+                usualKey
+                Spacer(minLength: Metrics.Spacing.zero)
+                doneKey
+            }
+            VStack(alignment: .leading, spacing: Metrics.Spacing.compact) {
+                insertKey
+                HStack(spacing: Metrics.Spacing.compact) {
+                    usualKey
+                    Spacer(minLength: Metrics.Spacing.zero)
+                    doneKey
+                }
+            }
+            VStack(alignment: .leading, spacing: Metrics.Spacing.compact) {
+                insertKey
+                usualKey
+                doneKey
+            }
+        }
+    }
+
+    private var insertKey: some View {
+        Button("Insert usual text", action: insert)
+            .buttonStyle(.pill(.quiet, size: .compact, isCompactWidth: true))
+    }
+
+    @ViewBuilder private var usualKey: some View {
+        if hasOwn {
+            Button("Usual", action: useUsual)
+                .buttonStyle(.pill(.quiet, size: .compact, isCompactWidth: true))
+                .accessibilityLabel("Use usual text")
+                .accessibilityIdentifier(AID.wordsRemove)
+        }
+    }
+
+    private var doneKey: some View {
+        Button("Done", action: done)
+            .buttonStyle(.pill(.filled, size: .compact, isBusy: isSaving, isCompactWidth: true))
+            .accessibilityIdentifier(AID.wordsSave)
+    }
+
+    private func insert() {
+        let part = part ?? (edit.kind.hasText ? .text : .title)
+        switch part {
+        case .title: titleRun.insert(WordingKind.original, in: $edit.title)
+        case .text: textRun.insert(WordingKind.original, in: $edit.text)
+        }
+        focus(on: part)
+    }
+
+    private func focus(on part: WordingKind.Part) {
+        switch part {
+        case .title: isInTitle = true
+        case .text: isInText = true
+        }
     }
 }
 
@@ -223,20 +371,14 @@ private struct NotificationPicture: View {
     #Preview("Notification wording, unknown") {
         NotificationWordingContent().areaPreview(unknown: ["phone.notificationWording"])
     }
-    #Preview("Answer ready") {
-        NotificationWordingSheet(
-            kind: WordingKind(
-                id: "answer", name: "Answer ready", usualTitle: "Life", usualText: "Your train leaves at 14:10",
-                hasText: true)
-        ) { /* made up */  }
-        .areaPreview()
+    #Preview("Notification wording, not read yet") { NotificationWordingContent().areaPreview(isRead: false) }
+    #Preview("Rewriting an appointment") { NotificationWordingContent(opens: "calendar").areaPreview() }
+    #Preview("Rewriting his own title, dark") {
+        NotificationWordingContent(opens: "draftReady")
+            .areaPreview(["phone.notificationWording": #"{"draftReady":{"title":"{original} for you"}}"#])
+            .preferredColorScheme(.dark)
     }
-    #Preview("Draft ready, his own, dark") {
-        NotificationWordingSheet(
-            kind: WordingKind(
-                id: "draftReady", name: "Draft ready", usualTitle: "A reply is ready", usualText: nil, hasText: false)
-        ) { /* made up */  }
-        .areaPreview(["phone.notificationWording": #"{"draftReady":{"title":"{original} for you"}}"#])
-        .preferredColorScheme(.dark)
+    #Preview("Rewriting, largest text") {
+        NotificationWordingContent(opens: "calendar").areaPreview().dynamicTypeSize(.accessibility5)
     }
 #endif

@@ -40,8 +40,8 @@ enum OutsideThread {
     case ownWords(OwnWords)
     /// Over a page of Privacy: one source, one connected app, a new one, or the other services.
     case privacySheet(PrivacySheet)
-    /// Over Settings: how one kind of notification reads, and part of the thread's text and spacing.
-    case notificationWording(WordingKind), textPart(TextPart)
+    /// Over Settings: part of the thread's text and spacing.
+    case textPart(TextPart)
     /// "Ask for any change", zoomed out of its pill.
     case settingsAsk(SettingsAsk)
     /// Full-screen Ask view (pushed from a chat link, or opened immediately from a push notification).
@@ -149,8 +149,7 @@ extension OutsideThread: TabbedPage {
         switch self {
         case .file, .artifact, .pendant, .settings, .settingsPage, .settingDetail, .aiSheet, .ownWords, .settingsAsk,
             .privacySheet, .computerSleepNow, .computerBackup, .computerUpdates, .computerUnlock, .finishAtComputer,
-            .settingsWaiting, .setupStep, .putAway, .reachComputer,
-            .notificationWording, .textPart:
+            .settingsWaiting, .setupStep, .putAway, .reachComputer, .textPart:
             false
         default: true
         }
@@ -177,6 +176,9 @@ extension OutsideThread: TabbedPage {
     typealias Shown = TabbedPages<OutsideThread>.Shown
 
     private let pages = TabbedPages<OutsideThread>()
+    /// How many times he asked for setup's questions from Settings: the thread asks them after his last words
+    /// (`ThreadView`). Zero once he said "Later".
+    var interviewAsks = 0
     var settingsPath: [SettingsPath] {
         get { pages.settingsPath }
         set { pages.settingsPath = newValue }
@@ -450,8 +452,6 @@ private struct ModalLevel: ViewModifier {
         case .aiSheet(let sheet): AISheetView(sheet: sheet) { door.closeModal(from: level) }
         case .ownWords(let own): OwnWordsSheet(own: own) { door.closeModal(from: level) }
         case .privacySheet(let sheet): PrivacySheetView(sheet: sheet) { door.closeModal(from: level) }
-        case .notificationWording(let kind):
-            NotificationWordingSheet(kind: kind) { door.closeModal(from: level) }
         case .textPart(let part): TextPartSheet(part: part) { door.closeModal(from: level) }
         case .settingsAsk(let ask):
             SettingsAskScreen(ask: ask) { door.closeModal(from: level) }

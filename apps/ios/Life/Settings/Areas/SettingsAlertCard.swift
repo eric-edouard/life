@@ -79,7 +79,9 @@ extension OutsideThreadDoor {
         case .page(let path): openSettings(path)
         case .computerStep(let id): self.open(.setupStep(.init(id: id, isRepair: isRepair)))
         case .pairPendant: open(.pendantPair)
-        case .interview: closeAll(in: .life)
+        case .interview:
+            interviewAsks += 1
+            closeAll(in: .life)
         case .reach: self.open(.reachComputer)
         case .syncPendant: openSettings(.area(.pendant))
         }
@@ -93,7 +95,6 @@ extension OutsideThreadDoor {
         self.open(
             .putAway(
                 .init(title: title) { choice in
-                    let before = reminders.wrappedValue
                     Motion.animate { reminders.wrappedValue.putAway(id, choice, now: .now) }
                     let said =
                         switch choice {
@@ -104,7 +105,7 @@ extension OutsideThreadDoor {
                     let subject = Toast.Subject.notice("reminder")
                     let undo = Toast.Action(label: GlanceCopy.undo) {
                         toasts.withdraw(subject)
-                        Motion.animate { reminders.wrappedValue = before }
+                        Motion.animate { reminders.wrappedValue.remindAgain(id) }
                     }
                     toasts.post(
                         Toast(mark: .bell, title: said, action: undo), about: subject,

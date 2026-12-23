@@ -66,6 +66,12 @@ class PendantStore(private val prefs: SharedPreferences) {
         get() = prefs.getString("lifeOmi", null)
         set(value) = prefs.edit(commit = true) { putString("lifeOmi", value) }
 
+    /** The newest record of the flash life that went to the one source every Omi shared: that source keeps it, also when it is
+     * copied again, and what follows goes to the Omi's own. -1 in a life begun since; null until the first copy of this app. */
+    var sharedThrough: Long?
+        get() = if (prefs.contains("sharedThrough")) prefs.getLong("sharedThrough", -1) else null
+        set(value) = prefs.edit(commit = true) { if (value != null) putLong("sharedThrough", value) else remove("sharedThrough") }
+
     /** The ring id the flash life holds records of, on custody firmware (3.0.24); null before. */
     val ringId: Long? get() = if (prefs.contains("ringId")) prefs.getLong("ringId", 0) else null
 
@@ -78,6 +84,7 @@ class PendantStore(private val prefs: SharedPreferences) {
             putLong("bands", next.highest)
             putLong("lastSeq", -1)
             putString("lifeOmi", omi)
+            putLong("sharedThrough", -1)
             if (ringId != null) putLong("ringId", ringId) else remove("ringId")
         }
     }
