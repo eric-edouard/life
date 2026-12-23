@@ -215,7 +215,7 @@ extension CatalogView {
                     PermissionPreviewCard(access: $0)
                 }
             },
-            Sample("OnboardingOptionCard") {
+            Sample("OptionCard") {
                 OptionCard(title: "Omi", subtitle: "Worn as a necklace", isSelected: true, badge: nil) {}
                 OptionCard(
                     title: "Limitless", subtitle: "Clipped on clothing", isSelected: false, badge: nil

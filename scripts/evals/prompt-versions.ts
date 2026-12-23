@@ -112,7 +112,10 @@ export function casePasses(fixture: StageCase, output: unknown) {
           : true) &&
         (check.oneOf?.includes(value) ?? true) &&
         (check.includes === undefined ||
-          (typeof value === "string" && value.includes(check.includes)))
+          (typeof value === "string" && value.includes(check.includes))) &&
+        (check.excludes === undefined ||
+          (typeof value === "string" &&
+            !new RegExp(check.excludes, "iu").test(value)))
       );
     })
   );

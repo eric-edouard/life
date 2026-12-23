@@ -126,10 +126,8 @@ let package = Package(
                 .product(name: "Wire", package: "LifeWire"), "BackgroundWork", "PendantProtocol", "SourceStore",
                 "Timeline",
             ],
-            exclude: ["Resources/SILERO.md", "Resources/SMART_TURN.md"],
-            resources: [
-                .copy("Resources/silero-vad-unified-v6.0.0.mlmodelc"), .copy("Resources/smart-turn-v3.2.mlmodelc"),
-            ],
+            exclude: ["Resources/SILERO.md"],
+            resources: [.copy("Resources/silero-vad-unified-v6.0.0.mlmodelc")],
             swiftSettings: kSettings),
         .testTarget(
             name: "AudioPipelineTests", dependencies: ["AudioPipeline", "PendantProtocol", "SourceStore", "Timeline"],
@@ -188,7 +186,7 @@ let package = Package(
                 "BackgroundWork", "LifeActions", "LifeNavigation", "LifeReadState", "LifeCache", "LifeTransport",
                 .product(name: "LifeWire", package: "LifeWire"),
             ], swiftSettings: kSettings),
-        .target(name: "HeyLife", dependencies: ["AudioPipeline", "Glance"], swiftSettings: kSettings),
+        .target(name: "HeyLife", dependencies: ["AudioPipeline", "Glance", "Timeline"], swiftSettings: kSettings),
         .testTarget(
             name: "HeyLifeTests", dependencies: ["HeyLife", "AudioPipeline", "Glance", "LifeThreadState"],
             swiftSettings: kSettings),

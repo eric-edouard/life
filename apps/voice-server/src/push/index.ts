@@ -8,10 +8,9 @@ export {
   pusherFor,
 } from "./apns";
 export { type AlertConfig, APP_TOPIC } from "./config";
+export { type HeyLifeActivities, heyLifeActivities } from "./hey-life-activity";
 export {
   type ClientPairStatus,
-  type HeyLifeActivities,
-  heyLifeActivities,
   lifePairedClientCheck,
   type PairedClientCheck,
-} from "./hey-life-activity";
+} from "./life-activity";

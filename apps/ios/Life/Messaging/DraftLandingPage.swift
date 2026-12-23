@@ -16,9 +16,9 @@ struct DraftLandingPresentation: Hashable {
 
 /// While a draft-ready card tap resolves: the chat it opens, as far as it is known (its name in the bar, the spinner
 /// under it), then the chat page or the card itself; out of reach, the notice instead of the spinner, read again once
-/// reach returns. A card that is not a chat draft, or that can't be read here, opens as every notified card does, whose
-/// page says why itself. It goes on only while it is in front: a tap elsewhere closes it (`TabbedPage.isLanding`), and
-/// left on its tab it waits for his return.
+/// reach returns or on Try again. A card that is not a chat draft, or that can't be read here, opens as every notified
+/// card does, whose page says why itself. It goes on only while it is in front: a tap elsewhere closes it
+/// (`TabbedPage.isLanding`), and left on its tab it waits for his return.
 struct DraftLandingPage: View {
     let presentation: DraftLandingPresentation
     @Environment(LifeStore.self) private var life
@@ -29,14 +29,11 @@ struct DraftLandingPage: View {
 
     var body: some View {
         ZStack {
-            if case .outOfReach(let why)? = landing?.state {
-                VStack(spacing: Metrics.Spacing.zero) {
-                    // The seam's notice, or the read's own words when only the read found Life out of reach.
-                    if life.isOutOfReach { MessagingOutOfReach() } else { NoticeBlock(title: why, mark: .mac) }
-                }
-                .padding(.horizontal, Metrics.Spacing.l).padding(.top, Metrics.Spacing.s)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .transition(Motion.replaces)
+            if case .outOfReach? = landing?.state {
+                PageLoadNotice.unreachable(isDisabled: life.isOutOfReach) { landing?.noteReach() }
+                    .padding(.horizontal, Metrics.Spacing.l)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .transition(Motion.replaces)
             } else {
                 PageLoading(since: began)
             }
@@ -77,14 +74,15 @@ struct DraftLandingPage: View {
     }
 }
 
-/// The chat page's own bar with only the name known, so the page that takes over changes nothing in it.
+/// The chat page's own bar with only the name known, its initial where the picture will come: the name of a chat with
+/// one person stays in place as the page takes over.
 private struct NamedHead: ViewModifier {
     let name: String?
 
     func body(content: Content) -> some View {
         if let name {
             content.toolbar(.hidden, for: .tabBar)
-                .chatPageHead(ChatPageHead(faces: [], name: name, subline: ""))
+                .chatPageHead(ChatPageHead(faces: ChatFace.of(nil, name: name).faces, name: name, subline: ""))
         } else {
             content
         }

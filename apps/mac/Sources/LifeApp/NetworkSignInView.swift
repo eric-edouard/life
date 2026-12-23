@@ -104,7 +104,7 @@ struct NetworkSignInView: View {
                     if let opens = step.opens {
                         Chip(words: "Open \(opens.host ?? opens.absoluteString)") { Browser.open(opens) }
                     }
-                    ForEach(step.fields ?? []) { field in
+                    ForEach(step.fields) { field in
                         Field(
                             label: field.name,
                             text: Binding(get: { values[field.id] ?? "" }, set: { values[field.id] = $0 }),
@@ -125,7 +125,7 @@ struct NetworkSignInView: View {
                         Brand.Spacing.tight)
                 }
                 if let display = step.display, let data = display.data {
-                    if display.type == .qr, let image = QR.image(data) {
+                    if display.type == .qrCode, let image = QR.image(data) {
                         HStack {
                             Spacer()
                             QRCode(image: image)
@@ -175,7 +175,7 @@ struct NetworkSignInView: View {
             Spacer()
             switch flow.phase {
             case .step(let step) where step.cookies == nil:
-                let isFilled = (step.fields ?? []).allSatisfy { !(values[$0.id] ?? "").trimmed.isEmpty }
+                let isFilled = step.fields.allSatisfy { !(values[$0.id] ?? "").trimmed.isEmpty }
                 Button("Continue") {
                     let answers = values
                     values = [:]

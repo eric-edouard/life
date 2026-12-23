@@ -75,8 +75,8 @@ export interface IntegrationHealth {
   word: string;
 }
 
-/** A requirement with whether it is met now. */
-export type MetRequirement = Requirement & { done: boolean };
+/** A requirement with whether it is met now. `isUnread`: his credits' balance couldn't be read, which proves nothing of it. */
+export type MetRequirement = Requirement & { done: boolean; isUnread?: true };
 
 /** What an integration's health reads (the reads are the caller's, `host/integrations/integrations.ts`). */
 export type IntegrationFacts = {
@@ -210,6 +210,10 @@ type AiFacts = Extract<IntegrationFacts, { kind: "ai" }>;
 type PaymentsFacts = Extract<IntegrationFacts, { kind: "payments" }>;
 type VoiceFacts = Extract<IntegrationFacts, { kind: "voice" }>;
 
+/** Why a network with its own archive is broken when the archive is the cause: what tells it from its connection. */
+export const archiveWhyOf = (label: string) =>
+  `Life couldn’t read your ${label} archive. Life will try again.`;
+
 /** A source's health: unreadable or bridge down is broken, nothing yet is connecting, else its tone. */
 function sourceHealthOf(f: SourceFacts): IntegrationHealth {
   const failing = nonEmpty(f.storeFailing);
@@ -247,10 +251,10 @@ function sourceHealthOf(f: SourceFacts): IntegrationHealth {
   return { state: "working", tone: t.tone, word: t.word };
 }
 
-/** The pendant's health: the phone silent or the store unreadable is broken; silent while recording is amber. */
 /** Why the pendant is broken when its phone is the cause: what tells it from a store Life can't read. */
 export const PHONE_SILENT_WHY = `Your phone hasn't reported to this computer for ${PHONE_SILENT_MS / HOUR} hours.`;
 
+/** The pendant's health: the phone silent or the store unreadable is broken; silent while recording is amber. */
 function pendantHealthOf(f: PendantFacts): IntegrationHealth {
   if (f.phoneSilent) {
     return {

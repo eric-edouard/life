@@ -3384,7 +3384,7 @@
   },
   "apps/server/src/host/life-thread/life-thread.ts": {
     "typescript/no-unsafe-type-assertion": {
-      "count": 5
+      "count": 4
     },
     "typescript/strict-boolean-expressions": {
       "count": 12
@@ -4556,19 +4556,19 @@
       "count": 2
     },
     "typescript/no-unsafe-argument": {
-      "count": 4
+      "count": 2
     },
     "typescript/no-unsafe-assignment": {
-      "count": 4
+      "count": 3
     },
     "typescript/no-unsafe-call": {
-      "count": 7
+      "count": 5
     },
     "typescript/no-unsafe-member-access": {
-      "count": 36
+      "count": 32
     },
     "typescript/no-unsafe-return": {
-      "count": 12
+      "count": 10
     }
   },
   "apps/server/src/host/windows/setup/setup-steps.js": {
@@ -4576,22 +4576,22 @@
       "count": 1
     },
     "typescript/no-unsafe-assignment": {
-      "count": 25
+      "count": 16
     },
     "typescript/no-unsafe-call": {
-      "count": 41
+      "count": 26
     },
     "typescript/no-unsafe-member-access": {
-      "count": 184
+      "count": 114
     },
     "typescript/no-unsafe-return": {
-      "count": 5
+      "count": 3
     },
     "typescript/prefer-nullish-coalescing": {
       "count": 4
     },
     "typescript/strict-boolean-expressions": {
-      "count": 55
+      "count": 42
     }
   },
   "apps/server/src/host/windows/setup/setup.js": {
@@ -4605,16 +4605,16 @@
       "count": 2
     },
     "typescript/no-unsafe-assignment": {
-      "count": 18
+      "count": 14
     },
     "typescript/no-unsafe-call": {
       "count": 10
     },
     "typescript/no-unsafe-member-access": {
-      "count": 18
+      "count": 17
     },
     "typescript/no-unsafe-return": {
-      "count": 4
+      "count": 3
     },
     "typescript/prefer-nullish-coalescing": {
       "count": 1
@@ -5762,9 +5762,6 @@
   "apps/server/src/memory/observer/matter-reread.ts": {
     "life/no-silent-catch": {
       "count": 1
-    },
-    "typescript/consistent-return": {
-      "count": 2
     },
     "typescript/no-unnecessary-condition": {
       "count": 2
@@ -12247,16 +12244,16 @@
   },
   "scripts/gates/ts-static.ts": {
     "typescript/no-unsafe-argument": {
-      "count": 6
+      "count": 5
     },
     "typescript/no-unsafe-assignment": {
-      "count": 9
+      "count": 7
     },
     "typescript/no-unsafe-call": {
       "count": 1
     },
     "typescript/no-unsafe-member-access": {
-      "count": 30
+      "count": 18
     },
     "typescript/no-unsafe-return": {
       "count": 2

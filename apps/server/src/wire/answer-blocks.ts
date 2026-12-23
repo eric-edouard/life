@@ -9,7 +9,7 @@ import { SETTING_DEFINITIONS } from "./settings/setting-definitions";
 // grammar (`parseRef`). No style, and nothing in a block acts but Life's own items.
 
 /** The catalog's version: the phone says which it draws (`MainSessionAsk.catalog`); a kind newer than that is dropped. */
-const CATALOG = 5;
+export const CATALOG = 5;
 
 /** Visual block limits in UTF-8 bytes (aligned with `AnswerBlocks.swift` on iOS). */
 export const VISUAL_HTML_MAX_BYTES = 64_000;

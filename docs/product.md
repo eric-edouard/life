@@ -117,23 +117,45 @@ that safe.
 
 ## The phone
 
+### What Life is doing, outside Life
+
+One Live Activity says what Life is doing about the newest thing he asked, spoken or typed in the app, on the Lock
+Screen and in the Dynamic Island, in the thread's own words and order (the owner's yes to each state, 22 Dec 2026). A
+newer ask takes its place; background work he didn't ask for never starts one; Siri's and other apps' asks don't either.
+
+| What is going on | It says | Island |
+| --- | --- | --- |
+| On its way | "Sending…", his question | Sending |
+| Life works | its step, with one sweep of the thread's shimmer each, his question under it; the agents at work beside it | Answering, or their rings |
+| It waits for Face ID | "Confirm with Face ID" | Needs you |
+| The computer, or the phone, is out of reach | "Your computer isn’t answering" ("You’re offline"), how many requests wait | Waiting |
+| The computer went quiet while Life worked | "No news from your computer", when it was last heard and what it did | No news |
+| No answer came | the thread's reason, what happened first | Stopped |
+| Answered | the answer's first line | Answered |
+| An agent still works on what he asked, 5 minutes after the answer | one: its step, its task and how far it is; several: a ring each, "3 agents working" | 3 of 5, or 3 |
+
+It ends when the answer lands in the open app. Away, an answer stays 5 minutes and a reason 15; work an agent still does
+on that ask keeps it, 8 hours at most. The phone asleep can't send: after two minutes "Your computer isn’t answering"
+becomes "Open Life to send it". A message he approved that still goes after 3 seconds shows too, when nothing else does:
+"Sending your message", then "Sent" for a minute, or why it wasn't.
+
 ### A "Hey Life" ask outside Life
 
-One Live Activity follows his newest ask on the Lock Screen (and the Dynamic Island where the phone has one), started
+The same Live Activity follows it, started
 by the phone itself while Life is in front, else by the Mac's push the moment his wake reaches it; the Mac pushes each
 later state to it, so it moves on with Life asleep. "Life is listening…" (after the owner's "Hey Life request heard"
 alert; the pendant's live level while Life is in front;
 "You can keep talking." only while Life would still join his speech, two minutes at most), Transcribing… (at once
 when the phone hears his speech end, two seconds of quiet after it), Life is
-answering (its latest step, else his words), Life answered you (the answer's first line), or ended with the reason in
+answering (as above), Life answered you (the answer's first line), or ended with the reason in
 full. One mark
-carries it, changing form: level bars, one writing line, Life's L breathing, a calm tick, or the flag. The whole
+carries it, changing form: level bars, one writing line, Life's L, a calm tick, or the flag. The whole
 activity is one tap: the answer's entry, the reason's screen (the pendant, transcription), or the thread. A reason
 that only delays the ask (the pendant dropped, offline, the computer not answering or behind, an upload failing)
 keeps it, and Life's entry moves it on once his words get through; an answer stays nonterminal while follow-up speech
 can still join (bounded by the join window and any in-flight transcription), then ends and stays 5 minutes, a final
 reason 15, or until he swipes it away (a deliberate dismissal is never revived for that ask). With no news it says so
-(before an entry after 3 minutes, while answering after 10).
+(before an entry after 3 minutes, while answering after 11).
 In the background (iOS refuses the phone a start there) one notification says the same at once, replaced in place,
 gone by itself 15 minutes after its last change, or as soon as the Mac's activity shows and the app is awake to see
 it; asleep, both stay until the app next runs. Offline, the Mac hears nothing: the notification stays and says why. In
@@ -178,7 +200,8 @@ On his instruction of 20 Dec 2026, the paired phone shows a computer update in t
 and in Settings. It reads the live offer, with the current and offered versions and release notes.
 It creates no request in memory. An eligible offer gives Update and Later. Later quiets the reminder and
 leaves the offer in Settings. Unsupported or unverified installs direct the owner to the computer.
-The phone gets one notification per new version, never for a deferred one, and a tap opens Updates (an app older than
+The phone gets one notification per new version, never for a deferred one nor under Only what I ask (it is announced once he
+leaves that choice), and a tap opens Updates (an app older than
 this kind opens as it was). Updates lists the steps under way, with a bar only when the computer reports how much there
 is to do, and the exact clicks while the update can only be accepted on the computer.
 The phone never resends an install choice. During a restart it reconnects and waits for the host to report
@@ -190,6 +213,9 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   stops): each other change inline with a calm tick (folding past 3 behind "Show N more"), and "Saved to memory"
   collapsed below them (tap to read the exact words kept, in order; owner's pick of 17 Dec 2026). Receipts come from
   the writers, never model text, and persist with the turn across history reads.
+- When he opens the app on the thread (not a glance at Control Center, and not while he types, dictates or reads further up), Life may have put one short message there, at most once a day: the one to three
+  things that matter now, each a link to its record, as an ordinary message of Life's. Often there is none. It never
+  notifies, scrolls or covers the thread, and "yes, do that" answers it.
 - The thread is chat-first. Asks and matters in it are text links (`ChatLinkRow`), never cards. A tapped ask, matter
   or person opens full screen over the thread with a blurred backdrop, zoomed from the centre, swiped sideways to close,
   the thread's scroll kept.
@@ -399,18 +425,37 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
 - An agent's card is in his inbox at once; when it buzzes follows his choice (`minInterruptImpact`) and what its asker
   asked (`push`):
 
-  | Asked | Urgent only | Important (default) | Everything |
+  | Asked | Only what I ask | Urgent only | Life decides (default) |
   | --- | --- | --- | --- |
-  | `now` | buzzes | buzzes | buzzes |
-  | `good_moment` | only near its deadline | at a good moment | at a good moment |
-  | `none` | never | never | at a good moment |
+  | `now` | never | buzzes | buzzes |
+  | `good_moment` | never | only near its deadline | at a good moment |
+  | `none` | never | never | never |
+
+  Under Only what I ask a card waits quietly in Life, even at its deadline. What he asked for still reaches him at every
+  choice: his "interrupt", the follow-up to what he just did, his main session's cards, and a card that answers an ask of
+  his ("tell me when the plumber replies"), at a good moment. Its agent names the ask (`answersAsk`); code finds it, in
+  his own words, on that very work and not finished (`answeredAskProblemOf`), or refuses the card. An agent's Face ID
+  check waits too, unless it follows what he just did. An agent whose card will wait is told so, with the ask it could
+  name.
+
+  News he asked for reaches him once, at every choice: by the card that brings it, or by the result in his thread. Work
+  that ends with its card still open, finished or stopped without a result, leaves the news to that card; if the card can't notify him any more
+  (withdrawn, expired), the thread does. A question, a failure and
+  a result are three pieces of news, each told once. Work of no matter that keeps failing but stays open says so at once in the
+  thread, whatever cards are open, even when its agent never got to start on the ask, and again only for a new ask, or if it fails after he acted or after it had worked; its cards and its result still come. A card whose result his thread already gave him never buzzes. An agent he starts
+  in his own words through Ask Life is one he asked: its result comes back to him. A tapped Start owes no news.
+
+  Life's own pushes follow Only what I ask too: the card about an import it paused and a paired app's card wait quietly
+  in Life (his "interrupt" still lets them through), and "Added to your calendar" and "Life update ready" are not sent.
+  Exact alerts, answers in his thread, his Live Activity and the phone's own pendant alerts have their own switches or
+  follow his ask, so they stay.
 
   An agent's new card always says which; one asked without it (his main session's, Life's own, an older card) counts as `now` within 12 hours of the deadline (`CARD_MAX_HOLD_HOURS`), else `none`. A meeting, a Focus,
   a call or his `batch` time makes a buzz wait, 12 hours at most for a busy moment; 3 hours before the deadline
   (`cardDeadlineMarginHours`) it buzzes anyway. His `quiet` stops it, even at the deadline, and its end releases it; his
   "interrupt" buzzes it at any level. Changing his choice or his words acts on cards already waiting. A sensitive
   subject never buzzes, nor a matter he marked not useful unless his "interrupt" covers it. What follows up on what he
-  just did buzzes at once, unless its asker chose `none`.
+  just did buzzes at once, unless its asker chose `none`. The choice never slows Life's own work (`workLevelOf`).
 - Settings → Notifications → Notification wording lets the owner change each push title and body independently.
   Include `{original}` to keep the usual text inside a custom line. Remove a field to restore its default.
   The paired iPhone applies the wording after reading settings. Requests keep their actual question or draft.
@@ -452,10 +497,10 @@ gallery; a debug build adds the raw capture dump (his picks of 19 Dec 2026).
 
 Settings → Your data opens with "What Life holds": one row per source Life reads or once read (the pendant, each Mac source, each messaging network; never the AI provider), what it holds and since when ("48,000 messages since 2014") or its import line, and Reading, Connecting, Needs you, Needs a fix or Off. A source he turned off (a retired one too) stays listed while Life holds anything of it, read from Life's own copies (its archive, else memory's items, "1,200 items since 2019"), never the app he turned off; one never connected, holding nothing, is not listed. Each row's menu holds Hide from memory (Show in memory while hidden), behind "Are you sure?": a hidden source reads Hidden and still shows what it holds; Life keeps reading and archiving it, and his days, search, people, facts and matters leave it out until he shows it again (summaries about people and projects may still mention it while it is hidden). The generic setting row is not drawn: one control per source, on its row. Below it: Enabled sources, How far back and the sources' other settings.
 
-Settings → Your Mac ("Your computer" on Windows) opens with "See my computer", whose Open covers the app with his computer's screen (`ComputerScreenPage`), its Close top right, Type (Done while typing) and the displays (when there are several) at the foot. A tap clicks at once, a second one double clicks, two fingers scroll or tap for the other click, a held finger drags, a pinch zooms his own view; with the keyboard up, a bar adds ⌘ ⌥ ⌃ ⇧ (held for the next key or click), esc, tab and the arrows. It stays lit while shown. Leaving the app ends it. When it ended, one line says why with the one thing to do: Unlock (Unlock from iPhone) on a locked computer, else Try again; without Accessibility he sees the screen and a line says how to allow taps. It opens again by itself only when its token ran out. On the Mac, an iPhone sign with "Your iPhone is watching this computer" and Stop is in the menu bar for as long. Then "Right now": what never sleep is doing (Always on, Sleeping allowed: low battery or too hot, Sleeps as usual, or Never sleep needs your password on the computer) with the power source and battery, and Sleep now (`sleep_host`, his phone alone) behind "Put your computer to sleep?", since a sleeping computer wakes only where it is. Below it: Never sleep (on by default; on a Mac its password step is a Mac step), Keep awake while agents work, Update checks, Open at login, Backup and the Mac's permission steps. With Unlock from iPhone on (off by default, Mac only), "Unlock from iPhone" shows Set up (this iPhone's Face ID key sent), then "Approve on your computer" with the short code the Mac's password prompt shows, then Unlock now, live while the Mac is locked; "Your computer trusts another key" in red when its key isn't this iPhone's, and "Needs a fix on your computer" when half installed. The Mac's own step installs or removes it with one admin prompt; when the change fails it says whether macOS needs his password (he declined the prompt) or Life couldn’t add itself to (or take itself off) this Mac’s lock screen. Setup on the Mac asks "Keep your Mac always on?" after "How far back", Always on picked, and asks macOS' password once; Windows skips the page (on, no password).
+Settings → Your Mac ("Your computer" on Windows) opens with "See my computer", whose Open covers the app with his computer's screen (`ComputerScreenPage`), its Close top right, Type (Done while typing) and the displays (when there are several) at the foot. A tap clicks at once, a second one double clicks, two fingers scroll or tap for the other click, a held finger drags, a pinch zooms his own view; with the keyboard up, a bar adds ⌘ ⌥ ⌃ ⇧ (held for the next key or click), esc, tab and the arrows. It stays lit while shown. Leaving the app ends it. When it ended, one line says why with the one thing to do: Unlock (Unlock from iPhone) on a locked computer, else Try again; a locked computer his phone can't unlock (every Windows one) says "Unlock it at the computer to see its screen."; without Accessibility he sees the screen and a line says how to allow taps. A Windows computer's bar has Ctrl, Alt, Shift and ⊞; while what is in front runs as administrator a line says Windows lets it be used only at the computer; one with no HEVC encoder says it needs graphics that can make HEVC video. It opens again by itself only when its token ran out. On the Mac, an iPhone sign with "Your iPhone is watching this computer" and Stop is in the menu bar for as long; on Windows an iPhone icon by the clock, announced once, and Windows' own border around the display. Then "Right now": what never sleep is doing (Always on, Sleeping allowed: low battery or too hot, Sleeps as usual, or Never sleep needs your password on the computer) with the power source and battery, and Sleep now (`sleep_host`, his phone alone) behind "Put your computer to sleep?", since a sleeping computer wakes only where it is. Below it: Never sleep (on by default; on a Mac its password step is a Mac step), Keep awake while agents work, Update checks, Open at login, Backup and the Mac's permission steps. With Unlock from iPhone on (off by default, Mac only), "Unlock from iPhone" shows Set up (this iPhone's Face ID key sent), then "Approve on your computer" with the short code the Mac's password prompt shows, then Unlock now, live while the Mac is locked; "Your computer trusts another key" in red when its key isn't this iPhone's, and "Needs a fix on your computer" when half installed. The Mac's own step installs or removes it with one admin prompt; when the change fails it says whether macOS needs his password (he declined the prompt) or Life couldn’t add itself to (or take itself off) this Mac’s lock screen. Setup on the Mac asks "Keep your Mac always on?" after "How far back", Always on picked, and asks macOS' password once; Windows skips the page (on, no password).
 
 Settings → Devices and pairing opens with "Connect an assistant": the address Claude, ChatGPT or any MCP app adds (the connector's `/mcp` on Life's web address) with a copy button, and a "Get a pairing code" button (`mint_pairing_code`, his phone's token only) that mints a fresh one-use 5-minute code for an ordinary app right on the phone, shown large with Copy and its expiry, disabled while out of reach. With no web address yet it says assistants can't reach Life.
 
 Turning Agent service, Backup or Connector off pauses the service and keeps its configuration. Turning it back on restores the same settings and connector origin. Open at login follows the next successful status read without restarting the app.
 
-Settings → AI and Settings → Agents stay separate and open with the same compact AI accounts overview (also shown at the top of Agent accounts on Mac and Windows): Memory (and whether background memory work is paused for the quota reserve), what Ask Life currently runs on versus its configured inheritance (plus any pending or failed switch), Agents' default, and Backup. Account emails never appear in this overview, memory quota stays separate from agent limits, and memory never falls back automatically. When Ask Life cannot start before calling a model, the thread shows fixed plain wording and one next action (Agents settings, AI accounts on your computer, or Sign in on your computer); Continue is offered only for a usage limit or a temporary provider-check failure.
+Settings → AI and Settings → Agents stay separate and open with the same compact AI accounts overview (also shown at the top of AI accounts on Mac and Windows): Memory (and whether background memory work is paused for the quota reserve), what Ask Life currently runs on versus its configured inheritance (plus any pending or failed switch), Agents' default, and Backup. Account emails never appear in this overview, memory quota stays separate from agent limits, and memory never falls back automatically. When Ask Life cannot start before calling a model, the thread shows fixed plain wording and one next action (Agents settings, AI accounts on your computer, or Sign in on your computer); Continue is offered only for a usage limit or a temporary provider-check failure.

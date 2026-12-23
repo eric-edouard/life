@@ -13,8 +13,6 @@ struct ProfilePresentation: Identifiable {
     var client: String? = nil
 }
 
-/// Full-screen Person profile wrapped in `PageShell`.
-
 /// Someone's profile: their face and what they are to him; pending requests about them and their open matters;
 /// Life's reading of them (their situation, as the night wrote it); their details and how to reach them.
 struct ProfileView: View {
@@ -23,21 +21,24 @@ struct ProfileView: View {
     var origin: String? = nil
     var client: String? = nil
     @Environment(LifeStore.self) private var life
+    @Environment(ThreadRequests.self) private var cards
+    @Environment(PartyBook.self) private var parties
+    @Environment(ReadStore<PersonNow>.self) private var person
     @Environment(\.openURL) private var openURL
 
-    private var read: PersonNow? { life.person[ref]?.value }
+    private var read: PersonNow? { person[ref].value }
 
     /// Who it is, as far as the phone knows before the read.
-    private var party: Party? { read?.row.party ?? life.parties.byRef[ref] }
+    private var party: Party? { read?.row.party ?? parties.byRef[ref] }
 
-    private var isLoading: Bool { (life.person[ref] ?? ReadState()).isAwaitingFirstValue && !life.isOutOfReach }
+    private var isLoading: Bool { person[ref].isAwaitingFirstValue && !life.isOutOfReach }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
             if isLoading || party != nil || name != nil { head }
             if let read {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-                    if !read.asks.isEmpty { CardList(rows: CardRow.rows(of: read.asks, ask: life.cards.ask)) }
+                    if !read.asks.isEmpty { CardList(rows: CardRow.rows(of: read.asks, ask: cards.ask)) }
                     matters(read.openShown(isAll: false, all: nil))
                     SituationView(parts: read.situation)
                 }
@@ -51,7 +52,7 @@ struct ProfileView: View {
                     }
                 }
                 .arrivesAfterLoading(2)
-            } else if case .failed(let message)? = life.person[ref]?.phase {
+            } else if case .failed(let message) = person[ref].phase {
                 PageLoadNotice.failed(message) { refreshProfile() }
             } else if !isLoading {
                 PageLoadNotice.unreachable { refreshProfile() }
@@ -82,7 +83,8 @@ struct ProfileView: View {
     }
 
     private func refresh() async {
-        let target = origin.flatMap(URL.init(string:)).map { PairingTarget(origin: $0, clientID: client) }
+        let named = origin.flatMap(URL.init(string:)).map { PairingTarget(origin: $0, clientID: client) }
+        guard let target = named ?? life.pairedTarget else { return }
         await life.refreshPerson(ref, for: target)
     }
 

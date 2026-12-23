@@ -124,6 +124,7 @@ export function asksFor(agent: string, cursor?: string, limit = PAGE) {
             agentChange: a.after.agentChange,
             at: a.at,
             confidence: a.after.confidence,
+            entry: a.after.entry,
             id: a.id,
             quote: a.instruction.quote,
             spoke: a.instruction.at,

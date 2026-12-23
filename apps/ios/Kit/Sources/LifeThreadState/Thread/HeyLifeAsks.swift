@@ -2,6 +2,18 @@ import Foundation
 import Glance
 import LifeWire
 
+/// What his × cancels on Life's side: a whole wake, or, once its request shows as sent, by him or from the
+/// recording, only the `rest`: what he said from there on, never the request or its answer.
+public struct HeyLifeCancel: Hashable, Sendable {
+    public let wakeStart: Date
+    public let rest: Date?
+
+    public init(wakeStart: Date, rest: Date?) {
+        self.wakeStart = wakeStart
+        self.rest = rest
+    }
+}
+
 /// The one reducer of his "Hey Life" asks (`HeyLifeState`): pure, every input an event with its own time, so a replay
 /// of the same events always lands in the same state.
 ///
@@ -68,6 +80,14 @@ public struct HeyLifeAsks: Equatable, Sendable {
         var active: ActiveSpeech?
         var lastWords: String?
         var windowClosed = false
+        /// Where the words he sent end, by his tap or hands-free. Life's own entry may cover less of them.
+        private(set) var sentThrough: Date?
+
+        mutating func noteSent(through end: Date) { sentThrough = max(sentThrough ?? end, end) }
+
+        /// Where his request ended for good, when he turned to something else: nothing later joins this ask. Not
+        /// `windowClosed`, which is also true once the listening time ran out on words he did say to Life.
+        var closedAt: Date?
 
         /// The latest instant `joinsUntil` may reach, however many wakes join.
         var listensUntilAtMost: Date {
@@ -82,6 +102,9 @@ public struct HeyLifeAsks: Equatable, Sendable {
             }
             return (sent ?? wakes.first)?.start
         }
+
+        /// Where the newer words start, once a request of this ask was sent or Life has its entry.
+        var restStart: Date? { [sentThrough, active?.uncoveredAfter].compactMap(\.self).max() ?? active?.startedAt }
 
         var maxCoveredEnd: Date? {
             entries.compactMap { $0.coverage?.end }.max()
@@ -265,12 +288,13 @@ public struct HeyLifeAsks: Equatable, Sendable {
     }
 
     /// A wake this phone posted. Inside the newest ask's join gap with no prior submission or entry, it extends that
-    /// ask while preserving each wake separately; otherwise it opens a new ask with its own stable wake identity.
+    /// ask while preserving each wake separately, unless its request closed; otherwise it opens a new ask with its own
+    /// stable wake identity.
     public mutating func heard(_ wake: HeyLifeState.Wake, joinGap: TimeInterval) {
         let joinsUntil = wake.end.addingTimeInterval(joinGap)
         if var last = tracked.last, last.entries.isEmpty, var active = last.active,
             active.kind == .listening || active.kind == .transcribing,
-            wake.start <= last.joinsUntil
+            wake.start <= last.joinsUntil, last.closedAt == nil
         {
             if !last.wakes.contains(where: { Self.isSame($0.start, wake.start) }) {
                 last.wakes.append(wake)
@@ -428,8 +452,9 @@ public struct HeyLifeAsks: Equatable, Sendable {
     }
 
     /// The phone heard his speech end after the wake at `wakeStart`: moves its active listening interval to
-    /// `.transcribing` at once. Its join window stays open so follow-up speech still re-arms cleanly.
-    public mutating func speechEnded(wakeStart: Date, at end: Date? = nil) {
+    /// `.transcribing` at once. Its join window stays open so follow-up speech still re-arms cleanly, unless he turned
+    /// to something else there: `request`, his request's words, then closes the ask on them.
+    public mutating func speechEnded(wakeStart: Date, at end: Date? = nil, request: String? = nil) {
         guard let index = tracked.lastIndex(where: { $0.wakes.contains { Self.isSame($0.start, wakeStart) } }),
             var active = tracked[index].active, active.kind == .listening
         else { return }
@@ -440,6 +465,17 @@ public struct HeyLifeAsks: Equatable, Sendable {
         active.kind = .transcribing
         active.level = nil
         active.activeSpeechEnd = end
+        if let end {
+            // What was loud after it is no speech of this ask (a page's instant is when it came, past what it holds).
+            active.lastSpeechAt = active.lastSpeechAt.map { min($0, end) }
+            if let request {
+                active.preview = PreviewSnapshot(
+                    words: request, audioStart: min(active.preview?.audioStart ?? wakeStart, end), audioEnd: end)
+                tracked[index].lastWords = request
+                tracked[index].closedAt = end
+                tracked[index].windowClosed = true
+            }
+        }
         tracked[index].active = active
         rebuildProjected()
     }
@@ -466,19 +502,20 @@ public struct HeyLifeAsks: Equatable, Sendable {
         rebuildProjected()
     }
 
-    /// Dismisses an ended local "Hey Life" notice from the UI. Active wakes require host-side cancellation.
-    /// Dismisses a local "Hey Life" ask bubble or cancels an active listening/confirming wake before Life has an entry
-    /// for it. Returns the cancelled `wakeStart` when an active wake should also be cancelled on the host, or `nil`
-    /// when merely dismissing an ended notice.
+    /// His × on `ask`: dismisses its ended notice, or stops what is still listening or being confirmed. Returns what the
+    /// host must cancel too, or nil for a notice. Once the request shows as sent, by him or from the recording, what follows
+    /// it is all that goes.
     @discardableResult
-    public mutating func cancel(ask: UUID) -> Date? {
+    public mutating func cancel(ask: UUID) -> HeyLifeCancel? {
         guard let index = tracked.firstIndex(where: { $0.id == ask }),
             let active = tracked[index].active
         else { return nil }
-        let hostWakeStart: Date? =
+        let onHost: HeyLifeCancel? =
             switch active.kind {
             case .listening, .transcribing:
-                active.wakeStart ?? tracked[index].followedWake
+                (active.wakeStart ?? tracked[index].followedWake).map {
+                    HeyLifeCancel(wakeStart: $0, rest: active.isContinuation ? tracked[index].restStart : nil)
+                }
             case .ended:
                 nil
             }
@@ -490,7 +527,7 @@ public struct HeyLifeAsks: Equatable, Sendable {
             tracked[index].windowClosed = true
         }
         rebuildProjected()
-        return hostWakeStart
+        return onHost
     }
 
     /// Quietly clears a `.transcribing` wake that was held by a quiet range (no error card, no host cancel needed).
@@ -515,6 +552,7 @@ public struct HeyLifeAsks: Equatable, Sendable {
         let words = words.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !words.isEmpty, end >= start,
             let index = tracked.firstIndex(where: { $0.id == ask }),
+            tracked[index].closedAt == nil,
             var active = tracked[index].active,
             active.kind == .listening || active.kind == .transcribing
         else { return }
@@ -537,6 +575,9 @@ public struct HeyLifeAsks: Equatable, Sendable {
         tracked[index].lastWords = words
         rebuildProjected()
     }
+
+    /// Whether the request of `ask` ended for good because he turned to something else.
+    public func isClosed(ask: UUID) -> Bool { tracked.first { $0.id == ask }?.closedAt != nil }
 
     /// His tap sent the active woken utterance of `ask` as `words`: records its owning wake key and exact preview audio
     /// bounds `[start, end]` as submitted without stopping follow-up hearing within `joinsUntil`. Retains any speech
@@ -563,6 +604,7 @@ public struct HeyLifeAsks: Equatable, Sendable {
                 entryId: nil, localKey: localKey, wakeStart: activeWake, phase: .transcribing, words: words,
                 coverage: coverage, isTapOrVerified: true, sendHeld: nil))
         tracked[index].lastWords = words
+        tracked[index].noteSent(through: coverage.end)
         let uncoveredWake = tracked[index].wakes.first {
             $0.start > coverage.end.addingTimeInterval(Self.matchTolerance)
         }
@@ -612,6 +654,7 @@ public struct HeyLifeAsks: Equatable, Sendable {
                 entryId: nil, localKey: localKey, wakeStart: activeWake, phase: .transcribing, words: words,
                 coverage: SpeechInterval(start: start, end: end), isTapOrVerified: true, sendHeld: nil))
         tracked[index].lastWords = words
+        tracked[index].noteSent(through: end)
         let uncoveredWake = tracked[index].wakes.first {
             $0.start > end.addingTimeInterval(Self.matchTolerance)
         }
@@ -653,6 +696,7 @@ public struct HeyLifeAsks: Equatable, Sendable {
                 entryId: nil, localKey: localKey, wakeStart: nil, phase: .transcribing, words: words,
                 coverage: SpeechInterval(start: audioStart, end: end), isTapOrVerified: true, sendHeld: nil))
         tracked[index].lastWords = words
+        tracked[index].noteSent(through: end)
         tracked[index].active = nil
         rebuildProjected()
         return true

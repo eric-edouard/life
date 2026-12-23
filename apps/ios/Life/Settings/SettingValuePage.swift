@@ -1,10 +1,13 @@
+import LifeReadState
 import LifeWire
 import LifeUI
 import SwiftUI
 
+/// A setting typed, picked from a list or with parts, on its own page: its name and "i", then its editor by control
+/// kind; a value with parts reads as its lines (changed through Ask Life).
 struct SettingValuePage: View {
     let key: String
-    @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settings
     @State private var text = ""
     @State private var day = Date()
 
@@ -12,7 +15,7 @@ struct SettingValuePage: View {
     static var dayStyle: Date.ISO8601FormatStyle { .init(timeZone: .current).year().month().day() }
 
     var body: some View {
-        let setting = life.settings.value?.setting(key)
+        let setting = settings.value?.setting(key)
         SettingsScroll {
             if let setting {
                 LiveSettingEditor(setting: setting, text: $text, day: $day)

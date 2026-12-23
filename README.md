@@ -183,7 +183,7 @@ For development, follow the [Mac source build](docs/use/install.md#from-source) 
 **Capture → Memory → Action.** A recording catches up after a disconnection. You check the
 original words, then turn a promise into a task.
 
-[Browse all 60 journeys in OpenSpec](openspec/README.md) or [follow an example path](openspec/paths.md).
+[Browse every journey in OpenSpec](openspec/README.md) or [follow an example path](openspec/paths.md).
 
 For a visual tour, [open the local Floorplan map](openspec/README.md#explore-locally).
 The journey guide links each goal to its source files and related checks.
@@ -200,4 +200,4 @@ The journey guide links each goal to its source files and related checks.
 
 ## License
 
-[MIT](LICENSE). Pull requests are welcome: [AGENTS.md](AGENTS.md#commands) has the commands and the rules.
+[MIT](LICENSE). Pull requests are welcome: [Contributing](CONTRIBUTING.md) has the commands, [AGENTS.md](AGENTS.md) the rules.

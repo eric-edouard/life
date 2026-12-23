@@ -6,6 +6,9 @@ import Lottie
 import SwiftUI
 import UIKit
 
+/// A short video played muted, round and round (`AVPlayerLooper`): a GIF or a video sticker, from its page's temp file.
+/// Its first frame, still, when animated images are off; when the file can't play, says so in a bubble fitted to its
+/// words, with the app that holds it.
 struct LoopingVideo: View {
     let url: URL
     var open: ChatOpen?

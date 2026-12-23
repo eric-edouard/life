@@ -17,7 +17,8 @@ import { fullDiskErrorOf, hasFullDiskAccessFor } from "./file-access";
 
 /**
  * A SQLite store opened to write, in WAL mode. The wait comes first: a reader rebuilding the WAL index just after
- * the last connection closed otherwise makes the next statement fail at once with "database is locked".
+ * the last connection closed otherwise makes the next statement fail at once with "database is locked". A file that is
+ * no database fails here, on the journal mode: closed first, or its rebuild can't delete it on Windows.
  */
 export function openWritable(
   path: string,
@@ -25,8 +26,13 @@ export function openWritable(
   options?: ConstructorParameters<typeof Database>[1]
 ) {
   const db = new Database(path, options);
-  db.run(`pragma busy_timeout = ${busyMs}`);
-  db.run("pragma journal_mode = wal");
+  try {
+    db.run(`pragma busy_timeout = ${busyMs}`);
+    db.run("pragma journal_mode = wal");
+  } catch (error) {
+    db.close();
+    throw error;
+  }
   return db;
 }
 

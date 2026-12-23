@@ -23,7 +23,7 @@ import Wire
         rest: { _ in rests.withLock { $0 += 1 } })
     if isHurried { await uploader.hurry(until: .now + .seconds(60)) }
     try await uploader.run(savedThrough: at(400).date)
-    #expect(RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/").count == 1)
+    #expect(RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/speech/").count == 1)
     #expect(rests.withLock { $0 } == (isHurried ? 0 : 1))
 }
 
@@ -36,16 +36,16 @@ import Wire
     let uploader = try makeUploader(fixture, host: host)
     // Nothing heard yet from the Pendant's status: without a cut, speech still going on waits.
     try await uploader.run(savedThrough: nil)
-    #expect(RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/").isEmpty)
+    #expect(RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/speech/").isEmpty)
     await uploader.noteCut(at: at(3))
     await uploader.noteCut(at: at(8.4))
     try await uploader.run(savedThrough: nil)
-    let sent = RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/")
+    let sent = RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/speech/")
     #expect(try sent.map { try metadata($0.body)["pages"] as? [[Int]] } == [[[0, 2]], [[3, 8]]])
     #expect(await uploader.cutInstants.isEmpty, "both did their work")
     // The speech after his ask waits for the normal rules.
     try await uploader.run(savedThrough: nil)
-    #expect(RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/").count == 2)
+    #expect(RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/speech/").count == 2)
 }
 
 /// A lead cut landing on an exact page boundary retires once the page before it went and never slices the next page.
@@ -56,11 +56,11 @@ import Wire
     let uploader = try makeUploader(fixture, host: host)
     await uploader.noteCut(at: at(3))
     try await uploader.run(savedThrough: nil)
-    let sent = RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/")
+    let sent = RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/speech/")
     #expect(try sent.map { try metadata($0.body)["pages"] as? [[Int]] } == [[[0, 2]]])
     #expect(await uploader.cutInstants.isEmpty)
     try await uploader.run(savedThrough: nil)
-    #expect(RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/").count == 1)
+    #expect(RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/speech/").count == 1)
 }
 
 /// While ordinary archive speech uploads are outstanding, a seeded live preview still starts and returns over its
@@ -73,7 +73,7 @@ import Wire
     let uploader = try makeUploader(fixture, host: host)
 
     // Hold the ordinary archive fragment upload so archive backlog stays in flight.
-    let archivePrefix = "/sources/pendant-1/speech/"
+    let archivePrefix = "/sources/limitless-pendant/speech/"
     RebuildServer.hold(host, archivePrefix)
     let archiveTask = Task { try await uploader.run(savedThrough: at(400).date) }
     await RebuildServer.waitForRequest(host, "PUT", archivePrefix)
@@ -95,7 +95,7 @@ import Wire
         hear: { ogg, from, endDate, isContinuation in
             do {
                 return .words(
-                    try await client.heyLifeWords(ogg, from: from, to: endDate, isContinuation: isContinuation))
+                    try await client.heyLifeWords(ogg, from: from, to: endDate, isContinuation: isContinuation).text)
             } catch {
                 return .held
             }
@@ -108,15 +108,15 @@ import Wire
     }
     #expect(previewWords.withLock { $0 } == ["Hey Life, check my flights"])
     // Ordinary archive upload is still outstanding; timeline sentThrough has not advanced yet.
-    #expect(RebuildServer.requests(host, "PUT", "/sources/pendant-1/timeline").isEmpty)
+    #expect(RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/timeline").isEmpty)
 
     live.follow(listening: nil, since: nil, hear: { _, _, _, _ in .stop }, words: { _ in _ = () })
     // Release the archive upload and verify ordinary pages finish cleanly and contiguously.
     RebuildServer.release(host, archivePrefix)
     try await archiveTask.value
-    let sent = RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/")
+    let sent = RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/speech/")
     #expect(try sent.map { try metadata($0.body)["pages"] as? [[Int]] } == [[[0, 14]]])
-    #expect(RebuildServer.requests(host, "PUT", "/sources/pendant-1/timeline").count == 1)
+    #expect(RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/timeline").count == 1)
 }
 
 /// While ordinary archive speech uploads are held, an initial short question fully inside the triggering page still
@@ -130,7 +130,7 @@ import Wire
     let uploader = try makeUploader(fixture, host: host)
 
     // Hold the ordinary archive speech upload so archive backlog stays in flight.
-    let archivePrefix = "/sources/pendant-1/speech/"
+    let archivePrefix = "/sources/limitless-pendant/speech/"
     RebuildServer.hold(host, archivePrefix)
     let archiveTask = Task { try await uploader.run(savedThrough: at(400).date) }
     await RebuildServer.waitForRequest(host, "PUT", archivePrefix)
@@ -171,49 +171,44 @@ import Wire
     #expect(fromParam == wakeAt.addingTimeInterval(-0.50).formatted(.wire))
     #expect(toParam == triggerReceived.formatted(.wire))
     // Archive upload is still held; timeline sentThrough has not advanced yet.
-    #expect(RebuildServer.requests(host, "PUT", "/sources/pendant-1/timeline").isEmpty)
+    #expect(RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/timeline").isEmpty)
 
     // Release archive upload and verify ordinary pages finish contiguously with no page loss.
     RebuildServer.release(host, archivePrefix)
     try await archiveTask.value
-    let sent = RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/")
+    let sent = RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/speech/")
     #expect(try sent.map { try metadata($0.body)["pages"] as? [[Int]] } == [[[0, 14]]])
-    #expect(RebuildServer.requests(host, "PUT", "/sources/pendant-1/timeline").count == 1)
+    #expect(RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/timeline").count == 1)
 }
 
-/// Greeting + 1.2 s pause + question produces one cut and uploads as a single speech fragment (one job).
-@Test(.timeLimit(.minutes(1))) func greetingOnePointTwoSecondPauseThenQuestionUploadsAsOneJob() async throws {
+/// Greeting + 1.1 s pause + question produces one cut and uploads as a single speech fragment (one job).
+@Test(.timeLimit(.minutes(1))) func greetingAPauseThenAQuestionUploadsAsOneJob() async throws {
     let host = "greeting-pause-one-job-\(UUID().uuidString).test"
     let fixture = try ScannerFixture()
     try await fixture.store(0..<10)
     let uploader = try makeUploader(fixture, host: host)
 
-    // Wake spans 0..1.5 s; greeting 0..1.2 s, 1.2 s pause (1.2..2.4 s), question 2.4..4.3 s, then quiet.
+    // Wake spans 0..1.5 s; greeting 0..1.2 s, 1.1 s pause (1.2..2.3 s), question 2.3..4.3 s, then quiet.
     let wakeStart = at(0).date
-    let wakeEnd = at(1.5).date
-    var speechEnd = HeyLifeSpeechEnd(after: wakeStart, quickAfter: wakeEnd)
+    var speechEnd = HeyLifeSpeechEnd(after: wakeStart)
     let loud = 0.8
     let quiet = 0.05
     #expect(speechEnd.heard(start: at(0).date, levels: (0..<15).map { $0 < 12 ? loud : quiet }) == nil)
-    #expect(speechEnd.heard(start: at(1.5).date, levels: (0..<15).map { $0 >= 9 ? loud : quiet }) == nil)
-    #expect(speechEnd.asks.isEmpty)
+    #expect(speechEnd.heard(start: at(1.5).date, levels: (0..<15).map { $0 >= 8 ? loud : quiet }) == nil)
     #expect(speechEnd.heard(start: at(3.0).date, levels: (0..<15).map { $0 < 13 ? loud : quiet }) == nil)
-    // Quiet 4.3..5.8 s (1.5 s < 1.6 s plain cut): Smart Turn asks are emitted without cutting early (#4467).
-    #expect(speechEnd.heard(start: at(4.5).date, levels: Array(repeating: quiet, count: 13)) == nil)
-    let ask = try #require(speechEnd.asks.first)
-    let decided = speechEnd.decided(ask, probability: 0.9)
-    let cut = try #require(decided)
+    let ended = speechEnd.heard(start: at(4.5).date, levels: Array(repeating: quiet, count: 15))
+    let cut = try #require(ended)
 
     await uploader.noteCut(at: CaptureInstant(cut).advanced(by: SpeechPolicy().paddingMillis))
     try await uploader.run(savedThrough: nil)
-    let sent = RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/")
+    let sent = RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/speech/")
     #expect(sent.count == 1)
     #expect(try sent.map { try metadata($0.body)["pages"] as? [[Int]] } == [[[0, 5]]])
 }
 
-/// A whole short question ending 340 ms after wake.end (sub-1.5 s sample) cuts at 2 s quiet, receives `no_clean_sample`
+/// A whole short question ending 340 ms after wake.end (sub-1.5 s sample) ends at the quiet, receives `no_clean_sample`
 /// from `/dictation/hey-life/verified` (no auto-send), and falls back cleanly to the normal spoken upload cut.
-@Test(.timeLimit(.minutes(1))) func shortTail340msEndsAtTwoSecondsWithNoCleanSampleSpokenFallback() async throws {
+@Test(.timeLimit(.minutes(1))) func shortTail340msEndsWithNoCleanSampleSpokenFallback() async throws {
     let host = "short-tail-fallback-\(UUID().uuidString).test"
     let fixture = try ScannerFixture()
     try await fixture.store(0..<10)
@@ -225,17 +220,14 @@ import Wire
 
     // Wake spans 0..1.5 s; short question 0.5..1.84 s (340 ms tail past wake.end), then quiet.
     let wakeStart = at(0).date
-    let wakeEnd = at(1.5).date
-    var speechEnd = HeyLifeSpeechEnd(after: wakeStart, quickAfter: wakeEnd)
+    var speechEnd = HeyLifeSpeechEnd(after: wakeStart)
     let loud = 0.8
     let quiet = 0.05
     #expect(speechEnd.heard(start: at(0).date, levels: (0..<15).map { $0 >= 5 ? loud : quiet }) == nil)
     #expect(speechEnd.heard(start: at(1.5).date, levels: Array(repeating: loud, count: 4), duration: 0.34) == nil)
     #expect(speechEnd.heard(start: at(1.84).date, levels: Array(repeating: quiet, count: 12), duration: 1.16) == nil)
-    #expect(speechEnd.asks.isEmpty, "sub-0.5 s tail after wake.end never uses early 1 s Smart Turn")
     let ended = speechEnd.heard(start: at(3.0).date, levels: Array(repeating: quiet, count: 15))
     let cut = try #require(ended)
-    #expect(!speechEnd.endedBySmartTurn)
 
     // Seed HeyLifeLiveWords with the retained audio and verify: server returns no_clean_sample -> nil (no auto-send).
     let live = HeyLifeLiveWords(every: .seconds(60))
@@ -263,6 +255,6 @@ import Wire
     // Normal spoken fallback: the cut still sends the fragment without waiting for heard-through.
     await uploader.noteCut(at: CaptureInstant(cut).advanced(by: SpeechPolicy().paddingMillis))
     try await uploader.run(savedThrough: nil)
-    let sent = RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/")
+    let sent = RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/speech/")
     #expect(sent.count == 1)
 }

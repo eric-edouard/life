@@ -1,16 +1,30 @@
 import { existsSync } from "node:fs";
-import { copyFile, mkdir, readdir, rename, rm } from "node:fs/promises";
-import { join } from "node:path";
+import {
+  copyFile,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 
-import { digest } from "@life/server/src/core/hash";
+import { digest, sha256Hasher } from "@life/server/src/core/hash";
 import {
   cachedDownload,
   GIT_SOURCE,
   GIT_VERSION,
   GOG_SOURCE,
   GOG_VERSION,
+  MATURIN,
+  RUST_PARTS,
+  SYNAPSE_SOURCE,
+  SYNAPSE_VERSION,
 } from "@life/server/src/core/pinned";
-import { exec, execOk } from "@life/server/src/core/proc";
+import { allowlistEnv, exec, execOk } from "@life/server/src/core/proc";
 import { NETWORKS } from "@life/server/src/sources/shared/networks";
 
 import { parseScriptArgs } from "../shared/script-cli";
@@ -19,9 +33,11 @@ import { parseScriptArgs } from "../shared/script-cli";
 // git (macOS has none until the developer tools are installed, #1515) and gog in `Helpers/tools/bin`, one folder on the
 // PATH of the helper and its agents (`apps/mac/Sources/LifeApp/Helper.swift`), and each messaging bridge in
 // `Helpers/bridges/<network>` (`bundledBridge`, `host/bridges/bridges.ts`), so nothing is built with `go` on the user's Mac.
+// The bridges' homeserver, Synapse, is a wheel in `Resources/life/synapse` (`bundleSynapse`), which uv installs from there.
 // Each is for the build machine's chip. A bridge's pinned git ref is in `NETWORKS` (`ref`, a release tag or full commit SHA): bump one there to ship a newer
-// bridge. Built binaries are cached unsigned under `<cache>` (`git-*`, `gog-*`, `bridges-bin/*`) so repeat builds only copy and sign.
-// A checkout builds the bridges alone: `bun scripts/packaging/bundled-tools.ts <folder>`, then `LIFE_BRIDGES_DIR=<folder>`.
+// bridge. Built binaries are cached unsigned under `<cache>` (`git-*`, `gog-*`, `bridges-bin/*`, `synapse-*`) so repeat builds only copy and sign.
+// A checkout builds the bridges and Synapse alone: `bun scripts/packaging/bundled-tools.ts <folder>`, then
+// `LIFE_BRIDGES_DIR=<folder>` and `UV_FIND_LINKS=<folder>`.
 
 /** Programs git runs as separate files that we keep: the rest of its install is scripts, extra tools and the manual. */
 const GIT_KEPT = ["git", "git-remote-http", "git-http-fetch"];
@@ -338,11 +354,146 @@ export async function bundleGog(tools: string, cache: string, sign: Sign) {
   await sign(join(tools, "bin", "gog"));
 }
 
-/** The licences and sources a copy of these programs carries (GPL v2 for git, AGPL for the mautrix bridges). */
+/** maturin's arguments. */
+const SYNAPSE_BUILD = [
+  "build",
+  "--release",
+  "--locked",
+  "--strip",
+  "--jobs",
+  "6",
+];
+/**
+ * All the build is given, so nothing else on the machine (a key in its environment, a compiler flag, another Rust) reaches
+ * it or changes the wheel unseen by its cache key: macOS's own programs, Life's target and the developer tools in use.
+ */
+const synapseBuildEnv = () =>
+  allowlistEnv(["DEVELOPER_DIR"], {
+    ...MACOS_TARGET,
+    PATH: "/usr/bin:/bin:/usr/sbin:/sbin",
+  });
+/** Synapse's one compiled file, inside its wheel. */
+const SYNAPSE_LIBRARY = "synapse/synapse_rust.abi3.so";
+
+/**
+ * Synapse's wheel, unpacked in a folder of its own name, built from its pinned source with pinned tools (its crates are
+ * checked against the source's own `Cargo.lock`) once per pin, build line, macOS target and C compiler, and kept in
+ * `cache` (unsigned). The tools go with the build: only the wheel is kept. It builds in the system's temporary folder: cargo
+ * reads a `.cargo/config.toml` in every folder above the source, so under a home folder it would read that person's.
+ */
+async function builtSynapse(cache: string) {
+  if (process.arch !== "arm64") {
+    throw new Error("Synapse's wheel is built on Apple silicon only");
+  }
+  const env = synapseBuildEnv();
+  const key = digest(
+    "sha256",
+    JSON.stringify([
+      [SYNAPSE_SOURCE, MATURIN, ...RUST_PARTS],
+      SYNAPSE_BUILD,
+      env,
+      await execOk(["cc", "--version"], { env }),
+    ]),
+    16
+  );
+  const built = join(cache, `synapse-${SYNAPSE_VERSION}-${key}`);
+  if (existsSync(built)) {
+    return built;
+  }
+  const partial = `${built}.partial`;
+  const work = await mkdtemp(join(tmpdir(), "life-synapse-"));
+  try {
+    const src = join(work, "src");
+    const rust = join(work, "rust");
+    const wheels = join(work, "wheels");
+    await rm(partial, { force: true, recursive: true });
+    await Promise.all(
+      [src, join(rust, "bin"), partial].map((d) =>
+        mkdir(d, { recursive: true })
+      )
+    );
+    // Unpacked in turn: Rust's parts share one folder.
+    for (const [pin, dir, strip] of [
+      [SYNAPSE_SOURCE, src, "1"],
+      [MATURIN, join(rust, "bin"), "0"],
+      ...RUST_PARTS.map((part) => [part, rust, "2"] as const),
+    ] as const) {
+      const file = await cachedDownload(pin, work);
+      await execOk(
+        ["tar", "-xf", file, "-C", dir, "--strip-components", strip],
+        { timeout: 300_000 }
+      );
+    }
+    const maturin = join(rust, "bin", "maturin");
+    await execOk([maturin, ...SYNAPSE_BUILD, "--out", wheels], {
+      cwd: src,
+      env: {
+        ...env,
+        CARGO_HOME: join(work, "cargo"),
+        HOME: work,
+        PATH: `${join(rust, "bin")}:${env.PATH}`,
+        TMPDIR: work,
+      },
+      timeout: 1_800_000,
+    });
+    const [wheel] = await readdir(wheels);
+    if (wheel === undefined) {
+      throw new Error("maturin built no Synapse wheel");
+    }
+    const files = join(partial, wheel);
+    await execOk(["ditto", "-x", "-k", join(wheels, wheel), files]);
+    await checkMacOSMinimum(join(files, SYNAPSE_LIBRARY));
+    await rename(partial, built);
+  } finally {
+    await rm(work, { force: true, recursive: true });
+  }
+  return built;
+}
+
+/**
+ * Synapse's wheel in the folder `dest`, its compiled file signed by `sign`: Apple's notarization looks inside archives,
+ * and the app's own scan and signature do not. The wheel's list of its files (`RECORD`) says the signed file's digest.
+ */
+export async function bundleSynapse(dest: string, cache: string, sign?: Sign) {
+  await packSynapse(await builtSynapse(cache), dest, sign);
+}
+
+/** The wheel unpacked in `built`, its compiled file signed and listed again, packed into `dest`. */
+export async function packSynapse(built: string, dest: string, sign?: Sign) {
+  const [wheel] = await readdir(built);
+  if (wheel === undefined) {
+    throw new Error(`no Synapse wheel in ${built}`);
+  }
+  const files = join(dest, ".unpacked");
+  await mkdir(dest, { recursive: true });
+  await execOk(["ditto", "--norsrc", join(built, wheel), files]);
+  await sign?.(join(files, SYNAPSE_LIBRARY));
+  const library = await readFile(join(files, SYNAPSE_LIBRARY));
+  const sha256 = sha256Hasher().update(library).digest("base64url");
+  const record = join(
+    files,
+    `matrix_synapse-${SYNAPSE_VERSION}.dist-info`,
+    "RECORD"
+  );
+  const lines = (await readFile(record, "utf-8")).split("\n");
+  const at = lines.findIndex((l) => l.startsWith(`${SYNAPSE_LIBRARY},`));
+  if (at === -1) {
+    throw new Error(`${wheel} does not list ${SYNAPSE_LIBRARY}`);
+  }
+  lines[at] = `${SYNAPSE_LIBRARY},sha256=${sha256},${library.length}`;
+  await writeFile(record, lines.join("\n"));
+  const out = resolve(dest, wheel);
+  await rm(out, { force: true });
+  await execOk(["zip", "-qrXD", out, "."], { cwd: files });
+  await rm(files, { force: true, recursive: true });
+}
+
+/** The licences and sources a copy of these programs carries (GPL v2 for git, AGPL for the mautrix bridges and Synapse). */
 export const bundledNotice = () =>
   [
     `git ${GIT_VERSION}, GPL v2: built unchanged from ${GIT_SOURCE.url}`,
     `gog ${GOG_VERSION}, MIT: built unchanged from ${GOG_SOURCE.url}/tree/${GOG_SOURCE.commit}`,
+    `Synapse ${SYNAPSE_VERSION}, AGPL v3: built unchanged from ${SYNAPSE_SOURCE.url}`,
     ...NETWORKS.map(
       (n) =>
         `${n.label} bridge ${n.ref}, AGPL v3 (mautrix) or its own licence: built unchanged from https://github.com/${n.repo}/tree/${n.ref}`
@@ -356,8 +507,9 @@ if (import.meta.main) {
   } = parseScriptArgs({ allowPositionals: true });
   if (!dest) {
     throw new Error(
-      "usage: bun scripts/packaging/bundled-tools.ts <folder for the bridges>"
+      "usage: bun scripts/packaging/bundled-tools.ts <folder for the bridges and Synapse>"
     );
   }
   await bundleBridges(dest, join(dest, ".build"));
+  await bundleSynapse(dest, join(dest, ".build"));
 }

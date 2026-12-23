@@ -4,6 +4,7 @@ import { SOURCES } from "../../memory/units/sources";
 import { OverviewNode } from "../../wire/overview";
 import { PHONE_SILENT_WHY } from "../integrations/integration-health";
 import type { Integration } from "../integrations/integrations";
+import { hostPlatformFor } from "../platform/host-platform";
 import { nodeOnThisComputer } from "./overview-words";
 import type { SourcesRead } from "./source-nodes";
 import { MAP_SOURCES, NOT_ON_MAP, sourceNodesOf } from "./source-nodes";
@@ -27,6 +28,8 @@ const integration = (
   own: Partial<Integration> = {}
 ): Integration => ({
   group: MESSAGING.has(source) ? "messaging" : "sources",
+  // This computer can link each network, unless a case says otherwise.
+  ...(MESSAGING.has(source) ? { bridgeLinked: false } : {}),
   icon: source,
   id: `source:${source}`,
   name: source,
@@ -64,7 +67,7 @@ const read = (own: Partial<SourcesRead> = {}): SourcesRead => ({
   hidden: [],
   holdings: held(),
   integrations: [],
-  isWindows: false,
+  host: hostPlatformFor(false),
   now: NOW,
   today: { bySource: new Map(), unreadable: [] },
   transcriber: "local",
@@ -208,6 +211,37 @@ test.each<[string, Integration, Partial<SourcesRead>, (string | null)[]]>([
     ["ok", "From a file", "import"],
   ],
   [
+    "a first export being read",
+    integration("claude", "off"),
+    {
+      imports: new Map([
+        ["claude", { done: 120, state: "running", total: 212 }],
+      ]),
+    },
+    ["connecting", "120 of 212", null],
+  ],
+  [
+    "a first export stopped partway",
+    integration("chatgpt", "off"),
+    {
+      imports: new Map([
+        ["chatgpt", { done: 120, state: "paused", total: 212 }],
+      ]),
+    },
+    ["ok", "Paused", "continue_import"],
+  ],
+  [
+    "a newer export stopped partway, hidden from memory",
+    integration("chatgpt", "working"),
+    {
+      hidden: ["chatgpt"],
+      imports: new Map([
+        ["chatgpt", { done: 120, state: "paused", total: 212 }],
+      ]),
+    },
+    ["ok", "Paused", "continue_import"],
+  ],
+  [
     "an export Life can't read yet",
     integration("claude", "working", { backfill: "paused" }),
     {},
@@ -308,11 +342,16 @@ test("the pendant: speech by its time, stopped speech to text, no contact, no ph
   const voice = integration("voice", "working", { id: "pendant" });
   const speech = (state: Integration["state"]) =>
     integration("voice", state, { id: "voice" });
-  const pendant = (i: Integration, s: Integration["state"] = "working") =>
+  const pendant = (
+    i: Integration,
+    s: Integration["state"] = "working",
+    isVoiceRead = false
+  ) =>
     OverviewNode.parse(
       sourceNodesOf(
         read({
           integrations: [i, speech(s)],
+          isVoiceRead,
           speech: { conversations: 3, ms: 8_040_000 },
         }),
         new Set(["voice"])
@@ -328,6 +367,21 @@ test("the pendant: speech by its time, stopped speech to text, no contact, no ph
     kind: "retry",
     part: "voiceRefresh",
   });
+  // One check missed on a busy computer, while Life still reads what it hears: not stopped.
+  expect(looks(pendant(voice, "broken", true))).toEqual([
+    "unknown",
+    "Slow to answer",
+    null,
+  ]);
+  expect(pendant(voice, "broken", true).facts[0]?.value).toBe("2 h 14 min");
+  // What Life knows is wrong is said first.
+  expect(
+    pendant(
+      { ...voice, state: "broken", why: PHONE_SILENT_WHY },
+      "broken",
+      true
+    ).line
+  ).toBe("No contact");
   // The phone is blamed only when it is the cause.
   expect(
     [PHONE_SILENT_WHY, "Can't read what the pendant heard."].map((why) => {
@@ -357,22 +411,17 @@ test("integrations that can't be read leave every source of this computer unchec
 });
 
 test("on Windows: a PC, and no button it can't do", () => {
-  const own = { isWindows: true };
+  const own = { host: hostPlatformFor(true) };
   const nodes = [
-    nodeFor(integration("whatsapp", "working"), own),
     nodeFor(integration("notes", "waiting_on_user", FDA), {
       ...own,
       holdings: held("notes"),
-    }),
-    nodeFor(integration("line", "broken"), {
-      ...own,
-      bridges: { checking: [], down: ["line"] },
     }),
     nodeFor(
       integration("photos", "waiting_on_user", { storeAbsent: true }),
       own
     ),
-  ].map((n) => nodeOnThisComputer(n, true));
-  expect(nodes.map((n) => n.action)).toEqual([null, null, null, null]);
+  ].map((n) => nodeOnThisComputer(n, "PC"));
+  expect(nodes.map((n) => n.action)).toEqual([null, null]);
   expect(JSON.stringify(nodes)).not.toMatch(/\bMac\b/);
 });

@@ -2,7 +2,7 @@
 
 How-to: keep a daily encrypted copy of everything Life holds, and bring it back on a new install. Backups are optional.
 Life's setup window offers one: pick a cloud folder (iCloud Drive, Google Drive or OneDrive) and keep the backup key it
-shows you. Life carries [restic](https://restic.net) inside the app, so you install nothing.
+shows you: Life shows it until you say you saved it, then never again. Life carries [restic](https://restic.net) inside the app, so you install nothing.
 
 A snapshot holds your memory, Life's state and the archive of deleted messages and old note versions. It holds none of
 Life's secrets: API keys, the voice server token and paired apps are listed by name, and you give them again after a
