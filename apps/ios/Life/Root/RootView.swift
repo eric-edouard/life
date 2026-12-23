@@ -808,8 +808,10 @@ struct RootView: View {
     }
 
     /// Opens a top-level destination named by a `life://open?screen=<screen>` deep link directly with zero flash.
-    private func openScreen(_ screen: ScreenLink) {
+    private func openScreen(_ screen: ScreenLink, isInApp: Bool = false) {
         dismissKeyboard()
+        // Tapped in the app, it opens over where he is, and Back returns there.
+        func show(_ page: OutsideThread) { if isInApp { door.open(page) } else { door.replace(with: page) } }
         switch screen {
         case .thread:
             toThread(animated: false)
@@ -822,9 +824,19 @@ struct RootView: View {
             thread.scroll.go(.bottom)
             startsTalking = true
         case .pendant:
-            door.replace(with: .pendant)
+            show(.pendant)
+        case .pendantPair:
+            show(.pendant)
+            door.open(.pendantPair)
+        case .pendantLight:
+            show(.pendant)
+            door.open(.pendantLightGuide)
         case .voices:
-            door.replace(with: .ask(.voices()))
+            show(.ask(.voices()))
+        case .agentWork:
+            show(.agentWork)
+        case .computerScreen:
+            show(.computerScreen)
         case .messaging:
             // Onboarding draws no tab bar and keeps Life the tab (spec §10.1): the link opens nothing under it.
             guard !showsDedicatedOnboarding else { return }
@@ -1062,7 +1074,7 @@ struct RootView: View {
             if isInApp, !showsDedicatedOnboarding, door.modals.isEmpty, case .settings(let key?) = screen {
                 door.openPage(SettingsPlace(key), in: settings.value, zoomFrom: nil)
             } else {
-                openScreen(screen)
+                openScreen(screen, isInApp: isInApp)
             }
         case .ignore: break
         }

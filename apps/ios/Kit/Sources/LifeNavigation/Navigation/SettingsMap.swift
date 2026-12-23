@@ -284,7 +284,8 @@ public enum SettingsMap {
         public var setting: String?
     }
 
-    /// `raw` is a setting's key, an area or a section; nil when Life has none of that name.
+    /// `raw` is a setting's key, an area, a section or a page's name (`SettingsLinks`); nil when Life has none of that
+    /// name.
     public static func place(of raw: String, in view: SettingsView) -> Place? {
         if let setting = view.setting(raw) {
             switch home(of: raw, in: setting.section) {
@@ -314,6 +315,7 @@ public enum SettingsMap {
             }
         }
         if let area = SettingsArea(rawValue: raw) { return Place(path: [.area(area)]) }
+        if let path = SettingsLinks.path(of: raw) { return Place(path: path) }
         guard view.sections.contains(where: { $0.id == raw }) else { return nil }
         switch home(ofSection: raw) {
         case .page(let area): return Place(path: [.area(area)])

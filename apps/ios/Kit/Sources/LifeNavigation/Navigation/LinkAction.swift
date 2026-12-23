@@ -10,9 +10,15 @@ public enum ScreenLink: Equatable, Sendable {
     case share
     case pendant
     case voices
+    /// Pairing a pendant, and what its light means, each over the Pendant.
+    case pendantPair, pendantLight
+    /// What his agents are doing now.
+    case agentWork
+    /// His computer's screen, which opens only while its switch in Settings is on.
+    case computerScreen
     /// The Messaging tab's list.
     case messaging
-    /// Settings, at its root (nil) or a place in it: one of the phone's pages or a setting, by its key.
+    /// Settings, at its root (nil) or a place in it: a setting by its key, or a page by its name (`SettingsLinks`).
     case settings(String?)
     /// The thread, at one of Life's entries, by its id (`entry/<id>`): a "Hey Life" ask's answer or end.
     case entry(Int)
@@ -23,7 +29,11 @@ public enum ScreenLink: Equatable, Sendable {
         case "talk": self = .talk
         case "share": self = .share
         case "pendant": self = .pendant
+        case "pendant/pair": self = .pendantPair
+        case "pendant/light": self = .pendantLight
         case "voices": self = .voices
+        case "agent-work": self = .agentWork
+        case "computer-screen": self = .computerScreen
         case "messaging": self = .messaging
         case "settings": self = .settings(nil)
         default:
