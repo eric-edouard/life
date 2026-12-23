@@ -11,6 +11,10 @@ public struct SettingsFix: Hashable, Sendable {
         case page(SettingsPath)
         /// One computer step's own sheet, which says what to do when the computer is locked or doesn't answer.
         case computerStep(String)
+        /// Pairing a pendant.
+        case pairPendant
+        /// Setup's questions, asked in the chat with Life.
+        case interview
     }
 
     public let button: String
@@ -20,6 +24,26 @@ public struct SettingsFix: Hashable, Sendable {
 
     init(_ button: String, _ landing: Landing, ifStuck: String) {
         (self.button, self.landing, self.ifStuck) = (button, landing, ifStuck)
+    }
+}
+
+extension SetupStep {
+    /// Where a step of setup is done, by its id: at the computer when it has a step there, else its own page here. Nil
+    /// for a step this app doesn't know.
+    static func landing(of id: String, macStep: String?) -> SettingsFix.Landing? {
+        if let macStep { return .computerStep(macStep) }
+        return switch id {
+        case "full_disk_access": .computerStep(SettingsAlert.fullDiskAccess)
+        case "ai", "power", "unlock", "reach", "backup", "agents", "google", "transcription", "computer_screen":
+            .computerStep(id)
+        case "how_far_back": .page(.value("backfillFrom"))
+        case "health", "notifications", "location": .page(.phone(.permissions))
+        case "pendant": .pairPendant
+        case "owner_voice": .page(.ownerVoice)
+        case "messaging": .page(.messagingNetworks)
+        case "interview": .interview
+        default: nil
+        }
     }
 }
 

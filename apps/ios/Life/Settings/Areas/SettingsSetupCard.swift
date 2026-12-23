@@ -172,7 +172,7 @@ extension OutsideThreadDoor {
         switch alert.fix.landing {
         case .tryAgain: Task { await life.refresh() }
         case .syncPendant: open(.pendant)
-        case .page, .computerStep: open(alert.fix.landing, opensAtOnce: true)
+        case .page, .computerStep, .pairPendant, .interview: open(alert.fix.landing, opensAtOnce: true)
         }
     }
 }

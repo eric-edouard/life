@@ -49,6 +49,8 @@ extension OutsideThreadDoor {
         switch landing {
         case .page(let path): openSettings(path)
         case .computerStep(let id): open(.setupStep(.init(id: id, opensAtOnce: opensAtOnce)))
+        case .pairPendant: open(.pendantPair)
+        case .interview: closeAll(in: .life)
         case .tryAgain, .syncPendant: break
         }
     }
@@ -181,7 +183,7 @@ struct SettingsAlertCard: View {
                 await capture.syncNow()
                 return capture.isPendantFull ? alert.fix.ifStuck : nil
             }
-        case .page, .computerStep:
+        case .page, .computerStep, .pairPendant, .interview:
             failure = nil
             left()
             door.open(alert.fix.landing, opensAtOnce: true)

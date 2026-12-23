@@ -51,10 +51,12 @@ public struct SetupProgress: Hashable, Sendable {
             return apps.contains { $0.network == network && $0.state != .off }
         }
         let left = steps.filter { [.needed, .waiting].contains($0.status) && !isStopped.contains($0.id) }
-            .map { step in
-                SetupStep(
-                    id: step.id, name: step.label, gain: ComputerStepWords.gain(step), landing: .computerStep(step.id),
-                    wayOut: wayOut(step, view))
+            .compactMap { step in
+                SetupStep.landing(of: step.id, macStep: step.id).map {
+                    SetupStep(
+                        id: step.id, name: step.label, gain: ComputerStepWords.gain(step), landing: $0,
+                        wayOut: wayOut(step, view))
+                }
             }
         // Chosen, never signed in, and this phone can do it.
         let signIns = apps.compactMap { app -> SetupStep? in

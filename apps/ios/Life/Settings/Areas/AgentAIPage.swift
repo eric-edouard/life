@@ -121,9 +121,6 @@ struct AgentAIPage: View {
 #if DEBUG
     #Preview("Normal") { AIPreview.page(.normal) { AgentAIPage() } }
     #Preview("Long names") { AIPreview.page(.long) { AgentAIPage() } }
-    #Preview("Agent AI, Duo sideways", traits: .fixedLayout(width: 852, height: 786)) {
-        AIPreview.page(.normal) { AgentAIPage() }
-    }
     #Preview("Unknown") { AIPreview.page(.unknown) { AgentAIPage() } }
     #Preview("Not read yet") { AIPreview.page(.empty) { AgentAIPage() } }
 #endif

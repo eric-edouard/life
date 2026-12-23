@@ -38,7 +38,7 @@ private struct PendantPageContent: View {
         let light = view.flatMap { view in
             view.setting(SettingsMap.light).flatMap { isVisibleSetting($0, view: view) ? $0 : nil }
         }
-        PicturePage(title: SettingsArea.pendant.title, zoom: .object) {
+        PicturePage(title: SettingsArea.pendant.title) {
             if let light {
                 AreaChoice(setting: light, pending: $pending)
             } else if view == nil {
@@ -94,9 +94,6 @@ private struct PendantPageContent: View {
 
 #if DEBUG
     #Preview("Pendant") { PendantPageContent().areaPreview() }
-    #Preview("Pendant, Duo sideways", traits: .fixedLayout(width: 852, height: 786)) {
-        PendantPageContent().areaPreview()
-    }
     #Preview("Pendant, dark") { PendantPageContent().areaPreview().preferredColorScheme(.dark) }
     #Preview("Pendant, voice not confirmed") {
         PendantPageContent(isVoiceUnknown: true).areaPreview(["voice.heyLife": "true"])

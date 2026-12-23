@@ -211,7 +211,7 @@ private func everyStep() throws -> [String] {
         // Who can, and how: a second sentence.
         #expect(fix.ifStuck.split(separator: ". ").count > 1, "\(alert.id)")
         switch fix.landing {
-        case .tryAgain, .syncPendant: break
+        case .tryAgain, .syncPendant, .pairPendant, .interview: break
         case .computerStep(let id): #expect(steps.contains(id), "\(id) is no step")
         case .page(let path):
             switch path {
@@ -220,6 +220,29 @@ private func everyStep() throws -> [String] {
             }
         }
     }
+}
+
+/// The setup steps' shared list, in its order (`read_settings`' `setupSteps`).
+@Test func everySetupStepLandsWhereItIsDone() throws {
+    let ids = [
+        "full_disk_access", "ai", "power", "unlock", "reach", "backup", "how_far_back", "agents", "health",
+        "notifications", "google", "location", "pendant", "transcription", "owner_voice", "messaging",
+        "computer_screen", "interview",
+    ]
+    let steps = Set(try everyStep())
+    for id in ids {
+        switch SetupStep.landing(of: id, macStep: nil) {
+        case .computerStep(let step): #expect(steps.contains(step), "\(id) opens \(step), which is no step")
+        case .page(let path):
+            #expect(
+                [.value("backfillFrom"), .phone(.permissions), .ownerVoice, .messagingNetworks].contains(path), "\(id)")
+        case .pairPendant, .interview: break
+        case .tryAgain, .syncPendant, nil: Issue.record("\(id) has no place of its own")
+        }
+        // What opens on the computer opens there, whatever its id.
+        #expect(SetupStep.landing(of: id, macStep: "backup") == .computerStep("backup"))
+    }
+    #expect(SetupStep.landing(of: "newer than this app", macStep: nil) == nil)
 }
 
 @Test func everyStepSaysWhatItGivesAndWhatToDoInEveryState() throws {

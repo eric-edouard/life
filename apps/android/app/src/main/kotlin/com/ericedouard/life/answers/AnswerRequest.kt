@@ -1,0 +1,122 @@
+package com.ericedouard.life.answers
+
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.jsonObject
+
+/** His mark on how Life did (`MARKS`, `memory/owner-requests/submitted-request-events.ts`). */
+@Serializable(with = RatingMark.Reader::class)
+enum class RatingMark(override val wire: String) : WireWord {
+    BAD("bad"), OKAY("okay"), GOOD("good"), UNKNOWN("unknown");
+
+    object Reader : WireWordReader<RatingMark>("RatingMark", entries, UNKNOWN)
+}
+
+/** His answer to one card: `answer_request_for_owner`'s arguments, `arguments` as they go. */
+@Serializable data class AnswerRequest(
+    val ref: String,
+    val options: List<String>,
+    /** The version he saw, on every answer that acts, edits or asks for a change; null on Later, Undo and a rating. */
+    val cardVersion: String? = null,
+    val note: String? = null,
+    val person: String? = null,
+    val name: String? = null,
+    val undo: Boolean? = null,
+    val rate: RatingMark? = null,
+    val edit: Edit? = null,
+    /** His Later's own time. */
+    val until: String? = null,
+    /** What to change in the card's draft: its agent redoes it. */
+    val revise: String? = null,
+    val stopRevise: Boolean? = null,
+    /** Only a check of his that passed on this phone makes one (`OwnerProof`). */
+    val ownerVerified: OwnerProof? = null,
+) {
+    /** His hand edit: every bubble he changed, by its index (a one-text draft's is 0). */
+    @Serializable data class Edit(val bubbles: List<Bubble>) {
+        @Serializable data class Bubble(val i: Int, val text: String, val translation: String? = null)
+    }
+
+    val arguments: JsonObject get() = wireJson.encodeToJsonElement(this).jsonObject
+
+    val isUndo: Boolean get() = undo == true
+    private val revises: Boolean get() = revise != null || stopRevise == true
+
+    /** The card stays as it was, or open, after it. */
+    val leavesOpen: Boolean get() = isUndo || options == listOf(LATER) || edit != null || rate != null || revises
+
+    /** Of the words he sees now, so never kept to land on others later. */
+    val changesDraft: Boolean get() = edit != null || revises
+
+    /** This answer tapped again after `state`: on a run of messages that stopped with its remainder, the card holding the
+     * unsent ones, never the card whose first messages went; any other answer as it is. */
+    fun retried(after: ActionState?): AnswerRequest {
+        val stopped = (after as? ActionState.Failed)?.failure?.stopped
+        return if (stopped?.remainder == null || leavesOpen) this
+        else copy(ref = stopped.remainder, cardVersion = stopped.remainderCardVersion)
+    }
+
+    companion object {
+        const val LATER = "later"
+
+        /** Names no time: Life brings it back at the one it chose. */
+        fun later(ref: String) = AnswerRequest(ref, listOf(LATER))
+        fun undoing(ref: String) = AnswerRequest(ref, emptyList(), undo = true)
+        fun rating(ref: String, mark: RatingMark) = AnswerRequest(ref, emptyList(), rate = mark)
+        fun editing(ref: String, bubbles: List<Edit.Bubble>, cardVersion: String? = null) =
+            AnswerRequest(ref, emptyList(), cardVersion, edit = Edit(bubbles))
+        fun revising(ref: String, words: String, cardVersion: String? = null) =
+            AnswerRequest(ref, emptyList(), cardVersion, revise = words)
+        fun stoppingRevision(ref: String) = AnswerRequest(ref, emptyList(), stopRevise = true)
+    }
+}
+
+/**
+ * Proof that he was here: made by a check that passed (`OwnerCheck.proof`), or by his unlock of his computer from this
+ * phone (`HostUnlock.Outcome.Unlocked`), and by nothing else. It goes as `ownerVerified: true` and is never read back
+ * from storage or the wire, so an answer kept for later can never carry one.
+ */
+@Serializable(with = OwnerProof.Writer::class)
+class OwnerProof private constructor() {
+    /** One proof is as good as another: the same answer checked twice is the same answer, under the same key. */
+    override fun equals(other: Any?) = other is OwnerProof
+    override fun hashCode() = 1
+    override fun toString() = "OwnerProof"
+
+    companion object {
+        /** Runs his check (`check`, the system's prompt): a proof only when it passed, null on anything else. */
+        suspend fun from(check: OwnerCheck, reason: String): OwnerProof? = if (check.passes(reason)) OwnerProof() else null
+
+        /** His computer unlocked: signing Life's challenge with this phone's key was itself his check. */
+        fun from(@Suppress("UNUSED_PARAMETER") unlocked: HostUnlock.Outcome.Unlocked): OwnerProof = OwnerProof()
+    }
+
+    object Writer : KSerializer<OwnerProof> {
+        override val descriptor = PrimitiveSerialDescriptor("life.OwnerProof", PrimitiveKind.BOOLEAN)
+        override fun serialize(encoder: Encoder, value: OwnerProof) = encoder.encodeBoolean(true)
+        override fun deserialize(decoder: Decoder): OwnerProof = throw SerializationException("A proof is never read back.")
+    }
+}
+
+/** His face, finger or the phone's own screen lock, checked by the system's prompt with `BIOMETRIC_STRONG or
+ * DEVICE_CREDENTIAL`, never a weaker class. True only once it passed: a cancel, a lockout, a phone with no lock and an
+ * error are all false. */
+fun interface OwnerCheck { suspend fun passes(reason: String): Boolean }
+
+/** His computer unlocked from this phone by a key only a strong biometric opens. */
+fun interface HostUnlock {
+    suspend fun unlock(): Outcome
+
+    sealed interface Outcome {
+        data object Unlocked : Outcome
+        data object Cancelled : Outcome
+        data class Failed(val why: String) : Outcome
+    }
+}

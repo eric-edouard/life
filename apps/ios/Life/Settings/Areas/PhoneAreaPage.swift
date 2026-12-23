@@ -26,7 +26,7 @@ private struct PhoneAreaContent: View {
     var body: some View {
         let view = settings.value
         let appearance = view?.setting(SettingsMap.appearance)
-        PicturePage(title: SettingsArea.phone.title, zoom: .object) {
+        PicturePage(title: SettingsArea.phone.title) {
             if let appearance {
                 AreaChoice(setting: appearance, pending: $pending)
             } else if view == nil {
@@ -109,9 +109,6 @@ private struct PhoneLookPicture: View {
 
 #if DEBUG
     #Preview("Phone") { PhoneAreaContent().areaPreview() }
-    #Preview("Phone, Duo sideways", traits: .fixedLayout(width: 852, height: 786)) {
-        PhoneAreaContent().areaPreview()
-    }
     #Preview("Phone, light, no haptics") {
         PhoneAreaContent().areaPreview(["phone.appearance": #""light""#, "phone.haptics": "false"])
     }
