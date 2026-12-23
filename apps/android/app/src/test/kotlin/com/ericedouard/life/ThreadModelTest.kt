@@ -219,6 +219,19 @@ class ThreadModelTest {
         }
     }
 
+    @Test fun aNetworkThatIsBackWithTheComputerDownIsNoLongerThePhoneOffline() {
+        life.mcp = { exchange, _ -> exchange.answer(502) }
+        runBlocking {
+            val model = ThreadModel(api, answers(this), this, hasNetwork = { true })
+            model.lostNetwork()
+            val since = model.outOfReachSince
+            assertTrue(model.isOffline && since != null)
+            assertFalse(model.refresh())
+            assertFalse(model.isOffline)
+            assertEquals(since, model.outOfReachSince)
+        }
+    }
+
     /** A 502 or a cut answer is no sign Life is back; a page or a refusal is. */
     @Test fun lifeIsBackOnlyOnceItAnswers() {
         life.answer = { fixture("read_life_conversation.json") }

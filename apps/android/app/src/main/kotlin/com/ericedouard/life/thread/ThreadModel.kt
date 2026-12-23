@@ -124,10 +124,11 @@ class ThreadModel(
             if (holds(api)) {
                 problem = e.reason
                 failuresInARow++
+                // On every failure: a proxy's 502 while the computer is down came over a network this phone has again.
+                isOffline = !hasNetwork()
                 when (e) {
                     is LifeError.Unreachable -> {
                         missedSince = missedSince ?: System.currentTimeMillis()
-                        isOffline = !hasNetwork()
                         // From the first miss: no send is offered on a doubt.
                         answers.lost()
                     }
