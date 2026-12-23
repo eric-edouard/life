@@ -87,6 +87,7 @@ class SyncSwitch(
                 stop = {
                     activity.stopService(Intent(activity, SyncService::class.java))
                     UploadWorker.stop(activity)
+                    store.pendantAlerts.forget()
                 },
                 askPermissions = {
                     permissions.launch(
@@ -109,11 +110,16 @@ class SyncSwitch(
         }
 
         /** Android may have ended the service, or held an upload back: the app in front is the surest moment for both. What
-         * waits is counted from the files: with sync off, nothing else does. */
+         * waits is counted from the files: with sync off, nothing else does. An alert he just acted on goes too. */
         private fun cameForward(activity: ComponentActivity, store: Store) {
             SyncService.start(activity)
             UploadWorker.start(activity, now = true)
-            store.scope.launch(Dispatchers.IO) { store.pendant.status.update { it.copy(queued = store.outbox.count) } }
+            store.scope.launch(Dispatchers.IO) {
+                store.pendant.status.update { it.copy(queued = store.outbox.count) }
+                if (!SyncService.mayRun(activity)) store.pendantAlerts.phoneLetGo()
+                store.pendantAlerts.phoneStorage(activity.filesDir.usableSpace)
+                if (store.outbox.hasRoom()) store.pendantAlerts.saved(true)
+            }
         }
     }
 }

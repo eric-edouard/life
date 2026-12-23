@@ -14,8 +14,27 @@ object OmiGatt {
     val storageControl: UUID = UUID.fromString("30295781-4301-EABD-2904-2849ADFEAE43")
     val timeService: UUID = UUID.fromString("19B10030-E8F2-537E-4F6C-D104768A1214")
 
+    val batteryService: UUID = UUID.fromString("0000180F-0000-1000-8000-00805F9B34FB")
+
+    /** One byte, 0 to 100. Read at each copy, never subscribed to: it changes every 5 s and would wake the phone. */
+    val batteryLevel: UUID = UUID.fromString("00002A19-0000-1000-8000-00805F9B34FB")
+    val settingsService: UUID = UUID.fromString("19B10010-E8F2-537E-4F6C-D104768A1214")
+
+    /** One byte: 1 charging, 0 not (`transport.c`). */
+    val charging: UUID = UUID.fromString("19B10013-E8F2-537E-4F6C-D104768A1214")
+
     /** Epoch seconds, a little-endian UInt32. The ring writes nothing until the clock is set. */
     val timeWrite: UUID = UUID.fromString("19B10031-E8F2-537E-4F6C-D104768A1214")
+}
+
+data class OmiBattery(val percent: Int, val isCharging: Boolean?) {
+    companion object {
+        /** Null when `level` isn't a level; charging null when it isn't one of its two values. */
+        fun of(level: ByteArray?, charging: ByteArray?): OmiBattery? {
+            val percent = level?.singleOrNull()?.toInt()?.takeIf { it in 0..100 } ?: return null
+            return OmiBattery(percent, when (charging?.singleOrNull()?.toInt()) { 0 -> false; 1 -> true; else -> null })
+        }
+    }
 }
 
 /** Ring commands, written with response to `OmiGatt.storageControl`. CLEAR (0x13) is deliberately not representable. */

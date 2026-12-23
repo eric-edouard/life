@@ -138,17 +138,17 @@ equivalents come from platform knowledge, not a docs check: confirm each API aga
 
 | Id | Feature | iOS source | Calls | Now | Android way | iPhone assumption |
 | --- | --- | --- | --- | --- | --- | --- |
-| C89 | Recording stopped by itself | `Kit/Incidents/IncidentReducer.swift`, `Life/Pendant/IncidentNotifier.swift` | | missing | "Pendant" channel | |
-| C90 | A pause or resume did not work | same | | missing | same | |
-| C91 | The phone could not save audio | same | | partial: status line only | same, high importance | |
-| C92 | Audio needs a decision, cleared once decided | same | | missing | same | |
-| C93 | Pendant storage nearly full, at a chosen level | same | | missing | same | |
-| C94 | Phone storage low | same | | missing | same | |
-| C95 | No contact for a day | same | | missing | WorkManager or an inexact alarm, survives a reboot | |
-| C96 | Pendant battery low, at a chosen level, once per discharge | same | | missing | same channel | |
-| C97 | Paused or resumed on the pendant itself, never for changes made in the app | `Kit/Incidents/PendantChanges.swift` | | missing | same | |
-| C98 | Disconnected for 10 min, and back, with how much is left to copy | same | | missing | same | |
-| C99 | Alerts clear themselves once fixed, and open the Pendant screen | `IncidentNotifier.swift`, `Wire/NotificationRoute.swift` | | missing | Cancel by id, deep link | |
+| C89 | Recording stopped by itself | `Kit/Incidents/IncidentReducer.swift`, `Life/Pendant/IncidentNotifier.swift` | | Limitless only: an Omi never says it paused or stopped | "Pendant" channel | |
+| C90 | A pause or resume did not work | same | | Limitless only: an Omi never says it paused or stopped | same | |
+| C91 | The phone could not save audio | same | | present for Omi | same, high importance | |
+| C92 | Audio needs a decision, cleared once decided | same | | Limitless only: Omi records pass raw | same | |
+| C93 | Pendant storage nearly full, at a chosen level | same | | partial: at the level kept in Life, off included; no choice on this phone yet | same | |
+| C94 | Phone storage low | same | | present for Omi | same | |
+| C95 | No contact for a day | same | | present for Omi | WorkManager or an inexact alarm, survives a reboot | |
+| C96 | Pendant battery low, at a chosen level, once per discharge | same | | partial: at the level kept in Life, off included; no choice on this phone yet | same channel | |
+| C97 | Paused or resumed on the pendant itself, never for changes made in the app | `Kit/Incidents/PendantChanges.swift` | | Limitless only: an Omi never says it paused or stopped | same | |
+| C98 | Disconnected for 10 min, and back, with how much is left to copy | same | | present for Omi | same | |
+| C99 | Alerts clear themselves once fixed, and open the Pendant screen | `IncidentNotifier.swift`, `Wire/NotificationRoute.swift` | | partial: clear themselves, open the app and not yet the Pendant screen | Cancel by id, deep link | |
 
 ## 9. Push notifications
 
