@@ -1023,10 +1023,20 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     #expect(await store.chatHolding(msg(9))?.chat == nil)
     life.paged = { _ in throw MCPError.unreachable }
     #expect(await store.chatHolding(msg(3))?.chat == nil)
-    let asked = life.pageAsks.withLock { $0.count }
+}
+
+/// Case `message-link-opens-chat`: only a source Messaging's list names may have a chat page, told with no read; mail,
+/// a list never read and no way to Life stay evidence at once.
+@Test @MainActor func onlyAListedSourceInReachHasAChatPage() async throws {
+    let life = FakeLife()
+    let store = quietMessaging(life)
+    #expect(!store.hasChatPage(for: msg(1)))
+    await store.list.refresh()
+    #expect(store.hasChatPage(for: msg(1)))
+    #expect(!store.hasChatPage(for: MessageRef("msg:mail|mail:made-up")!))
     store.isOutOfReach = { true }
-    #expect(await store.chatHolding(msg(3))?.chat == nil)
-    #expect(life.pageAsks.withLock { $0.count } == asked)
+    #expect(!store.hasChatPage(for: msg(1)))
+    #expect(life.pageAsks.withLock { $0.isEmpty })
 }
 
 /// A page opened around a message it can't show says so (the app puts its evidence there instead), and a jump to one

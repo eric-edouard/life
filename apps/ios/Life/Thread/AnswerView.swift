@@ -1,3 +1,4 @@
+import LifeMessaging
 import LifeNavigation
 import LifeThreadState
 import LifeUI
@@ -47,7 +48,7 @@ struct AnswerView: View {
 
     @Environment(\.designCatalog) private var catalog
     @Environment(\.openURL) private var openURL
-    @Environment(\.openMessage) private var openMessage
+    @Environment(MessagingStore.self) private var messaging: MessagingStore?
     @Environment(ThreadRequests.self) private var cards: ThreadRequests?
     /// An unrecognized `life:` link tapped in a part unfolds as plain text under it.
     @State private var unfolded: [Int: String] = [:]
@@ -137,16 +138,12 @@ struct AnswerView: View {
         }
         // Resolve destination once: whole matters, profiles, held asks, and card refs (`dec_…`, even before
         // the thread refresh lands) open full-screen; evidence unfolds inline.
-        if LifeRefPage.opensFullScreenFromAnswer(ref, hasHeldAsk: cards?.ask(ref) != nil) {
+        let hasChatPage = MessageRef(ref).map { messaging?.hasChatPage(for: $0) == true } == true
+        if hasChatPage || LifeRefPage.opensFullScreenFromAnswer(ref, hasHeldAsk: cards?.ask(ref) != nil) {
             openURL(url)
             return .handled
         }
-        let unfold = { @MainActor in Motion.animate { unfolded[part] = unfolded[part] == ref ? nil : ref } }
-        if let message = MessageRef(ref), let openMessage, unfolded[part] != ref {
-            openMessage(message, unfold)
-        } else {
-            unfold()
-        }
+        Motion.animate { unfolded[part] = unfolded[part] == ref ? nil : ref }
         return .handled
     }
 }

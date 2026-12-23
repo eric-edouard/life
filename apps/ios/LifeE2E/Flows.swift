@@ -57,11 +57,12 @@ import XCTest
     }
 }
 
-/// MS2: a `msg:` link in an answer opens its chat page on the message, in Messaging; one no chat page shows (mail) is
-/// still evidence (one `fetch`), on Life.
+/// MS2: a `msg:` link in an answer opens its chat page on the message, in Messaging (once its list is read, which names
+/// the sources with chat pages); a mail's is still evidence (one `fetch`), on Life, with no chat read.
 @MainActor final class MS2MessageLinkOpensItsChatTests: FlowTest {
     func testAMessageLinkOpensItsChat() {
         launch("MS2")
+        poll("the list read") { self.calls().contains { $0["tool"] as? String == "read_chat_list" } }
         askLife()
         let link = app.links["in her message"]
         appears(link, "the message's link")
@@ -72,12 +73,14 @@ import XCTest
 
     func testAMailLinkOpensEvidence() {
         launch("MS2")
+        poll("the list read") { self.calls().contains { $0["tool"] as? String == "read_chat_list" } }
         askLife()
         let link = app.links["by mail"]
         appears(link, "the mail's link")
         link.tap()
         poll("the message read") { self.calls().contains { $0["tool"] as? String == "fetch" } }
         XCTAssertFalse(element(AID.chatPage).exists, "no chat page")
+        XCTAssertFalse(calls().contains { $0["tool"] as? String == "read_messaging_chat_page" }, "no chat read")
         XCTAssertTrue(answers().isEmpty)
     }
 }
