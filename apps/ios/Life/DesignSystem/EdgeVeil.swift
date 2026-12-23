@@ -34,6 +34,37 @@ struct EdgeVeil: View {
     }
 }
 
+extension View {
+    /// What scrolls under the header fades into it along the whole of it (`EdgeVeil`), in place of the system's soft edge,
+    /// which is over in a few points (the owner, 23 Dec 2026: "more progression").
+    func veiledUnderHeader() -> some View { modifier(VeiledUnderHeader()) }
+}
+
+private struct VeiledUnderHeader: ViewModifier {
+    /// Something passes under it: at rest what stands first under the header stays sharp.
+    @State private var isScrolledUnder = false
+
+    func body(content: Content) -> some View {
+        content
+            .scrollEdgeEffectHidden(true, for: .top)
+            .onScrollGeometryChange(for: Bool.self) {
+                $0.contentOffset.y + $0.contentInsets.top > Metrics.Spacing.xs
+            } action: { _, isUnder in
+                isScrolledUnder = isUnder
+            }
+            .overlay {
+                GeometryReader { room in
+                    EdgeVeil(edge: .top)
+                        .frame(height: room.safeAreaInsets.top + Metrics.CompactTab.veilRise)
+                        .offset(y: -room.safeAreaInsets.top)
+                        .opacity(isScrolledUnder ? 1 : 0)
+                        .motion(Motion.standard, value: isScrolledUnder)
+                }
+                .allowsHitTesting(false)
+            }
+    }
+}
+
 /// The system's blur alone, held part of the way in: its radius is a share of a whole material's, its tint left out.
 private struct ClearBlur: UIViewRepresentable {
     let share: Double

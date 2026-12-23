@@ -104,7 +104,7 @@ public enum Metrics {
         public static let rowFace: CGFloat = 52
         public static let badge: CGFloat = 16
         /// How much of the next network's badge each one covers.
-        public static let badgeOverlap: CGFloat = 8
+        public static let badgeOverlap: CGFloat = 5
         public static let stackedFace: CGFloat = 20
         public static let headFace: CGFloat = 28
         /// A lifted message's menu.
@@ -378,7 +378,7 @@ public enum Metrics {
         /// From the pill to the screen's edge.
         public static let edge: CGFloat = 26
         /// How far above their room the blur behind them starts, so it has no edge of its own: the field's middle.
-        public static let veilRise: CGFloat = 36
+        public static let veilRise: CGFloat = 64
         /// The blurs behind them, one over the other: how much of the system's each is, and where on the way to the
         /// edge it comes in.
         public static let blurs = [

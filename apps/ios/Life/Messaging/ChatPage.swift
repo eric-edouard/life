@@ -296,6 +296,7 @@ struct ChatPage: View {
             place.frames = [:]
         }
         .scrollDisabled(focus != nil)
+        .veiledUnderHeader()
         .overlay(alignment: .bottom) { newPill }
     }
 

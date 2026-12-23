@@ -10,32 +10,17 @@ struct MessagingTab: View {
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(LifeStore.self) private var life
     @Environment(MessagingStore.self) private var messaging
-    /// Chats passing under the bar.
-    @State private var isScrolledUnder = false
 
     var body: some View {
         PageRouter(path: Bindable(door).messagingPath) {
             ChatListScreen(list: messaging.list)
-                .onScrollGeometryChange(for: Bool.self) {
-                    $0.contentOffset.y + $0.contentInsets.top > Metrics.Spacing.xs
-                } action: { _, isUnder in
-                    isScrolledUnder = isUnder
-                }
+                .veiledUnderHeader()
                 .toastsUnderHeader()
                 .environment(\.isTopLayer, door.isTopLayer(nil, in: .messaging))
                 // Always in place: the title and the pills rest at the same height on every visit.
                 .safeAreaBar(edge: .top, spacing: Metrics.Spacing.zero) {
                     VStack(spacing: Metrics.Spacing.zero) { if hasFilter { filterRow.appears(Motion.fade) } }
                         .motion(Motion.standard, value: hasFilter)
-                        // The system's soft edge ends with the bar, so names passed sharp between the filters: they are gone
-                        // before they get there (the owner, 23 Dec 2026).
-                        .background {
-                            EdgeVeil(edge: .top)
-                                .padding(.bottom, -Metrics.CompactTab.veilRise)
-                                .ignoresSafeArea(edges: .top)
-                                .opacity(isScrolledUnder ? 1 : 0)
-                                .motion(Motion.standard, value: isScrolledUnder)
-                        }
                 }
                 .navigationTitle(GlanceCopy.messaging)
                 // Small in every state. A large one folds, which changes the bar's height over the pills, and the list trembled
