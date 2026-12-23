@@ -812,7 +812,7 @@ jobs:
       - name: Gather the logs
         if: always()
         run: |
-          $life = Join-Path $env:RUNNER_TEMP 'Life Messaging Proof/Life'
+          $life = Join-Path $env:RUNNER_TEMP 'José Test/Life'
           foreach ($log in @(Get-ChildItem $life -Recurse -File -Include '*.log', '*.jsonl', '*.out', '*.err' -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match '\\(Logs|log|logs|bridges)\\' -and $_.FullName -notmatch '\\\.venv\\' })) {
             $to = Join-Path $env:RUNNER_TEMP ('messaging' + $log.FullName.Substring($life.Length))
             New-Item -ItemType Directory -Force -Path (Split-Path $to) | Out-Null
