@@ -18,7 +18,6 @@ import {
 } from "../../../wire/overview";
 import { localKey } from "../../connector/local-key";
 import type { SetupRunner } from "../../platform/children";
-import { WINDOWS_HOST } from "../../platform/host-platform-windows";
 import { whatsappLive } from "../../platform/whatsapp-live";
 import { createSetupReporter } from "../../setup/setup-reporting";
 import { serveSetup } from "../setup-server";
@@ -306,13 +305,9 @@ test("every action does what Windows already has for it, and refuses the rest in
   }
   expect(
     await press({ account: null, kind: "sign_in", with: "linkedin" })
-  ).toEqual(
-    WINDOWS_HOST.setupPage("messaging")
-      ? { page: "messaging" }
-      : {
-          why: "Connect it on your iPhone: Settings → Phone → More → Messaging networks.",
-        }
-  );
+  ).toEqual({
+    why: "Connect it on your iPhone: Settings → Phone → More → Messaging networks.",
+  });
   expect(await press({ kind: "run", args: ["uninstall"] })).toBe(400);
   expect(host.ran).toHaveLength(ran);
 

@@ -116,11 +116,9 @@ export function overviewActions({
           return { page: "sources" };
         }
         if (does.with !== "google" || does.account === null) {
-          return WINDOWS_HOST.setupPage("messaging")
-            ? { page: "messaging" }
-            : {
-                why: "Connect it on your iPhone: Settings → Phone → More → Messaging networks.",
-              };
+          return {
+            why: "Connect it on your iPhone: Settings → Phone → More → Messaging networks.",
+          };
         }
         return GOOGLE_ACCOUNT.test(does.account)
           ? await setUp(
