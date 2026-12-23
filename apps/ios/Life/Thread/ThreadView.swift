@@ -554,15 +554,19 @@ struct ThreadView: View {
             resolveRefusedVoiceCandidates()
         }
         .task(id: thread.nextRingEnd) {
-            guard let end = thread.nextRingEnd else { return }
-            // Just past it, so the ring reads as over.
-            do { try await Task.sleep(for: .seconds(end.timeIntervalSinceNow + 0.5)) } catch { return }
-            thread.leaveOverRings()
+            await waitForRingEnd()
         }
         .task(id: visualMeasure) {
             await measureVisuals()
         }
         .timesFirstRender("thread", ready: cards.read.value != nil, rows: thread.entries.count)
+    }
+
+    private func waitForRingEnd() async {
+        guard let end = thread.nextRingEnd else { return }
+        // Just past it, so the ring reads as over.
+        do { try await Task.sleep(for: .seconds(end.timeIntervalSinceNow + 0.5)) } catch { return }
+        thread.leaveOverRings()
     }
 
     private func measureVisuals() async {

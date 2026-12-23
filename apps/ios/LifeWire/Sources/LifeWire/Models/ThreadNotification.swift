@@ -27,8 +27,11 @@ public struct ThreadNotification: Sendable, Equatable {
 
     /// The ring kept on a reminder's notification, else nil.
     public static func reminder(in userInfo: [AnyHashable: Any]) -> ThreadWireEntry.Reminder? {
-        (userInfo[reminderKey] as? String).flatMap {
-            try? JSONDecoder.json().decode(ThreadWireEntry.Reminder.self, from: Data($0.utf8))
+        guard let text = userInfo[reminderKey] as? String else { return nil }
+        do {
+            return try JSONDecoder.json().decode(ThreadWireEntry.Reminder.self, from: Data(text.utf8))
+        } catch {
+            return nil
         }
     }
 
@@ -75,10 +78,16 @@ public struct ThreadNotification: Sendable, Equatable {
         if let reminder = entry.reminder {
             let said = entry.answer ?? ""
             let rest = said.hasPrefix(reminder.title) ? String(said.dropFirst(reminder.title.count)) : said
+            let encoded: String?
+            do {
+                encoded = String(bytes: try JSONEncoder().encode(reminder), encoding: .utf8)
+            } catch {
+                encoded = nil
+            }
             return Self(
                 kind: "thread.answered", entryId: entry.id, title: reminder.title,
                 body: clipped(plainPreview(of: rest), to: previewLimit),
-                reminder: (try? JSONEncoder().encode(reminder)).flatMap { String(bytes: $0, encoding: .utf8) })
+                reminder: encoded)
         }
 
         // Direct answer or own error always takes precedence over a shared steered reply.

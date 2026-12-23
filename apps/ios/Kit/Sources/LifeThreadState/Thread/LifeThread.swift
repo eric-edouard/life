@@ -1345,7 +1345,14 @@ public final class LifeThread {
     /// His Done or Later on a ring, from the thread or its notification: shown once Life holds it, else nothing changed.
     public func answerReminder(_ answer: ReminderAnswer, paired: PairedLife?) async -> Bool {
         let pairing = currentPairing
-        guard let paired, (try? await api.answerReminder(answer, for: paired.target)) == true else { return false }
+        guard let paired else { return false }
+        let answered: Bool
+        do {
+            answered = try await api.answerReminder(answer, for: paired.target)
+        } catch {
+            return false
+        }
+        guard answered else { return false }
         guard pairing == currentPairing else { return true }
         if let at = wire.firstIndex(where: { $0.reminder?.id == answer.id && $0.reminder?.ring == answer.ring }) {
             wire[at].reminder?.state = answer.answer == .done ? .done : .later
