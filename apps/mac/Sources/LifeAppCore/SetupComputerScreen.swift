@@ -62,9 +62,9 @@ extension Setup {
         isSavingScreen = true
         defer { isSavingScreen = false }
         if isScreenChosen, nextPart == nil {
-            // His calls are heard only through the computer's sound; a microphone he refused leaves the other side.
-            let listens = isAllowed(.screen)
-            guard await writeListening(listens) else { return }
+            // His calls are heard and his screen read only through that one permission; a microphone he refused leaves the
+            // other side of a call.
+            guard await writeRemembering(isAllowed(.screen)) else { return }
             leaveScreen()
             return
         }
@@ -92,14 +92,18 @@ extension Setup {
         if !isScreenAlone {
             isSavingScreen = true
             defer { isSavingScreen = false }
-            guard await writeSetting("host.screenOnPhone", false), await writeListening(false) else { return }
+            guard await writeSetting("host.screenOnPhone", false), await writeRemembering(false) else { return }
         }
         leaveScreen()
     }
 
-    private func writeListening(_ on: Bool) async -> Bool {
-        if (listensToCalls == true) == on { return true }
-        return await writeSetting("voice.listensToCalls", on)
+    /// What it remembers: his calls, and the words on his screen.
+    private func writeRemembering(_ on: Bool) async -> Bool {
+        for (key, isOn) in [("voice.listensToCalls", listensToCalls), ("screen.remembersWords", remembersWords)]
+        where (isOn == true) != on {
+            guard await writeSetting(key, on) else { return false }
+        }
+        return true
     }
 
     private func leaveScreen() {

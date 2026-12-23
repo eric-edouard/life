@@ -196,9 +196,14 @@ export async function readMacStepStatuses(
         return power?.isGranted === true ? "done" : "needed";
       }
       case "computer_screen": {
-        // Off is his choice, and a hand or voice he refused leaves only its own part off: neither is asked for again. On
-        // without the screen's permission shows nothing at all.
-        return currentSettings.host?.screenOnPhone === true &&
+        // Off is his choice, and a hand or voice he refused leaves only its own part off: neither is asked for again. Any
+        // of the three he turned on, without the screen's permission (never given, or lapsed), does nothing at all.
+        const { host, screen, voice } = currentSettings;
+        return [
+          host?.screenOnPhone,
+          screen?.remembersWords,
+          voice?.listensToCalls,
+        ].includes(true) &&
           access !== undefined &&
           access.statuses.screen_recording !== "done"
           ? "needed"

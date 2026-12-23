@@ -311,7 +311,8 @@ test("the computer's screen asks for the Mac only when it is on and can show not
   const helper = join(LIFE_STATE_DIR, "fake-eventkit-screen");
   const statusWith = async (
     screenOnPhone: boolean | undefined,
-    screen: string
+    screen: string,
+    on: Record<string, unknown> = {}
   ) => {
     writeFileSync(
       helper,
@@ -323,7 +324,7 @@ test("the computer's screen asks for the Mac only when it is on and can show not
       steps,
       Date.parse("2026-12-23T10:00:00Z"),
       Settings.parse(
-        screenOnPhone === undefined ? {} : { host: { screenOnPhone } }
+        screenOnPhone === undefined ? on : { host: { screenOnPhone } }
       )
     );
     return statuses.get("computer_screen");
@@ -336,6 +337,13 @@ test("the computer's screen asks for the Mac only when it is on and can show not
     expect(await statusWith(false, "missing")).toBe("done");
     expect(await statusWith(true, "missing")).toBe("needed");
     expect(await statusWith(true, "done")).toBe("done");
+    // Macs set up before the page: what he turned on in Settings needs the same permission.
+    for (const on of [
+      { screen: { remembersWords: true } },
+      { voice: { listensToCalls: true } },
+    ]) {
+      expect(await statusWith(undefined, "missing", on)).toBe("needed");
+    }
   } finally {
     delete process.env.LIFE_EVENTKIT;
     rmSync(helper, { force: true });

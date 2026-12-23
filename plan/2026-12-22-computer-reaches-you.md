@@ -93,7 +93,7 @@ One small native helper per platform, `life-screen`, does what only native code 
 
 ### Screen words
 
-- One table in the existing `screen.sqlite`: when, app, window title, address and words read by the system's own text
+- One table in the existing `screen.sqlite` (his yes, 23 Dec 2026): when, app, window title and words (no address column: a browser shows it, so the words hold it) read by the system's own text
   recognition. The picture is dropped at once.
 - **Searchable, never a unit.** They stay out of `Descriptor.read`, units and episodes (Screen Time itself is read by the
   episodes model). One search and fetch door applies his deletions and hidden sources. No model reads them in the background, so there is no cost, no new
@@ -134,7 +134,7 @@ suggested. C5 also waits for his OK on the table, C2 for his OK on the page.
 ## Milestones
 
 - [ ] See and control from the phone, Mac · C1
-- [ ] Setup page and "See my computer" on a card, Mac · C2
+- [x] Setup page and "See my computer" on a card, Mac and Windows · C2 (23 Dec; Windows leaves out finding things on the screen until C5's Windows half)
 - [ ] The same two on Windows · C3
 - [ ] Call sound, Mac then Windows · C4
 - [ ] Screen words, Mac then Windows · C5

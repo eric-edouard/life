@@ -28,12 +28,16 @@ import Testing
 
     var screenOnPhone: Bool? { settings["host.screenOnPhone"] }
     var listensToCalls: Bool? { settings["voice.listensToCalls"] }
+    var remembersWords: Bool? { settings["screen.remembersWords"] }
     var asked: [String] { replay.ran.filter { $0.starts(with: ["computer-screen", "ask"]) }.compactMap(\.last) }
 
     private func publish() {
         let host = screenOnPhone.map { "\"screenOnPhone\":\($0)" } ?? ""
         let voice = listensToCalls.map { "\"listensToCalls\":\($0)" } ?? ""
-        replay.replies["settings"] = (0, "{\"sources\":[],\"host\":{\(host)},\"voice\":{\(voice)}}", "")
+        let screen = remembersWords.map { "\"remembersWords\":\($0)" } ?? ""
+        replay.replies["settings"] = (
+            0, "{\"sources\":[],\"host\":{\(host)},\"voice\":{\(voice)},\"screen\":{\(screen)}}", ""
+        )
         let read = access.map { "\"\($0.key)\":\"\($0.value)\"" }.joined(separator: ",")
         replay.replies["computer-screen status"] = (0, "{\(read)}", "")
     }
@@ -66,7 +70,7 @@ import Testing
         await setup.refresh()
         #expect(mac.listensToCalls == nil && !setup.canLeaveScreenOff)
         await setup.answerScreen()
-        #expect(mac.listensToCalls == true && setup.step == .you)
+        #expect(mac.listensToCalls == true && mac.remembersWords == true && setup.step == .you)
     }
 
     @Test(
@@ -84,8 +88,9 @@ import Testing
         #expect(mac.asked == ScreenPart.allCases.map(\.rawValue) && setup.screenAnswer == "Continue")
         await setup.answerScreen()
         #expect(setup.step == .you && mac.screenOnPhone == true && mac.asked.count == 3)
-        // Calls are heard through the computer's sound alone: only that one refused leaves them off.
+        // Calls and the screen's words come through the screen's permission alone: only that one refused leaves them off.
         #expect((mac.listensToCalls == true) == (refused != .screen))
+        #expect((mac.remembersWords == true) == (refused != .screen))
     }
 
     @Test("setup-screen-not-now: Not now leaves all of it off, moves on, and asks macOS nothing")
@@ -95,6 +100,7 @@ import Testing
         defer { mac.replay.supervisor.stop(); setup.pause() }
         await setup.leaveScreenOff()
         #expect(setup.step == .you && mac.screenOnPhone == false && mac.listensToCalls != true && mac.asked.isEmpty)
+        #expect(mac.remembersWords != true)
     }
 
     @Test("setup-screen-reopen: macOS' Quit & Reopen comes back to the page, at the next missing part")

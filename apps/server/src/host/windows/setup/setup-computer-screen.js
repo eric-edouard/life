@@ -20,7 +20,8 @@ const S = /** @type {ScreenState} */ (/** @type {unknown} */ (setupState));
 const PARTS = [
   {
     id: "screen_recording",
-    line: "See your screen from anywhere, and find things again",
+    // "And find things again" waits for Windows to read the screen's words: only a Mac does (`readsScreenWords`).
+    line: "See your screen from anywhere",
     next: "Turn it on",
     off: "Off: no screen on your phone, and no calls remembered",
     title: "Screen and computer sound",
@@ -78,7 +79,7 @@ function row({ id, line, off, title }) {
 const SCENE = `<div aria-label="A computer is stuck on a check. The phone shows it, one tap solves it, and Life carries on." class="reach" role="img"><div class="mac"><div class="lights"><i></i><i></i><i></i></div><div class="check"><span class="box"><b>✓</b></span>I’m not a robot</div><div class="line"><span class="a">Life needs you here</span><span class="b">Table booked for 8:00</span></div></div><div class="phone"><p>Your computer needs you</p><div class="mini"><span class="box"><b>✓</b></span>Not a robot</div><div class="tap"></div></div></div>`;
 
 const page = () =>
-  `${SCENE}<h2 class="q reach-title">Let your computer reach you</h2><p class="lead reach-lead">When something needs you, see your screen on your phone and take care of it from there. Life also remembers your calls and what you worked on.</p><ul class="tile reach-rows">${PARTS.map(row).join("")}</ul><div class="priv">Only your phone can see your screen. Life keeps the words, never pictures. They stay on your computer, and only the AI you chose reads them. Other people on a call aren’t told.</div>${whyLine(S.saveWhy)}`;
+  `${SCENE}<h2 class="q reach-title">Let your computer reach you</h2><p class="lead reach-lead">When something needs you, see your screen on your phone and take care of it from there. Life also remembers your calls.</p><ul class="tile reach-rows">${PARTS.map(row).join("")}</ul><div class="priv">Only your phone can see your screen. Life keeps the words, never pictures. They stay on your computer, and only the AI you chose reads them. Other people on a call aren’t told.</div>${whyLine(S.saveWhy)}`;
 
 /**
  * @param {{

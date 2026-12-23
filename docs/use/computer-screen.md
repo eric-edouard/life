@@ -1,7 +1,7 @@
 # See your computer from your iPhone
 
-How-to: open your computer's screen on your paired iPhone, then tap and type on it. On a Mac, macOS asks you once; a
-Windows PC needs only step 1.
+How-to: open your computer's screen on your paired iPhone, then tap and type on it. If you chose **Turn it on** when you
+set Life up, or on a Windows PC, step 1 is enough.
 
 1. On your iPhone, open Life, then **Settings → Your Mac → See my computer → Open** (**Your computer** on
    Windows).
@@ -21,6 +21,11 @@ Windows PC needs only step 1.
 While your iPhone watches, an iPhone sign is in your Mac's menu bar, or by the clock on Windows (under the **^** if you
 don't see it), where Windows also draws a border around the display. Choose **Stop** there to end it at once. It also ends
 when you close it, leave the app, lock your computer or open it on another phone.
+
+When something on your computer needs you, like a check that you are human, Life's card on your iPhone can offer **See my
+computer**. It opens the same screen; the card is still there when you come back.
+
+To turn it off, open **Settings → Your Mac → Screen on your phone**.
 
 Life keeps nothing of what you see or type, only that you looked and for how long. The picture goes straight from your
 computer to your iPhone, encrypted between the two.

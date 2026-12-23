@@ -34,6 +34,7 @@ import {
   isFinished,
   isYouConfirmed,
   LANGS,
+  creditsDone,
   live,
   memoryLanguage,
   nextStep,
@@ -204,7 +205,9 @@ async function readState(quick = false) {
     handlers.openExplicitStep("backup");
   }
 }
-/** Memory works on the pick he saved: a sign-in or a payment that landed after its failure, whose old words must go. */
+/** Memory works on the pick he saved: a sign-in or a payment that landed after its failure, whose old words must go.
+ * DeepSeek's needs its credits seen, and says nothing of Claude's sign-in: the first two lines of "Claude and
+ * DeepSeek". */
 function settleFailedAi() {
   const flow = S.flows.ai;
   const ai = /** @type {{ state?: string } | undefined} */ (aiIntegration());
@@ -214,7 +217,9 @@ function settleFailedAi() {
     flow.running !== true &&
     S.needsAI !== true &&
     S.app?.started === true &&
-    ai?.state === "working"
+    ai?.state === "working" &&
+    (!["both", "openrouter"].includes(S.ai) || creditsDone()) &&
+    (S.ai !== "both" || flow.at >= 2)
   ) {
     Object.assign(flow, { done: true, why: "" });
   }

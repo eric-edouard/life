@@ -100,8 +100,9 @@ struct ChatPage: View {
         guard let chat else {
             // Not read yet (or out of reach): the head its row showed, so it never loses its face and network.
             guard let row = heldRow else {
+                let name = presentation.name ?? ""
                 return ChatPageHead(
-                    faces: [], name: presentation.name ?? "", subline: "",
+                    faces: ChatFace.of(nil, name: name).faces, name: name, subline: "",
                     openInfo: { door.open(.chatInfo(presentation.target)) })
             }
             let (faces, more) = ChatFace.of(row.picture, name: row.name)

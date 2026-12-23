@@ -26,6 +26,7 @@ const DOORS: Record<string, string> = {
   "host/status/activity-page.ts": "Activity's lines, cards and task names",
   "host/status/host-activity.ts": "what came in, per source",
   "memory/matters/matter-titles.ts": "a task's name in Life's window",
+  "memory/observer/owner-step-look.ts": "the night's look at owner steps",
   "memory/needs-owner/matter-list.ts":
     "read_matters, read_matter, auto-assignment",
   "memory/reads/changes.ts": "read_observation, read_memory_changes",
@@ -41,6 +42,7 @@ const DOORS: Record<string, string> = {
   "memory/reads/read-person-page.ts": "a person's held units and episodes",
   "memory/people/person-units.ts": "a person's newest units",
   "memory/search/index-rows.ts": "page observation lines (latest)",
+  "memory/search/screen-words-read.ts": "search and fetch: his screen's words",
   "memory/search/search.ts": "search: units, observations, episodes",
   "memory/units/passages.ts": "search's chat and mail passages",
 };

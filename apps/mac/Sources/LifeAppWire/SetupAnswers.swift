@@ -33,6 +33,12 @@ public struct SetupSettings: Decodable, Sendable {
     /// Where the encrypted copy goes, once a backup is set.
     public let backup: Backup?
     public let voice: Voice?
+    public let screen: Screen?
+
+    public struct Screen: Decodable, Sendable {
+        /// Remembers your screen, once he answered.
+        public let remembersWords: Bool?
+    }
 
     public struct Voice: Decodable, Sendable {
         /// Listens to calls, once he answered.
