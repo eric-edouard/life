@@ -40,10 +40,13 @@
     "ruling": "Owner ruling 22 Dec 2026 (\"go, no char limit plan + opus 5.6 review + full send\", plan/2026-12-22-living-pages.md): replaced by v3."
   },
   {
-    "after": ["\"/^[^\\\\s@<>]+@[^\\\\s@<>]+$/\""],
+    "after": [
+      "\"/[^\\\\s@<>()\\\"“”]+@[^\\\\s@<>()\\\"“”]+\\\\.[a-z]{2,}/gi\"",
+      "\"/^[^\\\\s@<>]+@[^\\\\s@<>]+$/\""
+    ],
     "before": ["\"/^[^\\\\s@<>,;]+@[^\\\\s@<>,;]+\\\\.[^\\\\s@<>,;]+$/\""],
     "key": "const:ADDRESS",
-    "ruling": "round-1-unaudited: Wave 4 audit"
+    "ruling": "round-1-unaudited: Wave 4 audit. The computer overview the owner asked for (plan/2026-12-22-computer-overview.md, P1; PR #4733) adds a constant of the same name: it hides mail addresses in overview lines."
   },
   {
     "after": null,
@@ -128,10 +131,10 @@
     "ruling": "W1-ENGINE brief (owner Wave 0 yes): prefix regexes and string refusal tables replaced by typed Refused kinds (core/refused.ts); refusal words byte-identical"
   },
   {
-    "after": null,
+    "after": ["sha256:75a2266b1619f32d"],
     "before": ["{\"no\":\"not done\",\"unsure\":\"may have happened\"}"],
     "key": "const:DONE",
-    "ruling": "W1-ENGINE brief (owner Wave 0 yes): prefix regexes and string refusal tables replaced by typed Refused kinds (core/refused.ts); refusal words byte-identical"
+    "ruling": "W1-ENGINE brief (owner Wave 0 yes): prefix regexes and string refusal tables replaced by typed Refused kinds (core/refused.ts); refusal words byte-identical. The computer overview the owner asked for (plan/2026-12-22-computer-overview.md, P1; PR #4733) adds a constant of the same name: the plain words for each finished step."
   },
   {
     "after": [
@@ -217,13 +220,14 @@
   {
     "after": [
       "\"/\\\\r?\\\\n/\"",
+      "200",
       "{\"answer\":true,\"block\":true,\"block_loading\":true,\"face_id\":true,\"reaction\":true,\"status\":true,\"step\":true,\"thinking\":true,\"words\":true}"
     ],
     "before": [
       "{\"answer\":true,\"block\":true,\"reaction\":true,\"status\":true,\"step\":true,\"thinking\":true,\"words\":true}"
     ],
     "key": "const:LINES",
-    "ruling": "21 Dec 2026 owner pick (plan/2026-12-21-face-id-check.md, Amendment 1, auto-prompt): Ask Life's live answer streams a face_id line so his phone confirms a Face ID check in place. 21 Dec 2026 owner-directed generative UI loading canvas (#4514): Ask Life streams a block_loading line while a visual block is generating."
+    "ruling": "21 Dec 2026 owner pick (plan/2026-12-21-face-id-check.md, Amendment 1, auto-prompt): Ask Life's live answer streams a face_id line so his phone confirms a Face ID check in place. 21 Dec 2026 owner-directed generative UI loading canvas (#4514): Ask Life streams a block_loading line while a visual block is generating. The computer overview the owner asked for (plan/2026-12-22-computer-overview.md, P1; PR #4733) adds a constant of the same name: how many log lines an activity page holds."
   },
   {
     "after": [
@@ -361,11 +365,12 @@
   {
     "after": [
       "\"/^at:(person:[^~]+)~(person:[^~]+)~/\"",
-      "\"/^same:(person:[^~]+)~(person:[^~]+)$/\""
+      "\"/^same:(person:[^~]+)~(person:[^~]+)$/\"",
+      "sha256:6eba95e3c3139f68"
     ],
     "before": ["\"/^[\\\\w-]{1,100}$/\""],
     "key": "const:REF",
-    "ruling": "round-1-unaudited: Wave 4 audit"
+    "ruling": "round-1-unaudited: Wave 4 audit. The computer overview the owner asked for (plan/2026-12-22-computer-overview.md, P1; PR #4733) adds a constant of the same name: it hides ids in overview lines."
   },
   {
     "after": null,
@@ -879,7 +884,7 @@
     "after": ["sha256:7f3698f934921566"],
     "before": ["sha256:ea5da7dc0a50872c"],
     "key": "tool:change_setting",
-    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change The owner's plan of 22 Dec 2026 (plan/2026-12-22-visual-settings.md, PR 2; #4702): `automationLevel` sets how much Life does unasked, under the same rules as its four settings."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change. The owner's plan of 22 Dec 2026 (plan/2026-12-22-visual-settings.md, PR 2; #4702): `automationLevel` sets how much Life does unasked, under the same rules as its four settings."
   },
   {
     "after": null,
@@ -897,7 +902,7 @@
     "after": ["sha256:bfc529e4b4365895"],
     "before": ["sha256:d317b64fa64b8c2f"],
     "key": "tool:read_instructions",
-    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change The owner's plan of 22 Dec 2026 (plan/2026-12-22-visual-settings.md, PR 6): lines carry `understood`."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change. The owner's plan of 22 Dec 2026 (plan/2026-12-22-visual-settings.md, PR 6): lines carry `understood`."
   },
   {
     "after": [
@@ -917,13 +922,13 @@
     "after": ["sha256:02c82ea52d0534e9"],
     "before": ["sha256:23ab59a65427799d"],
     "key": "tool:read_matter",
-    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30 The owner approved the five fixes of plan/2026-12-22-agent-context.md on 22 Dec 2026 (\"ALL YES\"; PR #4650): an agent reads a matter's body and steps once each, and the help says what it leaves out."
+    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30. The owner approved the five fixes of plan/2026-12-22-agent-context.md on 22 Dec 2026 (\"ALL YES\"; PR #4650): an agent reads a matter's body and steps once each, and the help says what it leaves out."
   },
   {
     "after": ["sha256:77763e3608085af9"],
     "before": ["sha256:f434193b30d825f6"],
     "key": "tool:read_matters",
-    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30 The owner approved the five fixes of plan/2026-12-22-agent-context.md on 22 Dec 2026 (\"ALL YES\"; PR #4650): `lastStep` is new, and an agent gets people as `ref` and `name`, without what only a screen draws."
+    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30. The owner approved the five fixes of plan/2026-12-22-agent-context.md on 22 Dec 2026 (\"ALL YES\"; PR #4650): `lastStep` is new, and an agent gets people as `ref` and `name`, without what only a screen draws."
   },
   {
     "after": ["sha256:12a803469192b874"],
@@ -1045,13 +1050,14 @@
   },
   {
     "after": [
+      "sha256:8353303a22e3d2c2",
       "{\"agent\":true,\"done\":true,\"fix\":true,\"requestForOwner\":true,\"setting\":true}"
     ],
     "before": [
       "{\"agent\":true,\"decision\":true,\"done\":true,\"fix\":true,\"setting\":true}"
     ],
     "key": "const:ACTS",
-    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Use the agent service actor, command, settings, paths and MCP namespace."
+    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Use the agent service actor, command, settings, paths and MCP namespace. The computer overview the owner asked for (plan/2026-12-22-computer-overview.md, P1; PR #4733) adds a constant of the same name: the plain words for each thing Life did."
   },
   {
     "after": ["\"agent:\""],
@@ -1060,13 +1066,10 @@
     "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Use the agent service actor, command, settings, paths and MCP namespace. Owner ruling 18 Dec 2026 (.claude/rules/agent-service.md, no legacy): agents' processes are grouped under the one embedded T3 server, no longer by a per-agent id"
   },
   {
-    "after": [
-      "\"/&&|\\\\|\\\\||[;|\\\\n()`]|(?<!>)&(?!>)/\"",
-      "[\"agent-service\",\"archive\",\"chat-sync\",\"gateway\",\"memory\",\"watch\"]"
-    ],
+    "after": ["\"/&&|\\\\|\\\\||[;|\\\\n()`]|(?<!>)&(?!>)/\""],
     "before": ["[\"archive\",\"desk\",\"gateway\",\"memory\",\"watch\"]"],
     "key": "const:COMMANDS",
-    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13) and owner approval (2026-12-17) to track life chat-sync separately as life.chat-sync."
+    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13) and owner approval (2026-12-17) to track life chat-sync separately as life.chat-sync. The separation-of-concerns plan the owner asked for (plan/2026-12-22-separation-of-concerns.md, M5; PR #4736) deletes the CLI's own set of process names: they come from the one table in core/life-processes.ts."
   },
   {
     "after": ["\"agent_service\""],
@@ -1592,13 +1595,17 @@
     "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
   },
   {
-    "after": ["\"/\\\\b(404|410)\\\\b/\"", "\"/not found|404/i\""],
+    "after": [
+      "\"/\\\\b(404|410)\\\\b/\"",
+      "\"/no such file|not mounted|does not exist|unable to open config|enoent|can't be reached/i\"",
+      "\"/not found|404/i\""
+    ],
     "before": [
       "\"/is no longer available/\"",
       "[\"agents\",\"notifications\",\"aura\"]"
     ],
     "key": "const:GONE",
-    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
+    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026). The computer overview the owner asked for (plan/2026-12-22-computer-overview.md, P1; PR #4733) adds a constant of the same name: it tells a missing file or disk from another failure."
   },
   {
     "after": null,
