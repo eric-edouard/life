@@ -55,8 +55,7 @@ import {
   isChatMessageTouched,
 } from "../../memory/corrections/chat-deletions";
 import { deletionsNow } from "../../memory/corrections/corrections";
-import type { Deletions } from "../../memory/corrections/deletions";
-import { isGone, NO_DELETIONS } from "../../memory/corrections/deletions";
+import { NO_DELETIONS } from "../../memory/corrections/deletions";
 import {
   APPOINTMENT_EVENTS,
   APPOINTMENTS,

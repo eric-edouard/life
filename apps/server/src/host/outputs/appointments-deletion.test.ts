@@ -30,15 +30,6 @@ withFakeCalendar();
 const FIRST = "obs_000000000001";
 const SECOND = "obs_000000000002";
 
-const ofMessage = (id: string) => ({
-  at: ARRIVAL_AT,
-  chat: "chat-1",
-  fromMe: false,
-  id,
-  sender: "Kit",
-  source: "whatsapp" as const,
-});
-
 let observations: { mockRestore: () => void };
 
 beforeEach(() => {
@@ -52,7 +43,13 @@ beforeEach(() => {
           date: "2031-03-10",
           id,
           importance: 1,
-          madeBy: { engine: "codex", model: "m", prompt: "p", run: "r" },
+          madeBy: {
+            engine: "codex",
+            model: "m",
+            prompt: "p",
+            run: "r",
+            unitHash: "h",
+          },
           modality: "plan",
           quote: "see you then",
           schemaVersion: 1,
