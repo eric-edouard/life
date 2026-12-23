@@ -11,6 +11,8 @@ import android.bluetooth.BluetoothProfile
 import android.bluetooth.BluetoothStatusCodes
 import android.content.Context
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
@@ -38,6 +40,19 @@ class GattLink private constructor(private val gatt: BluetoothGatt, private val 
         val found = find(service, characteristic)
         gatt.setCharacteristicNotification(found, true)
         written { gatt.writeDescriptor(found.getDescriptor(CLIENT_CONFIG), BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE) }
+    }
+
+    /** What `characteristic` notifies goes to `heard` alone, on Android's own thread. Nothing comes where the pendant has none, or
+     * refuses: that costs no copy its link. */
+    suspend fun hear(service: UUID, characteristic: UUID, heard: (ByteArray) -> Unit) {
+        if (gatt.getService(service)?.getCharacteristic(characteristic)?.getDescriptor(CLIENT_CONFIG) == null) return
+        events.listeners[characteristic] = heard
+        try {
+            subscribe(service, characteristic)
+        } catch (e: IllegalStateException) {
+            // Left unanswered, a late answer would be taken for the next write's: the link starts over.
+            if (e is CancellationException) throw e
+        }
     }
 
     suspend fun notification(): ByteArray = events.awaitNotification()
@@ -119,7 +134,7 @@ class GattLink private constructor(private val gatt: BluetoothGatt, private val 
         override fun onDescriptorWrite(gatt: BluetoothGatt, d: BluetoothGattDescriptor, status: Int) = events.onWrite(status)
 
         override fun onCharacteristicChanged(gatt: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray) =
-            events.onNotification(value)
+            events.onNotification(value, c.uuid)
     }
 }
 
@@ -154,8 +169,12 @@ internal class GattEvents(private val timeoutMillis: Long) {
         reads.trySend(value)
     }
 
-    fun onNotification(bytes: ByteArray) {
-        notifications.trySend(bytes)
+    /** What hears one characteristic by itself: its notifications are no answer to a command. */
+    val listeners = ConcurrentHashMap<UUID, (ByteArray) -> Unit>()
+
+    fun onNotification(bytes: ByteArray, from: UUID? = null) {
+        val listener = from?.let(listeners::get)
+        if (listener != null) listener(bytes) else notifications.trySend(bytes)
     }
 
     fun onLost() {

@@ -65,6 +65,16 @@ class FakeLimitless(var storageInstance: Long = 1) : LimitlessDevice {
         say { message(8) { number(1, 2) } }
     }
 
+    private var presses = 0L
+
+    fun pressShort(at: Long) {
+        presses++
+        sayPress(at)
+    }
+
+    /** As it does as it connects, and at times twice. */
+    fun sayPress(at: Long) = say { message(8) { number(1, 1); number(3, presses); number(6, at) } }
+
     override suspend fun send(command: LimitlessCommand): Long {
         before(command)
         sent += command

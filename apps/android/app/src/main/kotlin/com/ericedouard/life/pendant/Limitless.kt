@@ -114,20 +114,23 @@ sealed interface LimitlessMessage {
     data class Info(val info: LimitlessInfo) : LimitlessMessage
     data class Status(val status: LimitlessStatus) : LimitlessMessage
 
-    /** He held its button about 2 s: it paused or resumed by itself. */
-    data object HeldButton : LimitlessMessage
+    /** Its button: `presses` counts the short ones since it started, `at` is the press by its own clock. */
+    data class Button(private val event: Long, val presses: Long, val at: Long?) : LimitlessMessage {
+        val isShort get() = event == 1L
 
-    /** Its battery, other presses, bare answers and whatever else: nothing Life waits for. */
+        /** Held about 2 s: it paused or resumed by itself. */
+        val isHeld get() = event == 2L
+    }
+
+    /** Its battery, bare answers and whatever else: nothing Life waits for. */
     data object Other : LimitlessMessage
 
     companion object {
-        private const val LONG_PRESS = 2L
-
         fun of(payload: ByteArray): LimitlessMessage {
             val message = ProtoMessage(payload)
             message.bytes(2)?.let { return Page(LimitlessPage(it)) }
             message.message(5)?.let { return Status(LimitlessStatus.of(it)) }
-            if (message.message(8)?.number(1) == LONG_PRESS) return HeldButton
+            message.message(8)?.let { return Button(it.number(1) ?: 0, it.number(3) ?: 0, it.number(6)) }
             message.message(1)?.let { return Info(LimitlessInfo.of(it)) }
             return Other
         }

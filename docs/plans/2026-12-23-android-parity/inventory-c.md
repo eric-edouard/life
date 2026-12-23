@@ -45,8 +45,8 @@ equivalents come from platform knowledge, not a docs check: confirm each API aga
 | C23 | Lets an old Omi go after a drain so it keeps recording | `DrainCoordinator+Drain.swift` (`letGo`) | | present: only while the ring says it needs it | Keep below 3.0.24, change for C24 | |
 | C24 | Streams an Omi live on custody firmware, with its own card still the only saved copy | `Kit/Capture/DrainCoordinator+OmiLive.swift` | | missing | Subscribe after a granted `CUSTODY_ENABLE` | |
 | C25 | Streams an Omi live on 3.0.20 to 3.0.22, saved on the phone before anything hears it | same | pages, separate life | missing | Separate life in the outbox | |
-| C26 | A single press on the pendant sends what was just said at once | `Kit/Capture/PressClock.swift`, `DrainCoordinator+OmiLive.swift`, `SyncStore.swift` | `POST /sources/{id}/presses` | missing | Omi button characteristic, Limitless status | |
-| C27 | A receipt tells the owner the press was heard | `Life/Pendant/IncidentNotifier.swift` | `GET /changes` | missing | Quiet notification | |
+| C26 | A single press on the pendant sends what was just said at once | `Kit/Capture/PressClock.swift`, `DrainCoordinator+OmiLive.swift`, `SyncStore.swift` | `POST /sources/{id}/presses` | present, not proved on a pendant: an Omi whose link is held (3.0.24 on), and a Limitless Pendant | `Presses.kt`, `SyncService.pressed` | |
+| C27 | A receipt tells the owner the press was heard | `Life/Pendant/IncidentNotifier.swift` | `GET /changes` | present: a silent notification, whatever came of the press shows in the thread | `SystemPendantNotices.pressed` | |
 
 ## 3. The Pendant screen
 

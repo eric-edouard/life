@@ -5,11 +5,15 @@ import com.ericedouard.life.api.apis.DefaultApi
 import com.ericedouard.life.api.infrastructure.ApiClient
 import com.ericedouard.life.api.infrastructure.ClientError
 import com.ericedouard.life.api.infrastructure.Success
+import com.ericedouard.life.api.models.ButtonPressInput
 import com.ericedouard.life.api.models.PageBatch
 import com.ericedouard.life.api.models.PageBatchPagesInner
 import com.ericedouard.life.api.models.PageConflict as ServerConflict
 import java.io.File
 import java.security.MessageDigest
+import java.time.Instant
+import java.time.OffsetDateTime
+import java.time.ZoneOffset
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -30,6 +34,7 @@ class Uploader(
     http: OkHttpClient,
     /** What a Limitless page's upload needs of the phone (`LimitlessClock`). */
     private val clock: LimitlessClock,
+    private val presses: Presses,
     /** A fresh band for the pages from a 409 at the given page on, and its base (`PendantStore.rebandFrom`). */
     private val rebandFrom: (Long) -> Long,
 ) {
@@ -40,11 +45,13 @@ class Uploader(
             .readTimeout(SILENCE_SECONDS, TimeUnit.SECONDS).writeTimeout(SILENCE_SECONDS, TimeUnit.SECONDS).build(),
     ).also { ApiClient.accessToken = pairing.token }
 
-    /** Sends every file that is ready, those a drain closes meanwhile too. True when the server confirmed a batch. */
+    /** Sends his presses first, then every file that is ready, those a drain closes meanwhile too. True when the server confirmed a batch. */
     suspend fun upload(): Boolean {
         var uploaded = false
         var rebands = 0
         while (true) {
+            // Before each file: one he made while a backlog goes doesn't wait for its end.
+            for (press in presses.waiting) if (attempt { runInterruptible { if (send(press)) presses.remove(press) } }.isFailure) break
             val file = outbox.files().firstOrNull { !clock.holdsBack(it) } ?: return uploaded
             try {
                 for (batch in batches(Outbox.records(file))) {
@@ -68,6 +75,14 @@ class Uploader(
                 }
             }
         }
+    }
+
+    /** Whether it is over: the server has it, or refused it for good. Any other failure leaves it for the next try, and never
+     * holds a recording back. */
+    private fun send(press: Press): Boolean {
+        val at = OffsetDateTime.ofInstant(Instant.ofEpochMilli(press.at), ZoneOffset.UTC)
+        val status = api.sourcesSourceIdPressesPostWithHttpInfo(press.source, ButtonPressInput(id = press.id, pressedAt = at)).statusCode
+        return status == 200 || status in 400..499 && status !in LATER
     }
 
     private fun send(source: String, batch: List<Pair<Long, ByteArray>>) {
@@ -112,6 +127,8 @@ class Uploader(
          */
         fun sourceOf(address: String) = "$SHARED_SOURCE-${address.replace(":", "").lowercase()}"
 
+        /** Not paired here, too slow, too many: the press itself is fine. */
+        private val LATER = setOf(401, 403, 408, 429)
         private const val SILENCE_SECONDS = 60L
         const val MAX_PAGES = 500
         private const val MAX_REBANDS = 8
