@@ -109,7 +109,7 @@ struct ComputerPage: View {
                 (.now(settings.value), settings.value?.hostUnlock?.isLocked == true)
             } reread: {
                 isUnlocking = true
-                await life.refreshSettings()
+                _ = await life.rereadUnlock()
             }
             // He may have left while it was read.
             guard isShown else { return }

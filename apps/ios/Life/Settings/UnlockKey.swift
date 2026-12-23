@@ -12,48 +12,51 @@ import MacLink
 /// prompt showing its short code (plan/2026-12-21-your-host-and-your-data.md, Part 4). Nonisolated: `sign` waits on Face
 /// ID off the main actor (`LifeStore.unlockHostOutcome`).
 nonisolated enum UnlockKey {
+    /// The keys the Mac could want, oldest first, a line each: a new one never takes the place of one it trusts or could
+    /// still agree to (`UnlockKeys`).
     private static let account = "app.life.unlock.key"
-    /// The key sent last. The one above stays beside it, since the Mac trusts that one until he agrees there.
-    private static let newAccount = "app.life.unlock.key.new"
 
     static var isAvailable: Bool { SecureEnclave.isAvailable }
 
     /// The short codes of the keys kept on this phone.
-    static var codes: [String] { [account, newAccount].compactMap { kept($0) }.map(codeOf) }
+    static var codes: [String] { kept().map(codeOf) }
 
     /// A re-enrolled face leaves a key loadable but unable to sign: Set up again makes a new one.
-    private static func kept(
-        _ account: String, context: LAContext? = nil
-    ) -> SecureEnclave.P256.Signing.PrivateKey? {
-        guard let wrapped = Keychain.app.read(account).flatMap({ Data(base64Encoded: $0) }) else { return nil }
-        do {
-            return try SecureEnclave.P256.Signing.PrivateKey(
-                dataRepresentation: wrapped, authenticationContext: context)
-        } catch {
-            return nil
+    private static func kept(context: LAContext? = nil) -> [SecureEnclave.P256.Signing.PrivateKey] {
+        (Keychain.app.read(account) ?? "").split(separator: "\n").compactMap { line in
+            guard let wrapped = Data(base64Encoded: String(line)) else { return nil }
+            do {
+                return try SecureEnclave.P256.Signing.PrivateKey(
+                    dataRepresentation: wrapped, authenticationContext: context)
+            } catch {
+                return nil
+            }
         }
     }
 
-    /// A new key, not kept yet (`keep`).
-    static func make() throws -> SecureEnclave.P256.Signing.PrivateKey {
+    private static func keep(_ keys: [SecureEnclave.P256.Signing.PrivateKey]) -> Bool {
+        let lines = keys.map { $0.dataRepresentation.base64EncodedString() }
+        return Keychain.app.save(lines.joined(separator: "\n"), account: account)
+    }
+
+    /// A new key, kept beside those that `held`, just read, says the Mac trusts or could still agree to.
+    static func make(held: SettingsView.HostUnlock?) throws -> SecureEnclave.P256.Signing.PrivateKey {
         var error: Unmanaged<CFError>?
         guard
             let access = SecAccessControlCreateWithFlags(
                 nil, kSecAttrAccessibleWhenUnlockedThisDeviceOnly, [.privateKeyUsage, .biometryCurrentSet], &error)
         else { throw error.map { $0.takeRetainedValue() as Error } ?? CocoaError(.featureUnsupported) }
-        return try SecureEnclave.P256.Signing.PrivateKey(accessControl: access)
+        let key = try SecureEnclave.P256.Signing.PrivateKey(accessControl: access)
+        let stay = UnlockKeys.kept(codes, trusted: held?.trustedCode, pending: held?.pendingCode)
+        guard keep(kept().filter { stay.contains(codeOf($0)) } + [key]) else { throw CocoaError(.fileWriteUnknown) }
+        return key
     }
 
-    /// Keeps the key the Mac just took. The one it trusts now (`trusted`, its code) stays, whichever place it is in.
-    static func keep(_ key: SecureEnclave.P256.Signing.PrivateKey, trusted: String?) throws {
-        if let last = kept(newAccount), codeOf(last) == trusted { try save(last, account) }
-        try save(key, newAccount)
-    }
-
-    private static func save(_ key: SecureEnclave.P256.Signing.PrivateKey, _ account: String) throws {
-        guard Keychain.app.save(key.dataRepresentation.base64EncodedString(), account: account) else {
-            throw CocoaError(.fileWriteUnknown)
-        }
+    /// Drops the keys older than the one the Mac trusts. A write that fails leaves them, to go another time.
+    static func dropSuperseded(trusted: String?) {
+        let held = codes
+        let stay = UnlockKeys.current(held, trusted: trusted)
+        if stay.count < held.count { _ = keep(kept().filter { stay.contains(codeOf($0)) }) }
     }
 
     private static func codeOf(_ key: SecureEnclave.P256.Signing.PrivateKey) -> String {
@@ -63,13 +66,11 @@ nonisolated enum UnlockKey {
     /// The public half his Mac trusts: the uncompressed point (`04…`, 65 bytes).
     static func publicKeyOf(_ key: SecureEnclave.P256.Signing.PrivateKey) -> Data { key.publicKey.x963Representation }
 
-    /// His signature of the Mac's challenge, by the key it trusts (`trusted`, its code): Face ID asks first, then the
-    /// enclave signs (DER).
-    static func sign(_ message: Data, trusted: String?) throws -> Data {
+    /// His signature of the Mac's challenge by the key of `code`: Face ID asks first, then the enclave signs (DER).
+    static func sign(_ message: Data, code: String) throws -> Data {
         let context = LAContext()
         context.localizedReason = "Unlock your computer"
-        let keys = [account, newAccount].compactMap { kept($0, context: context) }
-        guard let key = keys.first(where: { codeOf($0) == trusted }) ?? keys.first else {
+        guard let key = kept(context: context).first(where: { codeOf($0) == code }) else {
             throw CocoaError(.fileReadNoSuchFile)
         }
         return try key.signature(for: message).derRepresentation

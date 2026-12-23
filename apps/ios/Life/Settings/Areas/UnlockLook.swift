@@ -74,9 +74,9 @@ struct UnlockSheetLook<Switch: View>: View {
     var isBusy = false
     var isOutOfReach = false
     var failure: String?
-    /// True: his Set up again, a new key though this one works.
+    /// True: his Set up again, a new key though one works or waits.
     let setUp: (Bool) -> Void
-    /// Turning it off, once it works.
+    /// Turning it off, once it works or waits at the computer.
     @ViewBuilder let onSwitch: Switch
 
     var body: some View {
@@ -101,7 +101,7 @@ struct UnlockSheetLook<Switch: View>: View {
                     .frame(maxWidth: .infinity)
                     .accessibilityIdentifier(AID.unlockSetUp)
             }
-            if state == .ready {
+            if state.offersSetUpAgain {
                 onSwitch
                 Button("Set up again") { setUp(true) }
                     .buttonStyle(.pill(.quiet, isBusy: isBusy))

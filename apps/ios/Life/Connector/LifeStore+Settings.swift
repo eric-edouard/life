@@ -180,14 +180,21 @@ extension LifeStore {
     func setUpUnlock(again: Bool) async -> String? {
         if let why = whyOutOfReach { return why }
         return await UnlockSetUp(
-            state: { UnlockState.now(self.settings.value) }, turnOn: turnOnUnlock, makeKey: UnlockKey.make,
+            state: { UnlockState.now(self.settings.value) }, reread: rereadUnlock, turnOn: turnOnUnlock,
+            makeKey: { try UnlockKey.make(held: self.settings.value?.hostUnlock) },
             sendKey: {
                 _ = try await self.api.sendUnlockKey(.init(publicKey: HostUnlock.hexOf(UnlockKey.publicKeyOf($0))))
             },
-            keepKey: { try UnlockKey.keep($0, trusted: self.settings.value?.hostUnlock?.trustedCode) },
-            reread: refreshSettings, openOnComputer: { await self.openMacSetupStep("unlock") },
-            reason: { MCPError.of($0).reason }
+            openOnComputer: { await self.openMacSetupStep("unlock") }, reason: { MCPError.of($0).reason }
         ).run(again: again)
+    }
+
+    /// Where the computer stands with this iPhone's keys, read now; the ones it has left behind go. False when it didn't
+    /// answer, and then nothing goes.
+    func rereadUnlock() async -> Bool {
+        guard await rereadSettings() else { return false }
+        UnlockKey.dropSuperseded(trusted: settings.value?.hostUnlock?.trustedCode)
+        return true
     }
 
     private func turnOnUnlock() async -> String? {
@@ -214,27 +221,37 @@ extension LifeStore {
         return outcome
     }
 
+    /// The code of this iPhone's key that the computer trusts, from the last read.
+    private var trustedUnlockKey: String? {
+        UnlockKeys.signer(UnlockKey.codes, trusted: settings.value?.hostUnlock?.trustedCode)
+    }
+
     private func tryUnlockingHost() async -> HostUnlockOutcome {
         if let why = whyOutOfReach { return .failed(why) }
         do {
+            // An old read may name a key the computer has since replaced.
+            if UnlockKey.codes.count != 1 || trustedUnlockKey == nil, !(await rereadUnlock()) {
+                return .failed("Your computer didn’t answer. Try again.")
+            }
+            guard let trusted = trustedUnlockKey else {
+                return .failed("Your computer doesn’t trust this iPhone’s key. Set up Unlock in Settings, Computer.")
+            }
             let challenge = try await api.readUnlockChallenge()
             guard let message = HostUnlock.messageOf(challenge) else {
                 return .failed("Your computer sent a challenge Life can’t read.")
             }
-            // With a new key sent, only a fresh read says which of the two the computer trusts now.
-            if UnlockKey.codes.count > 1 { await refreshSettings() }
-            let trusted = settings.value?.hostUnlock?.trustedCode
             let signature: Data
             do {
-                signature = try await Self.signUnlockChallenge(message, trusted: trusted)
+                signature = try await Self.signUnlockChallenge(message, code: trusted)
             } catch let error as LAError where error.code == .userCancel || error.code == .appCancel {
                 return .cancelled
             } catch {
                 // Never drops the key: a missed face, a lockout or a call coming in look the same here, and setting up
                 // again needs his Mac. Set up again in Unlock's sheet is his way to a new key.
-                return .failed(
-                    "Face ID didn’t work. Try again. If Face ID changed on this iPhone, unlock at the computer, then choose Set up again in Settings, Computer, Unlock."
-                )
+                let way =
+                    " If Face ID changed on this iPhone, unlock at the computer, then choose Set up again in Settings, Computer, Unlock."
+                let isOffered = UnlockState.now(settings.value).offersSetUpAgain
+                return .failed("Face ID didn’t work. Try again.\(isOffered ? way : "")")
             }
             let done = try await api.unlockHost(.init(signature: HostUnlock.hexOf(signature)))
             await refreshSettings()
@@ -247,10 +264,9 @@ extension LifeStore {
     }
 
     /// Runs Face ID + Secure Enclave signing off the main actor without `Task.detached`.
-    @concurrent nonisolated private static func signUnlockChallenge(_ message: Data, trusted: String?) async throws
-        -> Data
+    @concurrent nonisolated private static func signUnlockChallenge(_ message: Data, code: String) async throws -> Data
     {
-        try UnlockKey.sign(message, trusted: trusted)
+        try UnlockKey.sign(message, code: code)
     }
 
     /// His tap on "Get a pairing code": mints a fresh 5-minute one-use code for another app.

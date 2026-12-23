@@ -107,9 +107,10 @@ private let whole = #""hasRule":true,"isInstalled":true,"isLocked":true"#
 
 private let old = "1111-11"
 
-/// A phone and a computer that agree on what `UnlockSetUp` did. `fails`: the step that stops.
+/// A phone and a computer, each holding what it was given, `UnlockSetUp` between them. `fails`: what goes wrong.
 @MainActor private final class Bench {
-    enum Stop { case turnOn, make, send, keep, open, reread }
+    /// `lost`: the computer took the key and its answer never came.
+    enum Stop { case turnOn, make, send, lost, open, reread }
 
     struct Failure: Error { /* made up */  }
 
@@ -118,7 +119,7 @@ private let old = "1111-11"
     var trusted: String?
     var pending: String?
     var fails: Stop?
-    /// What the phone last read; nil: it couldn't.
+    /// What the phone last read.
     var state = UnlockState.unknown
     private(set) var opened = 0
     private(set) var made = 0
@@ -129,6 +130,7 @@ private let old = "1111-11"
     }
 
     func look() throws {
+        phone = UnlockKeys.current(phone, trusted: trusted)
         let codes = [("trustedCode", trusted), ("pendingCode", pending)].compactMap { name, code in
             code.map { #","\#(name)":"\#($0)""# }
         }
@@ -136,29 +138,40 @@ private let old = "1111-11"
             try read(isOn, (trusted == nil ? nothing : whole) + codes.joined()), myCodes: phone, hasFaceID: true)
     }
 
+    /// His password at the computer.
+    func approve() throws {
+        trusted = pending
+        try look()
+    }
+
+    var signer: String? { UnlockKeys.signer(phone, trusted: trusted) }
+
     func run(again: Bool = false) async -> String? {
         await UnlockSetUp<String>(
             state: { self.state },
+            reread: {
+                if self.fails == .reread { return false }
+                do { try self.look() } catch { return false }
+                return true
+            },
             turnOn: {
                 if self.fails == .turnOn { return "Offline." }
                 self.isOn = true
-                if self.fails == .reread { self.state = .unknown } else { try? self.look() }
                 return nil
             },
             makeKey: {
                 if self.fails == .make { throw Failure() }
                 self.made += 1
-                return "000\(self.made)-00"
+                let key = "000\(self.made)-00"
+                self.phone =
+                    UnlockKeys.kept(self.phone, trusted: self.trusted, pending: self.pending) + [key]
+                return key
             },
             sendKey: {
                 if self.fails == .send { throw Failure() }
                 self.pending = $0
+                if self.fails == .lost { throw Failure() }
             },
-            keepKey: {
-                if self.fails == .keep { throw Failure() }
-                self.phone.append($0)
-            },
-            reread: { try? self.look() },
             openOnComputer: {
                 if self.fails == .open { return "Offline." }
                 self.opened += 1
@@ -186,32 +199,63 @@ private let old = "1111-11"
 @MainActor
 @Test(arguments: [
     (Bench.Stop.turnOn, UnlockState.Step.turnOn as UnlockState.Step?), (.reread, nil), (.make, .sendKey),
-    (.send, .sendKey), (.keep, .sendKey), (.open, .openOnComputer),
+    (.send, .sendKey), (.open, .openOnComputer),
 ]) private func aStepThatFailsIsNamedAndTheSameTapGoesOn(stop: Bench.Stop, step: UnlockState.Step?) async throws {
     let bench = try Bench()
     bench.fails = stop
     let why = try #require(await bench.run())
     if let step { #expect(why == "\(step.failed) Offline.") }
     #expect(bench.opened == 0)
-    // A key is kept only once the computer has it.
-    #expect(bench.phone.isEmpty == (stop != .open))
 
     bench.fails = nil
     try bench.look()
     #expect(await bench.run() == nil)
     #expect(bench.opened == 1)
-    guard case .approveOnComputer = bench.state else {
-        Issue.record("\(bench.state)")
-        return
-    }
+    try bench.approve()
+    #expect(bench.state == .ready && bench.signer != nil)
 }
 
-@MainActor @Test(arguments: [Bench.Stop.make, .send, .keep, .open, nil])
+@MainActor @Test(arguments: [Bench.Stop.make, .send, .open, .reread, nil])
 private func setUpAgainNeverLosesAKeyThatWorks(stop: Bench.Stop?) async throws {
     let bench = try Bench(isOn: true, phone: [old], trusted: old)
     bench.fails = stop
-    #expect(await (bench.run(again: true) == nil) == (stop == nil))
+    let why = await bench.run(again: true)
+    #expect((why == nil) == (stop == nil))
     try bench.look()
-    #expect(bench.phone.first == old)
+    #expect(bench.signer == old)
     #expect(bench.state.tap(isLocked: true) == .unlock)
+}
+
+@MainActor @Test func aKeyTheComputerTookThoughItsAnswerWasLostStillUnlocks() async throws {
+    let bench = try Bench(isOn: true, phone: [old], trusted: old)
+    bench.fails = .lost
+    #expect(await bench.run(again: true) == nil)
+    #expect(bench.opened == 1)
+    try bench.approve()
+    #expect(bench.state == .ready && bench.signer == "0001-00")
+    #expect(bench.phone == ["0001-00"])
+}
+
+@MainActor @Test func theTrustedKeySurvivesEveryRound() async throws {
+    let bench = try Bench(isOn: true, phone: [old], trusted: old)
+    #expect(await bench.run(again: true) == nil)
+    try bench.approve()
+    #expect(bench.phone == ["0001-00"] && bench.signer == "0001-00")
+    // Sent, declined there, then sent again: the one that works stays through both.
+    for sent in ["0002-00", "0003-00"] {
+        #expect(await bench.run(again: true) == nil)
+        #expect(bench.state == .approveOnComputer(code: sent, stillUnlocks: true))
+        #expect(bench.signer == "0001-00")
+    }
+    // One that never arrives leaves the one the computer could still agree to.
+    bench.fails = .send
+    #expect(await bench.run(again: true) != nil)
+    try bench.approve()
+    #expect(bench.state == .ready && bench.signer == "0003-00")
+}
+
+@Test func aKeyTheComputerDoesNotTrustNeverSigns() {
+    #expect(UnlockKeys.signer([old, mine], trusted: "9999-99") == nil)
+    #expect(UnlockKeys.signer([old, mine], trusted: nil) == nil)
+    #expect(UnlockKeys.current([old, mine], trusted: "9999-99") == [old, mine])
 }

@@ -55,6 +55,14 @@ public enum UnlockState: Hashable, Sendable {
         }
     }
 
+    /// Whether he may start over with a new key: it works, or waits at the computer.
+    public var offersSetUpAgain: Bool {
+        switch self {
+        case .ready, .approveOnComputer: true
+        default: false
+        }
+    }
+
     /// What his tap does, the computer read once more when an old read alone says there is nothing to unlock.
     @preconcurrency @MainActor
     public static func freshTap(

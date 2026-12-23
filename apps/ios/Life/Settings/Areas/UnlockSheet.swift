@@ -48,11 +48,11 @@ struct UnlockSheet: View {
 
     /// Reads once, then again while the computer waits for its password. The sheet closing ends it.
     private func watch(_ state: UnlockState) async {
-        await life.refreshSettings()
+        _ = await life.rereadUnlock()
         guard look(state) > 0 else { return }
         for _ in 0..<Self.looks {
             do { try await Task.sleep(for: Self.gap) } catch { return }
-            await life.refreshSettings()
+            _ = await life.rereadUnlock()
         }
     }
 
