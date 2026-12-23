@@ -84,7 +84,7 @@ export const APPLY_OWNER_INSTRUCTION = sharedWrite({
     return done;
   },
   says: [
-    "On his word, record how Life and its agents behave from now on until he ends it. Amend the one it changes (`replaces`; merge with `alsoReplaces`), never add a near-duplicate; end one with `until` now. Old messages aren't re-read: `search` if needed.",
+    "On his word, record how Life and its agents behave or alert from now on until he ends it. Amend the one changed (`replaces`; merge with `alsoReplaces`), not a near-duplicate; end one with `until` now. Old messages aren't re-read: `search` if needed.",
     [
       "How he wants Life to behave from now on, held until he ends or replaces it. `text`: the complete current wording. Amend the relevant preference by ID, preserving unaffected details and exceptions. Consolidate overlapping prose with the same expiry in one write using `replaces` and an `alsoReplaces` list of additional IDs. Keep independent preferences separate even in the same scope. Omitting `effect` on an edit keeps the control, subject and filter. Only to remove the control, set `effect` to `none` without `about`. Use `read_instructions` if unsure or stale.",
       '`scope`: where it holds, in his words ("everything", "people whose number ends in 3", "spam mail", a person or a project by name); every model deciding for him reads it with the line and judges where it reaches. A rule on what Life follows takes its topic as scope ("parcels I order"), never "everything".',
