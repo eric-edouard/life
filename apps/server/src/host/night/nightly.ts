@@ -54,6 +54,7 @@ import { lastNeedsYouOf } from "../agents/agent-service-health";
 import { readAgentSection } from "../agents/registered-agents";
 import { backup, backupLine } from "../backups/backup";
 import { healBridges } from "../bridges/bridges";
+import type { Card } from "../health/card";
 import { supervisedJob } from "../health/job-status";
 import { writeSpendingDays } from "../health/spending";
 import { isUpdateChecksAllowed } from "../health/update-checks-policy";
@@ -164,10 +165,12 @@ export async function archiveLine(since: string) {
 }
 
 /** Every card in red on the status snapshot, the one judge of Life's health: an email when a card's problem is new
- * that day. Before the turn: a night cut short by a restart never reaches its end (23 Dec 2026: 21 in a day, no mail). A failure only logs. */
-const alertRedCards = async (): Promise<void> => {
+ * that day. After the turn, so no run waits on it; a failure only logs. `isMailed` narrows it to some cards. */
+const alertRedCards = async (
+  isMailed: (card: Card) => boolean = () => true
+): Promise<void> => {
   try {
-    const red = redCards(await snapshot());
+    const red = redCards(await snapshot()).filter(isMailed);
     if (red.length > 0) {
       await sendReport(
         red.map((c) => alertKeyOf(c, clock())),
@@ -235,6 +238,13 @@ export async function memoryTurn(
   emit?: (event: NightEvent) => void
 ) {
   const isNight = force || decide(tick, readState(tick)) === "run";
+  if (isNight && !force) {
+    // A night each restart cuts short never reaches the alert after it (23 Dec 2026: 21 starts, no mail). Only this card:
+    // Life may still be starting, and the others would read as down.
+    await alertRedCards(
+      (c) => c.id === "background-tasks" && c.word === "failed"
+    );
+  }
   if (!force) {
     await dayPass(days, tick);
   }
@@ -284,7 +294,6 @@ async function runNightly(
   const here = await readZoneHere();
   await locked(() => noteZone(here, now));
   const tick = scheduleAt(now);
-  await alertRedCards();
   const { failed, isNight } = await memoryTurn(days, tick, force, emit);
   let code = failed;
   // The Past calendar follows the episodes each tick, those ending in the last 3 days, and the whole of it after the
@@ -300,7 +309,7 @@ async function runNightly(
     },
     (e: unknown) => log("run.error", { ...errorOf(e), step: "past" })
   );
-  // The bridges' daily restart (`healBridges`); a failure only logs.
+  // The bridges' daily restart (`healBridges`), before the source alert judges them; a failure only logs.
   const night = readState(tick);
   if (!force && afterNightDue(tick, night, readState(tick, "bridges"))) {
     const healed = await healBridges().then(
@@ -312,6 +321,7 @@ async function runNightly(
     );
     recordState(tick, healed, "bridges");
   }
+  await alertRedCards();
   if (!force && afterNightDue(tick, night, readState(tick, "backup"))) {
     // Recorded even when it throws, so a day never tries more than 3 times.
     let backedUp = 1;

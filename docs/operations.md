@@ -192,7 +192,7 @@ The night, backup and bridge restart use the Mac's civil date and hour for their
   before the source alert: a restart heals a hung bridge and makes each check its login anew, so a dead session shows
   red and the alert emails it.
 - **Offline** (his model provider unreachable, `isModelProviderReachable`: travelling, a VPN down): a tick runs nothing and logs
-  `offline`; a run that fails while offline spends no try and sends no mail.
+  `offline`; a run that fails while offline spends no try and sends no mail (three in a row show the background-tasks card red, which is mailed).
 - Everything looks back 7 days.
 - **Backfill:** a tick reads past days with a model only once `backfillFrom` is set: a user's pick under setup's "How
   far back" is the yes that "ask first" and frozen prompts call for; the cost it was shown is an estimate
