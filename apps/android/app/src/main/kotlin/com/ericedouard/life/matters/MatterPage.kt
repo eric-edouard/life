@@ -31,9 +31,11 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.answers.HisClock
+import com.ericedouard.life.answers.isDiscarded
 import com.ericedouard.life.blocks.AnswerPart
 import com.ericedouard.life.blocks.AnswerParts
 import com.ericedouard.life.cards.CardPage
@@ -104,11 +106,12 @@ private fun Head(matter: Matter?, name: String?, clock: HisClock, now: Instant) 
 private fun Record(app: App, matter: Matter, clock: HisClock, now: Instant) {
     val brand = Brand.current
     matter.closed?.let { Proof(app, it) }
+    val gone by app.discards.gone.collectAsStateWithLifecycle()
     if (matter.requestsForOwner.isNotEmpty()) Section("Waiting on you") {
         for (request in matter.requestsForOwner) {
             val open = { app.pages.open(CardPage(request.ref)) }
             val card = app.thread.page?.card(request.ref)
-            if (card != null) CardRow(card, app.store.answers, open) else Opens(request.title ?: request.question ?: request.ref, open)
+            if (card != null) CardRow(card, app.store.answers, card.isDiscarded(gone), open) else Opens(request.title ?: request.question ?: request.ref, open)
         }
     }
     matter.goal?.text?.trim()?.ifEmpty { null }?.let {
