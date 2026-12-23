@@ -794,3 +794,26 @@ test.each([
     state: "done",
   });
 });
+
+/** Regression case `reminder-late-in-the-repeated-hour`: rung late after the clock went back, it rang again at every tick, Done or not. */
+test("autumn: a ring missed asleep and rung in the repeated hour rings once", () => {
+  const { agentService } = setup();
+  const { db } = agentService;
+  at("2026-10-24T20:00:00Z");
+  const { id } = change(db, {
+    action: "set",
+    said: "wake me at half past two to feed the baby",
+    title: "Feed the baby",
+    when: { at: "2026-10-25T02:30" },
+  });
+  // 02:30 came at 00:30Z, asleep; it is 02:05 again.
+  at("2026-10-25T01:05:00Z");
+  ringDueReminders(agentService);
+  advance(MIN);
+  ringDueReminders(agentService);
+  expect(reminderById(db, id)?.ring).toBe(1);
+  answer(db, id, "done");
+  at("2026-10-25T01:31:00Z");
+  ringDueReminders(agentService);
+  expect(reminderById(db, id)).toMatchObject({ ring: 1, state: "done" });
+});
