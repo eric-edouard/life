@@ -56,7 +56,7 @@ struct FieldBar: View {
     /// A message's words, on their own quiet card inside the field's glass, which stays as it is around them.
     private var hasQuote: Bool {
         switch kind {
-        case .replying, .editingMessage: true
+        case .replying, .answering, .editingMessage: true
         case .editingDraft, .changingDraft: false
         }
     }
