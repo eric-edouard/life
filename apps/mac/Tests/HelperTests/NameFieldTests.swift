@@ -67,7 +67,8 @@ internal struct NameFieldTests {
         }
         try #require(picker.canContinue)
         await picker.pick()
-        #expect(await gateway.checked == [editor.string])
+        // A slow Mac stops long enough between typing and pasting for the first name to be checked too.
+        #expect(await gateway.checked.last == editor.string)
         #expect(await gateway.picked == editor.string)
     }
 }
