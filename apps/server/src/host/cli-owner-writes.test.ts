@@ -163,6 +163,18 @@ test("cli-owner-writes-all-forms: every OWNER_WRITES entry is refused in 4 forms
   }
 });
 
+test("cli-memory-delete-owner-only: a registered agent is refused before the deletion is read; the owner's own shell reaches it", async () => {
+  // Names nothing, so the door itself refuses it and nothing is read or written.
+  const args = ["memory", "delete", '{"said":"that goes"}'];
+  const agent = await runInProcess(args, "test-agent");
+  expect(agent.code).toBe(2);
+  expect(agent.error).toContain("Life's own agents never write as him");
+  const owner = await runInProcess(args);
+  expect(owner.error).toContain("a deletion names refs or cuts");
+  expect(owner.error).not.toContain("never write as him");
+  expect(isPreParseOwnerWrite(["memory", "search", "delete"])).toBe(false);
+});
+
 test("cli-subcommand-usage-exit-2: subcommand usage error exits 2 cleanly", async () => {
   const { code, error } = await runInProcess(["settings", "get"]);
   expect(code).toBe(2);

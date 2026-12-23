@@ -127,6 +127,10 @@ const REFUSED: [string, GuardedCall][] = [
     bash("bun life instructions delete ins_0123456789ab --said t"),
   ],
   [
+    "a deletion from his memory from a shell",
+    bash(`bun life memory delete '{"refs":["obs_0123456789ab"],"said":"t"}'`),
+  ],
+  [
     "his word from an agent's shell that cleared the agents' mark (`UNDER_AGENT_ENV`)",
     bash(
       "env -u LIFE_AGENT_SERVICE_AGENT bun apps/server/src/agent-service/life-entry.ts ask hi"
@@ -200,6 +204,7 @@ const LET_THROUGH: [string, GuardedCall][] = [
   ],
   ["the asks' timings", bash("bun life asks --from 2026-12-01")],
   ["his instructions read", bash("bun life instructions list")],
+  ["his memory searched", bash("bun life memory search delete")],
   ["his connector's read", mcp("claude_ai_Life__read_pending_owner_requests")],
   [
     "his connector's read, shortened by Codex",
