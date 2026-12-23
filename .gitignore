@@ -30,7 +30,3 @@ docs/design/2026-11-23-chat-first/parity/
 DerivedData/
 xcuserdata/
 research-fixtures/
-
-# Local product maps
-/floorplan/
-/.journeys/

@@ -42,12 +42,12 @@ Method: build all, then review all. Fix every finding, then a fresh full review 
 ## Steps
 
 - [x] 1. Ground truth: read docs, trace about 8 journeys through the code
-- [ ] 2. Three layouts per map, compared with Brewline in screenshots; pick one each; freeze names in a naming guide
-- [ ] 3. Technical and product architecture files build and render
+- [x] 2. Three layouts per map, compared with Brewline in screenshots; pick one each; freeze names in a naming guide
+- [x] 3. Technical and product architecture files build and render
 - [ ] 4. Sonnet pilot batch, checked by Opus against the code; fix the brief
 - [ ] 5. Remaining description batches, sampled by Opus; bad batches redone
-- [ ] 6. Switch page linking both maps; exports; README screenshot and link; lint exemptions
-- [ ] 7. Old map removed; docs and references updated
+- [x] 6. Switch page linking both maps; exports; README screenshot and link; lint exemptions
+- [x] 7. Old map removed; docs and references updated
 - [ ] 8. Review all (fresh Opus): both maps, all four criteria, plus 20 newcomer questions. Loop until clear
 - [ ] 9. PR, landed on main, GitHub Pages live and checked in a browser
 - [ ] 10. Weekly refresh scheduled; owner emailed
@@ -67,3 +67,8 @@ Method: build all, then review all. Fix every finding, then a fresh full review 
   Product front page: Capture, Memory, Ask Life, Matters & Commitments, Agents, Proactivity & Autonomy, Decisions & Notifications, Messaging, Setup & Operations.
 - The product map drops code-import lines (its build strips them) and shows only written concept connections.
 - Generator used for the first version: `floorplan/.notes/mk.py`; after that the JSON files are edited by hand.
+- Tests are not drawn: they sit beside their code. NAMING.md holds the frozen words. Pilot batch (120 files) passed my check; 18 more batches running with Sonnet 5.6.
+- Between boxes the page hides file imports by default (`switch.js`); hand-written connections were compared with the imports in the code.
+- The journey guide (`product-map.*`, `product-journeys.mjs`, `product-map.command`) went with the old map: it was broken too, and was a second product map.
+- Publishing: `node floorplan/publish.mjs` replaces the gh-pages branch.
+- After batches: rebuild, README pictures in `floorplan/images/`, then the independent Opus review loop.
