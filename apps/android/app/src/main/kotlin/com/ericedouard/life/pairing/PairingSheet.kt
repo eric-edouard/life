@@ -40,7 +40,8 @@ fun PairingSheet(status: PairingStatus, model: PairingModel, scan: () -> Unit, p
 @Composable
 private fun NoOffer(status: PairingStatus, model: PairingModel, scan: () -> Unit) {
     val brand = Brand.current
-    BasicText("Pair with your computer", style = title(brand.ink))
+    val isPaired = status.life != null
+    BasicText(if (isPaired) "Paired with your computer" else "Pair with your computer", style = title(brand.ink))
     var forgetting by remember { mutableStateOf<Half?>(null) }
     forgetting?.let { half ->
         BasicText(if (half == Half.Life) "Forget this computer?" else "Forget voice server?", style = heading(brand.ink))
@@ -59,9 +60,13 @@ private fun NoOffer(status: PairingStatus, model: PairingModel, scan: () -> Unit
         }
     }
     if (status.unread.isNotEmpty()) BasicText(PairingStatus.UNREAD, style = body(brand.ink))
-    BasicText("On your computer, click Life in your menu bar or taskbar, then Pair an app. Scan the code it shows.", style = body(brand.muted))
+    BasicText(
+        (if (isPaired) "To pair again, on your computer click" else "On your computer, click") +
+            " Life in your menu bar or taskbar, then Pair an app. Scan the code it shows.",
+        style = body(brand.muted),
+    )
     model.problem?.let { BasicText(it, style = small(brand.flag)) }
-    Pill("Scan the code", primary = status.life == null, Modifier.fillMaxWidth(), onClick = scan)
+    Pill("Scan the code", primary = !isPaired, Modifier.fillMaxWidth(), onClick = scan)
     val context = LocalContext.current
     Pill("Paste the link", primary = false, Modifier.fillMaxWidth()) {
         // Read on his tap alone.
