@@ -30,7 +30,7 @@
     },
     "apps/server/src/voice-server/voice-server-places.ts": {
       "name": "Visited place queries",
-      "description": "Asks the voice server where the owner was at a time and which places they visited."
+      "description": "Asks the voice server where the owner was at a time and which places the owner visited."
     },
     "apps/server/src/voice-server/voice-server-recorded.ts": {
       "name": "Recorded time spans",

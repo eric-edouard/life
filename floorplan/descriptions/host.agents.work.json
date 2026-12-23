@@ -14,7 +14,7 @@
     },
     "apps/server/src/agent-service/agent-turns/failed-standing-ask.ts": {
       "name": "Failed standing request notice",
-      "description": "Prepares telling the owner that lasting work they asked for ended without a result."
+      "description": "Prepares a notice that lasting work the owner asked for ended without a result."
     },
     "apps/server/src/agent-service/agent-turns/recover-agent-turns.ts": {
       "name": "Lost turn recovery",

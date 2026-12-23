@@ -186,7 +186,7 @@ For development, follow the [Mac source build](docs/use/install.md#from-source) 
 <a href="https://eric-edouard.github.io/life/">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="floorplan/images/product-dark.png">
-    <img src="floorplan/images/product-light.png" alt="The Product map: Capture, Memory, Ask Life, Agents, Decisions and Messaging, and how they connect." width="100%">
+    <img src="floorplan/images/product-light.png" alt="The Product map: Capture, Memory, Ask Life, Matters &amp; Commitments, Agents, Proactivity &amp; Autonomy, Decisions &amp; Notifications, Messaging, Setup &amp; Operations, and how they connect." width="100%">
   </picture>
 </a>
 

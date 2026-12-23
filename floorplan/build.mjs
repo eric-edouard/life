@@ -107,6 +107,8 @@ for (const [index, map] of MAPS.entries()) {
     ["label: 'Apps people use', hint: 'what users and staff open'", "label: 'Apps', hint: ''"],
     ["label: 'Behind the scenes', hint: 'servers, background work, shared code'", `label: '${map.id === "product" ? "Capabilities" : "Programs"}', hint: ''`],
     ["label: 'Outside services', hint: 'other companies your app relies on'", "label: 'Outside services', hint: ''"],
+    // Floorplan's own explanations of common words describe web apps ("request", "model"). They are wrong here.
+    ["(() => {\n  const SC = window.Floorplan;\n  if (!SC) return;\n\n  // [display name", "(() => {\n  return;\n  const SC = window.Floorplan;\n  // [display name"],
     ["label: 'Developer tools', hint: 'scripts, tests, deployment'", "label: 'Development', hint: ''"],
   ];
   const html = headings

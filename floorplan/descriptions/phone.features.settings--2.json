@@ -82,7 +82,7 @@
     },
     "apps/ios/Life/Settings/OwnerVoiceClipsSheet.swift": {
       "name": "Voice clip confirmation sheet",
-      "description": "Plays up to eight short clips so the owner can confirm which are their voice."
+      "description": "Plays up to eight short clips so the owner can confirm which contain the owner's voice."
     },
     "apps/ios/Life/Settings/OwnerVoiceDemo.swift": {
       "name": "Voice teaching screenshot poses",

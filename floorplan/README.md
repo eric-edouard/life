@@ -30,4 +30,4 @@ The rest is generated and stays out of Git.
 5. After the change is on main, run `node floorplan/publish.mjs`.
 
 The maps are documentation. No check or test depends on them.
-The published pages contain names, descriptions, file paths and connections. They contain no source code.
+The published pages contain names, descriptions, file paths, connections, and the names and comments of functions and types. They contain no function bodies.

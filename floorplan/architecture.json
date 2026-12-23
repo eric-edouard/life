@@ -124,7 +124,7 @@
       "parent": "phone.features",
       "label": "Computer control",
       "kind": "feature",
-      "summary": "Shows the computer’s screen and sends taps and typing to it.",
+      "summary": "Shows the computer’s screen, sends taps and typing to it, and can unlock a Mac.",
       "paths": [
         "apps/ios/Life/ComputerScreen/**",
         "apps/ios/Kit/Sources/LifeTransport/ComputerScreen*.swift",
@@ -308,7 +308,7 @@
       "parent": "phone",
       "label": "Android app",
       "kind": "ui",
-      "summary": "Offers the conversation with Life, request answers and Omi recording. It has no notifications and no encrypted link.",
+      "summary": "Offers the conversation with Life, request answers and Omi recording. It does not receive Life’s notifications.",
       "paths": [
         "apps/android/**"
       ]
@@ -318,7 +318,7 @@
       "label": "Host",
       "kind": "service",
       "summary": "Runs Life on the owner’s computer.",
-      "details": "It is the main program. It reads sources, builds memory, runs agents, and serves the phone and assistants. Data leaves the computer only for: the chosen AI provider, paired assistants, approved messages, calendar and to-do changes, phone notifications, encrypted remote access, web pages the owner publishes, and optional cloud transcription, backup, report emails and error reports. SECURITY.md has the full list. Everything else connects to the host. The voice server runs beside it as a separate process, and the desktop apps start and update it.",
+      "details": "It is the main program. It reads sources, builds memory, runs agents, and serves the phone and assistants. Data leaves the computer for the chosen AI provider, paired assistants, approved messages, calendar and to-do changes, phone notifications, encrypted remote access, web pages the owner publishes, websites the owner signs in to, and update checks. Optional features also send data: cloud transcription, backup, report emails and error reports. SECURITY.md has the full list. Everything else connects to the host. The voice server runs beside it as a separate process, and the desktop apps start and update it.",
       "paths": [
         "apps/server"
       ],
@@ -379,8 +379,8 @@
       "parent": "host.connectivity",
       "label": "Remote access",
       "kind": "service",
-      "summary": "Connects the phone from any network, and gives the computer an optional web address.",
-      "details": "The web relay is a small service hosted on Fly. It forwards encrypted traffic for the optional web address and cannot read it. The phone’s encrypted link does not use it: that link goes through a public iroh relay until a direct path opens.",
+      "summary": "Connects the phone from any network, and gives the computer a web address for paired assistants.",
+      "details": "The web relay is a small service hosted on Fly. It forwards encrypted traffic for the web address, which is created after the first phone is paired, and cannot read it. The phone’s encrypted link does not use it: that link goes through a public iroh relay until a direct path opens.",
       "paths": [
         "apps/server/src/host/http/mac-link.ts",
         "apps/server/src/host/http/web-address*.ts",
@@ -1003,7 +1003,7 @@
       "parent": "host.operations",
       "label": "Processes",
       "kind": "infra",
-      "summary": "Starts the long-running programs, including the voice server and the search model.",
+      "summary": "Lists the programs that the desktop apps keep running, and sets up the voice server and the search model.",
       "paths": [
         "apps/server/src/host/processes/**"
       ]
@@ -1385,7 +1385,7 @@
       "label": "AI providers",
       "kind": "external",
       "summary": "Run the models that Life uses.",
-      "details": "Claude, ChatGPT or OpenRouter, through the account that the owner chose."
+      "details": "Claude, ChatGPT, OpenRouter or allmodels.io, through the account that the owner chose."
     },
     {
       "id": "apple",
@@ -1565,7 +1565,7 @@
       "from": "desktop.supervisor",
       "to": "host.operations.processes",
       "kind": "call",
-      "label": "starts the host"
+      "label": "list of programs to run"
     },
     {
       "from": "host.connectivity.screen",
@@ -1688,7 +1688,7 @@
       "label": "opens a chat"
     },
     {
-      "from": "phone.features.messaging",
+      "from": "phone.features.requests",
       "to": "phone.features.people",
       "kind": "call",
       "label": "opens a person"
@@ -1994,10 +1994,16 @@
       "label": "promises"
     },
     {
-      "from": "host.memory.units",
+      "from": "host.memory.facts",
       "to": "host.commitments.appointments",
       "kind": "data",
-      "label": "conversations with plans"
+      "label": "facts about plans"
+    },
+    {
+      "from": "host.commitments.updates",
+      "to": "host.commitments.appointments",
+      "kind": "call",
+      "label": "plans in new messages"
     },
     {
       "from": "host.commitments.updates",
@@ -2015,13 +2021,13 @@
       "from": "host.commitments.matters",
       "to": "host.commitments.todos",
       "kind": "call",
-      "label": "items to add or complete"
+      "label": "item to change"
     },
     {
-      "from": "host.commitments.appointments",
-      "to": "host.commitments.matters",
+      "from": "host.commitments.matters",
+      "to": "host.commitments.appointments",
       "kind": "data",
-      "label": "appointments"
+      "label": "the related matter"
     },
     {
       "from": "host.requests.records",
@@ -2110,8 +2116,8 @@
     {
       "from": "host.messaging.networks",
       "to": "host.messaging.chats",
-      "kind": "data",
-      "label": "connected accounts"
+      "kind": "config",
+      "label": "permission to join bridged chats"
     },
     {
       "from": "host.messaging.channels",
@@ -2120,16 +2126,34 @@
       "label": "messages to bridged networks"
     },
     {
+      "from": "host.sources.contract",
+      "to": "host.messaging.chats",
+      "kind": "data",
+      "label": "chats from every source"
+    },
+    {
       "from": "host.sources.archive",
       "to": "host.messaging.chats",
       "kind": "data",
-      "label": "messages"
+      "label": "archived messages"
     },
     {
       "from": "host.jobs.night",
       "to": "host.jobs.outputs",
       "kind": "call",
       "label": "report and past events"
+    },
+    {
+      "from": "host.jobs.outputs",
+      "to": "accounts",
+      "kind": "call",
+      "label": "past events"
+    },
+    {
+      "from": "host.connectivity.tools",
+      "to": "host.requests.records",
+      "kind": "call",
+      "label": "open and new requests"
     },
     {
       "from": "host.jobs.watcher",
@@ -2198,13 +2222,13 @@
       "label": "networks to connect"
     },
     {
-      "from": "host.operations.processes",
+      "from": "host.operations.commands",
       "to": "host.jobs.watcher",
       "kind": "call",
       "label": "starts the watcher"
     },
     {
-      "from": "host.operations.processes",
+      "from": "host.operations.commands",
       "to": "host.jobs.night",
       "kind": "call",
       "label": "starts the nightly run"
@@ -2219,13 +2243,25 @@
       "from": "desktop.windows-app",
       "to": "host.operations.processes",
       "kind": "call",
-      "label": "starts the host"
+      "label": "list of programs to run"
+    },
+    {
+      "from": "desktop.windows-app",
+      "to": "host.operations.commands",
+      "kind": "call",
+      "label": "starts each program"
+    },
+    {
+      "from": "desktop.supervisor",
+      "to": "host.operations.commands",
+      "kind": "call",
+      "label": "starts each program"
     },
     {
       "from": "host.operations.commands",
       "to": "host.operations.processes",
       "kind": "call",
-      "label": "starts each process"
+      "label": "runs the voice server and call recording"
     },
     {
       "from": "host.foundations.models",
@@ -2360,19 +2396,19 @@
       "label": "live sound"
     },
     {
-      "from": "host.operations.processes",
+      "from": "host.operations.commands",
       "to": "host.connectivity.gateway",
       "kind": "call",
       "label": "starts the gateway"
     },
     {
-      "from": "host.operations.processes",
+      "from": "host.operations.commands",
       "to": "host.sources.archive",
       "kind": "call",
       "label": "starts the archive"
     },
     {
-      "from": "host.operations.processes",
+      "from": "host.operations.commands",
       "to": "host.agents.work",
       "kind": "call",
       "label": "starts the agent service"

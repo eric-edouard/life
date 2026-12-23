@@ -38,7 +38,7 @@
     },
     "apps/server/src/agent-service/registered-agent-tools/artifact-tools.ts": {
       "name": "Web page publishing tools",
-      "description": "Drafts, publishes and takes down web pages, publishing only when the owner asked in their own words."
+      "description": "Drafts, publishes and takes down web pages, and publishes only at the owner's explicit request."
     },
     "apps/server/src/agent-service/registered-agent-tools/create-matter.ts": {
       "name": "Matter creation tool",

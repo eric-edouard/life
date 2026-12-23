@@ -114,7 +114,7 @@
     },
     "apps/server/src/host/windows/setup/setup-voice.js": {
       "name": "Voice confirmation step",
-      "description": "Has the owner read a sentence near the pendant and confirm that Life recognized them."
+      "description": "Asks the owner to read a sentence near the pendant and confirm that Life recognized the voice."
     },
     "apps/server/src/host/windows/setup/setup-whatsapp.js": {
       "name": "WhatsApp setup panel",

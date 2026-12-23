@@ -146,7 +146,7 @@
       "parent": "capture",
       "label": "Activity and calendar",
       "kind": "feature",
-      "summary": "Reads places visited, photos, screen time, sleep, workouts and calendar events as context for each day.",
+      "summary": "Reads places visited, photos, screen time, sleep and workouts. Calendar events help identify plans and people.",
       "paths": [
         "apps/server/src/sources/photos/**",
         "apps/server/src/sources/screen/**",
@@ -293,6 +293,7 @@
       "label": "Conversation",
       "kind": "feature",
       "summary": "Keeps one conversation with Life, where the owner can add files, redirect or stop an answer.",
+      "details": "The Android app offers this conversation, request answers and recording with an Omi pendant.",
       "paths": [
         "apps/ios/Life/Thread/**",
         "apps/ios/Life/Blocks/**",
@@ -467,7 +468,7 @@
       "parent": "agents",
       "label": "AI providers",
       "kind": "feature",
-      "summary": "Connects Claude, ChatGPT or OpenRouter, using the owner’s own account.",
+      "summary": "Connects Claude, ChatGPT, OpenRouter or allmodels.io, using the owner’s own account.",
       "paths": [
         "apps/server/src/models/**",
         "apps/server/src/host/setup/provider-*.ts",
@@ -546,6 +547,7 @@
       "label": "Spending limits",
       "kind": "feature",
       "summary": "Pauses an agent for approval when its cost reaches the spending limit.",
+      "details": "There is no limit until an amount is set. Work that the owner asked for is exempt.",
       "paths": [
         "apps/server/src/agent-service/owner-requests/spending-stop.ts",
         "apps/server/src/host/health/spending*.ts"
@@ -555,12 +557,12 @@
       "id": "decisions",
       "label": "Decisions & Notifications",
       "kind": "feature",
-      "summary": "Request the owner’s decisions.",
+      "summary": "Asks the owner and sends notifications.",
       "exclude": [
         "apps/voice-server/scripts/**",
         "**/Package.swift"
       ],
-      "details": "Life then carries out each answer. This part also controls when the phone shows a notification."
+      "details": "Life carries out each answer. Notification rules decide when the phone shows a notification."
     },
     {
       "id": "decisions.requests",
@@ -697,7 +699,7 @@
         "apps/voice-server/scripts/**",
         "**/Package.swift"
       ],
-      "details": "Memory and recordings are stored on the owner’s computer. What leaves it: text for the chosen AI provider, answers to paired assistants, approved messages, changes in connected accounts, encrypted backups, web pages the owner publishes, and the data that connections and notifications need. SECURITY.md has the complete list."
+      "details": "Memory and recordings are stored on the owner’s computer. Data leaves it for the chosen AI provider, paired assistants, approved messages, calendar and to-do changes, phone notifications, encrypted remote access, web pages the owner publishes, websites the owner signs in to, and update checks. Optional features also send data: cloud transcription, backup, report emails and error reports. SECURITY.md has the full list."
     },
     {
       "id": "system.setup",
@@ -747,7 +749,8 @@
       "parent": "system",
       "label": "Remote access",
       "kind": "feature",
-      "summary": "Connects the phone to the computer from any network, with end-to-end encryption.",
+      "summary": "Connects the phone from any network with end-to-end encryption, and gives paired assistants a web address.",
+      "details": "Life creates the web address after the first phone is paired.",
       "paths": [
         "apps/server/src/host/http/mac-link.ts",
         "apps/server/src/host/http/web-address*.ts",
@@ -777,7 +780,7 @@
       "parent": "system",
       "label": "Backup and restore",
       "kind": "feature",
-      "summary": "Makes encrypted backups. Restoring one currently requires the command line.",
+      "summary": "Makes encrypted daily backups once the owner chooses a folder. Restoring one requires the command line.",
       "paths": [
         "apps/server/src/host/backups/**",
         "apps/voice-server/src/backup/**",
@@ -815,10 +818,10 @@
       "label": "AI account"
     },
     {
-      "from": "messaging.networks",
-      "to": "capture.messages",
-      "kind": "data",
-      "label": "chats from connected networks"
+      "from": "system.setup",
+      "to": "messaging.networks",
+      "kind": "config",
+      "label": "messaging accounts"
     },
     {
       "from": "capture",
@@ -1049,10 +1052,16 @@
       "label": "approved draft"
     },
     {
-      "from": "messaging.networks",
+      "from": "capture.messages",
       "to": "messaging.inbox",
       "kind": "data",
-      "label": "chats"
+      "label": "messages"
+    },
+    {
+      "from": "messaging.networks",
+      "to": "messaging.inbox",
+      "kind": "config",
+      "label": "permission to join bridged chats"
     },
     {
       "from": "messaging.inbox",
@@ -1071,6 +1080,12 @@
       "to": "system.settings",
       "kind": "data",
       "label": "first choices"
+    },
+    {
+      "from": "system.remote",
+      "to": "system.assistants",
+      "kind": "data",
+      "label": "web address"
     },
     {
       "from": "system.remote",
@@ -1134,7 +1149,7 @@
         },
         {
           "node": "commitments.matters",
-          "note": "The promise becomes a step in a matter."
+          "note": "The promise can become a step in a matter."
         },
         {
           "node": "memory.search",

@@ -30,7 +30,7 @@
     },
     "apps/server/src/memory/owner-requests/sent-drafts.ts": {
       "name": "Sent texts not written by owner",
-      "description": "Lists the messages Life sent that are not the owner's own words, so they are not counted as their writing."
+      "description": "Lists the messages Life sent that the owner did not write, so they do not count as the owner's writing."
     }
   }
 }
