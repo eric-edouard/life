@@ -11,7 +11,6 @@ import { storeFiles } from "../../voice-server/voice-store";
 import { ACCESS_STATUSES } from "../asks/access";
 import { COMPUTER_HANDOFFS } from "../asks/computer-handoff";
 import { deletionsNow } from "../corrections/corrections";
-import { letWaitingRequestsRun } from "../event-loop";
 import { ICON_PICKS } from "../ledger/icon-picks";
 import { INSTRUCTIONS } from "../matters/instructions";
 import { readGateMatters } from "../matters/matter-delivery";
@@ -34,6 +33,7 @@ import {
 } from "../people/read-people";
 import { samePersonPairsOf } from "../people/same-person";
 import { withConversations, withVoiceGuesses } from "../people/voice-guesses";
+import { letWaitingRequestsRun } from "../store/event-loop";
 import {
   APPOINTMENTS,
   CLOSENESS,

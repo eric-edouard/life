@@ -17,7 +17,6 @@ import {
   reopenedAtOf,
 } from "../corrections/status-folds";
 import { episodesWhere, readBy } from "../episodes/read-episodes";
-import { letWaitingRequestsRun } from "../event-loop";
 import { OWNER } from "../identity/read-truth";
 import {
   readEpisodesForUnits,
@@ -36,6 +35,7 @@ import { readPeopleStamp } from "../people/people-stamp";
 import type { People, Shown } from "../people/read-people";
 import { peopleStampOf } from "../people/read-people";
 import { parseRef } from "../refs/refs";
+import { letWaitingRequestsRun } from "../store/event-loop";
 import {
   EPISODES,
   EXTRACTED,

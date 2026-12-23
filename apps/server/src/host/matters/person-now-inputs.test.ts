@@ -263,7 +263,7 @@ test("news keeps the last top up; a conversation of it no longer hers, or words 
       [...ids].map((id) => ({
         ...episode(id, CHAT_UNIT),
         people: id === CHAT_EPISODE ? [] : episode(id, CHAT_UNIT).people,
-      })) as ReturnType<typeof memoryReads.readEpisodesByIds>
+      }))
   );
   try {
     expect(

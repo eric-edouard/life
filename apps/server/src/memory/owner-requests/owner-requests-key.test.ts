@@ -11,7 +11,6 @@ import { LIFE_STATE_DIR, OWNER_DATA_DIR } from "../../core/paths";
 import { setSettings } from "../../core/settings";
 import { Correction } from "../../records/correction";
 import * as voices from "../../voice-server/voice-server-speakers";
-import * as eventLoop from "../event-loop";
 import * as iconPicks from "../ledger/icon-picks";
 import { editDraftByHand } from "../needs-owner/hand-edit";
 import {
@@ -29,6 +28,7 @@ import {
 import { submitOwnerRequest } from "../needs-owner/submit-owner-request";
 import { projectSituationPath } from "../pages/situation-parts";
 import * as who from "../people/read-people";
+import * as eventLoop from "../store/event-loop";
 import { CORRECTIONS } from "../store/memory-paths";
 import { OWNER_REQUESTS } from "./submitted-request-events";
 
