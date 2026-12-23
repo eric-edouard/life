@@ -18,7 +18,8 @@ extension MCPClient {
             var failure: (any Error)?
         }
         _ = try await files(
-            method: "GET", path: "computer-screen", type: nil, timeout: Self.readTimeoutSeconds, for: nil,
+            method: "GET", path: "computer-screen", type: nil, timeout: Self.readTimeoutSeconds,
+            of: try await session.pairing(),
             words: { (_: Void) in "" },
             exchange: { request in
                 let reading = Mutex(Reading())
@@ -46,7 +47,7 @@ extension MCPClient {
         let body = try JSONEncoder().encode(batch)
         _ = try await files(
             method: "POST", path: "computer-screen/input", type: "application/json", timeout: Self.readTimeoutSeconds,
-            for: nil, words: { (_: Void) in "" },
+            of: try await session.pairing(), words: { (_: Void) in "" },
             exchange: { request in
                 var request = request
                 request.httpBody = body
