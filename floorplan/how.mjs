@@ -67,7 +67,7 @@ export const architectureOf = (pages) => ({
   audience: "everyone",
   project: {
     name: "Life",
-    summary: "How the complex parts of Life work, step by step. Each page is one mechanism. The colour of a box shows where that step runs.",
+    summary: "How the complex parts of Life work, step by step. Each page is one mechanism. Inside a page, the colour of a box shows where that step runs.",
   },
   nodes: pages.flatMap((page) => [
     { id: page.id, label: page.label, kind: "feature", summary: page.summary, details: page.details },

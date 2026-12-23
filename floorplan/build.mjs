@@ -1,13 +1,15 @@
 #!/usr/bin/env node
 // Builds Life's three maps, Product, Technical and How it works, from the sources in this folder, then joins them.
-// Run it from the repo root: node floorplan/build.mjs. It needs Node 20.11 and the Floorplan plugin.
+// Run it from the repo root: node floorplan/build.mjs. With --look it only redraws the maps from the last build. It needs Node 20.11 and the Floorplan plugin.
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { architectureOf, problemsOf, readPages } from "./how.mjs";
+import { architectureOf, GROUPS, problemsOf, readPages } from "./how.mjs";
+import { css, frontOf, iconsOf, lookOf } from "./look.mjs";
+import { placesOf } from "./place.mjs";
 import { viewerChanges } from "./viewer.mjs";
 
 const here = import.meta.dirname;
@@ -30,6 +32,7 @@ const env = { ...process.env, FLOORPLAN_UNATTENDED: "1" };
 const run = (...args) => execFileSync("node", args, { cwd: root, env, encoding: "utf8", maxBuffer: 1 << 28 });
 const script = (name, ...args) => run(path.join(skill, "scripts", `${name}.mjs`), ".", ...args);
 
+const onlyLook = process.argv.includes("--look");
 const pages = readPages();
 const MAPS = [
   { id: "product", label: "Product", dir: path.join(here, "product") },
@@ -41,11 +44,15 @@ const { withPolicy, scriptJson, scriptCode } = await import(pathToFileURL(path.j
 
 fs.mkdirSync(site, { recursive: true });
 const scan = path.join(here, ".cache/scan.json");
-script("scan", "--out", scan);
+if (!onlyLook) script("scan", "--out", scan);
 fs.mkdirSync(path.join(here, "how/map"), { recursive: true });
 fs.writeFileSync(path.join(here, "how/map/architecture.json"), JSON.stringify(architectureOf(pages)));
 const graphs = {};
 for (const map of MAPS) {
+  if (onlyLook) {
+    graphs[map.id] = json(path.join(map.dir, "graph.json"));
+    continue;
+  }
   fs.mkdirSync(path.join(map.dir, ".cache"), { recursive: true });
   if (map.id === "product") {
     fs.rmSync(path.join(map.dir, "descriptions"), { recursive: true, force: true });
@@ -100,6 +107,9 @@ for (const [index, id] of [[0, "product"], [1, "technical"]])
     if (node.kind !== "external" && node.kind !== "test" && !["development"].includes(node.id.split(".")[0]) && !links.some((l) => l[index] === node.id))
       missing.push(`links.json: ${id} box "${node.id}" has no link`);
 missing.push(...pages.flatMap((page) => problemsOf(page, nodes)));
+const looks = Object.fromEntries(MAPS.map(({ id }) => [id, lookOf(id, [...nodes[id].keys()].filter((box) => box !== "unassigned"), GROUPS, pages)]));
+missing.push(...Object.values(looks).flatMap((look) => look.missing));
+const icons = iconsOf(Object.values(looks).flatMap((look) => Object.values(look.boxes).map(([icon]) => icon)), root);
 for (const line of missing) console.log(`  - ${line}`);
 
 // to[from map][to map][box] = the boxes that match it.
@@ -120,6 +130,8 @@ for (const page of pages) {
     };
 }
 
+const places = Object.assign({}, ...pages.map(placesOf));
+const order = Object.fromEntries(pages.flatMap((page) => [...new Set(page.walk.map(({ step }) => step))].map((step, index) => [`${page.id}.${step}`, index + 1])));
 const ui = read(path.join(here, "switch.js"));
 const commit = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
 for (const map of MAPS) {
@@ -130,11 +142,14 @@ for (const map of MAPS) {
     here: map.id, maps: MAPS.map(({ id, label }) => ({ id, label })), to: to[map.id], shared,
     ...(map.id === "how" ? { steps, source: `https://github.com/eric-edouard/life/blob/${commit}/` } : {}),
   };
-  const html = viewerChanges(map.id)
+  const { boxes } = looks[map.id];
+  const drawn = Object.fromEntries(Object.values(boxes).map(([icon]) => [icon, icons[icon]]));
+  const html = viewerChanges(map.id, { boxes, icons: drawn, front: frontOf(map.id, GROUPS), places: map.id === "how" ? places : {}, order: map.id === "how" ? order : {} })
     .reduce((text, [from, to]) => {
       if (!text.includes(from)) throw new Error(`Floorplan changed its viewer. Update this text in viewer.mjs: ${from}`);
       return text.replace(from, () => to);
     }, read(page))
+    .replace("</head>", () => `<style>${css()}</style>\n</head>`)
     .replace(/<title>[^<]*<\/title>/u, `<title>Life: ${map.label} map</title>`)
     .replace(/<\/body>(?![\s\S]*<\/body>)/u, () => `<script>window.LIFE_MAP_LINKS = ${scriptJson(data)};</script>\n<script>${scriptCode(ui)}</script>\n</body>`);
   fs.writeFileSync(page, withPolicy(html, "export"));

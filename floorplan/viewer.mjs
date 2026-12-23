@@ -1,6 +1,9 @@
 // What Life changes in Floorplan's viewer: its words, and how it lays out a view.
 // Each change replaces exact text of the viewer. The build stops when Floorplan changed that text.
-import { GROUPS, PLACES } from "./how.mjs";
+import fs from "node:fs";
+import path from "node:path";
+
+import { PLACES } from "./how.mjs";
 
 // Boxes that serve every other part of a view: their lines would cross all the others, so they stand in a row below.
 // Opening one shows its connections. `hideUses` leaves out what the box uses outside: the front page shows it.
@@ -10,89 +13,88 @@ const VIEWS = {
   "n:voice": { hideUses: true },
 };
 
-const rows = `  // Boxes without a line stand in rows under the others, from the first inner column.
+const rows = `  // Boxes without a line stand in rows under the others, the small ones last.
   if (alone.length) {
     const inner = graph.children.filter((c) => !c.id.startsWith('x:'));
-    const left = Math.min(...inner.map((c) => c.x)), right = Math.max(...inner.map((c) => c.x + c.width));
-    const step = alone[0].width + 32;
-    const columns = Math.min(alone.length, Math.max(3, Math.floor((right - left + 32) / step)));
-    let y = graph.height + 24;
-    for (let row = 0; row < alone.length; row += columns) {
-      const cards = alone.slice(row, row + columns);
-      cards.forEach((c, i) => graph.children.push({ ...c, x: left + i * step, y }));
-      y += Math.max(...cards.map((c) => c.height)) + 32;
-    }
-    graph.height = y + 8;
-    graph.width = Math.max(graph.width, left + columns * step + 8);
+    const left = Math.min(...inner.map((c) => c.x)), right = Math.max(left + 1000, ...inner.map((c) => c.x + c.width));
+    stack(alone, left, right, graph.height + 16).forEach((c) => graph.children.push(c));
+    graph.height = Math.max(...graph.children.map((c) => c.y + c.height)) + 40;
+    graph.width = Math.max(graph.width, ...graph.children.map((c) => c.x + c.width + 40));
   }
   return graph;
 }`;
 
-// Product and How it works open with titled columns. A Product card also lists what is inside it.
-const COLUMNS = {
-  product: [
-    { label: "Information", pages: ["capture", "memory"] },
-    { label: "Conversation", pages: ["ask", "messaging"] },
-    { label: "Work", pages: ["commitments", "agents"] },
-    { label: "Control", pages: ["decisions", "autonomy", "privacy"] },
-    { label: "Computer", pages: ["remote", "system"] },
-  ],
-  how: GROUPS,
-};
-const front = `async function layout(view) {
-  if (view.container === 'root') {
-    const children = [], heads = [];
-    let left = 40, bottom = 0;
-    for (const group of FRONT.groups) {
-      const own = view.visible.filter((id) => group.pages.includes(id.slice(2)));
-      if (!own.length) continue;
-      const [width, base] = SIZES.node;
-      let y = 70;
-      for (const id of own) {
-        const height = base + cardExtraH(id);
-        children.push({ id, x: left, y, width, height });
-        y += height + 20;
-      }
-      heads.push({ x: left, width, label: group.label });
-      bottom = Math.max(bottom, y);
-      left += width + 44;
-    }
-    return { id: 'g', children, edges: [], heads, width: left, height: bottom + 20 };
-  }`;
+const layoutStart = `async function layout(view) {
+  await Promise.all(['600 25px "DM Sans"', '500 14px "DM Sans"', '400 14px Inter'].map((f) => document.fonts.load(f)));
+  if (view.container === 'root' && (FRONT.rows || FRONT.columns)) return frontLayout(view);
+  if (view.visible.length && view.visible.every((id) => AT[id.slice(2)])) return gridLayout(view);
+  if (fewLines(view)) return tiles(view);`;
+
 const headings = `function drawColumns(g, view, res) {
-  for (const head of res.heads || []) {
-    const text = el('text', { x: head.x + 4, y: 44, style: 'text-anchor:start;font-size:15px;font-weight:600;fill:var(--text)' }, g);
-    text.textContent = head.label;
+  for (const head of res.heads || []) el('text', { class: 'front-label', x: head.x + 2, y: head.y, style: 'text-anchor:start;font:600 19px var(--display);fill:var(--text)' }, g).textContent = head.label;
+  for (const d of res.links || []) el('path', { class: 'front-link', d, style: 'stroke:var(--text-3);stroke-width:4' }, g);`;
+
+// A card: an icon and a name; then what it does, what is inside it, and where it runs.
+const card = `function cardHTML(item) {
+  if (isBox(item)) {
+    const i = info(item), [, weight] = LOOK[item.slice(2)], front = state.container === 'root';
+    const parts = front && !FRONT.columns ? boxesIn(item) : [];
+    const inside = parts.length && weight !== 'minor' ? '<div class="parts">' + parts.map((k) => '<span data-open="' + hk(k) + '">' + icon(iconKey(info(k))) + h(info(k).name) + '</span>').join('') + '</div>' : '';
+    const foot = !front && PLACES[i.kind] ? PLACES[i.kind] : boxesIn(item).length && !parts.length ? plural(boxesIn(item).length, FRONT.columns ? 'step' : 'part') : '';
+    const note = answerNote(item);
+    return '<div class="card look ' + weight + (front && item === 'n:' + FRONT.hero ? ' hero' : '') + '" style="--c:' + colorOf(i) + '"><div class="head"><span class="ico">' + icon(iconKey(i)) + '</span><div class="title">' + h(i.name) + '</div>' + (ORDER[i.n.id] ? '<b class="order">' + ORDER[i.n.id] + '</b>' : '') + '</div>'
+      + (weight === 'minor' ? '' : '<div class="desc">' + h(i.desc) + '</div>' + inside)
+      + (note ? '<div class="anote"><b>' + note.n + '</b><span>' + h(note.text) + '</span></div>' : '')
+      + (foot && weight !== 'minor' ? '<div class="foot"><span class="meta">' + foot + '</span></div>' : '') + '</div>';
   }`;
-const labels = `    for (const lab of re.labels || []) {
-      const g = el('g', { class: 'line-label' }, gFx);
-      el('rect', { x: lab.x, y: lab.y, width: lab.width, height: lab.height, rx: 9, style: 'fill:var(--bg)' }, g);
-      el('text', { x: lab.x + lab.width / 2, y: lab.y + lab.height / 2 + .5, style: 'fill:var(--text-2);font:500 12px Inter,system-ui,sans-serif;text-anchor:middle;dominant-baseline:central' }, g).textContent = lab.text;
-    }
-`;
-const inside = `const insideOf = (i) => FRONT.inside && i.type === 'node' && !i.n.parent ? (kids.get('n:' + i.n.id) || []).filter((k) => k.startsWith('n:')).map((k) => info(k).name).join(' · ') : '';
-function cardExtraH(item) {`;
-const frontChanges = (map) => [
-  ["async function layout(view) {", `const FRONT = ${JSON.stringify({ groups: COLUMNS[map], inside: map === "product" })};\n${front}`],
+
+// The line ends in an arrow. A line between main boxes is the main path; one to a small box is a side branch.
+const line = `    const from = info(e.a.startsWith('x:') ? connEntity(e.a) : e.a), ends = [weightOf(e.a), weightOf(e.b)];
+    const role = ends.includes('minor') ? 'side' : ends.includes('main') ? 'path' : 'normal';
+    const last = pts[pts.length - 1], before = pts[pts.length - 2], size = { path: 11, normal: 9, side: 7 }[role];
+    const far = Math.hypot(last.x - before.x, last.y - before.y) || 1, ux = (last.x - before.x) / far, uy = (last.y - before.y) / far;
+    const base = { x: last.x - ux * size * 1.2, y: last.y - uy * size * 1.2 };
+    const d = roundedPath([...pts.slice(0, -1), base], 18);
+    const arrow = 'M' + last.x + ' ' + last.y + 'L' + (base.x - uy * size * .7) + ' ' + (base.y + ux * size * .7) + 'L' + (base.x + uy * size * .7) + ' ' + (base.y - ux * size * .7) + 'Z';`;
+const lineLabels = `  for (const lab of res.labels || []) {
+    const g = el('g', { class: 'line-label' }, gFx);
+    el('rect', { x: lab.x, y: lab.y, width: lab.w, height: lab.h, rx: 9 }, g);
+    lab.rows.forEach((row, i) => { el('text', { x: lab.x + lab.w / 2, y: lab.y + 11.5 + i * 16 }, g).textContent = row; });
+  }
+  // cards rise in left-to-right, a few ms apart`;
+
+const lookChanges = (map, look) => [
+  ["const icon = (k) =>", `Object.assign(P, ${JSON.stringify(look.icons)});\nconst LOOK = ${JSON.stringify(look.boxes)};\nconst FRONT = ${JSON.stringify(look.front)};\nconst PLACES = ${JSON.stringify(map === "how" ? Object.fromEntries(Object.values(PLACES).map((place) => [place.kind, place.label])) : {})};\nconst AT = ${JSON.stringify(look.places)};\nconst ORDER = ${JSON.stringify(look.order)};\nconst icon = (k) =>`],
+  ["const colorOf = (i) => i.type === 'route' ? methodVar(i.r.m) : `var(--n-${i.type === 'node' ? i.kind : i.type === 'symbol' ? 'symbol' : i.type})`;",
+    "const colorOf = (i) => { const own = LOOK[i.n?.id ?? i.f?.n ?? (state.container.startsWith('n:') ? state.container.slice(2) : '')]; return i.type === 'route' ? methodVar(i.r.m) : `var(--c-${own ? own[2] : 'silver'})`; };"],
+  ["const iconKey = (i) => i.type === 'node' ? i.kind", "const iconKey = (i) => i.type === 'node' && LOOK[i.n.id] ? LOOK[i.n.id][0] : i.type === 'node' ? i.kind"],
+  ["async function layout(view) {", `${fs.readFileSync(path.join(import.meta.dirname, "draw.js"), "utf8")}\n${layoutStart}`],
   ["function drawColumns(g, view, res) {", headings],
-  ["{ label: 'Apps people use', hint: 'what users and staff open', kinds: ['ui'] },", "...FRONT.groups.map((g) => ({ label: g.label, hint: '', kinds: [], pages: g.pages })),"],
-  ["const items = tops.filter((t) => g.kinds.includes(info(t).kind));", "const items = tops.filter((t) => g.pages?.includes(t.slice(2)));"],
-  ["function cardExtraH(item) {", inside],
-  ["size = sub ? plural(sub, 'module')", `size = sub ? plural(sub, '${map === "how" ? "step" : "feature"}')`],
-  ["return `<div class=\"card ${cls}\"", "if (i.type === 'node' && insideOf(i)) desc += `<div class=\"desc\" style=\"--lines:9;color:var(--text-3);font-size:12px;line-height:18px;margin-top:2px\">${h(insideOf(i))}</div>`;\n  return `<div class=\"card ${cls}\""],
+  ["function cardHTML(item) {", card],
+  ["    const d = roundedPath(pts, 14);", line],
+  ["  // cards rise in left-to-right, a few ms apart", lineLabels],
+  ["    const g = el('g', { class: `edge k-${e.k}`, style: `color:var(--k-${e.k})` }, gEdges);\n    const width = 1.3 + Math.min(4, Math.log2(e.w + 1)) * 0.5;",
+    "    const g = el('g', { class: `edge ${role} k-${e.k}`, style: `color:${colorOf(from)}` }, gEdges);\n    const width = { path: 4.5, normal: 3, side: 2 }[role];"],
+  ["    el('path', { class: 'flow', d }, g);", "    el('path', { class: 'flow', d }, g);\n    el('path', { class: 'tip', d: arrow }, g);"],
+  ["    el('circle', { class: 'port', cx: s.startPoint.x, cy: s.startPoint.y, r: 3.4 }, pg);\n    el('circle', { class: 'port', cx: s.endPoint.x, cy: s.endPoint.y, r: 3.4 }, pg);\n", ""],
+  ["    const [w, hh] = SIZES[info(item).type] || SIZES.file;", "    if (isBox(item)) { const s = sizeOf(item); children.push({ id: item, width: s.width, height: Math.max(s.height, (deg.get(item) || 0) * 9 + 28) }); continue; }\n    const [w, hh] = SIZES[info(item).type] || SIZES.file;"],
+
+  // The heading: the front page says what the map is about.
+  ["`<div class=\"k\">${badge}${h(kind)}</div><h1>${h(i.name)}</h1>", "`${state.container === 'root' ? '' : `<div class=\"k\">${badge}</div>`}<h1>${h(state.container === 'root' ? FRONT.title : i.name)}</h1>"],
+
+  // One click opens a box that has boxes inside; other boxes show their details. The details stay closed until then.
+  ["g.addEventListener('click', (ev) => { ev.stopPropagation(); select(c.id); });",
+    "g.addEventListener('click', (ev) => { ev.stopPropagation(); if (ev.detail > 1) return; const part = ev.target.closest?.('[data-open]'); if (part) reveal(part.dataset.open); else if (isBox(c.id) && boxesIn(c.id).length) open(c.id); else select(c.id); });"],
+  ["if (sel && isPhone() && document.body.classList.contains('no-panel'))", "if (!sel && !isPhone() && !document.body.classList.contains('no-panel')) setPanel(false);\n  if (sel && document.body.classList.contains('no-panel'))"],
+  ["  if (!isPhone()) store.set('panel', on);\n  if (was !== on && !isPhone()) fit(true);\n", ""],
+  ["isPhone() || !store.get('panel', true)", "true"],
+  ["if (init.s && isPhone()) {", "if (init.s) {"],
 ];
-// How it works: a page shows its steps in reading order, with labelled lines, and each card says where the step runs.
+
+// How it works: the steps in reading order, with labelled lines.
 const howChanges = () => {
-  const names = Object.fromEntries(Object.values(PLACES).map((place) => [place.kind, place.label]));
-  const place = "(i.n.parent ? PLACE[i.kind] : 'How it works')";
+  const place = "(i.n.parent ? PLACES[i.kind] : 'How it works')";
   return [
-    ["const ext = item.startsWith('n:') && nodes.get(item.slice(2)).kind === 'external';", "const ext = false;"],
-    ["const FOOT_H =", `const PLACE = ${JSON.stringify(names)};\nconst FOOT_H =`],
-    ["sources: [e.a], targets: [e.b] })),", "sources: [e.a], targets: [e.b], labels: [{ id: 'l' + e.id, text: e.links[0].labels?.[0] || ' ', width: textW(e.links[0].labels?.[0] || ' ', 12) + 14, height: 18 }] })),"],
-    ["    const g = el('g', { class: `edge k-${e.k}`, style: `color:var(--k-${e.k})` }, gEdges);", `${labels}    const g = el('g', { class: \`edge k-\${e.k}\`, style: \`color:var(--k-\${e.k})\` }, gEdges);`],
-    ["'elk.layered.spacing.nodeNodeBetweenLayers': '130'", "'elk.layered.cycleBreaking.strategy': 'MODEL_ORDER', 'elk.layered.wrapping.strategy': 'MULTI_EDGE', 'elk.layered.wrapping.additionalEdgeSpacing': '24', 'elk.aspectRatio': '2.1', 'elk.layered.spacing.nodeNodeBetweenLayers': '36'"],
-    ["if (i.type === 'node' && i.n.kind !== 'external') { const sub", "if (i.type === 'node' && i.n.parent) size = PLACE[i.n.kind];\n  else if (i.type === 'node') { const sub"],
-    ["i.type === 'node' ? i.kind.charAt(0).toUpperCase() + i.kind.slice(1)", `i.type === 'node' ? ${place}`],
     ["const kind = i.type === 'node' ? i.kind : i.type === 'symbol' ? i.symKind : i.type === 'route' ? 'Endpoint'", `const kind = i.type === 'node' ? ${place} : i.type === 'symbol' ? i.symKind : i.type === 'route' ? 'Endpoint'`],
     ["const kind = i.type === 'node' ? i.kind : i.type === 'route'", `const kind = i.type === 'node' ? ${place} : i.type === 'route'`],
     ["text-transform: capitalize; }", "}"],
@@ -100,10 +102,10 @@ const howChanges = () => {
   ];
 };
 
-export const viewerChanges = (map) => [
-  ...(COLUMNS[map] ? frontChanges(map) : []),
+export const viewerChanges = (map, look) => [
+  ...lookChanges(map, look),
   ...(map === "how" ? howChanges() : []),
-  ...commonChanges(map).filter(([from]) => !(COLUMNS[map] && from.includes("label: 'Apps people use'")) && !(map === "how" && from.includes("'elk.layered.spacing.nodeNodeBetweenLayers'"))),
+  ...commonChanges(map),
 ];
 
 const commonChanges = (map) => [
@@ -115,8 +117,8 @@ const commonChanges = (map) => [
   ["(() => {\n  const SC = window.Floorplan;\n  if (!SC) return;\n\n  // [display name", "(() => {\n  return;\n  const SC = window.Floorplan;\n  // [display name"],
 
   // Lines run from the source to the reader, so the columns and lists say where from and where to.
-  ["[[span(ins), 'Used by']", "[[span(ins), 'From']"],
-  ["[span(outs), 'Uses']", "[span(outs), 'To']"],
+  ["[[span(ins), 'Used by'], [span(mid), `Inside ${info(state.container).name}`], [span(outs), 'Uses']]", "[[span(ins), 'From', 'end'], [span(outs), 'To', 'start']]"],
+  ["for (const [s, label] of cols) {", "for (const [s, label, side] of cols) {\n    if (s) el('text', { x: side === 'end' ? s[1] - 12 : s[0] + 8, y: Math.min(...(side === 'end' ? ins : outs).map((c) => c.y)) - 16, style: `text-anchor:${side};font:600 17px var(--display);fill:var(--text)` }, g).textContent = label;\n    continue;"],
   ["listSec('Used by', c.inn) + listSec('Depends on', c.out)", "listSec('From', c.inn) + listSec('To', c.out)"],
 
   // Lines: one per pair of boxes and direction, whatever its kinds. Imports from and to the outside are in the side panel.
@@ -127,18 +129,9 @@ const commonChanges = (map) => [
     "if (!pa || !pb) continue;\n    if (VIEWS[container]?.supporting?.some((id) => id === pa.item || id === pb.item)) continue;\n    if (VIEWS[container]?.hideUses && pb.outside) continue;\n    if (l.k === 'import' && (pa.outside || pb.outside)) continue;\n    if (pa.item && pb.item)",
   ],
 
-  // Cards: narrower, and as high as their whole description.
-  ["node: [300, 128]", "node: [256, 71]"],
-  [
-    "  return (cardFoot(item) ? FOOT_H : 0) +",
-    "  const lines = i.type === 'node' ? Math.min(5, Math.max(2, Math.ceil((textW(i.n.summary || '', 13, 400) * 1.1) / (w - 36)))) : 0;\n  const list = typeof insideOf === 'function' && i.type === 'node' ? insideOf(i) : '';\n  return (list ? Math.ceil((textW(list, 12, 400) * 1.08) / (w - 36)) * 18 + 10 : 0) + lines * 19 + (cardFoot(item) ? FOOT_H : 0) +",
-  ],
-  ["desc = dsc(n.summary, 3);", "desc = dsc(n.summary, 5);"],
-  ["k >= 0.42 && k < 0.65", "k >= 0.42 && k < 0.5"],
-
   // Columns: closer together, with everything outside the box in the first and last one.
   ["150, 320), height", "130, 280), height"],
-  ["'elk.layered.spacing.nodeNodeBetweenLayers': '130'", "'elk.layered.spacing.nodeNodeBetweenLayers': '64'"],
+  ["'elk.layered.spacing.nodeNodeBetweenLayers': '130'", "'elk.layered.spacing.nodeNodeBetweenLayers': '52'"],
   ["'elk.separateConnectedComponents': 'true'", "'elk.separateConnectedComponents': String(!view.connectors.length)"],
   [
     "  return elk.layout({\n    id: 'g', children,",
