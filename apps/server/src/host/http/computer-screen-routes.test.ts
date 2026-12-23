@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
@@ -18,12 +24,15 @@ import { createPromotableGateway } from "./minimal-gateway";
 // His computer on his phone, over the real `pipe` and a real listener, with a made-up `life-screen`: it writes what it
 // is told to a file, shows two pictures, and leaves as its first line says.
 
-const secondsIn = (path: string, limit: RegExp) =>
-  Number(
-    limit.exec(
-      readFileSync(join(import.meta.dir, "../../../../..", path), "utf8")
-    )?.[1]
-  );
+const secondsIn = (path: string, limit: RegExp) => {
+  const found = limit.exec(
+    readFileSync(join(import.meta.dir, "../../../../..", path), "utf8")
+  )?.[1];
+  if (found === undefined) {
+    throw new Error(`${path} no longer says its limit as ${limit}`);
+  }
+  return Number(found);
+};
 /** How long the real helpers wait for a word before they end a view themselves: the shorter of the two. */
 const HELPER_SILENCE_MS =
   1000 *
@@ -56,9 +65,9 @@ const picture = (seq, bytes = 8) => {
 process.stdout.on("error", () => undefined);
 if (verb === "release") { say("release"); process.exit(0); }
 if (verb === "still") { say("still"); frame(7, Buffer.from("a small picture")); process.exit(0); }
-say("start");
 const clock = () => (existsSync(log + ".now") ? Number(readFileSync(log + ".now", "utf8")) : 0);
 let heard = clock();
+say("start");
 const silence = setInterval(() => {
   const now = clock();
   if (now - heard > ${HELPER_SILENCE_MS}) {
