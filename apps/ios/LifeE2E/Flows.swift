@@ -817,11 +817,16 @@ import XCTest
             for child in node.children { if let found = find(child, isIt) { return found } }
             return nil
         }
-        guard let screen = try? app.snapshot(), let field = find(screen, { $0.label == "Ask Life or hold to talk" })
-        else { return nil }
-        let tabs = find(screen) { $0.identifier == AID.messagingTab }
-        if let tabs { XCTAssertFalse(field.intersects(tabs), "the field over the tabs") }
-        return (field, tabs)
+        do {
+            let screen = try app.snapshot()
+            guard let field = find(screen, { $0.label == "Ask Life or hold to talk" }) else { return nil }
+            let tabs = find(screen) { $0.identifier == AID.messagingTab }
+            if let tabs { XCTAssertFalse(field.intersects(tabs), "the field over the tabs") }
+            return (field, tabs)
+        } catch {
+            XCTFail("the screen couldn't be read: \(error)")
+            return nil
+        }
     }
 }
 
