@@ -133,6 +133,19 @@ const rawWatchEventIdOf = (w: MatterWake) => {
   return pipe >= 0 && ref ? ref.slice(pipe + 1) : undefined;
 };
 
+/** `read`, kept by id for one pass: every wake no agent took comes back each pass, many to a matter. */
+const readOncePerId = <T>(read: (id: string) => T) => {
+  const kept = new Map<string, { value: T }>();
+  return {
+    forget: (id: string) => kept.delete(id),
+    of: (id: string): T => {
+      const answer = kept.get(id) ?? { value: read(id) };
+      kept.set(id, answer);
+      return answer.value;
+    },
+  };
+};
+
 const isListeningFor = (
   db: AgentService["db"],
   s: AssignmentRow,
@@ -194,22 +207,17 @@ const isAuthorizedForClaim = (
 const claimUnassignedMatter = (
   agentService: AgentService,
   w: MatterWake,
+  canonical: string,
   opts: {
-    matterFile?: string;
-    matterNow: (id: string) => string;
+    isPaused: (canonical: string) => boolean;
+    matterOf: (canonical: string) => MatterNow | null | undefined;
     people?: Pick<People, "isKnownToHim" | "isKnownWriter">;
   }
 ): AssignmentRow | undefined => {
-  const canonical = opts.matterNow(w.matter);
-  const matter = isMatterPausedOnStoppedAgent(
-    agentService.db,
-    canonical,
-    opts.matterNow
-  )
-    ? undefined
-    : readMatterById(canonical, deletionsNow(), opts.matterFile);
+  const matter = opts.matterOf(canonical);
   if (
     !(matter && isOpenMatter(matter)) ||
+    opts.isPaused(canonical) ||
     matter.control === "owner" ||
     !isAuthorizedForClaim(matter, w, opts.people)
   ) {
@@ -230,11 +238,9 @@ const claimUnassignedMatter = (
 
 const isWakeStillActive = (
   w: MatterWake,
-  canonical: string,
-  matterFile: string | undefined,
+  stored: MatterNow | null | undefined,
   isDirect: (matter: string) => boolean
 ): boolean => {
-  const stored = readMatterById(canonical, deletionsNow(), matterFile);
   if (stored === null || stored === undefined) {
     return true;
   }
@@ -281,6 +287,20 @@ export function routeMatterWakes(
     start === undefined ? wakes : wakes.filter((w) => isFreshWake(w, start));
   const queued: MatterWake[] = [];
   const unleased: MatterWake[] = [];
+  const { db } = agentService;
+  const matters = readOncePerId((id) =>
+    readMatterById(id, deletionsNow(), opts.matterFile)
+  );
+  const assignments = readOncePerId((id) =>
+    activeAssignmentOfMatter(db, id, matterNow)
+  );
+  const paused = readOncePerId((id) =>
+    isMatterPausedOnStoppedAgent(db, id, matterNow)
+  );
+  const unaskedReplies = readOncePerId((id) => {
+    const s = assignments.of(id);
+    return s !== undefined && isUnaskedReplyAssignmentOf(s);
+  });
   runAgentServiceTransaction(agentService.db, () => {
     const toQueue: {
       assignment: string;
@@ -291,11 +311,11 @@ export function routeMatterWakes(
       const canonical = matterNow(w.matter);
       if (
         isOwnerHolding(w.matter) ||
-        !isWakeStillActive(w, canonical, opts.matterFile, isDirect)
+        !isWakeStillActive(w, matters.of(canonical), isDirect)
       ) {
         continue;
       }
-      let s = activeAssignmentOfMatter(agentService.db, w.matter, matterNow);
+      let s = assignments.of(canonical);
       let isFreshlyClaimed = false;
       // A wake its matter already heard claims no one: `queue` would refuse it, leaving an empty first turn each tick.
       if (!s && seenEventIdsOf(agentService.db, [w.eventId]).size > 0) {
@@ -303,12 +323,15 @@ export function routeMatterWakes(
         continue;
       }
       if (!s) {
-        s = claimUnassignedMatter(agentService, w, {
-          matterFile: opts.matterFile,
-          matterNow,
+        s = claimUnassignedMatter(agentService, w, canonical, {
+          isPaused: paused.of,
+          matterOf: matters.of,
           people: opts.people,
         });
         isFreshlyClaimed = s !== undefined;
+        if (isFreshlyClaimed) {
+          assignments.forget(canonical);
+        }
       }
       if (!s) {
         unleased.push(w);
@@ -318,14 +341,9 @@ export function routeMatterWakes(
       if (
         !(
           isFreshlyClaimed ||
-          isListeningFor(
-            agentService.db,
-            s,
-            w,
-            readMatterById(canonical, deletionsNow(), opts.matterFile)
-          )
+          isListeningFor(agentService.db, s, w, matters.of(canonical))
         ) ||
-        isUnaskedReplyAssignmentOf(s) ||
+        unaskedReplies.of(canonical) ||
         // A fresh claim always takes its wake: heard elsewhere, it would leave an empty first turn.
         (!isFreshlyClaimed &&
           rawId &&

@@ -1,11 +1,17 @@
 package com.ericedouard.life.thread
 
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import com.ericedouard.life.answers.MemoryRecords
 import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.connector.Handed
+import com.ericedouard.life.connector.MainSessionLine
 import com.ericedouard.life.thread.ThreadTimeline.Line
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
+import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -76,19 +82,79 @@ class ThreadRulesTest {
         assertEquals(ThreadScrollState.Mode.Reading, state.jumped(Jump.Target.Row("a")).mode)
     }
 
-    @Test fun theKeyIsStopOnlyWhileLifeAnswersAnEmptyField() {
-        assertEquals(Composer.Key.Stop, Composer.key(isWorking = true, ""))
-        assertEquals(Composer.Key.Send, Composer.key(isWorking = true, "Skip Friday"))
-        assertEquals(Composer.Key.SendOff, Composer.key(isWorking = true, "  "))
-        assertEquals(Composer.Key.SendOff, Composer.key(isWorking = false, ""))
-    }
-
-    @Test fun aSpaceTypedFirstTakesTheWordsOffered() {
+    @Test fun wordsAreOfferedForAnEmptyFieldAlone() {
         assertEquals("Book it", Composer.offered("  Book it ", ""))
         assertNull(Composer.offered("Book it", "H"))
         assertNull(Composer.offered("  ", ""))
-        assertEquals("Book it", Composer.accepted("", " ", " Book it "))
-        for ((old, new) in listOf("" to "B", "B" to "B ", "B" to " ")) assertNull(Composer.accepted(old, new, "Book it"))
-        assertNull(Composer.accepted("", " ", null))
+    }
+
+    @Test fun aDayIsSaidInWordsWhenItIsNear() {
+        fun name(day: Int) = dayName(LocalDate.of(2026, 3, day), LocalDate.of(2026, 3, 5), "EEEE, MMMM d", Locale.US)
+        assertEquals(listOf("Today", "Yesterday", "Tuesday, March 3"), listOf(5, 4, 3).map(::name))
+    }
+
+    /** His words stand alone until something of Life's does: what draws nothing takes no room. */
+    @Test fun whatStandsUnderHisWords() {
+        fun shows(phase: ThreadEntry.Phase, isWorking: Boolean = false, live: LiveAnswer? = null, handed: List<Handed> = emptyList()): Boolean {
+            val entry = turn(1, "2026-03-01T10:00:00Z", handed = handed).copy(phase = phase, answer = null)
+            return Line.Turn(entry, null, entry, null).showsLife(live, isWorking)
+        }
+        assertFalse(shows(ThreadEntry.Phase.Sending))
+        assertFalse(shows(ThreadEntry.Phase.Waiting))
+        assertFalse(shows(ThreadEntry.Phase.Answered))
+        assertFalse(shows(ThreadEntry.Phase.Sending, live = LiveAnswer()))
+        assertTrue(shows(ThreadEntry.Phase.Sending, isWorking = true))
+        assertTrue(shows(ThreadEntry.Phase.Sending, live = LiveAnswer().apply { draw(MainSessionLine.Words("Hi")) }))
+        assertTrue(shows(ThreadEntry.Phase.Sending, live = LiveAnswer().apply { connection = LiveAnswer.Stage.Reconnecting }))
+        assertTrue(shows(ThreadEntry.Phase.Failed))
+        assertTrue(shows(ThreadEntry.Phase.Answered, handed = listOf(Handed("research", running = true))))
+        // It came back as a reply of its own.
+        assertFalse(shows(ThreadEntry.Phase.Answered, handed = listOf(Handed("research", activity = "reported"))))
+        assertFalse(Line.Turn(turn(1, "2026-03-01T10:00:00Z"), null, null, null).showsLife(null, false))
+    }
+
+    @Test fun workHandedOverSaysWhatIsLeft() {
+        val since = Instant.parse("2026-03-01T10:00:00Z")
+        val work = Handed("research", running = true, since = since, estimateMs = 600_000)
+        fun left(minutes: Long) = work.left(since.plusSeconds(minutes * 60))
+        assertEquals(Handed.Left(0f, "About 10 min"), left(0))
+        assertEquals(Handed.Left(0.5f, "About 5 min left"), left(5))
+        // Past its estimate it is still not done.
+        assertEquals(Handed.Left(0.9f, "About 1 min left"), left(30))
+        assertNull(work.copy(running = false).left(since))
+        assertNull(work.copy(estimateMs = null).left(since))
+    }
+
+    @Test fun wordsNotSentOutliveTheApp() {
+        val records = MemoryRecords()
+        FieldWords(records).run {
+            of("").setTextAndPlaceCursorAtEnd("Tell Kit")
+            of("dec_1").setTextAndPlaceCursorAtEnd(" ")
+            keep()
+        }
+        FieldWords(records).run {
+            assertEquals("Tell Kit", of("").text.toString())
+            assertEquals("", of("dec_1").text.toString())
+            of("").clearText()
+            keep()
+        }
+        val again = FieldWords(records)
+        assertEquals("", again.of("").text.toString())
+        again.of("").setTextAndPlaceCursorAtEnd("More")
+        again.keep()
+        // Another pairing: nothing he wrote to the last one is left.
+        again.clear()
+        assertEquals("", again.of("").text.toString())
+        assertEquals("", FieldWords(records).of("").text.toString())
+    }
+
+    /** "Edit and ask again" with words already in the field: both stay, and a second tap adds nothing. */
+    @Test fun wordsPutInTheFieldNeverReplaceHis() {
+        val field = TextFieldState()
+        repeat(2) { field.add("Book the plumber") }
+        assertEquals("Book the plumber", field.text.toString())
+        field.setTextAndPlaceCursorAtEnd("Tell Kit")
+        repeat(2) { field.add("Book the plumber") }
+        assertEquals("Tell Kit\n\nBook the plumber", field.text.toString())
     }
 }

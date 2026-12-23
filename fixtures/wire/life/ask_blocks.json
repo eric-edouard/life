@@ -1,14 +1,4 @@
 {
-  "document": {
-    "body": {
-      "from": "life:msg:whatsapp|1",
-      "kind": "receipt",
-      "lines": ["2 coffees", "90 THB"],
-      "title": "Cafe receipt",
-      "total": 90
-    },
-    "kind": "document"
-  },
   "items": {
     "body": ["life:move:matter_0a1b2c3d4e5f/obs_0a1b2c3d4e5f"],
     "kind": "items"
@@ -45,47 +35,6 @@
       "keys": ["phone.appearance", "connection"]
     },
     "kind": "settings"
-  },
-  "table": {
-    "body": {
-      "columns": ["Category", "Paid"],
-      "from": "life:payments-days:2026-11-01/2026-11-30",
-      "rows": [
-        ["Restaurants", 183],
-        ["Groceries", 56]
-      ],
-      "total": 239
-    },
-    "kind": "table"
-  },
-  "timeline": {
-    "body": {
-      "items": [
-        {
-          "title": "Asked the landlord for the deposit back",
-          "when": "2026-11-02"
-        },
-        {
-          "detail": "The bank refused the account number",
-          "state": "failure",
-          "title": "First transfer bounced",
-          "when": "2026-11-05"
-        },
-        {
-          "ref": "life:msg:whatsapp|1",
-          "state": "success",
-          "title": "The landlord confirmed the right account",
-          "when": "2026-11-06T14:30"
-        },
-        {
-          "state": "waiting",
-          "stretch": "expected",
-          "title": "The deposit arrives",
-          "when": "2026-11-12"
-        }
-      ]
-    },
-    "kind": "timeline"
   },
   "visual": {
     "body": {

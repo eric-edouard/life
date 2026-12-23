@@ -1,4 +1,5 @@
-import { QuestionBlock, SettingsAnswerBlock, StepsLine, WhichPersonBlock, TableBlock } from "../system/index.js";
+import { QuestionBlock, SettingsAnswerBlock, StepsLine, WhichPersonBlock } from "../system/index.js";
+import { TableBlock } from "../2026-11-30-undesigned-areas/table.js";
 import { esc, MARK, pie, tick } from "../system/parts.js";
 
 const muted = (s) => '<small style="color:var(--muted)">'+esc(s)+'</small>';

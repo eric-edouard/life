@@ -1,5 +1,6 @@
 package com.ericedouard.life.thread
 
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -14,6 +15,7 @@ import com.ericedouard.life.connector.WireEntry
 import kotlinx.serialization.Serializable
 
 /** One exchange as the thread shows it: Life's record of one, or an ask of this phone until the record holds it. */
+@Immutable
 @Serializable
 data class ThreadEntry(
     /** The row's own id, the same before and after Life's record takes the ask over: its place on screen never moves. */
@@ -43,6 +45,8 @@ data class ThreadEntry(
     val handed: List<Handed> = emptyList(),
     val progress: WireEntry.Progress? = null,
     val isSpoken: Boolean = false,
+    /** Asked with "Hey Life", which the pendant heard: its words are whole. */
+    val isFromWake: Boolean = false,
 ) {
     /** `Sending` from its tap to its end, a cut one included; `Waiting`: it never reached Life and goes once Life is back. */
     enum class Phase { Sending, Waiting, Answered, Failed, Stopped }
@@ -71,7 +75,7 @@ data class ThreadEntry(
             phase = if (w.error != null) Phase.Failed else if (w.answer == null) Phase.Sending else Phase.Answered,
             entry = w.id, replyEntry = w.replyEntry, answer = w.answer, why = w.error,
             code = if (w.canContinue) AskCode.INTERRUPTED else if (w.isBlocked) AskCode.BLOCKED else null,
-            action = w.failureAction, follows = w.follows, handed = w.handed, progress = w.progress, isSpoken = w.spoken != null,
+            action = w.failureAction, follows = w.follows, handed = w.handed, progress = w.progress, isSpoken = w.spoken != null, isFromWake = w.wakeStart != null,
         )
     }
 }
@@ -83,6 +87,7 @@ class LiveAnswer {
     enum class Stage { Sending, Received, Reconnecting, Queued, Thinking }
 
     val stage: Stage get() = connection ?: progress
+    val isCutOff: Boolean get() = connection != null
     var step by mutableStateOf<MainSessionLine.Step?>(null)
         private set
     /** Its words so far; a step or a block between two runs keeps them apart. */

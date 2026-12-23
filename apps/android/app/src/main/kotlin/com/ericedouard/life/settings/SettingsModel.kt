@@ -230,7 +230,7 @@ class SettingsModel(
         } catch (e: LifeError) {
             e
         }
-        val isLost = failure is LifeError.StreamDropped || failure is LifeError.TimedOut || failure is LifeError.Failed && failure.hasGone
+        val isLost = failure?.isLost == true
         if (!holds(api)) return failure?.let { SettingSave.Refused(it.reason) } ?: SettingSave.Saved
         answered++
         // Before the read: whatever lands from here on was asked after it.

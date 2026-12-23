@@ -1,5 +1,6 @@
 package com.ericedouard.life.thread
 
+import androidx.compose.runtime.Immutable
 import com.ericedouard.life.answers.RequestThreadItem
 import java.time.DateTimeException
 import java.time.Instant
@@ -15,10 +16,17 @@ class ThreadTimeline private constructor(val lines: List<Line>) {
         val day: LocalDate?
 
         /** `response` is the exchange its answer is drawn from: null when a later ask shows the answer of both. */
+        @Immutable
         data class Turn(val entry: ThreadEntry, val origin: ThreadEntry?, val response: ThreadEntry?, override val day: LocalDate?) : Line {
             override val key get() = entry.id
             /** A late reply, or a notice of Life's own, has no words of his. */
             val hasQuestion: Boolean get() = origin == null && entry.words.isNotEmpty()
+
+            /** Whether anything of Life's stands under his words. With nothing there, his next words follow them closely. */
+            fun showsLife(live: LiveAnswer?, isWorking: Boolean): Boolean = origin != null || response != null && (
+                isWorking || !response.answer.isNullOrBlank() || response.phase == ThreadEntry.Phase.Failed || response.phase == ThreadEntry.Phase.Stopped ||
+                    live?.runs?.isNotEmpty() == true || live?.isCutOff == true || response.handed.any { it.standing != null }
+                )
         }
 
         data class Card(val card: RequestThreadItem, override val day: LocalDate?) : Line {

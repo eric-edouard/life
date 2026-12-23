@@ -2,9 +2,14 @@ package com.ericedouard.life.pendant
 
 import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import androidx.activity.ComponentActivity
 import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.ericedouard.life.Store
@@ -14,7 +19,6 @@ import com.ericedouard.life.settings.SettingsModel
 import com.ericedouard.life.settings.isOn
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -24,20 +28,24 @@ import kotlinx.serialization.json.booleanOrNull
 class SyncSwitch(
     private val pendant: PendantStore, private val settings: SettingsModel, private val scope: CoroutineScope,
     private val start: () -> Unit, private val stop: () -> Unit,
+    private val isGranted: () -> Boolean,
     /** Ends in `answered`. */
     private val askPermissions: () -> Unit,
+    /** Has Android watch for the Omi at this address. */
+    private val watch: (String) -> Unit,
 ) {
-    private var isHisTap = true
-
-    /** He refused Nearby devices when asked: the page says how to allow it. */
-    val isRefused = MutableStateFlow(false)
+    /** Nearby devices, for the Pendant page and setup alike. Read again as he comes back: he may have changed it in
+     * Android's Settings. */
+    var access by mutableStateOf(if (isGranted()) NearbyAccess.Allowed else NearbyAccess.NotAsked)
+        private set
 
     /** His tap on it in Settings asks for the permissions first, as his tap in Recorder does. Called, it ends that. */
     val release: () -> Unit = settings.carryOut(ANDROID_SYNC_ON) { set(it.isOn) }
 
     /** Life's `phone.androidSyncOn`, his switch kept on the Mac, followed whenever the app comes forward, once Life has
      * what this phone owes it. A phone already syncing before Life held the switch owes it that; a new or reinstalled
-     * one takes Life's. Unreachable, or while his own tap is on its way, the phone keeps its own. */
+     * one takes Life's. Unreachable, or while his own tap is on its way, the phone keeps its own. It never opens Android's
+     * question: with Nearby devices not granted, an on waits for setup's step or his tap. */
     suspend fun follow() {
         val view = settings.refresh() ?: return
         if (settings.isBusy(ANDROID_SYNC_ON)) return
@@ -48,30 +56,47 @@ class SyncSwitch(
             return
         }
         if (lifeOn == null) return
-        if (lifeOn != pendant.isSyncOn) set(lifeOn, isHisTap = false)
+        if (lifeOn != pendant.isSyncOn && (!lifeOn || isGranted())) turn(lifeOn, owed = null)
         pendant.syncKept(lifeOn)
     }
 
-    /** His switch, or Life's followed: the service on (once Nearby devices is granted) or off here, and Life told of his. */
-    fun set(on: Boolean, isHisTap: Boolean = true) {
-        if (on) {
-            this.isHisTap = isHisTap
-            askPermissions()
-        } else {
-            pendant.setSync(false, owed = false.takeIf { isHisTap })
-            stop()
-            if (isHisTap) scope.launch { tellLife(false) }
+    /** His switch: on once Nearby devices is granted, off at once, and Life told. */
+    fun set(on: Boolean) = if (on) askPermissions() else hold(false)
+
+    /** Whether Nearby devices was granted; `isForGood`: Android asks no more. Refused, sync is off in Life too. */
+    fun answered(isGranted: Boolean, isForGood: Boolean = false) {
+        access = when {
+            isGranted -> NearbyAccess.Allowed
+            isForGood -> NearbyAccess.Refused
+            else -> NearbyAccess.NotAsked
         }
+        hold(isGranted)
     }
 
-    /** Whether Nearby devices was granted. Refused, sync is off in Life too, even one it asked for: no open asks again. */
-    fun answered(isGranted: Boolean) {
-        val isOwed = isHisTap || !isGranted
-        isHisTap = true
-        isRefused.value = !isGranted
-        pendant.setSync(isGranted, owed = isGranted.takeIf { isOwed })
-        if (isGranted) start() else stop()
-        if (isOwed) scope.launch { tellLife(isGranted) }
+    /** Back in the app. */
+    fun cameBack() {
+        if (isGranted()) access = NearbyAccess.Allowed else if (access == NearbyAccess.Allowed) access = NearbyAccess.NotAsked
+    }
+
+    /** The Omi he picked: the only one ever copied from. */
+    fun pair(address: String) {
+        pendant.recorder = address
+        watch(address)
+    }
+
+    /** He stops before picking an Omi: sync, turned on to look for one, goes off again. */
+    fun stopLooking() {
+        if (pendant.isSyncOn && pendant.recorder == null) set(false)
+    }
+
+    private fun hold(on: Boolean) {
+        turn(on, owed = on)
+        scope.launch { tellLife(on) }
+    }
+
+    private fun turn(on: Boolean, owed: Boolean?) {
+        pendant.setSync(on, owed)
+        if (on) start() else stop()
     }
 
     private suspend fun tellLife(on: Boolean) {
@@ -79,9 +104,13 @@ class SyncSwitch(
     }
 
     companion object {
+        private val nearbyDevices = arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
+
         /** For `activity`, made in its `onCreate`: a permission request is registered before the activity starts. */
         fun of(activity: ComponentActivity, store: Store): SyncSwitch {
             lateinit var permissions: ActivityResultLauncher<Array<String>>
+            // The activity's, not a page's: the page he picked on may be gone when Android asks.
+            val confirm = activity.registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {}
             val sync = SyncSwitch(
                 store.pendant, store.settingsModel, store.scope,
                 start = {
@@ -94,21 +123,26 @@ class SyncSwitch(
                     store.pendantAlerts.forget()
                     store.reach.forget()
                 },
+                isGranted = { nearbyDevices.all { activity.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED } },
                 askPermissions = {
-                    permissions.launch(
-                        arrayOf(
-                            Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT,
-                            Manifest.permission.POST_NOTIFICATIONS,
-                        ),
-                    )
+                    // Notifications are setup's to ask (`NotificationsStep`): the service runs without its own showing.
+                    permissions.launch(nearbyDevices)
+                },
+                watch = { address ->
+                    PendantPresence.watch(activity, address) {
+                        if (activity.lifecycle.currentState.isAtLeast(Lifecycle.State.CREATED)) confirm.launch(IntentSenderRequest.Builder(it).build())
+                    }
                 },
             )
             permissions = activity.registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-                // Notifications are optional: the service runs without its notification showing.
-                sync.answered(it[Manifest.permission.BLUETOOTH_SCAN] == true && it[Manifest.permission.BLUETOOTH_CONNECT] == true)
+                sync.answered(
+                    isGranted = nearbyDevices.all { name -> it[name] == true },
+                    isForGood = !activity.shouldShowRequestPermissionRationale(Manifest.permission.BLUETOOTH_CONNECT),
+                )
             }
             activity.lifecycle.addObserver(LifecycleEventObserver { _, event ->
                 if (event == Lifecycle.Event.ON_START) cameForward(activity, store)
+                if (event == Lifecycle.Event.ON_RESUME) sync.cameBack()
                 if (event == Lifecycle.Event.ON_DESTROY) sync.release()
             })
             return sync

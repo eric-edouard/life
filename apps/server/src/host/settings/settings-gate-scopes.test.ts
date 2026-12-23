@@ -82,10 +82,10 @@ describe("phone dictation", (): void => {
       settings: [before],
     } = await readSettingsView({ key: "phone.dictation" });
     expect(before).toMatchObject({
-      default: "apple",
+      default: "phone",
       isChanged: false,
       section: "general",
-      value: "apple",
+      value: "phone",
     });
     await expect(
       changeSetting([{ key: "phone.dictation", value: "host" }], "t", "spoken")

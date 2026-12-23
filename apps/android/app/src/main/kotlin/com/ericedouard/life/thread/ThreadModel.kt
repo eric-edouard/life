@@ -169,6 +169,9 @@ class ThreadModel(
     /** The entries read without a gap from the newest page back. */
     private var unbroken = emptySet<Int>()
 
+    /** Whether the thread stands at its newest words, nothing moving (`ThreadScreen` says). */
+    var isAtRest = true
+
     /** Whether the app is in front: behind, nothing is taken up again until he is back. */
     var isInFront = true
     private var isOpening = true

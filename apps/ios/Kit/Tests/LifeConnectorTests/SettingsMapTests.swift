@@ -112,7 +112,7 @@ private func view(_ settings: [(key: String, section: String, value: String)]) t
 }
 
 @Test func theTranscriptionSettingsOpenOnTheirOwnPage() throws {
-    let view = try view([("voice.transcriber", "developer", "null"), ("phone.dictation", "general", #""apple""#)])
+    let view = try view([("voice.transcriber", "developer", "null"), ("phone.dictation", "general", #""phone""#)])
     let page: [SettingsPath] = [.area(.pendant), .speechToText]
     #expect(SettingsMap.place(of: "voice.transcriber", in: view) == SettingsMap.Place(path: page, setting: nil))
     #expect(

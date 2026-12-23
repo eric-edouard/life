@@ -35,5 +35,5 @@
     }
   ],
   "items": [],
-  "text": "The quote is waiting on your reply.\n\n```life:timeline\n{\"items\":[{\"when\":\"2026-11-02\",\"title\":\"Asked the shop for a quote\",\"state\":\"success\"},{\"when\":\"2026-11-05T14:30\",\"title\":\"Quote sent\",\"detail\":\"Made-up quote\",\"ref\":\"life:matter_aaaaaaaaaaaa\"}]}\n```"
+  "text": "The quote is waiting on your reply.\n\n- 2 Nov: Asked the shop for a quote\n- 5 Nov, 14:30: [Quote sent](life:matter_aaaaaaaaaaaa), a made-up quote"
 }

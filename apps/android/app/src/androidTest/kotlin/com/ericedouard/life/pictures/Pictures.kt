@@ -122,6 +122,22 @@ class Walk(private val device: UiDevice, private val life: MadeUpLife?) {
     /** An icon, by its spoken name. */
     fun tapIcon(name: String) = click(By.desc(name), name)
 
+    /** Twice, as fast as a finger can, on the place it was the first time. */
+    fun tapTwice(words: String) = find(By.text(words), words).visibleCenter.let { device.click(it.x, it.y); device.click(it.x, it.y) }
+
+    fun write(words: String) { find(By.clazz("android.widget.EditText"), "the field").text = words }
+
+    fun scrollUp() { device.run { swipe(displayWidth / 2, displayHeight / 3, displayWidth / 2, displayHeight * 2 / 3, 10) } }
+
+    fun seeIcon(name: String) { find(By.desc(name), name) }
+
+    fun waitUntilGone(name: String) = check(device.wait(Until.gone(By.desc(name)), WAIT_MILLIS)) { "“$name” never went" }
+
+    /** How far down the screen these words are. */
+    fun heightOf(words: String): Int = find(By.textContains(words), words).visibleBounds.top
+
+    fun seeNoKeyboard() = check("mInputShown=true" !in device.executeShellCommand("dumpsys input_method")) { "the keyboard is open" }
+
     fun loseTheComputer() = life!!.close()
 
     /** Drawn again between found and tapped, it is found again. */

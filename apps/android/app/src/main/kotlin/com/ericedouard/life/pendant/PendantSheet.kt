@@ -3,9 +3,6 @@ package com.ericedouard.life.pendant
 import android.content.Context
 import android.text.format.DateFormat
 import android.text.format.DateUtils
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.IntentSenderRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -15,7 +12,6 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,8 +37,6 @@ import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.small
 import com.ericedouard.life.ui.title
 import java.util.Date
-import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.withTimeoutOrNull
 
 /** The Omi: its state in one line, each problem with what to do, then its battery, what waits, and the sync switch. */
 @Composable
@@ -67,7 +61,7 @@ fun PendantSheet(
     if (reading.line == PendantReading.Line.NoPendant) {
         if (isSyncOn) {
             // A scan hears nothing until its problem above is over, and starts anew then.
-            if (reading.problems.isEmpty()) OmiChoice(store)
+            if (reading.problems.isEmpty()) OmiPicker(LocalSyncSwitch.current) {}
             SyncRow(isOn = true, setSync)
         } else {
             BasicText("Life copies what your Omi recorded to this phone, then to your computer.", style = body(brand.muted))
@@ -144,32 +138,6 @@ private fun Firmware(omi: OmiFacts) {
             style = small(brand.muted),
         )
     }
-}
-
-/** He picks his Omi from those in range. */
-@Composable
-private fun OmiChoice(store: PendantStore) {
-    val context = LocalContext.current
-    val confirm = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {}
-    var devices by remember { mutableStateOf(setOf<String>()) }
-    var scanning by remember { mutableStateOf(true) }
-    LaunchedEffect(scanning) {
-        if (scanning) {
-            devices = emptySet()
-            withTimeoutOrNull(SCAN_MILLIS) {
-                nearbyOmis(context).catch { }.collect { devices += it.address }
-            }
-            scanning = false
-        }
-    }
-    devices.forEach { address ->
-        Pill("Use Omi $address", primary = false, Modifier.fillMaxWidth()) {
-            store.recorder = address
-            PendantPresence.watch(context, address) { confirm.launch(IntentSenderRequest.Builder(it).build()) }
-        }
-    }
-    if (scanning) BasicText("Looking for your Omi…", style = body(Brand.current.muted))
-    else Pill("Scan again", primary = false, Modifier.fillMaxWidth()) { scanning = true }
 }
 
 fun recorderTone(status: PendantStatus, brand: Brand) = when {

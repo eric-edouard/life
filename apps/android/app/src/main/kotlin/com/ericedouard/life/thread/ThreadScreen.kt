@@ -1,30 +1,69 @@
 package com.ericedouard.life.thread
 
-import androidx.compose.foundation.background
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyListLayoutInfo
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.ericedouard.life.App
+import com.ericedouard.life.R
+import com.ericedouard.life.cards.CardPage
 import com.ericedouard.life.cards.CardRow
+import com.ericedouard.life.shell.OnMore
 import com.ericedouard.life.shell.READING_WIDTH
 import com.ericedouard.life.thread.ThreadTimeline.Line
 import com.ericedouard.life.ui.Brand
@@ -32,135 +71,253 @@ import com.ericedouard.life.ui.DesignBasic
 import com.ericedouard.life.ui.LocalDesign
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
-import com.ericedouard.life.ui.SelectableWords
-import com.ericedouard.life.ui.body
-import com.ericedouard.life.ui.sized
-import com.ericedouard.life.ui.title
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.filterNotNull
 
-/** The thread, newest at the bottom, in the sizes and gaps he set. A card is a row that opens it. `entryToShow` is
- * scrolled to; `wasShown` says so, or that Life's own newest page, read since he asked for it, does not hold it. */
+/**
+ * The thread, oldest first, opened at its newest words, in the sizes and gaps he set. `ThreadScrollState` alone says how
+ * it scrolls: rows keep their place from the top, so what grows below or is read above never moves what he reads; only
+ * at the bottom does the thread follow (`keepBottom`), in the same frame.
+ */
 @Composable
-fun ThreadScreen(
-    model: ThreadModel, padding: PaddingValues, entryToShow: EntryToShow?, wasShown: (Boolean) -> Unit,
-    openCard: (String) -> Unit, tryAgain: () -> Unit,
-) {
-    val brand = Brand.current
-    val design = LocalDesign.current
+fun ThreadScreen(app: App, padding: PaddingValues) {
+    val model = app.thread
     val lines = model.timeline.lines
-    val page = model.page
-    if (page == null && lines.isEmpty()) {
-        Column(Modifier.padding(padding).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            QuietNote(model.problem ?: "Reading your thread…")
-            if (model.problem != null) Pill("Try again", primary = false, onClick = tryAgain)
-        }
-        return
-    }
+    if (lines.isEmpty()) return NothingYet(app, padding)
+
+    val design = LocalDesign.current
+    val focus = LocalFocusManager.current
     val list = rememberLazyListState()
-    LaunchedEffect(entryToShow, page, model.pagesRead) {
-        if (entryToShow == null || page == null) return@LaunchedEffect
-        val index = lines.asReversed().indexOfFirst { it is Line.Turn && it.entry.entry == entryToShow.id }
-        if (index >= 0) list.scrollToItem(index + if (model.staleBecause == null) 0 else 1)
-        if (index >= 0 || model.pagesRead > entryToShow.pagesRead) wasShown(index >= 0)
+    var scroll by rememberSaveable(stateSaver = SCROLL_SAVER) { mutableStateOf(ThreadScrollState()) }
+    val gutter = design[DesignBasic.Gutter].dp
+    val turnGap = design[DesignBasic.TurnGap].dp
+    // The day over the first row is an item of its own, before it.
+    val last by rememberUpdatedState(lines.size)
+    val keepBottom = remember(list) {
+        { if (scroll.keepsBottom && !list.isScrollInProgress && list.isAtBottom) list.requestScrollToItem(last, PAST_ITS_END) }
     }
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+    // At the very top nothing above holds his place: the row he had there keeps it as older ones come in over it.
+    val oldest = lines.first().key
+    val drawnOldest = remember(list) { arrayOf(oldest) }
+    SideEffect {
+        val before = drawnOldest[0]
+        drawnOldest[0] = oldest
+        val top = list.layoutInfo.visibleItemsInfo.firstOrNull()?.takeIf { it.index == 0 && list.firstVisibleItemIndex == 0 }
+        val now = if (before == oldest || top == null) -1 else lines.indexOfFirst { it.key == before }
+        if (now > 0) list.requestScrollToItem(now + 1, list.firstVisibleItemScrollOffset - top!!.size)
+    }
+    // The keyboard, a new row, another text size: all of them draw this again.
+    SideEffect(keepBottom)
+
+    val hand = remember(list) {
+        object : NestedScrollConnection {
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                scroll = scroll.seen(list.isAtBottom).let { if (source == NestedScrollSource.UserInput) it.dragged() else it }
+                return Offset.Zero
+            }
+        }
+    }
+    LaunchedEffect(list) {
+        // Before its first layout the list knows nothing of where it stands.
+        snapshotFlow { if (list.layoutInfo.visibleItemsInfo.isEmpty()) null else list.isScrollInProgress to list.isAtBottom }.filterNotNull().collect { (isMoving, isAtBottom) ->
+            scroll = scroll.seen(isAtBottom).let { if (isMoving) it else it.rested() }
+            model.isAtRest = isAtBottom && !isMoving
+        }
+    }
+    LaunchedEffect(list) {
+        // Asked again on his next move or once rows came in, never by itself after a read that failed.
+        snapshotFlow { Triple(list.firstVisibleItemIndex < ROWS_AHEAD && (scroll.hasScrolled || list.canScrollForward), last, list.isScrollInProgress) }
+            .collect { (isNearTop) -> if (isNearTop) model.loadEarlier() }
+    }
+    LaunchedEffect(list) {
+        snapshotFlow { model.jump }.filterNotNull().collectLatest { jump ->
+            model.went(jump)
+            val index = when (val to = jump.target) {
+                Jump.Target.Bottom -> model.timeline.lines.size
+                is Jump.Target.Pin -> model.timeline.lines.indexOfLast { it.key == to.row } + 1
+                is Jump.Target.Row -> model.timeline.lines.indexOfLast { it.key == to.row } + 1
+            }
+            if (index < 1) return@collectLatest
+            scroll = scroll.jumped(jump.target)
+            // The rows that came with it are laid out first.
+            withFrameNanos {}
+            list.animateScrollToItem(index)
+            if (jump.target == Jump.Target.Bottom) list.animateScrollBy(list.belowPx.toFloat())
+        }
+    }
+    LaunchedEffect(app.entryToShow, model.page, model.pagesRead) {
+        val wanted = app.entryToShow ?: return@LaunchedEffect
+        val row = lines.firstOrNull { it is Line.Turn && it.entry.entry == wanted.id }
+        // Not in what the phone kept: only a page Life gave since he asked can say so.
+        if (row == null && model.pagesRead <= wanted.pagesRead) return@LaunchedEffect
+        app.entryToShow = null
+        if (row != null) model.go(Jump.Target.Row(row.key)) else app.toasts.say("That’s further back than this phone shows.")
+    }
+
+    val room = remember { mutableIntStateOf(0) }
+    val bars = with(LocalDensity.current) { (padding.calculateTopPadding() + padding.calculateBottomPadding() + EDGE * 2).roundToPx() }
+    val staleBecause = model.staleBecause
+    val pinned = scroll.pinned(lines.last().key)
+    val lastAsk = remember(lines) { lines.lastOrNull { it is Line.Turn && it.origin == null }?.key }
+    Box(
+        Modifier.fillMaxSize().onSizeChanged { room.intValue = it.height }
+            // A tap beside the rows puts the keyboard away.
+            .pointerInput(Unit) { detectTapGestures { focus.clearFocus() } },
+        contentAlignment = Alignment.BottomCenter,
+    ) {
         LazyColumn(
-            Modifier.widthIn(max = READING_WIDTH).fillMaxSize(),
+            Modifier.fillMaxSize().nestedScroll(hand),
             state = list,
-            reverseLayout = true,
             contentPadding = PaddingValues(
-                start = design[DesignBasic.Gutter].dp, end = design[DesignBasic.Gutter].dp,
-                top = padding.calculateTopPadding() + 12.dp, bottom = padding.calculateBottomPadding() + 12.dp,
+                start = gutter, end = gutter, top = padding.calculateTopPadding() + EDGE, bottom = padding.calculateBottomPadding() + EDGE,
             ),
-            verticalArrangement = Arrangement.spacedBy(design[DesignBasic.TurnGap].dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            model.staleBecause?.let { why ->
-                item(key = "stale") {
-                    Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        QuietNote("This may not be the newest. $why")
-                        Pill("Try again", primary = false, onClick = tryAgain)
+            item(key = "top") { lines.first().day?.let { DayMark(it, Modifier.padding(bottom = turnGap)) } }
+            itemsIndexed(lines, key = { _, line -> line.key }, contentType = { _, line -> line is Line.Turn }) { index, line ->
+                val below = lines.getOrNull(index + 1)
+                Column(
+                    Modifier.widthIn(max = READING_WIDTH - gutter * 2).fillMaxWidth()
+                        // His words just sent reach the top of the screen: their turn is never shorter than it.
+                        .then(if (line.key == pinned) Modifier.atLeast { room.intValue - bars } else Modifier),
+                ) {
+                    when (line) {
+                        is Line.Turn -> Turn(line, app, isLatest = line.key == lastAsk, drawn = keepBottom)
+                        is Line.Card -> CardRow(line.card, model.answers) { app.pages.open(CardPage(line.card.ref)) }
                     }
-                }
-            }
-            items(lines.asReversed(), key = { it.key }) { line ->
-                when (line) {
-                    is Line.Turn -> Turn(line, model)
-                    is Line.Card -> CardRow(line.card, model.answers) { openCard(line.card.ref) }
-                }
-            }
-            val greeting = page?.opening?.greeting?.takeIf { it.isNotEmpty() }
-            val subtitle = page?.opening?.subtitle?.takeIf { it.isNotEmpty() }
-            if (greeting != null || subtitle != null) {
-                item(key = "greeting") {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        greeting?.let { BasicText(it, Modifier.semantics { heading() }, style = title(brand.ink)) }
-                        subtitle?.let { QuietNote(it) }
+                    if (staleBecause != null && index == lines.lastIndex) Stale(staleBecause, Modifier.padding(top = turnGap), app::refresh)
+                    // The gap and the day over the next row stand under this one: a row never changes for what comes in above it.
+                    if (below != null) {
+                        Spacer(Modifier.height(gapBetween(line, below, model)))
+                        below.day?.let { DayMark(it, Modifier.padding(bottom = turnGap)) }
                     }
                 }
             }
         }
-    }
-}
-
-/** His words in a quiet bubble on the right; Life's answer plain on the left, its links open and its words can be copied. */
-@Composable
-private fun Turn(line: Line.Turn, model: ThreadModel) {
-    Column(verticalArrangement = Arrangement.spacedBy(LocalDesign.current[DesignBasic.SpeakerGap].dp)) {
-        if (line.hasQuestion) Bubble(line.entry.words)
-        line.response?.let { Answer(it, model.live[it.id], model) }
-        // Its answer stands under a later ask of his; how the ask itself went still shows under it.
-        if (line.response?.id != line.entry.id && line.entry.phase != ThreadEntry.Phase.Answered) Standing(line.entry, model)
-    }
-}
-
-@Composable
-private fun Answer(entry: ThreadEntry, live: LiveAnswer?, model: ThreadModel) {
-    val brand = Brand.current
-    val design = LocalDesign.current
-    val style = body(brand.ink).sized(design[DesignBasic.AnswerSize], design[DesignBasic.AnswerLineSpacing])
-    if (!entry.answer.isNullOrBlank()) return SelectableWords(entry.answer, style)
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        live?.runs?.forEach { BasicText(it, style = style) }
-        if (live != null) QuietNote(live.line)
-        Standing(entry, model)
-    }
-}
-
-private val LiveAnswer.line: String
-    get() = when (stage) {
-        LiveAnswer.Stage.Sending -> "Sending…"
-        LiveAnswer.Stage.Received -> "Life has it…"
-        LiveAnswer.Stage.Queued -> "Waiting for your last ask…"
-        LiveAnswer.Stage.Reconnecting -> "Reconnecting…"
-        LiveAnswer.Stage.Thinking -> step?.let { "${it.verb} ${it.what}…" } ?: "Thinking…"
-    }
-
-@Composable
-private fun Standing(entry: ThreadEntry, model: ThreadModel) {
-    when (entry.phase) {
-        ThreadEntry.Phase.Sending -> if (entry.id !in model.live) QuietNote(entry.progress?.let { "${it.verb} ${it.what}…" } ?: "Life is on it…")
-        ThreadEntry.Phase.Waiting -> QuietNote("Waiting for a connection")
-        ThreadEntry.Phase.Stopped -> QuietNote("Stopped")
-        ThreadEntry.Phase.Failed -> {
-            BasicText(entry.failure, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = body(Brand.current.flag))
-            if (entry.isInterrupted) Pill("Continue", primary = false) { model.continueAsk(entry.id) }
-            else if (entry.canAskAgain) Pill("Try again", primary = false) { model.askAgain(entry.id) }
+        if (model.isLoadingEarlier && list.firstVisibleItemIndex == 0) {
+            Spinner("Reading earlier messages", Modifier.align(Alignment.TopCenter).padding(top = padding.calculateTopPadding() + EDGE))
         }
-        ThreadEntry.Phase.Answered -> {}
+        AnswerNews(model, Modifier.align(Alignment.TopCenter).padding(top = padding.calculateTopPadding()))
+        ToBottom(list, Modifier.padding(bottom = padding.calculateBottomPadding() + 8.dp)) { model.go(Jump.Target.Bottom) }
+    }
+}
+
+/** Tells TalkBack that an answer ended: its words come in unsaid, and the line of what Life does only goes away. */
+@Composable
+private fun AnswerNews(model: ThreadModel, modifier: Modifier) {
+    var said by remember { mutableStateOf("") }
+    OnMore(model.answersLanded) { said = "Life answered" }
+    LaunchedEffect(said) {
+        // Emptied, so the next answer is a change to say again.
+        delay(2_000)
+        said = ""
+    }
+    Box(modifier.size(1.dp).semantics { liveRegion = LiveRegionMode.Polite; contentDescription = said })
+}
+
+/** The newest page would not come: said under the last row, inside it, so the last row stays the list's end. */
+@Composable
+private fun Stale(why: String, modifier: Modifier, tryAgain: () -> Unit) =
+    Column(modifier.semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(8.dp)) {
+        QuietNote("This may not be the newest. $why")
+        Pill("Try again", primary = false, onClick = tryAgain)
+    }
+
+/** Words of his that nothing answered yet stay close to his next ones. */
+@Composable
+private fun gapBetween(above: Line, line: Line, model: ThreadModel) = remember(line, above) {
+    derivedStateOf {
+        val isAlone = above is Line.Turn && line is Line.Turn && line.day == null && line.hasQuestion &&
+            !above.showsLife(above.response?.let { model.live[it.id] }, above.response != null && model.working?.id == above.response.id)
+        if (isAlone) 12.dp else null
+    }
+}.value ?: LocalDesign.current[DesignBasic.TurnGap].dp
+
+/** Once he is more than a screen above the newest words. */
+@Composable
+private fun ToBottom(list: LazyListState, modifier: Modifier, go: () -> Unit) {
+    val brand = Brand.current
+    val haptics = LocalHapticFeedback.current
+    val isFar by remember(list) { derivedStateOf { list.layoutInfo.run { belowPx > viewportEndOffset - afterContentPadding } } }
+    AnimatedVisibility(isFar, modifier, enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) {
+        SmallFloatingActionButton(
+            {
+                haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                go()
+            },
+            containerColor = brand.card, contentColor = brand.ink,
+        ) { Icon(painterResource(R.drawable.ic_arrow_down), contentDescription = "Scroll to bottom") }
+    }
+}
+
+/** No row to draw: the first read under way or failed, else nothing said yet. */
+@Composable
+private fun NothingYet(app: App, padding: PaddingValues) {
+    val problem = app.thread.problem
+    Column(
+        Modifier.fillMaxSize().padding(padding).padding(20.dp), Arrangement.spacedBy(16.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
+    ) {
+        when {
+            app.thread.page != null -> {
+                Icon(painterResource(R.drawable.ic_mark), contentDescription = null, Modifier.size(48.dp), tint = Brand.current.muted)
+                QuietNote("Ask Life anything")
+            }
+            problem != null -> {
+                QuietNote(problem)
+                Pill("Try again", primary = false, onClick = app::refresh)
+            }
+            else -> Spinner("Reading your thread")
+        }
     }
 }
 
 @Composable
-private fun Bubble(words: String) {
-    val brand = Brand.current
-    val design = LocalDesign.current
-    Box(Modifier.fillMaxWidth().padding(start = design[DesignBasic.OwnerInset].dp), contentAlignment = Alignment.CenterEnd) {
-        SelectionContainer {
-            BasicText(
-                words,
-                Modifier.background(brand.tint, RoundedCornerShape(Brand.block))
-                    .padding(horizontal = design[DesignBasic.OwnerHorizontalPadding].dp, vertical = design[DesignBasic.OwnerVerticalPadding].dp),
-                style = body(brand.ink).sized(design[DesignBasic.OwnerSize], design[DesignBasic.OwnerLineSpacing]),
-            )
-        }
+private fun Spinner(says: String, modifier: Modifier = Modifier) =
+    CircularProgressIndicator(modifier.size(28.dp).semantics { contentDescription = says }, color = Brand.current.muted, strokeWidth = 3.dp)
+
+/** How much of the thread is under what he sees: measured while the last row is on screen, guessed from the rows on
+ * screen beyond that. */
+private val LazyListState.belowPx: Int get() = layoutInfo.belowPx
+private val LazyListLayoutInfo.belowPx: Int
+    get() {
+        val shown = visibleItemsInfo
+        val lowest = shown.lastOrNull() ?: return 0
+        val hidden = totalItemsCount - 1 - lowest.index
+        return lowest.offset + lowest.size - (viewportEndOffset - afterContentPadding) + hidden * (shown.sumOf { it.size } / shown.size)
     }
+
+/** Near enough: a last line half out of sight is still the bottom. Nothing laid out yet is too. */
+private val LazyListState.isAtBottom: Boolean
+    get() = layoutInfo.run { (visibleItemsInfo.isEmpty() || visibleItemsInfo.last().index == totalItemsCount - 1) && belowPx <= NEAR_PX }
+
+/** Not shorter than `height` says, read as it is laid out: the keyboard moves it without drawing the row again. */
+private fun Modifier.atLeast(height: () -> Int) = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints.copy(minHeight = height().coerceIn(constraints.minHeight, constraints.maxHeight)))
+    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
 }
+
+private val SCROLL_SAVER = Saver<ThreadScrollState, List<String>>(
+    save = { state ->
+        when (val mode = state.mode) {
+            ThreadScrollState.Mode.Bottom -> listOf("bottom")
+            ThreadScrollState.Mode.Reading -> listOf("reading")
+            is ThreadScrollState.Mode.Pinned -> listOf("pinned", mode.row)
+        }
+    },
+    restore = { kept ->
+        ThreadScrollState(
+            when (kept[0]) {
+                "reading" -> ThreadScrollState.Mode.Reading
+                "pinned" -> ThreadScrollState.Mode.Pinned(kept[1])
+                else -> ThreadScrollState.Mode.Bottom
+            },
+        )
+    },
+)
+
+private val EDGE = 12.dp
+private const val NEAR_PX = 120
+private const val ROWS_AHEAD = 8
+/** Further than any row is tall: asked to start there, the list stops at its end. */
+private const val PAST_ITS_END = 1_000_000

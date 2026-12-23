@@ -97,7 +97,7 @@ private fun AskNews(app: App) {
 
 /** Runs `then` each time `count` grows: not for the count a screen made again finds, nor for one that starts over. */
 @Composable
-private fun OnMore(count: Int, then: () -> Unit) {
+internal fun OnMore(count: Int, then: () -> Unit) {
     var last by remember { mutableIntStateOf(count) }
     LaunchedEffect(count) {
         val isMore = count > last

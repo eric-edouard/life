@@ -24,7 +24,7 @@ public struct SettingsFix: Hashable, Sendable {
     init(_ button: String, _ landing: Landing) { (self.button, self.landing) = (button, landing) }
 }
 
-extension SetupStep {
+extension ListedSetupStep {
     /// Where a step of setup is done, by its id: at the computer when it has a step there, else its own page here. Nil
     /// for a step this app doesn't know.
     static func landing(of id: String, macStep: String?) -> SettingsFix.Landing? {
@@ -58,7 +58,7 @@ extension SettingsAlert {
             SettingsFix("Sign in", .page(.reconnectNetwork(source: source, label: name)))
         case .pendantFull: SettingsFix("Sync now", .syncPendant)
         case .stepStopped(let id, _, _):
-            SettingsFix("Fix it", SetupStep.landing(of: id, macStep: nil) ?? .computerStep(id))
+            SettingsFix("Fix it", ListedSetupStep.landing(of: id, macStep: nil) ?? .computerStep(id))
         }
     }
 

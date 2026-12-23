@@ -72,14 +72,6 @@
       "name": "Answer block parser",
       "description": "Parses the structured blocks in an answer, dropping unknown or malformed ones."
     },
-    "apps/ios/LifeWire/Sources/LifeWire/Thread/LifeBlock.Timeline+Item.swift": {
-      "name": "Timeline row data",
-      "description": "Defines one timeline event with its date, time, outcome, gap and link."
-    },
-    "apps/ios/LifeWire/Sources/LifeWire/Thread/LifeBlock+Timeline.swift": {
-      "name": "Timeline block parser",
-      "description": "Parses a timeline block, sorts it by date and drops it unless every row is complete."
-    },
     "apps/ios/LifeWire/Sources/LifeWire/Thread/MainSessionWire.swift": {
       "name": "Question request format",
       "description": "Defines what a question to the host carries, such as screen and files, and the acts and errors returned."
