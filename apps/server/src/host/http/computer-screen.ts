@@ -4,6 +4,7 @@
 // Screen Recording and Accessibility grants are Life.app's: its pictures go to the phone as they come, and the phone's
 // numbered batches (acknowledgements, clicks, keys) go to its stdin. One view at a time, and every way it ends (`ViewEnd`)
 // ends the helper, which lets go of every held button first. Nothing seen or typed is stored or logged.
+// Settings > Computer's picture is a still (`still`): one small picture from a helper run of its own, never a view.
 
 import { randomUUID } from "node:crypto";
 
@@ -41,6 +42,8 @@ const HEAD = 5;
 const KEY_PICTURE = 3;
 const PICTURE = 4;
 const END = 5;
+/** The helper's one answer to `still`: a small JPEG. */
+const STILL = 7;
 /** The largest frame taken from the helper: a whole picture is far under it. */
 const FRAME_BYTES = 4 * 1024 * 1024;
 /** What may wait for the phone's acknowledgement before the view is given up: the helper holds back long before. */
@@ -206,6 +209,59 @@ const DEPS: ComputerScreenDeps = {
     }),
 };
 
+/** The helper's command while his computer may be shown, else why not. */
+async function readShowable(
+  deps: ComputerScreenDeps
+): Promise<string[] | ViewEnd> {
+  if (!deps.isOn()) {
+    return "off";
+  }
+  const command = deps.command();
+  if (command === undefined) {
+    return "unsupported";
+  }
+  // Never taken for unlocked when it can't be read.
+  return (await deps.isLocked()) === false ? command : "locked";
+}
+
+const HELPER_ENV = ["HOME", "PATH", "SystemRoot", "TMPDIR", "USER"];
+
+/** The longest one still may take: the helper is killed past it. */
+const STILL_MS = 8000;
+
+/** One small picture of the screen as it is now, or why there is none. It wakes no display, asks for no permission. */
+async function takeStill(
+  deps: ComputerScreenDeps
+): Promise<Uint8Array<ArrayBuffer> | ViewEnd> {
+  try {
+    const command = await readShowable(deps);
+    if (typeof command === "string") {
+      return command;
+    }
+    const helper = Bun.spawn([...command, "still"], {
+      env: allowlistEnv(HELPER_ENV),
+      killSignal: "SIGKILL",
+      stderr: "inherit",
+      stdin: "ignore",
+      stdout: "pipe",
+      timeout: STILL_MS,
+      windowsHide: true,
+    });
+    let still: Uint8Array<ArrayBuffer> | ViewEnd = "failed";
+    for await (const frame of framesOf(helper.stdout)) {
+      still =
+        frame[4] === STILL
+          ? new Uint8Array(frame.subarray(HEAD))
+          : endOf(frame);
+    }
+    // Turned off while it was taken: it goes nowhere.
+    return deps.isOn() ? still : "off";
+  } catch (error) {
+    log("run.error", { ...errorOf(error), step: "computer-screen.still" });
+    return "failed";
+  }
+}
+
 const VIEW_CHECK_MS = 1000;
 /** The longest a view waits for its helper to start: past the 11 s the view before it may take to leave (`endHelper`). */
 const START_MS = 15_000;
@@ -346,25 +402,16 @@ function startView(
 
   const start = async () => {
     await previous;
-    if (!deps.isOn()) {
-      close("off");
-      return;
-    }
-    const command = deps.command();
-    if (command === undefined) {
-      close("unsupported");
-      return;
-    }
-    // Never taken for unlocked when it can't be read.
-    if ((await deps.isLocked()) !== false) {
-      close("locked");
+    const command = await readShowable(deps);
+    if (typeof command === "string") {
+      close(command);
       return;
     }
     if (end !== undefined) {
       return;
     }
     const running: Helper = Bun.spawn([...command, "stream"], {
-      env: allowlistEnv(["HOME", "PATH", "SystemRoot", "TMPDIR", "USER"]),
+      env: allowlistEnv(HELPER_ENV),
       stderr: "inherit",
       stdin: "pipe",
       stdout: "pipe",
@@ -443,12 +490,20 @@ function startView(
 export function createComputerScreen(change: Partial<ComputerScreenDeps> = {}) {
   const deps = { ...DEPS, ...change };
   let current: ReturnType<typeof startView> | undefined;
+  let stilling: ReturnType<typeof takeStill> | undefined;
   return {
     open: (viewer: Viewer) => {
       const before = current;
       before?.close("another");
       current = startView(viewer, before?.gone, deps);
       return current;
+    },
+    /** A small picture for Settings > Computer; one is taken at a time, and an open view never hears of it. */
+    still: () => {
+      stilling ??= takeStill(deps).finally(() => {
+        stilling = undefined;
+      });
+      return stilling;
     },
     /** His phone's batch, for the view it owns; `no-view` for any other view or phone. */
     take: (clientId: string, batch: ScreenBatch): BatchTaken =>

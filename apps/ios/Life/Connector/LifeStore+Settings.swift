@@ -19,6 +19,15 @@ extension LifeStore {
         return await settingSaves.pick(setting.key) { await sendSetting(setting.key, value, confirmed: confirmed) }
     }
 
+    /// "Screen on your phone", from where its screen would be: nil once it is on, else why not.
+    func turnOnScreenOnPhone() async -> String? {
+        if settings.value == nil { await refreshSettings() }
+        guard let setting = settings.value?.setting(SettingsMap.screenOnPhone) else {
+            return "Your computer didn’t answer. Try again."
+        }
+        return await changeSetting(setting, to: .bool(true), confirmed: false).refusal
+    }
+
     /// His change of one part of a value that holds several (a source, a kind's words, an account's start): `change`
     /// turns what Life holds when it is sent into what it should hold, so two quick ones never undo each other.
     func changeSetting(

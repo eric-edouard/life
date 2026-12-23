@@ -72,6 +72,7 @@ enum AID {
 
     // His computer's screen (`ComputerScreenPage`) and its row on the computer's settings
     static let computerScreenRow = "host.screen.open"
+    static let computerScreenTurnOn = "host.screen.turnOn"
     static let computerScreenSurface = "computerScreen.surface"
     static let computerScreenClose = "computerScreen.close"
     static let computerScreenOpen = "computerScreen.open"

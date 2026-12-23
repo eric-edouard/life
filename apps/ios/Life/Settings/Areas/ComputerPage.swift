@@ -111,7 +111,7 @@ struct ComputerPage: View {
     }
 }
 
-/// The computer drawn as it is, and the two things he can do to it.
+/// The computer as it is, and the two things he can do to it.
 struct ComputerControls: View {
     let state: ComputerState
     let unlock: UnlockState
@@ -123,7 +123,7 @@ struct ComputerControls: View {
 
     var body: some View {
         VStack(spacing: Metrics.Spacing.xl) {
-            LaptopPicture(screen: state.screen).frame(maxWidth: Metrics.Settings.computer)
+            ComputerStill(state: state)
             if state.power == .asleep {
                 Text("Wake it at the computer.").font(.line).foregroundStyle(Palette.muted)
             } else if state.power == .awake {
