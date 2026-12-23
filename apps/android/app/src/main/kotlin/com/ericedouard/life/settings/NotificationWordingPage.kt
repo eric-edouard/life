@@ -103,8 +103,8 @@ data class WordingKindPage(val id: String) : SettingsPlace {
             }
             val kept = kind.kept(title, text)
             if (kept == shown.parts[id]) return close()
-            // Life keeps every kind's words as one value: only this kind's change here.
-            model(app).changePart(setting, kept = ::close) { it.with(id, kept) }
+            // Life keeps every kind's words as one value: only this kind's change here. The button he tapped said which.
+            model(app).changePart(setting, isConfirmed = true, kept = ::close) { it.with(id, kept) }
         }
         kind.shown(title.text.toString(), text.text.toString()).takeIf { it.isNotEmpty() }?.let { Banner(it) }
         SettingField(title, "Title", isOneLine = true)

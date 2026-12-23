@@ -21,6 +21,7 @@ import com.ericedouard.life.pendant.SystemPendantNotices
 import com.ericedouard.life.pendant.UploadWorker
 import com.ericedouard.life.settings.SettingsModel
 import com.ericedouard.life.settings.SettingsStore
+import com.ericedouard.life.settings.SleepChoices
 import com.ericedouard.life.thread.SystemThreadNotices
 import com.ericedouard.life.thread.ToldStore
 import kotlinx.coroutines.CoroutineScope
@@ -50,6 +51,7 @@ class Store(context: Context) {
     /** Work that outlives a screen: a turned one never loses his change. */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val settingsModel by lazy { SettingsModel(::api, scope, settings::follow) }
+    val sleepChoices by lazy { SleepChoices(settingsModel, scope) }
 
     private val client by lazy { MCPClient(pairing, AppMacLink.of(context)::client) }
 

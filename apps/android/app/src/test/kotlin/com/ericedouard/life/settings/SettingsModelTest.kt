@@ -5,6 +5,7 @@ import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeOAuth
 import com.ericedouard.life.connector.MCPClient
+import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -33,13 +34,14 @@ import org.junit.Test
 class SettingsModelTest {
     private val life = FakeLife()
     private val store = FakeLife.Memory()
-    private val held = ConcurrentHashMap<String, JsonElement>(mapOf("look" to JsonPrimitive("auto"), "share" to JsonPrimitive(true), "backup" to JsonPrimitive(true), "words" to json("""["a","b"]""")))
+    private val held = ConcurrentHashMap<String, JsonElement>(mapOf("look" to JsonPrimitive("auto"), "share" to JsonPrimitive(true), "backup" to JsonPrimitive(true), "words" to json("""["a","b"]"""),
+        NEVER to JsonPrimitive(true), KEEP to JsonPrimitive(false)))
     @Volatile private var refusal: String? = null
     /** Life takes the change, then its answer is lost; and reads too when `isDown`. */
     @Volatile private var isAnswerLost = false
     @Volatile private var isDown = false
     /** Each change Life got: its key, value and whether he confirmed. */
-    private val changes = mutableListOf<Triple<String, JsonElement, Boolean>>()
+    private val changes: MutableList<Triple<String, JsonElement, Boolean>> = Collections.synchronizedList(mutableListOf())
     private val followed = mutableListOf<SettingsView>()
 
     @After fun stop() = life.close()
@@ -67,7 +69,8 @@ class SettingsModelTest {
     private fun settings(): String {
         fun row(key: String, control: String, default: String, rules: String = "") =
             """{"key":"$key","label":"$key","section":"general","control":{"kind":"$control"},"default":$default,"value":${held[key]},"isChanged":true,"rules":[$rules]}"""
-        val rows = listOf(row("look", "pills", "\"auto\""), row("share", "switch", "false", "\"leaves\""), row("backup", "switch", "true", "\"disable\""), row("words", "list", "null"))
+        val rows = listOf(row("look", "pills", "\"auto\""), row("share", "switch", "false", "\"leaves\""), row("backup", "switch", "true", "\"disable\""), row("words", "list", "null"),
+            row(NEVER, "switch", "false"), row(KEEP, "switch", "false"))
         return """{"sections":[],"settings":[${rows.joinToString(",")}]}"""
     }
 
@@ -318,5 +321,51 @@ class SettingsModelTest {
         model.change(model.setting("share"), JsonPrimitive(false))
         settled()
         assertEquals(listOf("share" to JsonPrimitive(false)), changes.map { it.first to it.second })
+    }
+
+    private fun sleeps() = changes.filter { it.first == NEVER || it.first == KEEP }.map { it.first to it.second }
+
+    @Test fun anotherSleepChoiceWaitsForTheOneOnItsWay() = runBlocking<Unit> {
+        val model = model()
+        model.refresh()
+        val choices = SleepChoices(model, this)
+        choices.choose(ComputerSleep.Choice.WhenIdle)
+        assertEquals("shown at once", ComputerSleep.Choice.WhenIdle, choices.pending)
+        choices.choose(ComputerSleep.Choice.System)
+        settled()
+        assertNull(choices.pending)
+        assertEquals(listOf(NEVER to JsonPrimitive(false), KEEP to JsonPrimitive(true)), sleeps())
+        assertEquals(ComputerSleep.Choice.WhenIdle, ComputerSleep.of(model.view!!, model::shown).choice)
+        choices.choose(ComputerSleep.Choice.System)
+        settled()
+        assertEquals(KEEP to JsonPrimitive(false), sleeps().last())
+    }
+
+    @Test fun hisTapOnTheSwitchItselfStandsOverAChoiceOnItsWay() = runBlocking<Unit> {
+        val model = model()
+        model.refresh()
+        SleepChoices(model, this).choose(ComputerSleep.Choice.WhenIdle)
+        model.change(model.setting(KEEP), JsonPrimitive(true))
+        model.change(model.setting(KEEP), JsonPrimitive(false))
+        settled()
+        assertEquals(JsonPrimitive(false), held[KEEP])
+        assertEquals(JsonPrimitive(false), held[NEVER])
+    }
+
+    @Test fun aSleepChoiceLifeRefusesEndsThere() = runBlocking<Unit> {
+        val model = model()
+        model.refresh()
+        val choices = SleepChoices(model, this)
+        refusal = "Not now."
+        choices.choose(ComputerSleep.Choice.WhenIdle)
+        settled()
+        assertEquals("the second switch never goes", 1, sleeps().size)
+        assertEquals("Not now.", model.refusal(NEVER))
+        assertNull(choices.pending)
+    }
+
+    private companion object {
+        const val NEVER = SettingsMap.NEVER_SLEEP
+        const val KEEP = SettingsMap.KEEP_AWAKE
     }
 }

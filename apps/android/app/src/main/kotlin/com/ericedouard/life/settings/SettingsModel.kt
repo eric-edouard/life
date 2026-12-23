@@ -11,6 +11,7 @@ import com.ericedouard.life.connector.changeSetting
 import com.ericedouard.life.connector.readIntegrations
 import com.ericedouard.life.connector.readSettings
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -152,32 +153,43 @@ class SettingsModel(
         return { carriedOut.remove(key, change) }
     }
 
-    /** His pick of `setting`'s whole value; `JsonNull` resets it to its default. `kept` runs once Life took it. */
-    fun change(setting: Setting, to: JsonElement, kept: () -> Unit = {}) {
-        val api = lifeOf(setting) ?: return
-        val key = setting.key
+    /** His pick of `setting`'s whole value; `JsonNull` resets it to its default. */
+    fun change(setting: Setting, to: JsonElement) {
+        if (lifeOf(setting) == null) return
         val next = if (to == JsonNull) setting.default else to
         if (next == shown(setting) && (to != JsonNull || !setting.isChanged)) return
-        carriedOut[key]?.let { return it(next) }
-        confirming(api, setting, { to }) { confirmed ->
-            val mine = picks(key, next)
-            val saves = saves
-            scope.launch {
-                val save = saves.pick(key) { send(api, key, to, confirmed) }
-                // A newer pick is on its way: this one's end says nothing about it.
-                if (newest[key] == mine) end(api, key, mine, save)
-                if (save == SettingSave.Saved) kept()
-            }
-        }
+        carriedOut[setting.key]?.let { return it(next) }
+        // At once: it shows before anything is sent.
+        asking(setting, to) { confirmed -> scope.launch(start = CoroutineStart.UNDISPATCHED) { sent(setting, to, confirmed) } }
     }
 
+    /** `write` with whether he confirmed: after his yes where the change needs one, never after a no. */
+    fun asking(setting: Setting, to: JsonElement, write: (confirmed: Boolean) -> Unit) {
+        lifeOf(setting)?.let { confirming(it, setting, { to }, write) }
+    }
+
+    /** `change` with its question behind it: shown at once, and what came of it. */
+    suspend fun sent(setting: Setting, to: JsonElement, confirmed: Boolean): SettingSave {
+        val api = lifeOf(setting) ?: return SettingSave.Refused(LifeError.NotPaired.reason)
+        val key = setting.key
+        val mine = picks(key, if (to == JsonNull) setting.default else to)
+        val save = saves.pick(key) { send(api, key, to, confirmed) }
+        // A newer pick is on its way: this one's end says nothing about it.
+        if (newest[key] == mine) end(api, key, mine, save)
+        return save
+    }
+
+    /** How often `key` was changed here: another number, and he has changed it since. */
+    fun picksOf(key: String): Int = newest[key] ?: 0
+
     /** His change of one part of a value that holds several (a source, a word, an account's start): `by` turns what Life
-     * holds when it is sent into what it should hold, so two quick ones never undo each other. `kept` runs once Life took
-     * it: what he typed stays in its field until then. */
-    fun changePart(setting: Setting, kept: () -> Unit = {}, by: (JsonElement) -> JsonElement) {
+     * holds when it is sent into what it should hold, so two quick ones never undo each other. `isConfirmed` when the
+     * button he tapped said what it does, so nothing asks again. `kept` runs once Life took it: what he typed stays in its
+     * field until then. */
+    fun changePart(setting: Setting, isConfirmed: Boolean = false, kept: () -> Unit = {}, by: (JsonElement) -> JsonElement) {
         val api = lifeOf(setting) ?: return
         val key = setting.key
-        confirming(api, setting, by) { confirmed ->
+        fun write(confirmed: Boolean) {
             val mine = picks(key, by(shown(setting) ?: unknowns[key] ?: setting.value))
             val saves = saves
             scope.launch {
@@ -189,6 +201,7 @@ class SettingsModel(
                 if (save == SettingSave.Saved) kept()
             }
         }
+        if (isConfirmed) write(true) else confirming(api, setting, by, ::write)
     }
 
     /** What already stands on this phone, found by it or set by him outside Settings: saved with no question, and shown

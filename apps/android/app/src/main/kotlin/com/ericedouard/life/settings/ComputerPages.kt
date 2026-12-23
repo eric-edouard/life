@@ -44,6 +44,7 @@ import com.ericedouard.life.ui.CopyButton
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.small
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
@@ -210,37 +211,58 @@ data class ComputerSleep(
                 },
             )
         }
+    }
+}
 
-        /** Sets the two switches `choice` stands for. The second goes only once the first was kept: he may say no to it. */
-        fun choose(choice: Choice, model: SettingsModel) {
-            val never = model.view?.setting(SettingsMap.NEVER_SLEEP) ?: return
-            val isNever = choice == Choice.Never
-            fun keepAwake() {
-                if (isNever) return
-                model.view?.setting(SettingsMap.KEEP_AWAKE)?.let { model.change(it, JsonPrimitive(choice == Choice.WhenIdle)) }
+/** His choice of when the computer sleeps, on its way: it stands for two switches, so one goes at a time and other taps wait
+ * for its end. In the app's scope: leaving the page never leaves it half done. */
+class SleepChoices(private val model: SettingsModel, private val scope: CoroutineScope) {
+    var pending by mutableStateOf<ComputerSleep.Choice?>(null)
+        private set
+
+    fun choose(choice: ComputerSleep.Choice) {
+        val view = model.view ?: return
+        val never = view.setting(SettingsMap.NEVER_SLEEP) ?: return
+        if (pending != null || choice == ComputerSleep.of(view, model::shown).choice) return
+        val isNever = JsonPrimitive(choice == ComputerSleep.Choice.Never)
+        fun send(confirmed: Boolean) {
+            pending = choice
+            val picks = model.picksOf(SettingsMap.KEEP_AWAKE)
+            scope.launch {
+                try {
+                    if (model.shown(never) != isNever && model.sent(never, isNever, confirmed) != SettingSave.Saved) return@launch
+                    if (choice == ComputerSleep.Choice.Never) return@launch
+                    // From the read after the first change, of the same Life. His own tap on this switch meanwhile stands.
+                    val keep = model.view?.setting(SettingsMap.KEEP_AWAKE)?.takeIf { it.readFrom == never.readFrom } ?: return@launch
+                    val isKept = JsonPrimitive(choice == ComputerSleep.Choice.WhenIdle)
+                    if (model.picksOf(keep.key) == picks && model.shown(keep) != isKept) model.sent(keep, isKept, confirmed = false)
+                } finally {
+                    pending = null
+                }
             }
-            if (model.shown(never)?.isOn == isNever) keepAwake() else model.change(never, JsonPrimitive(isNever), kept = ::keepAwake)
         }
+        if (model.shown(never) == isNever) send(confirmed = false) else model.asking(never, isNever, ::send)
     }
 }
 
 @Composable
 internal fun SleepRows(app: App, view: SettingsView) {
     val model = app.store.settingsModel
+    val choices = app.store.sleepChoices
     val sleep = ComputerSleep.of(view, model::shown)
     if (sleep.choice == null) {
         Said(Setting.UNKNOWN)
         TryAgain(app, "Check again")
     }
     Column(Modifier.selectableGroup()) {
-        ComputerSleep.Choice.entries.forEach { ChoiceRow(it.title, it == sleep.choice) { ComputerSleep.choose(it, model) } }
+        ComputerSleep.Choice.entries.forEach { ChoiceRow(it.title, it == (choices.pending ?: sleep.choice)) { choices.choose(it) } }
     }
     sleep.exception?.let { Said(it) }
     if (sleep.needsSetup) {
         Said("Setup not finished. Until then it can still sleep.", isProblem = true)
         if (sleep.isWaiting) Said("Waiting for your computer") else OnComputer(app, "power", "Finish on your computer", isPrimary = true)
     }
-    sleep.inEffect?.let { DayExample(it, isNow = sleep.needsSetup) }
+    (choices.pending ?: sleep.inEffect)?.let { DayExample(it, isNow = choices.pending == null && sleep.needsSetup) }
     view.setting(SettingsMap.NEVER_SLEEP)?.let {
         SettingLine(app, view, it, if (sleep.needsSetup) "Setup not finished" else "Even with the lid closed")
     }
