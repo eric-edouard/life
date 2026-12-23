@@ -41,4 +41,8 @@ struct ActionPill: View {
     }
 }
 
+/// Lifecycle state of an interactive action pill:
+/// - `idle`: standard label pill (primary filled or quiet tint)
+/// - `loading`: color shifts into Life working blue, width contracts slightly, spinner appears
+/// - `approved`: only after user approval — scales down horizontally into a green checkmark circle
 enum ActionPillState: Equatable { case idle, loading, approved }

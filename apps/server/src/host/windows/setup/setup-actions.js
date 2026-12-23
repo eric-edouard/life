@@ -144,6 +144,7 @@ export function createSetupActions(rawCtx) {
     go,
     isFinished,
     json,
+    leaveKey,
     readAgents,
     readApp,
     readState,

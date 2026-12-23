@@ -3,6 +3,8 @@ import LifeUI
 import SwiftUI
 import UIKit
 
+/// Shared unreachable or failed notice with a quiet retry button, used across full-screen pages (`Ask`, `Matter`,
+/// `Profile`) when a read could not finish.
 struct PageLoadNotice: View {
     let title: String
     var message: String? = nil

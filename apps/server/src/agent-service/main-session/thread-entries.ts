@@ -3,6 +3,10 @@ import { clock, HOUR } from "../../core/clock";
 import { WAKE_TOLERANCE_MS } from "../../core/quiet";
 import { REPLY_REACTED } from "../../events/events";
 import { spokenAsksOf } from "../../host/life-thread/life-thread";
+import {
+  hasClosedInRecording,
+  hasClosedWakeAt,
+} from "../../voice-server/voice-server-speech";
 import type { MainSessionAsk } from "../../wire/main-session-wire";
 import type { AgentService } from "../store/agent-service-writes";
 import {
@@ -16,6 +20,7 @@ import {
   readLiveEntryAskKey,
   recordThreadEntryOutcome,
   recordThreadEntryTold,
+  requestCloseOf,
   tappedWakeEntriesSinceOf,
   threadEntriesAskedBetweenOf,
   updateThreadEntryReactions,
@@ -39,6 +44,7 @@ export const openEntry = (db: AgentService["db"], ask: MainSessionAsk) =>
       screen: ask.screen ? JSON.stringify(ask.screen) : null,
       ...(ask.wakeStart !== undefined && {
         wake: {
+          isClosed: ask.closed === true,
           sentAt: ask.wroteAt ?? askedAt,
           ...(ask.speechStart !== undefined && {
             speechStart: ask.speechStart,
@@ -134,8 +140,8 @@ type SpokenAsk =
  * tap on that wake (deleted included), or a pendant ask (never a press) of that same wake, or said in that tap's span
  * whatever wake it matched or none, asked within `WAKE_ASK_WITHIN_MS` of the wake. With a `speechStart` that makes the
  * send a follow-up, only that same follow-up, a pendant ask said in its span, or one of the same wake whose recording
- * already held it (`isHeldFollowUp`); and the wake's first send once he cancelled or deleted it, so nothing more of
- * that wake runs.
+ * already held it (`isHeldFollowUp`); the rest he dropped, when it starts there (`dropWakeRest`); and the wake's first
+ * send once he cancelled or deleted it, so nothing more of that wake runs.
  */
 export function wakeEntryOf(
   db: AgentService["db"],
@@ -157,7 +163,11 @@ export function wakeEntryOf(
     }
     const sent = followUpStartOf({ ...e, wakeStart: e.wakeStart });
     return (
-      sent === followUpStart || (sent === undefined && e.isCancelled === 1)
+      sent === followUpStart ||
+      (e.isCancelled === 1 &&
+        (sent === undefined ||
+          (followUpStart !== undefined &&
+            isInTappedSpan(followUpStart, sent, tapSentAtOf(e)))))
     );
   });
   if (tapped) {
@@ -211,6 +221,28 @@ export function wakeEntryOf(
   })?.id;
 }
 
+/**
+ * Whether his request in entry `id` closed for good because he turned to something else: his phone said so with the
+ * words it sent, or the voice server did on the recording of its wake or on the one it was said in. Read at each use:
+ * the mark can land late. Throws when that can't be told (no such entry, a store not readable now).
+ */
+export function isRequestClosed(db: AgentService["db"], id: number): boolean {
+  const entry = requestCloseOf(db, id);
+  if (!entry) {
+    throw new Error(`no thread entry ${id}`);
+  }
+  if (entry.isMarked === 1) {
+    return true;
+  }
+  const said =
+    entry.askKey === null ? undefined : spokenAsksOf([entry]).get(entry.askKey);
+  const wakeStart = entry.wakeStart ?? said?.rootWakeStart;
+  return (
+    (wakeStart !== undefined && hasClosedWakeAt(wakeStart)) ||
+    (said?.jobId !== undefined && hasClosedInRecording(said.jobId))
+  );
+}
+
 /** When a pendant ask's speech was said, as the span rule reads it: its matched wake's start, else its first turn's. */
 export const saidAtOf = (a: { saidAt: string; wakeStart?: string }) =>
   Date.parse(a.wakeStart ?? a.saidAt);
@@ -239,6 +271,31 @@ export const cancelWakeEntry = (
       return { id: existing };
     }
     return { id: insertCancelledWakeEntry(db, { at, wakeStart }) };
+  });
+
+/**
+ * Marks only the rest of a wake cancelled: what he said from `speechStart`, where the words he had already sent end, to
+ * his × at `sentAt`. Nothing he sent is stopped or hidden. Always a follow-up's span, however soon he sent, so it never
+ * reads as the wake itself cancelled; a cancel his phone sends again finds the mark it left.
+ */
+export const dropWakeRest = (
+  db: AgentService["db"],
+  wakeStart: string,
+  speechStart: string,
+  sentAt?: string
+) =>
+  runAgentServiceTransaction(db, () => {
+    const at = sentAt ?? clock().toISOString();
+    const start = storedAt(
+      Math.max(
+        Date.parse(speechStart),
+        Date.parse(wakeStart) + WAKE_TOLERANCE_MS + 1
+      )
+    );
+    const held = tappedEntryHolding(db, { saidAt: start });
+    if (held?.isCancelled !== true || held.sentAt < Date.parse(at)) {
+      insertCancelledWakeEntry(db, { at, speechStart: start, wakeStart });
+    }
   });
 
 /**

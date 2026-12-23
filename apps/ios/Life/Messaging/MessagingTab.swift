@@ -41,14 +41,3 @@ struct MessagingTab: View {
             .padding(.horizontal, Metrics.Spacing.l).padding(.vertical, Metrics.Spacing.xs)
     }
 }
-
-/// A chat list (§10.2): Messaging's, or the archived one (`ArchivedChats`). The chats in Life's order, pinned first; the
-/// networks' filter and "Archived (N)" on Messaging's alone. Out of reach, the app's `ConnectionToast` says so at the
-/// top of the screen: the rows this session holds stay at full contrast, still read and opened, only their swipes and
-/// menus off. A network that can't send says so in the same place; its chats keep every
-/// mark, each Life's own.
-
-/// One chat row of a list: the row as he sees it, a tap opening its chat page out of it, its swipes and its menu
-/// (`ChatListStore.acts`), each a chat mark tap through `ChatListStore.mark` (one `change_local_chat_state`, its `ActionState`
-/// in `markRuns`). Out of reach the row reads as ever, at full contrast, and still opens; it doesn't swipe and its
-/// menu's entries, Mute's menu included, are off.

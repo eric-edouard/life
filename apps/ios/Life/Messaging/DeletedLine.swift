@@ -3,6 +3,8 @@ import LifeUI
 import SwiftUI
 import UIKit
 
+/// A message its sender deleted (D12): a bubble like any on its side, its words kept, muted and italic, and "Deleted"
+/// beside its time at its foot. His own Unsend draws the same way, its words saying so and no mark.
 struct DeletedLine: View {
     let text: String
     var isMine = false
