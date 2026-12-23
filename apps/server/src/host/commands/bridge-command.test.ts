@@ -12,7 +12,7 @@ describe("bridge sign-in interrupt", (): void => {
     const { matrixService } = await import("./apps/server/src/sources/matrix/matrix-service");
     spyOn(matrixService, "startLogin").mockResolvedValue({ type: "cookies", step_id: "test", cookies: {} });
     mock.module("./apps/server/src/host/bridges/sign-in-browser", () => ({
-      hasChrome: () => true,
+      hasSignInBrowser: () => true,
       signInWithChrome: async (_step, signal) => {
         try {
           await new Promise(resolve => {

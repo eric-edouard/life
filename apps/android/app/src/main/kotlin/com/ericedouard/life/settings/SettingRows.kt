@@ -35,7 +35,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.App
 import com.ericedouard.life.connector.LifeError
-import com.ericedouard.life.connector.openMacSetupStep
+import com.ericedouard.life.connector.openComputerSetup
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.body
@@ -175,7 +175,7 @@ class StepOpener(private val app: App, private val scope: CoroutineScope, privat
         isRefused = false
         scope.launch {
             try {
-                api.openMacSetupStep(step)
+                api.openComputerSetup(step)
                 said = "Open on your computer. Finish it there."
             } catch (e: LifeError) {
                 said = e.reason

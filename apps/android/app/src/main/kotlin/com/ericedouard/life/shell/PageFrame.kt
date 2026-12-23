@@ -25,7 +25,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -34,11 +33,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.pendant.PendantPage
-import com.ericedouard.life.pendant.recorderTone
+import com.ericedouard.life.pendant.pendantInShort
 import com.ericedouard.life.settings.SettingsPage
 import com.ericedouard.life.toasts.ToastRoom
 import com.ericedouard.life.ui.Brand
@@ -89,14 +87,10 @@ fun PageFrame(
 @Composable
 private fun PhoneActions(app: App) {
     val brand = Brand.current
-    val pendant by app.store.pendant.status.collectAsStateWithLifecycle()
-    val state = when {
-        pendant.needsHim -> "Needs you"
-        pendant.syncing -> "Syncing"
-        else -> "Sync off"
-    }
-    IconButton({ app.pages.open(PendantPage) }, Modifier.semantics { stateDescription = state }) {
-        Icon(painterResource(R.drawable.ic_pendant), contentDescription = "Pendant", tint = recorderTone(pendant, brand))
+    val pendant = pendantInShort(app)
+    val tone = if (pendant.needsHim) brand.flag else if (pendant.isOn) brand.ok else brand.muted
+    IconButton({ app.pages.open(PendantPage) }, Modifier.semantics { stateDescription = pendant.words }) {
+        Icon(painterResource(R.drawable.ic_pendant), contentDescription = "Pendant", tint = tone)
     }
     IconButton({ app.pages.open(SettingsPage) }) {
         Icon(painterResource(R.drawable.ic_settings), contentDescription = "Settings", tint = brand.ink)

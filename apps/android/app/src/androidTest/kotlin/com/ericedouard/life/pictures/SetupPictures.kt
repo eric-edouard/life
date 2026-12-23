@@ -44,6 +44,18 @@ class SetupPictures : Pictures() {
         see("Later")
     }
 
+    /** Through the field itself: his first ask ends the interview for good. */
+    @Test fun interviewAnswered() = picture(
+        "setup-interview-answered", "Life", "His first words to Life in the thread, and no question of the interview any more.",
+        life = at(SetupRecord(isBegun = true)) { MadeUpLife(mapOf("read_life_conversation" to MadeUpDay.thread(emptyList()))) },
+    ) {
+        see("Tell me who matters most")
+        write("Ana, and the move")
+        tapIcon("Send")
+        see("Ana, and the move")
+        check(Store.of(InstrumentationRegistry.getInstrumentation().targetContext).setup.record.isInterviewDone) { "the interview would come back" }
+    }
+
     /** The same screens after a first pairing, each opened by itself, in the other looks. */
     @Test fun setupInOtherLooks() {
         val first = SetupRecord(isBegun = true, isOpen = true)
