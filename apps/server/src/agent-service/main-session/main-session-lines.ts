@@ -1,6 +1,7 @@
 import {
   isAskFileId,
   keptPictureTypeOf,
+  readKeptPictureSize,
 } from "../../agent-service-reads/ask-files";
 import { readThreadVisual } from "../../agent-service-reads/thread-reads";
 import { log } from "../../core/log";
@@ -20,6 +21,7 @@ import {
   blockRefsOf,
   blockSplitter,
   parseBlock,
+  unsizedRefOf,
   visualOf,
 } from "../../wire/answer-blocks";
 import type { MainSessionLine } from "../../wire/main-session-wire";
@@ -104,6 +106,17 @@ const visualWithoutRefsOf = (
   return { ...body, refs: kept };
 };
 
+/**
+ * A `pictures` ref as his phone gets it: a made picture's with its true size after it (`#1536x1024`), whatever was
+ * written there, so its room in the thread is final before its bytes come.
+ */
+async function readSizedRef(written: string) {
+  const ref = unsizedRefOf(written);
+  const id = ref.slice("life:file:".length);
+  const size = isAskFileId(id) ? await readKeptPictureSize(id) : undefined;
+  return size ? `${ref}#${size.width}x${size.height}` : ref;
+}
+
 async function readBlockCheck(
   _db: AgentService["db"],
   f: FencedBlock,
@@ -162,7 +175,12 @@ async function readBlockCheck(
   const visual = visualOf(b);
   let block: AnswerBlock = b;
   if (isList) {
-    block = { ...b, body: (b.body as string[]).filter((_, i) => !bad[i]) };
+    const kept = (b.body as string[]).filter((_, i) => !bad[i]);
+    const isPictures = b.kind === "pictures";
+    block = {
+      ...b,
+      body: isPictures ? await Promise.all(kept.map(readSizedRef)) : kept,
+    };
   } else if (visual) {
     block = { ...b, body: visualWithoutRefsOf(visual, dropped) };
   }

@@ -30,6 +30,7 @@ import { setSettings } from "../../core/settings";
 import { askFileRoutes } from "../../host/http/ask-files-routes";
 import { admittedPort } from "../../host/http/auth";
 import { token, verify } from "../../test-data/connector/mcp-test-harness";
+import type { MainSessionLine } from "../../wire/main-session-wire";
 import { register } from "../assignments/assignment-writes";
 import {
   openAgentServiceStore,
@@ -226,6 +227,38 @@ test("an invented picture ref is dropped, the made one kept", async () => {
   expect(checked.text).not.toContain(invented);
   expect((await checkedTextOf(t.agentService.db, blockOf(invented))).text).toBe(
     ""
+  );
+});
+
+test("a made picture reaches his phone with its true size after its ref, whatever size was written; one that can't be measured has none", async () => {
+  const id = await keptId();
+  const lines: MainSessionLine[] = [];
+  const entry = openEntry(t.agentService.db, { words: "A kite, please" });
+  const heard = hearAnswer(
+    t.agentService,
+    entry,
+    undefined,
+    (l) => {
+      lines.push(l);
+    },
+    () => undefined
+  );
+  heard.hear({ kind: "words", text: blockOf(`${id}#900x5`) });
+  await heard.text();
+  const sized = [`life:file:${id}#1x1`];
+  expect(lines).toContainEqual({
+    block: sized,
+    kind: "block",
+    type: "pictures",
+  });
+  expect(refsOf(entry)).toBe(JSON.stringify([`file:${id}`]));
+  const replayed = await checkedTextOf(t.agentService.db, blockOf(id));
+  expect(replayed.text).toContain(JSON.stringify(sized));
+  expect(replayed.refs).toEqual([`file:${id}`]);
+
+  writeFileSync(askFilePathOf(id), PNG.subarray(0, 12));
+  expect((await checkedTextOf(t.agentService.db, blockOf(id))).text).toBe(
+    blockOf(id).trim()
   );
 });
 

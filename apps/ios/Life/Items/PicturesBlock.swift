@@ -1,3 +1,4 @@
+import LifeMessaging
 import LifeReadState
 import LifeThreadState
 import LifeWire
@@ -14,7 +15,7 @@ struct PicturesBlock: View {
     var samplePicture: UIImage?
 
     static var catalogSample: some View {
-        let ref = "life:file:file_" + String(repeating: "0", count: 64)
+        let ref = "life:file:file_" + String(repeating: "0", count: 64) + "#400x250"
         var sample = Self(refs: [Party.owner.ref, ref])
         sample.sampleParties = [Party.owner.ref: .owner]
         sample.samplePicture = UIGraphicsImageRenderer(size: CGSize(width: 400, height: 250)).image { context in
@@ -32,11 +33,14 @@ struct PicturesBlock: View {
     }
 
     /// Pictures an agent made, drawn large; every other ref is someone's face.
-    private var made: [ThreadFile] { refs.compactMap(ThreadFile.madePicture) }
+    private var made: [(ref: String, file: ThreadFile)] {
+        refs.compactMap { ref in ThreadFile.madePicture(ref).map { (ref, $0) } }
+    }
 
     var body: some View {
+        let made = made
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-            ForEach(made) { MadePicture(file: $0, sample: samplePicture) }
+            ForEach(made, id: \.file.id) { MadePicture(ref: $0.ref, file: $0.file, sample: samplePicture) }
             if made.count < refs.count { faces }
         }
     }
@@ -67,75 +71,81 @@ struct PicturesBlock: View {
     }
 }
 
-/// A picture an agent made: large, at its own shape, a tap for the full page.
+/// A picture an agent made: large, at its own shape, a tap for the full page. Its room is `ChatTile`'s, from the size Life
+/// sends with its ref: the same while it loads, once it fades in and when it can't, so the thread never moves for it.
 private struct MadePicture: View {
+    let ref: String
     let file: ThreadFile
     var sample: UIImage?
     @Environment(LifeStore.self) private var life: LifeStore?
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
+    @Environment(\.displayScale) private var displayScale
     /// With its file's id: a view reused for another picture never keeps the last one.
     @State private var loaded: (id: String, image: UIImage)?
     @State private var isGone = false
     @State private var zoomScope = UUID()
 
-    private static let maxPixels = 2048
-
     private var key: String { "made-\(file.id)" }
     private var image: UIImage? {
         sample ?? loaded.flatMap { $0.id == file.id ? $0.image : nil } ?? Thumbnails.image(key)
     }
+    private var tile: CGSize {
+        let size = ThreadFile.pictureSize(ref)
+        return ChatTile.size(width: size?.width, height: size?.height, side: Metrics.phoneWidth)
+    }
 
     var body: some View {
+        // Read once a pass: the cache may let it go between two reads.
+        let image = image
         Button {
             door?.open(
                 .file(FilePresentation(name: "Picture", source: .ask(file), preview: image)),
                 zoomFrom: zoomID(zoomScope, file.id))
         } label: {
-            Group {
-                if let image {
-                    // Narrower when very tall, so it is never taller than a phone is wide; the full page shows it whole.
-                    Image(uiImage: image).resizable().scaledToFit()
-                        .frame(maxWidth: Metrics.phoneWidth * image.size.width / image.size.height)
-                } else {
-                    ZStack {
-                        Palette.tint
-                        if isGone {
-                            VStack(spacing: Metrics.Spacing.xs) {
-                                Glyph(.photo, size: Metrics.Attachment.fileGlyph)
-                                Text("Life couldn’t open this picture.").font(.meta)
-                            }
-                            .foregroundStyle(Palette.muted).padding(Metrics.Spacing.s)
-                        } else {
-                            Spinner(size: .small)
+            Palette.tint
+                .aspectRatio(tile.width / tile.height, contentMode: .fit)
+                .frame(maxWidth: tile.width)
+                .overlay {
+                    if let image {
+                        Image(uiImage: image).resizable().scaledToFill().accessibilityHidden(true)
+                            .transition(Motion.fade)
+                    } else if isGone {
+                        VStack(spacing: Metrics.Spacing.xs) {
+                            Glyph(.photo, size: Metrics.Attachment.fileGlyph)
+                            Text("Life couldn’t open this picture.").font(.meta)
                         }
+                        .foregroundStyle(Palette.muted).padding(Metrics.Spacing.s)
+                        .transition(Motion.fade)
+                    } else {
+                        Spinner().foregroundStyle(Palette.fg).fadesIn(after: PageLoading.wait).transition(Motion.fade)
                     }
-                    .aspectRatio(1, contentMode: .fit)
                 }
-            }
-            .clipShape(.rect(cornerRadius: Metrics.Radius.block, style: .continuous))
+                .clipShape(.rect(cornerRadius: Metrics.Radius.block, style: .continuous))
+                .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .allowsHitTesting(image != nil)  // not `disabled`, which would fade the words that say why
         .frame(maxWidth: .infinity, alignment: .leading)
         .pageZoomSource(zoomID(zoomScope, file.id))
-        .accessibilityLabel(isGone ? "Life couldn’t open this picture." : "Picture")
+        .accessibilityLabel(isGone ? "Life couldn’t open this picture." : image == nil ? "Picture, loading" : "Picture")
         // Again once his computer is back in reach.
         .task(id: "\(file.id) \(life?.isOutOfReach == true)") { await load() }
     }
 
     private func load() async {
         guard image == nil else { return }
-        isGone = false
+        Motion.animate { isGone = false }
         var decoded: UIImage?
         if let kept = await life?.fileOnPhone(file) {
-            decoded = await ImageDecoding.image(at: kept, maxPixels: Self.maxPixels)
+            // At the size it is drawn, so many fit in the cache; the full page reads the file itself.
+            decoded = await ImageDecoding.image(at: kept, maxPixels: Int(max(tile.width, tile.height) * displayScale))
         }
         guard !Task.isCancelled else { return }
         guard let decoded else {
-            isGone = true
+            Motion.animate { isGone = true }
             return
         }
         Thumbnails.keep(decoded, for: key)
-        loaded = (file.id, decoded)
+        Motion.animate { loaded = (file.id, decoded) }
     }
 }

@@ -89,6 +89,13 @@ export function readImageType(path: string) {
 export const keptPictureTypeOf = (id: string) =>
   isAskFileId(id) ? readImageType(askFilePathOf(id)) : undefined;
 
+/** Kept picture `id`'s size as shown (its rotation applied); none when it can't be read, and his phone draws it square. */
+export const readKeptPictureSize = (id: string) =>
+  new Bun.Image(askFilePathOf(id)).metadata().then(
+    ({ height, width }) => ({ height, width }),
+    () => undefined
+  );
+
 /** The path of file `id`'s bytes (never checks they are there). */
 export const askFilePathOf = (id: string) =>
   join(ASK_FILES_DIR, id.slice("file_".length));
