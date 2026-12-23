@@ -29,6 +29,7 @@ const server = [
   "sources/health/apple-health-sync.ts",
   "sources/photos/photos-descriptions.ts",
   "memory/index/memory-store.ts",
+  "memory/index/memory-store-schema.ts",
   "memory/matters/matter-index-schema.ts",
   "memory/store/projection.ts",
   "memory/units/{period,passage}-writer.ts",
