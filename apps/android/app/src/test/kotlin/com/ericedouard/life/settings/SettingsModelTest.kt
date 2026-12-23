@@ -74,7 +74,8 @@ class SettingsModelTest {
     private fun CoroutineScope.model(): SettingsModel {
         store.held = life.pair()
         // No connection is kept between calls: one to a Life that stopped never opens, so the call never leaves.
-        val client = MCPClient(store, http = LifeOAuth.defaultHttp.newBuilder().connectionPool(ConnectionPool(0, 1, TimeUnit.SECONDS)).build())
+        val http = LifeOAuth.defaultHttp.newBuilder().connectionPool(ConnectionPool(0, 1, TimeUnit.SECONDS)).build()
+        val client = MCPClient(store, http = { http })
         return SettingsModel({ store.held?.let { LifeAPI(client, it.pairingId) } }, this, followed::add)
     }
 
