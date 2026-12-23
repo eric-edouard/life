@@ -46,6 +46,14 @@ import Testing
     #expect(state.mode == .reading)
     #expect(state.anchorsBottomOnSizeChanges == false)
 
+    // #8: A fling that leaves the bottom reads at once, not only when it ends; growth alone never leaves the bottom.
+    var flung = ThreadScrollState()
+    flung.applyGeometry(isAtBottom: false)
+    #expect(flung.mode == .bottom)
+    flung.beginUserDrag()
+    flung.applyGeometry(isAtBottom: false, isHisScroll: true)
+    #expect(flung.mode == .reading)
+
     // #4: Returning to bottom via scroll or ↓ tap restores .bottom anchoring.
     state.applyJump(.bottom)
     #expect(state.mode == .bottom)

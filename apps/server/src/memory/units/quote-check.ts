@@ -93,6 +93,24 @@ export function folded(s: string) {
   return { from, out };
 }
 
+/** A letter or digit of a script that parts its words: not one written without spaces, nor Korean, whose particles join the word. */
+const WORD =
+  "[[\\p{L}\\p{N}]--[\\p{scx=Han}\\p{scx=Hira}\\p{scx=Kana}\\p{scx=Hang}\\p{scx=Thai}\\p{scx=Laoo}\\p{scx=Khmr}\\p{scx=Mymr}]]";
+const STARTS_IN_WORD = new RegExp(`^${WORD}`, "v");
+const ENDS_IN_WORD = new RegExp(`${WORD}$`, "v");
+
+/**
+ * Whether `text` holds `words`, folded and whole ("tea" is not in "team"), however short they are: for naming a copy,
+ * never for taking one (`MIN_QUOTE`). A fold splits a Korean syllable, so none is matched without its last consonant.
+ */
+export function holdsWholeWords(text: string, words: string) {
+  const q = folded(words).out.trim();
+  const before = STARTS_IN_WORD.test(q) ? `(?<!${WORD})` : "";
+  const after = ENDS_IN_WORD.test(q) ? `(?!${WORD})` : "(?![\\u11a8-\\u11ff])";
+  const literal = q.replaceAll(/[$()*+./?[\\\]^{|}]/g, String.raw`\$&`);
+  return new RegExp(before + literal + after, "v").test(folded(text).out);
+}
+
 /** Where `quote` sits in `text`, folded (`folded`): the first occurrence ending past `endAfter`, scanned in one fold. */
 function find(text: string, quote: string, endAfter = 0) {
   const q = folded(quote).out.trim();

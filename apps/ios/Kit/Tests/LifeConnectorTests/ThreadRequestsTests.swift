@@ -1036,6 +1036,25 @@ private func openAsk(
     #expect(lines([after]).lines.map(\.id) == ["ask dec_1", after.id.uuidString])
 }
 
+/// Regression case `oldest-drawn-ask-answered`: the oldest line drawn was a request, and answering it takes it out of the
+/// thread. The turns he had scrolled up to stay drawn; with none of them left, the newest ones are.
+@Test func answeringTheOldestDrawnAskKeepsWhatHeReads() throws {
+    let ask = try #require(
+        ThreadRead.parsed(#"{"items":[\#(openAsk("dec_1", "agent question", waits: true))]}"#).cards.first)
+    let asked = try #require(ask.at)
+    let entries = (1...20).map {
+        ThreadEntry(id: UUID(), at: asked + Double($0) * 3600, words: "w", key: "", phase: .answered)
+    }
+    let timeline = { (requests: [RequestThreadItem]) in
+        ThreadTimeline(entries: entries, lateReplies: { _ in [] }, calendar: .current, requests: requests)
+    }
+    let oldest = timeline([ask]).lines[0].turnID
+    let drawn = Set(entries.map(\.id))
+    #expect(timeline([ask]).firstDrawn(from: oldest, count: 8) { drawn.contains($0) } == 0)
+    #expect(timeline([]).firstDrawn(from: oldest, count: 8) { drawn.contains($0) } == 0)
+    #expect(timeline([]).firstDrawn(from: oldest, count: 8) { _ in false } == 12)
+}
+
 /// Regression case `reminder-rings-grouped-over-a-card`: a card asked between two rings stands between them.
 @Test func ringsWithACardBetweenThemStayTwoMessages() throws {
     let ask = try #require(

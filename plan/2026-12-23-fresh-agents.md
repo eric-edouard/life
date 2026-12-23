@@ -93,10 +93,11 @@ Reverting restores today's behaviour, and Codex threads hand off once more. No s
   every host. The choice between linked and separate goes, with all it needed: the marker, `linkedCodexHome`, `linkCodexHome`,
   `hasPriorCodexHome`, `voiceCodexHome`'s own folder, `sign-in codex scope|link|setup`, the second sign-in, `voice sign-in-chatgpt`
   if nothing else needs it, and the Mac app's controls for it. Old folders and logins on disk are left alone, never copied.
-- `LIFE_CODEX_PRIMARY_HOME` is always given to T3. In patch 0009 it is the shared home of added accounts too (`shadowHomePath` set),
-  so none links to a person's `~/.codex`. An explicit `homePath` or `CODEX_HOME` on an instance still wins; it is then not Life's
-  home, so `personalConfigOff` is false for it and Life refuses it with a clear reason.
-- `personalConfigOff` is worked out from the resolved home. Usage reads resolve the home the same way.
+- T3 gets Life's home as `CODEX_HOME`, its own way to a home (the owner's rule: T3's interface, patches only where needed). Every
+  instance naming no home runs there, added accounts sharing it; agents' shells and the server's terminals inherit it, accepted.
+- Life refuses an instance whose T3 settings name another `homePath` or `CODEX_HOME`, or managed setup. Patch 0009 keeps one thing:
+  an added account's own file in the shared home's way is no conflict. Known limit: an account added from 19 to 23 Dec keeps links
+  into `~/.codex` until it is removed and added again (none exists on the owner's install).
 - Codex launches with `features.apps` and `features.plugins` false, `skills.include_instructions` false, `project_doc_max_bytes` 0.
 - The setting is renamed `personalConfig` in the patch and Life together. With it off, T3's `$name` skill match
   (`userInvocableSkills`) and Claude's sign-in check read no personal settings either.

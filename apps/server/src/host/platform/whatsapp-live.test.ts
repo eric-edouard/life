@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { MIN } from "../../core/clock";
 import { isObject } from "../../core/settings";
 import { archiveDb } from "../../sources/archive/archived";
+import { portalOf } from "../../sources/bridges/bridged";
 import { readWhatsapp } from "../../sources/whatsapp/whatsapp";
 import {
   readWhatsappLidPhones,
@@ -91,6 +92,8 @@ test("WhatsApp's folder can be deleted after its names and chats were read", () 
   expect(readWhatsappLidPhones(root).get("22@lid")).toBe("+2");
   // The fixture's portals have no picture column: the read opens the file, then refuses its shape.
   expect(() => readWhatsappPortals(root)).toThrow();
+  // A failed portal read keeps nothing open either.
+  expect(portalOf("whatsapp", "!dm", root)).toBeUndefined();
   rmSync(join(root, "whatsapp"), { recursive: true });
   expect(existsSync(join(root, "whatsapp"))).toBe(false);
   rmSync(join(root, ".."), { force: true, recursive: true });

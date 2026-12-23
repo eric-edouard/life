@@ -389,6 +389,7 @@ it("deleting a middle chat message resolves its unit/facts/cards without collidi
       thread: {
         entryWords: () => undefined,
         reminderWords: () => undefined,
+        saidAloud: () => false,
         holding: (holds: HoldsDeleted) =>
           holds(["Paraphrased reply"], [waCard.id]) ? [linked] : [],
       },

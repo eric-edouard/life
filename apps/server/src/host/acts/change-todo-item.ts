@@ -345,8 +345,10 @@ export async function changeMatterTodoItems(
       "connector"
     );
     if (change.result === "failed") {
-      // His own tap or word on a matter, with no agent to own the failure: he hears of it.
-      await sendReport(`action/${change.id}`, actFailedReport(change));
+      // His own tap or word on a matter, with no agent to own the failure: he hears of it. A deletion reports all it left at once (`deletion-door.ts`).
+      if (kind !== "deleted") {
+        await sendReport(`action/${change.id}`, actFailedReport(change));
+      }
       throw new Error(`Not done: ${title}: ${change.error}`);
     }
     changed.push(change);

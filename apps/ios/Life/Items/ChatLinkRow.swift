@@ -5,7 +5,7 @@ import SwiftUI
 /// Compact link row inside chat for an ask, matter, or voice item, a bullet's height but not a bullet:
 /// - A small bare mark of what a tap opens (`ItemDisc`, bare: the app a draft goes through, a person, a voice, the matter's
 ///   icon), no tile behind it; settled, a muted tick and the title muted and struck through; later, a muted clock and the title
-///   muted, not struck. Every mark takes the same width, so titles line up.
+///   muted, not struck; confirmed (a write receipt), a green tick. Every mark takes the same width, so titles line up.
 /// - Regular-weight title in the link accent (`Palette.ai`), at most two lines (the title leads with what matters), a ↗
 ///   after its last word that never wraps alone: it opens something (his picks of 9 Dec 2026).
 /// - A tap pushes its page.
@@ -58,9 +58,10 @@ struct ChatLinkRow: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.vertical, Metrics.Spacing.xs)
+            .frame(minHeight: marker == .confirmed ? Metrics.tapTarget : nil)
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(SpringPressStyle(pressedScale: 0.97))
         // What its mark shows, said: the end-to-end flows read it too.
         .accessibilityValue(spokenMarker)
         .identified(accessibilityID)
@@ -79,7 +80,7 @@ struct ChatLinkRow: View {
         case .later: UICopy.later
         case .underWay: UICopy.underWay
         case .queued: UICopy.queued
-        case .muted, .bullet: ""
+        case .muted, .bullet, .confirmed: ""
         }
     }
 
@@ -88,6 +89,10 @@ struct ChatLinkRow: View {
         case .settled:
             Glyph(.tick, size: faceSize)
                 .foregroundStyle(Palette.muted)
+        case .confirmed:
+            let drop = faceDrop
+            Glyph(.tick, size: faceSize).foregroundStyle(Palette.ok)
+                .alignmentGuide(.firstTextBaseline) { $0[.bottom] - drop }
         case .later:
             Glyph(.clock, size: faceSize)
                 .foregroundStyle(Palette.muted)

@@ -83,7 +83,7 @@ struct DraftAnswerBar: View {
         ZStack(alignment: .trailing) {
             ShimmerText(text: Text(step)).id(step).transition(.opacity)
         }
-        .font(.line).lineLimit(1)
+        .font(.line).accessibleLineLimit()
         .frame(maxWidth: Self.stepRoom, minHeight: Metrics.tapTarget, alignment: .trailing)
         .motion(Motion.standard, value: step)
         .accessibilityElement(children: .ignore).accessibilityLabel(step)

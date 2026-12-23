@@ -149,6 +149,10 @@ async function stampFile(path: string) {
   };
 }
 
+/** Whether a chat is a group by its own id (WhatsApp, iMessage) or its bridge's record, however few are left in it. */
+const isRecordedGroup = (s: Descriptor, chat: string) =>
+  s.group?.(chat) ?? s.isPortalGroup?.(chat) === true;
+
 /** A 1:1 chat with no real stored name (absent, or only a phone number / handle) by the known person there, never its key; none for a group or a chat he alone wrote in. */
 function oneToOneNameOf(
   chat: string | undefined,
@@ -172,7 +176,7 @@ function oneToOneNameOf(
       return party.name;
     }
   }
-  if (send.people?.(chat) !== 2) {
+  if (isRecordedGroup(s, chat) || send.people?.(chat) !== 2) {
     return undefined;
   }
   const parties = events
@@ -545,12 +549,17 @@ export async function resolveDraft(
     draft,
     files.map((f) => f.sha256)
   );
+  // Kept on a group's draft only, so a phone reads any count as "Send to group": over 2 with him, or a group by its
+  // id or its bridge's record, however few are left.
   const people = chat ? (s.send.people?.(chat) ?? 0) : 0;
+  const isGroup =
+    people > 2 ||
+    (chat !== undefined && chat !== "" && isRecordedGroup(s, chat));
   const stored: StoredDraft = {
     ...fields,
     channel: s.name,
     ...(chat ? { chat } : {}),
-    ...(people > 2 ? { people } : {}),
+    ...(isGroup ? { people: Math.max(people, 1) } : {}),
     ...(files.length > 0 ? { files } : {}),
     ...(quoted ? { quoted } : {}),
     recent,

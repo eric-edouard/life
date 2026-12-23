@@ -654,7 +654,7 @@ index 1e7fecf..ad05546 100644
 +   * Whether provider sessions load the user's own setup; false keeps it out: hooks and plugins (Pi's
 +   * extensions), instruction and system prompt files, skills, prompt templates, settings files,
 +   * MCP servers and claude.ai connectors, while T3's own tool hooks and MCP servers still load.
-+   * Codex's home files are the host's to choose (patch 0009). Edit in settings.json.
++   * Codex's home files are the host's to choose. Edit in settings.json.
 +   */
 +  personalConfig: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
 +  /**

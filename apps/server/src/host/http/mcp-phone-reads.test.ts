@@ -207,6 +207,8 @@ it("the phone's reads: read_pending_owner_requests, read_matters, read_matter, r
   const kits = {
     nameOf: () => "Dana",
     partyOf: madeUpPartyOf,
+    holdersOf: () => [],
+    isGuess: () => false,
     resolve: madeUpBase.people.resolve,
   };
   const view = (over: object) => ({

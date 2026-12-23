@@ -528,7 +528,7 @@ test.skipIf(!(BUILT && CODEX && CLAUDE))(
           env: {
             BUN_BE_BUN: "1",
             // What `providersOf` writes: Life's own Codex home.
-            LIFE_CODEX_PRIMARY_HOME: join(dir, "codex-home"),
+            CODEX_HOME: join(dir, "codex-home"),
             [AGENT_ACTS_ENV]: join(dir, "acts.jsonl"),
             [ROOT_SESSIONS_ENV]: join(dir, "roots.json"),
             [SEND_FACTS_ENV]: JSON.stringify({ ownAddresses: [] }),

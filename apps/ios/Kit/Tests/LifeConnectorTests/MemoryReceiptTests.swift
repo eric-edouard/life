@@ -13,16 +13,16 @@ import Testing
     thread.ask("Remember my preferences", screen: MainSessionScreen())
     try await until { thread.entries.first?.phase == .answered }
     let entry = try #require(thread.entries.first)
-    #expect(entry.memoryReceipt?.words == ["Window seat", "No ice"])
+    #expect(entry.memoryReceipt?.rows.map(\.title) == ["Window seat", "No ice"])
     var record = try wireEntry(4, words: entry.words, answer: entry.answer)
     record.askKey = entry.key
     for _ in 0..<2 {
         thread.adopt([record])
-        #expect(thread.entries.first?.memoryReceipt?.words == entry.memoryReceipt?.words)
+        #expect(thread.entries.first?.memoryReceipt == entry.memoryReceipt)
     }
     record.askKey = UUID().uuidString
     thread.adopt([record])
-    #expect(thread.entries.first?.memoryReceipt?.words == nil)
+    #expect(thread.entries.first?.memoryReceipt == nil)
 }
 
 /// Turn 1523 (17 Dec 2026): a write that landed shows its writer's line; Life's stored receipt survives any reload.
@@ -35,29 +35,68 @@ import Testing
     thread.ask("Tidy the test cards", screen: MainSessionScreen())
     try await until { thread.entries.first?.phase == .answered }
     let entry = try #require(thread.entries.first)
-    #expect(entry.memoryReceipt == MemoryReceipt(words: [], changes: [#"Added project "Tidy cards""#]))
+    #expect(entry.memoryReceipt == MemoryReceipt(rows: [.init(what: #"Added project "Tidy cards""#)]))
     var record = try wireEntry(5, words: entry.words, answer: entry.answer)
     record.askKey = UUID().uuidString
-    record.memoryReceipt = MemoryReceipt(words: [], changes: ["Dropped a matter"])
+    record.memoryReceipt = MemoryReceipt(rows: [.init(what: "Dropped a matter")])
     thread.adopt([record])
-    #expect(thread.entries.first?.memoryReceipt?.changes == ["Dropped a matter"])
+    #expect(thread.entries.first?.memoryReceipt?.rows.map(\.title) == ["Dropped a matter"])
 }
 
-@Test func aReceiptCachedBeforeChangesReadsWithNone() throws {
-    let old = try JSONDecoder().decode(MemoryReceipt.self, from: Data(#"{"words":["No ice"]}"#.utf8))
-    #expect(old == MemoryReceipt(words: ["No ice"]) && !old.isEmpty)
-    #expect(MemoryReceipt(words: [], changes: []).isEmpty)
+/// A receipt cached before rows had an id: the changes stay plain, the saved words still open to be read.
+@Test func aReceiptCachedBeforeRowsKeepsItsLines() throws {
+    let old = try JSONDecoder().decode(
+        MemoryReceipt.self, from: Data(#"{"words":["No ice"],"changes":["Updated your instructions"]}"#.utf8))
+    #expect(old.rows.map(\.title) == ["Updated your instructions", "No ice"])
+    #expect(old.rows.map(\.destination) == [nil, .savedWords("No ice", ref: nil)])
+    #expect(try JSONDecoder().decode(MemoryReceipt.self, from: JSONEncoder().encode(old)) == old)
+    let older = try JSONDecoder().decode(MemoryReceipt.self, from: Data(#"{"words":["No ice"]}"#.utf8))
+    #expect(older.rows.map(\.detail) == ["Saved to memory"])
+}
+
+/// Each confirmed change's words, muted line and what a tap opens; one with nothing to open is plain.
+@Test func eachRowShowsItsWordsAndOpensWhatItChanged() throws {
+    #expect(MemoryReceipt(rows: []).isEmpty)
     #expect(MemoryReceipt(acts: [.done(matter: nil), .setting]) == nil)
-    let mixed = MemoryReceipt(acts: [
-        .done(matter: nil, savedWords: "Window seat", what: "Saved to memory"),
-        .done(matter: nil, what: #"Added to-do "Milk""#),
-        .done(matter: nil, what: "Dropped a matter"),
-    ])
-    #expect(mixed == MemoryReceipt(words: ["Window seat"], changes: [#"Added to-do "Milk""#, "Dropped a matter"]))
+    let receipt = try #require(
+        MemoryReceipt(acts: [
+            .done(
+                matter: nil, savedWords: "No parcels at night", what: "Instruction ended", ref: "ins_000000000001"),
+            .done(matter: nil, savedWords: "Window seat", what: "Saved to memory", ref: "msg:told-life|told-life:x"),
+            .done(matter: "matter_000000000001", what: #"Opened matter "Trip""#, ref: "matter_000000000001"),
+            .done(matter: nil, what: #"Added to-do "Milk""#),
+        ]))
+    #expect(
+        receipt.rows.map(\.title) == [
+            "No parcels at night", "Window seat", #"Opened matter "Trip""#, #"Added to-do "Milk""#,
+        ])
+    #expect(receipt.rows.map(\.detail) == ["Instruction ended", "Saved to memory", nil, nil])
+    #expect(
+        receipt.rows.map(\.destination) == [
+            .instruction("ins_000000000001"), .savedWords("Window seat", ref: "msg:told-life|told-life:x"),
+            .record("matter_000000000001"), nil,
+        ])
+}
+
+/// An instruction's row opens the line in force in its place; an ended or deleted one has none (Earlier instructions).
+@Test func anInstructionRowOpensTheLineInForceInItsPlace() throws {
+    func line(_ id: String, _ more: String = "") -> String {
+        #"{"id":"\#(id)","scope":"all","label":"x","text":"t","said":"t","at":"2026-11-18T10:00:00Z"\#(more)}"#
+    }
+    let json = """
+        {"groups":[{"kind":"all","title":"Everything","lines":[\(line("c"))]}],"history":[
+        \(line("b", #","replacedBy":"c","restoreTarget":"c""#)),\(line("a", #","replacedBy":"b","restoreTarget":"c""#)),
+        \(line("ended", #","until":"2026-11-18T10:00:00Z","restoreTarget":"ended""#))]}
+        """
+    let view = try InstructionsView.parsed(json)
+    #expect(["a", "b", "c"].map { view.inForce(for: $0)?.id } == ["c", "c", "c"])
+    #expect(["ended", "deleted"].allSatisfy { view.inForce(for: $0) == nil })
 }
 
 @MainActor @Test func failedAndStoppedTurnsAdoptAuthoritativeWriteReceiptsOnRefresh() async throws {
-    let receipt = MemoryReceipt(words: ["No ice"], changes: [#"Added project "Tidy cards""#])
+    let receipt = MemoryReceipt(rows: [
+        .init(what: "Saved to memory", savedWords: "No ice"), .init(what: #"Added project "Tidy cards""#),
+    ])
 
     // Failed turn (server returned error with entry number): adopts receipt across refreshes, ignores unrelated keys.
     let failedLife = FakeLife()

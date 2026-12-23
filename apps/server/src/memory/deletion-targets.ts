@@ -1,8 +1,9 @@
 import { clock } from "../core/clock";
+import { alreadyRemoved } from "../core/refused";
 import { titleOfMatter } from "../records/matter-event";
 import type { Unit } from "../records/unit";
 import { deletionsNow } from "./corrections/corrections";
-import { isObservationDeleted } from "./corrections/deletions";
+import { isGone, isObservationDeleted } from "./corrections/deletions";
 import { readEpisodeLineById, readObservationById } from "./index/memory-reads";
 import { findTurn } from "./lookups/find-refs";
 import { readInstructions } from "./matters/instructions";
@@ -19,7 +20,8 @@ import { localDate } from "./time/zone-store";
 import { readMessageById } from "./units/message-by-id";
 import { readFiles } from "./units/read-files";
 import { readUnit } from "./units/read-units";
-import { dayUnitId, voiceUnitId } from "./units/unit-ids";
+import { isSavedLineRef, readSavedLines } from "./units/told-life";
+import { dayUnitId, unitId, voiceUnitId } from "./units/unit-ids";
 import { transcripts } from "./units/unit-words";
 import { clip, isFrozen, textOf } from "./units/units";
 
@@ -42,6 +44,8 @@ export interface ResolvedTarget {
   /** Refs the named one stands for (a span's screen words): an answer citing one of them goes too. */
   holds?: string[];
   named: DeletionNamed;
+  /** One line he told Life (`resolvedSavedLine`): the same day's other lines still in memory, their words. */
+  savedLine?: { others: string[]; words: string[] };
   turnAt?: string;
   unit?: string;
 }
@@ -65,6 +69,38 @@ function resolvedMessage(
     text: found.event.text,
     // A sticker sits in no unit (`read` never gives one): naming its day's unit would delete that day's facts.
     unit: found.isSticker ? undefined : dayUnitId(found.event),
+  };
+}
+
+/**
+ * One line he told Life, from its own file, with the question it answers (`holds`). Its source has no `messageAt`: that
+ * would open these lines to `fetch`, cards and drafts too.
+ */
+function resolvedSavedLine(id: string): ResolvedTarget {
+  const lines = readSavedLines();
+  const line = lines.find((l) => l.ref === id);
+  if (!line) {
+    throw new Error(`Not done: no saved line ${id}.`);
+  }
+  const gone = deletionsNow();
+  if (isGone(id, gone)) {
+    throw alreadyRemoved("already removed from memory.");
+  }
+  const day = localDate(line.at);
+  const wordsOf = (l: typeof line) => [l.said, l.asked ?? []].flat();
+  return {
+    ...namedTargetOf(id, "saved line", line.said, day),
+    holds: [line.questionRef ?? []].flat(),
+    savedLine: {
+      others: lines.flatMap((l) =>
+        l.ref !== id && localDate(l.at) === day && !isGone(l.ref, gone)
+          ? wordsOf(l)
+          : []
+      ),
+      words: wordsOf(line),
+    },
+    text: line.said,
+    unit: unitId("told-life", "told-life", day),
   };
 }
 
@@ -147,7 +183,9 @@ async function readRefTarget(
       return namedTargetOf(id, "episode", line.day, line.day.slice(0, 10));
     }
     case "message":
-      return resolvedMessage(id, ref);
+      return isSavedLineRef(id)
+        ? resolvedSavedLine(id)
+        : resolvedMessage(id, ref);
     case "turn":
       return await resolvedTurn(id, ref);
     case "file": {

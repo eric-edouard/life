@@ -17,11 +17,11 @@ private func decodeWireEntry(_ json: String) throws -> ThreadWireEntry {
     var answered = try decodeWireEntry(
         #"{"id":10,"at":787924800,"words":"Weather?","answer":"Sunny","answeredAt":787924805,"handed":[],"reactions":[],"refs":[]}"#
     )
-    answered.memoryReceipt = MemoryReceipt(words: ["Sunny"])
+    answered.memoryReceipt = MemoryReceipt(rows: [.init(what: "Saved to memory", savedWords: "Sunny")])
     var inFlight = try decodeWireEntry(
         #"{"id":11,"at":787924810,"words":"Check flights","handed":[],"reactions":[],"refs":[],"progress":{"verb":"Checking","what":"calendar","at":787924815}}"#
     )
-    inFlight.memoryReceipt = MemoryReceipt(words: ["Toulouse"])
+    inFlight.memoryReceipt = MemoryReceipt(rows: [.init(what: "Saved to memory", savedWords: "Toulouse")])
     thread.adopt([answered, inFlight])
 
     // Stale unsettled snapshot for entry 10 + older-progress snapshot for entry 11.
@@ -35,11 +35,11 @@ private func decodeWireEntry(_ json: String) throws -> ThreadWireEntry {
 
     let entry10 = try #require(thread.entries.first { $0.entry == 10 })
     #expect(entry10.answer == "Sunny")
-    #expect(entry10.memoryReceipt?.words == ["Sunny"])
+    #expect(entry10.memoryReceipt?.rows.map(\.title) == ["Sunny"])
 
     let entry11 = try #require(thread.entries.first { $0.entry == 11 })
     #expect(entry11.progress?.verb == "Checking")
-    #expect(entry11.memoryReceipt?.words == ["Toulouse"])
+    #expect(entry11.memoryReceipt?.rows.map(\.title) == ["Toulouse"])
 
     // Focus stays protected until resolvePendingExchangeReveal runs, and the cached entry stays directly in the timeline.
     #expect(thread.hasPendingExchangeReveal)

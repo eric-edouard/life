@@ -11,6 +11,12 @@ public struct Party: Decodable, Sendable, Equatable {
     /// A picture they show, fetched by its id (`read_people_and_organization_pictures`).
     public struct Picture: Decodable, Sendable, Equatable {
         public let id: String
+
+        /// An id is its bytes' digest, 32 hex digits: never a path.
+        public static func isID(_ id: String) -> Bool { id.count == 32 && id.allSatisfy(\.isHexDigit) }
+
+        /// Where the phone keeps the picture `id` names, in `directory` (`PictureCache`).
+        public static func file(_ id: String, in directory: URL) -> URL { directory.appending(path: id + ".jpg") }
     }
 
     public let ref: String
@@ -90,7 +96,8 @@ extension PersonNow: ParsedRead {}
 
 extension RequestForOwner: NamesParties {
     public var parties: [Party] {
-        namingSuggestions + [networkIdentity?.party].compactMap(\.self) + (confirm ?? []).flatMap(\.parties)
+        namingSuggestions + [networkIdentity?.party, mailParty, matter?.onlyParty].compactMap(\.self)
+            + (confirm ?? []).flatMap(\.parties)
     }
 }
 

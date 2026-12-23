@@ -39,6 +39,8 @@ struct Spinner: View {
             withTransaction(still) { isMoving = false }
         }
         .padding(Metrics.Spacing.hairlineGap).frame(width: size.rawValue, height: size.rawValue)
+        // Its place is its parent's to move: a spinner that appears in a bar still growing would repeat that move forever.
+        .geometryGroup()
         .accessibilityElement().accessibilityLabel("In progress")
     }
 }

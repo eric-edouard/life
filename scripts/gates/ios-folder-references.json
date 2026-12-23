@@ -113,6 +113,7 @@
     "Playback",
     "Root",
     "Settings",
-    "Sync"
+    "Sync",
+    "Toasts"
   ]
 }

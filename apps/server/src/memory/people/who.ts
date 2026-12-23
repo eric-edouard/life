@@ -284,6 +284,25 @@ export const episodeNow = <E extends { people: { ref: string }[] }>(
   refOf: (ref: string) => string
 ): E => ({ ...m, people: m.people.map((p) => ({ ...p, ref: refOf(p.ref) })) });
 
+/** Everyone whose directory entry or Contacts card holds a phone or mail address, folded, each once. */
+export const holdersIn =
+  (
+    parties: Pick<DirectoryParty, "handles" | "id">[],
+    contacts: Pick<ContactNow, "handles" | "id">[],
+    canon: (ref: string) => string
+  ) =>
+  (handle: string): string[] => {
+    const key = contactKeyOf(handle);
+    if (key === undefined) {
+      return [];
+    }
+    const holders = [
+      ...parties.map((p) => ({ handles: phonesAndEmailsOf(p), id: p.id })),
+      ...contacts,
+    ].filter((p) => p.handles.some((h) => contactKeyOf(h) === key));
+    return [...new Set(holders.map((p) => canon(`person:${p.id}`)))];
+  };
+
 /**
  * Whose a Contacts card is, the one rule (details, pictures): its contact person as the folds place it when Life keeps
  * one (an ambiguous card stays its own until he says), else the one person all of its handles that name someone name;
