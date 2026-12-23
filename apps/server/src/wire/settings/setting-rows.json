@@ -17,11 +17,11 @@
     "key": "phone.dictation",
     "label": "Dictation",
     "section": "general",
-    "default": "apple",
+    "default": "phone",
     "choices": [
       {
         "label": "On your phone",
-        "value": "apple"
+        "value": "phone"
       },
       {
         "label": "On your computer",

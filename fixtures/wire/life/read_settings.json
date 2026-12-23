@@ -557,7 +557,7 @@
       "choices": [
         {
           "label": "On your phone",
-          "value": "apple"
+          "value": "phone"
         },
         {
           "label": "On your computer",
@@ -571,7 +571,7 @@
       "control": {
         "kind": "pills"
       },
-      "default": "apple",
+      "default": "phone",
       "info": {
         "default": "On your phone, fast and private unless it can't hear you.",
         "effect": "On your phone transcribes with Apple's on-device speech after you stop. When it can't hear you (another language, a missing model), the recording goes once to your computer instead, which transcribes it as Speech to text says. On your computer shows words as you speak, and follows Speech to text for other languages. Cloud sends what you dictate through your computer to Microsoft, through OpenRouter with zero data retention.",
@@ -584,7 +584,7 @@
       "label": "Dictation",
       "rules": ["typed", "leaves"],
       "section": "general",
-      "value": "apple"
+      "value": "phone"
     },
     {
       "caption": "Send error categories to PostHog EU",
