@@ -58,15 +58,15 @@ import com.ericedouard.life.ui.small
 import com.ericedouard.life.ui.title
 
 /** What Life says: its Markdown and, between, its own blocks. `say` sends what he taps as his words, true once it is an ask;
- * null anywhere but under the latest answer: its people still show, its question does not. */
+ * null anywhere but under the latest answer: its people still show. `answer` answers its question; null once it waits no more: it is not drawn. */
 @Composable
-fun AnswerParts(app: App, parts: List<AnswerPart>, say: ((String) -> Boolean)?) = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+fun AnswerParts(app: App, parts: List<AnswerPart>, say: ((String) -> Boolean)?, answer: ((String) -> Unit)? = null) = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
     for (part in parts) when (part) {
         is AnswerPart.Words -> AnswerWords(app, part.markdown)
         is AnswerPart.Block -> when (val block = part.block) {
             is LifeBlock.Phrase -> PhraseBlock(block, app.toasts::say)
             is LifeBlock.Place -> PlaceBlock(block, app.toasts::say)
-            is LifeBlock.Question -> if (say != null) QuestionBlock(block, say)
+            is LifeBlock.Question -> if (answer != null) QuestionBlock(block, answer)
             is LifeBlock.WhichPerson -> WhichPersonBlock(block, say)
             is LifeBlock.Visual -> AnswerWords(app, block.fallback)
             is LifeBlock.Items -> ItemsBlock(app, block.refs)
@@ -133,13 +133,12 @@ private fun PlaceBlock(place: LifeBlock.Place, tell: (String) -> Unit) {
     }
 }
 
-/** A question's answers, the likelier one filled and last. A tap sends its words, once. */
+/** A question's answers, the likelier one filled and last. A tap sends its words, once (`ThreadModel.answerQuestion`). */
 @Composable
-private fun QuestionBlock(question: LifeBlock.Question, say: (String) -> Boolean) {
-    var isSaid by remember(question) { mutableStateOf(false) }
+private fun QuestionBlock(question: LifeBlock.Question, say: (String) -> Unit) {
     val (likelier, others) = question.answers.distinct().partition { it == question.recommended }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        for (answer in others + likelier) Pill(answer, primary = answer in likelier) { if (!isSaid) isSaid = say(answer) }
+        for (answer in others + likelier) Pill(answer, primary = answer in likelier) { say(answer) }
     }
 }
 

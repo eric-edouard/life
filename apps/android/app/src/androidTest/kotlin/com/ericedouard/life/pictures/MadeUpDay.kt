@@ -76,6 +76,8 @@ object MadeUpDay {
                 }))
             },
         )
+        // Life works out which questions wait; here, every one asked.
+        put("openQuestions", JsonArray(items.filter { "life:question" in it["answer"].toString() }.mapNotNull { it["id"] }))
         put("askJoinGapMs", 15_000)
         put("version", "made-up")
     }.toString()

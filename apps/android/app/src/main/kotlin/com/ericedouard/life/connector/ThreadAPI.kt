@@ -41,6 +41,7 @@ fun LifeAPI.Companion.parseThread(text: String): ThreadPage = failingAsLifeError
         earlier = root.orNull<HistoryCursor>("nextEntries") ?: root.orNull<String>("earlier")?.let { HistoryCursor(it) },
         deleted = root.orNull<List<DeletedEntry>>("deleted").orEmpty(),
         suggestion = root.orNull("promptSuggestion"),
+        openQuestions = root.orNull<Set<Int>>("openQuestions").orEmpty(),
     )
 }
 
@@ -54,6 +55,8 @@ data class ThreadPage(
     val earlier: HistoryCursor? = null,
     val deleted: List<DeletedEntry> = emptyList(),
     val suggestion: PromptSuggestion? = null,
+    /** The entries whose question he can still tap, on whatever page they are. */
+    val openQuestions: Set<Int> = emptySet(),
 ) {
     private val byRef = (further + cards).associateBy { it.ref }
 

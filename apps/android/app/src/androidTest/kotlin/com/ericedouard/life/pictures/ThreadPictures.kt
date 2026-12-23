@@ -59,6 +59,19 @@ class ThreadPictures : Pictures() {
         },
     ) { see("Not now") }
 
+    @Test fun olderQuestion() = picture(
+        "thread-question-waits", "Life", "Life's question still takes a tap once he went on talking.", Light, Dark,
+        life = {
+            life(MadeUpDay.thread(listOf(
+                MadeUpDay.turn(2, "08:31", "Book the bike shop", "Both slots are free. Which one suits you?\n```life:question\n{\"answers\":[\"Friday\",\"Saturday\"]}\n```"),
+                MadeUpDay.turn(3, "08:40", "What’s on today?", "A light day until lunch."),
+            )))
+        },
+    ) {
+        see("A light day")
+        see("Saturday")
+    }
+
     @Test fun list() = picture(
         "thread-answer-list", "Life", "Cards and matters Life lists, then a record opened under the words that link to it.", Light, Dark, LargeText,
         life = {
