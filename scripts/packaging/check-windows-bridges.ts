@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 import { execOk, untilAnswers } from "@life/server/src/core/proc";
 import { NETWORKS } from "@life/server/src/sources/shared/networks";
+import { z } from "zod";
 
 import { parseScriptArgs } from "../shared/script-cli";
 
@@ -14,7 +15,7 @@ import { parseScriptArgs } from "../shared/script-cli";
 const {
   positionals: [bridges],
 } = parseScriptArgs({ allowPositionals: true });
-if (!bridges) {
+if (bridges === undefined) {
   throw new Error(
     "usage: bun scripts/packaging/check-windows-bridges.ts <folder of the bridges>"
   );
@@ -34,7 +35,7 @@ await execOk(
   ],
   { timeout: 300_000 }
 );
-console.log("Defender: nothing found in the bridges");
+process.stdout.write("Defender: nothing found in the bridges\n");
 
 const homeserver = Bun.serve({
   fetch: (request) => {
@@ -46,9 +47,7 @@ const homeserver = Bun.serve({
       const as = new URL(request.url).searchParams.get("user_id");
       return Response.json({ user_id: as ?? `@bot:${SERVER}` });
     }
-    return Response.json(
-      pathname.endsWith("/ping") ? { duration_ms: 1 } : {}
-    );
+    return Response.json(pathname.endsWith("/ping") ? { duration_ms: 1 } : {});
   },
   hostname: "127.0.0.1",
   port: 0,
@@ -69,8 +68,7 @@ const listensOn = async (pid: number) =>
     .split(/\r?\n/u)
     .filter(Boolean);
 
-async function check(name: string, port: number, root: string) {
-  const bin = join(bridges as string, `${name}.exe`);
+async function check(bin: string, name: string, port: number, root: string) {
   const cwd = join(root, name);
   await mkdir(cwd);
   const env = {
@@ -84,35 +82,41 @@ async function check(name: string, port: number, root: string) {
   const run = (...args: string[]) =>
     execOk([bin, ...args], { cwd, env, timeout: 60_000 });
   await run("-c", "example.yaml", "-e");
-  const config = Bun.YAML.parse(
-    await Bun.file(join(cwd, "example.yaml")).text()
-  ) as Record<string, Record<string, unknown>>;
+  const config = z
+    .record(z.string(), z.unknown())
+    .parse(Bun.YAML.parse(await Bun.file(join(cwd, "example.yaml")).text()));
+  const section = (key: string) =>
+    z.record(z.string(), z.unknown()).parse(config[key]);
   await Bun.write(
     join(cwd, "config.yaml"),
     JSON.stringify({
       ...config,
       appservice: {
-        ...config.appservice,
+        ...section("appservice"),
         address: `http://127.0.0.1:${port}`,
         port,
       },
       bridge: {
-        ...config.bridge,
+        ...section("bridge"),
         permissions: { [`@owner:${SERVER}`]: "admin" },
       },
       database: {
-        ...config.database,
+        ...section("database"),
         type: "sqlite3-fk-wal",
         uri: "file:bridge.db?_txlock=immediate",
       },
       homeserver: {
-        ...config.homeserver,
+        ...section("homeserver"),
         address: homeserver.url.origin,
         domain: SERVER,
       },
       ...(name === "telegram"
         ? {
-            network: { ...config.network, api_hash: "made-up", api_id: 12_345 },
+            network: {
+              ...section("network"),
+              api_hash: "made-up",
+              api_id: 12_345,
+            },
           }
         : {}),
     })
@@ -146,26 +150,28 @@ async function check(name: string, port: number, root: string) {
         throw new Error(`${name} listens on ${addresses.join(", ")}`);
       }
     } catch (error) {
-      console.error(await Bun.file(join(cwd, `${time}.log`)).text());
+      process.stderr.write(await Bun.file(join(cwd, `${time}.log`)).text());
       throw error;
     } finally {
       child.kill("SIGKILL");
       await child.exited;
     }
   }
-  console.log(`${name}: starts twice, listens on 127.0.0.1 only`);
+  process.stdout.write(`${name}: starts twice, listens on 127.0.0.1 only\n`);
 }
 
 const root = await mkdtemp(join(tmpdir(), "life bridges "));
 try {
   const outcomes = await Promise.allSettled(
-    NETWORKS.map((n, i) => check(n.name, FIRST_PORT + i, root))
+    NETWORKS.map((n, i) =>
+      check(join(bridges, `${n.name}.exe`), n.name, FIRST_PORT + i, root)
+    )
   );
-  const failures = outcomes.flatMap((o) =>
-    o.status === "rejected" ? [o.reason] : []
-  );
+  const failures = outcomes
+    .filter((o) => o.status === "rejected")
+    .map((o) => String(o.reason));
   if (failures.length > 0) {
-    throw new AggregateError(failures, failures.map(String).join("\n"));
+    throw new Error(failures.join("\n"));
   }
 } finally {
   await homeserver.stop(true);

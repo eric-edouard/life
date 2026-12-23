@@ -204,7 +204,16 @@ export async function cloneAtRef(url: string, ref: string, src: string) {
   } else {
     await execOk(
       [
-        ...["git", ...AS_WRITTEN, "clone", "-q", "--depth", "1", "--branch", ref],
+        ...[
+          "git",
+          ...AS_WRITTEN,
+          "clone",
+          "-q",
+          "--depth",
+          "1",
+          "--branch",
+          ref,
+        ],
         ...[url, partial],
       ],
       { timeout: 300_000 }
@@ -262,7 +271,8 @@ const MAC_BRIDGES: BridgeTarget = {
       ])
     ).map((version) => version.trim()),
   ],
-  tools: async () => ({ env: { ...process.env, ...MACOS_TARGET }, go: "go" }),
+  tools: () =>
+    Promise.resolve({ env: { ...process.env, ...MACOS_TARGET }, go: "go" }),
 };
 
 const buildUncachedBridges = async (

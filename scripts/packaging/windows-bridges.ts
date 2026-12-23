@@ -134,9 +134,13 @@ export async function stageWindowsBridges(
 ) {
   const licences = join(app, "licenses", "bridges");
   await mkdir(licences, { recursive: true });
-  const built = await bundleBridges(join(app, "bridges"), WINDOWS_BRIDGE_CACHE, {
-    target: windowsBridges(toolsDir, unpack),
-  });
+  const built = await bundleBridges(
+    join(app, "bridges"),
+    WINDOWS_BRIDGE_CACHE,
+    {
+      target: windowsBridges(toolsDir, unpack),
+    }
+  );
   await Promise.all([
     ...built.map(({ cachedBin, name }) =>
       copyFile(licenceFileOf(cachedBin), join(licences, `${name}.txt`))

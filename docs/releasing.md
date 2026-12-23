@@ -328,6 +328,11 @@ builds are unsigned by the owner's choice (19 Dec 2026): Azure Artifact Signing 
 and Canada, so SmartScreen shows "Unknown publisher" until a certificate exists. One publish job runs after both platforms: a Windows failure publishes nothing, so `releases/latest` never
 loses its Windows feed. When Windows builds are disabled, the last published Windows packages and feed remain available.
 
+The Windows package builds the six messaging bridges on its Windows runner with the Mac's recipe and refs, a Go and a C
+compiler pinned by hash (`scripts/packaging/windows-bridges.ts`). A bridge that fails to build, or needs a library Windows
+does not bring, stops the package. The proof scans the installed bridges with Defender, then starts and restarts each one
+(`scripts/packaging/check-windows-bridges.ts`). A release builds them without a cache.
+
 After a Windows release, check the file people download: `gh workflow run windows-codex.yml --ref v<version> -f release=v<version>`
 downloads the public installer, verifies its attestation, then installs it on clean Windows runners and drives setup, pairing
 and Ask Life with made-up data. It never touches Google: that build carries the real client.
