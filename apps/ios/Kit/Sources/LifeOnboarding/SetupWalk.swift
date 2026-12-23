@@ -1,10 +1,5 @@
 import LifeWire
 
-/// One page of the phone's setup, in the order of the day it draws (`docs/design/2026-12-23-phone-onboarding`).
-public enum SetupPage: String, CaseIterable, Sendable {
-    case awake, backup, past, answers, health, notifications, google, place, pendant, voice, chats, plate
-}
-
 /// Which pages the phone's setup shows, from what is true on the computer and on this phone now. It remembers nothing and
 /// guesses nothing: a fact that couldn't be read never asks a person to do a thing again.
 public struct SetupWalk: Equatable, Sendable {
@@ -63,6 +58,11 @@ public struct SetupWalk: Equatable, Sendable {
         }
     }
 
+    /// `page` came on since `was`: worth a small celebration.
+    public func lights(_ page: SetupPage, since was: SetupWalk) -> Bool {
+        was.standing(page) == .open && standing(page) == .lit
+    }
+
     /// The page after `page`, or the first one: the next still to do, then any left before it that appeared meanwhile.
     /// Nil: only the day is left.
     public func next(after page: SetupPage?, later: Set<SetupPage>) -> SetupPage? {
@@ -74,11 +74,20 @@ public struct SetupWalk: Equatable, Sendable {
     /// The sources the computer may read now and doesn't: what the past page offers, ticked.
     public var offeredSources: [Integration] { sources.filter { $0.state == .off && !$0.needsFullDiskAccess } }
 
+    /// The first pass at the computer turns no source on.
+    public var isReadingNothing: Bool { sources.allSatisfy { $0.state == .off } }
+
+    /// The computer's steps of `ids` still to do, in that order.
+    public func toDo(_ ids: String...) -> [String] { ids.filter { step($0)?.state.isToDo == true } }
+
     /// The messaging apps the chats page shows, those begun at the computer first and ticked.
     public var chatApps: [Integration] {
         let shown = messaging.filter { $0.setup != nil }
         return shown.filter(\.isSetupBegun) + shown.filter { !$0.isSetupBegun }
     }
+
+    /// The pages the day at the end shows: all but those that don't exist here.
+    public var dayPages: [SetupPage] { SetupPage.allCases.filter { standing($0) != .absent } }
 
     private var steps: [SetupStep] { if case .steps(let steps) = list { steps } else { [] } }
     private func step(_ id: String) -> SetupStep? { steps.first { $0.id == id } }
@@ -103,10 +112,10 @@ public struct SetupWalk: Equatable, Sendable {
         (integrations ?? []).filter { $0.id.hasPrefix("source:") && $0.isHiddenInSetup != true }
     }
 
-    /// The first pass at the computer turns no source on, so a day picked is not enough: something must be read.
+    /// A day picked is not enough: something must be read.
     private var past: Standing {
         let picked = of("how_far_back")
-        guard picked == .lit, !offeredSources.isEmpty, sources.allSatisfy({ $0.state == .off }) else { return picked }
+        guard picked == .lit, !offeredSources.isEmpty, isReadingNothing else { return picked }
         return .open
     }
 

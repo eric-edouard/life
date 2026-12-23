@@ -4,20 +4,11 @@ import SwiftUI
 
 struct OnboardingPairStage<LivePreview: View>: View {
     let scannerState: InlineScannerState
-    let errorMessage: String?
     @ViewBuilder var livePreview: LivePreview
 
     private let viewfinderSize: CGFloat = Metrics.Onboarding.viewfinder
 
     var body: some View {
-        VStack(spacing: Metrics.Spacing.xl) {
-            viewfinderBox
-            statusLine
-        }
-        .frame(maxWidth: .infinity)
-    }
-
-    private var viewfinderBox: some View {
         let shape = RoundedRectangle(cornerRadius: Metrics.Radius.sheet)
         return ZStack {
             switch scannerState {
@@ -57,30 +48,6 @@ struct OnboardingPairStage<LivePreview: View>: View {
         }
         .frame(width: viewfinderSize, height: viewfinderSize)
         .motion(Motion.onboardingStep, value: scannerState)
-    }
-
-    @ViewBuilder private var statusLine: some View {
-        if let errorMessage {
-            Text(errorMessage)
-                .font(.lineStrong)
-                .foregroundStyle(Palette.flag)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .transition(.opacity)
-        } else {
-            let caption: String =
-                switch scannerState {
-                case .live: "Point at the QR code on your computer.\nDirect, encrypted link."
-                case .notAsked: "Allow camera to scan the QR code.\nDirect, encrypted link."
-                case .denied: "Turn on Camera in Settings,\nor use Other options below."
-                }
-            Text(caption)
-                .font(.line)
-                .foregroundStyle(Palette.muted)
-                .multilineTextAlignment(.center)
-                .lineSpacing(Metrics.Spacing.tight)
-                .fixedSize(horizontal: false, vertical: true)
-        }
     }
 }
 

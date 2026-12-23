@@ -114,6 +114,11 @@ extension Motion {
 }
 
 extension Motion {
+    /// Setup's sun going on to its next moment of the day.
+    public static let sun = Animation.smooth(duration: 0.9)
+    /// Words exchanged on a page that stays.
+    public static let words = AnyTransition(.blurReplace)
+
     /// `withAnimation` that changes at once under Reduce Motion (then runs `completion` at once): the one way to
     /// animate a state change from code.
     public static func animate(
@@ -277,7 +282,7 @@ extension View {
 // The existing onboarding choreography, named once and injected into Kit's replayable machine.
 extension Motion {
     public static let onboardingTimings: [OnboardingBeat: Duration] = [
-        .initialReveal: .milliseconds(30), .stageExit: .milliseconds(230),
+        .initialReveal: .milliseconds(30), .stageExit: .milliseconds(280),
         .stageHidden: .milliseconds(25), .stageSettle: .milliseconds(360),
         .pairExit: .milliseconds(210), .pairHidden: .milliseconds(20),
         .approvalSettle: .milliseconds(220), .approvalReset: .milliseconds(180),

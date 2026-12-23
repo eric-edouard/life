@@ -1,5 +1,6 @@
+/// Where the phone's setup stands: pairing, one page of the walk, or the day played back at its end.
 public enum OnboardingStage: Hashable, Sendable {
-    case pair, access(PhoneAccess), allSet
+    case pair, page(SetupPage), day
 }
 
 /// Named beats are supplied by the UI's Motion tokens; this package owns no second timing scale.

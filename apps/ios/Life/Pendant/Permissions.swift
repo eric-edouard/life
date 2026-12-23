@@ -26,7 +26,7 @@ final class PermissionsStore {
     private(set) var hasRead = false
     /// Each Allow's tap: asking iOS, then its answer for 2 s, or why iOS never asked (`RowState.tap`).
     private(set) var asks: [Kind: RowState] = [:]
-    /// Always was asked this run and iOS gave While Using: its provisional Always, which it asks to upgrade later.
+    /// Always was asked this run and iOS put it off: its provisional Always, which it asks to upgrade later.
     /// ponytail: this run only (iOS doesn't say it); after a relaunch it reads "only while the app is open".
     @ObservationIgnored private var isAlwaysPending = false
     /// Kept alive so its authorization prompt stays up.
@@ -118,6 +118,17 @@ final class PermissionsStore {
         ) { await answer(kind, pick: pick) }
     }
 
+    /// iPhone's prompt over the app, waited until it is gone; false when none came. A refusal changes nothing else.
+    private func answersPrompt() async throws -> Bool {
+        var isUp = false
+        for look in 0..<200 {
+            try await Task.sleep(for: .milliseconds(300))
+            if UIApplication.shared.applicationState != .active { isUp = true } else if isUp { return true }
+            if !isUp, look > 5 { return false }
+        }
+        return isUp
+    }
+
     private func answer(_ kind: Kind, pick: Int) async -> RowState {
         do {
             switch kind {
@@ -130,16 +141,19 @@ final class PermissionsStore {
                     _ = await INFocusStatusCenter.default.requestAuthorization()
                 }
             case .location:
-                if pick == 0 {
-                    locationManager.requestAlwaysAuthorization()
-                } else {
-                    locationManager.requestWhenInUseAuthorization()
-                }
+                let isFirst = locationManager.authorizationStatus == .notDetermined
+                locationManager.requestWhenInUseAuthorization()
                 // ponytail: polls iOS's answer for a minute; a delegate if the 0.3 s step ever shows.
                 for _ in 0..<200 where locationManager.authorizationStatus == .notDetermined {
                     try await Task.sleep(for: .milliseconds(300))
                 }
-                isAlwaysPending = pick == 0 && locationManager.authorizationStatus == .authorizedWhenInUse
+                // Then the one for Always, right after: iPhone asks it once, and only a phone just given While Using.
+                if pick == 0, locationManager.authorizationStatus == .authorizedWhenInUse {
+                    locationManager.requestAlwaysAuthorization()
+                    let wasAsked = try await answersPrompt()
+                    isAlwaysPending =
+                        isFirst && !wasAsked && locationManager.authorizationStatus == .authorizedWhenInUse
+                }
             case .appleHealth: try await AppleHealthReader.claim()
             case .microphone: _ = await AVAudioApplication.requestRecordPermission()
             }

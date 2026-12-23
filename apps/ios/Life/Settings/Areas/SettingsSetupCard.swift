@@ -248,9 +248,11 @@ struct SetupStepSheet: View {
 }
 
 /// A computer step that has no stage of its own: open it there, and follow it until it is done.
-private struct ComputerStepView: View {
+struct ComputerStepView: View {
     let id: String
     let isRepair: Bool
+    /// His tap that led here already asked for the window.
+    var opensAtOnce = false
     let onDone: () -> Void
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<SettingsView>.self) private var settings
@@ -267,6 +269,7 @@ private struct ComputerStepView: View {
             failure = nil
             if now == .done { Haptics.play(.success) }
         }
+        .task { if opensAtOnce, stage.state == .ask { open() } }
         .task(id: stage.state.isWaiting) {
             // Close together while he is likely at the computer, then slower: Life itself waits an hour there.
             for look in 0..<336 where stage.state.isWaiting {

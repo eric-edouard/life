@@ -66,48 +66,6 @@ public enum PhoneAccess: String, Codable, CaseIterable, Sendable {
         }
     }
 
-    /// The setup page's heading: the row's title, but location's says only "Location" (its choices say Always).
-    public var setupTitle: String { self == .location ? "Location" : title }
-
-    /// The setup page's line under its heading.
-    public var setupLead: String {
-        switch self {
-        case .notifications: "Only for things that need you:\na reply, a payment, or when to leave."
-        case .pendant: "Pick yours to pair over Bluetooth."
-        case .location: "Tags conversations with where\nthey happened."
-        case .microphone: "Hold the mic in the bar to talk.\nOnly your words are kept."
-        case .health: "Sleep and workouts, read only.\nLife never writes to Health."
-        }
-    }
-
-    /// The setup page's button, before, while and once it is asked; `pendant`, the one picked (`pendantName`).
-    public func setupButton(pendant: String) -> String {
-        switch self {
-        case .notifications: "Allow notifications"
-        case .pendant: "Pair \(pendant)"
-        case .location: "Allow location"
-        case .microphone: "Allow microphone"
-        case .health: "Connect Apple Health"
-        }
-    }
-
-    public func setupBusy(pendant: String) -> String {
-        switch self {
-        case .pendant: "Looking for \(pendant)…"
-        case .health: "Connecting…"
-        default: "Allowing…"
-        }
-    }
-
-    public func setupDone(pendant: String) -> String {
-        switch self {
-        case .pendant: "\(pendant) paired"
-        case .health: "Connected"
-        case .location: "Location allowed"
-        default: "Allowed"
-        }
-    }
-
     /// The pendant model a choice index names, without matching display text.
     public enum PendantPick: Equatable, Sendable {
         case omi

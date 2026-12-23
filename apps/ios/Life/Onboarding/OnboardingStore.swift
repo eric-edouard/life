@@ -14,13 +14,22 @@ final class OnboardingStore {
     /// Where onboarding and pendant pairing get stuck, for Life's developer.
     @ObservationIgnored let reporter: OnboardingReporter
 
-    private let capture: CaptureStore
-    private let life: LifeStore
+    let capture: CaptureStore
+    let life: LifeStore
 
     init(capture: CaptureStore, life: LifeStore) {
         self.capture = capture
         self.life = life
         reporter = OnboardingReporter(life: life)
+        // A phone set up before its record named the computer takes the one it is paired with.
+        if record.isBegun, record.computer == nil, let computer = life.pairedComputer {
+            change { $0.computer = computer }
+        }
+    }
+
+    func change(_ change: (inout Onboarding) -> Void) {
+        change(&record)
+        record.save(.standard)
     }
 
     /// Phone accesses applicable to this device.
@@ -75,20 +84,15 @@ final class OnboardingStore {
         !hasKnownPendant && record.hasNoPendant
     }
 
-    /// Marks the dedicated screen-by-screen onboarding flow complete so the user lands cleanly in the thread.
-    func completeFlow() {
-        record.hasCompletedFlow = true
-        record.save(.standard)
-    }
+    /// His "Open Life" at the end of the day: setup never shows again for this computer.
+    func completeFlow() { change { $0.hasCompletedFlow = true } }
 
-    /// A first pairing began it. The end-to-end flows never meet it.
+    /// A pairing began it, `Onboarding.begin` deciding what that means here. The end-to-end flows never meet it.
     func begin() {
         #if DEBUG
             if E2E.isOn { return }
         #endif
-        record.begin()
-        record.hasCompletedFlow = false
-        record.save(.standard)
+        change { $0.begin(on: life.pairedComputer) }
     }
 
     /// His answer to `step`: Later, or what he allowed.
