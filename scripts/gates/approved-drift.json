@@ -2713,10 +2713,10 @@
     "ruling": "Owner ruling 18 Dec 2026, \"Old agents are nuked\": tool-result rewriting had no runtime caller on the embedded T3 and was removed."
   },
   {
-    "after": ["sha256:3dd1f0f97039eef3"],
+    "after": ["sha256:98f08f33175d83c8"],
     "before": ["sha256:2a4402a4cc002d50"],
     "key": "tool:read_integrations",
-    "ruling": "Owner authorized the reviewed #4458 repair on 21 Dec 2026. Shorter setup summary for the tool list. The full page and permissions are unchanged. The owner said yes on 23 Dec 2026 (\"Yes to all six decisions\"): the credits requirement names `isUnread`, a balance that couldn’t be read (#4778)."
+    "ruling": "Owner authorized the reviewed #4458 repair on 21 Dec 2026. Shorter setup summary for the tool list. The full page and permissions are unchanged. The owner said yes on 23 Dec 2026 (\"Yes to all six decisions\"): the credits requirement names `isUnread`, a balance that couldn’t be read (#4778). Approved by the Unblocker (thread 3e4de0be) under the owner's delegation of 23 Dec 2026 (\"Feel free to make recommended decisions on my behalf\"), not the owner's own ruling (#4930): `howFarBack` choices show no price while a source just turned on is still counted. Undo: restore the old help text and drop this part."
   },
   {
     "after": ["sha256:d63f41cecbdb11e8"],
