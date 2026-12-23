@@ -99,11 +99,24 @@ struct DiagnosticsView: View {
         return marks.allSatisfy { $0.glyph == .ok } ? "Everything works" : nil
     }
 
+    /// His pendant as this phone sees it: resting, or paused by him, is no fault.
+    private var pendant: DiagnosticsLink? {
+        guard capture.hasKnownPendant else { return nil }
+        return switch Self.pendantMark(capture).glyph {
+        case .ok: .up
+        case .flag: .down
+        default: .resting
+        }
+    }
+
     private var version: String { "Build \(Bundle.main.buildWords) · iOS \(UIDevice.current.systemVersion)" }
 
     var body: some View {
-        DiagnosticsReadings(
-            readings: rows, version: version, isChecking: isChecking, isCopied: copied, run: checkAll
+        DiagnosticsLook(
+            readings: rows,
+            isAllWell: Self.summary(life: life, sync: sync, capture: capture) == "Everything works",
+            computer: life.link.mark.glyph == .flag || life.isOutOfReach ? .down : .up, pendant: pendant,
+            version: version, isChecking: isChecking, isCopied: copied, run: checkAll
         ) {
             UIPasteboard.general.string =
                 ([version] + rows.map { "\($0.title): \($0.mark.word)" })
