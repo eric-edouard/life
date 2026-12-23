@@ -756,7 +756,7 @@ export type MainSessionAsk = z.infer<typeof MainSessionAsk>;
 /**
  * What the main session did on a turn, as recorded by the agent tool server from what each act wrote (never declared
  * by the session): `done` (a confirmed change: `what`, the writer's own plain line of it, and `ref`, what it changed when
- * one opens; on matter `matter` when it named one; `savedWords`, words kept to memory), `agent` (his word about an agent,
+ * one opens; on matter `matter` when it named one; `savedWords`, his words it kept, to memory or as an instruction), `agent` (his word about an agent,
  * or his words to it: its name and his words), `card` (a card asked as his: its id), `fix` (a Life change handed to
  * T3), `setting` (one of his phone's own settings changed: his phone reads `read_settings` again).
  */
@@ -805,25 +805,30 @@ const ACTS: Record<MainSessionAct["kind"], true> = {
   setting: true,
 };
 /**
- * An answer's receipt (`MemoryReceipt` on the phone): the words it kept to memory and the writers' lines of every other
- * change it confirmed, in order; none when it confirmed nothing, so a reply claiming work shows no receipt.
+ * An answer's receipt (`MemoryReceipt` on the phone): a row per change it confirmed, in order, each its writer's line
+ * (`what`), the words it kept and what it opens (`ref`); none when it confirmed nothing, so a reply claiming work shows
+ * no receipt.
  */
 export function receiptOf(acts: readonly MainSessionAct[]) {
-  const words: string[] = [];
-  const changes: string[] = [];
-  for (const a of acts) {
+  const rows = acts.flatMap((a) => {
     if (a.kind !== "done") {
-      continue;
+      return [];
     }
-    if (a.savedWords) {
-      words.push(a.savedWords);
-    } else if (a.what) {
-      changes.push(a.what);
-    }
-  }
-  return words.length > 0 || changes.length > 0
-    ? { changes, words }
-    : undefined;
+    const { ref, savedWords } = a;
+    // A save kept before each write named itself has its words alone.
+    const what =
+      a.what ?? (savedWords === undefined ? undefined : "Saved to memory");
+    return what === undefined
+      ? []
+      : [
+          {
+            what,
+            ...(savedWords !== undefined && { savedWords }),
+            ...(ref !== undefined && { ref }),
+          },
+        ];
+  });
+  return rows.length > 0 ? { rows } : undefined;
 }
 
 const isAct = (a: unknown): a is MainSessionAct =>
@@ -853,9 +858,7 @@ export const receiptOfStored = (acts: string) =>
 
 /** A returning session needs proof of each save, without recopying the saved words into its context. */
 export function confirmedChangesOf(acts: string) {
-  const receipt = receiptOf(storedActsOf(acts));
-  if (!receipt) return undefined;
-  return [...receipt.changes, ...receipt.words.map(() => "Saved to memory")];
+  return receiptOf(storedActsOf(acts))?.rows.map((r) => r.what);
 }
 
 export const MAIN_SESSION_ACT_KINDS = Object.keys(

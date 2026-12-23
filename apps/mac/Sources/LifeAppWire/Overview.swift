@@ -18,7 +18,9 @@ public struct OverviewState: Decodable, Equatable, Sendable {
         /// A messaging network, or one Google account by its address; no address is a first Google account.
         case signIn(with: String, account: String?)
         case turnOn(integration: String)
-        case permission
+        case permission(Permission)
+        /// One choice of a control, by the host's own names.
+        case choose(control: String, choice: String)
         case importExport(source: String)
         case continueImport(source: String)
         case importRecordings
@@ -28,6 +30,12 @@ public struct OverviewState: Decodable, Equatable, Sendable {
         /// One of setup's pages, by its id.
         case page(String)
 
+        /// What macOS asks him to allow.
+        public enum Permission: String, Decodable, Sendable {
+            case fullDiskAccess = "full_disk_access"
+            case screenRecording = "screen_recording"
+        }
+
         private enum Kind: String, Decodable {
             case signIn = "sign_in"
             case turnOn = "turn_on"
@@ -36,9 +44,11 @@ public struct OverviewState: Decodable, Equatable, Sendable {
             case continueImport = "continue_import"
             case importRecordings = "import_recordings"
             case olderChats = "older_chats"
-            case retry, activity, page
+            case retry, activity, page, choose
         }
-        private enum CodingKeys: CodingKey { case account, integration, kind, layer, page, part, source, with }
+        private enum CodingKeys: CodingKey {
+            case account, choice, control, integration, kind, layer, page, part, permission, source, with
+        }
 
         public init(from decoder: any Decoder) throws {
             let answer = try decoder.container(keyedBy: CodingKeys.self)
@@ -48,7 +58,8 @@ public struct OverviewState: Decodable, Equatable, Sendable {
                 case .signIn:
                     .signIn(with: try word(.with), account: try answer.decodeIfPresent(String.self, forKey: .account))
                 case .turnOn: .turnOn(integration: try word(.integration))
-                case .permission: .permission
+                case .permission: .permission(try answer.decode(Permission.self, forKey: .permission))
+                case .choose: .choose(control: try word(.control), choice: try word(.choice))
                 case .importExport: .importExport(source: try word(.source))
                 case .continueImport: .continueImport(source: try word(.source))
                 case .importRecordings: .importRecordings
@@ -74,14 +85,40 @@ public struct OverviewState: Decodable, Equatable, Sendable {
         public let words: String
     }
 
-    /// The button a node came with. One this app does not know yet is no button, and the map still draws.
-    private struct Offered: Decodable, Equatable, Sendable {
-        let press: Press?
+    /// One setting on the panel of what it changes, as it is saved now.
+    public struct Control: Decodable, Equatable, Sendable, Identifiable {
+        /// `switch`: two choices, `on` and `off`. `button`: one choice, pressed by its own words.
+        public enum Look: String, Decodable, Sendable { case button, menu, pills, `switch` }
+
+        /// What is asked before a choice is pressed.
+        public struct Confirm: Decodable, Equatable, Sendable {
+            public let button, title, words: String
+        }
+
+        public struct Choice: Decodable, Equatable, Sendable, Identifiable {
+            public let id, label: String
+            public let confirm: Confirm?
+            public let does: Action
+        }
+
+        public let id, label: String
+        public let look: Look
+        /// The present choice; nil when none of these is it.
+        public let now: String?
+        public let detail: String?
+        /// The one thing its present choice still needs.
+        public let fix: Press?
+        public let choices: [Choice]
+    }
+
+    /// The button or control a node came with. One this app does not know yet is left out, and the map still draws.
+    private struct Offered<Known: Decodable & Equatable & Sendable>: Decodable, Equatable, Sendable {
+        let known: Known?
 
         init(from decoder: any Decoder) throws {
-            do { press = try Press(from: decoder) } catch {
+            do { known = try Known(from: decoder) } catch {
                 HelperRead.log(error)
-                press = nil
+                known = nil
             }
         }
     }
@@ -126,28 +163,42 @@ public struct OverviewState: Decodable, Equatable, Sendable {
         public let recentTitle: String?
         public let recent: [Recent]
         public let privacy: String?
-        private let offered: Offered?
-        public var action: Press? { offered?.press }
+        private let offered: Offered<Press>?
+        public var action: Press? { offered?.known }
+        private let offeredControls: [Offered<Control>]
+        public var controls: [Control] { offeredControls.compactMap(\.known) }
 
         private enum CodingKeys: String, CodingKey {
             case id, name, icon, group, health, line, arrived, status, about, facts, accounts, recentTitle, recent,
                 privacy
             case offered = "action"
+            case offeredControls = "controls"
         }
+
+        /// This Mac before the host has answered.
+        fileprivate static let thisMac = Self(
+            id: "computer", name: "This Mac", icon: "computer", group: 0, health: .unknown, line: "", arrived: 0,
+            status: "", about: "", facts: [], accounts: [], recentTitle: nil, recent: [], privacy: nil, offered: nil,
+            offeredControls: [])
     }
 
     public let headline: String
     public let detail: String
     /// The node its headline is about, when something needs him.
     public let needsHim: String?
+    /// This Mac itself, in the middle.
+    public let computer: Node
     public let sources: [Node]
     public var life: [Node]
 
     /// This Mac alone: what is drawn while there is no answer yet.
-    public static let empty = OverviewState(headline: "", detail: "", needsHim: nil, sources: [], life: [])
+    public static let empty = OverviewState(
+        headline: "", detail: "", needsHim: nil, computer: .thisMac, sources: [], life: [])
 
-    public func node(_ id: String?) -> Node? { (sources + life).first { $0.id == id } }
+    public func node(_ id: String?) -> Node? { ([computer] + sources + life).first { $0.id == id } }
     public func isSource(_ id: String?) -> Bool { sources.contains { $0.id == id } }
+    /// Whether its panel stands over Life's parts: a source's and this Mac's do, a part's stands over the sources.
+    public func opensOverLife(_ id: String?) -> Bool { id == computer.id || isSource(id) }
 }
 
 /// One page of Activity, newest first.

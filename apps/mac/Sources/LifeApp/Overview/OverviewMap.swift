@@ -74,41 +74,60 @@ struct OverviewMap: View {
         }
     }
 
+    /// This Mac: its panel holds what Life runs on.
     private var hub: some View {
-        VStack(spacing: Brand.Spacing.row) {
+        Button {
+            toggle(state.computer)
+        } label: {
             Image(nsImage: Brand.lifeL)
-                .renderingMode(.template).resizable().scaledToFit()
+                .renderingMode(.template).resizable().scaledToFit().accessibilityHidden(true)
                 .frame(width: OverviewLayout.hubMark, height: OverviewLayout.hubMark)
                 .foregroundStyle(Brand.on)
                 .frame(width: OverviewLayout.hub, height: OverviewLayout.hub)
-                .background(Brand.fg, in: RoundedRectangle(cornerRadius: Brand.panel, style: .continuous))
+                .background(
+                    Brand.fg.opacity(hovered == state.computer.id ? 0.9 : 1),
+                    in: RoundedRectangle(cornerRadius: Brand.panel, style: .continuous)
+                )
+                .contentShape(RoundedRectangle(cornerRadius: Brand.panel, style: .continuous))
         }
+        .buttonStyle(.plain)
+        .onHover { hover(state.computer, $0) }
+        .allowsHitTesting(isOpen)
         .overlay(alignment: .bottom) {
-            VStack(spacing: Brand.Spacing.optical) {
-                Text("This Mac").font(Brand.sans(Brand.TextSize.line, Brand.Weight.semibold))
-            }
-            .fixedSize()
-            .offset(y: 28)
-            .opacity(isOpen ? 1 : 0)
+            Text(state.computer.name).font(Brand.sans(Brand.TextSize.line, Brand.Weight.semibold))
+                .fixedSize()
+                .offset(y: 28)
+                .opacity(isOpen ? 1 : 0)
+                .accessibilityHidden(true)
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("This Mac")
+        .accessibilityLabel(
+            isOpen ? "\(state.computer.name), \(state.computer.status)" : state.computer.name
+        )
+        .accessibilityIdentifier("node.\(state.computer.id)")
+    }
+
+    private func toggle(_ node: OverviewState.Node) {
+        withAnimation(still ? Brand.Motion.fast : .smooth(duration: 0.42)) {
+            selected = selected == node.id ? nil : node.id
+        }
+    }
+
+    private func hover(_ node: OverviewState.Node, _ isOver: Bool) {
+        hovered = isOver ? node.id : hovered == node.id ? nil : hovered
     }
 
     private func isDimmed(_ node: OverviewState.Node) -> Bool { selected != nil && selected != node.id }
     /// The panel covers the far side, so that side leaves.
     private func isCovered(isSource: Bool) -> Bool {
         guard let selected else { return false }
-        return state.isSource(selected) != isSource
+        return state.opensOverLife(selected) != isSource
     }
 
     private func row(_ node: OverviewState.Node, isSource: Bool) -> some View {
         let isOff = node.health == .off
         let height = isSource ? OverviewLayout.row : OverviewLayout.row * 1.7
         return Button {
-            withAnimation(still ? Brand.Motion.fast : .smooth(duration: 0.42)) {
-                selected = selected == node.id ? nil : node.id
-            }
+            toggle(node)
         } label: {
             HStack(spacing: Brand.Spacing.row) {
                 if !isSource { port(node) }
@@ -144,7 +163,7 @@ struct OverviewMap: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .onHover { hovered = $0 ? node.id : hovered == node.id ? nil : hovered }
+        .onHover { hover(node, $0) }
         .opacity(!isOpen || isCovered(isSource: isSource) ? 0 : isDimmed(node) ? 0.45 : 1)
         .allowsHitTesting(isOpen && !isCovered(isSource: isSource))
         .accessibilityHidden(!isOpen || isCovered(isSource: isSource))

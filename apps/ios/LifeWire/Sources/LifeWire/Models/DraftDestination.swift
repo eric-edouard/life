@@ -31,7 +31,8 @@ public struct DraftDestination: Sendable, Equatable {
     /// A recipient's name as every draft line shows it: "~ " before a guessed one.
     public static func shownName(_ name: String, isGuessed: Bool) -> String { isGuessed ? "~ " + name : name }
 
-    private var isGroup: Bool { (people ?? 0) > 2 }
+    /// The server keeps `people` on a group's draft only, however few are left in it.
+    private var isGroup: Bool { people != nil }
 
     /// The line under "✓ Sent".
     public var sentTo: String { network.map { "To \(name) on \($0)" } ?? "To \(name)" }

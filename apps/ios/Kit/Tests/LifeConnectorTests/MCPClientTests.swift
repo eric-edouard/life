@@ -100,6 +100,8 @@ private func progress(_ token: String, _ message: String) -> String {
         #"{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"too small at words"}],"isError":true,"_meta":{"life/refusal":"invalid_arguments"}}}"#
     let mcp = client(host: newHost()) { _ in .json(reply) }
     await #expect(throws: MCPError.invalidArguments("too small at words")) { try await mcp.call("ask_life") }
+    let gone = client(host: newHost()) { _ in .json(reply.replacing("invalid_arguments", with: "already_removed")) }
+    await #expect(throws: MCPError.alreadyRemoved) { try await gone.call("delete_from_memory") }
 }
 
 @Test func aServerErrorOrAJSONRPCErrorFails() async throws {

@@ -1,12 +1,17 @@
 import { rmSync } from "node:fs";
 
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import { AGENT_SERVICE_PROMPT_SUGGESTION } from "../../core/paths";
 import type { DeletionThreadReads } from "../../memory/delete-from-memory";
 import {
   DeletionRequest,
   deleteFromMemory,
 } from "../../memory/delete-from-memory";
+import { readLedger } from "../../memory/ledger/read-ledger";
 import { addOnShownDerivedOf } from "../../personal/personal-add-ons";
+import { todoItemsOf } from "../../todo-list/todo-items-from-ledger";
+import { sendReport, todosLeftReport } from "../outputs/report";
 import { changeMatterTodoItems } from "./change-todo-item";
 
 // A deletion as his doors make it (`delete_from_memory`, the main session's, `bun life memory delete`): memory's door,
@@ -14,32 +19,81 @@ import { changeMatterTodoItems } from "./change-todo-item";
 // which only this layer may do (`memory/` never touches his list); and the thread entries holding what he deleted,
 // found for the preview (`life-thread.ts`), which memory cannot read and each caller passes.
 
+/** Takes each to-do item off his list on its own, so one that can't go never keeps the others; those left, with why. */
+async function removeTodoItems(keys: readonly string[], said: string) {
+  const left: { error: string; key: string }[] = [];
+  let removed = 0;
+  for (const key of keys) {
+    try {
+      removed += (await changeMatterTodoItems([key], said, "deleted")).length;
+    } catch (error) {
+      left.push({
+        error: error instanceof Error ? error.message : String(error),
+        key,
+      });
+    }
+  }
+  return { left, removed };
+}
+
+/** One report naming every to-do item left; one that can't be made or sent is logged, never thrown. */
+async function reportTodosLeft(
+  at: string,
+  left: readonly { error: string; key: string }[]
+) {
+  try {
+    const titles = new Map(
+      [...todoItemsOf(readLedger()).values()].map((it) => [
+        it.key,
+        typeof it.fields.title === "string" ? it.fields.title : "a to-do",
+      ])
+    );
+    const titled = left.map(({ error, key }) => ({
+      error,
+      title: titles.get(key) ?? "a to-do",
+    }));
+    await sendReport(`deletion/${at}`, todosLeftReport(at, titled));
+  } catch (error) {
+    log("run.error", { ...errorOf(error), step: "delete.todo-report" });
+  }
+}
+
 /**
  * The preview, or with its `confirm` the deletion itself and the to-do items it reached removed from his list; `removed`
- * is how many left it. A list app that refuses one throws, the deletion before it standing.
+ * is how many left it. Once the deletion stands no to-do item makes this throw: `todoError` says some stayed, and one
+ * report names them.
  */
 export async function deleteFromMemoryAndTodoItems(
   ask: unknown,
   thread: DeletionThreadReads,
-  onDeleted: () => void = () => undefined
+  {
+    mayRemoveSavedLine = false,
+    onDeleted,
+  }: { mayRemoveSavedLine?: boolean; onDeleted?: () => void } = {}
 ) {
   const done = await deleteFromMemory(ask, {
     addOnShownDerivedOf,
+    mayRemoveSavedLine,
     thread,
   });
-  // The deletion stands from here, whatever his list app then does with its to-do items.
-  if ("reindexed" in done) {
-    rmSync(AGENT_SERVICE_PROMPT_SUGGESTION, { force: true });
-    onDeleted();
-  }
-  const keys = "reindexed" in done ? done.todoItems : [];
-  if (keys.length === 0) {
+  if (!("reindexed" in done)) {
     return done;
   }
-  const removed = await changeMatterTodoItems(
-    keys,
-    DeletionRequest.parse(ask).said,
-    "deleted"
-  );
-  return { ...done, removed: removed.length };
+  // The deletion stands from here, whatever his list app then does with its to-do items.
+  rmSync(AGENT_SERVICE_PROMPT_SUGGESTION, { force: true });
+  onDeleted?.();
+  if (done.todoItems.length === 0) {
+    return done;
+  }
+  const { said } = DeletionRequest.parse(ask);
+  const { left, removed } = await removeTodoItems(done.todoItems, said);
+  if (left.length === 0) {
+    return { ...done, removed };
+  }
+  await reportTodosLeft(done.at, left);
+  return {
+    ...done,
+    removed,
+    todoError: `${left.length} still on his list: ${left.map((l) => l.error).join("; ")}`,
+  };
 }

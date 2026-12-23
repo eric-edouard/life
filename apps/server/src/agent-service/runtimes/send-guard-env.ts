@@ -78,8 +78,10 @@ export const readGuardEnv = (): Record<string, string> => ({
 export const agentEnvOf = (): Record<string, string> => {
   mkdirSync(memoryCodexHome, { mode: 0o700, recursive: true });
   return {
-    LIFE_CODEX_PRIMARY_HOME: memoryCodexHome,
     ...cliEnv(),
+    // T3's own way to a Codex instance's home: every one that names none runs here, an added account sharing it. It
+    // wins over one his shell exports (`cliEnv` passes none on).
+    CODEX_HOME: memoryCodexHome,
     ...readGuardEnv(),
     ...UNDER_AGENT,
     BUN_BE_BUN: "1",

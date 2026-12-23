@@ -57,7 +57,7 @@ export const T3_SETTINGS_LIFE_HOLDS = {
   promptSuggestionsOnThreads: [MAIN_THREAD],
   // No workflow runs (line 1610).
   workflowsEnabled: false,
-  // Life's T3 patches 0006 and 0009: agents start fresh, with only what Life gives them (the owner's ruling of 23 Dec
+  // Life's T3 patch 0006 and the server's `CODEX_HOME`: agents start fresh, with only what Life gives them (the owner's ruling of 23 Dec
   // 2026). Nothing of his own setup loads: instruction files, skills, plugins, hooks, MCP servers, apps and connectors;
   // Codex runs in Life's own home, and Pi on his Pi sign-in and model list with its flags keeping the rest out.
   personalConfig: false,

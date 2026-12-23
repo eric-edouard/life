@@ -1,0 +1,390 @@
+import { afterEach, expect, spyOn, test } from "bun:test";
+import { existsSync, readFileSync, rmSync } from "node:fs";
+
+import * as choices from "../../agent-service-reads/agent-choices";
+import { clock, DAY } from "../../core/clock";
+import { rowsOf } from "../../core/jsonl";
+import { SECRETS, writeSecret } from "../../core/secret";
+import type { Settings } from "../../core/settings";
+import {
+  readSettings,
+  SETTINGS,
+  setSettings,
+  writeSettings,
+} from "../../core/settings";
+import { PROVIDERS } from "../../models/llm";
+import { OwnerChange } from "../../records/owner-change";
+import { NETWORKS } from "../../sources/shared/networks";
+import { OverviewControl } from "../../wire/overview";
+import { changeBridgeSource } from "../bridges/bridges";
+import * as pairing from "../connector/oauth-store";
+import { OWNER_CHANGES } from "../health/owner-changes";
+import { hostPlatform } from "../platform/host-platform";
+import type { PowerNow } from "../platform/host-platform-contract";
+import * as gate from "../settings/settings-gate";
+import type { ControlsRead } from "./overview-controls";
+import {
+  aiControlsOf,
+  appControlsOf,
+  backupControlsOf,
+  chooseOnOverview,
+  computerControlsOf,
+  drawn,
+  readReadyEngines,
+  sourceControlOf,
+} from "./overview-controls";
+
+const BEFORE: Settings = readSettings();
+const spies: { mockRestore: () => void }[] = [];
+afterEach(() => {
+  for (const spy of spies.splice(0)) {
+    spy.mockRestore();
+  }
+  writeSettings(SETTINGS, BEFORE);
+});
+
+const awake: PowerNow = {
+  battery: 80,
+  idleSeconds: 1,
+  isGranted: true,
+  isHeld: true,
+  isHot: false,
+  isOnBattery: false,
+};
+const mac: ControlsRead["host"] = {
+  callListener: () => "/life-listen",
+  computerWord: "Mac",
+  readsScreenWords: true,
+};
+const read = (own: Partial<ControlsRead> = {}): ControlsRead => ({
+  host: mac,
+  isScreenAllowed: true,
+  power: awake,
+  settings: readSettings(),
+  ...own,
+});
+const settingsWith = (parts: Parameters<typeof setSettings>[0]) => {
+  setSettings(parts);
+  return readSettings();
+};
+const changesNow = () => rowsOf(OWNER_CHANGES, OwnerChange).length;
+const catalog = choices.AgentChoices.parse({
+  at: "2026-12-23T09:00:00.000Z",
+  instances: ["claudeAgent", "codex"].map((instanceId) => ({
+    driver: instanceId,
+    instanceId,
+    label: instanceId === "codex" ? "ChatGPT" : "Claude",
+    models: [],
+  })),
+});
+const listing = (value: typeof catalog | undefined) =>
+  spies.push(spyOn(choices, "readAgentChoices").mockReturnValue(value));
+
+test("every control the panels draw has the wire's shape, and a switch is on or off", () => {
+  const all = [
+    ...computerControlsOf(read()),
+    ...aiControlsOf(read({ catalog, engines: ["claude", "openrouter"] })),
+    ...backupControlsOf(
+      read({
+        settings: settingsWith({ backup: { repository: "/Volumes/Made up" } }),
+      })
+    ),
+    sourceControlOf(read(), { id: "mail", name: "Mail" }),
+    ...appControlsOf({
+      apps: [{ client: "c1", name: "Claude", usedAt: new Date() }],
+    }),
+  ];
+  const controls = OverviewControl.array().parse(drawn(all, "PC"));
+  expect(JSON.stringify(controls)).not.toContain("this Mac");
+  for (const { choices: offered, look, now } of controls) {
+    const ids = offered.map((c) => c.id);
+    expect(now === null || ids.includes(now)).toBe(true);
+    expect(look === "switch" ? ids : ["on", "off"]).toEqual(["on", "off"]);
+  }
+});
+
+test("overview-source-choices: hidden, off and shown again each save both lists at once, and off keeps the hidden mark", async () => {
+  setSettings({ memory: null, sources: ["mail", "notes"] });
+  await expect(
+    chooseOnOverview("source:mail", "hidden", false)
+  ).rejects.toThrow("Are you sure");
+  expect(readSettings().memory?.hiddenSources).toBeUndefined();
+  await chooseOnOverview("source:mail", "hidden", true);
+  expect(readSettings().memory?.hiddenSources).toEqual(["mail"]);
+  await chooseOnOverview("source:mail", "off", false);
+  expect(readSettings()).toMatchObject({
+    memory: { hiddenSources: ["mail"] },
+    sources: ["notes"],
+  });
+  await chooseOnOverview("source:mail", "shown", true);
+  expect(readSettings().sources).toEqual(["notes", "mail"]);
+  expect(readSettings().memory?.hiddenSources ?? []).toEqual([]);
+});
+
+test("overview-source-choice-keeps-a-new-link: a network linked while another source is switched off stays on", async () => {
+  setSettings({ sources: ["mail", "notes"] });
+  const network = NETWORKS.find((n) => n.name === "whatsapp");
+  if (!network) {
+    throw new Error("no made-up network");
+  }
+  // Between the gate's checks and its write, a bridge finishes linking.
+  let linked = false;
+  const write = gate.changeSetting;
+  spies.push(
+    spyOn(gate, "changeSetting").mockImplementation(
+      async (changes, ...rest) =>
+        await write(
+          changes.map((c, i) => ({
+            ...c,
+            value: (now: unknown) => {
+              const made = gate.isValueFrom(c.value) ? c.value(now) : c.value;
+              if (i === 0 && !linked) {
+                linked = true;
+                changeBridgeSource(network, true);
+              }
+              return made;
+            },
+          })),
+          ...rest
+        )
+    )
+  );
+  await chooseOnOverview("source:mail", "off", false);
+  expect(readSettings().sources).toEqual(["notes", "whatsapp"]);
+});
+
+test("photos-source-from-window-sets-describe-photos: turning Photos on here starts its describing too", async () => {
+  setSettings({ describePhotos: null, sources: ["mail"] });
+  await chooseOnOverview("source:photos", "shown", true);
+  expect(readSettings().describePhotos?.from).toMatch(/^\d{4}-\d\d-\d\d$/u);
+});
+
+test("overview-choice-same-writes-nothing: what is already so logs no change", async () => {
+  setSettings({ openAtLogin: true });
+  const was = changesNow();
+  await chooseOnOverview("login", "on", false);
+  expect(changesNow()).toBe(was);
+  await chooseOnOverview("login", "off", false);
+  expect([readSettings().openAtLogin, changesNow()]).toEqual([false, was + 1]);
+});
+
+test("a control or choice that isn't offered is refused and saves nothing", async () => {
+  const was = readSettings();
+  for (const [control, choice] of [
+    ["engine", "claude"],
+    ["source:git-of-nobody", "off"],
+    ["source:mail", "sideways"],
+    ["limit", "7"],
+    ["app:nobody", "disconnect"],
+  ] as const) {
+    await expect(chooseOnOverview(control, choice, true)).rejects.toThrow(
+      "Not done"
+    );
+  }
+  expect(readSettings()).toEqual(was);
+});
+
+test("overview-screen-alone: calls and the screen each turn on by themselves, whatever the phone's view is", async () => {
+  spies.push(
+    spyOn(hostPlatform, "callListener").mockReturnValue("/life-listen")
+  );
+  const asked = spyOn(hostPlatform.screenAccess, "ask").mockResolvedValue();
+  const access = spyOn(hostPlatform.screenAccess, "read").mockResolvedValue({
+    accessibility: "missing",
+    microphone: "missing",
+    screen_recording: "missing",
+  });
+  spies.push(asked, access);
+  for (const screenOnPhone of [true, false]) {
+    setSettings({ host: { screenOnPhone }, screen: null, voice: null });
+    await chooseOnOverview("calls", "on", true);
+    expect(readSettings()).toMatchObject({
+      host: { screenOnPhone },
+      voice: { listensToCalls: true },
+    });
+    expect(readSettings().screen?.remembersWords).toBeUndefined();
+  }
+  // Life's listener asks macOS for calls itself.
+  expect(asked).not.toHaveBeenCalled();
+  // Windows doesn't read the screen's words: the choice isn't there.
+  const refused = await chooseOnOverview("screen-words", "on", true).then(
+    () => false,
+    () => true
+  );
+  expect(refused).toBe(!hostPlatform.readsScreenWords);
+  expect(asked.mock.calls).toEqual(
+    hostPlatform.readsScreenWords ? [["screen_recording"]] : []
+  );
+  expect(readSettings().host?.screenOnPhone).toBe(false);
+});
+
+test("overview-sleep: with agents off only never sleep is written; with agents on both are; Never without the password opens setup", async () => {
+  spies.push(spyOn(hostPlatform.power, "read").mockResolvedValue(awake));
+  setSettings({ agentService: null, host: { neverSleep: true } });
+  const sleep = () => computerControlsOf(read({ settings: readSettings() }))[0];
+  expect(sleep()?.choices.map((c) => c.id)).toEqual(["never", "system"]);
+  await chooseOnOverview("sleep", "system", true);
+  expect(readSettings()).toMatchObject({ host: { neverSleep: false } });
+  expect(readSettings().agentService).toBeUndefined();
+  setSettings({ agentService: {} });
+  expect(sleep()?.now).toBe("idle");
+  await chooseOnOverview("sleep", "system", false);
+  expect(readSettings().agentService?.keepAwake).toBe(false);
+  await chooseOnOverview("sleep", "never", false);
+  expect(sleep()?.now).toBe("never");
+  const [stuck] = drawn(
+    computerControlsOf(read({ power: { ...awake, isGranted: false } })),
+    "Mac"
+  );
+  expect(stuck?.choices[0]?.does).toEqual({ kind: "page", page: "power" });
+  expect(stuck?.fix?.words).toBe("Finish");
+});
+
+test("overview-agent-ai: no catalog, no choice; the account in use keeps its model; another is saved alone", async () => {
+  const picked = { instanceId: "claudeAgent", model: "made-up-large" };
+  setSettings({ agentService: { defaultSelection: picked } });
+  listing(undefined);
+  expect(aiControlsOf(read()).map((c) => c.id)).toEqual(["limit"]);
+  await expect(chooseOnOverview("agent-ai", "codex", true)).rejects.toThrow(
+    "Not done"
+  );
+  listing(catalog);
+  await chooseOnOverview("agent-ai", "claudeAgent", true);
+  expect(readSettings().agentService?.defaultSelection).toEqual(picked);
+  await expect(chooseOnOverview("agent-ai", "gone", true)).rejects.toThrow(
+    "Not done"
+  );
+  await chooseOnOverview("agent-ai", "codex", true);
+  expect(readSettings().agentService?.defaultSelection).toEqual({
+    instanceId: "codex",
+  });
+});
+
+/** Made-up pairings: a phone, an agent, two apps under one name and one whose tokens all ran out. */
+const pairings = () => {
+  const now = clock().getTime();
+  const left = (days: number) => now + days * DAY;
+  const client = (name: string) => ({ name, redirects: [] });
+  return JSON.stringify({
+    clients: {
+      "agent-1": client("Claude"),
+      "app-1": client("Claude"),
+      "app-2": client("Claude"),
+      "app-3": client("Notes Helper"),
+      "idle-agent": client("Claude"),
+      "phone-1": { ...client("iPhone"), phone: true },
+    },
+    refresh: {
+      a: { client: "app-1", expires: left(90) },
+      b: { client: "app-2", expires: left(50) },
+      // Used a moment ago: its minute left says nothing of when it was made.
+      c: { client: "app-2", expires: now + 30_000, uses: 1 },
+      d: { client: "app-3", expires: left(80) },
+      e: { agent: "worker", client: "agent-1", expires: left(90) },
+      f: { agent: "worker", client: "idle-agent", expires: left(-1) },
+      g: { client: "phone-1", expires: left(90) },
+    },
+  });
+};
+
+test("overview-disconnect: an app goes after a yes, told from its twin by its day; a phone, an agent and one long idle are not offered", async () => {
+  const kept = existsSync(SECRETS.oauth)
+    ? readFileSync(SECRETS.oauth, "utf8")
+    : undefined;
+  try {
+    writeSecret("oauth", pairings());
+    const shown = appControlsOf({ apps: pairing.readConnectedApps() });
+    expect(shown.map((c) => c.id)).toEqual([
+      "app:app-1",
+      "app:app-2",
+      "app:app-3",
+    ]);
+    const [first, second, alone] = shown;
+    expect(first?.detail).toMatch(/^Last used today at \d+:\d\d\.$/u);
+    expect(second?.detail).toMatch(/^Last used \d/u);
+    expect(second?.choices[0]?.confirm?.words).toStartWith("Last used ");
+    expect(alone?.detail).toBeNull();
+    for (const [client, sure] of [
+      ["app-1", false],
+      ["phone-1", true],
+      ["agent-1", true],
+      ["idle-agent", true],
+    ] as const) {
+      await expect(
+        chooseOnOverview(`app:${client}`, "disconnect", sure)
+      ).rejects.toThrow("Not done");
+    }
+    expect(pairing.readConnectedApps()).toHaveLength(3);
+    await chooseOnOverview("app:app-1", "disconnect", true);
+    expect(pairing.readConnectedApps().map((a) => a.client)).toEqual([
+      "app-2",
+      "app-3",
+    ]);
+  } finally {
+    if (kept === undefined) {
+      rmSync(SECRETS.oauth, { force: true });
+    } else {
+      writeSecret("oauth", kept);
+    }
+  }
+});
+
+test("overview-memory-ai: OpenRouter is offered by its key alone, never asked its balance; a switch asks first", async () => {
+  const key = process.env.OPENROUTER_API_KEY;
+  const balance = spyOn(PROVIDERS.openrouter, "check").mockRejectedValue(
+    new Error("the balance was asked")
+  );
+  spies.push(balance);
+  for (const engine of ["claude", "codex"] as const) {
+    spies.push(
+      spyOn(PROVIDERS[engine], "check").mockResolvedValue({
+        installed: true,
+        signedIn: engine === "claude",
+      })
+    );
+  }
+  try {
+    process.env.OPENROUTER_API_KEY = "made-up";
+    setSettings({ engine: "claude" });
+    expect(await readReadyEngines()).toEqual(["openrouter", "claude"]);
+    await expect(
+      chooseOnOverview("memory-ai", "openrouter", false)
+    ).rejects.toThrow("Are you sure");
+    await expect(chooseOnOverview("memory-ai", "codex", true)).rejects.toThrow(
+      "Not done"
+    );
+    expect(readSettings().engine).toBe("claude");
+    await chooseOnOverview("memory-ai", "openrouter", true);
+    expect(readSettings().engine).toBe("openrouter");
+    expect(balance).not.toHaveBeenCalled();
+  } finally {
+    if (key === undefined) {
+      delete process.env.OPENROUTER_API_KEY;
+    } else {
+      process.env.OPENROUTER_API_KEY = key;
+    }
+  }
+});
+
+test("overview-sleep-own-hold: another app is named only when the hold isn't Life's", () => {
+  setSettings({ host: { neverSleep: false } });
+  const said = (isHeldByLife?: boolean) =>
+    computerControlsOf(
+      read({
+        power: {
+          ...awake,
+          ...(isHeldByLife !== undefined && { isHeldByLife }),
+        },
+      })
+    )[0]?.detail;
+  expect([said(true), said()]).toEqual([null, null]);
+  expect(said(false)).toBe("Another app keeps it awake now.");
+});
+
+test("overview-windows-controls: what Windows can't do is left out", () => {
+  const ids = computerControlsOf(
+    read({ host: { ...mac, computerWord: "PC", readsScreenWords: false } })
+  ).map((c) => c.id);
+  expect(ids).not.toContain("screen-words");
+  expect(ids).toContain("calls");
+});

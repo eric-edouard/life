@@ -241,9 +241,11 @@ verified success or recovery. A prolonged loss of contact leaves the outcome unc
 The dated picks behind each line are in [`design/philosophy.md`](design/philosophy.md).
 
 - When an Ask Life turn confirms writes, the phone shows them above the reply (and even if the turn later fails or
-  stops): each other change inline with a calm tick (folding past 3 behind "Show N more"), and "Saved to memory"
-  collapsed below them (tap to read the exact words kept, in order; owner's pick of 17 Dec 2026). Receipts come from
-  the writers, never model text, and persist with the turn across history reads.
+  stops): a row per change with a green tick, folding past 3 behind "Show N more". An instruction or saved words show
+  his words as a link, with "New instruction", "Instruction changed", "Instruction ended" or "Saved to memory" under
+  them. A tap opens that exact thing over the chat: the instruction in force now, to edit or remove ("Earlier
+  instructions" once it ended or was deleted); the saved words, to read or remove ("Remove this from memory?" says what goes and what stays; words saved before 23 Dec 2026 are read only); a matter, person or project on its page. A
+  change with nothing to open is plain text (owner, 23 Dec 2026). Receipts come from the writers, never model text, and persist with the turn across history reads.
 - When he opens the app on the thread (not a glance at Control Center, and not while he types, dictates or reads further up), Life may have put one short message there, at most once a day: the one to three
   things that matter now, each a link to its record, as an ordinary message of Life's. Often there is none. It never
   notifies, scrolls or covers the thread, and "yes, do that" answers it.
@@ -488,13 +490,16 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   page, installing a bridge appear as computer setup, below the network controls.
   An optional network never marks the whole Messaging section as needing a computer.
 - An agent's chat-draft card notifies as "Draft for Mai is ready", every bubble whole in its body and its expanded view,
-  never a chat strip or picture. None shows while that chat is in front of him. Its actions are Send, Edit… (opens the chat) and Later; no Send on a card that asks who it goes to or whose draft is being redone. Send reads the draft again
+  never a chat strip, with its recipient's picture only when Life knows exactly who it goes to and the phone already
+  holds it (never a guess or a group). None shows while that chat is in front of him. Its actions are Send, Edit… (opens the chat) and Later; no Send on a card that asks who it goes to or whose draft is being redone. Send reads the draft again
   first and sends nothing if it changed ("That draft changed. Open the chat"); "Mai wrote since" stops it as Life words
   it. A tap opens on Messaging at once, under the chat's name with Life's spinner while the draft is read (never the last screen, no keyboard), then the chat page takes its place; a
   card with no chat draft opens the card. A draft already answered says "That draft was already handled" atop its chat
   page, or Messaging's list when the read names no chat. Out of reach, it shows the out-of-reach notice in the spinner's place and
   reads again once Life answers; a read that fails, or 15 s with no answer, ends on Messaging's list with "Couldn't open
   that draft: <reason>". Messages themselves never notify: the real apps do.
+  Any other card on a matter shows the picture of the one person its matter is with, under the same rule; a payment, a
+  sign-in and a question about who someone is show none.
 - First loads look alike everywhere: what the phone already knows (a title, a face, a name, what it kept) draws at once and
   never moves; the rest waits under Life's own spinner, centred, once 0.3 s passed; then the spinner leaves and the
   sections come in from the top. Nothing made up is ever drawn in place of what is coming, and a read that can't run

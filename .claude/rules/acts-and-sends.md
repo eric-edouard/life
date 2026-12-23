@@ -215,7 +215,7 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
   Later, Stop or Undo on one (`{id, revision, ring, answer}`, Later with `at` or `minutes`, an hour without; Undo with the `answeredAt` it saw, a newer answer never taken back), once, safe to repeat, no turn,
   answered with the reminder as it now stands
 - `change_directory_entry`; `delete_from_memory` (his token, or the main session through the agent tool server on his words; preview,
-  then the write on its digest; an instruction by its `ins_…`)
+  then the write on its digest; an instruction by its `ins_…`; a saved line on his phone's token only)
 - `apply_owner_instruction` (his token, his screen's tap included, `via: "tap"`; or the main session through the agent tool server on his
   words), through `applyInstruction` alone, the one way in for every door (`bun life instructions` too)
 - Messaging's reads, `read_chat_list`, `read_messaging_chat_page`, `read_message_versions`, `search_chat_messages`,
@@ -273,8 +273,12 @@ of the system's choosing, behind the local key, with its own `Host` and the page
 own files and reads, and runs setup's commands and nothing else (`isSetupCommand`). Never a page for anything but him.
 Life's window (`/overview`, `overview/`) is a page of the same server, under the same checks: it passes on the gateway's
 three overview reads, runs only what an `OverviewAction` names (`overview-actions.ts`: setup's commands, setup's pages,
-starting a stopped part again) and imports an export he gives it. It never sends, deletes or shows a word as markup, and
+starting a stopped part again, `life settings choose` with `--confirmed` only on his yes in the page) and imports an export he gives it. It never sends, deletes or shows a word as markup, and
 no action of it is an agent's.
+
+Life's window on both computers saves a panel's control (`bun life settings choose`, `host/status/overview-controls.ts`)
+as his tap, through `changeSetting`, a choice that asks first only with his yes, and disconnects one paired app
+(`revokePairedApp`), never a phone or an agent. No agent may run it (`OWNER_WRITES`).
 
 ## Life signs its own tokens
 

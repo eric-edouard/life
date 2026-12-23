@@ -15,12 +15,11 @@ struct ThreadView: View {
     @State private var scrollState = ThreadScrollState()
     /// Whole screens of turns drawn above the ones he sees.
     @State private var screensAbove = 0
-    @State private var isResting = true
-    @State private var isDragging = false
-    @State private var prependAnchorID: UUID?
-    /// The anchor, once its place is known: turns drawn above it from then on move nothing he sees.
-    @State private var placedAnchorID: UUID?
-    @State private var scrollOffset = ScrollOffset()
+    @State private var phase = ScrollPhase.idle
+    /// His finger moved the thread since the last jump: after one, `isPositionedByUser` stays false under his flings.
+    @State private var isPlacedByHim = false
+    @State private var place = ThreadPlace()
+    nonisolated private static let space = "thread"
     @State private var sentBubbleID: UUID?
     @State private var viewportHeight: CGFloat = 0
     /// The own heights of the pinned turn whose answer asks something and of his answers under it.
@@ -33,6 +32,7 @@ struct ThreadView: View {
     @State private var firstDrawnTurn: UUID?
     private static let drawnTurns = 8
     private static let screensReady = 5
+    private static let screensMoving = 2
     /// The column an answer fills, which its visuals are measured at.
     @State private var columnWidth: CGFloat = 0
     /// Single batched candidate resolver for every voice-refused spoken entry in this thread.
@@ -94,12 +94,13 @@ struct ThreadView: View {
 
     /// Scrolls up only as far as a question's end needs to clear the field, and never past its start.
     private func keepAboveField(_ question: CGRect) {
-        scrollOffset.question = question
+        place.question = question
         let inset = catalog.number("thread.gutter")
         let (top, bottom) = (question.minY + inset, question.maxY + inset + Metrics.Spacing.s)
-        let by = min(bottom - scrollOffset.top - viewportHeight, top - scrollOffset.top)
+        let by = min(bottom - place.top - viewportHeight, top - place.top)
         guard viewportHeight > 0, by > 0 else { return }
-        let target = scrollOffset.top + by
+        let target = place.top + by
+        isPlacedByHim = false
         Motion.animate { position.scrollTo(y: target) }
     }
 
@@ -395,12 +396,6 @@ struct ThreadView: View {
         .appears(Motion.arrives)
     }
 
-    private final class ScrollOffset {
-        var top: CGFloat = 0
-        /// The question last kept in view: again once the keyboard rose for his own words.
-        var question = CGRect.zero
-    }
-
     private struct ScrollMetrics: Equatable {
         let isAtBottom: Bool
         let screensAbove: Int
@@ -413,24 +408,18 @@ struct ThreadView: View {
         return max(0, viewportHeight - catalog.number("thread.gutter"))
     }
 
-    /// Draws earlier turns before he meets the oldest one drawn: at rest, where adding them moves nothing, and in a fling
-    /// that got there first. Those already read come first, then a page from his computer.
+    /// Draws earlier turns before he meets the oldest one drawn: at rest, and in a fling that nears it first; never under
+    /// his finger or during a jump, nor after one until he scrolls: SwiftUI sets the offset itself until then, so what is
+    /// drawn above would push the turn it took him to off the screen. Those already read come first, then a page from his
+    /// computer.
     private func showEarlierIfNeeded(_ lines: [ThreadTimeline.Line], before first: Int) {
-        guard viewportHeight > 0, !isDragging, !thread.isLoadingEarlier else { return }
-        let isNearTop = screensAbove < 1
+        guard viewportHeight > 0, phase == .idle || phase == .decelerating, !thread.isLoadingEarlier,
+            scrollState.anchorsBottomOnSizeChanges || isPlacedByHim || position.isPositionedByUser
+        else { return }
+        guard screensAbove < (phase == .idle ? Self.screensReady : Self.screensMoving) else { return }
         if first > 0 {
-            guard isNearTop || (isResting && screensAbove < Self.screensReady) else { return }
-            let earlier = lines[max(0, first - Self.drawnTurns)].turnID
-            if scrollState.anchorsBottomOnSizeChanges || placedAnchorID == lines[first].turnID {
-                firstDrawnTurn = earlier
-            } else {
-                // The anchor first: once its place is known (`PrependAnchorTracker`), the turns above it are drawn.
-                prependAnchorID = lines[first].turnID
-            }
-        } else if isNearTop, scrollState.hasUserScrolled, thread.hasEarlier {
-            // A turn, never an ask older than all that is loaded: the turns coming in take their places around it.
-            let firstTurn = lines.first { if case .turn = $0 { true } else { false } }
-            prependAnchorID = (firstTurn ?? lines.first)?.turnID
+            firstDrawnTurn = lines[max(0, first - Self.drawnTurns)].turnID
+        } else if scrollState.hasUserScrolled, thread.hasEarlier {
             Task { await thread.loadEarlier() }
         }
     }
@@ -451,7 +440,7 @@ struct ThreadView: View {
         let pinnedRoom = sharing.reduce(activeMinHeight) { room, line in
             max(0, room - (sharedHeights[line.turnID] ?? 0) - catalog.number("thread.itemGap"))
         }
-        let first = lines.firstIndex { $0.turnID == firstDrawnTurn } ?? max(0, lines.count - Self.drawnTurns)
+        let first = timeline.firstDrawn(from: firstDrawnTurn, count: Self.drawnTurns) { place.isDrawn($0) }
         return ScrollView {
             VStack(alignment: .leading, spacing: catalog.number("thread.itemGap")) {
                 if thread.hasEarlier {
@@ -478,20 +467,15 @@ struct ThreadView: View {
                     }
                     .frame(minHeight: holdsRoom ? pinnedRoom : nil, alignment: .top)
                     .id(item.turnID)
-                    .modifier(
-                        PrependAnchorTracker(isAnchor: item.turnID == prependAnchorID) { isPlaced in
-                            if isPlaced {
-                                placedAnchorID = item.turnID
-                            } else if placedAnchorID == item.turnID {
-                                placedAnchorID = nil
-                            }
-                            if isPlaced, first > 0 { showEarlierIfNeeded(lines, before: first) }
-                        } onShift: { delta in
-                            let targetY = max(0, scrollOffset.top + delta)
-                            scrollOffset.top = targetY
-                            position.scrollTo(y: targetY)
-                        }
-                    )
+                    .onGeometryChange(for: CGRect.self) {
+                        $0.frame(in: .named(Self.space))
+                    } action: { frame in
+                        // Never a request's row: turns coming in above can land under it too.
+                        guard case .turn = item else { return }
+                        place.laidOut(
+                            item.turnID, at: frame,
+                            holds: !scrollState.anchorsBottomOnSizeChanges && phase != .animating)
+                    }
                 }
                 if !lines.isEmpty, asksInterview(isThreadEmpty: false) { interview }
                 Notices()
@@ -506,6 +490,8 @@ struct ThreadView: View {
             }
             .frame(maxWidth: .infinity, alignment: .center)
             .padding(.vertical, catalog.number("thread.gutter"))
+            .coordinateSpace(.named(Self.space))
+            .background { EnclosingScrollView { [place] in place.scroll = $0 } }
             .contentShape(.rect)
             // A tap beside the turns puts the keyboard away (the field's focus follows).
             .onTapGesture {
@@ -535,13 +521,14 @@ struct ThreadView: View {
             fullHeight = $0
         }
         .onScrollGeometryChange(for: ScrollMetrics.self) { geometry in
-            scrollOffset.top = geometry.contentOffset.y + geometry.contentInsets.top
+            let top = geometry.contentOffset.y + geometry.contentInsets.top
             // `containerSize` is already inset by `contentInsets` (safe area + top/bottom bars).
             let visibleHeight = max(0, geometry.containerSize.height)
             let distanceFromBottom =
                 geometry.contentSize.height - (geometry.visibleRect.maxY - geometry.contentInsets.bottom)
             let atBottom = distanceFromBottom <= Metrics.tapTarget
-            let above = visibleHeight > 0 ? Int(scrollOffset.top / visibleHeight) : 0
+            place.reads(at: top)
+            let above = visibleHeight > 0 ? Int(top / visibleHeight) : 0
             let scrolledFarUp = visibleHeight > 0 && distanceFromBottom > visibleHeight
             // As the composer grows, `containerSize` shrinks a pass before `contentInsets` make room. Until they do, the
             // pinned turn keeps its height, or the scroll view is too short for a moment and lets it drop.
@@ -555,23 +542,20 @@ struct ThreadView: View {
             viewportHeight = metrics.viewportHeight
             thread.isAtBottom = metrics.isAtBottom
             if thread.replyTarget?.question != nil, metrics.viewportHeight < before.viewportHeight {
-                keepAboveField(scrollOffset.question)
+                keepAboveField(place.question)
             }
             if thread.showsScrollToBottom != metrics.isScrolledFarUp {
                 thread.showsScrollToBottom = metrics.isScrolledFarUp
             }
-            scrollState.applyGeometry(isAtBottom: metrics.isAtBottom)
-            if metrics.isAtBottom {
-                prependAnchorID = nil
-            }
+            scrollState.applyGeometry(
+                isAtBottom: metrics.isAtBottom, isHisScroll: phase == .interacting || phase == .decelerating)
             thread.keepsBottomOnGrowth = scrollState.anchorsBottomOnSizeChanges
             showEarlierIfNeeded(lines, before: first)
         }
         .onScrollPhaseChange { _, phase in
-            isDragging = phase == .interacting
-            isResting = phase == .idle
+            self.phase = phase
             if phase == .interacting {
-                if !thread.isLoadingEarlier { prependAnchorID = nil }
+                isPlacedByHim = true
                 scrollState.beginUserDrag()
                 thread.scroll.dragged()
             } else {
@@ -589,7 +573,11 @@ struct ThreadView: View {
             }
             thread.keepsBottomOnGrowth = scrollState.anchorsBottomOnSizeChanges
         }
-        .onChange(of: lines.isEmpty ? nil : lines[first].turnID, initial: true) { firstDrawnTurn = $1 }
+        .onChange(of: lines.isEmpty ? nil : lines[first].turnID, initial: true) {
+            firstDrawnTurn = $1
+        }
+        // A turn that left (rings together) is never the one held.
+        .onChange(of: lines[first...].map(\.turnID), initial: true) { place.draws($1) }
         // Turns that came in above are drawn; asking his computer for more is left to his scrolling, or a failed read would
         // repeat without end.
         .onChange(of: lines.count) {
@@ -602,10 +590,11 @@ struct ThreadView: View {
         .onChange(of: thread.asksSent) { door?.interviewAsks = 0 }
         .onChange(of: thread.scroll.jump, initial: true) { _, jump in
             guard let jump else { return }
+            isPlacedByHim = false
             if jump.target == .bottom || jump.target == .firstMessage {
                 // A pinned turn gives up its room with the scroll, not in one cut.
                 Motion.animate(Motion.standard) { scrollState.applyJump(jump.target) }
-            } else {
+            } else if case .pin = jump.target {
                 scrollState.applyJump(jump.target)
             }
             thread.keepsBottomOnGrowth = scrollState.anchorsBottomOnSizeChanges
@@ -689,6 +678,11 @@ struct ThreadView: View {
             } catch {
                 return
             }
+            // He sent something, went elsewhere or scrolled meanwhile.
+            guard thread.scroll.jump?.token == token else { return }
+            // Only now does he leave where he was: the turns drawn for this jump moved nothing on the screen.
+            scrollState.applyJump(.entry(id))
+            thread.keepsBottomOnGrowth = scrollState.anchorsBottomOnSizeChanges
             Motion.animate(Motion.standard) { position.scrollTo(id: id, anchor: .center) }
             thread.scroll.clear(token)
         }
@@ -742,29 +736,6 @@ private struct UnchangedTurn<Content: View>: View, Equatable {
         a.turn == b.turn && a.isLatest == b.isLatest && a.isLatestAsk == b.isLatestAsk && a.isNew == b.isNew
             && a.isVoiceConfirmed == b.isVoiceConfirmed && a.questions == b.questions
             && a.gap == b.gap && a.today == b.today
-    }
-}
-
-private struct PrependAnchorTracker: ViewModifier {
-    let isAnchor: Bool
-    let onPlaced: (Bool) -> Void
-    let onShift: (CGFloat) -> Void
-
-    func body(content: Content) -> some View {
-        // Keep the observer inside a background so toggling `isAnchor` never resets the row's SwiftUI identity.
-        content.background {
-            if isAnchor {
-                Color.clear
-                    .onAppear { onPlaced(true) }
-                    .onDisappear { onPlaced(false) }
-                    .onGeometryChange(for: CGFloat.self) { proxy in
-                        proxy.frame(in: .named("threadStack")).minY
-                    } action: { previousY, currentY in
-                        let delta = currentY - previousY
-                        if abs(delta) > 0.5 { onShift(delta) }
-                    }
-            }
-        }
     }
 }
 

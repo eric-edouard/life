@@ -1,7 +1,7 @@
 import { createActivity } from "./overview-activity.js";
 import { chip, h } from "./overview-draw.js";
 import { createMap } from "./overview-map.js";
-import { detailOf, importOf } from "./overview-panel.js";
+import { askFirst, detailOf, importOf } from "./overview-panel.js";
 
 // Life's window on Windows: reads the host's answer every five seconds while it can be seen, draws it, and passes a
 // button's action back as the host named it. It decides no word, state or button of a node (`wire/overview.ts`).
@@ -90,7 +90,8 @@ let isRefused = false;
 let isFollowing = false;
 
 const nodeOf = (/** @type {string | undefined} */ id) =>
-  [...(overview?.sources ?? []), ...(overview?.life ?? [])].find(
+  overview &&
+  [overview.computer, ...overview.sources, ...overview.life].find(
     (n) => n.id === id
   );
 
@@ -188,6 +189,10 @@ function draw() {
 }
 
 function drawPanel() {
+  // Nothing moves under a question he is answering.
+  if (document.querySelector("dialog[open]")) {
+    return;
+  }
   const node = nodeOf(selected);
   panel.hidden = node === undefined;
   if (!node) {
@@ -201,7 +206,7 @@ function drawPanel() {
     return;
   }
   panelSeen = seen;
-  const at = [...panel.querySelectorAll("button, input")].indexOf(
+  const at = [...panel.querySelectorAll("button, input, select")].indexOf(
     /** @type {HTMLElement} */ (document.activeElement)
   );
   const hadFocus = panel.contains(document.activeElement);
@@ -221,8 +226,11 @@ function drawPanel() {
           },
         })
       : detailOf({
-          act: () => {
-            void press(node.id);
+          act: (does) => {
+            void press(node.id, does);
+          },
+          choose: (choice) => {
+            void choose(node.id, choice);
           },
           close,
           node,
@@ -233,7 +241,7 @@ function drawPanel() {
   panel.scrollTop = scroll;
   if (hadFocus) {
     const controls = /** @type {HTMLElement[]} */ ([
-      ...panel.querySelectorAll("button, input"),
+      ...panel.querySelectorAll("button, input, select"),
     ]);
     (controls.at(Math.max(at, 0)) ?? controls.at(0))?.focus({
       preventScroll: true,
@@ -295,9 +303,11 @@ function showActivity(layer) {
 const busyWordsOf = (does) =>
   does.kind === "retry"
     ? "Starting again…"
-    : does.kind === "continue_import"
-      ? "Importing…"
-      : "Connecting…";
+    : does.kind === "choose"
+      ? "Saving…"
+      : does.kind === "continue_import"
+        ? "Importing…"
+        : "Connecting…";
 
 /** Setup's own page, in this tab: it leaves back here. @param {string} step */
 function showSetup(step) {
@@ -315,9 +325,19 @@ function endWork(id, { note, why }) {
   }
 }
 
-/** Does what the node's one button says. @param {string} id */
-async function press(id) {
-  const does = nodeOf(id)?.action?.does;
+/** One choice of a control: what asks first is pressed only on his yes. @param {string} id @param {import("./overview-panel.js").Choice} choice */
+async function choose(id, { confirm, does }) {
+  if (confirm === null || (await askFirst(confirm))) {
+    await press(id, does, confirm !== null);
+    return;
+  }
+  // The menu goes back to what is saved.
+  panelSeen = "";
+  draw();
+}
+
+/** Does what the node's one button says, or `does`, of one of its controls. @param {string} id @param {OverviewAction} [does] @param {boolean} [isConfirmed] */
+async function press(id, does = nodeOf(id)?.action?.does, isConfirmed = false) {
   if (!does) {
     return;
   }
@@ -336,6 +356,7 @@ async function press(id) {
   works.set(id, {
     busy: busyWordsOf(does),
     canPressAgain: does.kind === "sign_in",
+    ...(does.kind === "choose" && { chosen: does }),
     stop,
   });
   draw();
@@ -344,7 +365,11 @@ async function press(id) {
   let said;
   try {
     said = /** @type {Said} */ (
-      await post("/overview/press", does, stop.signal)
+      await post(
+        `/overview/press${isConfirmed ? "?confirmed" : ""}`,
+        does,
+        stop.signal
+      )
     );
   } catch {
     said = { why: FAILED };
@@ -354,6 +379,16 @@ async function press(id) {
   }
   if (said.page !== undefined) {
     showSetup(said.page);
+    return;
+  }
+  if (does.kind === "choose" && said.why === undefined) {
+    // It says "Saving…" until what is saved now has been read.
+    await read();
+    if (works.get(id)?.stop !== stop) {
+      return;
+    }
+    endWork(id, said);
+    draw();
     return;
   }
   endWork(id, said);
@@ -518,7 +553,7 @@ function follow() {
 }
 document.addEventListener("visibilitychange", follow);
 document.addEventListener("keydown", (event) => {
-  if (event.key !== "Escape") {
+  if (event.key !== "Escape" || document.querySelector("dialog[open]")) {
     return;
   }
   if (activity.el.hidden === false) {

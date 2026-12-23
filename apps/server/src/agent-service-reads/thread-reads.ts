@@ -543,14 +543,17 @@ export const threadEntriesUpTo = (
     )
     .all(from, at, entry, before + 1);
 
-/** Every entry not yet blanked: its words, answer, refs and acts. */
+/** Every entry not yet blanked: its words, answer, refs and acts, and how it was asked. */
 export const undeletedThreadEntriesOf = (db: Database) =>
   db
     .query<
-      Pick<ThreadEntryRow, "acts" | "answer" | "id" | "refs" | "words">,
+      Pick<
+        ThreadEntryRow,
+        "acts" | "answer" | "askKey" | "id" | "refs" | "wakeStart" | "words"
+      >,
       []
     >(
-      "select id, words, answer, refs, acts from thread_entry where deleted_at is null order by id"
+      "select id, ask_key as askKey, wake_start as wakeStart, words, answer, refs, acts from thread_entry where deleted_at is null order by id"
     )
     .all();
 

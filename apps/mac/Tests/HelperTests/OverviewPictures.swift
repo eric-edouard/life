@@ -20,7 +20,8 @@ internal struct OverviewPictures {
     }
 
     nonisolated private static let panels: [Pose] =
-        ["agents", "ai", "backup", "linkedin", "memory", "phone-app", "voice", "whatsapp"].map { (id: String) in
+        ["agents", "ai", "backup", "computer", "linkedin", "memory", "phone-app", "voice", "whatsapp"].map {
+            (id: String) in
             Pose(name: "panel-\(id)", fixture: "all-good", selected: id)
         }
 
@@ -31,6 +32,11 @@ internal struct OverviewPictures {
             Pose(name: "backup-stopped", fixture: "backup-stopped", selected: "backup"),
             Pose(name: "everything-gmail", fixture: "everything", selected: "gmail"),
             Pose(name: "stopped-gmail", fixture: "source-stopped", selected: "gmail"),
+            Pose(name: "everything-computer", fixture: "everything", selected: "computer"),
+            Pose(name: "everything-ai", fixture: "everything", selected: "ai"),
+            Pose(name: "everything-messenger", fixture: "everything", selected: "messenger"),
+            Pose(name: "everything-phone-app", fixture: "everything", selected: "phone-app"),
+            Pose(name: "stopped-backup", fixture: "source-stopped", selected: "backup"),
             Pose(name: "setup-end", fixture: "all-good"),
             Pose(name: "activity", fixture: "all-good") { fake in
                 fake.pages[OverviewHost.activityPath(.all, cursor: nil)] = .success(

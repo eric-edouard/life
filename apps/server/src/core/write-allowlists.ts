@@ -39,6 +39,7 @@ export const OWNER_WRITES: Record<string, true | readonly string[]> = {
   // Pairing, including listing grants, belongs to the owner; registered agents use their existing door.
   pair: true,
   settings: [
+    "choose",
     "set",
     "reset",
     "mac-step",

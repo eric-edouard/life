@@ -156,11 +156,24 @@ export const episodeAt = (m: Pick<Episode, "day" | "start">) =>
     .toISOString()
     .replace(".000", "");
 /** Whether a step ended. */
-export const isEnded = (s: Pick<MatterStepNow, "ending">) =>
+export const isEnded = (s: Partial<Pick<MatterStepNow, "ending">>) =>
   s.ending !== undefined;
 /** Whether a step is open: one that can be (`ACTIONABLE`) and has not ended. */
 export const isOpenStep = (s: Pick<MatterStepNow, "ending" | "kind">) =>
   isActionable(s.kind) && !isEnded(s);
+/** The steps that say who a matter is with now: its open ones, or all of them when none can be open. */
+export const currentStepsOf = <
+  S extends Partial<Pick<MatterStepNow, "ending" | "kind">>,
+>(
+  steps: readonly S[]
+): S[] => {
+  const actionable = steps.filter(
+    (s) => s.kind !== undefined && isActionable(s.kind)
+  );
+  return actionable.length > 0
+    ? actionable.filter((s) => !isEnded(s))
+    : [...steps];
+};
 /** Whether a step still waits on his word to end: open, or ended only by a link ("probably", until his word). */
 const isOpenUntilHisWord = (s: MatterStepNow) =>
   isOpenStep(s.ending?.by === "link" ? { ...s, ending: undefined } : s);
@@ -279,7 +292,7 @@ export function rolesOf(
   refOf: (ref: string) => string
 ): Pick<MatterReading, "hasOwnOpenStep" | "owedTo" | "waitingOn" | "with"> {
   const openSteps = steps.filter(isOpenStep);
-  const current = steps.some((s) => isActionable(s.kind)) ? openSteps : steps;
+  const current = currentStepsOf(steps);
   const roleOf = (isRole: (s: MatterStepNow) => boolean) =>
     uniq(current.flatMap((s) => (s.with && isRole(s) ? [refOf(s.with)] : [])));
   // A to-do is owed to its person only when that person asked it (its speaker), never to whom his own or his agent's names.

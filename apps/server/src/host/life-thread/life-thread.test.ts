@@ -22,6 +22,7 @@ import { pushIdOf } from "../../core/push-id";
 import { setSettings } from "../../core/settings";
 import { StoredDraft } from "../../memory/asks/draft";
 import { HOW_ASKED } from "../../memory/asks/what-waits";
+import { copyMatchOf } from "../../memory/delete-from-memory";
 import { ICON_PICKS } from "../../memory/ledger/icon-picks";
 import { answerSubmittedRequest } from "../../memory/needs-owner/answer-submitted-request";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
@@ -38,6 +39,7 @@ import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { Correction } from "../../records/correction";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import {
+  deletionThreadReads,
   itemStateOf,
   readLifeConversation,
   STALLED,
@@ -995,4 +997,55 @@ it("other-message-files-open: read_life_conversation mints recent and quoted cha
     .items.find((i) => i.ref === id)?.requestForOwner;
   expect(closed?.draft.recent[0]?.file.token).toStartWith("cf_");
   expect(closed?.draft.quoted.file.token).toStartWith("cf_");
+});
+
+describe("said aloud", () => {
+  const REF = "msg:told-life|told-life:2026-10-14T09:00:00.000Z";
+  const WORDS = "Kit is allergic to nuts";
+  const isSaidAloud = (over: {
+    askKey?: string;
+    ref?: string;
+    wakeStart?: string;
+    words: string;
+  }) => {
+    db.run("delete from thread_entry");
+    entry(over.words, []);
+    db.run("update thread_entry set ask_key = ?, wake_start = ?, acts = ?", [
+      over.askKey ?? null,
+      over.wakeStart ?? null,
+      JSON.stringify([
+        { kind: "done", ref: over.ref ?? REF, savedWords: WORDS },
+      ]),
+    ]);
+    return deletionThreadReads.saidAloud(REF, WORDS);
+  };
+  const askKey = "entry_0123456789ab";
+  const wakeStart = "2026-10-14T09:00:00.000Z";
+  const words = `Remember that ${WORDS}.`;
+
+  it("saved-line-said-aloud: only for an ask he spoke whose own words hold the line", () => {
+    expect(isSaidAloud({ askKey, words })).toBe(true);
+    // The line was saved from a quote that stops mid-word.
+    expect(isSaidAloud({ askKey, words: `${WORDS}hells.` })).toBe(true);
+    // Sent from the "Hey Life" bubble: its wake alone says he spoke.
+    expect(isSaidAloud({ askKey: crypto.randomUUID(), wakeStart, words })).toBe(
+      true
+    );
+    expect(isSaidAloud({ askKey: crypto.randomUUID(), words })).toBe(false);
+    // Typed first, then "Hey Life, remember that": the recording does not hold it.
+    expect(isSaidAloud({ askKey, words: "Remember that" })).toBe(false);
+    expect(isSaidAloud({ askKey, ref: "ins_000000000001", words })).toBe(false);
+  });
+
+  it("saved-line-ref-is-no-text: a day alone, or another ref on a receipt, takes no entry; the line's own ref names it", () => {
+    isSaidAloud({ words });
+    expect(
+      deletionThreadReads.holding(copyMatchOf(["2026-10-14"], ["msg:x|1"]))
+    ).toEqual([]);
+    expect(deletionThreadReads.holding(copyMatchOf([], [REF]))).toHaveLength(1);
+    isSaidAloud({ ref: "matter_000000000001", words });
+    expect(
+      deletionThreadReads.holding(copyMatchOf([], ["matter_000000000001"]))
+    ).toEqual([]);
+  });
 });

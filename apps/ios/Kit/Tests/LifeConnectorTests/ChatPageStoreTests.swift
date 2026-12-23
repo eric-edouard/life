@@ -824,7 +824,7 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
 }
 
 /// A later page (opened around an older message) grows below him: he is above the newest then, and an earlier page
-/// going in over him doesn't change that (the view keeps his place, `PrependAnchorTracker`).
+/// going in over him doesn't change that (the view keeps his place).
 @Test @MainActor func aPageReadAboveOrBelowLeavesHimWhereHeReads() async throws {
     let life = FakeLife()
     life.paged = { ask in

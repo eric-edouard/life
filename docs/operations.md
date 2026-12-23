@@ -63,6 +63,8 @@ sources, `describePhotos` (the local photo describer), the agents' report sender
   --said '…' [--yes] | reset <key> --said '…'` reads and changes his settings through the gate (`changeSetting`,
   `host/settings/settings-gate.ts`), the screen's and Ask Life's one writer, keeping an owner change each; `--yes` is his "Are
   you sure?". Setup (Life.app, Windows' page) runs `set <key> <value> --setup`, one key at a time.
+- `bun life settings choose <control> <choice> [--confirmed]` saves one choice of a control in Life's window by the ids its
+  answer gave (`host/status/overview-controls.ts`), through the same gate, as his tap; no agent may run it.
 - Secrets stay out of it: each is a file named in `SECRETS` (`core/secret.ts`), mode 600, the sign-in keys in
   `LIFE_STATE_DIR/sign-in-keys.json`, and `.env` for a checkout.
 - Owner values are never defaults in code. Tests read `apps/server/src/test-data/state/settings.json`, made up.
@@ -745,7 +747,10 @@ Everything is in the CLI (`bun life memory …`), and the connector's tools are 
 - `delete '<json>' [--dry]` (CLI only; the connector's `delete_from_memory` and the main session do the same): what a
   deletion reaches and which word-only matches remain (`retained`). Select intended matches by ID in `refs` and preview again. With `--dry` it never
   writes, else the same JSON with the preview's `confirm` writes it and reads its days again (`docs/glossary.md`,
-  "deletion").
+  "deletion"). A saved line (`msg:told-life|…`) is removed in the iPhone app only. Removing one hides every fact that
+  cites it. A fact citing another line may still reflect it. The night rereads only its last 7 days. On an older day,
+  such a fact stays, and hidden episodes and day records are not rebuilt. A card citing only the day stays, and so does
+  a matter, unless its quote is in that line alone.
 - `runs`, `changes`, `observation` (and top-level `bun life status`): the status reads (`docs/status-reads.md`).
 
 Read a source directly only if the CLI is unavailable: `MACHINE_DIR/archive/` (`whatsapp.sqlite`, `line.sqlite`, `instagram.sqlite`, `messenger.sqlite`,

@@ -232,9 +232,10 @@ export async function askRoutes(call: ModelCall): Promise<Answer> {
         );
       }
       answer = answerOf(route, reply);
-      // A stream that ends unfinished, with an error, or not JSON: another host may do better.
+      // A stream that ends unfinished, with an error, without a word, or not JSON: another host may do better.
       isForAnother =
         [undefined, "error"].includes(reply.finish) ||
+        (answer.failure === "stopped" && reply.finish === "stop") ||
         answer.failure === "not_json";
     } catch (e) {
       answer = {

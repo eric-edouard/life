@@ -29,6 +29,7 @@ import {
   wordsSqlOf,
 } from "../archive/archived";
 import {
+  BRIDGES,
   mediaOf,
   OWNER,
   readHomeserverRooms,
@@ -58,7 +59,11 @@ import { fileMimeOf, idPartsOf } from "../shared/normalize";
 import { CALL_CONTEXT, withCalls } from "./bridged-calls";
 import { bridgeContextOf } from "./bridged-copy";
 import { bridgedMimeOf } from "./bridged-details";
-import { readBridgedThrough, readRoomMembers } from "./bridged-read-through";
+import {
+  isBridgedGroup,
+  readBridgedThrough,
+  readRoomMembers,
+} from "./bridged-read-through";
 import { asReadOf, readBridged } from "./bridged-reads";
 
 // A bridged network's chats as Messaging reads them (glossary "messaging reads"), from its archive: pages over the
@@ -748,7 +753,7 @@ function isPortalRoom(ctx: Ctx, room: string) {
 /** One bridged network's messaging reads, over its archive and the homeserver, both read-only. */
 export function bridgedMessaging(
   network: Network,
-  { archive = ARCHIVE, synapse = SYNAPSE } = {}
+  { archive = ARCHIVE, synapse = SYNAPSE, bridges = BRIDGES } = {}
 ): MessagingReads {
   const ctx: Ctx = {
     archive,
@@ -804,7 +809,7 @@ export function bridgedMessaging(
             return [
               {
                 chat,
-                isGroup: members.length > 1,
+                isGroup: isBridgedGroup(ctx.source, db, chat, members, bridges),
                 last,
                 lastIncoming: incoming
                   ? {
@@ -877,7 +882,7 @@ export function bridgedMessaging(
     readThrough: (chats) =>
       withArchive(
         ctx,
-        (db) => readBridgedThrough(ctx.source, db, synapse, chats),
+        (db) => readBridgedThrough(ctx.source, db, synapse, chats, bridges),
         new Map()
       ),
     titleBefore: archivedTitleReader({

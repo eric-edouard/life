@@ -1,9 +1,9 @@
-import LifeWire
 import Wire
 import LifeTransport
 #if DEBUG
     import LifeUI
     import Foundation
+    import LifeWire
     import MacLink
     import ServerAPI
     import Sharing
@@ -135,7 +135,7 @@ import LifeTransport
             guard removeCaches else { return }
             // A clean start plays clips at 1×, as a fresh install does.
             UserDefaults.standard.removeObject(forKey: SpeedPill.key)
-            // A setup begun by the run before would stand over this one's screens.
+            // Setup another flow left halfway would cover the chat.
             UserDefaults.standard.removeObject(forKey: Onboarding.key)
             let support = URL.applicationSupportDirectory.appending(path: "lifelog")
             for name in ["life-reads", "life-thread"] {
@@ -289,6 +289,10 @@ import LifeTransport
                 .flatMap { Int(String(decoding: $0, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)) }
                 ?? 0
         }
+        /// The test's `held` file is there: what comes slowly waits until the test takes it away.
+        private static func isHeld() -> Bool {
+            state.withLock { $0?.dir }.flatMap { contents(of: $0.appending(path: "held")) } != nil
+        }
         private static func advance(from step: Int, in dir: URL) {
             do {
                 try String(step + 1).write(to: dir.appending(path: "step"), atomically: true, encoding: .utf8)
@@ -359,7 +363,14 @@ import LifeTransport
             // Never block URLProtocol's loading queue. A second ask can arrive mid-answer.
             let paced: Task<Void, Never> = Task { @Sendable [self, reply, pace] in
                 for chunk in reply.chunks {
-                    do { try await Task.sleep(for: .seconds(pace)) } catch { return }
+                    do {
+                        try await Task.sleep(for: .seconds(pace))
+                        while Self.isHeld() {
+                            // A blank line, so the app never takes the wait for a computer gone silent.
+                            client?.urlProtocol(self, didLoad: Data("\n".utf8))
+                            try await Task.sleep(for: .milliseconds(100))
+                        }
+                    } catch { return }
                     client?.urlProtocol(self, didLoad: chunk)
                 }
                 // A long poll has a delay too, but is not an answer.

@@ -109,6 +109,7 @@ test("screen-words-cited: an answer on the thread that cites a hit inside a dele
       thread: {
         entryWords: () => undefined,
         reminderWords: () => undefined,
+        saidAloud: () => false,
         holding: (holds) =>
           Object.entries(entries).flatMap(([id, cited]) =>
             holds(["An answer"], [cited])
@@ -139,6 +140,7 @@ test("screen-words-title-alone: deleting a hit that is only a window's title tak
         thread: {
           entryWords: () => undefined,
           reminderWords: () => undefined,
+          saidAloud: () => false,
           holding: (holds) => {
             isHeld ||= holds(texts, cited);
             return [];

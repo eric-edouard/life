@@ -35,6 +35,7 @@ import { effectiveVoiceTranscriberOf } from "../platform/computer";
 import { hostPlatform } from "../platform/host-platform";
 import * as neverSleep from "../platform/never-sleep";
 import * as unlockMac from "../platform/unlock-mac";
+import * as voice from "../processes/voice";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";
 import { readSettingsView } from "../setup/settings-view";
 import { changeSetting } from "./settings-gate";
@@ -625,6 +626,59 @@ test("settings-engine-voice-stopped: changing engine succeeds while voice is set
   } finally {
     server.close();
   }
+});
+
+test("settings-backup-restarts-voice: pausing the backup and taking it up again each start the voice server again, which makes its own copy; setup's save doesn't", async (): Promise<void> => {
+  const started = spyOn(voice, "voiceStart").mockResolvedValue({
+    server: "restarted",
+  });
+  const jobs = spyOn(voice, "hasVoiceJobs").mockReturnValue(true);
+  const before = readSettings();
+  try {
+    writeSettings(SETTINGS, {
+      ...before,
+      backup: { repository: "/Volumes/Made up" },
+    });
+    const save = (value: boolean) =>
+      changeSetting([{ key: "backup", value }], "test", "tap", { by: "tap" });
+    await save(false);
+    expect(isBackupOn(readSettings())).toBe(false);
+    expect(started).toHaveBeenCalledTimes(1);
+    await save(true);
+    expect(isBackupOn(readSettings())).toBe(true);
+    expect(started).toHaveBeenCalledTimes(2);
+    await changeSetting([{ key: "backup", value: false }], "test", "setup", {
+      by: "tap",
+    });
+    expect(started).toHaveBeenCalledTimes(2);
+
+    // One that fails is said, after his change is saved and recorded.
+    const recorded = rowsOf(OWNER_CHANGES, OwnerChange).length;
+    started.mockRejectedValueOnce(new Error("launchctl: made up"));
+    await expect(save(true)).rejects.toThrow("Turn it off and on again");
+    expect(isBackupOn(readSettings())).toBe(true);
+    expect(rowsOf(OWNER_CHANGES, OwnerChange)).toHaveLength(recorded + 1);
+  } finally {
+    started.mockRestore();
+    jobs.mockRestore();
+    writeSettings(SETTINGS, before);
+  }
+});
+
+test("settings-pair-is-one: when the second key of a pair is refused, neither is saved", async (): Promise<void> => {
+  const before = readSettings();
+  await expect(
+    changeSetting(
+      [
+        { key: "openAtLogin", value: before.openAtLogin === false },
+        { key: "budget.monthlyUsd", value: "a lot" },
+      ],
+      "test",
+      "tap",
+      { by: "tap" }
+    )
+  ).rejects.toThrow();
+  expect(readSettings()).toEqual(before);
 });
 
 test("structured-settings-editors: mail and every composite value exposes editable schema fields", async (): Promise<void> => {
