@@ -34,8 +34,8 @@ export const TRANSLATE_PROMPT = "messaging-translate.v2";
 const RECENT = 10;
 /** How many messages are read from the chat before filtering hidden/deleted ones, leaving headroom for `RECENT`. */
 const CHAT_READ_LIMIT = 30;
-/** He waits for it with his finger on Send. */
-const TIMEOUT = 45 * SECOND;
+/** He waits for it with his finger on Send; one that times out is asked once more (`askOnce`). */
+const TIMEOUT = 30 * SECOND;
 
 export const TranslateRequest = z.object({
   chat: z.string().startsWith("chat:"),
@@ -143,7 +143,11 @@ export async function readChatStyleNow(
 /** What the model answers: the translation, what it says back in his language, and what a reader would take otherwise. */
 const Translated = z.object({
   back: z.string().trim().min(1),
-  differs: z.string().trim().min(1).optional().catch(undefined),
+  differs: z
+    .string()
+    .trim()
+    .nullish()
+    .transform((d) => (d === null || d === "" ? undefined : d)),
   text: z.string().trim().min(1),
 });
 

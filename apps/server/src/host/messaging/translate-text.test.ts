@@ -133,3 +133,18 @@ test("translate-without-style: no style yet translates at once with empty style 
     },
   ]);
 });
+
+test("an empty warning is none; one that isn't words fails, never dropped unseen", async () => {
+  const answering = (differs: unknown) =>
+    adaptMessageToChatLanguage(
+      { chat: REF, into: "th", text: "see you there" },
+      {
+        ask: () => Promise.resolve({ ...SAID, differs }),
+        chat: () => Promise.resolve([]),
+        style: () => Promise.resolve({ digest: "s1", lines: [WARM] }),
+      }
+    );
+  expect((await answering("")).differs).toBeUndefined();
+  expect((await answering(null)).differs).toBeUndefined();
+  expect(answering(["It no longer says where."])).rejects.toThrow();
+});
