@@ -19,8 +19,8 @@ import { writtenLinesOfMatter } from "./matter-document";
 export interface FreshRead {
   /** The source's own instant, or its day when that is all it keeps (a payment): never one a model gives. */
   at?: string;
-  /** A spoken turn's own words of a quote found running over several turns (`citeTurnsNear`): it may be too short to be looked for alone ("Yes."). */
-  part?: string;
+  /** A spoken turn's own words of each quote found running over several turns (`citeTurnsNear`): they may be too short to be looked for alone ("Yes."). */
+  parts?: readonly string[];
   /**
    * A record verified by its id, with no quote needed: `raw` for his own records (a payment, a to-do item), `derived`
    * for Life's reading (an episode, an appointment, a source whose quote was found only in Life's summary). Unknown is
@@ -40,9 +40,12 @@ export const CUT_MARK = /\s*(?:…|\.\.\.)$/u;
 export const isQuoteIn = (quote: string, text: string) =>
   Boolean(locate(quote.replace(CUT_MARK, ""), [text]));
 
+const isPartOf = (quote: string, read: FreshRead) =>
+  read.parts?.includes(quote) === true;
+
 /** A quote found in a read's words or in Life's summary of them, or a turn's part of a longer one found there. */
 export const isQuoteFound = (quote: string, read: FreshRead) =>
-  quote === read.part ||
+  isPartOf(quote, read) ||
   [read.text, read.summary].some((t) => t !== undefined && isQuoteIn(quote, t));
 
 /**
@@ -71,8 +74,8 @@ export const hasRawSupportOf = (
     return (
       read.record === "raw" ||
       (s.quote !== undefined &&
-        read.text !== undefined &&
-        isQuoteIn(s.quote, read.text))
+        (isPartOf(s.quote, read) ||
+          (read.text !== undefined && isQuoteIn(s.quote, read.text))))
     );
   });
 

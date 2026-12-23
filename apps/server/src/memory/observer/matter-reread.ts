@@ -410,7 +410,6 @@ export async function citeTurnsNear(
   turnsNear: (ref: string) => Promise<readonly SpokenTurn[]>,
   most: number
 ): Promise<RawRef[][]> {
-  const cited = new Set(refs.map((s) => s.ref));
   const found = await Promise.all(
     refs.map(async (s) => {
       const read = readInRun.get(s.ref);
@@ -429,26 +428,27 @@ export async function citeTurnsNear(
       return hit
         ? {
             near,
-            parts: partsOf(hit.verbatim, near.slice(hit.line, hit.lastLine + 1))
-              // A turn he is shown under another of these refs keeps that one's quote.
-              .filter((part) => part.ref === s.ref || !cited.has(part.ref))
-              .map((part) => ({ ...s, ...part })),
+            parts: partsOf(
+              hit.verbatim,
+              near.slice(hit.line, hit.lastLine + 1)
+            ).map((part) => ({ ...s, ...part })),
           }
-        : { near, parts: [s] };
+        : { near: [], parts: [s] };
     })
   );
   if (found.flatMap((f) => f.parts).length > most) {
     return refs.map((s) => [s]);
   }
   for (const { near, parts } of found) {
-    for (const part of parts) {
-      const turn = near.find((l) => l.ref === part.ref);
-      if (turn) {
-        readInRun.set(turn.ref, {
+    for (const { quote, ref } of parts) {
+      const turn = near.find((l) => l.ref === ref);
+      if (turn && quote !== undefined) {
+        const read = readInRun.get(ref);
+        readInRun.set(ref, {
           at: turn.at,
           text: turn.text,
-          ...readInRun.get(turn.ref),
-          part: part.quote,
+          ...read,
+          parts: [...(read?.parts ?? []), quote],
         });
       }
     }

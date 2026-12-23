@@ -364,7 +364,7 @@ test("observer-quote-across-turns: a quote copied from joined turns is kept unde
     ref: turn(n),
     text,
   }));
-  const look = (quote: string) =>
+  const look = (...cited: [n: number, quote: string][]) =>
     observeMatter(
       { items: [], matters: [existing] },
       {
@@ -375,37 +375,65 @@ test("observer-quote-across-turns: a quote copied from joined turns is kept unde
                 action: "close",
                 ending: "done",
                 id: existing.id,
-                refs: [{ at: AT, channel: "voice", quote, ref: turn(0) }],
+                refs: cited.map(([n, quote]) => ({
+                  at: AT,
+                  channel: "voice",
+                  quote,
+                  ref: turn(n),
+                })),
               },
             ],
           }),
         now: NOW,
         readers: stubReaders({
-          source: () => Promise.resolve({ at: turns[0]?.at, text: said[0] }),
+          source: ({ ref }) =>
+            Promise.resolve(turns.find((l) => l.ref === ref)),
           turnsNear: () => Promise.resolve(turns),
         }),
       }
     );
-  const cases: [quote: string, kept: [n: number, words: string][]][] = [
-    ["gave him the money already.", [[2, "gave him the money already."]]],
+  const cases: [
+    cited: [n: number, quote: string][],
+    kept: [n: number, words: string][],
+  ][] = [
     [
-      "Yes, I gave him the money already.",
+      [[0, "gave him the money already."]],
+      [[2, "gave him the money already."]],
+    ],
+    [
+      [[0, "Yes, I gave him the money already."]],
       [
         [1, "Yes, I"],
         [2, "gave him the money already."],
       ],
     ],
     [
-      "still waiting for the transfer? / Sam (Me): Yes, I / gave him the money",
+      [
+        [
+          0,
+          "still waiting for the transfer? / Sam (Me): Yes, I / gave him the money",
+        ],
+      ],
       [
         [0, "still waiting for the transfer?"],
         [1, "Yes, I"],
         [2, "gave him the money"],
       ],
     ],
+    // Each cited one turn too early: neither turn is lost to the other's ref.
+    [
+      [
+        [1, "gave him the money already."],
+        [2, "And the receipt?"],
+      ],
+      [
+        [2, "gave him the money already."],
+        [3, "And the receipt?"],
+      ],
+    ],
   ];
-  for (const [quote, kept] of cases) {
-    const res = await look(quote);
+  for (const [cited, kept] of cases) {
+    const res = await look(...cited);
     expect(res.rejected).toStrictEqual([]);
     const [event] = res.events;
     expect(event?.kind === "closed" ? event.refs : []).toMatchObject(
@@ -416,8 +444,15 @@ test("observer-quote-across-turns: a quote copied from joined turns is kept unde
       }))
     );
   }
-  const never = await look("I paid him by card");
-  expect(never.rejected[0]?.reason).toBe("unverified_sources");
+  // Invented words are refused, alone and beside a true quote.
+  for (const beside of [[], [[2, "gave him the money"]]] as [
+    n: number,
+    quote: string,
+  ][][]) {
+    const res = await look([0, "I paid him by card"], ...beside);
+    expect(res.events).toStrictEqual([]);
+    expect(res.rejected[0]?.reason).toBe("unverified_sources");
+  }
 });
 
 test("observer-namesake-relative: the observer's prompt keeps the namesake-relative rule", async () => {
