@@ -2530,7 +2530,7 @@
       "steps": [
         {
           "node": "apps/server/src/host/processes/archive.ts",
-          "note": "The archive process copies the new message and signals its arrival."
+          "note": "The archive process copies a new WhatsApp message and signals its arrival."
         },
         {
           "node": "apps/server/src/host/watcher/watch.ts",

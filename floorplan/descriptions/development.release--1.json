@@ -80,10 +80,6 @@
       "name": "Bundled tools build",
       "description": "Builds pinned git, Google tool, messaging bridges and homeserver for Macs that lack them."
     },
-    "scripts/packaging/check-mac-recovery.sh": {
-      "name": "Mac recovery rehearsal",
-      "description": "Tests update recovery between two real signed releases on a disposable runner."
-    },
     "scripts/packaging/check-windows-install.ps1": {
       "name": "Windows fault test",
       "description": "Tests a fresh Windows install, including the encrypted link to the phone, busy locks and killed processes."
@@ -159,6 +155,14 @@
     "scripts/release/crash-watch.ts": {
       "name": "Phone crash triage",
       "description": "Picks which iPhone crashes and hangs need a repair now."
+    },
+    "scripts/packaging/mac-rehearsal-builds.sh": {
+      "name": "Mac update rehearsal builds",
+      "description": "Builds the three Mac apps that the update rehearsal installs, on a disposable runner only."
+    },
+    "scripts/packaging/rehearse-mac-update.ts": {
+      "name": "Mac update rehearsal",
+      "description": "Updates an installed Mac app from a paired phone, and checks success, failure and return to the previous version."
     }
   }
 }
