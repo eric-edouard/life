@@ -30,6 +30,9 @@ interface ThreadNotices {
 /** `Told` on disk, among what belongs to the pairing (`PairingStore.OF_PAIRING`). Everything runs under the pairing's
  * lock, so a page read under an earlier pairing never counts, or shows, under a newer one. */
 class ToldStore(private val prefs: SharedPreferences, private val pairing: PairingStore, private val notices: ThreadNotices) {
+    /** Reminders whose tap is under way: a second one does nothing. */
+    private val answering = mutableSetOf<String>()
+
     /** The service read `page`: posts what he was not told, nothing on a first look. */
     fun notify(pairingId: String, page: ThreadPage) = tell(pairingId, page) { before ->
         post(before, page, before?.newsOf(page).orEmpty())
@@ -45,12 +48,17 @@ class ToldStore(private val prefs: SharedPreferences, private val pairing: Pairi
     fun answered(id: String) = notices.remove(Told.tagOf(id))
 
     /** His `tap` on a reminder's notification, saved once and only on the unlocked phone: Android's own shade asks for it, but an app
-     * he lets read his notifications can press their buttons without. The notification goes once Life holds his answer. */
+     * he lets read his notifications can press their buttons without. The notification goes once Life holds his answer. Used from the app's main thread. */
     suspend fun answer(tap: ReminderTap, isLocked: () -> Boolean, pause: suspend (Long) -> Unit = { delay(it) }, save: suspend (ReminderAnswer) -> Boolean) {
         val id = tap.answer.id
-        if (isUnlockedSoon(isLocked, pause) && attempt { save(tap.answer) }.getOrDefault(false)) return answered(id)
-        synchronized(prefs) {
-            if (pairing.load()?.pairingId == tap.pairingId) notices.notAnswered(Told.tagOf(id))
+        if (!answering.add(id)) return
+        try {
+            if (isUnlockedSoon(isLocked, pause) && attempt { save(tap.answer) }.getOrDefault(false)) return answered(id)
+            synchronized(prefs) {
+                if (pairing.load()?.pairingId == tap.pairingId) notices.notAnswered(Told.tagOf(id))
+            }
+        } finally {
+            answering -= id
         }
     }
 
