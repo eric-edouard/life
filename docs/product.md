@@ -233,7 +233,6 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   or person opens full screen over the thread with a blurred backdrop, zoomed from the centre, swiped sideways to close,
   the thread's scroll kept.
 - "Open Life" is a control (Lock Screen, Control Center, Action button) and a circle under the Lock Screen's clock: one tap opens the app, nothing more. "Talk to Life" is a second control: it opens the main chat already listening.
-<<<<<<< /private/tmp/claude-501/-Users-ericedouard--t3-worktrees-life-t3-9c5abcfc-e83503417be5fb0a/87c9b393-d77f-4402-847c-a6338823ee02/scratchpad/o.md
 - The Home Screen widget (small, medium, large; `apps/ios/Widgets/HomeWidget.swift`, [design](design/2026-12-23-widgets/README.md))
   shows the one thing that needs him: the first card waiting, in Life's order. In its last hour, an event with a place
   leads instead, counting down. With neither, "Nothing’s waiting on you." and what comes next. Large adds two rows and "Ask Life".
@@ -241,8 +240,6 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
     check-ins. Over an hour old it says "As of 14:10"; over twelve, "Open Life to catch up."
   - No tap on it sends. A card opens in the app, Later is the app's own (iOS 27), an event opens Calendar or the way in
     Maps, and the microphone opens Life listening.
-=======
->>>>>>> /private/tmp/claude-501/-Users-ericedouard--t3-worktrees-life-t3-9c5abcfc-e83503417be5fb0a/87c9b393-d77f-4402-847c-a6338823ee02/scratchpad/t.md
 - A tapped card push opens its Ask at once: no flash of the chat, no keyboard.
 - He tunes Life's pacing by asking Ask Life (his preferences): how many days ahead a step he owes asks him, how near
   a deadline a push breaks through, how long an agent waits on his own promise, the reminder on Life's appointments,
