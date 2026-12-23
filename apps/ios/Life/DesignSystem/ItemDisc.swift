@@ -17,8 +17,9 @@ enum ItemFace: Equatable {
     case mark(Glyph.Mark)
 }
 
-/// An item's round face, 40 pt (v3's `.disc`): who asks, else a mark. It grows with the text size. Bare (a chat row's
-/// lead, `ChatLinkRow`): the mark alone at `bare` points in the words' colour, no disc behind it.
+/// An item's face, 40 pt (v3's `.disc`): who asks, in their face's shape (`Face.outline`), else a mark, round. It grows
+/// with the text size. Bare (a chat row's lead, `ChatLinkRow`): the mark alone at `bare` points in the words' colour, no
+/// disc behind it.
 struct ItemDisc: View {
     let face: ItemFace?
     var icon = Glyph.Mark.doc
@@ -26,6 +27,7 @@ struct ItemDisc: View {
     var bare: CGFloat?
     @ScaledMetric private var disc = Metrics.disc
     private var size: CGFloat { bare ?? (isExpanded ? disc * Metrics.askDisc / Metrics.disc : disc) }
+    private var kind: Party.Kind? { if case .party(let party) = face { party.kind } else { nil } }
     private var ink: Color { bare == nil ? Palette.muted : Palette.fg }
 
     var body: some View {
@@ -45,7 +47,8 @@ struct ItemDisc: View {
             case nil: Glyph(icon, size: bare ?? 20).foregroundStyle(ink)
             }
         }
-        .frame(width: size, height: size).background(bare == nil ? Palette.tint : .clear, in: .circle)
+        .frame(width: size, height: size)
+        .background(bare == nil ? Palette.tint : .clear, in: Face.outline(kind, size: size))
         .accessibilityHidden(true)
     }
 }

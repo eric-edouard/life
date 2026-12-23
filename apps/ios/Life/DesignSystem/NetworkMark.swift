@@ -23,7 +23,8 @@ struct NetworkMark: View {
                 // His Contacts card: the person-in-a-card glyph.
                 Image(systemName: "person.text.rectangle").resizable().scaledToFit().foregroundStyle(Palette.fg)
             } else {
-                Image(systemName: network == "phone" ? "phone" : "bubble.left").resizable().scaledToFit()
+                Image(systemName: network == "phone" || network == "call" ? "phone" : "bubble.left").resizable()
+                    .scaledToFit()
                     .foregroundStyle(Palette.muted)
             }
         }
