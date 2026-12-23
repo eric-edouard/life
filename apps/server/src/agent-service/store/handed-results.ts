@@ -50,9 +50,10 @@ export const owedNow = (db: Database, assignment: string): HandedRow[] =>
 
 /**
  * What becomes of an assignment's open cards as a result of it is delivered: `stay`, one of them can bring it to him;
- * `ignored`, none does (they are withdrawn with the work, or the result is told in words whatever they hold).
+ * `ignored`, none does (they are withdrawn with the work, or the result is told in words whatever they hold);
+ * `work_open`, the work goes on with them: an ask one of them brings stays owed as it was, nothing kept of this text.
  */
-export type OpenCards = "ignored" | "stay";
+export type OpenCards = "ignored" | "stay" | "work_open";
 
 /** `OpenCards` when assignment `s` ends: a matter's stay open, a direct task's are withdrawn (`clearEndedAssignmentWork`). */
 export const openCardsAtEndOf = (
@@ -152,11 +153,13 @@ export function deliverHandedWork(
       continue;
     }
     const id =
-      openCards === "stay"
-        ? cardOfResult(assignment, row, isFailure)
-        : undefined;
+      openCards === "ignored"
+        ? undefined
+        : cardOfResult(assignment, row, isFailure);
     if (id === undefined) {
       toHim.push(row);
+    } else if (openCards === "work_open") {
+      cards.add(id);
     } else {
       const card = {
         id,

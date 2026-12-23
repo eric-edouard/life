@@ -39,6 +39,7 @@ import { runtimeFor } from "../runtimes/runtime-for";
 import { issueTurnCredential } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
 import { closeOpenAssignment, writeWait } from "../store/agent-service-writes";
+import type { OpenCards } from "../store/handed-results";
 import { deliverHandedWork } from "../store/handed-results";
 import { oweThreadPush } from "../store/thread-push-queue";
 import { endUnansweredEntriesOfTurn } from "../store/thread-writes";
@@ -326,12 +327,12 @@ const reportNoResult = (
   db: AgentService["db"],
   assignment: string,
   text: string,
+  openCards: OpenCards,
   tellAsk?: (why: string) => void
 ): void => {
   const told = deliverHandedWork(db, assignment, {
     isFailure: true,
-    // This end withdraws none: a matter's outlive it, a direct task stays open on its default wait.
-    openCards: "stay",
+    openCards,
     refs: [],
     text,
   });
@@ -385,7 +386,14 @@ function afterFailure(
     ) {
       return;
     }
-    reportNoResult(db, s.id, providerLine ?? KEPT_FAILING, tellAsk);
+    reportNoResult(
+      db,
+      s.id,
+      providerLine ?? KEPT_FAILING,
+      // A direct task stays open: this failure is not its result, which its next run of failures or its finish tells.
+      s.matter_id === null ? "work_open" : "stay",
+      tellAsk
+    );
     if (s.matter_id !== null) {
       closeOpenAssignment(db, s.id, {
         outcome: "failed: released compute without default timer",
@@ -589,7 +597,7 @@ export async function settleAgentTurn(
       // Not when it had closed already or he stopped its agent: that end is not a failure to tell.
       const tell = isWaiting(a, s) ? tellAsk : undefined;
       if (isNotStarted && (providerLine !== undefined || tell)) {
-        reportNoResult(db, s.id, providerLine ?? NOT_STARTED, tell);
+        reportNoResult(db, s.id, providerLine ?? NOT_STARTED, "stay", tell);
       }
       if (ok && !isNotStarted) {
         afterFailure(agentService, a, s, tell, providerLine);
@@ -619,7 +627,7 @@ export async function settleAgentTurn(
         if (s.matter_id === null) {
           writeWait(db, s.id, defaultWaitOf(s, clock().getTime()), true);
         } else {
-          reportNoResult(db, s.id, NO_RESULT);
+          reportNoResult(db, s.id, NO_RESULT, "stay");
           closeOpenAssignment(db, s.id, {
             outcome: "released compute without default timer",
           });

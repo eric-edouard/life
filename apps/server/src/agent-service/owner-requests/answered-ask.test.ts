@@ -16,6 +16,7 @@ import { setSettings } from "../../core/settings";
 import * as ownerState from "../../host/owner-requests/owner-state";
 import { appendOwnerInstruction } from "../../memory/matters/apply-instruction";
 import { INSTRUCTIONS } from "../../memory/matters/instructions";
+import { answerSubmittedRequest } from "../../memory/needs-owner/answer-submitted-request";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import { ALREADY_TOLD } from "../../memory/owner-requests/gate-verdict";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
@@ -44,6 +45,7 @@ import {
   setup,
 } from "../test-support/test-agent-service";
 import { wakeDue } from "../wakes/wake-due";
+import { pollAnswers } from "./answer-poll";
 import { checkPendingOwnerRequests } from "./gate";
 import { submitAgentRequest } from "./owner-request-asks";
 
@@ -228,6 +230,7 @@ const handed = async (isOnMatter = false) => {
     plumber,
     t,
     threadPushes,
+    tick,
     /** The plumber's agent calls `tool`. */
     works: (tool: string, args: object) =>
       callAgentToolOf(t, plumber.agent, tool, args),
@@ -386,7 +389,6 @@ const failsAgain = async (
 /** Every way work ends, or gives up, with no `finish_assignment`. */
 const UNFINISHED: {
   end: (c: Handed) => Promise<void>;
-  isDirect?: true;
   name: string;
 }[] = [
   {
@@ -397,11 +399,6 @@ const UNFINISHED: {
     end: (c) =>
       failsAgain(c, { failure: "provider", providerFailure: "usage_limit" }),
     name: "its provider keeps refusing",
-  },
-  {
-    end: (c) => failsAgain(c, { why: "a made-up error" }),
-    isDirect: true,
-    name: "a direct task keeps failing, and stays open",
   },
   {
     end: async (c) => {
@@ -482,16 +479,14 @@ const whileHeld = async (c: Handed, end: () => Promise<unknown>) => {
 
 /** Each of those ends on a card held, one that already notified him, and one withdrawn before it could. */
 const UNFINISHED_ENDINGS: Ending[] = UNFINISHED.flatMap(
-  ({ end, isDirect, name }): Ending[] => [
+  ({ end, name }): Ending[] => [
     {
       by: "card",
-      ...(isDirect && { isDirect }),
       name: `${name}, its card held`,
       run: (c) => whileHeld(c, () => end(c)),
     },
     {
       by: "card",
-      ...(isDirect && { isDirect }),
       name: `${name}, its card having notified him`,
       run: async (c) => {
         const id = await tagged(c);
@@ -502,7 +497,6 @@ const UNFINISHED_ENDINGS: Ending[] = UNFINISHED.flatMap(
     },
     {
       by: "thread",
-      ...(isDirect && { isDirect }),
       kind: "thread.failed",
       name: `${name}, its card then withdrawn`,
       run: async (c) => {
@@ -635,6 +629,96 @@ test.each(
       });
     }
     expect(c.threadPushes()).toEqual(by === "thread" ? [kind] : []);
+    expect(cardResultsOf(c.agentService.db)).toEqual([]);
+  }
+);
+
+/** The plumber's running turn ends at its runtime, as an outage ends it. */
+const cutOff = async (c: Handed) => {
+  const { session } = agentOf(c.agentService.db, c.plumber.agent) ?? {};
+  c.t.fake.exit(session ?? "", false, { why: "a made-up error" });
+  await flush();
+};
+
+/** A direct task whose card notified him, then an outage that spends its retries: it stays open. He answers, and it wakes. */
+const answeredAfterOutage = async (c: Handed) => {
+  const { agentService, plumber } = c;
+  pollAnswers(agentService);
+  const id = await tagged(c);
+  expect((await c.gated(id)).slice(0, 2)).toEqual(["deliver", false]);
+  await failsAgain(c, { why: "a made-up error" });
+  await cutOff(c);
+  // The gate's look right after: the failure settles nothing.
+  await checkPendingOwnerRequests(agentService, clock());
+  expect(
+    assignmentOf(agentService.db, plumber.assignment)?.closed_at
+  ).toBeNull();
+  expect(c.notified(id)).toEqual({ card: 1, thread: 0 });
+  await answerSubmittedRequest(id, ["tue"]);
+  advance(21 * MIN);
+  pollAnswers(agentService);
+  await c.tick();
+  expect(openTurn(agentService.db, plumber.agent)?.cause).toBe("answer");
+};
+
+/** A direct task keeps failing, and stays open with its card: what he hears of it after. */
+const STAYS_OPEN: { name: string; run: (c: Handed) => Promise<void> }[] = [
+  {
+    name: "he answers and it finishes: its result, once",
+    run: async (c) => {
+      await answeredAfterOutage(c);
+      await c.works(...FINISH);
+      expect(c.threadPushes()).toEqual(["thread.answered"]);
+    },
+  },
+  {
+    name: "he answers and it keeps failing: the failure, once its new retries are spent",
+    run: async (c) => {
+      await answeredAfterOutage(c);
+      await cutOff(c);
+      for (const wait of [5, 10, 20]) {
+        expect(c.threadPushes()).toEqual([]);
+        advance(wait * MIN);
+        await c.tick();
+        expect(openTurn(c.agentService.db, c.plumber.agent)?.cause).toBe(
+          "retry"
+        );
+        await cutOff(c);
+      }
+      expect(c.threadPushes()).toEqual(["thread.failed"]);
+    },
+  },
+  {
+    name: "its held card is replaced: the new one notifies him, and nothing says it stopped",
+    run: async (c) => {
+      const old = await whileHeld(c, () =>
+        failsAgain(c, { why: "a made-up error" })
+      );
+      await submitOwnerRequest(AGENT_SERVICE_ID, {
+        agent: c.plumber.agent,
+        why: "A made-up reason",
+        withdraw: old,
+      });
+      const id = await tagged(c);
+      expect((await c.gated(id)).slice(0, 2)).toEqual(["deliver", false]);
+      expect(c.notified(old)).toEqual({ card: 0, thread: 0 });
+    },
+  },
+];
+
+test.each(
+  STAYS_OPEN.flatMap((c) =>
+    (["asked", "high", "medium"] as const).map((level) => ({ ...c, level }))
+  )
+)(
+  "asked-news-told-once: at $level, a direct task keeps failing, and stays open; $name",
+  async ({ level, run }) => {
+    const c = await handed();
+    setLevel(level);
+    await run(c);
+    const told = c.threadPushes();
+    await checkPendingOwnerRequests(c.agentService, clock());
+    expect(c.threadPushes()).toEqual(told);
     expect(cardResultsOf(c.agentService.db)).toEqual([]);
   }
 );
