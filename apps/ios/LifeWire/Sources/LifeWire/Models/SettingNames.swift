@@ -12,7 +12,8 @@ enum SettingNames {
     /// What leaving a setting empty means; "Not set" for any other.
     static let unset: [String: String] = [
         "phone.notificationWording": "Usual wording", "agentService.instanceDefaults": "Each account’s own",
-        "agentService.scopes": "None", "agentService.claudeLogin": "Standard login",
+        "agentService.scopes": "None", "deviceNames": "None", "screen.excludedApps": "None",
+        "agentService.claudeLogin": "Standard login",
     ]
 
     static let all: [String: (name: String, also: [String])] = [
