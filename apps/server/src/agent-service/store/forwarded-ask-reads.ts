@@ -8,6 +8,7 @@ import { shownEntryOf } from "../../agent-service-reads/thread-reads";
 import { notDone } from "../../core/refused";
 import { ownerWorkSince } from "../../core/settings";
 import { ASK_TOLD } from "../../events/events";
+import { hasDeletedSince } from "../../memory/corrections/corrections";
 import { readLedgerAskById } from "../../memory/ledger/ledger-store";
 import type { LedgerEntry } from "../../records/ledger-entry";
 import { isSpokenOrForwardedOwnerAsk } from "../../records/ledger-entry";
@@ -127,7 +128,8 @@ export function readForwardedOwnerAsk(
     throw notDone(`no told ask ${ask} was received here.`);
   }
   const entry = entryOfAsk(db, a);
-  if (entry !== undefined && !shownEntryOf(db, entry)) {
+  const asked = entry === undefined ? undefined : shownEntryOf(db, entry);
+  if (entry !== undefined && !asked) {
     throw notDone(`no told ask ${ask} was received here.`);
   }
   const files =
@@ -140,7 +142,11 @@ export function readForwardedOwnerAsk(
         }));
   return {
     at: a.instruction.at,
-    ...(typeof a.after.context === "string" && { context: a.after.context }),
+    // Life's note names no sources, so anything he deleted since he asked hides it (`memory.md`): it may restate it.
+    ...(typeof a.after.context === "string" &&
+      !hasDeletedSince(new Date(asked?.asked_at ?? a.instruction.at)) && {
+        context: a.after.context,
+      }),
     entry,
     ...(files.length > 0 && { files }),
     // What was open on his screen as he asked: "it" or "this" in his words may be one of its refs.

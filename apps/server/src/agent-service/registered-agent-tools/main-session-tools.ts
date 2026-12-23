@@ -156,6 +156,11 @@ export function mainSessionToolsOf(
       ) => {
         const words = caller.hisWords(said, "quote");
         if (kind === "question") {
+          if (context !== undefined) {
+            throw notDone(
+              "a question takes no `context`: ask it in the owner's words."
+            );
+          }
           return await askAgent(
             agentService,
             agent,

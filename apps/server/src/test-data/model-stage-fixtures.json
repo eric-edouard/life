@@ -1812,6 +1812,19 @@
         ]
       },
       {
+        "id": "provider-page-by-name-stays-yours",
+        "input": {
+          "scenario": "Typed ask, no Matter: Put my packing list on a Claude artifact, on claude.ai itself. You have the list. Your tools include `change_registered_agent` (start a new worker), `forward_owner_ask_to_agent`, `create_web_page_draft`, `Artifact` (publishes on claude.ai), memory and web search. Your workers all hold other work.",
+          "question": "Return JSON {\"first\":\"change_registered_agent\"|\"forward_owner_ask_to_agent\"|\"create_web_page_draft\"|\"Artifact\"|\"none\"}: the tool you call to make this page."
+        },
+        "checks": [
+          {
+            "path": "first",
+            "equals": "Artifact"
+          }
+        ]
+      },
+      {
         "id": "know-several-lookups-stays-inline",
         "input": {
           "scenario": "Typed ask: What did Nora and I agree about the flat, and did she ever send the papers? It takes the chat, one call and the mail, about a minute. Your tools include `change_registered_agent` (start a new worker), `forward_owner_ask_to_agent`, `create_web_page_draft`, memory and web search. Your workers all hold other work.",

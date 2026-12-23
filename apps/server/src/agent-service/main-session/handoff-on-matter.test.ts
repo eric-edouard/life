@@ -10,6 +10,7 @@ import * as platform from "../../core/platform";
 import { setSettings } from "../../core/settings";
 import { MATTER_WOKE } from "../../host/matters/matter-waits";
 import { readLedgerAskById } from "../../memory/ledger/ledger-store";
+import * as corrections from "../../memory/corrections/corrections";
 import { readLedger } from "../../memory/ledger/read-ledger";
 import { LEDGER, MATTER_LOG } from "../../memory/store/memory-paths";
 import { seedMatterEvents } from "../../test-data/test-matters";
@@ -726,5 +727,54 @@ test("handed-work-loses-what-he-meant: a worker reads the files he attached and 
     );
     expect(turn?.message).toContain(context);
     expect(turn?.message).toContain(askFilePathOf(file.id));
+  }
+});
+
+// Regression case: handed-context-outlives-a-deletion (review of #5142, 23 Dec 2026): the note could restate what he
+// deleted before the worker started. A second note under the same words was lost behind a plain receipt.
+test("handed-context-outlives-a-deletion: anything he deletes after asking hides the note, never his words; a second note says it was not added", async () => {
+  const { t, worker } = opened();
+  const said = "Put that on a page";
+  let second = "";
+  let question = "";
+  await asked(t, said, async (main) => {
+    const hand = (context: string, kind = "other") =>
+      call(t, main, "forward_owner_ask_to_agent", {
+        agent: worker,
+        context,
+        kind,
+        matter: TAP,
+        said,
+      });
+    const first = await hand("The made-up secret beacon");
+    second = await hand("Another note");
+    question = await hand("A third note", "question");
+    return first;
+  });
+  expect(second).toContain("not added");
+  expect(question).toContain("a question takes no `context`");
+  await receiveSpokenAndForwardedOwnerAsks(t.agentService);
+  const told = readLedger().findLast(
+    (a) => a.instruction?.quote === said && a.after.to !== undefined
+  );
+  const read = () =>
+    readForwardedOwnerAsk(
+      t.agentService,
+      { id: String(told?.after.to) },
+      told?.id ?? ""
+    );
+  expect(read()).toMatchObject({
+    context: "The made-up secret beacon",
+    words: said,
+  });
+  const deleted = spyOn(corrections, "hasDeletedSince").mockReturnValue(true);
+  try {
+    expect(read()).toMatchObject({ words: said });
+    expect(read()).not.toHaveProperty("context");
+    expect(deleted.mock.calls[0]?.[0].getTime()).toBeLessThanOrEqual(
+      Date.parse(told?.at ?? "")
+    );
+  } finally {
+    deleted.mockRestore();
   }
 });

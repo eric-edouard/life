@@ -236,10 +236,16 @@ export async function forwardOwnerAskToAgent(
   });
   eyesOn(agentService, turn);
   const running = openTurn(db, agent);
+  const kept = readLedgerAskById(told)?.after.context;
   return {
     agent,
     ask: told,
     assignment: destination,
+    ...(context !== undefined &&
+      kept !== context && {
+        context:
+          "not added: these words were already handed here with an earlier note",
+      }),
     kind,
     next: nextOf(running?.assignment_id, destination),
     ...(kind === "redraft"
