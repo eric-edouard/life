@@ -187,11 +187,14 @@ internal fun PendantReading.Line.words(clock: (Long) -> String): String = when (
     PendantReading.Line.SyncOff -> "Sync is off"
     PendantReading.Line.Checking -> "Looking for your Omi"
     is PendantReading.Line.Syncing -> "Syncing, $percent%"
-    is PendantReading.Line.SyncedAt -> "Synced to this phone at ${clock(at)}"
+    is PendantReading.Line.SyncedAt -> "Synced to this phone at ${clock(at).keptTogether()}"
     PendantReading.Line.OutOfRange -> "Out of range"
     PendantReading.Line.NotConnected -> "Not connected"
     PendantReading.Line.Full -> "Full"
 }
+
+/** "9:41 AM" never leaves its AM alone on a line. */
+private fun String.keptTogether() = if (' ' in this) substringBeforeLast(' ') + '\u00A0' + substringAfterLast(' ') else this
 
 internal fun catchUpWords(catchUp: CatchUp, now: Long): String {
     if (catchUp.left * OmiRecord.MILLIS < 60_000) return "Almost caught up."
