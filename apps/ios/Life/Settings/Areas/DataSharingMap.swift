@@ -39,26 +39,7 @@ struct DataSharingMap: View {
                 Color.clear.frame(height: Metrics.Settings.mapInflow)
             }
             // Each line starts under its own icon, passing behind the rows below it.
-            .background {
-                Canvas { context, size in
-                    let foot = size.height - Metrics.Settings.mapInflow
-                    for (index, source) in sources.enumerated() {
-                        let x = size.width / Double(columns) * (Double(index % columns) + 0.5)
-                        let row = Double(index / columns)
-                        var line = Path()
-                        line.move(
-                            to: CGPoint(
-                                x: x, y: row * (Metrics.Settings.mapIcon + Metrics.Spacing.s) + Metrics.Settings.mapIcon
-                            ))
-                        line.addLine(to: CGPoint(x: x, y: foot))
-                        line.addPath(
-                            Self.curve(from: CGPoint(x: x, y: foot), to: CGPoint(x: size.width / 2, y: size.height)))
-                        context.stroke(
-                            line, with: .color(SourceIcon.color(source).opacity(source.isHidden ? 0.25 : 0.7)),
-                            lineWidth: 2.5)
-                    }
-                }
-            }
+            .background { inflowLines(columns: columns) }
             .contentShape(.rect)
         }
         .buttonStyle(SpringPressStyle(pressedScale: 0.98))
@@ -68,6 +49,23 @@ struct DataSharingMap: View {
         .accessibilityAction(.default, openSources)
     }
 
+    private func inflowLines(columns: Int) -> some View {
+        Canvas { context, size in
+            let foot: CGFloat = size.height - Metrics.Settings.mapInflow
+            let rowHeight: CGFloat = Metrics.Settings.mapIcon + Metrics.Spacing.s
+            for (index, source) in sources.enumerated() {
+                let x: CGFloat = size.width / CGFloat(columns) * (CGFloat(index % columns) + 0.5)
+                let top: CGFloat = CGFloat(index / columns) * rowHeight + Metrics.Settings.mapIcon
+                var line = Path()
+                line.move(to: CGPoint(x: x, y: top))
+                line.addLine(to: CGPoint(x: x, y: foot))
+                line.addPath(Self.curve(from: CGPoint(x: x, y: foot), to: CGPoint(x: size.width / 2, y: size.height)))
+                let color: Color = SourceIcon.color(source).opacity(source.isHidden ? 0.25 : 0.7)
+                context.stroke(line, with: .color(color), lineWidth: 2.5)
+            }
+        }
+    }
+
     private var discs: some View {
         VStack(spacing: Metrics.Spacing.zero) {
             Canvas { context, size in
@@ -75,7 +73,7 @@ struct DataSharingMap: View {
                     let to = size.width / Double(recipients.count) * (Double(index) + 0.5)
                     context.stroke(
                         Self.curve(from: CGPoint(x: size.width / 2, y: 0), to: CGPoint(x: to, y: size.height)),
-                        with: .color(recipient.color),
+                        with: .color(ProductTile.color(recipient.product)),
                         style: StrokeStyle(lineWidth: recipient.flow, lineCap: .round))
                 }
             }
@@ -87,7 +85,8 @@ struct DataSharingMap: View {
                         open(recipient)
                     } label: {
                         VStack(spacing: Metrics.Spacing.xs) {
-                            RecipientDisc(recipient: recipient, size: Metrics.Settings.mapDisc)
+                            ProductTile(
+                                product: recipient.product, name: recipient.name, size: Metrics.Settings.mapDisc)
                             // A line a word at most, so a long one shrinks a little rather than break in two.
                             Text(recipient.name).font(.heading).foregroundStyle(Palette.fg)
                                 .lineLimit(recipient.name.split(separator: " ").count).minimumScaleFactor(0.75)
@@ -109,7 +108,7 @@ struct DataSharingMap: View {
         VStack(spacing: Metrics.Spacing.zero) {
             ForEach(recipients) { recipient in
                 HStack(spacing: Metrics.Spacing.m) {
-                    RecipientDisc(recipient: recipient, size: Metrics.tapTarget)
+                    ProductTile(product: recipient.product, name: recipient.name, size: Metrics.tapTarget)
                     SettingsRowButton(title: recipient.name, detail: recipient.gets) { open(recipient) }
                 }
             }
@@ -127,11 +126,6 @@ struct DataSharingMap: View {
 }
 
 extension DataRecipient {
-    /// Memory's lines are `fg`, his agents' `ai`, anything smaller quiet.
-    var color: Color { buildsMemory ? Palette.fg : runsAgents ? Palette.ai : Palette.frame }
-    /// On its grey, only full ink reads.
-    fileprivate var isQuiet: Bool { !buildsMemory && !runsAgents }
-
     /// How wide its line is drawn: what it gets, by eye, never a measure.
     fileprivate var flow: CGFloat {
         switch kind {
@@ -140,25 +134,5 @@ extension DataRecipient {
         case .microsoft: 3
         case .apple, .developer: 2
         }
-    }
-}
-
-/// A recipient's first letter in its colour; Life's own mark for its developer.
-struct RecipientDisc: View {
-    let recipient: DataRecipient
-    let size: CGFloat
-
-    var body: some View {
-        Group {
-            if recipient.kind == .developer {
-                Glyph(.life, size: size * 0.5)
-            } else {
-                Text(recipient.name.prefix(1).uppercased()).font(.rowTitle)
-            }
-        }
-        .foregroundStyle(recipient.isQuiet ? Palette.fg : Palette.on)
-        .frame(width: size, height: size)
-        .background(recipient.color, in: .circle)
-        .accessibilityHidden(true)
     }
 }

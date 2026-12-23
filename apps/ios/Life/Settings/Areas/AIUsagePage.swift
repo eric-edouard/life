@@ -149,6 +149,7 @@ struct AIAccountButton: View {
     var body: some View {
         let figure = share.figure
         let foot = share.foot(now: .now)
+        let pace = share.pace(now: .now)
         let color = share.isUsedUp ? Palette.flag : Palette.fg
         Button(action: open) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
@@ -163,13 +164,8 @@ struct AIAccountButton: View {
                         amount(figure, color: color)
                     }
                 }
-                UsageBar(left: share.left, color: share.jobs.contains(.memory) ? Palette.fg : Palette.ai)
-                HStack(alignment: .firstTextBaseline) {
-                    Text(share.jobWords).foregroundStyle(Palette.muted)
-                    Spacer(minLength: Metrics.Spacing.s)
-                    if let foot { Text(foot).foregroundStyle(share.isUsedUp ? Palette.flag : Palette.muted) }
-                }
-                .font(.line).multilineTextAlignment(.leading)
+                UsageBar(left: share.left, color: share.jobs.contains(.memory) ? Palette.fg : Palette.ai, pace: pace)
+                if pace != nil || foot != nil { UsageFoot(pace: pace, words: foot, isFlagged: share.isUsedUp) }
             }
             .frame(minHeight: Metrics.tapTarget)
             .contentShape(.rect)
@@ -178,12 +174,18 @@ struct AIAccountButton: View {
         .accessibilityLabel(
             [
                 share.name, share.jobWords,
-                isReading ? "Reading" : figure.words + (figure.isAmount ? " left" : ""), foot,
+                isReading ? "Reading" : figure.words + (figure.isAmount ? " left" : ""), pace?.words, foot,
             ].compactMap(\.self).joined(separator: ", ")
         )
     }
 
-    private var name: some View { Text(share.name).font(.rowTitle).foregroundStyle(Palette.fg) }
+    private var name: some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
+            Text(share.name).font(.rowTitle).foregroundStyle(Palette.fg)
+            Text(share.jobWords).font(.line).foregroundStyle(Palette.muted)
+        }
+        .multilineTextAlignment(.leading)
+    }
 
     @ViewBuilder private func amount(_ figure: (words: String, isAmount: Bool), color: Color) -> some View {
         if isReading {

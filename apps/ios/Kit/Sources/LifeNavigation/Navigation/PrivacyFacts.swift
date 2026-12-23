@@ -18,6 +18,8 @@ public struct DataSource: Identifiable, Equatable, Sendable {
     /// What keeps an on source from being read now, or a messaging app he turned off that is also signed out.
     public let problem: String?
 
+    public var product: KnownProduct? { KnownProduct(id: id) }
+
     /// On, hidden, or holding something from before: on Data sources. The rest are Other sources.
     public var isInUse: Bool { isOn || isHidden || holds != nil }
 
@@ -65,6 +67,8 @@ public struct DataRecipient: Identifiable, Equatable, Sendable {
     public let kind: Kind
     /// What it gets, in a few words.
     public let gets: String
+    /// Nil for a company this app doesn't know.
+    public let product: KnownProduct?
 
     public var buildsMemory: Bool { if case .ai(let jobs) = kind { jobs.contains(.memory) } else { false } }
     public var runsAgents: Bool {
@@ -96,7 +100,10 @@ public struct DataRecipient: Identifiable, Equatable, Sendable {
             let label = agents?.choices.label(of: id) ?? id
             let name = label == id ? product(ofAccount: id) : label
             guard !recipients.contains(where: { $0.name == name && $0.runsAgents }) else { continue }
-            recipients.append(DataRecipient(id: id, name: name, kind: .someAgents, gets: "Some agents’ work"))
+            recipients.append(
+                DataRecipient(
+                    id: id, name: name, kind: .someAgents, gets: "Some agents’ work",
+                    product: overview?.product(ofAccount: id, named: name) ?? KnownProduct(id: id)))
         }
         let speech = speechShared(in: view)
         if speech.isEmpty {
@@ -107,16 +114,17 @@ public struct DataRecipient: Identifiable, Equatable, Sendable {
             recipients.append(
                 DataRecipient(
                     id: "microsoft", name: "Microsoft", kind: .microsoft,
-                    gets: speech.count == 1 ? speech[0] : "Some speech"))
+                    gets: speech.count == 1 ? speech[0] : "Some speech", product: .microsoft))
         }
-        recipients.append(DataRecipient(id: "apple", name: "Apple", kind: .apple, gets: "Alerts, Hey Life"))
+        recipients.append(
+            DataRecipient(id: "apple", name: "Apple", kind: .apple, gets: "Alerts, Hey Life", product: .apple))
         let reports = reportKeys.compactMap { view.setting($0) }.filter { !$0.isUnavailable }
         let on = reports.count { $0.value.isOn }
         if on > 0 {
             recipients.append(
                 DataRecipient(
                     id: "developer", name: "Life’s developer", kind: .developer,
-                    gets: on == reportKeys.count ? "Usage and diagnostics" : "Some diagnostics"))
+                    gets: on == reportKeys.count ? "Usage and diagnostics" : "Some diagnostics", product: .life))
         }
         if reports.count < reportKeys.count { unknown.append("usage and diagnostics") }
         return (recipients, unknown)
@@ -153,7 +161,9 @@ public struct DataRecipient: Identifiable, Equatable, Sendable {
                 !account.jobs.contains(.memory)
                 ? "Questions and tasks"
                 : account.jobs == [.memory] ? "New messages, notes, talks" : "Messages, notes, questions"
-            return DataRecipient(id: account.id, name: account.name, kind: .ai(account.jobs), gets: gets)
+            return DataRecipient(
+                id: account.id, name: account.name, kind: .ai(account.jobs), gets: gets,
+                product: overview.product(ofAccount: account.id, named: account.name))
         }
     }
 
@@ -171,5 +181,24 @@ public struct DataRecipient: Identifiable, Equatable, Sendable {
         ids += (agents?.agents ?? []).filter { !$0.isOver && !$0.isStopped }.map(\.runtime)
         var seen: Set<String> = []
         return ids.filter { !$0.isEmpty && seen.insert($0).inserted }
+    }
+}
+
+extension AIAccountsOverview {
+    /// What an account is, by what runs it, else by its name: his own name for it ("Work") says nothing.
+    public func product(ofAccount id: String, named name: String) -> KnownProduct? {
+        let runs = id == AccountShare.memoryID ? memory.engine : accounts?.first { $0.instanceId == id }?.driver
+        return KnownProduct(id: runs) ?? KnownProduct(appName: name)
+    }
+}
+
+extension KnownProduct {
+    /// What an agent runs on. T3's id of an account added later ("codex_a1b2c3") names nothing, so the overview's
+    /// driver decides; until it is read, the id and the account's name do.
+    public init?(runtime: String, choices: [AgentChoice], overview: AIAccountsOverview?) {
+        let label = choices.label(of: runtime)
+        let known = overview?.product(ofAccount: runtime, named: label) ?? Self(id: runtime) ?? Self(appName: label)
+        guard let known else { return nil }
+        self = known
     }
 }

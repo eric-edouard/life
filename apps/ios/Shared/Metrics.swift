@@ -244,6 +244,9 @@ public enum Metrics {
         public static let usageBar: CGFloat = 16
         public static let usageTileBar: CGFloat = 14
         public static let usageWindowBar: CGFloat = 12
+        /// The mark of an even pace across it, and the gap on each side.
+        public static let paceMark: CGFloat = 3
+        public static let paceGap: CGFloat = 2
         /// A month's bars, and one bar.
         public static let monthBars: CGFloat = 96
         public static let monthBar: CGFloat = 20
@@ -264,6 +267,8 @@ public enum Metrics {
         /// What he shares: a source's tile and its column, a source and the computer on the map, the lines in and out.
         public static let sourceIcon: CGFloat = 58
         public static let sourceTile: CGFloat = 76
+        /// A product's tile in a row.
+        public static let rowTile: CGFloat = 32
         public static let mapIcon: CGFloat = 30
         public static let mapDisc: CGFloat = 52
         public static let mapLaptop: CGFloat = 190
