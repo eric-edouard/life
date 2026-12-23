@@ -299,16 +299,13 @@ function sweepSeenOf(db: Database) {
 const waitingPicturesOf = (db: Database, isDeleted: (id: string) => boolean) =>
   new Set(
     db
-      .query<{ value: string }, []>(
-        "select value from cursor where name >= 'work:' and name < 'work;' and value like '%file:file_%'"
+      .query<{ deliveredAt: string | null; value: string }, []>(
+        "select value, json_extract(value, '$.deliveredAt') as deliveredAt from cursor where name >= 'work:' and name < 'work;' and value like '%file:file_%'"
       )
       .all()
-      .flatMap(({ value }) => {
+      .flatMap(({ deliveredAt, value }) => {
         const ids = value.match(/file_[0-9a-f]{64}/g) ?? [];
-        const { deliveredAt } = JSON.parse(value) as { deliveredAt?: string };
-        return deliveredAt === undefined
-          ? ids
-          : ids.filter((id) => !isDeleted(id));
+        return deliveredAt === null ? ids : ids.filter((id) => !isDeleted(id));
       })
   );
 
@@ -333,7 +330,10 @@ export function sweepAskFiles(db: Database) {
     )
     .all();
   const held = new Map(rows.map((r) => [r.id, r]));
-  const waiting = waitingPicturesOf(db, (id) => !!held.get(id)?.deletedAt);
+  const waiting = waitingPicturesOf(
+    db,
+    (id) => typeof held.get(id)?.deletedAt === "string"
+  );
   const before = now - UNCLAIMED_FOR;
   let removed = 0;
   let dueAt = Number.POSITIVE_INFINITY;
