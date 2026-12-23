@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { FULL, synapseWith } from "../../test-data/matrix-homeserver-fixture";
 import {
   BRIDGES,
+  bridgeStampOf,
   chatPicturesOf,
   configOf,
   ghostOf,
@@ -188,6 +189,11 @@ test("where an open file can't be deleted, reading a bridge's database leaves no
       false
     );
   expect(read()).toEqual([]);
+  // Its stamp opens nothing either: opening a file that is no database throws.
+  mkdirSync(join(bridges, "broken"));
+  writeFileSync(join(bridges, "broken", "broken.db"), "no".repeat(999));
+  expect(() => bridgeStampOf("broken", bridges, true)).toThrow();
+  expect(bridgeStampOf("broken", bridges, false)).toMatch(/^\d+$/u);
   expect(() => used[0]?.query("select id from user_login").all()).toThrow();
   rmSync(folder, { recursive: true });
   expect(existsSync(folder)).toBe(false);

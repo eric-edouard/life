@@ -10,7 +10,11 @@ import { parseJsonWith } from "../../core/json";
 import { canDeleteOpenFiles, MACHINE_DIR } from "../../core/platform";
 import { SECRETS } from "../../core/secret";
 import type { StoreShape } from "../../core/sqlite";
-import { openNativeStore, readOnlyNativeKept } from "../../core/sqlite";
+import {
+  openNativeStore,
+  readOnlyNativeKept,
+  readStoreStamp,
+} from "../../core/sqlite";
 import type { Picture } from "../shared/contract";
 import type { RoomFeatures } from "./matrix-content";
 import { chatTakesOf } from "./matrix-content";
@@ -256,6 +260,19 @@ export function withBridgeDb<T>(
   );
   return db ? read(db) : undefined;
 }
+
+/**
+ * A bridge's database as a stamp (`readStoreStamp`), for what is kept until it moves. That keeps the file open, so where
+ * one can't be deleted (`withBridgeDb`) nothing is opened and the stamp moves each second: a chat list asks once per chat.
+ */
+export const bridgeStampOf = (
+  bridge: string,
+  bridges = BRIDGES,
+  isKept = canDeleteOpenFiles
+) =>
+  isKept
+    ? readStoreStamp(bridgeDbFile(bridge, bridges))
+    : String(Math.floor(performance.now() / 1000));
 
 /**
  * The rooms on Life's homeserver (a room's id has no server part since room version 12, so only the homeserver can say
