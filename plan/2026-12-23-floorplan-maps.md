@@ -41,7 +41,7 @@ Method: build all, then review all. Fix every finding, then a fresh full review 
 
 ## Steps
 
-- [ ] 1. Ground truth: read docs, trace about 8 journeys through the code
+- [x] 1. Ground truth: read docs, trace about 8 journeys through the code
 - [ ] 2. Three layouts per map, compared with Brewline in screenshots; pick one each; freeze names in a naming guide
 - [ ] 3. Technical and product architecture files build and render
 - [ ] 4. Sonnet pilot batch, checked by Opus against the code; fix the brief
@@ -58,3 +58,12 @@ Method: build all, then review all. Fix every finding, then a fresh full review 
 - Design of the switch: two exported pages, each with an added header switch and a panel link to the matching box on the other map (small script added after export, works from disk too). No iframe.
 - Main tracks the sources (architecture files, descriptions, links, build script, screenshot). The built pages (about 9 MB each) go to the `gh-pages` branch, so main stays small.
 - Tracer notes: `floorplan/.notes/*.md` (ignored by Git).
+- Step 1 done. Findings that shape the maps: Host mixes many concerns, so it is the one dominant box with real parts inside;
+  all phone notifications are delivered by the voice server's push code; `needs-owner` + `owner-requests` + `asks` are ONE concept (Owner requests);
+  `apps/voice-identity` is the Speech service; pages and situations differ; standing instructions govern everything, not only matters;
+  "relay" has three meanings, always qualify it.
+- Design chosen. Technical front page: Phone apps, Host, Voice server, Desktop apps, Development + outside services. Host parts: Connectivity
+  (relays live here), Sources, Memory, Matters & Commitments, Owner requests, Agents, Messaging, Background jobs, Configuration, Operations, Foundations.
+  Product front page: Capture, Memory, Ask Life, Matters & Commitments, Agents, Proactivity & Autonomy, Decisions & Notifications, Messaging, Setup & Operations.
+- The product map drops code-import lines (its build strips them) and shows only written concept connections.
+- Generator used for the first version: `floorplan/.notes/mk.py`; after that the JSON files are edited by hand.
