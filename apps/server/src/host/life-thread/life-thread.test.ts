@@ -843,6 +843,8 @@ describe("said aloud", () => {
 
   it("saved-line-said-aloud: only for an ask he spoke whose own words hold the line", () => {
     expect(isSaidAloud({ askKey, words })).toBe(true);
+    // The line was saved from a quote that stops mid-word.
+    expect(isSaidAloud({ askKey, words: `${WORDS}hells.` })).toBe(true);
     // Sent from the "Hey Life" bubble: its wake alone says he spoke.
     expect(isSaidAloud({ askKey: crypto.randomUUID(), wakeStart, words })).toBe(
       true

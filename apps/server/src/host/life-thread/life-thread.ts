@@ -75,7 +75,7 @@ import { readPeopleStamp } from "../../memory/people/people-stamp";
 import { readPeople } from "../../memory/people/read-people";
 import { isReminderRef, threadEntryRefOf } from "../../memory/refs/refs";
 import { dayNow, readEventZone, zoneAt } from "../../memory/time/zone-store";
-import { holdsWholeWords } from "../../memory/units/quote-check";
+import { holdsWholeWords, locate } from "../../memory/units/quote-check";
 import { isSavedLineRef } from "../../memory/units/told-life";
 import {
   isVoiceRefusalAsk,
@@ -1028,7 +1028,9 @@ export const deletionThreadReads: DeletionThreadReads = {
               e.wakeStart !== null) &&
             savedLineRefsOf(e.acts).includes(ref) &&
             e.words !== null &&
-            holdsWholeWords(e.words, words)
+            // A saved quote may stop mid-word (`locate` took it); a short one needs whole words.
+            (locate(words, [e.words]) !== null ||
+              holdsWholeWords(e.words, words))
         ),
       false,
       true
