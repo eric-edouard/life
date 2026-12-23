@@ -57,8 +57,8 @@ class OwnerVoice(private val server: () -> OwnerVoiceAPI?, private val life: () 
         if (read != null) clips = read.filter { it.id !in answered }
     }
 
-    /** Yes teaches Life his voice; no only puts the clip away. One his computer can't learn from goes without a word; a yes
-     * that didn't arrive keeps its clip, to be said again. */
+    /** Yes teaches Life his voice; no only puts the clip away. A yes that didn't arrive, or that his computer couldn't learn
+     * from, keeps its clip and says so. */
     fun answer(clip: VoiceClip, isHim: Boolean) {
         if (confirming != null) return
         problem = null
@@ -69,8 +69,7 @@ class OwnerVoice(private val server: () -> OwnerVoiceAPI?, private val life: () 
         // In the app's scope: leaving the page never cuts his yes.
         scope.launch {
             val why = try {
-                server.confirm(clip)
-                null
+                if (server.confirm(clip)) null else REFUSED
             } catch (e: LifeError) {
                 e.reason
             }
@@ -96,5 +95,9 @@ class OwnerVoice(private val server: () -> OwnerVoiceAPI?, private val life: () 
         problem = null
         confirming = null
         answered.clear()
+    }
+
+    private companion object {
+        const val REFUSED = "Your computer couldn’t learn from that clip. Try again, or tap No to put it away."
     }
 }

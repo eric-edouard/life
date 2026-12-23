@@ -300,17 +300,17 @@ Behaviour and Bluetooth are area C; these rows are the settings alone.
 
 | Id | Feature | iOS source | Calls and fixtures | Android today | On Android | Server assumes an iPhone |
 |---|---|---|---|---|---|---|
-| B197 | Light brightness, and off for developers | `Life/Settings/Areas/PendantPage.swift` | `phone.pendantLight`, `phone.pendantLightOff` | missing | Segmented buttons | none |
-| B198 | Battery and storage warnings | `Life/Settings/Areas/PendantMorePage.swift` | `phone.pendantBatteryWarning`, `phone.pendantStorageWarning` | missing | Radio | none |
-| B199 | Speech to text: this computer, some cloud, or cloud, with what is sent | `Life/Settings/Areas/SpeechToTextPage.swift` | `transcription`, `voice.transcriber` | missing | Radio cards | none |
-| B200 | Custom words | `Life/Settings/Areas/PendantMorePage.swift` | `vocabulary` | missing | List | none |
-| B201 | Speaker names and guesses | `Life/Settings/Areas/PendantMorePage.swift`, `Life/Settings/Areas/VoiceRecognitionPage.swift` | `voice.speakers`, `voiceNaming`, `voiceGuessesShown` | missing | Switches | none |
-| B202 | Teach Life the owner's voice by recording, and see how far it is | `Life/Settings/OwnerVoicePage.swift`, `Kit/ServerAPI/OwnerVoiceTeaching.swift` | voice server owner-voice routes | missing | `AudioRecord` | none |
-| B203 | "Is this you?" clips to confirm or refuse | `Life/Settings/OwnerVoiceClipsSheet.swift` | voice server | missing | `ExoPlayer` rows | none |
-| B204 | Practise "Hey Life" and see if it was heard | `Life/Settings/OwnerVoiceDemo.swift`, `LifeWire/Models/HeyLifeReadiness.swift` | `read_hey_life_readiness` | missing; Recorder says there is no instant feedback | Same | none |
-| B205 | Hey Life on or off, sensitivity, transcriber | `Life/Settings/Areas/PendantPage.swift` | `voice.heyLife*` | missing | Generic rows | none |
+| B197 | Light brightness, and off for developers | `Life/Settings/Areas/PendantPage.swift` | `phone.pendantLight`, `phone.pendantLightOff` | partial: the choice; the light is never sent to the pendant yet | Segmented buttons | none |
+| B198 | Battery and storage warnings | `Life/Settings/Areas/PendantMorePage.swift` | `phone.pendantBatteryWarning`, `phone.pendantStorageWarning` | present | Radio | none |
+| B199 | Speech to text: this computer, some cloud, or cloud, with what is sent | `Life/Settings/Areas/SpeechToTextPage.swift` | `transcription`, `voice.transcriber` | present | Radio cards | none |
+| B200 | Custom words | `Life/Settings/Areas/PendantMorePage.swift` | `vocabulary` | present | List | none |
+| B201 | Speaker names and guesses | `Life/Settings/Areas/PendantMorePage.swift`, `Life/Settings/Areas/VoiceRecognitionPage.swift` | `voice.speakers`, `voiceNaming`, `voiceGuessesShown` | present | Switches | none |
+| B202 | Teach Life the owner's voice by recording, and see how far it is | `Life/Settings/OwnerVoicePage.swift`, `Kit/ServerAPI/OwnerVoiceTeaching.swift` | voice server owner-voice routes | missing: waits for the microphone (P10b) | `AudioRecord` | none |
+| B203 | "Is this you?" clips to confirm or refuse | `Life/Settings/OwnerVoiceClipsSheet.swift` | voice server | present | `ExoPlayer` rows | none |
+| B204 | Practise "Hey Life" and see if it was heard | `Life/Settings/OwnerVoiceDemo.swift`, `LifeWire/Models/HeyLifeReadiness.swift` | `read_hey_life_readiness` | missing: waits for the microphone (P10b) | Same | none |
+| B205 | Hey Life on or off, sensitivity, transcriber | `Life/Settings/Areas/PendantPage.swift` | `voice.heyLife*` | partial: the settings; Android doesn’t hear “Hey Life” yet | Generic rows | none |
 | B206 | Replace or forget the pendant | `Life/Settings/Areas/PendantMorePage.swift` | Bluetooth bond | missing: the Omi kept in Recorder can't be changed in the app | Dialog; `BluetoothDevice` bond | none |
-| B207 | Pendant sync on or off | `Life/Settings/SettingRow.swift` | `phone.androidSyncOn` | present (Recorder's switch, followed on resume) | Move it into Pendant settings | none (Android's own key; the iPhone app hides it) |
+| B207 | Pendant sync on or off | `Life/Settings/SettingRow.swift` | `phone.androidSyncOn` | present | Move it into Pendant settings | none (Android's own key; the iPhone app hides it) |
 
 ## Diagnostics
 

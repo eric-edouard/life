@@ -69,7 +69,7 @@ internal fun PendantRows(app: App, view: SettingsView, listed: List<Setting>) {
     listed.firstOrNull { it.key == SettingsMap.TRANSCRIBER }?.let { SpeechRow(app, it) }
     val drawn = SettingsMap.speechToText + listOf(SettingsMap.PENDANT_LIGHT, SettingsMap.TRANSCRIBER)
     listed.filter { it.key !in drawn }.forEach { SettingLine(app, view, it) }
-    val isHeyLifeOn = view.setting(SettingsMap.HEY_LIFE)?.let(model::shown)?.isOn == true
+    val isHeyLifeOn = view.setting(SettingsMap.HEY_LIFE)?.takeIf { it.notYet == null }?.let(model::shown)?.isOn == true
     if (isHeyLifeOn && app.voice.status?.state == OwnerVoiceStatus.State.Needed) {
         SettingsRow("Voice recognition", "Hey Life works once your voice is confirmed", isFlagged = true) {
             app.pages.open(SettingsPathPage(SettingsPath.VoiceRecognition))

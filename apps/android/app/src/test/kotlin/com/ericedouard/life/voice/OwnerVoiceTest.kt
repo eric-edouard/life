@@ -34,6 +34,7 @@ class OwnerVoiceTest {
     private val asked: MutableList<String> = Collections.synchronizedList(mutableListOf())
     @Volatile private var exemplars = 2
     @Volatile private var isDown = false
+    @Volatile private var refuses = false
 
     init {
         computer.createContext("/voice/owner-voice") {
@@ -44,6 +45,7 @@ class OwnerVoiceTest {
                 isDown -> it.answer(502)
                 it.requestURI.path.endsWith("/candidates") -> it.answer(200, """{"candidates":[${clip(3, "Call me", " back ")},${clip(4)},${clip(5, "Bread")}]}""")
                 it.requestURI.path.endsWith("/clip") -> it.answer(200, """{"wav":"${Base64.getEncoder().encodeToString(byteArrayOf(1, 2, 3))}"}""")
+                refuses && it.requestURI.path.endsWith("/confirm") -> it.answer(200, """{"state":"refused","reason":"model_unavailable"}""")
                 it.requestURI.path.endsWith("/confirm") -> {
                     exemplars++
                     it.answer(200, """{"state":"added","reason":null}""")
@@ -102,6 +104,19 @@ class OwnerVoiceTest {
         // What can't be read is not known, and no clips read are not "none".
         voice.readStatus()
         assertNull(voice.status)
+    }
+
+    @Test fun aYesHisComputerCouldNotLearnFromKeepsItsClipAndSaysSo() = runBlocking<Unit> {
+        val voice = voice()
+        voice.readClips()
+        refuses = true
+        voice.answer(voice.clips!![0], isHim = true)
+        settled()
+        assertEquals(2, voice.clips!!.size)
+        assertTrue(voice.problem!!.contains("couldn’t learn"))
+        voice.answer(voice.clips!![0], isHim = false)
+        assertEquals("a no still puts it away", 1, voice.clips!!.size)
+        assertNull(voice.problem)
     }
 
     @Test fun clipsThatCannotBeReadAreNeverSaidToBeNone() = runBlocking<Unit> {
