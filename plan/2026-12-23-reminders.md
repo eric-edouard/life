@@ -102,7 +102,7 @@ Each answer belongs to its own message, so three waiting reminders never mix. A 
 
 **One small record per reminder**, in the agent service's store: his words, the words to ring with, the schedule, the exact filters, the meaning, its state, a revision, and its current thread entry. An assignment can't hold this: it has one wait with no repetition, and a 24-hour default that would make "every day at 9" drift. Code moves the schedule on; no model does.
 
-**Setting one** is the main session's, on his words: set, change, stop, list. It also stores, from his words, what Later means, whether an unanswered one rings again and when, and when it stops mattering. Code applies them. It is shown the open reminders at each ask, so "done" and "stop" find theirs.
+**Setting one** is the main session's, on his words: set, change, stop, list. It also stores, from his words, whether an unanswered one rings again and when, and when it stops mattering. Later carries its own moment: the design asks when, so nothing guesses it beforehand. Code applies them. It is shown the open reminders at each ask, so "done" and "stop" find theirs.
 
 **Done and Later** are one phone-only write, `{reminder, revision, ring, done | later}`, safe to repeat, listed in `acts-and-sends.md`.
 
@@ -116,7 +116,7 @@ Each answer belongs to its own message, so three waiting reminders never mix. A 
 
 **A judged wake is not a main-session turn.** That session holds a shell, and one turn at a time: a stranger's "invoice ready" would wake a shell, and his own ask would hear "Life is still answering your last words".
 
-- A fresh read-only turn under its own standing role, with one outcome: tell, quiet, or wait again. No cards, no to-do ticks, no sends, no work started. A test proves it holds no shell and no send.
+- **No new role and no second wait system.** Life's agents already wait on places, people, messages, payments, calls and speech, and already have a read-only power (`reads`). A judged reminder is one of those waits, held for the reminder and forced to `reads`, plus one new outcome: tell, quiet, or wait again. No cards, no to-do ticks, no sends, no work started. A test proves it holds no shell and no send.
 - It may act only on its own open reminder at its current revision. The main session's rule (no tools without his words) stays as it is; `isWokenOnlyByHisWords` narrows to the main session.
 - Its own cause, retried after a restart. Telling him, the push and the next time are one transaction, so never twice.
 - Spending stops apply. When one blocks it, it waits and Life says so; the prepared words are for exact times only, or a line meaning the opposite would ring.
@@ -124,7 +124,7 @@ Each answer belongs to its own message, so three waiting reminders never mix. A 
 - The main session sees the result at his next ask, so "yes, do that" works.
 - His Done is ticked by code, because it is his tap.
 
-**Ringing with the computer off:** the phone reads the schedule over the connector, sets its own notifications, and confirms the revision it holds and until when (not all rings fit in 64), and that notifications are allowed. Life says "set on your phone" only after that. **Each ring has one ringer:** the phone once it has confirmed, Life otherwise.
+**Ringing with the computer off:** the phone reads its next times, already worked out by the server (no schedule logic on the phone; a plain "every minute" is one repeating notification), sets its own notifications, and confirms the revision it holds and until when (not all rings fit in 64), and that notifications are allowed. Life says "set on your phone" only after that. **Each ring has one ringer:** the phone once it has confirmed, Life otherwise.
 
 - Changed or stopped elsewhere while the phone is unreachable: the old one can still ring. Said plainly, not hidden.
 - Done or Later with no network: applied on the phone at once, sent when back.
@@ -143,8 +143,8 @@ Each PR is something he can use.
 
 1. **Timed reminders.** The record; set, change, stop and list in the chat; rung by code; the entry in the thread; Done and Later. Replaces "remind me" going to a to-do app.
 2. **The iPhone rings by itself**, computer off. Before the judged ones: it is what keeps the promise.
-3. **Judged wakes.** Places, people, messages, payments, speech, "already done?", and "tell now".
-4. **Meaning waits**, through the observer.
+3. **Judged wakes.** Places, people, messages, payments, speech, "already done?", on the agents' existing waits. "Tell now" is one more outcome of the half-hourly pass that already prepares the first message, not a new pass.
+4. **Meaning waits**, through the observer: one field on the same wait, so his agents get it too.
 5. **Android alarms.**
 
 The approved design is drawn right after 1, as its own PR. Overlap to watch: #4918 and #4873 (first message), #4735, #4908, and the Android thread and notification PRs.
@@ -178,3 +178,5 @@ It owns what Life knows: his page, the injected matter lines, the order of the n
 Independent plan review on `51bd81370a`: changes needed. Four blocking findings (who wakes, the record, the observer's handover, who rings) and the PR order, all taken.
 
 Recheck on `2f30d4c56e`: the first four closed; four gaps in PR 1 (Done and Later, replaced entries, computer asleep, deletion), all taken as written. The PR's own review checks them in the code.
+
+Ponytail and unhobble pass, 23 Dec: cut the stored Later setting, the separate standing role, the schedule logic on the phone and a separate pass for "tell now". Item 3 gets a short review of its exact seams before it is built.
