@@ -5,7 +5,10 @@ import type {
   GateFacts,
   GateVerdict,
 } from "../../memory/owner-requests/gate-verdict";
-import { gateVerdictOf, MAX_HOLD } from "../../memory/owner-requests/gate-verdict";
+import {
+  gateVerdictOf,
+  MAX_HOLD,
+} from "../../memory/owner-requests/gate-verdict";
 import {
   BAD_MOMENT,
   FACE_ID_INLINE,
@@ -53,7 +56,12 @@ export function atLevelsOf(
   card: Pick<SubmittedRequestForOwner, "at" | "deadline" | "push">,
   lines: readonly Delivered[],
   real: AtLevel["result"],
-  { effectsAt, from, marginHours, to }: StoredFacts & { from: number; to: number }
+  {
+    effectsAt,
+    from,
+    marginHours,
+    to,
+  }: StoredFacts & { from: number; to: number }
 ): AtLevels | undefined {
   const askedAt = Date.parse(card.at);
   const factsAt = (at: number): GateFacts => ({
@@ -78,9 +86,7 @@ export function atLevelsOf(
       .map((end) => ({
         ...facts,
         ...(has(BAD_MOMENT) ? { badUntil: end ?? Infinity } : {}),
-        ...(has("reply time")
-          ? { replyAt: end ?? askedAt + MAX_HOLD }
-          : {}),
+        ...(has("reply time") ? { replyAt: end ?? askedAt + MAX_HOLD } : {}),
       }))
       .find((f) =>
         LEVELS.some((level) => {
