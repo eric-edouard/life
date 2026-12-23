@@ -14,19 +14,22 @@ import {
   styleTargetOfChat,
 } from "../../memory/communication-styles/style-targets";
 import { chatMessagesShownOf } from "../../memory/corrections/chat-deletions";
+import { readTranslateInto } from "../../memory/identity/languages";
 import { sentDraftsNow } from "../../memory/owner-requests/submitted-requests";
 import { chatRefOf } from "../../memory/refs/refs";
 import { begin, readsOf } from "../../memory/runs/run";
+import { mainSessionLlm } from "../../models/llm";
 import { Bcp47 } from "../../records/people-file";
 import type { ChatMessage } from "../../wire/chat-message";
 import type { ChatReadDeps } from "./chat-fold";
 import { chatReadDepsNow } from "./chat-fold";
 import { chatOf, readChatMarks } from "./chat-marks";
 
-// `adapt_message_to_chat_language` (spec §6.3, "Better wording"): his words in a chat's language, as he writes there, on his provider, on
-// his one tap. Translation is otherwise on his phone; nothing is stored.
+// `adapt_message_to_chat_language`: his words in a chat's language, as he writes there, with what they say back in his and
+// what changed on the way (his ask of 23 Dec 2026), on the main session's model (`mainSessionLlm`), on his tap of Send in a chat he writes to in another
+// language. He reads it over before it goes. Others' messages are translated on his phone; nothing is stored.
 
-export const TRANSLATE_PROMPT = "messaging-translate.v1";
+export const TRANSLATE_PROMPT = "messaging-translate.v2";
 /** How many of the chat's messages the model reads beside his words. */
 const RECENT = 10;
 /** How many messages are read from the chat before filtering hidden/deleted ones, leaving headroom for `RECENT`. */
@@ -39,12 +42,14 @@ export const TranslateRequest = z.object({
 });
 export type TranslateRequest = z.infer<typeof TranslateRequest>;
 
-/** What the translate prompt is given: his text, the target, the chat's style (empty while it is being made) and its last messages, oldest first. Pure. */
+/** What the translate prompt is given: his text, the language he reads (`from`), the target, the chat's style (empty while it is being made) and its last messages, oldest first. Pure. */
 export const translateInputOf = (
   a: TranslateRequest,
   style: ChatStyleRead,
-  messages: readonly ChatMessage[]
+  messages: readonly ChatMessage[],
+  from = readTranslateInto()
 ) => ({
+  from,
   into: a.into,
   recent: messages
     .slice(0, RECENT)
@@ -85,7 +90,7 @@ export function readChatForTranslation(
 }
 
 /**
- * One call of `prompt` on his provider as its own run (`begin`: its spend in `read_model_spending` as `memory.<step>`),
+ * One call of `prompt` on the main session's model as its own run (`begin`: its spend in `read_model_spending` as `memory.<step>`),
  * shown chat `chat`'s messages at instants `at`.
  */
 async function askInChat(
@@ -94,7 +99,7 @@ async function askInChat(
   input: unknown,
   read: { at: readonly string[]; chat: string }
 ) {
-  const run = await begin(step, "fast", { prompt });
+  const run = await begin(step, mainSessionLlm(), { prompt });
   try {
     const { source } = chatOf(read.chat);
     const reply = await run.ask({
@@ -132,6 +137,13 @@ export async function readChatStyleNow(
   return isBeingMade(style) ? undefined : style;
 }
 
+/** What the model answers: the translation, what it says back in his language, and what a reader would take otherwise. */
+const Translated = z.object({
+  back: z.string().trim().min(1),
+  differs: z.string().trim().min(1).optional(),
+  text: z.string().trim().min(1),
+});
+
 /** What translating reads and calls, injectable for tests: the chat's recent messages, its style and the model. */
 export interface TranslateDeps {
   ask: (
@@ -152,7 +164,7 @@ export const translateDepsNow: TranslateDeps = {
 };
 
 /**
- * His `text` in `into`, written as he writes in `chat`. While the chat's style is being made the model matches his
+ * His `text` in `into`, written as he writes in `chat`, with what it says back in his language. While the chat's style is being made the model matches his
  * messages in `recent` alone, and the answer says so (`withoutChatStyle`).
  */
 export async function adaptMessageToChatLanguage(
@@ -164,13 +176,11 @@ export async function adaptMessageToChatLanguage(
     throw new Error(`Not done: ${a.chat} is no chat Life reads.`);
   }
   const style = await deps.style(a.chat);
-  const reply = z.object({ text: z.string().trim().min(1) }).parse(
+  const reply = Translated.parse(
     await deps.ask(translateInputOf(a, style ?? NO_STYLE, messages), {
       at: messages.slice(0, RECENT).map((m) => m.at),
       chat: a.chat,
     })
   );
-  return style
-    ? { text: reply.text }
-    : { text: reply.text, withoutChatStyle: true };
+  return style ? reply : { ...reply, withoutChatStyle: true };
 }

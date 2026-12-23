@@ -5585,15 +5585,147 @@
   "messaging-translate": {
     "suite": "scripts/evals/prompt-versions.ts",
     "composition": false,
-    "frozen": {
-      "messaging-translate.v1.md": "26af92bfdfda4daa7f228229bcd20666be88d25813dd787087cae96749f8bec6"
-    },
+    "frozen": {},
+    "tier": "judge",
     "cases": [
       {
-        "id": "translation-keeps-meaning"
+        "id": "translation-keeps-meaning",
+        "input": {
+          "from": "en",
+          "into": "fr",
+          "recent": [],
+          "style": {
+            "lines": []
+          },
+          "text": "I sent it this morning, did you get it?"
+        },
+        "checks": [
+          {
+            "path": "text",
+            "includes": "matin"
+          },
+          {
+            "path": "back",
+            "includes": "morning"
+          },
+          {
+            "path": "differs",
+            "not": "(nothing changed)",
+            "excludes": "."
+          }
+        ]
       },
       {
-        "id": "translation-keeps-names-amounts"
+        "id": "translation-keeps-names-amounts",
+        "input": {
+          "from": "en",
+          "into": "th",
+          "recent": [],
+          "style": {
+            "lines": []
+          },
+          "text": "Lena owes me 45 euros, it's here: https://example.com/pay"
+        },
+        "checks": [
+          {
+            "path": "text",
+            "includes": "45"
+          },
+          {
+            "path": "text",
+            "includes": "https://example.com/pay"
+          },
+          {
+            "path": "back",
+            "includes": "Lena"
+          }
+        ]
+      },
+      {
+        "id": "translation-says-a-joke-is-lost",
+        "input": {
+          "from": "en",
+          "into": "th",
+          "recent": [],
+          "style": {
+            "lines": []
+          },
+          "text": "I used to work at a bank, but I lost interest 😂"
+        },
+        "checks": [
+          {
+            "path": "differs",
+            "includes": " "
+          }
+        ]
+      },
+      {
+        "id": "translation-settled-by-the-chat",
+        "input": {
+          "from": "en",
+          "into": "fr",
+          "recent": [
+            {
+              "text": "I'm so angry with my boss today, he shouted at me",
+              "who": "Lena"
+            }
+          ],
+          "style": {
+            "lines": []
+          },
+          "text": "Are you still mad?"
+        },
+        "checks": [
+          {
+            "path": "text",
+            "excludes": "folle|fou\\b"
+          },
+          {
+            "path": "differs",
+            "not": "(nothing changed)",
+            "excludes": "."
+          }
+        ]
+      },
+      {
+        "id": "translation-sounds-like-the-chat",
+        "input": {
+          "from": "en",
+          "into": "th",
+          "recent": [
+            {
+              "text": "555 กินเผ็ดได้มั้ยยย",
+              "who": "Mai"
+            },
+            {
+              "text": "ได้สิ แต่นิดเดียวนะ 555",
+              "who": "me"
+            },
+            {
+              "text": "อ่อนมากก",
+              "who": "Mai"
+            }
+          ],
+          "style": {
+            "lines": []
+          },
+          "text": "haha stop it. I miss you though, when are you free this week?"
+        },
+        "checks": [
+          {
+            "path": "text",
+            "includes": "คิดถึง"
+          },
+          {
+            "path": "back",
+            "includes": "miss"
+          },
+          {
+            "path": "differs",
+            "not": "(nothing changed)",
+            "excludes": "."
+          }
+        ]
       }
     ]
   },

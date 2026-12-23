@@ -71,10 +71,10 @@ the reads-only connector, the nightly, pushes, the CLI) never hold it. An app on
 with a model (his Claude or ChatGPT) passes it to that model's provider. Life never pays: he does, in his bank's app.
 One exception (his ask of 8 Dec 2026): Messaging reads show his messages as their app does, unredacted, to his token
 only, so also to the provider of a model app on his token (see "What leaves the Mac"). Model calls on them
-(translation, chat styles) take the same path as every other model call: `adapt_message_to_chat_language` reads his words, the chat's last 10 messages and its style,
-on his tap of Better wording only; each chat style (groups, and 1:1s and mail recipients with no page), a sample of
+(translation, chat styles) take the same path as every other model call: `adapt_message_to_chat_language` goes to the main session's provider (a direct call, no session) and reads his words, the chat's last 10 messages and its style,
+on his tap of Send in a chat he writes to in another language (off: the translate key in that chat's composer); each chat style (groups, and 1:1s and mail recipients with no page), a sample of
 that chat's messages, his and others', made on demand when a draft needs one, on events and at night (off: Life's model
-calls, Settings → AI usage, as person styles). Translation is otherwise on his phone: no message text leaves. When a
+calls, Settings → AI usage, as person styles). Others' messages are translated on his phone: no message text leaves. When a
 language is missing, iOS asks him first, then downloads it from Apple, which sees the phone's IP address and the languages; decline to send nothing.
 His chat filters (what he doesn't want in his chat list, in his words; one for ads is on from a fresh install, his yes of 17 Dec 2026)
 are judged by the same provider's fast model (`host/watcher/chat-filter-reader.ts`): for each chat active in the last 30 days that he neither

@@ -364,7 +364,7 @@ export const CATALOG: Record<string, Entry> = {
     input:
       "Input: his text, the target language, the chat's communication style and its last 10 messages oldest first.",
     subgroup: "Replies",
-    when: "On his tap of Better wording in a chat's composer (`adapt_message_to_chat_language`, `host/messaging/translate-text.ts`).",
+    when: "On his tap of Send in a chat he writes to in another language, for him to read over before it goes (`adapt_message_to_chat_language`, `host/messaging/translate-text.ts`).",
   },
   "move-lines": {
     frame: "brief",

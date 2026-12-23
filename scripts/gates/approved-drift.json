@@ -2012,10 +2012,10 @@
     "ruling": "Owner, 17 Dec 2026, on #3316's business filter: \"good default is probably not hide business, it's hide ADS\" and \"We should have good defaults but allow user to do what they want\"; asked about the chat filter reader, answered \"Yes, on by default (Recommended)\": the tool takes one change of his chat filters (`filter`) in place of archiveKinds."
   },
   {
-    "after": ["sha256:7749c92c4b5261b9"],
+    "after": ["sha256:80e94e2f70c426d4"],
     "before": ["sha256:eb25e5d692fde9a7"],
     "key": "tool:read_chat_list",
-    "ruling": "Owner, 17 Dec 2026, on #3316's business filter: \"good default is probably not hide business, it's hide ADS\" and \"We should have good defaults but allow user to do what they want\"; asked about the chat filter reader, answered \"Yes, on by default (Recommended)\": the list answer carries his chat filters and why each caught chat is out, in place of archiveKinds, and `filter` lists what one keeps out."
+    "ruling": "Owner, 17 Dec 2026, on #3316's business filter: \"good default is probably not hide business, it's hide ADS\" and \"We should have good defaults but allow user to do what they want\"; asked about the chat filter reader, answered \"Yes, on by default (Recommended)\": the list answer carries his chat filters and why each caught chat is out, in place of archiveKinds, and `filter` lists what one keeps out. Then the owner, 23 Dec 2026: \"how when people react to our messages, how is that surfaced?\" (#4882): a row says when someone reacted to his message."
   },
   {
     "after": ["5"],
@@ -2785,10 +2785,10 @@
     "ruling": "Owner go 19 Dec 2026 on the ponytail and unhobble audits (T3 thread \"Map Code Areas for Ponytail Audits\"): he read the audit reports and answered \"Do all parallel\", then \"Is there more parallel to be done?\", which started the leftovers wave naming \"read_day silently cutting a day to 15 facts (the unhobble fix: say what was cut and let the agent fetch more)\". That is #3635 (audit 05 #6): key observations are cut per episode (EPISODE_FACTS, 10 each) with \"(+N more: search ...)\" instead of 15 for the whole day."
   },
   {
-    "after": ["sha256:4bf52d835dd14432"],
+    "after": ["sha256:f3ef21d1a90cee22"],
     "before": ["sha256:566076198d2a39dc"],
     "key": "tool:adapt_message_to_chat_language",
-    "ruling": "Owner go 19 Dec 2026 on the ponytail and unhobble audits (T3 thread \"Map Code Areas for Ponytail Audits\"): he read the audit reports and answered \"Do all parallel\", then \"Is there more parallel to be done?\", which started the leftovers wave naming \"translation stalling for up to 60 s and then refusing\". That is #3637 (audit 07 #7, unhobble): adapt_message_to_chat_language no longer polls up to 60 s for the chat's style and refuses; it translates from the chat's recent messages and answers withoutChatStyle: true. He was told of #3637 and kept its gate change the same day."
+    "ruling": "Owner go 19 Dec 2026 on the ponytail and unhobble audits (T3 thread \"Map Code Areas for Ponytail Audits\"): he read the audit reports and answered \"Do all parallel\", then \"Is there more parallel to be done?\", which started the leftovers wave naming \"translation stalling for up to 60 s and then refusing\". That is #3637 (audit 07 #7, unhobble): adapt_message_to_chat_language no longer polls up to 60 s for the chat's style and refuses; it translates from the chat's recent messages and answers withoutChatStyle: true. He was told of #3637 and kept its gate change the same day. Then: Owner, 23 Dec 2026, on the composer's translation panel: \"I'm not sure if we really do need like live translation preview\", \"the send button turns into like a review thing\", \"your message translated in Thai and translated back to your language ... so then we confirm that the meaning is still preserved\", \"a nice checkmark or like a warning\"; then \"with like the default main session model basically. And probably that it should have a little bit of the context also\". It answers the translation, what it says back, and what changed."
   },
   {
     "after": ["sha256:34da37dab82097c0"],
@@ -3485,5 +3485,29 @@
     ],
     "key": "const:PERMISSION_STEPS",
     "ruling": "The owner approved setup's page \"Let your computer reach you\" and \"See my computer\" on a card on 23 Dec 2026 (plan/2026-12-22-computer-reaches-you.md, C2): their Mac steps."
+  },
+  {
+    "key": "const:TRANSLATE_PROMPT",
+    "before": ["\"messaging-translate.v1\""],
+    "after": ["\"messaging-translate.v2\""],
+    "ruling": "Owner, 23 Dec 2026, on the composer's translation panel: \"I'm not sure if we really do need like live translation preview\", \"the send button turns into like a review thing\", \"your message translated in Thai and translated back to your language ... so then we confirm that the meaning is still preserved\", \"a nice checkmark or like a warning\"; then \"with like the default main session model basically. And probably that it should have a little bit of the context also\"."
+  },
+  {
+    "key": "prompt:prompts/messaging-translate.v1.md",
+    "before": ["sha256:26af92bfdfda4daa"],
+    "after": null,
+    "ruling": "Owner, 23 Dec 2026, on the composer's translation panel: \"I'm not sure if we really do need like live translation preview\", \"the send button turns into like a review thing\", \"your message translated in Thai and translated back to your language ... so then we confirm that the meaning is still preserved\", \"a nice checkmark or like a warning\"; then \"with like the default main session model basically. And probably that it should have a little bit of the context also\". v2 replaces it."
+  },
+  {
+    "key": "const:THUMB_PX",
+    "before": ["512"],
+    "after": ["780"],
+    "ruling": "Owner, 23 Dec 2026, on photos and videos in chats, \"like Instagram\", and \"the attachments don't look great\": a picture is drawn wider than 512 px on his phone, so its thumbnail is 780 px wide and stays sharp (#4881)."
+  },
+  {
+    "key": "const:LOTTIE",
+    "before": ["\"/\\\\.(tgs|was)$/i\""],
+    "after": ["\"/\\\\.(tgs|was|lottie)$/i\""],
+    "ruling": "Owner, 23 Dec 2026: \"proper scouting of all of the different content\": a .lottie sticker is an animated sticker, not a file (#4881)."
   }
 ]
