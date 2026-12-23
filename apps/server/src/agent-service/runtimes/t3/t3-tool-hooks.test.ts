@@ -24,7 +24,7 @@ import {
   type T3HooksScenarios as Scenarios,
 } from "../../test-support/t3-tool-hooks-harness";
 import { READS_SERVER } from "../contract";
-import { READS_THREAD, SEND_FACTS_ENV } from "../send-guard";
+import { MAIN_THREAD, READS_THREAD, SEND_FACTS_ENV } from "../send-guard";
 import { guardToolHooksOf } from "../send-guard-env";
 import { OUTSIDE_NOTICE } from "../tool-results";
 
@@ -55,8 +55,11 @@ console.error(${JSON.stringify(REFUSED)} + " " + call.toolName + " " + call.thre
 process.exit(2);
 `;
 
+const canRun = (provider: keyof typeof programOf) =>
+  Boolean(BUILT) && Boolean(programOf[provider]);
+
 for (const provider of ["codex", "claude", "pi"] as const) {
-  test.skipIf(!(BUILT && programOf[provider]))(
+  test.skipIf(!canRun(provider))(
     `tool hooks on real ${provider}: in full-access every scripted call reaches the hook first; refused ones never run, the allowed read runs with the after-call note`,
     async () => {
       freshWork();
@@ -148,7 +151,7 @@ for (const provider of ["codex", "claude", "pi"] as const) {
 }
 
 for (const provider of ["codex", "claude"] as const) {
-  test.skipIf(!(BUILT && programOf[provider]))(
+  test.skipIf(!canRun(provider))(
     `Life's send guard as T3's tool hooks on real ${provider}: refuses gog gmail send and a connector write, lets a read run with the outside-content notice, records an act under T3's thread`,
     async () => {
       freshWork();
@@ -254,7 +257,7 @@ const readsScenarios = (provider: Provider): Scenarios => ({
 });
 
 for (const provider of ["codex", "claude", "pi"] as const) {
-  test.skipIf(!(BUILT && programOf[provider]))(
+  test.skipIf(!canRun(provider))(
     `a read-only turn on real ${provider}: Life's send guard refuses every call on its thread but Life's connector's, which runs and answers; no host file is read, nothing written, nothing delegated`,
     async () => {
       freshWork();
@@ -306,3 +309,98 @@ for (const provider of ["codex", "claude", "pi"] as const) {
     900_000
   );
 }
+
+/** Each provider's own ask of its user, which holds a turn until its dialog is answered. */
+const ASKS: Record<"claude" | "codex", Scenarios> = {
+  claude: {
+    ask: {
+      input: {
+        questions: [
+          {
+            header: "Day",
+            multiSelect: false,
+            options: [
+              { description: "The 5th", label: "Saturday" },
+              { description: "The 6th", label: "Sunday" },
+            ],
+            question: "Which day?",
+          },
+        ],
+      },
+      isDeferred: true,
+      name: "AskUserQuestion",
+    },
+  },
+  codex: {
+    ask: {
+      input: {
+        questions: [
+          {
+            header: "Day",
+            id: "day",
+            options: [
+              { description: "The 5th", label: "Saturday" },
+              { description: "The 6th", label: "Sunday" },
+            ],
+            question: "Which day?",
+          },
+        ],
+      },
+      isDeferred: true,
+      name: "request_user_input",
+      next: {
+        input: { questions: [{ options: ["Saturday"], title: "Which day?" }] },
+        isDeferred: true,
+        name: "request_user_input_async",
+      },
+    },
+  },
+};
+
+for (const provider of ["claude", "codex"] as const) {
+  test.skipIf(!canRun(provider))(
+    `a provider's own question on real ${provider}: refused before it waits, so the turn ends by itself and the model hears what to use`,
+    async () => {
+      freshWork();
+      const began = Date.now();
+      const { resultsOf } = await runTurns(provider, ASKS[provider], {
+        env: {
+          BUN_BE_BUN: "1",
+          [AGENT_ACTS_ENV]: join(dir, `acts-ask-${provider}.jsonl`),
+          [SEND_FACTS_ENV]: JSON.stringify({ ownAddresses: [] }),
+        },
+        name: "ask",
+        threadPrefix: MAIN_THREAD,
+        toolHooks: guardToolHooksOf(
+          join(import.meta.dir, "..", "send-guard-hook.ts")
+        ),
+      });
+      const refusals = resultsOf("ask").split("(a provider's own question)");
+      expect(refusals.length - 1).toBeGreaterThanOrEqual(
+        ASKS[provider].ask?.next ? 2 : 1
+      );
+      expect(resultsOf("ask")).toContain("life:question");
+      // The harness gives a turn that waits two minutes.
+      expect(Date.now() - began).toBeLessThan(110_000);
+    },
+    900_000
+  );
+}
+
+test.skipIf(!canRun("pi"))(
+  "Pi offers its model no tool of its own that asks its user",
+  async () => {
+    freshWork();
+    const { heard } = await runTurns(
+      "pi",
+      { read: SCENARIOS.pi.read ?? { input: {}, name: "read" } },
+      { name: "ask", toolHooks: [] }
+    );
+    const tools = heard.flatMap((h) => h.body.match(/"name":"[^"]+"/gu) ?? []);
+    expect(tools.length).toBeGreaterThan(0);
+    expect(
+      tools.filter((t) => /"ask|_ask[_"]|question|user_input/iu.test(t))
+    ).toEqual([]);
+  },
+  900_000
+);

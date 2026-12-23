@@ -52,8 +52,8 @@
     },
     {
       "file": "0006-personal-config-off.patch",
-      "purpose": "The host-held setting personalHooksAndPlugins: false keeps the user's own hooks and plugins out of every driver while instruction files, skills and MCP servers stay: Claude gets disableAllHooks and each enabled plugin off by name, Codex each listed hook's hooks.state.<key>.enabled=false and plugins.<id>.enabled=false, Pi --no-extensions with its own built-ins and T3's extension loaded by name, in its sessions and its probes; T3's tool hooks still run, and each driver reports hostHooks.personalConfigOff. The host-held setting hostedWebSearchOffThreads (thread-id prefixes) sets Codex's web_search to disabled on those threads alone, and T3 echoes it in its settings. Remove when upstream T3 can keep a user's own hooks and plugins out of a session and turn Codex's hosted web search off per thread.",
-      "sha256": "56d2beb485116dd0e87d383c23603d39e9a91c39de94454fbc5e09ffd5ef1c81"
+      "purpose": "The host-held setting personalHooksAndPlugins: false keeps the user's own hooks and plugins out of every driver, and on Claude the user's whole setup (settingSources [] and strictMcpConfig: no settings file, instruction file, skill, plugin, MCP server or claude.ai connector; T3 reads no settings file either), while Codex and Pi still load instruction files, skills and MCP servers: Codex each listed hook's hooks.state.<key>.enabled=false and plugins.<id>.enabled=false, Pi --no-extensions with its own built-ins and T3's extension loaded by name, in its sessions and its probes; T3's tool hooks still run, and each driver reports hostHooks.personalConfigOff. The host-held setting hostedWebSearchOffThreads (thread-id prefixes) sets Codex's web_search to disabled on those threads alone, and T3 echoes it in its settings. Remove when upstream T3 can keep a user's own hooks and plugins out of a session and turn Codex's hosted web search off per thread.",
+      "sha256": "9d8b0a7f115ad5a4486ca2137f79809077568604735c3f180834b572ad4705dc"
     },
     {
       "file": "0007-add-provider-account.patch",
@@ -103,7 +103,7 @@
     {
       "file": "0016-host-instructed-threads.patch",
       "purpose": "A thread with host instructions (patch 0003) hears its current ones on a live Claude query too, where the hook held the text the query opened with, and again with the first prompt after a compaction, which may drop text given with a prompt. Such text goes in parts of at most 9,000 bytes, one hook each: Claude Code cuts a hook's context over 10,000 characters to a preview and a file's path. T3 adds only its delegation rules to such a thread on Claude and Codex: the host says the rest, and Life refuses the other tools they describe. Remove with 0003.",
-      "sha256": "8a8e8cdeae9c3e0f7afd05887e01e13b44ab5ee3d636f1e2bb22d6168f978822"
+      "sha256": "943a062b4273668fa3486ea141146c028d91160162fa7a2dc8ba7575d6be31b3"
     },
     {
       "file": "0017-longer-idle-by-thread.patch",

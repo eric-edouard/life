@@ -20,7 +20,7 @@ import { submitRequestAtConnector } from "./submit-request-for-owner";
 /**
  * Who calls a shared write, as what it may do (never which surface it came through; whose word it acts on is its
  * `can.word`): `hisWords`, his words `said` holds, as he said them (the connector takes them as given; the agent tool server finds them in his
- * current or recent asks, requiring a match for a literal save); `isSpoken`, whether they were spoken to Life; `acted`, the act kept
+ * current or recent asks, requiring a match for a literal save, and refusing as `consent` an answer he only tapped); `isSpoken`, whether they were spoken to Life; `acted`, the act kept
  * as the main session's answer (nothing elsewhere); `submitRequestForOwner`, a request submitted on behalf of this caller (`submit_request_for_owner`);
  * `askLifeRefOf`, the ask a change is recorded under (the main session's alone); `agentNameOf`, an agent as he reads it;
  * `needsTapConfirm`, a revoke waits on his
@@ -38,7 +38,10 @@ export interface WriteCaller extends Caller {
   byOf: (said: string | undefined) => ChatMarksBy;
   /** His thread entry whose own words `said` quotes: the main session's alone, none for a paraphrase or his tap. */
   hisQuotedEntryOf: (said: string) => number | undefined;
-  hisWords: (said: string | undefined, mode?: "act" | "quote") => string;
+  hisWords: (
+    said: string | undefined,
+    mode?: "act" | "consent" | "quote"
+  ) => string;
   isSpoken: (said: string) => boolean;
   needsTapConfirm: boolean;
   ownsFaceIdRequest: (

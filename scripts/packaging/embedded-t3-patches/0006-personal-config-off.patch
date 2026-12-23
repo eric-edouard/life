@@ -1,105 +1,92 @@
 diff --git a/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.test.ts b/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.test.ts
-index bb2ad0fb..23ca8b18 100644
+index bb2ad0f..87d3593 100644
 --- a/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.test.ts
 +++ b/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.test.ts
-@@ -449,6 +449,22 @@ const makeMcpSession = (
-   ...overrides,
+@@ -450,6 +450,21 @@ const makeMcpSession = (
  });
  
-+describe("claudePersonalConfigOffSettings", () => {
-+  it("runs no settings-file hook and turns off every plugin a settings file enables", () => {
-+    assert.deepEqual(
-+      ClaudeAdapter.claudePersonalConfigOffSettings([
-+        JSON.stringify({ enabledPlugins: { "made-up@market": true, "off@market": false } }),
-+        "{ not json",
-+        JSON.stringify({ hooks: {}, enabledPlugins: { "other@market": ["a"] } }),
-+      ]),
-+      {
-+        disableAllHooks: true,
-+        enabledPlugins: { "made-up@market": false, "other@market": false },
-+      },
-+    );
-+  });
-+});
-+
  describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () => {
++  it("loads nothing of the user's own setup when the host keeps it out, and everything otherwise", () => {
++    const optionsOf = (personalConfigOff: boolean) =>
++      ClaudeAdapter.makeClaudeQueryOptions({
++        modelSelection: CLAUDE_TEST_MODEL_SELECTION,
++        nativeThreadId: "native-personal-config",
++        resume: true,
++        cwd: "/workspace",
++        personalConfigOff,
++      });
++    assert.deepEqual(optionsOf(true).settingSources, []);
++    assert.equal(optionsOf(true).strictMcpConfig, true);
++    assert.equal(optionsOf(false).settingSources, undefined);
++    assert.equal(optionsOf(false).strictMcpConfig, undefined);
++  });
++
    it.each([
      {
+       name: "an interrupted reply",
 diff --git a/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts b/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts
-index 2d436ef3..c6e9323a 100644
+index 2d436ef..c5b0855 100644
 --- a/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts
 +++ b/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts
-@@ -4335,6 +4335,37 @@ const decodeClaudeEnvSettings = Schema.decodeUnknownOption(
-   ),
- );
+@@ -2812,6 +2812,8 @@ export function makeClaudeQueryOptions(input: {
+   readonly settings?: ClaudeSettings;
+   readonly promptSuggestions?: boolean;
+   readonly sdkSettings?: string | ClaudeSdkSettings;
++  /** The host's `personalHooksAndPlugins: false`: nothing of the user's own Claude Code setup loads. */
++  readonly personalConfigOff?: boolean;
+   readonly environment?: NodeJS.ProcessEnv;
+   readonly mcpServers?: ClaudeQueryOptions["mcpServers"];
+   readonly agentFeedback?: AgentFeedbackMode;
+@@ -2991,6 +2993,9 @@ export function makeClaudeQueryOptions(input: {
+       : {}),
+     ...(environment === undefined ? {} : { env: environment }),
+     ...(input.mcpServers === undefined ? {} : { mcpServers: input.mcpServers }),
++    // No settings file, so none of its hooks, plugins, instruction files or skills; and no MCP
++    // server but T3's, claude.ai connectors included.
++    ...(input.personalConfigOff === true ? { settingSources: [], strictMcpConfig: true } : {}),
+     systemPrompt: {
+       type: "preset" as const,
+       preset: "claude_code" as const,
+@@ -6700,6 +6705,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
+         adapterOptions.environment.CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL,
+       );
+       if (Option.isSome(fromEnvironment)) return fromEnvironment.value;
++      if (personalConfigOff) return undefined;
+       const resolved = yield* Effect.tryPromise({
+         try: () =>
+           resolveSettings({
+@@ -6718,9 +6724,13 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
+     },
+   );
  
-+const decodeClaudePluginSettings = Schema.decodeUnknownOption(
-+  fromLenientJson(
-+    Schema.StructWithRest(
-+      Schema.Struct({
-+        enabledPlugins: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
-+      }),
-+      [Schema.Record(Schema.String, Schema.Unknown)],
-+    ),
-+  ),
-+);
-+
-+/**
-+ * The host's `personalHooksAndPlugins: false`: no hook from any settings file or plugin runs
-+ * (T3's own SDK callback hooks still do), and every plugin a settings file enables is off by
-+ * name, since Claude Code has no switch for all plugins. Instruction files, skills and MCP
-+ * servers stay.
-+ */
-+export function claudePersonalConfigOffSettings(
-+  settingsFileContents: ReadonlyArray<string>,
-+): ClaudeSdkSettings {
-+  const plugins = new Set<string>();
-+  for (const raw of settingsFileContents) {
-+    const enabled = Option.getOrUndefined(decodeClaudePluginSettings(raw))?.enabledPlugins;
-+    for (const [id, on] of Object.entries(enabled ?? {})) if (on !== false) plugins.add(id);
-+  }
-+  return {
-+    disableAllHooks: true,
-+    enabledPlugins: Object.fromEntries([...plugins].map((id) => [id, false])),
-+  } as ClaudeSdkSettings;
-+}
-+
- /**
-  * What a thread shows when it was asked for Auto and Claude is not running in it. The row shows
-  * one line, so the consequence and the reason come first.
-@@ -6925,6 +6956,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
++  // The host's `personalHooksAndPlugins: false`, one setting for the whole server: Claude reads no
++  // settings file then, so T3 reads none either.
++  let personalConfigOff = false;
+   const settingsFilesByPrecedence = Effect.fn("ClaudeAdapter.settingsFilesByPrecedence")(function* (
+     cwd: string | null,
+   ) {
++    if (personalConfigOff) return [];
+     const localDirectory =
+       cwd === null
+         ? null
+@@ -6925,6 +6935,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
      openSession: Effect.fn("ClaudeAdapter.openSession")(
        function* (input: ProviderAdapter.ProviderAdapterOpenSessionInput) {
          const sessionToolHooks = input.toolHooks;
-+        const sessionPersonalConfigOff = input.personalHooksAndPlugins === false;
++        personalConfigOff = input.personalHooksAndPlugins === false;
          const promptSuggestionsEnabled = input.promptSuggestions ?? Effect.succeed(false);
          const backgroundCompactionEnabled = input.backgroundCompaction ?? Effect.succeed(false);
          const sessionScope = yield* Effect.scope;
-@@ -15616,12 +15648,21 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
-             turnInput.nativeThreadHasTurns ?? turnInput.providerTurnOrdinal > 1;
-           const shouldResume =
-             resumeSessionAt !== undefined || openedWithResume || hasPersistedProviderTurn;
--          const sdkSettings = withThreadSkillSettings(
-+          const threadSdkSettings = withThreadSkillSettings(
-             launchArgSettings === undefined
-               ? undefined
-               : claudeSdkLaunchArgSettings(launchArgSettings),
-             mcpOverrides.sdkSettings,
-           );
-+          const sdkSettings = sessionPersonalConfigOff
-+            ? {
-+                ...threadSdkSettings,
-+                ...claudePersonalConfigOffSettings(
-+                  (yield* readSettingsSnapshot(turnInput.runtimePolicy.cwd, launchArgSettings))
-+                    .contents,
-+                ),
-+              }
-+            : threadSdkSettings;
-           // A fresh session's system prompt holds the instructions; a resumed one keeps its first.
-           if (!shouldResume && turnInput.hostInstructions !== undefined) {
-             deliveredHostInstructions.set(turnInput.threadId, turnInput.hostInstructions.text);
+@@ -15644,6 +15655,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
+             promptSuggestions:
+               !isDelegatedAppThread(turnInput.appThread) && (yield* promptSuggestionsEnabled),
+             ...(sdkSettings === undefined ? {} : { sdkSettings }),
++            personalConfigOff,
+             environment: claudeQueryEnvironment(
+               adapterOptions.environment,
+               turnInput.appThread,
 diff --git a/apps/server/src/orchestration-v2/Adapters/CodexAdapter.test.ts b/apps/server/src/orchestration-v2/Adapters/CodexAdapter.test.ts
-index 2f409e60..8b7774e3 100644
+index 2f409e6..8b7774e 100644
 --- a/apps/server/src/orchestration-v2/Adapters/CodexAdapter.test.ts
 +++ b/apps/server/src/orchestration-v2/Adapters/CodexAdapter.test.ts
 @@ -110,6 +110,42 @@ describe("codexThreadRuntimeParams tool hooks", () => {
@@ -146,7 +133,7 @@ index 2f409e60..8b7774e3 100644
      const { config } = CodexAdapter.codexThreadRuntimeParams({ ...base, toolHooks: [] });
      assert.isUndefined(config.hooks);
 diff --git a/apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts b/apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts
-index 8ed6586d..a8923e84 100644
+index 8ed6586..a8923e8 100644
 --- a/apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts
 +++ b/apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts
 @@ -1856,6 +1856,61 @@ function codexMcpServerNames(config: {
@@ -364,7 +351,7 @@ index 8ed6586d..a8923e84 100644
                    lateBackgroundCompaction: supportsCompactionThreshold,
                    threadId: threadInput.targetThreadId,
 diff --git a/apps/server/src/orchestration-v2/ProviderSessionManager.ts b/apps/server/src/orchestration-v2/ProviderSessionManager.ts
-index 65136338..c89b61c9 100644
+index 6513633..c89b61c 100644
 --- a/apps/server/src/orchestration-v2/ProviderSessionManager.ts
 +++ b/apps/server/src/orchestration-v2/ProviderSessionManager.ts
 @@ -589,6 +589,18 @@ export const layerWithOptions = (
@@ -404,7 +391,7 @@ index 65136338..c89b61c9 100644
                        ? {}
                        : { resumeFromSession: input.resumeFromSession }),
 diff --git a/apps/server/src/provider/ClaudeProvider.ts b/apps/server/src/provider/ClaudeProvider.ts
-index f56396b6..b97bb675 100644
+index f56396b..b97bb67 100644
 --- a/apps/server/src/provider/ClaudeProvider.ts
 +++ b/apps/server/src/provider/ClaudeProvider.ts
 @@ -100,7 +100,7 @@ const CLAUDE_PRESENTATION = {
@@ -417,7 +404,7 @@ index f56396b6..b97bb675 100644
  function toTitleCaseWords(value: string): string {
    const parts: Array<string> = [];
 diff --git a/apps/server/src/provider/CodexProvider.ts b/apps/server/src/provider/CodexProvider.ts
-index 285a2f18..eb6a8433 100644
+index 285a2f1..eb6a843 100644
 --- a/apps/server/src/provider/CodexProvider.ts
 +++ b/apps/server/src/provider/CodexProvider.ts
 @@ -156,7 +156,7 @@ const CODEX_PRESENTATION = {
@@ -430,7 +417,7 @@ index 285a2f18..eb6a8433 100644
  
  export interface CodexAppServerProviderSnapshot {
 diff --git a/packages/contracts/src/server.ts b/packages/contracts/src/server.ts
-index 1ae449df..23050c0c 100644
+index 1ae449d..23050c0 100644
 --- a/packages/contracts/src/server.ts
 +++ b/packages/contracts/src/server.ts
 @@ -301,10 +301,16 @@ export const ServerProvider = Schema.Struct({
@@ -453,17 +440,18 @@ index 1ae449df..23050c0c 100644
    supportsConversationRollback: Schema.optional(Schema.Boolean),
    supportsTextGeneration: Schema.optional(Schema.Boolean),
 diff --git a/packages/contracts/src/settings.ts b/packages/contracts/src/settings.ts
-index 1e7fecff..6a083672 100644
+index 1e7fecf..b9e5455 100644
 --- a/packages/contracts/src/settings.ts
 +++ b/packages/contracts/src/settings.ts
-@@ -1761,6 +1761,19 @@ export const ServerSettings = Schema.Struct({
+@@ -1761,6 +1761,20 @@ export const ServerSettings = Schema.Struct({
    mcpServers: McpServers.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
    /** Commands run around every tool call of every provider session (see ToolHook); edit in settings.json. */
    toolHooks: Schema.Array(ToolHook).pipe(Schema.withDecodingDefault(Effect.succeed([]))),
 +  /**
 +   * Whether provider sessions load the user's own hooks and plugins (or Pi's extensions); false
-+   * keeps them out while instruction files, skills and MCP servers still load, and T3's own tool
-+   * hooks still run. Edit in settings.json.
++   * keeps them out, and on Claude also instruction files, skills, settings, MCP servers and
++   * claude.ai connectors, while T3's own tool hooks and MCP servers still load. Edit in
++   * settings.json.
 +   */
 +  personalHooksAndPlugins: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
 +  /**
@@ -477,7 +465,7 @@ index 1e7fecff..6a083672 100644
      Schema.withDecodingDefault(Effect.succeed([])),
    ),
 diff --git a/packages/provider-core/src/server/ProviderAdapter.ts b/packages/provider-core/src/server/ProviderAdapter.ts
-index dc765c16..1da4bf9b 100644
+index dc765c1..1da4bf9 100644
 --- a/packages/provider-core/src/server/ProviderAdapter.ts
 +++ b/packages/provider-core/src/server/ProviderAdapter.ts
 @@ -600,6 +600,10 @@ export interface ProviderAdapterOpenSessionInput {
@@ -492,7 +480,7 @@ index dc765c16..1da4bf9b 100644
    readonly initialNativeThreadId?: string;
    readonly initialProviderItemIdentityVersion?: 2;
 diff --git a/packages/provider-pi/src/server/adapter.ts b/packages/provider-pi/src/server/adapter.ts
-index c1306dfc..c3d6e353 100644
+index c1306df..c3d6e35 100644
 --- a/packages/provider-pi/src/server/adapter.ts
 +++ b/packages/provider-pi/src/server/adapter.ts
 @@ -508,6 +508,7 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
@@ -512,7 +500,7 @@ index c1306dfc..c3d6e353 100644
              : {
                  environment: options.environment,
 diff --git a/packages/provider-pi/src/server/driver.ts b/packages/provider-pi/src/server/driver.ts
-index bb86d22b..3b78379b 100644
+index bb86d22..3b78379 100644
 --- a/packages/provider-pi/src/server/driver.ts
 +++ b/packages/provider-pi/src/server/driver.ts
 @@ -19,6 +19,7 @@ import { piUsageReader, type PiUsageReaderEnv } from "./usage.ts";
@@ -585,7 +573,7 @@ index bb86d22b..3b78379b 100644
                  Effect.mapError(
                    (cause) =>
 diff --git a/packages/provider-pi/src/server/mcpInjection.test.ts b/packages/provider-pi/src/server/mcpInjection.test.ts
-index 43e5c493..53f92614 100644
+index 43e5c49..53f9261 100644
 --- a/packages/provider-pi/src/server/mcpInjection.test.ts
 +++ b/packages/provider-pi/src/server/mcpInjection.test.ts
 @@ -110,6 +110,33 @@ describe("pi T3 MCP injection", () => {
@@ -623,7 +611,7 @@ index 43e5c493..53f92614 100644
      const launch = buildPiRpcLaunch({
        launchArgs: [
 diff --git a/packages/provider-pi/src/server/mcpInjection.ts b/packages/provider-pi/src/server/mcpInjection.ts
-index 031b41f8..522d6e81 100644
+index 031b41f..522d6e8 100644
 --- a/packages/provider-pi/src/server/mcpInjection.ts
 +++ b/packages/provider-pi/src/server/mcpInjection.ts
 @@ -318,6 +318,19 @@ export const materializePiT3McpExtension = Effect.fn("materializePiT3McpExtensio
@@ -671,7 +659,7 @@ index 031b41f8..522d6e81 100644
    if (
      hasT3Extension &&
 diff --git a/packages/provider-pi/src/server/status.ts b/packages/provider-pi/src/server/status.ts
-index b5f5a690..9e408a7f 100644
+index b5f5a69..9e408a7 100644
 --- a/packages/provider-pi/src/server/status.ts
 +++ b/packages/provider-pi/src/server/status.ts
 @@ -61,7 +61,7 @@ const PI_PRESENTATION = {

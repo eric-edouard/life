@@ -123,8 +123,8 @@ export interface Agent {
   inForce?: string;
   /**
    * The main session's (role `main`): kept quick, for his phone. It reads Life through its two tool servers on the T3
-   * tool bridge (the agent tool server and the connector's reads) and runs on T3's own instance, on its native home:
-   * his instruction files, skills and MCP servers, as his own sessions see them, never his own hooks or plugins.
+   * tool bridge (the agent tool server and the connector's reads) and runs on T3's own instance, fresh: only what
+   * Life gives it, none of his own setup on Claude (`personalHooksAndPlugins`, `t3-settings.ts`).
    */
   isMainSession?: boolean;
   /** What this turn may do (`AgentPower`): `reads` runs with its tool servers alone, whatever the Life. */

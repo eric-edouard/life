@@ -162,6 +162,12 @@ export const CATALOG: Record<string, Entry> = {
     subgroup: "Briefs",
     when: "An assignment's first turn, in its packet (`firstTurnOf`, `agent-service/assignments/first-turns.ts`).",
   },
+  "host-access": {
+    frame: "brief",
+    input: "Fills: the `host` (macOS or Windows).",
+    subgroup: "Briefs",
+    when: "On the owner's own Life, in the instructions of every full turn, main session and workers alike, never a read-only one (`instructionsOf`, `agent-service/runtimes/t3/t3-runtime.ts`).",
+  },
   "import-keep": {
     input:
       "Input: the `assistant`'s name and its `conversations` (`id`, `title`, `text`). Context: the owner and their areas.",

@@ -193,7 +193,12 @@ public actor DerivedAudioWorker {
                 + silero.windows(start: piece.interval.lowerBound, millis: piece.interval.millis))
                 .map(StoredWindow.init))
         try output.write(segment)
-        if (try? silero.reset()) != nil { idleDetector = silero }
+        do {
+            try silero.reset()
+            idleDetector = silero
+        } catch {
+            // Leave idleDetector nil so the next piece opens a fresh detector.
+        }
         return segment
     }
 
