@@ -25,7 +25,7 @@ const FETCH_TRIES = 5;
  * agent's fetch at the same moment refuses this one. Any other failure comes back at once, and so does the last try's.
  */
 export function fetchPastRefRace<
-  T extends { exitCode: number; stderr: { toString: () => string } },
+  T extends { exitCode: number | null; stderr: { toString: () => string } },
 >(fetchOnce: () => T): T {
   for (let left = FETCH_TRIES - 1; ; left -= 1) {
     const result = fetchOnce();
