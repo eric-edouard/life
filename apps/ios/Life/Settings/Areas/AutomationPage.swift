@@ -26,52 +26,51 @@ struct AutomationPage: View {
         let view = settingsRead.value
         let automation = view?.automation
         let level = pending ?? automation?.level
-        SettingsPageScaffold(
-            title: SettingsArea.automation.title, question: "What can Life do without asking?", ask: .automation
-        ) {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
-                VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-                    if let automation {
-                        ChoiceSelector(
-                            label: "What Life can do without asking",
-                            choices: automation.levels.map { ($0.id, $0.label) }
-                                + (level == .custom ? [(.custom, "Custom")] : []),
-                            selection: level, choose: { choose($0, in: automation) }
-                        )
-                        .disabled(life.isOutOfReach)
-                    } else {
-                        ReadWait(state: settingsRead[""])
-                    }
-                    // A computer with no levels still has the parts, each with its switch.
-                    if level == .custom || automation == nil, let parts = view?.automationParts {
-                        SettingsRowButton(title: parts.sentence, id: AID.settingsParts, open: openParts)
-                    }
-                    if let change {
-                        HStack(spacing: Metrics.Spacing.m) {
-                            Text(change.words).font(.line).foregroundStyle(Palette.muted)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            if let undo = change.undo {
-                                GlassKey(title: "Undo", isDisabled: isWriting) {
-                                    write(.undoAutomation(undo), showing: nil)
-                                }
-                                .accessibilityIdentifier(AID.settingsUndo)
+        PicturePage(title: SettingsArea.automation.title, subtitle: "What can Life do without asking?") {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                if let automation {
+                    ChoiceSelector(
+                        label: "What Life can do without asking",
+                        choices: automation.levels.map { ($0.id, $0.label) }
+                            + (level == .custom ? [(.custom, "Custom")] : []),
+                        selection: level, choose: { choose($0, in: automation) }
+                    )
+                    .disabled(life.isOutOfReach)
+                } else {
+                    ReadWait(state: settingsRead[""])
+                }
+                // A computer with no levels still has the parts, each with its switch.
+                if level == .custom || automation == nil, let parts = view?.automationParts {
+                    SettingsRowButton(title: parts.sentence, id: AID.settingsParts, open: openParts)
+                }
+                if let change {
+                    HStack(spacing: Metrics.Spacing.m) {
+                        Text(change.words).font(.line).foregroundStyle(Palette.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        if let undo = change.undo {
+                            GlassKey(title: "Undo", isDisabled: isWriting) {
+                                write(.undoAutomation(undo), showing: nil)
                             }
-                        }
-                        .appears()
-                    }
-                    if automation?.needsTodoApp == true {
-                        SettingsRowButton(title: "Add a to-do app", detail: "Life can’t add to-dos without one") {
-                            if let list = view?.setting("todoList") { door.openSetting(list) }
+                            .accessibilityIdentifier(AID.settingsUndo)
                         }
                     }
-                    SettingsFailure(text: failure)
+                    .appears()
                 }
-                if let parts = pending.flatMap({ view?.automationParts(at: $0) }) ?? view?.automationParts {
-                    AutomationExample(parts: parts)
+                if automation?.needsTodoApp == true {
+                    SettingsRowButton(title: "Add a to-do app", detail: "Life can’t add to-dos without one") {
+                        if let list = view?.setting("todoList") { door.openSetting(list) }
+                    }
                 }
+                SettingsFailure(text: failure)
             }
-            SettingsAside(text: "Life always asks before sending or paying.")
+        } picture: {
+            if let parts = pending.flatMap({ view?.automationParts(at: $0) }) ?? view?.automationParts {
+                AutomationExample(parts: parts)
+            }
+        } choices: {
+            SettingsNoteLine(text: "Life always asks before sending or paying.")
+                .padding(.bottom, Metrics.Spacing.l)
             OwnWordsList(
                 title: "Instructions", addTitle: "Add instruction", addID: AID.instructionsAdd,
                 empty: "Nothing yet. Tell Life how you like things done.",
