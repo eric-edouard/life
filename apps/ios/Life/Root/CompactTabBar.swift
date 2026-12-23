@@ -68,6 +68,8 @@ struct CompactTabBar: View {
             }
         if count > 0 {
             CountBadge(count: count, color: color)
+                // The icon keeps its size, so its count does too; a long press shows both large.
+                .dynamicTypeSize(...DynamicTypeSize.large)
                 .offset(x: Metrics.countBadge / 2, y: -Metrics.Spacing.xs)
                 .appears(.scale.combined(with: .opacity))
         }
@@ -86,11 +88,11 @@ private final class LensTabBar: UITabBar {
     /// Life's own items speak for it (`CompactTabBar.item`), each with its id and count.
     override var accessibilityElements: [Any]? {
         get { [] }
-        set {}
+        set { /* UIKit's own say is dropped. */  }
     }
     override var accessibilityElementsHidden: Bool {
         get { true }
-        set {}
+        set { /* UIKit's own say is dropped. */  }
     }
 
     /// Beside its items the page behind takes the touch.

@@ -109,9 +109,6 @@ const CAPS: Record<string, Record<string, number>> = {
   "Pendant/Permissions.swift": {
     sleep: 1,
   },
-  "Root/CompactTabBar.swift": {
-    capsule: 2,
-  },
   "Root/LaunchSplashView.swift": {
     sleep: 3,
   },

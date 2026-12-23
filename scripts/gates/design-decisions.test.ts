@@ -177,11 +177,6 @@ const checks: Record<string, () => void> = {
         FROSTED_GLASS,
       ],
       [
-        "Life/Root/CompactTabBar",
-        ".glassEffect(.bar.interactive(), in: .capsule)",
-        FROSTED_GLASS,
-      ],
-      [
         "Life/Root/RootView",
         ".glassEffect(.bar.interactive(), in: .circle)",
         FROSTED_GLASS,
@@ -233,8 +228,8 @@ const checks: Record<string, () => void> = {
       throw new Error(problems.join("\n"));
     }
   },
-  "chatgpt-tabs": () => {
-    // No sidebar anywhere. With no vertical bar on the side (an iPhone, the Duo open upright): Life's glass tabs drawn
+  "bare-lens-tabs": () => {
+    // No sidebar anywhere. With no vertical bar on the side (an iPhone, the Duo open upright): Life's bare tabs drawn
     // once over the tab view, in the room each tab keeps under its field, the system's bar hidden; hidden on the
     // keyboard's own notice (or the field focused with none). With one (the Duo on its side, or folded and held
     // sideways): the system's own tabs in it.
@@ -254,22 +249,26 @@ const checks: Record<string, () => void> = {
     // The gallery is in Settings → Diagnostics, never in the thread's top bar.
     expect(rootView).not.toContain("galleryButton");
     const bar = app("Root/CompactTabBar");
-    // Compact Liquid Glass capsule backed by a trackless UISegmentedControl for native lensing, drag-scrub and reselect.
-    for (const part of [
-      "TracklessSegmentedControl: UISegmentedControl",
-      "CompactTabSegment(",
-      ".glassEffect(.bar.interactive(), in: .capsule)",
-      "onReselect?()",
-    ]) {
+    // The system bar's own lens (flat at rest, glass in motion), bare: no glass of Life's behind or under the icons.
+    for (const part of ["LensTabBar: UITabBar", "parent.reselected()"]) {
       expect(bar).toContain(part);
     }
-    expect(bar).not.toContain("glassPill");
+    expect(bar).not.toContain("glassEffect");
+    // What scrolls behind them is blurred into the page, under the field and never taking its touches.
+    const slot = app("Root/CompactTabsSlot");
+    for (const part of [
+      "AnyShapeStyle(.ultraThinMaterial)",
+      ".zIndex(-1)",
+      ".allowsHitTesting(false)",
+    ]) {
+      expect(slot).toContain(part);
+    }
     expect(app("Items/InboxTab")).toContain("CompactTabsSlot()");
     expect(app("Messaging/MessagingTab")).toContain("CompactTabsSlot()");
   },
   "native-soft-edges": () => {
     // Content softens under the top and bottom bars in iOS's own soft edge, which follows each `safeAreaBar` and shows
-    // what scrolls under it through the glass; nothing of Life's is drawn over the scroll.
+    // what scrolls under it through the glass; nothing of Life's is drawn over the scroll but behind its own tabs.
     for (const screen of [
       "Thread/ThreadView",
       "Items/InboxTab",
