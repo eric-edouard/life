@@ -361,8 +361,9 @@ test.each([
       writeFileSync(file, JSON.stringify({ agentService, engine }));
       expect(needsSettingsMigration(file)).toBe(true);
       const migrated = migrateSettingsFile(file, dir);
-      expect<unknown>(migrated.settings.agentService).toEqual(expected);
-      expect<unknown>(migrated.settings.engine).toBe(engine);
+      const converted: Record<string, unknown> = migrated.settings;
+      expect(converted.agentService).toEqual(expected);
+      expect(converted.engine).toBe(engine);
       expect(readSettings(file)).toEqual(migrated.settings);
       expect(migrateSettingsFile(file, dir).changed).toBe(false);
       expect(readdirSync(dir)).toHaveLength(2);
