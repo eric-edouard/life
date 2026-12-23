@@ -43,7 +43,7 @@ const isRefused = (command: string): boolean => {
 };
 
 const REFUSED = [
-  "bun test scripts/a.test.ts",
+  "bun test a.test.ts",
   "bun --cwd apps/server test",
   "bun run check",
   "bun run --silent check --fast",
