@@ -47,9 +47,9 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 
 /** One setting whole: its control, why a change was not kept, its default with the way back, and what it does. `isNamed`
- * when its page doesn't already carry its name. */
+ * when its page doesn't already carry its name; `hasAbout`: what it is and does under it. */
 @Composable
-fun SettingEditorOf(app: App, view: SettingsView, setting: Setting, isNamed: Boolean) {
+fun SettingEditorOf(app: App, view: SettingsView, setting: Setting, isNamed: Boolean, hasAbout: Boolean = !isNamed) {
     val model = app.store.settingsModel
     val shown = model.shown(setting)
     val isSwitch = setting.control.kind == SettingControl.Kind.Switch
@@ -68,7 +68,7 @@ fun SettingEditorOf(app: App, view: SettingsView, setting: Setting, isNamed: Boo
     setting.notYet?.let { Said(it) }
     Standing(app, view, setting)
     if (shown != null && setting.isKnown(shown)) Default(model, setting, shown)
-    if (!isNamed) setting.about?.let { About(it) }
+    if (hasAbout) setting.about?.let { About(it) }
 }
 
 @Composable
@@ -114,7 +114,7 @@ private fun Default(model: SettingsModel, setting: Setting, shown: JsonElement) 
 }
 
 @Composable
-private fun About(info: Setting.Info) {
+internal fun About(info: Setting.Info) {
     for ((title, words) in listOf("What it is" to info.what, "What changes" to info.effect, "Usual choice" to info.default)) {
         SettingsHeading(title)
         Said(words)
