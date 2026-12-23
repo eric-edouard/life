@@ -158,9 +158,12 @@ const OPAQUE_FILE_NAME =
 // Life's refs are lowercase before the colon; a filename like "Re:Budget.pdf" is not one.
 const SOURCE_REF_FILE_NAME = /^[a-z]+:[^/\s]+/;
 
+/** The kinds shown as what they are, never by a file's name. */
+const MEDIA_KINDS = new Set(["audio", "photo", "video"]);
+
 /**
- * A chat file's readable name as his card and file page show it: a real filename when present, else its kind
- * ("Photo", "Video", "Audio", "PDF", "File") rather than a UUID, hash, or raw internal source ref. Pure.
+ * A chat file's readable name as his card and file page show it: a document's real filename when present, else its kind
+ * ("Photo", "Video", "Audio", "PDF", "File") rather than a media file's name, a UUID, hash, or raw internal source ref. Pure.
  */
 export const shownRecentFileNameOf = (
   name: string | null | undefined,
@@ -169,6 +172,7 @@ export const shownRecentFileNameOf = (
   const trimmed = name?.trim();
   if (
     trimmed &&
+    !MEDIA_KINDS.has(kind) &&
     !OPAQUE_FILE_NAME.test(trimmed) &&
     !SOURCE_REF_FILE_NAME.test(trimmed)
   ) {

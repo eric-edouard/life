@@ -470,3 +470,93 @@ test("capture-bridged-room-members-scoped: members are read for the rooms asked 
   expect(members([ROOM, other])).toEqual({ [other]: ["u2"], [ROOM]: ["u1"] });
   expect(members([])).toEqual({});
 });
+
+test("bridged-audio-is-a-voice-note: an m.audio message is audio for memory and the page, whatever type its bridge wrote and with no voice mark", () => {
+  const { archive, copy, event, reads, synapse } = setUp();
+  // Instagram's voice note: AAC in an MP4 it calls a video. Another bridge's: no type, no voice mark.
+  event("m.room.message", ANA, {
+    body: "audioclip-1-2.mp4",
+    info: { mimetype: "video/mp4" },
+    msgtype: "m.audio",
+    "org.matrix.msc3245.voice": {},
+    url: "mxc://life.local/voice1",
+  });
+  event("m.room.message", ANA, {
+    body: "note",
+    msgtype: "m.audio",
+    url: "mxc://life.local/voice2",
+  });
+  event("m.room.message", ANA, {
+    body: "clip.mp4",
+    info: { mimetype: "video/mp4" },
+    msgtype: "m.video",
+    url: "mxc://life.local/video1",
+  });
+  copy();
+  const messages = reads.page(ROOM, {}, 5);
+  expect(messages.map((m) => [m.kind, m.files[0]?.mime, m.text])).toEqual([
+    ["video", "video/mp4", ""],
+    ["voice", "audio/octet-stream", ""],
+    ["voice", "audio/mp4", ""],
+  ]);
+  expect(reads.fileOf(ROOM, messages[2]?.id ?? "", { file: 0 })).toMatchObject({
+    kind: "voice",
+    mime: "audio/mp4",
+  });
+  expect(
+    readBridged(networkNamed("line"), new Date(0), undefined, {
+      archive,
+      synapse,
+    }).map((e) => [e.files?.[0]?.mime, e.text])
+  ).toEqual([
+    ["audio/mp4", ""],
+    ["audio/octet-stream", ""],
+    ["video/mp4", ""],
+  ]);
+});
+
+test("file-name-is-no-words: a file's name is not its message's text, in the list, a quote's parent, a reaction or its versions; a caption stays", () => {
+  const { archive, copy, event, reads, synapse } = setUp();
+  const video = event("m.room.message", ANA, {
+    body: "AbCdEf123.mp4",
+    info: { mimetype: "video/mp4" },
+    msgtype: "m.video",
+    url: "mxc://life.local/video1",
+  });
+  event("m.reaction", ME, {
+    "m.relates_to": { event_id: video, key: "👍", rel_type: "m.annotation" },
+  });
+  const captioned = event("m.room.message", ANA, {
+    body: "look at this",
+    filename: "XyZ.jpg",
+    info: { mimetype: "image/jpeg" },
+    msgtype: "m.image",
+    url: "mxc://life.local/photo1",
+  });
+  event("m.room.message", ANA, {
+    body: "Invoice.pdf",
+    filename: "Invoice.pdf",
+    info: { mimetype: "application/pdf" },
+    msgtype: "m.file",
+    url: "mxc://life.local/doc1",
+  });
+  copy();
+  const [doc, photo, clip] = reads.page(ROOM, {}, 5);
+  expect([doc?.text, photo?.text, clip?.text]).toEqual([
+    "",
+    "look at this",
+    "",
+  ]);
+  expect(doc?.files[0]).toMatchObject({ kind: "file", name: "Invoice.pdf" });
+  expect(reads.versions(ROOM, clip?.id ?? "")).toEqual([]);
+  const [summary] = reads.chatList(new Date(0), new Date(T0 + 1e9));
+  expect(summary?.last.text).toBe("");
+  const read = readBridged(networkNamed("line"), new Date(0), undefined, {
+    archive,
+    synapse,
+  });
+  expect(read.find((e) => e.isReaction)?.reaction?.onText).toBe("");
+  expect(read.find((e) => e.id === idOf(streamOf(captioned)))?.text).toBe(
+    "look at this"
+  );
+});

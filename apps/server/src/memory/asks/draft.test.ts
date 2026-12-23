@@ -253,6 +253,8 @@ test("chat-file-shown-name: a UUID, hash or Life ref reads as its kind; a real f
     shownRecentFileNameOf("9b0383f5-c55b-47ce-a0cf-d6c93f2a1b2c.jpg", "photo")
   ).toBe("Photo");
   expect(shownRecentFileNameOf("a3f9c0d1e2b4a5f6c7d8.pdf", "pdf")).toBe("PDF");
+  expect(shownRecentFileNameOf("audioclip-1-2.mp4", "audio")).toBe("Audio");
+  expect(shownRecentFileNameOf("IMG_1.jpg", "photo")).toBe("Photo");
   expect(shownRecentFileNameOf("whatsapp:66810000099/0", "video")).toBe(
     "Video"
   );

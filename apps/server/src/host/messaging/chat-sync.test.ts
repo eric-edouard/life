@@ -30,6 +30,7 @@ import {
   applySyncAnswer,
   changedPass,
   expireTyping,
+  filesPass,
   freshenChannel,
   IMESSAGE_TYPING_EVERY_MS,
   imessageTypingPass,
@@ -87,6 +88,7 @@ function made(more: Partial<ChatSyncDeps> = {}) {
   const joins: string[] = [];
   const deps: ChatSyncDeps = {
     copyNowDir: join(dir, "copy-now"),
+    files: () => new Map(),
     imessageTyping: () => Promise.resolve(undefined),
     index: () => ({ isDone: true }),
     invited: () => ["!line-room", "!bot-dm", "!wa-room"],
@@ -749,4 +751,24 @@ describe("chat sync 14", (): void => {
     ]);
     db.close();
   });
+});
+
+test("voice-note-heard-tells-the-page: a note Life read since tells an open page to read again, a photo described or nothing new does not", () => {
+  const files = new Map<string, { madeBy?: unknown }>([["old", {}]]);
+  const m = made({ files: () => files });
+  const db = openChatChanges(m.deps.path);
+  try {
+    const seen = new Set(["old"]);
+    expect(filesPass(db, m.deps, seen)).toEqual(seen);
+    files.set("photo", { madeBy: { prompt: "p" } });
+    expect(filesPass(db, m.deps, seen)).toEqual(seen);
+    expect(rowsOf(m.deps.path)).toEqual([]);
+    files.set("note", {});
+    const now = filesPass(db, m.deps, seen);
+    expect(rowsOf(m.deps.path)).toEqual([{ changes: ["reread"], chat: null }]);
+    filesPass(db, m.deps, now);
+    expect(rowsOf(m.deps.path)).toHaveLength(1);
+  } finally {
+    db.close();
+  }
 });

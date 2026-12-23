@@ -24,6 +24,7 @@ const NAMED_JOB_TIMEOUTS = {
   // Its pass sends every page that waits: hours of them after an outage.
   "call-sound": HOUR / 2,
   "chat-sync.changed": undefined,
+  "chat-sync.files": undefined,
   "chat-sync.imessage-typing": undefined,
   "chat-sync.index": undefined,
   "chat-sync.reach": undefined,

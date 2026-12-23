@@ -66,7 +66,8 @@ test("a bridged chat keeps every version: the message, its edit, its deletion wi
   ).toEqual([
     ["see you at 9", false, "u1", false],
     ["ok", true, "me", false],
-    ["a.jpg", false, "u1", true],
+    // A photo sent with no caption: its file's name is no words of hers.
+    ["", false, "u1", true],
     ["here", false, "u1", false],
   ]);
   expect(read[0]?.chatName).toBe("Ana");

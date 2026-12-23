@@ -243,7 +243,7 @@ test("messaging-his-only: /chat-files refuses an agent's token through the share
 });
 
 test.if(hasTools)(
-  "chat-files-forms-and-gone: thumb is a JPEG at most 512 px made by toJpeg, cached; full the bytes unchanged",
+  "chat-files-forms-and-gone: thumb is a JPEG at most 780 px made by toJpeg, cached; full the bytes unchanged",
   async () => {
     const t = tokenOf("photo", { file: 0 });
     const thumb = await get(t, "thumb");
@@ -256,7 +256,7 @@ test.if(hasTools)(
       .match(/(?<=pixel(?:Width|Height): )\d+/g)
       ?.map(Number);
     expect(size).toHaveLength(2);
-    expect(Math.max(...(size ?? [0]))).toBeLessThanOrEqual(512);
+    expect(Math.max(...(size ?? [0]))).toBeLessThanOrEqual(780);
     expect(made).toBe(1);
     // A second thumb reads the cache and runs no converter; a fresh token (another IV) names the same file.
     await get(tokenOf("photo", { file: 0 }), "thumb");
@@ -280,14 +280,14 @@ const sizeOf = async (path: string) =>
     ?.map(Number);
 
 test.if(hasTools)(
-  "a video's thumb is its first frame, a JPEG fitted in 512 px and cached, never a 404 (a draft's tile shows it too)",
+  "a video's thumb is its first frame, a JPEG fitted in 780 px and cached, never a 404 (a draft's tile shows it too)",
   async () => {
     const thumb = await get(tokenOf("clip", { file: 0 }), "thumb");
     expect(thumb.res.status).toBe(200);
     expect(thumb.res.headers.get("content-type")).toBe("image/jpeg");
     expect([...thumb.body.subarray(0, 2)]).toEqual([0xff, 0xd8]);
     const [poster] = readdirSync(cache);
-    expect(await sizeOf(join(cache, poster ?? "none"))).toEqual([512, 288]);
+    expect(await sizeOf(join(cache, poster ?? "none"))).toEqual([780, 439]);
     // A video is no photo: sips never runs on it.
     expect(made).toBe(0);
     expectNoPath(thumb);

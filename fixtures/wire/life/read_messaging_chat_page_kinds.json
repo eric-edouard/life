@@ -62,7 +62,6 @@
         {
           "kind": "voice",
           "mime": "audio/ogg",
-          "name": "voice.ogg",
           "present": true,
           "size": 9000,
           "token": "cf_token"
@@ -87,7 +86,7 @@
       "text": "",
       "voice": {
         "durationMs": null,
-        "state": "pending",
+        "state": "unavailable",
         "transcript": null
       }
     },
@@ -238,7 +237,6 @@
         {
           "kind": "sticker",
           "mime": "application/octet-stream",
-          "name": "s.bin",
           "present": true,
           "token": "cf_token"
         }
@@ -278,7 +276,6 @@
         {
           "kind": "sticker",
           "mime": "application/x-tgsticker",
-          "name": "s.tgs",
           "present": true,
           "token": "cf_token"
         }
@@ -318,7 +315,6 @@
         {
           "kind": "sticker",
           "mime": "video/webm",
-          "name": "s.webm",
           "present": true,
           "token": "cf_token"
         }
@@ -358,7 +354,6 @@
         {
           "kind": "sticker",
           "mime": "image/webp",
-          "name": "s.webp",
           "present": true,
           "token": "cf_token"
         }
@@ -430,7 +425,6 @@
         {
           "kind": "photo",
           "mime": "image/jpeg",
-          "name": "IMG_1.jpg",
           "present": true,
           "size": 182000,
           "token": "cf_token"

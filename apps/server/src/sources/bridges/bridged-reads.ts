@@ -11,10 +11,12 @@ import {
   archiveDb,
   archivedMessageId,
   EXPORT_ROW,
+  FILES_OF_MESSAGE,
   LATEST_VERSIONS,
   latestVersionsOf,
   openArchiveReadOnly,
   readArchived,
+  wordsSqlOf,
 } from "../archive/archived";
 import {
   mediaOf,
@@ -24,6 +26,7 @@ import {
 import type { CallNotice, Network } from "../shared/networks";
 import { isWithin, sourceFile } from "../shared/normalize";
 import { CALL_CONTEXT, earlierCallNotices, withCalls } from "./bridged-calls";
+import { bridgedMimeOf } from "./bridged-details";
 
 /**
  * A version the readers take (alias `m`), given the homeserver's rooms: not what the bridge backfilled from before a
@@ -49,7 +52,7 @@ const collectNotice =
       notices.set(archivedMessageId(bridge, r.chat, r.id), call);
     }
     return {
-      files: withFiles ? bridgeFiles(r.files ?? null, bridge) : [],
+      files: withFiles ? bridgeFiles(r, bridge) : [],
     };
   };
 
@@ -82,7 +85,7 @@ function readBridgedReactions(
       [string, string | null] | [string, string | null, string]
     >(
       `select r.eventId, r.chat, r.sender, r.fromMe, r.at, r.key, m.id as onId,
-       case when m.deleted then null else m.text end as onText, case when m.fromMe then 'me' else m.sender end as onSender, m.chatName
+       case when m.deleted then null else ${wordsSqlOf("m.text", FILES_OF_MESSAGE)} end as onText, case when m.fromMe then 'me' else m.sender end as onSender, m.chatName
      from reactions r
        left join reactions rem on rem.chat = r.chat and rem.eventId = r.eventId and rem.removed = 1
        left join messages m on m.chat = r.chat and m.eventId = r.onEventId
@@ -211,7 +214,10 @@ export function readBridged(
   }
 }
 
-function bridgeFiles(files: string | null, bridge: string) {
+function bridgeFiles(
+  { files, type }: { files?: string | null; type: string },
+  bridge: string
+) {
   return (
     JSON.parse(files ?? "[]") as {
       fileName?: string;
@@ -221,7 +227,7 @@ function bridgeFiles(files: string | null, bridge: string) {
     }[]
   ).map((f) =>
     sourceFile({
-      mime: f.mimeType,
+      mime: bridgedMimeOf(type, f.mimeType),
       name: f.fileName,
       // An imported file has its copy's path; the bridge's are in the homeserver's media.
       path: f.path ?? mediaOf(f.id),
