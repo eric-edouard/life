@@ -51,16 +51,22 @@ private struct VoiceOffer: View {
     @State private var status: OwnerVoiceState.Invitation?
     @State private var skipped = false
     @State private var canRecord = true
+    @State private var zoomScope: UUID = .init()
 
     private var isOpen: Bool {
-        door.modals.contains { if case .settings(.ownerVoice) = $0.what { true } else { false } }
+        door.shown.contains { page in
+            switch page.what {
+            case .settings(.ownerVoice), .settingsPage(.ownerVoice): true
+            default: false
+            }
+        }
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             let isThinOffer = sync.voiceChecks.isThin
             let offersSetup =
-                !skipped && !isOpen && status == .offer
+                !skipped && status == .offer
                 && (sync.voiceChecks.hasProfile == false || isThinOffer)
             if offer.hasPendant && !isThinOffer && (isOnboarding || offersSetup) {
                 Text("Ask with “Hey Life”").font(.heading)
@@ -76,9 +82,8 @@ private struct VoiceOffer: View {
                         .font(.line).foregroundStyle(Palette.muted)
                     HStack {
                         Button("Review clips") {
-                            status = nil
-                            door.open(.settings(.ownerVoice))
-                        }.buttonStyle(.pill(.filled, size: .row))
+                            openVoice()
+                        }.buttonStyle(.pill(.filled, size: .row)).pageZoomSource(zoomID(zoomScope))
                         Button(UICopy.skip) { skipInvitation() }.buttonStyle(.pill(.quiet, size: .row))
                             .onAppear { reportOffer("offered") }
                     }
@@ -90,9 +95,8 @@ private struct VoiceOffer: View {
                     }
                     HStack {
                         Button(offer.hasPendant ? "Set up instant feedback" : "Set up") {
-                            status = nil
-                            door.open(.settings(.ownerVoice))
-                        }.buttonStyle(.pill(.filled, size: .row))
+                            openVoice()
+                        }.buttonStyle(.pill(.filled, size: .row)).pageZoomSource(zoomID(zoomScope))
                         Button(UICopy.skip) { skipInvitation() }.buttonStyle(.pill(.quiet, size: .row))
                             .onAppear { reportOffer("offered") }
                     }
@@ -106,6 +110,17 @@ private struct VoiceOffer: View {
         }
         .onAppear { skipped = VoiceSetupSkipped.isSkipped(server: offer.dismissalID) }
         .task(id: scene == .active && !skipped && !isOpen) { await pollOwnerVoiceNeeded() }
+    }
+
+    /// First setup has no tab to push on, so there it is a sheet. Elsewhere the offer stays under the page, which closes
+    /// back into its button.
+    private func openVoice() {
+        if isOnboarding {
+            status = nil
+            door.open(.settings(.ownerVoice))
+        } else {
+            door.openSettings(.ownerVoice, zoomFrom: zoomID(zoomScope))
+        }
     }
 
     private func reportOffer(_ state: String) {

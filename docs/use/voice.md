@@ -54,6 +54,10 @@ Closing it during setup returns you to the same page. You can try again if you h
 
 On your iPhone:
 
+In **Voice recognition** you can record on the spot: tap **Record your voice**, talk for at least 10 seconds, then
+tap **Stop**. Play it back, and choose **That’s me** to send it to your computer, or **Delete recording**. If Life
+has clips to check, play each one and choose **That’s me** or **Not me**. **Record with your pendant** opens these steps:
+
 1. Wear your pendant as usual. Tap **Start with pendant** and wait for **Speak now**. Life syncs first so older audio stays out of the sample.
    You can also choose the iPhone microphone. In a quiet spot, read the whole phrase at your usual pace. Tap **Stop** or wait 20 seconds.
 2. Tap **Play sample**. If you hear someone else, choose **Record again**. **Cancel** discards the setup clip.

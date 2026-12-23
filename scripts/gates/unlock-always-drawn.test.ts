@@ -19,6 +19,6 @@ test("Unlock is drawn in every state, locked or not", () => {
   expect(body).not.toMatch(/\b(?:if|switch|guard)\b/);
   // On the page only the computer's own power decides, never Unlock's state or the lock.
   expect(codeOf("ComputerPage.swift")).toMatch(
-    /else if state\.power == \.awake \{\s*GlassEffectContainer \{\s*HStack\([^{]*\{\s*UnlockRoundKey\(/
+    /if state\.power == \.awake \{\s*GlassEffectContainer \{\s*HStack\([^{]*\{\s*UnlockRoundKey\(/
   );
 });

@@ -20,12 +20,16 @@ import Testing
         }
     }
 
+    nonisolated private static let noon = Date(timeIntervalSince1970: 1_800_000_000)
+    /// Awake, open, on and a Mac: only the stills decide.
+    private static let open = ComputerStills.Known(isAwake: true, isLocked: false, isOn: true, givesStills: true)
+
     /// The page in front until its answers are in, then left.
     private func visit(_ answers: [ComputerScreen.Still?]) async -> (ComputerStills, FakeComputer, Clock) {
         let api = FakeLife()
         api.computer.answerStills(answers)
         let clock = Clock(pauses: answers.count - 1)
-        let stills = ComputerStills { try await clock.wait($0) }
+        let stills = ComputerStills(wait: { try await clock.wait($0) }, now: { Self.noon })
         let page = Task { await stills.watch(api) }
         while clock.waits.count < answers.count { await Task.yield() }
         page.cancel()
@@ -77,9 +81,69 @@ import Testing
     func anAnswerThatAskingCannotChangeEndsTheAsking(why: ComputerScreen.Ending) async {
         let api = FakeLife()
         api.computer.answerStills([.nothing(why)])
-        let stills = ComputerStills { _ in Issue.record("asked to wait") }
+        let stills = ComputerStills(wait: { _ in Issue.record("asked to wait") })
         await stills.watch(api)
         #expect(stills.why == why)
         #expect(api.computer.stillsAsked == 1)
+    }
+
+    @Test func thePictureIsLiveThenSaysWhenItWasLastSeen() async {
+        #expect(ComputerStills().shown(Self.open) == .first)
+        let (live, _, _) = await visit([.picture(Data([1]))])
+        #expect(live.shown(Self.open) == .live)
+        var gone = Self.open
+        (gone.isAwake, gone.isLocked, gone.isOutOfReach) = (nil, nil, true)
+        #expect(live.shown(gone) == .lost(lastSeen: Self.noon), "the link dropped")
+        let (failed, _, _) = await visit([.picture(Data([1])), nil])
+        #expect(failed.shown(Self.open) == .lost(lastSeen: Self.noon))
+        failed.forget()
+        #expect(failed.shown(gone) == .lost(lastSeen: nil), "no time without a picture")
+        let (never, _, _) = await visit([nil])
+        #expect(never.shown(Self.open) == .lost(lastSeen: nil))
+    }
+
+    @Test(
+        arguments: [
+            (ComputerScreen.Ending.locked, ComputerStills.Shown.locked), (.permission, .notAllowed),
+            (.noDisplay, .displayOff),
+            (.off, .off), (.unsupported, .drawn), (.revoked, .drawn),
+        ] as [(ComputerScreen.Ending, ComputerStills.Shown)])
+    func aRefusalShowsItsReason(why: ComputerScreen.Ending, shown: ComputerStills.Shown) async {
+        let api = FakeLife()
+        api.computer.answerStills([.nothing(why)])
+        let stills = ComputerStills(wait: { _ in throw CancellationError() })
+        await stills.watch(api)
+        #expect(stills.shown(Self.open) == shown)
+    }
+
+    @Test(arguments: [
+        ComputerStills.Known(isAwake: true, isLocked: false, isOn: false, givesStills: true),
+        ComputerStills.Known(isAwake: false, isOn: true, givesStills: true),
+    ])
+    func turnedOffOrAsleepItsPictureGoesForGood(gone: ComputerStills.Known) async {
+        let (stills, _, _) = await visit([.picture(Data([1])), .picture(Data([2]))])
+        stills.learn(gone)
+        #expect(stills.picture == nil && stills.before == nil && stills.seenAt == nil)
+        stills.learn(Self.open)
+        #expect(stills.shown(Self.open) == .first)
+    }
+
+    @Test func aDroppedLinkKeepsThePictureWithItsTime() async {
+        let (stills, _, _) = await visit([.picture(Data([1]))])
+        stills.learn(ComputerStills.Known(isOutOfReach: true, isOn: true, givesStills: true))
+        #expect(stills.picture == Data([1]))
+    }
+
+    @Test func whatThePageKnowsComesBeforeAnyPicture() async {
+        let (stills, _, _) = await visit([.picture(Data([1]))])
+        typealias Known = ComputerStills.Known
+        #expect(stills.shown(Known(isAwake: false, isOn: true, givesStills: true)) == .asleep)
+        #expect(stills.shown(Known(isAwake: true, isLocked: true, isOn: true, givesStills: true)) == .locked)
+        #expect(stills.shown(Known(isAwake: true, isLocked: false, isOn: false, givesStills: true)) == .off)
+        // Windows gives none, and its switch still says so.
+        #expect(stills.shown(Known(isAwake: true, isOn: true)) == .drawn)
+        #expect(stills.shown(Known(isAwake: true, isOn: false)) == .off)
+        #expect(stills.shown(Known(isAwake: true)) == .drawn)
+        #expect(stills.shown(Known()) == .unknown)
     }
 }

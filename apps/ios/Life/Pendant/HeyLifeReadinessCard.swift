@@ -10,6 +10,7 @@ struct HeyLifeReadinessCard: View {
     let model: HeyLifeReadinessModel
     var isActionBusy = false
     var onAction: ((HeyLifeReadinessModel.Blocker) -> Void)?
+    @Environment(\.pageID) private var pageID: UUID?
 
     var body: some View {
         Group {
@@ -28,6 +29,7 @@ struct HeyLifeReadinessCard: View {
                     if let actionTitle = blocker.actionTitle {
                         Button(actionTitle) { onAction?(blocker) }
                             .buttonStyle(.pill(.filled, size: .compact, isBusy: isActionBusy, isCompactWidth: true))
+                            .pageZoomSource(Self.zoomID(pageID))
                             .accessibilityIdentifier("heyLife.readiness.action")
                     }
                 }
@@ -48,4 +50,7 @@ struct HeyLifeReadinessCard: View {
         }
         .accessibilityIdentifier("heyLife.readiness.card")
     }
+
+    /// The action's button, on its page.
+    internal static func zoomID(_ page: UUID?) -> String { "heyLife.readiness.\(page?.uuidString ?? "")" }
 }

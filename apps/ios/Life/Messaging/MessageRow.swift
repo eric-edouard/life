@@ -374,7 +374,7 @@ struct MessageRow: View {
         }
         if messaging.isUnpairedToSend {
             acts.insert(
-                .init(title: PhoneCopy.pairAgainToSend) { door.open(.settings(.phone(.pair))) }, at: 0)
+                .init(title: PhoneCopy.pairAgainToSend) { door.openSettings(.phone(.pair)) }, at: 0)
         }
         if !message.text.isEmpty {
             acts.append(.init(title: GlanceCopy.copy, mark: .copy) { UIPasteboard.general.string = message.text })

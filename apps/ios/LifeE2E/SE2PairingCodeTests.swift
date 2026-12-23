@@ -7,7 +7,7 @@ import XCTest
         launch("SE2")
         tap("thread.settings")
         tap(AID.settingsArea("computer"))
-        tap(AID.settingsMore("computer"))
+        tap(AID.connectionAndSetup)
         tap(AID.settingsSection("devicesAndPairing"))
         tap(AID.pairingCodeMint)
         let codeValue: XCUIElement = element(AID.pairingCodeValue)

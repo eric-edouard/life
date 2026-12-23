@@ -1,0 +1,272 @@
+{
+  "id": "agent-work",
+  "label": "How an agent works and waits",
+  "summary": "An agent works in separate runs, called turns. Between them no model runs: code waits for an event, a date or the owner.",
+  "details": "The owner can give work to an agent and forget about it. The agent reads what it needs, reports, and continues days later when an answer arrives or a date comes.\n\nKeeping a model running for days would be slow and expensive, and a restart would lose the work. So work is cut into turns. At the end of a turn the agent finishes, or states what it waits for. Code stores this and checks for it at no model cost.\n\nLife does not run the models itself. It includes its own copy of the T3 server, which starts Claude Code, Codex or Pi with the owner's own accounts. The agent service is off until setup turns it on. An agent has one turn at a time, and Life starts at most 3 turns in each check, every 5 seconds.",
+  "product": [
+    "agents.registered",
+    "agents.delegation",
+    "agents.tools",
+    "agents.providers",
+    "commitments.waits",
+    "ask.conversation"
+  ],
+  "technical": [
+    "host.agents.main",
+    "host.agents.wakes",
+    "host.agents.work",
+    "host.agents.runtime",
+    "host.agents.tools",
+    "host.agents.registry"
+  ],
+  "steps": [
+    {
+      "id": "ask-life",
+      "label": "Ask Life session",
+      "runs": "computer",
+      "summary": "Answers the owner in one continuing conversation, and gives longer work to a registered agent.",
+      "details": "This session starts a turn only on the owner's words. After a turn that ended well, it stays loaded for 20 minutes, so that the next question starts faster. It stays loaded only if nothing in it could still act by itself. Later, the same conversation is loaded again, which takes longer.\n\nA new session starts when the old one is lost, full, or may contain words the owner deleted. It then receives the last 12 exchanges and the open work.\n\nOther agents and read-only turns are always unloaded after a turn.",
+      "code": [
+        "apps/server/src/agent-service/main-session/main-session.ts",
+        "apps/server/src/agent-service/runtimes/t3/t3-warm-session.ts",
+        "apps/server/src/agent-service/main-session/main-session-fresh.ts"
+      ],
+      "see": "answer"
+    },
+    {
+      "id": "matter-news",
+      "label": "News of a matter",
+      "runs": "computer",
+      "summary": "Offers new work to an agent when a matter opens or changes, if the owner's settings allow it.",
+      "details": "A model has already judged the news, and code has checked whether an agent may start.",
+      "code": [
+        "apps/server/src/agent-service/wakes/arrival-route.ts",
+        "apps/server/src/agent-service/wakes/wake-due.ts"
+      ],
+      "see": "attention"
+    },
+    {
+      "id": "assignment",
+      "label": "Assignment",
+      "runs": "stored",
+      "summary": "Stores one piece of work, the agent that has it, and the words that started it.",
+      "details": "An agent is a name, an AI provider, a model and a short description of its role. It can have several assignments.\n\nCode chooses the agent: the one the owner named, a coding agent for a code project, the last agent that worked on the matter, or else the first available. If the owner excluded a provider for a project, that provider is not used.",
+      "code": [
+        "apps/server/src/agent-service/assignments/assignment-writes.ts",
+        "apps/server/src/agent-service/assignments/first-turns.ts",
+        "apps/server/src/records/registered-agent.ts"
+      ]
+    },
+    {
+      "id": "move",
+      "label": "Move to another agent",
+      "runs": "owner",
+      "summary": "Gives a matter to another agent, or changes the AI provider of an agent, on the owner's word.",
+      "details": "A running turn has 10 minutes to finish, then it is stopped. The new session is told what was moved and where the files are. The full history of the old session is not copied.\n\nIf the first turn does not begin within 30 minutes, the change is undone. Life never moves an agent's work to another provider by itself. Only the Ask Life session can use a backup account at a usage limit, if the owner confirmed one.",
+      "code": [
+        "apps/server/src/agent-service/moves/agent-moves.ts",
+        "apps/server/src/agent-service/moves/moved-lines.ts"
+      ]
+    },
+    {
+      "id": "claim",
+      "label": "Turn reserved",
+      "runs": "stored",
+      "summary": "Records the turn and the events given to it in one write, before the agent starts.",
+      "details": "This record prevents two turns of the same agent at once. After a crash, it also shows which events the agent had received.\n\nThe owner's answers go first, then new assignments, then the work due longest. Access is decided again for each turn.",
+      "code": [
+        "apps/server/src/agent-service/agent-turns/run-agent-turn.ts",
+        "apps/server/src/agent-service/store/turn-writes.ts",
+        "apps/server/src/agent-service/wakes/wake-due.ts"
+      ],
+      "see": "agent-limits"
+    },
+    {
+      "id": "context",
+      "label": "Context for the turn",
+      "runs": "computer",
+      "summary": "Gives the agent the matter as it is now, the owner's words, its notes, and what happened since.",
+      "details": "The agent receives the goal, next step, people, earlier requests to the owner and its working notes. The owner's standing instructions are sent again at each turn.\n\nNews is given as facts: who wrote, when, and in which chat. The words of a message are not passed on as an instruction. The agent opens them itself, as data.",
+      "code": [
+        "apps/server/src/agent-service/assignments/agent-packet.ts",
+        "apps/server/src/agent-service/assignments/packet-records.ts",
+        "apps/server/src/agent-service/wakes/wake-due.ts"
+      ]
+    },
+    {
+      "id": "turn",
+      "label": "Turn on the T3 server",
+      "runs": "computer",
+      "summary": "Runs the agent on the owner's computer, with the owner's own AI account and Life's tools.",
+      "details": "Life starts its own T3 server, reachable only from the same computer. The agent program runs there, while the model answers from the chosen provider.\n\nThe agent can search memory, read chats, write notes, submit a request to the owner, and give part of the work to helper agents. The turn stays open until every helper has answered.\n\nNews that arrives meanwhile is added to the running turn. If the owner writes, the agent must read those words before it can finish.",
+      "code": [
+        "apps/server/src/agent-service/runtimes/t3/t3-server.ts",
+        "apps/server/src/agent-service/runtimes/t3/t3-turn.ts",
+        "apps/server/src/agent-service/registered-agent-tools/agent-tool-mcp.ts",
+        "apps/server/src/agent-service/wakes/steer-running-turns.ts"
+      ],
+      "see": "agent-limits"
+    },
+    {
+      "id": "recovery",
+      "label": "Failure and restart",
+      "runs": "computer",
+      "summary": "Closes a turn that was cut, keeps its events, and tries again without starting twice.",
+      "details": "A turn that does not begin within 5 minutes is stopped. A failed turn is tried again after 5, 10 and 20 minutes. An event is given to at most 4 turns that began, so a bad event cannot repeat forever.\n\nAfter a restart, a cut turn does not count as a failure and its events are still waiting. An interrupted Ask Life request is not repeated by itself, because part of it may already be done. The owner is told and can tap Continue.",
+      "code": [
+        "apps/server/src/agent-service/agent-turns/recover-agent-turns.ts",
+        "apps/server/src/agent-service/agent-turns/settle-agent-turn.ts"
+      ]
+    },
+    {
+      "id": "end",
+      "label": "End of the turn",
+      "runs": "computer",
+      "summary": "Checks that the agent either finished or said what it waits for, and reminds it once if not.",
+      "details": "Without an answer to the reminder, work that has no matter waits 24 hours. Work on a matter is released: the matter stays open and keeps its own waiting conditions.\n\nWaiting for the owner's answer to a request is also a valid end.",
+      "code": [
+        "apps/server/src/agent-service/agent-turns/settle-agent-turn.ts",
+        "apps/server/src/agent-service/registered-agent-tools/work-tools.ts"
+      ]
+    },
+    {
+      "id": "report",
+      "label": "Result reported",
+      "runs": "phone",
+      "summary": "Shows the result once in the conversation, with one notification, or returns it to the agent that asked.",
+      "details": "The result belongs to the assignment. When the agent finishes, the assignment closes and starts no further turn.",
+      "code": [
+        "apps/server/src/agent-service/main-session/handed-work-results.ts",
+        "apps/server/src/agent-service/store/handed-results.ts"
+      ]
+    },
+    {
+      "id": "waiting",
+      "label": "Waiting conditions",
+      "runs": "stored",
+      "summary": "Stores up to 20 events to wait for, an end date within a year, and the reason.",
+      "details": "An agent can wait for a message from a person or chat, the end of a call, words in a recorded conversation, a payment, an arrival at a place, or another agent's result. The end date is required, so no work waits forever.\n\nPayments and places work only when the owner has connected those sources. Life can wait for an arrival, not for a departure.",
+      "code": [
+        "apps/server/src/records/registered-agent.ts",
+        "apps/server/src/events/wait-filters.ts",
+        "apps/server/src/events/event-channels.ts"
+      ]
+    },
+    {
+      "id": "event",
+      "label": "Event or date",
+      "runs": "computer",
+      "summary": "Compares new events with the conditions, without a model, and decides when the next turn is due.",
+      "details": "The owner's answer, words or requested change make a turn due immediately. For other events, code waits until nothing new came for 60 seconds, 10 minutes at most, and normally leaves 10 minutes after the last turn. Several messages then cause one turn.\n\nIf the owner is handling the matter, only the owner's words start a turn.",
+      "code": [
+        "apps/server/src/agent-service-reads/wake-policy.ts",
+        "apps/server/src/agent-service/wakes/wake-rule.ts",
+        "apps/server/src/agent-service/wakes/agent-service-polls.ts"
+      ]
+    }
+  ],
+  "lines": [
+    {
+      "from": "ask-life",
+      "to": "assignment",
+      "label": "work given by the owner"
+    },
+    {
+      "from": "matter-news",
+      "to": "assignment",
+      "label": "work that may start"
+    },
+    {
+      "from": "move",
+      "to": "claim",
+      "label": "new agent or provider"
+    },
+    {
+      "from": "assignment",
+      "to": "claim",
+      "label": "first turn due"
+    },
+    {
+      "from": "claim",
+      "to": "context",
+      "label": "turn and its events"
+    },
+    {
+      "from": "context",
+      "to": "turn",
+      "label": "what the agent must know"
+    },
+    {
+      "from": "turn",
+      "to": "recovery",
+      "label": "crash or failure"
+    },
+    {
+      "from": "turn",
+      "to": "end",
+      "label": "agent has stopped"
+    },
+    {
+      "from": "end",
+      "to": "report",
+      "label": "finished"
+    },
+    {
+      "from": "end",
+      "to": "waiting",
+      "label": "waits for something"
+    },
+    {
+      "from": "waiting",
+      "to": "event",
+      "label": "conditions and date"
+    },
+    {
+      "from": "event",
+      "to": "claim",
+      "label": "next turn due"
+    }
+  ],
+  "walk": [
+    {
+      "step": "ask-life",
+      "note": "The owner asks Life to find a date for a dinner with Mia and Tom."
+    },
+    {
+      "step": "assignment",
+      "note": "The session gives this work to a registered agent, with the owner's own words."
+    },
+    {
+      "step": "claim",
+      "note": "The agent has no other turn running, so its first turn is recorded and starts."
+    },
+    {
+      "step": "context",
+      "note": "It receives the request, who Mia and Tom are, and the owner's rules."
+    },
+    {
+      "step": "turn",
+      "note": "It reads the calendar and submits two drafts for the owner's approval. The owner sends both."
+    },
+    {
+      "step": "end",
+      "note": "The agent states that it waits for a message from Mia or Tom, until Friday."
+    },
+    {
+      "step": "waiting",
+      "note": "The conditions are stored. No model runs, and a restart of the computer changes nothing."
+    },
+    {
+      "step": "event",
+      "note": "Mia answers, then Tom, within a minute. Code matches both messages and makes one turn due."
+    },
+    {
+      "step": "claim",
+      "note": "The next turn is reserved with both events."
+    },
+    {
+      "step": "context",
+      "note": "The agent is told who wrote and where. It continues with its earlier notes and later reports the date that suits everyone."
+    }
+  ]
+}

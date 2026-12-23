@@ -246,7 +246,7 @@ const checks: Record<string, () => void> = {
     expect(rootView).toContain(
       ".toolbarVisibility(systemTabBar, for: .tabBar)"
     );
-    // The gallery is in Settings → Computer → More → Developer, never in the thread's top bar.
+    // The gallery is in Settings → Computer → Connection and setup → Developer, never in the thread's top bar.
     expect(rootView).not.toContain("galleryButton");
     const bar = app("Root/CompactTabBar");
     // The system bar's own lens (flat at rest, glass in motion), bare: no glass of Life's behind or under the icons.

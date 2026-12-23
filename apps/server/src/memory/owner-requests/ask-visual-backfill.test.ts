@@ -1,11 +1,17 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setSystemTime, spyOn, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { clock, DAY, MIN } from "../../core/clock";
+import * as models from "../../models/llm";
+import * as voices from "../../voice-server/voice-server-speakers";
 import { findRef, readsOnce } from "../lookups/find-refs";
+import { ownerRequestsAndKeyNow } from "../needs-owner/owner-request-model";
+import { submitOwnerRequest } from "../needs-owner/submit-owner-request";
 import {
   allowedCardRefsOf,
+  backfillOpenAskVisuals,
   sanitizeBackfilledVisual,
 } from "./ask-visual-backfill";
 import {
@@ -13,9 +19,11 @@ import {
   isAskVisualBackfillEligible,
   readCachedAskVisual,
   readCachedAskVisualEntry,
+  ASK_VISUALS_DIR,
   writeCachedAskVisual,
 } from "./ask-visual-cache";
 import type { AskVisualCandidate } from "./ask-visual-cache";
+import { OWNER_REQUESTS } from "./submitted-request-events";
 
 const sampleCard: AskVisualCandidate = {
   context: "Check [invoice](life:msg:whatsapp|ok) for €600.",
@@ -157,4 +165,74 @@ describe("ask-visual-cache & backfill hygiene", () => {
       rmSync(dir, { force: true, recursive: true });
     }
   });
+});
+
+const submit = (title: string) =>
+  submitOwnerRequest("planner", {
+    context: "The quote went from €500 to €600.",
+    deadline: new Date(clock().getTime() + DAY).toISOString(),
+    links: [],
+    onSilence: "ok",
+    options: [
+      { id: "ok", label: "OK" },
+      { id: "no", label: "No" },
+    ],
+    question: "Proceed?",
+    title,
+  });
+const noRefs = () => () => Promise.resolve({ found: false });
+const cleanUp = () => {
+  rmSync(OWNER_REQUESTS, { force: true });
+  rmSync(ASK_VISUALS_DIR, { force: true, recursive: true });
+};
+
+// 23 Dec 2026: a card's visual was drawn only at the host's next start, and one drawn late never reached the phone.
+test("a visual drawn after its card was read gives the list a new key and shows on the card", async () => {
+  const queue = spyOn(voices, "readNamingQueue").mockResolvedValue([]);
+  const ask = spyOn(models, "askOnce").mockResolvedValue({
+    visual: { fallback: "€600", html: '<div class="card">€600</div>' },
+  });
+  try {
+    cleanUp();
+    await submit("Late visual");
+    const before = await ownerRequestsAndKeyNow(null);
+    expect(before.requestsForOwner[0]?.visual).toBeNull();
+
+    expect((await backfillOpenAskVisuals(noRefs)).generated).toBe(1);
+    const after = await ownerRequestsAndKeyNow(null);
+    expect(after.key).not.toBe(before.key);
+    expect(after.requestsForOwner[0]?.visual?.html).toContain("€600");
+
+    // Drawn once: the next pass asks nothing.
+    await backfillOpenAskVisuals(noRefs);
+    expect(ask).toHaveBeenCalledTimes(1);
+  } finally {
+    cleanUp();
+    ask.mockRestore();
+    queue.mockRestore();
+  }
+});
+
+test("a card whose drawing keeps failing is asked twice, five minutes apart, then left as text", async () => {
+  const ask = spyOn(models, "askOnce").mockRejectedValue(
+    new Error("no answer")
+  );
+  try {
+    cleanUp();
+    await submit("Failing visual");
+    const start = clock().getTime();
+    await backfillOpenAskVisuals(noRefs);
+    // The card's next line starts another pass at once: too soon to try again.
+    await backfillOpenAskVisuals(noRefs);
+    expect(ask).toHaveBeenCalledTimes(1);
+    for (const minutes of [6, 12]) {
+      setSystemTime(new Date(start + minutes * MIN));
+      await backfillOpenAskVisuals(noRefs);
+    }
+    expect(ask).toHaveBeenCalledTimes(2);
+  } finally {
+    setSystemTime();
+    cleanUp();
+    ask.mockRestore();
+  }
 });

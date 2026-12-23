@@ -8,12 +8,13 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.ericedouard.life.Store
-import com.ericedouard.life.SyncService
 import com.ericedouard.life.settings.PhoneSettings.Companion.ANDROID_SYNC_ON
 import com.ericedouard.life.settings.SettingSave
 import com.ericedouard.life.settings.SettingsModel
 import com.ericedouard.life.settings.isOn
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -77,10 +78,18 @@ class SyncSwitch(
         /** For `activity`, made in its `onCreate`: a permission request is registered before the activity starts. */
         fun of(activity: ComponentActivity, store: Store): SyncSwitch {
             lateinit var permissions: ActivityResultLauncher<Array<String>>
-            val service = Intent(activity, SyncService::class.java)
             val sync = SyncSwitch(
                 store.pendant, store.settingsModel, store.scope,
-                start = { activity.startForegroundService(service) }, stop = { activity.stopService(service) },
+                start = {
+                    SyncService.start(activity)
+                    UploadWorker.start(activity, now = true)
+                },
+                stop = {
+                    activity.stopService(Intent(activity, SyncService::class.java))
+                    UploadWorker.stop(activity)
+                    store.pendantAlerts.forget()
+                    store.reach.forget()
+                },
                 askPermissions = {
                     permissions.launch(
                         arrayOf(
@@ -94,8 +103,24 @@ class SyncSwitch(
                 // Notifications are optional: the service runs without its notification showing.
                 sync.answered(it[Manifest.permission.BLUETOOTH_SCAN] == true && it[Manifest.permission.BLUETOOTH_CONNECT] == true)
             }
-            activity.lifecycle.addObserver(LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_DESTROY) sync.release() })
+            activity.lifecycle.addObserver(LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_START) cameForward(activity, store)
+                if (event == Lifecycle.Event.ON_DESTROY) sync.release()
+            })
             return sync
+        }
+
+        /** Android may have ended the service, or held an upload back: the app in front is the surest moment for both. What
+         * waits is counted from the files: with sync off, nothing else does. An alert he just acted on goes too. */
+        private fun cameForward(activity: ComponentActivity, store: Store) {
+            SyncService.start(activity)
+            UploadWorker.start(activity, now = true)
+            store.scope.launch(Dispatchers.IO) {
+                store.pendant.status.update { it.copy(queued = store.outbox.count) }
+                if (!SyncService.mayRun(activity)) store.pendantAlerts.phoneLetGo()
+                store.pendantAlerts.phoneStorage(activity.filesDir.usableSpace)
+                if (store.outbox.hasRoom()) store.pendantAlerts.saved(true)
+            }
         }
     }
 }

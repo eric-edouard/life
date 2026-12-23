@@ -84,6 +84,15 @@ export const missingOf = (d: Descriptor) =>
 const hasFirstCopyOf = (d: Descriptor) =>
   d.store?.hasFirstCopy?.() ?? missingOf(d) === undefined;
 
+/**
+ * Where a source's count is kept, and how long: an hour, but one taken before its first copy is done is kept apart and
+ * for 10 s, so it never stands for the whole. Every reader of `Descriptor.holding` caches it here.
+ */
+export const holdingCacheOf = (d: Descriptor) =>
+  d.store === undefined || hasFirstCopyOf(d)
+    ? { key: `holding:${d.name}`, ms: 60 * MIN }
+    : { key: `holding:${d.name}:first`, ms: 10_000 };
+
 /** Every source's newest item (`Descriptor.newest`), each read by its own module. */
 const newestOf = async () =>
   new Map(
@@ -127,11 +136,6 @@ export async function readNetworkIntegrationReads(now: Date) {
             !d.bridge && on.has(d.name) ? (d.storeAbsent?.() ?? false) : false,
           ])
         ),
-        uncopied: new Set(
-          keptStores()
-            .filter((d) => !hasFirstCopyOf(d))
-            .map((d) => d.name as string)
-        ),
       };
     }),
   ]);
@@ -171,10 +175,9 @@ export type IntegrationReads = Awaited<ReturnType<typeof readIntegrationReads>>;
  */
 export type FactReads = Omit<
   Awaited<ReturnType<typeof readNetworkIntegrationReads>>,
-  "storeAbsent" | "uncopied"
+  "storeAbsent"
 > & {
   storeAbsent?: Map<string, boolean>;
-  uncopied?: Set<string>;
 } & Partial<Pick<IntegrationReads, "google" | "life" | "turn">>;
 
 /** What a source takes as an integration: its own terms', then its bridge's (its keys, its sign-in). */
@@ -636,13 +639,20 @@ const uncopiedSince = new Map<string, number>();
 export const uncopiedSourcesOf = (
   sources: readonly Descriptor[],
   reads: Pick<IntegrationReads, "failingStores"> & FactReads,
-  since = uncopiedSince
-): string[] =>
-  sources
+  since = uncopiedSince,
+  hasFirstCopy = hasFirstCopyOf
+): string[] => {
+  // Turned off since: turned on again, it waits anew.
+  for (const name of since.keys()) {
+    if (!sources.some((d) => d.name === name)) {
+      since.delete(name);
+    }
+  }
+  return sources
     .filter((d) => {
       const isWaiting =
         networkOf(d) === undefined &&
-        reads.uncopied?.has(d.name) === true &&
+        !hasFirstCopy(d) &&
         !reads.failingStores.has(d.name) &&
         requirementsOf(d).every((x) => isDoneOf(x, d.name, reads));
       if (!isWaiting) {
@@ -654,22 +664,19 @@ export const uncopiedSourcesOf = (
       return reads.t - from < FIRST_COPY_WAIT_MS;
     })
     .map((d) => d.name);
+};
 
-/** What each ready source holds. One whose first copy isn't done (`uncopied`) is read afresh, never kept for an hour. */
-const holdingSourcesOf = (
-  uncopied: ReadonlySet<string>
-): {
+/** What each ready source holds. */
+const holdingSourcesOf = (): {
   hasPendingHoldings: boolean;
   holdingSources: HoldingSource[];
 } => {
   let hasPendingHoldings = false;
   const holdingSources: HoldingSource[] = readySources().map((d) => {
-    const isGrowing = uncopied.has(d.name);
     const state = d.holding
       ? cachedNonBlockingState<Holding | undefined>({
           fallback: undefined,
-          key: `holding:${d.name}${isGrowing ? ":first" : ""}`,
-          ms: isGrowing ? 10_000 : 60 * MIN,
+          ...holdingCacheOf(d),
           read: () => d.holding?.() ?? undefined,
           retryNullAfter: 10_000,
         })
@@ -714,8 +721,7 @@ export const offHoldingsOf = (
       }
       const archived = cachedNonBlockingState<Holding | undefined>({
         fallback: undefined,
-        key: `holding:${d.name}`,
-        ms: 60 * MIN,
+        ...holdingCacheOf(d),
         read: () => d.holding?.() ?? undefined,
         retryNullAfter: 10_000,
       }).value;
@@ -892,11 +898,10 @@ export async function integrationsNow(
       readPayments(now),
       readVoiceStatusFor(deps),
     ]);
-  const { hasPendingHoldings, holdingSources } = holdingSourcesOf(
-    reads.uncopied
-  );
-  const isStillCounting =
-    hasPendingHoldings || uncopiedSourcesOf(keptStores(), reads).length > 0;
+  // Asked before the counts: a copy that ends in between holds the ranges for one more read, never prices a part.
+  const isCopying = uncopiedSourcesOf(keptStores(), reads).length > 0;
+  const { hasPendingHoldings, holdingSources } = holdingSourcesOf();
+  const isStillCounting = hasPendingHoldings || isCopying;
   const facts = aiFactsOf(engineCheck, aiTerms);
   const requirements = [...facts.requirements];
   const holding = new Map([

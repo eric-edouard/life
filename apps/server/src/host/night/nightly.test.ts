@@ -44,7 +44,13 @@ import {
   readRequestsForNightReport,
   whatIsNew,
 } from "./night-reads";
-import { dayPass, dropOld, isBackfillTurn, runNight } from "./nightly";
+import {
+  dayPass,
+  dropOld,
+  isBackfillTurn,
+  memoryTurn,
+  runNight,
+} from "./nightly";
 import { PROCESSING_STEPS } from "./processing-steps";
 
 // Quota is a provider boundary; these tests exercise the night without invoking an installed CLI.
@@ -555,7 +561,8 @@ describe("dayPass", (): void => {
   const tick = scheduleAt(new Date("2026-11-05T14:00:00Z"), "UTC");
   /** One pass with every step replaced: which ran, in order, and `during` one of them. */
   const passed = async (
-    during: Record<string, () => Promise<unknown>> = {}
+    during: Record<string, () => Promise<unknown>> = {},
+    turn: () => Promise<unknown> = () => dayPass(7, tick)
   ) => {
     const gathering = await import("../../memory/units/gather");
     const ran: string[] = [];
@@ -572,7 +579,7 @@ describe("dayPass", (): void => {
       ),
     ];
     try {
-      await dayPass(7, tick);
+      await turn();
       return { ran, window: gathered.mock.calls[0]?.[0] };
     } finally {
       for (const spy of spies) {
@@ -599,6 +606,24 @@ describe("dayPass", (): void => {
       ran: ALL,
       window: { from: "2026-10-30", to: "2026-11-05" },
     });
+  });
+
+  it("night-cut-short-holds-no-page: a due night starts after the pages and the first message", async (): Promise<void> => {
+    const dawn = scheduleAt(new Date("2026-11-06T06:00:00Z"), "UTC");
+    recordState(tick, true);
+    const reachable = spyOn(
+      await import("../../models/llm"),
+      "isModelProviderReachable"
+    ).mockResolvedValue(false);
+    try {
+      const { ran } = await passed({}, () => memoryTurn(7, dawn, false));
+      expect(ran.slice(0, ALL.length)).toStrictEqual(ALL);
+      expect(ran.indexOf("matters")).toBeGreaterThanOrEqual(ALL.length);
+      const forced = await passed({}, () => memoryTurn(7, dawn, true));
+      expect(forced.ran.filter((s) => s === "units")).toHaveLength(1);
+    } finally {
+      reachable.mockRestore();
+    }
   });
 
   it("a step that fails stops no other and never fails the tick", async (): Promise<void> => {

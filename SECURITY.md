@@ -514,7 +514,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   Turns under one second and unidentified speech stay local. Detection can make mistakes. Only cloud-only mode sends
   whole recordings. A missing local service never enables this. Choose local speech or turn transcription off to stop sends.
   A previous voice note transcript is reused even when it lacks word times. See [Voice security](docs/voice/SECURITY.md).
-- His calls on this Mac or PC, only while his `voice.listensToCalls` is on (Settings → Computer → More → Listens to calls; off until he
+- His calls on this Mac or PC, only while his `voice.listensToCalls` is on (Settings → Computer → Connection and setup → Listens to calls; off until he
   turns it on, and until then nothing records and no permission is asked): while another app uses the microphone and the
   speakers at once, `life-listen` hears the default microphone and everything the Mac plays, so what the other people on
   the call say, and any film or notification playing meanwhile. Life tells none of them. It starts about a second into
@@ -567,6 +567,9 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   what it reads of Life itself: no push service sees them. Android keeps them until he opens the thread, dismisses them
   or pairs again; what was notified is kept as entry ids, never words. Off: Android's notification settings
   for Life, or sync off.
+- When he chooses his Omi in the Android app, Android asks him to let Life use it as this phone's companion device: Android then watches for that Omi's Bluetooth
+  address and wakes Life when it is near (`apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/PendantPresence.kt`).
+  It stays on the phone; nothing is sent. Off: refuse it, or remove Life's companion device in Android's settings.
 - Claude Code and Codex, when Life runs them on his subscription (its model calls), send Anthropic and
   OpenAI their own usage telemetry besides the calls themselves. Off: turn telemetry off in that CLI's own settings.
 - To a registered agent's runtime on the embedded T3: Codex, which sends its turns to OpenAI on his ChatGPT sign-in, or
@@ -794,7 +797,9 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   After Sleep now no tick holds again until his own keyboard or mouse input, so a dark wake stays asleep. Drag-to-Trash leaves the rule and `SleepDisabled`: `bun life settings never-sleep
   revoke` removes both. Windows needs no rule: Life changes only his active plan's lid and sleep values and puts his
   own back when he turns it off or uninstalls Life; a value it can't read holds nothing, so none is ever made up.
-- Unlock from iPhone (`host.unlockFromPhone`, off by default, his yes of 21 Dec 2026) adds a root helper
+- Unlock from iPhone (`host.unlockFromPhone`, off by default, his yes of 21 Dec 2026) is paused since 23 Dec 2026
+  (`UNLOCK_PAUSED`): Life installs, challenges and grants nothing, and only repairs or removes what a Mac already has.
+  What it is when installed: it adds a root helper
   (`/Library/PrivilegedHelperTools/app.life.unlock`, verbs `challenge`, `grant`, `repair` only, each a literal sudoers
   line in `/etc/sudoers.d/life-unlock`) and an authorization plug-in (`/Library/Security/SecurityAgentPlugins/LifeUnlock.bundle`)
   appended last to the lock screen's right (`system.login.screensaver`), all installed by one admin prompt showing the
@@ -930,7 +935,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   answer through the same guard; the line only names the card to the turn's own live stream (code, no model), and
   his phone starts the check only while its entry is on screen and the app active, and answers only that card.
 - Asks to unlock his computer (`ask_owner_to_unlock_host`, `host/owner-requests/unlock-host-ask.ts`; his "go ahead,
-  build it" and "remote unlock, yes" of 21 Dec 2026): an agent, the main session or a connected app may ask, on the
+  build it" and "remote unlock, yes" of 21 Dec 2026): paused with Unlock from iPhone, so every new ask is refused as
+  `unavailable`. What it is otherwise: an agent, the main session or a connected app may ask, on the
   same doors and turn rules as `request_owner_face_id` (never a stranger-started read-only turn); only his Face ID tap
   on his phone unlocks. It is an ask, never an act: one fixed card whose Unlock option carries `verifiesOwner` and the
   internal `unlocksHost` mark (refused on `submit_request_for_owner`), never confirmed inline in Ask Life (no hold, no

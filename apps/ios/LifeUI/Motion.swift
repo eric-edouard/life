@@ -109,7 +109,7 @@ public enum Motion {
 }
 
 extension Motion {
-    /// A key filling up as its setup advances (Unlock's): slow enough to be seen, no bounce.
+    /// Weeks of the past lighting up as a longer range is chosen: slow enough to be seen, no bounce.
     public static let fills = Animation.smooth(duration: 0.7)
 }
 

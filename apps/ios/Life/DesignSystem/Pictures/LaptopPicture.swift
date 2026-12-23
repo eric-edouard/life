@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The computer: Life's mark or a lock on its screen, the memory it holds as dots, or a dark screen.
 struct LaptopPicture: View {
-    enum Screen { case life, memory, dark, locked }
+    enum Screen { case life, memory, dark, locked, blank }
 
     var screen = Screen.life
 

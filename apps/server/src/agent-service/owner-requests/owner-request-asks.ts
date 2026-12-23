@@ -26,6 +26,7 @@ import {
   agentRequestOf,
   askFieldsProblemOf,
   requestInstructionsOf,
+  withDraftPerson,
 } from "../../memory/owner-requests/owner-request-problems";
 import type { OwnerRequestSubmission } from "../../memory/owner-requests/request-submission";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
@@ -38,6 +39,7 @@ import {
   readOpenSubmittedRequestsWithClosure,
   readSubmittedRequestById,
 } from "../../memory/owner-requests/submitted-requests";
+import { readPeople } from "../../memory/people/read-people";
 import type { AgentService } from "../store/agent-service-writes";
 import { markTurnHeard } from "../store/agent-service-writes";
 import { lastToldAtOf } from "../store/forwarded-ask-reads";
@@ -186,12 +188,12 @@ export const FOLLOW_UP_CAUSES: ReadonlySet<string> = new Set([
 ]);
 
 /** Why card `id`, just asked on `assignment` naming no ask of his, won't notify him under his Only what I ask, and what would; nothing when it may. */
-const quietNoteOf = (
+const quietNoteOf = async (
   db: AgentService["db"],
   assignment: string,
   id: string,
   cause: string | undefined
-): { quiet?: string } => {
+): Promise<{ quiet?: string }> => {
   const d = isOnlyWhatHeAsks() ? readSubmittedRequestById(id) : undefined;
   if (
     d === undefined ||
@@ -199,7 +201,11 @@ const quietNoteOf = (
     d.push === "none" ||
     d.delivered?.verdict === "deliver" ||
     FOLLOW_UP_CAUSES.has(cause ?? "") ||
-    effectOf(requestInstructionsOf(d), "interrupt", "quiet") === true
+    effectOf(
+      requestInstructionsOf(withDraftPerson(await readPeople(), d)),
+      "interrupt",
+      "quiet"
+    ) === true
   ) {
     return {};
   }
@@ -369,7 +375,10 @@ export async function submitAgentRequest(
       ...(options?.verifiesOwner ? { verifiesOwner: true as const } : {}),
     }
   );
-  return { ...asked, ...quietNoteOf(db, home.id, asked.id, asking?.cause) };
+  return {
+    ...asked,
+    ...(await quietNoteOf(db, home.id, asked.id, asking?.cause)),
+  };
 }
 
 /**
