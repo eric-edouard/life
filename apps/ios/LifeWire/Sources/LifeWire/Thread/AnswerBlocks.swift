@@ -283,7 +283,7 @@ extension ThreadFile {
     /// The size Life wrote after a made picture's ref (`#1536x1024`), so its room is final before its bytes come.
     public static func pictureSize(_ ref: String) -> (width: Int, height: Int)? {
         guard let match = ref.firstMatch(of: /#(\d{1,6})x(\d{1,6})$/), let width = Int(match.1),
-            let height = Int(match.2)
+            let height = Int(match.2), width > 0, height > 0
         else { return nil }
         return (width, height)
     }

@@ -230,6 +230,12 @@ test("an invented picture ref is dropped, the made one kept", async () => {
   );
 });
 
+/** A red and black 256×100 stripe turned a quarter, as an iPhone stores a portrait: shown 100×256. */
+const TURNED_HEIC = Buffer.from(
+  "AAAAJGZ0eXBoZWljAAAAAG1pZjFNaVBybWlhZk1pSEJoZWljAAABwm1ldGEAAAAAAAAAIWhkbHIAAAAAAAAAAHBpY3QAAAAAAAAAAAAAAAAAAAAAJGRpbmYAAAAcZHJlZgAAAAAAAAABAAAADHVybCAAAAABAAAADnBpdG0AAAAAAAEAAAA4aWluZgAAAAAAAgAAABVpbmZlAgAAAAABAABodmMxAAAAABVpbmZlAgAAAQACAABFeGlmAAAAABppcmVmAAAAAAAAAA5jZHNjAAIAAQABAAAA5WlwcnAAAADEaXBjbwAAABNjb2xybmNseAACAAIABoAAAAAMY2xsaQDLAEAAAAAUaXNwZQAAAAAAAAEAAAAAZAAAAAlpcm90AwAAABBwaXhpAAAAAAMICAgAAABwaHZjQwEDcAAAALAAAAAAAB7wAPz9+PgAAAsDoAABABdAAQwB//8DcAAAAwCwAAADAAADAB5wJKEAAQAiQgEBA3AAAAMAsAAAAwAAAwAeoAgIHHz4h7kWVTcCAgYAgKIAAQAJRAHAYXLIRFNkAAAAGWlwbWEAAAAAAAAAAQABBoECAwWGhAAAACxpbG9jAAAAAEQAAAIAAQAAAAEAAAIaAAAATwACAAAAAQAAAfYAAAAkAAAAAW1kYXQAAAAAAAAAgwAAAAZFeGlmAABNTQAqAAAACAABARIAAwAAAAEABgAAAAAAAAAAAEsoAa+Q0RRMRoF8//xkh//4jvsvx3fPsW/Z5gF//8dx8j5VJL/daHC+J0k+bcX85zat/K/kECKxYiR3c+eAGIAKuxbZHebKfgAACZg=",
+  "base64"
+);
+
 test("a made picture reaches his phone with its true size after its ref, whatever size was written; one that can't be measured has none", async () => {
   const id = await keptId();
   const lines: MainSessionLine[] = [];
@@ -256,10 +262,12 @@ test("a made picture reaches his phone with its true size after its ref, whateve
   expect(replayed.text).toContain(JSON.stringify(sized));
   expect(replayed.refs).toEqual([`file:${id}`]);
 
-  writeFileSync(askFilePathOf(id), PNG.subarray(0, 12));
-  expect((await checkedTextOf(t.agentService.db, blockOf(id))).text).toBe(
-    blockOf(id).trim()
-  );
+  for (const unmeasured of [PNG.subarray(0, 12), TURNED_HEIC]) {
+    writeFileSync(askFilePathOf(id), unmeasured);
+    // biome-ignore lint/performance/noAwaitInLoops: each reads the file just written.
+    const { text } = await checkedTextOf(t.agentService.db, blockOf(id));
+    expect(text).toBe(blockOf(id).trim());
+  }
 });
 
 test("a failed turn lets the picture go", async () => {

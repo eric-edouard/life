@@ -89,10 +89,14 @@ export function readImageType(path: string) {
 export const keptPictureTypeOf = (id: string) =>
   isAskFileId(id) ? readImageType(askFilePathOf(id)) : undefined;
 
-/** Kept picture `id`'s size as shown (its rotation applied); none when it can't be read, and his phone draws it square. */
+/**
+ * Kept picture `id`'s size as shown (its rotation applied); none when it can't be read, and his phone draws it square.
+ * None for a HEIC: Bun reads its size before its turn, and most portrait iPhone photos are turned.
+ */
 export const readKeptPictureSize = (id: string) =>
   new Bun.Image(askFilePathOf(id)).metadata().then(
-    ({ height, width }) => ({ height, width }),
+    ({ format, height, width }) =>
+      format === "heic" ? undefined : { height, width },
     () => undefined
   );
 

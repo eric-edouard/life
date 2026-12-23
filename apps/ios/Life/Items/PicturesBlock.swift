@@ -71,8 +71,9 @@ struct PicturesBlock: View {
     }
 }
 
-/// A picture an agent made: large, at its own shape, a tap for the full page. Its room is `ChatTile`'s, from the size Life
-/// sends with its ref: the same while it loads, once it fades in and when it can't, so the thread never moves for it.
+/// A picture an agent made: large, a tap for the full page, whole there when its tile cuts a very long one. Its room is
+/// `ChatTile`'s, from the size Life sends with its ref: the same while it loads, once it fades in and when it can't, so
+/// the thread never moves for it.
 private struct MadePicture: View {
     let ref: String
     let file: ThreadFile
@@ -85,6 +86,9 @@ private struct MadePicture: View {
     @State private var isGone = false
     @State private var zoomScope = UUID()
 
+    /// The most pixels a side is decoded to: a very long picture stays light.
+    private static let maxPixels: CGFloat = 2048
+
     private var key: String { "made-\(file.id)" }
     private var image: UIImage? {
         sample ?? loaded.flatMap { $0.id == file.id ? $0.image : nil } ?? Thumbnails.image(key)
@@ -92,6 +96,14 @@ private struct MadePicture: View {
     private var tile: CGSize {
         let size = ThreadFile.pictureSize(ref)
         return ChatTile.size(width: size?.width, height: size?.height, side: Metrics.phoneWidth)
+    }
+
+    /// The longest side that fills the tile sharply, so many fit in the cache; the full page reads the file itself.
+    private var drawnPixels: CGFloat {
+        guard let size = ThreadFile.pictureSize(ref) else { return Self.maxPixels }
+        let (width, height) = (CGFloat(size.width), CGFloat(size.height))
+        let filling = max(tile.width / width, tile.height / height)
+        return min(Self.maxPixels, max(width, height) * filling * displayScale)
     }
 
     var body: some View {
@@ -137,8 +149,7 @@ private struct MadePicture: View {
         Motion.animate { isGone = false }
         var decoded: UIImage?
         if let kept = await life?.fileOnPhone(file) {
-            // At the size it is drawn, so many fit in the cache; the full page reads the file itself.
-            decoded = await ImageDecoding.image(at: kept, maxPixels: Int(max(tile.width, tile.height) * displayScale))
+            decoded = await ImageDecoding.image(at: kept, maxPixels: Int(drawnPixels))
         }
         guard !Task.isCancelled else { return }
         guard let decoded else {
