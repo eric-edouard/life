@@ -13,8 +13,8 @@ import { screenSource } from "../../sources/screen/screen";
 import type { Descriptor } from "../../sources/shared/contract";
 import { voiceSource } from "../../sources/voice/voice-source";
 import {
-  linkedWhatsappSource,
   whatsappSource,
+  windowsWhatsappSource,
 } from "../../sources/whatsapp/whatsapp-source";
 import { agentSource } from "./agent-source";
 import { toldLifeSource } from "./told-life";
@@ -32,7 +32,7 @@ export const registeredSourcesOf = (
 ): readonly Descriptor[] => [
   voiceSource,
   imessageSource,
-  windows ? linkedWhatsappSource : whatsappSource,
+  windows ? windowsWhatsappSource : whatsappSource,
   phoneSource,
   ...bridgedSources,
   githubSource,

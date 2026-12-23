@@ -79,7 +79,7 @@ export async function readBridgeCheck(n: Network): Promise<BridgeCheck> {
   }
 }
 
-/** The checks of a host that runs no bridge: its one linked device, once he linked it (`Descriptor.linked`). */
+/** The old text-only link's check, once he linked it (`Descriptor.linked`, Windows). */
 function linkedDeviceChecksOf(
   sources: readonly Descriptor[],
   link: ReturnType<typeof readWhatsappLink>
@@ -106,26 +106,42 @@ function linkedDeviceChecksOf(
 export async function bridgeChecksNow({
   bridges: runsBridges = hostPlatform.bridges,
   enabled = enabledSources(),
+  isAdded = matrixService.isBridgeAdded,
+  isLinked = matrixService.isBridgeLinked,
   readLink = readWhatsappLink,
 }: {
   bridges?: boolean;
   enabled?: readonly Descriptor[];
+  isAdded?: (network: string) => boolean;
+  isLinked?: (network: string) => boolean;
   readLink?: typeof readWhatsappLink;
 } = {}): Promise<Map<string, BridgeCheck>> {
+  const link = readLink();
+  const linkChecks = linkedDeviceChecksOf(enabled, link);
   if (!runsBridges) {
-    return linkedDeviceChecksOf(enabled, readLink());
+    return linkChecks;
   }
+  // A network the old link still reads is that link's until its bridge is signed in. An import alone is no link to check.
+  const importedOnly = new Set<string>(
+    enabled.filter((d) => d.linked && !linkChecks.has(d.name)).map((d) => d.name)
+  );
+  const oldCheckOf = (name: string) =>
+    isLinked(name) || (link === "signed_out" && isAdded(name))
+      ? undefined
+      : linkChecks.get(name);
   const on = new Set(enabled.map((d) => d.name as string));
   const networks = NETWORKS.filter(
-    (n) => on.has(n.name) || matrixService.isBridgeAdded(n.name)
+    (n) => isAdded(n.name) || (on.has(n.name) && !importedOnly.has(n.name))
   );
   const found = await Promise.all(
     networks.map(async (n) => ({
       // One network's failing check never freezes the others'.
-      check: await readBridgeCheck(n).catch((error: unknown): BridgeCheck => ({
-        ok: false,
-        text: error instanceof Error ? error.message : String(error),
-      })),
+      check:
+        oldCheckOf(n.name) ??
+        (await readBridgeCheck(n).catch((error: unknown): BridgeCheck => ({
+          ok: false,
+          text: error instanceof Error ? error.message : String(error),
+        }))),
       name: n.name,
     }))
   );
