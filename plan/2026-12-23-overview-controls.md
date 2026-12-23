@@ -86,8 +86,8 @@ Nothing new is stored, nothing new leaves the computer, no new permission.
 - [x] Windows page, same controls (seen in Chrome, not yet on Windows itself) · C3
 - [ ] Review, land, pictures to the owner · C4
 
-## Where it stands (23 Dec 2026, paused until the Claude quota resets around 13:00)
+## Where it stands (23 Dec 2026, before landing)
 
-- Done: all code, both reviews' fixes, hosted Linux failures of this change; PR #4995 is not merged.
-- Next: hosted Mac run 51316140462 (branch `t3/overview-controls-pictures`): read its tests, look at the `pictures` artifact in light and dark, fix.
-- Then: one Linux run and one short review of the exact final head (needed by the merge door), PR body, `tools/merge-pr.sh 4995`, delete the pictures branch, show the owner the Mac panels.
+- Done: all code, both reviews' fixes, main merged at `459bb0301e`. The 50 Mac pictures of `31b4ce0ff2` led to two fixes: a light switch knob in light mode, and the version row says Version. The final head's runs, review and pictures are named in PR #4995.
+- After landing: read the panels on the owner's Mac without toggling anything, show the owner the pictures, delete the branch `t3/overview-controls-pictures`.
+- Not tested on Windows itself: the page was only seen in Chrome.
