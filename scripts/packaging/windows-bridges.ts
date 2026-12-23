@@ -1,5 +1,7 @@
 import {
+  chmod,
   copyFile,
+  cp,
   mkdir,
   readdir,
   readFile,
@@ -25,6 +27,9 @@ const GCC: Pin = {
   sha256: "3c69305081e4a647144339a936244fcf7d3d9e558319e1ad7be2cd2886d4b6a1",
   url: "https://github.com/brechtsanders/winlibs_mingw/releases/download/16.2.0posix-23.1.3-14.0.0-ucrt-r3/winlibs-x86_64-posix-seh-gcc-16.2.0-mingw-w64ucrt-14.0.0-r3.zip",
 };
+
+/** The licences of what GCC adds to every program, which its archive leaves out (`licenses/`). */
+const RUNTIME_LICENCES = "GCC-MinGW-runtime.txt";
 
 /** The bridges' cache, outside the package's folder, which each build empties; workflows keep its `bridges-bin`. */
 export const WINDOWS_BRIDGE_CACHE = join(
@@ -114,7 +119,7 @@ function windowsBridges(
       GOWORK: "off",
     }
   );
-  const changed = join(toolsDir, "line-upgrade.go");
+  const library = join(toolsDir, "line-library");
   return {
     check: async (file, { cmd, src }) => {
       const stray = strayLibrariesOf(
@@ -136,7 +141,7 @@ function windowsBridges(
       await writeFile(
         licenceFileOf(file),
         cmd === LINE
-          ? `${licences}\n==== ${LINE_LIBRARY}: ${LINE_CHANGED}, as Life changed it (one line, so Windows can save the config)\n\n${await readFile(changed, "utf-8")}`
+          ? `${licences}\n==== ${LINE_LIBRARY}: ${LINE_CHANGED}, as Life changed it (one line, so Windows can save the config)\n\n${await readFile(join(library, LINE_CHANGED), "utf-8")}`
           : licences
       );
     },
@@ -147,21 +152,22 @@ function windowsBridges(
       }
       const options = { cwd: src, env, timeout: 300_000 };
       await execOk([go, "mod", "download", LINE_LIBRARY], options);
-      const library = await execOk(
+      const original = await execOk(
         [go, "list", "-m", "-f", "{{.Dir}}", LINE_LIBRARY],
         options
       );
-      const original = join(library.trim(), LINE_CHANGED);
-      const overlay = join(toolsDir, "line-overlay.json");
+      await cp(original.trim(), library, { recursive: true });
+      // Go's own copies are read-only.
+      const file = join(library, LINE_CHANGED);
+      await chmod(file, 0o644);
+      await writeFile(file, closingBeforeRename(await readFile(file, "utf-8")));
+      const mod = join(toolsDir, "line.mod");
       await writeFile(
-        changed,
-        closingBeforeRename(await readFile(original, "utf-8"))
+        mod,
+        `${await readFile(join(src, "go.mod"), "utf-8")}\nreplace ${LINE_LIBRARY} => ${JSON.stringify(library)}\n`
       );
-      await writeFile(
-        overlay,
-        JSON.stringify({ Replace: { [original]: changed } })
-      );
-      return [`-overlay=${overlay}`];
+      await copyFile(join(src, "go.sum"), join(toolsDir, "line.sum"));
+      return [`-modfile=${mod}`];
     },
     key: () => Promise.resolve([GO, GCC, CLOSES]),
     tools: async () => {
@@ -193,7 +199,11 @@ export async function stageWindowsBridges(
     ),
     writeFile(
       join(licences, "NOTICE.txt"),
-      `${bridgeNotices().join("\n")}\nLINE's bridge has one line of its library ${LINE_LIBRARY} (MPL 2.0) changed; the changed file ends line.txt.\n`
+      `${bridgeNotices({ line: `with one line changed in its library ${LINE_LIBRARY} (MPL 2.0; the changed file ends line.txt),` }).join("\n")}\nEach also carries parts of GCC and MinGW-w64: ${RUNTIME_LICENCES}.\n`
+    ),
+    copyFile(
+      join(import.meta.dir, "../../licenses", RUNTIME_LICENCES),
+      join(licences, RUNTIME_LICENCES)
     ),
   ]);
 }
