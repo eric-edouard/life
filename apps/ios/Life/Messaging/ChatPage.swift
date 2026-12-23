@@ -187,7 +187,6 @@ struct ChatPage: View {
                             isNewest: item.id == newest, isHighlighted: flashed == item.id
                         )
                         .padding(.horizontal, side)
-                        .appears(page.arrivals.contains(item.id) ? Self.arrival : .identity, reduced: .identity)
                         .id(item.id)
                         .onGeometryChange(for: CGRect.self) {
                             $0.frame(in: .named(ScrollPlace.content))
@@ -198,6 +197,8 @@ struct ChatPage: View {
                         .onScrollVisibilityChange(threshold: 0.5) { isShown in
                             Task { await page.shows(item.id, isShown) }
                         }
+                        // Outermost, or the row would only fade in.
+                        .appears(page.arrivals.contains(item.id) ? Self.arrival : .identity, reduced: .identity)
                     }
                 }
                 if page.hasLater { reading(page.isReadingLater) }

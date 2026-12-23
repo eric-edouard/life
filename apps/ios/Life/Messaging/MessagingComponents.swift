@@ -51,7 +51,7 @@ extension View {
     /// A bubble with its reactions over its bottom edge, the room under it kept: they read as the bubble's, not a
     /// message of their own.
     func reactions(_ reactions: [ReactionPills.Reaction], isOnMine: Bool = false) -> some View {
-        VStack(alignment: isOnMine ? .trailing : .leading, spacing: -Metrics.Spacing.row) {
+        VStack(alignment: isOnMine ? .trailing : .leading, spacing: -Metrics.Spacing.compact) {
             self
             if !reactions.isEmpty {
                 ReactionPills(reactions: reactions, isOnMine: isOnMine)

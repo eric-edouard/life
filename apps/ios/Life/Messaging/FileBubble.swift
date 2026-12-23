@@ -118,6 +118,5 @@ struct FileBubble: View {
                 if let size { Text(size.formatted(.byteCount(style: .file))).opacity(Metrics.Opacity.dim) }
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
