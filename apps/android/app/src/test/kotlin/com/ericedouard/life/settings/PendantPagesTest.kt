@@ -16,7 +16,7 @@ class PendantPagesTest {
         fun now(value: JsonElement?) = SpeechPlace.now(transcriber.copy(value = value ?: JsonNull), value)
         assertEquals("not set is on his computer", now(JsonPrimitive("local")), now(JsonNull))
         assertEquals("Cloud for some languages", now(JsonPrimitive("hybrid")))
-        assertEquals(Setting.UNKNOWN, now(null))
+        assertNull(now(null))
         assertNull("a place Life adds later", SpeechPlace.of(JsonPrimitive("elsewhere")))
     }
 
@@ -48,7 +48,7 @@ class PendantPagesTest {
         assertEquals("People you named", line(true, false, false))
         assertEquals("Also suggestions", line(true, true, true))
         assertEquals("Custom", line(true, false, true))
-        assertEquals(Setting.UNKNOWN, line(true, null, true))
+        assertNull(line(true, null, true))
     }
 
     @Test fun customWordsAreCounted() {

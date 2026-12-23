@@ -40,6 +40,10 @@ final class SyncStore {
     /// forward: screens read again. Never in the background, where nothing shows them and the reloads cost about a
     /// third of the app's CPU (Oct 20).
     private(set) var generation = 0
+    /// A dictation has this phone's microphone: what the pendant hears meanwhile goes to no ask.
+    var isDictating: Bool { dictation != nil }
+    /// The newest one: an earlier one still closing never clears it.
+    var dictation: ObjectIdentifier?
     /// Blocks or maps the server doesn't have yet; `nil` before the cutover.
     private(set) var uploads: UploadStatus?
     /// Raw packs the server doesn't have yet, and the newest snapshot the server holds (`Uploader.backUp`).

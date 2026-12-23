@@ -14,12 +14,14 @@ import com.ericedouard.life.thread.AskField
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
 import com.ericedouard.life.ui.SectionHeading
+import com.ericedouard.life.update.NewVersion
 
 /** The Inbox tab: the cards Life's opening screen names, in its parts, each opening its page. */
 @Composable
 fun InboxRoute(app: App) = PageFrame(app, "Inbox", isRoot = true, field = { AskField(app, AskedFrom(tab = Tab.Inbox.name)) }) { padding ->
     ScrollingColumn(padding) {
         SetupRow(app.setup)
+        NewVersion(app)
         val page = app.thread.page
         val sections = page?.let(::sectionsOf).orEmpty()
         sections.forEach { (title, cards) ->

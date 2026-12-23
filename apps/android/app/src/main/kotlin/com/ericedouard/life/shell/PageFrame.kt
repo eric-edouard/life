@@ -40,6 +40,7 @@ import com.ericedouard.life.R
 import com.ericedouard.life.pendant.PendantPage
 import com.ericedouard.life.pendant.recorderTone
 import com.ericedouard.life.settings.SettingsPage
+import com.ericedouard.life.toasts.ToastRoom
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.DesignBasic
 import com.ericedouard.life.ui.LocalDesign
@@ -56,16 +57,19 @@ fun PageFrame(
     val brand = Brand.current
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(title, Modifier.semantics { heading() }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = {
-                    if (!isRoot) {
-                        IconButton(app.pages::back) { Icon(painterResource(R.drawable.ic_back), contentDescription = "Back") }
-                    }
-                },
-                actions = { if (isRoot) PhoneActions(app) },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = brand.page, scrolledContainerColor = brand.page),
-            )
+            Column {
+                TopAppBar(
+                    title = { Text(title, Modifier.semantics { heading() }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    navigationIcon = {
+                        if (!isRoot) {
+                            IconButton(app.pages::back) { Icon(painterResource(R.drawable.ic_back), contentDescription = "Back") }
+                        }
+                    },
+                    actions = { if (isRoot) PhoneActions(app) },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = brand.page, scrolledContainerColor = brand.page),
+                )
+                ToastRoom(app.toasts)
+            }
         },
         bottomBar = {
             if (field != null) {

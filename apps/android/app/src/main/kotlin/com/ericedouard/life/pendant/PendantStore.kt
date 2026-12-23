@@ -40,6 +40,11 @@ class PendantStore(private val prefs: SharedPreferences) {
         putBoolean("syncOnKept", true)
     }
 
+    /** Sync is on only because he looks for his Omi in setup: leaving before he picks one undoes it. */
+    var isOnToLook: Boolean
+        get() = prefs.getBoolean("syncOnToLook", false)
+        set(value) = prefs.edit(commit = true) { putBoolean("syncOnToLook", value) }
+
     /** The Omi's Bluetooth address, confirmed in Recorder: the service connects to it only. */
     var recorder: String?
         get() = prefs.getString("confirmedRecorder", null)

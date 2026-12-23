@@ -50,6 +50,7 @@ class SyncService : Service() {
         try {
             startForeground(1, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
         } catch (_: SecurityException) { // Nearby devices was taken back.
+            Store.of(this).reach.forget()
             return stop()
         } catch (_: ForegroundServiceStartNotAllowedException) { // Restarted by Android out of the background.
             return stop()

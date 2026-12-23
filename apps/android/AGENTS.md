@@ -48,7 +48,7 @@ more case of `App.openRef`.
 ## The shell
 
 - A page is pushed on its tab's stack, the pendant and Settings too: nothing draws over the thread but the toasts, and
-  `ToastHost` alone draws them. Any screen posts one through `app.toasts`.
+  `ToastHost` alone draws them. Any screen posts one through `app.toasts`. A page leaves room for one that stands (`ToastRoom`).
 - Only the thread in front tells (`TabbedPages.isThreadInFront`): a page over it, another tab or the app away, and what
   it reads still counts as untold. Uncovered, it reads again at once. A notification opens `ScreenLink.THREAD_LINK`.
 - A link navigates, never acts. One stamped for another pairing opens nothing, nor does a ref holding words or an address
@@ -74,10 +74,10 @@ more case of `App.openRef`.
   way through them, `SetupRecord` what he answered, kept by the phone and not the pairing.
   A phone paired before setup existed finds it in Inbox only.
 - A feature adds its step as a `SetupStep` in its own package, listed in `App.setup`. It says only what the app does
-  today, and uses `AskPermission` for a permission: Android asks twice, then only its Settings can allow it.
+  today, and uses `AskPermission` for a permission: Android asks twice, then only its Settings can allow it; a question closed unanswered counts for nothing (`PermissionRefusals`).
 - "Not now" leaves a step in Inbox's "Set up your phone"; "Not now" from there is for good, except on
   the pendant's: only "I don't have one" ends it. A permission is asked by its step alone, never beside another.
-- On an empty thread Life asks its first question; words sent under it go from the screen `INTERVIEW_TAB`.
+- On a thread Life says is empty it asks its first question (`Setup.isInterviewing`), until his first words there or "Later"; words sent under it go from the screen `INTERVIEW_TAB`.
 
 ## Worth knowing
 
@@ -94,10 +94,12 @@ more case of `App.openRef`.
   what only a phone shows is `docs/plans/2026-12-23-android-parity/mac-link-proof.md`.
 - Pairing is `PairOffer`, the iPhone's: nothing is asked before his yes; each half is tried, then kept; a half that failed
   leaves the pairing he had, and trying again asks nothing of the half that worked and proves the code no second time.
+- `connection/` asks each half whether it works (`ConnectionCheck`: his thread, the voice server's `/switches`) as Settings'
+  Connection opens and on Check now, line by line; the first line that failed is the last one shown.
 - `connector/` is Life's connector client, ported from the iPhone's `LifeConnector`: `LifeOAuth` (discovery,
   registration, PKCE, the pairing code as the approval, refresh), `MCPClient` (JSON-RPC tool calls over POST, JSON
   or SSE, one retry after a 401, refreshes one at a time), `LifeAPI` with its `…API.kt` files (the one place tool names appear: `read_life_conversation`,
-  `ask_life`, `answer_request_for_owner`, `read_settings`, `change_setting`, `read_integrations`, `open_mac_setup_step`, `sleep_host`, `change_design`, `read_hey_life_readiness`). `LifeWireTest` decodes Life's real answers in `fixtures/wire/life/`;
+  `ask_life`, `answer_request_for_owner`, `read_settings`, `change_setting`, `read_integrations`, `mint_pairing_code`, `open_mac_setup_step`, `sleep_host`, `change_design`, `read_hey_life_readiness`, `read_design_catalog`, `fetch`). `LifeWireTest` decodes Life's real answers in `fixtures/wire/life/`;
   `ConnectorTest` runs the sign-in and calls against a made-up Life on the loopback.
 - `answers/` ports the iPhone's `LifeActions`, `ActionRuns`, `AnswerRoute`, `AnswerTaps`, `QueuedAnswers` and the rules of
   `RequestForOwner` and `Need`; its tests are the iPhone's cases, on the same fixtures. Change both or say why not.
@@ -168,7 +170,8 @@ more case of `App.openRef`.
   pages never detach the active ring from its id.
 - Settings' pages are `SettingsPathPage(path)` and, for one setting or a few read as one, `SettingDetailPage`; a tap or a link opens
   them through `App.openSettings`. A new page is a case of `SettingsPathContent` and leaves `isBuilt`'s list: until then no row and
-  no search leads to it. Every row shows `SettingsModel.shown`, never `setting.value`; not known, it says "Unknown".
+  no search leads to it. Every row shows `SettingsModel.shown`, never `setting.value`; a value not known
+  says nothing on a row, and `Setting.CANT_TELL` on its own page.
   "Are you sure?" (`SettingsQuestion`) shows over a `SettingsPlace` alone, and leaving Settings is a no. Pairing is its own `PairPage`.
 - The look (text size, spacing) is Life's design catalog: `Design` holds every basic of the shared `design-basics.json`, which the build puts in the
   app, and `DesignBasic` names the ones Android draws. Settings offers them all and says which Android doesn't show yet. `LookChanges` sends his changes in order.

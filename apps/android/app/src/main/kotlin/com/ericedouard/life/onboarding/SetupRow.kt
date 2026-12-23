@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
+import com.ericedouard.life.thread.ThreadModel
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.body
@@ -37,6 +38,11 @@ fun SetupRow(setup: Setup) {
         BasicText(if (left == 1) "1 thing left" else "$left things left", style = small(brand.muted))
     }
 }
+
+/** Only on a thread Life itself says is empty: a page the phone kept, or none read yet, proves nothing. An ask of his on
+ * its way is a line. */
+fun Setup.isInterviewing(thread: ThreadModel) =
+    !record.isInterviewDone && thread.pagesRead > 0 && thread.page != null && thread.timeline.lines.isEmpty()
 
 /** Life's first question, on a thread with nothing in it yet: he answers it in the field below. */
 @Composable

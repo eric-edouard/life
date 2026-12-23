@@ -111,6 +111,16 @@ class LifeActionsTest {
         assertEquals(DraftDelivery.MayHaveGone, DraftDelivery.of(cut))
     }
 
+    /** Life gave no new token: no try left the phone, and a cut one among them still may have gone. */
+    @Test fun aSignInThatFailsSaysSoAndNothingWent() {
+        val unsent = CallError.Unsent("No sign-in.")
+        val state = run(ScriptedCall({ throw unsent }, { throw unsent }, { throw unsent }))
+        assertEquals("No sign-in.", failure(state).reason)
+        assertEquals(DraftDelivery.NotSent, DraftDelivery.of(state))
+        val cut = run(ScriptedCall({ throw CallError.StreamDropped }, { throw unsent }, { throw unsent }))
+        assertEquals(DraftDelivery.MayHaveGone, DraftDelivery.of(cut))
+    }
+
     /** The refusal is of the repeat: the try that was cut off before it may have run. */
     @Test fun aRefusalAfterATryThatWasCutOffDoesNotSayNothingWent() {
         for (error in listOf(CallError.Refused("Not done: it is no longer open."), CallError.NotPaired)) {

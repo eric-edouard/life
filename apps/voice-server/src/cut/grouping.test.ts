@@ -13,6 +13,7 @@ import {
   transcriptionJobs,
 } from "@voice/db/schema";
 import { asc, eq } from "drizzle-orm";
+import { z } from "zod";
 
 import { createApp } from "../app";
 import { setOwnerTitle } from "../intelligence/titles";
@@ -671,5 +672,6 @@ test("voice-server-silent-in-a-timeline: a save that held the server says for ho
     "spans",
   ]);
   expect(event?.fields).toMatchObject({ spans: 0 });
-  expect(Number(event?.fields.groupMs)).toBeGreaterThanOrEqual(400);
+  const { groupMs } = z.object({ groupMs: z.number() }).parse(event?.fields);
+  expect(groupMs).toBeGreaterThanOrEqual(400);
 });

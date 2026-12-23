@@ -211,6 +211,7 @@ private fun KeepUpToDate(app: App, life: String?, cameForward: suspend () -> Uni
                 launch { came() }
                 // An answer that ended changed its card.
                 launch { app.store.answers.settled.collect { app.thread.refresh() } }
+                launch { app.laterVersion.read() }
                 app.readLook()
                 awaitCancellation()
             } finally {

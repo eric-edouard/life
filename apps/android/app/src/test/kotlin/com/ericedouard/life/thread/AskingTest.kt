@@ -81,6 +81,7 @@ class AskingTest {
         thread.ask("Hello")
         until("it failed") { thread.phases == listOf(Phase.Failed) }
         assertFalse(thread.entries.single().mayHaveGone)
+        assertEquals("Life could not sign this phone in just now.", thread.entries.single().why)
         assertTrue(keys.isEmpty())
     }
 
