@@ -63,18 +63,18 @@ import {
 import { readLedgerAsksByIds } from "../../memory/ledger/ledger-store";
 import { readDraftShown } from "../../memory/lookups/draft-shown";
 import type { MatterView } from "../../memory/matters/matters";
+import { readMatterBook } from "../../memory/matters/matters";
 import {
-  matterBookStampOf,
-  readMatterBook,
-} from "../../memory/matters/matters";
-import {
-  POLL_SLICE_INPUTS,
-  readBaseScoped,
-} from "../../memory/needs-owner/owner-request-poll-slices";
+  readRequestMatters,
+  requestMattersStampOf,
+} from "../../memory/needs-owner/owner-request-model";
 import { readLaterUntil } from "../../memory/owner-requests/defer-owner-request";
 import { rateOffersOf } from "../../memory/owner-requests/owner-request-after-answer";
 import type { RequestForOwner } from "../../memory/owner-requests/requests-for-owner";
-import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
+import {
+  OWNER_REQUESTS,
+  type SubmittedRequestForOwner,
+} from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { readPeopleStamp } from "../../memory/people/people-stamp";
 import { readPeople } from "../../memory/people/read-people";
@@ -521,14 +521,11 @@ function readOnChange<T>(keyOf: () => string, read: () => Promise<T>) {
 }
 
 const looksKey = () =>
-  JSON.stringify([
-    matterBookStampOf([ICON_PICKS, ...POLL_SLICE_INPUTS.base]),
-    dayNow(),
-  ]);
+  JSON.stringify([requestMattersStampOf([ICON_PICKS]), dayNow()]);
 
 /** Each matter's status and icon, read again only when what the book reads changed, his day did or an icon pick landed: from the open requests' own read of the matters, built again only when a file moved since. */
 const matterLooks = readOnChange(looksKey, async () =>
-  readLooksOf((await readBaseScoped(dayNow())).matters)
+  readLooksOf(await readRequestMatters(dayNow()))
 );
 
 /** The same for one pushed exchange, which reads no open requests: the matters alone. */
@@ -738,11 +735,12 @@ function buildConversationItems({
 
 /**
  * What a page waits for: the open requests, the matters' looks and who people are. Read again when a correction of his
- * (a deletion, an answer) landed meanwhile, so none holds what he just took away.
+ * (a deletion) or a line on a card (an answer, an Undo, one released) landed meanwhile: the cards are read after the
+ * waits, so the open ones must be as new as they are.
  */
 async function readAwaitedParts() {
   for (;;) {
-    const stamp = readChangeStamp([CORRECTIONS]);
+    const stamp = readChangeStamp([CORRECTIONS, OWNER_REQUESTS]);
     // An ending check shows on its matter's page, never in the thread or its count (`isInboxRequestForOwner`).
     const allOpen = await readOpenRequests({
       coldNamingWaitMs: SHOWN_NAMING_WAIT_MS,
@@ -751,7 +749,7 @@ async function readAwaitedParts() {
     lap("matter_looks", looks.size);
     const people = await peopleNow();
     lap("people");
-    if (readChangeStamp([CORRECTIONS]) === stamp) {
+    if (readChangeStamp([CORRECTIONS, OWNER_REQUESTS]) === stamp) {
       return { allOpen, looks, people };
     }
   }
