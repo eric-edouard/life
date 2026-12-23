@@ -13,18 +13,18 @@ class RecordingControlTest {
 
     @Test fun aPauseIsPendingUntilTheAnswerConfirmsIt() {
         val control = recording()
-        assertTrue(control.ask(toRecord = false, t0))
+        assertTrue(control.ask(toRecord = false))
         control.reported(RecordingReport.NotRecording, t0, isAnswer = false)
-        assertEquals("a report nobody asked for confirms nothing", RecordingState.Asked(false, t0), control.state)
+        assertEquals("a report nobody asked for confirms nothing", RecordingState.Asked(false), control.state)
         control.reported(RecordingReport.NotRecording, t0 + 1, isAnswer = true)
-        assertEquals(RecordingState.Paused(t0 + 1), control.state)
+        assertEquals(RecordingState.Paused, control.state)
         assertFalse(control.hasStoppedByItself)
-        assertFalse("already paused", control.ask(toRecord = false, t0 + 2))
+        assertFalse("already paused", control.ask(toRecord = false))
     }
 
     @Test fun anUnconfirmedPauseFailsAndStaysFailed() {
-        val control = recording().apply { ask(false, t0); failed(t0 + 10) }
-        val failed = RecordingState.Failed(false, t0 + 10)
+        val control = recording().apply { ask(false); failed() }
+        val failed = RecordingState.Failed(false)
         assertEquals(failed, control.state)
         control.reported(RecordingReport.Recording, t0 + 20, isAnswer = false)
         assertEquals("it still records", failed, control.state)
@@ -34,27 +34,27 @@ class RecordingControlTest {
     }
 
     @Test fun aFailedRequestEndsOnlyWhenHeIsServed() {
-        fun failed() = recording().apply { ask(false, t0); failed(t0 + 10) }
-        failed().run {
+        fun refused() = recording().apply { ask(false); failed() }
+        refused().run {
             reported(RecordingReport.NotRecording, t0 + 20, isAnswer = false)
-            assertEquals("it may be a silence", RecordingState.Failed(false, t0 + 10), state)
+            assertEquals("it may be a silence", RecordingState.Failed(false), state)
             paged(RecordingSign(false, t0 + 20))
-            assertEquals(RecordingState.Paused(t0 + 20), state)
+            assertEquals(RecordingState.Paused, state)
         }
-        failed().run {
-            assertTrue(ask(true, t0 + 20))
-            assertEquals(RecordingState.Asked(true, t0 + 20), state)
+        refused().run {
+            assertTrue(ask(true))
+            assertEquals(RecordingState.Asked(true), state)
         }
-        failed().run {
+        refused().run {
             toggled()
             reported(RecordingReport.Recording, t0 + 21, isAnswer = false)
-            assertEquals("he held its button", RecordingState.Recording(t0 + 21), state)
+            assertEquals("he held its button", RecordingState.Recording, state)
         }
     }
 
     @Test fun aLongPressIsReflected() {
         val control = recording().apply { toggled(); reported(RecordingReport.NotRecording, t0 + 1, isAnswer = false) }
-        assertEquals(RecordingState.Paused(t0 + 1), control.state)
+        assertEquals(RecordingState.Paused, control.state)
         assertFalse(control.hasStoppedByItself)
     }
 
@@ -62,7 +62,7 @@ class RecordingControlTest {
         val control = recording()
         for (at in t0 + 5..t0 + 60 step 10) {
             control.reported(RecordingReport.NotRecording, at, isAnswer = false)
-            assertEquals(RecordingState.Recording(at), control.state)
+            assertEquals(RecordingState.Recording, control.state)
             control.reported(RecordingReport.Recording, at + 5, isAnswer = false)
         }
         assertFalse(control.hasStoppedByItself)
@@ -70,7 +70,7 @@ class RecordingControlTest {
 
     @Test fun idleNobodyAskedForIsSaidOnce() {
         val control = recording().apply { reported(RecordingReport.NotRecording, t0 + 1, isAnswer = false); paged(RecordingSign(false, t0 + 2)) }
-        assertEquals(RecordingState.Paused(t0 + 1), control.state)
+        assertEquals(RecordingState.Paused, control.state)
         assertTrue(control.hasStoppedByItself)
         control.reported(RecordingReport.NotRecording, t0 + 40, isAnswer = false)
         assertFalse(control.hasStoppedByItself)
@@ -79,31 +79,31 @@ class RecordingControlTest {
     @Test fun aFirstReportInASilenceWaitsForThePages() {
         fun quiet() = RecordingControl().apply { reported(RecordingReport.NotRecording, t0, isAnswer = false) }
         assertEquals(RecordingState.Unknown, quiet().state)
-        assertEquals(RecordingState.Recording(t0), quiet().apply { paged(RecordingSign(true, t0 - 20)) }.state)
-        assertEquals(RecordingState.Paused(t0), quiet().apply { paged(RecordingSign(false, t0 - 600)) }.state)
+        assertEquals(RecordingState.Recording, quiet().apply { paged(RecordingSign(true, t0 - 20)) }.state)
+        assertEquals(RecordingState.Paused, quiet().apply { paged(RecordingSign(false, t0 - 600)) }.state)
         assertEquals("a silent night leaves no page", RecordingState.Unknown, quiet().apply { paged(null) }.state)
     }
 
     @Test fun pagesThatSayNothingKeepTheModeFromBefore() {
         val quiet = recording().apply { linkLost(); reported(RecordingReport.NotRecording, t0 + 600, isAnswer = false) }
         assertEquals("he may have pressed it out of reach", RecordingState.Unknown, quiet.state)
-        assertEquals(RecordingState.Recording(t0 + 600), quiet.apply { paged(null) }.state)
+        assertEquals(RecordingState.Recording, quiet.apply { paged(null) }.state)
         val paused = recording().apply {
-            ask(false, t0 + 1); reported(RecordingReport.NotRecording, t0 + 2, isAnswer = true)
+            ask(false); reported(RecordingReport.NotRecording, t0 + 2, isAnswer = true)
             linkLost(); linkLost()
             reported(RecordingReport.NotRecording, t0 + 600, isAnswer = false); paged(null)
         }
-        assertEquals("over two links", RecordingState.Paused(t0 + 600), paused.state)
+        assertEquals("over two links", RecordingState.Paused, paused.state)
     }
 
     @Test fun oldPagesNeverOverrideANewerSign() {
         val control = recording().apply { reported(RecordingReport.NotRecording, t0 + 5, isAnswer = false); paged(RecordingSign(false, t0 - 3_600_000)) }
-        assertEquals(RecordingState.Recording(t0 + 5), control.state)
+        assertEquals(RecordingState.Recording, control.state)
     }
 
     @Test fun listeningIsRecordingAndWhatIsNotKnownIsNothing() {
-        val control = RecordingControl().apply { ask(true, t0); reported(RecordingReport.Listening, t0 + 1, isAnswer = true) }
-        assertEquals(RecordingState.Recording(t0 + 1), control.state)
+        val control = RecordingControl().apply { ask(true); reported(RecordingReport.Listening, t0 + 1, isAnswer = true) }
+        assertEquals(RecordingState.Recording, control.state)
         control.reported(RecordingReport.of(9), t0 + 2, isAnswer = false)
         assertEquals(RecordingState.Unknown, control.state)
     }

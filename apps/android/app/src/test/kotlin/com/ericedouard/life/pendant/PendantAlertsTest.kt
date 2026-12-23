@@ -273,8 +273,8 @@ class PendantAlertsTest {
     }
 
     @Test fun aPauseAndALossNeverContradictEachOther() = runBlocking {
-        val paused = RecordingState.Paused(clock)
-        val recording = RecordingState.Recording(clock)
+        val paused = RecordingState.Paused
+        val recording = RecordingState.Recording
         fun says(state: RecordingState, hasStopped: Boolean = false) = alerts.recording(state, isHis = false, hasStopped)
         alerts.answered(0)
         says(recording)
@@ -290,7 +290,7 @@ class PendantAlertsTest {
         alerts.answered(0)
         says(paused, hasStopped = true)
         assertEquals(setOf(Reconnected, PendantAlert.RecordingStopped), shade.shown.keys)
-        says(RecordingState.Failed(toRecord = true, clock))
+        says(RecordingState.Failed(toRecord = true))
         assertTrue(PendantAlert.RecordingUnconfirmed in shade.shown)
         says(recording)
         assertEquals(setOf(Reconnected, PendantAlert.RecordingResumed), shade.shown.keys)
@@ -302,8 +302,8 @@ class PendantAlertsTest {
             alerts.forget()
             shade.posts.clear()
             alerts.answered(0)
-            alerts.recording(RecordingState.Recording(clock), isHis, hasStopped = false)
-            alerts.recording(RecordingState.Paused(clock), isHis, hasStopped = false)
+            alerts.recording(RecordingState.Recording, isHis, hasStopped = false)
+            alerts.recording(RecordingState.Paused, isHis, hasStopped = false)
             alerts.battery(5, false)
             alerts.pendantStorage(0.01)
             lose()
@@ -311,7 +311,7 @@ class PendantAlertsTest {
             // A restart of the app forgets nothing of it.
             alerts().due(NoContact)
             assertEquals(if (isHis) emptyList() else listOf(PendantAlert.RecordingPaused), shade.posts)
-            alerts.recording(RecordingState.Recording(clock), isHis, hasStopped = false)
+            alerts.recording(RecordingState.Recording, isHis, hasStopped = false)
             alerts.battery(5, false)
             assertTrue("it records again", BatteryLow in shade.shown)
         }
@@ -319,8 +319,8 @@ class PendantAlertsTest {
 
     @Test fun oneThatStoppedByItselfIsStillMissed() = runBlocking {
         alerts.answered(0)
-        alerts.recording(RecordingState.Recording(clock), isHis = false, hasStopped = false)
-        alerts.recording(RecordingState.Paused(clock), isHis = false, hasStopped = true)
+        alerts.recording(RecordingState.Recording, isHis = false, hasStopped = false)
+        alerts.recording(RecordingState.Paused, isHis = false, hasStopped = true)
         pass(24 * 60)
         alerts.due(NoContact)
         assertEquals(listOf(PendantAlert.RecordingStopped, NoContact), shade.posts)
