@@ -6,6 +6,7 @@ import { MIN } from "../../core/clock";
 import type { GogRunner } from "../../core/gog";
 import {
   CONTACTS_SCOPE,
+  gogCall,
   gogClient,
   gogJson,
   gogKeyringPassword,
@@ -46,7 +47,7 @@ interface ConnectOptions {
 }
 
 /** What `gog auth add` is asked for one address, whether his browser opens here or on his phone. */
-export const googleAddArgs = (address: string): string[] => [
+const googleAddArgs = (address: string): string[] => [
   "add",
   address,
   "--services=gmail,calendar,tasks",
@@ -55,6 +56,10 @@ export const googleAddArgs = (address: string): string[] => [
   "--force-consent",
   "--timeout=5m",
 ];
+
+/** The sign-in's command and environment with its browser on another device: `--manual` reads the redirect on stdin. */
+export const googleManualCall = (address: string) =>
+  gogCall("auth", undefined, [...googleAddArgs(address), "--manual"]);
 
 /**
  * What a sign-in needs before it starts: gog holds a keyring password (made here once, if Life has none yet) and an

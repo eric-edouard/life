@@ -1,10 +1,9 @@
 import { MIN } from "../../core/clock";
 import type { GogRunner } from "../../core/gog";
-import { gogCall } from "../../core/gog";
 import {
   applyGoogleConnectDefaults,
   confirmGoogleSignIn,
-  googleAddArgs,
+  googleManualCall,
   prepareGoogleSignIn,
   SIGN_IN_NOT_FINISHED,
   signInWhyOf,
@@ -42,10 +41,7 @@ export async function startGoogleSignIn(
   o: Options = {}
 ): Promise<GoogleSignIn> {
   await prepareGoogleSignIn(address, o);
-  const [cmd, { env }] = gogCall("auth", undefined, [
-    ...googleAddArgs(address),
-    "--manual",
-  ]);
+  const [cmd, { env }] = googleManualCall(address);
   const proc = Bun.spawn(cmd, {
     env,
     stderr: "pipe",

@@ -121,7 +121,8 @@ public actor SignInListener {
     }
 
     private func answer(_ connection: NWConnection, head: Data) {
-        let line = String(decoding: head.prefix { $0 != UInt8(ascii: "\r") }, as: UTF8.self)
+        // Not text: no request line, so it matches nothing.
+        let line = String(bytes: head.prefix { $0 != UInt8(ascii: "\r") }, encoding: .utf8) ?? ""
         let callback = isTaken || outcome != nil ? nil : page.callback(requestLine: line)
         let (status, words) =
             callback != nil ? ("200 OK", "Done. Go back to Life.") : ("404 Not Found", "Nothing here.")
