@@ -231,7 +231,7 @@ class App(application: Application) : AndroidViewModel(application) {
 
     val evidence = EvidenceReads(store::api)
     val people = People(store::api)
-    val matters = Matters(store::api)
+    val matters = Matters(store::api, viewModelScope)
     val chats = Chats(store::api, isOutOfReach = { thread.outOfReachSince != null }) { store.settings.phone.value.messagingRows == PhoneSettings.MessagingRows.Person }
     val laterVersion = LaterVersion(installedVersion(application), store::api)
 

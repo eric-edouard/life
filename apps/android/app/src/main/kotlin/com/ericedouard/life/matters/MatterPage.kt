@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -40,10 +41,13 @@ import com.ericedouard.life.blocks.AnswerPart
 import com.ericedouard.life.blocks.AnswerParts
 import com.ericedouard.life.cards.CardPage
 import com.ericedouard.life.cards.CardRow
+import com.ericedouard.life.cards.cardToAnswer
+import com.ericedouard.life.cards.RequestCard
 import com.ericedouard.life.cards.hisClock
 import com.ericedouard.life.connector.AskedFrom
 import com.ericedouard.life.connector.Matter
 import com.ericedouard.life.evidence.Evidence
+import com.ericedouard.life.settings.AreYouSure
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScrollingColumn
@@ -62,31 +66,35 @@ import java.net.URI
 import java.time.Instant
 
 /** A matter's page, `name` known before it is read: where it stands and who moves next, what waits on him, then what Life
- * knows of it. What was read last shows at once; it is read again on each opening and when the thread changes. */
+ * knows of it, and what he tells it. What was read last shows at once; it is read again on each opening and when the thread changes. */
 data class MatterPage(val id: String, val name: String? = null) : Page {
     @Composable override fun Content(app: App) {
         val matter = app.matters[id]
         val name = matter?.name ?: name
-        PageFrame(app, "Matter", field = { AskField(app, AskedFrom(open = id, title = name?.take(500)), prompt = "Ask Life about this…") }) { padding ->
+        PageFrame(app, "Matter", field = { AskField(app, AskedFrom(open = id, title = name?.take(500)), prompt = "Tell Life about this…", matter = id) }) { padding ->
             ScrollingColumn(padding) {
                 var problem by remember(id) { mutableStateOf<String?>(null) }
                 var attempt by remember(id) { mutableIntStateOf(0) }
                 LaunchedEffect(id, attempt, app.thread.page) { problem = app.matters.read(id) }
                 val clock = hisClock()
                 val now = Instant.now()
-                Head(matter, name, clock, now)
+                val hasDraft = matter?.requestsForOwner.orEmpty().any { app.thread.page?.card(it.ref)?.draft != null }
+                Head(matter, name, hasDraft, clock, now)
                 problem?.let {
                     QuietNote(it)
                     Pill("Try again", primary = false) { attempt++ }
                 }
-                if (matter != null) Record(app, matter, clock, now) else if (problem == null) QuietNote("Reading…")
+                if (matter != null) {
+                    Holder(app, matter)
+                    Record(app, matter, clock, now)
+                } else if (problem == null) QuietNote("Reading…")
             }
         }
     }
 }
 
 @Composable
-private fun Head(matter: Matter?, name: String?, clock: HisClock, now: Instant) {
+private fun Head(matter: Matter?, name: String?, hasDraft: Boolean, clock: HisClock, now: Instant) {
     val brand = Brand.current
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         matter?.badge?.let { (words, tone) ->
@@ -97,7 +105,7 @@ private fun Head(matter: Matter?, name: String?, clock: HisClock, now: Instant) 
         matter?.about(clock, now)?.let { BasicText(it, style = small(brand.muted)) }
         if (matter != null) {
             BasicText(matter.mover, style = body(brand.ink))
-            matter.moverDetail(clock, now)?.let { BasicText(it, style = small(brand.muted)) }
+            matter.moverDetail(clock, now, hasDraft)?.let { BasicText(it, style = small(brand.muted)) }
         }
     }
 }
@@ -111,7 +119,12 @@ private fun Record(app: App, matter: Matter, clock: HisClock, now: Instant) {
         for (request in matter.requestsForOwner) {
             val open = { app.pages.open(CardPage(request.ref)) }
             val card = app.thread.page?.card(request.ref)
-            if (card != null) CardRow(card, app.store.answers, card.isDiscarded(gone), open) else Opens(request.title ?: request.question ?: request.ref, open)
+            // Its draft is read and answered here, as on its own page; one he discarded leaves here too.
+            if (card != null && card.isDiscarded(gone)) QuietNote("Draft discarded")
+            else if (card?.draft != null) RequestCard(
+                card, app.store.answers, cardNow = { app.thread.page.cardToAnswer(request.ref) }, check = { app.check(request.ref) },
+                discard = { option -> card.card?.let { app.discard(option, it) } },
+            ) else if (card != null) CardRow(card, app.store.answers, onClick = open) else Opens(request.title ?: request.question ?: request.ref, open)
         }
     }
     matter.goal?.text?.trim()?.ifEmpty { null }?.let {
@@ -134,6 +147,11 @@ private fun Record(app: App, matter: Matter, clock: HisClock, now: Instant) {
     if (matter.situation.isNotEmpty()) Section("Overview") {
         AnswerParts(app, remember(matter.situation) { AnswerPart.of(matter.situation.joinToString("\n\n") { it.markdown }) }, say = null)
     }
+    val asks = matter.newAsks(app.thread.entries)
+    if (matter.told.isNotEmpty() || asks.isNotEmpty()) Section("Conversation") {
+        matter.told.forEach { Told(it.words, listOfNotNull("Redraft".takeIf { _ -> it.kind == "redraft" }, clock.nearMoment(it.at, now)).joinToString(" · ")) }
+        asks.forEach { Told(it.words.ifEmpty { it.files.joinToString { file -> file.name } }, it.standing(app.thread::waitsFor)) }
+    }
     if (matter.steps.isNotEmpty()) Section("Steps") { matter.steps.forEach { Step(it) } }
     if (matter.sources.isNotEmpty()) Section("Evidence") { matter.sources.forEach { Source(it, it.about(clock, now)) { app.openRef(it.ref) } } }
     if (matter.unknowns.isNotEmpty()) Section("Open questions") { matter.unknowns.forEach { BasicText("• $it", style = body(brand.muted)) } }
@@ -154,6 +172,50 @@ private fun Opens(words: String, onClick: () -> Unit) {
             .heightIn(min = 48.dp).padding(16.dp),
         style = body(brand.ink),
     )
+}
+
+/** Who moves it next is his to change, and so is its end, each asked first. Nothing goes while his computer is out of reach. */
+@Composable
+private fun Holder(app: App, matter: Matter) {
+    if (matter.isClosed) return
+    val isOutOfReach by app.store.answers.isOutOfReach.collectAsStateWithLifecycle()
+    var closing by rememberSaveable { mutableStateOf<String?>(null) }
+    val brand = Brand.current
+    app.matters.problem(matter.id)?.let { BasicText(it, style = small(brand.flag)) }
+    if (app.matters.isChanging(matter.id)) return BasicText("Saving…", style = small(brand.muted))
+    if (isOutOfReach) return BasicText("Your computer can’t be reached. You can change this once it’s back.", style = small(brand.muted))
+    val isHis = matter.control == "owner"
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Pill(if (isHis) "Let Life handle it" else "I’m handling it", primary = false) { app.matters.hold(matter.id, !isHis) }
+        Pill("Mark matter done", primary = matter.lifecycle == "closing" && matter.requestsForOwner.isEmpty()) { closing = DONE }
+        Pill("Drop matter", primary = false) { closing = DROPPED }
+    }
+    closing?.let { how ->
+        val isDropped = how == DROPPED
+        AreYouSure(
+            if (isDropped) "Drop “${matter.name}”?" else "Close “${matter.name}”?",
+            if (isDropped) "Every open step ends as won’t be done, and its to-do items leave your list." else "Every open step ends as done, and its to-do items are ticked.",
+            if (isDropped) "Drop it" else "Mark done", isDestructive = true,
+        ) { isYes ->
+            closing = null
+            if (isYes) app.matters.close(matter.id, isDropped)
+        }
+    }
+}
+
+private const val DONE = "done"
+private const val DROPPED = "dropped"
+
+/** His words on it, and when, or what they came to. */
+@Composable
+private fun Told(words: String, note: String) {
+    val brand = Brand.current
+    Column(Modifier.fillMaxWidth().padding(start = 48.dp), Arrangement.spacedBy(4.dp), Alignment.End) {
+        SelectionContainer {
+            BasicText(words, Modifier.background(brand.tint, RoundedCornerShape(Brand.block)).padding(horizontal = 12.dp, vertical = 8.dp), style = body(brand.ink))
+        }
+        BasicText(note, style = small(brand.muted))
+    }
 }
 
 /** What shows it ended, when that was not his own word: each record in Life's words, at his ask. */

@@ -2,6 +2,7 @@ package com.ericedouard.life.matters
 
 import com.ericedouard.life.answers.HisClock
 import com.ericedouard.life.connector.Matter
+import com.ericedouard.life.thread.ThreadEntry
 import java.time.Instant
 
 /** What a matter's page says of it (the iPhone's `MatterFullScreenView` and its rows). */
@@ -29,10 +30,18 @@ val Matter.mover: String
         else -> "Life moves next"
     }
 
-/** More about who moves next: how it ended, or what holds it up. */
-fun Matter.moverDetail(clock: HisClock, now: Instant): String? = when {
+val Matter.isClosed: Boolean get() = lifecycle == "closed"
+
+/** More about who moves next: how it ended, or what holds it up. `hasDraft`: a draft is among what waits on him. */
+fun Matter.moverDetail(clock: HisClock, now: Instant, hasDraft: Boolean = false): String? = when {
     closed != null -> "${if (closed.ending == "dropped") "Dropped" else "Done"}${if (closed.proof == "owner") " on your word" else ""} · ${clock.nearMoment(closed.at, now)}"
-    lifecycle != "closing" && status == "stuck" && requestsForOwner.isNotEmpty() && control == "life" -> "Life can continue once you answer."
+    lifecycle == "closing" -> when {
+        requestsForOwner.size > 1 -> "${requestsForOwner.size} items still wait on you below. Review them, or mark done to close."
+        hasDraft -> "Review the final draft below, or mark done to close."
+        requestsForOwner.size == 1 -> "Answer what’s waiting below, or mark done to close."
+        else -> "All steps look complete. Mark done to close."
+    }
+    status == "stuck" && requestsForOwner.isNotEmpty() && control == "life" -> "Life can continue once you answer."
     else -> null
 }
 
@@ -60,6 +69,21 @@ val Matter.workerSays: String?
 
 /** A web page only: an agent's link opens nothing else. */
 val Matter.Agent.page: String? get() = link?.takeIf { it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true) }
+
+/** What an ask of his on it came to, until Life's record of the matter holds his words; `waitsFor` says why one has not gone. */
+fun ThreadEntry.standing(waitsFor: (ThreadEntry) -> String): String = when (phase) {
+    ThreadEntry.Phase.Sending -> "Not answered yet"
+    ThreadEntry.Phase.Waiting -> waitsFor(this)
+    ThreadEntry.Phase.Answered -> "Answered in your thread with Life"
+    ThreadEntry.Phase.Failed -> failure
+    ThreadEntry.Phase.Stopped -> "Stopped"
+}
+
+/** His asks on this matter that its record does not hold yet, oldest first. */
+fun Matter.newAsks(entries: List<ThreadEntry>): List<ThreadEntry> = entries.filter { ask ->
+    // The same words told days ago are not this ask; the phone's clock may be minutes off Life's.
+    ask.matter == id && told.none { it.words.trim() == ask.words.trim() && it.at > ask.at.minusSeconds(300) }
+}
 
 /** A step's quote, when it says more than the step. */
 val Matter.Step.said: String? get() = quote.trim().takeIf { it.isNotEmpty() && it != text.trim() }

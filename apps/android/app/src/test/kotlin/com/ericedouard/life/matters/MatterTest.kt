@@ -6,7 +6,13 @@ import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.connector.Matter
+import com.ericedouard.life.thread.ThreadEntry
+import com.ericedouard.life.thread.ThreadEntry.Phase
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -68,6 +74,78 @@ class MatterTest {
         for (link in listOf("intent://x", "file:///etc/hosts", "javascript:alert(1)")) assertNull(link, working("idle", link = link).worker?.page)
     }
 
+    @Test fun saysWhatClosesIt() {
+        fun closing(cards: Int) = made(""""lifecycle":"closing","requestsForOwner":[${List(cards) { """{"ref":"entry:$it"}""" }.joinToString()}]""")
+        fun Matter.says(hasDraft: Boolean = false) = moverDetail(clock24, now, hasDraft)
+        assertEquals("All steps look complete. Mark done to close.", closing(0).says())
+        assertEquals("Answer what’s waiting below, or mark done to close.", closing(1).says())
+        assertEquals("Review the final draft below, or mark done to close.", closing(1).says(hasDraft = true))
+        assertEquals("2 items still wait on you below. Review them, or mark done to close.", closing(2).says())
+    }
+
+    @Test fun hisWordsShowUntilItsRecordHoldsThem() {
+        val told = made(""""told":[{"at":"2026-10-10T08:00:00Z","words":"Go on","kind":"ask"},{"at":"2026-10-14T07:59:00Z","words":"Call the shop","kind":"redraft"}]""")
+        fun ask(words: String, matter: String? = told.id) = ThreadEntry(words, now, Phase.Waiting, words = words, matter = matter)
+        val asks = told.newAsks(listOf(ask("Call the shop"), ask("Go on"), ask("Elsewhere", matter = null), ask("Another", matter = "matter_bbbbbbbbbbbb")))
+        assertEquals("said again days later, it is a new ask", listOf("Go on"), asks.map { it.words })
+        assertEquals("Goes when your computer is back", asks.single().standing { "Goes when your computer is back" })
+    }
+
+    /** Runs `act` on a paired phone's matters to its end. Life answers `says` to `correct_memory` (null: its answer is lost), `after` to `read_matter`. */
+    private fun changing(after: String, says: String?, act: Matters.() -> Unit): Pair<Matters, List<Map<String, String>>> = FakeLife().use { life ->
+        val store = FakeLife.Memory(life.pair())
+        val client = MCPClient(store)
+        life.answer = { tool -> if (tool == "correct_memory") says!! else after }
+        if (says == null) life.mcp = { exchange, body ->
+            val text = LifeAPI.json.encodeToString(after)
+            if ("correct_memory" in body) exchange.answer(502)
+            else exchange.answer(200, """{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":$text}]}}""")
+        }
+        lateinit var matters: Matters
+        // Ends once every call it started has.
+        runBlocking {
+            matters = Matters({ store.held?.let { LifeAPI(client, it.pairingId) } }, this)
+            matters.act()
+            assertTrue(matters.isChanging(ID))
+        }
+        val sent = life.bodies.filter { "correct_memory" in it }.map { body ->
+            val arguments = LifeAPI.json.parseToJsonElement(body).jsonObject.getValue("params").jsonObject.getValue("arguments").jsonObject
+            assertEquals("memory", arguments.getValue("kind").jsonPrimitive.content)
+            arguments.getValue("correction").jsonObject.mapValues { it.value.jsonPrimitive.content }
+        }
+        assertEquals(false, matters.isChanging(ID))
+        matters to sent
+    }
+
+    private val open = """{"id":"$ID","name":"M","status":"moving"}"""
+
+    @Test fun aTapChangesTheMatterOnceAndShowsWhatLifeHoldsThen() {
+        val his = """{"id":"$ID","name":"M","status":"moving","control":"owner"}"""
+        val done = """{"done":[]}"""
+        // Tapped twice: one goes.
+        val (matters, sent) = changing(his, done) { hold(ID, isHis = true); hold(ID, isHis = true) }
+        assertEquals(listOf(mapOf("matter" to ID, "kind" to "matter-holder", "holder" to "owner")), sent)
+        assertEquals("You’re handling it" to null, matters[ID]?.mover to matters.problem(ID))
+        assertEquals(listOf(mapOf("matter" to ID, "kind" to "matter-holder", "holder" to "life")), changing(open, done) { hold(ID, isHis = false) }.second)
+        assertEquals(listOf(mapOf("matter" to ID, "kind" to "outdated")), changing(open, done) { close(ID, isDropped = false) }.second)
+        assertEquals(listOf(mapOf("matter" to ID, "kind" to "outdated", "outcome" to "dropped")), changing(open, done) { close(ID, isDropped = true) }.second)
+    }
+
+    @Test fun aRefusalIsSaid() {
+        val (matters, sent) = changing(open, "Not done: it is closed.") { close(ID, isDropped = false) }
+        assertEquals("Not done: it is closed." to 1, matters.problem(ID) to sent.size)
+    }
+
+    /** Never sent again by itself; the matter as read then says whether it went. */
+    @Test fun aLostAnswerIsSettledByTheMatter() {
+        val closed = """{"id":"$ID","name":"M","status":"done","lifecycle":"closed"}"""
+        val (went, sent) = changing(closed, says = null) { close(ID, isDropped = false) }
+        assertEquals(null to 1, went.problem(ID) to sent.size)
+        val (unknown, tries) = changing(open, says = null) { close(ID, isDropped = false) }
+        assertNotNull(unknown.problem(ID))
+        assertEquals(1, tries.size)
+    }
+
     @Test fun aRefOpensAPageOnlyWhenItNamesAMatter() {
         assertTrue(Matters.hasPage("matter_0123456789ab"))
         assertTrue(Matters.hasPage("entry_0123456789ab"))
@@ -77,7 +155,7 @@ class MatterTest {
     @Test fun aMatterStaysWhenItCannotBeReadAgainAndGoesWithItsPairing() = FakeLife().use { life ->
         val store = FakeLife.Memory(life.pair())
         val client = MCPClient(store)
-        val matters = Matters { store.held?.let { LifeAPI(client, it.pairingId) } }
+        val matters = Matters({ store.held?.let { LifeAPI(client, it.pairingId) } }, CoroutineScope(Dispatchers.Unconfined))
         val id = "matter_aaaaaaaaaaaa"
         runBlocking {
             life.answer = { fixture("read_matter") }
@@ -95,4 +173,6 @@ class MatterTest {
             assertNull(matters[id])
         }
     }
+
+    private companion object { const val ID = "matter_aaaaaaaaaaaa" }
 }
