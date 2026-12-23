@@ -60,6 +60,9 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           tools=$ANDROID_HOME/cmdline-tools/latest/bin
+          # avdmanager and the emulator look in different folders otherwise.
+          export ANDROID_AVD_HOME=$RUNNER_TEMP/avd
+          mkdir "$ANDROID_AVD_HOME"
           # Google's x86 image also runs ARM code, so the file tried is the one people install.
           image="system-images;android-34;google_apis;x86_64"
           yes | "$tools/sdkmanager" --install emulator "$image" > /dev/null || true
