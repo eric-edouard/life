@@ -16,10 +16,10 @@ export const NOW = 1_800_000_000_000;
 export const PEER = "@whatsapp_lid-22:life.local";
 export const SELF = "@whatsapp_lid-11:life.local";
 export const PN = "2@s.whatsapp.net";
-export const text = (body: string) => ({ msgtype: "m.text", body });
+export const textMessageOf = (body: string) => ({ msgtype: "m.text", body });
 export const edit = (event_id: string, body: string) => ({
   "m.relates_to": { event_id, rel_type: "m.replace" },
-  "m.new_content": text(body),
+  "m.new_content": textMessageOf(body),
 });
 export function whatsappBridgeFixture() {
   const machine = mkdtempSync(join(tmpdir(), "wa-copy-"));
