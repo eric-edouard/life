@@ -354,6 +354,12 @@ outside the lock, schemaVersion 3, by `kind`:
   closing failed (or found nothing open on a step not ended). It closed the step or matter by his word (`endByHisWord`: its to-do items ticked,
   its observations by an `outdated` correction); nothing left open counts as ended. With none 31 minutes after his
   answer, it never ended (worked out when read).
+- `ran` (`settleRunOnAnswer`, when his answer was a `runsAdmin` option, from his phone's `POST /admin/run`): `id`, `at`,
+  `result` (`done`, `failed` with `exitCode`, or `nothing` with `error`: something changed before the run), `lastLine` and
+  `output` (the last 4 KB, his password scrubbed). Written once, when the process ends, however late; with none ten
+  minutes after his answer the card reads `unknown` (worked out when read, never stored). Its card's one `admin` need is
+  `{command, affects, uses?}`: the argument list, the asker's words and the files it uses that others can change, a
+  regular file with its `sha256` as asked.
 - `delivered` (`recordDelivered`, the gate's): `id`, `at`, `verdict` (`deliver`, `hold` with `until`, `send_back`), `silent`
   (a delivered card never pushed), `note` (what a sent-back card's agent is told), `rules` (what decided it) and, on lines
   before 22 Dec 2026, `readings`, no longer read; `decidedBy` (since 22 Dec 2026, optional: the ids of his instructions behind that

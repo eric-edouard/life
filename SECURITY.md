@@ -323,7 +323,7 @@ key`, on stdin, never an argument).
 
 The one list; nothing else leaves. A setting that widens it (`leaves`, `wire/settings/setting-definitions.ts`) changes only on
 typed words or a tap, and only after his "Are you sure?"; his keys and sign-ins are never settings: they are set on his
-Mac only, never through Ask Life or a phone field (exceptions: a card's site sign-in from his phone's own sign-in form, and the logins he saves from it on his phone, below). The voice server (`apps/voice-server`), its own process, keeps its own in
+Mac only, never through Ask Life or a phone field (exceptions: a card's site sign-in from his phone's own sign-in form, the logins he saves from it on his phone, and his computer's password for an admin command he approves on his phone, below). The voice server (`apps/voice-server`), its own process, keeps its own in
 [docs/voice/SECURITY.md](docs/voice/SECURITY.md).
 
 - On Mac one WhatsApp linked device receives messages and sends approved drafts. Disconnect it from Linked Devices on the phone. The optional Desktop import reads local history only after a request and checks the account before copying. Opening the Mac App Store sends Apple the public WhatsApp app ID, with no chat or account details.
@@ -388,6 +388,18 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   the network. It can still link or send its visitor to another site, as any web page can. After publishing, Life opens
   the link once from this Mac to check it answers. Off: ask Life to take the page down (its link never works again), or
   turn the connector off (every page).
+- An admin command (`host/admin/`, the Vault plan's section 4, his yes of 23 Dec 2026). His computer's password goes from
+  his phone's app to his computer alone, on his tap, in `POST /admin/run` (`host/http/admin-routes.ts`: the `phone`
+  claim and the Mac link, both checked before the body is read; never the web address, an agent, the main session or a
+  connector). His computer has macOS check it (`sudo -v`, which runs nothing), then runs the one command he read, once,
+  as administrator. The password is written only to sudo's stdin after sudo printed that run's own random prompt
+  (`run-admin-command.ts`), and reaches no worker, model, log, card, event or file on the computer. His phone keeps it in
+  its Keychain only once macOS accepted it: this device only, behind the Face ID enrolled then, never synced, deleted
+  when refused, on his Delete in Saved logins, and on unpairing (`MacPassword`). The command and the last of its output
+  are kept on the card and reach the asking worker's AI provider. **This is not a sandbox:** code already running as his
+  macOS user can replace Life, or imitate what it reads, and catch the password on its next use. A command a sudoers rule
+  allows without a password could also read the prompt from its arguments and take the password on its input: he judges
+  the whole command. Off: give no tap; with no paired phone, or an account that is no administrator, no worker can ask.
 - To the website a sign-in card names (`host/site-sign-in/site-sign-in.ts`), only on his own sign-in from his phone's
   form (`POST /sign-in`, `POST /sign-in/code`) or a matched 1Password login he tapped (`POST /sign-in/1password`, his phone's app only; his rulings D1 and D2 of 17 Dec
   2026 and Vault 3a of 18 Dec 2026): his account and password, and a one-use code he types, sent by Life's sign-in browser (Chrome in a fresh profile

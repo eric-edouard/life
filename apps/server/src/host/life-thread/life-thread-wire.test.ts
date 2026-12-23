@@ -15,6 +15,7 @@ import {
   AnswerWithdrawn,
   OWNER_REQUESTS,
   OWNER_REQUESTS_VERSION,
+  Ran,
   Withdrawn,
   withdrawnOf,
 } from "../../memory/owner-requests/submitted-request-events";
@@ -276,6 +277,19 @@ test("closed-card-keeps-outcome: a closed card carries what his answer added, ne
     `"added":{"at":"${at}","eventId":"ev-made-up"}`
   );
   expectWire("read_life_conversation_closed_outcomes", closed, true);
+  // An admin command's end, as his closed card says it.
+  appendJsonl(OWNER_REQUESTS, Ran, [
+    {
+      ...line,
+      exitCode: 1,
+      kind: "ran" as const,
+      lastLine: "Could not find service",
+      result: "failed" as const,
+    },
+  ]);
+  expect(JSON.stringify(await thread())).toContain(
+    `"ran":{"at":"${at}","error":null,"lastLine":"Could not find service","result":"failed"}`
+  );
   // His Undo voids the answer; the card then goes: what that answer made is no outcome of the closed card.
   appendJsonl(OWNER_REQUESTS, AnswerWithdrawn, [
     { ...line, kind: "answer-withdrawn" as const },

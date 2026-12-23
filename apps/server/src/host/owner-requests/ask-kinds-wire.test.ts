@@ -225,6 +225,27 @@ test("the card parts beyond its question: quick edits, what changed, and each op
       read,
       { assignment: "asg_wire" }
     ),
+    // An admin command card: his phone approves it (`POST /admin/run`), as a worker's on its own assignment.
+    await submitOwnerRequest(
+      "planner",
+      {
+        ask: "Restart printing",
+        context: "A made-up reason to ask.",
+        deadline: new Date(Date.now() + 2 * DAY).toISOString(),
+        needs: [NEEDS.admin],
+        onSilence: null,
+        options: [
+          { id: "run-once", label: "Run once", runsAdmin: true },
+          { id: "no", label: "No" },
+        ],
+        question: "Restart printing?",
+        recommended: "run-once",
+        title: "Restart printing",
+      },
+      undefined,
+      read,
+      { assignment: "asg_wire" }
+    ),
   ];
   // His hand edit: his text on the same card (`edit:hand`), in its place.
   const handled = (
@@ -376,6 +397,10 @@ test("the card parts beyond its question: quick edits, what changed, and each op
       onMatters: [],
       onSilence: d.onSilence,
       ...submittedRequestOf(d),
+      // This computer's own name never enters a fixture.
+      needs: submittedRequestOf(d).needs.map((n) =>
+        "computer" in n ? { ...n, computer: "Office Mac" } : n
+      ),
       isWaitingOnOwner: true,
       pushId: `push-${d.id}`,
       question: d.question,

@@ -361,6 +361,12 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   synced or restored to another device, then "Login saved". With no passcode or no account the toast has no button.
   Settings → Privacy → More → Saved logins lists each saved login's site and account, never its password; a swipe deletes one
   (Vault 3b, his word of 19 Dec 2026).
+- An admin command card shows the whole command as Life wrote it, in the monospace face, wrapping, then the computer it
+  runs on, the files it uses that other programs can change, and what the asker says it affects. Run once opens a "Mac
+  password" field the first time; after that it asks Face ID alone. The card then says "Running on <computer>", "Done on
+  <computer>", "It ended with an error" with its last line, or "No result yet: it may still be running, or Life stopped".
+  A refused password leaves the card open and says so. Settings → Privacy → More → Saved logins has one row for the kept
+  password, with Delete. It is never a notification's one tap (his yes of 23 Dec 2026).
 - A Face ID check card ("Confirm it's you", asked by `request_owner_face_id` only when he asked for it) draws no new
   visible element: its options (`It's me`, `Not me`) render like any card. `It's me` (`verifiesOwner`) is never a
   notification one-tap and never queues offline; tapping it runs Face ID (passcode fallback) in the iPhone app,
