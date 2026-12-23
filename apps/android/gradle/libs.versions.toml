@@ -8,7 +8,7 @@ code-scanner = "16.1.0"
 coroutines = "1.11.0"
 serialization = "1.13.0"
 okhttp = "5.5.1"
-openapi-generator = "7.14.0"
+openapi-generator = "7.28.0"
 junit = "4.13.2"
 
 [libraries]
