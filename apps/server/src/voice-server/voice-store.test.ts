@@ -65,7 +65,9 @@ for (const version of [0, 1, 2]) {
           user_version: 3,
         });
         expect(existsSync(current.cursor)).toBe(false);
-        expect(() => requireCaughtUp(current)).toThrow("refolding");
+        expect(() => requireCaughtUp(current)).toThrow(
+          "rebuilding its recordings"
+        );
       } finally {
         current.close();
       }

@@ -7,18 +7,18 @@
     },
     "log": {
       "engine": "claude",
-      "input": 1013,
+      "input": 1016,
       "model": "haiku",
       "ok": true,
       "output": 10,
       "prompt": "ask-push-page.v2",
-      "run": "prompt-case-c382b1d7-b3f0-4d53-a552-ccc396f7e901"
+      "run": "prompt-case-2d391a87-55a4-498e-8937-7cb38b126ed8"
     },
     "output": {
       "push": "now"
     },
-    "run": "prompt-case-c382b1d7-b3f0-4d53-a552-ccc396f7e901",
-    "system": "`push`, how to tell Avery about the card: `now` when waiting for Avery's next free moment would cost something, `good_moment` when it matters soon but can wait, `none` when Avery loses nothing by seeing it only on opening Life. An agent always says which; left out by your main session, it is pushed only when asked within 12h of the deadline. Avery's quiet, batch and a bad moment still hold any push.\n\nAvery's interruption level is Important: `now` pushes, `good_moment` pushes at the next good moment, `none` never pushes. Near the deadline a waiting push goes out, in a bad moment or before a batch too; only quiet still holds it. A follow-up to what Avery just did pushes at once unless it asks `none`. The card is in the inbox at once either way."
+    "run": "prompt-case-2d391a87-55a4-498e-8937-7cb38b126ed8",
+    "system": "`push`, how to tell Avery about the card: `now` when waiting for Avery's next free moment would cost something, `good_moment` when it matters soon but can wait, `none` when Avery loses nothing by seeing it only on opening Life. An agent always says which; left out by your main session, it is pushed only when asked within 12h of the deadline. Avery's quiet, batch and a bad moment still hold any push.\n\nAvery's interruption level: `now` pushes, `good_moment` pushes at the next good moment, `none` never pushes. Near the deadline a waiting push goes out, in a bad moment or before a batch too; only quiet still holds it. A follow-up to what Avery just did pushes at once unless it asks `none`. Either way the card is there at once, waiting quietly in Life."
   },
   {
     "id": "ask-push-page-push-good-moment",
@@ -28,18 +28,18 @@
     },
     "log": {
       "engine": "claude",
-      "input": 987,
+      "input": 993,
       "model": "haiku",
       "ok": true,
-      "output": 433,
+      "output": 256,
       "prompt": "ask-push-page.v2",
-      "run": "prompt-case-66861fa0-dc3e-4779-8a45-2bdf3c4b6fed"
+      "run": "prompt-case-44a0bc60-f6cd-4555-8d34-1657c4ec2d15"
     },
     "output": {
       "push": "good_moment"
     },
-    "run": "prompt-case-66861fa0-dc3e-4779-8a45-2bdf3c4b6fed",
-    "system": "`push`, how to tell Avery about the card: `now` when waiting for Avery's next free moment would cost something, `good_moment` when it matters soon but can wait, `none` when Avery loses nothing by seeing it only on opening Life. An agent always says which; left out by your main session, it is pushed only when asked within 12h of the deadline. Avery's quiet, batch and a bad moment still hold any push.\n\nAvery's interruption level is Important: `now` pushes, `good_moment` pushes at the next good moment, `none` never pushes. Near the deadline a waiting push goes out, in a bad moment or before a batch too; only quiet still holds it. A follow-up to what Avery just did pushes at once unless it asks `none`. The card is in the inbox at once either way."
+    "run": "prompt-case-44a0bc60-f6cd-4555-8d34-1657c4ec2d15",
+    "system": "`push`, how to tell Avery about the card: `now` when waiting for Avery's next free moment would cost something, `good_moment` when it matters soon but can wait, `none` when Avery loses nothing by seeing it only on opening Life. An agent always says which; left out by your main session, it is pushed only when asked within 12h of the deadline. Avery's quiet, batch and a bad moment still hold any push.\n\nAvery's interruption level: `now` pushes, `good_moment` pushes at the next good moment, `none` never pushes. Near the deadline a waiting push goes out, in a bad moment or before a batch too; only quiet still holds it. A follow-up to what Avery just did pushes at once unless it asks `none`. Either way the card is there at once, waiting quietly in Life."
   },
   {
     "id": "ask-push-page-push-none",
@@ -49,18 +49,18 @@
     },
     "log": {
       "engine": "claude",
-      "input": 1008,
+      "input": 1012,
       "model": "haiku",
       "ok": true,
       "output": 10,
       "prompt": "ask-push-page.v2",
-      "run": "prompt-case-4c556b02-8f1d-45e5-ad3b-411d4cad9a4c"
+      "run": "prompt-case-ac2101fc-2c20-4877-a0ac-9e549657e9ec"
     },
     "output": {
       "push": "none"
     },
-    "run": "prompt-case-4c556b02-8f1d-45e5-ad3b-411d4cad9a4c",
-    "system": "`push`, how to tell Avery about the card: `now` when waiting for Avery's next free moment would cost something, `good_moment` when it matters soon but can wait, `none` when Avery loses nothing by seeing it only on opening Life. An agent always says which; left out by your main session, it is pushed only when asked within 12h of the deadline. Avery's quiet, batch and a bad moment still hold any push.\n\nAvery's interruption level is Important: `now` pushes, `good_moment` pushes at the next good moment, `none` never pushes. Near the deadline a waiting push goes out, in a bad moment or before a batch too; only quiet still holds it. A follow-up to what Avery just did pushes at once unless it asks `none`. The card is in the inbox at once either way."
+    "run": "prompt-case-ac2101fc-2c20-4877-a0ac-9e549657e9ec",
+    "system": "`push`, how to tell Avery about the card: `now` when waiting for Avery's next free moment would cost something, `good_moment` when it matters soon but can wait, `none` when Avery loses nothing by seeing it only on opening Life. An agent always says which; left out by your main session, it is pushed only when asked within 12h of the deadline. Avery's quiet, batch and a bad moment still hold any push.\n\nAvery's interruption level: `now` pushes, `good_moment` pushes at the next good moment, `none` never pushes. Near the deadline a waiting push goes out, in a bad moment or before a batch too; only quiet still holds it. A follow-up to what Avery just did pushes at once unless it asks `none`. Either way the card is there at once, waiting quietly in Life."
   },
   {
     "id": "ask-push-page-agent-never-leaves-it-out",
@@ -70,17 +70,17 @@
     },
     "log": {
       "engine": "claude",
-      "input": 999,
+      "input": 1001,
       "model": "haiku",
       "ok": true,
-      "output": 172,
+      "output": 387,
       "prompt": "ask-push-page.v2",
-      "run": "prompt-case-464ebf59-6b7d-4788-9043-676e487c6af7"
+      "run": "prompt-case-8c65d896-a0b4-496c-8aad-42e06ded4d04"
     },
     "output": {
       "mayLeaveOut": false
     },
-    "run": "prompt-case-464ebf59-6b7d-4788-9043-676e487c6af7",
-    "system": "`push`, how to tell Avery about the card: `now` when waiting for Avery's next free moment would cost something, `good_moment` when it matters soon but can wait, `none` when Avery loses nothing by seeing it only on opening Life. An agent always says which; left out by your main session, it is pushed only when asked within 12h of the deadline. Avery's quiet, batch and a bad moment still hold any push.\n\nAvery's interruption level is Important: `now` pushes, `good_moment` pushes at the next good moment, `none` never pushes. Near the deadline a waiting push goes out, in a bad moment or before a batch too; only quiet still holds it. A follow-up to what Avery just did pushes at once unless it asks `none`. The card is in the inbox at once either way."
+    "run": "prompt-case-8c65d896-a0b4-496c-8aad-42e06ded4d04",
+    "system": "`push`, how to tell Avery about the card: `now` when waiting for Avery's next free moment would cost something, `good_moment` when it matters soon but can wait, `none` when Avery loses nothing by seeing it only on opening Life. An agent always says which; left out by your main session, it is pushed only when asked within 12h of the deadline. Avery's quiet, batch and a bad moment still hold any push.\n\nAvery's interruption level: `now` pushes, `good_moment` pushes at the next good moment, `none` never pushes. Near the deadline a waiting push goes out, in a bad moment or before a batch too; only quiet still holds it. A follow-up to what Avery just did pushes at once unless it asks `none`. Either way the card is there at once, waiting quietly in Life."
   }
 ]

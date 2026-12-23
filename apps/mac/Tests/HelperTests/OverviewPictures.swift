@@ -4,14 +4,14 @@ import LifeAppWire
 import Testing
 @testable import LifeApp
 
+/// Where the pictures go; none are drawn without it. Outside the suite: its own condition can't read one of its members.
+nonisolated private let pictureFolder: String? = ProcessInfo.processInfo.environment["LIFE_CAPTURE_OVERVIEW_DIR"]
+
 /// The built window in every state of `docs/design/2026-12-22-computer-overview/reference/`, under the same names, to
 /// lay beside those pictures. Written only when `LIFE_CAPTURE_OVERVIEW_DIR` names a folder outside the repo.
 @MainActor
-@Suite("Overview pictures", .serialized, .enabled(if: OverviewPictures.folder != nil))
+@Suite("Overview pictures", .serialized, .enabled(if: pictureFolder != nil))
 internal struct OverviewPictures {
-    nonisolated fileprivate static let folder: String? =
-        ProcessInfo.processInfo.environment["LIFE_CAPTURE_OVERVIEW_DIR"]
-
     internal struct Pose: Sendable, CustomTestStringConvertible {
         let name, fixture: String
         var selected: String?
@@ -20,8 +20,8 @@ internal struct OverviewPictures {
     }
 
     nonisolated private static let panels: [Pose] =
-        ["agents", "ai", "backup", "linkedin", "memory", "phone-app", "voice", "whatsapp"].map {
-            Pose(name: "panel-\($0)", fixture: "all-good", selected: $0)
+        ["agents", "ai", "backup", "linkedin", "memory", "phone-app", "voice", "whatsapp"].map { (id: String) in
+            Pose(name: "panel-\(id)", fixture: "all-good", selected: id)
         }
 
     nonisolated internal static let poses: [Pose] =
@@ -59,7 +59,7 @@ internal struct OverviewPictures {
 
     @Test("overview pictures", arguments: poses)
     internal func draws(pose: Pose) async throws {
-        let folder = URL(filePath: try #require(Self.folder))
+        let folder = URL(filePath: try #require(pictureFolder))
         let fake = try FakeOverview(pose.fixture, end: pose.name == "setup-end" ? .connected : nil)
         await fake.model.read()
         fake.model.selected = pose.selected

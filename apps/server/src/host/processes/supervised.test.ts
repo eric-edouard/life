@@ -32,6 +32,22 @@ test("a host keeps the archive, the gateway and the watcher always, chat-sync on
   ).toEqual([["archive"], ["gateway"], ["watch"], ["agent-service"]]);
 });
 
+test("both hosts listen to calls only while told to", () => {
+  for (const windows of [false, true]) {
+    for (const isListening of [false, true]) {
+      const commands = supervisedOf({
+        agentService: false,
+        callSound: isListening,
+        canRunVoiceServer: false,
+        windows,
+      });
+      expect(commands.some(([name]) => name === "call-sound")).toBe(
+        isListening
+      );
+    }
+  }
+});
+
 test("only Windows supervises the voice server when it can run", () => {
   expect(
     supervisedOf({

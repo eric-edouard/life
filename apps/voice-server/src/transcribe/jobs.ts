@@ -228,7 +228,7 @@ function claim(
       )
       .slice(0, room);
     const quiet = due
-      .filter((job) => !!job.map && touchesQuiet(tx, job.map))
+      .filter((job) => !!job.map && touchesQuiet(tx, job.map, job.sourceId))
       .map((job) => job.id);
     const go = due.filter((j) => !quiet.includes(j.id));
     if (transcriber === "mai" || go.length === 0) {

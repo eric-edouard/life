@@ -228,7 +228,7 @@ export function recordingsOf(store: Store, from: string, to: string) {
       `select t.job_id, t.turn_index, t.start_at, t.conversation_id as conversation, c.end_at as conversation_end,
         c.closed, j.source_id, j.first_page,
         (select max(coalesce(o.end_at, o.start_at)) from turns o where o.job_id = t.job_id) as recording_end
-      from turns t join conversations c on c.id = t.conversation_id
+      from heard_turns t join conversations c on c.id = t.conversation_id
       left join transcription_jobs j on j.id = t.job_id
       where ${LIVE} and ${OVERLAPS} order by t.start_at, t.job_id, t.turn_index`
     )

@@ -87,8 +87,8 @@
         "properties": {
           "codec": {
             "type": "string",
-            "enum": ["limitless", "omi"],
-            "description": "How the bytes read: a Limitless `StorageBufferMsg` or an Omi ring record"
+            "enum": ["computer", "limitless", "omi"],
+            "description": "How the bytes read: a Limitless `StorageBufferMsg`, an Omi ring record, or a computer's 20 ms mono Opus packets, each after its length (two bytes, big-endian). A `computer:` source takes `computer` alone, and no other source does"
           },
           "pages": {
             "type": "array",
@@ -106,7 +106,7 @@
                 },
                 "startMs": {
                   "type": "integer",
-                  "description": "Capture placement, epoch ms; left out for an Omi record (the server places it from its stamp)"
+                  "description": "Capture placement, epoch ms: where a computer's page plays, required there; left out for an Omi record (the server places it from its stamp)"
                 }
               },
               "required": ["index", "length"]
@@ -5324,10 +5324,10 @@
             "schema": {
               "type": "string",
               "pattern": "^(?!\\.{1,2}$)[A-Za-z0-9:._-]{1,128}$",
-              "description": "A Pendant's deviceID, or import:<oldId>"
+              "description": "A Pendant's deviceID, import:<oldId>, or computer:<id>"
             },
             "required": true,
-            "description": "A Pendant's deviceID, or import:<oldId>",
+            "description": "A Pendant's deviceID, import:<oldId>, or computer:<id>",
             "name": "sourceId",
             "in": "path"
           },
@@ -5365,10 +5365,10 @@
             "schema": {
               "type": "string",
               "pattern": "^(?!\\.{1,2}$)[A-Za-z0-9:._-]{1,128}$",
-              "description": "A Pendant's deviceID, or import:<oldId>"
+              "description": "A Pendant's deviceID, import:<oldId>, or computer:<id>"
             },
             "required": true,
-            "description": "A Pendant's deviceID, or import:<oldId>",
+            "description": "A Pendant's deviceID, import:<oldId>, or computer:<id>",
             "name": "sourceId",
             "in": "path"
           },
@@ -5928,10 +5928,10 @@
             "schema": {
               "type": "string",
               "pattern": "^(?!\\.{1,2}$)[A-Za-z0-9:._-]{1,128}$",
-              "description": "A Pendant's deviceID, or import:<oldId>"
+              "description": "A Pendant's deviceID, import:<oldId>, or computer:<id>"
             },
             "required": true,
-            "description": "A Pendant's deviceID, or import:<oldId>",
+            "description": "A Pendant's deviceID, import:<oldId>, or computer:<id>",
             "name": "sourceId",
             "in": "path"
           }
@@ -5953,16 +5953,16 @@
     },
     "/sources/{sourceId}/pages/{firstPage}": {
       "put": {
-        "description": "Upload raw pages exactly as the phone stored them, contiguous from `firstPage`, in index order. Idempotent: a page already stored with the same bytes is accepted and kept once. Any 200 means every page of the batch is with the server. The server decides what gets transcribed: it labels the speech of an Omi source's pages and cuts it into speech fragments itself, as the iPhone would.",
+        "description": "Upload raw pages exactly as the phone stored them, contiguous from `firstPage`, in index order. Idempotent: a page already stored with the same bytes is accepted and kept once. Any 200 means every page of the batch is with the server. The server decides what gets transcribed: it labels the speech of an Omi source's pages and cuts it into speech fragments itself, as the iPhone would, and a computer's the same way. Life's token uploads to a `computer:` source alone.",
         "parameters": [
           {
             "schema": {
               "type": "string",
               "pattern": "^(?!\\.{1,2}$)[A-Za-z0-9:._-]{1,128}$",
-              "description": "A Pendant's deviceID, or import:<oldId>"
+              "description": "A Pendant's deviceID, import:<oldId>, or computer:<id>"
             },
             "required": true,
-            "description": "A Pendant's deviceID, or import:<oldId>",
+            "description": "A Pendant's deviceID, import:<oldId>, or computer:<id>",
             "name": "sourceId",
             "in": "path"
           },
@@ -6039,7 +6039,7 @@
             }
           }
         },
-        "x-scope": "device"
+        "x-scope": "life"
       }
     },
     "/backup/packs/{sourceId}/{name}": {
@@ -6059,10 +6059,10 @@
             "schema": {
               "type": "string",
               "pattern": "^(?!\\.{1,2}$)[A-Za-z0-9:._-]{1,128}$",
-              "description": "A Pendant's deviceID, or import:<oldId>"
+              "description": "A Pendant's deviceID, import:<oldId>, or computer:<id>"
             },
             "required": true,
-            "description": "A Pendant's deviceID, or import:<oldId>",
+            "description": "A Pendant's deviceID, import:<oldId>, or computer:<id>",
             "name": "sourceId",
             "in": "path"
           },
@@ -6146,10 +6146,10 @@
             "schema": {
               "type": "string",
               "pattern": "^(?!\\.{1,2}$)[A-Za-z0-9:._-]{1,128}$",
-              "description": "A Pendant's deviceID, or import:<oldId>"
+              "description": "A Pendant's deviceID, import:<oldId>, or computer:<id>"
             },
             "required": true,
-            "description": "A Pendant's deviceID, or import:<oldId>",
+            "description": "A Pendant's deviceID, import:<oldId>, or computer:<id>",
             "name": "sourceId",
             "in": "path"
           },
@@ -6233,10 +6233,10 @@
             "schema": {
               "type": "string",
               "pattern": "^(?!\\.{1,2}$)[A-Za-z0-9:._-]{1,128}$",
-              "description": "A Pendant's deviceID, or import:<oldId>"
+              "description": "A Pendant's deviceID, import:<oldId>, or computer:<id>"
             },
             "required": true,
-            "description": "A Pendant's deviceID, or import:<oldId>",
+            "description": "A Pendant's deviceID, import:<oldId>, or computer:<id>",
             "name": "sourceId",
             "in": "path"
           }
@@ -7424,10 +7424,10 @@
             "schema": {
               "type": "string",
               "pattern": "^(?!\\.{1,2}$)[A-Za-z0-9:._-]{1,128}$",
-              "description": "A Pendant's deviceID, or import:<oldId>"
+              "description": "A Pendant's deviceID, import:<oldId>, or computer:<id>"
             },
             "required": true,
-            "description": "A Pendant's deviceID, or import:<oldId>",
+            "description": "A Pendant's deviceID, import:<oldId>, or computer:<id>",
             "name": "sourceId",
             "in": "path"
           }
@@ -7489,10 +7489,10 @@
             "schema": {
               "type": "string",
               "pattern": "^(?!\\.{1,2}$)[A-Za-z0-9:._-]{1,128}$",
-              "description": "A Pendant's deviceID, or import:<oldId>"
+              "description": "A Pendant's deviceID, import:<oldId>, or computer:<id>"
             },
             "required": true,
-            "description": "A Pendant's deviceID, or import:<oldId>",
+            "description": "A Pendant's deviceID, import:<oldId>, or computer:<id>",
             "name": "sourceId",
             "in": "path"
           }
@@ -7638,10 +7638,10 @@
             "schema": {
               "type": "string",
               "pattern": "^(?!\\.{1,2}$)[A-Za-z0-9:._-]{1,128}$",
-              "description": "A Pendant's deviceID, or import:<oldId>"
+              "description": "A Pendant's deviceID, import:<oldId>, or computer:<id>"
             },
             "required": true,
-            "description": "A Pendant's deviceID, or import:<oldId>",
+            "description": "A Pendant's deviceID, import:<oldId>, or computer:<id>",
             "name": "sourceId",
             "in": "path"
           }
