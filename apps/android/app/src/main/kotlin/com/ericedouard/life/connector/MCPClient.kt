@@ -2,9 +2,13 @@ package com.ericedouard.life.connector
 
 import com.ericedouard.life.BuildConfig
 import com.ericedouard.life.MacLinkAddress
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -142,12 +146,8 @@ class MCPClient(
         pairingId: String, path: String, body: String? = null, seconds: Long = READ_TIMEOUT_SECONDS, isSecret: Boolean = false,
     ): Reply = withContext(Dispatchers.IO) {
         failingAsLifeError {
-            val pairing = store.load()?.takeIf { it.pairingId == pairingId }?.endpoint ?: throw LifeError.NotPaired
-            val url = "${pairing.origin}$path".toHttpUrl()
-            if (isSecret && pairing.macLink == null && !(trustsLoopback && url.host == "127.0.0.1")) throw LifeError.Failed(NOT_ENCRYPTED, hasGone = false)
-            val request = Request.Builder().url(url).header("authorization", "Bearer ${bearer(pairingId, rejected = null)}")
-                .apply { body?.let { post(it.toRequestBody("application/json".toMediaType())) } }.build()
-            val client = http(pairing.macLink).newBuilder().callTimeout(seconds, TimeUnit.SECONDS).readTimeout(seconds, TimeUnit.SECONDS).build()
+            val (link, request) = plain(pairingId, path, body, refusal = NOT_ENCRYPTED.takeIf { isSecret })
+            val client = link.newBuilder().callTimeout(seconds, TimeUnit.SECONDS).readTimeout(seconds, TimeUnit.SECONDS).build()
             val send = {
                 client.newCall(request).execute().use { answer ->
                     val source = answer.body.source()
@@ -158,6 +158,34 @@ class MCPClient(
             // His answer goes on when its screen closes, so it is never cut half sent.
             if (body != null) send() else runInterruptible { send() }
         }
+    }
+
+    /** A long answer of Life's, given to `read` as it comes, over the Mac link alone (`refusal`: what it says without one).
+     * It ends with its caller, or once nothing came for `idleSeconds`. */
+    suspend fun watch(pairingId: String, path: String, idleSeconds: Long, refusal: String, read: (Response) -> Unit) = withContext(Dispatchers.IO) {
+        failingAsLifeError {
+            val (link, request) = plain(pairingId, path, body = null, refusal)
+            val call = link.newBuilder().callTimeout(0, TimeUnit.SECONDS).readTimeout(idleSeconds, TimeUnit.SECONDS).build().newCall(request)
+            coroutineScope {
+                // A read of a socket hears no interrupt: only this ends it.
+                val ending = launch(start = CoroutineStart.UNDISPATCHED) { try { awaitCancellation() } finally { call.cancel() } }
+                try {
+                    call.execute().use(read)
+                } finally {
+                    ending.cancel()
+                }
+            }
+        }
+    }
+
+    /** A request to Life at `path` and what sends it; with `refusal`, over the Mac link or not at all. */
+    private suspend fun plain(pairingId: String, path: String, body: String?, refusal: String?): Pair<OkHttpClient, Request> {
+        val pairing = store.load()?.takeIf { it.pairingId == pairingId }?.endpoint ?: throw LifeError.NotPaired
+        val url = "${pairing.origin}$path".toHttpUrl()
+        if (refusal != null && pairing.macLink == null && !(trustsLoopback && url.host == "127.0.0.1")) throw LifeError.Failed(refusal, hasGone = false)
+        val request = Request.Builder().url(url).header("authorization", "Bearer ${bearer(pairingId, rejected = null)}")
+            .apply { body?.let { post(it.toRequestBody("application/json".toMediaType())) } }.build()
+        return http(pairing.macLink) to request
     }
 
     /** Why a call that went has no answer: it may have run. A tap of his that Life left in silence is told apart from a

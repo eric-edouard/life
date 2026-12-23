@@ -2,6 +2,7 @@ package com.ericedouard.life.connector
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import okhttp3.Response
 
 /**
  * Life's connector, typed: the only package tool names appear in, as on the iPhone (`LifeConnector/LifeAPI.swift`).
@@ -22,6 +23,10 @@ class LifeAPI(private val client: MCPClient, val pairingId: String) {
     /** One plain request (`MCPClient.exchange`). */
     internal suspend fun exchange(path: String, body: String? = null, seconds: Long = MCPClient.READ_TIMEOUT_SECONDS, isSecret: Boolean = false) =
         client.exchange(pairingId, path, body, seconds, isSecret)
+
+    /** A long answer, read as it comes (`MCPClient.watch`). */
+    internal suspend fun watch(path: String, idleSeconds: Long, refusal: String, read: (Response) -> Unit) =
+        client.watch(pairingId, path, idleSeconds, refusal, read)
 
     companion object {
         /** A null where a default stands reads as the default: one never drops a whole card. */
