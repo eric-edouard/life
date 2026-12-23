@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 
+import { watchHolds } from "../../core/event-loop";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { isOn, off } from "../../core/outputs";
@@ -149,7 +150,9 @@ export function serve(options: ServeOptions = {}): ServedGateway | undefined {
 
   let web: ReturnType<typeof Bun.serve> | undefined;
   let watcher: ReturnType<typeof watchServingConnector> | undefined;
+  let stopHolds: (() => void) | undefined;
   if (background) {
+    stopHolds = watchHolds();
     watcher = watchServingConnector(gw.port ?? publicPort);
     startMacLinkOnceKeyed();
     // The web address's TLS end forwards to the same promotable dispatcher, so promotion needs no TLS restart.
@@ -257,6 +260,7 @@ export function serve(options: ServeOptions = {}): ServedGateway | undefined {
     stop() {
       stopped = true;
       stopRetryTimer();
+      stopHolds?.();
       if (watcher) {
         clearInterval(watcher);
       }

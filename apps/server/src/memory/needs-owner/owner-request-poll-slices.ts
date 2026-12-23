@@ -1,9 +1,11 @@
 import { BoundedCache } from "../../core/cached";
+import { letWaitingRequestsRun } from "../../core/event-loop";
 import { readChangeStamp } from "../../core/file-stamp";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { isOn } from "../../core/outputs";
 import { SETTINGS } from "../../core/settings";
+import { lap } from "../../core/trace";
 import { KEEP_AT } from "../../records/unit";
 import type { readNamingQueue } from "../../voice-server/voice-server-speakers";
 import { storeFiles } from "../../voice-server/voice-store";
@@ -110,6 +112,7 @@ export function readVoicesScoped(
         log("run.error", { ...errorOf(e), step: "voice.guesses" });
         return queue;
       });
+    await letWaitingRequestsRun();
     return await withConversations(guessed).catch((e: unknown) => {
       log("run.error", { ...errorOf(e), step: "voice.conversations" });
       return guessed;
@@ -147,14 +150,21 @@ export function readBaseScoped(today: string, force = false) {
   return task;
 }
 
+/** Each step holds the process until it is done: one at a time, his live words let in between. */
 async function buildBaseProjection(today: string) {
   const people = await readPeople();
-  const [records, unresolved, paged] = await Promise.all([
-    readMatterRecords(people),
+  lap("requests.people");
+  await letWaitingRequestsRun();
+  const records = await readMatterRecords(people);
+  lap("requests.records");
+  await letWaitingRequestsRun();
+  const [unresolved, paged] = await Promise.all([
     readUnresolvedPeople(),
     pagedNow(people),
   ]);
+  await letWaitingRequestsRun();
   const storedMatters = readGateMatters(deletionsNow(), people.refOf);
+  await letWaitingRequestsRun();
   const matters = liveMatterBook(records, today);
   const ownerSteps = ownerStepsAgain(records, matters, today);
   const isParked = isParkedMatterOf(people.truth);
@@ -179,6 +189,8 @@ async function buildBaseProjection(today: string) {
     unresolved,
   });
   const ask = moveGateNow(storedMatters, today);
+  lap("requests.matters", matters.length);
+  await letWaitingRequestsRun();
   const { nameContexts, titles, where } = await readSentences({
     lines,
     names: nameGroups,

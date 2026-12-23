@@ -66,6 +66,10 @@ import {
   matterBookStampOf,
   readMatterBook,
 } from "../../memory/matters/matters";
+import {
+  POLL_SLICE_INPUTS,
+  readBaseScoped,
+} from "../../memory/needs-owner/owner-request-poll-slices";
 import { readLaterUntil } from "../../memory/owner-requests/defer-owner-request";
 import { rateOffersOf } from "../../memory/owner-requests/owner-request-after-answer";
 import type { RequestForOwner } from "../../memory/owner-requests/requests-for-owner";
@@ -488,8 +492,7 @@ interface MatterLook {
 }
 
 /** Each matter's status and its icon's key (`iconNow`). */
-async function readMatterLooks() {
-  const b = await readMatterBook(await readPeople(), dayNow());
+function readLooksOf(b: readonly MatterView[]) {
   const picks = readIconPicks();
   return new Map<string, MatterLook>(
     b.map((m) => [m.id, { icon: iconNow(m, picks)?.key, status: m.status }])
@@ -515,10 +518,20 @@ function readOnChange<T>(keyOf: () => string, read: () => Promise<T>) {
   };
 }
 
-/** Each matter's status and icon, read again only when what the book reads changed, his day did or an icon pick landed. */
-const matterLooks = readOnChange(
-  () => JSON.stringify([matterBookStampOf([ICON_PICKS]), dayNow()]),
-  readMatterLooks
+const looksKey = () =>
+  JSON.stringify([
+    matterBookStampOf([ICON_PICKS, ...POLL_SLICE_INPUTS.base]),
+    dayNow(),
+  ]);
+
+/** Each matter's status and icon, read again only when what the book reads changed, his day did or an icon pick landed: from the matters the page's own open requests were just read from. */
+const matterLooks = readOnChange(looksKey, async () =>
+  readLooksOf((await readBaseScoped(dayNow())).matters)
+);
+
+/** The same for one pushed exchange, which reads no open requests: the matters alone. */
+const pushedLooks = readOnChange(looksKey, async () =>
+  readLooksOf(await readMatterBook(await readPeople(), dayNow()))
 );
 
 /** Who people are, read again only when what `readPeople` reads moved (the people stamp): a poll reads stats, not truth/. */
@@ -555,7 +568,7 @@ async function readPushIdConversation(
     (db) => entryByPushIdOf(db, pushId, now),
     null
   );
-  const looks = await matterLooks();
+  const looks = await pushedLooks();
   const usageCtx = usageContextAt(now);
   const found = matched.state === "ok" ? matched.value : null;
   const entryItems = (found?.entries ?? [])

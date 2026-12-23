@@ -651,6 +651,13 @@ it("a due your move card opens his screen, never the thread", async () => {
   expect(items.map((i) => i.ref).filter(Boolean)).toEqual(["voice:v1"]);
 });
 
+// Regression case thread-page-builds-matters-twice (23 Dec 2026): the page built the whole book again for its icons, holding his dictation meanwhile.
+it("thread-page-builds-matters-twice: a page takes its matters from the open requests' read, never a second one", async () => {
+  const { readMatterBook } = await import("../../memory/matters/matters");
+  await readLifeConversation();
+  expect(readMatterBook).not.toHaveBeenCalled();
+});
+
 it("a card carries its matters' icons for the row's face; a matter with none stays as it was", () => {
   const looks = new Map([
     ["matter_leak", { icon: "water", status: "moving" as const }],

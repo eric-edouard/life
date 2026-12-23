@@ -1,4 +1,5 @@
 import { clock, daysBefore } from "../../core/clock";
+import { letWaitingRequestsRun } from "../../core/event-loop";
 import { readChangeStamp } from "../../core/file-stamp";
 import type { NextStep } from "../../records/matter";
 import type {
@@ -108,10 +109,10 @@ export async function readMatterRecords(
   people: People & { peopleStamp?: string }
 ) {
   const load = async () => {
-    const [episodes, now] = await Promise.all([
-      episodesWhere(() => true),
-      observationsNow(people),
-    ]);
+    const episodes = await episodesWhere(() => true);
+    await letWaitingRequestsRun();
+    const now = await observationsNow(people);
+    await letWaitingRequestsRun();
     return recordsOf(people, episodes, now, readLedger());
   };
   const peopleStamp = people.peopleStamp ?? peopleStampOf(people);
