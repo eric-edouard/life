@@ -1,9 +1,15 @@
 import { expect, spyOn, test } from "bun:test";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 
-import { DAY } from "../../core/clock";
+import { DAY, HOUR, MIN } from "../../core/clock";
+import { writeJson } from "../../core/files";
+import { log } from "../../core/log";
+import { LIFE_STATE_DIR } from "../../core/paths";
 import { systemZone } from "../../core/platform";
 import { voiceServer } from "../../test-data/store-fixtures";
+import { declaredJobCount } from "../health/job-status";
+import { LIFE_STATUS_TOOLS } from "../http/tools/life-status-tools";
 import { lifeStatus } from "./life";
 
 test("the status reads only read: no write, log, model call, action or send", async () => {
@@ -104,4 +110,58 @@ test("status-phone-uploads: the status passes on each phone's upload report from
     timer.mockRestore();
     server.close();
   }
+});
+
+test("status-names-what-needs-a-look: read_life_status names the running, stuck and failing jobs and counts the rest, never a job with no record as healthy, and `full` returns the whole", async () => {
+  const now = Date.now();
+  const at = (ago: number) => new Date(now - ago).toISOString();
+  const base = { every: MIN, pid: process.pid, timeout: MIN };
+  const dir = join(LIFE_STATE_DIR, "jobs");
+  rmSync(dir, { force: true, recursive: true });
+  const jobs = [
+    { name: "watch.poll", lastOkAt: at(MIN) },
+    { name: "watch.icons", isOff: true },
+    { name: "watch.files", consecutiveFailures: 2, lastFailedAt: at(MIN) },
+    { name: "nightly", startedAt: at(MIN) },
+    { name: "todo.pull", startedAt: at(HOUR) },
+  ];
+  for (const job of jobs) {
+    writeJson(join(dir, `${job.name}.json`), { ...base, ...job });
+  }
+  // A run's id is its start instant; the step starts after its night, and ends before it.
+  const idOf = (ago: number) => at(ago).replaceAll(":", "-");
+  const night = idOf(1000);
+  const extract = idOf(500);
+  log("run.start", { run: night, step: "memory.nightly" });
+  log("run.start", { run: extract, step: "memory.extract" });
+  log("run.end", { run: extract, step: "memory.extract" });
+  log("run.end", { outcome: "ok", run: night, step: "memory.nightly" });
+
+  const tool = LIFE_STATUS_TOOLS.find((t) => t.name === "read_life_status");
+  const read = async (input: { full?: boolean }) =>
+    (await tool?.run(input as never, {} as never)) as never;
+  const brief = (await read({})) as {
+    jobs: { needLook: { name: string; state: string }[] } & Record<
+      string,
+      unknown
+    >;
+    nightly: { latest: Record<string, unknown> };
+  };
+  expect(brief.jobs.needLook.map((j) => [j.name, j.state]).sort()).toEqual([
+    ["nightly", "running"],
+    ["todo.pull", "stuck"],
+    ["watch.files", "failed"],
+  ]);
+  expect(brief.jobs).toMatchObject({
+    off: 1,
+    ok: 1,
+    unknown: declaredJobCount - jobs.length,
+  });
+  expect(brief.nightly.latest).not.toHaveProperty("children");
+  const full = (await read({ full: true })) as {
+    jobs: unknown[];
+    nightly: { latest: { children?: string[] } };
+  };
+  expect(full.jobs).toHaveLength(jobs.length);
+  expect(full.nightly.latest.children).toHaveLength(1);
 });

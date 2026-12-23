@@ -15,7 +15,7 @@ import { INDEX } from "../../memory/store/memory-paths";
 import { keptStores, listening } from "../../memory/units/sources";
 import { readVoiceServerStatus } from "../../voice-server/voice-server-status";
 import { readBackup } from "../health/backup-status";
-import { readJobStatuses } from "../health/job-status";
+import { declaredJobCount, readJobStatuses } from "../health/job-status";
 import { safe } from "../health/safe-read";
 import { isWatcherPolling, readWatcherHealth } from "../health/watcher-health";
 import { lastCopied } from "../processes/archive";
@@ -134,5 +134,48 @@ export async function lifeStatus(now = clock()) {
       : { state: "idle" },
     timeZone: tick.zone,
     watcher,
+  };
+}
+
+/** A run without the ids of its steps (`read_processing_runs` lists every one). */
+const shortRun = (run: Run | null) => {
+  if (!run) {
+    return null;
+  }
+  const { children: _, ...rest } = run;
+  return rest;
+};
+
+const shortRuns = <T extends ReturnType<typeof lastOf>>({
+  lastFailed,
+  lastOk,
+  latest,
+  ...rest
+}: T) => ({
+  ...rest,
+  lastFailed: shortRun(lastFailed),
+  lastOk: shortRun(lastOk),
+  latest: shortRun(latest),
+});
+
+/**
+ * `lifeStatus()` naming only what needs a look, for an agent's context: the jobs running, stuck or failing, the rest
+ * counted (`unknown`: declared, with no record, never healthy), and runs without their steps. Pure.
+ */
+export function briefLifeStatus(
+  status: Awaited<ReturnType<typeof lifeStatus>>
+) {
+  const { jobs, consolidation, extraction, nightly, ...rest } = status;
+  return {
+    ...rest,
+    consolidation: shortRuns(consolidation),
+    extraction: shortRuns(extraction),
+    jobs: {
+      needLook: jobs.filter((j) => j.state !== "ok" && j.state !== "off"),
+      off: jobs.filter((j) => j.state === "off").length,
+      ok: jobs.filter((j) => j.state === "ok").length,
+      unknown: declaredJobCount - jobs.length,
+    },
+    nightly: shortRuns(nightly),
   };
 }

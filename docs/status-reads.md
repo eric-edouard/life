@@ -17,7 +17,10 @@ four tools are annotated read-only.
 
 ## status
 
-Is Life working, how fresh is its memory, what runs next. Four clocks, kept apart:
+Is Life working, how fresh is its memory, what runs next. The tool answers only what needs a look (`full: true` for
+the whole, which `bun life status` and the snapshot always read): `jobs` is `needLook` (those running, stuck or
+failing, their records whole) with counts of `ok`, `off` and `unknown` (declared jobs with no record, never healthy),
+and a run omits its `children` (`read_processing_runs` lists every step). Four clocks, kept apart:
 
 | Field | Clock | From |
 |---|---|---|
@@ -46,7 +49,7 @@ Is Life working, how fresh is its memory, what runs next. Four clocks, kept apar
   between the two if the Mac is awake and the lock is free; `why` says "retry 2 of 3 after a failure", "3 failures
   today: no more tries until tomorrow" or "today's night succeeded". Not a countdown.
 - `backup`: the backup record, or null. `okAt` is snapshot success; only `verifiedAt` and `verifiedSnapshot` prove verification. `verifyError` retains a failed check. A newer unverified snapshot never replaces the verified timestamp.
-- `jobs`: one latest record per named background operation: cadence (`every`), status timeout (`timeout`), `pid`, pending `startedAt`, independent `lastOkAt`/`lastFailedAt`/`lastError`, and consecutive failures. Read-time `state` is `off`, `running`, `stuck`, `failed` or `ok`; no record means unknown, never success. Detailed diagnostics stay on the developer read; status cards show plain approved words.
+- `jobs` (the whole answer): one latest record per named background operation: cadence (`every`), status timeout (`timeout`), `pid`, pending `startedAt`, independent `lastOkAt`/`lastFailedAt`/`lastError`, and consecutive failures. Read-time `state` is `off`, `running`, `stuck`, `failed` or `ok`; no record means unknown, never success. Detailed diagnostics stay on the developer read; status cards show plain approved words.
 - `timeZone`: the Mac's, read at each call (`systemZone`), shared by the job dates and the nightly forecast.
 
 ## runs

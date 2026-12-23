@@ -12,7 +12,7 @@ import {
   HeyLifeLines,
   readHeyLifeRequestEnd,
 } from "../../status/hey-life-request-end";
-import { lifeStatus } from "../../status/life";
+import { briefLifeStatus, lifeStatus } from "../../status/life";
 import { connectorTool } from "../mcp-tool";
 
 const optionalFilter = z.string().optional();
@@ -33,10 +33,20 @@ const page = {
 export const LIFE_STATUS_TOOLS = [
   connectorTool({
     access: "read",
-    input: z.object({}),
+    input: z.object({
+      full: z
+        .boolean()
+        .optional()
+        .describe(
+          "Every job and every run's steps, not only what needs a look"
+        ),
+    }),
     name: "read_life_status",
-    run: () => lifeStatus(),
-    says: "When something seems missing or stale: is Life working, how fresh is its memory, what runs next (JSON). Capture, extraction, consolidation and the index are separate clocks; a missing record is `unknown`.",
+    run: async ({ full }) => {
+      const status = await lifeStatus();
+      return full ? status : briefLifeStatus(status);
+    },
+    says: "When something seems missing or stale: is Life working, how fresh is its memory, what runs next (JSON). Capture, extraction, consolidation and the index are separate clocks; a missing record is `unknown`. `jobs` names those running, stuck or failing and counts the rest; `full` returns everything.",
     surfaces: ["connector", "reads"],
   }),
   connectorTool({
