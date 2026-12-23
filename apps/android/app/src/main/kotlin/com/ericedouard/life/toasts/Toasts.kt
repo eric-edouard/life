@@ -1,0 +1,54 @@
+package com.ericedouard.life.toasts
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+
+/** What one toast says: a few words, a quieter detail beside them, more on a tap, one thing to do. */
+data class Toast(
+    val title: String,
+    val detail: String? = null,
+    val more: String? = null,
+    val action: Action? = null,
+    /** Something went through: its dot is `ok`; else it needs him or is wrong (`flag`), or neither. */
+    val tone: Tone = Tone.Quiet,
+) {
+    enum class Tone { Quiet, Done, Problem }
+
+    class Action(val label: String, val run: () -> Unit)
+}
+
+/** The app's toasts: any screen posts one, `ToastHost` alone draws them. */
+class Toasts {
+    var stack by mutableStateOf(ToastStack<Toast>())
+        private set
+
+    /** Said for a few seconds. */
+    fun post(toast: Toast, about: String = toast.title, millis: Long = 4_000) {
+        stack = stack.post(toast, about, millis)
+    }
+
+    /** Stays while what it says is so: whoever posted it withdraws it. */
+    fun stand(toast: Toast, about: String) {
+        stack = stack.post(toast, about, null)
+    }
+
+    fun say(words: String) = post(Toast(words))
+
+    fun withdraw(subject: String) {
+        stack = stack.withdraw(subject)
+    }
+
+    fun expire(posting: Int) {
+        stack = stack.expire(posting)
+    }
+
+    fun dismiss(subject: String) {
+        stack = stack.dismiss(subject)
+    }
+
+    /** Another pairing: nothing said of the last one stays, nor what he put away. */
+    fun clear() {
+        stack = ToastStack()
+    }
+}

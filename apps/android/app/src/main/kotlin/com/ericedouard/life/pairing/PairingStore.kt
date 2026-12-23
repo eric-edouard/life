@@ -122,6 +122,9 @@ class PairingStore(private val prefs: SharedPreferences, seal: Seal, private val
 data class PairingStatus(val server: String? = null, val life: String? = null, val unread: Set<Half> = emptySet()) {
     fun of(half: Half) = if (half == Half.Life) life else server
 
+    /** Whether this phone is paired with Life, read or not: a pairing it cannot read now is not none. */
+    val isPairedWithLife get() = life != null || Half.Life in unread
+
     /** Where `half` stands, in words. */
     fun words(half: Half) = of(half) ?: if (half in unread) "Can’t be read right now" else "Not paired"
 

@@ -2,6 +2,8 @@ package com.ericedouard.life.connector
 
 import com.ericedouard.life.MacLinkAddress
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -106,7 +108,13 @@ class MCPClient(
                     response.use { read(it, progressToken, isTap = answerKey != null, onProgress) }
                 }
                 // A read ends with the screen that asked; a tap of his or a change goes on, so it is never cut half sent.
-                val result = if (isChange) exchange() else runInterruptible { exchange() }
+                val result = if (isChange) exchange() else try {
+                    runInterruptible { exchange() }
+                } catch (e: LifeError) {
+                    // Stopped here, not by Life: he opened a page or left. That is no failure to report.
+                    currentCoroutineContext().ensureActive()
+                    throw e
+                }
                 if (result != null) return@failingAsLifeError result
                 if (attempt == 1) throw LifeError.NotPaired
                 bearer = bearer(pairingId, rejected = bearer)

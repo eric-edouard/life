@@ -16,7 +16,7 @@ Historical run: [Related files on 118a861c3](../../../docs/research/2026-12-12-p
 
 Pair a phone and recover a failed attempt
 
-Evidence: [OnboardingStore.swift](../../../apps/ios/Life/Onboarding/OnboardingStore.swift), [Sheets.kt](../../../apps/android/app/src/main/kotlin/com/ericedouard/life/Sheets.kt), [QRScannerView.swift](../../../apps/ios/Life/Onboarding/QRScannerView.swift), [PairOtherOptionsSheet.swift](../../../apps/ios/Life/Onboarding/PairOtherOptionsSheet.swift), [LinkAction.swift](../../../apps/ios/Kit/Sources/LifeNavigation/Navigation/LinkAction.swift), [Pairing.kt](../../../apps/android/app/src/main/kotlin/com/ericedouard/life/Pairing.kt)
+Evidence: [OnboardingStore.swift](../../../apps/ios/Life/Onboarding/OnboardingStore.swift), [PairingSheet.kt](../../../apps/android/app/src/main/kotlin/com/ericedouard/life/pairing/PairingSheet.kt), [QRScannerView.swift](../../../apps/ios/Life/Onboarding/QRScannerView.swift), [PairOtherOptionsSheet.swift](../../../apps/ios/Life/Onboarding/PairOtherOptionsSheet.swift), [LinkAction.swift](../../../apps/ios/Kit/Sources/LifeNavigation/Navigation/LinkAction.swift), [Pairing.kt](../../../apps/android/app/src/main/kotlin/com/ericedouard/life/Pairing.kt)
 
 Related tests: [OnboardingFlowMachineTests.swift](../../../apps/ios/Kit/Tests/LifeOnboardingTests/OnboardingFlowMachineTests.swift), [Flows.swift](../../../apps/ios/LifeE2E/Flows.swift), [PairingTest.kt](../../../apps/android/app/src/test/kotlin/com/ericedouard/life/PairingTest.kt)
 

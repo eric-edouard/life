@@ -6,8 +6,10 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import androidx.core.net.toUri
 import com.ericedouard.life.MainActivity
 import com.ericedouard.life.R
+import com.ericedouard.life.shell.ScreenLink
 
 /** The thread's notifications in Android's shade. A tap opens the thread; none answers or sends anything. */
 class SystemThreadNotices(private val context: Context) : ThreadNotices {
@@ -15,7 +17,10 @@ class SystemThreadNotices(private val context: Context) : ThreadNotices {
 
     override fun post(news: Told.News) {
         manager.createNotificationChannel(NotificationChannel("thread", "Answers", NotificationManager.IMPORTANCE_DEFAULT))
-        val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        // The thread's own link: it closes what he left open over it. Whatever stands over the app goes too (the scanner).
+        val thread = Intent(Intent.ACTION_VIEW, ScreenLink.THREAD_LINK.toUri(), context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val open = PendingIntent.getActivity(context, 0, thread, PendingIntent.FLAG_IMMUTABLE)
         val notification = Notification.Builder(context, "thread")
             .setSmallIcon(R.drawable.ic_mark)
             .setContentTitle("Life")

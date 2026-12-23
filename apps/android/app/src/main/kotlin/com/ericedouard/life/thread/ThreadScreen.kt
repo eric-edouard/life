@@ -5,81 +5,105 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.ericedouard.life.cards.RequestCard
+import com.ericedouard.life.cards.CardRow
 import com.ericedouard.life.connector.ThreadItem
-import com.ericedouard.life.pairing.Half
-import com.ericedouard.life.pairing.PairingStatus
+import com.ericedouard.life.shell.READING_WIDTH
 import com.ericedouard.life.ui.Brand
+import com.ericedouard.life.ui.DesignBasic
+import com.ericedouard.life.ui.LocalDesign
 import com.ericedouard.life.ui.Pill
+import com.ericedouard.life.ui.QuietNote
+import com.ericedouard.life.ui.SelectableWords
 import com.ericedouard.life.ui.body
-import com.ericedouard.life.ui.small
+import com.ericedouard.life.ui.sized
 import com.ericedouard.life.ui.title
 
-/** The thread, newest at the bottom, with the ask field under it. Not paired with Life, or its pairing unread: one line and the way to pair. */
+/** The thread, newest at the bottom, in the sizes and gaps he set. A card is a row that opens it. `entryToShow` is
+ * scrolled to; `wasShown` says so, or that Life's own newest page, read since he asked for it, does not hold it. */
 @Composable
-fun ThreadScreen(model: ThreadModel, pairing: PairingStatus, openPairing: () -> Unit, modifier: Modifier = Modifier) {
+fun ThreadScreen(
+    model: ThreadModel, padding: PaddingValues, entryToShow: EntryToShow?, wasShown: (Boolean) -> Unit,
+    openCard: (String) -> Unit, tryAgain: () -> Unit,
+) {
     val brand = Brand.current
-    Column(modifier) {
-        if (pairing.life == null) {
-            val isUnread = Half.Life in pairing.unread
-            Column(
-                Modifier.weight(1f).fillMaxWidth().padding(24.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
-            ) {
-                BasicText(if (isUnread) PairingStatus.UNREAD else "Pair this phone with Life to see your thread.", style = body(brand.ink))
-                Pill(if (isUnread) "Pair again" else "Pair with Life", primary = !isUnread, Modifier.fillMaxWidth(), onClick = openPairing)
-            }
-            return
+    val design = LocalDesign.current
+    val page = model.page
+    if (page == null && model.asking == null) {
+        Column(Modifier.padding(padding).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            QuietNote(model.problem ?: "Reading your thread…")
+            if (model.problem != null) Pill("Try again", primary = false, onClick = tryAgain)
         }
-        val items = model.page?.items.orEmpty().sortedBy { it.at }
+        return
+    }
+    val items = page?.items.orEmpty().sortedByDescending { it.at }
+    val list = rememberLazyListState()
+    LaunchedEffect(entryToShow, page, model.pagesRead) {
+        if (entryToShow == null || page == null) return@LaunchedEffect
+        val index = items.indexOfFirst { it is ThreadItem.Entry && it.id == entryToShow.id }
+        if (index >= 0) list.scrollToItem(index + listOfNotNull(model.staleBecause, model.asking).size)
+        if (index >= 0 || model.pagesRead > entryToShow.pagesRead) wasShown(index >= 0)
+    }
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
         LazyColumn(
-            Modifier.weight(1f).fillMaxWidth(),
+            Modifier.widthIn(max = READING_WIDTH).fillMaxSize(),
+            state = list,
             reverseLayout = true,
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            contentPadding = PaddingValues(
+                start = design[DesignBasic.Gutter].dp, end = design[DesignBasic.Gutter].dp,
+                top = padding.calculateTopPadding() + 12.dp, bottom = padding.calculateBottomPadding() + 12.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(design[DesignBasic.TurnGap].dp),
         ) {
-            model.asking?.let { asking -> item(key = "asking") { Asking(asking) } }
-            items(items.reversed(), key = { it.key }) { item ->
-                when (item) {
-                    is ThreadItem.Entry -> Entry(item)
-                    is ThreadItem.OwnerRequest -> RequestCard(item.item, model.answers)
+            model.staleBecause?.let { why ->
+                item(key = "stale") {
+                    Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        QuietNote("This may not be the newest. $why")
+                        Pill("Try again", primary = false, onClick = tryAgain)
+                    }
                 }
             }
-            model.page?.opening?.let { opening ->
-                val greeting = opening.greeting.takeIf { it.isNotEmpty() }
-                val subtitle = opening.subtitle?.takeIf { it.isNotEmpty() }
-                if (greeting != null || subtitle != null) {
-                    item(key = "greeting") {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            greeting?.let { BasicText(it, style = title(brand.ink)) }
-                            subtitle?.let { BasicText(it, style = body(brand.muted)) }
-                        }
+            model.asking?.let { asking -> item(key = "asking") { Asking(asking) { model.ask(asking.words, asking.from) } } }
+            items(items, key = { it.key }) { item ->
+                when (item) {
+                    is ThreadItem.Entry -> Entry(item)
+                    is ThreadItem.OwnerRequest -> CardRow(item.item, model.answers) { openCard(item.item.ref) }
+                }
+            }
+            val greeting = page?.opening?.greeting?.takeIf { it.isNotEmpty() }
+            val subtitle = page?.opening?.subtitle?.takeIf { it.isNotEmpty() }
+            if (greeting != null || subtitle != null) {
+                item(key = "greeting") {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        greeting?.let { BasicText(it, Modifier.semantics { heading() }, style = title(brand.ink)) }
+                        subtitle?.let { QuietNote(it) }
                     }
                 }
             }
         }
-        model.problem?.let { BasicText(it, Modifier.padding(horizontal = 20.dp), style = small(brand.flag)) }
-        AskField(enabled = model.asking.let { it == null || it.failure != null }, onSend = model::ask)
     }
 }
+
+/** An entry a link asked for, and how many pages Life had answered with by then. */
+data class EntryToShow(val id: Int, val pagesRead: Int)
 
 private val ThreadItem.key: String
     get() = when (this) {
@@ -87,60 +111,54 @@ private val ThreadItem.key: String
         is ThreadItem.OwnerRequest -> "ask-${item.ref}"
     }
 
-/** His words in a quiet bubble on the right; Life's answer plain on the left. */
+/** His words in a quiet bubble on the right; Life's answer plain on the left, its links open and its words can be copied. */
 @Composable
 private fun Entry(entry: ThreadItem.Entry) {
     val brand = Brand.current
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        entry.words?.let { Bubble(it) }
+    val design = LocalDesign.current
+    Turn(entry.words) {
         when {
-            entry.answer != null -> BasicText(entry.answer, style = body(brand.ink))
-            entry.error != null -> BasicText(entry.error, style = body(brand.flag))
-            else -> BasicText("Life is on it…", style = body(brand.muted))
+            entry.answer != null ->
+                SelectableWords(entry.answer, body(brand.ink).sized(design[DesignBasic.AnswerSize], design[DesignBasic.AnswerLineSpacing]))
+            entry.error != null -> SelectionContainer { BasicText(entry.error, style = body(brand.flag)) }
+            else -> QuietNote("Life is on it…")
         }
     }
 }
 
 @Composable
-private fun Asking(asking: ThreadModel.Asking) {
+private fun Asking(asking: ThreadModel.Asking, tryAgain: () -> Unit) {
     val brand = Brand.current
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Bubble(asking.words)
-        BasicText(asking.failure ?: asking.line, style = body(if (asking.failure != null) brand.flag else brand.muted))
+    Turn(asking.words) {
+        BasicText(
+            asking.failure ?: asking.line, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            style = body(if (asking.failure != null) brand.flag else brand.muted),
+        )
+        // The same words under the same key: Life takes them once, however often he tries.
+        if (asking.failure != null) Pill("Try again", primary = false, onClick = tryAgain)
+    }
+}
+
+@Composable
+private fun Turn(words: String?, answer: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(LocalDesign.current[DesignBasic.SpeakerGap].dp)) {
+        words?.let { Bubble(it) }
+        answer()
     }
 }
 
 @Composable
 private fun Bubble(words: String) {
     val brand = Brand.current
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-        BasicText(
-            words,
-            Modifier.widthIn(max = 300.dp).background(brand.tint, RoundedCornerShape(Brand.block)).padding(12.dp),
-            style = body(brand.ink),
-        )
-    }
-}
-
-/** The ask field: his words to Life, sent with the button or not at all. */
-@Composable
-private fun AskField(enabled: Boolean, onSend: (String) -> Unit) {
-    val brand = Brand.current
-    var words by remember { mutableStateOf("") }
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
-            .background(brand.tint, RoundedCornerShape(50)).padding(start = 18.dp, end = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.weight(1f).padding(vertical = 14.dp)) {
-            if (words.isEmpty()) BasicText("Ask Life", style = body(brand.muted))
-            BasicTextField(words, { words = it }, Modifier.fillMaxWidth(), textStyle = body(brand.ink), cursorBrush = SolidColor(brand.ink))
-        }
-        if (words.isNotBlank() && enabled) {
-            Pill("Send", primary = true) {
-                onSend(words.trim())
-                words = ""
-            }
+    val design = LocalDesign.current
+    Box(Modifier.fillMaxWidth().padding(start = design[DesignBasic.OwnerInset].dp), contentAlignment = Alignment.CenterEnd) {
+        SelectionContainer {
+            BasicText(
+                words,
+                Modifier.background(brand.tint, RoundedCornerShape(Brand.block))
+                    .padding(horizontal = design[DesignBasic.OwnerHorizontalPadding].dp, vertical = design[DesignBasic.OwnerVerticalPadding].dp),
+                style = body(brand.ink).sized(design[DesignBasic.OwnerSize], design[DesignBasic.OwnerLineSpacing]),
+            )
         }
     }
 }
