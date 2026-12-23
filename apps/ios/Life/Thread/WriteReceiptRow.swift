@@ -93,11 +93,12 @@ struct WriteReceiptRow: View {
         guard let life, let door, opening == nil else { return }
         opening = id
         Task {
-            await life.refreshInstructions()
+            let isFresh = await life.rereadInstructions()
             opening = nil
             // He opened something else meanwhile.
             guard door.isTopLayer(nil, in: .life) else { return }
-            guard let view = instructions?.value else {
+            // An old copy would open the wrong words, or none.
+            guard isFresh, let view = instructions?.value else {
                 let why = life.whyOutOfReach ?? "Your computer didn’t answer. Try again."
                 toasts?.post(Toast(mark: .alert, title: why), about: .notice("receipt"), stay: .seconds(5))
                 return
