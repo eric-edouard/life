@@ -21,7 +21,7 @@ public struct ProviderMark: View {
             switch KnownProduct(id: driver) {
             case .antigravity: Image("provider.antigravity").resizable().scaledToFit()
             // Only the marks in `Shared/ProviderMarks.xcassets`: the widgets hold no other.
-            case .claude, .chatgpt, .cursor, .openCode, .pi, .kiro:
+            case .claude, .chatgpt, .cursor, .openCode, .pi, .kiro, .grok:
                 Image(KnownProduct(id: driver)?.asset ?? "").renderingMode(.template).resizable().scaledToFit()
                     .foregroundStyle(ink)
             default: Glyph(.sparkle, size: size).foregroundStyle(Palette.muted)

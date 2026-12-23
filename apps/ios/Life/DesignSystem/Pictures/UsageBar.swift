@@ -30,12 +30,13 @@ struct UsageBar: View {
         .accessibilityHidden(true)
     }
 
-    /// The pace's place, a little taller than the bar.
+    /// The pace's place, a little taller than the bar and never past its ends.
     @ViewBuilder private func upright(width: CGFloat) -> some View {
         if let pace {
+            let place: Double = min(0.98, max(0.02, pace.evenLeft))
             GeometryReader { space in
                 Capsule().frame(width: width, height: height + Metrics.Spacing.s)
-                    .position(x: space.size.width * pace.evenLeft, y: height / 2)
+                    .position(x: space.size.width * place, y: height / 2)
             }
         }
     }

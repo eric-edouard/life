@@ -191,3 +191,14 @@ extension AIAccountsOverview {
         return KnownProduct(id: runs) ?? KnownProduct(appName: name)
     }
 }
+
+extension KnownProduct {
+    /// What an agent runs on. T3's id of an account added later ("codex_a1b2c3") names nothing, so the overview's
+    /// driver decides; until it is read, the id and the account's name do.
+    public init?(runtime: String, choices: [AgentChoice], overview: AIAccountsOverview?) {
+        let label = choices.label(of: runtime)
+        let known = overview?.product(ofAccount: runtime, named: label) ?? Self(id: runtime) ?? Self(appName: label)
+        guard let known else { return nil }
+        self = known
+    }
+}

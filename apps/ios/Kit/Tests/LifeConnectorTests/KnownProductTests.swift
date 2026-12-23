@@ -42,7 +42,9 @@ private func luminance(_ hex: UInt32) -> Double {
 @Test func everySourceAndAILifeServesHasItsMark() throws {
     let sources = try served("sources")
     #expect(sources.count > 20)
-    for id in sources + (try served("engine")) + ["claudeAgent", "antigravity", "pi", "opencode", "cursor", "kiro"] {
+    for id in sources + (try served("engine")) + [
+        "claudeAgent", "antigravity", "pi", "opencode", "cursor", "kiro", "grok",
+    ] {
         #expect(KnownProduct(id: id) != nil, "\(id) would be a letter")
     }
 }
@@ -64,9 +66,12 @@ func aKnownProductHasAnAssetAndReadsOnItsTile(product: KnownProduct) {
 
 @Test func anUnknownProductStaysALetter() {
     #expect([nil, "", "someday", "Claude"].allSatisfy { KnownProduct(id: $0) == nil })
-    #expect(KnownProduct(appName: "Claude Code") == .claude && KnownProduct(appName: "allmodels.io") == .allModels)
-    #expect(KnownProduct(appName: "Life on iPhone") == .life)
-    #expect(["Lifeline", "Travel planner", ""].allSatisfy { KnownProduct(appName: $0) == nil })
+    #expect(
+        KnownProduct(appName: "Claude Code (life)") == .claude && KnownProduct(appName: "allmodels.io") == .allModels)
+    #expect(["Life", "Life for iPhone", "Life for Android"].allSatisfy { KnownProduct(appName: $0) == .life })
+    for name in ["Life Coach", "Life 360", "Claude Martin", "Lifeline", "Travel planner", ""] {
+        #expect(KnownProduct(appName: name) == nil, "\(name) is not ours to mark")
+    }
     #expect(KnownProduct(host: "accounts.google.com") == .google && KnownProduct(host: "GitHub.com") == .github)
     #expect(["google.com.example", "notgoogle.com", "example.com"].allSatisfy { KnownProduct(host: $0) == nil })
 }
@@ -82,4 +87,24 @@ func aKnownProductHasAnAssetAndReadsOnItsTile(product: KnownProduct) {
     #expect(overview.product(ofAccount: AccountShare.memoryID, named: "OpenRouter") == .openRouter)
     #expect(overview.product(ofAccount: "a", named: "Work") == .chatgpt)
     #expect(overview.product(ofAccount: "gone", named: "Work") == nil)
+}
+
+@Test func anAgentOnASecondAccountShowsThatAccountsMark() throws {
+    let text = """
+        {"at":"2026-12-21T12:00:00Z","memory":{"provider":"OpenRouter","engine":"openrouter"},
+         "askLife":{"effective":"","configured":"","source":"custom"},"agents":{"effective":"","configured":""},
+         "accounts":[{"instanceId":"codex_a1b2c3","driver":"codex","label":"Work","checkedAt":"2026-12-21T12:00:00Z","windows":[]}]}
+        """
+    let overview = try JSONDecoder.wire.decode(AIAccountsOverview.self, from: Data(text.utf8))
+    let choices = try JSONDecoder.wire.decode(
+        [AgentChoice].self,
+        from: Data(
+            """
+            [{"instanceId":"codex_a1b2c3","label":"Work","models":[]},{"instanceId":"x","label":"Claude","models":[]}]
+            """.utf8))
+    #expect(KnownProduct(runtime: "codex_a1b2c3", choices: choices, overview: overview) == .chatgpt)
+    // Before the settings are read: the id, then the account's name.
+    #expect(KnownProduct(runtime: "codex_a1b2c3", choices: choices, overview: nil) == nil)
+    #expect(KnownProduct(runtime: "claudeAgent", choices: choices, overview: nil) == .claude)
+    #expect(KnownProduct(runtime: "x", choices: choices, overview: nil) == .claude)
 }

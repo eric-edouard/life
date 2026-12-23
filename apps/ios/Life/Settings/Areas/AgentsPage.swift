@@ -9,6 +9,7 @@ struct AgentsPage: View {
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<RegisteredAgents>.self) private var agentsRead
     @Environment(ReadStore<AgentWorkNow>.self) private var agentWork
+    @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
@@ -20,8 +21,8 @@ struct AgentsPage: View {
                     agents: agents.map {
                         .init(
                             id: $0.id, name: $0.name ?? $0.title, runsOn: read.choices.label(of: $0.runtime),
-                            product: KnownProduct(id: $0.runtime)
-                                ?? KnownProduct(appName: read.choices.label(of: $0.runtime)),
+                            product: KnownProduct(
+                                runtime: $0.runtime, choices: read.choices, overview: settings.value?.aiOverview),
                             doing: Self.doing($0, work: agentWork.value, now: now))
                     }
                 ) { door.openSettings(.agent($0)) }
@@ -32,7 +33,8 @@ struct AgentsPage: View {
         .task {
             async let agents: Void = life.refreshRegisteredAgents()
             async let work: Void = life.refreshAgentWork()
-            _ = await (agents, work)
+            async let accounts: Void = life.refreshSettings()
+            _ = await (agents, work, accounts)
         }
     }
 

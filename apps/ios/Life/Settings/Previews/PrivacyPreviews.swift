@@ -81,7 +81,7 @@
             let about =
                 isLong ? "Architect, two children, cooks on Sundays and keeps bees behind the old mill" : "Architect"
             let apps = (0..<(isLong ? 6 : 2)).map { index in
-                let name = index < 2 ? "Life on iPhone" : "Travel planner \(index)"
+                let name = index < 2 ? "Life for iPhone" : "Travel planner \(index)"
                 return #"{"client":"c\#(index)","name":"\#(name)","isPhone":\#(index < 2)}"#
             }
             return """

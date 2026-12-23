@@ -6,7 +6,7 @@ public enum KnownProduct: String, CaseIterable, Sendable {
         health = "apple-health", screenTime = "screen", github, git
     case claude, chatgpt, openRouter = "openrouter", allModels = "allmodels", antigravity, cursor, openCode =
         "opencode",
-        pi, kiro, gemini, perplexity, vsCode = "vscode"
+        pi, kiro, grok, gemini, perplexity, vsCode = "vscode"
     case microsoft, apple, google, facebook, onePassword = "1password"
     /// Life's own: drawn by its glyphs, not an asset.
     case life, pendant = "voice", toldLife = "told-life", agentReports = "agent"
@@ -21,28 +21,28 @@ public enum KnownProduct: String, CaseIterable, Sendable {
         }
     }
 
-    private static let appNames: [(name: String, product: Self)] = [
-        ("life", .life), ("claude", .claude), ("chatgpt", .chatgpt), ("openai", .chatgpt), ("codex", .chatgpt),
-        ("openrouter", .openRouter), ("allmodels", .allModels), ("antigravity", .antigravity), ("cursor", .cursor),
-        ("opencode", .openCode), ("kiro", .kiro), ("gemini", .gemini), ("perplexity", .perplexity),
-        ("visual studio code", .vsCode),
+    /// Whole names only: a person or another company may start with any of these words.
+    private static let appNames: [String: Self] = [
+        "life": .life, "life for iphone": .life, "life for android": .life, "claude": .claude, "claude.ai": .claude,
+        "claude code": .claude, "claude desktop": .claude, "chatgpt": .chatgpt, "openai": .chatgpt,
+        "codex": .chatgpt, "codex cli": .chatgpt, "openrouter": .openRouter, "allmodels": .allModels,
+        "allmodels.io": .allModels, "antigravity": .antigravity, "cursor": .cursor, "opencode": .openCode,
+        "kiro": .kiro, "grok": .grok, "gemini": .gemini, "gemini cli": .gemini, "perplexity": .perplexity,
+        "visual studio code": .vsCode,
     ]
 
-    /// By the name an app or an account gives itself: "Claude", "Claude Code", "Life on iPhone", never "Lifeline".
+    /// By the name an app or an account gives itself, less what it adds in brackets: "Claude Code (life)".
     public init?(appName: String) {
-        let name = appName.lowercased()
-        let found = Self.appNames.first { known in
-            guard name.hasPrefix(known.name) else { return false }
-            return name.dropFirst(known.name.count).first.map { !$0.isLetter && !$0.isNumber } ?? true
-        }
-        guard let found else { return nil }
-        self = found.product
+        let name = appName.lowercased().split(separator: " (", maxSplits: 1).first.map(String.init) ?? ""
+        guard let found = Self.appNames[name] else { return nil }
+        self = found
     }
 
     private static let sites: [String: Self] = [
         "claude.ai": .claude, "claude.com": .claude, "anthropic.com": .claude, "chatgpt.com": .chatgpt,
         "openai.com": .chatgpt, "openrouter.ai": .openRouter, "allmodels.io": .allModels, "cursor.com": .cursor,
-        "kiro.dev": .kiro, "perplexity.ai": .perplexity, "github.com": .github, "google.com": .google,
+        "kiro.dev": .kiro, "grok.com": .grok, "x.ai": .grok, "perplexity.ai": .perplexity, "github.com": .github,
+        "google.com": .google,
         "microsoft.com": .microsoft, "microsoftonline.com": .microsoft, "live.com": .microsoft, "apple.com": .apple,
         "icloud.com": .apple, "linkedin.com": .linkedin, "instagram.com": .instagram, "facebook.com": .facebook,
         "messenger.com": .messenger, "whatsapp.com": .whatsapp, "telegram.org": .telegram, "line.me": .line,
@@ -64,7 +64,8 @@ public enum KnownProduct: String, CaseIterable, Sendable {
         case .life, .pendant, .toldLife, .agentReports: nil
         case .claude: "claude.mark"
         case .chatgpt: "openai.mark"
-        case .openRouter, .allModels, .antigravity, .cursor, .openCode, .pi, .kiro, .gemini: "provider.\(rawValue)"
+        case .openRouter, .allModels, .antigravity, .cursor, .openCode, .pi, .kiro, .grok, .gemini:
+            "provider.\(rawValue)"
         case .whatsapp, .messenger, .instagram, .gmail: "network.\(rawValue)"
         case .health: "product.health"
         case .screenTime: "product.screen-time"
@@ -104,7 +105,8 @@ public enum KnownProduct: String, CaseIterable, Sendable {
         case .microsoft: .init(0x5e5e5e)
         case .google: .init(0x4285f4)
         case .onePassword: .init(0x145fe4)
-        case .github, .allModels, .cursor, .openCode, .pi, .apple, .life, .pendant, .toldLife, .agentReports: Self.ink
+        case .github, .allModels, .cursor, .openCode, .pi, .grok, .apple, .life, .pendant, .toldLife, .agentReports:
+            Self.ink
         }
     }
 }
