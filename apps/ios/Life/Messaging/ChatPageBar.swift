@@ -89,6 +89,7 @@ struct ChatPageBar: ViewModifier {
                 }
             }
             .fillingItsGlass()
+            .sharedBackgroundVisibility(head.followsLogo ? .hidden : .automatic)
             if !opens.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
                     ChatOpenButtons(opens: opens).onGeometryChange(for: Measured.self) { [key] in

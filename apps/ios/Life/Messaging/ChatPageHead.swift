@@ -30,6 +30,11 @@ struct ChatPageHead: View {
     static let besideWords: CGFloat = height + Metrics.Spacing.s + Metrics.Spacing.content
     private static let typing = "typing…"
 
+    /// An organization's logo is square: the glass takes its corners, out by the gap between them, in place of the bar's
+    /// capsule (the owner, 23 Dec 2026).
+    var followsLogo: Bool { faces.count == 1 && faces[0].kind == .organization }
+    private static let logoCorner = face * Metrics.organizationCorner + inset
+
     private var typingText: String {
         guard !typingNames.isEmpty else { return Self.typing }
         if typingNames.count == 1 { return "\(typingNames[0]) is typing…" }
@@ -47,9 +52,10 @@ struct ChatPageHead: View {
             }
             .padding(.leading, Self.inset).padding(.trailing, Metrics.Spacing.content)
             .frame(height: Self.height)
-            .contentShape(.capsule)
+            .contentShape(followsLogo ? AnyShape(.rect(cornerRadius: Self.logoCorner)) : AnyShape(.capsule))
         }
         .buttonStyle(.plain)
+        .glassEffect(followsLogo ? .regular.interactive() : .identity, in: .rect(cornerRadius: Self.logoCorner))
         // The bar keeps one height, as the system's own titles do: a long press shows the name large.
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .accessibilityShowsLargeContentViewer { Text(name) }
