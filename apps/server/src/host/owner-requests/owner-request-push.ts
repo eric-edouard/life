@@ -21,7 +21,6 @@ import {
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { readAll } from "../../memory/owner-requests/submitted-request-state";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
-import type { People } from "../../memory/people/read-people";
 import { readPeople } from "../../memory/people/read-people";
 import { requestSubjectOf } from "../../memory/people/voice-guesses";
 import { chatRefOf } from "../../memory/refs/refs";
@@ -256,35 +255,56 @@ const settlePendingRemovals = async (
   }
 };
 
-const cardPushesOf = (
-  fresh: readonly Open[],
-  notify: (draft: Open["draft"]) => "off" | "on" | "quiet",
-  projects: ReadonlyMap<string, string>,
-  people: People,
-  now: Date
-): CardPush[] =>
-  fresh.flatMap((c): CardPush[] => {
-    const chat: "off" | "on" | "quiet" = notify(c.draft);
-    return chat === "off"
-      ? []
-      : [
-          {
-            kind: "requestForOwner.new" as const,
-            level: pushLevelOf(
-              { deadline: c.deadline, notify: chat },
-              requestInstructionsOf(
-                withDraftPerson(people, {
-                  draft: c.draft,
-                  matter: c.matter?.id,
-                  project: projects.get(c.ref),
-                })
+/**
+ * How loud each of `open`'s cards may notify his phone now, by its ref: the one rule, for the push and for what
+ * `read_life_conversation` marks for a phone that notifies from its own read. A card left out never notifies: Life's
+ * own check, one the gate has not delivered or delivered silent, one he put off, deleted or edited by hand, or one
+ * whose chat notifies `off`.
+ */
+export async function cardPushLevelsNow(
+  open: readonly Omit<Open, "pushId">[],
+  now: Date,
+  gates = gateStatesOf(now),
+  notifyOf = cardNotifyNow
+): Promise<Map<string, PushLevel>> {
+  const mayPush = open.filter(
+    (c) =>
+      c.group === "agent question" &&
+      !(
+        gates.silent.has(c.ref) ||
+        gates.notDelivered.has(c.ref) ||
+        gates.hidden.has(c.ref)
+      )
+  );
+  if (mayPush.length === 0) {
+    return new Map();
+  }
+  const notify = await notifyOf(now);
+  const people = await readPeople();
+  return new Map(
+    mayPush.flatMap((c) => {
+      const chat = notify(c.draft);
+      return chat === "off"
+        ? []
+        : [
+            [
+              c.ref,
+              pushLevelOf(
+                { deadline: c.deadline, notify: chat },
+                requestInstructionsOf(
+                  withDraftPerson(people, {
+                    draft: c.draft,
+                    matter: c.matter?.id,
+                    project: gates.projects.get(c.ref),
+                  })
+                ),
+                now
               ),
-              now
-            ),
-            pushId: c.pushId,
-          },
-        ];
-  });
+            ] as const,
+          ];
+    })
+  );
+}
 
 /**
  * Pushes what is new among `open` (in their order) since the last look, then remembers it; the first run (no
@@ -298,7 +318,6 @@ async function pushNew(
   gates = gateStatesOf(now),
   notifyOf = cardNotifyNow
 ) {
-  const { projects, silent } = gates;
   const today = dayNow(now);
   const before = readJson<Seen>(SEEN);
   if (!(before || whole)) {
@@ -344,17 +363,15 @@ async function pushNew(
     );
   }
   await removeEditedNotifications(edited, before);
-  const fresh = open.filter(
-    (c) =>
-      c.group === "agent question" &&
-      !isSeen(c, before.seen) &&
-      !silent.has(c.ref)
-  );
-  if (fresh.length === 0) {
-    return;
-  }
+  const fresh = open.filter((c) => !isSeen(c, before.seen));
+  const levels = await cardPushLevelsNow(fresh, now, gates, notifyOf);
   await pushInOrder(
-    cardPushesOf(fresh, await notifyOf(now), projects, await readPeople(), now),
+    fresh.flatMap((c): CardPush[] => {
+      const level = levels.get(c.ref);
+      return level === undefined
+        ? []
+        : [{ kind: "requestForOwner.new", level, pushId: c.pushId }];
+    }),
     new Map(fresh.map((c) => [c.pushId, c.ref]))
   );
 }
