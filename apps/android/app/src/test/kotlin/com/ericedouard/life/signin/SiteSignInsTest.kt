@@ -5,7 +5,11 @@ import com.ericedouard.life.answers.decoded
 import com.ericedouard.life.cards.signInHere
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.LifeAPI
+import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.MCPClient
+import com.ericedouard.life.connector.connectOnePassword
+import com.ericedouard.life.connector.disconnectOnePassword
+import com.ericedouard.life.connector.readOnePassword
 import com.ericedouard.life.signin.SiteSignIns.Flow
 import com.ericedouard.life.signin.SiteSignIns.Step
 import java.util.Collections
@@ -73,7 +77,7 @@ class SiteSignInsTest {
             Triple(200, """{"outcome":"failed","why":"the site shows its password form again"}""", "The site shows its password form again"),
             Triple(200, """{"outcome":"of a later Life"}""", "The site didn’t sign you in."),
             Triple(409, "the card changed since his form showed it: open it again.", "The card changed since his form showed it: open it again."),
-            Triple(403, "his phone's app only", "To sign in from this phone, pair it again by scanning the code on your computer."),
+            Triple(403, "his phone's app only", "Your computer allows this from a phone paired by scanning its code. Pair this one again that way."),
             Triple(500, "", "Life answered 500."), Triple(200, "[]", "Life's answer is not readable."),
         )) {
             sent.clear()
@@ -101,7 +105,49 @@ class SiteSignInsTest {
             signIns.open(card)
             signIns.signIn("dec_1", null, "hunter2")
             assertEquals(MCPClient.NOT_ENCRYPTED, signIns.settled().said)
+            val api = LifeAPI(MCPClient(FakeLife.Memory(direct)), direct.pairingId)
+            assertEquals(MCPClient.NOT_ENCRYPTED, (runCatching { api.connectOnePassword("made-up-token") }.exceptionOrNull() as LifeError.Failed).reason)
         }
+    }
+
+    @Test fun aLoginOf1PasswordIsNamedNeverRead() = with { life, signIns, says ->
+        says(200, """{"matches":[{"source":"1password","vaultId":"v","itemId":"i","itemVersion":"3","title":"Trains","username":"ines"},
+            {"source":"of a later Life","vaultId":"v","itemId":"j","itemVersion":"1","title":"Other"}]}""")
+        val match = signIns.matches("dec_1", refresh = true)!!.matches.single()
+        assertEquals("Sign in with 1Password · Trains · ines", match.words)
+        says(409, "1Password was disconnected during sign-in.")
+        signIns.signInWith(card, match)
+        assertEquals(Step.Login to "1Password was disconnected during sign-in.", signIns.settled().let { it.step to it.said })
+        assertEquals(
+            listOf(
+                "/sign-in/matches" to """{"ref":"dec_1","refresh":true}""",
+                "/sign-in/1password" to """{"ref":"dec_1","cardVersion":"v1","vaultId":"v","itemId":"i","itemVersion":"3"}""",
+            ),
+            sent,
+        )
+        // Why it gave none is said, whoever says it.
+        says(200, """{"matches":[],"error":"op needs an update"}""")
+        assertEquals("op needs an update", signIns.matches("dec_1", refresh = false)!!.error)
+        life.signIn = { _, _ -> 503 to "" }
+        assertEquals("Life answered 503.", signIns.matches("dec_1", refresh = false)!!.error)
+    }
+
+    @Test fun onePasswordIsConnectedByATokenSentOnce() = FakeLife().use { life ->
+        val held = life.pair()
+        val api = LifeAPI(MCPClient(FakeLife.Memory(held)), held.pairingId)
+        life.signIn = { path, body ->
+            sent += path to body
+            200 to if (path.endsWith("/connect")) """{"connected":true,"opFound":true,"opSupported":true,"opVersion":"2.30.0","vaultName":"For Life"}"""
+            else """{"connected":false,"opFound":true,"opSupported":true}"""
+        }
+        runBlocking {
+            assertEquals("Not connected", api.readOnePassword().line)
+            assertEquals("Connected, For Life, op 2.30.0", api.connectOnePassword("made-up-token").line)
+            assertFalse(api.disconnectOnePassword().connected)
+        }
+        assertEquals(
+            listOf("/vault/1password" to "", "/vault/1password/connect" to """{"token":"made-up-token"}""", "/vault/1password/disconnect" to "{}"), sent,
+        )
     }
 
     @Test fun startOverAndAnotherPairingLeaveNothing() = with { _, signIns, says ->

@@ -246,8 +246,8 @@ macOS only, on iPhone and Android alike.
 | B164 | Use a saved login with a face, finger or passcode, only for that exact site | `Kit/MacLink/SavedLogins.swift` | local, then `/sign-in` | missing | Keystore-wrapped secret + `BiometricPrompt` with `DEVICE_CREDENTIAL` | none |
 | B165 | List and delete saved logins, behind the same check | `Life/Settings/Areas/SavedLoginsPage.swift` | local | missing | List | none |
 | B166 | Saved logins go if the phone's passcode is removed; none can be saved without one | `Kit/MacLink/SavedLogins.swift` | none | missing | Auth-bound key is voided by the system; check `KeyguardManager.isDeviceSecure` | none |
-| B167 | 1Password offers matching logins on the card | `Kit/LifeTransport/SiteSignIn.swift`, `Life/Connector/LifeStore+SignIn.swift` | `POST /sign-in/matches`, `/sign-in/1password` | missing | List in the card | none |
-| B168 | Connect or disconnect 1Password, with missing or outdated tool said | `Life/Settings/Areas/SavedLoginsPage.swift` | `GET /vault/1password`, `POST /vault/1password/connect`, `/disconnect` | missing | Screen | none |
+| B167 | 1Password offers matching logins on the card | `Kit/LifeTransport/SiteSignIn.swift`, `Life/Connector/LifeStore+SignIn.swift` | `POST /sign-in/matches`, `/sign-in/1password` | present | List in the card | none |
+| B168 | Connect or disconnect 1Password, with missing or outdated tool said | `Life/Settings/Areas/SavedLoginsPage.swift` | `GET /vault/1password`, `POST /vault/1password/connect`, `/disconnect` | present | Screen | none |
 
 ## Interruptions and automation
 

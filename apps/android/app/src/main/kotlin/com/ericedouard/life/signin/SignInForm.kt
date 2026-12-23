@@ -135,7 +135,7 @@ internal fun OutOfPasswordManager(secrets: List<TextFieldState>, beside: TextFie
 
 /** No picture of this screen among the recent apps while it shows what he typed. */
 @Composable
-private fun OutOfRecents() {
+internal fun OutOfRecents() {
     val activity = LocalActivity.current
     DisposableEffect(activity) {
         activity?.setRecentsScreenshotEnabled(false)
