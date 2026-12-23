@@ -1,0 +1,235 @@
+import { expect, test } from "bun:test";
+
+import { Settings } from "../../core/settings";
+import { SETUP_STEPS } from "../../wire/settings/setup-step-catalog";
+import {
+  GOOGLE_UNCHECKED_WHY,
+  googleMissingOf,
+} from "../integrations/integration-health";
+import type { SetupStepFact, SetupStepFacts } from "./setup-steps";
+import {
+  aiStepOf,
+  backupStepOf,
+  googleStepOf,
+  howFarBackStepOf,
+  messagingStepOf,
+  pendantStepsOf,
+  setupStepsOf,
+  unlockStepOf,
+} from "./setup-steps";
+
+// The setup steps: a stop is never told from a first try by guessing, and what couldn't be read is never "not set up".
+
+const NOW = new Date("2026-12-23T10:00:00Z");
+const NONE = { opened: new Set<string>(), skipped: [] };
+const only = (
+  facts: SetupStepFacts,
+  more: Partial<Parameters<typeof setupStepsOf>[1]> = {}
+) => setupStepsOf(facts, { ...NONE, ...more })[0];
+const needed: SetupStepFact = { reason: "Sign in.", state: "needed" };
+
+test("setup-steps-order: the list keeps the catalog's order and leaves out what this computer hasn't", () => {
+  const list = setupStepsOf(
+    { ai: needed, google: needed, power: needed },
+    NONE
+  );
+  expect(list.map((s) => s.id)).toEqual(["ai", "power", "google"]);
+  expect(SETUP_STEPS.filter((s) => !s.isSkippable).map((s) => s.id)).toEqual([
+    "ai",
+  ]);
+});
+
+test("setup-steps-skip: a skipped step carries its Undo, a done one stays done, and the memory's AI can't be skipped", () => {
+  const skipped = ["google", "ai", "retired_step"];
+  expect(only({ google: needed }, { skipped })).toMatchObject({
+    state: "skipped",
+    undo: { key: "setupSkipped", value: ["ai", "retired_step"] },
+  });
+  expect(only({ google: needed }, { skipped: ["google"] })?.undo?.value).toBe(
+    null
+  );
+  expect(
+    only({ google: { isTested: true, state: "done" } }, { skipped })?.state
+  ).toBe("done");
+  expect(only({ ai: needed }, { skipped })?.state).toBe("needed");
+});
+
+test("setup-steps-waiting: a step open at the computer waits there; one that finished doesn't", () => {
+  const opened = new Set(["google", "ai"]);
+  expect(only({ google: needed }, { opened })?.state).toBe("waiting");
+  expect(
+    only({ google: { isTested: true, state: "done" } }, { opened })?.state
+  ).toBe("done");
+});
+
+test("setup-steps-google: stopped only when an account it had stopped; unread is unknown; off is never broken", () => {
+  const why = "Sign in with Google.";
+  const waiting = { state: "waiting_on_user", why } as const;
+  expect(googleStepOf({ state: "working" }, [], true).state).toBe("done");
+  expect(googleStepOf(waiting, [], false)).toEqual({
+    reason: why,
+    state: "needed",
+  });
+  expect(googleStepOf(waiting, [{ valid: false }], false).state).toBe("broken");
+  expect(googleStepOf(waiting, [], true).state).toBe("unknown");
+  expect(
+    googleStepOf({ ...waiting, why: GOOGLE_UNCHECKED_WHY }, [], false).state
+  ).toBe("unknown");
+  expect(googleStepOf({ state: "off" }, [{ valid: false }], false).state).toBe(
+    "needed"
+  );
+});
+
+test("setup-steps-ai: set is not tested; offline or an unread balance is unknown, not missing", () => {
+  const signIn = { done: false, kind: "sign_in", with: "claude" } as const;
+  expect(aiStepOf({ requirements: [], state: "working" })).toEqual({
+    isTested: false,
+    state: "done",
+  });
+  expect(
+    aiStepOf({ requirements: [signIn], state: "waiting_on_user" }).state
+  ).toBe("needed");
+  expect(aiStepOf({ requirements: [], state: "broken" }).state).toBe("unknown");
+  expect(
+    aiStepOf({
+      requirements: [{ ...signIn, isUnread: true }],
+      state: "waiting_on_user",
+    }).state
+  ).toBe("unknown");
+});
+
+test("setup-steps-messaging: one app that works is enough; a first sign-in is not a stop", () => {
+  const off = { bridgeLinked: false, state: "off" } as const;
+  const asks = {
+    bridgeLinked: false,
+    needsSignIn: true,
+    state: "waiting_on_user",
+  } as const;
+  const works = { bridgeLinked: true, state: "working" } as const;
+  expect(messagingStepOf([off, asks, works]).state).toBe("done");
+  expect(
+    messagingStepOf([{ bridgeLinked: true, state: "connecting" }]).state
+  ).toBe("working");
+  expect(messagingStepOf([off, asks]).state).toBe("needed");
+  expect(messagingStepOf([{ ...asks, holds: "12 messages" }]).state).toBe(
+    "broken"
+  );
+  // The first minute after a restart: a bridge that gives no answer yet.
+  expect(
+    messagingStepOf([{ bridgeLinked: false, state: "broken" }]).state
+  ).toBe("unknown");
+  expect(messagingStepOf([off]).state).toBe("needed");
+  // Turned off on purpose, its bridge still there and signed out.
+  expect(
+    messagingStepOf([{ ...off, holds: "12 messages", needsSignIn: true }])
+  ).toEqual({ state: "needed" });
+  expect(
+    messagingStepOf([{ ...asks, canReconnectFromPhone: true }])
+  ).toMatchObject({ by: "phone" });
+  expect(messagingStepOf(undefined).state).toBe("unknown");
+});
+
+test("setup-steps-backup: tested once one was made, broken when it stopped, never on a first failure", () => {
+  const { backup } = Settings.parse({ backup: { repository: "/made/up" } });
+  const okAt = "2026-12-23T03:10:00Z";
+  const of = (...a: [boolean, Parameters<typeof backupStepOf>[2]]) =>
+    backupStepOf(backup, a[0], a[1], NOW);
+  expect(of(true, undefined)).toEqual({ isTested: false, state: "done" });
+  expect(of(true, { okAt })).toEqual({ isTested: true, state: "done" });
+  expect(of(true, { error: "no space left", okAt }).state).toBe("broken");
+  expect(of(true, { okAt: "2026-12-15T03:10:00Z" }).state).toBe("broken");
+  expect(of(true, { error: "no such disk" }).state).toBe("needed");
+  expect(of(false, { okAt }).state).toBe("broken");
+  expect(backupStepOf(undefined, false, undefined, NOW).state).toBe("needed");
+  expect(
+    backupStepOf({ off: true, repository: "/made/up" }, false, { okAt }, NOW)
+  ).toEqual({ state: "skipped", undo: { key: "backup", value: true } });
+});
+
+test("setup-steps-unlock: turned off is not broken; half of it missing is", () => {
+  const whole = { hasRule: true, isInstalled: true, trustedCode: "A" };
+  const none = { hasRule: false, isInstalled: false };
+  expect(unlockStepOf(true, whole).state).toBe("done");
+  expect(unlockStepOf(false, none).state).toBe("needed");
+  expect(unlockStepOf(true, { ...none, hasRule: true }).state).toBe("broken");
+  expect(unlockStepOf(true, { ...whole, pendingCode: "B" }).state).toBe(
+    "needed"
+  );
+});
+
+test("setup-steps-pendant: no pendant hides its voice steps; a silent voice server is unknown", () => {
+  const base = {
+    hasBeenHeard: false,
+    hasPendant: true,
+    isNoPendant: false,
+    isTranscriptionSet: true,
+    ownerVoice: "needed",
+  } as const;
+  expect(pendantStepsOf(base)).toEqual({
+    owner_voice: { state: "needed" },
+    pendant: { isTested: false, state: "done" },
+    transcription: { isTested: false, state: "done" },
+  });
+  expect(pendantStepsOf({ ...base, hasPendant: false })).toEqual({
+    pendant: { state: "needed" },
+  });
+  expect(pendantStepsOf({ ...base, hasPendant: undefined })).toEqual({
+    pendant: { state: "unknown" },
+  });
+  // A computer with no speech of its own runs no voice server until it is set up.
+  expect(
+    pendantStepsOf({
+      ...base,
+      hasPendant: undefined,
+      isTranscriptionSet: false,
+    })
+  ).toEqual({
+    pendant: { state: "unknown" },
+    transcription: { state: "needed" },
+  });
+  expect(pendantStepsOf({ ...base, isNoPendant: true })).toEqual({
+    pendant: {
+      state: "skipped",
+      undo: { key: "phone.noPendant", value: false },
+    },
+  });
+  expect(
+    pendantStepsOf({ ...base, ownerVoice: "unread" }).owner_voice?.state
+  ).toBe("unknown");
+});
+
+test("setup-steps-how-far-back: a new Life is asked; one with a memory, or a day picked, is not", () => {
+  const holding = {
+    count: 3,
+    earliest: "2026-01-02",
+    noun: "items",
+  } as const;
+  expect(howFarBackStepOf(undefined, null).state).toBe("needed");
+  expect(howFarBackStepOf(undefined, new Map()).state).toBe("needed");
+  expect(howFarBackStepOf(undefined, undefined).state).toBe("unknown");
+  expect(howFarBackStepOf(undefined, new Map([["notes", holding]])).state).toBe(
+    "done"
+  );
+  expect(howFarBackStepOf("2026-01-02", null).state).toBe("done");
+});
+
+test("setup-steps-google-offline: no network says nothing of his sign-in", () => {
+  const refused = { address: "a@example.com", valid: false };
+  const offline = { ...refused, isUnchecked: true } as const;
+  const why = googleMissingOf([offline], []);
+  expect(why).toBe(GOOGLE_UNCHECKED_WHY);
+  expect(
+    googleStepOf({ state: "waiting_on_user", why }, [offline], false).state
+  ).toBe("unknown");
+  expect(googleMissingOf([refused], [])).toContain("Sign in with Google again");
+});
+
+test("setup-steps-google-mixed: a missing permission beside an account that couldn't be tried is no stop", () => {
+  expect(
+    googleStepOf(
+      { state: "waiting_on_user", why: "Tick every box." },
+      [{ valid: true }, { isUnchecked: true, valid: false }],
+      false
+    ).state
+  ).toBe("needed");
+});
