@@ -413,7 +413,6 @@ const Config = z.looseObject({
     port: z.number(),
     username_template: z.string(),
   }),
-  bridge: z.looseObject({ command_prefix: z.string() }),
   // LINE's has no settings of its own.
   network: z.looseObject({}).nullish(),
   provisioning: z.looseObject({ shared_secret: z.string() }),

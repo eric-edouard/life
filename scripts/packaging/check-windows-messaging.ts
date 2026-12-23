@@ -756,14 +756,12 @@ await check(
   async () => {
     // The bot a person writes to, never the registration's own sender, which no one ever sees.
     const botId = `@${configOf(FIRST).appservice.bot.username}:life.local`;
-    const prefix = configOf(FIRST).bridge.command_prefix;
-    // Each room with the bridge's bot is a write in its database; its "Unknown command" shows the command arrived.
+    // Each room with the bridge's bot is a write in its database; its hello there shows the invite arrived.
     const ask = async () => {
       const made = await mine(Room, "POST", "/createRoom", {
         invite: [botId],
         is_direct: true,
       });
-      await say(made.room_id, `${prefix} made-up`);
       return made.room_id;
     };
     const flying = [ask(), ask(), ask(), ask()];
@@ -773,12 +771,11 @@ await check(
     const after = await Promise.all([ask(), ask(), ask()]);
     const isAnswered = async (id: string) =>
       (await messagesIn(id)).some(
-        (e) =>
-          e.sender === botId && /unknown command/iu.test(e.content.body ?? "")
+        (e) => e.sender === botId && /bridge bot/iu.test(e.content.body ?? "")
       );
     for (const id of after) {
       await until(
-        "the bridge's answer to a command sent while it was down",
+        "the bridge's hello in a chat made while it was down",
         2 * MIN,
         () => isAnswered(id)
       );
@@ -787,7 +784,7 @@ await check(
       Boolean
     ).length;
     measure(
-      "commands in flight when the bridge was killed",
+      "invites in flight when the bridge was killed",
       `${answered} of ${during.length} answered`
     );
     await oneSet();

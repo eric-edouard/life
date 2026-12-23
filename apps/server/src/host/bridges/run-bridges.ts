@@ -3,6 +3,7 @@ import { join } from "node:path";
 
 import { cliEnv } from "../../core/cli-env";
 import { SECOND } from "../../core/clock";
+import { onceReleased } from "../../core/files";
 import { hold } from "../../core/lock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
@@ -26,6 +27,7 @@ import { isAdded, syncBundledBridge } from "./bridges";
 
 const { BRIDGES } = matrixService;
 const AGAIN_MS = 10 * SECOND;
+const RELEASE_MS = 5 * SECOND;
 
 /** One program it keeps running. */
 interface Program {
@@ -62,23 +64,29 @@ const programsNow = (): Program[] => [
   })),
 ];
 
-/** Each added bridge as this version of Life carries it. One Windows won't let go of (a scanner reads it) stays as it is until the next start. */
-function copyPackagedBridges() {
-  for (const { name } of NETWORKS.filter(isAdded)) {
-    const built = bundledBridge(name);
-    try {
-      if (built !== undefined && existsSync(built)) {
-        syncBundledBridge(built, bridgeProgram(name));
+/**
+ * Each added bridge as this version of Life carries it. After an update the old one may only just have ended, so Windows
+ * gets a moment to let go of it; one it still holds then (a scanner reads it) stays as it is until the next start.
+ */
+const copyPackagedBridges = () =>
+  Promise.all(
+    NETWORKS.filter(isAdded).map(async ({ name }) => {
+      const built = bundledBridge(name);
+      try {
+        if (built !== undefined && existsSync(built)) {
+          await onceReleased(() => {
+            syncBundledBridge(built, bridgeProgram(name));
+          }, RELEASE_MS);
+        }
+      } catch (error) {
+        log("run.error", {
+          ...errorOf(error),
+          network: name,
+          step: "bridge.copy",
+        });
       }
-    } catch (error) {
-      log("run.error", {
-        ...errorOf(error),
-        network: name,
-        step: "bridge.copy",
-      });
-    }
-  }
-}
+    })
+  );
 
 /** Runs one program to its end. Its output is its own capped log's; only its errors reach the runner's log. */
 const runProgram = ({ cmd, cwd, env }: Program): Promise<number> =>
@@ -117,7 +125,7 @@ export async function runBridges(
     });
     return 1;
   }
-  copyPackagedBridges();
+  await copyPackagedBridges();
   const running = programsNow().map(async (program) => {
     for (;;) {
       const end = await Promise.try(() => run(program)).catch(
