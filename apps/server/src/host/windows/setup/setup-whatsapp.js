@@ -30,7 +30,7 @@ const PANEL_COPY = {
   ],
   failed: [
     "The old link stopped. Connect WhatsApp in Messaging; your saved chats stay.",
-    unlink,
+    button("sync", "Try again") + unlink,
   ],
   unlinking: ["Unlinking this PC…", ""],
   "unlink-failed": [
