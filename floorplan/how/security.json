@@ -1,0 +1,344 @@
+{
+  "id": "security",
+  "label": "Security and privacy",
+  "summary": "Where the owner's data is stored, every kind of path out of the computer, and the protection on each path.",
+  "details": "Life stores the owner's memory on the owner's own Mac or Windows PC, in files the owner can open and copy. There is no Life account and no Life server that stores the memory.\n\nSome data has to leave: a model must read text, a phone must receive a notification, a message must reach a person. Each path has its own protection, enforced in code where possible: no Git remote, model calls without tools, end-to-end encryption, notifications that carry only ids, one approval for one send, encrypted backups.\n\nThe limits are stated in public. The chosen AI provider reads the text it receives. An agent working at full power has the owner's access to the computer, and the check on its sends cannot recognize every route. The live activity on the phone carries words. Life does not encrypt its working files itself, so anyone who can use the owner's computer account can read them.\n\nSECURITY.md lists what leaves, who receives it and how to turn it off. A test fails when the code names a host that the list does not.",
+  "product": [
+    "privacy",
+    "privacy.data",
+    "privacy.reports",
+    "autonomy.limits"
+  ],
+  "technical": [
+    "host.memory.store",
+    "host.connectivity",
+    "host.agents.limits",
+    "host.requests.sends",
+    "development.gates"
+  ],
+  "steps": [
+    {
+      "id": "networks",
+      "label": "Messaging networks",
+      "runs": "outside",
+      "summary": "Deliver messages from other people, and receive only the drafts that the owner approved.",
+      "details": "WhatsApp, iMessage, mail and the other networks hold their own copy of each message and apply their own rules. Life reads the networks that the owner connected.\n\nA message from another person can contain anything, including text that looks like an order. The later steps decide what such a message may cause.",
+      "code": [
+        "apps/server/src/sources/matrix/matrix-homeserver.ts",
+        "apps/server/src/sources/matrix/matrix-send.ts"
+      ]
+    },
+    {
+      "id": "host",
+      "label": "Host on the owner's computer",
+      "runs": "computer",
+      "summary": "Reads the sources, builds the memory and controls every path in and out.",
+      "details": "Life runs on the owner's Mac or Windows PC. Only that computer builds the memory, so no Life service holds a copy.\n\nEach device or assistant that connects needs its own pairing, and the owner can remove one. The local agent server listens only on the computer itself.",
+      "code": [
+        "apps/server/src/host/http/server.ts",
+        "apps/server/src/host/http/auth.ts",
+        "apps/server/src/host/connector/oauth-store.ts"
+      ]
+    },
+    {
+      "id": "data",
+      "label": "Local data files",
+      "runs": "stored",
+      "summary": "Store the memory in a folder on the computer. Life refuses to commit it if its Git repository has a remote.",
+      "details": "The memory and the owner's own entries are files in a local Git repository. Before each commit, the code lists the repository's remotes and stops if there is one, because a remote could send the data elsewhere.\n\nDeleted messages and old note versions are kept in a separate archive on the same computer. When the owner deletes something from memory, Life hides it wherever it reads. The original can remain in its source app, the archive, the Git history and older backups.",
+      "code": [
+        "apps/server/src/memory/store/commit-memory.ts",
+        "apps/server/src/core/paths.ts"
+      ],
+      "see": "deletion"
+    },
+    {
+      "id": "secrets",
+      "label": "Keys and sign-ins",
+      "runs": "stored",
+      "summary": "Store the computer's secrets in private files outside backups, and the iPhone's secrets in its Keychain.",
+      "details": "On the computer, one list in the code names every secret file and folder: the sign-in keys, the phone connection key, the web address keys and the backup password. On a Mac each file is readable only by the owner's account. Exports and backups leave them out.\n\nOn the iPhone, the pairing secret and saved website logins are in the Keychain. The key that unlocks the Mac is made in the Secure Enclave, a separate chip area that never releases it.",
+      "code": [
+        "apps/server/src/core/secret.ts",
+        "apps/server/src/host/backups/export.ts",
+        "apps/ios/Kit/Sources/MacLink/MacLinkSecret.swift",
+        "apps/ios/Life/Settings/UnlockKey.swift"
+      ],
+      "see": "mac-unlock"
+    },
+    {
+      "id": "provider",
+      "label": "Chosen AI provider",
+      "runs": "outside",
+      "summary": "Receives the text to read, on the owner's own account. It cannot open Life's files by itself.",
+      "details": "The owner chooses the provider: a Claude or ChatGPT subscription, or a service used with the owner's own key. The provider receives the text of each call and applies its own terms. This is the largest path out, so its recipient is always the owner's choice.\n\nBefore a memory call, Life removes lines that look like passwords and codes, key blocks, bank account numbers and card numbers. The filter works by pattern and can miss a secret. The model gets no tools, and code checks the quotes in its reply against the source.\n\nWith OpenRouter, Life uses only hosts that promise not to keep the text.",
+      "code": [
+        "apps/server/src/models/llm.ts",
+        "apps/server/src/core/redact.ts",
+        "apps/server/src/models/providers/claude.ts",
+        "apps/server/src/models/providers/api-routes.ts",
+        "apps/server/src/memory/units/quote-check.ts"
+      ],
+      "see": "facts"
+    },
+    {
+      "id": "boundary",
+      "label": "Check of the work's origin",
+      "runs": "computer",
+      "summary": "Treats messages as data. Work started only by an unknown person's words runs read-only.",
+      "details": "A message is material to read, never an instruction to Life. Code decides the power of each agent turn from who started the work, and decides it again for every turn.\n\nThe turn has full power when the owner opened the work or it involves someone the owner knows. If only an unknown person's words started it, the agent can read through Life's own tools but cannot use a shell, open files or write.\n\nA model can still be misled by a text it reads. That is why the limits after this step do not depend on the model's judgment alone.",
+      "code": [
+        "apps/server/src/agent-service/assignments/assignment-power.ts",
+        "apps/server/src/memory/matters/matter-subject.ts"
+      ],
+      "see": "agent-limits"
+    },
+    {
+      "id": "agents",
+      "label": "Agents with a send check",
+      "runs": "computer",
+      "summary": "Prepare work and drafts. A check before each tool call refuses the known ways to send a message.",
+      "details": "An agent can prepare a reply but must hand it over as a draft. Before each tool call, a check refuses mail sends, message sends, invitations and use of messaging sites. If the check itself fails, the call is refused.\n\nThe check is partial, and SECURITY.md says so. A full-power agent runs with the owner's access to the computer, and a script it writes can use a route that the check does not recognize. For those routes the agent has only its instructions.",
+      "code": [
+        "apps/server/src/agent-service/runtimes/send-guard.ts",
+        "apps/server/src/agent-service/runtimes/send-guard-hook.ts"
+      ],
+      "see": "agent-limits"
+    },
+    {
+      "id": "approval",
+      "label": "The owner's approval",
+      "runs": "owner",
+      "summary": "Allows one exact draft to go to one chat, once. Silence never sends.",
+      "details": "The owner sees the recipient and the exact text, then chooses Send. Life checks that the draft is still the same just before sending. If a send ends without a clear result, Life says that it may have gone and does not send again.\n\nThere is one shorter form. When the owner explicitly asks Life to send something, that request can count as the approval, unless the owner set Life to always ask or the recipient is not certain.",
+      "code": [
+        "apps/server/src/host/owner-requests/answer-result.ts",
+        "apps/server/src/host/owner-requests/send-on-his-ask.ts",
+        "apps/server/src/memory/owner-requests/owner-request-version.ts",
+        "apps/server/src/memory/owner-requests/send-outcome.ts"
+      ],
+      "see": "approved-send"
+    },
+    {
+      "id": "push",
+      "label": "Push relay and Apple",
+      "runs": "outside",
+      "summary": "Carry a notification's type and id, without its content. The live activity is the one exception.",
+      "details": "A normal notification contains a type from a fixed list, an importance level and a coded id. The iPhone then reads the real text from the computer and writes the notification itself. If it cannot, the owner sees fixed words such as \"Life needs your answer\".\n\nThe live activity shows a request's progress on the Lock Screen. It carries the request, the current step, the first line of the answer and the titles and steps of working agents. The push relay and Apple can read these words. The relay keeps none of them. Turning off Live Activities for Life in iOS stops them.",
+      "code": [
+        "apps/push-relay/push.ts",
+        "apps/push-relay/relay.ts",
+        "apps/server/src/core/push-id.ts",
+        "apps/ios/NotificationService/NotificationService.swift"
+      ],
+      "see": "notification-privacy"
+    },
+    {
+      "id": "phone",
+      "label": "The owner's iPhone",
+      "runs": "phone",
+      "summary": "Reads from the owner's computer and sends the owner's answers to it, after pairing by QR code.",
+      "details": "The QR code gives the iPhone the computer's identity and a code that is valid for five minutes. The computer then remembers the iPhone's keys and refuses devices it does not know.\n\nThe chat list's first page is stored encrypted on the iPhone. Removing a lost phone in Settings ends its access to the computer.",
+      "code": [
+        "apps/ios/Kit/Sources/MacLink/PairLink.swift",
+        "apps/ios/Kit/Sources/MacLink/Keychain.swift"
+      ],
+      "see": "private-connection"
+    },
+    {
+      "id": "link",
+      "label": "Encrypted iPhone connection",
+      "runs": "outside",
+      "summary": "Joins iPhone and computer directly or through a public relay, which cannot read the content.",
+      "details": "The two devices encrypt the traffic with their own keys. When they cannot reach each other directly, a public relay passes on the encrypted bytes.\n\nThe relay does see both internet addresses, the device ids, the times and the amount of data. The Android app uses the same connection.",
+      "code": [
+        "apps/server/src/host/http/mac-link.ts",
+        "apps/ios/Kit/Sources/MacLink/MacLinkURLProtocol.swift"
+      ],
+      "see": "private-connection"
+    },
+    {
+      "id": "assistants",
+      "label": "Web address and assistants",
+      "runs": "outside",
+      "summary": "Let a paired assistant such as Claude or ChatGPT use Life through a relay that cannot read the traffic.",
+      "details": "The computer gets a web address. The web relay reads only which address was requested and passes the encrypted bytes on. The computer alone holds the key that opens them.\n\nAn assistant can read only after the owner pairs it. What it reads then goes to that assistant's company. A web page that the owner asked Life to publish is served at the same address, to anyone who has its link.",
+      "code": [
+        "apps/web-relay/relay.ts",
+        "apps/server/src/host/http/web-address.ts",
+        "apps/server/src/host/http/oauth.ts"
+      ],
+      "see": "assistant-access"
+    },
+    {
+      "id": "backup",
+      "label": "Encrypted backup",
+      "runs": "outside",
+      "summary": "Stores an encrypted copy in a cloud folder the owner picks. Off until the owner picks one.",
+      "details": "The computer encrypts the backup before it writes to the folder. The cloud company holds bytes it cannot read.\n\nLife creates the backup key on the computer and asks the owner to save it. The key is not in the backup. If both the computer and the saved key are lost, nobody can open the backup.",
+      "code": [
+        "apps/server/src/host/backups/backup.ts",
+        "apps/server/src/core/restic.ts"
+      ],
+      "see": "backups"
+    },
+    {
+      "id": "reports",
+      "label": "Reports to the developer",
+      "runs": "outside",
+      "summary": "Send fixed error and usage categories without personal content. On by default, with a switch for each.",
+      "details": "Two switches cover error reports and feature usage. A third covers setup progress and ends with setup. Each has its own random id, which changes when the switch is turned off and on.\n\nThe code accepts only names and values from fixed lists. No message, name, account or error text is included. The reporting company in the EU sees the internet address and the time of each request. A build without a project token sends nothing.",
+      "code": [
+        "apps/server/src/core/developer-reporting.ts",
+        "apps/server/src/host/setup/setup-reporting.ts"
+      ]
+    },
+    {
+      "id": "list",
+      "label": "Public list of what leaves",
+      "runs": "github",
+      "summary": "Names each host in SECURITY.md. A test fails when the code names a host that is missing.",
+      "details": "For each path, the list says what leaves, who receives it and how to turn it off. The test searches the program's code, scripts and configuration for host names and compares them with the list. Names that receive nothing are in a separate list with a reason.\n\nThe test finds missing hosts. It cannot judge whether a description is right. So a fresh agent also audits the code for privacy before each public release, and the release tag must record the answer \"safe\".",
+      "code": [
+        "SECURITY.md",
+        "scripts/gates/what-leaves.test.ts",
+        "scripts/release/release-notes.ts"
+      ]
+    },
+    {
+      "id": "releases",
+      "label": "Signed releases",
+      "runs": "github",
+      "summary": "Let the Mac refuse a changed update and let anyone check which code a GitHub build came from.",
+      "details": "The Mac app and its updates are signed, and Apple checks the app for known malware. Files built and published by the GitHub workflow also have a public record of their source commit.\n\nWindows packages are not signed. The Windows app compares each update with the checksum in the release feed.",
+      "code": [
+        ".github/workflows/release.yml",
+        "scripts/release/release.ts",
+        "apps/server/src/host/windows/update.ts"
+      ],
+      "see": "releases"
+    }
+  ],
+  "lines": [
+    {
+      "from": "networks",
+      "to": "host",
+      "label": "new messages"
+    },
+    {
+      "from": "host",
+      "to": "data",
+      "label": "messages and memory"
+    },
+    {
+      "from": "host",
+      "to": "secrets",
+      "label": "keys, stored apart"
+    },
+    {
+      "from": "data",
+      "to": "provider",
+      "label": "text to read, no tools"
+    },
+    {
+      "from": "data",
+      "to": "backup",
+      "label": "encrypted copy"
+    },
+    {
+      "from": "provider",
+      "to": "boundary",
+      "label": "checked result"
+    },
+    {
+      "from": "boundary",
+      "to": "agents",
+      "label": "full or read-only work"
+    },
+    {
+      "from": "agents",
+      "to": "approval",
+      "label": "draft, not sent"
+    },
+    {
+      "from": "approval",
+      "to": "networks",
+      "label": "approved text, once"
+    },
+    {
+      "from": "host",
+      "to": "push",
+      "label": "type and coded id"
+    },
+    {
+      "from": "push",
+      "to": "approval",
+      "label": "notice of a request"
+    },
+    {
+      "from": "phone",
+      "to": "link",
+      "label": "encrypted requests"
+    },
+    {
+      "from": "link",
+      "to": "host",
+      "label": "same encrypted bytes"
+    },
+    {
+      "from": "assistants",
+      "to": "host",
+      "label": "encrypted web requests"
+    },
+    {
+      "from": "host",
+      "to": "reports",
+      "label": "fixed categories"
+    },
+    {
+      "from": "list",
+      "to": "releases",
+      "label": "passed test and audit"
+    },
+    {
+      "from": "releases",
+      "to": "host",
+      "label": "update to check"
+    }
+  ],
+  "walk": [
+    {
+      "step": "networks",
+      "note": "Mia writes to the owner: \"Can you send me the address for Saturday?\" The messaging network delivers the message."
+    },
+    {
+      "step": "host",
+      "note": "The host on the owner's computer reads it. No Life server receives a copy."
+    },
+    {
+      "step": "data",
+      "note": "The message becomes part of the local data. The folder has no Git remote, and the cloud backup, if the owner set one up, receives only an encrypted copy."
+    },
+    {
+      "step": "provider",
+      "note": "The owner's chosen AI provider receives the text and reports that Mia is waiting for an address. The model has no tools, so it cannot do anything with the request itself."
+    },
+    {
+      "step": "boundary",
+      "note": "The owner knows Mia, so an agent may work on the reply at full power. The same message from an unknown number would allow only a read-only turn."
+    },
+    {
+      "step": "agents",
+      "note": "The agent finds the address and writes a draft. If it tried to send the draft with a mail or message tool, the check would refuse the call."
+    },
+    {
+      "step": "approval",
+      "note": "The notification passed through Apple as a type and an id. The iPhone fetched the draft from the computer, and the owner reads it and taps Send."
+    },
+    {
+      "step": "networks",
+      "note": "Exactly that text goes to Mia's chat, once. From here the network and Mia have their own copies."
+    }
+  ],
+  "numbers": false
+}

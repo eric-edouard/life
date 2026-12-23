@@ -182,7 +182,8 @@ sealed class CallError(val reason: String, val kind: String) : Exception(reason)
             LifeError.NotPaired -> NotPaired
             LifeError.WrongCode -> WrongCode
             is LifeError.Refused -> Refused(error.reason)
-            is LifeError.Failed -> Failed(error.reason)
+            // Never left: it may go again, under the same key.
+            is LifeError.Failed -> if (error.hasGone) Failed(error.reason) else Unreachable
             else -> Failed(error.message ?: "Life ran into a problem.")
         }
     }

@@ -72,10 +72,6 @@
       "name": "Replaced draft row",
       "description": "Shows an earlier draft version faded above its replacement, with why it changed."
     },
-    "apps/ios/Life/Items/EditChips.swift": {
-      "name": "Draft quick edits",
-      "description": "Shows up to three one-tap edit suggestions under a draft."
-    },
     "apps/ios/Life/Items/FilePage.swift": {
       "name": "File viewer page",
       "description": "Shows a file full screen, with photo zoom or the system document preview."

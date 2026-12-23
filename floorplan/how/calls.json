@@ -1,0 +1,249 @@
+{
+  "id": "calls",
+  "label": "Call recording",
+  "summary": "How a call on the computer is recorded with both sides, and remembered once when the pendant heard it too.",
+  "details": "With this setting on, the owner's calls on the computer enter memory like conversations in a room, with both sides. It works for any app that uses the microphone and the speakers, without a connection to that app.\n\nThe pendant often records the same call, but mostly the owner's side. Both recordings are kept, because each can hold what the other missed. When Life reads them, it uses the computer's copy and leaves out the same speech from the pendant.\n\nIt is off by default. Until it is on, no helper runs and no permission is requested. It works on Mac (macOS 14.2 or later for the detection) and on Windows.\n\nEverything the computer plays during the call is recorded with it. Life does not tell the other people; that is up to the owner.",
+  "product": [
+    "capture.calls"
+  ],
+  "technical": [
+    "host.sources.voice",
+    "desktop.helpers",
+    "desktop.windows",
+    "voice.intake"
+  ],
+  "steps": [
+    {
+      "id": "setting",
+      "label": "Permission to listen",
+      "runs": "owner",
+      "summary": "The owner turns on “Listens to calls”. Only then does the host start the helper that listens.",
+      "details": "A Mac then asks once for Microphone and Screen Recording. Screen Recording is how macOS gives access to the sound the computer plays; Life takes no picture. If only the microphone is refused, the other side is still recorded.\n\nWindows asks nothing, but its microphone switch for desktop apps must be on.\n\nTurning the setting off stops the recording within about a second. Sound already recorded is still delivered.",
+      "code": [
+        "apps/server/src/host/processes/call-sound.ts",
+        "apps/mac/Sources/LifeListen/Listener.swift",
+        "apps/server/src/wire/settings/setting-rows.json"
+      ]
+    },
+    {
+      "id": "detect",
+      "label": "Call detection",
+      "runs": "computer",
+      "summary": "Once a second, checks whether one app uses the microphone and the speakers together. That counts as a call.",
+      "details": "A film uses only the speakers, and dictation only the microphone, so neither counts. The check reads which apps use sound, not the sound itself.\n\nBoth must be in use for 1 second, which leaves out short beeps. The call is over 20 seconds after both were last used, so an app that releases the microphone for a moment does not cut the call in two.\n\nThe limit of this rule: any other app that uses both at once is recorded as a call.",
+      "code": [
+        "apps/mac/Sources/ListenRules/CallGate.swift",
+        "apps/mac/Sources/LifeListen/AudioUses.swift",
+        "apps/windows-screen/src/listen/rules.rs",
+        "apps/windows-screen/src/listen/sound.rs"
+      ]
+    },
+    {
+      "id": "capture",
+      "label": "Recording of both sides",
+      "runs": "computer",
+      "summary": "Records what the computer plays and what the microphone hears, as two separate streams.",
+      "details": "Taking the sound from the computer, not from the room, records the other person even with headphones.\n\nThe Mac helper follows a change of microphone during the call. After the computer sleeps, the recording starts again, so later sound does not get a wrong time. If the owner stops the recording in the macOS menu, that call is left alone until it ends.\n\nIf one side brings no sound, the other continues and Life's status names the problem.",
+      "code": [
+        "apps/mac/Sources/LifeListen/CallCapture.swift",
+        "apps/mac/Sources/LifeListen/Listener.swift",
+        "apps/windows-screen/src/listen/listener.rs",
+        "apps/windows-screen/src/listen/sound.rs"
+      ]
+    },
+    {
+      "id": "mix",
+      "label": "One track in time",
+      "runs": "computer",
+      "summary": "Places both sides by the time they were recorded, adds them, and cuts the result into one-second pages.",
+      "details": "One side can start late or drop out. Each piece of sound is placed by its own time, and a missing side is waited for at most half a second, so it never moves the other.\n\nThe result is one compressed track (Opus, 24 kbit/s, about 11 MB an hour). Each page carries the time at which it plays. The helper itself writes no file and is given no access key.",
+      "code": [
+        "apps/mac/Sources/ListenRules/CallMixer.swift",
+        "apps/mac/Sources/ListenRules/ListenFrame.swift",
+        "apps/mac/Sources/LifeListen/OpusEncoder.swift",
+        "apps/windows-screen/src/listen/rules.rs"
+      ]
+    },
+    {
+      "id": "waiting",
+      "label": "Pages waiting on disk",
+      "runs": "stored",
+      "summary": "Stores each page on the computer's disk, and deletes it only after the voice server confirms it.",
+      "details": "The voice server is another program and can be stopped or updating during a call. Up to 1 GB can wait, about four days of calls. If that is full, old pages stay and new ones are lost, and the status says so.\n\nEvery 15 seconds the waiting pages are sent. Pages are numbered, so the same ones sent twice are stored once.",
+      "code": [
+        "apps/server/src/host/processes/call-sound-spool.ts",
+        "apps/server/src/host/processes/call-sound.ts"
+      ]
+    },
+    {
+      "id": "transcribe",
+      "label": "Transcription of the call",
+      "runs": "voice",
+      "summary": "Selects speech, writes the words and separates the voices, as for a pendant recording.",
+      "details": "The pages follow the pendant's path: speech selection, blocks, words, speakers. The owner's choice of local or cloud transcription applies to calls too.\n\nThe computer is a separate source. Its call becomes a conversation of its own and is never joined with a pendant conversation of the same minutes. This keeps both originals complete.",
+      "code": [
+        "apps/voice-server/src/thin-phone/pages.ts",
+        "apps/voice-server/src/thin-phone/page-processing.ts",
+        "apps/voice-server/src/cut/grouping.ts",
+        "packages/voice-db/src/schema/sources-and-pages.ts"
+      ],
+      "see": "transcription"
+    },
+    {
+      "id": "pendant",
+      "label": "The pendant's own copy",
+      "runs": "pendant",
+      "summary": "Records the same minutes from the room: the owner's side, and the other person only if a speaker is audible.",
+      "details": "The pendant does not know that a call is going on. Its recording can arrive earlier or later than the computer's, sometimes by hours if the phone was away.\n\nIt is also useful: if the microphone of the computer is muted or fails, the pendant holds the only copy of the owner's words.",
+      "code": [
+        "apps/ios/Kit/Sources/SourceStore/SourceStore.swift",
+        "apps/voice-server/src/store/jobs.ts"
+      ],
+      "see": "transcription"
+    },
+    {
+      "id": "match",
+      "label": "Matching by time",
+      "runs": "computer",
+      "summary": "Leaves out a pendant turn when the computer recorded the same speech. Nothing stored is changed.",
+      "details": "The rule compares times, not words, because two transcripts of one sentence often differ. A pendant turn is left out if the computer's recording covers at least half of it and someone speaks there within 5 seconds.\n\nIt prefers a repetition to a loss. The owner's own turn is left out only if the computer also has a turn of the owner there. A turn of an unknown voice needs a computer turn that covers half of it.\n\nThe check runs whenever turns are read, so the order of arrival does not matter. A Hey Life request heard by both is also answered once.",
+      "code": [
+        "apps/server/src/voice-server/voice-store.ts",
+        "apps/server/src/voice-server/voice-turns.ts",
+        "apps/server/src/host/watcher/hear-wake-words.ts"
+      ]
+    },
+    {
+      "id": "remember",
+      "label": "One conversation in memory",
+      "runs": "computer",
+      "summary": "Reads the call once, with both sides, and extracts facts from it as from any conversation.",
+      "details": "The rest of Life reads recordings through this one filtered view. If every turn of the pendant's conversation was also in the computer's, that conversation disappears from view. If it goes on after the call, the remaining turns stay.",
+      "code": [
+        "apps/server/src/voice-server/voice-turns.ts",
+        "apps/server/src/memory/units/voice-units.ts",
+        "apps/server/src/memory/units/gather.ts"
+      ],
+      "see": "facts"
+    },
+    {
+      "id": "delete",
+      "label": "Deletion by the owner",
+      "runs": "owner",
+      "summary": "The owner deletes the call, or some of its words, in either copy.",
+      "details": "Without special care, a deletion would undo itself: with the computer's copy hidden, the pendant's copy could show the same words again.\n\nLife first shows what a deletion includes, and acts on the owner's confirmation.",
+      "code": [
+        "apps/server/src/memory/delete-from-memory.ts"
+      ],
+      "see": "deletion"
+    },
+    {
+      "id": "both",
+      "label": "Removal of the other copy",
+      "runs": "computer",
+      "summary": "Finds the same moments in the other recording and hides them too, even if that copy arrives later.",
+      "details": "The two copies are matched by time alone, with 2 seconds of tolerance, so it works before anyone is recognized. If only some words were deleted, the whole matching turn of the other copy goes, because its words are at other places.\n\nThe facts taken from both copies go as well. The match is made again at every read, so a pendant copy that arrives a day later is hidden from the start.\n\nDeletion here means that Life no longer reads or shows it. The sound stays in the voice server's store.",
+      "code": [
+        "apps/server/src/memory/units/twin-deletions.ts",
+        "apps/server/src/voice-server/voice-turns.ts",
+        "apps/server/src/memory/units/unit-words.ts",
+        "apps/server/src/memory/corrections/deletions.ts"
+      ],
+      "see": "deletion"
+    }
+  ],
+  "lines": [
+    {
+      "from": "setting",
+      "to": "detect",
+      "label": "starts the helper"
+    },
+    {
+      "from": "detect",
+      "to": "capture",
+      "label": "a call began"
+    },
+    {
+      "from": "capture",
+      "to": "mix",
+      "label": "two streams of sound"
+    },
+    {
+      "from": "mix",
+      "to": "waiting",
+      "label": "one-second pages"
+    },
+    {
+      "from": "waiting",
+      "to": "transcribe",
+      "label": "pages every 15 seconds"
+    },
+    {
+      "from": "transcribe",
+      "to": "match",
+      "label": "turns with both sides"
+    },
+    {
+      "from": "pendant",
+      "to": "match",
+      "label": "turns of the same minutes"
+    },
+    {
+      "from": "match",
+      "to": "remember",
+      "label": "each turn once"
+    },
+    {
+      "from": "remember",
+      "to": "delete",
+      "label": "the remembered call"
+    },
+    {
+      "from": "delete",
+      "to": "both",
+      "label": "what was deleted"
+    }
+  ],
+  "walk": [
+    {
+      "step": "setting",
+      "note": "The owner turned on “Listens to calls” last week and gave the Mac's two permissions."
+    },
+    {
+      "step": "detect",
+      "note": "At 10:00 a video call with Mia starts. Its app uses the microphone and the speakers together, and a second later it counts as a call."
+    },
+    {
+      "step": "capture",
+      "note": "The owner wears headphones. The helper records Mia from the computer and the owner from the microphone."
+    },
+    {
+      "step": "mix",
+      "note": "Both sides become one track, in pages of a second, each with its time."
+    },
+    {
+      "step": "waiting",
+      "note": "The voice server is restarting for a minute. The pages wait on disk and then go."
+    },
+    {
+      "step": "transcribe",
+      "note": "The words arrive: Mia asks for the keys, the owner promises them for Friday."
+    },
+    {
+      "step": "match",
+      "note": "The pendant's copy arrives at noon with only the owner's sentences. The computer already has them, so they are left out."
+    },
+    {
+      "step": "remember",
+      "note": "Life reads one conversation, and stores the promise once."
+    },
+    {
+      "step": "delete",
+      "note": "Later the owner deletes the sentence about the keys."
+    },
+    {
+      "step": "both",
+      "note": "The same sentence in the pendant's copy is hidden too, so the promise does not return."
+    }
+  ]
+}

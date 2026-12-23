@@ -23,7 +23,6 @@ import {
 } from "../integrations/integrations";
 import { readBackupTarget } from "../platform/backup-target";
 import { hostPlatform } from "../platform/host-platform";
-import { readUnlock } from "../platform/unlock-mac";
 import { makeDisplayProbeCache } from "../settings/display-probes";
 import {
   readAccess,
@@ -161,29 +160,6 @@ export function backupStepOf(
   };
 }
 
-/** Unlock from his iPhone: its three states on the Mac, against his switch. Pure. */
-export function unlockStepOf(
-  isWanted: boolean,
-  unlock: Pick<
-    Awaited<ReturnType<typeof readUnlock>>,
-    "hasRule" | "isInstalled" | "pendingCode" | "trustedCode"
-  >
-): SetupStepFact {
-  if (unlock.hasRule && !unlock.isInstalled) {
-    return {
-      reason: "Part of it is missing on your Mac.",
-      state: isWanted ? "broken" : "needed",
-    };
-  }
-  if (!(isWanted && unlock.isInstalled)) {
-    return needed();
-  }
-  return unlock.pendingCode !== undefined &&
-    unlock.pendingCode !== unlock.trustedCode
-    ? needed("Your Mac doesn’t trust this iPhone yet.")
-    : done(true);
-}
-
 /** How far back: done once he picked a day, whatever Life holds: a first message of today never answers it. Pure. */
 export const howFarBackStepOf = (picked: string | undefined): SetupStepFact =>
   picked === undefined ? needed() : done(false);
@@ -233,15 +209,14 @@ const readFacts = async (
   current: Settings,
   now: Date
 ): Promise<SetupStepFacts> => {
-  const { asksFullDiskAccess, unlocksFromPhone } = hostPlatform;
+  const { asksFullDiskAccess } = hostPlatform;
   const isPhoneWithoutPendant = current.phone?.noPendant === true;
-  const [integrations, reads, access, power, unlock, backupTarget, ownerVoice] =
+  const [integrations, reads, access, power, backupTarget, ownerVoice] =
     await Promise.all([
       tried(() => integrationsNow(now)),
       tried(() => readIntegrationReads(now)),
       asksFullDiskAccess ? tried(readAccess) : undefined,
       tried(() => hostPlatform.power.read()),
-      unlocksFromPhone ? tried(readUnlock) : undefined,
       tried(readBackupTarget),
       cached("owner voice state", 30_000, readOwnerVoiceState),
     ]);
@@ -268,11 +243,7 @@ const readFacts = async (
           : power.isGranted
             ? done(true)
             : needed(),
-    ...(unlocksFromPhone && {
-      unlock: unlock
-        ? unlockStepOf(host?.unlockFromPhone === true, unlock)
-        : unknown,
-    }),
+    // No `unlock`: it is paused, so nothing to set up and nothing broken.
     // An address that is set, not one Life has reached from outside.
     reach:
       connectorAddressOf(connectorOrigin()).connectorAddress === undefined

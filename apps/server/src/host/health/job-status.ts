@@ -51,6 +51,7 @@ const NAMED_JOB_TIMEOUTS = {
   "watch.exact-alerts": undefined,
   "watch.files": undefined,
   "watch.host-update": undefined,
+  "watch.card-visuals": HOUR / 2,
   "watch.icons": undefined,
   "watch.lock": undefined,
   "watch.matter-waits": undefined,

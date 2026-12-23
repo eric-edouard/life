@@ -1,11 +1,12 @@
 import { describe, expect, it, setSystemTime, spyOn } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { clock, HOUR, iso, MIN, SECOND } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
 import { appendJsonl } from "../../core/jsonl";
+import { OWNER_DATA_DIR } from "../../core/paths";
 import { SETTINGS, settings, writeSettings } from "../../core/settings";
 import { readPendingOwnerRequests } from "../../host/inbox/inbox";
 import { readLifeConversation } from "../../host/life-thread/life-thread";
@@ -554,6 +555,67 @@ describe("held-card-follows-his-words: what he says acts on cards already waitin
       expect(await tickAt(h, until - MIN)).toBe(0);
       expect(await tickAt(h, until + SECOND)).toBe(1);
     });
+  });
+});
+
+describe("sensitive-person-draft: his words on a person reach a draft into their chat that no matter holds", () => {
+  it("is never pushed, by the gate nor the watcher; one into another chat is", async () => {
+    const file = join(OWNER_DATA_DIR, "truth", "people.yaml");
+    const people = await readFile(file, "utf-8");
+    await writeFile(
+      file,
+      `${people}    handles: { whatsapp: ["+10000000001"] }\n`
+    );
+    try {
+      await withGateEnv(async (h) => {
+        appendOwnerInstruction({
+          about: "person:test-ana",
+          effect: "sensitive",
+          said: "made up",
+          scope: "made up",
+          text: "made up",
+        });
+        const submitDraft = (chat: string) => {
+          const draft = {
+            channel: "whatsapp",
+            styleDigest: "none",
+            text: "See you at seven",
+            to: "Made-up chat",
+          };
+          return submitOwnerRequest(
+            "agent_service",
+            {
+              agent: "agt_000000000001",
+              ask: "Send the made-up reply",
+              context: "A made-up reply.",
+              deadline: iso(inHours(48)),
+              draft,
+              options: [
+                { id: "send", label: "Send it", outgoing: true },
+                { id: "skip", label: "Skip" },
+              ],
+              push: "now",
+              question: `Send it to ${chat}?`,
+              recommended: "send",
+              title: "Made-up reply",
+            },
+            clock(),
+            () => Promise.resolve({ ...draft, chat }),
+            { assignment: "asg_000000000001" }
+          );
+        };
+        const { id } = await submitDraft("10000000001@s.whatsapp.net");
+        expect(await tickAt(h, inHours(0) + SECOND)).toBe(0);
+        expect(deliveryOf(requireCard(id))).toEqual({
+          silent: true,
+          state: "delivered",
+        });
+        await submitDraft("10000000002@s.whatsapp.net");
+        expect(await tickAt(h, inHours(0) + 2 * SECOND)).toBe(1);
+      });
+    } finally {
+      await writeFile(file, people);
+    }
   });
 });
 

@@ -23,6 +23,10 @@
     "apps/server/src/host/updates/startup-admission.ts": {
       "name": "Startup data migrations",
       "description": "Runs stored data migrations under one machine lock before the host starts writing."
+    },
+    "apps/server/src/host/updates/convert-chat-marks.ts": {
+      "name": "Chat marks conversion",
+      "description": "Converts the old automatic archive choice into a chat filter once, keeping a copy of the file."
     }
   }
 }

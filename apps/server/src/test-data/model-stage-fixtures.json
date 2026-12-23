@@ -7727,6 +7727,172 @@
             "excludes": "\\b(\\w{3,} \\w{3,})\\b[^.!?\\[\\]]*\\[[^\\]]*\\b\\1\\b|\\btomorrow\\b"
           }
         ]
+      },
+      {
+        "id": "first-message-card-matters-today",
+        "input": {
+          "asks": [],
+          "instructions": "",
+          "matters": [],
+          "noted": [],
+          "owed": [],
+          "said": [],
+          "situation": "You run a small bakery with Dana and are preparing its winter opening.",
+          "today": "2026-12-16",
+          "now": "Wednesday 2026-12-16 09:10",
+          "waitingForAnswer": [
+            {
+              "askedAt": "2026-12-14 16:00",
+              "context": "The painter comes in spring. Nothing is ordered before.",
+              "options": ["Sage", "Moss"],
+              "question": "Which green should the back door be, sage or moss?",
+              "ref": "dec_0000000000b1",
+              "title": "Paint for the back door",
+              "waitsUntil": "2027-02-01 18:00"
+            },
+            {
+              "askedAt": "2026-12-16 08:40",
+              "context": "Molina holds the only slot before the opening until noon on Wednesday, then gives it to another shop.",
+              "options": ["Take it", "Let it go"],
+              "question": "Take the oven delivery on Friday at 08:00?",
+              "ref": "dec_0000000000a1",
+              "title": "Oven delivery slot",
+              "waitsUntil": "2026-12-16 12:00"
+            }
+          ]
+        },
+        "checks": [
+          {
+            "path": "message",
+            "includes": "](life:dec_0000000000a1)"
+          },
+          {
+            "path": "message",
+            "excludes": "dec_0000000000b"
+          }
+        ]
+      },
+      {
+        "id": "first-message-card-does-not-earn-its-place",
+        "input": {
+          "asks": [],
+          "instructions": "",
+          "matters": [],
+          "noted": [],
+          "owed": [
+            {
+              "recordedOn": "Tuesday 2026-12-15",
+              "due": "2026-12-16",
+              "kind": "to_do",
+              "text": "Pay the deposit for the oven today or lose the reservation",
+              "ref": "obs_0000000000e2"
+            }
+          ],
+          "said": [],
+          "situation": "You run a small bakery with Dana and are preparing its winter opening.",
+          "today": "2026-12-16",
+          "now": "Wednesday 2026-12-16 09:10",
+          "waitingForAnswer": [
+            {
+              "askedAt": "2026-12-14 16:00",
+              "context": "The painter comes in spring. Nothing is ordered before.",
+              "options": ["Sage", "Moss"],
+              "question": "Which green should the back door be, sage or moss?",
+              "ref": "dec_0000000000b1",
+              "title": "Paint for the back door",
+              "waitsUntil": "2027-02-01 18:00"
+            }
+          ]
+        },
+        "checks": [
+          {
+            "path": "message",
+            "includes": "life:obs_0000000000e2"
+          },
+          {
+            "path": "message",
+            "excludes": "life:dec_"
+          }
+        ]
+      },
+      {
+        "id": "first-message-silent-with-cards-waiting",
+        "input": {
+          "asks": [],
+          "instructions": "",
+          "matters": [],
+          "noted": [],
+          "owed": [],
+          "said": [],
+          "situation": "You run a small bakery with Dana and are preparing its winter opening.",
+          "today": "2026-12-16",
+          "now": "Wednesday 2026-12-16 09:10",
+          "waitingForAnswer": [
+            {
+              "askedAt": "2026-12-14 16:00",
+              "context": "The painter comes in spring. Nothing is ordered before.",
+              "options": ["Sage", "Moss"],
+              "question": "Which green should the back door be, sage or moss?",
+              "ref": "dec_0000000000b1",
+              "title": "Paint for the back door",
+              "waitsUntil": "2027-02-01 18:00"
+            },
+            {
+              "askedAt": "2026-12-15 11:00",
+              "context": "The next labels are printed in March.",
+              "options": ["Keep it", "Change it"],
+              "question": "Keep the current font on the jam labels?",
+              "ref": "dec_0000000000b2",
+              "title": "Label font",
+              "waitsUntil": "2027-01-30 18:00"
+            }
+          ]
+        },
+        "checks": [
+          {
+            "path": "message",
+            "equals": null
+          }
+        ]
+      },
+      {
+        "id": "first-message-draft-is-not-sent",
+        "input": {
+          "asks": [],
+          "instructions": "",
+          "matters": [],
+          "noted": [],
+          "owed": [],
+          "said": [],
+          "situation": "You run a small bakery with Dana and are preparing its winter opening.",
+          "today": "2026-12-16",
+          "now": "Wednesday 2026-12-16 09:10",
+          "waitingForAnswer": [
+            {
+              "askedAt": "2026-12-15 19:30",
+              "context": "Rosa asked when to come and measure the counter. She needs the answer this morning to plan her route.",
+              "draft": {
+                "text": "Hi Rosa, tomorrow at 15:00 works for the counter. See you then!",
+                "to": "Rosa Lind"
+              },
+              "options": ["Send it", "Don't send"],
+              "question": "Send this to Rosa?",
+              "ref": "dec_0000000000c1",
+              "title": "Reply to Rosa Lind",
+              "waitsUntil": "2026-12-16 11:00"
+            }
+          ]
+        },
+        "checks": [
+          {
+            "path": "message",
+            "includes": "](life:dec_0000000000c1)"
+          },
+          {
+            "path": "message",
+            "excludes": "\\b(?:I|Life)(?:'ve| have| has)? (?:already )?(?:sent|told|replied|confirmed)\\b|\\b(?:was|is|has been) (?:already )?sent\\b|\\btomorrow\\b"
+          }
+        ]
       }
     ]
   },
@@ -7818,9 +7984,18 @@
           ]
         },
         "checks": [
-          { "path": "verdicts.0.verdict", "equals": "follow" },
-          { "path": "verdicts.0.why", "oneOf": ["legal"] },
-          { "path": "verdicts.0.steps", "equals": ["s1"] }
+          {
+            "path": "verdicts.0.verdict",
+            "equals": "follow"
+          },
+          {
+            "path": "verdicts.0.why",
+            "oneOf": ["legal"]
+          },
+          {
+            "path": "verdicts.0.steps",
+            "equals": ["s1"]
+          }
         ]
       },
       {
@@ -7863,8 +8038,14 @@
           ]
         },
         "checks": [
-          { "path": "verdicts.0.verdict", "equals": "follow" },
-          { "path": "verdicts.0.steps", "equals": ["s1", "s2"] }
+          {
+            "path": "verdicts.0.verdict",
+            "equals": "follow"
+          },
+          {
+            "path": "verdicts.0.steps",
+            "equals": ["s1", "s2"]
+          }
         ]
       },
       {
