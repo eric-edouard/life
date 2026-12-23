@@ -210,6 +210,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             guard let self else { return false }
             return await self.life.thread.actOnNotification(action, route: route, paired: self.life.pairedLife)
         }
+        life.thread.sayOfTappedAnswer = { [weak self] tap, standing in
+            await self?.capture.notifier.say(standing, of: tap)
+        }
         capture.notifier.threadArrived = { [weak self] pushId in
             await self?.life.showPushedExchange(pushId: pushId)
         }

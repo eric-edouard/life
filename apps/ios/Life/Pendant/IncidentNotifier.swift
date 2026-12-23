@@ -94,9 +94,7 @@ final class IncidentNotifier: NSObject {
 
     var actOnThread: ((ThreadNotification.Action, NotificationRoute) async -> Bool)?
 
-    private static let threadReply = UNTextInputNotificationAction(
-        identifier: ThreadNotification.reply, title: "Reply", options: [.authenticationRequired, .foreground],
-        textInputButtonTitle: "Send", textInputPlaceholder: "Reply to Life")
+    private static let threadReply = ThreadNotification.replyAction(titled: "Reply")
     private static let threadStop = UNNotificationAction(
         identifier: ThreadNotification.stop, title: "Stop", options: [.authenticationRequired])
     /// A reminder's Done and Later answer in the background, on the Watch too.
@@ -343,7 +341,7 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
         case UNNotificationDismissActionIdentifier: break
         case CalendarNotification.remove, CalendarNotification.openInCalendar:
             await calendar(response, userInfo: userInfo)
-        case ThreadNotification.reply, ThreadNotification.stop, ThreadNotification.done, ThreadNotification.later:
+        case let chosen where Self.isThreadAction(chosen):
             let awake = Awake()
             awake.id = UIApplication.shared.beginBackgroundTask(withName: "thread action") { awake.end() }
             defer { awake.end() }
@@ -355,7 +353,7 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
                     switch asked {
                     case .stop: "Couldn’t confirm Stop"
                     case .reply: "Reply wasn’t sent"
-                    case .reminder, nil: "Couldn’t save your answer"
+                    case .reminder, .answer, nil: "Couldn’t save your answer"
                     }
                 await replace(
                     request, userInfo: userInfo, with: (title, "Open Life to check this request."), subtitle: "")
@@ -367,8 +365,27 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
         }
     }
 
+    private static func isThreadAction(_ action: String) -> Bool {
+        [ThreadNotification.reply, ThreadNotification.stop, ThreadNotification.done, ThreadNotification.later]
+            .contains(action) || action.hasPrefix(ThreadNotification.answerPrefix)
+    }
+
+    /// Puts where his tapped answer stands in its notification's place: silent, without buttons.
+    func say(_ standing: ThreadNotification.Standing, of tap: ThreadNotification.TappedAnswer) async {
+        let content = UNMutableNotificationContent()
+        (content.title, content.body) = tap.said(standing)
+        content.userInfo = tap.userInfo.merging([Self.resultKey: true]) { $1 }
+        content.threadIdentifier = tap.thread
+        content.interruptionLevel = .passive
+        await add(UNNotificationRequest(identifier: tap.notification, content: content, trigger: nil))
+    }
+
     /// What his tap on a thread notification asks; nil when a reminder's ring was not kept on it.
     private static func threadAction(_ response: UNNotificationResponse) -> ThreadNotification.Action? {
+        if response.actionIdentifier.hasPrefix(ThreadNotification.answerPrefix) {
+            return ThreadNotification.TappedAnswer(response.actionIdentifier, on: response.notification.request)
+                .map { .answer($0) }
+        }
         let ring = ThreadNotification.reminder(in: response.notification.request.content.userInfo)
         // Set by this phone: the answer says which time it was for, and its Later its own moment, to stand offline.
         let due = LocalRing.due(
@@ -469,7 +486,9 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
         content.title = result.word
         content.subtitle = subtitle
         content.body = result.line
-        let shown = [OwnerRequestNotification.userInfoKey, ThreadNotification.answerKey]
+        let shown = [
+            OwnerRequestNotification.userInfoKey, ThreadNotification.answerKey, ThreadNotification.askTitleKey,
+        ]
         content.userInfo = userInfo.filter { !shown.contains($0.key as? String ?? "") }
             .merging([Self.resultKey: true]) { $1 }
         content.threadIdentifier = request.content.threadIdentifier

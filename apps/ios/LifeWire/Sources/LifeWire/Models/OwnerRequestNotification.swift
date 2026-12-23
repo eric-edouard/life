@@ -295,27 +295,45 @@ public struct OwnerRequestNotification: Sendable, Equatable {
 
     /// Up to 4 smart actions for the expanded notification: the recommended/main option first, then other eligible
     /// one-tap options (in card order), then Reply… (when the card takes his own words, drafts included), then Later
-    /// (never on a card about who someone is).
+    /// (never on a card about who someone is) while there is room. What got no button is named (`onlyInLife`).
     public static func actions(_ requestForOwner: RequestForOwner) -> [UNNotificationAction] {
         if requestForOwner.isBrokenSetup { return [fixAction] }
         let maxActions = 4
         // A card about who someone is has no Later: it waits until he says.
         let later = requestForOwner.isAboutWho ? [] : [laterAction]
         let trailing: [UNNotificationAction] = (requestForOwner.takesOwnWords ? [replyAction] : []) + later
-        let optionSlots = max(0, maxActions - trailing.count)
 
         let eligible = eligibleActions(requestForOwner)
         let main = mainButton(requestForOwner, among: eligible)
         let ordered = (main.map { [$0] } ?? []) + eligible.filter { item in main.map { $0.id != item.id } ?? true }
 
-        let picked = ordered.prefix(optionSlots).map { id, opt in
+        let picked = ordered.prefix(maxActions).map { id, opt in
             var opts: UNNotificationActionOptions = [.authenticationRequired]
             if opt.icon == .drop { opts.insert(.destructive) }
             let symbol = id == send ? "paperplane" : opt.icon?.symbol
             let icon = symbol.map { UNNotificationActionIcon(systemImageName: $0) }
             return UNNotificationAction(identifier: id, title: opt.label, options: opts, icon: icon)
         }
-        return picked + trailing
+        return Array((picked + trailing).prefix(maxActions))
+    }
+
+    /// The line under an expanded card for what it can do only in Life: the options with no button, then his own words
+    /// and Later when they have none. Nil when every one is a button.
+    public static func onlyInLife(_ requestForOwner: RequestForOwner) -> String? {
+        if requestForOwner.isBrokenSetup { return nil }
+        if requestForOwner.isMultiSelect { return "Pick several in Life" }
+        let buttons = Set(actions(requestForOwner).map(\.identifier))
+        var names = requestForOwner.optionsInOrder.filter {
+            // A put-off is Later, button or named; a card about who someone is has none, so it keeps its own name.
+            (!$0.isPutOff || requestForOwner.isAboutWho) && !buttons.contains("\(optionPrefix)\($0.id)")
+                && !(buttons.contains(send) && isSend($0, of: requestForOwner))
+        }.map(\.label)
+        let needsWords = requestForOwner.takesOwnWords && !buttons.contains(reply)
+        if needsWords { names.append("your own words") }
+        if !requestForOwner.isAboutWho && !buttons.contains(later) {
+            names.append(needsWords ? "or later" : "later")
+        }
+        return names.isEmpty ? nil : "In Life: " + names.joined(separator: ", ")
     }
 
     /// The expanded notification's actions, from what its `userInfo` kept: a draft-ready one's (no Send when what it

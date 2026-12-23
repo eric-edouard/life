@@ -256,6 +256,7 @@ extension UNNotificationContent {
         content.userInfo[ThreadNotification.entryIdKey] = preview.entryId
         content.userInfo[ThreadNotification.holderKey] = preview.holderId
         content.userInfo[ThreadNotification.answerKey] = preview.answer
+        content.userInfo[ThreadNotification.askTitleKey] = preview.askTitle
         content.userInfo[OwnerRequestNotification.lifeKey] = life?.absoluteString
         content.userInfo[OwnerRequestNotification.pairingKey] = client
         if let reminder = preview.reminder {

@@ -1,4 +1,5 @@
 import Foundation
+import UserNotifications
 import Wire
 
 /// A spoken/thread notification rewritten locally on the phone from an authenticated
@@ -24,6 +25,8 @@ public struct ThreadNotification: Sendable, Equatable {
         case reply(String, about: String? = nil)
         case stop
         case reminder(ReminderAnswer)
+        /// One of a question's answers, tapped on the answer's notification.
+        case answer(TappedAnswer)
     }
 
     /// The ring kept on a reminder's notification, else nil.
@@ -60,6 +63,11 @@ public struct ThreadNotification: Sendable, Equatable {
     public static let holderKey = "threadHolderId"
     /// The answer as its expanded view draws it (`AnswerPart.kept`): that view reads nothing from Life.
     public static let answerKey = "threadAnswer"
+    /// The screen title a tapped answer goes with, the chat's own for the same tap: kept so "9:12" never arrives
+    /// without what it answers.
+    public static let askTitleKey = "threadAskTitle"
+    /// Before the answer's own words, in the identifier of its button.
+    public static let answerPrefix = "life.thread.answer:"
     private static let previewLimit: Int = 180
     private static let askSnippetLimit: Int = 110
 
@@ -73,6 +81,8 @@ public struct ThreadNotification: Sendable, Equatable {
     public var answer: String?
     /// The entry it came from, when that is not `entryId`.
     public var holderId: Int?
+    /// Set when the answer asks one question its buttons can answer (`askTitleKey`).
+    public var askTitle: String?
 
     /// The category an answered or failed push shows under, whatever becomes of its read: the receipt it takes the place
     /// of offers Stop, and nothing runs any more. Nil keeps the push's own.
@@ -118,9 +128,7 @@ public struct ThreadNotification: Sendable, Equatable {
             let clean: String = plainPreview(of: answer)
             let preview: String =
                 clean.isEmpty ? handedSummary(of: entry) ?? "Tap to read the answer." : clipped(clean, to: previewLimit)
-            return Self(
-                kind: "thread.answered", entryId: entry.id, title: "Life", body: preview,
-                answer: AnswerPart.kept(of: answer))
+            return answered(entry.id, answer: answer, preview: preview, holder: entry)
         }
         if let error = entry.error?.wordsOrNil {
             return Self(
@@ -131,9 +139,9 @@ public struct ThreadNotification: Sendable, Equatable {
             let preview: String =
                 clean.isEmpty
                 ? handedSummary(of: shared) ?? "Tap to read the answer." : clipped(clean, to: previewLimit)
-            return Self(
-                kind: "thread.answered", entryId: entry.id, title: "Life", body: preview,
-                answer: AnswerPart.kept(of: answer), holderId: shared.id)
+            var notification = answered(entry.id, answer: answer, preview: preview, holder: shared)
+            notification.holderId = shared.id
+            return notification
         }
         if kind == "thread.failed" {
             return Self(kind: "thread.failed", entryId: entry.id, title: failedTitle, body: "Tap to see why.")
@@ -150,6 +158,111 @@ public struct ThreadNotification: Sendable, Equatable {
         }
         return Self(kind: "thread.heard", entryId: entry.id, title: "Life heard you", body: "On it.")
     }
+
+    /// Life's answer, `holder` the entry that has its words. One that asks shows the question, not its first words.
+    private static func answered(_ id: Int, answer: String, preview: String, holder: ThreadWireEntry) -> Self {
+        let asked = asked(in: answer)
+        let question = asked.flatMap { $0.questions.first?.question ?? $0.lead?.components(separatedBy: "\n\n").last }
+        let words = question.map(plainPreview(of:)).flatMap { $0.isEmpty ? nil : clipped($0, to: previewLimit) }
+        var notification = Self(
+            kind: "thread.answered", entryId: id, title: "Life", body: words ?? preview,
+            answer: AnswerPart.kept(of: answer))
+        if askable(in: answer) != nil {
+            notification.askTitle = replyTitle(
+                entry: holder.id, words: holder.words, result: asked?.lead.map { String($0.suffix(200)) })
+        }
+        return notification
+    }
+
+    /// The questions `answer` asks, and the words that led in to them.
+    private static func asked(in answer: String) -> (questions: [LifeBlock.Question], lead: String?)? {
+        var lead: String?
+        for part in AnswerPart.parts(of: answer) {
+            if case .block(.questions(let questions)) = part { return (questions, lead) }
+            if case .markdown(let text) = part { lead = text }
+        }
+        return nil
+    }
+
+    /// The question of `answer` that buttons can answer: asked alone, one pick, two to four answers.
+    public static func askable(in answer: String) -> LifeBlock.Question? {
+        guard let questions = asked(in: answer)?.questions, questions.count == 1, let question = questions.first,
+            !question.isSeveral, (2...4).contains(question.answers.count)
+        else { return nil }
+        return question
+    }
+
+    /// Reply: opens Life on his words.
+    public static func replyAction(titled title: String) -> UNTextInputNotificationAction {
+        UNTextInputNotificationAction(
+            identifier: reply, title: title, options: [.authenticationRequired, .foreground],
+            textInputButtonTitle: "Send", textInputPlaceholder: "Reply to Life")
+    }
+
+    /// The expanded answer's buttons when it asks one question (Life's own pick first, then Reply… when there is room);
+    /// nil otherwise, and the category's stay.
+    public static func expandedActions(userInfo: [AnyHashable: Any]) -> [UNNotificationAction]? {
+        guard userInfo[askTitleKey] != nil, let answer = userInfo[answerKey] as? String,
+            let question = askable(in: answer)
+        else { return nil }
+        let buttons = question.answers.map {
+            UNNotificationAction(
+                identifier: answerPrefix + $0.answer, title: $0.answer, options: [.authenticationRequired])
+        }
+        return buttons + (buttons.count < 4 ? [replyAction(titled: "Reply…")] : [])
+    }
+
+    /// His answer tapped on a notification: what the ask needs, with no read of Life, and what replaces the
+    /// notification. Kept on the ask until Life has it (`ThreadEntry.tapped`).
+    public struct TappedAnswer: Codable, Sendable, Equatable {
+        /// The notification's identifier and thread, to replace it.
+        public let notification, thread: String
+        /// The answer's words, his ask.
+        public let words: String
+        /// The entry that asks.
+        public let holder: Int
+        /// The ask's screen title (`askTitleKey`).
+        public let title: String
+        public let pushId: String
+        public let life, client: String?
+
+        /// Nil unless `action` is one of the answers to the question `request` kept.
+        public init?(_ action: String, on request: UNNotificationRequest) {
+            let info = request.content.userInfo
+            guard action.hasPrefix(answerPrefix), (info["kind"] as? String)?.hasPrefix("thread.") == true,
+                let answer = info[answerKey] as? String, let question = askable(in: answer),
+                let holder = info[holderKey] as? Int ?? info[entryIdKey] as? Int,
+                let title = info[askTitleKey] as? String, let pushId = info["pushId"] as? String
+            else { return nil }
+            let words = String(action.dropFirst(answerPrefix.count))
+            guard question.answers.contains(where: { $0.answer == words }) else { return nil }
+            (notification, thread) = (request.identifier, request.content.threadIdentifier)
+            (self.words, self.holder, self.title, self.pushId) = (words, holder, title, pushId)
+            life = info[OwnerRequestNotification.lifeKey] as? String
+            client = info[OwnerRequestNotification.pairingKey] as? String
+        }
+
+        /// What the replacement keeps: enough to open the exchange and to go with it when he deletes it.
+        public var userInfo: [String: Any] {
+            var info: [String: Any] = ["kind": "thread.answered", "pushId": pushId, entryIdKey: holder]
+            info[OwnerRequestNotification.lifeKey] = life
+            info[OwnerRequestNotification.pairingKey] = client
+            return info
+        }
+
+        /// The replacement's title and body.
+        public func said(_ standing: Standing) -> (title: String, body: String) {
+            switch standing {
+            case .received: ("Life has your answer", words)
+            case .notSent: ("Not sent yet", "Open Life to send it.")
+            case .closed: ("That question is closed", "Open Life to see it.")
+            case .alreadyAnswered: ("You already answered in Life", "Open Life to see it.")
+            }
+        }
+    }
+
+    /// Where a tapped answer stands.
+    public enum Standing: Sendable, Equatable { case received, notSent, closed, alreadyAnswered }
 
     /// Strips fenced blocks and lightweight Markdown markers for crisp lock-screen display.
     internal static func plainPreview(of markdown: String) -> String {

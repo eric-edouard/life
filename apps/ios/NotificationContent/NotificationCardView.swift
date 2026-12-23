@@ -15,6 +15,8 @@ struct NotificationCardView: View {
     var isDraftReady = false
     /// Life's answer to his ask, as the notification kept it.
     var answer: String?
+    /// The answer's question has its answers as the notification's buttons.
+    var hasAnswerButtons = false
     let fallbackTitle: String
     let fallbackSubtitle: String
     let fallbackBody: String
@@ -38,7 +40,7 @@ struct NotificationCardView: View {
             } else if isDraftReady {
                 draftReadyContent
             } else if let answer {
-                NotificationAnswerView(answer: answer, openLife: openLife)
+                NotificationAnswerView(answer: answer, hasButtons: hasAnswerButtons, openLife: openLife)
             } else {
                 fallbackContent
             }
@@ -71,6 +73,13 @@ struct NotificationCardView: View {
 
         if let deadlineLine = requestForOwner.deadlineLine() {
             Text(deadlineLine)
+                .font(.meta)
+                .foregroundStyle(Palette.muted)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+
+        if let onlyInLife = OwnerRequestNotification.onlyInLife(requestForOwner) {
+            Text(onlyInLife)
                 .font(.meta)
                 .foregroundStyle(Palette.muted)
                 .fixedSize(horizontal: false, vertical: true)

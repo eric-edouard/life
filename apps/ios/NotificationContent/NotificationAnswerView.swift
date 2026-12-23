@@ -4,9 +4,12 @@ import SwiftUI
 
 /// Life's answer in its expanded notification, drawn as in the chat (`AnswerView`) from what the notification kept
 /// (`ThreadNotification.answerKey`). What needs the app's own stores (cards, pictures, settings) is one line that says
-/// what is there and opens this exchange in Life; so are a question's answers, until they are its buttons.
+/// what is there and opens this exchange in Life. One question's answers are the notification's buttons; several are
+/// read here and answered in Life.
 struct NotificationAnswerView: View {
     let answer: String
+    /// Its question's answers are the notification's buttons.
+    let hasButtons: Bool
     /// Opens the exchange, as a tap on the notification does.
     let openLife: () -> Void
     @Environment(\.designCatalog) private var catalog
@@ -51,10 +54,18 @@ struct NotificationAnswerView: View {
                         Text(words).font(.threadStrong).foregroundStyle(Palette.fg)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    rows(question.answers.map { ($0.answer, $0.why) })
+                    // Buttons hold the answers alone: what each means is still read here.
+                    if !hasButtons || question.answers.contains(where: { $0.why != nil }) {
+                        rows(question.answers.map { ($0.answer, $0.why) })
+                    }
                 }
             }
-            inLife("Answer in Life")
+            if !hasButtons {
+                inLife("Answer in Life")
+            } else if questions.first?.answers.count == 4 {
+                // Four answers leave Reply… no button.
+                inLife("In Life: your own words")
+            }
         case .items(let refs): inLife(refs.count == 1 ? "See it in Life" : "See all \(refs.count) in Life")
         case .pictures(let refs): inLife(refs.count == 1 ? "1 picture in Life" : "\(refs.count) pictures in Life")
         case .settings: inLife("Settings in Life")

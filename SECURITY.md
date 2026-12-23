@@ -629,7 +629,9 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   removed; its stored details hold only the push id, a digest of the words shown, whether its Send applies and the pairing, never the chat, its
   handles or its messages, and the phone reads those again from the Mac when he taps or sends. Other cards'
   notifications keep the card, as before. The notification of Life's answer to his ask keeps that answer (8,000 bytes at most, a
-  visual as its words) and the thread entries it came from, so it can be read whole held open; the push that brought it still carries
+  visual as its words) and the thread entries it came from, so it can be read whole held open; one that asks a question also keeps
+  the start of his ask and the words before the question, which go back to his own Life with the answer he taps (kept on the
+  phone's saved ask until Life has it). The push that brought it still carries
   ids only. It goes when he clears it, answers from it, or deletes the exchange: a push with its opaque id alone takes it off
   his phones, tried again for a day when Apple refuses it. An iPhone that doesn't get that push (off, or Life force-quit) takes it off at
   Life's next read there; until then it stays. When he deletes a message an answer cites, Life hides that answer at once

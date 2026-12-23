@@ -68,14 +68,16 @@ Rejected: reading Life from the view (it has no token, and Apple advises against
 
 ### Hidden card options · 2b
 
-`actions` gives places to options first (the recommended one first, as now), then Reply…, then Later. When an option can't be a button, one line under the card names it: "In Life: Pay by card, I paid". Four options leave no place for Reply… and Later, so the line names those in words too: "In Life: your own words, later". A several-pick card says "Pick several in Life". The Watch and a collapsed notification keep their category's buttons.
+`actions` gives places to options first (the recommended one first, as now), then Reply…, then Later. When an option can't be a button, one line under the card names it: "In Life: Pay by card, I paid". Four options leave no place for Reply… and Later, so the line names those in words too: "In Life: your own words, or later". A several-pick card says "Pick several in Life". The Watch and a collapsed notification keep their category's buttons.
 
 ### A question in an answer · 2b
 
 - **Banner:** the question's own words, instead of the answer's first 180 characters.
-- **Buttons:** one question, one pick, still open: its 2 to 4 answers, the recommended one first, then Reply if there is room. Several questions or several picks: a list to read, "Answer in Life", and Reply. Reply opens Life, as today (`docs/product.md:100`).
+- **Buttons:** one question, one pick: its 2 to 4 answers, the recommended one first, then Reply… if there is room (four answers: the view says "In Life: your own words"). The push's read carries no open questions, so a question closed meanwhile still has buttons; the tap is then refused and says so. Several questions or several picks: a list to read, "Answer in Life", and Reply. Reply opens Life, as today (`docs/product.md:100`).
 - **Which entry asks.** The one that holds the answer (its id is kept since PR 1): the key and the server's check use it.
-- **Queue first, no read before.** Today's Reply reads the exchange before it asks, and a failed read loses the words (`Thread:1555`). A tapped answer never does: the phone checks the pairing stamp, takes the question and the holder's id from the notification, checks those words are one of its answers, and queues the ask at once with `QuestionReply.key(entry: holder, reply: 0)`. An ask already waiting under that key is not queued twice.
+- **Queue first, no read before.** A Reply whose read fails is already queued, but the read takes up to 10 s of background time that the send needs. So a tapped answer reads nothing: the phone checks the pairing stamp, takes the question and the holder's id from the notification, checks those words are one of its answers, and queues the ask at once with `QuestionReply.key(entry: holder, reply: 0)`. A tap only ever uses that first reply: a later reply sent marked would be refused because the first ended.
+- **Already waiting under that key:** the same words are marked, sent now and waited on; other words queue nothing and the notification says it was already answered in Life.
+- **The saved ask** keeps the notification's identifier and what replaces it (`ThreadEntry.tapped`), so every attempt (reconnect, the next foreground, after a relaunch) handles `received` and `question_closed`. The tap returns only once the save is on disk; the thread's cache has the system's default protection, writable on a locked phone after its first unlock.
 - **Its title** is the chat's own for the same tap (`Thread:480`): the holder's ask, and the last 200 characters before its question. `Service` works it out and keeps it, so "Train" never arrives without what it answers.
 - **What replaces the notification,** silent, without buttons:
 
@@ -83,9 +85,9 @@ Rejected: reading Life from the view (it has no token, and Apple advises against
   |---|---|
   | Life has the words | "Life has your answer" and the words tapped |
   | Not in time, or out of reach | "Not sent yet. Open Life to send it." The ask stays queued under its key |
-  | Life refused it | "That question is closed. Open Life to see it." The queued ask is dropped, or the chat would show the question as answered by words Life never took |
+  | Life refused it as `question_closed` | "That question is closed. Open Life to see it." The queued ask is dropped, or the chat would show the question as answered by words Life never took. No other error drops it |
 
-- **The background time** lasts until the stream's first `received` line, which the server says once the entry is stored (`main:927`), or until the delivery ends. Today it ends as soon as the words are queued (`Thread:1564`, `Notifier:338`), and iOS can suspend the app before they leave.
+- **The background time** lasts until the stream's first `received` line, which the server says once the entry is stored (`main:927`), or until the attempt ends or 20 s pass. A tap joining an ask that already ended gets only its stored answer: that counts as delivery. Today it ends as soon as the words are queued (`Thread:1564`, `Notifier:338`), and iOS can suspend the app before they leave.
 
 ### An ask that came from a notification · 2a
 
