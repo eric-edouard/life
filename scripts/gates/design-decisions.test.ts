@@ -252,7 +252,7 @@ const checks: Record<string, () => void> = {
     expect(rootView).toContain(
       ".toolbarVisibility(systemTabBar, for: .tabBar)"
     );
-    // The gallery is in Settings → Diagnostics, never in the thread's top bar.
+    // The gallery is in Settings → Computer → More → Developer, never in the thread's top bar.
     expect(rootView).not.toContain("galleryButton");
     const bar = app("Root/CompactTabBar");
     // Compact Liquid Glass capsule backed by a trackless UISegmentedControl (`GlassSegments`, which Settings' choices

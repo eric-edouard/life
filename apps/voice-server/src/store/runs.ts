@@ -2,7 +2,7 @@ import { clock } from "@life/server/src/core/clock";
 import { digest } from "@life/server/src/core/hash";
 import type { Db } from "@voice/db";
 import {
-  holdsTurn,
+  holdsTurnOfJob,
   intelligenceCalls,
   intelligenceRuns as runs,
   settled,
@@ -24,7 +24,8 @@ export const latestRun = (db: Db, conversationId: string) =>
     })
     .sync();
 
-export const TURNS_OF = sql`turns t where ${holdsTurn()}`;
+export const TURNS_OF = sql`turns t left join transcription_jobs j on j.id = t.job_id
+  where ${holdsTurnOfJob()}`;
 
 export const fingerprintOf = (open: boolean, refs: string | null) =>
   (open ? "open:" : "") + digest("md5", refs ?? "", 32);

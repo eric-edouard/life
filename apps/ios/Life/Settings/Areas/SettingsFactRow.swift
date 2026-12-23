@@ -92,6 +92,8 @@ struct SettingsLiveSwitch: View {
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @State private var pending: Bool?
     @State private var failure: String?
+    /// Counts his picks, so an older one of the same value is not taken for the newest.
+    @State private var picks = 0
 
     var body: some View {
         Group {
@@ -114,10 +116,12 @@ struct SettingsLiveSwitch: View {
     private func change(_ isOn: Bool) {
         door.change(setting, to: .bool(isOn)) { confirmed in
             (pending, failure) = (isOn, nil)
+            picks += 1
+            let mine = picks
             Task {
                 let save = await life.changeSetting(setting, to: .bool(isOn), confirmed: confirmed)
                 // A newer pick is on its way: this one's end says nothing about it.
-                guard save != .passed, pending == nil || pending == isOn else { return }
+                guard mine == picks else { return }
                 (pending, failure) = (nil, save.refusal)
             }
         }

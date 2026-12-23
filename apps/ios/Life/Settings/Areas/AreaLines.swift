@@ -66,6 +66,8 @@ struct AreaChoice: View {
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door
     @State private var failure: String?
+    /// Counts his picks, so an older one of the same value is not taken for the newest.
+    @State private var picks = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
@@ -88,10 +90,12 @@ struct AreaChoice: View {
         guard value != pending ?? setting.value else { return }
         Optional(door).change(setting, to: value) { confirmed in
             (pending, failure) = (value, nil)
+            picks += 1
+            let mine = picks
             Task {
                 let save = await life.changeSetting(setting, to: value, confirmed: confirmed)
                 // A newer pick is on its way: this one's end says nothing about it.
-                guard save != .passed, pending == nil || pending == value else { return }
+                guard mine == picks else { return }
                 (pending, failure) = (nil, save.refusal)
             }
         }

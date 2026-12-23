@@ -14,6 +14,8 @@ struct InterruptionsPage: View {
     /// The level he slid to on this visit: yesterday as it would have treated it. Nil: yesterday as it was.
     @State private var picked: InterruptionLevel?
     @State private var failure: String?
+    /// Counts his picks, so an older one of the same level is not taken for the newest.
+    @State private var picks = 0
     @State private var yesterday: YesterdayNotifications?
 
     var body: some View {
@@ -86,10 +88,12 @@ struct InterruptionsPage: View {
             level != pending ?? .now(in: settingsRead.value)
         else { return }
         (pending, picked, failure) = (level, level, nil)
+        picks += 1
+        let mine = picks
         Task {
             let save = await life.changeSetting(setting, to: .string(level.value), confirmed: false)
             // A newer pick is his answer now: this one's end says nothing about it.
-            guard save != .passed, picked == level else { return }
+            guard mine == picks else { return }
             (pending, failure) = (nil, save.refusal)
             if save.refusal != nil { picked = nil }
         }

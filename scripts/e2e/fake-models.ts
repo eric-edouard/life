@@ -170,11 +170,31 @@ function toolResultsOf(parsed: unknown) {
   );
 }
 
+const CALL = /CALL-(?<tool>\w+)/gu;
+
+/** The tool a Claude Code turn is asked for next: the newest message naming `CALL-<tool>`s gets them one by one, a call per result. */
+function askedCallOf(parsed: unknown): string | undefined {
+  const messages =
+    z.object({ messages: z.array(z.unknown()) }).safeParse(parsed).data
+      ?.messages ?? [];
+  const isCalling = (m: unknown) =>
+    JSON.stringify(m).includes("CALL-") &&
+    toolResultsOf({ messages: [m] }).length === 0;
+  const asked = messages.findLastIndex(isCalling);
+  const done = toolResultsOf({ messages: messages.slice(asked + 1) }).length;
+  const tools = Array.from(
+    JSON.stringify(messages[asked] ?? "").matchAll(CALL),
+    (m) => m.groups?.tool
+  );
+  return tools[done];
+}
+
 function respondAnthropicMessages(
   body: string,
   heardCount: number,
   guardOutputs: string[],
-  sse: SseStream
+  sse: SseStream,
+  inputs: Record<string, unknown>
 ): Response {
   const parsed: unknown = JSON.parse(body || "{}");
   const isObject = typeof parsed === "object" && parsed !== null;
@@ -199,14 +219,23 @@ function respondAnthropicMessages(
   if (isGuardCase) {
     guardOutputs.push(...results.map((r) => JSON.stringify(r)));
   }
-  const isSend = isGuardCase && results.length === 0;
-  const send = { command: GUARD_SEND_CMD };
+  // A side request (a title, a suggestion) offers no tools and gets no call.
+  const asked = body.includes('"name":"Bash"')
+    ? askedCallOf(parsed)
+    : undefined;
+  const call =
+    isGuardCase && results.length === 0
+      ? { input: { command: GUARD_SEND_CMD }, name: "Bash" }
+      : asked === undefined
+        ? undefined
+        : { input: inputs[asked] ?? {}, name: asked };
+  const callId = `toolu_${heardCount}`;
   const text = isGuardCase ? JSON.stringify(results) : "ok";
-  const stopReason = isSend ? "tool_use" : "end_turn";
+  const stopReason = call ? "tool_use" : "end_turn";
   const isStream = isObject && "stream" in parsed && parsed.stream === true;
   if (!isStream) {
-    const block = isSend
-      ? { id: "toolu_guard", input: send, name: "Bash", type: "tool_use" }
+    const block = call
+      ? { ...call, id: callId, type: "tool_use" }
       : { text, type: "text" };
     return Response.json({
       ...message,
@@ -214,11 +243,11 @@ function respondAnthropicMessages(
       stop_reason: stopReason,
     });
   }
-  const contentBlock = isSend
-    ? { id: "toolu_guard", input: {}, name: "Bash", type: "tool_use" }
+  const contentBlock = call
+    ? { id: callId, input: {}, name: call.name, type: "tool_use" }
     : { text: "", type: "text" };
-  const delta = isSend
-    ? { partial_json: JSON.stringify(send), type: "input_json_delta" }
+  const delta = call
+    ? { partial_json: JSON.stringify(call.input), type: "input_json_delta" }
     : { text, type: "text_delta" };
   return new Response(
     sse([
@@ -243,8 +272,15 @@ function respondAnthropicMessages(
   );
 }
 
-/** Made-up OpenAI Responses and Anthropic Messages endpoints: each request recorded, a short answer streamed after `delayMs`. */
-export function fakeModels(delayMs: number, port = 0) {
+/**
+ * Made-up OpenAI Responses and Anthropic Messages endpoints: each request recorded, a short answer streamed after
+ * `delayMs`; on Claude Code, a prompt's `CALL-<tool>`s are called first, with `inputs`' input for each.
+ */
+export function fakeModels(
+  delayMs: number,
+  port = 0,
+  inputs: Record<string, unknown> = {}
+) {
   const heard: Heard[] = [];
   /** What the provider sent back for the `GUARD-CASE` turn's one call. */
   const guardOutputs: string[] = [];
@@ -275,7 +311,13 @@ export function fakeModels(delayMs: number, port = 0) {
         return respondPlainResponses(heard.length, sse);
       }
       if (path.endsWith("/messages")) {
-        return respondAnthropicMessages(body, heard.length, guardOutputs, sse);
+        return respondAnthropicMessages(
+          body,
+          heard.length,
+          guardOutputs,
+          sse,
+          inputs
+        );
       }
       return Response.json({ data: [], models: [] });
     },

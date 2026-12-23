@@ -71,7 +71,7 @@ const NOT_CALLED: Record<string, string> = {
   "apps.apple.com": "a bank app's App Store page, opened by his tap",
   "designs.ericedouard.com": "the designs app, a developer's tool",
   "developer.1password.com":
-    "1Password CLI and service account docs linked from Settings → Vault; opened by his tap, Life sends nothing to it",
+    "1Password CLI and service account docs linked from Settings → Privacy → Saved logins; opened by his tap, Life sends nothing to it",
   "download.pytorch.org":
     "the voice identity app's torch index on Linux builds, fetched by uv at install; nothing of his is sent",
   "elevenlabs.io": "the source for historical transcription rates",

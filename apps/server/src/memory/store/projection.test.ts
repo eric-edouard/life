@@ -9,6 +9,8 @@ import {
   openSync,
   renameSync,
   rmSync,
+  statSync,
+  utimesSync,
   writeFileSync,
   writeSync,
 } from "node:fs";
@@ -100,6 +102,20 @@ test("projection-crash-mid-apply-resumes-once: a throw midway leaves rows and cu
   appendFileSync(file, lines("f"));
   syncFile(db, file, Row, mirror(db));
   expect(keys(db)).toEqual(["a", "b", "c", "d", "e", "f"]);
+});
+
+test("projection-touched-file-keeps-its-new-stat: a log touched but not grown applies nothing, and its cursor holds the new modified time", () => {
+  const { d, db, file } = setUp();
+  writeFileSync(file, lines("a"));
+  syncFile(db, file, Row, mirror(db));
+  // Later than its birth: macOS moves a file's birth time back with an earlier modified time.
+  const later = new Date(statSync(file).mtimeMs + 60_000);
+  utimesSync(file, later, later);
+  expect(syncFile(db, file, Row, mirror(db))).toBe(false);
+  expect(readCursorsUnder(db, d).get("log.jsonl")?.mtimeMs).toBe(
+    statSync(file).mtimeMs
+  );
+  expect(keys(db)).toEqual(["a"]);
 });
 
 test("projection-torn-tail-waits-for-newline: an unterminated line waits; a torn tail repaired by appendJsonl resumes with nothing skipped or doubled", () => {

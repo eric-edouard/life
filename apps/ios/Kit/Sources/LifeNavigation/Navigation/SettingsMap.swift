@@ -135,7 +135,10 @@ public enum SettingsMap {
                     .several("Payment apps", ["payments.payWith", "payments.backend"]),
                 ]),
         ],
-        .computer: [Group(title: "", entries: [.one("host.unlockFromPhone"), .one("openAtLogin")])],
+        .computer: [
+            Group(
+                title: "", entries: ["voice.listensToCalls", "host.unlockFromPhone", "openAtLogin"].map(Entry.one))
+        ],
     ]
 
     /// Computer's settings that sit on a page or a sheet of its own, with the pages under it.

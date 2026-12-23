@@ -169,7 +169,7 @@ export function captureWordsOfJob(db: Db, jobId: string) {
           turn,
           speakerOf(assignments, turn.speakerLabel, turn.turnIndex)?.status ===
             "media",
-          quiet
+          quiet(jobId)
         ),
       },
     ])
@@ -210,8 +210,8 @@ export function loadTurns(db: Db, conversationId: string) {
     return null;
   }
   const { captureEndedAt: end, captureStartedAt: start } = conversation;
-  const rows = turnsIn(db, start, end);
-  const [first] = earliestBusyCapture(db, start, end);
+  const rows = turnsIn(db, conversation);
+  const [first] = earliestBusyCapture(db, conversation);
   const quiet = quietForTurns(db, rows);
   const assigned = assignmentsByJob(
     db,
@@ -223,7 +223,11 @@ export function loadTurns(db: Db, conversationId: string) {
       t.speakerLabel,
       t.turnIndex
     );
-    const visible = visibleWords(t, assignedTo?.status === "media", quiet);
+    const visible = visibleWords(
+      t,
+      assignedTo?.status === "media",
+      quiet(t.jobId)
+    );
     if (!visible) {
       return [];
     }
@@ -291,11 +295,15 @@ function turnBeforeOf(
     prev.speakerLabel,
     prev.turnIndex
   );
-  const curVisible = visibleWords(t, curAssigned?.status === "media", quiet);
+  const curVisible = visibleWords(
+    t,
+    curAssigned?.status === "media",
+    quiet(t.jobId)
+  );
   const prevVisible = visibleWords(
     prev,
     prevAssigned?.status === "media",
-    quiet
+    quiet(prev.jobId)
   );
   if (
     curVisible === null ||
@@ -339,11 +347,7 @@ export function readConversationBefores(
   if (!conversation) {
     return out;
   }
-  const rows = turnsIn(
-    db,
-    conversation.captureStartedAt,
-    conversation.captureEndedAt
-  );
+  const rows = turnsIn(db, conversation);
   if (rows.length < 2) {
     return out;
   }

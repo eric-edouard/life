@@ -330,18 +330,17 @@ export async function stageWhatsApp(app: string) {
   await rm(source, { force: true, recursive: true });
 }
 
-/** `life-screen.exe` beside `life.exe`, from its pinned toolchain and `Cargo.lock` (apps/windows-screen). It builds on
- * Windows alone: a package made elsewhere has none, and its phone says so. */
+/** `life-screen.exe` and `life-listen.exe` beside `life.exe`, from their pinned toolchain and `Cargo.lock`
+ * (apps/windows-screen). They build on Windows alone: a package made elsewhere has neither, and Life says so. */
 async function stageScreen(app: string) {
   const cwd = join(ROOT, "apps", "windows-screen");
   await execOk(["cargo", "build", "--release", "--locked"], {
     cwd,
     timeout: 900_000,
   });
-  await copyFile(
-    join(cwd, "target", "release", "life-screen.exe"),
-    join(app, "life-screen.exe")
-  );
+  for (const name of ["life-listen.exe", "life-screen.exe"]) {
+    await copyFile(join(cwd, "target", "release", name), join(app, name));
+  }
 }
 
 async function build(version: string) {
@@ -400,7 +399,7 @@ async function build(version: string) {
   );
   if (!isWindows) {
     console.log(
-      "windows: built off Windows, so this life.exe gets no icon or version metadata (Setup.exe's icon comes from vpk), and no life-screen.exe: a phone can't see this computer's screen"
+      "windows: built off Windows, so this life.exe gets no icon or version metadata (Setup.exe's icon comes from vpk), and neither life-screen.exe nor life-listen.exe: a phone can't see this computer's screen, and no call is heard"
     );
   }
   if (!feed) {

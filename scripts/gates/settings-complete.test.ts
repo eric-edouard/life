@@ -93,6 +93,7 @@ const MUST_LEAVE = [
   "todoList",
   "transcription",
   "voice.ai",
+  "voice.listensToCalls",
   "voice.transcriber",
   "voice.url",
 ];

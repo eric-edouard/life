@@ -332,7 +332,7 @@ jobs:
             $install = Start-Process -FilePath $setup[0].FullName -ArgumentList '--silent' -Wait -PassThru
             if ($install.ExitCode -ne 0) { throw "Setup failed ($($install.ExitCode))" }
             $current = Join-Path $env:LOCALAPPDATA 'LifeApp/current'
-            foreach ($file in @('life.exe', 't3/bin/node.exe', 'uv.exe', 'life-screen.exe', 'whatsapp-link.exe', 'whatsapp-link-source.tar.gz')) {
+            foreach ($file in @('life.exe', 't3/bin/node.exe', 'uv.exe', 'life-listen.exe', 'life-screen.exe', 'whatsapp-link.exe', 'whatsapp-link-source.tar.gz')) {
               if (!(Test-Path (Join-Path $current $file))) { throw "Installed Life has no $file" }
             }
             ./scripts/packaging/check-windows-install.ps1

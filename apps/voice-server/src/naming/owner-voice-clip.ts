@@ -70,7 +70,12 @@ export interface ValidatedTurn {
   clipped: [number, number];
   endAt: Date;
   hasUsableSample: boolean;
-  job: { captureEnd: Date | null; map: JobMap; objectKey: string };
+  job: {
+    captureEnd: Date | null;
+    map: JobMap;
+    objectKey: string;
+    sourceId: string | null;
+  };
   jobId: string;
   parsed: ParsedTranscript;
   speakerLabel: string;
@@ -205,7 +210,7 @@ export function checkTxEligibility(
   if (denied) {
     return { ok: false, reason: denied };
   }
-  if (touchesQuiet(tx, job.map)) {
+  if (touchesQuiet(tx, job.map, job.sourceId)) {
     return { ok: false, reason: "quiet" };
   }
   return { ok: true, ownerId: owners[0] };
@@ -355,9 +360,9 @@ function hasSampleReady(
 
 function quietBlockRefusal(
   db: Db,
-  job: { captureEnd: Date | null; map: JobMap }
+  job: { captureEnd: Date | null; map: JobMap; sourceId: string | null }
 ): { ok: false; reason: "quiet"; transient: boolean } | null {
-  return touchesQuiet(db, job.map)
+  return touchesQuiet(db, job.map, job.sourceId)
     ? { ok: false, reason: "quiet", transient: false }
     : null;
 }
@@ -422,6 +427,7 @@ export function validateTurnDb(
         captureEnd: job.captureEnd,
         map: job.map,
         objectKey: job.objectKey,
+        sourceId: job.sourceId,
       },
       jobId: ref.jobId,
       parsed: quality.parsed,

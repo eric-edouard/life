@@ -120,10 +120,7 @@ internal struct OverviewParityTests {
         await drawn.settle()
         func rows() -> [String] {
             RenderedSetupHarness.accessibilityTree(of: drawn.view)
-                .compactMap { element -> String? in
-                    let id: String? = element.accessibilityIdentifier?()
-                    return id
-                }
+                .compactMap { element -> String? in element.accessibilityIdentifier?() }
                 .filter { $0.hasPrefix("node.") }
         }
         #expect(rows() == (state.sources + state.life).map { "node.\($0.id)" })

@@ -5,13 +5,14 @@
 import { z } from "@hono/zod-openapi";
 import type { Db } from "@voice/db";
 import type { JobMap } from "@voice/db/schema";
-import { quietRanges } from "@voice/db/schema";
+import { isComputer, quietRanges } from "@voice/db/schema";
 import type { SQL } from "drizzle-orm";
 import { and, eq, gt, inArray, lt, ne, sql } from "drizzle-orm";
 
 import { captureRange, OffsetInstant } from "../shared/index";
 import { logChange, logPlacedIn } from "./change-log";
 import { markDirty, pendantSources } from "./sources";
+import { computerJobs } from "./transcript-rows";
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
@@ -116,29 +117,54 @@ export const quietIn = (
     .all()
     .map((q): [number, number] => [q.startedAt.getTime(), q.endedAt.getTime()]);
 
+// The quiet ranges as one source reads them. They are the phone's: a playback or a dictation beside the Pendant. A
+// computer never heard it, so they hide and hold back nothing of a call.
+export const quietOf = (
+  db: Pick<Db, "select">,
+  sourceId: string | null,
+  range: [number, number],
+  opts?: { playback?: boolean }
+) => (isComputer(sourceId) ? [] : quietIn(db, range, opts));
+
+// The quiet ranges over these turns, as each turn's job reads them.
 // Include the last instant: a zero-duration word can start exactly at its turn's end.
-export function quietForTurns(db: Db, turns: { startAt: Date; endAt: Date }[]) {
+export function quietForTurns(
+  db: Db,
+  turns: { endAt: Date; jobId: string; startAt: Date }[]
+) {
   let first = Number.POSITIVE_INFINITY;
   let last = Number.NEGATIVE_INFINITY;
   for (const turn of turns) {
     first = Math.min(first, turn.startAt.getTime());
     last = Math.max(last, turn.endAt.getTime());
   }
-  return turns.length ? quietIn(db, [first, last + 1]) : [];
+  const quiet = turns.length ? quietIn(db, [first, last + 1]) : [];
+  const computers = quiet.length
+    ? computerJobs(
+        db,
+        turns.map((t) => t.jobId)
+      )
+    : undefined;
+  return (jobId: string) => (computers?.has(jobId) === true ? [] : quiet);
 }
 
 export const PHONE_DICTATION = "dictation";
 export const processedQuiet = ne(quietRanges.source, PHONE_DICTATION);
 
 // Why a job's audio may not be sent, or null.
-export const heldBack = (db: Db, job: { map: JobMap | null }) =>
-  job.map && touchesQuiet(db, job.map) ? "a quiet range touches it" : null;
-export function touchesQuiet(db: Db, map: JobMap) {
+export const heldBack = (
+  db: Db,
+  job: { map: JobMap | null; sourceId: string | null }
+) =>
+  job.map && touchesQuiet(db, job.map, job.sourceId)
+    ? "a quiet range touches it"
+    : null;
+export function touchesQuiet(db: Db, map: JobMap, sourceId: string | null) {
   const range = captureRange(map);
   if (!range) {
     return false;
   }
-  const quiet = quietIn(db, [range.start, range.end]);
+  const quiet = quietOf(db, sourceId, [range.start, range.end]);
   return quiet.some(([start, end]) =>
     map.segments.some(([from, to]) => start < to && from < end)
   );
@@ -150,8 +176,14 @@ export const quietRangesByIds = (db: Db, ids: string[]) =>
     ? db.select().from(quietRanges).where(inArray(quietRanges.id, ids)).all()
     : [];
 /** Dictation divides conversations; playback only hides words. */
-export const dictationRanges = (db: Pick<Db, "select">, after: number) =>
-  quietIn(db, [after, Number.POSITIVE_INFINITY], { playback: false });
+export const dictationRanges = (
+  db: Pick<Db, "select">,
+  sourceId: string,
+  after: number
+) =>
+  quietOf(db, sourceId, [after, Number.POSITIVE_INFINITY], { playback: false });
 /** Same exclusions as dictationRanges, composed into the conversation classification query. */
-export const dictationContains = (from: SQL, to: SQL) =>
-  sql`exists (select 1 from quiet_ranges q where q.source not in ('playback', ${PHONE_DICTATION}) and q.started_at <= ${from} and q.ended_at >= ${to})`;
+export const dictationContains = (sourceId: string, from: SQL, to: SQL) =>
+  isComputer(sourceId)
+    ? sql`false`
+    : sql`exists (select 1 from quiet_ranges q where q.source not in ('playback', ${PHONE_DICTATION}) and q.started_at <= ${from} and q.ended_at >= ${to})`;

@@ -22,7 +22,7 @@ jobs:
     name: Windows tray desktop probe
     if: inputs.release == ''
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -33,18 +33,32 @@ jobs:
           GOTOOLCHAIN: auto
           CGO_ENABLED: "0"
         run: go test -mod=readonly ./...
-      # No graphics card here: the shipped helper says so, then the desktop tests take the same path on Windows' own renderer
-      # and H.264 encoder, which a server has only with this feature.
-      - name: Test the computer's screen on the desktop
+      # Each on its own: a style rule turns the job red and hides no test.
+      - name: Check the shape of the computer's screen and call sound
+        if: "!cancelled()"
+        timeout-minutes: 2
+        working-directory: apps/windows-screen
+        run: cargo fmt --check
+      - name: Lint the computer's screen and call sound
+        if: "!cancelled()"
         timeout-minutes: 8
         working-directory: apps/windows-screen
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
-          cargo fmt --check
           cargo clippy --locked --all-targets -- -D warnings
           cargo clippy --locked --all-targets --all-features -- -D warnings
+      # No graphics card here: the shipped helper says so, then the desktop tests take the same path on Windows' own renderer
+      # and H.264 encoder, which a server has only with this feature.
+      - name: Test the computer's screen and call sound
+        if: "!cancelled()"
+        timeout-minutes: 12
+        working-directory: apps/windows-screen
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
           cargo test --locked -- --test-threads=1
           Install-WindowsFeature Server-Media-Foundation
           cargo test --locked --features h264-for-tests -- --test-threads=1
@@ -244,7 +258,7 @@ jobs:
           $install = Start-Process -FilePath $setup[0].FullName -ArgumentList '--silent' -Wait -PassThru
           if ($install.ExitCode -ne 0) { throw "Setup failed ($($install.ExitCode))" }
           $current = Join-Path $env:LOCALAPPDATA 'LifeApp/current'
-          foreach ($file in @('life-screen.exe', 'whatsapp-link.exe', 'whatsapp-link-source.tar.gz')) {
+          foreach ($file in @('life-listen.exe', 'life-screen.exe', 'whatsapp-link.exe', 'whatsapp-link-source.tar.gz')) {
             if (!(Test-Path (Join-Path $current $file))) { throw "Missing $file" }
           }
           $built = Get-FileHash -LiteralPath 'dist/windows/app/life.exe'

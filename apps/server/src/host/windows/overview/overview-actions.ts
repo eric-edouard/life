@@ -36,7 +36,7 @@ const NOT_HERE: Pressed = { why: "Life can’t do this on Windows." };
 /** How long a save may run: a hung one never holds up the next. */
 const SAVE_MS = MIN;
 /** An address, never a flag of the command it is given to. */
-const ADDRESS = /^[^\s-]\S*@\S+$/u;
+const GOOGLE_ACCOUNT = /^[^\s-]\S*@\S+$/u;
 
 export function overviewActions({
   onMutate,
@@ -119,7 +119,7 @@ export function overviewActions({
         if (does.with !== "google" || does.account === null) {
           return NOT_HERE;
         }
-        return ADDRESS.test(does.account)
+        return GOOGLE_ACCOUNT.test(does.account)
           ? await setUp(
               ["connect-google", does.account],
               "Google sign-in didn’t finish.",

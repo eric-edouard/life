@@ -1,4 +1,4 @@
-import { holdsTurn } from "@voice/db/schema";
+import { holdsTurnOfJob } from "@voice/db/schema";
 import type { SQL } from "drizzle-orm";
 import { sql } from "drizzle-orm";
 
@@ -11,7 +11,8 @@ import { sql } from "drizzle-orm";
 export const isJobHeldSql = (job: SQL): SQL => sql`exists (
   select 1 from turns held_t where held_t.job_id = ${job}
     and (select 1 from conversations held_c
-      where held_c.retired_at is null and ${holdsTurn("held_c", "held_t")}
+      cross join transcription_jobs held_j
+      where held_j.id = held_t.job_id and held_c.retired_at is null and ${holdsTurnOfJob("held_c", "held_t", "held_j")}
       order by held_c.capture_started_at desc limit 1) is not null
     and held_t.start_at < (select max(held_e.capture_ended_at) from conversations held_e
       where held_e.retired_at is null))`;
