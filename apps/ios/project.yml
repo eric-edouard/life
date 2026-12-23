@@ -167,7 +167,7 @@ targetTemplates:
         INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription: Life notes where you were every few minutes, also while the app is closed, so your days and conversations show where they happened.
         INFOPLIST_KEY_NSPhotoLibraryUsageDescription: Life shows the photos and screenshots you took during a conversation beside what was said. They stay in your library.
         INFOPLIST_KEY_NSFocusStatusUsageDescription: Life holds what can wait while you are in a Focus or on a call.
-        INFOPLIST_KEY_NSMicrophoneUsageDescription: Life writes what you say into the field you are in.
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: Life writes down what you say to it, and learns your voice when you teach it.
         # Dictation runs on Apple's on-device SpeechAnalyzer (FieldDictation); App Store Connect refuses the build without it (ITMS-90683).
         INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: Life turns what you say into text, on this iPhone.
         INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: Life saves a payee's QR code to your photos, so your bank app can read it.

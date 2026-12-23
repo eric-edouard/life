@@ -591,8 +591,8 @@ private struct HeyLifeStages: View {
                 // Large text needs that place for what the page says.
                 if isEnough || !typeSize.isAccessibilitySize {
                     DayButton(title: "I’ve read it all", act: flow.stop).modifier(Kept(isShown: isEnough))
+                        .motion(Motion.standard, value: isEnough)
                 }
-                .motion(Motion.standard, value: isEnough)
             }
             DayQuiet(title: "Start over", act: flow.startOver)
         }
