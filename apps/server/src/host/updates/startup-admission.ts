@@ -71,6 +71,10 @@ export interface AdmissionOptions {
   version?: string;
 }
 
+/** Held while a start converts what it stores: no update may replace the app then. */
+export const hostMigrationsLockOf = (stateDir = LIFE_STATE_DIR) =>
+  join(stateDir, "host-migrations.lock");
+
 const agentServiceStoreOf = (stateDir: string) =>
   join(stateDir, "agent-service", "agent-service.sqlite");
 
@@ -378,7 +382,7 @@ export async function runStartupAdmission(
   options: AdmissionOptions = {}
 ): Promise<AdmissionResult> {
   const stateDir = options.stateDir ?? LIFE_STATE_DIR;
-  const serialized = oneAtATimeAcross(join(stateDir, "host-migrations.lock"));
+  const serialized = oneAtATimeAcross(hostMigrationsLockOf(stateDir));
   return await serialized(() => runAdmissionSteps(options));
 }
 

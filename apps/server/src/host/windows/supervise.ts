@@ -8,7 +8,7 @@ import {
 import { join } from "node:path";
 
 import { clock, MIN, realTime, SECOND } from "../../core/clock";
-import { SyncLockTimeout } from "../../core/lock";
+import { held, SyncLockTimeout } from "../../core/lock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import {
@@ -53,7 +53,10 @@ import type { SetupReporter, SupervisorStage } from "../setup/setup-reporting";
 import { createSetupReporter } from "../setup/setup-reporting";
 import { appAnswer } from "../status/app-answer";
 import { clearParkedUpdate } from "../updates/parked-update";
-import { runStartupAdmission } from "../updates/startup-admission";
+import {
+  hostMigrationsLockOf,
+  runStartupAdmission,
+} from "../updates/startup-admission";
 import { enableWhatsapp } from "./connect-whatsapp";
 import { diagnosticsRecordOf } from "./diagnostics";
 import { removeRunKey, writeRunKey } from "./launch-at-login";
@@ -817,7 +820,11 @@ export async function superviseCommand(): Promise<number> {
   // Velopack's update: checked at start and every six hours; prompts via the tray and only downloads/applies after
   // acceptance for that version, at the first idle minute (setup done, no nightly or import running).
   const updates = updateLoopOf({
-    isIdle: () => supervisor.isIdle() && !recordings.isRunning(),
+    isIdle: () =>
+      supervisor.isIdle() &&
+      isSetUp() &&
+      held(hostMigrationsLockOf()) === null &&
+      !recordings.isRunning(),
     onChange: () => {
       tell(lastMenu);
       updates.heartbeat();
