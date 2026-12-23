@@ -305,10 +305,11 @@ inChrome(
   async (b) => {
     const life = lifeOf();
     life.turnsCode = 2;
-    const { page, title } = await open(b, "voice", life);
+    const { errors, page, title } = await open(b, "voice", life);
     await title(WORDS.notices.unread.title);
     life.turnsCode = 0;
     await title(WORDS.listen.title);
+    expect(errors).toEqual([]);
     await page.close();
   }
 );
