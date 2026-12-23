@@ -2,6 +2,7 @@ import ContextMarkdown
 import LifeThreadState
 import LifeUI
 import LifeWire
+import Sharing
 import SwiftUI
 import UniformTypeIdentifiers
 
