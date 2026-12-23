@@ -49,8 +49,8 @@ extension Setup {
     /// The new pick isn't saved, and the AI before it is still the one Life uses.
     private var isKeepingAI: Bool { needsAICommand && savesAIAfterSignIn }
 
-    /// The server says the AI Life uses works. Until a new pick is saved, that is the AI before it, which counts only when
-    /// Life keeps it.
+    /// The server says the AI Life uses works. Until a new pick is saved, that is the AI before it, which counts only
+    /// when Life keeps it.
     private var isSavedAIWorking: Bool { aiIntegration?.state == .working && (!needsAICommand || savesAIAfterSignIn) }
 
     /// Memory works on the pick he saved: a sign-in or a payment that landed after its failure, whose old words must go.
@@ -464,9 +464,9 @@ extension Setup {
         flow.lines[index].wait = wait
     }
 
-    /// The AI's pick is a command of its own, run before the first line and again by that line's fix, or after the sign-in
-    /// when Life already has an AI: what the helper says now decides it, not what it said when he tapped. Whether it is
-    /// saved; when not, `flow` says why.
+    /// The AI's pick is a command of its own, run before the first line and again by that line's fix, or after the
+    /// sign-in when Life already has an AI: what the helper says now decides it, not what it said when he tapped.
+    /// Whether it is saved; when not, `flow` says why.
     private func saveAIPick(_ flow: Flow) async -> Bool {
         guard let command = aiCommand else {
             flow.why = "Life couldn’t read your setup choices. Choose a provider again."
