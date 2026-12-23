@@ -39,6 +39,14 @@
     "apps/server/src/host/processes/voice.ts": {
       "name": "Voice server processes",
       "description": "Installs and runs the voice server, speaker recognition and embedder as background jobs."
+    },
+    "apps/server/src/host/processes/call-sound-spool.ts": {
+      "name": "Call sound spool",
+      "description": ""
+    },
+    "apps/server/src/host/processes/call-sound.ts": {
+      "name": "Call sound",
+      "description": ""
     }
   }
 }

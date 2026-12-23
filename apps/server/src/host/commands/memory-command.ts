@@ -8,6 +8,7 @@ import { OwnerInstruction } from "../../memory/matters/instructions";
 import { matterOpsOf } from "../../memory/matters/matter-controls";
 import { applyRuleToOpenMatters } from "../../memory/matters/rule-matches";
 import { answerRequestForOwner } from "../../memory/needs-owner/answer-owner-request";
+import { lookAtOwnerSteps } from "../../memory/observer/owner-step-look";
 import { ownerRequestsText } from "../../memory/owner-requests/owner-request-text";
 import { OwnerAnswerInput } from "../../memory/owner-requests/owner-request-version";
 import { TYPED_ANSWER_REFUSAL } from "../../memory/owner-requests/request-submission";
@@ -42,7 +43,7 @@ import { searchFor } from "../search/search-worker";
 import { changeSetting } from "../settings/settings-gate";
 import type { ExitSlot } from "./cli-output";
 import { addSub } from "./cli-output";
-import { lookAt, writeWaitChecks } from "./matter-look-commands";
+import { asked, lookAt, writeWaitChecks } from "./matter-look-commands";
 import { runNightlyCommand } from "./nightly-command";
 import { rebuildDerived } from "./rebuild-derived";
 
@@ -370,9 +371,35 @@ function buildMemoryCommand(slot: ExitSlot): Command {
     slot,
     (
       rest: string[],
-      v: { limit?: string; moves?: boolean; parallel?: string },
+      v: {
+        dry?: boolean;
+        limit?: string;
+        moves?: boolean;
+        ownerSteps?: boolean;
+        parallel?: string;
+      },
       cmd: Command
     ) => {
+      if (v.dry === true && v.ownerSteps !== true) {
+        cmd.outputHelp({ error: true });
+        return 2;
+      }
+      if (v.ownerSteps === true) {
+        return json(
+          lookAtOwnerSteps({
+            dry: v.dry,
+            limit: count(v.limit),
+            mayStart: asked,
+            // A long dry run cut short still leaves what it found. His words: never outside a dry run.
+            ...(v.dry === true && {
+              onGroup: (group) => {
+                process.stderr.write(`${JSON.stringify(group)}\n`);
+              },
+            }),
+            readers: hostObserverReaders(),
+          })
+        );
+      }
       if (rest.length === 0 && !v.moves) {
         cmd.outputHelp({ error: true });
         return 2;
@@ -389,7 +416,15 @@ function buildMemoryCommand(slot: ExitSlot): Command {
         )
       );
     },
-    { options: ["--moves", "--limit <n>", "--parallel <n>"] }
+    {
+      options: [
+        "--moves",
+        "--owner-steps",
+        "--dry",
+        "--limit <n>",
+        "--parallel <n>",
+      ],
+    }
   );
 
   addSub(m, "mentions", slot, async () => {

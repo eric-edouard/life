@@ -3,7 +3,8 @@ param([Parameter(Mandatory = $true)][string]$Out)
 # menu by a fake supervisor that then goes silent, must log `menu` then `frozen`; then UI Automation finds its icon in the
 # notification area, a real click opens its menu, Active Accessibility clicks "AI accounts..." on the live menu (its click on stdout), then "Save diagnostics" (the fixed summary zipped in Downloads, no log) and "Restart Life" (the fake ends).
 # Between them, the folder windows of "Voice recordings..." and "Export recordings..." on made-up folders: in front, cancelled
-# without a word to the supervisor, the menu answering beside one, an accented folder handed over whole.
+# without a word to the supervisor, the menu answering beside one, an accented folder handed over whole, and one picked
+# while frozen refused.
 # Synthetic only: made-up rows, a sleeping process for the supervisor, a temporary Logs folder.
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_OS -ne 'Windows') {
@@ -256,14 +257,22 @@ try {
   SendMenu
   Start-Sleep -Seconds 1
   ClickItem (OpenMenu '      Try again')
+  # A folder window still open when Life freezes.
+  $window = OpenFolderWindow 'Voice' $export
   # Then silent: 90 ticks of 400 ms, so frozen within 40 s; 60 s is the bound.
   $states = WaitFor 'menu then frozen in tray.log' 60 {
     $s = TrayStates
-    $m = [array]::IndexOf($s, 'menu')
+    $m = [array]::LastIndexOf($s, 'menu')
     if ($m -ge 0 -and [array]::LastIndexOf($s, 'frozen') -gt $m) { $s }
   }
   Write-Host "tray.log states: $($states -join ', ')"
   Shot 'frozen'
+
+  # Its folder, picked while nobody reads it: refused, and never handed over later.
+  if ((TrayStates) -contains 'folder-window-failed') { throw 'A folder window failed before Life froze' }
+  CloseFolderWindow $window 1
+  WaitFor 'folder-window-failed in tray.log' 10 { (TrayStates) -contains 'folder-window-failed' } | Out-Null
+  Write-Host 'Frozen: a folder picked in an open window is refused'
 
   # Frozen, the recordings are greyed out: clicked anyway, they open no folder window.
   foreach ($greyed in @(@('Imports', $import), @('Voice', $export))) {
@@ -310,7 +319,7 @@ if ($clicks.Result -notmatch '\{"click":"agent-accounts"\}') { throw 'AI account
 if ($clicks.Result -notmatch '\{"click":"pair-an-app"\}') { throw 'Pair an app wrote no click to the supervisor' }
 if ($clicks.Result -notmatch '\{"click":"failure-retry:nightly"\}') { throw 'Try again wrote no click to the supervisor' }
 if ($clicks.Result -notmatch '\{"click":"set-up-life"\}') { throw 'The menu did not answer beside an open folder window' }
-# The two picks and nothing else: both cancelled windows said nothing.
+# The two picks and nothing else: both cancelled windows said nothing, nor did the one picked while frozen.
 $picks = @($clicks.Result -split "`r?`n" | Where-Object { $_ -like '{"recordings":*' } | ForEach-Object { ($_ | ConvertFrom-Json).recordings } | ForEach-Object { "$($_.action) $($_.path)" })
 if (($picks -join "`n") -cne "export $exported`nimport $folder") { throw "The folder windows sent something else: $($picks -join ', ')" }
 Write-Host 'Folder windows: two cancelled in silence, two accented folders handed over whole'

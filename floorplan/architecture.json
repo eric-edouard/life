@@ -138,6 +138,7 @@
       "kind": "feature",
       "summary": "Holds first setup, pairing, every setting, and the phone recordings backup.",
       "paths": [
+        "apps/ios/Life/Pendant/Permissions.swift",
         "apps/ios/Life/Settings/**",
         "apps/ios/Life/Onboarding/**",
         "apps/ios/Life/Connection/**",
@@ -213,7 +214,8 @@
       "summary": "Sends sleep and workouts to the voice server, and records app faults.",
       "paths": [
         "apps/ios/Life/Health/**",
-        "apps/ios/Kit/Sources/Health/**"
+        "apps/ios/Kit/Sources/Health/**",
+        "apps/ios/Life/Pendant/LocationRecorder.swift"
       ]
     },
     {
@@ -634,7 +636,9 @@
       "paths": [
         "apps/server/src/memory/matters/**",
         "apps/server/src/host/matters/**",
-        "apps/server/src/memory/needs-owner/matter-list.ts"
+        "apps/server/src/memory/needs-owner/matter-list.ts",
+        "apps/server/src/memory/ledger/icon-picks.ts",
+        "apps/server/src/memory/ledger/pick-icons.ts"
       ]
     },
     {
@@ -947,6 +951,7 @@
       "summary": "Reads and changes every setting through one checked writer.",
       "paths": [
         "apps/server/src/host/settings/**",
+        "apps/server/src/host/design/**",
         "apps/server/src/host/http/tools/setting*.ts",
         "apps/server/src/wire/settings/**"
       ]
@@ -976,8 +981,7 @@
       "summary": "Reports what is connected, and signs the owner in to websites.",
       "paths": [
         "apps/server/src/host/integrations/**",
-        "apps/server/src/host/site-sign-in/**",
-        "apps/server/src/host/design/**"
+        "apps/server/src/host/site-sign-in/**"
       ]
     },
     {
@@ -1321,7 +1325,8 @@
       "summary": "Builds the apps, merges changes and publishes versions.",
       "paths": [
         "scripts/{release,packaging,doors}/**",
-        "tools/**"
+        "tools/**",
+        "apps/voice-server/scripts/build-server.ts"
       ]
     },
     {
@@ -1333,6 +1338,10 @@
       "paths": [
         "scripts/{evals,bench,e2e,voice}/**",
         "apps/voice-server/scripts/**"
+      ],
+      "exclude": [
+        "apps/voice-server/scripts/build-server.ts",
+        "apps/voice-server/scripts/openapi.ts"
       ]
     },
     {
@@ -1344,7 +1353,8 @@
       "paths": [
         "scripts/{gen,shared}/**",
         "apps/design/**",
-        "assets/**"
+        "assets/**",
+        "apps/voice-server/scripts/openapi.ts"
       ]
     },
     {

@@ -312,6 +312,7 @@ export {
   heldBack,
   quietForTurns,
   quietIn,
+  quietOf,
   quietRangeInput,
   quietRangesByIds,
   quietView,
@@ -385,6 +386,7 @@ export {
   readTurn,
   RECENT_TURNS,
   storedTranscript,
+  computerJobs,
   turnsIn,
 } from "./transcript-rows";
 export {

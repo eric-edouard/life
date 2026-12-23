@@ -103,6 +103,8 @@ export const VOICE_SERVER_WRITES = [
   "DELETE /notifications/live-activity-tokens",
   "PUT /switches",
   "PUT /vocabulary",
+  // The calls heard on this computer; the voice server takes a `computer:` source alone with Life's token.
+  "PUT /sources/{sourceId}/pages/{firstPage}",
 ];
 // Twin of the voice server's `opening` (apps/voice-server/src/app.ts): a `{param}` is one path segment. Copied, since
 // Life reads the voice server only through its contract.
@@ -120,7 +122,7 @@ interface Sent {
   type?: string;
 }
 
-/** Sends `body` (JSON, or bytes as they are when `type` names them) or nothing; a refusal throws with its `status`. */
+/** Sends `body` (JSON, a form, or bytes as they are when `type` names them) or nothing; a refusal throws with its `status`. */
 async function send(
   method: string,
   path: string,
@@ -129,12 +131,15 @@ async function send(
   const { url, token } = readVoiceServerConfig();
   const reqHeaders = new Headers(headers);
   reqHeaders.set("authorization", `Bearer ${token}`);
-  if (body !== undefined) {
+  // A form names its own type, with its boundary.
+  if (body !== undefined && !(body instanceof FormData)) {
     reqHeaders.set("content-type", type);
   }
   const res = await fetch(`${url}${path}`, {
     body:
-      body === undefined || body instanceof Uint8Array
+      body === undefined ||
+      body instanceof Uint8Array ||
+      body instanceof FormData
         ? (body as BodyInit | undefined)
         : JSON.stringify(body),
     headers: reqHeaders,

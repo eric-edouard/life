@@ -1,0 +1,36 @@
+{
+  "files": {
+    "apps/mac/Sources/LifeListen/AudioUses.swift": {
+      "name": "Audio uses",
+      "description": ""
+    },
+    "apps/mac/Sources/LifeListen/CallCapture.swift": {
+      "name": "Call capture",
+      "description": ""
+    },
+    "apps/mac/Sources/LifeListen/Listener.swift": {
+      "name": "Listener",
+      "description": ""
+    },
+    "apps/mac/Sources/LifeListen/main.swift": {
+      "name": "Life listen main",
+      "description": ""
+    },
+    "apps/mac/Sources/LifeListen/OpusEncoder.swift": {
+      "name": "Opus encoder",
+      "description": ""
+    },
+    "apps/mac/Sources/ListenRules/CallGate.swift": {
+      "name": "Call gate",
+      "description": ""
+    },
+    "apps/mac/Sources/ListenRules/CallMixer.swift": {
+      "name": "Call mixer",
+      "description": ""
+    },
+    "apps/mac/Sources/ListenRules/ListenFrame.swift": {
+      "name": "Listen frame",
+      "description": ""
+    }
+  }
+}

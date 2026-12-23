@@ -1,0 +1,8 @@
+{
+  "files": {
+    "packages/voice-db/src/migrations/20261223002353_groovy_nomad.sql": {
+      "name": "20261223002353 groovy nomad",
+      "description": ""
+    }
+  }
+}

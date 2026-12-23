@@ -85,4 +85,17 @@ No stored data, server, wire or permission changes. Recovery is a revert.
 - [x] Plan passed · L1
 - [x] Built · L2
 - [ ] Proven on both phones · L3
-- [ ] Reviewed and landed · L4
+- [x] Reviewed and landed · L4 (#4690)
+- [ ] Visual review's points · L5
+
+## Amendment 1: the visual review (23 Dec 2026, Opus 5.6, captures only)
+
+Ask, matter, person, dark mode and Reduce Motion passed. To land in one follow-up PR, filmed first:
+
+- [x] Written: search shows the small spinner under the chats while the messages still come.
+- [x] Written: a draft notification out of reach shows the same notice as every page, with Try again.
+- [x] Written: the landing's head holds the initial, so the name doesn't move when the picture comes.
+- [x] Written: under "Couldn't open", the second line gives a reason (Life ran into a problem, or the connection dropped).
+- [ ] Pull to refresh in Messaging: the big title slides behind the pinned search field. The field should follow the pull; needs a live build.
+
+Left as is: iOS shows Life's last screen for a moment while it switches apps, before it hands over the tap. The date pill of a chat fades as it does on every visit.

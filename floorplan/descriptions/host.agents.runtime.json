@@ -99,6 +99,10 @@
     "apps/server/src/agent-service/runtimes/tool-results.ts": {
       "name": "Outside tool result warnings",
       "description": "Defines the notices telling a model that tool results are data, not instructions."
+    },
+    "apps/server/src/agent-service/runtimes/t3/t3-warm-session.ts": {
+      "name": "T3 warm session",
+      "description": ""
     }
   }
 }

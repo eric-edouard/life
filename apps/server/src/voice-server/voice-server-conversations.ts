@@ -2,7 +2,7 @@ import { DAY } from "../core/clock";
 import type { Store } from "./voice-store";
 import { dbOf } from "./voice-store-db";
 import type { VoiceTurn, VoiceTurnRow } from "./voice-turns";
-import { LIVE, nameOf, voiceTurnOf } from "./voice-turns";
+import { HEARD, LIVE, nameOf, voiceTurnOf } from "./voice-turns";
 
 // The live conversations Life lists by who spoke or when, each with what its label needs (`conversationLabel`).
 
@@ -37,7 +37,7 @@ export const conversationMetaOf = (
 };
 
 /**
- * The most recent live conversation (`LIVE`: never dictation, silence or retired) that started at or before `at` and
+ * The most recent live conversation (`HEARD`: never dictation, silence or retired) that started at or before `at` and
  * ended within `maxAgeMs` before `at` (default 24 h: covers same-day and midnight-crossing speech before nightly
  * units exist). Compares instants numerically in SQLite so offsets and midnight edges stay exact.
  */
@@ -57,7 +57,7 @@ export function latestLiveConversationBefore(
   const recent = dbOf(store)
     .query<LiveConversationRef, [string, string]>(
       `select c.id, c.start_at as startedAt, c.end_at as endedAt, c.state
-       from conversations c where ${LIVE}
+       from conversations c where ${HEARD}
        and julianday(c.start_at) <= julianday(?)
        and julianday(c.end_at) >= julianday(?)
        order by julianday(c.end_at) desc, julianday(c.start_at) desc, c.id desc`
@@ -82,8 +82,8 @@ function conversationRows(
       (string | number)[]
     >(
       `select c.id, c.start_at, (select json_group_array(distinct json_object('id', person_id, 'name', person_name))
-        from turns where conversation_id = c.id and is_owner = 0 and (person_id is not null or person_name is not null))
-        as people from conversations c where ${LIVE} and ${rest}`
+        from heard_turns where conversation_id = c.id and is_owner = 0 and (person_id is not null or person_name is not null))
+        as people from conversations c where ${HEARD} and ${rest}`
     )
     .all(...args)
     .map((r) => ({
@@ -104,7 +104,7 @@ export const conversationsWith = (
   conversationRows(
     store,
     byId,
-    `c.id in (select conversation_id from turns where person_id in (select value from json_each(?)))
+    `c.id in (select conversation_id from heard_turns where person_id in (select value from json_each(?)))
       order by c.start_at desc`,
     JSON.stringify(personIds)
   );
@@ -132,7 +132,7 @@ export const conversationsBetween = (
 export const readSpokenTurns = (store: Store, byId: Map<string, string>) =>
   dbOf(store)
     .query<VoiceTurnRow, []>(
-      `select t.* from turns t join conversations c on c.id = t.conversation_id where ${LIVE}
+      `select t.* from heard_turns t join conversations c on c.id = t.conversation_id where ${LIVE}
         order by t.start_at, t.job_id, t.turn_index`
     )
     .all()

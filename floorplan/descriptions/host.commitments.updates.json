@@ -31,6 +31,10 @@
     "apps/server/src/memory/replies/reply-matter.ts": {
       "name": "Reply-owed matter rules",
       "description": "Decides when a chat message leaves the owner owing a reply and who wrote it."
+    },
+    "apps/server/src/memory/observer/owner-step-look.ts": {
+      "name": "Owner step look",
+      "description": ""
     }
   }
 }

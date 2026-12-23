@@ -192,7 +192,7 @@ For development, follow the [Mac source build](docs/use/install.md#from-source) 
 
 The switch at the top opens the same place on the other map. [How the maps are made](floorplan/README.md).
 
-For expected behavior, read the [60 journeys in OpenSpec](openspec/README.md) or [follow an example path](openspec/paths.md).
+For expected behavior, read [every journey in OpenSpec](openspec/README.md) or [follow an example path](openspec/paths.md).
 
 ## Learn more
 
@@ -206,4 +206,4 @@ For expected behavior, read the [60 journeys in OpenSpec](openspec/README.md) or
 
 ## License
 
-[MIT](LICENSE). Pull requests are welcome: [AGENTS.md](AGENTS.md#commands) has the commands and the rules.
+[MIT](LICENSE). Pull requests are welcome: [Contributing](CONTRIBUTING.md) has the commands, [AGENTS.md](AGENTS.md) the rules.

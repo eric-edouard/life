@@ -1,0 +1,8 @@
+{
+  "files": {
+    "scripts/e2e/watched-doors.ts": {
+      "name": "Watched doors",
+      "description": ""
+    }
+  }
+}

@@ -60,6 +60,23 @@ a new one. A build without the encrypted link needs a reachable HTTPS connector 
 Once paired, open **Settings → Your computer → See my computer → Open** on your iPhone to see this PC and use its mouse and
 keyboard. There is nothing to set up. [How it works, and what Windows keeps to itself](computer-screen.md#on-windows).
 
+## Remember your calls
+
+On your iPhone, open **Settings → Your computer** and turn on **Listens to calls**. It is off until you do. Life then
+remembers the calls you take on this PC, what you say and what they say. The people you talk to are not told: telling
+them is up to you.
+
+Life listens while an app uses your microphone and your speakers at once, as a call does, and up to 20 seconds after.
+Everything those speakers play meanwhile is heard with it. A sound mixer that holds both
+all day looks like one long call: leave this off if you use one.
+
+The calls wait on this PC until you choose how to [transcribe](#transcription). There is room for about four days of
+calls, back to back. Past that, new ones are not kept.
+
+If Life says this PC keeps the microphone from apps, open Windows **Settings → Privacy & security → Microphone** and turn on
+**Let desktop apps access your microphone**. If it says no sound comes from the microphone, check that it isn't muted, then
+that same page. The other side of the call is still remembered.
+
 ## Choose what Life reads
 
 Google is optional. If you change your mind, go back to Life and choose **Cancel** or the back arrow.

@@ -59,7 +59,7 @@ import {
 } from "../integrations/unfinished-imports";
 import { hostPlatform } from "../platform/host-platform";
 import { readAIAccountsOverview } from "../settings/ai-accounts-overview";
-import { factWithin } from "./fact-within";
+import { factWithin, WAIT_MS } from "./fact-within";
 import { readItemsIn } from "./host-activity";
 import { readPhoneStatus, watcherStateOf } from "./life";
 import type { AgentsRead, MemoryRead } from "./life-nodes";
@@ -480,7 +480,11 @@ export function createOverview(
     google: factWithin("google", reads.google, kept(30 * S)),
     holdings: factWithin("holdings", reads.holdings, kept(5 * MIN, 24 * HOUR)),
     imports: factWithin("imports", reads.imports, kept(5 * S)),
-    integrations: factWithin("integrations", reads.integrations, kept(5 * S)),
+    // Every source's state is this one read: cut short, a busy computer shows them all as not checked.
+    integrations: factWithin("integrations", reads.integrations, {
+      ...kept(5 * S),
+      waitMs: 2 * (waitMs ?? WAIT_MS),
+    }),
     jobs: factWithin("jobs", reads.jobs, kept(5 * S)),
     origin: factWithin("origin", reads.origin, kept(5 * S)),
     paired: factWithin("paired", reads.paired, kept(5 * S)),

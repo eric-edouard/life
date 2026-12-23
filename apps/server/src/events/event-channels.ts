@@ -9,6 +9,7 @@ import { voicePersonOf } from "../memory/people/who";
 import { paymentDayOf, paymentWordsOf } from "../memory/reads/payments";
 import { localDate } from "../memory/time/zone-store";
 import { enabledSources } from "../memory/units/sources";
+import { turnsWithDeletedTwin } from "../memory/units/twin-deletions";
 import { transcripts } from "../memory/units/unit-words";
 import { payments } from "../payments/backend";
 import type { Payment, PaymentsBackend } from "../payments/contract";
@@ -295,8 +296,14 @@ async function readChannelWords(
     wordsRead.set(key, said);
   }
   const hidden = hiddenOf();
+  const twinDeleted = turnsWithDeletedTwin(
+    c.turns.map((t) => t.jobId),
+    hidden
+  );
   return said
-    .map((t) => deletedWordsOf(t.turn, t.text, hidden))
+    .map((t) =>
+      twinDeleted.has(t.turn) ? "" : deletedWordsOf(t.turn, t.text, hidden)
+    )
     .filter(Boolean)
     .join("\n");
 }

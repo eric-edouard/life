@@ -75,8 +75,8 @@ export interface IntegrationHealth {
   word: string;
 }
 
-/** A requirement with whether it is met now. */
-export type MetRequirement = Requirement & { done: boolean };
+/** A requirement with whether it is met now. `isUnread`: his credits' balance couldn't be read, which proves nothing of it. */
+export type MetRequirement = Requirement & { done: boolean; isUnread?: true };
 
 /** What an integration's health reads (the reads are the caller's, `host/integrations/integrations.ts`). */
 export type IntegrationFacts = {

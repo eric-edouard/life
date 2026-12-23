@@ -268,6 +268,7 @@ describe("hosted workflow wiring and macOS concurrency bounds", () => {
     audit.nonPromoteMacGroups.delete(RELEASE_STAGE_GROUP);
     expect([...audit.nonPromoteMacGroups].sort(compare)).toStrictEqual([
       "mac-slot-main",
+      "mac-slot-phone",
       "mac-slot-release",
     ]);
   });

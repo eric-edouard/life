@@ -768,6 +768,9 @@ export function aiFactsOf(
       ...terms.requirements.map((r) => ({
         ...r,
         done: isEngineDoneOf(r, check),
+        ...(r.kind === "credits" &&
+          check.credits === null &&
+          check.keys.every((k) => k.set) && { isUnread: true as const }),
       })),
     ],
   };

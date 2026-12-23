@@ -47,6 +47,26 @@
     "apps/windows-screen/tests/view.rs": {
       "name": "Windows screen helper tests",
       "description": "Tests the built helper on a real desktop, reading its frames and checking where its input lands."
+    },
+    "apps/windows-screen/src/listen/listener.rs": {
+      "name": "Listener",
+      "description": ""
+    },
+    "apps/windows-screen/src/listen/main.rs": {
+      "name": "Listen main",
+      "description": ""
+    },
+    "apps/windows-screen/src/listen/rules.rs": {
+      "name": "Rules",
+      "description": ""
+    },
+    "apps/windows-screen/src/listen/sound.rs": {
+      "name": "Sound",
+      "description": ""
+    },
+    "apps/windows-screen/tests/listen.rs": {
+      "name": "Listen",
+      "description": ""
     }
   }
 }

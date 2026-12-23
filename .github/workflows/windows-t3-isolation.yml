@@ -5,9 +5,13 @@ on:
 permissions:
   contents: read
 
+env:
+  CLAUDE_CODE_VERSION: 2.1.355
+
 # The embedded T3 is built on a Mac and cross-staged for Windows x64 (`scripts/packaging/windows-t3.ts`, the way the
 # Windows pilot ships it). A hosted Mac builds and stages it; a hosted Windows runner then runs the per-thread
-# instructions isolation test against real codex and Claude Code CLIs and a loopback fake model endpoint.
+# instructions isolation test against real codex and Claude Code CLIs and a loopback fake model endpoint. Both run the
+# warm session's live check (`t3-warm-live.test.ts`): the hosted Mac on its own build, Windows on the staged one.
 # No secrets, no signing, nothing published.
 jobs:
   stage:
@@ -37,6 +41,12 @@ jobs:
           path: ${{ runner.temp }}/embedded-t3-win
           retention-days: 1
           if-no-files-found: error
+      - name: Run the warm session check on macOS
+        env:
+          LIFE_EMBEDDED_T3_DIR: ${{ runner.temp }}/embedded-t3-mac
+        run: |
+          npm install --global --prefix "$RUNNER_TEMP/npm" --no-audit --no-fund "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION"
+          PATH="$RUNNER_TEMP/npm/bin:$PATH" bun test apps/server/src/agent-service/runtimes/t3/t3-warm-live.test.ts
 
   windows:
     name: Run the isolation test on Windows
@@ -45,7 +55,6 @@ jobs:
     timeout-minutes: 30
     env:
       CODEX_VERSION: 0.178.0
-      CLAUDE_CODE_VERSION: 2.1.349
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -72,7 +81,7 @@ jobs:
           bun -e 'console.log(Bun.which("codex"), Bun.which("claude"))'
           & "$env:RUNNER_TEMP/embedded-t3/bin/node.exe" --version
           Get-Content "$env:RUNNER_TEMP/embedded-t3/build-record.json" | Select-Object -First 8
-      - name: Run the isolation test
+      - name: Run the isolation test and the warm session check
         env:
           LIFE_EMBEDDED_T3_DIR: ${{ runner.temp }}/embedded-t3
-        run: bun test apps/server/src/agent-service/runtimes/t3/t3-isolation.test.ts
+        run: bun test apps/server/src/agent-service/runtimes/t3/t3-isolation.test.ts apps/server/src/agent-service/runtimes/t3/t3-warm-live.test.ts

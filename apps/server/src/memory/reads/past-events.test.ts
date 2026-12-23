@@ -400,7 +400,7 @@ test("voice-refold-past-events-readable: unavailable optional voice links do not
   const stores = await import("../../voice-server/voice-store");
   const on = spyOn(sources, "listening").mockReturnValue(true);
   const read = spyOn(stores, "withCaughtUpStore").mockRejectedValue(
-    new Error("voice feed is refolding")
+    new Error("Life is rebuilding its recordings")
   );
   try {
     const want = draftsOf([episode({ end: null, start: null })]);
