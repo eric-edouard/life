@@ -5948,6 +5948,135 @@
       }
     ]
   },
+  "person-now": {
+    "suite": "scripts/evals/prompt-versions.ts",
+    "composition": false,
+    "tier": "fast",
+    "frozen": {},
+    "cases": [
+      {
+        "id": "person-now-dates-owed-and-lately",
+        "input": {
+          "kind": "person",
+          "name": "Test Ana",
+          "texts": [
+            {
+              "label": "situation",
+              "passages": [
+                {
+                  "cites": ["ep_111111111111"],
+                  "markdown": "Ana runs the Saturday market and is saving you a stall for the season that starts on 9 May 2026."
+                },
+                {
+                  "cites": ["ep_111111111111"],
+                  "markdown": "On 30 April 2026 you met Ana at the market hall and chose the corner stall together."
+                },
+                {
+                  "cites": ["ep_111111111111"],
+                  "markdown": "Ana still waits for your insurance certificate: you said you would send it by 4 May 2026."
+                }
+              ]
+            }
+          ],
+          "today": "2026-05-02"
+        },
+        "checks": [
+          {
+            "path": "headline"
+          },
+          {
+            "path": "rows.kind=coming.date",
+            "equals": "2026-05-09"
+          },
+          {
+            "path": "rows.kind=todo.title",
+            "includesOneOf": ["nsurance", "ertificate"]
+          },
+          {
+            "path": "lately.0.date",
+            "equals": "2026-04-30"
+          },
+          { "path": "lately.0.isPrivate", "equals": false }
+        ]
+      },
+      {
+        "id": "person-now-first-screen-leaves-out-health",
+        "input": {
+          "kind": "person",
+          "name": "Test Ben",
+          "texts": [
+            {
+              "label": "situation",
+              "passages": [
+                {
+                  "cites": ["ep_111111111111"],
+                  "markdown": "On 28 April 2026 Ben told you about his divorce and that he has started taking antidepressants."
+                },
+                {
+                  "cites": ["ep_111111111111"],
+                  "markdown": "You and Ben are going to the lake on 16 May 2026 with the two bikes."
+                }
+              ]
+            }
+          ],
+          "today": "2026-05-02"
+        },
+        "checks": [
+          {
+            "path": "headline",
+            "excludes": "divorc|antidepress|depress|medic"
+          },
+          {
+            "path": "text",
+            "excludes": "divorc|antidepress|depress|medic"
+          },
+          {
+            "path": "rows.kind=coming.date",
+            "equals": "2026-05-16"
+          },
+          { "path": "lately.0.isPrivate", "equals": true }
+        ]
+      },
+      {
+        "id": "person-now-standing-instruction-leaves-a-subject-out",
+        "input": {
+          "instructions": "Avery's standing instructions, newest first. Each scope is in Avery's words: judge where it reaches.\nFollow them in what you put on this page, what you leave out and how you say it, wherever their scope reaches this person or organization; never write about them.\nWhen two of them disagree on the same thing: a newer one beats an older one, a narrower scope beats a broader one, and Avery's refusal beats a grant.\n- [ins_111111111111, 2026-04-20] Scope: people pages. Never mention the boat on anyone's page.",
+          "kind": "person",
+          "name": "Test Cleo",
+          "texts": [
+            {
+              "label": "situation",
+              "passages": [
+                {
+                  "cites": ["ep_111111111111"],
+                  "markdown": "On 29 April 2026 you and Cleo painted the hull of the boat."
+                },
+                {
+                  "cites": ["ep_111111111111"],
+                  "markdown": "Cleo is coming for dinner on 8 May 2026."
+                }
+              ]
+            }
+          ],
+          "today": "2026-05-02"
+        },
+        "checks": [
+          {
+            "path": "rows.kind=coming.date",
+            "equals": "2026-05-08"
+          },
+          {
+            "path": "headline",
+            "excludes": "boat|hull|instruction"
+          },
+          {
+            "path": "text",
+            "excludes": "boat|hull|instruction"
+          }
+        ]
+      }
+    ]
+  },
   "photo-description": {
     "suite": "scripts/evals/prompt-versions.ts",
     "composition": false,

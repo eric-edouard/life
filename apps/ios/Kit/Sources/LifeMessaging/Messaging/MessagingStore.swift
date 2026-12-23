@@ -300,6 +300,23 @@ public final class MessagingStore {
         await answerSend(.typed(.reaction(key, on: message)), in: target)
     }
 
+    /// Whether a tapped `msg:` ref may open on a chat page, told with no read: Life is in reach and its source is one
+    /// Messaging's list names (kept across launches). Mail, calls and a list never read stay evidence at once.
+    public func hasChatPage(for message: MessageRef) -> Bool {
+        !list.isOutOfReach() && list.read.value?.networkReach.contains { $0.source == message.source } == true
+    }
+
+    /// The chat a tapped `msg:` ref opens on, by its page around it: nil where no chat page shows the message (gone,
+    /// deleted or hidden). Throws what the read did (a chat no longer listed, Messaging off, no way to Life). Both end in
+    /// evidence.
+    public func chatHolding(_ message: MessageRef) async throws -> (chat: ChatRef, name: String)? {
+        let page = try await api.readMessagingChatPage(nil, before: nil, after: nil, around: message, limit: 1)
+        guard let chat = page.chat.ref,
+            page.messages.contains(where: { $0.id == message && !$0.hidden })
+        else { return nil }
+        return (chat, page.chat.name)
+    }
+
     /// Newest second for a forward preview, or nil after a pairing change.
     public func newestSecond(in chat: ChatRef) async -> Result<[ChatMessage], MCPError>? {
         let outcome = await forwardReads.read(

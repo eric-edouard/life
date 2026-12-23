@@ -146,6 +146,15 @@ public final class TabbedPages<Page: TabbedPage> {
         open(what)
     }
 
+    /// The page `id` becomes `what` where it stands, on its tab: a landing's page taking its place. Nothing once that
+    /// page has gone, so a late answer changes nothing.
+    public func swap(_ id: UUID?, for what: Page) {
+        guard let i = shown.firstIndex(where: { $0.id == id }) else { return }
+        let old = shown[i]
+        shown[i] = Shown(what: what, tab: old.tab, zoomFrom: nil, closed: old.closed)
+        drop(old.id)
+    }
+
     /// Pops the selected tab's pages.
     public func closeOverlays() { setPath(of: selectedTab, to: []) }
 

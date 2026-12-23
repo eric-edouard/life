@@ -23,7 +23,7 @@ Each prompt is sent inside one of these frames; its entry below names which, and
 |---|---|
 | Memory · Arrivals | [hey-life-request-end](#hey-life-request-end), [memory-arrival-appointment](#memory-arrival-appointment), [memory-matter-observer](#memory-matter-observer) |
 | Memory · Night reading | [memory-conversation-summary](#memory-conversation-summary), [memory-day-record](#memory-day-record), [memory-episodes](#memory-episodes), [memory-extract](#memory-extract), [memory-pages](#memory-pages), [memory-voice-naming](#memory-voice-naming) |
-| Memory · People | [memory-chat-style](#memory-chat-style), [memory-closeness](#memory-closeness), [memory-communication-style](#memory-communication-style), [memory-history-month](#memory-history-month), [memory-history-story](#memory-history-story), [memory-mentions](#memory-mentions), [memory-persona](#memory-persona), [memory-situation](#memory-situation) |
+| Memory · People | [memory-chat-style](#memory-chat-style), [memory-closeness](#memory-closeness), [memory-communication-style](#memory-communication-style), [memory-history-month](#memory-history-month), [memory-history-story](#memory-history-story), [memory-mentions](#memory-mentions), [memory-persona](#memory-persona), [memory-situation](#memory-situation), [person-now](#person-now) |
 | Memory · Matters | [life-first-message](#life-first-message), [matter-visual](#matter-visual), [memory-appointments](#memory-appointments), [memory-icons](#memory-icons), [memory-matters-behind](#memory-matters-behind), [memory-owner-step-look](#memory-owner-step-look), [memory-project-situation](#memory-project-situation), [memory-rule-matches](#memory-rule-matches) |
 | Memory · Files and photos | [message-file-description](#message-file-description), [photo-description](#photo-description) |
 | Memory · Imports | [import-keep](#import-keep) |
@@ -1204,6 +1204,7 @@ Leave a voice out when nothing shows who it is.
 | [memory-mentions](#memory-mentions) | v2 | Night step `exchange reads` (`memory/people/exchange-reads.ts`). |
 | [memory-persona](#memory-persona) | v3 | Night step `personas`, with the `personas` add-on; also `life memory personas`. |
 | [memory-situation](#memory-situation) | v6 | Day pass and night step `situations`; the owner's own is given to the main session with each ask. |
+| [person-now](#person-now) | v1 | The watcher's `watch.person-now`: at host start and every 5 minutes, only for a page whose shown texts or instructions changed (`writePersonNowPages`, `host/matters/person-now-inputs.ts`). |
 
 #### memory-chat-style
 
@@ -1835,6 +1836,40 @@ given. A number (an amount, a date, a count) only with a cite whose shown text h
 figure its cites don't hold.
 
 {"parts":[{"markdown":"…","cites":["ep_…"]}]}
+````
+
+</details>
+
+#### person-now
+
+| | |
+|---|---|
+| File | [prompts/person-now.v1.md](../prompts/person-now.v1.md), v1 |
+| Used when | The watcher's `watch.person-now`: at host start and every 5 minutes, only for a page whose shown texts or instructions changed (`writePersonNowPages`, `host/matters/person-now-inputs.ts`). |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage person-now: 3/3 passed (live claude/haiku, fabricated inputs, 23 Dec 2026) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Called from | [apps/server/src/memory/pages/person-now-pass.ts](../apps/server/src/memory/pages/person-now-pass.ts) |
+| Frame | [A model call](#ask-frame) |
+| Shown | Input: the page's `name`, `kind`, its shown `texts` (its situation, an organization's projects), `today`, and `instructions`, the owner's standing instructions that reach a page, when there are any. |
+| Parts | none |
+| Params | `{{owner}}` |
+
+<details><summary>Full text</summary>
+
+````md
+You write the top of one person's or organization's page in Life, {{owner}}'s private app, from `texts`: what Life already wrote about them for the last weeks. {{owner}} is the reader: call {{owner}} "you", never by name. Call the person by their first name; use a pronoun only when the texts do.
+
+{{owner}} opens the page and must know in five seconds where things stand.
+
+Return JSON only:
+{"headline": "", "text": "", "rows": [{"kind": "coming", "date": "2026-12-26", "title": "", "text": ""}], "lately": [{"date": "2026-12-20", "title": "", "text": "", "isPrivate": false}]}
+
+- `headline`: where things stand, at most 8 words, as a friend would say it.
+- The first screen is `headline`, `text` and `rows`, and someone beside {{owner}} may read it. In these three, leave out love, breakups, other partners, arguments, health and money: say what is planned, shared or being done instead. Those things belong in `lately`, further down, told gently.
+- `text`: one or two short sentences with the last real contact and what matters most.
+- `rows`: at most 3, only what is still ahead or unfinished at `today`, most useful first. `kind` is `coming` (has a day: give `date`), `todo` (you said you would do it) or `open` (undecided, or waiting on them). `title` at most 8 words, `text` at most 12 words or "". `date` is null when the texts give none. No row is better than a weak one.
+- `lately`: up to 5 days from the 14 days before `today` that you would want to remember before seeing them, newest first, one entry per day. `title` at most 5 words, `text` one short sentence about what happened between people, not a list of features. `isPrivate` is true when that day's words touch love, a breakup, another partner, an argument, health or money: the app covers it until {{owner}} taps. An organization's are the things that happened with it.
+
+A text under a project's `name` may cover others: give an organization only what the text ties to it. Everything you state is in `texts`, with dates and amounts exactly as given. A date in words is a day and a month, never "today", "tomorrow" or "now". Plain, warm, short words. No em-dashes, no advice, no judgement of the relationship.
 ````
 
 </details>

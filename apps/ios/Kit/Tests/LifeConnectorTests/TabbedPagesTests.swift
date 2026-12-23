@@ -314,3 +314,20 @@ enum FakePage: TabbedPage {
     #expect(!KeyboardNotice.hasKeys(end: CGRect(x: 0, y: 805, width: 402, height: 336), screen: screen))
     #expect(!KeyboardNotice.hasKeys(end: CGRect(x: 0, y: 874, width: 402, height: 336), screen: screen))
 }
+
+/// Case `message-link-opens-chat`: a landing's page takes its place on its own tab, over the pages it was opened from;
+/// once closed (Back), its late answer changes nothing.
+@MainActor @Test func aLandingSwapsInPlaceAndALateAnswerDoesNothing() {
+    let dropped = Dropped()
+    let pages = dropped.pages
+    pages.open(.chat)
+    pages.open(.landing)
+    let (chat, landing) = (pages.shown[0].id, pages.shown[1].id)
+    pages.swap(landing, for: .ask(UUID()))
+    #expect(pages.messagingPath.count == 2 && pages.messagingPath[0].id == chat)
+    #expect(pages.lifePath.isEmpty && pages.selectedTab == .messaging)
+    #expect(dropped.ids == [landing])
+    pages.messagingPath.removeLast()
+    pages.swap(landing, for: .chat)
+    #expect(pages.messagingPath.map(\.id) == [chat])
+}

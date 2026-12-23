@@ -2,23 +2,36 @@ import { expect, spyOn, test } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
+import { z } from "zod";
+
 import { writeJson } from "../../core/files";
 import * as party from "../../memory/identity/party";
 import * as requestsForOwner from "../../memory/needs-owner/owner-request-model";
+import { PERSON_NOW_DIR } from "../../memory/pages/person-now-pass";
 import { promptNameNow } from "../../memory/pages/situation-parts";
+import * as details from "../../memory/people/details";
 import { readPeople } from "../../memory/people/read-people";
 import { reindex } from "../../memory/search/index-writer";
-import { INDEX, situationPath, UNITS } from "../../memory/store/memory-paths";
+import {
+  EXCHANGE_COUNTS,
+  INDEX,
+  situationPath,
+  UNITS,
+} from "../../memory/store/memory-paths";
 import * as sources from "../../memory/units/sources";
+import * as models from "../../models/llm";
 import { madeUpInbox } from "../../test-data/connector/mcp-phone-reads-fixture";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { madeBy, unit } from "../../test-data/record-fixtures";
+import { writePersonNowPages } from "../matters/person-now-inputs";
 
 // The phone's people reads, as real answers (`wire-fixture.ts`), over test-data's Test Ana and Test Bakery.
 
 const ANA = "person:test-ana";
 const CHAT = "33600000004@s.whatsapp.net";
+const HOME = "12 rue Neuve, 44000 Nantes, France (Home)";
+const SECOND_HOME = "7 rue Basse, France";
 
 test("the phone's people reads: the list, a person's now and latest, an organization's now answer what Kit's models decode", async () => {
   // One WhatsApp exchange with her, indexed as the watcher indexes it.
@@ -54,6 +67,52 @@ test("the phone's people reads: the list, a person's now and latest, an organiza
     shown: [],
     subject: ANA,
   });
+  // Two days counted as last night counted them, and the top of her page as the pass wrote it (a stubbed model's).
+  const counted = (day: string) => ({
+    days: [day],
+    got: 1,
+    gotDeleted: 0,
+    heOpened: false,
+    hisWaits: [],
+    sent: 1,
+    sentDeleted: 0,
+    start: `${day}T09:14:00.000Z`,
+    theirWaits: [],
+  });
+  writeJson(EXCHANGE_COUNTS, {
+    built: "2026-11-17T03:00:00.000Z",
+    people: { [ANA]: [counted("2019-04-02"), counted("2026-11-17")] },
+    sources: ["whatsapp"],
+  });
+  const top = {
+    headline: "Her stall opens in spring",
+    lately: [
+      {
+        date: "2026-11-16",
+        isPrivate: true,
+        text: "She showed you the plan.",
+        title: "The plan",
+      },
+    ],
+    rows: [
+      {
+        date: "2099-03-02",
+        kind: "coming",
+        text: "",
+        title: "The stall opens",
+      },
+      {
+        date: null,
+        kind: "todo",
+        text: "She asked twice.",
+        title: "Send the photos",
+      },
+    ],
+    text: "You wrote yesterday.",
+  };
+  const written = spyOn(models, "askOnce").mockResolvedValue(top);
+  await writePersonNowPages({ mayAsk: () => Promise.resolve(true), only: ANA });
+  written.mockRestore();
   const said = (minute: number, fromMe: boolean, text: string) => ({
     at: `2026-11-17T09:1${minute}:00.000Z`,
     chat: CHAT,
@@ -102,6 +161,26 @@ test("the phone's people reads: the list, a person's now and latest, an organiza
           ],
         }) as never
     ),
+    // Her Contacts card: a home whose city he filled in, and one without.
+    spyOn(details, "readCards").mockReturnValue((ref) =>
+      ref === ANA
+        ? [
+            {
+              addresses: [HOME, SECOND_HOME],
+              birthday: null,
+              cities: { [HOME]: "Nantes" },
+              company: null,
+              handles: [],
+              id: "card-ana",
+              labels: {},
+              name: "Test Ana",
+              profiles: [],
+              related: [],
+              work: null,
+            },
+          ]
+        : []
+    ),
     spyOn(party, "readPictureIndex").mockReturnValue({
       [ANA]: [
         { id: "00000000000000000000000000000a01", source: "contacts" },
@@ -122,9 +201,13 @@ test("the phone's people reads: the list, a person's now and latest, an organiza
     ),
   ];
   try {
-    const read = async (name: string, args: object = {}) => {
+    const read = async (
+      name: string,
+      args: object = {},
+      claims: object = { phone: true }
+    ) => {
       const { json } = await rpc(
-        await token({ agent: undefined, client_id: "phone" }),
+        await token({ agent: undefined, client_id: "phone", ...claims }),
         "tools/call",
         { arguments: args, name }
       );
@@ -139,6 +222,33 @@ test("the phone's people reads: the list, a person's now and latest, an organiza
       "read_people_and_organizations_now",
       await read("fetch", { id: `${ANA}/now` })
     );
+    // His phone's app alone gets the top of the page, the counts and a home's city; everyone else the same read without them.
+    const nowOf = async (id: string, claims?: object) =>
+      z.looseObject({}).parse(JSON.parse(await read("fetch", { id }, claims)));
+    const { exchangeCounts, personNow, ...phone } = await nowOf(
+      `life:${ANA}/now`
+    );
+    const homes = [HOME, SECOND_HOME].map((line) => ({
+      from: "contacts",
+      kind: "home",
+      text: line,
+    }));
+    expect(phone.details).toEqual([{ ...homes[0], city: "Nantes" }, homes[1]]);
+    const text = { ...phone, details: homes };
+    expect(personNow).toEqual(top);
+    expect(exchangeCounts).toEqual({
+      daysByYear: [
+        { days: 1, year: 2019 },
+        { days: 1, year: 2026 },
+      ],
+      firstAt: "2019-04-02T09:14:00.000Z",
+    });
+    expect(await nowOf(`${ANA}/now`, {})).toEqual(text);
+    const agents = await nowOf(`${ANA}/now`, { agent: "coder", phone: true });
+    expect(agents).not.toHaveProperty("personNow");
+    expect(agents).not.toHaveProperty("exchangeCounts");
+    expect(agents.situation).toEqual(phone.situation);
+    expect(agents.details).toEqual(homes);
     expectWire(
       "read_people_and_organizations_organization",
       await read("fetch", { id: "person:test-bakery/now" })
@@ -153,6 +263,8 @@ test("the phone's people reads: the list, a person's now and latest, an organiza
     }
     rmSync(INDEX, { force: true });
     rmSync(UNITS, { force: true, recursive: true });
+    rmSync(EXCHANGE_COUNTS, { force: true });
+    rmSync(PERSON_NOW_DIR, { force: true, recursive: true });
     rmSync(situationPath(ANA), { force: true });
   }
 });

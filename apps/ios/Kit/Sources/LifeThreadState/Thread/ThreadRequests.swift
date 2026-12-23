@@ -19,6 +19,8 @@ public final class ThreadRequests {
         get { readStore[""] }
         set { readStore.replace(newValue) }
     }
+    /// When Life last answered the thread's read, new or unchanged (`ReadStore.confirmedAt`).
+    public var readConfirmedAt: Date? { readStore.confirmedAt() }
     /// His answers taken while Life was out of reach, in order, each sent once with its own tap's key when it is back.
     public private(set) var queued = QueuedAnswers()
     /// The ref whose queued answer is actively in flight to Life during `flush`; Cancel is disabled while it sends.

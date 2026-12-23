@@ -14,8 +14,8 @@ struct ProfilePresentation: Identifiable {
 }
 
 /// Someone's profile: their face and what they are to him; how to reach them (an organization with no way in shows its
-/// people there); pending requests about them and their open matters; Life's reading of them (their situation, as the
-/// night wrote it); their details.
+/// people there); pending requests about them; where things stand and the last days (`PersonNow.Top`), then their open
+/// matters; their details. With no top yet, their matters and Life's reading of them (their situation) as text.
 struct ProfileView: View {
     let ref: String
     var name: String? = nil
@@ -26,7 +26,16 @@ struct ProfileView: View {
     @Environment(PartyBook.self) private var parties
     @Environment(ReadStore<PersonNow>.self) private var person
 
+    /// Whether this opening showed the situation as text: it then stays text, so a top written meanwhile never moves what
+    /// he reads. A top no longer valid goes at once.
+    @State private var opensOnText = false
+
     private var read: PersonNow? { person[ref].value }
+    private var hasNoTop: Bool { read.map { $0.top == nil } ?? false }
+
+    /// The room above where things stand, and between sections.
+    private static let leadRoom = Metrics.Spacing.xl + Metrics.Spacing.s
+    private static let sectionRoom = Metrics.Spacing.xxl - Metrics.Spacing.xs
 
     /// Who it is, as far as the phone knows before the read.
     private var party: Party? { read?.row.party ?? parties.byRef[ref] }
@@ -37,20 +46,30 @@ struct ProfileView: View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
             if isLoading || party != nil || name != nil { head }
             if let read {
-                VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+                let top = opensOnText ? nil : read.top
+                VStack(alignment: .leading, spacing: top == nil ? Metrics.Spacing.l : Self.leadRoom) {
                     ReachRow(reach: read.reach, members: read.members, name: read.row.party.name)
                     if !read.asks.isEmpty { CardList(rows: CardRow.rows(of: read.asks, ask: cards.ask)) }
-                    matters(read.openShown(isAll: false, all: nil))
-                    SituationView(parts: read.situation)
+                    if let top {
+                        VStack(alignment: .leading, spacing: Self.sectionRoom) {
+                            WhereThingsStand(top: top)
+                            RecentDays(top: top)
+                            matters(read.openShown(isAll: false, all: nil))
+                        }
+                    } else {
+                        matters(read.openShown(isAll: false, all: nil))
+                        SituationView(parts: read.situation)
+                    }
                 }
                 .arrivesAfterLoading(1)
-                VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-                    details(read.details)
+                VStack(alignment: .leading, spacing: top == nil ? Metrics.Spacing.l : Self.sectionRoom) {
+                    details(read.detailsBelow)
                     if read.row.party.ref != "person:me" {
                         HowLifeHandles(
                             title: "How Life handles this", subject: read.instructionSubject, name: read.row.party.name)
                     }
                 }
+                .padding(.top, top == nil ? Metrics.Spacing.zero : Self.sectionRoom - Metrics.Spacing.l)
                 .arrivesAfterLoading(2)
             } else if case .failed(let message) = person[ref].phase {
                 PageLoadNotice.failed(message) { refreshProfile() }
@@ -58,6 +77,7 @@ struct ProfileView: View {
                 PageLoadNotice.unreachable { refreshProfile() }
             }
         }
+        .onChange(of: hasNoTop, initial: true) { if hasNoTop { opensOnText = true } }
         .task { await refresh() }
         .onChange(of: life.isOutOfReach) { _, isOutOfReach in
             if !isOutOfReach, read == nil { refreshProfile() }
@@ -78,6 +98,10 @@ struct ProfileView: View {
             if let line = party?.line {
                 Text(line).foregroundStyle(Palette.muted).multilineTextAlignment(.center).transition(Motion.replaces)
             }
+            if let facts = read?.facts() {
+                Text(facts).font(.line).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
+                    .transition(Motion.replaces)
+            }
         }
         .frame(maxWidth: .infinity)
     }
@@ -92,14 +116,15 @@ struct ProfileView: View {
     @ViewBuilder private func matters(_ open: [MatterRow]) -> some View {
         if !open.isEmpty {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                Text("Active matters").font(.rowTitle)
+                Text("Active matters").font(.header).accessibilityAddTraits(.isHeader)
                 Text("Quiet matters aren’t shown.").font(.line).foregroundStyle(Palette.muted)
                 ForEach(open, id: \.id) { MatterLinkRow(matter: $0, origin: origin, client: client) }
             }
         }
     }
 
-    /// Their birthday, home, work, family and handles, as his directory and Contacts give them.
+    /// Their work, family, handles and home's whole address (`detailsBelow`: the facts line has the rest), as his directory and
+    /// Contacts give them.
     @ViewBuilder private func details(_ details: [PersonNow.Detail]) -> some View {
         if !details.isEmpty {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
