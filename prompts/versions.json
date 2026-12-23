@@ -177,7 +177,8 @@
     "sha256": "c7536abd868692334212602d7d25a797865fb5634d8cd50e3319de12926a041d"
   },
   "memory-owner-step-look.v1.md": {
-    "rechecked": "not run on this text yet: it changed after its review and the 13 cases of scripts/evals/prompt-versions.ts --run-cases --stage memory-owner-step-look come next",
+    "receipt": "prompts/rechecks/memory-owner-step-look.json",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage memory-owner-step-look: 13/13 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs)",
     "sha256": "1feafe34540de0244462bd3513d3e530c0eeefbb061908fe3b033672d75e5bee"
   },
   "memory-pages.v6.md": {

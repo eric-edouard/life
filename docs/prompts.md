@@ -2088,7 +2088,7 @@ Return ONLY JSON, only the matters that are behind (an empty array when none is)
 |---|---|
 | File | [prompts/memory-owner-step-look.v1.md](../prompts/memory-owner-step-look.v1.md), v1 |
 | Used when | Night step `matters`, before the held arrivals and the sweep, for owner steps new or changed since their last look (`lookAtOwnerSteps`, `memory/observer/owner-step-look.ts`); also `life memory look-at --owner-steps`. |
-| Re-checked | not run on this text yet: it changed after its review and the 13 cases of scripts/evals/prompt-versions.ts --run-cases --stage memory-owner-step-look come next (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage memory-owner-step-look: 13/13 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/memory/observer/owner-step-look.ts](../apps/server/src/memory/observer/owner-step-look.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: the owner `steps` on no matter (`words`, `notes`, `due`, the line each came from), every open matter (`matters`), earlier read results (`reads`), the owner's standing instructions in words (`instructions`), reads and rounds left; on a second try, why code refused each step's verdict (`refused`). |
