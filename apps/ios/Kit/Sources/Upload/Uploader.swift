@@ -382,8 +382,6 @@ public actor Uploader {
                     guard canSendSpeech(), ContinuousClock.now < deadline, (failure?.retryAt ?? .now) <= .now,
                         meter.admit()
                     else { return waiting() }
-                    let sendingFrom = ContinuousClock.now
-                    defer { sending += sendingFrom.duration(to: .now) }
                     switch try await send(fragment, cursor: cursor, timeline: timeline) {
                     case .sent: break
                     case .failed: return waiting()
@@ -429,6 +427,8 @@ public actor Uploader {
         let url = prepared.appending(path: "\(firstPage).ogg")
         defer { try? FileManager.default.removeItem(at: url) }
         do {
+            // Ends with this block, before the background rest below: a rest is not a slow link.
+            defer { sending += started.duration(to: .now) }
             guard let map = TimeMap(segments: fragment.segments) else { throw UploadError.emptyFragment(firstPage) }
             let range = map.segments[0].lowerBound..<map.segments[map.segments.count - 1].upperBound
             let audio = SourceAudio(

@@ -418,8 +418,9 @@ public final class HeyLifeRun {
         let verify: HeyLifeLiveWords.Verify = { [needs] ogg, from, to in
             let leftAt = ContinuousClock.now
             timing.set("builtMs", leftAt - cutAt)
-            defer { timing.set("askedMs", ContinuousClock.now - leftAt) }
             let verdict = await needs.verdict(ogg, from, to, isContinuation)
+            // Given up on, its end is no answer.
+            if !Task.isCancelled { timing.set("askedMs", ContinuousClock.now - leftAt) }
             if let reason = verdict.why { why.set(reason) }
             return verdict.text
         }
