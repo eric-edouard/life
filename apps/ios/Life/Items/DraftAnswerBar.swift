@@ -2,7 +2,7 @@ import LifeUI
 import LifeWire
 import SwiftUI
 
-/// What he can do with a draft, one row under its bubble on his side, the same on every page: Discard, Edit and Send,
+/// What he can do with a draft, one row under its bubble on his side, the same on every page: Discard (a trash), Edit and Send,
 /// Send alone filled, in its network's colour. Where the draft stands picks the row (`DraftBarState.controls`): Stop while
 /// Life writes, Try again once it did not go, the network's app once it may have. Under it, quieter and never in the
 /// chat, Later (Life's own return time beside it), and on the card what else its asker offers. Which answer is which is
@@ -86,9 +86,15 @@ struct DraftAnswerBar: View {
                 .accessibilityIdentifier(AID.askAnswer(ref, "stop"))
         case .discard:
             if let discard = answers.discard {
-                Button(discard.label) { pick(discard) }.buttonStyle(DraftPill())
-                    .disabled(isBusy)
-                    .accessibilityIdentifier(AID.askAnswer(ref, discard.id))
+                Button {
+                    pick(discard)
+                } label: {
+                    Glyph(.trash, size: Metrics.Spacing.l)
+                }
+                .buttonStyle(DraftPill(isRound: true))
+                .disabled(isBusy)
+                .accessibilityLabel(discard.label)
+                .accessibilityIdentifier(AID.askAnswer(ref, discard.id))
             }
         case .edit:
             if let edit {
@@ -187,18 +193,20 @@ struct DraftAnswerBar: View {
 private struct DraftPill: ButtonStyle {
     static let margin = (Metrics.tapTarget - Metrics.chip) / 2
     var filled: ChatLook?
+    /// A mark alone, in a circle: Discard's trash (the owner, 23 Dec 2026).
+    var isRound = false
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.lineStrong).lineLimit(1)
             .foregroundStyle(isEnabled ? filled?.text ?? Palette.fg : Palette.muted)
-            .padding(.horizontal, Metrics.Spacing.content)
-            .frame(minHeight: Metrics.chip)
+            .padding(.horizontal, isRound ? Metrics.Spacing.zero : Metrics.Spacing.content)
+            .frame(minWidth: Metrics.chip, minHeight: Metrics.chip)
             .glassEffect(glass.interactive(isEnabled), in: .capsule)
             .glassEffectTransition(.materialize)
             .motion(Motion.standard, value: isEnabled)
-            .frame(minHeight: Metrics.tapTarget).contentShape(.rect)
+            .frame(minWidth: Metrics.tapTarget, minHeight: Metrics.tapTarget).contentShape(.rect)
     }
 
     private var glass: Glass {
