@@ -29,11 +29,12 @@ struct InboxTab<BottomBar: View>: View {
                     if onboarding.record.isBegun {
                         OnboardingView(isCompactByDefault: true, isInterviewShown: .constant(false))
                     }
-                    ForEach(life.cards.inbox.parts, id: \.part) { part($0) }
-                    if life.cards.inbox.parts.isEmpty, life.cards.read.value != nil, !life.hostUpdates.showsInInbox {
+                    ForEach(parts, id: \.part) { part($0).transition(Motion.fade) }
+                    if parts.isEmpty, life.cards.read.value != nil, !life.hostUpdates.showsInInbox {
                         empty
                     }
                 }
+                .motion(Motion.standard, value: parts)
                 .frame(maxWidth: Metrics.cardReadingWidth, alignment: .leading)
                 .frame(maxWidth: .infinity, alignment: .center)
                 .padding(.leading, Metrics.Spacing.l)
@@ -53,6 +54,17 @@ struct InboxTab<BottomBar: View>: View {
                 OverlayPage(door: door, page: page)
                     .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar(page.what) }
             }
+        }
+    }
+
+    /// Life's parts without the drafts he just discarded: gone at his tap, back on his Undo.
+    private var parts: [InboxState.Part] {
+        life.cards.inbox.parts.compactMap { part in
+            let rows = part.rows.filter { row in
+                guard case .ask(let ref) = row, let card = life.cards.ask(ref)?.requestForOwner else { return true }
+                return !life.isDraftDiscarded(ref, cardVersion: card.cardVersion, options: card.options)
+            }
+            return rows.isEmpty ? nil : InboxState.Part(part: part.part, says: part.says, rows: rows)
         }
     }
 

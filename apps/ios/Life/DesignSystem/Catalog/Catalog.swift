@@ -461,8 +461,7 @@ struct CatalogView: View {
                 AnswerPills(
                     answers: [
                         .init(id: "send", label: "Send to Jonas", disabledReason: "Sending needs your computer."),
-                        .init(
-                            id: "handle", label: "I’ll handle it", effect: "Nothing is sent. Life stops drafting."),
+                        .init(id: "discard", label: "Discard"),
                     ],
                     recommended: "send", sends: "send", laterEffect: "Back tomorrow 9:00", disabled: ["send"])
                 AnswerPills(
@@ -638,8 +637,8 @@ struct CatalogView: View {
     }
 
     private static let barStates: [DraftBarState] = [
-        .open(failure: nil), .open(failure: "Lena wrote since."), .redrafting, .busy(option: "take-over"),
-        .later(until: Date(timeIntervalSinceNow: 3600 * 20)),
+        .writing, .open(failure: nil), .open(failure: "Lena wrote since."), .redrafting, .busy(option: "no-reply"),
+        .sending, .notSent("WhatsApp is down"), .mayHaveGone, .later(until: Date(timeIntervalSinceNow: 3600 * 20)),
     ]
 
     /// One bar state on the chat page, the card and the matter page.
@@ -651,23 +650,21 @@ struct CatalogView: View {
 
     private static func answerBar(_ state: DraftBarState, context: DraftView.Context) -> DraftAnswerBar {
         let tap: () -> Void = { sampleTap() }
-        let change: (() -> Void)? = context == .card ? tap : nil
-        let edits: [String] = context == .card ? ["Warmer", "Shorter"] : []
         return DraftAnswerBar(
             ref: "dec_catalog", context: context,
             answers: DraftAnswers(options: draftOptions, askAgainAt: Date(timeIntervalSinceNow: 3600 * 20)),
-            destination: DraftDestination(name: "Lena", network: "WhatsApp"), state: state, whyNotSend: nil,
-            isHeld: false, quickEdits: edits, now: Date(), pick: { _ in tap() }, later: tap,
-            change: change, openChat: tap)
+            destination: DraftDestination(name: "Lena", network: "WhatsApp"), look: .of("whatsapp"), state: state,
+            namesRecipient: context == .matter, whyNotSend: nil, now: Date(), pick: { _ in tap() }, later: tap,
+            edit: tap, stop: tap, check: tap)
     }
 
     /// A sample's tap: the catalog answers nothing.
     static func sampleTap() { _ = () }
 
-    /// A draft's answers as Life marks them: Send, I'll handle it (`take-over`), No reply needed (`closes`).
+    /// A draft's answers as Life marks them: Send, Discard (`discards`), No reply needed (`closes`).
     static let draftOptions: [RequestForOwner.Option] = {
         let json =
-            #"[{"id":"send","label":"Send","outgoing":true},{"id":"take-over","label":"I'll handle it","role":"take-over"},"#
+            #"[{"id":"send","label":"Send","outgoing":true},{"id":"discard","label":"Discard","role":"discard","discards":true},"#
             + #"{"id":"no-reply","label":"No reply needed","role":"no-reply","closes":{"action":"drop","matterOutcome":"no_matter","remainingSteps":0,"steps":[],"todoItems":[]}}]"#
         return fixture(json)
     }()

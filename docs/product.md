@@ -317,15 +317,15 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   chats with unread, read while Life is in front too; while Messaging is in front one held poll keeps the list and the
   open chat live. Messaging sends the exact draft shown on his Send; replies, reactions and edits use the same card flow.
 - A draft is one card wherever it shows (`DraftCard`): the chat page (every draft of its chats, a person's page every
-  network's), the card page and the matter page draw the same draft and answers, trimmed by place: the chat page and
-  the card offer everything, the matter page Send, Later, I'll handle it and Edit. "Goes to <name> on <network>" sits
-  right above "Send to <name>"; Later is one tap, offered only when Life names when it
-  comes back, and says so under it ("Back tomorrow 9:00"); each answer's line under it or in ••• comes from Life's
-  card alone ("I'll handle it": nothing is sent and Life stops drafting); ••• holds "No reply needed". On the chat
-  page, the sparkle in its composer opens what to change, with its quick edits as chips, and asks the draft's own card to be redone,
-  never Ask Life. While Life redrafts after someone wrote or on his change, "Updating reply…"
-  stands in Send's place. His edit anywhere is the draft everywhere, and takes back the notification that showed the
-  old words.
+  network's), the card page and the matter page draw the same bubble and one row under it: Discard, Edit, Send, Send
+  alone filled in the network's colour. Discard removes this draft at once, with Undo for a few seconds; the reply stays
+  owed and Life drafts there again only when they write or he asks. Edit, or a tap on the bubble, puts its words in the
+  field; closing it brings the draft back unchanged. While Life writes or changes one the row is Stop; one that didn't go
+  says why and offers Try again. Away from his computer only Send is off ("Your computer is offline"), and a Send never
+  waits in a queue. Later (one tap, with when it comes back) is on the card and matter page, "No reply needed" on the
+  card. On the chat page, the sparkle in its composer opens what to change, with its quick edits as chips, and asks the
+  draft's own card to be redone, never Ask Life. His edit anywhere is the draft everywhere, and takes back the
+  notification that showed the old words.
 - Where a draft shows follows one rule (`DRAFT_READERS`): the chat page hides a card he put off; its matter's page
   keeps it and says when it comes back, its matter's row still counts it, and his conversation keeps it as put off;
   its notification leaves his phone and none comes while it is put off. A card he deleted, or one on a step he
@@ -333,10 +333,9 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   (deleted by him or at its source) shows nowhere and can't be answered; once closed, it stays in his conversation's
   history with its bank details taken out. The gate's holds
   delay only a card's buzz: the card shows from the start.
-- A draft he sends from a chat page stays where it is, header and all: each bubble turns from dashed to sent in place,
-  then "✓ Sent" with where it went, and leaves the foot as its own message lands above, so the page never jumps and no
-  words show twice. One that may have gone offers only "Open the chat ↗" and "Copy the text", never a second Send. A
-  draft sent from another page or a notification still leaves the page once answered.
+- A draft he sends from a chat page is the same bubble throughout: written, waiting, sending, then solid in place as his
+  message, so the page never jumps and no words show twice. One that may have gone offers only "Check in <app>", never a
+  second Send. A draft sent from another page or a notification still leaves the page once answered.
 - A chat's composer is one row: on a merged chat the network it sends on, the words, the microphone, and a sparkle that
   drafts a reply and becomes Send once he writes.
 - A chat page has its composer and a failed send stays as "Not sent" with Try again. Long press lifts a message with

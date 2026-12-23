@@ -29,10 +29,6 @@ public enum SendTap {
         return nil
     }
 
-    /// A draft's edit, mail or chat: never queued, so it never lands on words he has not seen (D18).
-    /// shortcut: a constant kept for `RootView`'s call, gone once that call says `.sendNow` itself.
-    public static func delivery(on _: RequestForOwner?) -> DeliveryMode { .sendNow }
-
     /// Whether `request` on `requestForOwner` may queue while out of reach: never an outward action (sending a chat or
     /// mail draft, signing in, adding to Calendar, checking his computer), never his edit or change of a draft, and,
     /// with no card to check it against, only Later; his word about himself (Done, Not yet, Later, Drop, Discard,

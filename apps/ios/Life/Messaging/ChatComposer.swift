@@ -242,10 +242,10 @@ struct ChatComposer: View {
     /// Send's place while he has nothing here: a draft from Life, or a change to the one that is open.
     private var sparkle: ComposerSparkle {
         let sparkle = ChatSparkle.of(
-            canDraft: reply.chat != nil, isDrafting: reply.isDrafting, drafts: page.drafts,
+            canDraft: reply.chat != nil, isDrafting: reply.isDrafting, drafts: reply.openDrafts,
             isAnswering: { sends.answeringDrafts.contains($0) }, isOutOfReach: life.isOutOfReach)
         return ComposerSparkle(
-            label: page.drafts.isEmpty ? DraftReplyAsk.words : "Change the draft",
+            label: reply.openDrafts.isEmpty ? DraftReplyAsk.words : "Change the draft",
             isShown: draftEdit == nil && slot.isEmpty, act: sparkle.map { sparkle in { act(on: sparkle) } })
     }
 

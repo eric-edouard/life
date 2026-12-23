@@ -235,8 +235,8 @@ extension LifeStore {
     /// Never kept for later out of reach: the words stay in the field. The hand edit's new
     /// card, the one a Send answers next (never the withdrawn one); nil for a change by words or an edit not made.
     @discardableResult
-    func commitDraftEdit(_ submission: DraftEditSubmission, for target: PairedLife? = nil, delivery: DeliveryMode)
-        async -> AnswerResult.EditedCard?
+    func commitDraftEdit(_ submission: DraftEditSubmission, for target: PairedLife? = nil) async
+        -> AnswerResult.EditedCard?
     {
         guard !state(of: .answer(ref: submission.edit.ref)).isRunning, !isOutOfReach else { return nil }
         DraftTaps.shared.forget(submission.edit.ref)
@@ -244,7 +244,7 @@ extension LifeStore {
             let request = await cards.waitForHandBackAndCommit(
                 submission, isCardBusy: { self.state(of: .answer(ref: submission.edit.ref)).isRunning })
         else { return nil }
-        let outcome = await answer(request, for: target, delivery: delivery)
+        let outcome = await answer(request, for: target, delivery: .sendNow)
         cards.changeSettled(request.ref)
         guard case .succeeded(.answered(let result), _) = outcome else { return nil }
         // The push showed the words before his edit: it goes, so no Send there names the old version (plan

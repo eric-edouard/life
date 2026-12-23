@@ -805,8 +805,7 @@ struct RootView: View {
                 !life.state(of: .answer(ref: submission.edit.ref)).isRunning
             else { return }
             let target = life.pairedLife
-            let delivery = SendTap.delivery(on: life.cards.ask(submission.edit.ref)?.requestForOwner)
-            Task { await life.commitDraftEdit(submission, for: target, delivery: delivery) }
+            Task { await life.commitDraftEdit(submission, for: target) }
             return
         }
         // Wait until an opening Ask, Matter, or Profile overlay resolves before routing Send so words never leak into

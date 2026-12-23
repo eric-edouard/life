@@ -109,6 +109,7 @@ import SwiftUI
         guard let entry else { return }
         if sends.draftAskID == nil { sends.asked(entry.id) }
         sends.endAsk(isStopped: true)
+        life.thread.drop(waiting: entry.id)
         guard entry.phase == .sending else { return }
         let isFirst: Bool = life.thread.entries.first { $0.phase == .sending }?.id == entry.id
         let (thread, api) = (life.thread, life.api)
