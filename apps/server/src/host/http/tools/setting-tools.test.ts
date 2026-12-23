@@ -92,7 +92,7 @@ test("settings-reads-budget: read_settings stays under the reads server's 30 KB 
     mayKeep: null,
   });
   expect(connectorRead.settings[0].info).toBeDefined();
-  expect(connectorRead.setupSteps.map((s: { id: string }) => s.id)).toEqual(
+  expect(SetupRead.parse(connectorRead).setupSteps.map((s) => s.id)).toEqual(
     expect.arrayContaining(["ai", "google", "notifications", "interview"])
   );
 
@@ -123,7 +123,7 @@ test("settings-reads-budget: read_settings stays under the reads server's 30 KB 
   const whole = JSON.parse(wholeText);
   expect(whole.cut).toBeUndefined();
   expect(whole.profile).toBeUndefined();
-  expect(whole.setupSteps).toBeUndefined();
+  expect(wholeText).not.toContain("setupSteps");
   expect(
     whole.settings.every((s: { info?: unknown }) => s.info === undefined)
   ).toBe(true);
