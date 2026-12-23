@@ -8,7 +8,7 @@ import { LIFE_STATE_DIR } from "../../core/paths";
 import { setSettings } from "../../core/settings";
 import type { ScreenLook } from "../../sources/screen/screen-words";
 import { hostPlatform } from "../platform/host-platform";
-import { screenWords } from "./screen-words";
+import { screenWords } from "./remember-screen";
 
 // `life-screen words` played by a script: what starts it, what stops it, what is kept and what the status says.
 

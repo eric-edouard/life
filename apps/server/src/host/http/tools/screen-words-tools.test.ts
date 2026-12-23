@@ -36,10 +36,15 @@ const read = async (
   agent?: string
 ) => {
   const tool = MEMORY_READ_TOOLS.find((t) => t.name === name);
-  const run = tool?.run as (a: object, caller: object) => Promise<unknown>;
-  return JSON.stringify(
-    await run(args, { can: capabilitiesAtConnector(server, agent), server })
-  );
+  if (!tool) {
+    throw new Error(`no tool ${name}`);
+  }
+  const caller = { can: capabilitiesAtConnector(server, agent), server };
+  const said: unknown = await Reflect.apply(tool.run, undefined, [
+    args,
+    caller,
+  ]);
+  return JSON.stringify(said);
 };
 const callers = () => {
   const main = buildServer("reads");

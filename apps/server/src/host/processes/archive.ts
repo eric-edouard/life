@@ -25,8 +25,8 @@ import {
 import type { Copied } from "../../sources/shared/contract";
 import { supervisedJob } from "../health/job-status";
 import { hostPlatform } from "../platform/host-platform";
+import { screenWords } from "./remember-screen";
 import { readRunning } from "./running-code";
-import { screenWords } from "./screen-words";
 
 // Keeps every WhatsApp, LINE, Telegram, Instagram, Messenger and LinkedIn message the bridges
 // hold, before a delete for everyone wipes it, and every version of each Apple Note, which Notes overwrites in place.

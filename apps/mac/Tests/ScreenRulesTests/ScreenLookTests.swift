@@ -65,6 +65,6 @@ struct ScreenLookTests {
         let read = try #require(try JSONSerialization.jsonObject(with: line) as? [String: Any])
         #expect(read["lines"] as? [String] == ["one\ntwo", "é"])
         #expect(
-            String(decoding: try ScreenWordsLine.state(.notAllowed), as: UTF8.self) == "{\"state\":\"not-allowed\"}\n")
+            String(data: try ScreenWordsLine.state(.notAllowed), encoding: .utf8) == "{\"state\":\"not-allowed\"}\n")
     }
 }

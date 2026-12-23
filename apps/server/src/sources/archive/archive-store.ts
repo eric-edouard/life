@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { existsSync, mkdirSync } from "node:fs";
 
-import { backUpDb, openReadOnly, openWritable } from "../../core/sqlite";
+import { backUpDb, openWritable } from "../../core/sqlite";
 import { ARCHIVE, archiveDb } from "./archived";
 
 // Single persistence layer for every archive SQLite store (`archive/<source>.sqlite`): schemas, openers, and
@@ -876,19 +876,6 @@ export interface ScreenWordsArchive {
   ) => Pick<ScreenWords, "title" | "words">[];
 }
 
-const hasScreenWords = (path: string) => {
-  const db = openReadOnly(path);
-  try {
-    return (
-      db
-        .query("select 1 from sqlite_master where name = 'screen_words'")
-        .get() !== null
-    );
-  } finally {
-    db.close();
-  }
-};
-
 /**
  * Runs `work` on the screen words in `dir`, closed after. Its first use adds the table: a store that has none yet is
  * copied beside itself first (`screen-before-words-<when>.sqlite`), and its Screen Time rows are never touched.
@@ -898,12 +885,18 @@ export function withScreenWordsArchive<T>(
   work: (a: ScreenWordsArchive) => T
 ) {
   const path = archiveDb("screen", dir);
-  if (existsSync(path) && !hasScreenWords(path)) {
-    backUpDb(path, "screen-before-words-");
-  }
+  const isThere = existsSync(path);
   const db = openScreen(dir);
   try {
-    db.transaction(() => db.run(SCREEN_WORDS_SCHEMA)).immediate();
+    const hasTable = db
+      .query("select 1 from sqlite_master where name = 'screen_words'")
+      .get();
+    if (hasTable === null) {
+      if (isThere) {
+        backUpDb(path, "screen-before-words-");
+      }
+      db.transaction(() => db.run(SCREEN_WORDS_SCHEMA)).immediate();
+    }
     return work({
       append: (words) => {
         insertRecords(

@@ -24,7 +24,7 @@ test("screen-words-gate: the table is named by its store and its one reader", ()
 
 test("screen-words-gate: only the helper's process writes them and only the read door reads them", () => {
   expect(naming(/screen\/screen-words"/)).toEqual([
-    "host/processes/screen-words.ts",
+    "host/processes/remember-screen.ts",
     "memory/search/screen-words-read.ts",
   ]);
   expect(naming(/\breadScreenWordRows\b/)).toEqual([

@@ -424,7 +424,7 @@ export const Settings = z
      */
     updateChecks: z.boolean().optional(),
     /**
-     * The words of his computer's screen (`host/processes/screen-words.ts`). `remembersWords`: off unless `true`, and off
+     * The words of his computer's screen (`host/processes/remember-screen.ts`). `remembersWords`: off unless `true`, and off
      * no helper runs. `excludedApps`: the apps he leaves out, by bundle id or name, beside the ones Life always does
      * (`sources/screen/screen-words.ts`).
      */

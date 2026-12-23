@@ -37,6 +37,8 @@ const PUBLIC_SERVICE_REASONS: Record<string, string> = {
     "Live address-book directory service (Apple Contacts + Google Contacts); not an event-stream Descriptor.",
   "matrix/matrix-service":
     "Narrow public facade for the local Matrix homeserver and bridge sign-in/lifecycle platform.",
+  "screen/screen-words":
+    "The words of his screen: never a unit, so on no Descriptor; its two users are held by screen-words.test.ts.",
   "shared/activity-text":
     "How website stints, photo words and photo addresses read as text, for the day's summary and the voice naming.",
   "shared/chat-contract":
