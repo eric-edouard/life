@@ -313,6 +313,8 @@ public enum Metrics {
         /// A product's mark in a place's picture, and the ring around an agent's or an empty one.
         public static let placeMark: CGFloat = 40
         public static let placeRing: CGFloat = 3
+        /// Inside a tile, from what width its picture sits beside its words: over half the Duo's column, under a phone's.
+        public static let placeTileWide: CGFloat = 240
         /// "Changed by you": one setting.
         public static let changedRow: CGFloat = 84
         /// "Try again": the phone, the link and the computer, and how thick the link is.

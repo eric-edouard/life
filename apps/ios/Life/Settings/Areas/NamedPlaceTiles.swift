@@ -87,7 +87,12 @@ struct AgentsAndAppsTiles: View {
     private static let calendars = ["appointmentsCalendar", "pastCalendar"]
     private static let payments = ["payments.payWith", "payments.backend"]
     private static let reminder = "preferences.calendarReminderMinutes"
-    static let drawn = Set(AutomationParts.keys + ["todoList", reminder] + calendars + payments)
+    private static let todoList = "todoList"
+    private static let works = "agentService"
+    private static let onlyWhenAsked = "agentService.requestedWorkSince"
+    private static let draftReplies = "messaging.agentReplies"
+    private static let addsTodos = "autoAdd"
+    static let drawn = Set([works, onlyWhenAsked, draftReplies, addsTodos, todoList, reminder] + calendars + payments)
 
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(ReadStore<RegisteredAgents>.self) private var agentsRead
@@ -98,21 +103,21 @@ struct AgentsAndAppsTiles: View {
         PlaceTileGrid {
             PlaceTile(title: "Agents", words: agents, act: { door.openSettings(.agents) }) { AgentMarks(on: products) }
                 .accessibilityIdentifier(AID.settingsSection("agents"))
-            PlaceSettingTile(key: AutomationParts.keys[0]) { value in
+            PlaceSettingTile(key: Self.works) { value in
                 PlacePicture { Self.share(isOn: value.isOn, in: $0) }
             }
-            PlaceSettingTile(key: AutomationParts.keys[1]) { value in
+            PlaceSettingTile(key: Self.onlyWhenAsked) { value in
                 PlacePicture { Self.asked(isOnly: value.isOn, in: $0) }
             }
-            PlaceSettingTile(key: AutomationParts.keys[2]) { value in
+            PlaceSettingTile(key: Self.draftReplies) { value in
                 PlacePicture { Self.drafts(isOn: value.isOn, in: $0) }
             }
-            PlaceSettingTile(key: AutomationParts.keys[3]) { value in
+            PlaceSettingTile(key: Self.addsTodos) { value in
                 PlacePicture { Self.todos(isOn: value.isOn, in: $0) }
             }
         }
         PlaceTileGrid(title: "Default apps") {
-            PlaceSettingTile(key: "todoList", words: todoApp(view)?.name ?? "Not chosen yet") { _ in
+            PlaceSettingTile(key: Self.todoList, words: todoApp(view)?.name ?? "Not chosen yet") { _ in
                 AppMarks(apps: todoApp(view).map { [$0] } ?? [])
             }
             several("Calendars", Self.calendars, words: calendar(view)) {
@@ -164,7 +169,7 @@ struct AgentsAndAppsTiles: View {
     }
 
     private func todoApp(_ view: SettingsView?) -> AppMarks.App? {
-        switch view?.setting("todoList")?.value.part("backend")?.text {
+        switch view?.setting(Self.todoList)?.value.part("backend")?.text {
         case "google": AppMarks.App(name: "Google Tasks", product: .google)
         case "reminders": AppMarks.App(name: "Reminders", product: .apple)
         default: nil

@@ -24,7 +24,9 @@ struct ConnectionAndSetupPage: View {
 
 private struct ConnectionAndSetupTiles: View {
     /// The settings a tile draws; any other is a row under them.
-    static let drawn = [SettingsMap.unlockFromPhone, SettingsMap.screenOnPhone, "voice.listensToCalls", "openAtLogin"]
+    static let drawn = [SettingsMap.unlockFromPhone, SettingsMap.screenOnPhone, listensToCalls, openAtLogin]
+    private static let listensToCalls = "voice.listensToCalls"
+    private static let openAtLogin = "openAtLogin"
 
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<SettingsView>.self) private var settings
@@ -47,13 +49,15 @@ private struct ConnectionAndSetupTiles: View {
                 act: { door.openSettings(.computerSetup) }
             ) { ComputerPlacePicture(what: .steps(setup.steps.map(\.mark))) }
             PlaceSettingTile(
-                key: Self.drawn[0], words: "With Face ID", missing: { _ in UnlockState.of(view).word }
+                key: SettingsMap.unlockFromPhone, words: "With Face ID", missing: { _ in UnlockState.of(view).word }
             ) { _ in ComputerPlacePicture(what: .unlock) }
-            PlaceSettingTile(key: Self.drawn[1], words: "Tap and type") { _ in ComputerPlacePicture(what: .screen) }
-            PlaceSettingTile(key: Self.drawn[2], words: "People are not told") { _ in
+            PlaceSettingTile(key: SettingsMap.screenOnPhone, words: "Tap and type") { _ in
+                ComputerPlacePicture(what: .screen)
+            }
+            PlaceSettingTile(key: Self.listensToCalls, words: "People are not told") { _ in
                 ComputerPlacePicture(what: .calls)
             }
-            PlaceSettingTile(key: Self.drawn[3], words: "By itself") { _ in ComputerPlacePicture(what: .login) }
+            PlaceSettingTile(key: Self.openAtLogin, words: "By itself") { _ in ComputerPlacePicture(what: .login) }
             if isDeveloperShown {
                 PlaceTile(
                     title: "Developer", words: "Building and testing", act: { door.openSettings(.developer) }
