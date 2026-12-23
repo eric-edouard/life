@@ -57,6 +57,12 @@ class FlowTest: XCTestCase {
     /// Moves the scenario to its step `n` (Life's state changes, the app reads again).
     func step(_ n: Int) { try? String(n).write(to: dir.appending(path: "step"), atomically: true, encoding: .utf8) }
 
+    /// Life's slow answers wait, from now until `letSlowAnswersLand`: a scene set by hand is never in a race with one.
+    internal func holdSlowAnswers() { XCTAssertNoThrow(try Data().write(to: dir.appending(path: "held"))) }
+    internal func letSlowAnswersLand() {
+        XCTAssertNoThrow(try FileManager.default.removeItem(at: dir.appending(path: "held")))
+    }
+
     func element(_ id: String) -> XCUIElement { app.descendants(matching: .any).matching(identifier: id).firstMatch }
 
     /// Waits for `element` by polling every tenth of a second, never a fixed sleep.

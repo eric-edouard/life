@@ -35,10 +35,19 @@ import XCTest
 
     /// The same, but he scrolled up and back down before the read.
     internal func testTheAnswerReadAfterHeScrolledBackDownIsOnTheScreen() {
-        relaunchWhileLifeAnswers()
+        relaunchWhileLifeAnswers(holdingTheRead: true)
+        let question = text("Plan my week")
+        comesToRest(question)
+        let bottom = question.frame.minY
         app.swipeDown(velocity: .fast)
+        XCTAssertGreaterThan(question.frame.minY, bottom + 100, "scrolled up")
         app.swipeUp(velocity: .fast)
         app.swipeUp(velocity: .fast)
+        // Nothing of his touch is left when the answer lands: he rests where the launch had put him.
+        comesToRest(question)
+        XCTAssertEqual(question.frame.minY, bottom, accuracy: 1, "back at the bottom")
+        XCTAssertFalse(answerEnd.exists, "before the read")
+        letSlowAnswersLand()
         theAnswerEndsAboveTheComposer()
     }
 
@@ -105,13 +114,14 @@ import XCTest
         XCTAssertFalse(answerEnd.exists, "the kept thread is drawn before the read")
     }
 
-    private func relaunchWhileLifeAnswers() {
+    private func relaunchWhileLifeAnswers(holdingTheRead: Bool = false) {
         launch("LongAnswer")
         poll("the thread read, and kept") { self.isInView(self.kept) }
         askLife("Plan my week")
         appears(text("Here is your"), "the answer being written")
         app.terminate()
         step(1)
+        if holdingTheRead { holdSlowAnswers() }
         launch("LongAnswer", reset: false)
         appears(text("Waiting for a connection"), "his question, kept, before the read")
     }
