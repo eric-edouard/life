@@ -245,10 +245,17 @@ for (const provider of ["codex", "claude"] as const) {
         await Promise.all([a2.ended, b2.ended]);
         // The main session stays warm between his asks: a change reaches its next one all the same, once, and again
         // after a compaction, which may drop what a prompt carried (T3 patch 0016).
+        // Its brief is as long as a real one, past the 10,000 characters Claude Code takes from one hook: over that the
+        // model gets a preview and a file's path (case claude-changed-brief-arrives-whole).
+        const longRules = `You are ${sentinel("W")}.\n${"Règle: 規則は守る — соблюдать.\n".repeat(700)}\nTAIL-W-END`;
         let main: string | null = null;
         const askMain = async (message: string, priority: string) => {
           const run = await rt.talk(
-            agentOn("W", { inForce: priority, isMainSession: true }),
+            agentOn("W", {
+              inForce: priority,
+              isMainSession: true,
+              rules: longRules,
+            }),
             main,
             message,
             () => undefined,
@@ -323,6 +330,11 @@ for (const provider of ["codex", "claude"] as const) {
       expect(warmOf(1)).not.toContain("WARM-SECOND");
       expect(warmOf(2)).toContain("MSG-W-1");
       expect(warmOf(2)).toContain("WARM-SECOND");
+      // Claude: the first brief in the system prompt, then the whole changed one with the prompt.
+      expect(
+        provider === "codex" || warmOf(2).split("TAIL-W-END").length === 3
+      ).toBe(true);
+      expect(warmOf(2)).not.toContain("persisted-output");
       expect(warmOf(3).split("WARM-SECOND")).toHaveLength(
         warmOf(2).split("WARM-SECOND").length
       );

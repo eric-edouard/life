@@ -1,11 +1,17 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 
-import { Settings } from "../../core/settings";
+import {
+  readSettings,
+  SETTINGS,
+  Settings,
+  writeSettings,
+} from "../../core/settings";
 import { SETUP_STEPS } from "../../wire/settings/setup-step-catalog";
 import {
   GOOGLE_UNCHECKED_WHY,
   googleMissingOf,
 } from "../integrations/integration-health";
+import * as unlockMac from "../platform/unlock-mac";
 import type { SetupStepFact, SetupStepFacts } from "./setup-steps";
 import {
   aiStepOf,
@@ -14,8 +20,8 @@ import {
   howFarBackStepOf,
   messagingStepOf,
   pendantStepsOf,
+  readSetupSteps,
   setupStepsOf,
-  unlockStepOf,
 } from "./setup-steps";
 
 // The setup steps: a stop is never told from a first try by guessing, and what couldn't be read is never "not set up".
@@ -146,15 +152,22 @@ test("setup-steps-backup: tested once one was made, broken when it stopped, neve
   ).toEqual({ state: "skipped", undo: { key: "backup", value: true } });
 });
 
-test("setup-steps-unlock: turned off is not broken; half of it missing is", () => {
-  const whole = { hasRule: true, isInstalled: true, trustedCode: "A" };
-  const none = { hasRule: false, isInstalled: false };
-  expect(unlockStepOf(true, whole).state).toBe("done");
-  expect(unlockStepOf(false, none).state).toBe("needed");
-  expect(unlockStepOf(true, { ...none, hasRule: true }).state).toBe("broken");
-  expect(unlockStepOf(true, { ...whole, pendingCode: "B" }).state).toBe(
-    "needed"
-  );
+test("setup-steps-unlock-paused: with half of it in the lock screen and his switch on, it is no step and nothing broken", async () => {
+  const was = readSettings();
+  writeSettings(SETTINGS, { ...was, host: { unlockFromPhone: true } });
+  const read = spyOn(unlockMac, "readUnlock").mockResolvedValue({
+    hasRule: true,
+    isInstalled: false,
+    isLocked: false,
+  });
+  try {
+    const ids = (await readSetupSteps()).map((s) => s.id);
+    expect(ids).toContain("backup");
+    expect(ids).not.toContain("unlock");
+  } finally {
+    read.mockRestore();
+    writeSettings(SETTINGS, was);
+  }
 });
 
 test("setup-steps-pendant: no pendant hides its voice steps; a silent voice server is unknown", () => {

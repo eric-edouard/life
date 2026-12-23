@@ -1,3 +1,4 @@
+import LifeNavigation
 import LifeUI
 import SwiftUI
 
@@ -14,6 +15,9 @@ struct SettingsPageScaffold<Content: View>: View {
     @ViewBuilder let content: Content
 
     @State private var isTitleAway = false
+    /// A field on this page has the software keyboard: the pill gives it the room.
+    @State private var isTypingHere = false
+    @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
 
     var body: some View {
         ScrollView {
@@ -52,7 +56,21 @@ struct SettingsPageScaffold<Content: View>: View {
             }
         }
         .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) {
-            if let ask { AskForChangePill(ask: ask) }
+            if let ask, !isTypingHere { AskForChangePill(ask: ask) }
         }
+        // Read as the keyboard comes, so closing the pill's own sheet, its keyboard still up, never hides the pill.
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { notice in
+            let end = notice.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
+            let hasKeys = end.map { KeyboardNotice.hasKeys(end: $0, screen: (notice.object as? UIScreen)?.bounds) }
+            setTyping(hasKeys == true && door?.isSettingsUncovered != false)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            setTyping(false)
+        }
+    }
+
+    private func setTyping(_ isTyping: Bool) {
+        guard isTyping != isTypingHere else { return }
+        Motion.animate(Motion.keyboard) { isTypingHere = isTyping }
     }
 }
