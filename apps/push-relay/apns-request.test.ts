@@ -261,9 +261,18 @@ test("a voice ask's state reads on a phone and from a computer of either side of
   const end = older("end");
   expect((end["dismissal-date"] ?? 0) - end.timestamp).toBe(900);
 
-  // Too long to say twice within Apple's 4 KB: today's alone.
+  // Too long to say twice within Apple's 4 KB: the keys of the app as old as the computer alone.
   const long = stateOf("ค".repeat(300));
   expect(sentOf(long)["content-state"]).toEqual(long.state);
+  if (!("heyLife" in long.state.lead)) {
+    throw new Error("a voice ask leads as one");
+  }
+  const longOld = long.state.lead.heyLife.state;
+  expect(
+    sentOf({ event: "update", kind: "heyLife.activity", state: longOld })[
+      "content-state"
+    ]
+  ).toEqual(longOld);
   expect(Buffer.byteLength(apnsRequestOf(long, APP_TOPIC).body)).toBeLessThan(
     4096
   );
