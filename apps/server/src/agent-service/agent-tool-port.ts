@@ -2,6 +2,7 @@ import {
   AGENT_TOOL_PORT,
   MAIN_SESSION_PATH,
   PROVIDER_SETUP_PATH,
+  T3_OWNER_PAIRING_PATH,
 } from "../host/connector/connector-http";
 import { mainSessionFetch } from "./main-session/main-session-requests";
 import { agentToolRequestHandler } from "./registered-agent-tools/agent-tool-server";
@@ -9,7 +10,6 @@ import {
   t3OwnerPairingFetch,
   t3ProviderSetupFetch,
 } from "./runtimes/t3/t3-requests";
-import { T3_OWNER_PAIRING_PATH } from "./runtimes/t3/t3-tool-wire";
 import type { AgentService } from "./store/agent-service-writes";
 
 // The one port the agent service listens on, on loopback only, and who answers each path. Admission is the handler's

@@ -68,10 +68,6 @@
       "name": "Account setup failure reports",
       "description": "Reports a failed provider sign-in or update once, if the owner shares error reports."
     },
-    "apps/server/src/agent-service/runtimes/t3/t3-tool-wire.ts": {
-      "name": "T3 pairing path",
-      "description": "Defines the path where the owner's T3 app asks for a pairing credential."
-    },
     "apps/server/src/agent-service/runtimes/t3/t3-turn.ts": {
       "name": "Single T3 turn execution",
       "description": "Starts one turn on a T3 thread, follows its run and delegated tasks, then cleans up."

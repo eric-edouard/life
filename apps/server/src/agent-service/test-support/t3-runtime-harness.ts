@@ -32,8 +32,6 @@ export function fakeT3Runtime(
     refuseDispatch?: (c: Record<string, unknown>) => boolean;
     /** T3 refuses the turn's instructions (a later revision held, or no host channel). */
     refuseInstructions?: boolean;
-    /** What a thread's projection adds (its lineage, the tasks it delegated). */
-    threads?: Record<string, Pick<T3Projection, "subagents" | "thread">>;
     /** Override the post-turn prompt-suggestion wait timeout in ms. */
     promptSuggestionWaitMs?: number;
     /** Override how long the read that keeps a session warm may take. */
@@ -160,7 +158,6 @@ export function fakeT3Runtime(
                 type: "user_message",
               },
             ],
-            ...o.threads?.[threadId],
           });
     },
     refreshProvider: (instanceId) => {

@@ -151,10 +151,11 @@ another is refused by `delegationRefusalOf`, as is any task from a child thread 
 on or not (its instructions, and the hook beside each `delegate_task` result, say a task still running at the turn's
 end is stopped and its result lost), never in a linked environment (an `environmentId` set, or a `target` the guard
 can't read: it would leave the Mac). The child thread
-is T3's: it gets no agent instructions, the same send guard on every call, and Life's tools only by a key of its own:
-T3's MCP gateway (patch 0015) admits a thread only when T3's own record (its `subagent` lineage and its parent's task
-row) shows the live turn's own run made it, and Life's server answers it under a key bound to that turn's power and
-revoked with it (`issueChildTurnCredential`); nothing under a later turn. Life's Stop reaches every descendant
+is T3's: it gets no agent instructions, the same send guard on every call, and Life's tools only through T3's MCP gateway
+(patch 0015): it admits a thread only when T3's own record (its `subagent` lineage and its parent's task row) shows the
+live turn's own run made it, then sends the turn's key, which the child never sees, with `x-t3-child-thread`, and Life's
+server makes the child's own key from it, bound to that turn's power and revoked with it (`issueChildTurnCredential`);
+nothing under a later turn. Life's Stop reaches every descendant
 (T3's `stopDelegatedTasks`). A turn stays open until every task its runs delegated has delivered its result: T3 brings
 each result to the root thread as a new run, which Life follows as the same turn (its key armed, its usage and tool calls
 counted in the turn's spending stop), and the turn ends once a run ends with no task still owing one (T3's task status and
