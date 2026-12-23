@@ -3633,5 +3633,11 @@
     "before": ["1"],
     "key": "refusal:Not done: no matter ${c.ref} with a goal.",
     "ruling": "The owner, 23 Dec 2026: \"I don't use my inbox by the way. The inbox is two days old and it's gonna be nuked.\" Starting a new matter's offer is gone with the Inbox."
+  },
+  {
+    "after": null,
+    "before": ["60000"],
+    "key": "const:PORTALS_FRESH_MS",
+    "ruling": "The owner, 23 Dec 2026: \"No, just ship that. We're good to go. Let's go.\", on the group chat fix (#4977), told that a new private chat could show apart from its person and that this was being fixed (#5166). The cause was this 60 s: a bridge's chats are now read again when its database changes."
   }
 ]
