@@ -78,15 +78,16 @@ class SyncSwitch(
         askPermissions()
     }
 
-    /** Whether Nearby devices was granted; `isForGood`: Android asks no more. Refused, sync is off in Life too. */
-    fun answered(isGranted: Boolean, isForGood: Boolean = false) {
+    /** Whether Nearby devices was granted; `isForGood`: Android asks no more. Refused, sync is off in Life too; closed with
+     * no answer (`isClosed`), nothing changes. */
+    fun answered(isGranted: Boolean, isForGood: Boolean = false, isClosed: Boolean = false) {
         access = when {
             isGranted -> NearbyAccess.Allowed
             isForGood -> NearbyAccess.Refused
             else -> NearbyAccess.NotAsked
         }
         if (!isGranted) pendant.isOnToLook = false
-        hold(isGranted)
+        if (!isClosed) hold(isGranted)
     }
 
     /** Back in the app. */
@@ -156,7 +157,10 @@ class SyncSwitch(
             )
             permissions = activity.registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
                 val isGranted = nearbyDevices.all { name -> it[name] == true }
-                sync.answered(isGranted, store.refusals.isForGood(ASKED, isGranted, activity.shouldShowRequestPermissionRationale(ASKED)))
+                val isExplained = activity.shouldShowRequestPermissionRationale(ASKED)
+                val isForGood = store.refusals.isForGood(ASKED, isGranted, isExplained)
+                // Android explains after a refusal and never after a question he closed.
+                sync.answered(isGranted, isForGood, isClosed = !isGranted && !isForGood && !isExplained)
             }
             activity.lifecycle.addObserver(LifecycleEventObserver { _, event ->
                 if (event == Lifecycle.Event.ON_START) cameForward(activity, store)

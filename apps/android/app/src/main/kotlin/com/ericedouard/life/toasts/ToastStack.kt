@@ -16,6 +16,9 @@ data class ToastStack<C>(
     /** Older ones wait for room, their time not started. */
     val shown: List<Entry<C>> get() = entries.take(MOST_SHOWN)
 
+    /** From the top down: what stands first, over the room the page leaves it, then news over the page. */
+    val drawn: List<Entry<C>> get() = shown.sortedBy { it.millis != null }
+
     fun holds(subject: String) = entries.any { it.subject == subject }
 
     /** Whether it stays until withdrawn. */

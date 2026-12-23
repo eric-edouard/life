@@ -55,14 +55,14 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** Every toast, under the top bar, newest first: news over the page, a standing one in the room the page leaves it
- * (`ToastRoom`). A touch beside one reaches the page. */
+/** Every toast, under the top bar: a standing one in the room the page leaves it (`ToastRoom`), news under it over the
+ * page, newest first. A touch beside one reaches the page. */
 @Composable
 fun ToastHost(toasts: Toasts, modifier: Modifier = Modifier) {
     Column(
         modifier.padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        toasts.stack.shown.forEach { entry ->
+        toasts.stack.drawn.forEach { entry ->
             key(entry.id) {
                 Box(Modifier.onSizeChanged { toasts.drawn(entry.subject, it.height) }.padding(bottom = 8.dp)) { ToastView(entry, toasts) }
             }
