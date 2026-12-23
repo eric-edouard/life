@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import { afterEach, beforeEach, expect, jest, spyOn, test } from "bun:test";
 import {
   chmodSync,
   mkdtempSync,
@@ -18,7 +18,11 @@ import { expectWire } from "../../test-data/connector/wire-fixture";
 import { startGoogleSignIn } from "../setup/google-phone-sign-in";
 import type { PhoneSignInDeps } from "../setup/phone-sign-in";
 import { createPhoneSignIn } from "../setup/phone-sign-in";
-import { callbackOf, redirectOf } from "../setup/sign-in-redirect";
+import {
+  callbackOf,
+  deliverRedirect,
+  redirectOf,
+} from "../setup/sign-in-redirect";
 import type { Admitted } from "./auth";
 import { computerSignInRoutes } from "./computer-sign-in-routes";
 import * as macLink from "./mac-link";
@@ -263,6 +267,131 @@ test("computer-sign-in-redirect: only an https page redirecting to loopback with
     expect(callbackOf(redirect, `${at}?${query}`)).toBeNull();
   }
 });
+
+test("computer-sign-in-abandoned: a sign-in nobody finishes is ended when it lapses", async () => {
+  jest.useFakeTimers();
+  try {
+    await createPhoneSignIn(deps).start({ account: "codex", what: "agents" });
+    asked.length = 0;
+    jest.advanceTimersByTime(10 * MIN);
+    expect(asked).toEqual(["cancel-sign-in"]);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test("computer-sign-in-two-starts: the second ends the first before asking for its own", async () => {
+  const signIn = createPhoneSignIn(deps);
+  asked.length = 0;
+  const ask = { account: "codex", what: "agents" } as const;
+  await Promise.all([signIn.start(ask), signIn.start(ask)]);
+  expect(asked).toEqual(["sign-in", "cancel-sign-in", "sign-in"]);
+});
+
+/** A sign-in that never shows its page, and only its first reply names the flow. */
+const pageless = (isReadable: boolean) => {
+  const ops: string[] = [];
+  const signIn = createPhoneSignIn({
+    ...deps,
+    providers: (body) => {
+      const { op } = z.object({ op: z.string() }).parse(JSON.parse(body));
+      ops.push(op);
+      if (op === "sign-in-state" && !isReadable) {
+        return Promise.reject(new Error("away"));
+      }
+      const flow = op === "sign-in" ? { flowId: "f" } : {};
+      return Promise.resolve({
+        json: { ...flow, phase: "starting" },
+        kind: "done",
+      });
+    },
+  });
+  return { ops, signIn };
+};
+
+test("computer-sign-in-no-page: a start that never shows its page leaves no flow open", async () => {
+  const { ops, signIn } = pageless(true);
+  expect(await signIn.start({ account: "codex", what: "agents" })).toEqual({
+    atComputer: true,
+  });
+  expect(ops.at(-1)).toBe("cancel-sign-in");
+});
+
+test("computer-sign-in-unreadable: a state that can't be read leaves no flow open", async () => {
+  const { ops, signIn } = pageless(false);
+  await expect(
+    signIn.start({ account: "codex", what: "agents" })
+  ).rejects.toThrow("away");
+  expect(ops.at(-1)).toBe("cancel-sign-in");
+});
+
+test("computer-sign-in-slow-program: a code it already holds is never sent twice, and slowness is no failure", async () => {
+  const hits: string[] = [];
+  const slow = Bun.serve({
+    fetch: () => {
+      hits.push("127.0.0.1");
+      return Promise.withResolvers<Response>().promise;
+    },
+    hostname: "127.0.0.1",
+    port: 0,
+  });
+  const other = Bun.serve({
+    fetch: () => {
+      hits.push("::1");
+      return new Response("done");
+    },
+    hostname: "::1",
+    port: slow.port,
+  });
+  try {
+    await deliverRedirect(
+      new URL(`http://localhost:${slow.port}/c?code=1`),
+      200
+    );
+    expect(hits).toEqual(["127.0.0.1"]);
+  } finally {
+    await slow.stop(true);
+    await other.stop(true);
+  }
+});
+
+test.skipIf(process.platform === "win32")(
+  "computer-sign-in-other-account: a sign-in with another address says so, without quoting gog",
+  async () => {
+    const dir = mkdtempSync(join(tmpdir(), "life-fake-gog-"));
+    const path = process.env.PATH;
+    writeFileSync(
+      join(dir, "gog"),
+      `#!/bin/sh
+echo "Visit this URL to authorize:" >&2
+echo "https://accounts.example.test/auth?redirect_uri=http%3A%2F%2F127.0.0.1%3A50244%2Foauth2%2Fcallback&state=${STATE}" >&2
+read -r pasted
+echo "exchange code: authorized as bea@example.test, expected ana@example.test" >&2
+exit 1
+`
+    );
+    chmodSync(join(dir, "gog"), 0o700);
+    process.env.PATH = `${dir}${delimiter}${path ?? ""}`;
+    try {
+      const google = await startGoogleSignIn("ana@example.test", {
+        run: () =>
+          Promise.resolve({
+            code: 0,
+            stderr: "",
+            stdout: JSON.stringify({ clients: [{ client: "life" }] }),
+          }),
+      });
+      await expect(
+        google.finish("http://127.0.0.1:50244/oauth2/callback?code=1")
+      ).rejects.toThrow(
+        /^You signed in with another Google account\. Choose the address you typed\.$/u
+      );
+    } finally {
+      process.env.PATH = path;
+      rmSync(dir, { force: true, recursive: true });
+    }
+  }
+);
 
 test.skipIf(process.platform === "win32")(
   "computer-sign-in-google: gog takes the page's end on stdin, never as an argument",

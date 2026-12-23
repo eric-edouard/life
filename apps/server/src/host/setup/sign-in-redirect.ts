@@ -74,7 +74,7 @@ export function callbackOf(
 }
 
 /** One GET of `url` on the loopback address `address`, under its own `Host`; no proxy sees it (`node:http`). */
-const getOn = (address: string, url: URL) =>
+const getOn = (address: string, url: URL, timeout: number) =>
   new Promise<{ location?: string; status: number }>((resolve, reject) => {
     const request = get(
       {
@@ -82,7 +82,7 @@ const getOn = (address: string, url: URL) =>
         host: address,
         path: `${url.pathname}${url.search}`,
         port: url.port,
-        timeout: DELIVER_MS,
+        timeout,
       },
       (response) => {
         response.resume();
@@ -92,18 +92,26 @@ const getOn = (address: string, url: URL) =>
         });
       }
     );
+    // The program has the code and is slow: its sign-in's state says how it ended, so no failure here.
     request.on("timeout", () => {
-      request.destroy(new Error("timeout"));
+      resolve({ status: 0 });
+      request.destroy();
     });
     request.on("error", reject);
   });
 
-/** `url`, on `127.0.0.1`, else `::1`: a program that listens on "localhost" may hold either. */
-const getLoopback = async (url: URL) => {
+/** `url`, on `127.0.0.1`, else `::1`: a program that listens on "localhost" may hold either. A code is sent once. */
+const getLoopback = async (url: URL, timeout: number) => {
   try {
-    return await getOn("127.0.0.1", url);
-  } catch {
-    return await getOn("::1", url);
+    return await getOn("127.0.0.1", url, timeout);
+  } catch (error) {
+    if (
+      !(error instanceof Error && "code" in error) ||
+      error.code !== "ECONNREFUSED"
+    ) {
+      throw error;
+    }
+    return await getOn("::1", url, timeout);
   }
 };
 
@@ -111,10 +119,13 @@ const getLoopback = async (url: URL) => {
  * Hands `callback` to the program waiting for it on this computer, as his browser would have: its own redirects back to
  * the same port are followed (Codex ends its sign-in on a second page), any other is left alone.
  */
-export async function deliverRedirect(callback: URL): Promise<void> {
+export async function deliverRedirect(
+  callback: URL,
+  timeout = DELIVER_MS
+): Promise<void> {
   let url = callback;
   for (let hop = 0; hop <= REDIRECT_HOPS; hop += 1) {
-    const answer = await getLoopback(url);
+    const answer = await getLoopback(url, timeout);
     const next = URL.parse(answer.location ?? "", url);
     if (
       answer.status < FIRST_REDIRECT ||

@@ -4,6 +4,8 @@ import { z } from "zod";
 
 import { clock, MIN } from "../../core/clock";
 import { readGoogleAccounts } from "../../core/gog";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import { notDone } from "../../core/refused";
 import { readOwner } from "../../memory/identity/read-truth";
 import { callProviderSetup } from "../connector/provider-setup-call";
@@ -71,11 +73,13 @@ interface Open {
   cancel: () => Promise<void>;
   finish: (callback: URL) => Promise<void>;
   id: string;
+  /** Ends it when nothing else does: gog waits on its stdin whatever its `--timeout`. */
+  lapse: ReturnType<typeof setTimeout>;
   redirect: SignInRedirect;
 }
 
 /** A sign-in just begun, its page still to be opened. */
-type Started = Omit<Open, "at" | "id"> & { url: string };
+type Started = Omit<Open, "at" | "id" | "lapse"> & { url: string };
 
 export type SignInAsk =
   | { address: string; what: "google" }
@@ -86,12 +90,13 @@ export type SignInStart = { flow: string; url: string } | { atComputer: true };
 export function createPhoneSignIn(overrides: Partial<PhoneSignInDeps> = {}) {
   const deps = { ...DEPS, ...overrides };
   let open: Open | undefined;
-  /** Counts starts: a slow one that another overtook never becomes the open sign-in. */
-  let started = 0;
+  /** Starts run one after another: the server gives two at once the same flow, so one must end before the next. */
+  let last: Promise<unknown> = Promise.resolve();
 
   const close = async () => {
     const was = open;
     open = undefined;
+    clearTimeout(was?.lapse);
     await was?.cancel();
   };
 
@@ -124,28 +129,37 @@ export function createPhoneSignIn(overrides: Partial<PhoneSignInDeps> = {}) {
   };
 
   const startAgents = async (account: string): Promise<Started | null> => {
-    const step = await follow(
-      account,
-      Step.parse(await askProviders({ instanceId: account, op: "sign-in" })),
-      PAGE_LOOKS,
-      (s) =>
-        ENDED.has(s.phase) ||
-        s.url !== undefined ||
-        s.userCode !== undefined ||
-        s.fields !== undefined ||
-        s.terminal === true
+    const first = Step.parse(
+      await askProviders({ instanceId: account, op: "sign-in" })
     );
+    let { flowId } = first;
     const cancel = async () => {
-      if (step?.flowId !== undefined) {
+      if (flowId !== undefined) {
         await deps.providers(
           JSON.stringify({
-            flowId: step.flowId,
+            flowId,
             instanceId: account,
             op: "cancel-sign-in",
           })
         );
       }
     };
+    let step: Step | null;
+    try {
+      step = await follow(account, first, PAGE_LOOKS, (s) => {
+        flowId = s.flowId ?? flowId;
+        return (
+          ENDED.has(s.phase) ||
+          s.url !== undefined ||
+          s.userCode !== undefined ||
+          s.fields !== undefined ||
+          s.terminal === true
+        );
+      });
+    } catch (error) {
+      await cancel();
+      throw error;
+    }
     const url = step?.url;
     const redirect =
       url === undefined || step?.userCode !== undefined
@@ -192,6 +206,28 @@ export function createPhoneSignIn(overrides: Partial<PhoneSignInDeps> = {}) {
     };
   };
 
+  const begin = async (ask: SignInAsk): Promise<SignInStart> => {
+    await close();
+    const next =
+      ask.what === "google"
+        ? await startGoogle(ask.address)
+        : await startAgents(ask.account);
+    if (next === null) {
+      return { atComputer: true };
+    }
+    const { url, ...flow } = next;
+    const id = randomUUID();
+    const lapse = setTimeout(() => {
+      if (open?.id === id) {
+        close().catch((error: unknown) => {
+          log("run.error", { ...errorOf(error), step: "sign-in.lapse" });
+        });
+      }
+    }, OPEN_MS);
+    open = { ...flow, at: deps.now(), id, lapse };
+    return { flow: id, url };
+  };
+
   return {
     /** The AI accounts that need a sign-in, and the Google address this computer already knows. */
     async offer() {
@@ -210,24 +246,10 @@ export function createPhoneSignIn(overrides: Partial<PhoneSignInDeps> = {}) {
       };
     },
 
-    async start(ask: SignInAsk): Promise<SignInStart> {
-      started += 1;
-      const mine = started;
-      await close();
-      const next =
-        ask.what === "google"
-          ? await startGoogle(ask.address)
-          : await startAgents(ask.account);
-      if (next === null) {
-        return { atComputer: true };
-      }
-      const { url, ...flow } = next;
-      if (mine !== started) {
-        await flow.cancel();
-        throw notDone(NO_LONGER_OPEN);
-      }
-      open = { ...flow, at: deps.now(), id: randomUUID() };
-      return { flow: open.id, url };
+    start(ask: SignInAsk): Promise<SignInStart> {
+      const mine = last.then(() => begin(ask));
+      last = mine.catch(() => null);
+      return mine;
     },
 
     /** Where his phone caught the page's end. A wrong address leaves the sign-in open; the right one is used once. */
@@ -241,6 +263,7 @@ export function createPhoneSignIn(overrides: Partial<PhoneSignInDeps> = {}) {
         throw notDone(NOT_THIS_SIGN_IN);
       }
       open = undefined;
+      clearTimeout(was.lapse);
       await was.finish(callback);
     },
 
