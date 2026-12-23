@@ -70,6 +70,18 @@ What to get right:
 | How often | As he said. No cap | Once, unless something changed |
 | Stops | On his word, or when done | When it no longer matters |
 
+### A real alarm
+
+The owner, 23 Dec, on alarms that ring through silent mode and Focus for "leave now" or a flight: "this is actually really good".
+
+A reminder can ring as a **notification** (the default) or as an **alarm**. Apple's AlarmKit (iOS 26, every iPhone Life supports) rings full screen through silent mode and Focus, on the Watch too, with Stop and one button of ours.
+
+- **Who chooses:** the main session, from his words ("wake me", "don't let me miss it", "alarm"). When missing it would cost him dearly and he said nothing, Life offers it in its answer: "Want this one as a real alarm?" Never on its own: Life's own alerts don't override silent mode.
+- **Its buttons:** Done, and Later in a few minutes. Own words stay in the notification and the chat.
+- **Permission:** iOS asks once, at the first alarm, not at setup. Refused: it rings as a notification and Life says so.
+- **Limits:** a set time or a countdown, repeating by weekday only. "Woof every minute" stays a notification. Exact times only: a place or something said can't start one.
+- **"The flight changed":** the alarm already on the phone has to be moved. Whether the notification service or a background push may do that is unknown. **Test it on his iPhone first.** If not, a change while the app is closed sends a normal notification that opens Life, which moves the alarm, and Life never says "alarm moved" before the phone confirms.
+
 ### With Settings
 
 The owner, 23 Dec: he likes the choices in Settings and wants the two to play well. They stay as they are; nothing here adds a setting. **Interruptions** says what may ring. **Automation** says what Life may work on alone. A reminder he asked for is neither: it always rings, at every level of both.
@@ -152,10 +164,10 @@ The rules change in the same PR as the power: `agent-service.md` (a saved meanin
 Each PR is something he can use.
 
 1. **Timed reminders.** The record; set, change, stop and list in the chat; rung by code; the entry in the thread; Done and Later. Replaces "remind me" going to a to-do app.
-2. **The iPhone rings by itself**, computer off. Before the judged ones: it is what keeps the promise.
+2. **The iPhone rings by itself**, computer off, as a notification or a real alarm. Before the judged ones: it is what keeps the promise.
 3. **Judged wakes.** Places, people, messages, payments, speech, "already done?", on the agents' existing waits. "Tell now" is one more outcome of the half-hourly pass that already prepares the first message, not a new pass.
 4. **Meaning waits**, through the observer: one field on the same wait, so his agents get it too.
-5. **Android alarms.**
+5. **Android alarms**, ordinary and through silent mode.
 
 The approved design is drawn right after 1, as its own PR. Overlap to watch: #4918 and #4873 (first message), #4735, #4908, and the Android thread and notification PRs.
 
@@ -163,6 +175,7 @@ The approved design is drawn right after 1, as its own PR. Overlap to watch: #49
 
 - Nine real sentences work end to end on his phone: once, daily, every minute, a place, a person, "once a month at a good moment", something with a deadline, something benign. A ninth waits for something said out loud ("when the plumber mentions the invoice, remind me to send the photos"), once with the exact words and once in other words and another language. A sentence with the same words and the opposite meaning wakes nothing.
 - All of it works on an install with no to-do list connected.
+- "Wake me at 6 for the flight" rings on a silent, locked iPhone in Focus, with the computer off.
 - A reminder rings on time with the computer off.
 - One that is already done doesn't ring when the phone can be reached (from PR 3: a judged look shortly before an exact time).
 - Three waiting at once: each answered from its notification, none mixed up.
