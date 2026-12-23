@@ -70,13 +70,20 @@ export function portalOf(
   now = clock().getTime(),
   bridges = BRIDGES
 ) {
-  const kept = portalReads.get(bridge);
+  const key = `${bridges}/${bridge}`;
+  const kept = portalReads.get(key);
   if (kept && now - kept.at < PORTALS_FRESH_MS) {
     return kept.rooms.get(room);
   }
   const rooms = new Map(portalRowsOf(bridge, bridges));
-  portalReads.set(bridge, { at: now, rooms });
+  portalReads.set(key, { at: now, rooms });
   return rooms.get(room);
+}
+
+/** Whether the bridge's own record names a room a group: a portal with no one other person. False for a 1:1, and for a room it has no portal for. */
+export function isPortalGroup(bridge: string, room: string, bridges = BRIDGES) {
+  const portal = portalOf(bridge, room, undefined, bridges);
+  return portal !== undefined && (portal.other ?? "") === "";
 }
 
 /** A bridge's portals by room; none from one that can't be read: its chats open at the app's root, and a page is still read. */
@@ -173,6 +180,7 @@ export const bridgedSource = (network: Network): Descriptor => {
       isBridgeAdded(name)
         ? [...ghostPicturesOf(name), ...chatPicturesOf(name)]
         : [],
+    isPortalGroup: (room) => isPortalGroup(name, room),
     portalHandleOf: (room) => portalOf(name, room)?.other ?? undefined,
     ...(network.reach ? { reach: network.reach } : {}),
     read: (since, before) => readBridged(network, since, before),

@@ -8,8 +8,9 @@ import type { SourceEvent } from "../../records/source";
 import type { NetworkMarks, ReadThrough } from "../../wire/chat-message";
 import { NO_NETWORK_MARKS } from "../../wire/chat-message";
 import { archivedMessageId } from "../archive/archived";
-import { withHomeserver } from "../matrix/matrix-homeserver";
+import { BRIDGES, withHomeserver } from "../matrix/matrix-homeserver";
 import { isBridgeAdded } from "../matrix/matrix-login";
+import { portalOf } from "./bridged";
 import { bridgeContextOf } from "./bridged-copy";
 import { bridgedHandleOf } from "./bridged-details";
 
@@ -80,6 +81,34 @@ export function readRoomMembers(
   return members;
 }
 
+/**
+ * Whether a bridged room is a group, from `members`, its people but him. The bridge's own portal decides. A room the
+ * bridge has no portal for never counts as 1:1 by that count alone: its one member must also be who the chat is named
+ * after, as a bridge titles a 1:1.
+ */
+export function isBridgedGroup(
+  bridge: string,
+  archive: Database,
+  chat: string,
+  members: readonly string[],
+  bridges = BRIDGES
+) {
+  const portal = portalOf(bridge, chat, undefined, bridges);
+  if (portal !== undefined) {
+    return (portal.other ?? "") === "";
+  }
+  const [only, ...others] = members;
+  if (only === undefined || others.length > 0) {
+    return only !== undefined;
+  }
+  const isNamedAfter = archive
+    .query(
+      "select 1 from messages where chat = ? and sender = ? and fromMe = 0 and senderName = chatName limit 1"
+    )
+    .get(chat, only);
+  return isNamedAfter === null;
+}
+
 /** The network's own marks on a room, from his account data: favourite (pinned), low priority (archived), marked unread, a muting push rule. */
 function networkMarksOf(
   hs: Database,
@@ -135,7 +164,8 @@ export function readBridgedThrough(
   bridge: SourceEvent["source"],
   archive: Database,
   synapse: string,
-  chats: string[]
+  chats: string[],
+  bridges = BRIDGES
 ) {
   const through = new Map<string, ReadThrough>(
     chats.map((chat) => [
@@ -197,7 +227,13 @@ export function readBridgedThrough(
         const read = receipts?.all(chat, his) ?? [];
         const hisRead = read.findLast((r) => r.isHis);
         const theirRead = read.findLast((r) => !r.isHis);
-        const isGroup = (rooms.get(chat)?.length ?? 0) > 1;
+        const isGroup = isBridgedGroup(
+          bridge,
+          archive,
+          chat,
+          rooms.get(chat) ?? [],
+          bridges
+        );
         const n = unread?.get(chat, his)?.n;
         through.set(chat, {
           delivered: null,
