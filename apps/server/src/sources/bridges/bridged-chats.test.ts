@@ -1,5 +1,6 @@
+import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -314,7 +315,7 @@ test("the list: each chat once with its newest message, newest incoming and memb
   const db = openBridged("line", archive);
   db.run(
     `insert into messages (id, eventId, chat, chatName, sender, senderName, fromMe, at, type, text, deleted, seenAt)
-     values (1, 'export:1', 'export-chat', '\u202BOld Ana\u202C', 'ana_old', 'Ana', 0, ?, 'm.text', 'from the export', 0, ?)`,
+     values (1, 'export:1', 'export-chat', '\u202BOld Ana\u202C', 'ana_old', '\u202BOld Ana\u202C', 0, ?, 'm.text', 'from the export', 0, ?)`,
     [at(0), at(0)]
   );
   db.close();
@@ -338,6 +339,62 @@ test("the list: each chat once with its newest message, newest incoming and memb
       })
       .map((c) => c.chat)
   ).toEqual(["export-chat"]);
+});
+
+/** A LINE bridge whose one portal is `ROOM`, naming `other` as the person of a 1:1, or no one for a group. */
+function bridgeWithPortal(other: string | null) {
+  const bridges = mkdtempSync(join(tmpdir(), "bridges-"));
+  mkdirSync(join(bridges, "line"));
+  const db = new Database(join(bridges, "line", "line.db"));
+  db.run("create table ghost (bridge_id text, id text, identifiers text)");
+  db.run(
+    "create table portal (bridge_id text, id text, mxid text, other_user_id text)"
+  );
+  db.run("insert into portal values ('line', 'c1', ?, ?)", [ROOM, other]);
+  db.close();
+  return bridges;
+}
+
+test("bridged-group-left-with-one: a group whose other members are gone but one stays a group, by the bridge's record; a 1:1 stays 1:1; a room without a record is 1:1 only when named after that one", () => {
+  const { archive, copy, hs, synapse, text } = setUp();
+  text("hi");
+  const mine = text("mine", ME);
+  copy();
+  hs.run(
+    "create table receipts_linearized (stream_id integer, room_id text, receipt_type text, user_id text, event_id text)"
+  );
+  hs.run("insert into receipts_linearized values (1, ?, 'm.read', ?, ?)", [
+    ROOM,
+    ANA,
+    mine,
+  ]);
+  const read = (bridges: string) => {
+    const reads = bridgedMessaging(networkNamed("line"), {
+      archive,
+      bridges,
+      synapse,
+    });
+    const [chat] = reads.chatList(new Date(0));
+    return {
+      isGroup: chat?.isGroup,
+      members: chat?.members,
+      theirs: reads.readThrough([ROOM]).get(ROOM)?.theirs,
+    };
+  };
+  const rename = (name: string) => {
+    const db = openBridged("line", archive);
+    db.run("update messages set chatName = ?", [name]);
+    db.close();
+  };
+  const noRecord = () => mkdtempSync(join(tmpdir(), "bridges-"));
+  const group = { isGroup: true, members: ["u1"], theirs: null };
+  const direct = { isGroup: false, members: ["u1"], theirs: idOf(2) };
+
+  expect(read(bridgeWithPortal(null))).toEqual(group);
+  expect(read(noRecord())).toEqual(direct);
+  rename("Trip");
+  expect(read(bridgeWithPortal("u1"))).toEqual(direct);
+  expect(read(noRecord())).toEqual(group);
 });
 
 test("bridged-pre-chat-tables-archive: an archive no copier reopened since it learned stickers, reactions and details reads them as empty", () => {

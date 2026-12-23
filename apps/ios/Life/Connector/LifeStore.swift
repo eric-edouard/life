@@ -550,8 +550,13 @@ final class LifeStore {
         } == .succeeded
     }
 
-    func refreshInstructions() async {
-        await read(instructionsStore) { [api] in try await api.readInstructions(history: true, ifNot: $0) }
+    func refreshInstructions() async { _ = await rereadInstructions() }
+
+    /// The instructions read again; false when Life didn't answer, so what is held may be old.
+    func rereadInstructions() async -> Bool {
+        await read(instructionsStore) { [api] in
+            try await api.readInstructions(history: true, ifNot: $0)
+        } == .succeeded
     }
 
     func refreshRegisteredAgents() async {

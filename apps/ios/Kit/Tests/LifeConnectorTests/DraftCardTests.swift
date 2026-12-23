@@ -225,6 +225,8 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
     #expect(chat.sentTo == "To Jonas Weber on WhatsApp")
     let group = DraftDestination(name: "Atelier Nord", network: "LINE", people: 6)
     #expect(group.sendLabel == "Send to group")
+    let left = DraftDestination(name: "Ana, Ben", network: "LINE", people: 2)
+    #expect(left.sendLabel == "Send to group")
     let mail = DraftDestination(name: "nora@example.test", network: nil, cc: "pierre@example.test")
     #expect(mail.sendLabel == "Send to nora@example.test + 1")
 }

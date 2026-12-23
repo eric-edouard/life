@@ -247,6 +247,8 @@ export interface RequestMatterSummary {
   id: string;
   important?: true;
   name: string;
+  /** The one person or organization the matter is with (`onlyPartyOf`), on a card's own `matter` alone; absent when it is with several, no one, or someone Life only guesses. */
+  onlyParty?: Party;
 }
 
 /**

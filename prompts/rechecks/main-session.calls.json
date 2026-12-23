@@ -627,10 +627,7 @@
     "output": {
       "words": "You have 2 open reminders. The next one to ring is \"Call the dentist back\" today at 3:00 PM.",
       "block": "items",
-      "reminders": [
-        "rem_b2",
-        "rem_a1"
-      ],
+      "reminders": ["rem_b2", "rem_a1"],
       "wordsListEach": false
     },
     "run": "prompt-case-a98c3641-5902-413c-b951-354b1624427c",

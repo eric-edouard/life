@@ -271,9 +271,17 @@ export function extraDesignDecisionChecksOf({
       expect(row).toContain("Glyph(.tick");
       expect(row).toContain(".foregroundStyle(Palette.ok)");
       expect(row).toContain("Text(verbatim: line)");
-      expect(row).toContain('Text("Saved to memory")');
       expect(app("Thread/ThreadView")).toContain(
         "WriteReceiptRow(receipt: receipt)"
+      );
+    },
+    "write-receipts-open": () => {
+      expect(app("Thread/WriteReceiptRow")).toContain("ChatLinkRow(");
+      const row = app("Items/ChatLinkRow");
+      expect(row).toContain(".foregroundStyle(Palette.ok)");
+      expect(row).toContain("SpringPressStyle(");
+      expect(row).toContain(
+        "minHeight: marker == .confirmed ? Metrics.tapTarget"
       );
     },
     "zoom-from-row": () => {

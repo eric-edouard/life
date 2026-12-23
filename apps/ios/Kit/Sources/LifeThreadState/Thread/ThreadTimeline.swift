@@ -85,6 +85,13 @@ public struct ThreadTimeline {
     /// spoken wake, which draws nothing.
     public var lastRead: Int? { lines.lastIndex { !$0.isSpokenWake && !$0.isUnderItsQuestions } }
 
+    /// Where what is drawn starts: at `oldest`; once that line left the thread (a request answered, rings together), at the
+    /// first one still drawn, so what he reads stays; else at the newest `count`.
+    public func firstDrawn(from oldest: UUID?, count: Int, isDrawn: (UUID) -> Bool) -> Int {
+        lines.firstIndex { $0.turnID == oldest } ?? lines.firstIndex { isDrawn($0.turnID) }
+            ?? max(0, lines.count - count)
+    }
+
     public init(
         entries: [ThreadEntry], lateReplies: (Int) -> [ThreadEntry], calendar: Calendar,
         requests: [RequestThreadItem] = [], pendingSpokenWakeID: UUID? = nil

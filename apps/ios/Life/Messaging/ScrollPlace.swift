@@ -9,7 +9,7 @@ import UIKit
 @MainActor final class ScrollPlace {
     /// The coordinate space its frames are in, the chat's content.
     nonisolated static let content = "chatContent"
-    fileprivate weak var scroll: UIScrollView?
+    weak var scroll: UIScrollView?
     /// Each drawn message's frame in the content, as last laid out.
     var frames: [MessageRef: CGRect] = [:]
 
@@ -52,33 +52,6 @@ import UIKit
             guard let near = frames.keys.compactMap({ ranks[$0] }).max() else { return }
             scroll.contentOffset.y += (near < rank ? 1 : -1) * scroll.bounds.height * 0.8
             frames = [:]
-        }
-    }
-}
-
-/// Finds the scroll view it is drawn in, for a `ScrollPlace`: goes in the content's background.
-struct ScrollPlaceReader: UIViewRepresentable {
-    let place: ScrollPlace
-
-    func makeUIView(context: Context) -> Finder { Finder(place: place) }
-    func updateUIView(_ view: Finder, context: Context) { view.place = place }
-
-    final class Finder: UIView {
-        var place: ScrollPlace
-
-        init(place: ScrollPlace) {
-            self.place = place
-            super.init(frame: .zero)
-            isUserInteractionEnabled = false
-        }
-
-        @available(*, unavailable) required init?(coder: NSCoder) { fatalError("made in code") }
-
-        override func didMoveToWindow() {
-            super.didMoveToWindow()
-            guard window != nil else { return }
-            place.scroll =
-                sequence(first: superview, next: { $0?.superview }).lazy.compactMap { $0 as? UIScrollView }.first
         }
     }
 }

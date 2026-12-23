@@ -748,7 +748,10 @@ Everything is in the CLI (`bun life memory …`), and the connector's tools are 
 - `delete '<json>' [--dry]` (CLI only; the connector's `delete_from_memory` and the main session do the same): what a
   deletion reaches and which word-only matches remain (`retained`). Select intended matches by ID in `refs` and preview again. With `--dry` it never
   writes, else the same JSON with the preview's `confirm` writes it and reads its days again (`docs/glossary.md`,
-  "deletion").
+  "deletion"). A saved line (`msg:told-life|…`) is removed in the iPhone app only. Removing one hides every fact that
+  cites it. A fact citing another line may still reflect it. The night rereads only its last 7 days. On an older day,
+  such a fact stays, and hidden episodes and day records are not rebuilt. A card citing only the day stays, and so does
+  a matter, unless its quote is in that line alone.
 - `runs`, `changes`, `observation` (and top-level `bun life status`): the status reads (`docs/status-reads.md`).
 
 Read a source directly only if the CLI is unavailable: `MACHINE_DIR/archive/` (`whatsapp.sqlite`, `line.sqlite`, `instagram.sqlite`, `messenger.sqlite`,

@@ -163,6 +163,13 @@ export function lineHomeserver() {
   bridge.run("create table if not exists user_login (id text)");
   bridge.run("delete from user_login");
   bridge.run("insert into user_login values ('uMe')");
+  // Its portals, none yet: a bridge's database always has these.
+  bridge.run(
+    "create table if not exists portal (bridge_id text, id text, mxid text, other_user_id text)"
+  );
+  bridge.run(
+    "create table if not exists ghost (bridge_id text, id text, identifiers text)"
+  );
   bridge.close();
   const synapse = join(
     mkdtempSync(join(tmpdir(), "synapse-")),

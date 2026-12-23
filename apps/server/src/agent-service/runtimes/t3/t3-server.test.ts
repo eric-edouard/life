@@ -12,8 +12,10 @@ import {
 import { tmpdir } from "node:os";
 import { join, win32 } from "node:path";
 
+import { memoryCodexHome } from "../../../core/codex-login";
 import { held, takeOwned } from "../../../core/lock";
 import { PI_FLASH } from "../../../core/model-selection";
+import { agentEnvOf } from "../send-guard-env";
 import type { T3Launch, T3ServerDeps } from "./t3-server";
 import {
   bootstrapTokenOf,
@@ -223,7 +225,7 @@ describe("the launch", () => {
       HOME: "/Users/someone",
       LIFE_AGENT_SERVICE_AGENT: "1",
       LIFE_BUN: "/Applications/Life.app/Contents/Helpers/life",
-      LIFE_CODEX_PRIMARY_HOME: "/state/Life/codex",
+      CODEX_HOME: "/state/Life/codex",
       LIFE_SEND_FACTS: "{}",
       PATH: "/opt/someone/bin:/usr/bin",
       TMPDIR: "/private/tmp/someone",
@@ -241,7 +243,6 @@ describe("the launch", () => {
       T3CODE_TELEMETRY_ENABLED: "false",
       TMPDIR: "/state/t3/tmp",
     });
-    expect(launch.env.CODEX_HOME).toBeUndefined();
     const win = t3LaunchOf(
       {
         agentEnv: {
@@ -732,5 +733,19 @@ test("embedded startup converts the OpenRouter backup once, preserving its accou
     ).toEqual(own);
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the agents' environment puts Codex in Life's home, whatever home his shell exports", () => {
+  const before = process.env.CODEX_HOME;
+  process.env.CODEX_HOME = "/made-up/his-codex";
+  try {
+    expect(agentEnvOf().CODEX_HOME).toBe(memoryCodexHome);
+  } finally {
+    if (before === undefined) {
+      delete process.env.CODEX_HOME;
+    } else {
+      process.env.CODEX_HOME = before;
+    }
   }
 });

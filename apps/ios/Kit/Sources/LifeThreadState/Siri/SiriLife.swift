@@ -103,7 +103,7 @@ public struct SiriLife: Sendable {
         } catch {
             switch MCPError.of(error) {
             // Nothing ran. Anything else may have: never sent twice.
-            case .offline, .notPaired, .refused, .invalidArguments: return MCPError.of(error).reason
+            case .offline, .notPaired, .refused, .invalidArguments, .alreadyRemoved: return MCPError.of(error).reason
             default: return Self.unsure
             }
         }

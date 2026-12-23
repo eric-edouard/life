@@ -696,6 +696,6 @@ it("matter-writer-number-check-ignores-quotes: quoted numbers stay out of writte
       () => false,
       copyMatchOf(["invoice reference 987654"], []),
       opts.file
-    )
+    ).map((e) => e.id)
   ).toEqual([written.event?.id ?? ""]);
 });

@@ -47,6 +47,9 @@ public protocol LifeAPI: Sendable {
     func applyOwnerInstruction(_ request: InstructionRequest) async throws -> String
     /// His Delete of an instruction (`delete_from_memory` on its id): a preview, then the write on its `confirm`.
     func deleteInstruction(_ id: String, said: String) async throws -> String
+    /// His Remove of one saved line (`delete_from_memory` on its `msg:told-life|…`): with no `confirm`, or one of a set
+    /// that has changed, what would go; with it, removed.
+    func removeSavedLine(_ ref: String, said: String, confirm: String?) async throws -> SavedLineAnswer
     /// His tap on a Mac step: it opens on his Mac (`open_mac_setup_step`).
     func openMacSetupStep(_ step: String) async throws -> String
     /// His revoke of a paired app, after "Are you sure?" (`revoke_paired_app`).
@@ -289,16 +292,17 @@ public struct MCPLifeAPI: LifeAPI {
         try await client.call("apply_owner_instruction", request)
     }
     public func deleteInstruction(_ id: String, said: String) async throws -> String {
-        struct Deletion: Encodable, Sendable {
-            let refs: [String]
-            let said: String
-            var confirm: String?
-        }
         struct Preview: Decodable { let confirm: String }
         var deletion = Deletion(refs: [id], said: said)
         let preview = try await client.call("delete_from_memory", deletion)
         deletion.confirm = try JSONDecoder.json().decode(Preview.self, from: Data(preview.utf8)).confirm
         return try await client.call("delete_from_memory", deletion)
+    }
+    public func removeSavedLine(_ ref: String, said: String, confirm: String?) async throws -> SavedLineAnswer {
+        // It takes the cards back, reads the day again and changes the to-do list before it answers.
+        let text = try await client.call(
+            "delete_from_memory", Deletion(refs: [ref], said: said, confirm: confirm), timeout: 60)
+        return try await decodeWire(text, as: SavedLineAnswer.self)
     }
 
     public func openMacSetupStep(_ step: String) async throws -> String {
@@ -324,7 +328,7 @@ public struct MCPLifeAPI: LifeAPI {
             return try await decodeWire(text, as: AIAccountChanged.self)
         } catch {
             switch MCPError.of(error) {
-            case .refused, .invalidArguments, .notPaired, .wrongCode, .offline: throw error
+            case .refused, .invalidArguments, .alreadyRemoved, .notPaired, .wrongCode, .offline: throw error
             // An older Life has no such tool (the MCP SDK's words): nothing was asked.
             case .failed("Tool change_ai_account not found"):
                 throw MCPError.refused("Update Life on your computer to do this from your iPhone.")
@@ -643,4 +647,10 @@ public struct MatterHolderAnswer: Decodable, Sendable {
 /// `read_pending_owner_requests`' arguments for one push's card.
 private struct PushRead: Encodable, Sendable {
     let pushId: String
+}
+
+private struct Deletion: Encodable, Sendable {
+    let refs: [String]
+    let said: String
+    var confirm: String?
 }

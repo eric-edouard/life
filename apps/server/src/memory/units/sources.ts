@@ -106,10 +106,10 @@ export const kindOf = (name: SourceName) => sourceOf(name).kind;
 /** Where he writes with people: a chat or mail. Only such a unit's reading is continued (`continuedFrom`). */
 export const isWithPeople = (kind: Descriptor["kind"]) =>
   kind === "chat" || kind === "mail";
-/** Whether a chat is 1:1: not a group by its id (its source's `group`), or, for a source that cannot tell, one other sender at most. */
+/** Whether a chat is 1:1: not a group by its id (its source's `group`), or, for a source that cannot tell, one other sender at most and no bridge record of a group. */
 export const isDirect = (name: SourceName, chat: string, others: number) => {
-  const { group } = sourceOf(name);
-  return group ? !group(chat) : others <= 1;
+  const { group, isPortalGroup } = sourceOf(name);
+  return group ? !group(chat) : others <= 1 && isPortalGroup?.(chat) !== true;
 };
 /** The link that opens a chat in its network's app: the first of `handles` (the chat's own, then a sender's) its network opens (`chatLinkOf`; a WhatsApp `@lid` opens nothing); none when none does. */
 export const chatOpenUrlOf = (

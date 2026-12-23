@@ -88,6 +88,36 @@ test("a draft is refused when asked: two chats for one person, or a source that 
   ).rejects.toThrow("needs `text`");
 });
 
+test("bridged-group-left-with-one: a draft into a group by its bridge's record says it is one, however few are left, and takes no member's name", async () => {
+  const sendnet: Descriptor = {
+    ...source("sendnet", [
+      draftSourceLine("!pair:life.local", "Ana, Ben"),
+      {
+        ...draftSourceLine("!kit:life.local", "Test Kit"),
+        chatName: undefined,
+      },
+    ]),
+    isPortalGroup: () => true,
+  };
+  const read = (to: string) =>
+    resolveDraft({ channel: "sendnet", text: hi, to }, NOW, [sendnet]);
+  expect(await read("!pair:life.local")).toMatchObject({
+    people: 2,
+    to: "Ana, Ben",
+  });
+  expect((await read("!kit:life.local")).to).toBe("!kit:life.local");
+  // As it is stored, and a network that tells a group by its id.
+  const byId = { ...sendnet, group: () => true, isPortalGroup: undefined };
+  for (const s of [sendnet, byId]) {
+    const draft = await resolveDraft(
+      { channel: "sendnet", text: hi, to: "!pair:life.local" },
+      NOW,
+      [s]
+    );
+    expect(StoredDraft.parse(draft).people).toBe(2);
+  }
+});
+
 // Regression case draft-1-bridge-off-copy-card.
 test("with its bridge off, a text draft is still stored, its chat read from the archive alone, his to copy; anything but text is refused", async () => {
   const elsewhere = source("elsewhere", [

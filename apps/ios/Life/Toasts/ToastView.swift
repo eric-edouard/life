@@ -99,7 +99,7 @@ struct ToastView: View {
     @ViewBuilder private var detail: some View {
         if let detail = toast.detail {
             // One line, cut where it is long: the steps of a run change inside it, never the toast's shape.
-            Text(detail).font(.meta).foregroundStyle(Palette.muted).lineLimit(1).contentTransition(.opacity)
+            Text(detail).font(.meta).foregroundStyle(Palette.muted).accessibleLineLimit().contentTransition(.opacity)
                 .frame(maxWidth: Self.detailRoom, alignment: .leading).fixedSize(horizontal: true, vertical: false)
         }
     }

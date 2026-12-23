@@ -11,6 +11,7 @@ import {
   withReasoningOf,
 } from "../../../agent-service-reads/agent-choices";
 import { clock } from "../../../core/clock";
+import { memoryCodexHome } from "../../../core/codex-login";
 import type { SelectionOption } from "../../../core/model-selection";
 import { ModelSelection } from "../../../core/model-selection";
 import {
@@ -383,16 +384,41 @@ test("a driver short of any host hook refuses, naming each it lacks", async () =
   ).toBe("its unfamiliar driver lacks keeping his own provider setup out");
 });
 
-test("a Codex account outside Life's Codex home is refused, saying why", async () => {
-  // What T3 reports for an instance naming a home of its own, or set up as managed (patch 0009).
-  const elsewhere = {
-    ...provider,
-    driver: "codex",
-    hostHooks: { ...provider.hostHooks, personalConfigOff: false },
-  };
-  expect(await refusalOf([elsewhere])).toBe(
-    "its codex driver lacks Life's own Codex home (this account names a home of its own, or is set up as managed)"
-  );
+test("a Codex account T3's settings take off Life's Codex home is refused, saying why", async () => {
+  const codex = { ...provider, driver: "codex" };
+  const refusalFor = (entry: unknown) =>
+    refusalOf([codex], {
+      ...lifeSettings,
+      providerInstances: { studio_one: entry },
+    });
+  const why =
+    "its codex driver lacks Life's own Codex home (this account names a home of its own, or is set up as managed)";
+  for (const entry of [
+    { config: { homePath: "~/.codex" } },
+    { config: { setupMode: "managed" } },
+    { environment: [{ name: "CODEX_HOME", value: "/made-up/home" }] },
+    { environment: [{ name: "Codex_Home", value: "" }] },
+    { environment: [{ name: "CODEX_HOME", sensitive: true }] },
+    { config: "unreadable" },
+  ]) {
+    expect(await refusalFor(entry)).toBe(why);
+  }
+  for (const entry of [
+    undefined,
+    { driver: "codex" },
+    { config: { homePath: " ", shadowHomePath: "/made-up/account" } },
+    { config: { homePath: memoryCodexHome } },
+    { environment: [{ name: "CODEX_HOME", value: memoryCodexHome }] },
+  ]) {
+    expect(await refusalFor(entry)).toBeUndefined();
+  }
+  // Another driver's `homePath` is its own.
+  expect(
+    await refusalOf([provider], {
+      ...lifeSettings,
+      providerInstances: { studio_one: { config: { homePath: "/elsewhere" } } },
+    })
+  ).toBeUndefined();
 });
 
 test("T3 on its defaults (it rejected Life's settings) runs no agent, whatever its drivers report", async () => {
