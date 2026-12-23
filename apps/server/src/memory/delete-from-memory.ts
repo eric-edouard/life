@@ -51,6 +51,7 @@ import { contiguousDayWindows } from "./time/zone-time";
 import { gather, readVoiceHashes } from "./units/gather";
 import { locate } from "./units/quote-check";
 import { readUnitDays } from "./units/read-units";
+import { kindOf } from "./units/sources";
 import { readTwinsOfDeleted } from "./units/twin-deletions";
 import { publishUnits } from "./units/unit-writer";
 import { isFrozen } from "./units/units";
@@ -313,7 +314,7 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
     [...asked].filter(
       (r) =>
         !r.startsWith("unit_") ||
-        units.some((u) => u.id === r && u.source === "voice")
+        units.some((u) => u.id === r && kindOf(u.source) === "voice")
     )
   );
   const twinRefs = twins.map((t) => t.ref);
@@ -341,7 +342,7 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
   // The voice units holding a turn he named or its copy, not those he named whole.
   const holding = units.filter(
     (u) =>
-      u.source === "voice" &&
+      kindOf(u.source) === "voice" &&
       !asked.has(u.id) &&
       (twinUnits.has(u.id) || isNamedIn(u))
   );

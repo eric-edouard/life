@@ -1246,7 +1246,6 @@ describe("D2 instant Windows startup setup open and recovery", () => {
         opened.push(step);
         return Promise.resolve(true);
       },
-      readSpeechRecheck: () => false,
       readState: () => {
         throw new Error("settings locked");
       },
@@ -1279,7 +1278,6 @@ describe("D2 instant Windows startup setup open and recovery", () => {
         opened.push(step);
         return Promise.resolve(true);
       },
-      readSpeechRecheck: () => false,
       readState: () => slow.promise,
     });
 
@@ -1351,28 +1349,31 @@ describe("D2 instant Windows startup setup open and recovery", () => {
     expect(opener.status()).toBe("failed");
   });
 
-  test("already configured host opens no setup page on startup or reconcile", async () => {
-    let attempts = 0;
-    const opener = startupSetupOpenerOf({
-      open: () => {
-        attempts += 1;
-        return Promise.resolve(true);
-      },
-      readState: () => ({
-        isBackupKeyUnsaved: false,
-        needsSpeechRecheck: false,
-        phonePaired: true,
-        started: true,
-      }),
-    });
+  test.each([false, true])(
+    "already configured host opens no setup page on startup or reconcile (speech to check again: %p)",
+    async (needsSpeechRecheck) => {
+      let attempts = 0;
+      const opener = startupSetupOpenerOf({
+        open: () => {
+          attempts += 1;
+          return Promise.resolve(true);
+        },
+        readState: () => ({
+          isBackupKeyUnsaved: false,
+          needsSpeechRecheck,
+          phonePaired: true,
+          started: true,
+        }),
+      });
 
-    expect(await opener.attemptInitial()).toBe("skipped");
-    expect(await opener.onReconcile({ phonePaired: true, started: true })).toBe(
-      "already_handled"
-    );
-    expect(attempts).toBe(0);
-    expect(opener.status()).toBe("settled");
-  });
+      expect(await opener.attemptInitial()).toBe("skipped");
+      expect(
+        await opener.onReconcile({ phonePaired: true, started: true })
+      ).toBe("already_handled");
+      expect(attempts).toBe(0);
+      expect(opener.status()).toBe("settled");
+    }
+  );
 
   test("activateExistingSupervisor distinguishes live activation, blocked browser, and dead setup server takeover", async () => {
     const dir = mkdtempSync(join(tmpdir(), "life-activate-"));

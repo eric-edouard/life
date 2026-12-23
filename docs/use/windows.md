@@ -111,8 +111,9 @@ Life downloads the software and model in the background, then checks the files a
 Reopen setup from the tray to see progress, cancel or retry. Reopen Languages to switch.
 Life reuses a verified installation when its files and build still match. A failed switch
 keeps the previous working local model and never selects cloud transcription for you.
-If an update requires a new check, Life opens Languages with your model selected. Choose **Check this model**
-to resume transcription. Life reuses the saved files and downloads any missing software or weights.
+If an update requires a new check, Life does it by itself and transcription resumes. Life reuses the saved files and
+downloads any missing software or weights. If the check fails, Life opens Languages with the reason: choose
+**Retry speech setup**.
 
 **On this PC** sends no audio anywhere, whatever languages you tick. If you tick one this PC doesn't cover, such as
 Thai, you can choose **On this PC and cloud** instead: speech outside English, French, German, Spanish, Italian and

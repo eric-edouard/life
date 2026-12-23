@@ -382,16 +382,22 @@ const MAX_CONTENT_BYTES = 3600;
 
 /**
  * An ask by voice also as an app on 0.17.0 or older reads it, its own keys beside the new ones: each app ignores the
- * other's. Left out when both don't fit. shortcut: goes with `HeyLifeActivityPush`.
+ * other's. When both don't fit, the ones of the app as old as the computer that sent it.
+ * shortcut: goes with `HeyLifeActivityPush`.
  */
-const stateForAnyPhone = (state: LifeActivityState): object => {
+const stateForAnyPhone = (
+  state: LifeActivityState,
+  isFromOlder: boolean
+): object => {
   if (!("heyLife" in state.lead)) {
     return state;
   }
-  const both = { ...state.lead.heyLife.state, ...state };
-  return Buffer.byteLength(JSON.stringify(both)) > MAX_CONTENT_BYTES
-    ? state
-    : both;
+  const older = state.lead.heyLife.state;
+  const both = { ...older, ...state };
+  if (Buffer.byteLength(JSON.stringify(both)) <= MAX_CONTENT_BYTES) {
+    return both;
+  }
+  return isFromOlder ? older : state;
 };
 
 /** An older computer's push as today's: nothing beside the ask, written now. */
@@ -424,11 +430,11 @@ const asLifeActivity = ({
 const liveActivityOf = (
   push: LifeActivityPush,
   topic: string,
-  attributesType = "LifeActivityAttributes"
+  isFromOlder = false
 ): Omit<PushRequest, "path"> => ({
   body: JSON.stringify({
     aps: {
-      "content-state": stateForAnyPhone(push.state),
+      "content-state": stateForAnyPhone(push.state, isFromOlder),
       event: push.event,
       timestamp: Math.floor(Date.now() / SECONDS),
       ...(push.staleAt === undefined ? {} : { "stale-date": push.staleAt }),
@@ -443,7 +449,9 @@ const liveActivityOf = (
             // No sound: the phone's own notification already sounded for this wake (`HeyLifeLiveActivity`).
             alert: HEARD,
             attributes: {},
-            "attributes-type": attributesType,
+            "attributes-type": isFromOlder
+              ? "HeyLifeActivityAttributes"
+              : "LifeActivityAttributes",
             "input-push-token": 1,
           }
         : {}),
@@ -472,11 +480,7 @@ export const apnsRequestOf = (
   }
   if (push.kind === "heyLife.activity") {
     // Its phone is most likely as old: one that isn't knows no such activity, and its notification stands in.
-    return liveActivityOf(
-      asLifeActivity(push),
-      topic,
-      "HeyLifeActivityAttributes"
-    );
+    return liveActivityOf(asLifeActivity(push), topic, true);
   }
   if (push.kind === "requestsForOwner.removed") {
     return backgroundOf(topic, { removed: push.removed });
