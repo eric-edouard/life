@@ -126,7 +126,9 @@ struct SetupReplayGateway: WebAddressGateway {
                 defaults: defaults,
                 sleep: { wait in
                     // The 3 s after a pairing passes at once; the code's 5 minutes don't pass in a test.
-                    if wait > .seconds(10), wait != self.passedLimit { try await Task.sleep(for: wait) }
+                    if wait > .seconds(10), wait != self.passedLimit { return try await Task.sleep(for: wait) }
+                    // A poll whose wait never suspends would hold the main actor, and the test with it, for good.
+                    await Task.yield()
                 }, isWindowVisible: isWindowVisible, playClip: playClip),
             gateway: { gateway },
             pageID: pageID)
