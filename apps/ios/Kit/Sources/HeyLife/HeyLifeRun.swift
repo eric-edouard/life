@@ -61,6 +61,8 @@ public final class HeyLifeRun {
         /// His speech ended there. `request`: its words, when he turned to something else, so nothing later joins it.
         public var speechEnded: @MainActor @Sendable (_ wakeStart: Date, _ at: Date, _ request: String?) -> Void
         public var dismissHeld: @MainActor @Sendable (_ ask: UUID) -> Void
+        /// Stops the request this follow-up came after, and asks nothing of the follow-up; false when it runs no more.
+        public var takeBack: @MainActor @Sendable (_ ask: UUID) -> Bool
         /// Sends his checked words; false when the ask no longer waits for them.
         public var send:
             @MainActor @Sendable (_ words: HeyLifeLiveWords.VerifiedWords, _ ask: UUID, _ speechEnd: Date) -> Bool
@@ -88,6 +90,7 @@ public final class HeyLifeRun {
             heardWords: @escaping @MainActor @Sendable (HeyLifeLiveWords.Preview) -> Void,
             speechEnded: @escaping @MainActor @Sendable (_ wakeStart: Date, _ at: Date, _ request: String?) -> Void,
             dismissHeld: @escaping @MainActor @Sendable (_ ask: UUID) -> Void,
+            takeBack: @escaping @MainActor @Sendable (_ ask: UUID) -> Bool,
             send:
                 @escaping @MainActor @Sendable (_ words: HeyLifeLiveWords.VerifiedWords, _ ask: UUID, _ speechEnd: Date)
                 -> Bool
@@ -109,6 +112,7 @@ public final class HeyLifeRun {
             self.heardWords = heardWords
             self.speechEnded = speechEnded
             self.dismissHeld = dismissHeld
+            self.takeBack = takeBack
             self.send = send
         }
     }
@@ -440,6 +444,11 @@ public final class HeyLifeRun {
             current.phase == .transcribing
         else {
             needs.log("hey_life.auto_send_skipped", ["sinceSpeechEndS": since, "why": "resumed_speaking"])
+            return
+        }
+        // Once his request ended, only Life can say what it did and undo it: the words go to it.
+        if isContinuation, HeyLifeNeverMind.isAll(of: verified.text), needs.takeBack(ask) {
+            needs.log("hey_life.taken_back", ["sinceSpeechEndS": since])
             return
         }
         guard

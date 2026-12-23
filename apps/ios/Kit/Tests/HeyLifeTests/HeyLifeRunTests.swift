@@ -28,6 +28,9 @@ private let request: [(String, TimeInterval, TimeInterval)] = [("Hey Life,", 0.1
     /// Holds the paired computer's answer until `release()`.
     var holdsCheck = false
     var verdict = HeyLifeRun.Verdict(text: "Hey Life, call the bank", why: nil)
+    /// Whether the request he sent still runs, and how often he took it back.
+    var isRequestRunning = true
+    var takenBack = 0
     var checks = 0
     var continuations: [Bool] = []
     /// Where the audio each check may hear ends.
@@ -84,12 +87,23 @@ private let request: [(String, TimeInterval, TimeInterval)] = [("Hey Life,", 0.1
                     change { $0.speechEnded(wakeStart: wakeStart, at: end, request: request) }
                 },
                 dismissHeld: { [self] ask in change { $0.dismissHeld(ask: ask) } },
+                takeBack: { [self] ask in
+                    guard isRequestRunning else { return false }
+                    takenBack += 1
+                    change { $0.cancel(ask: ask) }
+                    return true
+                },
                 send: { [self] words, ask, speechEnd in
                     var took = false
                     change {
-                        took = $0.sentVerified(
-                            ask: ask, words: words.text, speechEnd: speechEnd, audioStart: words.audioStart,
-                            audioEnd: speechEnd)
+                        took =
+                            $0.shown?.isContinuation == true
+                            ? $0.sentVerifiedContinuation(
+                                ask: ask, words: words.text, speechEnd: speechEnd, audioStart: words.audioStart,
+                                audioEnd: speechEnd)
+                            : $0.sentVerified(
+                                ask: ask, words: words.text, speechEnd: speechEnd, audioStart: words.audioStart,
+                                audioEnd: speechEnd)
                     }
                     if took { sent.append(words.text) }
                     return took
@@ -316,6 +330,58 @@ private let request: [(String, TimeInterval, TimeInterval)] = [("Hey Life,", 0.1
         await world.page(at: 7, .init(repeating: silent, count: 20))
         #expect(world.ended == [t0.addingTimeInterval(3), t0.addingTimeInterval(7)])
         #expect(world.continuations == [false, true])
+    }
+
+    /// He asked, it went, and `verdict` is of what he said right after.
+    private func followUp(_ verdict: HeyLifeRun.Verdict, isRequestRunning: Bool = true) async -> World {
+        let world = World()
+        await world.askThenQuiet()
+        world.verdict = verdict
+        world.isRequestRunning = isRequestRunning
+        await world.page(at: 5, .init(repeating: loud, count: 20))
+        await world.page(at: 7, .init(repeating: silent, count: 20))
+        return world
+    }
+
+    @Test(
+        arguments: [
+            "Never mind.", "No, never mind, forget it.", "Actually, cancel that", "Nevermind", "Laisse tomber.",
+            "Non, finalement, annule ça !", "Oublie",
+        ])
+    func neverMindRightAfterStopsTheRequestAndIsNoWordsForLife(words: String) async {
+        let world = await followUp(.init(text: words, why: nil))
+        #expect(world.takenBack == 1)
+        #expect(world.sent == ["Hey Life, call the bank"])
+        #expect(world.reasons().isEmpty)
+    }
+
+    @Test(
+        arguments: [
+            "Never mind the bank, call the plumber", "Don't cancel it", "Cancel the dentist", "Cancel 5", "No",
+            "Stop it",
+            "Actually", "Never mind, tomorrow is fine", "Annule le dentiste", "N'oublie pas",
+        ])
+    func anythingMoreIsWordsForLife(words: String) async {
+        let world = await followUp(.init(text: words, why: nil))
+        #expect(world.takenBack == 0)
+        #expect(world.sent == ["Hey Life, call the bank", words])
+    }
+
+    @Test func neverMindStopsNothingUnlessItIsHisVoiceAndGoesToLifeOnceTheRequestEnded() async {
+        let unsure = await followUp(.init(text: nil, why: "no_clean_sample"))
+        #expect(unsure.takenBack == 0)
+        #expect(unsure.reasons() == ["no_clean_sample"])
+
+        let late = await followUp(.init(text: "Never mind", why: nil), isRequestRunning: false)
+        #expect(late.sent == ["Hey Life, call the bank", "Never mind"])
+    }
+
+    @Test func aRequestThatOnlySaysNeverMindGoesToLife() async {
+        let world = World()
+        world.verdict = .init(text: "Never mind", why: nil)
+        await world.askThenQuiet()
+        #expect(world.takenBack == 0)
+        #expect(world.sent == ["Never mind"])
     }
 
     @Test func aPageHeCoveredWithADictationIsIgnored() async {

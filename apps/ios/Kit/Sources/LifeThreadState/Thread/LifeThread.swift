@@ -775,7 +775,7 @@ public final class LifeThread {
 
     /// Whether the active turn has a stoppable key (`pending` or the latest running `wire` turn carrying an `askKey`).
     public var canStop: Bool {
-        pending.contains { $0.phase == .sending && !stopped.contains($0.id) } || stoppableWireKey != nil
+        pending.contains(where: isStoppable) || stoppableWireKey != nil
     }
 
     /// One working line while follow-ups are in transit (including recent server-originated spoken asks). Only the server can join their answers.
@@ -1104,6 +1104,30 @@ public final class LifeThread {
         }
     }
 
+    /// He took his request back by voice, right after it ("never mind"): the thread's Stop on all he sent under that
+    /// wake, and × on the words that said so, which the recording then never asks. False when none of it runs any more.
+    public func takeBackHeyLife(ask id: UUID) -> Bool {
+        guard let shown = heyLife.shown, shown.id == id, shown.isContinuation == true,
+            let wake = heyLife.followedWake(of: id)
+        else { return false }
+        func isOfWake(_ start: Date?) -> Bool { start.map { HeyLifeState.Wake.isSame($0, wake) } == true }
+        let sent = pending.filter { isStoppable($0) && isOfWake($0.wakeStart) }.map(\.id)
+        let recorded = wire.filter { w in
+            isOfWake(w.wakeStart) && !Self.isSettled(w) && !pending.contains { $0.key == w.askKey }
+        }.compactMap(\.askKey)
+        guard !sent.isEmpty || !recorded.isEmpty else { return false }
+        cancelHeyLife(ask: id)
+        let pairing = currentPairing
+        Task {
+            for id in sent where pairing == currentPairing {
+                // One may have ended while the one before it was stopped.
+                if let ask = pending.first(where: { $0.id == id }), isStoppable(ask) { await stop(ask) }
+            }
+            for key in recorded where pairing == currentPairing { await stopOnLife(key) }
+        }
+        return true
+    }
+
     private func flushWakeCancels() async {
         let pairing = currentPairing
         for (cancel, cancelledAt) in Array(pendingWakeCancels) {
@@ -1236,35 +1260,37 @@ public final class LifeThread {
 
     /// Stop the first active ask, including during backoff.
     public func stop() async {
-        let pairing = currentPairing
-        if let running = pending.first(where: { $0.phase == .sending && !stopped.contains($0.id) }) {
-            if flying.contains(running.id) {
-                stopped.insert(running.id)
-            } else {
-                live[running.id] = nil
-                update(running.id) { $0.phase = .stopped }
-                endTrace(running.key, .stopped)
-                save()
-            }
-            guard pairing == currentPairing else { return }
-            do {
-                _ = try await api.askLife(.stop, answerKey: running.key) { _ in
-                    // Stop streams no response body.
-                }
-            } catch {
-                // Best-effort remote stop; local state is already updated.
-            }
+        if let running = pending.first(where: isStoppable) {
+            await stop(running)
             return
         }
         // A pendant- or server-originated turn lives in `wire` rather than `pending`; pass its `askKey` so the
         // server's stop endpoint accepts and cancels the active turn.
-        guard isWorking, pairing == currentPairing, let wireKey = stoppableWireKey else { return }
+        guard isWorking, let wireKey = stoppableWireKey else { return }
+        await stopOnLife(wireKey)
+    }
+
+    private func isStoppable(_ ask: ThreadEntry) -> Bool { ask.phase == .sending && !stopped.contains(ask.id) }
+
+    private func stop(_ running: ThreadEntry) async {
+        if flying.contains(running.id) {
+            stopped.insert(running.id)
+        } else {
+            live[running.id] = nil
+            update(running.id) { $0.phase = .stopped }
+            endTrace(running.key, .stopped)
+            save()
+        }
+        await stopOnLife(running.key)
+    }
+
+    private func stopOnLife(_ key: String) async {
         do {
-            _ = try await api.askLife(.stop, answerKey: wireKey) { _ in
+            _ = try await api.askLife(.stop, answerKey: key) { _ in
                 // Stop streams no response body.
             }
         } catch {
-            // Best-effort remote stop.
+            // Best-effort remote stop; local state is already updated.
         }
     }
 

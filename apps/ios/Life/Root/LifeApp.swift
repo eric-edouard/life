@@ -417,6 +417,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                         source: CaptureStore.deviceID, wakeStart: wakeStart, at: end, isClosed: request != nil)
                 },
                 dismissHeld: { thread.dismissHeldHeyLife(ask: $0) },
+                takeBack: { thread.takeBackHeyLife(ask: $0) },
                 send: { words, ask, speechEnd in
                     thread.sendHeyLifeWords(
                         words.text, ask: ask, speechEnd: speechEnd, audioStart: words.audioStart,

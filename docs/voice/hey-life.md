@@ -11,6 +11,7 @@ One "Hey Life" ask, from the wake to Life's answer. Start here before changing a
 | Live words | the audio kept in memory, his words as he speaks | Kit `AudioPipeline/HeyLifeLiveWords.swift` |
 | Request end, read | which line is the last still said to Life, by his provider's fastest model | `apps/server/src/host/status/hey-life-request-end.ts` |
 | Request end, weighed | what his phone asks, and when two answers close the ask | Kit `HeyLife/HeyLifeRequestEnd.swift` |
+| Taken back | whether a follow-up only says "never mind" | Kit `HeyLife/HeyLifeNeverMind.swift` |
 | Ask state | the one place that says what an ask is doing; every surface draws it | Kit `LifeThreadState/Thread/HeyLifeAsks.swift` |
 | Outside Life | leads Life's Live Activity, else a notification | Kit `Glance/HeyLifeOutside.swift` (the rules), `apps/ios/Life/LiveActivity/HeyLifeLiveActivity.swift` (carries them out on `LifeActivityHost`) |
 | Voice check | which words are his, for the send by itself | `apps/voice-server/src/naming/hey-life-verified.ts` |
@@ -34,6 +35,10 @@ One "Hey Life" ask, from the wake to Life's answer. Start here before changing a
   words; a recording's other turns are still asked.
   Turns count by when they start: one that starts within 1 s before the dropped part is held with it, and one that starts
   earlier is asked whole, dropped words and all.
+- "Never mind", "forget it", "cancel that", "laisse tomber", "oublie", "annule" and nothing else, said as a follow-up and
+  verified as his, stops the request as the thread's Stop does and is asked of nobody (`HeyLifeNeverMind`). Any other word,
+  or a request that already ended, makes it words for Life. Stop undoes nothing: what Life already sent, added or changed stays.
+  The voice check takes no turn under 1.5 s, so a short "never mind" alone isn't verified and reaches Life by the recording.
 - Two rules end an ask, side by side. Quiet cuts it, and he may speak on: that is a follow-up. Two readings of the request
   end in a row, from two previews, that name the same line with words after it **close** it at that line's end. No answer,
   null, a late one or no network closes nothing. A follow-up is never read this way.

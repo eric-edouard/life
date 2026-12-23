@@ -798,6 +798,67 @@ private func entry(
     #expect(whole.speechStart == nil)
 }
 
+// "Hey Life, add oat milk", sent; then "never mind". The thread's Stop on that request, × on the words after it.
+@MainActor @Test func takingARequestBackStopsWhatHeSentUnderThatWakeAndNothingElse() async throws {
+    let life = FakeLife()
+    let isRunning = Mutex(true)
+    defer { isRunning.withLock { $0 = false } }
+    life.asked = { _ in
+        while isRunning.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(5)) }
+        return #"{"done":true}"#
+    }
+    let thread = LifeThread(api: life, cache: nil, now: { t0.addingTimeInterval(9) })
+    thread.ask("A typed ask", screen: MainSessionScreen())
+    thread.noteSpokenWake(start: t0, end: t0.addingTimeInterval(1))
+    let ask = try #require(thread.heyLife.shown?.id)
+    let sentEnd = t0.addingTimeInterval(3)
+    thread.heardWords("Hey Life, add oat milk", start: t0, end: sentEnd, ask: ask)
+    #expect(thread.sendHeyLifeWords(screen: MainSessionScreen()) != nil)
+    try await until { life.askedRequests.withLock { $0.count == 2 } }
+    // Nothing said after it yet: nothing to take it back with.
+    #expect(!thread.takeBackHeyLife(ask: ask))
+    thread.heardLevel(0.9, at: t0.addingTimeInterval(7))
+    #expect(thread.takeBackHeyLife(ask: ask))
+    try await until { life.askedRequests.withLock { $0.count == 4 } }
+
+    let requestKey = try #require(thread.entries.first { $0.words == "Hey Life, add oat milk" }?.key)
+    let (requests, keys) = (life.askedRequests.withLock { $0 }, life.askedKeys.withLock { $0 })
+    // One names the words after the request, so the recording never asks them; the other stops the request itself.
+    let stops = requests.filter { $0.stop == true }
+    #expect(stops.count == 2)
+    #expect(stops.contains { $0.speechStart == MainSessionRequest.instant(sentEnd) })
+    #expect(stops.contains { $0.wakeStart == nil })
+    #expect(keys.count { $0 == requestKey } == 2)
+    let typedKey = try #require(thread.entries.first { $0.words == "A typed ask" }?.key)
+    #expect(keys.count { $0 == typedKey } == 1)
+    // Said again, it has nothing left to stop.
+    thread.heardLevel(0.9, at: t0.addingTimeInterval(8))
+    #expect(!thread.takeBackHeyLife(ask: ask))
+}
+
+@MainActor @Test func takingBackARequestTheRecordingAskedStopsItUntilItIsAnswered() async throws {
+    for answer in [nil, "Added."] {
+        let life = FakeLife()
+        life.asked = { _ in #"{"done":true}"# }
+        let thread = LifeThread(api: life, cache: nil, now: { t0.addingTimeInterval(12) })
+        thread.noteSpokenWake(start: t0, end: t0.addingTimeInterval(1))
+        thread.adopt([
+            try entry(5, at: 6, wakeStart: 0, speechStart: 0, speechEnd: 4, askKey: "ask_made_up", answer: answer)
+        ])
+        thread.heardLevel(0.9, at: t0.addingTimeInterval(11))
+        let shown = try #require(thread.heyLife.shown)
+        #expect(shown.isContinuation == true)
+        #expect(thread.takeBackHeyLife(ask: shown.id) == (answer == nil))
+        guard answer == nil else {
+            // Done already: his words go to Life, which can say what it did.
+            #expect(life.askedRequests.withLock { $0.isEmpty })
+            continue
+        }
+        try await until { life.askedRequests.withLock { $0.count == 2 } }
+        #expect(life.askedKeys.withLock { $0.contains("ask_made_up") })
+    }
+}
+
 @Test func cancellingNamesTheWholeWakeBeforeAnySendAndOnlyTheRestAfterAHandsFreeOne() throws {
     var asks = HeyLifeAsks()
     asks.heard(wake(0), joinGap: 15)
