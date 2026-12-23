@@ -4,6 +4,7 @@ import type { OverviewAction, OverviewNode } from "../../wire/overview";
 import { PHONE_SILENT_WHY } from "../integrations/integration-health";
 import type { Integration } from "../integrations/integrations";
 import type { assistantImportNow } from "../integrations/unfinished-imports";
+import type { HostPlatform } from "../platform/host-platform-contract";
 import {
   countWordsOf,
   durationWordsOf,
@@ -17,6 +18,16 @@ import {
 // from `SourcesRead` could not be read, and is "Unknown" or left out, never 0.
 
 type UnfinishedImportNow = NonNullable<ReturnType<typeof assistantImportNow>>;
+
+/** What the map asks of the computer it runs on. */
+export type OverviewHost = Pick<
+  HostPlatform,
+  | "asksFullDiskAccess"
+  | "bridges"
+  | "computerWord"
+  | "keepsVoice"
+  | "opensImports"
+>;
 
 export interface SourcesRead {
   /** What came in today by source; `unreadable`: sources whose count failed. */
@@ -39,7 +50,7 @@ export interface SourcesRead {
   /** What is saved by source; absent until it is counted. */
   holdings?: ReadonlyMap<string, Holding>;
   integrations?: readonly Integration[];
-  isWindows: boolean;
+  host: OverviewHost;
   now: Date;
   screen?: { devices: number; ms: number };
   speech?: { conversations: number; ms: number };
@@ -188,9 +199,9 @@ const page = (words: string, name: string) =>
 /** The supervisor's name of the part that reads each kind of source; none where this computer runs no such part. */
 export const PARTS = {
   archive: () => "archive",
-  bridges: (isWindows: boolean) => (isWindows ? undefined : "chat-sync"),
-  speech: (isWindows: boolean) =>
-    isWindows ? "voice run server" : "voiceRefresh",
+  bridges: (host: OverviewHost) => (host.bridges ? "chat-sync" : undefined),
+  speech: (host: OverviewHost) =>
+    host.keepsVoice === "supervisor" ? "voice run server" : "voiceRefresh",
   watcher: () => "watch",
 };
 const tryAgain = (part: string | undefined) =>
@@ -346,12 +357,12 @@ function waitingStateOf(one: One): State {
     return unknownOf(s.name);
   }
   if (isMissing(i, "permission")) {
-    const action = r.isWindows
-      ? null
-      : button("Open System Settings", {
+    const action = r.host.asksFullDiskAccess
+      ? button("Open System Settings", {
           kind: "permission",
           permission: "full_disk_access",
-        });
+        })
+      : null;
     return isHeld
       ? {
           action,
@@ -402,7 +413,7 @@ function brokenStateOf({ r, s }: One): State {
   }
   const isBridge = r.bridges.down.includes(s.id);
   return {
-    action: tryAgain(isBridge ? PARTS.bridges(r.isWindows) : PARTS.archive()),
+    action: tryAgain(isBridge ? PARTS.bridges(r.host) : PARTS.archive()),
     health: "broken",
     line: "Stopped",
     status: isBridge
@@ -422,7 +433,7 @@ function pendantStateOf(one: One, speech: Integration | undefined): State {
   }
   if (speech?.state === "broken") {
     return {
-      action: tryAgain(PARTS.speech(r.isWindows)),
+      action: tryAgain(PARTS.speech(r.host)),
       health: "broken",
       line: "Stopped",
       status:
@@ -492,12 +503,12 @@ function workingStateOf({ i, r, s }: One): State {
             "Life can’t read this file yet. It goes on by itself after an update.",
         };
   }
-  const own: Record<string, State["action"]> = r.isWindows
-    ? {}
-    : {
+  const own: Record<string, State["action"]> = r.host.opensImports
+    ? {
         voice: button("Import recordings", { kind: "import_recordings" }),
         whatsapp: button("Import older chats", { kind: "older_chats" }),
-      };
+      }
+    : {};
   const amount = amountOf(r, s);
   return {
     action: own[s.id] ?? null,

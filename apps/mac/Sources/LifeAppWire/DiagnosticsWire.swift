@@ -1,6 +1,6 @@
 import Foundation
 
-/// Allowlisted integration status summary for local `"Copy diagnostics…"` exports (never raw reasons or PII).
+/// Allowlisted integration status summary for local `"Save diagnostics"` exports (never raw reasons or PII).
 public struct DiagnosticsIntegrationSummary: Codable, Equatable, Sendable {
     public let id: String
     public let group: String?
@@ -26,7 +26,7 @@ public struct DiagnosticsIntegrationSummary: Codable, Equatable, Sendable {
     }
 }
 
-/// Allowlisted enum-only setup timeline record for local `"Copy diagnostics…"` exports.
+/// Allowlisted enum-only setup timeline record for local `"Save diagnostics"` exports.
 public struct DiagnosticsEventRecord: Codable, Equatable, Sendable {
     public let at: String
     public let step: String
@@ -49,7 +49,7 @@ public struct DiagnosticsEventRecord: Codable, Equatable, Sendable {
     }
 }
 
-/// Allowlisted setup summary payload written to `setup-summary.json` by local `"Copy diagnostics…"` exports.
+/// Allowlisted setup summary payload written to `setup-summary.json` by local `"Save diagnostics"` exports.
 public struct DiagnosticsSummary: Codable, Equatable, Sendable {
     public let schemaVersion: Int
     public let exportedAt: String

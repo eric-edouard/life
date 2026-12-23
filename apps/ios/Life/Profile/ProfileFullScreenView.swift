@@ -7,10 +7,11 @@ import SwiftUI
 struct ProfileFullScreenView: View {
     let presentation: ProfilePresentation
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<PersonNow>.self) private var person
 
     var body: some View {
         PageShell(
-            isLoading: (life.person[presentation.ref] ?? ReadState()).isAwaitingFirstValue && !life.isOutOfReach
+            isLoading: person[presentation.ref].isAwaitingFirstValue && !life.isOutOfReach
         ) {
             ProfileView(
                 ref: presentation.ref, name: presentation.name, origin: presentation.origin, client: presentation.client

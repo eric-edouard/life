@@ -44,6 +44,8 @@ public enum AudioPipelineError: Error, Equatable {
     case encodeFailed(String)
     /// A stored page no longer yields the packet count it was scanned with.
     case pageChanged(UInt64)
+    /// Pages of a device id this build doesn't know (`DeviceKind.init(deviceID:)`): kept as stored, never scanned.
+    case unknownDevice(String)
     /// The microphone's audio can't be turned into 16 kHz mono.
     case unsupportedInput
     /// The microphone gave more than the recording could take in time: some of it was lost.

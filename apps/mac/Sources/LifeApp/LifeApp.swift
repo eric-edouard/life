@@ -51,7 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         supervisor.onFirstInfo = { [weak self] info in
             guard let self, !returning, Setup.needsSetup(info) else { return }
-            SetupWindow.show(supervisor: self.supervisor)
+            SetupWindow.show(supervisor: self.supervisor, step: Setup.unsavedKeyPage(info)?.rawValue)
         }
         let center = NSWorkspace.shared.notificationCenter
         workspaceObservers = [
@@ -70,7 +70,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         if !SetupWindow.focus(), let info = supervisor.info, Setup.needsSetup(info) {
-            SetupWindow.show(supervisor: supervisor)
+            SetupWindow.show(supervisor: supervisor, step: Setup.unsavedKeyPage(info)?.rawValue)
         }
         return false
     }

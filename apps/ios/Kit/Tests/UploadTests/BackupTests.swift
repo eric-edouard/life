@@ -27,8 +27,8 @@ private func ackState(_ fixture: ScannerFixture) async throws -> [String] {
     let packs = fixture.directory.appending(path: "source/packs")
     let files = try FileManager.default.contentsOfDirectory(atPath: packs.path).sorted()
     return try files.map { "\($0) \(hex(try Data(contentsOf: packs.appending(path: $0))))" } + [
-        "\(try await fixture.source.pages(deviceID: "pendant-1", afterSeq: 0, limit: .max).map(\.seq))",
-        "\(try await fixture.source.ackableIndex(deviceID: "pendant-1", startingAt: 0) ?? 0)",
+        "\(try await fixture.source.pages(deviceID: "limitless-pendant", afterSeq: 0, limit: .max).map(\.seq))",
+        "\(try await fixture.source.ackableIndex(deviceID: "limitless-pendant", startingAt: 0) ?? 0)",
         "\(try await fixture.source.incidents().count)",
     ]
 }
@@ -46,7 +46,7 @@ private func ackState(_ fixture: ScannerFixture) async throws -> [String] {
     #expect(puts(host, "/backup/packs/").isEmpty)
     try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: sealed)
     try await uploader.backUp()
-    #expect(puts(host, "/backup/packs/").map(\.path) == ["/backup/packs/pendant-1/1"])
+    #expect(puts(host, "/backup/packs/").map(\.path) == ["/backup/packs/limitless-pendant/1"])
 }
 
 @Test func aSealedPackGoesUpOnceTheOpenOneWaitsAndTheStoreIsOnlyRead() async throws {
@@ -59,7 +59,7 @@ private func ackState(_ fixture: ScannerFixture) async throws -> [String] {
     let before = try await ackState(fixture)
     try await uploader.backUp()
     #expect(puts(host, "/backup/packs/").isEmpty)
-    let snapshot = try #require(puts(host, "/backup/source-db/pendant-1").first)
+    let snapshot = try #require(puts(host, "/backup/source-db/limitless-pendant").first)
     #expect(snapshot.sha == hex(snapshot.body))
     #expect(
         try await uploader.backupStatus().snapshot?.bytes == Int64(snapshot.body.count), "the newest snapshot shows")
@@ -71,7 +71,7 @@ private func ackState(_ fixture: ScannerFixture) async throws -> [String] {
     #expect(try await uploader.backupStatus().packs == 1)
     try await uploader.backUp()
     let sent = puts(host, "/backup/packs/")
-    #expect(sent.map(\.path) == ["/backup/packs/pendant-1/1"])
+    #expect(sent.map(\.path) == ["/backup/packs/limitless-pendant/1"])
     let first = try Data(contentsOf: packs.appending(path: "1.pack"))
     #expect(sent.first?.body == first)
     #expect(sent.first?.sha == sent.first.map { hex($0.body) })
@@ -114,7 +114,9 @@ private func ackState(_ fixture: ScannerFixture) async throws -> [String] {
     try await fixture.store(0..<5)
     let packs = fixture.directory.appending(path: "source/packs")
     try Data("open".utf8).write(to: packs.appending(path: "2.pack"))
-    RebuildServer.hosts.withLock { $0[host, default: .init()].failures["/backup/packs/pendant-1/1"] = [503, 401, 400] }
+    RebuildServer.hosts.withLock {
+        $0[host, default: .init()].failures["/backup/packs/limitless-pendant/1"] = [503, 401, 400]
+    }
     let uploader = try backupUploader(fixture, host: host)
 
     try await uploader.backUp()
@@ -137,7 +139,7 @@ private func ackState(_ fixture: ScannerFixture) async throws -> [String] {
     try SQLite(path: fixture.directory.appending(path: "upload/upload.sqlite").path)
         .run("DELETE FROM backup WHERE kind = 'snapshot'")
     let unavailable: Int = 503
-    RebuildServer.hosts.withLock { $0[host]?.failures["/backup/packs/pendant-1/1"] = [unavailable] }
+    RebuildServer.hosts.withLock { $0[host]?.failures["/backup/packs/limitless-pendant/1"] = [unavailable] }
     try await uploader.backUp()
     uploader = try backupUploader(fixture, host: host)
     #expect(try await uploader.backupStatus().packs == 1)
@@ -151,7 +153,7 @@ private func ackState(_ fixture: ScannerFixture) async throws -> [String] {
     let fixture = try ScannerFixture()
     try await fixture.store(0..<5)
     try Data("open".utf8).write(to: fixture.directory.appending(path: "source/packs/2.pack"))
-    let path = "/backup/source-db/pendant-1"
+    let path = "/backup/source-db/limitless-pendant"
     RebuildServer.hosts.withLock { $0[host, default: .init()].failures[path] = [503, 400] }
     let uploader = try backupUploader(fixture, host: host)
     try await uploader.backUp()

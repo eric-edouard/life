@@ -48,6 +48,8 @@ export interface ClaudeSignIn {
 
 /** Host operations whose implementation belongs to the operating system. */
 export interface HostPlatform {
+  /** Whether this computer's apps are read only once he gives Life Full Disk Access, in System Settings. */
+  asksFullDiskAccess: boolean;
   bridgeProblem?: { message: string; refusal: string };
   bridges: boolean;
   /** Whether this computer can recognize a voice, transcribing or not. */
@@ -58,6 +60,8 @@ export interface HostPlatform {
     home: string,
     env: Record<string, string | undefined>
   ) => { name: string; path: string }[];
+  /** What Life calls this computer on screen: "this Mac", "this PC". */
+  computerWord: "Mac" | "PC";
   defaultArgs: (args: string[]) => string[];
   /** Whether this computer can transcribe by itself: what every language and transcription choice reads. */
   isCapableHere: () => boolean;
@@ -71,6 +75,8 @@ export interface HostPlatform {
   /** Whether local transcription waits for the languages he speaks to be written down. */
   localSpeechNeedsLanguages: boolean;
   localVoiceLaunch: <T>(make: () => T) => T | undefined;
+  /** Whether Life's window here has the pages that import recordings and older chats. */
+  opensImports: boolean;
   openSetup: (step: MacStep, access?: AccessStatuses) => Promise<void>;
   /** Never sleep and Sleep now (`never-sleep.ts`). */
   power: HostPower;

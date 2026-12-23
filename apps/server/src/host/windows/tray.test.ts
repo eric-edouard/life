@@ -5,18 +5,27 @@ import { join } from "node:path";
 import { computerHandoffShownLine } from "../../memory/asks/computer-handoff";
 import type { IntegrationState } from "../integrations/integration-health";
 import type { Integration } from "../integrations/integrations";
+import { diagnosticsRecordOf } from "./diagnostics";
 import { dispatchTrayLine, handleWindowsHandoffClick } from "./supervise";
 import type { TrayUpdateAction } from "./tray";
 import {
   clickOf,
+  failureClickOf,
   handoffAckOf,
   handoffClickOf,
   handoffDismissOf,
+  recordingsPickOf,
   trayMenuOf,
   trayMessageOf,
   trayRowsOf,
   updateActionOf,
+  withFailures,
 } from "./tray";
+
+const NO_DIAGNOSTICS = diagnosticsRecordOf().summary({
+  phonePaired: false,
+  started: false,
+});
 
 /** An integration as the tray sees it, with the parts a test changes. */
 const integration = (o: {
@@ -93,20 +102,115 @@ test("the icon carries the flag's dot while anything is broken, even one that is
   ).toBe(false);
 });
 
-test("the menu the tray reads is one JSON line, and its clicks are the four it knows", () => {
+test("the menu the tray reads is one JSON line, and its clicks are the ones it knows", () => {
   const menu = trayMenuOf([integration({ name: "Google", state: "working" })]);
-  expect(trayMessageOf(menu)).toBe(
-    '{"broken":false,"rows":[{"dot":"ok","text":"Google"}]}'
-  );
+  const message = trayMessageOf(menu, NO_DIAGNOSTICS);
+  expect(message).not.toContain("\n");
+  expect(JSON.parse(message)).toEqual({ ...menu, diagnostics: NO_DIAGNOSTICS });
   expect(clickOf('{"click":"pair-an-app"}')).toBe("pair-an-app");
   expect(clickOf('{"click":"set-up-life"}')).toBe("set-up-life");
   expect(clickOf('{"click":"quit"}')).toBe("quit");
   expect(clickOf('{"click":"agent-accounts"}')).toBe("agent-accounts");
+  expect(clickOf('{"click":"teach-your-voice"}')).toBe("teach-your-voice");
   // A step `tray.ps1` never writes is not one of its clicks.
   expect(clickOf('{"click":"setup"}')).toBeUndefined();
+  expect(clickOf('{"click":"step:langs"}')).toBeUndefined();
   // A child's own output is never a click.
   expect(clickOf("Compiling…")).toBeUndefined();
   expect(clickOf('{"click":"rm -rf"}')).toBeUndefined();
+});
+
+test("Life's own failures sit after the handed-off steps, in the Mac's order, and flag the icon", () => {
+  const menu = trayMenuOf(
+    [integration({ name: "Google", state: "working" })],
+    [
+      {
+        acknowledgedAt: null,
+        action: { kind: "none" as const },
+        id: "fix:sample",
+        requestedAt: "2026-12-18T14:00:00.000Z",
+        title: "Sample step",
+      },
+    ]
+  );
+  expect(withFailures(menu, [])).toBe(menu);
+  const failing = withFailures({ ...menu, broken: false }, [
+    { canRetry: true, id: "nightly", reason: "Night" },
+    { canDismiss: true, id: "voiceExport", reason: "Export" },
+    { canRetry: true, id: "gateway", reason: "Gateway" },
+    { canRetry: true, id: "integrations", reason: "Connections" },
+    { canRetry: true, id: "app", reason: "App" },
+  ]);
+  expect(failing.broken).toBe(true);
+  expect(failing.rows.map((row) => row.text)).toEqual([
+    "Sample step",
+    "App",
+    "Connections",
+    "Gateway",
+    "Export",
+    "Night",
+    "Google",
+  ]);
+  expect(failing.rows[4]).toEqual({
+    dot: "broken",
+    failure: { canDismiss: true, id: "voiceExport" },
+    text: "Export",
+  });
+});
+
+test("Try again and Dismiss name one failure, and nothing else is a failure's click", () => {
+  expect(failureClickOf('{"click":"failure-retry:voice run server"}')).toEqual({
+    action: "retry",
+    id: "voice run server",
+  });
+  expect(failureClickOf('{"click":"failure-dismiss:voiceImport"}')).toEqual({
+    action: "dismiss",
+    id: "voiceImport",
+  });
+  expect(failureClickOf('{"click":"failure-retry:"}')).toBeUndefined();
+  expect(failureClickOf('{"click":"failure-stop:gateway"}')).toBeUndefined();
+  expect(failureClickOf('{"click":"quit"}')).toBeUndefined();
+});
+
+test("a recordings folder is a full Windows path with one of two actions, its letters kept", () => {
+  const line = (recordings: unknown) => JSON.stringify({ recordings });
+  expect(
+    recordingsPickOf(
+      String.raw`{"recordings":{"action":"import","path":"D:\\Caf\u00e9 copies"}}`
+    )
+  ).toEqual({ action: "import", path: String.raw`D:\Café copies` });
+  expect(
+    recordingsPickOf(line({ action: "export", path: "--help" }))
+  ).toBeUndefined();
+  expect(
+    recordingsPickOf(line({ action: "delete", path: String.raw`D:\Copies` }))
+  ).toBeUndefined();
+  expect(recordingsPickOf("not json")).toBeUndefined();
+});
+
+test("Imports and Voice sit before AI accounts in the Mac's words, off while recordings run", () => {
+  const script = readFileSync(join(import.meta.dir, "tray.ps1"), "utf-8");
+  const mac = readFileSync(
+    join(import.meta.dir, "../../../../mac/Sources/LifeApp/MenuBar.swift"),
+    "utf-8"
+  );
+  for (const label of [
+    "Imports",
+    "Voice recordings",
+    "Voice",
+    "Export recordings",
+    "Try again",
+    "Dismiss",
+  ]) {
+    expect(script).toContain(`"${label}"`);
+    expect(mac).toMatch(new RegExp(`"${label}…?"`, "u"));
+  }
+  expect(script.indexOf("  AddRecordings (")).toBeLessThan(
+    script.indexOf('("AI accounts"')
+  );
+  expect(script.match(/\.Enabled = -not \$running/gu)).toHaveLength(2);
+  // Windows never downloads the search model, so its tray shows no download of it.
+  expect(script).not.toContain("semantic search");
 });
 
 test("S6 Windows tray: handed-off steps sit first with flag dot and broken badge, and ack/click lines parse cleanly", () => {
@@ -153,7 +257,14 @@ test("S6 Windows supervisor wiring: tray lines dispatch clicks, acks, and dismis
   const handoffClicks: string[] = [];
   const handoffDismisses: string[] = [];
   const updateActions: TrayUpdateAction[] = [];
+  const others: unknown[] = [];
   const handlers = {
+    onFailureClick: (click: unknown) => {
+      others.push(click);
+    },
+    onRecordingsPick: (pick: unknown) => {
+      others.push(pick);
+    },
     onClick: (c: string) => {
       clicks.push(c);
     },
@@ -172,6 +283,11 @@ test("S6 Windows supervisor wiring: tray lines dispatch clicks, acks, and dismis
   };
 
   dispatchTrayLine('{"click":"pair-an-app"}', handlers);
+  dispatchTrayLine('{"click":"failure-retry:nightly"}', handlers);
+  dispatchTrayLine(
+    '{"recordings":{"action":"export","path":"D:\\\\Copies"}}',
+    handlers
+  );
   dispatchTrayLine('{"ack":["setup:backup"]}', handlers);
   dispatchTrayLine('{"click":"handoff:setup:backup"}', handlers);
   dispatchTrayLine('{"click":"handoff-dismiss:setup:backup"}', handlers);
@@ -185,6 +301,10 @@ test("S6 Windows supervisor wiring: tray lines dispatch clicks, acks, and dismis
   );
 
   expect(clicks).toEqual(["pair-an-app"]);
+  expect(others).toEqual([
+    { action: "retry", id: "nightly" },
+    { action: "export", path: "D:\\Copies" },
+  ]);
   expect(acks).toEqual([["setup:backup"]]);
   expect(handoffClicks).toEqual(["setup:backup"]);
   expect(handoffDismisses).toEqual(["setup:backup"]);
@@ -252,8 +372,9 @@ test("Windows tray update offer serializes cleanly and updateActionOf validates 
     }
   );
   expect(menu.broken).toBe(false);
-  expect(JSON.parse(trayMessageOf(menu))).toEqual({
+  expect(JSON.parse(trayMessageOf(menu, NO_DIAGNOSTICS))).toEqual({
     broken: false,
+    diagnostics: NO_DIAGNOSTICS,
     rows: [{ dot: "ok", text: "Google" }],
     update: {
       notes: "Faster startup\nSafer prompts",
@@ -300,7 +421,14 @@ test("Windows tray update offer serializes cleanly and updateActionOf validates 
 test("tray.ps1 stays ASCII-safe, nonblocking, guards hidden-launch ShowWindow visibility, and exposes the native update prompt UIA contract", () => {
   const script = readFileSync(join(import.meta.dir, "tray.ps1"), "utf-8");
   expect(Array.from(script).every((ch) => ch.charCodeAt(0) < 128)).toBe(true);
-  expect(script).not.toContain("ShowDialog(");
+  // The one modal window, the folder's, runs on a thread of its own: never on the menu's.
+  const folder = script.slice(
+    script.indexOf("public static class LifeFolder"),
+    script.indexOf("public static class LifeStdin")
+  );
+  expect(folder).toContain("ApartmentState.STA");
+  expect(folder).toContain("t.IsBackground = true");
+  expect(script.replace(folder, "")).not.toContain("ShowDialog(");
   expect(script).not.toContain("MessageBox");
   for (const token of [
     '"LifeUpdatePrompt"',
@@ -340,6 +468,71 @@ test("tray.ps1 stays ASCII-safe, nonblocking, guards hidden-launch ShowWindow vi
   );
   expect(platform).not.toContain("ShowBalloonTip");
   expect(platform).not.toContain("handoff");
+});
+
+test("Save diagnostics saves the supervisor's last fixed summary itself, never a log, and says when it couldn't", () => {
+  const script = readFileSync(join(import.meta.dir, "tray.ps1"), "utf-8");
+  const copy = script.slice(
+    script.indexOf("function CopyDiagnostics"),
+    script.indexOf("function AddDiagnostics")
+  );
+  expect(copy).toContain("'setup-summary.json'");
+  expect(copy).toContain("'setup-events.json'");
+  expect(copy).toContain("supervisorFrozen");
+  expect(copy).toContain('"t save diagnostics."');
+  expect(copy).toContain("ShowBalloonTip(");
+  expect(copy).not.toContain("$Logs");
+  expect(copy).not.toContain("Get-ChildItem");
+  expect(script).not.toContain("CheckLog");
+});
+
+test("the diagnostics summary holds fixed words alone: no name, address, reason or error text", () => {
+  const record = diagnosticsRecordOf();
+  record.stage("started", "ok");
+  record.stage("minute", "failed");
+  record.integrations([
+    {
+      ...integration({
+        name: "Avery’s notes",
+        state: "broken",
+        why: "C:\\Users\\Avery is unreadable",
+      }),
+      id: "source:notes",
+    },
+    {
+      ...integration({ name: "Google", state: "working" }),
+      id: "google:avery@example.com",
+    },
+  ]);
+  const saved = record.summary({ phonePaired: false, started: true });
+  expect(saved.summary).toMatchObject({
+    activeFailureIds: ["minute"],
+    integrations: [
+      {
+        group: "sources",
+        id: "source:notes",
+        needsSignIn: false,
+        state: "broken",
+      },
+    ],
+    phonePaired: false,
+    platform: "windows",
+    schemaVersion: 1,
+    started: true,
+  });
+  expect(saved.events.map((e) => [e.operation, e.outcome])).toEqual([
+    ["started", "ok"],
+    ["minute", "failed"],
+  ]);
+  expect(JSON.stringify(saved)).not.toMatch(/avery|users|unreadable/iu);
+  // The next minute tries again: what failed before it is an event, no longer a failure now.
+  record.minute();
+  for (let i = 0; i < 150; i += 1) {
+    record.stage("menu_told", "ok");
+  }
+  const later = record.summary({ phonePaired: true, started: true });
+  expect(later.summary.activeFailureIds).toEqual([]);
+  expect(later.events).toHaveLength(100);
 });
 
 test("check-windows-update.ps1 preserves full real-UI consent proof and captures tray window and log diagnostics on failure", () => {

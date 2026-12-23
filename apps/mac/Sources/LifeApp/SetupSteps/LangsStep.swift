@@ -43,10 +43,7 @@ struct LangsStep: View {
         Tile {
             if setup.languageReadFailure != nil {
                 Sentence("Life couldn’t check local speech support on this Mac yet.")
-                HStack(spacing: Brand.Spacing.row) {
-                    Chip(words: "Set up later") { setup.advance() }
-                    QuietChip(words: "Skip, I don't have a pendant") { setup.advance() }
-                }
+                Chip(words: "Skip for now") { setup.advance() }
             } else if setup.languageMode == nil || setup.modeLanguages != setup.langs {
                 Sentence("Checking…")
             } else {
@@ -83,7 +80,7 @@ struct LangsStep: View {
                                 Brand.muted)
                         }
                     } else {
-                        Chip(words: "Skip, I don't have a pendant") { setup.advance() }
+                        Chip(words: "Skip for now") { setup.advance() }
                     }
                 } else {
                     openRouterSection
@@ -100,14 +97,14 @@ struct LangsStep: View {
     @ViewBuilder private var openRouterSection: some View {
         if setup.voiceKeySet {
             FlowLinesView(flow: setup.openRouterReady) {}
-            Chip(words: "Skip, I don't have a pendant") { setup.advance() }
+            Chip(words: "Skip for now") { setup.advance() }
         } else if let flow = setup.flows["voice"] {
             FlowLinesView(flow: flow) { Task { await setup.runFlow("voice") } }
-            Chip(words: "Skip, I don't have a pendant") { setup.advance() }
+            Chip(words: "Skip for now") { setup.advance() }
         } else {
             HStack(spacing: Brand.Spacing.row) {
                 Chip(words: "Connect OpenRouter") { Task { await setup.connectOpenRouterForVoice() } }
-                Chip(words: "Skip, I don't have a pendant") { setup.advance() }
+                Chip(words: "Skip for now") { setup.advance() }
             }
         }
     }

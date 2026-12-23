@@ -19,9 +19,11 @@ import { readIsLocked } from "./unlock-mac";
 const SETUP_LINK = "life-setup";
 
 export const MAC_HOST: HostPlatform = {
+  asksFullDiskAccess: true,
   bridges: true,
   canRecognizeHere,
   cloudFolders: macCloudFolders,
+  computerWord: "Mac",
   defaultArgs: (args) => args,
   claudeSignIn: {
     checksProgram: false,
@@ -38,6 +40,7 @@ export const MAC_HOST: HostPlatform = {
   hearsDictation: true,
   keepsVoice: "launchd",
   localSpeechNeedsLanguages: false,
+  opensImports: true,
   phoneNeedsReachableAddress: false,
   runsEmbedder: true,
   signsInToSites: true,

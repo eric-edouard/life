@@ -1,4 +1,5 @@
 import LifeNavigation
+import LifeReadState
 import LifeWire
 import LifeUI
 import SwiftUI
@@ -34,12 +35,13 @@ extension ProfilePart {
 struct ProfilePage: View {
     let part: ProfilePart
     @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
     @State private var failure: String?
     @State private var isSaving = false
 
-    private var profile: ProfileSummary? { life.settings.value?.profile }
+    private var profile: ProfileSummary? { settings.value?.profile }
 
     var body: some View {
         SettingsScroll {

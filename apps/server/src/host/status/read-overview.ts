@@ -56,7 +56,7 @@ import {
   ASSISTANTS,
   assistantImportNow,
 } from "../integrations/unfinished-imports";
-import { isWindowsHost } from "../platform/host-platform-os";
+import { hostPlatform } from "../platform/host-platform";
 import { readAIAccountsOverview } from "../settings/ai-accounts-overview";
 import { factWithin } from "./fact-within";
 import { readItemsIn } from "./host-activity";
@@ -72,6 +72,7 @@ import {
 } from "./life-nodes";
 import { headlineOf } from "./overview-headline";
 import { durationWordsOf, nodeOnThisComputer } from "./overview-words";
+import type { OverviewHost } from "./source-nodes";
 import { sourceNodesOf } from "./source-nodes";
 import { readPaidThisMonth } from "./spending-read";
 
@@ -446,10 +447,7 @@ const S = 1000;
 export function createOverview(
   readWebAddress: ReadWebAddress,
   own: Partial<OverviewReads> = {},
-  {
-    isWindows = isWindowsHost,
-    waitMs,
-  }: { isWindows?: boolean; waitMs?: number } = {}
+  { host = hostPlatform, waitMs }: { host?: OverviewHost; waitMs?: number } = {}
 ): () => Promise<Overview> {
   const reads: OverviewReads = { ...OVERVIEW_READS, ...own };
   const kept = (everyMs: number, staleMs?: number) => ({
@@ -547,7 +545,7 @@ export function createOverview(
         }),
         ...(imports && { imports }),
         ...(integrations && { integrations }),
-        isWindows,
+        host,
         now,
         ...(today?.screen && {
           screen: { devices: today.screen.groups, ms: today.screen.ms },
@@ -615,8 +613,8 @@ export function createOverview(
       backupNodeOf({ ...(backup && { backup }), now }),
     ];
     const nodes = {
-      life: life.map((n) => nodeOnThisComputer(n, isWindows)),
-      sources: sources.map((n) => nodeOnThisComputer(n, isWindows)),
+      life: life.map((n) => nodeOnThisComputer(n, host.computerWord)),
+      sources: sources.map((n) => nodeOnThisComputer(n, host.computerWord)),
     };
     const sumOf = (ids: (id: string, group: number) => boolean) => {
       const mine = nodes.sources.filter((n) => ids(n.id, n.group));

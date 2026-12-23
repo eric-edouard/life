@@ -23,7 +23,7 @@ import Wire
         rest: { _ in rests.withLock { $0 += 1 } })
     if isHurried { await uploader.hurry(until: .now + .seconds(60)) }
     try await uploader.run(savedThrough: at(400).date)
-    #expect(RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/").count == 1)
+    #expect(RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/speech/").count == 1)
     #expect(rests.withLock { $0 } == (isHurried ? 0 : 1))
 }
 
@@ -36,16 +36,16 @@ import Wire
     let uploader = try makeUploader(fixture, host: host)
     // Nothing heard yet from the Pendant's status: without a cut, speech still going on waits.
     try await uploader.run(savedThrough: nil)
-    #expect(RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/").isEmpty)
+    #expect(RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/speech/").isEmpty)
     await uploader.noteCut(at: at(3))
     await uploader.noteCut(at: at(8.4))
     try await uploader.run(savedThrough: nil)
-    let sent = RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/")
+    let sent = RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/speech/")
     #expect(try sent.map { try metadata($0.body)["pages"] as? [[Int]] } == [[[0, 2]], [[3, 8]]])
     #expect(await uploader.cutInstants.isEmpty, "both did their work")
     // The speech after his ask waits for the normal rules.
     try await uploader.run(savedThrough: nil)
-    #expect(RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/").count == 2)
+    #expect(RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/speech/").count == 2)
 }
 
 /// A lead cut landing on an exact page boundary retires once the page before it went and never slices the next page.
@@ -56,11 +56,11 @@ import Wire
     let uploader = try makeUploader(fixture, host: host)
     await uploader.noteCut(at: at(3))
     try await uploader.run(savedThrough: nil)
-    let sent = RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/")
+    let sent = RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/speech/")
     #expect(try sent.map { try metadata($0.body)["pages"] as? [[Int]] } == [[[0, 2]]])
     #expect(await uploader.cutInstants.isEmpty)
     try await uploader.run(savedThrough: nil)
-    #expect(RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/").count == 1)
+    #expect(RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/speech/").count == 1)
 }
 
 /// While ordinary archive speech uploads are outstanding, a seeded live preview still starts and returns over its
@@ -73,7 +73,7 @@ import Wire
     let uploader = try makeUploader(fixture, host: host)
 
     // Hold the ordinary archive fragment upload so archive backlog stays in flight.
-    let archivePrefix = "/sources/pendant-1/speech/"
+    let archivePrefix = "/sources/limitless-pendant/speech/"
     RebuildServer.hold(host, archivePrefix)
     let archiveTask = Task { try await uploader.run(savedThrough: at(400).date) }
     await RebuildServer.waitForRequest(host, "PUT", archivePrefix)
@@ -108,15 +108,15 @@ import Wire
     }
     #expect(previewWords.withLock { $0 } == ["Hey Life, check my flights"])
     // Ordinary archive upload is still outstanding; timeline sentThrough has not advanced yet.
-    #expect(RebuildServer.requests(host, "PUT", "/sources/pendant-1/timeline").isEmpty)
+    #expect(RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/timeline").isEmpty)
 
     live.follow(listening: nil, since: nil, hear: { _, _, _, _ in .stop }, words: { _ in _ = () })
     // Release the archive upload and verify ordinary pages finish cleanly and contiguously.
     RebuildServer.release(host, archivePrefix)
     try await archiveTask.value
-    let sent = RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/")
+    let sent = RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/speech/")
     #expect(try sent.map { try metadata($0.body)["pages"] as? [[Int]] } == [[[0, 14]]])
-    #expect(RebuildServer.requests(host, "PUT", "/sources/pendant-1/timeline").count == 1)
+    #expect(RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/timeline").count == 1)
 }
 
 /// While ordinary archive speech uploads are held, an initial short question fully inside the triggering page still
@@ -130,7 +130,7 @@ import Wire
     let uploader = try makeUploader(fixture, host: host)
 
     // Hold the ordinary archive speech upload so archive backlog stays in flight.
-    let archivePrefix = "/sources/pendant-1/speech/"
+    let archivePrefix = "/sources/limitless-pendant/speech/"
     RebuildServer.hold(host, archivePrefix)
     let archiveTask = Task { try await uploader.run(savedThrough: at(400).date) }
     await RebuildServer.waitForRequest(host, "PUT", archivePrefix)
@@ -171,14 +171,14 @@ import Wire
     #expect(fromParam == wakeAt.addingTimeInterval(-0.50).formatted(.wire))
     #expect(toParam == triggerReceived.formatted(.wire))
     // Archive upload is still held; timeline sentThrough has not advanced yet.
-    #expect(RebuildServer.requests(host, "PUT", "/sources/pendant-1/timeline").isEmpty)
+    #expect(RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/timeline").isEmpty)
 
     // Release archive upload and verify ordinary pages finish contiguously with no page loss.
     RebuildServer.release(host, archivePrefix)
     try await archiveTask.value
-    let sent = RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/")
+    let sent = RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/speech/")
     #expect(try sent.map { try metadata($0.body)["pages"] as? [[Int]] } == [[[0, 14]]])
-    #expect(RebuildServer.requests(host, "PUT", "/sources/pendant-1/timeline").count == 1)
+    #expect(RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/timeline").count == 1)
 }
 
 /// Greeting + 1.1 s pause + question produces one cut and uploads as a single speech fragment (one job).
@@ -201,7 +201,7 @@ import Wire
 
     await uploader.noteCut(at: CaptureInstant(cut).advanced(by: SpeechPolicy().paddingMillis))
     try await uploader.run(savedThrough: nil)
-    let sent = RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/")
+    let sent = RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/speech/")
     #expect(sent.count == 1)
     #expect(try sent.map { try metadata($0.body)["pages"] as? [[Int]] } == [[[0, 5]]])
 }
@@ -255,6 +255,6 @@ import Wire
     // Normal spoken fallback: the cut still sends the fragment without waiting for heard-through.
     await uploader.noteCut(at: CaptureInstant(cut).advanced(by: SpeechPolicy().paddingMillis))
     try await uploader.run(savedThrough: nil)
-    let sent = RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/")
+    let sent = RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/speech/")
     #expect(sent.count == 1)
 }
