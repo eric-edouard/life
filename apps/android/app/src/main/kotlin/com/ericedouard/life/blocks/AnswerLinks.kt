@@ -38,7 +38,7 @@ internal fun recordOf(link: String): String? {
 internal fun AnswerWords(app: App, markdown: String) {
     val open = LocalOpenLink.current
     var shown by rememberSaveable(markdown) { mutableStateOf<String?>(null) }
-    val openHere = remember<(String) -> Unit>(app, open) {
+    val openHere = remember<(String) -> Unit>(app, open, markdown) {
         { link ->
             val record = recordOf(link)
             when {
