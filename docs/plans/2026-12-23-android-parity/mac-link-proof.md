@@ -20,7 +20,7 @@ it on one phone, about 30 minutes plus a night. Nothing more is built on the lin
 | 2. Away | Phone on mobile data, Wi-Fi off. Reopen the thread | It loads. Log: `answered over relay` or `direct` |
 | 3. Same network | Phone back on the computer's Wi-Fi. Leave the thread open for a minute | Within two refreshes the log says `answered over direct` |
 | 4. Stream | Ask Life something long | The line under the words changes several times before the answer |
-| 5. Upload | Record 10 minutes on the Omi, wait for a cycle | Recorder: Queue 0, Last upload now. On the computer, `GET /sources/android-omi/ingest` moved |
+| 5. Upload | Record 10 minutes on the Omi, wait for a cycle | Recorder: Queue 0, Last upload now. On the computer, `GET /sources/android-omi-<the Omi's address, lower case, no colons>/ingest` moved |
 | 6. Switch | During a long ask, turn Wi-Fi off. Then open the thread again. Repeat from mobile to Wi-Fi | Log: `new network`, then `connected in … ms` at the next refresh. The ask may say the connection dropped; its answer still shows in the thread, once |
 | 6b. Offline start | Airplane mode on, force-stop the app and open it, wait for "Your computer cannot be reached.", then airplane mode off | Log: `new network`, then `connected in … ms` at the next refresh, with no restart of the app |
 | 7. Cancel | Open the thread, leave the app at once, ten times | The next open loads at once; no `timed out` |

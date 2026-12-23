@@ -510,6 +510,14 @@ call in one track. They go through the next section's steps as a thin phone's do
   the call, and the computer may miss his (a muted headset, another microphone). Life hides the words heard twice.
 - **Quiet ranges are the source's own.** A range the phone or the Pendant opened cuts the Pendant's audio, never the call.
 
+## Several Omis
+
+An Android phone sends each Omi's pages as a source of its own, `android-omi-<its address>`. Several may record at once, so each
+is heard whole, as a computer is (`isOwnRecorder`): none's audio covers another's, a turn joins a conversation of the same
+Omi only, and the ids of two conversations that start on the same millisecond differ. An iPhone's pendants and what came
+before Android's Omis had their own source share one timeline. Two Omis that hear the same words give them twice: nothing
+hides that yet.
+
 ## Phones send pages, the server decides
 
 A thin phone (first the Android app) labels nothing and renders nothing. It sends its raw pages, byte
