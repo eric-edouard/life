@@ -57,16 +57,18 @@ extension AccountShare {
             : "\(names.dropLast().joined(separator: ", ")) and \(names[names.count - 1])"
     }
 
-    /// What a used-up account stops: "Ask Life and agents are paused, not memory." Nil when none is used up. With a
-    /// backup chosen in T3, the agents go on.
-    public static func paused(_ shares: [AccountShare], backup: String?) -> String? {
+    /// What a used-up account stops: "Ask Life and agents are paused, not memory." Nil when none is used up. The backup
+    /// serves Ask Life alone, so his agents wait whatever it is.
+    public static func paused(_ shares: [AccountShare], in overview: AIAccountsOverview) -> String? {
         let dry = shares.filter(\.isUsedUp).flatMap(\.jobs)
-        let stopped = backup == nil ? dry : dry.filter { $0 == .memory }
-        let goesOn = stopped == dry ? nil : "Agents use your backup, \(backup ?? "")."
-        guard let who = words(stopped) else { return goesOn }
+        let backup = BackupAI(overview)
+        let goesOn = dry.contains(.askLife) && backup.takesOver ? backup.name : nil
+        let stopped = goesOn == nil ? dry : dry.filter { $0 != .askLife }
+        let relay = goesOn.map { "Ask Life uses your backup, \($0)." }
+        guard let who = words(stopped) else { return relay }
         let verb = stopped.count > 1 || stopped == [.agents] ? "are" : "is"
         let isMemoryFine = !stopped.contains(.memory) && shares.contains { $0.jobs == [.memory] && ($0.left ?? 0) > 0 }
-        return ["\(who) \(verb) paused\(isMemoryFine ? ", not memory" : "").", goesOn].compactMap(\.self)
+        return ["\(who) \(verb) paused\(isMemoryFine ? ", not memory" : "").", relay].compactMap(\.self)
             .joined(separator: " ")
     }
 
@@ -80,7 +82,7 @@ extension AccountShare {
             guard let left = share.left, left > 0.01, share.id != memoryID, share.id != overview.agents.instanceId,
                 choices.contains(where: { $0.agent?.instanceId == share.id })
             else { return nil }
-            return (share, overview.backup?.hasPrefix(share.name) == true ? 2 : left)
+            return (share, BackupAI(overview).id == share.id ? 2 : left)
         }
         return open.max { $0.1 < $1.1 }.map { ($0.0.id, $0.0.name) }
     }
