@@ -63,7 +63,7 @@ const unknown: SetupStepFact = { state: "unknown" };
 /** Google's: signed out after it was signed in is broken; a check that failed says nothing of him. Pure. */
 export function googleStepOf(
   google: Pick<Integration, "state" | "why"> | undefined,
-  accounts: readonly { valid: boolean }[],
+  accounts: readonly { isUnchecked?: true; valid: boolean }[],
   isUnread: boolean
 ): SetupStepFact {
   if (google?.state === "working") {
@@ -75,7 +75,7 @@ export function googleStepOf(
   if (google.state === "off") {
     return needed();
   }
-  return accounts.some((a) => !a.valid)
+  return accounts.some((a) => !a.valid && a.isUnchecked !== true)
     ? { reason: google.why, state: "broken" }
     : needed(google.why);
 }

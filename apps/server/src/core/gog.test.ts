@@ -221,7 +221,8 @@ test("google-unchecked-offline: an account gog couldn't try is unchecked, not si
     )[0]?.isUnchecked
   ).toBe(true);
   expect(
-    accounts('oauth2: "invalid_grant" "Token has been expired or revoked."')[0]
-      ?.isUnchecked
+    accounts(
+      "OAuth token expired or revoked (invalid_grant); run 'gog auth add <email>' to re-authorize."
+    )[0]?.isUnchecked
   ).toBeUndefined();
 });

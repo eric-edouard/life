@@ -1,4 +1,4 @@
-# One list of setup steps, worked out on the computer [IMPLEMENTING]
+# One list of setup steps, worked out on the computer [DONE]
 
 Created: 2026-12-23
 Updated: 2026-12-23
@@ -78,7 +78,8 @@ Order: `full_disk_access`, `ai`, `power`, `unlock`, `reach`, `backup`, `how_far_
 
 ## Work
 
-`core/gog.ts` keeps why an account's check failed, so no network never reads as signed out, here or on any other surface.
+`core/gog.ts` keeps why an account's check failed, so no network no longer reads as signed out in this list, the
+integrations or the computer overview. The `google` Mac step and Mac setup still ask to reconnect while offline, as before.
 
 `wire/settings/setup-step-catalog.ts` (ids, order, words), `host/status/setup-steps.ts` (facts and states),
 `setting-tools.ts` (the field), `setupSkipped` in `core/settings.ts` and `setting-rows.json`, the glossary.
@@ -95,5 +96,5 @@ address), testing notifications.
 ## Milestones
 
 - [x] Plan reviewed (reshaped: eight findings, all taken) · S01
-- [ ] List built and tested · S02
-- [ ] PR reviewed and landed · S03
+- [x] List built and tested · S02
+- [x] PR reviewed · S03

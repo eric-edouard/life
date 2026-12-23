@@ -44,7 +44,11 @@ export interface SourcesRead {
   engine: { id: Engine; label: string };
   /** The Google accounts signed in; absent when they could not be read. */
   google?: {
-    accounts: readonly { address: string; valid: boolean }[];
+    accounts: readonly {
+      address: string;
+      isUnchecked?: true;
+      valid: boolean;
+    }[];
     /** Accounts Google granted less than Life asked for; null while that could not be checked. */
     short: readonly string[] | null;
   };
@@ -254,7 +258,10 @@ function offStateOf({ i, isHeld, r, s }: One): State {
       status: "Turn it on in Life on your phone.",
     };
   }
-  if (s.id === "gmail" && r.google?.accounts.some((a) => a.valid) !== true) {
+  if (
+    s.id === "gmail" &&
+    r.google?.accounts.some((a) => a.valid || a.isUnchecked === true) !== true
+  ) {
     return { ...was, action: page("Connect", "sources") };
   }
   // A network this computer can't link, kept for what it saved.
@@ -286,9 +293,16 @@ function googleStateOf({ isHeld, r }: One): State | undefined {
     return unknownOf("Gmail");
   }
   const { accounts, short } = r.google;
-  const signedOut = accounts.filter((a) => !a.valid).map((a) => a.address);
+  // One Life couldn't try (no network) is neither signed out nor known to work.
+  const unchecked = accounts.filter((a) => a.isUnchecked === true).length;
+  const signedOut = accounts
+    .filter((a) => !a.valid && a.isUnchecked !== true)
+    .map((a) => a.address);
   const bad = [...new Set([...signedOut, ...(short ?? [])])];
-  const good = accounts.length - bad.length;
+  if (bad.length === 0 && unchecked > 0) {
+    return unknownOf("Gmail");
+  }
+  const good = accounts.length - bad.length - unchecked;
   const first = bad[0] ?? null;
   const action =
     first === null

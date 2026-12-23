@@ -218,7 +218,9 @@ interface AccountsAnswer {
   }[];
 }
 
-const TOKEN_REFUSED = /invalid_grant|expired or revoked/i;
+/** What only a new sign-in mends: gog's words for a token Google refused, or one it can't read back. */
+const TOKEN_REFUSED =
+  /invalid_grant|expired or revoked|invalid_client|integrity check failed/i;
 
 /** The accounts in that answer, one per address it holds. */
 export function googleAccountsOf(answer: AccountsAnswer): GoogleAccount[] {

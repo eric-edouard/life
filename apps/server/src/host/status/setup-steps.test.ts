@@ -224,3 +224,13 @@ test("setup-steps-google-offline: no network says nothing of his sign-in", () =>
     googleMissingOf([{ ...offline, isUnchecked: undefined }], [])
   ).toContain("Sign in with Google again");
 });
+
+test("setup-steps-google-mixed: a missing permission beside an account that couldn't be tried is no stop", () => {
+  expect(
+    googleStepOf(
+      { state: "waiting_on_user", why: "Tick every box." },
+      [{ valid: true }, { isUnchecked: true, valid: false }],
+      false
+    ).state
+  ).toBe("needed");
+});
