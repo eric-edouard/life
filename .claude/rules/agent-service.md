@@ -220,7 +220,8 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
 - A second Life's agent (`isOwnLife` false) gets its agent tool server alone: none of his settings, tools or environment.
 - A question of the main session's goes in its answer (the `question` block, tappable while the chat goes on, the owner's "ok go" of
   23 Dec 2026), an agent's on a card; a provider's own ask is refused by the guard before it waits (`providerAskRefusalOf`),
-  and so is its own publishing, like a claude.ai page (`providerPublishRefusalOf`, the owner's ruling of 23 Dec 2026).
+  and so is its own publishing, like a claude.ai page (`providerPublishRefusalOf`, the owner's ruling of 23 Dec 2026). A full turn is told
+  that anything to share through a link is a Life web page (`LIFE_WEB_PAGES`), for provider tools the guard doesn't know yet.
   Life judges when a question helps; never add a quota, a timer or a list of triggers.
 - The brief's one gate: nothing outward in his name without his yes on the exact thing, asked as a request. One
   exception, the main session's alone (the owner's ruling of 21 Dec 2026): his explicit ask in the turn to send a message is

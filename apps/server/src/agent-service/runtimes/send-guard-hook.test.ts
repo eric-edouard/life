@@ -60,28 +60,34 @@ const shell = (toolName: string, input: unknown): Call => ({
   toolName,
 });
 
-test("provider-publishing-refused: a provider's own page, cloud agent, project or app notice is refused on any turn, and told what to use; a tool of Life's with a like name runs", async () => {
-  const published = await Promise.all(
+test("provider-publishing-refused: a provider's own page, cloud agent, project, plugin or app notice is refused on any turn, and told what to use; a local helper and Life's own page tool run", async () => {
+  const refusals = await Promise.all(
     [
-      "Artifact",
-      "ArtifactData",
-      "PushNotification",
-      "RemoteTrigger",
-      "SendToProjectContext",
-      "SendUserFile",
-    ].map((toolName) => run({ input: {}, toolName }))
+      { input: { isolation: "remote", prompt: "x" }, toolName: "Agent" },
+      ...[
+        "Artifact",
+        "ArtifactData",
+        "mcp__claude-artifacts__publish_files",
+        "PublishPlugin",
+        "PushNotification",
+        "RemoteTrigger",
+        "SavePlugin",
+        "SendToProjectContext",
+        "SendUserFile",
+      ].map((toolName) => ({ input: {}, toolName })),
+    ].map((call) => run(call))
   );
-  for (const refused of published) {
+  for (const refused of refusals) {
     expect(refused.code).toBe(2);
     expect(refused.stderr).toContain("life:visual");
     expect(refused.stderr).toContain("create_web_page_draft");
   }
-  for (const toolName of [
-    "mcp__agent_service__create_web_page_draft",
-    "SendMessage",
-    "Read",
+  for (const call of [
+    { input: { isolation: "worktree", prompt: "x" }, toolName: "Agent" },
+    { input: {}, toolName: "mcp__agent_service__create_web_page_draft" },
+    { input: {}, toolName: "SendMessage" },
   ]) {
-    expect((await run({ input: {}, toolName })).code).toBe(0);
+    expect((await run(call)).code).toBe(0);
   }
 });
 

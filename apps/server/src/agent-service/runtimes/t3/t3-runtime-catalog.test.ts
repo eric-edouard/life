@@ -336,6 +336,8 @@ test.each(["Windows", "macOS"])(
     const skills = [...words.matchAll(/`([^`]+SKILL\.md)`/gu)].map((m) => m[1]);
     expect(skills).toHaveLength(2);
     expect(skills.filter((file) => !existsSync(file ?? ""))).toEqual([]);
+    // A page to share is Life's own, whatever the AI provider offers.
+    expect(words).toContain("`create_web_page_draft`, then `publish_web_page`");
     const second = instructionsOf(
       { power: "full", rules: "You have your registered agent tools only." },
       ["agent_service"],

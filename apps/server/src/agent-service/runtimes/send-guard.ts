@@ -155,19 +155,23 @@ export const providerAskRefusalOf = (threadId: string, toolName: string) => {
 
 /**
  * A provider's own tools that put content on its servers or show it in its apps, by the names Claude Code gives them:
- * a hosted page and what goes with it, a cloud agent, a claude.ai project, a file or notice in the provider's own app.
- * Codex's are its apps and plugins, off in Life's sessions; Pi has none.
+ * a hosted page and what goes with it (a tool or a built-in server, by its version), a design, a cloud agent, a
+ * claude.ai project, a plugin, a file or notice in the provider's own app.
  */
 const PROVIDER_PUBLISHES =
-  /^(?:Artifact\w*|PushNotification|RemoteTrigger|SendToProject\w*|SendUserFile)$/;
+  /^(?:mcp__claude-artifacts__\w+|Artifact\w*|DesignSync|PublishPlugin|PushNotification|RemoteTrigger|SavePlugin|SendToProject\w*|SendUserFile)$/;
+/** Claude Code's helper tool, by its two names: `isolation: "remote"` runs the helper on the provider's machine. */
+const CLAUDE_HELPER = new Set(["Agent", "Task"]);
 
 /**
- * Why a provider's own way to publish or show something is refused, on every thread (the owner's ruling of 23 Dec 2026,
- * after an agent put a picture on a claude.ai page). It says what shows it instead. Undefined for any other tool. Pure.
+ * Why a provider's own way to publish, show or run something outside this computer is refused, on every thread (the
+ * owner's ruling of 23 Dec 2026, after an agent put a picture on a claude.ai page). It says what to do instead.
+ * Undefined for any other call. Pure.
  */
-export const providerPublishRefusalOf = (toolName: string) =>
-  PROVIDER_PUBLISHES.test(toolName)
-    ? "Life's send guard refused this (a provider's own publishing): it leaves Life. Show it in the answer or result, a drawing as `life:visual`; a link to share is Life's own web page (`create_web_page_draft`), published only when the owner asks."
+export const providerPublishRefusalOf = (toolName: string, input: unknown) =>
+  PROVIDER_PUBLISHES.test(toolName) ||
+  (CLAUDE_HELPER.has(toolName) && fieldOf(input, "isolation") === "remote")
+    ? "Life's send guard refused this (a provider's own publishing): it leaves Life. Work runs on this computer. Show things in the answer or result, a drawing as `life:visual`; a link to share is Life's own web page (`create_web_page_draft`), published only when the owner asks."
     : undefined;
 
 /**
