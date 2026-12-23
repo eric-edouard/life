@@ -764,10 +764,12 @@ public final class LifeThread {
     /// Whether an ask is active or reconnecting.
     public var isWorking: Bool { entries.contains { $0.phase == .sending } }
 
-    /// Not one this phone already saw end, whose record is only older.
+    /// Not one this phone already saw end, whose record is only older. One still under way here counts: a Stop that
+    /// never reached Life can be tapped again.
     private var stoppableWireKey: String? {
         wire.last { w in
-            w.answer == nil && w.error == nil && !pending.contains { $0.entry == w.id || isTheAsk($0, w) }
+            w.answer == nil && w.error == nil
+                && !pending.contains { $0.phase != .sending && ($0.entry == w.id || isTheAsk($0, w)) }
         }?.askKey
     }
 

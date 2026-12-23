@@ -433,3 +433,29 @@ internal func anEndedAskStaysEndedWhenAnOlderReadLandsAfterIt(_ ended: ThreadEnt
     #expect(thread.entries.first?.phase == ended)
     #expect(!thread.canStop && !thread.isWorking)
 }
+
+/// A Stop that never reached Life, while the answer still streams: the next read offers Stop again, for the same ask.
+@MainActor @Test internal func aFailedStopCanBeTappedAgainWhileLifeWorks() async throws {
+    let life: FakeLife = .init()
+    let (stream, hold): (AsyncStream<Void>, AsyncStream<Void>.Continuation) = AsyncStream.makeStream()
+    defer { hold.finish() }
+    life.asked = { progress in
+        progress(Data(#"{"kind":"words","text":"Tuesday."}"#.utf8))
+        for await _ in stream { break }
+        return reply
+    }
+    let thread: LifeThread = .init(api: life)
+    let id: UUID = try #require(thread.ask("When?", screen: MainSessionScreen()))
+    let key: String = try #require(thread.entries.first?.key)
+    try await until { thread.live[id]?.words == ["Tuesday."] }
+    life.asked = { _ in throw MCPError.timedOut }
+    await thread.stop()
+    #expect(thread.entries.first?.phase == .sending)
+
+    var running: ThreadWireEntry = try wireEntry(4, words: "When?")
+    running.askKey = key
+    thread.adopt([running])
+    #expect(thread.canStop && thread.isWorking)
+    await thread.stop()
+    #expect(life.askedKeys.withLock { $0 } == [key, key, key])
+}
