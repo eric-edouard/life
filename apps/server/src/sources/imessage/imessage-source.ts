@@ -1,5 +1,5 @@
 import { HOUR } from "../../core/clock";
-import { FULL_DISK, unreadable } from "../../core/file-access";
+import { FULL_DISK, isFileAbsent, unreadable } from "../../core/file-access";
 import type { Descriptor } from "../shared/contract";
 import {
   DB,
@@ -49,7 +49,13 @@ export const imessageSource: Descriptor = {
     hasLiveOnlyChatName: true,
     readTyping: (chat) => readImessageTyping(chat),
   },
-  missing: () => unreadable(DB, FULL_DISK),
+  missing: () =>
+    unreadable(
+      DB,
+      FULL_DISK,
+      "Open Messages on your computer and sign in with your Apple Account."
+    ),
+  storeAbsent: () => isFileAbsent(DB),
   name: "imessage",
   newest: newestImessage,
   pictures: () => [...readSharedPictures(), ...readImessageChatPictures()],

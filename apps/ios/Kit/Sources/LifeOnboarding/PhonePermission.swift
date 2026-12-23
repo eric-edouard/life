@@ -1,3 +1,5 @@
+import LifeWire
+
 /// One thing iOS lets Life do on this iPhone, as Settings' Permissions lists it: what he gets from it, then its name.
 public enum PhonePermission: String, CaseIterable, Sendable {
     case notifications, microphone, location, bluetooth, camera, health, focus
@@ -41,10 +43,12 @@ public struct PhonePermissions: Equatable, Sendable {
             (self.permission, self.status) = (permission, status)
         }
 
-        /// iOS can still be asked, right here.
-        public var canAsk: Bool { status == .notAsked && permission.isAskedAtSetup }
+        /// iOS can still be asked, right here. Focus too, which nothing else asks for later; it is his to leave.
+        public var canAsk: Bool { status == .notAsked && (permission.isAskedAtSetup || permission == .focus) }
 
-        public var isMissing: Bool { canAsk || PhoneAccess.needsSettings(status) }
+        public var isMissing: Bool {
+            status == .notAsked && permission.isAskedAtSetup || PhoneAccess.needsSettings(status)
+        }
 
         /// Its name, and what iOS holds back.
         public var words: String {
@@ -79,8 +83,7 @@ public struct PhonePermissions: Equatable, Sendable {
     public var lead: String {
         if lines.isEmpty { return "Unknown right now." }
         if missing > 0 { return "What your iPhone lets Life do, and what is missing." }
-        return lines.contains { $0.status == .asked }
-            ? "Nothing is missing, as far as your iPhone tells." : "Life has everything it asked for."
+        return "Nothing is missing, as far as your iPhone tells."
     }
 
     /// The row that opens it.

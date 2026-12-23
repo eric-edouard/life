@@ -98,4 +98,9 @@ public struct IntegrationList: Decodable, Sendable, Equatable, ParsedRead, Names
     }
 
     public func integration(_ id: String) -> Integration? { all.first { $0.id == id } }
+
+    /// A messaging network's own, by its source: a bridged one is `network:<name>`, iMessage `source:imessage`.
+    public func integration(ofNetwork source: String) -> Integration? {
+        integration("network:\(source)") ?? integration("source:\(source)")
+    }
 }

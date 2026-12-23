@@ -19,7 +19,8 @@ public final class NetworkReconnectStore {
     public let network: String
     /// Current UI phase of the reconnect flow.
     public private(set) var phase: Phase = .idle
-    /// His part of this sign-in's first step is done (or it had none): a failure after that is the connection's.
+    /// His part of this sign-in's first step is done, as the network showed: it waits, or he signed in on its own page.
+    /// A failure after that is the connection's; a number or a password it refused never is.
     public private(set) var hasBegun: Bool = false
 
     private let call: @Sendable (NetworkReconnectRequest) async throws -> NetworkReconnectReply
@@ -62,7 +63,7 @@ public final class NetworkReconnectStore {
     /// Submits non-secret form answers for the active `user_input` step.
     public func submit(_ answers: [String: String]) {
         guard case .step(let step) = phase else { return }
-        hasBegun = true
+        if step.type == .cookies { hasBegun = true }
         begin(.sending(step), .answering(step, of: network, with: answers))
     }
 

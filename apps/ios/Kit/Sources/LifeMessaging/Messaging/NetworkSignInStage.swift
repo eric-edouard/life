@@ -68,14 +68,19 @@ public struct NetworkSignInStage: Equatable, Sendable {
                     ? "Your computer installs what messaging needs first. It can take a few minutes." : gain,
                 link: .joining, lines: lines(.now, .next, .next), button: "Connecting", act: .start, isBusy: true)
         case .step(let step):
+            // Said before he types it, not after.
+            let kept = source == "line" && step.fields.contains(where: \.isSecret) ? Self.linePassword : nil
+            let words = step.instructions.flatMap { $0.isEmpty ? nil : $0 } ?? gain
             self.init(
-                title: "Sign in to \(label)", lead: step.instructions.flatMap { $0.isEmpty ? nil : $0 } ?? gain,
+                title: "Sign in to \(label)", lead: [words, kept].compactMap(\.self).joined(separator: " "),
                 link: .apart, lines: lines(.now, .next, .next), content: .form(step),
                 button: takesCode ? start : "Continue", act: .submit, otherFlow: step.fallbackFlow)
-        case .sending:
+        case .sending(let step):
             self.init(
                 title: "Signing in to \(label)", lead: Self.sendingLead(source, label: label), link: .joining,
-                lines: takesCode ? lines(.now, .next, .next) : lines(.done, .now, .next), button: "Connecting",
+                // The network's own page is behind him; a form isn't until the network took it.
+                lines: step.type == .cookies ? lines(.done, .now, .next) : lines(.now, .next, .next),
+                button: "Connecting",
                 act: .submit, isBusy: true)
         case .waiting(let step):
             self.init(waiting: step, source, label: label, lines: lines(.done, .now, .next))
@@ -113,50 +118,105 @@ public struct NetworkSignInStage: Equatable, Sendable {
         }
     }
 
+    private static let linePassword = "Your computer keeps your LINE password, so it can sign in again."
+
+    /// A network whose own page he signs in on: the password stays there, the session is what Life uses.
+    public static func webPassword(_ label: String) -> String {
+        "Your password goes to \(label), not to Life. Life then uses that sign-in to read your chats and send what you approve."
+    }
+
     /// Where his password goes: a network's own page keeps it; LINE's form is kept on his computer (`rememberForm`).
     private static func sendingLead(_ source: String, label: String) -> String {
         switch source {
-        case "instagram", "messenger", "linkedin": "Your password goes to \(label), not to Life."
-        case "line": "Your computer keeps your LINE password, so it can sign in again."
+        case "instagram", "messenger", "linkedin": webPassword(label)
+        case "line": linePassword
         case "whatsapp": "Life is asking \(label) for your code."
         default: "Life is connecting \(label)."
         }
     }
 
-    /// Whether his computer has Messages to read, as he set it up there. iMessage has no sign-in of Life's.
+    /// What his computer says of its Messages, iMessage having no sign-in of Life's.
     public enum Messages: Hashable, Sendable {
-        case absent, found, looking
-        /// Looked for again, and still not there; why, when Life knows.
-        case stillAbsent(String?)
+        /// Never opened there: there is nothing to read.
+        case notSetUp
+        /// Only Full Disk Access is missing: whether Messages is set up can't be told before it.
+        case needsAccess
+        /// It is there, with no message in it yet.
+        case empty
+        case found
+        /// Nothing says yet, or why it can't be read.
+        case unknown(String?)
+
+        public init(_ integration: Integration?) {
+            guard let integration else {
+                self = .unknown(nil)
+                return
+            }
+            self =
+                if integration.storeAbsent == true { .notSetUp } else if integration.needsFullDiskAccess {
+                    .needsAccess
+                } else {
+                    switch integration.state {
+                    case .working: .found
+                    case .connecting: .empty
+                    case .off, .waitingOnUser, .broken, .unknown: .unknown(integration.why)
+                    }
+                }
+        }
+
+        fileprivate var lead: String? {
+            switch self {
+            case .notSetUp: "Messages isn’t set up on your computer yet."
+            case .needsAccess: "Life needs Full Disk Access on your computer to read Messages."
+            case .empty: "Life found no messages on your computer yet."
+            case .found: nil
+            case .unknown(let why): why
+            }
+        }
+
+        /// What is left to do at the computer, `mark` on the step he is at: only what was found is ticked.
+        fileprivate func lines(_ mark: FinishLine.Mark) -> [FinishLine] {
+            let last = FinishLine("Messages come in by themselves", .next)
+            if self == .needsAccess { return [FinishLine("Turn on Full Disk Access for Life", mark), last] }
+            let isThere = self == .empty
+            return [
+                FinishLine("Open Messages on your computer", isThere ? .done : mark),
+                FinishLine("Sign in with your Apple Account", isThere ? mark : .next), last,
+            ]
+        }
+    }
+
+    /// His look for it from here.
+    public enum MessagesLook: Hashable, Sendable {
+        case notYet, looking
+        /// Looked again; why the computer couldn't be asked, when it couldn't.
+        case looked(String?)
     }
 
     /// iMessage: Messages is set up on the computer, then Life looks for it.
-    public init(messages: Messages, label: String) {
-        func lines(_ first: FinishLine.Mark, _ second: FinishLine.Mark) -> [FinishLine] {
-            [
-                FinishLine("Open Messages on your computer", first),
-                FinishLine("Sign in with your Apple Account", second),
-                FinishLine("Messages come in by themselves", .next),
-            ]
-        }
-        switch messages {
-        case .absent:
-            self.init(
-                title: "Sign in to \(label)",
-                lead: "Life can then read your \(label) chats, and send what you approve.", link: .apart,
-                lines: lines(.now, .next), button: "Check again", act: .lookAgain)
-        case .looking:
+    public init(messages: Messages, look: MessagesLook = .notYet, label: String) {
+        switch (look, messages) {
+        case (.looking, _):
             self.init(
                 title: "Looking for Messages", lead: "Life looks for your messages on the computer.", link: .joining,
-                lines: lines(.done, .now), button: "Connecting", act: .lookAgain, isBusy: true)
-        case .stillAbsent(let why):
+                lines: messages.lines(.now), button: "Connecting", act: .lookAgain, isBusy: true)
+        case (.looked(let why?), _):
             self.init(
-                title: "\(label) didn’t connect", lead: why ?? "Life found no messages on your computer yet.",
-                link: .apart, lines: lines(.done, .stopped), button: "Try again", act: .lookAgain)
-        case .found:
+                title: "\(label) didn’t connect", lead: why, link: .apart, lines: messages.lines(.stopped),
+                button: "Try again", act: .lookAgain)
+        case (_, .found):
             self.init(
                 title: "\(label) is connected", lead: "New messages come in from now on.", link: .joined, lines: [],
                 button: "Done", act: .close)
+        case (.looked(nil), _):
+            self.init(
+                title: "\(label) didn’t connect", lead: messages.lead ?? "Your computer hasn’t said why.",
+                link: .apart, lines: messages.lines(.stopped), button: "Try again", act: .lookAgain)
+        case (.notYet, _):
+            let gain = "Life can then read your \(label) chats, and send what you approve."
+            self.init(
+                title: "Sign in to \(label)", lead: messages == .needsAccess ? messages.lead ?? gain : gain,
+                link: .apart, lines: messages.lines(.now), button: "Check again", act: .lookAgain)
         }
     }
 }

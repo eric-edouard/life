@@ -14,6 +14,9 @@ struct NetworkSignInStageTests {
 
     private let form = #""type":"user_input","fallbackFlow":"qr","fields":[{"id":"phone","name":"Phone"}]"#
 
+    private let web =
+        #""type":"cookies","cookies":{"url":"https://example.test/","fields":[]}"#
+
     @Test func whatsAppAsksForACodeThenShowsIt() throws {
         let first = NetworkSignInStage("whatsapp", label: "WhatsApp", phase: .idle)
         #expect(first.title == "Sign in to WhatsApp" && first.button == "Get a code" && first.act == .start)
@@ -50,9 +53,25 @@ struct NetworkSignInStageTests {
     @Test func thePasswordLineIsTrueOfEachNetwork() throws {
         let sent = NetworkReconnectStore.Phase.sending(try step(form))
         let lead = { NetworkSignInStage($0, label: $1, phase: sent).lead }
-        #expect(lead("instagram", "Instagram") == "Your password goes to Instagram, not to Life.")
+        #expect(
+            lead("instagram", "Instagram").hasPrefix("Your password goes to Instagram, not to Life. Life then uses"))
         #expect(lead("line", "LINE") == "Your computer keeps your LINE password, so it can sign in again.")
         #expect(!lead("telegram", "Telegram").contains("password"))
+    }
+
+    /// Before he types it, and on no other network's form.
+    @Test func theFormSaysWhatIsKept() throws {
+        let asks = NetworkReconnectStore.Phase.step(
+            try step(#""type":"user_input","fields":[{"id":"password","name":"Password","type":"password"}]"#))
+        #expect(NetworkSignInStage("line", label: "LINE", phase: asks).lead.contains("keeps your LINE password"))
+        #expect(!NetworkSignInStage("telegram", label: "Telegram", phase: asks).lead.contains("password"))
+    }
+
+    /// A form on its way is not a sign-in yet; the network's own page is.
+    @Test func onlyWhatHappenedIsTicked() throws {
+        let marks = { NetworkSignInStage("line", label: "LINE", phase: .sending($0)).lines.map(\.mark) }
+        #expect(marks(try step(form)) == [.now, .next, .next])
+        #expect(marks(try step(web)) == [.done, .now, .next])
     }
 
     @Test func aFailureMarksTheStepItStoppedAt() {
@@ -69,24 +88,60 @@ struct NetworkSignInStageTests {
         #expect(done.link == .joined && done.lines.isEmpty && done.act == .close && done.button == "Done")
     }
 
-    @Test func iMessageWaitsForMessagesOnTheComputer() {
-        #expect(NetworkSignInStage(messages: .absent, label: "iMessage").button == "Check again")
-        #expect(NetworkSignInStage(messages: .looking, label: "iMessage").isBusy)
-        let still = NetworkSignInStage(messages: .stillAbsent(nil), label: "iMessage")
-        #expect(still.lines.map(\.mark) == [.done, .stopped, .next] && still.act == .lookAgain)
-        #expect(NetworkSignInStage(messages: .found, label: "iMessage").act == .close)
+    /// From the server's own read: iMessage is `source:imessage`, and each of its states says what is missing.
+    @Test func iMessageSaysWhatItsComputerLacks() throws {
+        let reads = try IntegrationList.parsed(wireText("life/read_integrations_imessage.json")).all
+        #expect(
+            try IntegrationList.parsed(wireText("life/read_integrations_imessage.json"))
+                .integration(ofNetwork: "imessage") == reads[0])
+        let states = reads.map { NetworkSignInStage.Messages($0) }
+        #expect(states == [.notSetUp, .needsAccess, .empty, .found])
+        let looked = states.map { NetworkSignInStage(messages: $0, look: .looked(nil), label: "iMessage") }
+        #expect(looked[0].lines.map(\.mark) == [.stopped, .next, .next])
+        #expect(looked[1].lines.map(\.mark) == [.stopped, .next] && looked[1].lead.contains("Full Disk Access"))
+        #expect(looked[2].lines.map(\.mark) == [.done, .stopped, .next] && looked[2].act == .lookAgain)
+        #expect(looked[3].act == .close && looked[3].link == .joined)
     }
 
+    /// Messages is ticked only once found, and an old answer never reads as connected when the computer is away.
+    @Test func lookingClaimsNothing() {
+        let first = NetworkSignInStage(messages: .notSetUp, label: "iMessage")
+        #expect(first.button == "Check again" && first.lines.map(\.mark) == [.now, .next, .next])
+        let looking = NetworkSignInStage(messages: .notSetUp, look: .looking, label: "iMessage")
+        #expect(looking.isBusy && !looking.lines.map(\.mark).contains(.done))
+        let away = NetworkSignInStage(messages: .found, look: .looked("No answer."), label: "iMessage")
+        #expect(away.link == .apart && away.lead == "No answer.")
+        #expect(NetworkSignInStage.Messages(nil) == .unknown(nil))
+    }
+
+    /// A number or a password it refused is no step done; the network waiting, or its own page signed in on, is.
     @Test @MainActor func theStoreKnowsWhenHisPartIsDone() async throws {
         let phone = try step(form)
-        let store = NetworkReconnectStore(network: "whatsapp") { request in
+        let page = try step(web)
+        let code = try step(#""type":"display_and_wait","display":{"type":"code","data":"ABCD"}"#)
+
+        let refused = NetworkReconnectStore(network: "whatsapp") { request in
             if request.answers.isEmpty { return .step(phone) }
+            throw MCPError.refused("Not done: that number isn’t right")
+        }
+        await refused.run(.start("whatsapp"))
+        refused.submit(["phone": "+33600000001"])
+        #expect(!refused.hasBegun)
+        await refused.run(.answering(phone, of: "whatsapp", with: ["phone": "+33600000001"]))
+        #expect(!refused.hasBegun && refused.phase == .failed("that number isn’t right"))
+
+        let onItsPage = NetworkReconnectStore(network: "instagram") { _ in .step(page) }
+        await onItsPage.run(.start("instagram"))
+        #expect(!onItsPage.hasBegun)
+        onItsPage.submit(["session": "made up"])
+        #expect(onItsPage.hasBegun)
+        onItsPage.stop()
+
+        let waits = NetworkReconnectStore(network: "whatsapp") { request in
+            if request.stepId == nil { return .step(code) }
             throw MCPError.unreachable
         }
-        await store.run(.start("whatsapp"))
-        #expect(!store.hasBegun)
-        store.submit(["phone": "+33600000001"])
-        #expect(store.hasBegun)
-        store.stop()
+        await waits.run(.start("whatsapp"))
+        #expect(waits.hasBegun)
     }
 }

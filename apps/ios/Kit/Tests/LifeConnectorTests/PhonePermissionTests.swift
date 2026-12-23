@@ -1,4 +1,5 @@
 import LifeOnboarding
+import LifeWire
 import Testing
 
 @Suite("PhonePermission")
@@ -27,7 +28,13 @@ struct PhonePermissionTests {
         let health = PhonePermissions.Line(.health, .asked)
         #expect(!health.isMissing && health.words.hasPrefix("Health, asked"))
         #expect(PhonePermissions([health]).lead == "Nothing is missing, as far as your iPhone tells.")
-        #expect(PhonePermissions([.init(.focus, .allowed)]).lead == "Life has everything it asked for.")
+    }
+
+    /// Nothing asks for Focus later, so its row asks; leaving it is no fault.
+    @Test func focusIsAskedInPlace() {
+        let focus = PhonePermissions.Line(.focus, .notAsked)
+        #expect(focus.canAsk && !focus.isMissing && focus.words == "Focus, not allowed yet")
+        #expect(PhonePermissions([focus]).summary == "Nothing missing")
     }
 
     @Test func nothingReadIsUnknown() {
