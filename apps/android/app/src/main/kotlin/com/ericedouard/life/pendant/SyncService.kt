@@ -83,11 +83,17 @@ class SyncService : Service() {
     private suspend fun keepLink(store: Store) = linkLock.withLock {
         val awake = wakeLock()
         followLink(isBluetoothOn(), store.pendant, store.pendantAlerts) { omi ->
+            val kind = store.pendant.kind
             pendantKeeper(
                 store.pendant, store.pendantAlerts,
                 // Awake already as it connects: the phone may sleep again before the link is set up.
-                open = { GattLink.open(this, omi, onConnected = { awake.acquire(AWAKE_MILLIS) }) },
-                serve = { link, settled -> serveOmi(store, link, omi, awake, settled) },
+                open = { GattLink.open(this, omi, kind, onConnected = { awake.acquire(AWAKE_MILLIS) }) },
+                serve = { link, settled ->
+                    when (kind) {
+                        PendantKind.Omi -> serveOmi(store, link, omi, awake, settled)
+                        PendantKind.Limitless -> serveLimitless(store, link, omi, awake, settled)
+                    }
+                },
                 rest = awake::release,
             ).hold()
         }
@@ -104,6 +110,16 @@ class SyncService : Service() {
             awake.release()
             link.whileUp { store.pendant.nextCopy.pause(LinkKeeper.COPY_EVERY_MILLIS, watchedMillis = watchedMillis()) }
         }
+    }
+
+    private suspend fun serveLimitless(store: Store, link: GattLink, address: String, awake: PowerManager.WakeLock, settled: () -> Unit) {
+        val limitless = LimitlessLink(link)
+        limitless.listen()
+        LimitlessCopies(
+            address, store.pendant, store.outbox, store.pendantAlerts,
+            stayAwake = { awake.acquire(AWAKE_MILLIS) }, rest = awake::release, upload = { UploadWorker.start(this, now = it) },
+            phoneFree = filesDir::getUsableSpace, watchedMillis = ::watchedMillis,
+        ).serve(limitless, settled)
     }
 
     /** What he looks at stays current, less often in battery saver. */

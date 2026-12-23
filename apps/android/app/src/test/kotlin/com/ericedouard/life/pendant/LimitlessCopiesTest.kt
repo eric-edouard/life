@@ -1,0 +1,183 @@
+package com.ericedouard.life.pendant
+
+import com.ericedouard.life.FakePreferences
+import com.ericedouard.life.settings.PhoneSettings
+import java.io.IOException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+/** The iPhone's `DrainCoordinatorTests` for the Limitless Pendant, on Android's outbox. */
+class LimitlessCopiesTest {
+    @get:Rule val folder = TemporaryFolder()
+
+    private val store = PendantStore(FakePreferences())
+    private var diskFull = false
+    private val outbox by lazy { Outbox(folder.root) { _, out -> if (diskFull) throw IOException("No space left") else out.fd.sync() } }
+    private val alerts = PendantAlerts(FakePreferences(), PendantAlertsTest.Shade(), { true }) { PhoneSettings() }
+    private var settled = 0
+    private val uploads = mutableListOf<Boolean>()
+
+    /** One link, until it fails by itself or `whileUp` is through. */
+    private fun link(pendant: FakeLimitless, address: String = "A", whileUp: suspend () -> Unit): Throwable = runBlocking {
+        pendant.connect()
+        val copies = LimitlessCopies(
+            address, store, outbox, alerts, stayAwake = {}, rest = {}, upload = { uploads += it }, phoneFree = { 8L shl 30 },
+            watchedMillis = { 10_000 }, waits = LimitlessCopies.Waits(reply = 300, idle = 80, flush = 10),
+        )
+        val serving = async { runCatching { copies.serve(pendant) { settled++ } }.exceptionOrNull()!! }
+        withTimeout(10_000) { whileUp() }
+        pendant.drop()
+        withTimeout(10_000) { serving.await() }
+    }
+
+    private suspend fun until(isSo: () -> Boolean) {
+        while (!isSo()) delay(2)
+    }
+
+    /** Until the link fails by itself. */
+    private fun fails(pendant: FakeLimitless) = link(pendant) { delay(600) }
+
+    private fun waiting(): List<Long> {
+        outbox.close()
+        return outbox.files().flatMap { Outbox.records(it) }.map { it.first }
+    }
+
+    @Test fun itsPagesAreStoredThenFreedInBatchesAndTheOneBeingWrittenIsLeft() {
+        val pendant = FakeLimitless().apply { seal(60) }
+        val stored = mutableListOf<Long>()
+        pendant.before = { if (it is LimitlessCommand.Free) stored += outbox.count }
+        assertTrue(link(pendant) { until { settled == 1 && pendant.kept.isEmpty() } } is LinkLost)
+        assertEquals((1L..60).toList(), waiting().map(Band::seq))
+        assertEquals(60L, pendant.freed.last())
+        assertTrue("stored before each was freed", pendant.freed.zip(stored).all { (freed, count) -> count >= freed })
+        assertTrue("in few writes", pendant.freed.size <= 60 / LimitlessCopies.FREE_EVERY + 1)
+        assertEquals("the clock first, before anything is read", LimitlessCommand.SetClock::class, pendant.sent.first()::class)
+        assertEquals("a page is 100 ms here", 100L, store.status.value.recordMillis)
+    }
+
+    /** No poll: the link stays, and each page comes as it is sealed. */
+    @Test fun newPagesArriveByThemselvesAndAreFreedAtTheNextLook() {
+        val pendant = FakeLimitless().apply { seal(3) }
+        link(pendant) {
+            until { settled == 1 }
+            pendant.seal(2)
+            until { outbox.count == 5L }
+            assertEquals("a few pages are no reason for a write", 3L, pendant.freed.last())
+            store.nextCopy.ask()
+            until { settled == 2 }
+            assertEquals(5L, pendant.freed.last())
+        }
+        assertEquals("asked for once", 1, pendant.sent.count { it == LimitlessCommand.SendPages })
+        assertEquals(PendantLink.Held, store.status.value.link)
+    }
+
+    @Test fun aPageLostOnTheAirIsAskedForAgainAndNothingPastItIsFreed() {
+        val pendant = FakeLimitless().apply { seal(40); lost[10] = 1 }
+        link(pendant) { until { settled == 1 } }
+        assertEquals((1L..40).toList(), waiting().map(Band::seq).sorted())
+        assertTrue("never past the hole", pendant.freed.first() <= 9 || pendant.sent.indexOfLast { it == LimitlessCommand.SendPages } < pendant.sent.indexOfFirst { it is LimitlessCommand.Free })
+    }
+
+    @Test fun aPageThatNeverComesIsNeverSkipped() {
+        val pendant = FakeLimitless().apply { seal(40); lost[10] = 100 }
+        assertTrue(fails(pendant) is ProtocolException)
+        assertEquals("the rest is kept here", 39, waiting().size)
+        assertTrue(pendant.freed.all { it < 10 })
+        assertEquals(0, settled)
+        assertTrue(10L in pendant.kept)
+    }
+
+    @Test fun aFullPhoneFreesNothing() {
+        val pendant = FakeLimitless().apply { seal(5) }
+        diskFull = true
+        assertTrue(fails(pendant) is IOException)
+        assertEquals(emptyList<Long>(), pendant.freed)
+        diskFull = false
+        link(pendant) { until { settled == 1 } }
+        assertEquals((1L..5).toList(), waiting().map(Band::seq))
+    }
+
+    @Test fun aLostLinkKeepsWhatCameAndCountsNothingTwice() {
+        val pendant = FakeLimitless().apply { seal(10) }
+        // Its answer to the first pages is all that got through before the link went.
+        pendant.before = { if (it is LimitlessCommand.Free) throw LinkLost() }
+        assertTrue(fails(pendant) is LinkLost)
+        assertEquals(10L, outbox.count)
+        assertEquals("what came goes up at once", false, uploads.last())
+        pendant.before = {}
+        link(pendant) { until { settled == 1 } }
+        assertEquals(10L, outbox.count)
+        assertEquals(10L, pendant.freed.last())
+    }
+
+    @Test fun oneBondedWithAnotherDeviceSaysNothing() {
+        val pendant = FakeLimitless().apply { seal(5); isSilent = true }
+        assertTrue(fails(pendant) is NoAnswer)
+        assertTrue(pendant.sent.none { it == LimitlessCommand.SendPages || it is LimitlessCommand.Free })
+    }
+
+    @Test fun oneThatDoesNotSayWhoItIsIsCopiedAllTheSame() {
+        val pendant = FakeLimitless().apply { seal(5); saysWhoItIs = false }
+        link(pendant) { until { settled == 1 } }
+        assertEquals(5, waiting().size)
+    }
+
+    @Test fun aClearedFlashThatSaysSoIsANewLife() {
+        val pendant = FakeLimitless(storageInstance = 1).apply { seal(3) }
+        link(pendant) { until { settled == 1 } }
+        val first = store.lifeBase
+        link(pendant) { until { settled == 2 } }
+        assertEquals("the same life", first, store.lifeBase)
+        pendant.clear()
+        pendant.storageInstance = 2
+        pendant.seal(2) { limitlessPage(it, session = 9) }
+        link(pendant) { until { settled == 3 } }
+        assertNotEquals(first, store.lifeBase)
+        assertEquals((1L..3).map { first + it } + (1L..2).map { store.lifeBase + it }, waiting())
+    }
+
+    /** Its numbers began again and it says nothing of it: other bytes at a number held here. */
+    @Test fun aClearedFlashIsSeenByItsNumbersToo() {
+        val pendant = FakeLimitless().apply { seal(5) }
+        link(pendant) { until { settled == 1 } }
+        val first = store.lifeBase
+        pendant.clear()
+        pendant.seal(4) { limitlessPage(it, session = 9) }
+        link(pendant) { until { settled == 2 } }
+        assertEquals((1L..5).map { first + it } + (1L..4).map { store.lifeBase + it }, waiting())
+        assertEquals(4L, pendant.freed.last())
+    }
+
+    @Test fun anotherPendantNeverSharesNumbers() {
+        link(FakeLimitless().apply { seal(3) }) { until { settled == 1 } }
+        link(FakeLimitless(storageInstance = 7).apply { seal(3) }, address = "B") { until { settled == 2 } }
+        assertEquals(6, waiting().toSet().size)
+    }
+
+    /** Started again away from the phone: its pages carry no time until the clock is set, and the first page after it times them all. */
+    @Test fun pagesFromBeforeItsClockWasSetAreTimedByTheFirstOneAfter() {
+        val pendant = FakeLimitless().apply { seal(3) { limitlessPage(it, openedAt = it * 1_000) } }
+        val clock = LimitlessClock(store)
+        fun timed() = outbox.files().flatMap { Outbox.records(it) }.map { (page, raw) -> clock.openedAt(page, LimitlessPage(raw)) }
+        link(pendant) {
+            until { settled == 1 }
+            assertEquals(listOf(null, null, null), timed())
+            assertTrue("nothing goes up yet", outbox.files().flatMap { Outbox.records(it) }.all { (page, raw) -> clock.isAwaited(page, LimitlessPage(raw)) })
+            // The one being written when the clock was set was opened before it.
+            pendant.seal { limitlessPage(it, openedAt = it * 1_000) }
+            pendant.seal()
+            store.nextCopy.ask()
+            until { settled == 2 }
+        }
+        assertEquals((1L..5).map { RECORDED_AT + it * 1_000 }, timed())
+        assertEquals(1, store.clockAnchors.size)
+    }
+}

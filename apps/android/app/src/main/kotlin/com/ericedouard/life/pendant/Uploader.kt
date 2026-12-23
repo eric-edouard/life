@@ -28,6 +28,8 @@ class Uploader(
     private val scratch: File,
     /** The client of this pairing's Mac link, or the direct one (`MacLink.client`). */
     http: OkHttpClient,
+    /** What a Limitless page's upload needs of the phone (`LimitlessClock`). */
+    private val clock: LimitlessClock,
     /** A fresh band for the pages from a 409 at the given page on, and its base (`PendantStore.rebandFrom`). */
     private val rebandFrom: (Long) -> Long,
 ) {
@@ -43,7 +45,7 @@ class Uploader(
         var uploaded = false
         var rebands = 0
         while (true) {
-            val file = outbox.files().firstOrNull() ?: return uploaded
+            val file = outbox.files().firstOrNull { !isUnplaced(it) } ?: return uploaded
             try {
                 for (batch in batches(Outbox.records(file))) {
                     currentCoroutineContext().ensureActive()
@@ -68,12 +70,22 @@ class Uploader(
         }
     }
 
+    /** The Pendant started again since its clock was last set, so its pages don't say when they were recorded. The first
+     * page of the clock this phone set does, for all of them, and the server keeps what a page is first sent with. */
+    private fun isUnplaced(file: File) =
+        Outbox.sourceOf(file) == LIMITLESS_SOURCE && Outbox.records(file).any { (page, raw) -> clock.isAwaited(page, LimitlessPage(raw)) }
+
     private fun send(source: String, batch: List<Pair<Long, ByteArray>>) {
         val bytes = concat(batch)
+        val isLimitless = source == LIMITLESS_SOURCE
         val metadata = PageBatch(
-            codec = PageBatch.Codec.omi,
+            codec = if (isLimitless) PageBatch.Codec.limitless else PageBatch.Codec.omi,
             sha256 = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) },
-            pages = batch.map { (page, record) -> PageBatchPagesInner(index = page, length = record.size.toLong()) },
+            pages = batch.map { (page, record) ->
+                PageBatchPagesInner(
+                    index = page, length = record.size.toLong(), startMs = if (isLimitless) clock.openedAt(page, LimitlessPage(record)) else null,
+                )
+            },
         )
         val file = File(scratch, "pages").apply { writeBytes(bytes) }
         val response = api.sourcesSourceIdPagesFirstPagePutWithHttpInfo(
@@ -94,6 +106,9 @@ class Uploader(
     companion object {
         /** Every Omi copied by Android had this one source until each had its own. */
         const val SHARED_SOURCE = "android-omi"
+
+        /** Android's own Limitless Pendant, never the iPhone's `limitless-pendant`. */
+        const val LIMITLESS_SOURCE = "android-limitless"
 
         /**
          * The source of the Omi at `address`, never the iPhone's `omi-pendant`. The server hears a source as one recorder,
