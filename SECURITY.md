@@ -797,7 +797,9 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   After Sleep now no tick holds again until his own keyboard or mouse input, so a dark wake stays asleep. Drag-to-Trash leaves the rule and `SleepDisabled`: `bun life settings never-sleep
   revoke` removes both. Windows needs no rule: Life changes only his active plan's lid and sleep values and puts his
   own back when he turns it off or uninstalls Life; a value it can't read holds nothing, so none is ever made up.
-- Unlock from iPhone (`host.unlockFromPhone`, off by default, his yes of 21 Dec 2026) adds a root helper
+- Unlock from iPhone (`host.unlockFromPhone`, off by default, his yes of 21 Dec 2026) is paused since 23 Dec 2026
+  (`UNLOCK_PAUSED`): Life installs, challenges and grants nothing, and only repairs or removes what a Mac already has.
+  What it is when installed: it adds a root helper
   (`/Library/PrivilegedHelperTools/app.life.unlock`, verbs `challenge`, `grant`, `repair` only, each a literal sudoers
   line in `/etc/sudoers.d/life-unlock`) and an authorization plug-in (`/Library/Security/SecurityAgentPlugins/LifeUnlock.bundle`)
   appended last to the lock screen's right (`system.login.screensaver`), all installed by one admin prompt showing the

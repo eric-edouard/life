@@ -1,4 +1,4 @@
-import { describe, expect, it, test } from "bun:test";
+import { describe, expect, it, spyOn, test } from "bun:test";
 import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -16,6 +16,8 @@ import {
   FIXED_MAC_STEPS,
   MAC_STEP_WORDS,
 } from "../../wire/settings/mac-step-catalog";
+import { hostPlatform } from "../platform/host-platform";
+import * as unlockMac from "../platform/unlock-mac";
 import {
   macStepStatusOf,
   macStepsOf,
@@ -88,6 +90,55 @@ test("a Mac step opened reads waiting until its status changes, an hour at most;
   );
   expect(opened).toEqual(["pair"]);
 });
+
+test("mac-step-unlock-paused: never offered to set up or called broken; what is in the lock screen is offered its removal", async () => {
+  const step = FIXED_MAC_STEPS.filter((s) => s.id === "unlock");
+  const read = spyOn(unlockMac, "readUnlock");
+  const now = Date.parse("2026-12-23T10:00:00Z");
+  try {
+    for (const unlockFromPhone of [true, false]) {
+      const statusWith = async (hasRule: boolean, isInstalled: boolean) => {
+        read.mockResolvedValue({ hasRule, isInstalled, isLocked: false });
+        const statuses = await readMacStepStatuses(step, now, {
+          ...readSettings(),
+          host: { unlockFromPhone },
+        });
+        return statuses.get("unlock");
+      };
+      expect(await statusWith(false, false)).toBeUndefined();
+      // A checkout on Linux, where the hosted suite runs, has nothing to unlock.
+      const removal = hostPlatform.unlocksFromPhone ? "needed" : undefined;
+      expect(await statusWith(true, true)).toBe(removal);
+      expect(await statusWith(true, false)).toBe(removal);
+    }
+  } finally {
+    read.mockRestore();
+  }
+});
+
+// A checkout on Linux, where the hosted suite runs, has no unlock step to open.
+test.skipIf(!hostPlatform.unlocksFromPhone)(
+  "mac-step-unlock-paused-open: with nothing to remove, it opens nothing and says why",
+  async () => {
+    const read = spyOn(unlockMac, "readUnlock").mockResolvedValue({
+      hasRule: false,
+      isInstalled: false,
+      isLocked: false,
+    });
+    const opened: string[] = [];
+    try {
+      await expect(
+        openMacSetupStep("unlock", Date.parse("2026-12-23T10:00:00Z"), (s) => {
+          opened.push(s.id);
+          return Promise.resolve();
+        })
+      ).rejects.toThrow(unlockMac.UNLOCK_PAUSED);
+      expect(opened).toEqual([]);
+    } finally {
+      read.mockRestore();
+    }
+  }
+);
 
 test("an integration in connecting or working counts as a done Mac step", () => {
   expect(macStepStatusOf("working")).toBe("done");

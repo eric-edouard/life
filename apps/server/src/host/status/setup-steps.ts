@@ -24,7 +24,6 @@ import {
 } from "../integrations/integrations";
 import { readBackupTarget } from "../platform/backup-target";
 import { hostPlatform } from "../platform/host-platform";
-import { readUnlock } from "../platform/unlock-mac";
 import { makeDisplayProbeCache } from "../settings/display-probes";
 import {
   readAccess,
@@ -162,29 +161,6 @@ export function backupStepOf(
   };
 }
 
-/** Unlock from his iPhone: its three states on the Mac, against his switch. Pure. */
-export function unlockStepOf(
-  isWanted: boolean,
-  unlock: Pick<
-    Awaited<ReturnType<typeof readUnlock>>,
-    "hasRule" | "isInstalled" | "pendingCode" | "trustedCode"
-  >
-): SetupStepFact {
-  if (unlock.hasRule && !unlock.isInstalled) {
-    return {
-      reason: "Part of it is missing on your Mac.",
-      state: isWanted ? "broken" : "needed",
-    };
-  }
-  if (!(isWanted && unlock.isInstalled)) {
-    return needed();
-  }
-  return unlock.pendingCode !== undefined &&
-    unlock.pendingCode !== unlock.trustedCode
-    ? needed("Your Mac doesn’t trust this iPhone yet.")
-    : done(true);
-}
-
 /**
  * How far back: a memory with no day picked means he started from today, and is not asked again. No index yet (null) is
  * a new Life; undefined, one that couldn't be read. Pure.
@@ -258,14 +234,13 @@ const readFacts = async (
   current: Settings,
   now: Date
 ): Promise<SetupStepFacts> => {
-  const { asksFullDiskAccess, unlocksFromPhone } = hostPlatform;
+  const { asksFullDiskAccess } = hostPlatform;
   const isPhoneWithoutPendant = current.phone?.noPendant === true;
   const [
     integrations,
     reads,
     access,
     power,
-    unlock,
     backupTarget,
     ownerVoice,
     holdings,
@@ -274,7 +249,6 @@ const readFacts = async (
     tried(() => readIntegrationReads(now)),
     asksFullDiskAccess ? tried(readAccess) : undefined,
     tried(() => hostPlatform.power.read()),
-    unlocksFromPhone ? tried(readUnlock) : undefined,
     tried(readBackupTarget),
     isPhoneWithoutPendant
       ? undefined
@@ -304,11 +278,7 @@ const readFacts = async (
           : power.isGranted
             ? done(true)
             : needed(),
-    ...(unlocksFromPhone && {
-      unlock: unlock
-        ? unlockStepOf(host?.unlockFromPhone === true, unlock)
-        : unknown,
-    }),
+    // No `unlock`: it is paused, so nothing to set up and nothing broken.
     // An address that is set, not one Life has reached from outside.
     reach:
       connectorAddressOf(connectorOrigin()).connectorAddress === undefined

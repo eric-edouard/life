@@ -101,8 +101,8 @@ struct UnlockSheetLook<Switch: View>: View {
                     .frame(maxWidth: .infinity)
                     .accessibilityIdentifier(AID.unlockSetUp)
             }
+            if state.offersSetUpAgain || state == .paused(isOn: true) { onSwitch }
             if state.offersSetUpAgain {
-                onSwitch
                 Button("Set up again") { setUp(true) }
                     .buttonStyle(.pill(.quiet, isBusy: isBusy))
                     .disabled(isOutOfReach || isBusy)
@@ -127,6 +127,7 @@ struct UnlockSheetLook<Switch: View>: View {
         case .off, .sendKey, .otherKey: "Unlock with Face ID?"
         case .broken: "Unlock needs a fix"
         case .ready: "Unlock is on"
+        case .paused: "Unlock is paused"
         case .unknown, .atComputerOnly, .noFaceID, .approveOnComputer: "Unlock from iPhone"
         }
     }
@@ -143,6 +144,7 @@ struct UnlockSheetLook<Switch: View>: View {
         case .broken: "Part of it is missing on your computer. Repairing it asks for its password once."
         case .ready:
             "Face ID on this iPhone opens your computer when it is awake and locked. If Face ID changed on this iPhone, set it up again."
+        case .paused: "Life is making it safer."
         case .unknown: "Life couldn’t read this from your computer."
         case .atComputerOnly, .noFaceID, .approveOnComputer: state.word.map { "\($0)." }
         }
@@ -153,7 +155,7 @@ struct UnlockSheetLook<Switch: View>: View {
         return switch state {
         case .off, .sendKey, .otherKey: "Turn on"
         case .broken: "Repair"
-        case .ready, .unknown, .atComputerOnly, .noFaceID, .approveOnComputer: nil
+        case .ready, .unknown, .atComputerOnly, .noFaceID, .approveOnComputer, .paused: nil
         }
     }
 }
@@ -178,7 +180,8 @@ struct UnlockSetupRow: View {
         static let states: [(name: String, state: UnlockState)] = [
             ("Off", .off), ("On, no key sent", .sendKey), ("Another key", .otherKey),
             ("Waiting at the computer", .approveOnComputer(code: "4821-77")), ("Broken", .broken(code: nil)),
-            ("Ready", .ready), ("No Face ID", .noFaceID), ("Windows", .atComputerOnly), ("Unknown", .unknown),
+            ("Ready", .ready), ("Paused", .paused(isOn: true)), ("No Face ID", .noFaceID),
+            ("Windows", .atComputerOnly), ("Unknown", .unknown),
         ]
 
         static func keys(_ state: UnlockState) -> some View {

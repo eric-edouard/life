@@ -1,10 +1,11 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, spyOn, test } from "bun:test";
 
 import type { AuthInfo } from "@modelcontextprotocol/server";
 import { Hono } from "hono";
-import { z } from "zod";
 
+import * as proc from "../../core/proc";
 import { readSettings, SETTINGS, writeSettings } from "../../core/settings";
+import * as unlockMac from "../platform/unlock-mac";
 import type { Admitted } from "./auth";
 import { unlockRoutes } from "./unlock-routes";
 
@@ -30,7 +31,7 @@ const appAs = (extra: Record<string, unknown>) =>
 const post = (extra: Record<string, unknown>, path: string, body: unknown) =>
   appAs(extra).request(path, { body: JSON.stringify(body), method: "POST" });
 
-test("unlock-routes-phone-only: an agent, another app or his phone with the switch off never reach the Mac", async () => {
+test("unlock-routes-phone-only: an agent or another app never reaches the Mac", async () => {
   writeSettings(SETTINGS, {
     ...readSettings(),
     host: { unlockFromPhone: true },
@@ -44,34 +45,61 @@ test("unlock-routes-phone-only: an agent, another app or his phone with the swit
       expect((await post(extra, path, {})).status).toBe(403);
     }
   }
-  writeSettings(SETTINGS, {
-    ...readSettings(),
-    host: { unlockFromPhone: false },
-  });
-  expect(
-    (await post({ phone: true }, "/unlock/key", { publicKey: KEY })).status
-  ).toBe(409);
 });
 
-test("unlock-routes-checks: his phone's key is kept with its short code; anything not a key or a signature is refused", async () => {
+test("unlock-routes-paused: with his switch on and the plug-in installed, his phone is told why and no helper runs", async () => {
   writeSettings(SETTINGS, {
     ...readSettings(),
     host: { unlockFromPhone: true },
   });
-  const kept = await post({ phone: true }, "/unlock/key", { publicKey: KEY });
-  expect(kept.status).toBe(200);
-  const { code } = z.object({ code: z.string() }).parse(await kept.json());
-  expect(code).toMatch(/^\d{4}-\d{2}$/);
-  expect(
-    (await post({ phone: true }, "/unlock/key", { publicKey: "04zz" })).status
-  ).toBe(409);
-  expect(
-    (await post({ phone: true }, "/unlock/key", { extra: 1, publicKey: KEY }))
-      .status
-  ).toBe(400);
-  // Refused before the helper is ever run.
-  expect(
-    (await post({ phone: true }, "/unlock/grant", { signature: "not hex" }))
-      .status
-  ).toBe(409);
+  const installed = spyOn(unlockMac, "readUnlock").mockResolvedValue({
+    hasRule: true,
+    isInstalled: true,
+    isLocked: true,
+    pendingCode: "4821-77",
+    trustedCode: "4821-77",
+  });
+  const exec = spyOn(proc, "exec");
+  try {
+    for (const [path, body] of [
+      ["/unlock/key", { publicKey: KEY }],
+      ["/unlock/challenge", {}],
+      ["/unlock/grant", { signature: `30${"ab".repeat(40)}` }],
+    ] as const) {
+      const refused = await post({ phone: true }, path, body);
+      expect(refused.status).toBe(409);
+      expect(await refused.text()).toBe(
+        "Unlock is paused. Life is making it safer."
+      );
+    }
+    // Nor by any other way in.
+    await expect(unlockMac.unlockChallenge()).rejects.toThrow("paused");
+    await expect(
+      unlockMac.unlockWithGrant(`30${"ab".repeat(40)}`)
+    ).rejects.toThrow("paused");
+    expect(() => unlockMac.installUnlock()).toThrow("paused");
+    expect(exec).not.toHaveBeenCalled();
+  } finally {
+    exec.mockRestore();
+    installed.mockRestore();
+  }
+});
+
+test("unlock-paused-remove: taking it off still asks macOS for its one prompt", async () => {
+  const exec = spyOn(proc, "exec").mockResolvedValue({
+    code: 0,
+    killed: null,
+    stderr: "",
+    stdout: "",
+    timedOut: false,
+  });
+  try {
+    expect(await unlockMac.removeUnlock()).toEqual({
+      done: true,
+      isDeclined: false,
+    });
+    expect(exec.mock.calls.map(([cmd]) => cmd[0])).toEqual(["osascript"]);
+  } finally {
+    exec.mockRestore();
+  }
 });

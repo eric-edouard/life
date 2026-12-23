@@ -113,8 +113,8 @@
       "status": "needed"
     },
     {
-      "label": "Unlock from iPhone setup",
-      "caption": "Your Mac's password once, to let your iPhone unlock it with Face ID",
+      "label": "Remove Unlock from iPhone",
+      "caption": "Your Mac's password once, to take Unlock off its lock screen",
       "id": "unlock",
       "section": "host",
       "canOpen": true,
@@ -2898,7 +2898,7 @@
       "value": true
     },
     {
-      "caption": "Face ID on your phone unlocks your Mac's lock screen",
+      "caption": "Paused. Life is making it safer.",
       "control": {
         "kind": "switch"
       },
