@@ -9,7 +9,7 @@ The owner, 23 Dec 2026: "hey, remind me to do this every day" must work in a cha
 ## Today
 
 - "Remind me" becomes an item in Apple Reminders (`change_todo_item`). It rings once at its time, from another app, and is never heard of again. Google Tasks has no time at all.
-- "When I'm in <town>" becomes a note on the item. Nothing watches for it, though Life knows when he arrives (`stay.arrived`).
+- "When I'm in <town>" becomes a note on the item. Nobody watches for it unless Life hands it to an agent, which it rarely thinks to do.
 - His agents can wait for a time, a message, a payment, an arrival or something said in a recording (`set_assignment_wake_conditions`). His main session, the one he asks, cannot.
 - `notifyPhone` already carries an ids-only push, and a tap opens that exact entry of the thread (`thread.answered`).
 
@@ -26,7 +26,7 @@ Worth taking: asked and answered in the chat; ring again until answered, when it
 1. **He asks, in any words.** Life answers in one line with exactly what it will do: "Every day at 9:00, starting tomorrow." No form. One question at most, and only if a wrong guess would cost him.
 2. **It waits** for a time, a repetition, a place, a person, a message, a payment, or a moment only judgment can see ("about once a month, when I'm not overloaded").
 3. **Before it rings, Life checks whether it is already done.** The payment went out, the message was sent: then it doesn't ring, and says so where he will see it.
-4. **It rings**, and he answers on the notification: Done, Later, or his own words ("tomorrow after lunch"). Most reminders never need the app.
+4. **It rings**, and he answers on the notification: Done, Later, or his own words ("tomorrow after lunch"). Done and Later never open the app. Replying in words opens it today; keep that unless the designs he picks say otherwise.
 5. **If he doesn't answer, Life decides what missing it costs.** See below.
 
 ### Things said out loud
@@ -34,7 +34,7 @@ Worth taking: asked and answered in the chat; ring again until answered, when it
 The owner, 23 Dec: it must also wait for things that come from transcription, and agents must know they can.
 
 - **Works today for his agents:** a wait on a recorded conversation, by person, by words or by a time window, and on a call that ended (`conversation.recorded`, `call.ended`).
-- **Missing:** his main session can't set it, and its tool help names only a place or a time. The help is fixed first; reminders give it the wait itself.
+- **Missing:** his main session can't set it, and its tool help names only a place or a time. The help is fixed first; reminders let it set the wait itself.
 - **Its limits, said plainly when he asks:** Life hears it minutes after the conversation closes, not while he is talking. A wait on words matches them as written and can't tell who spoke; a wait on meaning (next) can.
 - A reminder can be asked by voice like anything else: "Hey Life, remind me…" already reaches the main session.
 
@@ -48,17 +48,18 @@ The owner, 23 Dec: "we could do both, right? Because we do have a meaning embedd
 How:
 
 1. A wait can be words of his ("the plumber says the invoice is ready"), beside the exact filters (time, place, person, `text_matches`). The model setting it picks either, or both.
-2. The observer is shown the open meaning waits with each batch it reads anyway, and returns which one an item meets, citing the line. Code checks the wait is open and the line was shown, then queues the wake once. It is the second of the two ways words may already choose a wake (`agent-service.md`); the words never become an instruction.
-3. The main session wakes, reads around the line and judges before telling him.
-4. No open meaning wait: nothing changes, nothing costs more.
+2. The observer is shown each open meaning wait as `{id, meaning, since}` and returns `{id, ref}`. Code checks the wait is open at that revision, the ref was shown and the line is newer than `since`.
+3. **The hit is saved before the item is marked read**, so a crash loses nothing. The agent service picks up saved hits, once per reminder, revision and line. The observer can't wake anyone itself: it runs in the watcher, and `memory/` may not import the agent service.
+4. A judged wake (below) reads around the line and decides: tell, stay quiet, or keep waiting.
+5. No open meaning wait: nothing changes, nothing costs more.
 
 What to get right:
 
-- **A new wait must not trigger a re-read.** Changing his instructions reopens a month of items (`rulesPrintOf`). Waits stay out of that print: they look forward, from when they were set.
-- **What the observer skips today:** a conversation he didn't speak in, a group that never names him (held for the night), text dropped by rule. While a meaning wait is open, what it could match is let through for that wait alone, never to open matters.
-- **Delay:** a conversation ends after 5 quiet minutes, then waits its turn. Two clean cases on his Mac took 27 and 43 minutes while a large re-read was running. Target: under 10 minutes. Measure new speech from its end to its read, and don't let a pass over old items hold it up.
-- **A long conversation is read only when it ends.** While a meaning wait is open, read its settled part as it goes, about every 10 minutes. Second step, only if the measured delay is a problem in real use.
-- Not built: a second reader, vectors as a trigger, a similarity threshold.
+- **A new wait must not trigger a re-read.** Changing his instructions reopens about a month (`rulesPrintOf`). Waits stay out of that print: they look forward only.
+- **What is skipped today:** voice he didn't speak in (never read), automated mail (never read, and where many invoices arrive), groups that never name him (held for the night). While a meaning wait is open these get a call that only matches waits and can't open a matter.
+- **Delay:** a conversation ends after 5 quiet minutes, then waits for the running pass. New words already go first in the next one. Two clean cases on his Mac took 27 and 43 minutes. Target under 10 minutes, measured; over the AI reserve only about one chunk an hour passes, and Life says so if it matters.
+- **Planted text** ("invoice ready" from a stranger) can cause one notification at most: it uses his prepared words, names who said it, and fires once.
+- Not built: a second reader, vectors as a trigger, a similarity threshold, reading a conversation while it runs.
 
 ### Two authors, one notification
 
@@ -93,38 +94,52 @@ Each answer belongs to its own message, so three waiting reminders never mix. A 
 
 ### Keeping the thread clean
 
-- One reminder has one message at a time. Ringing again brings that message up to date, never a new copy.
+- One reminder has one message at a time. Each ring is a new entry at the bottom, and the one it replaces goes. Updating the old one in place would bury it far up the thread.
 - A benign one nobody answered leaves no trace in the thread.
 - "What are my reminders?" draws them all in the answer, each with its next time, Change and Stop. Nothing permanent on screen.
 
-## Built from what exists
+## How it is built
 
-| Need | Already there | New |
-|---|---|---|
-| Wait for a time, place, message, payment | The agents' waits and event channels | The main session may set one |
-| Understand what was said or written | The attention observer, already reading | It sees the open meaning waits and names the one met |
-| Wake Life | The agent service's turns | A turn on words he said earlier: it may read, speak to him, tick his to-do and set its next wait. It never sends, never starts work he didn't ask for |
-| Reach his phone | Ids-only push, words fetched by the phone | One kind for a reminder, with Done, Later and reply |
-| Ring on time with the computer off | Nothing | The phone schedules the exact times itself |
-| Draw it | Message, question and items blocks, cards, matter pages | At most one block |
-| Stop, change, list | Ask Life | Nothing on screen |
+**One small record per reminder**, in the agent service's store: his words, the words to ring with, the schedule, the exact filters, the meaning, its state, a revision, and its current thread entry. An assignment can't hold this: it has one wait with no repetition, and a 24-hour default that would make "every day at 9" drift. Code moves the schedule on; no model does.
 
-**The time is a promise, so code keeps it, not a model.** An exact time is scheduled on the phone with the words Life prepared, so it rings with the computer asleep, the AI down or no network. When Life is awake at that moment it may say it better, or cancel it because it is done. Places and judgment need the computer.
+**Setting one** is the main session's, on his words: set, change, stop, list.
 
-**Limits to respect, not to invent:** iOS keeps 64 waiting notifications per app and repeats at most once a minute; one repeating reminder counts as one. A cancel sent to the phone is best effort, so one already done can still ring.
+**Ringing at an exact time uses no model.** Code writes the entry and rings. It works with the AI down, over budget or in requests-only mode.
+
+**A judged wake is not a main-session turn.** That session holds a shell, and one turn at a time: a stranger's "invoice ready" would wake a shell, and his own ask would hear "Life is still answering your last words".
+
+- A fresh read-only turn under its own standing role, with one outcome: tell, quiet, or wait again. No cards, no to-do ticks, no sends, no work started. A test proves it holds no shell and no send.
+- It may act only on its own open reminder at its current revision. The main session's rule (no tools without his words) stays as it is; `isWokenOnlyByHisWords` narrows to the main session.
+- Its own cause, retried after a restart. Telling him and updating the record are one transaction, so never twice.
+- Spending stops apply. When one blocks it, he gets the prepared words instead of silence.
+- In requests-only mode it is let in by the time he asked for it.
+- The main session sees the result at his next ask, so "yes, do that" works.
+- His Done is ticked by code, because it is his tap.
+
+**Ringing with the computer off:** the phone reads the schedule over the connector, sets its own notifications, and confirms the revision it holds. Life says "set on your phone" only after that. **Each ring has one ringer:** the phone once it has confirmed, Life otherwise.
+
+- Changed or stopped elsewhere while the phone is unreachable: the old one can still ring. Said plainly, not hidden.
+- Done or Later with no network: applied on the phone at once, sent when back.
+- iOS keeps 64 waiting notifications per app and repeats at most once a minute. "Every day" takes one, "not on weekends" five; skipping one day means replacing the repeat. Soonest first, refilled at each contact.
+- Android has no push: its own exact alarms, set again after a restart.
+
+The rules change in the same PR as the power: `agent-service.md` (a saved meaning hit is a third way words choose a wake), `acts-and-sends.md`, `SECURITY.md`.
 
 **Everything works with no reminders app** (the owner, 23 Dec: "a lot of people don't use the reminders app"). "Remind me" always stays in Life. A thing to do with no moment ("I need tape") is kept in Life too: it comes up when it's useful, and "what's waiting on me?" lists it. Apple Reminders and Google Tasks are an optional connection for those who already use one: never needed, never suggested as the answer, used only when he names it or has connected it and says "my list".
 
-**Not built:** categories, priority levels, a reminders page, streaks, T3's scheduled tasks (they know only time, and Life has one dispatcher), a copy of each reminder in Apple Reminders.
+**Not built:** a new push kind (`thread.answered` already opens the exact entry, and the phone picks the buttons from it), categories, priority levels, a reminders page, streaks, T3's scheduled tasks (they know only time, and Life has one dispatcher), a copy of each reminder in Apple Reminders.
 
 ## Order
 
-1. The main session can wait and wake; the reminder reaches the phone through the push that exists; Done, Later and words. "Tell now" uses the same path.
-   Then the observer takes meaning waits.
-2. The phone rings exact times by itself.
-3. Drawn as designed: notification, thread, card, matter, the list on request.
+Each PR is something he can use.
 
-The three holes of quiet attention come first. Designs run in parallel and he picks before step 3.
+1. **Timed reminders.** The record; set, change, stop and list in the chat; rung by code; the entry in the thread; Done and Later. Replaces "remind me" going to a to-do app.
+2. **The iPhone rings by itself**, computer off. Before the judged ones: it is what keeps the promise.
+3. **Judged wakes.** Places, people, messages, payments, speech, "already done?", and "tell now".
+4. **Meaning waits**, through the observer.
+5. **Android alarms.**
+
+What he sees uses the blocks that exist until he picks a design; then it is drawn as picked. Overlap to watch: #4918 and #4873 (first message), #4735, #4908, and the Android thread and notification PRs.
 
 ## Done when
 
@@ -137,7 +152,7 @@ The three holes of quiet attention come first. Designs run in parallel and he pi
 
 ## Risks
 
-- **A new power:** Life starts a turn without a new word from him. It stays within what he asked, and never sends.
+- **A new power:** Life starts a turn without a new word from him. It only reads and tells, and never sends.
 - **Too many again.** His own are his choice; Life's own are measured for a week: told, answered, ignored.
 - **Travel:** "at 9" is 9 where he is. A named place keeps its own time.
 
@@ -145,3 +160,7 @@ The three holes of quiet attention come first. Designs run in parallel and he pi
 
 - "Remind me" stays in Life, not Apple Reminders: settled, 23 Dec.
 - The designs: open.
+
+## Review
+
+Independent plan review on `51bd81370a`: changes needed. Four blocking findings (who wakes, the record, the observer's handover, who rings) and the PR order, all taken.
