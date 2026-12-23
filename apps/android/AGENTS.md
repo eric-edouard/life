@@ -77,7 +77,7 @@ more case of `App.openRef`.
   today, and uses `AskPermission` for a permission: Android asks twice, then only its Settings can allow it; a question closed unanswered counts for nothing (`PermissionRefusals`).
 - "Not now" leaves a step in Inbox's "Set up your phone"; "Not now" from there is for good, except on
   the pendant's: only "I don't have one" ends it. A permission is asked by its step alone, never beside another.
-- On an empty thread Life asks its first question; words sent under it go from the screen `INTERVIEW_TAB`.
+- On a thread Life says is empty it asks its first question (`Setup.isInterviewing`), until his first words there or "Later"; words sent under it go from the screen `INTERVIEW_TAB`.
 
 ## Worth knowing
 
