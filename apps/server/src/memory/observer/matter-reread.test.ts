@@ -1,5 +1,16 @@
 import { expect, test } from "bun:test";
+import { rmSync } from "node:fs";
 
+import { setSettings, settings } from "../../core/settings";
+import {
+  conversation,
+  pageFixture,
+  turnFixture,
+  voiceServer,
+} from "../../test-data/store-fixtures";
+import { voiceDbOf } from "../../test-data/voice-store-test-db";
+import { apply } from "../../voice-server/voice-server-feed";
+import { openStore, storeFiles } from "../../voice-server/voice-store";
 import type { FreshRead } from "../matters/matter-support";
 import {
   citeUnitRefs,
@@ -15,6 +26,60 @@ test("mail-source-read-as-voice-turn: mail refs with colons parse as messages, n
     ref: "msg:gmail|190:1@2026-12-02T09:00:00Z",
   });
   expect(read).toBeUndefined();
+});
+
+// Regression case: matter-look-rereads-voice
+test("matter-look-rereads-voice: a cited recorded turn is read again from the voice server, its own line alone", async () => {
+  const [first, second] = [
+    "2031-08-01T09:15:00.000Z",
+    "2031-08-01T09:40:00.000Z",
+  ];
+  const talk = (at: string, text: string) => ({
+    captureTiming: { at, text, words: [] },
+    speakerId: "speaker_0",
+    text,
+  });
+  const server = voiceServer({
+    "/transcription-jobs/job-1/transcript": () => ({
+      turns: [
+        talk(first, "I'll fix the shelf"),
+        talk(second, "The shelf is up now"),
+      ],
+    }),
+  });
+  const { sources } = settings();
+  setSettings({ sources: [...sources, "voice"] });
+  const store = openStore();
+  try {
+    apply(
+      store,
+      pageFixture({
+        conversations: [
+          conversation("talk-1", {
+            endAt: "2031-08-01T10:00:00.000Z",
+            startAt: "2031-08-01T09:00:00.000Z",
+          }),
+        ],
+        turns: [
+          turnFixture(0, first, null, null, "talk-1", true),
+          turnFixture(1, second, null, null, "talk-1", true),
+        ],
+      })
+    );
+    voiceDbOf(store).run("update feed_state set refolding = 0 where id = 1");
+    const read = await readSourceAgain({ at: second, ref: `job-1:1@${second}` });
+    expect(read?.at).toBe(second);
+    expect(read?.text).toContain("The shelf is up now");
+    expect(read?.text).not.toContain("I'll fix the shelf");
+  } finally {
+    store.close();
+    const { cursor, file } = storeFiles();
+    for (const path of [cursor, file, `${file}-shm`, `${file}-wal`]) {
+      rmSync(path, { force: true });
+    }
+    setSettings({ sources });
+    server.close();
+  }
 });
 
 // Regression case: observer-quotes-their-words

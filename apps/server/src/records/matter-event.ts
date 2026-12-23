@@ -469,7 +469,7 @@ export interface MatterNow extends Pick<
   heldSince?: string;
   id: string;
   impact?: MatterImpact;
-  /** Its newest accepted event's instant. */
+  /** Its newest accepted event's instant, a look's own mark (`lookedAt`) aside. */
   lastEventAt: string;
   lifecycle: MatterLifecycle;
   /** When the night's sweep last looked at it; absent before a first look. */

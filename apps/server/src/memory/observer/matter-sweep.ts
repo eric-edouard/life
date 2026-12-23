@@ -278,23 +278,29 @@ async function lookAtOneMatter(
       return;
     }
     const after = ctx.pool.get(m.id) ?? m;
-    const refusals = refused.flatMap((x) =>
-      x.draft.matterId === m.id ? [x.reason] : []
-    );
+    const refusals = refused.filter((x) => x.draft.matterId === m.id);
     // Changed under the look, or the index was busy: not looked at, so still due.
-    const isLost = refusals.some((r) => r === "stale" || r === "busy");
+    const isLost = refusals.some(
+      (x) => x.reason === "stale" || x.reason === "busy"
+    );
     if (isLost || !isEligibleForMatterReview(after)) {
       return;
     }
-    const isDropRefused = refusals.includes("protected");
-    // An answer Life can't use, or the writer refused, is asked again once, then rests: never every night, never for good.
-    // `not_accepted` beside a write that went in is only a part that changed nothing.
+    const isDropRefused = refusals.some((x) => x.reason === "protected");
+    // An answer Life can't use, or the writer refused, in whole or in part, is asked again once, then rests: never every
+    // night, never for good. A rejected part is this matter's unless it names another; a `revised` or `watch` not accepted
+    // only changed nothing.
     const isUnusable =
-      (events.length === 0 && res.rejected.length > 0) ||
+      res.rejected.some(
+        (r) => r.id === undefined || r.id === m.id || !ctx.pool.has(r.id)
+      ) ||
       refusals.some(
-        (r) =>
-          r !== "protected" &&
-          (r !== "not_accepted" || after.revision === m.revision)
+        (x) =>
+          x.reason !== "protected" &&
+          !(
+            x.reason === "not_accepted" &&
+            (x.draft.kind === "revised" || x.draft.kind === "watch")
+          )
       );
     const isRetry =
       isUnusable &&

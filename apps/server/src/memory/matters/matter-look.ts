@@ -32,8 +32,12 @@ export const datedLookAtOf = (m: MatterNow): number => {
   );
 };
 
-/** When a matter whose reason to follow was never judged, or judged `none` and kept, may be looked at for it; else Infinity. Pure. */
-export const judgingLookAtOf = (m: MatterNow): number =>
-  m.followedFor === undefined || m.followedFor === "none"
-    ? restedAtOf(m)
+/** When a matter whose reason to follow was never judged, or judged `none` and kept, may be looked at for it (a snoozed `none` one, once its snooze ends); else Infinity. Pure. */
+export const judgingLookAtOf = (m: MatterNow): number => {
+  if (m.followedFor === undefined) {
+    return restedAtOf(m);
+  }
+  return m.followedFor === "none"
+    ? Math.max(restedAtOf(m), Date.parse(m.snoozedUntil ?? m.lastEventAt))
     : Number.POSITIVE_INFINITY;
+};

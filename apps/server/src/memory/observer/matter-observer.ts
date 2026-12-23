@@ -128,6 +128,7 @@ const matterViewOf = (
   matterKey: matterKeyOf(m),
   nextLook: m.nextLook ?? null,
   nextStep: m.nextStep ?? null,
+  origin: m.origin,
   people: m.people,
   primary: m.primary.ref,
   projects: m.projects,
@@ -356,6 +357,26 @@ const lookReasonOf = (
       )[0]
   );
 
+/** Marks the lines `m` already cited that only the code read again: no new proof that it is over. */
+function markStoredLines(
+  m: MatterNow,
+  readByModel: ReadonlySet<string>,
+  readInRun: Map<string, FreshRead>
+) {
+  for (const s of sourcesOfMatter(m)) {
+    const refs = [s.ref, sourceRefOf(s.channel, s.ref)];
+    if (refs.some((ref) => readByModel.has(ref))) {
+      continue;
+    }
+    for (const ref of refs) {
+      const read = readInRun.get(ref);
+      if (read) {
+        readInRun.set(ref, { ...read, isStoredLine: true });
+      }
+    }
+  }
+}
+
 /** Observes bounded evidence, validating each matter draft before it is projected. */
 export async function observeMatter(
   input: {
@@ -453,6 +474,8 @@ export async function observeMatter(
       rejected.push({ kind: "action", reason: "invalid_schema" });
     }
   }
+  // What the model read itself, before the code reads what it cites.
+  const readByModel = new Set(readInRun.keys());
   const cleanActions = await rewriteActionRefs(
     parsedActions,
     byId,
@@ -463,10 +486,18 @@ export async function observeMatter(
   // The night's look judges its one matter first, so its actions (an ask) go by that reason.
   const [looked] = input.items.length === 0 ? input.matters : [];
   const reason = looked && lookReasonOf(looked, outcome.finalTurn, cleanActions);
-  // Judged optional before, and wrongly: nothing is let go on the answer that says so.
+  // Judged optional before, and wrongly.
   const isRaised = looked?.followedFor === "none" && isOneOfTheFour(reason);
   const followedFor =
     looked?.followedFor === undefined || isRaised ? reason : undefined;
+  if (
+    looked &&
+    outcome.finalTurn &&
+    !outcome.finalTurn.actions &&
+    !outcome.finalTurn.followedFor
+  ) {
+    rejected.push({ id: looked.id, kind: "action", reason: "no_answer" });
+  }
   if (looked && followedFor) {
     byId.set(looked.id, { ...looked, followedFor });
   }
@@ -488,8 +519,9 @@ export async function observeMatter(
       rejected.push(built.rejection);
       continue;
     }
+    // Nothing is let go on the answer that raises it, or that first judges it optional.
     if (
-      isRaised &&
+      (isRaised || followedFor === "none") &&
       built.drafts.some((d) => "ending" in d && d.ending === "dropped")
     ) {
       rejected.push({
@@ -520,6 +552,7 @@ export async function observeMatter(
       readInRun,
       readers.source
     );
+    markStoredLines(looked, readByModel, readInRun);
   }
   if (outcome.parseFailed) {
     rejected.push({ kind: "parse", reason: "invalid_turn_json" });
