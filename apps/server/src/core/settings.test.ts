@@ -13,6 +13,7 @@ import { PI_FLASH } from "./model-selection";
 import { Preferences } from "./preferences";
 import {
   migrateSettingsFile,
+  needsSettingsMigration,
   readBackfillEngine,
   readMessagingSignals,
   readSettings,
@@ -277,3 +278,67 @@ test("convert saved OpenRouter pins just once, keep other accounts and reject un
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// What `init` wrote until v0.12, and a full pick of that time: Life refused every one of them at its start.
+test.each([
+  [{ runtimes: {} }, {}],
+  [
+    { defaultRuntime: "claude", runtimes: {} },
+    { defaultSelection: { instanceId: "claudeAgent" } },
+  ],
+  [
+    {
+      claudeApp: "/Applications/Sample.app",
+      defaultRuntime: "codex",
+      off: true,
+      roleRuntimes: { main: "pi", siri: "claude" },
+      runtimes: {
+        claude: {},
+        codex: { effort: "high", model: "sample-model" },
+        pi: { effort: "low", model: "openrouter/other/sample" },
+      },
+      webSearch: ["exa"],
+    },
+    {
+      defaultSelection: {
+        instanceId: "codex",
+        model: "sample-model",
+        options: [{ id: "reasoningEffort", value: "high" }],
+      },
+      instanceDefaults: {
+        codex: {
+          model: "sample-model",
+          options: [{ id: "reasoningEffort", value: "high" }],
+        },
+        pi: { model: PI_FLASH, options: [{ id: "thinking", value: "low" }] },
+      },
+      off: true,
+      roleSelections: {
+        main: {
+          instanceId: "pi",
+          model: PI_FLASH,
+          options: [{ id: "thinking", value: "low" }],
+        },
+      },
+    },
+  ],
+  [{ defaultRuntime: "unheard-of", runtimes: { claude: {} } }, {}],
+])(
+  "agents kept by runtime name until v0.12 become T3 selections, once: %j",
+  (agentService, expected) => {
+    const dir = mkdtempSync(join(tmpdir(), "life-settings-"));
+    const file = join(dir, "settings.json");
+    try {
+      writeFileSync(file, JSON.stringify({ agentService, engine: "claude" }));
+      expect(needsSettingsMigration(file)).toBe(true);
+      const migrated = migrateSettingsFile(file, dir);
+      expect(migrated.settings.agentService).toEqual(expected);
+      expect(migrated.settings.engine).toBe("claude");
+      expect(readSettings(file)).toEqual(migrated.settings);
+      expect(migrateSettingsFile(file, dir).changed).toBe(false);
+      expect(readdirSync(dir)).toHaveLength(2);
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  }
+);
