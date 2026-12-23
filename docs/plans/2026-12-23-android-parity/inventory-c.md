@@ -91,7 +91,7 @@ equivalents come from platform knowledge, not a docs check: confirm each API aga
 | C54 | Edits made offline are kept and sent later | `Kit/Library`, `SyncStore.swift` | several | missing | Room or file outbox | |
 | C55 | Says once when the computer stopped answering for 2 min, and once when it is back | `Kit/ServerAPI/MacReach.swift` | | missing | Notification from the service | |
 | C56 | Pairing removed on the computer: says to pair again | `SyncStore.swift` | 401 | partial | Same | |
-| C57 | Nothing recorded for one computer ever goes to another after re-pairing | `Kit/ServerAPI` fence, `PairingFenceTests` | | missing: the outbox goes to whichever pairing is current (`SyncService.cycle`) | Same fence | |
+| C57 | A request begun under an old pairing never finishes under a new one; audio still waiting goes to the computer paired now | `Kit/ServerAPI` fence, `PairingFenceTests` | | present: each upload keeps the pairing it began with (`Uploader`) | Same | |
 | C58 | Raw backup on Wi-Fi or power, with "Back up now" | `Kit/Upload/Uploader+Backup.swift` | `PUT /backup/packs`, `/backup/source-db` | partial: raw pages already are the full copy | Show the state. No second copy needed | S3 |
 | C59 | Playing a recording aloud is not transcribed again by the pendant | `Kit/AudioPipeline/PlaybackQuiet.swift` | `POST /quiet-ranges` | missing | From the media player's state | |
 | C60 | Phone dictation keeps the pendant's copy out of memory | `Life/Dictation`, `Kit/FieldDictation` | `POST /quiet-ranges` | missing | Needs phone dictation (inventory A) | **S4** |
