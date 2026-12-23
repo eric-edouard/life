@@ -821,7 +821,8 @@ describe("the reserve's gate over a whole pass", () => {
   /** One pass over 60 chat lines and 2 spoken ones, letting `chunks` through. */
   const passOf = async (
     chunks: number,
-    before: Record<string, string> = {}
+    before: Record<string, string> = {},
+    onlyNew = false
   ) => {
     const dir = tempDir();
     const seenPath = join(dir, "matter-seen.json");
@@ -861,6 +862,7 @@ describe("the reserve's gate over a whole pass", () => {
           return Promise.resolve({ actions: [] });
         },
         online: anytime,
+        onlyNew,
         readers: stubReaders,
         seenPath,
         spoken: () =>
@@ -904,6 +906,16 @@ describe("the reserve's gate over a whole pass", () => {
     expect(Object.values(stamps).filter((stamp) => stamp !== old)).toHaveLength(
       CHUNK_ITEMS
     );
+  });
+
+  it("night-never-rereads: after his instructions change, the night reads the new words alone and the turn after it the rest", async () => {
+    const old = "2026-12-02T10:05:00.000Z 0000000000000000";
+    const before = { "voice:a": old, "voice:b": old };
+    const night = await passOf(50, before, true);
+    expect(JSON.parse(night.seen)).toMatchObject(before);
+    expect(night.seen.match(/^ {2}"/gmu)).toHaveLength(62);
+    const after = await passOf(50, before);
+    expect(after.seen).not.toContain(old);
   });
 });
 

@@ -526,6 +526,8 @@ export async function runMatterArrival(
     now?: Date;
     observerAsk?: ObserverAsk;
     online?: typeof isModelProviderReachable;
+    /** Leaves out what was read under earlier instructions: the night's, which the re-read never holds up. */
+    onlyNew?: boolean;
     readers?: ObserverReaders;
     seenPath?: string;
     spoken?: (
@@ -543,7 +545,8 @@ export async function runMatterArrival(
   const file = opts.file ?? MATTER_LOG;
   const seenPath = opts.seenPath ?? DEFAULT_SEEN_PATH;
   const print = rulesPrintOf(instructionsNow(now));
-  const { kept, seen } = readSeen(seenPath, now, print);
+  const { kept, seen: seenUnderThese } = readSeen(seenPath, now, print);
+  const seen = opts.onlyNew === true ? kept : seenUnderThese;
   const { candidates, items: chatItems } = collectChatItems(
     evidence,
     people,

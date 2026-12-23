@@ -1,4 +1,4 @@
-import { daysBefore } from "../../core/clock";
+import { clock, daysBefore, MIN } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { isOn } from "../../core/outputs";
@@ -57,7 +57,8 @@ export const ownerStepGate = (read = headroomEveryFiveMinutes()) => {
 
 const screenHeldArrivals = async (
   now: Date,
-  mayStart: () => Promise<boolean>
+  mayStart: () => Promise<boolean>,
+  onlyNew: boolean
 ) => {
   const today = dayNow(now);
   const people = await readPeople();
@@ -72,6 +73,7 @@ const screenHeldArrivals = async (
       mayStart,
       night: true,
       now,
+      onlyNew,
       readers: hostObserverReaders(now),
     });
     if (items === 0 || items >= left) {
@@ -80,6 +82,21 @@ const screenHeldArrivals = async (
     left = items;
   }
 };
+
+const REREAD_TURN_MS = 20 * MIN;
+
+/** `mayStart` until `ms` have passed from now. */
+export const turnGate = (mayStart: () => Promise<boolean>, ms: number) => {
+  const until = clock().getTime() + ms;
+  return async () => clock().getTime() < until && (await mayStart());
+};
+
+/**
+ * A change to his standing instructions makes the last 30 days due again, hours of calls: read a turn a tick once the
+ * night is done, never inside it (23 Dec 2026: 3,222 re-reads kept every night from finishing between two restarts).
+ */
+export const rereadHeldArrivals = (now: Date) =>
+  screenHeldArrivals(now, turnGate(nightGate(), REREAD_TURN_MS), false);
 
 export const runNightlyMatterSweep = async (now: Date) => {
   // First, a bounded share on a gate of its own: held arrivals and the sweep can use up what the reserve leaves.
@@ -90,7 +107,7 @@ export const runNightlyMatterSweep = async (now: Date) => {
   }).catch((e: unknown) =>
     log("run.error", { ...errorOf(e), step: "owner-step-look" })
   );
-  await screenHeldArrivals(now, nightGate()).catch((e: unknown) =>
+  await screenHeldArrivals(now, nightGate(), true).catch((e: unknown) =>
     log("run.error", { ...errorOf(e), step: "matter.held" })
   );
   // A matter resting only on mail Mail since moved to junk or trash closes (case junked-mail-closes-matter).
