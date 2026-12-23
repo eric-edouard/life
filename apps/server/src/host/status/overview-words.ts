@@ -142,8 +142,10 @@ export const nodeOnThisComputer = (
 });
 
 const ADDRESS = /[^\s@<>()"“”]+@[^\s@<>()"“”]+\.[a-z]{2,}/gi;
-const LONG_NUMBER = /\+?\d(?:[\s().\-/]?\d){7,}/g;
+const LONG_NUMBER = /#?\+?\d(?:[\s().\-/]?\d){7,}/g;
 const DATE = /^\d{4}-\d\d-\d\d/;
+/** An order's or a ticket's number ("#200012345"): nobody's phone. */
+const ORDER_NUMBER = /^#\d/;
 const FILE_PATH =
   /(?:~|\b[A-Z]:|(?<![\w/:.]))[/\\](?:[^\s/\\]+[/\\])+[^\s/\\]*/g;
 /** Life's ids and refs (`mat_…`, `unit_…`, `person:…`) and the networks' own (`…@s.whatsapp.net`, `!room:server`). */
@@ -155,7 +157,9 @@ export const withoutDetails = (words: string) =>
   words
     .replace(FILE_PATH, "a file")
     .replace(ADDRESS, "an address")
-    .replace(LONG_NUMBER, (n) => (DATE.test(n) ? n : "a number"))
+    .replace(LONG_NUMBER, (n) =>
+      DATE.test(n) || ORDER_NUMBER.test(n) ? n : "a number"
+    )
     .replace(REF, "…")
     .replaceAll(/\s+/g, " ")
     .trim();

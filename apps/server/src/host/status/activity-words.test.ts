@@ -252,6 +252,7 @@ test("a title or question never brings an address, a number, a path or an id wit
       "Ask person:nadia-example about it",
       "Book the 2026-12-24 train at 10:15 for 2 people",
       "Pick A/B and/or C",
+      "Find the missing order #200012345",
     ].map(withoutDetails)
   ).toEqual([
     "Call a number back",
@@ -261,5 +262,6 @@ test("a title or question never brings an address, a number, a path or an id wit
     "Ask … about it",
     "Book the 2026-12-24 train at 10:15 for 2 people",
     "Pick A/B and/or C",
+    "Find the missing order #200012345",
   ]);
 });
