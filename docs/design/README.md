@@ -30,6 +30,7 @@ App v4 is a picked scenario from 26 Nov; later explicit picks govern their scope
 | [Settings, in pictures](2026-12-22-settings/index.html) | The picked Settings (22 Dec): one choice on top, a picture of what it does, details below. Every screen in [`reference/`](2026-12-22-settings/reference), settings map in [parity](2026-12-22-settings/parity.md), words in [wording](2026-12-22-settings/wording.md) |
 | [Phone setup: a day with Life](2026-12-23-phone-onboarding/index.html) | Everything on the phone after the computer's setup, and the whole Hey Life setup: each step switches on one moment of a day, the finale plays it back. 125 states, made-up data. | Picked |
 | [Reminders](2026-12-23-reminders/index.html) | Approved (23 Dec): how reminders and notifications feel, in eleven stories to play. New parts, the two choices made and what differs from the plan in its [README](2026-12-23-reminders/README.md) |
+| [Questions in the chat](2026-12-23-questions-in-chat/index.html) | Proposed (23 Dec), awaiting the owner's pick: up to 4 quick questions inside the chat, in nine stories to play. Rules and the one choice in its [README](2026-12-23-questions-in-chat/README.md) |
 
 ## Parity
 
