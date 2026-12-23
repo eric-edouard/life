@@ -62,7 +62,8 @@ struct MemoryAIPage: View {
             spoken: "New messages and notes go to \(name). Data kept: \(terms.dataKept). Price: \(terms.price)."
         ) {
             HandedToAIPicture(
-                words: ["“Dinner with Nadia on Friday”", "“Rent is due”"], name: name, color: Palette.fg,
+                words: ["“Dinner with Nadia on Friday”", "“Rent is due”"], product: KnownProduct(id: shown.text),
+                name: name,
                 facts: [("Data kept", terms.dataKept), ("Price", terms.price)])
         }
         if shown.text == "openrouter" { SettingsNoteLine(text: "Recommended: it keeps no data.") }

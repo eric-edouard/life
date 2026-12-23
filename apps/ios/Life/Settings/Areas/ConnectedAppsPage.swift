@@ -28,7 +28,11 @@ struct ConnectedAppsPage: View {
                     Text("Nothing is connected.").font(.titleLight).foregroundStyle(Palette.muted)
                 }
                 ForEach(apps, id: \.name) { app in
-                    SettingsRowButton(title: app.name, detail: detail(app.pairings), id: AID.connectedApp(app.name)) {
+                    SettingsRowButton(
+                        title: app.name, detail: detail(app.pairings),
+                        tile: ProductTile(product: KnownProduct(appName: app.name), name: app.name),
+                        id: AID.connectedApp(app.name)
+                    ) {
                         door.open(.privacySheet(.app(app.name)))
                     }
                 }

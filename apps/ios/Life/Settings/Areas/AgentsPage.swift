@@ -13,12 +13,15 @@ struct AgentsPage: View {
 
     var body: some View {
         SettingsPageScaffold(title: "Agents", question: "Who is working for you?", ask: .automation) {
-            if let agents = agentsRead.value?.agents.filter({ !$0.isOver }) {
+            if let read = agentsRead.value {
+                let agents = read.agents.filter { !$0.isOver }
                 let now = life.now()
                 AgentRows(
                     agents: agents.map {
                         .init(
-                            id: $0.id, name: $0.name ?? $0.title,
+                            id: $0.id, name: $0.name ?? $0.title, runsOn: read.choices.label(of: $0.runtime),
+                            product: KnownProduct(id: $0.runtime)
+                                ?? KnownProduct(appName: read.choices.label(of: $0.runtime)),
                             doing: Self.doing($0, work: agentWork.value, now: now))
                     }
                 ) { door.openSettings(.agent($0)) }
@@ -50,6 +53,9 @@ private struct AgentRows: View {
     struct Line: Identifiable {
         let id: String
         let name: String
+        /// The AI account it runs on, and what that is when the app knows it.
+        let runsOn: String
+        let product: KnownProduct?
         let doing: String
     }
 
@@ -61,7 +67,9 @@ private struct AgentRows: View {
             Text("None yet. Ask Life for one.").font(.titleLight).foregroundStyle(Palette.muted)
         }
         ForEach(agents) { agent in
-            SettingsRowButton(title: agent.name, detail: agent.doing) { open(agent.id) }
+            SettingsRowButton(
+                title: agent.name, detail: agent.doing, tile: ProductTile(product: agent.product, name: agent.runsOn)
+            ) { open(agent.id) }
         }
     }
 }
@@ -72,10 +80,12 @@ private struct AgentRows: View {
             VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
                 AgentRows(
                     agents: [
-                        .init(id: "a", name: "Travel", doing: "Comparing trains for Friday"),
-                        .init(id: "b", name: "Paperwork", doing: "Stopped"),
                         .init(
-                            id: "c", name: "Kitchen renovation quotes and appointments",
+                            id: "a", name: "Travel", runsOn: "Claude", product: .claude,
+                            doing: "Comparing trains for Friday"),
+                        .init(id: "b", name: "Paperwork", runsOn: "ChatGPT", product: .chatgpt, doing: "Stopped"),
+                        .init(
+                            id: "c", name: "Kitchen renovation quotes and appointments", runsOn: "Other", product: nil,
                             doing: "Waiting for two quotes, then comparing what each one includes and leaves out"),
                     ]
                 ) { _ in /* made up */ }
