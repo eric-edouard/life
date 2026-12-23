@@ -4,7 +4,6 @@ import { z } from "zod";
 
 import type { ComputerHandoff } from "../../memory/asks/computer-handoff";
 import type { IntegrationState } from "../integrations/integration-health";
-import { GOOGLE_UNCHECKED_WHY } from "../integrations/integration-health";
 import type { Integration } from "../integrations/integrations";
 import type { Diagnostics } from "./diagnostics";
 
@@ -78,11 +77,10 @@ const NOT_FIXED_IN_WINDOW = new Set([
   "source:git",
 ]);
 
-/** Whether Life's window holds the fix of a row that needs him. Google's is on its Gmail, so only while Gmail is on; permissions
- * Life couldn't check it checks again by itself. */
+/** Whether Life's window holds the fix of a row that needs him. Google's is on its Gmail, so only while Gmail is on. */
 const isFixedInWindow = (i: Integration, on: readonly Integration[]) =>
   i.id === "google"
-    ? i.why !== GOOGLE_UNCHECKED_WHY && on.some((x) => x.id === "source:gmail")
+    ? on.some((x) => x.id === "source:gmail")
     : !NOT_FIXED_IN_WINDOW.has(i.id);
 
 /** Under the name: what keeps it from working, else what it is reading; nothing while it simply works. */
