@@ -119,7 +119,6 @@ export async function createMatter(
   const written = appendMatterEvent({
     at: now,
     by: "owner",
-    followedFor: "asked",
     goal,
     kind: "opened",
     matterId,

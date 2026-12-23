@@ -39,6 +39,7 @@ import {
   isSameOpeningOf,
   replyPeopleOf,
   replyRejectionOf,
+  isReplyMatterKeyOf,
 } from "../replies/reply-matter";
 import type { ObserverReaders } from "./matter-observer-readers";
 import type { ObserverReadResult } from "./matter-reread";
@@ -135,7 +136,7 @@ const ObserverStep = z.strictObject({
   text: str(200).optional(),
 });
 
-/** `asked` is the main session's alone (`create_matter`): the observer never writes it, and one echoed is left out. */
+/** The observer never writes `asked`: who asked is the matter's `origin`. One echoed is left out. */
 const JudgedReason = MatterFollowedFor.transform((r) =>
   r === "asked" ? undefined : r
 );
@@ -151,6 +152,8 @@ const sharedFields = {
   followedFor: JudgedReason.optional(),
   goal: goalStr.optional(),
   impact: MatterImpact.optional(),
+  /** The standing instruction `followedFor: "instruction"` rests on: checked, never stored. */
+  instruction: str(40).optional(),
   materialChange: MaterialChange.optional(),
   matterKey: str(120).optional(),
   nextLook: isoDateTime.nullable().optional(),
@@ -214,6 +217,7 @@ type MutateAction = Extract<
   { action: "open" | "revise" | "reopen" }
 >;
 
+/** Why part of an answer was not taken; `parse`: an answer that failed or could not be read, so worth asking again. */
 export interface ObserveRejection {
   /** What is wrong with its form, field by field (`invalid_schema`). */
   form?: string;
@@ -223,11 +227,15 @@ export interface ObserveRejection {
   numbers?: string[];
   reason: string;
 }
+/** Refused: `instruction` as a reason, with no standing instruction shown in the run behind it. */
+export const NO_SUCH_INSTRUCTION = "no_such_instruction";
 export type RoundNotes = Map<string, { benefit?: string; delayCost?: string }>;
 
 export interface BuildContext {
   at: string;
   byId: Map<string, MatterNow>;
+  /** The standing instructions this run was shown; absent, none. */
+  instructionIds?: ReadonlySet<string>;
   items: readonly MatterBatchItem[];
   lookup: readonly MatterNow[];
   nowMs: number;
@@ -654,6 +662,19 @@ const isLiftingProtection = (
   );
 };
 
+/** Whether `a` would newly store `instruction` on a matter that is no reply owed, naming no instruction shown in this run. */
+const isInstructionUnfounded = (
+  a: MutateAction,
+  existing: MatterNow | undefined,
+  { instructionIds, items }: BuildContext
+): boolean =>
+  a.followedFor === "instruction" &&
+  existing?.followedFor !== "instruction" &&
+  !isOneOfTheFour(existing?.followedFor) &&
+  !isLiftingProtection(a, existing, refsOfAction(a), items) &&
+  !isReplyMatterKeyOf(a.matterKey ?? existing?.matterKey) &&
+  instructionIds?.has(a.instruction ?? "") !== true;
+
 function primarySourceOf(
   a: MutateAction,
   existing: MatterNow | undefined,
@@ -706,6 +727,10 @@ export function buildObserverAction(
 ): BuildOutcome {
   if (a.action === "close" || a.action === "closing") {
     return buildCloseOrClosing(a, ctx);
+  }
+  const target = existingOf(a, ctx);
+  if (isInstructionUnfounded(a, target, ctx)) {
+    return reject(NO_SUCH_INSTRUCTION, target?.id);
   }
   const valid = validateMutateAction(a, ctx);
   if ("rejection" in valid) {

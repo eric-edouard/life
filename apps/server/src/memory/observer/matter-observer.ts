@@ -41,6 +41,7 @@ import type {
 } from "./matter-observer-actions";
 import {
   buildObserverAction,
+  NO_SUCH_INSTRUCTION,
   ObserverAction,
   rewriteActionRefs,
 } from "./matter-observer-actions";
@@ -49,17 +50,25 @@ import { defaultObserverReaders, runRead } from "./matter-observer-readers";
 import type { ObserverReadResult } from "./matter-reread";
 import { ReadRequest } from "./matter-reread";
 
-// The observer has no native tools: at most 3 rounds / 12 reads, then one more ask when code refused part of its answer.
+// The observer has no native tools: at most 3 rounds / 12 reads. When code refused part
+// of its answer it is asked once more, with the reads left and one round for them.
 
 export const MATTER_OBSERVER_PROMPT = "memory-matter-observer.v19";
 export const MAX_OBSERVER_ROUNDS = 3;
 export const MAX_READS = 12;
 export const MAX_LOOKED_UP_MATTERS = 8;
+/** An instruction's id where its line starts (`standingInstructionsFor`), never one his words mention. */
+const SHOWN_INSTRUCTION = /^- \[(ins_[0-9a-f]{12}),/gm;
 
 const ObserverTurn = z.strictObject({
   actions: z.array(z.unknown()).optional(),
   need: z.array(ReadRequest).optional(),
 });
+
+const UNREADABLE: ObserveRejection = {
+  kind: "parse",
+  reason: "invalid_turn_json",
+};
 
 export type ObserverAsk = (input: unknown, round: number) => Promise<unknown>;
 
@@ -204,7 +213,12 @@ async function lookUpMatters(
     person === undefined
       ? lookup
       : lookup.filter((m) => m.people.includes(person));
-  const hits = searchMatterIndex(req.query ?? "", pool, MAX_LOOKED_UP_MATTERS);
+  // One this run already wrote is shown, and stays, as written.
+  const hits = searchMatterIndex(
+    req.query ?? "",
+    pool,
+    MAX_LOOKED_UP_MATTERS
+  ).map((m) => byId.get(m.id) ?? m);
   for (const m of hits) {
     byId.set(m.id, m);
   }
@@ -239,7 +253,8 @@ const roundPayloadOf = (
   reads: readonly ObserverReadResult[],
   instructions: string,
   at: string,
-  round: number
+  round: number,
+  lastRound: number
 ) => ({
   instructions,
   items,
@@ -254,10 +269,16 @@ const roundPayloadOf = (
   })),
   readsRemaining: MAX_READS - reads.length,
   round,
-  roundsRemaining: MAX_OBSERVER_ROUNDS - round,
+  roundsRemaining: lastRound - round,
 });
 
 async function runObserverRounds(params: {
+  /** The second ask: after which round it comes, the reads already made and the parts code refused. */
+  again?: {
+    after: number;
+    reads: readonly ObserverReadResult[];
+    refused: readonly object[];
+  };
   askRound: (payload: unknown, round: number) => Promise<unknown> | undefined;
   at: string;
   byId: Map<string, MatterNow>;
@@ -272,12 +293,16 @@ async function runObserverRounds(params: {
   /** His standing instructions as the observer reads them (`standingInstructionsFor`), the payload's `instructions`. */
   instructions: string;
 }) {
-  const reads: ObserverReadResult[] = [];
+  const { again } = params;
+  const reads = [...(again?.reads ?? [])];
+  const before = again?.after ?? 0;
+  const lastRound = again
+    ? before + (reads.length < MAX_READS ? 2 : 1)
+    : MAX_OBSERVER_ROUNDS;
   let finalTurn: z.infer<typeof ObserverTurn> | undefined;
-  let lastPayload: ReturnType<typeof roundPayloadOf> | undefined;
   let parseFailed = false;
   let rounds = 0;
-  for (let round = 1; round <= MAX_OBSERVER_ROUNDS; round += 1) {
+  for (let round = before + 1; round <= lastRound; round += 1) {
     rounds = round;
     const payload = roundPayloadOf(
       params.items,
@@ -287,10 +312,13 @@ async function runObserverRounds(params: {
       reads,
       params.instructions,
       params.at,
+      round,
+      lastRound
+    );
+    const raw = await params.askRound(
+      again ? { ...payload, refused: again.refused } : payload,
       round
     );
-    lastPayload = payload;
-    const raw = await params.askRound(payload, round);
     const parsed = ObserverTurn.safeParse(raw);
     if (!parsed.success) {
       finalTurn = undefined;
@@ -299,7 +327,7 @@ async function runObserverRounds(params: {
     }
     finalTurn = parsed.data;
     const batch = (parsed.data.need ?? []).slice(0, MAX_READS - reads.length);
-    if (batch.length === 0 || round === MAX_OBSERVER_ROUNDS) {
+    if (batch.length === 0 || round === lastRound) {
       break;
     }
     const results = await Promise.all(
@@ -322,7 +350,7 @@ async function runObserverRounds(params: {
       }
     }
   }
-  return { finalTurn, lastPayload, parseFailed, reads, rounds };
+  return { finalTurn, parseFailed, reads, rounds };
 }
 
 /** A part of an answer that code refused: the action as the model wrote it, and why. */
@@ -395,42 +423,39 @@ async function carryOut(
   return refused;
 }
 
+/** Code's names for the refused parts, in order. */
+const partOf = (i: number) => `p${i + 1}`;
+
 /**
- * Shows the model the parts code refused, with why, and takes its last answer for those alone: each names its `part`,
- * answered once. A matter the first answer wrote is taken only where the refused part was about it, so nothing accepted
- * is written twice.
+ * The second answer's actions, for the refused parts alone: each names its `part`, answered once. A matter the first
+ * answer wrote is taken only where the refused part was about it, so nothing accepted is written twice. An open refused
+ * for want of its instruction and sent again with no reason is not taken: it would open protected.
  */
-async function secondAnswersFor(
+function secondAnswersOf(
+  actions: readonly unknown[],
   refused: readonly RefusedPart[],
-  written: readonly MatterNow[],
-  askAgain: (
-    refused: readonly (ObserveRejection & { action: unknown; part: string })[]
-  ) => Promise<unknown> | undefined
-): Promise<Map<number, unknown>> {
+  written: readonly MatterNow[]
+): Map<number, unknown> {
   const answers = new Map<number, unknown>();
-  const turn = ObserverTurn.safeParse(
-    await askAgain(
-      refused.map(({ action, why }, i) => ({
-        ...why,
-        action,
-        part: `p${i + 1}`,
-      }))
-    )
-  );
   const taken = new Set(written.flatMap((m) => [m.id, matterKeyOf(m)]));
-  for (const raw of turn.data?.actions ?? []) {
+  for (const raw of actions) {
     const { data } = z.looseObject({ part: z.string() }).safeParse(raw);
     if (!data) {
       continue;
     }
     const { part, ...action } = data;
-    const n = refused.findIndex((_, i) => part === `p${i + 1}`);
+    const n = refused.findIndex((_, i) => part === partOf(i));
+    const old = refused[n];
     const target = targetOf(action);
     const isWritten =
       target !== undefined &&
       taken.has(target) &&
-      target !== targetOf(refused[n]?.action);
-    if (n !== -1 && !answers.has(n) && !isWritten) {
+      target !== targetOf(old?.action);
+    const isReasonless =
+      old?.why.reason === NO_SUCH_INSTRUCTION &&
+      action.action === "open" &&
+      action.followedFor === undefined;
+    if (old && !answers.has(n) && !isWritten && !isReasonless) {
       answers.set(n, action);
     }
   }
@@ -512,7 +537,7 @@ export async function observeMatter(
             reads: sourceReads,
             timeoutMs: opts.timeoutMs,
           });
-    const outcome = await runObserverRounds({
+    const run = {
       askRound,
       at,
       byId,
@@ -532,11 +557,15 @@ export async function observeMatter(
       readers,
       readInRun,
       roundNotes,
-    });
+    };
+    const outcome = await runObserverRounds(run);
     ({ parseFailed, rounds } = outcome);
     const ctx = {
       at,
       byId,
+      instructionIds: new Set(
+        [...instructions.matchAll(SHOWN_INSTRUCTION)].map(([, id = ""]) => id)
+      ),
       items: input.items,
       lookup,
       nowMs: now.getTime(),
@@ -544,37 +573,55 @@ export async function observeMatter(
       readInRun,
       roundNotes,
     };
-    const carry = (actions: readonly unknown[]) =>
-      carryOut(actions, ctx, outcome.reads, readers, written);
-    let refused = await carry(outcome.finalTurn?.actions ?? []);
+    const refused = await carryOut(
+      outcome.finalTurn?.actions ?? [],
+      ctx,
+      outcome.reads,
+      readers,
+      written
+    );
+    rejected = refused.map((r) => r.why);
+    if (parseFailed) {
+      rejected.push(UNREADABLE);
+    }
     if (refused.length > 0) {
-      rounds += 1;
       try {
-        const answers = await secondAnswersFor(
+        const second = await runObserverRounds({
+          ...run,
+          again: {
+            after: rounds,
+            reads: outcome.reads,
+            refused: refused.map(({ action, why }, i) => ({
+              ...why,
+              action,
+              part: partOf(i),
+            })),
+          },
+        });
+        ({ rounds } = second);
+        const answers = secondAnswersOf(
+          second.finalTurn?.actions ?? [],
           refused,
-          written.applied,
-          (parts) =>
-            askRound(
-              {
-                ...outcome.lastPayload,
-                readsRemaining: 0,
-                refused: parts,
-                round: rounds,
-                roundsRemaining: 0,
-              },
-              rounds
-            )
+          written.applied
         );
         const left = refused.filter((_, i) => !answers.has(i));
-        refused = [...left, ...(await carry([...answers.values()]))];
+        const still = await carryOut(
+          [...answers.values()],
+          ctx,
+          second.reads,
+          readers,
+          written
+        );
+        rejected = [...left, ...still].map((r) => r.why);
+        if (second.parseFailed) {
+          rejected.push(UNREADABLE);
+        }
       } catch (error) {
-        // What the first answer settled stands: only the refused parts stay refused.
+        // What the first answer settled stands; the refused parts were never answered.
+        rejected.push({ kind: "parse", reason: "second_ask_failed" });
         log("run.error", { ...errorOf(error), step: "matter-observer.retry" });
       }
     }
-    rejected = parseFailed
-      ? [{ kind: "parse", reason: "invalid_turn_json" }]
-      : refused.map((r) => r.why);
   } finally {
     step?.end({ ok: parseFailed ? 0 : 1, rounds });
   }

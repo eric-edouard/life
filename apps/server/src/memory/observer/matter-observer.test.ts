@@ -12,6 +12,10 @@ const HEX16 = /^[0-9a-f]{16}$/;
 
 const NOW = new Date("2026-12-02T10:00:00Z");
 const AT = NOW.toISOString();
+const RULE = "ins_0123456789ab";
+const UNSHOWN = "ins_ba9876543210";
+/** His standing instructions as a run shows them; the words of one mention an id that is no line of its own. */
+const SHOWN_RULE = `P Owner's standing instructions, newest first.\n- [${RULE}, 2026-12-01] Scope: P One. Start on what P One asks (was ${UNSHOWN}).`;
 
 const stubReaders = (over: Partial<ObserverReaders> = {}): ObserverReaders => ({
   appointments: () => Promise.resolve(unavailable({ kind: "appointments" })),
@@ -847,6 +851,7 @@ test("arrivals-never-judge-optional: `none` on a matter not judged is ignored wi
     followedFor = "none",
     cited = { at: "2026-12-01T09:00:00Z", ref: "msg:whatsapp|b3" }
   ) => {
+    const instruction = followedFor === "instruction" ? RULE : undefined;
     const res = await observeMatter(
       { items, matters: [matter] },
       {
@@ -857,11 +862,13 @@ test("arrivals-never-judge-optional: `none` on a matter not judged is ignored wi
                 action: "revise",
                 followedFor,
                 id: matter.id,
+                instruction,
                 sources: [cited],
                 title: "Fix the shelf",
               },
             ],
           }),
+        instructions: SHOWN_RULE,
         now: NOW,
         readers: stubReaders({
           source: () => Promise.resolve({ text: "The shelf is loose" }),
@@ -930,6 +937,7 @@ const answering = async (...answers: unknown[]) => {
           ? Promise.reject(answer)
           : Promise.resolve({ actions: answer });
       },
+      instructions: SHOWN_RULE,
       now: NOW,
       readers: stubReaders(),
     }
@@ -952,7 +960,7 @@ test("refused-then-repaired: a refused part is shown once more with why, and onl
   );
   expect(asked).toHaveLength(2);
   expect(asked[1]).toMatchObject({
-    readsRemaining: 0,
+    readsRemaining: 12,
     refused: [
       {
         action: { matterKey: "invoice" },
@@ -961,7 +969,7 @@ test("refused-then-repaired: a refused part is shown once more with why, and onl
         reason: "unverified_sources",
       },
     ],
-    roundsRemaining: 0,
+    roundsRemaining: 1,
   });
   expect(keys).toEqual(["parcel", "invoice"]);
   expect(res.events.filter((e) => e.kind === "opened")).toHaveLength(2);
@@ -976,11 +984,22 @@ test("refused-twice: asked again once, never more, and the rest of the answer st
   expect(twice.res.rejected.map((r) => r.reason)).toEqual([
     "unverified_sources",
   ]);
-  for (const second of [[], new Error("no answer")]) {
-    const left = await answering(first, second);
-    expect(left.keys).toEqual(["parcel"]);
-    expect(left.res.rejected).toHaveLength(1);
-  }
+  const reasonsAfter = async (second: unknown) => {
+    const { keys, res } = await answering(first, second);
+    expect(keys).toEqual(["parcel"]);
+    return res.rejected.map((r) => `${r.kind}:${r.reason}`);
+  };
+  // Left out, it is only refused; a second answer that failed or can't be read says so, and is worth asking again.
+  const refused = "action:unverified_sources";
+  expect(await reasonsAfter([])).toEqual([refused]);
+  expect(await reasonsAfter(new Error("no answer"))).toEqual([
+    refused,
+    "parse:second_ask_failed",
+  ]);
+  expect(await reasonsAfter("not a list")).toEqual([
+    refused,
+    "parse:invalid_turn_json",
+  ]);
 });
 
 test("refused-form-says-which-field: a part in the wrong form is told the field, and one accepted whole is never asked again", async () => {
@@ -991,4 +1010,138 @@ test("refused-form-says-which-field: a part in the wrong form is told the field,
   expect(JSON.stringify(asked[1])).toContain("impact");
   expect(keys).toEqual(["invoice"]);
   expect((await answering([openOf("invoice")])).asked).toHaveLength(1);
+});
+
+const byRule = (over: object = {}) =>
+  openOf("poster", { followedFor: "instruction", ...over });
+
+test("instruction-names-its-line: a reason of `instruction` stands on a line shown in the run, or on a reply owed", async () => {
+  const { asked, res } = await answering([byRule({ instruction: RULE })]);
+  expect(asked).toHaveLength(1);
+  expect(res.applied[0]?.followedFor).toBe("instruction");
+  expect(JSON.stringify(res.events)).not.toContain(RULE);
+  const reply = await answering([
+    byRule({
+      matterKey: "reply:33600000001@s.whatsapp.net",
+      watch: {
+        expects: "The answer in that chat",
+        triggers: [{ chat: "33600000001@s.whatsapp.net", from_me: true }],
+      },
+    }),
+  ]);
+  expect(reply.res.rejected).toEqual([]);
+  expect(reply.res.applied[0]?.followedFor).toBe("instruction");
+  for (const instruction of [undefined, UNSHOWN, "ins_"]) {
+    const no = await answering([byRule({ instruction })], new Error("down"));
+    expect(no.asked[1]).toMatchObject({
+      refused: [{ part: "p1", reason: "no_such_instruction" }],
+    });
+    expect(no.keys).toEqual([]);
+    expect(no.res.rejected[0]?.reason).toBe("no_such_instruction");
+  }
+});
+
+test("no-instruction-then-dropped: left out, or sent again with no reason or the same one, it opens nothing; a true reason still opens", async () => {
+  for (const second of [
+    [],
+    [{ ...byRule({ followedFor: undefined }), part: "p1" }],
+    [{ ...byRule(), part: "p1" }],
+  ]) {
+    const { keys, res } = await answering([byRule()], second);
+    expect(keys).toEqual([]);
+    expect(res.rejected).toEqual([
+      { kind: "action", reason: "no_such_instruction" },
+    ]);
+  }
+  const { res } = await answering(
+    [byRule()],
+    [{ ...byRule({ followedFor: "money" }), part: "p1" }]
+  );
+  expect(res.applied[0]?.followedFor).toBe("money");
+});
+
+test("no-instruction-on-a-revise: its facts are kept once it comes back without the reason, never dropped with it", async () => {
+  const matter = matterNowFixture({
+    at: "2026-12-01T09:00:00Z",
+    followedFor: "none",
+    goal: "The poster is printed",
+    id: "matter_000000000b03",
+    origin: "inferred",
+    primary: { at: "2026-12-01T09:00:00Z", ref: "msg:whatsapp|b4" },
+    steps: [{ kind: "to_do", ref: "msg:whatsapp|b4" }],
+  });
+  const revise = {
+    action: "revise",
+    id: matter.id,
+    sources: openOf("x").sources,
+    title: "Print the poster",
+  };
+  const run = (second: unknown[]) =>
+    observeMatter(
+      { items: [item()], matters: [matter] },
+      {
+        ask: (_payload, round) =>
+          Promise.resolve({
+            actions:
+              round === 1
+                ? [{ ...revise, followedFor: "instruction" }]
+                : second,
+          }),
+        instructions: SHOWN_RULE,
+        now: NOW,
+        readers: stubReaders(),
+      }
+    );
+  const kept = await run([{ ...revise, part: "p1" }]);
+  expect(kept.applied[0]).toMatchObject({
+    followedFor: "none",
+    title: "Print the poster",
+  });
+  expect((await run([])).rejected).toHaveLength(1);
+});
+
+test("refused-quote-read-then-repaired: the second ask may use the reads left, once, then must answer", async () => {
+  const asked: unknown[] = [];
+  const far = {
+    at: "2026-12-02T09:00:00Z",
+    channel: "whatsapp",
+    quote: "Invoice 42819 is due on Friday",
+    ref: "msg:whatsapp|zz",
+  };
+  const need = { need: [{ kind: "search", query: "invoice" }] };
+  const answers = [
+    { actions: [unread("invoice")] },
+    need,
+    {
+      actions: [{ ...openOf("invoice", { sources: [far] }), part: "p1" }],
+      ...need,
+    },
+  ];
+  const res = await observeMatter(
+    { items: [item()], matters: [] },
+    {
+      ask: (payload) => {
+        asked.push(payload);
+        return Promise.resolve(answers[asked.length - 1]);
+      },
+      now: NOW,
+      readers: stubReaders({
+        search: (request) =>
+          Promise.resolve({
+            fresh: { [far.ref]: { text: far.quote } },
+            payload: far.quote,
+            request,
+            status: "ok",
+          }),
+      }),
+    }
+  );
+  expect(asked).toHaveLength(3);
+  expect(asked[2]).toMatchObject({
+    readsRemaining: 11,
+    refused: [{ part: "p1" }],
+    roundsRemaining: 0,
+  });
+  expect(res.applied.map((m) => m.matterKey)).toEqual(["invoice"]);
+  expect(res).toMatchObject({ rejected: [], rounds: 3 });
 });

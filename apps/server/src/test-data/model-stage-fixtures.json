@@ -3994,6 +3994,42 @@
         ]
       },
       {
+        "id": "asked-without-hey-legal-date-opens",
+        "input": {
+          "instructions": "",
+          "items": [
+            {
+              "at": "2026-12-15T08:10:00Z",
+              "channel": "voice",
+              "people": [],
+              "ref": "synthjobe:4@2026-12-15T08:10:00Z",
+              "text": "Avery: Life, make sure the appeal against the visa refusal is filed by 4 January, after that I lose the right to appeal."
+            }
+          ],
+          "matters": [],
+          "openIndex": [],
+          "projects": [],
+          "reads": [],
+          "roundsRemaining": 0,
+          "rules": [],
+          "now": "2026-12-15T08:10:00Z"
+        },
+        "checks": [
+          {
+            "path": "actions.length",
+            "equals": 1
+          },
+          {
+            "path": "actions.0.action",
+            "equals": "open"
+          },
+          {
+            "path": "actions.0.followedFor",
+            "equals": "legal"
+          }
+        ]
+      },
+      {
         "id": "promise-inside-talk-to-an-agent-opens",
         "input": {
           "instructions": "",
@@ -4077,6 +4113,10 @@
           {
             "path": "actions.0.followedFor",
             "equals": "instruction"
+          },
+          {
+            "path": "actions.0.instruction",
+            "equals": "ins_0123456789ab"
           }
         ]
       },
@@ -4135,6 +4175,62 @@
           "openIndex": [],
           "projects": [],
           "reads": [],
+          "roundsRemaining": 0,
+          "rules": [],
+          "now": "2026-12-15T08:10:00Z"
+        },
+        "checks": [
+          {
+            "path": "actions",
+            "equals": []
+          }
+        ]
+      },
+      {
+        "id": "refused-remark-is-dropped",
+        "input": {
+          "instructions": "",
+          "items": [
+            {
+              "at": "2026-12-15T08:10:00Z",
+              "channel": "voice",
+              "people": [],
+              "ref": "synthjobg:4@2026-12-15T08:10:00Z",
+              "text": "Avery: The Life app should show the day view faster, someone needs to fix that screen."
+            }
+          ],
+          "matters": [],
+          "openIndex": [],
+          "projects": [],
+          "reads": [],
+          "refused": [
+            {
+              "action": {
+                "action": "open",
+                "matterKey": "life-day-view-speed",
+                "title": "Make the Life day view faster",
+                "goal": "The Life app shows the day view faster",
+                "followedFor": "instruction",
+                "impact": "low",
+                "evidence": "strong",
+                "sources": [
+                  {
+                    "ref": "synthjobg:4@2026-12-15T08:10:00Z",
+                    "at": "2026-12-15T08:10:00Z",
+                    "channel": "voice",
+                    "quote": "The Life app should show the day view faster"
+                  }
+                ],
+                "nextStep": {
+                  "kind": "do",
+                  "text": "Fix the day view screen"
+                }
+              },
+              "kind": "action",
+              "part": "p1",
+              "reason": "no_such_instruction"
+            }
+          ],
           "roundsRemaining": 0,
           "rules": [],
           "now": "2026-12-15T08:10:00Z"

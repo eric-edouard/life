@@ -6,7 +6,7 @@
       "title": "When does a message become a Matter?",
       "trigger": "Real-time watcher or nightly held-arrival sweep when quiet-window chat, mail or voice lines arrive",
       "outcome": "Stage 1 filter bypasses on active matter hits or runs fast triage; Stage 2 observer runs up to 3 rounds and 12 reads, appending validated opened, revised, step, step_ended, closing, closed, reopened or watch events to matter-log.jsonl",
-      "limits": "Requires online model provider; model outputs fail without raw read quote and long-number source grounding, or without a carrier (watch or owner step). Stale revision or busy lock skips stamping seen so next tick retries; rejected chunks stop after 3 tries.",
+      "limits": "Requires online model provider; model outputs fail without raw read quote and long-number source grounding, or without a carrier (watch or owner step). Stale revision or busy lock skips stamping seen so next tick retries; chunks whose model call failed stop after 3 tries; a part code refused is asked about once more in the same run, then left.",
       "sources": [
         "apps/server/src/memory/observer/matter-arrival.ts:361",
         "apps/server/src/memory/observer/matter-arrival.ts:484",
