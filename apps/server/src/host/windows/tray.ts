@@ -30,8 +30,8 @@ export interface TrayRow {
   handoffId?: string;
   /** What it says under its name, when it says anything. */
   line?: string;
-  /** The setup page that mends it: clicking the row opens it. */
-  step?: "ai" | "langs" | "sources";
+  /** Present when Life's window holds its fix: clicking the row opens it. */
+  opensLife?: true;
   text: string;
 }
 
@@ -69,14 +69,19 @@ const dotOf = (state: IntegrationState): TrayDot => DOTS[state] ?? "ok";
 const needsHim = (i: Integration) =>
   i.state === "broken" || i.state === "waiting_on_user";
 
-/** The setup page an integration is mended on: WhatsApp links on Sources here. None mends the pendant, which waits on his
- * phone. */
-const STEP_OF = {
-  ai: "ai",
-  messaging: "sources",
-  sources: "sources",
-  voice: "langs",
-} as const satisfies Record<Integration["group"], TrayRow["step"]>;
+/** The rows Life's window has no fix for: the pendant and Apple Health are the phone's, the others it doesn't show. */
+const NOT_FIXED_IN_WINDOW = new Set([
+  "payments",
+  "pendant",
+  "source:apple-health",
+  "source:git",
+]);
+
+/** Whether Life's window holds the fix of a row that needs him. Google's is on its Gmail, so only while Gmail is on. */
+const isFixedInWindow = (i: Integration, on: readonly Integration[]) =>
+  i.id === "google"
+    ? on.some((x) => x.id === "source:gmail")
+    : !NOT_FIXED_IN_WINDOW.has(i.id);
 
 /** Under the name: what keeps it from working, else what it is reading; nothing while it simply works. */
 const lineOf = (i: Integration) =>
@@ -106,7 +111,7 @@ export function trayRowsOf(
     integrationRows.push({
       dot: dotOf(i.state),
       ...(line !== undefined && line !== "" ? { line } : {}),
-      ...(needsHim(i) && i.id !== "pendant" ? { step: STEP_OF[i.group] } : {}),
+      ...(needsHim(i) && isFixedInWindow(i, on) ? { opensLife: true } : {}),
       text: i.name,
     });
   }
@@ -169,18 +174,17 @@ export function withFailures(
 export const trayMessageOf = (menu: TrayMenu, diagnostics: Diagnostics) =>
   JSON.stringify({ ...menu, diagnostics });
 
-/** The steps a tray click can ask the supervisor for: the menu's own six, and a row's setup page. */
+/** The steps a tray click can ask the supervisor for: the menu's own six. */
 export type TrayClick =
   | "agent-accounts"
   | "open-life"
   | "pair-an-app"
   | "quit"
   | "set-up-life"
-  | "teach-your-voice"
-  | `step:${NonNullable<TrayRow["step"]>}`;
+  | "teach-your-voice";
 
 const CLICK =
-  /^\{"click":"(agent-accounts|open-life|pair-an-app|quit|set-up-life|teach-your-voice|step:(?:ai|langs|sources))"\}$/;
+  /^\{"click":"(agent-accounts|open-life|pair-an-app|quit|set-up-life|teach-your-voice)"\}$/;
 
 /** The step a line from the tray asks for, or none when it is not a click of its own. */
 export function clickOf(line: string): TrayClick | undefined {

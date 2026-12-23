@@ -528,9 +528,8 @@ function Show($line) {
       $acked += $hid
       $activeHandoffIds[$hid] = $true
       $incomingHandoffs += $row
-    } elseif (Prop $row 'step') {
-      $item.Tag = [string]$row.step
-      $item.add_Click({ param($sender, $e) Click ("step:" + $sender.Tag) })
+    } elseif (Prop $row 'opensLife') {
+      $item.add_Click({ Click 'open-life' })
     }
     [void]$menu.Items.Add($item)
     if ($row.line) {

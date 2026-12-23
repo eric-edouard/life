@@ -402,10 +402,6 @@ export function trayStepOf(
   const page = {
     "agent-accounts": "agents",
     "pair-an-app": "pair",
-    // A row's own setup page.
-    "step:ai": "ai",
-    "step:langs": "langs",
-    "step:sources": "sources",
     "teach-your-voice": "voice",
   } as const;
   return page[click];
