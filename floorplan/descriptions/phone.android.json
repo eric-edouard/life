@@ -8,6 +8,10 @@
       "name": "Android app build settings",
       "description": "Sets the Android app's id, version limits and dependencies."
     },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/App.kt": {
+      "name": "Android app state",
+      "description": "Holds the models, open pages and toasts while the app runs, and opens links."
+    },
     "apps/android/app/src/main/kotlin/com/ericedouard/life/Bands.kt": {
       "name": "Flash generation page bands",
       "description": "Gives each new life of the pendant's flash its own page number range."
@@ -16,13 +20,33 @@
       "name": "Restart after reboot",
       "description": "Restarts pendant sync after a reboot if it was left on and Bluetooth is still permitted."
     },
-    "apps/android/app/src/main/kotlin/com/ericedouard/life/Brand.kt": {
-      "name": "Android brand colors",
-      "description": "Holds Life's colors for the Android screens."
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/cards/CardRoute.kt": {
+      "name": "Android card page",
+      "description": "Shows one card on its own page and as a row in a list."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/cards/DraftBlock.kt": {
+      "name": "Android draft view",
+      "description": "Shows a draft message exactly as it would be sent."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/cards/RequestCard.kt": {
+      "name": "Android card with answers",
+      "description": "Shows a card with its reason, its draft and its one-tap answers."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/connector/CardsAPI.kt": {
+      "name": "Android card calls",
+      "description": "Sends an answer to a card and reads cards and drafts."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/connector/DesignAPI.kt": {
+      "name": "Android design read",
+      "description": "Reads the look the owner set."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/connector/EvidenceAPI.kt": {
+      "name": "Android reference read",
+      "description": "Reads what a link into the owner's memory names."
     },
     "apps/android/app/src/main/kotlin/com/ericedouard/life/connector/LifeAPI.kt": {
-      "name": "Android Life tool calls",
-      "description": "Calls the host's tools for the thread, asks and answers with typed results."
+      "name": "Android Life tool call base",
+      "description": "Makes one typed tool call to the host under the current pairing."
     },
     "apps/android/app/src/main/kotlin/com/ericedouard/life/connector/LifeOAuth.kt": {
       "name": "Android sign-in with pairing code",
@@ -32,13 +56,33 @@
       "name": "Android connector requests",
       "description": "Posts tool calls to the host and reads plain or streamed replies."
     },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/connector/SettingsAPI.kt": {
+      "name": "Android settings calls",
+      "description": "Reads and changes the owner's settings on the host."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/connector/ThreadAPI.kt": {
+      "name": "Android thread calls",
+      "description": "Reads the thread and sends an ask, with its progress lines."
+    },
     "apps/android/app/src/main/kotlin/com/ericedouard/life/DrainedRun.kt": {
       "name": "Safe pendant advance point",
       "description": "Works out how far the pendant may free records without skipping any that were not stored."
     },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/evidence/EvidenceRoute.kt": {
+      "name": "Android memory reference page",
+      "description": "Shows in words what a link into the owner's memory names."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/inbox/InboxRoute.kt": {
+      "name": "Android Inbox tab",
+      "description": "Lists the cards that wait on the owner."
+    },
     "apps/android/app/src/main/kotlin/com/ericedouard/life/MainActivity.kt": {
-      "name": "Android main screen",
-      "description": "Shows the thread with the recorder and pairing sheets."
+      "name": "Android entry point",
+      "description": "Starts the app, hands it links and tells it when it goes away and comes back."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/messaging/MessagingRoute.kt": {
+      "name": "Android Messaging tab",
+      "description": "Says the owner's chats are not on Android yet."
     },
     "apps/android/app/src/main/kotlin/com/ericedouard/life/Omi.kt": {
       "name": "Pendant Bluetooth protocol",
@@ -56,25 +100,137 @@
       "name": "Android pairing link",
       "description": "Parses the computer's pairing link into host and voice server credentials."
     },
-    "apps/android/app/src/main/kotlin/com/ericedouard/life/Sheets.kt": {
-      "name": "Recorder and pairing sheets",
-      "description": "Shows the top bar and the recorder and pairing panels over the thread."
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/pairing/PairingModel.kt": {
+      "name": "Android pairing steps",
+      "description": "Takes a pairing link from its arrival to what pairing did."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/pairing/PairingRoute.kt": {
+      "name": "Android pairing wiring",
+      "description": "Connects the pairing screen to the scanner and the stored pairings."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/pairing/PairingSheet.kt": {
+      "name": "Android pairing screen",
+      "description": "Shows both pairings, a link waiting for a yes, and the ways to bring one."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/pairing/PairingStore.kt": {
+      "name": "Android stored pairings",
+      "description": "Keeps the host's and the voice server's credentials and drops what belonged to the last pairing."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/PendantRoute.kt": {
+      "name": "Android pendant page",
+      "description": "Opens the recorder's status and sync switch."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/PendantSheet.kt": {
+      "name": "Android pendant status",
+      "description": "Shows the recorder's state, last upload, queue and sync switch."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/PendantStore.kt": {
+      "name": "Android sync progress",
+      "description": "Keeps the chosen recorder, how far it was read and whether sync is on."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/SyncSwitch.kt": {
+      "name": "Android sync switch",
+      "description": "Asks for the permissions, starts or stops sync and tells the host."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/ReadCache.kt": {
+      "name": "Android last answers on disk",
+      "description": "Keeps the last read of the thread and the look for the current pairing, to show before the host answers."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/settings/SettingsRoute.kt": {
+      "name": "Android Settings page",
+      "description": "Shows what this phone is paired with."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/shell/LifeRef.kt": {
+      "name": "Android reference kinds",
+      "description": "Reads what kind of thing a reference names."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/shell/LinkAction.kt": {
+      "name": "Android app links",
+      "description": "Decides what a link into the app opens."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/shell/News.kt": {
+      "name": "Android news toasts",
+      "description": "Says when the host stops answering or is back, and how an ask goes."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/shell/PageFrame.kt": {
+      "name": "Android page frame",
+      "description": "Gives every page its title, way back, field and room inside the bars."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/shell/Shell.kt": {
+      "name": "Android app shell",
+      "description": "Draws the tabs, the open pages and the toasts, and keeps the thread up to date."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/shell/TabbedPages.kt": {
+      "name": "Android open pages",
+      "description": "Keeps the pages open over each tab and picks the tab the app opens on."
     },
     "apps/android/app/src/main/kotlin/com/ericedouard/life/Store.kt": {
-      "name": "Android app preferences",
-      "description": "Stores pairings, the paired pendant, sync progress and the status shown on screen."
+      "name": "Android app storage",
+      "description": "Joins what each feature keeps on the phone and gives the host's connector for the current pairing."
     },
     "apps/android/app/src/main/kotlin/com/ericedouard/life/SyncService.kt": {
       "name": "Background sync service",
       "description": "Drains the pendant and uploads records on a repeating cycle while Android shows a notification."
     },
-    "apps/android/app/src/main/kotlin/com/ericedouard/life/SyncSetting.kt": {
-      "name": "Sync switch reconciliation",
-      "description": "Decides whether the phone or the host setting wins for the pendant sync switch."
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/thread/AskField.kt": {
+      "name": "Android Ask Life field",
+      "description": "Takes the owner's words to Life on the thread, Inbox and a card."
     },
-    "apps/android/app/src/main/kotlin/com/ericedouard/life/ThreadScreen.kt": {
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/thread/SystemThreadNotices.kt": {
+      "name": "Android thread notifications",
+      "description": "Posts an answer in the notification shade and opens the thread on a tap."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/thread/ThreadModel.kt": {
+      "name": "Android thread state",
+      "description": "Holds the thread and reads it and asks Life."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/thread/ThreadRoute.kt": {
+      "name": "Android Life tab",
+      "description": "Shows the thread, or the way to pair."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/thread/ThreadScreen.kt": {
       "name": "Android thread view",
-      "description": "Shows the thread with Life and sends asks and card answers."
+      "description": "Draws the thread, newest at the bottom."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/thread/Told.kt": {
+      "name": "Android told answers",
+      "description": "Works out which answers the owner was not told of yet."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/thread/ToldStore.kt": {
+      "name": "Android told answers on disk",
+      "description": "Keeps which answers were told and notifies the new ones once."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/toasts/ToastHost.kt": {
+      "name": "Android toast view",
+      "description": "Draws the toasts over the page and lets them be swiped away."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/toasts/Toasts.kt": {
+      "name": "Android toast posting",
+      "description": "Lets any screen post, update or withdraw a toast."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/toasts/ToastStack.kt": {
+      "name": "Android toast order",
+      "description": "Decides which toasts show, wait or stay away."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/ui/Brand.kt": {
+      "name": "Android brand colors",
+      "description": "Holds Life's colors for the Android screens."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/ui/Design.kt": {
+      "name": "Android design values",
+      "description": "Reads the sizes and gaps the owner set."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/ui/Parts.kt": {
+      "name": "Android shared parts",
+      "description": "Holds the buttons, panels, lines and text styles screens share."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/ui/Theme.kt": {
+      "name": "Android theme",
+      "description": "Puts Life's colors on the system's own parts and follows the haptics switch."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/ui/Words.kt": {
+      "name": "Android selectable words",
+      "description": "Shows Life's words with links that open and text that can be copied."
     },
     "apps/android/app/src/main/kotlin/com/ericedouard/life/Uploader.kt": {
       "name": "Pendant record upload",
@@ -87,6 +243,10 @@
     "apps/android/settings.gradle.kts": {
       "name": "Android project modules",
       "description": "Sets where dependencies come from and includes the app and API modules."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/evidence/EvidenceReads.kt": {
+      "name": "What refs said",
+      "description": "Reads what a life: ref names each time it is opened, and keeps what it said last while the app runs."
     }
   }
 }

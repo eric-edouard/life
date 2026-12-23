@@ -32,6 +32,12 @@ dependencies {
     implementation(project(":api"))
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.foundation)
+    implementation(libs.compose.material3)
+    implementation(libs.compose.adaptive)
+    implementation(libs.compose.adaptive.navigation3)
+    implementation(libs.compose.navigation.suite)
+    implementation(libs.navigation3.runtime)
+    implementation(libs.navigation3.ui)
     implementation(libs.activity.compose)
     implementation(libs.lifecycle.compose)
     implementation(libs.code.scanner)
@@ -43,12 +49,16 @@ dependencies {
     testRuntimeOnly(libs.jna)
 }
 
-// The tests open the shared fixtures by path: a changed fixture must run them again, never restore a cached pass.
+// The tests open the shared fixtures, the brand's tokens and the design basics by path: a changed fixture must run them again, never restore a cached pass.
 tasks.withType<Test>().configureEach {
     // iroh's classes are Java 21's.
     javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+    // A failure on GitHub says what was expected, not only where.
+    testLogging.exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
     inputs.dir(rootDir.resolve("../../fixtures/wire")).withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.files(
+        rootDir.resolve("../../assets/brand/tokens.css"),
+        rootDir.resolve("../ios/LifeWire/Sources/LifeWire/Resources/design-basics.json"),
         rootDir.resolve("../../fixtures/design/read_settings.json"),
         rootDir.resolve("../server/src/wire/settings/setting-rows.json"),
     ).withPathSensitivity(PathSensitivity.RELATIVE)

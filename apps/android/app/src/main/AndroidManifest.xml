@@ -25,8 +25,10 @@
         android:networkSecurityConfig="@xml/network_security"
         android:theme="@style/Life">
 
-        <!-- A rotation or dark mode keeps the activity: a pairing under way spends its code once. -->
-        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop"
+        <!-- One task, whichever app opened a link: two would be two of the app, each with its own thread and pages. A
+             rotation or dark mode keeps the activity: a pairing under way spends its code once. -->
+        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -38,6 +40,13 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="life" android:host="pair" />
+            </intent-filter>
+            <!-- Life's own links (`LinkAction`): a page or a screen of the app, never an act. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="life" android:host="open" />
             </intent-filter>
         </activity>
 
