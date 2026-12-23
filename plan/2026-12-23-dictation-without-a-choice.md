@@ -1,4 +1,4 @@
-# Dictation without a choice [IMPLEMENTING]
+# Dictation without a choice [IMPLEMENTED]
 
 Created: 2026-12-23
 Updated: 2026-12-23
@@ -87,4 +87,4 @@ measured against D02's coverage rule, which catches as many middles with fewer f
 - [x] Hear several languages and judge doubt · D01 D02
 - [x] Ask the computer early and on doubt · D03 D04 D05
 - [x] Remove the setting, modes, preview and remote route · D06
-- [ ] Prove, review, land · D07
+- [x] Prove, review, land · D07

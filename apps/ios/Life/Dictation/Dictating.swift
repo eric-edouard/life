@@ -83,6 +83,7 @@ struct Dictating: ViewModifier {
     }
 
     private func restorePendingIfComposer() {
+        defer { run.keepUnsure(text) }
         guard let targetKey: String = recoveryTargetKey else { return }
         guard
             let pending: DictationRecoveryStore.PendingRecording = DictationRecoveryStore.shared.latestPending(
@@ -97,7 +98,6 @@ struct Dictating: ViewModifier {
     }
 
     private func configure() {
-        defer { run.keepUnsure(text) }
         #if DEBUG && targetEnvironment(simulator)
             if target == .composer, let replay = E2EComposer.replay {
                 run.dictation.configure(for: target, begin: replay.begin, words: replay.words)
