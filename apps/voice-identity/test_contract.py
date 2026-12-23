@@ -385,7 +385,7 @@ class DictatePriorityAndSlicing(unittest.TestCase):
         self.assertEqual(order[1], "interactive")
         self.assertIn("bg:1", order[2:])
         self.assertEqual(interactive_result["out"]["words"], [{"end": 0.4, "start": 0.0, "text": "hi"}])
-        self.assertIsNone(interactive_result["out"]["language"])
+        self.assertEqual(interactive_result["out"]["languages"], [])
         self.assertEqual(app.interactive_active, 0)
 
     def test_dictate_goes_before_the_next_slice_of_an_interactive_transcribe(self):
@@ -501,12 +501,12 @@ class DictatePriorityAndSlicing(unittest.TestCase):
         samples = [0.0] * int(2.0 * app.SAMPLE_RATE)
         preview = app.dictate(FakeModels(), samples, preview=True)
         self.assertEqual(lang_calls, [])
-        self.assertIsNone(preview["language"])
+        self.assertEqual(preview["languages"], [])
         self.assertEqual(preview["words"], [{"end": 0.5, "start": 0.0, "text": "test"}])
 
         final = app.dictate(FakeModels(), samples, preview=False)
         self.assertEqual(len(lang_calls), 1)
-        self.assertEqual(final["language"], "en")
+        self.assertEqual(final["languages"], ["en"])
 
     def test_interactive_transcribe_preempts_background_and_releases_gate(self):
         import io
@@ -615,6 +615,87 @@ class DictatePriorityAndSlicing(unittest.TestCase):
         self.assertEqual(app.interactive_active, 0)
 
 
+class ResumedDictation(unittest.TestCase):
+    """A composer recording is heard on from its settled words; anything else is heard whole."""
+
+    def setUp(self):
+        import array
+
+        self.heard = heard = []
+        self.judged = judged = []
+
+        class FakeParakeet:
+            """Hears a word a second, named by the second it starts, with a long pause after every fifth."""
+
+            def tokens(self, samples):
+                heard.append(len(samples) / app.SAMPLE_RATE)
+                rate = app.SAMPLE_RATE
+                first = next((i for i in range(1, len(samples)) if samples[i] != samples[i - 1]), rate) % rate
+                return [
+                    (f" w{int(samples[i])}", i / rate, i / rate + (0.5 if samples[i] % 5 == 4 else 0.9))
+                    for i in range(first, len(samples) - rate + 1, rate)
+                ]
+
+        class FakeModels:
+            parakeet = FakeParakeet()
+
+        self.models = FakeModels()
+        self.recording = lambda seconds, of=0: array.array(
+            "f", [of + i // app.SAMPLE_RATE for i in range(seconds * app.SAMPLE_RATE)])
+        original = app.language
+        app.language = lambda models, samples: (judged.append(len(samples) / app.SAMPLE_RATE) or "en", {})
+        self.addCleanup(setattr, app, "language", original)
+        app.drop_settled()
+        self.addCleanup(app.drop_settled)
+
+    def dictate(self, samples, **how):
+        out = app.dictate(self.models, samples, **how)
+        return [w["text"] for w in out["words"]], out
+
+    def words(self, seconds, of=0):
+        return [f"w{of + i}" for i in range(seconds)]
+
+    def test_previews_and_the_final_hear_only_the_tail_and_lose_no_word(self):
+        for seconds in range(1, 58):
+            said, _ = self.dictate(self.recording(seconds), preview=True, resumable=True)
+            self.assertEqual(said, self.words(seconds))
+        self.assertLess(max(self.heard), 25)
+        self.heard.clear()
+        said, out = self.dictate(self.recording(58), resumable=True)
+        self.assertEqual(said, self.words(58))
+        self.assertEqual([w["start"] for w in out["words"]], sorted(w["start"] for w in out["words"]))
+        self.assertLess(self.heard[0], 25)
+        self.assertEqual(set(out["languages"]), {"en"})
+        self.assertTrue(all(8 <= s <= 15 for s in self.judged))
+        self.assertEqual(app.settled, app.Settled())  # the final leaves nothing behind
+
+    def test_another_recording_is_heard_whole(self):
+        self.dictate(self.recording(30), preview=True, resumable=True)
+        self.assertGreater(app.settled.samples, 0)
+        said, _ = self.dictate(self.recording(40, of=100), resumable=True)
+        self.assertEqual((said, self.heard[-1]), (self.words(40, of=100), 40))
+
+    def test_an_expired_start_is_heard_again(self):
+        self.dictate(self.recording(30), preview=True, resumable=True)
+        app.settled = app.settled._replace(at=time.monotonic() - app.SETTLED_KEPT_SECONDS - 1)
+        self.dictate(self.recording(31), preview=True, resumable=True)
+        self.assertEqual(self.heard[-1], 31)
+
+    def test_a_hey_life_preview_neither_uses_nor_changes_what_is_settled(self):
+        self.dictate(self.recording(30), preview=True, resumable=True)
+        kept = app.settled
+        said, _ = self.dictate(self.recording(30), preview=True)
+        self.assertEqual((said, self.heard[-1]), (self.words(30), 30))
+        self.assertIs(app.settled, kept)
+        app.drop_settled()
+        self.dictate(self.recording(30), preview=True)
+        self.assertEqual(app.settled, app.Settled())
+
+    def test_a_short_rest_is_judged_with_what_came_before_it(self):
+        app.languages_of(self.models, self.recording(32), 0, 32 * app.SAMPLE_RATE)
+        self.assertEqual(self.judged, [15, 15, 15])
+
+
 class IdleUnload(unittest.TestCase):
     def _fake_models(self, *, runtime="mlx"):
         loads = {"speaker": 0, "voxlingua": 0, "nemotron": 0, "parakeet": 0}
@@ -684,6 +765,22 @@ class IdleUnload(unittest.TestCase):
         _ = models.processor
         _ = models.nemotron
         self.assertEqual(loads["nemotron"], 2)
+
+    def test_composer_dictation_keeps_its_models_loaded_for_a_day(self):
+        import os
+        import tempfile
+
+        models, _loads, _refs, _locks = self._fake_models(runtime="onnx")
+        original = app.DICTATED_AT
+        self.addCleanup(setattr, app, "DICTATED_AT", original)
+        with tempfile.TemporaryDirectory() as folder:
+            app.DICTATED_AT = os.path.join(folder, ".dictated")
+            app.note_dictation()
+            later = time.monotonic() + 305.0
+            self.assertEqual(set(models.unload_idle(now=later, idle_seconds=300.0)), {"speaker", "nemotron"})
+            yesterday = time.time() - app.DICTATION_WARM_SECONDS - 1
+            os.utime(app.DICTATED_AT, (yesterday, yesterday))
+            self.assertEqual(set(models.unload_idle(now=later, idle_seconds=300.0)), {"parakeet", "voxlingua"})
 
     def test_active_slot_held_by_another_thread_is_not_unloaded(self):
         models, _loads, _refs, locks = self._fake_models(runtime="onnx")

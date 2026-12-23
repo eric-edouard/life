@@ -45,10 +45,10 @@ const FIELD_DESCRIPTION =
 
 const COMPOSER_LOCAL_DESCRIPTION =
   "Life composer (Mac host mode). Streaming previews (`X-Preview: 1`) always use loopback " +
-  "Parakeet Ultra with full voice-pipeline priority and no cloud fallback. Finals follow the " +
-  "`hybrid` boundary when both `voice.transcriber` and `LIFE_CLOUD_SPEECH_SCOPE` are `hybrid` " +
-  "(Parakeet locally; MAI via OpenRouter on Azure only for identified nonlocal turns of at least " +
-  "one second); otherwise finals stay on loopback Parakeet Ultra with clip-level language checks. " +
+  "Parakeet Ultra with full voice-pipeline priority and no cloud fallback. Finals stay " +
+  "on it too, heard on from the last preview; only one with a stretch in a language Parakeet doesn't have " +
+  "follows the `hybrid` boundary when both `voice.transcriber` and `LIFE_CLOUD_SPEECH_SCOPE` are `hybrid` " +
+  "(MAI via OpenRouter on Azure only for identified nonlocal turns of at least one second). " +
   "Device token only.";
 
 const COMPOSER_REMOTE_DESCRIPTION =
@@ -156,17 +156,26 @@ type DictationHearOnce = ReturnType<typeof fieldDictation>;
 
 const HTTP_OK = 200;
 
+interface DictationHeaders {
+  isPreview: boolean;
+  isResumable: boolean;
+  signal: AbortSignal;
+}
+
 const handleDictation = async (
   hearOnce: DictationHearOnce,
   bytes: Uint8Array,
-  isPreview: boolean,
-  signal: AbortSignal
+  { isPreview, isResumable, signal }: DictationHeaders
 ): Promise<Said> => {
   const since = performance.now();
   const seconds = shortOggSecondsOf(bytes);
   return seconds === null
     ? invalidShortOgg
-    : await hearOnce(bytes, seconds, since, { isPreview, signal });
+    : await hearOnce(bytes, seconds, since, {
+        isPreview,
+        isResumable,
+        signal,
+      });
 };
 
 const mountRemoteComposerRoute = (
@@ -186,8 +195,7 @@ const mountRemoteComposerRoute = (
       const said = await handleDictation(
         composerRemote,
         new Uint8Array(await c.req.arrayBuffer()),
-        false,
-        c.req.raw.signal
+        { isPreview: false, isResumable: false, signal: c.req.raw.signal }
       );
       if ("text" in said) {
         return c.json({ text: said.text }, HTTP_OK, NOT_KEPT);
@@ -247,7 +255,12 @@ export function dictationRoutes({
           db,
           [Date.parse(from), Date.parse(to)],
           shortOggSecondsOf(bytes)
-        ) ?? (await handleDictation(composer, bytes, true, c.req.raw.signal));
+        ) ??
+        (await handleDictation(composer, bytes, {
+          isPreview: true,
+          isResumable: false,
+          signal: c.req.raw.signal,
+        }));
       if ("text" in said) {
         const text =
           continuation === "1"
@@ -354,8 +367,11 @@ export function dictationRoutes({
         const said = await handleDictation(
           hearOnce,
           new Uint8Array(await c.req.arrayBuffer()),
-          c.req.header("x-preview") === "1",
-          c.req.raw.signal
+          {
+            isPreview: c.req.header("x-preview") === "1",
+            isResumable: hearOnce === composer,
+            signal: c.req.raw.signal,
+          }
         );
         if ("text" in said) {
           return c.json({ text: said.text }, HTTP_OK, NOT_KEPT);

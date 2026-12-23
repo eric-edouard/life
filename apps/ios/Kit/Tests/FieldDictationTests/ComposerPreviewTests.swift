@@ -100,6 +100,17 @@ func modesWithoutNativeLivePreviewNeverStreamComposerPreviews(_ mode: PhoneDicta
         preview.ingest("Green notebook from the kitchen now please thanks.")
             == "Please bring the blue notebook from the kitchen now please thanks")
 
+    // What he reads: every heard word at once, the uncommitted ones corrected in place, never a pause's period.
+    var live = StablePreview()
+    live.ingest("Please bring the.")
+    #expect(live.shown == "Please bring the")
+    live.ingest("Please bring the blue note")
+    #expect(live.shown == "Please bring the blue note")
+    live.ingest("Please bring the blue notebook from")
+    #expect(live.shown == "Please bring the blue notebook from")
+    live.ingest("Please")
+    #expect(live.shown == "Please bring the blue notebook from" || live.shown == "Please bring the blue")
+
     // Regression: retracting exactly 1, 2, or 3 committed words never traps on anchor bounds.
     var retracted = StablePreview()
     #expect(retracted.ingest("please bring the blue") == "")
