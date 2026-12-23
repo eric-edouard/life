@@ -137,6 +137,19 @@ on that ask keeps it, 8 hours at most. The phone asleep can't send: after two mi
 becomes "Open Life to send it". A message he approved that still goes after 3 seconds shows too, when nothing else does:
 "Sending your message", then "Sent" for a minute, or why it wasn't.
 
+### A reminder he asked for
+
+"Remind me to take my vitamins every day at 9" is kept and rung by Life, with no to-do app. Life answers in one line with
+exactly what it will do, and that his computer must be on for it to ring.
+
+- It rings as a notification with its title and one useful line, and as one message in the thread. Both offer Done and
+  Later; the notification takes a reply too. Later without a moment is an hour. Answered in one place, it is answered
+  in the other.
+- A reminder has one message on the thread: a new ring takes the last one's place.
+- A computer that slept through it rings once on waking and says which time it was for, unless it no longer matters.
+- "Make it 10", "not on weekends", "stop", "put it back" and "what are my reminders?" are words, in the chat. "At 9" is 9
+  where he is.
+
 ### A "Hey Life" ask outside Life
 
 The same Live Activity follows it, started

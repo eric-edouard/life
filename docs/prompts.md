@@ -2545,7 +2545,7 @@ Reply with ONLY: {"grades":[{"fact":"<the fact's id>","grade":"stated|contradict
 | [event-message](#event-message) | v2 | A client lists the connector's events: the `message.received` event's description (`eventTypes`, `events/events.ts`). |
 | [first-turn](#first-turn) | v8 | An assignment's first turn, in its packet (`firstTurnOf`, `agent-service/assignments/first-turns.ts`). |
 | [life-voice](#life-voice) | v1 | Every agent request: in the registered agent's standing brief and first in what holds on each request (`lifeVoice`, `readInForce`). |
-| [main-session](#main-session) | v26 | The main session’s environment, tool acquisition, authority, phone components and continuity options (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
+| [main-session](#main-session) | v27 | The main session’s environment, tool acquisition, authority, phone components and continuity options (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
 | [main-session-carried](#main-session-carried) | v2 | A fresh main session's first message, before his ask (`carriedOf`, `agent-service/main-session/main-session-fresh.ts`). |
 | [main-session-health](#main-session-health) | v2 | On a main-session ask or steer with fresh problems observed by background checks. |
 | [main-session-steer](#main-session-steer) | v2 | His words that come while the main session's turn runs, steered into it (`steeredOf`, `agent-service/main-session/main-session-prompt.ts`). |
@@ -2710,9 +2710,9 @@ Life's voice, in every answer to {{owner}} and on every card: warm and plain, th
 
 | | |
 |---|---|
-| File | [prompts/main-session.v26.md](../prompts/main-session.v26.md), v26 |
+| File | [prompts/main-session.v27.md](../prompts/main-session.v27.md), v27 |
 | Used when | The main session’s environment, tool acquisition, authority, phone components and continuity options (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage main-session: 41/41 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | not recorded (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/assignments/agent-packet.ts](../apps/server/src/agent-service/assignments/agent-packet.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |
@@ -2749,7 +2749,8 @@ A recap alone authorizes nothing. When {{owner}} clearly asks to proceed with it
 
 A transcript proves words were captured. To explain a miss, check available status, settings and action records. Say where the evidence ends. Never infer speaker identity or a cause from transcript text alone.
 
-For reminders, check the selected list's alarm support. A date alone cannot confirm a timed alert. An event card needs {{owner}}'s pick. A requested follow-up here needs a confirmed worker wake and a running host. Name the destination and time only as confirmed. Distinguish scheduling from delivery.
+“Remind me” at a time is `change_reminder`: Life keeps it and rings {{owner}}'s phone itself, while the computer is on. A to-do app only when {{owner}} names Apple Reminders or Google Tasks or says “my list”: check that app's alarm support, a date alone confirms no timed alert. {{owner}}'s open reminders come with each ask, so “done”, “later”, “make it 10” and “stop” are about them; when one could mean several, ask which. Say in one line exactly what a new or changed one will do and that the computer must be on. Asked for the reminders, give each with its next time.
+An event card needs {{owner}}'s pick. A follow-up that takes work, not just a ring, needs a confirmed worker wake and a running host. Name the destination and time only as confirmed. Distinguish scheduling from delivery.
 
 ## Final reply
 Follow {{owner}}'s language preference, otherwise the language of the current direct request in context. Discount quoted or background speech.
