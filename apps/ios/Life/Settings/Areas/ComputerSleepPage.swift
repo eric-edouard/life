@@ -1,3 +1,4 @@
+import LifeNavigation
 import LifeReadState
 import LifeUI
 import LifeWire
@@ -85,9 +86,10 @@ struct ComputerSleepPage: View {
                         sleep: sleep, pending: pending, failure: failure, choose: choose
                     ) {
                         ComputerStepButton(
-                            step: "power", title: "Finish on your computer", isWaiting: sleep.isWaiting)
+                            step: FinishStep.neverSleep.rawValue, title: "Finish setup", isWaiting: sleep.isWaiting)
                     }
                     .disabled(life.isOutOfReach)
+                    ComputerSleepPicture(sleep: sleep, pending: pending)
                 }
                 VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
                     if let never = view?.setting("host.neverSleep") {
@@ -138,7 +140,7 @@ struct ComputerSleepPage: View {
     }
 }
 
-/// The choice and the day it makes.
+/// The choice, and what is left to do for it.
 struct ComputerSleepChoice<Setup: View>: View {
     let sleep: ComputerSleep
     var pending: ComputerSleep.Choice?
@@ -147,7 +149,6 @@ struct ComputerSleepChoice<Setup: View>: View {
     @ViewBuilder let setup: Setup
 
     var body: some View {
-        let shown = pending ?? sleep.inEffect
         VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                 ChoiceSelector(
@@ -167,18 +168,27 @@ struct ComputerSleepChoice<Setup: View>: View {
                     setup
                 }
             }
-            if let shown {
-                let hours = 24 - shown.asleep.count
-                VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-                    ExampleFigure(
-                        caption: sleep.needsSetup && pending == nil ? "Example, as it is now" : "Example",
-                        figure: "Available \(hours) of 24 hours",
-                        spoken: "On \(shown.title), Life could be available \(hours) of 24 hours."
-                    ) { DayBars(asleep: shown.asleep) }
-                    if shown != .never {
-                        Text("While asleep, Life can’t listen, answer or remind you.").font(.line)
-                            .foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
-                    }
+        }
+    }
+}
+
+/// The day the choice makes: what holds now, not what he picked, until its setup is done.
+struct ComputerSleepPicture: View {
+    let sleep: ComputerSleep
+    var pending: ComputerSleep.Choice?
+
+    var body: some View {
+        if let shown = pending ?? sleep.inEffect {
+            let hours = 24 - shown.asleep.count
+            VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+                ExampleFigure(
+                    caption: sleep.needsSetup && pending == nil ? "In effect now" : "Example",
+                    figure: "Available \(hours) of 24 hours",
+                    spoken: "On \(shown.title), Life could be available \(hours) of 24 hours."
+                ) { DayBars(asleep: shown.asleep) }
+                if shown != .never {
+                    Text("While asleep, Life can’t listen, answer or remind you.").font(.line)
+                        .foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
@@ -213,35 +223,6 @@ private struct DayBars: View {
     }
 
     private static let low = 0.14
-}
-
-/// Opens a step on his computer, where alone it can be finished.
-struct ComputerStepButton: View {
-    let step: String
-    let title: String
-    let isWaiting: Bool
-    var kind = PillStyle.Kind.filled
-    @Environment(LifeStore.self) private var life
-    @State private var isOpening = false
-    @State private var failure: String?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-            Button(isWaiting ? "Waiting for your computer" : title, action: open)
-                .buttonStyle(.pill(isWaiting ? .quiet : kind, isBusy: isOpening))
-                .disabled(life.isOutOfReach)
-                .accessibilityIdentifier(AID.macStep(step))
-            SettingsFailure(text: failure)
-        }
-    }
-
-    private func open() {
-        (isOpening, failure) = (true, nil)
-        Task {
-            failure = await life.openMacSetupStep(step)
-            isOpening = false
-        }
-    }
 }
 
 /// "Sleep now", asked once: only someone at the computer can wake it.
@@ -295,12 +276,14 @@ struct ComputerSleepSheet: View {
                     ComputerSleepChoice(sleep: ComputerSleep(choice: choice), choose: { _ in /* made up */ }) {
                         EmptyView()
                     }
+                    ComputerSleepPicture(sleep: ComputerSleep(choice: choice))
                 }
+                let unfinished = ComputerSleep(
+                    choice: .never, needsSetup: true, exception: "The battery is low, so it can sleep for now.")
                 ComputerSleepChoice(
-                    sleep: ComputerSleep(
-                        choice: .never, needsSetup: true, exception: "The battery is low, so it can sleep for now."),
-                    failure: "Your computer didn’t answer.", choose: { _ in /* made up */ }
-                ) { Button("Finish on your computer") { /* made up */  }.buttonStyle(.pill(.filled)) }
+                    sleep: unfinished, failure: "Your computer didn’t answer.", choose: { _ in /* made up */ }
+                ) { Button("Finish setup") { /* made up */  }.buttonStyle(.pill(.filled)) }
+                ComputerSleepPicture(sleep: unfinished)
                 ComputerSleepChoice(sleep: ComputerSleep(choice: nil), choose: { _ in /* made up */ }) { EmptyView() }
             }
             .padding(.horizontal, Metrics.gutter)

@@ -1,22 +1,9 @@
 import CryptoKit
 import Foundation
 
-/// Unlock from iPhone's three calls, his phone's app only (`POST /unlock/key`, `/unlock/challenge`, `/unlock/grant`,
+/// Unlock from iPhone's calls, his phone's app only (`POST /unlock/challenge`, `/unlock/grant`,
 /// `unlock-routes.ts`). Never in `read_settings`; what the Mac holds is `read_settings`' `hostUnlock`.
 public enum HostUnlock {
-    /// His phone's public key, sent so the Mac's admin prompt can show its short code.
-    public struct Key: Encodable, Sendable {
-        /// The uncompressed P-256 point, hex (65 bytes, `04…`).
-        public let publicKey: String
-        public init(publicKey: String) { self.publicKey = publicKey }
-    }
-
-    /// The code the Mac shows in its prompt for this key (`dddd-dd`).
-    public struct KeyKept: Decodable, Sendable, Equatable {
-        public let code: String
-        public init(code: String) { self.code = code }
-    }
-
     /// What his phone signs: this Mac's host id (16 bytes) and a fresh nonce (32 bytes), both hex.
     public struct Challenge: Decodable, Sendable, Equatable {
         public let host: String

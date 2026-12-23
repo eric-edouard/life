@@ -80,7 +80,7 @@ private func view(_ settings: [(key: String, section: String, value: String)]) t
             == SettingsMap.Place(path: [.area(.computer), .computerSleep]))
     #expect(
         SettingsMap.place(of: "connector.origin", in: view)
-            == SettingsMap.Place(path: [.area(.computer), .more(.computer), .phone(.connection)]))
+            == SettingsMap.Place(path: [.area(.computer), .connectionAndSetup, .phone(.connection)]))
     #expect(
         SettingsMap.place(of: "backup", in: view) == SettingsMap.Place(path: [.area(.computer)], setting: "backup"))
     let rows = SettingsMap.groups(of: .computer, in: view.settings).flatMap(\.entries).flatMap(\.keys)
@@ -93,13 +93,15 @@ private func view(_ settings: [(key: String, section: String, value: String)]) t
         ("screen.excludedApps", "host", "null"),
     ])
     #expect(
-        SettingsMap.place(of: "host.screenOnPhone", in: view) == SettingsMap.Place(path: [.area(.computer)]))
+        SettingsMap.place(of: "host.screenOnPhone", in: view)
+            == SettingsMap.Place(path: [.area(.computer), .connectionAndSetup], setting: "host.screenOnPhone"))
     for key in ["screen.remembersWords", "screen.excludedApps"] {
         #expect(
             SettingsMap.place(of: key, in: view)
                 == SettingsMap.Place(path: [.area(.privacy), .privacy(.sources)], setting: key))
     }
-    #expect(SettingsMap.groups(of: .computer, in: view.settings).isEmpty, "nothing falls under Other")
+    let rows = SettingsMap.groups(of: .computer, in: view.settings).flatMap(\.entries).flatMap(\.keys)
+    #expect(rows == ["host.screenOnPhone"], "nothing falls under Other")
 }
 
 @Test func aSwitchThatNeedsTheComputersPermissionNamesItsStep() throws {
@@ -125,7 +127,7 @@ private func view(_ settings: [(key: String, section: String, value: String)]) t
     #expect(SettingsMap.place(of: "host", in: view)?.path == [.area(.computer)])
     #expect(
         SettingsMap.place(of: "devicesAndPairing", in: view)?.path
-            == [.area(.computer), .more(.computer), .phone(.connection)])
+            == [.area(.computer), .connectionAndSetup, .phone(.connection)])
     #expect(SettingsMap.place(of: "pendant", in: view)?.path == [.area(.pendant)])
     #expect(SettingsMap.place(of: "appearance", in: view)?.path == [.area(.phone)])
     #expect(

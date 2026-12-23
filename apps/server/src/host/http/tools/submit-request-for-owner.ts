@@ -177,7 +177,7 @@ async function submitOwnerComposedMessage(
     undefined
   )) as MessageDraft;
   // The chat resolved first, so the card names it as he knows it ("To Mai"), never the phone's chat key; read once.
-  const stored = await resolveDraft(draft, now);
+  const stored = await resolveDraft(draft, now, undefined, undefined, "typed");
   const { id } = await submitOwnerRequest(
     OWNER_ASKER,
     typedRequestOf({ draft, name: stored.to }, now),

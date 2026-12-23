@@ -32,7 +32,9 @@ public enum DraftReadyNotification {
     /// from the kept card) for a mail, a reaction, a reply or a draft with files, whose notification would not show all
     /// it sends.
     public static func words(of draft: RequestForOwner.Draft) -> [String] {
-        guard !draft.isMail, draft.reaction == nil, draft.quoted == nil, draft.files?.isEmpty != false else {
+        guard draft.replacesMessage == nil, !draft.isMail, draft.reaction == nil, draft.quoted == nil,
+            draft.files?.isEmpty != false
+        else {
             return []
         }
         return draft.bubbleWords

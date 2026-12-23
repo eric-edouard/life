@@ -4737,7 +4737,7 @@
       "count": 3
     },
     "typescript/strict-boolean-expressions": {
-      "count": 40
+      "count": 37
     }
   },
   "apps/server/src/memory/asks/needs.ts": {

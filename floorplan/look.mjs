@@ -99,7 +99,7 @@ export const css = () => `
 header { grid-template-columns: minmax(0, 1fr) auto auto; } #crumbs button { max-width: 420px; }
 .xtag { display: none; }
 @media (min-width: 701px) { #search-btn { width: min(300px, 22vw); } }
-@media (min-width: 1000px) { #context { max-width: min(760px, calc(100% - var(--pw) - 64px)); } }
+@media (min-width: 1000px) { #context { max-width: min(760px, calc(100% - 480px)); } }
 #context::before { display: none; }
 #context h1 { font: 600 40px/1.1 var(--display); letter-spacing: 0; margin: 8px 0 8px; }
 #context p { font-size: 15px; text-wrap: balance; }
@@ -111,6 +111,8 @@ header { grid-template-columns: minmax(0, 1fr) auto auto; } #crumbs button { max
 
 /* Boxes. Main: a full tile of its colour. Normal: a dark tint of it. Minor: a small quiet pill. */
 .node .card, .node:hover .card, .node .card.external { box-shadow: none; transform: none; }
+.card { animation: none; transition: background .15s, opacity .18s; } .edges, .cols { animation: none; }
+#svg { overflow: visible; } #panel { transition-duration: .22s, .16s; }
 .card.look { gap: 8px; background: color-mix(in srgb, var(--c) var(--mix), var(--bg)); border-radius: 20px; padding: 16px 18px; }
 .node:hover .card.look { background: color-mix(in srgb, var(--c) var(--mix-hover), var(--bg)); }
 .look .ico { width: 24px; height: 24px; background: none; border-radius: 0; }
@@ -141,13 +143,13 @@ header { grid-template-columns: minmax(0, 1fr) auto auto; } #crumbs button { max
 .card.connector .ico { background: none; } .card.connector .ico svg { width: 17px; height: 17px; }
 .card.dir, .card.module { background: var(--surface); }
 .node.sel .card, .node.sel .card.external { box-shadow: 0 0 0 4px var(--bg), 0 0 0 7px var(--text); }
-svg.dim .node:not(.hl) .card { opacity: .45; } svg.dim .node:not(.hl) .card:is(.main, .hero).look { background: color-mix(in srgb, var(--c) 30%, var(--bg)); color: var(--text); opacity: .6; } svg.dim .node:not(.hl) .card > * { opacity: 1; }
+svg.dim .node:not(.hl) .card { opacity: .45; } svg.dim .node:not(.hl) .card:is(.main, .hero).look { background: color-mix(in srgb, var(--c) 30%, var(--bg)); color: var(--text); opacity: .6; } svg.dim .node:not(.hl) .card > * { opacity: 1; transition: none; }
 svg.lod-low .look .title { font-size: 24px; } svg.lod-low :is(.main, .hero).look .title { font-size: 34px; } svg.lod-low .look.minor .title { font-size: 17px; }
 svg.lod-mid .look .desc { -webkit-line-clamp: 6 !important; max-height: none; }
 #ruler { position: absolute; left: 0; top: 0; visibility: hidden; pointer-events: none; } #ruler .card { height: auto; animation: none; }
 
 /* Lines: the main path is thick, side branches are thin. The colour is that of the box a line starts from. */
-.edge .trace { stroke-opacity: 1; } .edge .tip { fill: currentColor; }
+.edge .trace { stroke-opacity: 1; } .edge .tip { fill: currentColor; } .edge { transition: opacity .18s; }
 .edge.path { opacity: 1; } .edge.normal { opacity: .75; } .edge.side { opacity: .5; } .edge.quiet { opacity: .3; } .edge.near { opacity: 1; }
 .edge.hl { opacity: 1; } svg.dim .edge:not(.hl) { opacity: .12; } svg.dim .line-label { opacity: .3; }
 .front-label { font: 600 19px var(--display); fill: var(--text); letter-spacing: -.01em; } .front-link { fill: none; stroke: var(--text-3); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }

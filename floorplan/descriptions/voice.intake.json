@@ -51,6 +51,10 @@
     "apps/voice-server/src/thin-phone/vad-worker.ts": {
       "name": "Speech detection worker",
       "description": "Decodes Opus packets and scores speech with the Silero model in a background thread."
+    },
+    "apps/voice-server/src/thin-phone/limitless-page.ts": {
+      "name": "Limitless page decoder",
+      "description": "Reads the clock and audio packets from a raw Limitless Pendant page, marking bad ones as gaps."
     }
   }
 }

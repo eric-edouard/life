@@ -272,9 +272,8 @@ permission. Each tool's description says what it is for, within 600 characters (
   mark one action-log line naming the app; also Ask Life's on his words, and `bun life chat-marks '<change>' --said '…'`
   in his own sessions). His phone's app alone (the `phone` claim, `isHisPhone`): `act_in_chat`
   (his chat acts, `actInChatByHisWord`, `host/messaging/chat-acts.ts`: unreact, unsend, read, typing), `reconnect_messaging_network`
-  (restarting sign-in for an already-added signed-out bridge via `reconnectMessagingNetwork`, `host/bridges/network-sign-in.ts`:
-  non-secret phone pairing code, QR, one-time login code, or LINE's remembered Mac form PIN; never installs bridges or takes app keys,
-  cookies or passwords), `mint_pairing_code` (`mintPairingCode`,
+  (signing in to a network that needs it via `reconnectMessagingNetwork`, `host/bridges/network-sign-in.ts`, its bridge added first
+  where it isn't yet; never takes app keys, never swaps a working login), `mint_pairing_code` (`mintPairingCode`,
   `host/http/oauth.ts`: mints a fresh 5-minute one-use ordinary-app pairing code, never phone authority, annotated destructive),
   `sleep_host` (`sleepHostNow`, `host/platform/never-sleep.ts`: with his "Are you sure?", never sleep lifted and his computer put to
   sleep; his yes of 21 Dec 2026), `change_ai_account` (`host/http/tools/ai-account-tools.ts`: with his "Are you sure?", one
@@ -355,7 +354,7 @@ reads the rest of its settings. How the report and the alerts go out:
   (`agent-service/wakes/arrival-route.ts`); off, no worker runs for it. The ordinary request gate and notification path
   handle the resulting draft card. An agent's card into an `off` chat pushes nothing and a `quiet` one's is passive
   (`pushNew`, both card paths).
-- Into a chat: only a card's draft (text, files, a reply, a reaction, mentions, as the chat allows; a chat gets each file as its own message, the text on the first; bubbles one by one, 1 s apart; a typed card's edit of his own message or forward), exactly as shown, into the one chat Life resolved when the card was asked, once, when
+- Into a chat: only a card's draft (text, files, a reply, a reaction, mentions, as the chat allows; a chat gets each file as its own message, the text on the first; bubbles one by one, 1 s apart; an edit of his own message with explicit phone approval even on direct asks, or a typed card's forward), exactly as shown, into the one chat Life resolved when the card was asked, once, when
   he picks its one `outgoing` option alone through `answer_request_for_owner` (in the app, or with Send on the card's notification, on his phone or Watch; any other client holding his token can answer it too) (`answerSubmittedRequest`, `memory/needs-owner/answer-submitted-request.ts`; `memory/owner-requests/draft-send.ts`), through
   Life's own bridge for that network (a new 1:1 WhatsApp chat is opened by its number first), or, for iMessage, through
   Messages.app (text, or each file then its text, each its own message; a reply, a reaction, an edit or an unsend only through

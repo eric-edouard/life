@@ -39,6 +39,7 @@ const REQUIRED_BOUND_MIN_ARGS: Record<string, number> = {
   readLedgerForTodoPrefix: 1,
   readLedgerNearDay: 1,
   readObservationById: 1,
+  readObservationIdsByWords: 2,
   readReachedObservationRows: 2,
   readObservationsAhead: 2,
   readObservationsForDays: 2,

@@ -284,8 +284,9 @@ public enum Metrics {
         /// A line in, and the widest a recipient's words go under its disc when two rows share the map.
         public static let mapLine: CGFloat = 2.5
         public static let mapName: CGFloat = 108
-        /// Computer's page: the laptop, its round keys, the sleep sheet's laptop and the day in 24 bars.
-        public static let computer: CGFloat = 240
+        /// Computer's page: the laptop at its widest and the room beside it, its round keys, the sleep sheet's laptop and the day in 24 bars.
+        public static let computer: CGFloat = 400
+        public static let computerSide: CGFloat = 26
         public static let roundKey: CGFloat = 62
         /// A round key's line of what is missing.
         public static let roundKeyNote: CGFloat = 136
@@ -307,6 +308,19 @@ public enum Metrics {
         public static let receiptColumn: CGFloat = 46
         public static let receiptColumnMost: CGFloat = 64
         public static let receiptColumnRadius: CGFloat = 16
+        /// Connection and setup: a picture tile, and the narrowest one.
+        public static let setupTile: CGFloat = 178
+        public static let setupTileMin: CGFloat = 130
+        /// "Finish at your computer": its laptop, the Life window drawn on it before it is scaled to the laptop's own
+        /// size, a step's mark and its column.
+        public static let finishLaptop: CGFloat = 276
+        public static let finishWindow = CGSize(width: 278, height: 192)
+        public static let finishDot: CGFloat = 5
+        /// Life's L at the head of Windows' setup page.
+        public static let finishMark: CGFloat = 20
+        public static let stepMark: CGFloat = 22
+        public static let stepColumn: CGFloat = 28
+        public static let stepRow: CGFloat = 34
     }
 
     /// Life's compact tab bar under the field.
