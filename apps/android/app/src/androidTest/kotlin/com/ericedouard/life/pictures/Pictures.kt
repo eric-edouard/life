@@ -136,6 +136,8 @@ class Walk(private val device: UiDevice, private val life: MadeUpLife?) {
     /** How far down the screen these words are. */
     fun heightOf(words: String): Int = find(By.textContains(words), words).visibleBounds.top
 
+    fun seeNoKeyboard() = check("mInputShown=true" !in device.executeShellCommand("dumpsys input_method")) { "the keyboard is open" }
+
     fun loseTheComputer() = life!!.close()
 
     /** Drawn again between found and tapped, it is found again. */

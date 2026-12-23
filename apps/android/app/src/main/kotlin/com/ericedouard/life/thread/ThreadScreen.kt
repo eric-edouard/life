@@ -10,13 +10,11 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imeNestedScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -80,7 +78,6 @@ import kotlinx.coroutines.flow.filterNotNull
  * it scrolls: rows keep their place from the top, so what grows below or is read above never moves what he reads; only
  * at the bottom does the thread follow (`keepBottom`), in the same frame.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ThreadScreen(app: App, padding: PaddingValues) {
     val model = app.thread
@@ -168,7 +165,7 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
         contentAlignment = Alignment.BottomCenter,
     ) {
         LazyColumn(
-            Modifier.fillMaxSize().nestedScroll(hand).imeNestedScroll(),
+            Modifier.fillMaxSize().nestedScroll(hand),
             state = list,
             contentPadding = PaddingValues(
                 start = gutter, end = gutter, top = padding.calculateTopPadding() + EDGE, bottom = padding.calculateBottomPadding() + EDGE,
@@ -179,7 +176,7 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
             itemsIndexed(lines, key = { _, line -> line.key }, contentType = { _, line -> line is Line.Turn }) { index, line ->
                 val below = lines.getOrNull(index + 1)
                 Column(
-                    Modifier.widthIn(max = READING_WIDTH).fillMaxWidth()
+                    Modifier.widthIn(max = READING_WIDTH - gutter * 2).fillMaxWidth()
                         // His words just sent reach the top of the screen: their turn is never shorter than it.
                         .then(if (line.key == pinned) Modifier.atLeast { room.intValue - bars } else Modifier),
                 ) {

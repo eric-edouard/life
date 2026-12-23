@@ -75,6 +75,8 @@ class ThreadPictures : Pictures() {
         val before = heightOf("Errand 11")
         waitUntilGone("Reading earlier messages")
         assertEquals("what he reads moved as older messages came in", before, heightOf("Errand 11"))
+        // Reading back never opens it.
+        seeNoKeyboard()
     }
 
     private fun suggesting() = life(MadeUpDay.thread(listOf(BOILER)).with("promptSuggestion" to buildJsonObject {
