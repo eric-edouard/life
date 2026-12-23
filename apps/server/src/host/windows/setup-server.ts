@@ -45,12 +45,18 @@ import { createSetupReporter } from "../setup/setup-reporting";
 import { appAnswer, setupCatalogOf } from "../status/app-answer";
 import { overviewFileOf, overviewRoutes } from "./overview/overview-page";
 import type { OverviewPageHost } from "./overview/overview-page";
+import type { NetworkSignInHost } from "./setup-network-sign-in";
+import {
+  NETWORK_SIGN_IN_HOST,
+  networkSignInLines,
+} from "./setup-network-sign-in";
 import setupHtml from "./setup/index.html" with { type: "file" };
 import setupActionsJs from "./setup/setup-actions.js" with { type: "file" };
 import setupAddressJs from "./setup/setup-address.js" with { type: "file" };
 import setupAgentsJs from "./setup/setup-agents.js" with { type: "file" };
 import setupComputerScreenJs from "./setup/setup-computer-screen.js" with { type: "file" };
 import setupHandlersJs from "./setup/setup-handlers.js" with { type: "file" };
+import setupMessagingJs from "./setup/setup-messaging.js" with { type: "file" };
 import setupRunJs from "./setup/setup-run.js" with { type: "file" };
 import setupStateJs from "./setup/setup-state.js" with { type: "file" };
 import setupStepsJs from "./setup/setup-steps.js" with { type: "file" };
@@ -130,6 +136,10 @@ const STATIC: Record<string, { file: string; type: string }> = {
     file: setupHandlersJs,
     type: "text/javascript; charset=utf-8",
   },
+  "/setup-messaging.js": {
+    file: setupMessagingJs,
+    type: "text/javascript; charset=utf-8",
+  },
   "/setup-voice.js": {
     file: setupVoiceJs,
     type: "text/javascript; charset=utf-8",
@@ -202,6 +212,7 @@ const WHOLE_COMMANDS = new Set([
   "backup folders",
   "backup key-saved",
   "backup unsaved-key",
+  "bridge restart",
   "computer-screen ask microphone",
   "computer-screen status",
   "pair --link",
@@ -420,6 +431,7 @@ const STOPS_WITH_PAGE = new Set(["agent-service", "connect-google", "sign-in"]);
  * being made has none: its key must reach him, however late. */
 const LIMITS_MS = new Map([
   ["ai", 5 * MIN],
+  ["bridge", 2 * MIN],
   ["init", 5 * MIN],
   ["settings", MIN + 5 * SECOND],
   ["setup-languages", 2 * MIN + 5 * SECOND],
@@ -616,7 +628,8 @@ export function serveSetup(
   reporter: SetupReporter = createSetupReporter(),
   whatsapp?: ReturnType<typeof whatsappLive>,
   isAdmitted: () => boolean = () => true,
-  overviewHost?: OverviewPageHost
+  overviewHost?: OverviewPageHost,
+  signInHost: NetworkSignInHost = NETWORK_SIGN_IN_HOST
 ): SetupServer {
   const key = keyRefusal();
   const speech = speechInstallation(run, reporter, onMutate, () => {
@@ -656,7 +669,13 @@ export function serveSetup(
     // What the page asks is small. An upload counts its own bytes (`whatsapp-import.ts`, `export-upload.ts`).
     .on(
       "POST",
-      ["/run", "/event", "/overview/press", "/overview/import"],
+      [
+        "/run",
+        "/event",
+        "/network/sign-in",
+        "/overview/press",
+        "/overview/import",
+      ],
       bodyLimit({
         maxSize: 1024 * 1024,
         onError: () => text("too large", 413),
@@ -721,6 +740,12 @@ export function serveSetup(
     })
     .post("/run", (c) =>
       runSetupCommand(c.req.raw, run, port, speech, reporter, turns, onMutate)
+    )
+    // One step of a messaging network's sign-in, on the Messaging page (`setup-network-sign-in.ts`).
+    .post("/network/sign-in", (c) =>
+      isOwnOrigin(c.req.header("origin") ?? null, port)
+        ? networkSignInLines(c.req.raw, signInHost, onMutate)
+        : text("not our page", 403)
     )
     // The page reached a step: reported while setup is unfinished and `reporting.setup` is on (`setup-reporting.ts`).
     .post("/event", async (c) => {

@@ -171,7 +171,13 @@ const sourceOf = (start: string, fn: string) => {
 test("a change on the agents page alone redraws it (its state is in the snapshot)", () => {
   const snapshot = vmValueOf(
     `(function () { ${sourceOf("function snapshot() {", "function snapshot")} return snapshot; })()`,
-    { AGENTS, S, voice: { view: {} }, whatsapp: { view: {} } },
+    {
+      AGENTS,
+      messaging: { view: {} },
+      S,
+      voice: { view: {} },
+      whatsapp: { view: {} },
+    },
     (v): v is () => string => typeof v === "function"
   );
   const now = snapshot();
@@ -784,7 +790,7 @@ describe("windows-setup-codex-management", (): void => {
   });
 });
 
-test("windows-answered-page: first-run ends at pair, deferred sources chains inline far only when enabled and unpicked, and outside steps stay directly openable", () => {
+test("windows-answered-page: first-run ends at pair, deferred sources chains messaging, then inline far only when enabled and unpicked, and outside steps stay directly openable", () => {
   S.app = { started: true };
   S.ai = "codex";
   S.current = "ai";
@@ -796,9 +802,13 @@ test("windows-answered-page: first-run ends at pair, deferred sources chains inl
   S.current = "pair";
   expect(nextStep()).toBeNull();
 
-  // Deferred sources -> inline far when a source is enabled and no range has been picked yet.
+  // Deferred sources -> messaging, as on the Mac.
   S.explicitStep = "sources";
   S.current = "sources";
+  expect(nextStep()).toBe("messaging");
+  // Messaging -> inline far when a source is enabled and no range has been picked yet.
+  S.explicitStep = "messaging";
+  S.current = "messaging";
   S.ints = [{ group: "sources", id: "google", state: "working" }];
   expect(nextStep()).toBe("far");
   S.ints = [

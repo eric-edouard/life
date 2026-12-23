@@ -13,6 +13,7 @@ import {
 } from "./setup-agents.js";
 import { createComputerScreen } from "./setup-computer-screen.js";
 import { createSetupHandlers } from "./setup-handlers.js";
+import { messagingStep } from "./setup-messaging.js";
 import {
   json,
   READ_TIMEOUT_MS,
@@ -32,11 +33,13 @@ import {
   isAlone,
   isAnswerOff,
   isFinished,
+  isInSourceFlow,
   isYouConfirmed,
   LANGS,
   creditsDone,
   live,
   memoryLanguage,
+  messagingApps,
   nextStep,
   notePhoneOnPairStep,
   phoneOriginProblem,
@@ -125,6 +128,7 @@ import { whatsappPanel, whatsappSetup } from "./setup-whatsapp.js";
  * @property {string} saveWhy
  * @property {SetupSettings} settings
  * @property {boolean} isCloudForOthers
+ * @property {boolean} isAfterSources
  * @property {string} speechChoice
  * @property {string} speechProgress
  * @property {boolean} voiceKeySet
@@ -301,10 +305,15 @@ function go(by) {
       return;
     }
     S.current = next;
-    if (next === "far") {
-      keepExplicit = "far";
+    if (next === "far" || next === "messaging") {
+      keepExplicit = next;
+      S.isAfterSources = true;
     }
   } else if (by === -1 && S.current === "far") {
+    S.current = "messaging";
+    keepExplicit = "messaging";
+    S.isAfterSources = true;
+  } else if (by === -1 && from === "messaging") {
     S.current = "sources";
     keepExplicit = "sources";
   } else {
@@ -376,25 +385,35 @@ const computerScreen = createComputerScreen({
   json,
   writeSetting: (key, value) => actions.writeSetting(key, value),
 });
+const whatsapp = whatsappSetup(draw, () =>
+  ["messaging", "sources"].includes(String(shownStep()))
+);
+const messaging = messagingStep({
+  apps: messagingApps,
+  command,
+  draw,
+  hasMessaging: () =>
+    S.settings.sources?.includes("whatsapp") === true ||
+    messagingApps().some((x) => x.state !== "off"),
+  leave: () => go(1),
+  refresh: () => readState().then(draw),
+  whatsappPart: () => whatsappPanel(whatsapp.view),
+});
 const STEPS_UI = createStepsUI({
   ...stepContext,
   computerScreenPage: computerScreen.page,
+  messagingPage: messaging.page,
   voicePage: voice.page,
 });
-const whatsapp = whatsappSetup(draw, () => shownStep() === "sources");
 /** The one cream answer at the foot, or none while the step has nothing to answer. */
 const answer = () => {
   const quiet = quietStep();
   return quiet ? quiet.answers().go : stepAnswerOf(shownStep(), stepContext);
 };
 /** The step whose quiet answer has words of its own, or none.
- * @returns {{ answers: () => { go: string | null, skip: string | null } } | undefined} */
+ * @returns {{ answers: () => { go: string | null, isOff?: boolean, skip: string | null } } | undefined} */
 const quietStep = () =>
-  shownStep() === "voice"
-    ? voice
-    : shownStep() === "computer_screen"
-      ? computerScreen
-      : undefined;
+  ({ computer_screen: computerScreen, messaging, voice })[shownStep()];
 /** The page shown: the closing screen once setup is done, else the step he is on. */
 const shownStep = () => (S.done ? "done" : stepNow());
 
@@ -425,7 +444,7 @@ function enterDrawnStep(step) {
     }
   } else if (step === "pair") {
     actions.maybeAutoShowCode();
-  } else if (step === "sources") {
+  } else if (step === "messaging" || step === "sources") {
     void whatsapp.poll();
   } else if (step === "voice") {
     voice.enter();
@@ -471,6 +490,7 @@ function syncFooter() {
     S.flows.ai.running === true;
   back.hidden =
     (shownStep() !== "voice" &&
+      !isInSourceFlow() &&
       ((S.current !== "far" && stepAt() <= 0) || isAlone())) ||
     (S.app?.started !== true && S.explicitStep === "pair") ||
     claudeRunning ||
@@ -480,8 +500,7 @@ function syncFooter() {
   const goButton = document.querySelector("#go");
   const label = answer();
   goButton.hidden = !(label || S.busy);
-  goButton.disabled =
-    isAnswerOff() || (shownStep() === "voice" && voice.answers().isOff);
+  goButton.disabled = isAnswerOff() || quietStep()?.answers().isOff === true;
   if (S.busy) {
     // Built once per answer: a poll that rebuilt it would blank the clock and restart the spinner.
     const key = `${S.busy.since} ${S.busy.label}`;
@@ -554,6 +573,7 @@ function draw() {
   drawnStep = step;
   if (entering) {
     voice.stop();
+    messaging.stop();
     enterDrawnStep(step);
   }
   const chat = step === "sources" ? whatsappPanel(whatsapp.view) : "";
@@ -562,9 +582,7 @@ function draw() {
     STEPS_UI[step]() + chat + speechStatusOf(S.app?.speechJob),
     entering
   );
-  if (chat) {
-    whatsapp.wire(body);
-  }
+  whatsapp.wire(body);
   handlers.fillProgress();
   syncContact();
   handlers.tick();
@@ -654,12 +672,14 @@ async function busy(label, run, cancellable = false) {
 /** The state as one string: what a redraw depends on (the page's and the agents page's), so a poll that changed
  * nothing keeps his focus and his scroll. */
 function snapshot() {
-  return JSON.stringify([S, AGENTS, whatsapp.view, voice.view], (key, value) =>
-    key === "drawn" ||
-    typeof value === "function" ||
-    value instanceof AbortController
-      ? undefined
-      : value
+  return JSON.stringify(
+    [S, AGENTS, whatsapp.view, voice.view, messaging.view],
+    (key, value) =>
+      key === "drawn" ||
+      typeof value === "function" ||
+      value instanceof AbortController
+        ? undefined
+        : value
   );
 }
 
@@ -863,7 +883,10 @@ document.addEventListener("click", (event) => {
   if (button === null || button.hidden || button.disabled) {
     return;
   }
-  if (shownStep() === "voice" && voice.tap(button)) {
+  if (
+    (shownStep() === "voice" && voice.tap(button)) ||
+    (shownStep() === "messaging" && messaging.tap(button))
+  ) {
     return;
   }
   const { screenAsk } = button.dataset;

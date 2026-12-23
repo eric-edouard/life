@@ -41,6 +41,7 @@ const WINDOWS_PAGES = new Set([
   "agents",
   "computer_screen",
   "langs",
+  "messaging",
   "sources",
   "backup",
   "pair",

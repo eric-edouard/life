@@ -95,7 +95,8 @@ Under **WhatsApp**, choose either or both options.
 
 The Windows link doesn't send messages or mark them read. It doesn't load old conversations, attachments
 or calls. Pausing or unlinking keeps the archive. To revisit these options, choose **Set up Life…**
-in the tray and **Review setup**. Apple desktop sources are unavailable on Windows.
+in the tray and **Review setup**. Apple desktop sources are unavailable on Windows. For Telegram, LINE, Instagram,
+Messenger and LinkedIn, see [messaging bridges](bridges.md#on-windows).
 
 ## Choose a web address
 

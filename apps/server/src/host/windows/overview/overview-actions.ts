@@ -103,22 +103,17 @@ export function overviewActions({
           ? { page: does.page }
           : NOT_HERE;
       }
-      // Both are setup's Sources page: its WhatsApp part links by a code and imports an exported chat.
+      // Setup's Messaging page connects each network and imports an exported WhatsApp chat.
       case "older_chats": {
-        return { page: "sources" };
+        return { page: "messaging" };
       }
       case "sign_in": {
-        // A first Google account's address is asked for there too.
-        if (
-          does.with === "whatsapp" ||
-          (does.with === "google" && does.account === null)
-        ) {
-          return { page: "sources" };
+        if (does.with !== "google") {
+          return { page: "messaging" };
         }
-        if (does.with !== "google" || does.account === null) {
-          return {
-            why: "Connect it on your iPhone: Settings → Phone → More → Messaging networks.",
-          };
+        // A first Google account's address is asked for there.
+        if (does.account === null) {
+          return { page: "sources" };
         }
         return GOOGLE_ACCOUNT.test(does.account)
           ? await setUp(

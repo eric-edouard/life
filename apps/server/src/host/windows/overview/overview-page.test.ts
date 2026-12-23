@@ -239,12 +239,16 @@ test("every action does what Windows already has for it, and refuses the rest in
   expect(await press({ kind: "page", page: "backup" })).toEqual({
     page: "backup",
   });
-  expect(await press({ kind: "older_chats" })).toEqual({ page: "sources" });
+  for (const does of [
+    { kind: "older_chats" },
+    { kind: "page", page: "messaging" },
+    { account: null, kind: "sign_in", with: "whatsapp" },
+    { account: null, kind: "sign_in", with: "linkedin" },
+  ]) {
+    expect(await press(does)).toEqual({ page: "messaging" });
+  }
   expect(
     await press({ account: null, kind: "sign_in", with: "google" })
-  ).toEqual({ page: "sources" });
-  expect(
-    await press({ account: null, kind: "sign_in", with: "whatsapp" })
   ).toEqual({ page: "sources" });
   expect(host.ran).toEqual([]);
 
@@ -299,7 +303,6 @@ test("every action does what Windows already has for it, and refuses the rest in
     { kind: "import_recordings" },
     { integration: "network:telegram", kind: "turn_on" },
     { integration: "source:notes", kind: "turn_on" },
-    { kind: "page", page: "messaging" },
   ]) {
     expect(await press(does)).toEqual(NOT_HERE);
   }

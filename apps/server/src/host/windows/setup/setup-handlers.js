@@ -456,6 +456,7 @@ export function createSetupHandlers(rawCtx) {
   /** @param {string} step */
   function openExplicitStep(step) {
     S.done = false;
+    S.isAfterSources = false;
     S.saveWhy = "";
     reportStep(step);
     sessionStorage.removeItem("done");

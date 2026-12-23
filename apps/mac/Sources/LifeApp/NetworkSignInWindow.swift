@@ -40,8 +40,11 @@ enum NetworkSignInWindow {
         progress: SetupProgress? = nil, onDone: (@MainActor () -> Void)? = nil
     ) {
         close()
+        // The same answer that lists the networks carries their words.
+        guard let words = supervisor.info?.setup.messaging?.signIn else { return }
         let signIn = NetworkSignIn(
             network: network,
+            words: words,
             isDownloadingServer: isDownloadingServer,
             progress: progress,
             streamingCall: { request, onStage in
@@ -55,7 +58,7 @@ enum NetworkSignInWindow {
             contentRect: NSRect(x: 0, y: 0, width: Brand.Size.signInCompactWidth, height: Brand.Size.signInStandard),
             styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
         win.appearance = NSAppearance(named: .darkAqua)
-        win.title = "Connect \(title)"
+        win.title = MessagingWords.on(words.title, app: title)
         win.titlebarAppearsTransparent = true
         win.titleVisibility = .hidden
         win.backgroundColor = Brand.windowBackground
