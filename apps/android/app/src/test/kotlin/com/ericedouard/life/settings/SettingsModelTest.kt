@@ -3,9 +3,11 @@ package com.ericedouard.life.settings
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.LifeAPI
+import com.ericedouard.life.connector.LifeOAuth
 import com.ericedouard.life.connector.MCPClient
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -18,6 +20,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.ConnectionPool
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -70,7 +73,8 @@ class SettingsModelTest {
 
     private fun CoroutineScope.model(): SettingsModel {
         store.held = life.pair()
-        val client = MCPClient(store)
+        // No connection is kept between calls: one to a Life that stopped never opens, so the call never leaves.
+        val client = MCPClient(store, http = LifeOAuth.defaultHttp.newBuilder().connectionPool(ConnectionPool(0, 1, TimeUnit.SECONDS)).build())
         return SettingsModel({ store.held?.let { LifeAPI(client, it.pairingId) } }, this, followed::add)
     }
 
