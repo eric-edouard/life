@@ -160,7 +160,9 @@ test("ai-by-project-names: only his phone reads the names AI by project picks fr
     });
     const read = async (bearer: string, args: object) =>
       JSON.parse((await call(bearer, "read_settings", args)).text)
-        .agentScopes as { id: string; name: string }[] | undefined;
+        .agentScopes as
+        | { area?: string; id: string; name: string }[]
+        | undefined;
     const names = await read(await his(), {});
     expect(names?.filter((s) => s.id.startsWith("project:zz-"))).toEqual([
       { area: "area:home", id: "project:zz-open", name: "The zz-open" },

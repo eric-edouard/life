@@ -78,6 +78,7 @@ public enum SettingsMap {
     /// The other settings of that page, in its order.
     public static let speechToText = ["voice.heyLifeTranscriber", "transcription"]
     public static let speakerNames = ["voice.speakers", "voiceNaming", "voiceGuessesShown"]
+    public static func isSpeakerName(_ key: String) -> Bool { speakerNames.contains(key) }
     public static let customWords = "vocabulary"
     public static let appearance = "phone.appearance"
     public static let haptics = "phone.haptics"

@@ -968,7 +968,7 @@ test("iMessage's own states: Messages never set up, Full Disk Access missing, no
     sourceIntegrationsOf(
       reads({ fullDiskAccess: "done", on: new Set(["imessage"]), ...over })
     ).filter((i) => i.id === "source:imessage");
-  const newest = (value: string | null) =>
+  const newest = (value: string | null): IntegrationReads["newest"] =>
     new Map([["imessage", { ok: true as const, value: { at: value } }]]);
   const absent = "Open Messages on your computer and sign in.";
   const states = [
@@ -989,6 +989,7 @@ test("iMessage's own states: Messages never set up, Full Disk Access missing, no
     ["connecting", undefined],
     ["working", undefined],
   ]);
+  console.log(`WIRE_IMESSAGE ${JSON.stringify(states)}`);
   expectWire("read_integrations_imessage", states);
 });
 

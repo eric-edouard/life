@@ -21,7 +21,6 @@ import {
   PAIRING_TRIES,
   REFRESH_MS,
   readOAuthState as read,
-  REFRESH_MS,
   updateOAuthState as update,
   withOAuthState as withState,
 } from "../connector/oauth-store";

@@ -45,7 +45,7 @@ extension OutsideThreadDoor {
         if openAISetting(setting.key) { return }
         if setting.key == SettingsMap.customWords {
             open(.pendantSheet(.customWords))
-        } else if SettingsMap.speakerNames.contains(setting.key) {
+        } else if SettingsMap.isSpeakerName(setting.key) {
             open(.pendantSheet(.speakerNames))
         } else if let sheet = ComputerPage.cover(of: setting.key) {
             open(sheet)
