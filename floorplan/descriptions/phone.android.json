@@ -348,6 +348,22 @@
       "name": "Android person read",
       "description": "Reads the page of a person or an organization from the owner's Life."
     },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/connector/MattersAPI.kt": {
+      "name": "Android matter read",
+      "description": "Reads one matter in full from the owner's Life."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/matters/Matters.kt": {
+      "name": "Android matters",
+      "description": "Keeps in memory the matters whose page was opened."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/matters/MatterWords.kt": {
+      "name": "Android matter words",
+      "description": "Says where a matter stands, who moves next and how its agent does."
+    },
+    "apps/android/app/src/main/kotlin/com/ericedouard/life/matters/MatterPage.kt": {
+      "name": "Android matter page",
+      "description": "Shows a matter: its goal, what waits on the owner, its steps and what it rests on."
+    },
     "apps/android/app/src/main/kotlin/com/ericedouard/life/people/People.kt": {
       "name": "Android people",
       "description": "Keeps in memory the people and organizations whose page was opened."

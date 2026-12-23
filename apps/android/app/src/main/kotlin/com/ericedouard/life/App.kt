@@ -28,6 +28,8 @@ import com.ericedouard.life.files.FileIntake
 import com.ericedouard.life.files.FileTray
 import com.ericedouard.life.files.OPENED
 import com.ericedouard.life.maclink.AppMacLink
+import com.ericedouard.life.matters.MatterPage
+import com.ericedouard.life.matters.Matters
 import com.ericedouard.life.messaging.ChatPage
 import com.ericedouard.life.messaging.Chats
 import com.ericedouard.life.onboarding.Setup
@@ -229,6 +231,7 @@ class App(application: Application) : AndroidViewModel(application) {
 
     val evidence = EvidenceReads(store::api)
     val people = People(store::api)
+    val matters = Matters(store::api)
     val chats = Chats(store::api, isOutOfReach = { thread.outOfReachSince != null }) { store.settings.phone.value.messagingRows == PhoneSettings.MessagingRows.Person }
     val laterVersion = LaterVersion(installedVersion(application), store::api)
 
@@ -327,6 +330,7 @@ class App(application: Application) : AndroidViewModel(application) {
         evidence.words.clear()
         chats.forget()
         people.forget()
+        matters.forget()
         entryToShow = null
         design = Design.builtIn
         laterVersion.forget()
@@ -461,6 +465,7 @@ class App(application: Application) : AndroidViewModel(application) {
                 kind == "requestForOwner" -> CardPage(ref)
                 kind == "chat" -> ChatPage(ChatTarget(chat = ref), name = null)
                 person != null -> PersonPage(person)
+                Matters.hasPage(ref) -> MatterPage(ref)
                 else -> EvidencePage(ref)
             },
         )

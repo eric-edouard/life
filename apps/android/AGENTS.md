@@ -29,7 +29,7 @@ and only `release/try.sh`, on the run's emulator, shows a missing one. Its versi
 One package per feature under `com.ericedouard.life`, so a feature is added as files, not as edits to shared ones:
 
 - `<feature>/`: its `…Route.kt` (its pages, wired to `App`), its screen, its model, its `…Store.kt`. Today `thread`, `cards`,
-  `messaging`, `onboarding`, `evidence` (what a `life:` ref names, in Life's words), `people` (a person's or an organization's page, kept in memory only), `share` (what another app shared), `files` (what he puts in a field for his next ask, up to Life and back), `pairing`, `pendant` (with what drains
+  `messaging`, `onboarding`, `evidence` (what a `life:` ref names, in Life's words), `people` and `matters` (a person's, an organization's or a matter's page, kept in memory only), `share` (what another app shared), `files` (what he puts in a field for his next ask, up to Life and back), `pairing`, `pendant` (with what drains
   and uploads its records) and `settings`. `Pairing.kt` stands beside `Store`, in no package of its own.
 - `answers/` decides what is sent in his name, and draws nothing: a card's shapes and rules, its answer, the queue, its words.
   Every screen and notification answers through `Answers` (`Store.answers`), the only caller of `answerRequestForOwner`.
