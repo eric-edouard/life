@@ -1,7 +1,6 @@
 package com.ericedouard.life.pairing
 
 import android.content.ClipboardManager
-import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -18,8 +17,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Line
@@ -107,15 +107,7 @@ private fun Offer(status: PairingStatus, offer: PairOffer, model: PairingModel, 
     }
     for (half in offer.halves) {
         BasicText(half.title, style = heading(brand.ink))
-        Panel {
-            for (line in offer.lines(half)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    val tone = if (line.isFailed) brand.flag else if (line.isPassed == true) brand.ok else brand.muted
-                    Box(Modifier.size(8.dp).background(tone, CircleShape))
-                    BasicText(if (line.isPassed == null) "${line.words}…" else line.words, Modifier.padding(start = 12.dp), style = body(brand.ink))
-                }
-            }
-        }
+        PairLines(offer.lines(half))
         if (offer.phase == PairOffer.Phase.Done) {
             offer.reason(half, hadPairing = before.of(half) != null)?.let { BasicText(it, style = body(brand.flag)) }
         }
@@ -123,9 +115,9 @@ private fun Offer(status: PairingStatus, offer: PairOffer, model: PairingModel, 
     when {
         offer.phase == PairOffer.Phase.Pairing -> Pill("Cancel", primary = false, Modifier.fillMaxWidth(), onClick = offer::cancel)
         offer.isPaired -> {
-            val view = LocalView.current
+            val haptics = LocalHapticFeedback.current
             LaunchedEffect(offer) {
-                view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                 delay(PAIRED_MILLIS)
                 paired()
             }
@@ -133,6 +125,19 @@ private fun Offer(status: PairingStatus, offer: PairOffer, model: PairingModel, 
         else -> {
             Pill("Try again", primary = true, Modifier.fillMaxWidth()) { model.start() }
             Pill("Cancel", primary = false, Modifier.fillMaxWidth()) { model.dismiss() }
+        }
+    }
+}
+
+/** How far one half got, line by line, with a dot for each. */
+@Composable
+fun PairLines(lines: List<PairOffer.Line>) = Panel {
+    val brand = Brand.current
+    for (line in lines) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val tone = if (line.isFailed) brand.flag else if (line.isPassed == true) brand.ok else brand.muted
+            Box(Modifier.size(8.dp).background(tone, CircleShape))
+            BasicText(if (line.isPassed == null) "${line.words}…" else line.words, Modifier.padding(start = 12.dp), style = body(brand.ink))
         }
     }
 }

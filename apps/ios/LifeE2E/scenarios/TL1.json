@@ -1,5 +1,5 @@
 {
-  "name": "A timeline in an answer: its events in time order, a message ref unfolds under it, a matter ref opens its page",
+  "name": "A visual in an answer: its matter link opens the matter's page",
   "origins": {
     "a": "ABC234"
   },
@@ -13,5 +13,5 @@
   ],
   "answers": [],
   "items": [],
-  "text": "Here is how it went.\n\n```life:timeline\n{\"items\":[{\"when\":\"2026-11-02\",\"title\":\"Took the watch to the repair shop\",\"state\":\"success\",\"ref\":\"life:msg:whatsapp:test-message-1\"},{\"when\":\"2026-11-05T14:30\",\"title\":\"Shop quoted the repair\",\"detail\":\"Made-up quote, ready in a week\",\"ref\":\"life:matter_aaaaaaaaaaaa\"},{\"when\":\"2026-11-12\",\"title\":\"Pick the watch up\",\"state\":\"waiting\",\"stretch\":\"expected\"},{\"when\":\"2026-11-04\",\"title\":\"Second shop visit\",\"state\":\"cancelled\"}]}\n```"
+  "text": "Here is how it went.\n\n```life:visual\n{\"title\":\"Watch repair\",\"html\":\"<div class=\\\"stack\\\"><p>2 Nov: took the watch to the repair shop</p><p>5 Nov: <a href=\\\"life:matter_aaaaaaaaaaaa\\\">Shop quoted the repair</a></p></div>\",\"fallback\":\"The shop quoted the repair on 5 November.\",\"refs\":[\"life:matter_aaaaaaaaaaaa\"]}\n```"
 }

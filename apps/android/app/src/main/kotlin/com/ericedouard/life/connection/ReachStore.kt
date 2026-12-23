@@ -14,7 +14,7 @@ interface ComputerNotice {
 }
 
 /** `ComputerReach` on disk, among what belongs to the pairing (`PairingStore.OF_PAIRING`), under the pairing's lock:
- * what one computer did says nothing of the next. Kept only while sync is on, as nothing watches after. */
+ * what one computer did says nothing of the next. Kept only while the service may run, as nothing watches after. */
 class ReachStore(
     private val prefs: SharedPreferences, private val pairing: PairingStore, private val notice: ComputerNotice,
     private val isSyncOn: () -> Boolean,
@@ -31,7 +31,7 @@ class ReachStore(
         before.silentSince == null && now.silentSince != null
     }
 
-    /** He turned sync off: a "back" weeks later would come from nowhere. */
+    /** Nothing watches any more, with sync off or Nearby devices taken back: a "back" weeks later would come from nowhere. */
     fun forget() = synchronized(prefs) {
         prefs.edit(commit = true) { remove(NAME) }
         notice.clear()

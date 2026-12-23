@@ -264,7 +264,7 @@ test("the card parts beyond its question: quick edits, what changed, and each op
       toChat("158@s.whatsapp.net")
     )
   ).id;
-  // A Face ID check card: internal `verifiesOwner` mark, answered only from his paired iPhone after Face ID.
+  // A Face ID check card: internal `verifiesOwner` mark, answered only from his paired phone after it checked him.
   const faceId = (
     await submitOwnerRequest(
       "owner",

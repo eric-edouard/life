@@ -347,6 +347,11 @@ struct CatalogView: View {
                     StepsLine(stage: .queued)
                     StepsLine()
                 }
+                section("After Hey Life: still listening, his voice again, closed") {
+                    HearingLine(line: StepsLine(), isOn: true, level: nil)
+                    HearingLine(line: StepsLine(), isOn: true, level: 0.8)
+                    HearingLine(line: StepsLine(), isOn: false, level: nil)
+                }
                 section("Interrupted") {
                     StepsLine(stage: .reconnecting)
                     StepsLine(stage: .offline)
@@ -377,14 +382,6 @@ struct CatalogView: View {
                 QuestionBlock(answers: ["Sunday", "Saturday", "Neither"], recommended: "Sunday")
                 QuestionBlock(answers: ["Thanks", "Does the background setting work now?"])
             },
-            Sample("DocumentBlock", route: ("asks", 5), model: .document) {
-                DocumentBlock(title: "Reservation", lines: ["Sunday at 10:00"])
-                DocumentBlock(title: "Invoice 214", lines: ["Physio, 3 sessions"], total: "180 €")
-            },
-            Sample("TableBlock", route: ("asks", 6), model: .table) {
-                TableBlock(columns: ["Day", "Time"], rows: [["Sunday", "10:00"]])
-                TableBlock(columns: ["Bags", "Seed"], rows: [["#420", "3"], ["#455", "4"]], total: "7")
-            },
             Sample("PhraseBlock", route: ("asks", 7), model: .phrase) {
                 PhraseBlock(text: "Où est la gare ?", mine: "Where is the station?", lang: "fr")
             },
@@ -395,7 +392,6 @@ struct CatalogView: View {
                 PlaceAnswer(place: place).environment(\.isEveryAppInstalled, false)
             },
             Sample("WhichPersonBlock", model: .which_person) { WhichPersonBlock(people: Self.people) },
-            Sample("TimelineBlock", model: .timeline) { timelineSamples },
             Sample("RichVisualView", model: .visual) {
                 RichVisualView(
                     visual: LifeBlock.Visual(

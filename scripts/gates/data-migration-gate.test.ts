@@ -626,6 +626,40 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
     ).toHaveLength(1);
   });
 
+  test("a stored answer holding a block retired after v24 reads as Markdown after the start, behind one copy", async () => {
+    using dir = testWorkspace();
+    const folder = join(dir.path, "agent-service");
+    mkdirSync(folder);
+    const path = join(folder, "agent-service.sqlite");
+    const seed = new Database(path);
+    seed.run(SCHEMA);
+    seed.run(
+      "insert into thread_entry (asked_at, answer) values ('2026-12-01T00:00:00Z', ?)",
+      [
+        '```life:table\n{"columns":["Bead","Bags"],"from":"life:obs_000000000001","rows":[["Tila",19]],"total":19}\n```',
+      ]
+    );
+    seed.run("pragma user_version = 24");
+    seed.close();
+    const start = () =>
+      runStartupAdmission({
+        dataDir: join(dir.path, "data"),
+        stateDir: dir.path,
+      });
+    expect((await start()).agentServiceMigrated).toBe(true);
+    expect((await start()).agentServiceMigrated).toBe(false);
+    const db = new Database(path, { readonly: true });
+    expect(db.query("select answer from thread_entry").values()).toEqual([
+      [
+        "| Bead | Bags |\n| --- | ---: |\n| Tila | 19 |\n| **Total** | **19** |\n\n[Source](life:obs_000000000001)",
+      ],
+    ]);
+    db.close();
+    expect(
+      readdirSync(folder).filter((f) => f.startsWith("agent-service-before-"))
+    ).toHaveLength(1);
+  });
+
   test("stale derived index.sqlite (old PRAGMA user_version) auto-rebuilds cleanly to MEMORY_STORE_VERSION", () => {
     using dir = testWorkspace();
     const indexPath = join(dir.path, "index.sqlite");

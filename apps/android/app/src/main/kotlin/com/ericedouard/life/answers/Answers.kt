@@ -60,15 +60,19 @@ class Answers(
 
     /** His tap on `card`, exactly as the screen drew it; `drawn` are the draft fields that screen shows. Null, sending
      * nothing, when it may not leave: another card or version, a send he did not see whole, one that may already have
-     * gone, an outward act while Life is out of reach, or a tap on this card still on its way. */
-    fun answer(request: AnswerRequest, card: RequestForOwner, drawn: Set<String>): Job? {
+     * gone, an outward act while Life is out of reach, or a tap on this card still on its way. `cardNow` is the card as
+     * he could answer it at that moment (null: he can't): a check of him counts only for the very card he tapped. */
+    fun answer(request: AnswerRequest, card: RequestForOwner, drawn: Set<String>, cardNow: () -> RequestForOwner? = { null }): Job? {
         follow()
         val isSend = card.isSend(request)
         if (!isOfCard(request, card) || (isSend && !card.canSend(drawn))) return null
         val delivery = SendTap.delivery(request, card)
         if (delivery == DeliveryMode.SEND_NOW && outOfReach.value) return null
         if (card.mayHaveGone(request, runs[request.ref], given[request.ref], unsure.value)) return null
+        // Never asks for his finger for an answer that already runs.
+        if (card.verifiesOwner(request) && runs[request.ref]?.isRunning == true) return null
         val next = request.retried(runs[request.ref])
+        val target = pairing()
         return leave(next, delivery, isSend) {
             when {
                 card.unlocksHost(request) -> when (val outcome = unlock.unlock()) {
@@ -76,7 +80,19 @@ class Answers(
                     HostUnlock.Outcome.Cancelled -> null
                     is HostUnlock.Outcome.Failed -> null.also { fail(next, ActionFailure(outcome.why, isRetryAllowed = true)) }
                 }
-                card.verifiesOwner(request) -> OwnerProof.from(check, "Confirm it’s you")?.let { next.copy(ownerVerified = it) }
+                card.verifiesOwner(request) -> {
+                    val outcome = check.check("Confirm it’s you")
+                    val why = when {
+                        // The card went with its pairing.
+                        pairing() != target -> return@leave null
+                        outcome is OwnerCheck.Outcome.NotPassed -> outcome.why
+                        cardNow()?.cardVersion != card.cardVersion -> "This changed while you confirmed. Nothing was sent from this phone."
+                        outOfReach.value -> "Your computer stopped answering while you confirmed. Nothing was sent."
+                        else -> null
+                    }
+                    if (outcome is OwnerCheck.Outcome.Passed && why == null) next.copy(ownerVerified = OwnerProof.from(outcome))
+                    else null.also { fail(next, ActionFailure(why.orEmpty(), isRetryAllowed = true)) }
+                }
                 else -> next
             }
         }

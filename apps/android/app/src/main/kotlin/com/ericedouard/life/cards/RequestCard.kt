@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.answers.Answers
 import com.ericedouard.life.answers.HisClock
+import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.RequestForOwner.Option
 import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.answers.SendTap
@@ -33,10 +34,10 @@ import java.time.ZoneId
 /**
  * A card Life asks him: its title, why, the draft exactly as it would go (in its dashed outline), and its one-tap
  * answers, the recommended one full width. Answers that take more (a person, his words) stay on the iPhone and the Mac.
- * `check` asks Life what became of an answer that may have gone.
+ * `check` asks Life what became of an answer that may have gone; `cardNow` is `Answers.answer`'s.
  */
 @Composable
-fun RequestCard(ask: RequestThreadItem, answers: Answers, check: () -> Unit) {
+fun RequestCard(ask: RequestThreadItem, answers: Answers, cardNow: () -> RequestForOwner?, check: () -> Unit) {
     val brand = Brand.current
     val card = ask.card
     val states by answers.states.collectAsStateWithLifecycle()
@@ -81,7 +82,7 @@ fun RequestCard(ask: RequestThreadItem, answers: Answers, check: () -> Unit) {
         val tap = { option: Option ->
             card.answer(option)?.let {
                 val approval = if (option.outgoing) it.copy(approvedEdit = card.draft?.replacesMessage) else it
-                answers.answer(approval, card, DRAWN_DRAFT_FIELDS)
+                answers.answer(approval, card, DRAWN_DRAFT_FIELDS, cardNow)
             }
             Unit
         }

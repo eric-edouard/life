@@ -334,6 +334,11 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     /// A push's read falls back to the ordinary thread read.
     var notifiedRead: ThreadRead?
     let notifiedStops = Mutex<[String]>([])
+    let reminderAnswers = Mutex<[ReminderAnswer]>([])
+    func answerReminder(_ answer: ReminderAnswer, for _: PairingTarget) async throws -> Bool {
+        reminderAnswers.withLock { $0.append(answer) }
+        return true
+    }
     func stopNotifiedAsk(key: String, for _: PairingTarget) async throws -> Bool {
         notifiedStops.withLock { $0.append(key) }
         return true

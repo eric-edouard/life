@@ -119,8 +119,7 @@ Check `derived/check/running/<step>.log` for a failed or stalled command and rer
 `bun run e2e:demo [scenario]` (`scripts/e2e/e2e-demo.ts`) proves the phone app end to end on made-up data: it writes the demo
 Life (`scripts/e2e/demo.ts`) to a temporary folder and runs it as a second Life on this Mac, with its own ports (`LIFE_PORT`,
 46500 unless `LIFE_E2E_PORT` says otherwise) and machine folder (`LIFE_MACHINE_DIR`), so the app's Life, ports and locks
-are never touched. Both are refused with his own data (`isOwnLife`: the app's data folder or `~/Life`), and a second Life
-never takes the tailnet name (`bun life connect`). It builds the app in Debug, installs it on a fresh simulator
+are never touched. Both are refused with his own data (`isOwnLife`: the app's data folder or `~/Life`). It builds the app in Debug, installs it on a fresh simulator
 (the newest iOS runtime's first iPhone), pairs it by its link (loopback HTTP, which the phone takes only for a Life on its own loopback) and drives a
 scenario's steps with agent-device. Two scenarios: `found-to-closed` (the default: the hand-out gives the new matter to an agent, no Start since 4 Dec 2026,
 its work and its card, Mark matter done, the matter and its cards gone) and `onboarding` (the phone's permission asks after

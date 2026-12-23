@@ -1,0 +1,165 @@
+package com.ericedouard.life.settings
+
+import android.Manifest
+import android.app.UiModeManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.provider.Settings
+import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.ericedouard.life.App
+import com.ericedouard.life.settings.PhoneSettings.Appearance
+import com.ericedouard.life.shell.PageFrame
+import com.ericedouard.life.ui.Brand
+import kotlinx.serialization.json.JsonElement
+
+/** Life light, dark, or as the phone is: his pick at once, what this phone kept while Life is out of reach. Android
+ * keeps it for the app, so the next start opens in it. */
+@Composable
+fun FollowAppearance(app: App) {
+    val context = LocalContext.current
+    val kept by app.store.settings.phone.collectAsStateWithLifecycle()
+    val model = app.store.settingsModel
+    val look = Appearance.of(model.view?.setting(PhoneSettings.APPEARANCE)?.let(model::shown)?.text) ?: kept.appearance
+    LaunchedEffect(look) { if (look != null) context.getSystemService(UiModeManager::class.java).setApplicationNightMode(look.nightMode) }
+}
+
+/** The phone in the look he chose, half and half when it follows the phone; it buzzes while haptics are on. */
+@Composable
+internal fun PhoneLook(shown: JsonElement?, isHapticsOn: Boolean) {
+    val look = Appearance.of(shown?.text) ?: return
+    val words = when (look) {
+        Appearance.Auto -> "Life is light or dark, as your phone is"
+        Appearance.Light -> "Life is light"
+        Appearance.Dark -> "Life is dark"
+    }
+    val ink = Brand.current.ink
+    Canvas(
+        Modifier.fillMaxWidth().padding(vertical = 16.dp).height(150.dp).semantics {
+            contentDescription = "Example. $words" + if (isHapticsOn) ", and taps you can feel are on." else "."
+        },
+    ) {
+        val scale = size.height / 150f
+        withTransform({
+            translate(left = (size.width - 160f * scale) / 2)
+            scale(scale, scale, pivot = Offset.Zero)
+        }) {
+            handset(Brand(dark = look == Appearance.Dark))
+            if (look == Appearance.Auto) clipRect(left = 80f, top = 0f, right = 160f, bottom = 150f) { handset(Brand(dark = true)) }
+            if (isHapticsOn) {
+                for ((x, top, bend, height) in WAVES) {
+                    val wave = Path().apply {
+                        moveTo(x, top)
+                        quadraticTo(x + bend, top + height / 2, x, top + height)
+                    }
+                    drawPath(wave, ink, style = Stroke(width = 4f, cap = StrokeCap.Round))
+                }
+            }
+        }
+    }
+}
+
+private val WAVES = listOf(
+    listOf(28f, 56f, -9f, 38f), listOf(12f, 44f, -15f, 62f), listOf(132f, 56f, 9f, 38f), listOf(148f, 44f, 15f, 62f),
+)
+
+/** The phone, one notification lit and one dimmed, in the middle of a box 160 by 150. */
+private fun DrawScope.handset(brand: Brand) {
+    fun bar(x: Float, y: Float, width: Float, height: Float, radius: Float, color: Color) =
+        drawRoundRect(color, Offset(42f + x, y), Size(width, height), CornerRadius(radius))
+    val frame = brand.ink.copy(alpha = 0.22f).compositeOver(brand.page)
+    bar(0f, 0f, 76f, 150f, 17f, frame)
+    bar(4f, 4f, 68f, 142f, 13f, brand.page)
+    bar(28f, 9f, 20f, 5f, 2.5f, frame)
+    bar(10f, 44f, 56f, 17f, 6f, brand.ink)
+    bar(10f, 66f, 56f, 17f, 6f, brand.tint)
+}
+
+/** What Life asks this phone for, as Android groups it. */
+private enum class PhonePermission(val title: String, val why: String, val names: List<String>) {
+    Nearby("Nearby devices", "Finds your pendant and gets its recordings", listOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)),
+    Notifications("Notifications", "Tells you when Life has answered", listOf(Manifest.permission.POST_NOTIFICATIONS));
+
+    fun isAllowed(context: Context) = names.all { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+}
+
+/** What is allowed now, read again each time he comes back from Android's settings. */
+@Composable
+private fun rememberAllowed(): MutableState<List<PhonePermission>> {
+    val context = LocalContext.current
+    val allowed = remember { mutableStateOf(PhonePermission.entries.filter { it.isAllowed(context) }) }
+    WhileInFront { allowed.value = PhonePermission.entries.filter { it.isAllowed(context) } }
+    return allowed
+}
+
+@Composable
+internal fun permissionsSummary(): String = "${rememberAllowed().value.size} of ${PhonePermission.entries.size} allowed"
+
+/** Each permission: a tap asks for it, or opens Android's settings where only they can change it. */
+@Composable
+internal fun PermissionsContent(app: App) {
+    val context = LocalContext.current
+    val activity = LocalActivity.current
+    var allowed by rememberAllowed()
+    fun explains(permission: PhonePermission) = permission.names.any { activity?.shouldShowRequestPermissionRationale(it) == true }
+    fun openSettings() =
+        context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${context.packageName}".toUri()))
+    var wasExplained by remember { mutableStateOf(false) }
+    val asking = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { answers ->
+        allowed = PhonePermission.entries.filter { it.isAllowed(context) }
+        val permission = PhonePermission.entries.firstOrNull { it.names.first() in answers } ?: return@rememberLauncherForActivityResult
+        // Refused twice, Android asks no more and answers no by itself: only its settings can allow it.
+        val isForGood = app.store.refusals.isForGood(permission.names.last(), permission in allowed, explains(permission))
+        if (isForGood && !wasExplained) openSettings()
+    }
+    PageFrame(app, "Permissions", field = { AskForChange(app, SettingsAsk.of(SettingsArea.Phone)) }) { padding ->
+        SettingsColumn(padding) {
+            Said("What this phone lets Life do", isLarge = true)
+            for (permission in PhonePermission.entries) {
+                val isAllowed = permission in allowed
+                PlainRow(permission.title, "${if (isAllowed) "On" else "Off"}\n${permission.why}", trailing = {
+                    RowButton(if (isAllowed) "Change" else "Allow", permission.title) {
+                        if (isAllowed) {
+                            openSettings()
+                        } else {
+                            wasExplained = explains(permission)
+                            app.store.refusals.asking(permission.names.last(), wasExplained)
+                            asking.launch(permission.names.toTypedArray())
+                        }
+                    }
+                })
+            }
+        }
+    }
+}

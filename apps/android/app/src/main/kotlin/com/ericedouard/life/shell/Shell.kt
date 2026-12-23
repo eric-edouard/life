@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -52,6 +53,9 @@ import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.inbox.InboxRoute
 import com.ericedouard.life.messaging.MessagingRoute
+import com.ericedouard.life.onboarding.SetupScreen
+import com.ericedouard.life.settings.FollowAppearance
+import com.ericedouard.life.settings.SettingsQuestion
 import com.ericedouard.life.thread.PhoneNotes
 import com.ericedouard.life.thread.ThreadRoute
 import com.ericedouard.life.toasts.ToastHost
@@ -70,13 +74,15 @@ import kotlinx.coroutines.launch
 fun Shell(app: App, cameForward: suspend () -> Unit) {
     val pairing by app.store.pairing.status.collectAsStateWithLifecycle()
     KeepUpToDate(app, pairing.life, cameForward)
+    FollowAppearance(app)
     LifeTheme(app.design, hasHaptics = { app.store.settings.phone.value.isHapticsOn != false }) {
         val haptics = LocalHapticFeedback.current
         val adaptive = NavigationSuiteScaffoldDefaults.navigationSuiteType(currentWindowAdaptiveInfoV2())
         val isBar = adaptive == NavigationSuiteType.ShortNavigationBarCompact || adaptive == NavigationSuiteType.ShortNavigationBarMedium
         // A rail stands beside the page and takes none of its height: only a bar makes room.
         val makesRoom = isBar && (WindowInsets.isImeVisible || app.pages.top.page?.hidesTabs == true)
-        val type = if (pairing.life == null || makesRoom) NavigationSuiteType.None else adaptive
+        val isInSetup = app.isInSetup(pairing)
+        val type = if (pairing.life == null || isInSetup || makesRoom) NavigationSuiteType.None else adaptive
         NavigationSuiteScaffold(
             navigationItems = {
                 Tab.entries.forEach { tab ->
@@ -100,7 +106,7 @@ fun Shell(app: App, cameForward: suspend () -> Unit) {
             containerColor = Brand.current.page,
         ) {
             Box(Modifier.fillMaxSize()) {
-                CompositionLocalProvider(LocalOpenLink provides opener(app)) { Pages(app) }
+                CompositionLocalProvider(LocalOpenLink provides opener(app)) { if (isInSetup) SetupScreen(app) else Pages(app) }
                 // Under the top bar, so it never covers the way back.
                 ToastHost(
                     app.toasts,
@@ -109,6 +115,7 @@ fun Shell(app: App, cameForward: suspend () -> Unit) {
             }
         }
         News(app)
+        SettingsQuestion(app)
         PhoneNotes(app)
     }
 }
@@ -136,12 +143,13 @@ private fun Pages(app: App) {
         val stack = app.pages.stack(tab).toList()
         rememberDecoratedNavEntries(
             remember(stack) {
-                stack.map { shown ->
+                val list = listBeside(stack)
+                stack.mapIndexed { index, shown ->
                     val pane = when {
-                        // Alone, the root takes the whole window.
-                        stack.size == 1 -> emptyMap()
-                        shown.page == null -> ListDetailSceneStrategy.listPane(tab)
-                        else -> ListDetailSceneStrategy.detailPane(tab)
+                        // Alone, or under the list, it takes the whole window.
+                        list < 0 || index < list -> emptyMap()
+                        index == list -> ListDetailSceneStrategy.listPane(stack[list].id)
+                        else -> ListDetailSceneStrategy.detailPane(stack[list].id)
                     }
                     NavEntry(shown, contentKey = shown.id, metadata = pane) { if (it.page != null) it.page.Content(app) else Root(app, tab) }
                 }
@@ -191,6 +199,11 @@ private fun opener(app: App): (String) -> Unit {
 private fun KeepUpToDate(app: App, life: String?, cameForward: suspend () -> Unit) {
     val owner = LocalLifecycleOwner.current
     val came by rememberUpdatedState(cameForward)
+    // What setup asks may have been allowed in Android's Settings meanwhile.
+    LifecycleResumeEffect(app) {
+        app.setup.refresh()
+        onPauseOrDispose {}
+    }
     LaunchedEffect(owner, life) {
         owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
             app.thread.isInFront = true
@@ -198,6 +211,7 @@ private fun KeepUpToDate(app: App, life: String?, cameForward: suspend () -> Uni
                 launch { came() }
                 // An answer that ended changed its card.
                 launch { app.store.answers.settled.collect { app.thread.refresh() } }
+                launch { app.laterVersion.read() }
                 app.readLook()
                 awaitCancellation()
             } finally {

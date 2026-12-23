@@ -23,7 +23,6 @@
     "http/tools/submit-request-for-owner.ts",
     "life-thread/first-message.ts",
     "life-thread/life-thread.ts",
-    "matters/matter-rows.ts",
     "matters/matter-waits.ts",
     "matters/running-matters-call.ts",
     "messaging/chat-changes.ts",

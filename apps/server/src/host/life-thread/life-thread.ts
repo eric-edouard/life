@@ -8,6 +8,12 @@ import {
 import { estimateOf } from "../../agent-service-reads/agent-service-turn-reads";
 import { shownAskFilesOf } from "../../agent-service-reads/ask-files";
 import { readPromptSuggestion } from "../../agent-service-reads/prompt-suggestion-read";
+import {
+  reminderById,
+  reminderPushIdOf,
+  reminderRingsByEntry,
+  undeletedReminders,
+} from "../../agent-service-reads/reminder-reads";
 import type { ThreadEntryRow } from "../../agent-service-reads/thread-reads";
 import {
   deletedThreadEntriesOf,
@@ -66,7 +72,7 @@ import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submi
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { readPeopleStamp } from "../../memory/people/people-stamp";
 import { readPeople } from "../../memory/people/read-people";
-import { threadEntryRefOf } from "../../memory/refs/refs";
+import { isReminderRef, threadEntryRefOf } from "../../memory/refs/refs";
 import { dayNow, readEventZone, zoneAt } from "../../memory/time/zone-store";
 import {
   isVoiceRefusalAsk,
@@ -207,7 +213,8 @@ function wireThreadEntryOf(
     progress: e.progress ?? undefined,
     replyEntry: isHisPhone === true ? (e.replyEntry ?? undefined) : undefined,
     reactions: JSON.parse(e.reactions) as unknown[],
-    refs: JSON.parse(e.refs) as string[],
+    refs: (JSON.parse(e.refs) as string[]).filter((r) => !isReminderRef(r)),
+    ...(e.reminder ? { reminder: e.reminder } : {}),
     ...(isHisPhone === true && e.speechEnd !== undefined
       ? { speechEnd: e.speechEnd }
       : {}),
@@ -336,8 +343,13 @@ export const threadErrorOf = (
     ? STALLED
     : null);
 
-/** Shapes raw thread_entry rows with files, handed work, and grounded in-flight progress. */
-function shapeEntries(db: Database, rows: ThreadEntryRow[], now: Date) {
+/** Shapes raw thread_entry rows with files, handed work, grounded in-flight progress and the reminder each rings; a ring that stopped mattering is left out. */
+function shapeEntries(db: Database, all: ThreadEntryRow[], now: Date) {
+  const rings = reminderRingsByEntry(db);
+  const rows = all.filter((e) => {
+    const until = rings.get(e.id)?.until;
+    return until === undefined || Date.parse(until) > now.getTime();
+  });
   const spoken = spokenAsksOf(rows);
   return rows.map((e) => {
     const source = e.askKey === null ? undefined : spoken.get(e.askKey);
@@ -364,6 +376,7 @@ function shapeEntries(db: Database, rows: ThreadEntryRow[], now: Date) {
     return {
       ...e,
       error,
+      reminder: rings.get(e.id),
       rootWakeStart: e.wakeStart ?? source?.rootWakeStart,
       speechEnd,
       speechStart,
@@ -411,11 +424,15 @@ function shapeEntries(db: Database, rows: ThreadEntryRow[], now: Date) {
   });
 }
 
-/** Finds the exact thread entry matching an opaque thread notification `pushId` (`thread:<id>`), including its shared `replyEntry` when steered. */
+/** Finds the exact thread entry matching an opaque thread notification `pushId` (`thread:<id>`, or a reminder's: its ring standing now), including its shared `replyEntry` when steered. */
 function entryByPushIdOf(db: Database, pushId: string, now: Date) {
-  const id = recentThreadEntryIds(db).find(
-    (entryId) => pushIdOf(`thread:${entryId}`) === pushId
-  );
+  const id =
+    recentThreadEntryIds(db).find(
+      (entryId) => pushIdOf(`thread:${entryId}`) === pushId
+    ) ??
+    [...reminderRingsByEntry(db)].find(
+      ([, r]) => reminderPushIdOf(r.id) === pushId
+    )?.[0];
   if (id === undefined) {
     return null;
   }
@@ -917,7 +934,7 @@ export const isEntryHolding = (
   );
 
 /**
- * The thread entries not yet blanked whose words, answer or refs hold what a deletion removes (`holds`), and the quiet
+ * The thread entries not yet blanked whose words, answer or refs hold what a deletion removes (`holds`), his reminders, and the quiet
  * lines whose words hold it (an agent's `doing` may quote it): its preview's.
  * Every entry is read: a deletion is rare and the thread small (ponytail: a scan; by day if it ever grows large).
  */
@@ -926,13 +943,16 @@ export const threadEntriesHolding: DeletionThreadReads["holding"] = (holds) => {
     (db) => ({
       entries: undeletedThreadEntriesOf(db),
       quiet: quietLinesOf(db),
+      reminders: undeletedReminders(db),
     }),
-    { entries: [], quiet: [] },
+    { entries: [], quiet: [], reminders: [] },
     // A deletion finds its copies while the agent service is off too.
     true
   );
-  const { entries, quiet } =
-    read.state === "ok" ? read.value : { entries: [], quiet: [] };
+  const { entries, quiet, reminders } =
+    read.state === "ok"
+      ? read.value
+      : { entries: [], quiet: [], reminders: [] };
   return [
     ...entries.flatMap((e): DeletionCopy[] =>
       isEntryHolding(holds, e)
@@ -942,6 +962,18 @@ export const threadEntriesHolding: DeletionThreadReads["holding"] = (holds) => {
     ...quiet.flatMap((q): DeletionCopy[] =>
       holds([q.doing], [])
         ? [{ id: quietLineRefOf(q), kind: "quiet line" }]
+        : []
+    ),
+    // A reminder goes with the ask that set it, and with any words it holds.
+    ...reminders.flatMap((r): DeletionCopy[] =>
+      holds(
+        [r.said, r.title, r.line ?? ""],
+        [
+          r.id,
+          ...(r.asked_entry === null ? [] : [threadEntryRefOf(r.asked_entry)]),
+        ]
+      )
+        ? [{ id: r.id, kind: "reminder" }]
         : []
     ),
   ];
@@ -961,4 +993,12 @@ export const deletionThreadReads: DeletionThreadReads = {
     return read.state === "ok" ? read.value : undefined;
   },
   holding: threadEntriesHolding,
+  reminderWords: (id) => {
+    const read = readAgentServiceStore(
+      (db) => reminderById(db, id)?.title,
+      undefined,
+      true
+    );
+    return read.state === "ok" ? read.value : undefined;
+  },
 };

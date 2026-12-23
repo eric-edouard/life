@@ -165,6 +165,32 @@ it("names the 20 most pressing, counts the rest, and says a matter ended only on
   ).toContain('{"noLongerRunning":["m19"]}');
 });
 
+// Most matters only have open steps, whose words are the goal: their line told a day and nothing that happened (23 Dec 2026).
+it("last-words-told: a matter tells the newest words it rests on, unless a step finished since", () => {
+  const lastWords = {
+    by: "Ana",
+    day: "2026-10-14",
+    text: "Yes, Friday works",
+  };
+  const line = (over: Partial<RunningMatter>) =>
+    expect(JSON.parse(digestLineOf(row("a", { lastWords, ...over }))));
+  const said = "2026-10-14 Ana: Yes, Friday works";
+  line({ lastStep: undefined }).toMatchObject({ said });
+  line({}).toMatchObject({ said });
+  line({}).not.toHaveProperty("last");
+  line({ lastWords: { ...lastWords, by: undefined } }).toMatchObject({
+    said: "2026-10-14 sender not known: Yes, Friday works",
+  });
+  // Something newer that may not be told still gives its day.
+  line({ lastStepAt: "2026-10-16T09:00:00.000Z" }).toMatchObject({
+    last: "2026-10-16",
+    said,
+  });
+  const done = line({ lastStep: { day: "2026-10-14", text: "Quote sent" } });
+  done.toMatchObject({ last: "2026-10-14 Quote sent" });
+  done.not.toHaveProperty("said");
+});
+
 it("a last step whose words may not be shown gives its day alone", () => {
   expect(
     JSON.parse(

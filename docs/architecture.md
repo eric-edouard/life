@@ -182,7 +182,7 @@ someone else is capped at 0.6 confidence.
   the prompt. Memory and voice restrict the exact offline Codex model entry for each call because the catalog can override disabled tools. An absent or ambiguous entry stops the call. The isolation tests inspect warmup frames too.
 - The optional backup goes where the `backup` setting says (for example iCloud Drive), encrypted by restic.
 - The connector is reached through the Mac link (the phone apps, by the Mac's key over iroh, `mac-link.ts`), the
-  owner's tailnet or a tunnel the owner controls, behind Life's OAuth; without a tunnel its origin is this Mac's loopback.
+  web address or a tunnel the owner controls, behind Life's OAuth; without a tunnel its origin is this Mac's loopback.
 - The web relay (`apps/web-relay`, `docs/plans/2026-11-30-hostedbyme-relay.md`): every install, the owner's included,
   gets a web address with nothing to set up, the Mac holds its own certificate and ends TLS itself, and the relay passes
   bytes it can't read.
@@ -217,7 +217,7 @@ Capture, tool-free memory processing and the external Life connector must work w
   >
   <img
     src="../assets/readme/stack-light.png"
-    alt="Where Life runs. On the owner: the recorder and the phone app. On the Mac: Life.app with its voice jobs, the speech models, the embedder, the bridges and the memory. Outside the Mac: the model, the assistant over Tailscale, Google for the calendars or Tasks, MAI via OpenRouter, the encrypted backup and Life's mail to the owner."
+    alt="Where Life runs. On the owner: the recorder and the phone app. On the Mac: Life.app with its voice jobs, the speech models, the embedder, the bridges and the memory. Outside the Mac: the model, the assistant at the web address, Google for the calendars or Tasks, MAI via OpenRouter, the encrypted backup and Life's mail to the owner."
   >
 </picture>
 

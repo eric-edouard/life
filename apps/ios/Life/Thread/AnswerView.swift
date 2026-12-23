@@ -118,14 +118,6 @@ struct AnswerView: View {
                             MarkdownView(text: visual.fallback, isAnswer: true)
                                 .environment(\.openURL, OpenURLAction { handleLink($0, in: i) })
                         }
-                    case .block(.timeline(let timeline)):
-                        // A row's ref opens through the same router as a link in the words; only here, so other
-                        // blocks keep the openURL they had.
-                        BlockView(block: .timeline(timeline), actions: actions)
-                            .environment(\.openURL, OpenURLAction { handleLink($0, in: i) })
-                        if let ref = unfolded[i] {
-                            LinkUnfold(ref: ref, allowsVisual: allowsVisual).id(ref).transition(Motion.appears)
-                        }
                     case .block(let block): BlockView(block: block, actions: actions)
                     }
                 }

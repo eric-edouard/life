@@ -54,11 +54,10 @@
       "label": "Address in use",
       "runs": "computer",
       "summary": "The new address becomes the one assistants use, unless the owner already set another address.",
-      "details": "Life never replaces a Tailscale address, a tunnel or a domain that the owner set. A random name can be replaced once by a chosen one. Both names then stay valid on the same certificate, so the old address still leads to the computer.\n\nThe host restarts its gateway after a change of address. Tokens name the address they were made for, so an app must renew its token, and some apps may ask the owner to sign in again.",
+      "details": "Life never replaces an address or a tunnel that the owner set. A random name can be replaced once by a chosen one. Both names then stay valid on the same certificate, so the old address still leads to the computer.\n\nThe host restarts its gateway after a change of address. Tokens name the address they were made for, so an app must renew its token, and some apps may ask the owner to sign in again.",
       "code": [
         "apps/server/src/host/http/web-address-rules.ts",
         "apps/server/src/host/http/web-address.ts",
-        "apps/server/src/host/http/tailscale.ts",
         "apps/server/src/host/status/app-answer.ts"
       ]
     },

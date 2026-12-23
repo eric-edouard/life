@@ -119,7 +119,7 @@ Recheck at `6b5d24ec16`: the seven hold; two small ones with their fixes, both t
 
 ## Order and next action
 
-A, B and C landed. Next: build E and the parity fixes; D once a candidate carries them.
+All landed and published in 0.18.0. Left: one try of the voice step with a real pendant and voice.
 
 ## Milestones
 
@@ -129,6 +129,6 @@ A, B and C landed. Next: build E and the parity fixes; D once a candidate carrie
 - [x] Hand release rule in the release doc · D04
 - [x] Five Mac setup blockers · D05
 - [x] Three Windows setup blockers · D06
-- [ ] Windows release checked from the public download · D07
-- [ ] Voice step on Windows and Mac · D08
-- [ ] Mac and Windows setup compared and kept aligned · D09
+- [x] Windows release checked from the public download (0.18.0, 23 Dec) · D07
+- [x] Voice step on Windows and Mac (in 0.18.0; not yet tried with a real pendant and voice) · D08
+- [x] Mac and Windows setup compared and kept aligned · D09

@@ -1,0 +1,140 @@
+package com.ericedouard.life.settings
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import com.ericedouard.life.App
+import com.ericedouard.life.shell.Page
+import com.ericedouard.life.shell.PageFrame
+import com.ericedouard.life.shell.READING_WIDTH
+import com.ericedouard.life.ui.Brand
+import com.ericedouard.life.ui.Pill
+import com.ericedouard.life.ui.body
+import com.ericedouard.life.ui.small
+
+/** A page of Settings: "Are you sure?" shows over these alone. */
+interface SettingsPlace : Page
+
+/** One page of Settings: its title and question, then `content` once Life's settings were read, read again each time the
+ * page comes to the front. `ask` is what "Ask for any change" at its foot speaks about. */
+@Composable
+fun SettingsFrame(
+    app: App, title: String, question: String? = null, ask: SettingsAsk = SettingsAsk.home,
+    content: @Composable ColumnScope.(SettingsView) -> Unit,
+) {
+    val model = app.store.settingsModel
+    WhileInFront { model.refresh() }
+    PageFrame(app, title, field = { AskForChange(app, ask) }) { padding ->
+        SettingsColumn(padding) {
+            question?.let { Said(it, isLarge = true) }
+            val view = model.view
+            if (view == null) NotRead(app) else content(view)
+        }
+    }
+}
+
+/** Runs `read` as the page opens and each time the app comes back to it. */
+@Composable
+fun WhileInFront(read: suspend () -> Unit) {
+    val owner = LocalLifecycleOwner.current
+    LaunchedEffect(owner) { owner.repeatOnLifecycle(Lifecycle.State.STARTED) { read() } }
+}
+
+/** Rows bring their own 16 points at each side and their own room above and below; everything else takes `inset`. */
+@Composable
+fun SettingsColumn(padding: PaddingValues, content: @Composable ColumnScope.() -> Unit) {
+    Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding), contentAlignment = Alignment.TopCenter) {
+        Column(
+            Modifier.widthIn(max = READING_WIDTH).fillMaxWidth().padding(horizontal = 4.dp).padding(bottom = 24.dp),
+            content = content,
+        )
+    }
+}
+
+val Modifier.inset: Modifier get() = padding(horizontal = 16.dp)
+
+/** Life's settings were never read: why, or that they are being. */
+@Composable
+private fun NotRead(app: App) {
+    val problem = app.store.settingsModel.problem
+    Said(problem ?: "One moment", isProblem = problem != null)
+    if (problem != null) TryAgain(app, "Try again")
+}
+
+/** Life asked for what it holds, in the app's own scope: leaving the page doesn't stop it. */
+@Composable
+fun TryAgain(app: App, words: String) =
+    Pill(words, primary = false, Modifier.inset.padding(vertical = 4.dp)) { app.refreshSettings() }
+
+/** A line of a page: quiet, or in `flag` when something needs him. */
+@Composable
+fun Said(words: String, isProblem: Boolean = false, isLarge: Boolean = false) {
+    val brand = Brand.current
+    val color = if (isProblem) brand.flag else brand.muted
+    BasicText(words, Modifier.inset.padding(vertical = 6.dp), style = if (isLarge) body(color) else small(color))
+}
+
+/** The way to change anything in words, at the foot of a page of Settings. It makes room while he types in a field of the page. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun AskForChange(app: App, ask: SettingsAsk) {
+    if (WindowInsets.isImeVisible) return
+    val brand = Brand.current
+    Box(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
+            .clip(RoundedCornerShape(Brand.panel)).background(brand.tint)
+            .clickable(role = Role.Button) { app.pages.open(SettingsAskPage(ask)) }
+            .heightIn(min = 52.dp).padding(horizontal = 18.dp, vertical = 14.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) { BasicText(SettingsAsk.PROMPT, style = body(brand.muted)) }
+}
+
+/** "Are you sure?" before a change that needs it. Leaving Settings is a no. */
+@Composable
+fun SettingsQuestion(app: App) {
+    val model = app.store.settingsModel
+    val question = model.question ?: return
+    val isHere = app.pages.top.page is SettingsPlace
+    LaunchedEffect(isHere) { if (!isHere) model.answer(isYes = false) }
+    if (isHere) AreYouSure(question.title, question.message, question.action, question.isDestructive, model::answer)
+}
+
+@Composable
+fun AreYouSure(title: String, message: String, action: String, isDestructive: Boolean, answer: (isYes: Boolean) -> Unit) {
+    val brand = Brand.current
+    AlertDialog(
+        onDismissRequest = { answer(false) },
+        title = { Text(title) },
+        text = { Text(message) },
+        confirmButton = { TextButton({ answer(true) }) { Text(action, color = if (isDestructive) brand.flag else brand.ink) } },
+        dismissButton = { TextButton({ answer(false) }) { Text("Cancel") } },
+    )
+}

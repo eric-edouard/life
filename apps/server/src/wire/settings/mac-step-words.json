@@ -10,7 +10,7 @@
     },
     "transcription": {
       "label": "Cloud transcription",
-      "caption": "Connects OpenRouter for languages your Mac can't hear locally"
+      "caption": "Connects OpenRouter for languages your computer can't hear locally"
     },
     "google": {
       "label": "Google sign-in",
@@ -76,13 +76,13 @@
   "statuses": {
     "done": "Done",
     "needed": "Not set up",
-    "waiting": "Waiting for your Mac",
+    "waiting": "Waiting for your computer",
     "broken": "Stopped working"
   },
-  "button": "On your Mac",
-  "buttonCaption": "Opens on your Mac",
+  "button": "On your computer",
+  "buttonCaption": "Opens on your computer",
   "notification": {
-    "title": "Finish on your Mac",
+    "title": "Finish on your computer",
     "body": "Opened from your phone: {step}."
   }
 }
