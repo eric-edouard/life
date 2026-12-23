@@ -430,7 +430,8 @@ for the current pilot’s available integrations, speech options and update step
 `life.exe` (`apps/server/src/host/windows/`, built by `scripts/packaging/windows.ts`, packed by Velopack's `vpk` as the app `LifeApp`)
 is the Windows app: started with no command it is the supervisor, its twin of Life.app's `Supervisor.swift`. It runs the
 same helper commands as the Mac app (`life app` names them), keeps them running with the nightly on its interval, and
-shows the tray (`tray.ps1`) where the Mac has a menu bar. Setup is a page it serves on `127.0.0.1` behind the local key
+shows the tray (`tray.ps1`) where the Mac has a menu bar. The watcher's resource sample reads the tree under the supervisor in its
+own process (`resource-windows.ts`), starting nothing. Setup is a page it serves on `127.0.0.1` behind the local key
 (`setup-server.ts`), opened in the browser; its compiled exe runs with no environment set, taking its code from the resources
 folder beside it (`core/paths.ts`), and everything it writes of its own — data, state, logs, the tray's script and icons,
 setup's address — under `%LOCALAPPDATA%\Life`, never the roaming AppData other apps share, nor the `LifeApp` folder
