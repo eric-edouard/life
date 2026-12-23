@@ -25,6 +25,7 @@ The logic without a screen is next door, in `../Kit` and `../LifeWire`.
 | `Sync/`           | Sends the sound to the owner's computer, and brings back what is new.       |
 | `Connection/`     | Whether the phone reaches Life, and pairing it.                             |
 | `Onboarding/`     | The first run.                                                              |
+| `LiveActivity/`   | What shows on the Lock Screen and in the Dynamic Island while Life works.   |
 | `Settings/`       | Every setting.                                                              |
 | `Export/`         | Backup and restore, on the phone.                                           |
 | `Health/`         | Apple Health, and reporting the app's own errors.                           |
@@ -41,5 +42,5 @@ The other three are pictures: the app's icon and the marks of networks and links
 - What opens, and from where: `Root/RootView.swift`.
 - What a tap does: `Connector/LifeStore+Actions.swift`.
 - What Life's answer looks like: `Thread/AnswerView.swift`.
-- A new screen: open Settings › Developer tools on the phone, and build from the gallery.
+- A new screen: open Settings → Computer → More → Developer on the phone, and build from the gallery.
 - The rules for changing it: [the app's rules](../AGENTS.md).

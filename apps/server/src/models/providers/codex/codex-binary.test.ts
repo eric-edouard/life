@@ -15,11 +15,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { isMac } from "../../../core/platform";
-import {
-  WINDOWS_POWERSHELL,
-  WINDOWS_SYSTEM,
-} from "../../../core/windows-powershell";
+import { isMac, WINDOWS_SYSTEM } from "../../../core/platform";
+import { WINDOWS_POWERSHELL } from "../../../core/windows-powershell";
 import type {
   CodexBinaryOps,
   CodexRejectionCode,

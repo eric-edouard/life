@@ -1,4 +1,6 @@
 import FieldDictation
+import LifeNavigation
+import LifeReadState
 import LocalAuthentication
 import LifeTransport
 import LifeUI
@@ -8,20 +10,35 @@ import LifeWire
 // `delete_from_memory`, a Mac step, a paired app, a thread basic, his directory, his agents. Each read again after, so
 // the screen shows what Life holds; a failure is Life's reason in words.
 extension LifeStore {
-    /// His tap on `setting`: `value` (null: its default), `confirmed` once he said "Are you sure?". Nil when done, else
-    /// why not. Quick picks of one setting go one after the other, the newest last; one passed by a newer is not sent.
-    func changeSetting(_ setting: Setting, to value: SettingValue, confirmed: Bool) async -> String? {
+    /// His pick of `setting`'s whole value (null: its default), `confirmed` once he said "Are you sure?". A pick passed
+    /// by a newer one while it waited is not sent, and says so.
+    func changeSetting(_ setting: Setting, to value: SettingValue, confirmed: Bool) async -> SettingSave {
         PhoneDictationMode.applyOwnerSelection(
             settingKey: setting.key, value: value,
             lifeOrigin: pairedOrigin?.absoluteString, lifeClientID: pairedClientID)
-        let answer = await settingTurns.run(setting.key) {
-            await write({
-                try await $0.changeSetting(SettingChangeRequest(key: setting.key, value: value, confirmed: confirmed))
-            }) {
-                await self.refreshSettings()
-            }
+        return await settingSaves.pick(setting.key) { await sendSetting(setting.key, value, confirmed: confirmed) }
+    }
+
+    /// His change of one part of a value that holds several (a source, a kind's words, an account's start): `change`
+    /// turns what Life holds when it is sent into what it should hold, so two quick ones never undo each other.
+    func changeSetting(
+        _ setting: Setting, confirmed: Bool, by change: (SettingValue) -> SettingValue
+    ) async -> SettingSave {
+        await settingSaves.change(
+            setting.key,
+            read: {
+                guard await rereadSettings(), let held = settings.value?.setting(setting.key), !held.isUnavailable
+                else { return nil }
+                return held.value
+            }, by: change, send: { await sendSetting(setting.key, $0, confirmed: confirmed) })
+    }
+
+    private func sendSetting(_ key: String, _ value: SettingValue, confirmed: Bool) async -> String? {
+        await write({
+            try await $0.changeSetting(SettingChangeRequest(key: key, value: value, confirmed: confirmed))
+        }) {
+            await self.refreshSettings()
         }
-        return answer ?? nil
     }
 
     /// His automation level, or the Undo of an earlier one: what stands now and what puts it back, or Life's reason.

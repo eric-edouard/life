@@ -18,10 +18,13 @@ bun life bridge remove <network>        # logs out and removes the bridge; what 
 ```
 
 `add` sets up the Matrix server the first time (with `uv` and uv's own Python, never the system's: no developer
-tools needed; uv downloads that Python from releases.astral.sh, its mirror of python-build-standalone, and Synapse
-from PyPI), puts the bridge that Life.app carries in place, and
-runs it. `add` again puts the app's current build in place, which an update of Life brings. In a checkout there is
-none: build them once with `bun scripts/packaging/bundled-tools.ts <folder>` (it needs `go`) and set `LIFE_BRIDGES_DIR=<folder>`. `link` shows a QR code in the terminal, or asks for what the
+tools needed). Synapse itself comes inside Life.app. Still downloaded, once: that Python, from releases.astral.sh (its
+mirror of python-build-standalone), and the ready-built packages Synapse needs, from PyPI. If that fails, check that
+the Mac is online and has 1 GB free, then try again: it carries on from where it stopped. Then `add` puts the bridge
+that Life.app carries in place and runs it. `add` again puts the app's current build in place, which an update of Life
+brings; a Matrix server already installed keeps its version. A checkout carries neither: build them once with
+`bun scripts/packaging/bundled-tools.ts <folder>` (it needs `go` and Apple silicon; it fetches its own Rust) and set
+`LIFE_BRIDGES_DIR=<folder>` and `UV_FIND_LINKS=<folder>`. `link` shows a QR code in the terminal, or asks for what the
 network needs (your email and password, a code), hidden as you type. When a network needs your browser's cookies
 (Instagram, Messenger, LinkedIn), it opens a Chrome window on the site: sign in as usual and it closes by itself once you're in
 (a fresh profile of its own, deleted after, presenting itself as the browser the bridge claims to be: LinkedIn revokes

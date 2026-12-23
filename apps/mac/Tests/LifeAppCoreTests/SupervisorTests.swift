@@ -93,6 +93,18 @@ private func answerWithCommands(
     init(_ value: Value) { self.value = value }
 }
 
+/// Services run until they are stopped; the nightly run ends at once, since an update waits for one under way.
+private func sleepingServices(_ args: [String]) -> Process {
+    let process = Process()
+    guard args.first != "memory" else {
+        process.executableURL = URL(filePath: "/usr/bin/true")
+        return process
+    }
+    process.executableURL = URL(filePath: "/bin/sleep")
+    process.arguments = ["60"]
+    return process
+}
+
 @MainActor @Suite struct SupervisorTests {
     @Test("mac-supervisor-backoff: one capped restart policy resets only after a healthy run")
     func backoffPolicy() {
@@ -321,12 +333,7 @@ private func answerWithCommands(
         let info = TestValue(try answer(wanted: [["gateway"]], importRunning: true))
         let supervisor = Supervisor(
             readInfo: { .success(info.value) },
-            process: { _ in
-                let sleeping = Process()
-                sleeping.executableURL = URL(fileURLWithPath: "/bin/sleep")
-                sleeping.arguments = ["60"]
-                return sleeping
-            }, refreshVoice: { 0 }, readIntegrations: { _ in .success([]) },
+            process: sleepingServices, refreshVoice: { 0 }, readIntegrations: { _ in .success([]) },
             readHandoffs: { _, _, _ in .failure(.unreachable) })
         defer { supervisor.stop() }
         await supervisor.start()
@@ -334,7 +341,7 @@ private func answerWithCommands(
         #expect(!supervisor.canDrain)
         info.value = try answer(wanted: [["gateway"]])
         await supervisor.refresh()
-        try await eventually { supervisor.canDrain }
+        try await soon { supervisor.canDrain }
         info.value = try answer(wanted: [["gateway"]], importRunning: true)
         #expect(await supervisor.drainForUpdate() == false)
         #expect(supervisor.updateWorkers != nil)
@@ -348,12 +355,7 @@ private func answerWithCommands(
         let info = try answer(wanted: [["gateway"]])
         let supervisor = Supervisor(
             readInfo: { .success(info) },
-            process: { _ in
-                let sleeping = Process()
-                sleeping.executableURL = URL(fileURLWithPath: "/bin/sleep")
-                sleeping.arguments = ["60"]
-                return sleeping
-            }, refreshVoice: { 0 }, readIntegrations: { _ in .success([]) },
+            process: sleepingServices, refreshVoice: { 0 }, readIntegrations: { _ in .success([]) },
             readHandoffs: { _, _, _ in .failure(.unreachable) })
         defer { supervisor.stop() }
         let replay = try Replay()
@@ -369,7 +371,7 @@ private func answerWithCommands(
         await supervisor.start()
         await setup.readFolders()
         setup.select(folder: try #require(setup.folders.first))
-        try await eventually { supervisor.canDrain }
+        try await soon { supervisor.canDrain }
 
         let backup = Task { await setup.startBackup() }
         try await eventually { setup.isBackupInFlight }
@@ -380,7 +382,7 @@ private func answerWithCommands(
         #expect(await supervisor.drainForUpdate() == false)
         #expect(supervisor.updateWorkers != nil)
         await setup.savedKey()
-        try await eventually { supervisor.canDrain }
+        try await soon { supervisor.canDrain }
     }
 
     // Regression case: update-waits-out-a-refresh.
@@ -403,16 +405,11 @@ private func answerWithCommands(
                 }
                 return .success(info)
             },
-            process: { _ in
-                let sleeping = Process()
-                sleeping.executableURL = URL(fileURLWithPath: "/bin/sleep")
-                sleeping.arguments = ["60"]
-                return sleeping
-            }, refreshVoice: { 0 }, readIntegrations: { _ in .success([]) },
+            process: sleepingServices, refreshVoice: { 0 }, readIntegrations: { _ in .success([]) },
             readHandoffs: { _, _, _ in .failure(.unreachable) })
         defer { supervisor.stop() }
         await supervisor.start()
-        try await eventually { supervisor.canDrain }
+        try await soon { supervisor.canDrain }
         refresh.value = { await supervisor.refresh() }
         #expect(await supervisor.drainForUpdate())
         #expect(reads.value == 3)
@@ -707,13 +704,8 @@ func voiceRefreshEndsAndRetries() async throws {
     let supervisor = Supervisor(
         readInfo: { .success(ready) },
         process: { args in
-            let process = Process()
-            guard args.first != "memory" else {
-                process.executableURL = URL(filePath: "/usr/bin/true")
-                return process
-            }
-            process.executableURL = URL(filePath: "/bin/sleep")
-            process.arguments = ["60"]
+            let process = sleepingServices(args)
+            guard args.first != "memory" else { return process }
             sleepers.append(process)
             return process
         },

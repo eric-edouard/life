@@ -102,7 +102,7 @@ struct AIModelsPage: View {
                 DefaultLine(word: "Each account’s own", differs: setting.isChanged && !setting.isUnavailable) {
                     Optional(door).change(setting, to: .null) { confirmed in
                         failure = nil
-                        Task { failure = await life.changeSetting(setting, to: .null, confirmed: confirmed) }
+                        Task { failure = await life.changeSetting(setting, to: .null, confirmed: confirmed).refusal }
                     }
                 }
                 .disabled(life.isOutOfReach)

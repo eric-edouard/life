@@ -12,7 +12,7 @@
 
         static func page<Page: View>(_ state: State, @ViewBuilder _ page: () -> Page) -> some View {
             let life = life(state)
-            return NavigationStack { page() }.stores(in: life).environment(life).environment(OutsideThreadDoor())
+            return page().inPreviewStack().stores(in: life).environment(life).environment(OutsideThreadDoor())
         }
 
         static func showing<Sheet: View>(_ state: State, @ViewBuilder _ sheet: () -> Sheet) -> some View {

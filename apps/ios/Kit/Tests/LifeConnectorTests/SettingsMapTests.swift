@@ -153,19 +153,19 @@ private func overview(memory: String, agents: String) throws -> AIAccountsOvervi
     return try JSONDecoder.wire.decode(AIAccountsOverview.self, from: Data(text.utf8))
 }
 
-private func spent(_ month: Double, left: Double?) -> ModelSpending {
-    let zero = ModelSpending.Amount(amount: 0, currency: "USD")
-    return ModelSpending(
-        openRouter: .init(
-            agents: .init(estimatedListPriceCost: zero, meteredUsageCost: nil, hasCompleteCostData: true, tokens: 0),
-            creditLeft: left.map { .init(amount: $0, currency: "USD") },
-            memoryAndVoice: .init(
-                meteredUsageCost: .init(amount: month, currency: "USD"), monthEnd: nil, hasCompleteCostData: true)))
+private func spent(_ month: Double, left: Double) throws -> ModelSpending {
+    func usd(_ amount: Double) -> String { #"{"amount":\#(amount),"currency":"USD"}"# }
+    let text = """
+        {"openRouter":{"creditLeft":\(usd(left)),
+         "agents":{"estimatedListPriceCost":\(usd(0)),"hasCompleteCostData":true,"tokens":0},
+         "memoryAndVoice":{"meteredUsageCost":\(usd(month)),"hasCompleteCostData":true}}}
+        """
+    return try JSONDecoder.wire.decode(ModelSpending.self, from: Data(text.utf8))
 }
 
 @Test func eachAccountShowsItsOwnShareAndUnknownIsNeverFull() throws {
     let router = try overview(memory: #"{"provider":"OpenRouter"}"#, agents: "a")
-    let shares = AccountShare.of(router, spending: spent(5, left: 15))
+    let shares = AccountShare.of(router, spending: try spent(5, left: 15))
     #expect(shares.map(\.name) == ["OpenRouter", "Claude"])
     #expect(shares.map(\.jobs) == [[.memory], [.askLife, .agents]])
     // A window for a model nobody runs on, and one with no reading, count for nothing.
@@ -173,8 +173,8 @@ private func spent(_ month: Double, left: Double?) -> ModelSpending {
     #expect(AccountShare.line(shares) == "Plenty left")
 
     #expect(AccountShare.line(AccountShare.of(router, spending: nil)) == "Partly unknown")
-    #expect(AccountShare.line(AccountShare.of(router, spending: spent(5, left: 0))) == "OpenRouter is used up")
-    #expect(AccountShare.line(AccountShare.of(router, spending: spent(19, left: 1))) == "Almost used up")
+    #expect(try AccountShare.line(AccountShare.of(router, spending: spent(5, left: 0))) == "OpenRouter is used up")
+    #expect(try AccountShare.line(AccountShare.of(router, spending: spent(19, left: 1))) == "Almost used up")
 
     let own = try overview(memory: #"{"provider":"Claude","usage":{"usedPercent":90}}"#, agents: "b")
     let apart = AccountShare.of(own, spending: nil)
@@ -209,3 +209,9 @@ private func spent(_ month: Double, left: Double?) -> ModelSpending {
 }
 
 private func level(_ value: String) -> InterruptionLevel { InterruptionLevel(value: value, title: "") }
+
+@Test func aLevelPromisesDeadlinesOnlyWhereThisAppKnowsIt() {
+    #expect(level("high").rest.hasPrefix("Deadlines still reach you"))
+    #expect(level("asked").rest.contains("even urgent things and deadlines"))
+    #expect(!level("later-added").rest.contains("eadline"))
+}

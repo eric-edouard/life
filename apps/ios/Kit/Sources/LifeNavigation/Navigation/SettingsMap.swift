@@ -327,9 +327,12 @@ public struct InterruptionLevel: Hashable, Sendable {
 
     /// What it leaves out, said once under his exceptions.
     public var rest: String {
-        value == "asked"
-            ? "Everything else waits quietly in Life, even urgent things and deadlines. This is only about Life’s notifications. Other apps keep their own."
-            : "Deadlines still reach you unless an exception says otherwise. This is only about Life’s notifications. Other apps keep their own."
+        let only = "This is only about Life’s notifications. Other apps keep their own."
+        // Nothing is promised for a choice this app doesn't know.
+        guard openness != nil else { return only }
+        return value == "asked"
+            ? "Everything else waits quietly in Life, even urgent things and deadlines. \(only)"
+            : "Deadlines still reach you unless an exception says otherwise. \(only)"
     }
 
     public static func all(in view: SettingsView?) -> [InterruptionLevel] {

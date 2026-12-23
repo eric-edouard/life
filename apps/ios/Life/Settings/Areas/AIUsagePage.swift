@@ -136,7 +136,7 @@ extension SettingsView {
 
 extension AIAccountsOverview.Agents {
     /// Life's own words, their parts as one sentence.
-    var effectiveWords: String { effective.replacing(" · ", with: ", ") }
+    nonisolated var effectiveWords: String { effective.replacing(" · ", with: ", ") }
 }
 
 /// One AI account: what is left, whose work it does, when it is full again.

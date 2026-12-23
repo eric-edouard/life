@@ -13,6 +13,7 @@ struct PhoneMorePage: View {
     @Environment(MessagingStore.self) private var messaging
     @Environment(OnboardingStore.self) private var onboarding
     @Environment(SyncStore.self) private var sync
+    @Environment(CaptureStore.self) private var capture
     @Environment(\.scenePhase) private var scene
     /// Permissions are read here before they are counted, so a stale count never shows.
     @State private var hasReadPermissions = false
@@ -20,7 +21,7 @@ struct PhoneMorePage: View {
     var body: some View {
         PhoneMoreContent(
             permissions: permissions, networks: networks, filters: filters,
-            diagnostics: DiagnosticsView.summary(life: life, sync: sync)
+            diagnostics: DiagnosticsView.summary(life: life, sync: sync, capture: capture)
         )
         .task {
             async let settings: Void = life.refreshSettings()

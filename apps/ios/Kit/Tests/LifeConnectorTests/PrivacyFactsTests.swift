@@ -38,6 +38,10 @@ private func overview(memory: String, agents: String) throws -> AIAccountsOvervi
     #expect(nothing.recipients.map(\.id) == ["apple"])
     #expect(nothing.unknown == ["your AI", "speech to text", "usage and diagnostics"])
 
+    let unread = row("agentService.scopes", "null", #","isUnavailable":true"#)
+    let some = DataRecipient.all(in: try view([unread]), overview: nil, agents: nil)
+    #expect(some.unknown.contains("AI for some projects"))
+
     let reports = DataRecipient.reportKeys.enumerated().map { row($1, $0 == 0 ? "true" : "false") }
     let speech = DataRecipient.speechKeys.map { row($0, #""local""#) }
     let scope = row("agentService.scopes", #"{"project:garden":{"selection":{"instanceId":"other","model":"m"}}}"#)

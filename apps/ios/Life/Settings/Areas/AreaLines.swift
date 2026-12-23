@@ -80,7 +80,8 @@ struct AreaChoice: View {
                 Text(failure).font(.line).foregroundStyle(Palette.flag).fixedSize(horizontal: false, vertical: true)
             }
         }
-        .onChange(of: setting.value) { pending = nil }
+        // An older pick landing while a newer one waits leaves the newer one shown.
+        .onChange(of: setting.value) { _, now in if now == pending { pending = nil } }
     }
 
     private func choose(_ value: SettingValue) {
@@ -88,10 +89,10 @@ struct AreaChoice: View {
         Optional(door).change(setting, to: value) { confirmed in
             (pending, failure) = (value, nil)
             Task {
-                let refused = await life.changeSetting(setting, to: value, confirmed: confirmed)
+                let save = await life.changeSetting(setting, to: value, confirmed: confirmed)
                 // A newer pick is on its way: this one's end says nothing about it.
-                guard pending == nil || pending == value else { return }
-                (pending, failure) = (nil, refused)
+                guard save != .passed, pending == nil || pending == value else { return }
+                (pending, failure) = (nil, save.refusal)
             }
         }
     }

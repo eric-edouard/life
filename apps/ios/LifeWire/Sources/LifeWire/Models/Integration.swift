@@ -20,6 +20,8 @@ public struct Integration: Decodable, Sendable, Equatable, Identifiable {
         public let check, name, opens, what, with: String?
         /// Whether it is satisfied; older reads may omit completion.
         public let done: Bool?
+        /// His credits' balance couldn't be read, which proves nothing of it.
+        public let isUnread: Bool?
     }
 
     public struct HowFarBack: Decodable, Sendable, Equatable {

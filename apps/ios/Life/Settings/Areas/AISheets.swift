@@ -389,7 +389,7 @@ struct AIBackupSheet: View {
             var sent: SettingValue?
             while let next = pending, next != sent, failure == nil {
                 sent = next
-                failure = await life.changeSetting(setting, to: next, confirmed: false)
+                failure = await life.changeSetting(setting, to: next, confirmed: false).refusal
             }
             (pending, isWriting) = (nil, false)
         }
@@ -617,19 +617,27 @@ struct AIModelSheet: View {
         switch target {
         case .agents: write(draft, setting)
         case .askLife: write(AISelection.forAskLife(draft), setting)
-        case .account(let id, _): write(AccountDefaults(setting.value).setting(id, to: draft), setting)
+        // Every account's start is in one value: only this one's changes.
+        case .account(let id, _):
+            let change = { AccountDefaults($0).setting(id, to: draft) }
+            write(change(setting.value), setting) { await life.changeSetting(setting, confirmed: $0, by: change) }
         }
     }
 
     private func write(_ value: SettingValue, _ setting: Setting) {
+        write(value, setting) { await life.changeSetting(setting, to: value, confirmed: $0) }
+    }
+
+    /// `value` is what it comes to as he sees it, which "Are you sure?" is asked about.
+    private func write(_ value: SettingValue, _ setting: Setting, save: @escaping (Bool) async -> SettingSave) {
         guard !isSaving else { return }
         Optional(door).change(setting, to: value) { confirmed in
             guard !isSaving else { return }
             (isSaving, failure) = (true, nil)
             Task {
-                failure = await life.changeSetting(setting, to: value, confirmed: confirmed)
-                isSaving = false
-                if failure == nil { close() }
+                let ended = await save(confirmed)
+                (failure, isSaving) = (ended.refusal, false)
+                if ended == .saved { close() }
             }
         }
     }

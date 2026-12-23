@@ -59,33 +59,38 @@ struct BackupSheet: View {
         let state = ComputerBackup(settings.value)
         BackupContent(
             state: state, phone: phone, isBackingUp: isBackingUp, failure: failure,
-            backUpPhone: sync.isPaired ? backUp : nil,
+            backUpPhone: sync.isPaired ? { backUp() } : nil,
             openFull: {
                 close()
                 door.openSettings(.phone(.phoneBackup))
             }
         ) {
-            switch state {
-            case .notSetUp, .waiting, .broken:
-                SettingsFactRow(title: "Computer", detail: state.words, isFlagged: state.needsHim)
-                ComputerStepButton(
-                    step: "backup", title: state == .broken ? "Fix on your computer" : "Set up on your computer",
-                    isWaiting: state == .waiting)
-                // Broken and on: he can still turn it off.
-                if state == .broken, let setting = settings.value?.setting("backup") {
-                    SettingsLiveSwitch(setting: setting)
-                }
-            case .on, .off, .unknown:
-                if let setting = settings.value?.setting("backup") {
-                    SettingsLiveSwitch(setting: setting, title: "Computer", detail: state.words)
-                } else {
-                    SettingsFactRow(title: "Computer", detail: state.words)
-                }
-            }
+            computer(state)
         }
         .sheetScroll { SheetHeader(close: close) }
         .fittedSheet()
         .task { await life.refreshSettings() }
+    }
+
+    /// The computer's own copy: its switch, or the step that finishes it there.
+    @ViewBuilder private func computer(_ state: ComputerBackup) -> some View {
+        switch state {
+        case .notSetUp, .waiting, .broken:
+            SettingsFactRow(title: "Computer", detail: state.words, isFlagged: state.needsHim)
+            ComputerStepButton(
+                step: "backup", title: state == .broken ? "Fix on your computer" : "Set up on your computer",
+                isWaiting: state == .waiting)
+            // Broken and on: he can still turn it off.
+            if state == .broken, let setting = settings.value?.setting("backup") {
+                SettingsLiveSwitch(setting: setting)
+            }
+        case .on, .off, .unknown:
+            if let setting = settings.value?.setting("backup") {
+                SettingsLiveSwitch(setting: setting, title: "Computer", detail: state.words)
+            } else {
+                SettingsFactRow(title: "Computer", detail: state.words)
+            }
+        }
     }
 
     private var phone: String {

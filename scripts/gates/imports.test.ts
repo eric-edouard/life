@@ -769,6 +769,7 @@ const DAY_WRITERS = [
   "matter-observer-actions",
   "matter-reread",
   "matter-sweep",
+  "owner-step-look",
 ];
 test("case observer-reads-project-entry: no day-time matter writer imports a reader of the night's summaries", () => {
   const all = texts();

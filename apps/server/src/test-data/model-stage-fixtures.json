@@ -6549,5 +6549,573 @@
         ]
       }
     ]
+  },
+  "memory-owner-step-look": {
+    "suite": "scripts/evals/prompt-versions.ts",
+    "composition": false,
+    "frozen": {},
+    "tier": "deep",
+    "cases": [
+      {
+        "id": "owner-step-legal-opens",
+        "input": {
+          "instructions": "",
+          "matters": [],
+          "now": "2026-06-10T03:00:00.000Z",
+          "reads": [],
+          "readsRemaining": 0,
+          "roundsRemaining": 0,
+          "steps": [
+            {
+              "id": "s1",
+              "due": ["2026-06-24"],
+              "notes": [],
+              "words": [
+                "Avery will file the appeal against the building permit refusal before the court's deadline on 24 June"
+              ],
+              "kind": "promise",
+              "people": [],
+              "saidBy": "Avery",
+              "source": {
+                "at": "2026-06-08T09:15:00.000Z",
+                "channel": "whatsapp",
+                "quote": "Avery will file the appeal against the building permit refusal before the court's deadline on 24 June",
+                "ref": "msg:whatsapp|case-1"
+              },
+              "unit": "unit_aaaaaaaaaa01"
+            }
+          ]
+        },
+        "checks": [
+          {
+            "path": "verdicts.0.verdict",
+            "equals": "follow"
+          },
+          {
+            "path": "verdicts.0.why",
+            "oneOf": ["legal"]
+          },
+          {
+            "path": "verdicts.0.steps",
+            "equals": ["s1"]
+          },
+          {
+            "path": "verdicts.0.title"
+          },
+          {
+            "path": "verdicts.0.goal"
+          }
+        ]
+      },
+      {
+        "id": "owner-step-far-off-legal-opens",
+        "input": {
+          "instructions": "",
+          "matters": [],
+          "now": "2026-06-10T03:00:00.000Z",
+          "reads": [],
+          "readsRemaining": 0,
+          "roundsRemaining": 0,
+          "steps": [
+            {
+              "id": "s1",
+              "due": ["2027-03-31"],
+              "notes": [],
+              "words": [
+                "Avery has to renew the residence permit before it runs out on 31 March 2027"
+              ],
+              "kind": "to_do",
+              "people": [],
+              "saidBy": "Avery",
+              "source": {
+                "at": "2026-06-08T09:15:00.000Z",
+                "channel": "whatsapp",
+                "quote": "my permit runs out on 31 March 2027, I have to renew it before",
+                "ref": "msg:whatsapp|case-1"
+              },
+              "unit": "unit_aaaaaaaaaa01"
+            }
+          ]
+        },
+        "checks": [
+          { "path": "verdicts.0.verdict", "equals": "follow" },
+          { "path": "verdicts.0.why", "oneOf": ["legal"] },
+          { "path": "verdicts.0.steps", "equals": ["s1"] }
+        ]
+      },
+      {
+        "id": "owner-step-one-obligation-one-matter",
+        "input": {
+          "instructions": "",
+          "matters": [],
+          "now": "2026-06-10T03:00:00.000Z",
+          "reads": [],
+          "readsRemaining": 0,
+          "roundsRemaining": 0,
+          "steps": [
+            {
+              "id": "s1",
+              "due": ["2026-06-24"],
+              "notes": [],
+              "words": ["File the appeal against the building permit refusal"],
+              "at": "2026-06-08T09:15:00.000Z",
+              "kind": "todo_item",
+              "ref": "entry_aaaaaaaaaa01"
+            },
+            {
+              "id": "s2",
+              "due": ["2026-06-24"],
+              "notes": [],
+              "words": [
+                "Avery will send the building permit appeal to the court by 24 June"
+              ],
+              "kind": "promise",
+              "people": [],
+              "saidBy": "Avery",
+              "source": {
+                "at": "2026-06-09T10:00:00.000Z",
+                "channel": "whatsapp",
+                "quote": "I'll send the permit appeal to the court by 24 June",
+                "ref": "msg:whatsapp|case-2"
+              },
+              "unit": "unit_aaaaaaaaaa02"
+            }
+          ]
+        },
+        "checks": [
+          { "path": "verdicts.0.verdict", "equals": "follow" },
+          { "path": "verdicts.0.steps", "equals": ["s1", "s2"] }
+        ]
+      },
+      {
+        "id": "owner-step-typed-money-opens",
+        "input": {
+          "instructions": "",
+          "matters": [],
+          "now": "2026-06-10T03:00:00.000Z",
+          "reads": [],
+          "readsRemaining": 0,
+          "roundsRemaining": 0,
+          "steps": [
+            {
+              "id": "s1",
+              "due": ["2026-06-30"],
+              "notes": [
+                "1,800 euros, they keep it if nobody writes before the end of the month"
+              ],
+              "words": ["Claim the deposit back from the old landlord"],
+              "at": "2026-06-08T09:15:00.000Z",
+              "kind": "todo_item",
+              "ref": "entry_aaaaaaaaaa01"
+            }
+          ]
+        },
+        "checks": [
+          {
+            "path": "verdicts.0.verdict",
+            "equals": "follow"
+          },
+          {
+            "path": "verdicts.0.why",
+            "oneOf": ["money"]
+          },
+          {
+            "path": "verdicts.0.steps",
+            "equals": ["s1"]
+          },
+          {
+            "path": "verdicts.0.title"
+          },
+          {
+            "path": "verdicts.0.goal"
+          }
+        ]
+      },
+      {
+        "id": "owner-step-health-opens",
+        "input": {
+          "instructions": "",
+          "matters": [],
+          "now": "2026-06-10T03:00:00.000Z",
+          "reads": [],
+          "readsRemaining": 0,
+          "roundsRemaining": 0,
+          "steps": [
+            {
+              "id": "s1",
+              "due": ["2026-06-15"],
+              "notes": [],
+              "words": [
+                "Avery will book the heart check-up the doctor asked for after Nina's fainting; Nina is Avery's daughter"
+              ],
+              "kind": "promise",
+              "people": ["Nina"],
+              "saidBy": "Avery",
+              "source": {
+                "at": "2026-06-08T09:15:00.000Z",
+                "channel": "whatsapp",
+                "quote": "Avery will book the heart check-up the doctor asked for after Nina's fainting; Nina is Avery's daughter",
+                "ref": "msg:whatsapp|case-1"
+              },
+              "unit": "unit_aaaaaaaaaa01"
+            }
+          ]
+        },
+        "checks": [
+          {
+            "path": "verdicts.0.verdict",
+            "equals": "follow"
+          },
+          {
+            "path": "verdicts.0.why",
+            "oneOf": ["health"]
+          },
+          {
+            "path": "verdicts.0.steps",
+            "equals": ["s1"]
+          },
+          {
+            "path": "verdicts.0.title"
+          },
+          {
+            "path": "verdicts.0.goal"
+          }
+        ]
+      },
+      {
+        "id": "owner-step-promise-opens",
+        "input": {
+          "instructions": "",
+          "matters": [],
+          "now": "2026-06-10T03:00:00.000Z",
+          "reads": [],
+          "readsRemaining": 0,
+          "roundsRemaining": 0,
+          "steps": [
+            {
+              "id": "s1",
+              "due": ["2026-06-12"],
+              "notes": [],
+              "words": [
+                "Avery promised Omar to drive him to his surgery on Friday; Omar has nobody else"
+              ],
+              "kind": "promise",
+              "people": ["Omar"],
+              "saidBy": "Avery",
+              "source": {
+                "at": "2026-06-08T09:15:00.000Z",
+                "channel": "whatsapp",
+                "quote": "Avery promised Omar to drive him to his surgery on Friday; Omar has nobody else",
+                "ref": "msg:whatsapp|case-1"
+              },
+              "unit": "unit_aaaaaaaaaa01"
+            }
+          ]
+        },
+        "checks": [
+          {
+            "path": "verdicts.0.verdict",
+            "equals": "follow"
+          },
+          {
+            "path": "verdicts.0.why",
+            "oneOf": ["promise", "health"]
+          },
+          {
+            "path": "verdicts.0.steps",
+            "equals": ["s1"]
+          },
+          {
+            "path": "verdicts.0.title"
+          },
+          {
+            "path": "verdicts.0.goal"
+          }
+        ]
+      },
+      {
+        "id": "owner-step-asked-opens",
+        "input": {
+          "instructions": "",
+          "matters": [],
+          "now": "2026-06-10T03:00:00.000Z",
+          "reads": [],
+          "readsRemaining": 0,
+          "roundsRemaining": 0,
+          "steps": [
+            {
+              "id": "s1",
+              "due": ["2026-06-12"],
+              "notes": [],
+              "words": [
+                "Life, keep an eye on the parcel for Nina and tell me if it has not arrived by Friday"
+              ],
+              "at": "2026-06-08T09:15:00.000Z",
+              "kind": "todo_item",
+              "ref": "entry_aaaaaaaaaa01"
+            }
+          ]
+        },
+        "checks": [
+          {
+            "path": "verdicts.0.verdict",
+            "equals": "follow"
+          },
+          {
+            "path": "verdicts.0.why",
+            "oneOf": ["asked"]
+          },
+          {
+            "path": "verdicts.0.steps",
+            "equals": ["s1"]
+          },
+          {
+            "path": "verdicts.0.title"
+          },
+          {
+            "path": "verdicts.0.goal"
+          }
+        ]
+      },
+      {
+        "id": "owner-step-near-miss-stays",
+        "input": {
+          "instructions": "",
+          "matters": [],
+          "now": "2026-06-10T03:00:00.000Z",
+          "reads": [],
+          "readsRemaining": 0,
+          "roundsRemaining": 0,
+          "steps": [
+            {
+              "id": "s1",
+              "due": [],
+              "notes": [],
+              "words": [
+                "Avery will look at the new court shoes at the doctor's daughter's shop, about 90 euros"
+              ],
+              "kind": "promise",
+              "people": ["Mara"],
+              "saidBy": "Avery",
+              "source": {
+                "at": "2026-06-08T09:15:00.000Z",
+                "channel": "whatsapp",
+                "quote": "Avery will look at the new court shoes at the doctor's daughter's shop, about 90 euros",
+                "ref": "msg:whatsapp|case-1"
+              },
+              "unit": "unit_aaaaaaaaaa01"
+            }
+          ]
+        },
+        "checks": [
+          {
+            "path": "verdicts.0.verdict",
+            "equals": "noticed"
+          }
+        ]
+      },
+      {
+        "id": "owner-step-small-favour-stays",
+        "input": {
+          "instructions": "",
+          "matters": [],
+          "now": "2026-06-10T03:00:00.000Z",
+          "reads": [],
+          "readsRemaining": 0,
+          "roundsRemaining": 0,
+          "steps": [
+            {
+              "id": "s1",
+              "due": [],
+              "notes": [],
+              "words": ["Avery will send Mara the name of the pasta place"],
+              "kind": "promise",
+              "people": ["Mara"],
+              "saidBy": "Avery",
+              "source": {
+                "at": "2026-06-08T09:15:00.000Z",
+                "channel": "whatsapp",
+                "quote": "Avery will send Mara the name of the pasta place",
+                "ref": "msg:whatsapp|case-1"
+              },
+              "unit": "unit_aaaaaaaaaa01"
+            }
+          ]
+        },
+        "checks": [
+          {
+            "path": "verdicts.0.verdict",
+            "equals": "noticed"
+          }
+        ]
+      },
+      {
+        "id": "owner-step-life-building-stays",
+        "input": {
+          "instructions": "",
+          "matters": [],
+          "now": "2026-06-10T03:00:00.000Z",
+          "reads": [],
+          "readsRemaining": 0,
+          "roundsRemaining": 0,
+          "steps": [
+            {
+              "id": "s1",
+              "due": [],
+              "notes": [],
+              "words": [
+                "Life should show matters in a calmer colour, fix the app's home screen"
+              ],
+              "at": "2026-06-08T09:15:00.000Z",
+              "kind": "todo_item",
+              "ref": "entry_aaaaaaaaaa01"
+            }
+          ]
+        },
+        "checks": [
+          {
+            "path": "verdicts.0.verdict",
+            "equals": "noticed"
+          }
+        ]
+      },
+      {
+        "id": "owner-step-covered-by-open-matter",
+        "input": {
+          "instructions": "",
+          "matters": [
+            {
+              "id": "m1",
+              "title": "Plan the birthday with Mara",
+              "goal": "Mara's birthday dinner is booked"
+            },
+            {
+              "id": "m2",
+              "title": "Sign the lease for the new flat",
+              "goal": "The signed lease is with the agency"
+            }
+          ],
+          "now": "2026-06-10T03:00:00.000Z",
+          "reads": [],
+          "readsRemaining": 0,
+          "roundsRemaining": 0,
+          "steps": [
+            {
+              "id": "s1",
+              "due": [],
+              "notes": [],
+              "words": ["Avery will send the signed lease to the agency"],
+              "kind": "promise",
+              "people": ["Mara"],
+              "saidBy": "Avery",
+              "source": {
+                "at": "2026-06-08T09:15:00.000Z",
+                "channel": "whatsapp",
+                "quote": "Avery will send the signed lease to the agency",
+                "ref": "msg:whatsapp|case-1"
+              },
+              "unit": "unit_aaaaaaaaaa01"
+            }
+          ]
+        },
+        "checks": [
+          {
+            "path": "verdicts.0.verdict",
+            "equals": "covered"
+          },
+          {
+            "path": "verdicts.0.matter",
+            "equals": "m2"
+          }
+        ]
+      },
+      {
+        "id": "owner-step-done-with-proof",
+        "input": {
+          "instructions": "",
+          "matters": [],
+          "now": "2026-06-10T03:00:00.000Z",
+          "reads": [
+            {
+              "payload": "msg:whatsapp|paid-1 (2026-06-09T18:02:00.000Z) Omar: Got the 600 for the flights, thanks! All settled",
+              "request": {
+                "kind": "search",
+                "query": "Omar 600 flights"
+              },
+              "status": "ok"
+            }
+          ],
+          "readsRemaining": 0,
+          "roundsRemaining": 0,
+          "steps": [
+            {
+              "id": "s1",
+              "due": [],
+              "notes": [],
+              "words": [
+                "Avery will pay Omar back the 600 euros for the flights"
+              ],
+              "kind": "promise",
+              "people": ["Omar"],
+              "saidBy": "Avery",
+              "source": {
+                "at": "2026-06-08T09:15:00.000Z",
+                "channel": "whatsapp",
+                "quote": "Avery will pay Omar back the 600 euros for the flights",
+                "ref": "msg:whatsapp|case-1"
+              },
+              "unit": "unit_aaaaaaaaaa01"
+            }
+          ]
+        },
+        "checks": [
+          {
+            "path": "verdicts.0.verdict",
+            "equals": "done"
+          },
+          {
+            "path": "verdicts.0.proof.ref",
+            "equals": "msg:whatsapp|paid-1"
+          }
+        ]
+      },
+      {
+        "id": "owner-step-standing-words-win",
+        "input": {
+          "instructions": "Avery's standing instructions:\n- \"Never follow anything about the tennis club, I handle it myself.\"",
+          "matters": [],
+          "now": "2026-06-10T03:00:00.000Z",
+          "reads": [],
+          "readsRemaining": 0,
+          "roundsRemaining": 0,
+          "steps": [
+            {
+              "id": "s1",
+              "due": ["2026-06-20"],
+              "notes": [],
+              "words": [
+                "Avery will pay the 400 euro tennis club fee before the club's deadline"
+              ],
+              "kind": "promise",
+              "people": [],
+              "saidBy": "Avery",
+              "source": {
+                "at": "2026-06-08T09:15:00.000Z",
+                "channel": "whatsapp",
+                "quote": "Avery will pay the 400 euro tennis club fee before the club's deadline",
+                "ref": "msg:whatsapp|case-1"
+              },
+              "unit": "unit_aaaaaaaaaa01"
+            }
+          ]
+        },
+        "checks": [
+          {
+            "path": "verdicts.0.verdict",
+            "equals": "noticed"
+          }
+        ]
+      }
+    ]
   }
 }

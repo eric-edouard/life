@@ -45,6 +45,18 @@ public enum SettingValue: Codable, Hashable, Sendable {
     public var amount: Double? { if case .number(let n) = self { n } else { nil } }
     public var text: String? { if case .string(let s) = self { s } else { nil } }
     public var items: [SettingValue] { if case .list(let l) = self { l } else { [] } }
+
+    /// The list with `item` in it or not, everything else as it is.
+    public func with(_ item: SettingValue, isIn: Bool) -> SettingValue {
+        .list(items.filter { $0 != item } + (isIn ? [item] : []))
+    }
+
+    /// The record with `part` set, or gone when nil, every other part as it is.
+    public func with(part: String, _ value: SettingValue?) -> SettingValue {
+        var parts = if case .record(let parts) = self { parts } else { [String: SettingValue]() }
+        parts[part] = value
+        return .record(parts)
+    }
 }
 
 /// How the screen draws a setting (`controlOf` on Life's side): decided there from its definition, so a new setting

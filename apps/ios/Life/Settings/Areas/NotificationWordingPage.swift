@@ -174,18 +174,17 @@ struct NotificationWordingSheet: View {
             failure = "\(Self.longest) letters is the most."
             return
         }
-        var kinds = if case .record(let kinds) = setting.value { kinds } else { [String: SettingValue]() }
-        kinds[kind.id] = parts.isEmpty ? nil : .record(Dictionary(uniqueKeysWithValues: parts))
-        guard .record(kinds) != setting.value else {
+        let own: SettingValue? = parts.isEmpty ? nil : .record(Dictionary(uniqueKeysWithValues: parts))
+        guard setting.value.with(part: kind.id, own) != setting.value else {
             close()
             return
         }
         (isSaving, failure) = (true, nil)
         Task {
             // Save, or Use usual text, is his yes.
-            failure = await life.changeSetting(setting, to: .record(kinds), confirmed: true)
-            isSaving = false
-            if failure == nil { close() }
+            let save = await life.changeSetting(setting, confirmed: true) { $0.with(part: kind.id, own) }
+            (failure, isSaving) = (save.refusal, false)
+            if save == .saved { close() }
         }
     }
 }

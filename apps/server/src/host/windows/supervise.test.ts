@@ -38,9 +38,14 @@ function fakeMachine(answer: SupervisorAnswer) {
   const waited: number[] = [];
   const started: string[][] = [];
   const stopped: number[] = [];
+  /** How many children were stopped at each time the screen was let go of. */
+  const letGo: number[] = [];
   const children: ReturnType<typeof fakeChild>[] = [];
   const machine: SupervisorMachine = {
     app: () => Promise.resolve(answer),
+    letGoOfScreen: () => {
+      letGo.push(stopped.length);
+    },
     menu: () => Promise.resolve({ broken: false, rows: [] }),
     now: () => fakeClock.ms,
     start: (_name, args) => {
@@ -58,7 +63,15 @@ function fakeMachine(answer: SupervisorAnswer) {
       return Promise.resolve();
     },
   };
-  return { children, clock: fakeClock, machine, started, stopped, waited };
+  return {
+    children,
+    clock: fakeClock,
+    letGo,
+    machine,
+    started,
+    stopped,
+    waited,
+  };
 }
 
 /** The answer `life app` gives, with the parts a test changes. */
@@ -93,6 +106,41 @@ test("the archive and the watcher run, and what the answer names is started once
   await supervisor.reconcile();
   await supervisor.reconcile();
   expect(started).toEqual([["archive"], ["watch"]]);
+});
+
+test("the screen is let go of at the start, and after each stop of the child that shows it", async () => {
+  const answer = answerOf({ supervised: [["watch"], ["gateway"]] });
+  const { letGo, machine, started } = fakeMachine(answer);
+  const supervisor = supervisorOf(machine);
+  expect(letGo).toEqual([0]);
+  await supervisor.reconcile();
+  // The watcher goes: nothing of the screen's.
+  answer.supervised = [["gateway"]];
+  await supervisor.reconcile();
+  expect(letGo).toEqual([0]);
+  answer.supervised = [];
+  await supervisor.reconcile();
+  expect(letGo).toEqual([0, 2]);
+  answer.supervised = [["gateway"]];
+  await supervisor.reconcile();
+  expect(started.length).toBe(3);
+  await supervisor.stop();
+  expect(letGo).toEqual([0, 2, 3]);
+});
+
+test("the screen is let go of even when Windows would not confirm the stop", async () => {
+  const { letGo, machine } = fakeMachine(
+    answerOf({ supervised: [["gateway"]] })
+  );
+  const supervisor = supervisorOf({
+    ...machine,
+    stop: () => {
+      throw new Error("taskkill failed");
+    },
+  });
+  await supervisor.reconcile();
+  await expect(supervisor.stop()).rejects.toThrow("taskkill failed");
+  expect(letGo).toEqual([0, 0]);
 });
 
 test("a child that stopped starts again after the delay, while it is still wanted", async () => {
@@ -135,6 +183,22 @@ function waitingMachine(answer: SupervisorAnswer) {
   };
   return { ...fake, told: () => told, waits };
 }
+
+test("Try again and a task that holds the gateway stopped let go of the screen after the stop, for that child alone", async () => {
+  const { letGo, machine, stopped } = fakeMachine(
+    answerOf({ supervised: [["gateway"], ["watch"]] })
+  );
+  const supervisor = supervisorOf(machine);
+  await supervisor.reconcile();
+  letGo.length = 0;
+  await supervisor.retry("watch");
+  expect(letGo).toEqual([]);
+  await supervisor.retry("gateway");
+  expect(stopped).toHaveLength(2);
+  expect(letGo).toEqual([2]);
+  await supervisor.whileStopped("gateway", () => Promise.resolve());
+  expect(letGo).toEqual([2, 3]);
+});
 
 test("a stopped helper is a failure until it starts again, and Try again starts it at once, once", async () => {
   const { children, machine, started, told, waits } = waitingMachine(

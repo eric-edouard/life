@@ -456,6 +456,23 @@ export const creditsDone = () =>
   aiIntegration()?.requirements.some((r) => r.kind === "credits" && r.done) ===
   true;
 
+/** Whether Life has an AI to keep until a new one is signed in: one that waits on him was never signed in, unless all
+ * it lacks is a balance nobody could read. */
+export const hasAiToKeep = () => {
+  const ai =
+    /** @type {{ requirements?: { isUnread?: boolean, kind: string }[], state?: string } | undefined} */ (
+      /** @type {unknown} */ (aiIntegration())
+    );
+  return (
+    started() &&
+    ai?.state !== "off" &&
+    (ai?.state !== "waiting_on_user" ||
+      ai.requirements?.some(
+        (r) => r.kind === "credits" && r.isUnread === true
+      ) === true)
+  );
+};
+
 /** Why Windows cannot show a phone pairing QR yet, as computed by the setup server (`phonePairProblemOf`). */
 export function phoneOriginProblem() {
   const { app } =

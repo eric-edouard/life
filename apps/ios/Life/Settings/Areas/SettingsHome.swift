@@ -33,7 +33,10 @@ struct SettingsHome: View {
                     repeating: GridItem(.flexible(), spacing: Metrics.Spacing.row),
                     count: size.isAccessibilitySize ? 1 : 2)
                 LazyVGrid(columns: columns, spacing: Metrics.Spacing.row) {
-                    tile(.interruptions, InterruptionLevel.now(in: view)?.title, isReading: isReading) {
+                    tile(
+                        .interruptions, InterruptionLevel.now(in: view)?.title, isReading: isReading,
+                        spoken: "The picture is an example"
+                    ) {
                         InterruptionsPicture(level: .now(in: view))
                     }
                     tile(.automation, automationTitle(view), isReading: isReading) {
@@ -105,7 +108,8 @@ struct SettingsHome: View {
 
     /// `now` is nil when unknown; while it is still being read, its line stays empty.
     private func tile<Picture: View>(
-        _ area: SettingsArea, _ now: String?, isReading: Bool, @ViewBuilder picture: () -> Picture
+        _ area: SettingsArea, _ now: String?, isReading: Bool, spoken: String? = nil,
+        @ViewBuilder picture: () -> Picture
     ) -> some View {
         let id = zoomID(scope, area.rawValue)
         let words = now ?? (isReading ? nil : "Unknown")
@@ -127,7 +131,7 @@ struct SettingsHome: View {
         .buttonStyle(SpringPressStyle(pressedScale: 0.97))
         .pageZoomSource(id)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel([area.title, words].compactMap(\.self).joined(separator: ", "))
+        .accessibilityLabel([area.title, words, spoken].compactMap(\.self).joined(separator: ", "))
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier(AID.settingsArea(area.rawValue))
     }
@@ -161,7 +165,8 @@ private struct InterruptionsPicture: View {
 
     var body: some View {
         let lit = level?.openness ?? 0
-        VStack(spacing: Metrics.Spacing.compact) {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.compact) {
+            Text("Example").font(.meta).foregroundStyle(Palette.muted)
             ForEach(Array(Self.examples.enumerated()), id: \.element) { index, words in
                 let isLit = index < lit
                 Text(words).font(isLit ? .metaStrong : .meta).foregroundStyle(isLit ? Palette.fg : Palette.muted)

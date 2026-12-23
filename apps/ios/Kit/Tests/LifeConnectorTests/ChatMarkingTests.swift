@@ -445,6 +445,43 @@ private func whatsappReads(notify: String?, readReceipts: Bool = false, typing: 
     #expect(life.signalChanges.withLock { $0.count } == 4)
 }
 
+/// Every network's switch of one signal is in one value: two switched quickly are sent one after the other, the second
+/// built on what Life kept of the first, never on what was only on its way (regression case
+/// settings-shared-value-lost-update).
+@Test(arguments: [true, false]) @MainActor func twoNetworksSwitchedQuicklyKeepBoth(isFirstKept: Bool) async throws {
+    let life = FakeLife()
+    let kept = Mutex<[String: Bool]>(["whatsapp": false, "telegram": false])
+    life.listed = { _ in
+        let text = try whatsappReads(notify: nil, readReceipts: kept.withLock { $0["whatsapp"] == true })
+        var list = try #require(try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any])
+        var reach = try #require(list["networkReach"] as? [[String: Any]])
+        var telegram = reach[0]
+        telegram["source"] = "telegram"
+        telegram["signals"] = ["readReceipts": kept.withLock { $0["telegram"] == true }, "typing": false]
+        reach.append(telegram)
+        list["networkReach"] = reach
+        return String(decoding: try JSONSerialization.data(withJSONObject: list), as: UTF8.self)
+    }
+    let first = Held<Void>()
+    let usual = life.signalChanged
+    life.signalChanged = { signal, sources in
+        if sources["telegram"] != true { try await first.wait() }
+        kept.withLock { $0 = sources }
+        return try await usual(signal, sources)
+    }
+    let list = messaging(life).list
+    await list.refresh()
+    let whatsapp = Task { await list.changeSignal(.readReceipts, on: true, source: "whatsapp") }
+    try await until { first.waiting == 1 }
+    let telegram = Task { await list.changeSignal(.readReceipts, on: true, source: "telegram") }
+    await Task.yield()
+    #expect(life.signalChanges.withLock { $0.count } == 1)
+    first.give(isFirstKept ? .success(()) : .failure(MCPError.refused("No")))
+    #expect(await whatsapp.value == isFirstKept)
+    #expect(await telegram.value)
+    #expect(kept.withLock { $0 } == ["whatsapp": isFirstKept, "telegram": true])
+}
+
 /// Case `notify-pick-yields-to-a-newer-read`: his pick shows until the read that carries its scope lands; past it,
 /// Life's word shows, so a change made elsewhere (another client, an ask) is never hidden behind his old pick.
 @Test @MainActor func notifyPickYieldsToANewerRead() async throws {

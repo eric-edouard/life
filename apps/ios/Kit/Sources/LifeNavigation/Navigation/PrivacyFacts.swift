@@ -83,6 +83,7 @@ public struct DataRecipient: Identifiable, Equatable, Sendable {
     ) -> (recipients: [DataRecipient], unknown: [String]) {
         var recipients = overview.map { ai($0) } ?? []
         var unknown = overview == nil ? ["your AI"] : []
+        if view.setting("agentService.scopes")?.isUnavailable == true { unknown.append("AI for some projects") }
         // One company is one recipient, whichever of his logins it works on.
         for id in otherAgents(view, agents) where !recipients.contains(where: { $0.id == id }) {
             let used = [overview?.askLife.instanceId, overview?.agents.instanceId]

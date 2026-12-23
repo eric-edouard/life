@@ -117,9 +117,8 @@ struct SourceSheet: View {
             return
         }
         guard let setting = settings.value?.setting("sources") else { return }
-        let items = setting.value.items.filter { $0 != .string(id) } + (isOn ? [.string(id)] : [])
-        Optional(door).change(setting, to: .list(items)) { confirmed in
-            write(setting, .list(items), confirmed: confirmed, then: next)
+        Optional(door).change(setting, to: setting.value.with(.string(id), isIn: isOn)) { confirmed in
+            write(setting, isIn: isOn, confirmed: confirmed, then: next)
         }
     }
 
@@ -131,7 +130,6 @@ struct SourceSheet: View {
             return
         }
         guard let setting = settings.value?.setting(HiddenSources.key) else { return }
-        let value = HiddenSources.after(HiddenSources.of(setting.value), id, isHidden: source.isHidden)
         door.open(
             .confirm(
                 .init(
@@ -140,16 +138,17 @@ struct SourceSheet: View {
                         ? "Your days, search, people and matters leave it out. Life keeps what it has, so Show in memory is instant; summaries about people and projects may still mention it."
                         : "Everything Life read from \(source.name) comes back into your days, search, people and matters.",
                     action: isHidden ? "Hide from memory" : "Show in memory", isDestructive: isHidden
-                ) { write(setting, value, confirmed: true, then: next) }))
+                ) { write(setting, isIn: isHidden, confirmed: true, then: next) }))
     }
 
-    private func write(_ setting: Setting, _ value: SettingValue, confirmed: Bool, then next: @escaping () -> Void) {
+    /// Every source shares these lists: only this one's place in it changes.
+    private func write(_ setting: Setting, isIn: Bool, confirmed: Bool, then next: @escaping () -> Void) {
         (isWriting, failure) = (true, nil)
         Task {
-            failure = await life.changeSetting(setting, to: value, confirmed: confirmed)
-            isWriting = false
+            let save = await life.changeSetting(setting, confirmed: confirmed) { $0.with(.string(id), isIn: isIn) }
+            (failure, isWriting) = (save.refusal, false)
             await life.refreshIntegrations()
-            if failure == nil { next() }
+            if save == .saved { next() }
         }
     }
 

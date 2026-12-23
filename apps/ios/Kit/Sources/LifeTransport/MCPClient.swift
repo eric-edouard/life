@@ -305,7 +305,7 @@ public struct MCPClient: Sendable {
         return try JSONDecoder.json().decode(SiteSignIn.MatchesAnswer.self, from: data)
     }
 
-    /// Settings → Vault 1Password status (`GET /vault/1password`). Never in `read_settings`.
+    /// Settings → Privacy → Saved logins 1Password status (`GET /vault/1password`). Never in `read_settings`.
     func readOnePasswordStatus() async throws -> VaultOnePassword.Status {
         let data = try await files(method: "GET", path: "vault/1password", body: nil, type: nil, timeout: 15)
         return try JSONDecoder.json().decode(VaultOnePassword.Status.self, from: data)

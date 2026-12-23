@@ -89,7 +89,7 @@ struct SpendingLimitPage: View {
             guard pending == nil else { return }
             (pending, failure) = (value, nil)
             Task {
-                failure = await life.changeSetting(setting, to: value, confirmed: confirmed)
+                failure = await life.changeSetting(setting, to: value, confirmed: confirmed).refusal
                 pending = nil
             }
         }

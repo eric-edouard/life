@@ -11,6 +11,7 @@ struct ComputerScreenKeys: View {
     var body: some View {
         VStack(spacing: Metrics.Spacing.s) {
             if !screen.canControl { lookOnly }
+            if view.isOutOfReach { outOfReach }
             HStack(spacing: Metrics.Spacing.s) {
                 if hands.isTyping { keys } else { Spacer() }
                 if screen.displays.count > 1 { displays }
@@ -31,12 +32,21 @@ struct ComputerScreenKeys: View {
 
     /// Accessibility is off on the computer: he sees it, and why his taps do nothing.
     private var lookOnly: some View {
+        note(
+            "To tap and type here, open System Settings on your computer, then Privacy & Security, then Accessibility, and turn on Life."
+        ) { RowButton(title: PhoneCopy.tryAgain) { view.open() } }
+    }
+
+    private var outOfReach: some View {
+        note("What’s in front runs as administrator. Windows lets it be used only at the computer itself.") {
+            EmptyView()
+        }
+    }
+
+    private func note(_ words: String, @ViewBuilder action: () -> some View) -> some View {
         HStack(spacing: Metrics.Spacing.m) {
-            Text(
-                "To tap and type here, open System Settings on your computer, then Privacy & Security, then Accessibility, and turn on Life."
-            )
-            .font(.line).foregroundStyle(Palette.fg)
-            RowButton(title: PhoneCopy.tryAgain) { view.open() }
+            Text(words).font(.line).foregroundStyle(Palette.fg)
+            action()
         }
         .padding(Metrics.Spacing.m)
         .barGlass(in: .rect(cornerRadius: Metrics.Radius.pill))
@@ -70,11 +80,15 @@ struct ComputerScreenKeys: View {
     private static let held: [(ComputerScreen.Modifier, String, String)] = [
         (.command, "⌘", "Command"), (.option, "⌥", "Option"), (.control, "⌃", "Control"), (.shift, "⇧", "Shift"),
     ]
+    private static let heldOnWindows: [(ComputerScreen.Modifier, String, String)] = [
+        (.control, "Ctrl", "Control"), (.option, "Alt", "Alt"), (.shift, "Shift", "Shift"),
+        (.command, "⊞", "Windows"),
+    ]
 
     private var keys: some View {
         ScrollView(.horizontal) {
             HStack(spacing: Metrics.Spacing.zero) {
-                ForEach(Self.held, id: \.0) { modifier, mark, label in
+                ForEach(screen.isWindows ? Self.heldOnWindows : Self.held, id: \.0) { modifier, mark, label in
                     let isHeld = hands.modifiers.contains(modifier)
                     key(mark, label, isHeld: isHeld) { hands.toggle(modifier) }
                         .accessibilityAddTraits(isHeld ? .isSelected : [])

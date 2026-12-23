@@ -118,13 +118,14 @@ struct ComputerSleepPage: View {
             (pending, failure) = (choice, nil)
             Task {
                 if never.value.isOn != isNever {
-                    failure = await life.changeSetting(never, to: .bool(isNever), confirmed: confirmed)
+                    failure = await life.changeSetting(never, to: .bool(isNever), confirmed: confirmed).refusal
                 }
                 // Read again: the first write's read may have changed it.
                 if failure == nil, !isNever, let keep = settings.value?.setting("agentService.keepAwake"),
                     keep.value.isOn != (choice == .whenIdle)
                 {
                     failure = await life.changeSetting(keep, to: .bool(choice == .whenIdle), confirmed: false)
+                        .refusal
                 }
                 pending = nil
             }

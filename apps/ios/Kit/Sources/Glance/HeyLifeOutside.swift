@@ -69,8 +69,15 @@ public struct HeyLifeOutside: Equatable, Sendable {
     public mutating func follow(_ ask: HeyLifeState?, sight: Sight = Sight(), now: Date) -> [Command] {
         guard let ask else { return stop() }
         guard ask.id == followed else {
+            // An older ask shows again once he cancels a newer one: its outcome is no news, unless work goes on for it.
+            let isOldNews = followed != nil && ask.isFinal && sight.isWorkRunning == false
+            let standsIn = mode == .notification
             (followed, dismissed, revived, sent, sentAt, endsAt, mode) = (ask.id, nil, nil, ask, now, nil, .starting)
             computers = nil
+            if isOldNews {
+                mode = .idle
+                return (standsIn ? [.clearNotification] : []) + [.endAll(except: ask.id)]
+            }
             return [.endAll(except: ask.id), .start(ask)]
         }
         if dismissed == ask.id {

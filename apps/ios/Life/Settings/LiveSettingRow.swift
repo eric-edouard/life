@@ -21,7 +21,8 @@ struct LiveSettingRow: View {
             showInfo: { door?.open(.settingInfo($0)) }, open: open
         )
         .disabled(life.isOutOfReach)
-        .onChange(of: setting.value) { pending = nil }
+        // An older pick landing while a newer one waits leaves the newer one shown.
+        .onChange(of: setting.value) { _, now in if now == pending { pending = nil } }
     }
 
     private func change(_ value: SettingValue) {
@@ -39,10 +40,10 @@ struct LiveSettingRow: View {
             door.change(setting, to: value) { confirmed in
                 (pending, failure) = (shown, nil)
                 Task {
-                    let refused = await life.changeSetting(setting, to: value, confirmed: confirmed)
+                    let save = await life.changeSetting(setting, to: value, confirmed: confirmed)
                     // A newer pick is on its way: this one's end says nothing about it.
-                    guard pending == nil || pending == shown else { return }
-                    (pending, failure) = (nil, refused)
+                    guard save != .passed, pending == nil || pending == shown else { return }
+                    (pending, failure) = (nil, save.refusal)
                 }
             }
         }

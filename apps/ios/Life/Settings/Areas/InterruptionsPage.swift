@@ -73,7 +73,7 @@ struct InterruptionsPage: View {
 
     private var lines: [Instruction] { instructionsRead.value?.groups.flatMap(\.lines) ?? [] }
 
-    private func heldWords(_ id: String) -> String? { instructionsRead.value?.instruction(id)?.ownWords }
+    private func heldWords(_ id: String) -> String? { instructionsRead.value?.line(id)?.ownWords }
 
     /// What it held yesterday when Life noted it, else the list says how it stands.
     private func detail(_ line: Instruction) -> String? {
@@ -87,11 +87,11 @@ struct InterruptionsPage: View {
         else { return }
         (pending, picked, failure) = (level, level, nil)
         Task {
-            let refused = await life.changeSetting(setting, to: .string(level.value), confirmed: false)
+            let save = await life.changeSetting(setting, to: .string(level.value), confirmed: false)
             // A newer pick is his answer now: this one's end says nothing about it.
-            guard picked == level else { return }
-            (pending, failure) = (nil, refused)
-            if refused != nil { picked = nil }
+            guard save != .passed, picked == level else { return }
+            (pending, failure) = (nil, save.refusal)
+            if save.refusal != nil { picked = nil }
         }
     }
 }

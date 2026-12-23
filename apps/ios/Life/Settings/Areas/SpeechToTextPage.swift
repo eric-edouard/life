@@ -132,9 +132,9 @@ private struct SpeechToTextContent: View {
     private func write(_ value: SettingValue, to setting: Setting, confirmed: Bool) {
         (isSaving, failure) = (true, nil)
         Task {
-            failure = await life.changeSetting(setting, to: value, confirmed: confirmed)
-            isSaving = false
-            if failure == nil { picked = nil }
+            let save = await life.changeSetting(setting, to: value, confirmed: confirmed)
+            (failure, isSaving) = (save.refusal, false)
+            if save == .saved { picked = nil }
         }
     }
 }

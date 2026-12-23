@@ -151,7 +151,7 @@ public protocol LifeAPI: Sendable {
     /// Sign in with one matched 1Password login (`POST /sign-in/1password`).
     func signInWithOnePassword(_ request: SiteSignIn.OnePasswordSignIn, for target: PairingTarget) async throws
         -> SiteSignIn.Answer
-    /// Settings → Vault 1Password status (`GET /vault/1password`).
+    /// Settings → Privacy → Saved logins 1Password status (`GET /vault/1password`).
     func readOnePasswordStatus() async throws -> VaultOnePassword.Status
     /// Connect a 1Password service account token (`POST /vault/1password/connect`).
     func connectOnePassword(_ connect: VaultOnePassword.Connect) async throws -> VaultOnePassword.Status

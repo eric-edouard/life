@@ -21,8 +21,8 @@ import { editDraftByHand } from "../../memory/needs-owner/hand-edit";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import { CONTEST_WAIT } from "../../memory/owner-requests/draft-contest";
 import { wroteSince } from "../../memory/owner-requests/draft-send";
-import { TURNED_AWAY } from "../../memory/owner-requests/owner-request-send";
 import { typedRequestOf } from "../../memory/owner-requests/request-submission";
+import { TURNED_AWAY } from "../../memory/owner-requests/send-outcome";
 import {
   Delivered,
   OWNER_REQUESTS,

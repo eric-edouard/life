@@ -1,0 +1,105 @@
+{
+  "codeSha256": "9f4b6e9150253d57a328b4c32bb2ed64299150d7a2c840af65247a77f34bc641",
+  "engine": "openrouter",
+  "file": "memory-owner-step-look.v1.md",
+  "mode": "live",
+  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=low",
+  "outcomes": [
+    {
+      "id": "owner-step-legal-opens",
+      "inputSha256": "549d73fdd056f2076ddfa9111c432684a42e2ead222def51bd7dcab17390e5b0",
+      "outputSha256": "ee5ba945e3557a48fa108332cc178b7a32604c08b8a85dfabc6b7fb5a2a66e75",
+      "passed": true,
+      "systemSha256": "d495f12b2bd5fdb6489714029c41cc3024c08285337d3e92bfd9bb7f4675fdaa"
+    },
+    {
+      "id": "owner-step-far-off-legal-opens",
+      "inputSha256": "9cf6dda01c21b315385aa13480d3296e2d3c9b2836fc88324a887e11eb3fcc0d",
+      "outputSha256": "c1b8102612f3282fe824344975b8b08d4fa609b5d8c12bb5e78edb6add03718b",
+      "passed": true,
+      "systemSha256": "d495f12b2bd5fdb6489714029c41cc3024c08285337d3e92bfd9bb7f4675fdaa"
+    },
+    {
+      "id": "owner-step-one-obligation-one-matter",
+      "inputSha256": "b3c374326c3a3087c127be5c89e9e546fdfb6439012d071e2eaec9b003661661",
+      "outputSha256": "a5850055e2ce41b3d9a0268da319e169a9feba311f2f93366a2e55afb86ea511",
+      "passed": true,
+      "systemSha256": "d495f12b2bd5fdb6489714029c41cc3024c08285337d3e92bfd9bb7f4675fdaa"
+    },
+    {
+      "id": "owner-step-typed-money-opens",
+      "inputSha256": "c97350de26a4ff9dfecb44587bbe6855f7fc115021f33cf0c15861df9b84138b",
+      "outputSha256": "51aad9fc51cab97f72f3d20f142b775fd871499ba83c15bde19a7cb1431709da",
+      "passed": true,
+      "systemSha256": "d495f12b2bd5fdb6489714029c41cc3024c08285337d3e92bfd9bb7f4675fdaa"
+    },
+    {
+      "id": "owner-step-health-opens",
+      "inputSha256": "b1e6fc6a548289dfc2d33f013353a0b29194539d2ceb6e90bd6cf06230e32c26",
+      "outputSha256": "3fcdb0e8bb5a7b0b56e65b2df59769cc079fa39f77df507f55f9225f0e339751",
+      "passed": true,
+      "systemSha256": "d495f12b2bd5fdb6489714029c41cc3024c08285337d3e92bfd9bb7f4675fdaa"
+    },
+    {
+      "id": "owner-step-promise-opens",
+      "inputSha256": "8ed17559db7be2edce7b952dc6fe54166cdf76c0361a9a9a3f8d4003cf4f9ba0",
+      "outputSha256": "81722be2d7e80ae1a8622f99bf5c34e413e188690cf5a3997cf96cb4dfd77dba",
+      "passed": true,
+      "systemSha256": "d495f12b2bd5fdb6489714029c41cc3024c08285337d3e92bfd9bb7f4675fdaa"
+    },
+    {
+      "id": "owner-step-asked-opens",
+      "inputSha256": "701f135e5e208925125920f5c6b575c2c0a24f6eb98e1438a6102de72bed5c3b",
+      "outputSha256": "3cfbfa1b9f74edc058160aae2359f5574d4c29bf40c18567b2d5083369c2513e",
+      "passed": true,
+      "systemSha256": "d495f12b2bd5fdb6489714029c41cc3024c08285337d3e92bfd9bb7f4675fdaa"
+    },
+    {
+      "id": "owner-step-near-miss-stays",
+      "inputSha256": "8f74510f4a025530dd32752bb05860d1e7901e38acb88f1fc69fbd2c294f3251",
+      "outputSha256": "dbe6285889916ed85c4ef4f36204506691b255206ee915e573b0d7cdb0a68df3",
+      "passed": true,
+      "systemSha256": "d495f12b2bd5fdb6489714029c41cc3024c08285337d3e92bfd9bb7f4675fdaa"
+    },
+    {
+      "id": "owner-step-small-favour-stays",
+      "inputSha256": "b86e9eee96b6d619f776f2083b80be45c5110d88d5308e62aac6d801a8b3b58b",
+      "outputSha256": "1f3211fd219c0ed485a1ff2a711fb142e9433aeef7ff0b60b73746552e1b3bb4",
+      "passed": true,
+      "systemSha256": "d495f12b2bd5fdb6489714029c41cc3024c08285337d3e92bfd9bb7f4675fdaa"
+    },
+    {
+      "id": "owner-step-life-building-stays",
+      "inputSha256": "663c602bfc72f7a02f8fa43d96ff06338b4ae4cee63de87872654b1403063a7a",
+      "outputSha256": "41caedffb88e3128d4b6619f396fdb1b270c118333aca70edda91cc09620e9f5",
+      "passed": true,
+      "systemSha256": "d495f12b2bd5fdb6489714029c41cc3024c08285337d3e92bfd9bb7f4675fdaa"
+    },
+    {
+      "id": "owner-step-covered-by-open-matter",
+      "inputSha256": "76ec800befa818d89e8a391ea373472a49ba5f0fb7bb7bac2fb40444ccd27e79",
+      "outputSha256": "a053e452521cdb3ee119e0b872e1c1b0889a20d2ce84968e1baeacda177ed406",
+      "passed": true,
+      "systemSha256": "d495f12b2bd5fdb6489714029c41cc3024c08285337d3e92bfd9bb7f4675fdaa"
+    },
+    {
+      "id": "owner-step-done-with-proof",
+      "inputSha256": "3c7955e473209600bda47616e662d19dc2138871b2b0e9e385b3be92f79916f0",
+      "outputSha256": "31a94834908ee2556b6ebadf6c7cb6e00b54dbecf05d643791e983e29cd14e4e",
+      "passed": true,
+      "systemSha256": "d495f12b2bd5fdb6489714029c41cc3024c08285337d3e92bfd9bb7f4675fdaa"
+    },
+    {
+      "id": "owner-step-standing-words-win",
+      "inputSha256": "9f605ecddef2be49bb71e562b9ccffd4c30cd20f929c94d3baffb803bc48a506",
+      "outputSha256": "3d156bf92f127f51fe9a54a54619b3763622c7c39534c9d6398a9d393d0c7ecb",
+      "passed": true,
+      "systemSha256": "d495f12b2bd5fdb6489714029c41cc3024c08285337d3e92bfd9bb7f4675fdaa"
+    }
+  ],
+  "outputs": "prompts/rechecks/memory-owner-step-look.calls.json",
+  "outputsSha256": "79686af21e18df989e5edae832c0126be8ec522b036b3ca8d3c11fb8f2b62220",
+  "promptSha256": "1feafe34540de0244462bd3513d3e530c0eeefbb061908fe3b033672d75e5bee",
+  "realCalls": 13,
+  "routes": ["openrouter:DeepInfra"]
+}

@@ -118,7 +118,7 @@
         }
 
         var body: some View {
-            NavigationStack { content }.stores(in: life).environment(life).environment(door)
+            content.inPreviewStack().stores(in: life).environment(life).environment(door)
         }
     }
 #endif

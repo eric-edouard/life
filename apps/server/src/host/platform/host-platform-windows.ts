@@ -16,6 +16,7 @@ import type { HostPlatform } from "./host-platform-contract";
 import { MAC_JOBS } from "./launchd-mac";
 import { hasPhoneLink } from "./phone-link";
 import { WINDOWS_POWER } from "./power-windows";
+import { readIsLockedOnWindows, screenHelperOnWindows } from "./screen-windows";
 import {
   hasSpeechBundle,
   installedSpeech,
@@ -67,7 +68,6 @@ export const WINDOWS_HOST: HostPlatform = {
   importsRecordings: false,
   phoneNeedsReachableAddress: true,
   runsEmbedder: false,
-  showsScreenToPhone: false,
   signsInToSites: false,
   unlocksFromPhone: false,
   watcherClearsParkedUpdate: false,
@@ -101,6 +101,7 @@ export const WINDOWS_HOST: HostPlatform = {
   readBackupPassword: () => Promise.resolve(undefined),
   readClipboard: () => Promise.resolve(""),
   readComputer: readComputerOnWindows,
+  readIsLocked: readIsLockedOnWindows,
   resources: (helpers) => join(helpers, "resources"),
   resticPlatform: "win32",
   runChild: (binary, args, env) =>
@@ -111,6 +112,7 @@ export const WINDOWS_HOST: HostPlatform = {
       windowsHide: true,
     }).exited,
   sampleResources: false,
+  screenHelper: screenHelperOnWindows,
   sectionTitle: (id, title) => (id === "host" ? "Your computer" : title),
   // Bridges don't run on Windows (`bridges: false`): nothing asks it for a sign-in's paste.
   setTerminalEcho: () => undefined,

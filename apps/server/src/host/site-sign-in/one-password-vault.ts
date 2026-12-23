@@ -98,7 +98,7 @@ const readOnePasswordConnection = (): OnePasswordConnection | undefined => {
 };
 
 /**
- * Status for Settings → Vault (`GET /vault/1password`): whether `op` is found and supported, its version, whether a
+ * Status for Settings → Privacy → Saved logins (`GET /vault/1password`): whether `op` is found and supported, its version, whether a
  * service account is connected, and the connected vault's name. Never returns the token and never appears in `read_settings`.
  */
 const readOnePasswordStatus = async (

@@ -43,11 +43,11 @@ import SwiftUI
             guard !self.isBusy else { return }
             self.isBusy = true
             Task {
-                let failure = await life.changeSetting(setting, to: value, confirmed: confirmed)
+                let save = await life.changeSetting(setting, to: value, confirmed: confirmed)
                 self.isBusy = false
                 Motion.animate {
-                    self.failure = failure
-                    if failure == nil { done() }
+                    self.failure = save.refusal
+                    if save == .saved { done() }
                 }
             }
         }

@@ -1,3 +1,4 @@
+import LifeNavigation
 import LifeUI
 import SwiftUI
 

@@ -304,7 +304,7 @@ left out is in `docs/voice/research/omi.md`; anyone working on it reads that fil
 - For 3.0.21 with legacy INFO, Life requests at most 36 records at once on the same connection. It uses
   the first batch size from [Omi's app](https://github.com/BasedHardware/omi/blob/2e3b4db5adacd03b7d601bc87a8f2af260405886/app/lib/services/wals/legacy_ring_windows.dart).
   The full reply and the phone's durable receipts must agree before the next request. No STOP for a slow
-  write. Settings → Diagnostics shows local batch counts, the last interruption and command error since launch.
+  write. Settings → Phone → More → Diagnostics shows local batch counts, the last interruption and command error since launch.
   The phone sends none of these counters. The connection still interrupts new recording on this firmware.
 - While the Pendant screen is active, an incomplete read gets one quick retry per advancing page. Life waits
   at least five seconds off the link before reconnecting. A repeated gap waits for Sync now or the usual

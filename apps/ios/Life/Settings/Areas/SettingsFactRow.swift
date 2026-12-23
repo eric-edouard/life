@@ -106,17 +106,18 @@ struct SettingsLiveSwitch: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(AID.settingsRow(setting.key))
-        .onChange(of: setting.value) { pending = nil }
+        // An older pick landing while a newer one waits leaves the newer one shown.
+        .onChange(of: setting.value) { _, now in if now.isOn == pending { pending = nil } }
     }
 
     private func change(_ isOn: Bool) {
         door.change(setting, to: .bool(isOn)) { confirmed in
             (pending, failure) = (isOn, nil)
             Task {
-                let refused = await life.changeSetting(setting, to: .bool(isOn), confirmed: confirmed)
-                // A newer flip is on its way: this one's end says nothing about it.
-                guard pending == nil || pending == isOn else { return }
-                (pending, failure) = (nil, refused)
+                let save = await life.changeSetting(setting, to: .bool(isOn), confirmed: confirmed)
+                // A newer pick is on its way: this one's end says nothing about it.
+                guard save != .passed, pending == nil || pending == isOn else { return }
+                (pending, failure) = (nil, save.refusal)
             }
         }
     }

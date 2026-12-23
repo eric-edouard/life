@@ -15,7 +15,7 @@
                 life.settings.apply(.succeeded(view, .now))
             }
             let capture = CaptureStore.preview(.healthyRecording)
-            return NavigationStack { self }
+            return inPreviewStack()
                 .stores(in: life)
                 .environment(life)
                 .environment(OutsideThreadDoor())

@@ -343,7 +343,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   connector (`connector.off: true`).
 - To his own paired iPhone, over that same encrypted link alone, only while he has it open there: his computer's screen
   (`GET /computer-screen`, `host/http/computer-screen-routes.ts`; below). Nobody else gets it, and nothing keeps it. Off:
-  close it, Stop in the menu bar, or turn off Screen Recording for Life in System Settings.
+  close it, Stop in the menu bar (on Windows, on the iPhone icon by the clock), or turn off Screen Recording for Life in
+  System Settings (Windows has no such switch).
 - For the web address (`host/http/web-address.ts`), from the first phone pairing on, with the connector on; off with
   the connector (`connector.off: true`):
   - to the web relay (`relay.hostedbyme.app`, run by Life's developer, through the iroh relay above): this Mac's id, its
@@ -698,10 +699,13 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   pinned code from GitHub, once, at the voice server's setup. Each pinned file is checked against its sha256. The
   bridges' homeserver, through uv (`homeserverInstallStepsOf`, `host/bridges/bridges.ts`), when he adds his first
   messaging network: uv's own Python, once, from releases.astral.sh (Astral's mirror of python-build-standalone),
-  falling back to its GitHub release (`github.com`) only when the mirror fails, and Synapse
-  with its packages from PyPI (`pypi.org`, `files.pythonhosted.org`) when missing, pinned for new installs. Existing homeservers keep their version, never the system's Python. Off: no messaging network added.
+  falling back to its GitHub release (`github.com`) only when the mirror fails, and the ready-built packages Synapse
+  needs from PyPI (`pypi.org`, `files.pythonhosted.org`) when missing. Synapse itself comes inside Life.app, pinned for new
+  installs: PyPI is asked about its name too, and serves none of it. Existing homeservers keep their version, never the system's Python. Off: no messaging network added.
   Building Life from source downloads its pinned tools from their GitHub releases and git's source from
-  `cdn.kernel.org`, each checked the same way.
+  `cdn.kernel.org`, each checked the same way. The bridges' homeserver is built from its source on
+  `files.pythonhosted.org` with Rust from `static.rust-lang.org`, checked the same way, and the Rust packages its
+  lock file names from `crates.io` (`index.crates.io`, `static.crates.io`), checked against that file.
   Building the embedded T3 server (`scripts/packaging/embedded-t3-build.ts`, a developer's build, never on his Mac
   at run time) downloads T3's pinned source from `codeload.github.com`, Node from `nodejs.org` and pnpm with T3's
   locked packages from `registry.npmjs.org`, each checked against its pinned digest; they see the build machine's IP
@@ -784,6 +788,10 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   sign with Stop is in the menu bar for exactly as long. Screen, taps and words are never stored, logged or shown to a model: one
   `owner-changes.jsonl` line says when and how long. An agent on a full turn already runs as him on this Mac, so Life.app's
   two grants may reach what it starts: it can do whatever those permissions allow, with or without this.
+  On Windows (`life-screen.exe` beside `life.exe`, `apps/windows-screen`) no grant exists to ask for: any program of his may
+  read the screen and send input, Life's only to his phone, while he watches. Windows draws its own capture border around
+  the display for as long, beside Life's icon with Stop. It drops input for an app running as administrator and for its
+  own administrator prompt, and Life asks for no way around that. A locked session, or one Windows does not answer for, is neither shown nor touched.
 - The connector's `save_owner_words_to_memory` appends his verbatim words to the memory. Only the owner's token may call it (an agent's is
   refused), but a page or message a chat client reads could steer it into calling it. The worst case is a wrong fact in
   the memory, undone by a correction.

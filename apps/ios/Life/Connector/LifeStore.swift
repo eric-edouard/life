@@ -80,7 +80,7 @@ final class LifeStore {
         get { instructionsStore[""] }
         set { instructionsStore.replace(newValue) }
     }
-    /// His registered agents (`read_registered_agents`), for Settings → Agents.
+    /// His registered agents (`read_registered_agents`), for Settings → Automation.
     let agentsStore: ReadStore<RegisteredAgents>
     var agents: ReadState<RegisteredAgents> {
         get { agentsStore[""] }
@@ -93,7 +93,7 @@ final class LifeStore {
         set { agentWorkStore.replace(newValue) }
     }
     /// His setting changes on their way, one at a time for each setting.
-    @ObservationIgnored let settingTurns = NewestInTurn()
+    @ObservationIgnored let settingSaves = SettingSaves()
     /// His act on an AI account is on its way: no second one starts, wherever he tries.
     var isActingOnAIAccount = false
     /// Everyone the reads name, and their pictures.
@@ -527,7 +527,10 @@ final class LifeStore {
 
     private static let settingsKey = "read_settings"
 
-    func refreshSettings() async {
+    func refreshSettings() async { _ = await rereadSettings() }
+
+    /// The settings read again; false when Life didn't answer, so what is held may be old.
+    func rereadSettings() async -> Bool {
         await read(
             settingsStore,
             keep: {
@@ -536,7 +539,7 @@ final class LifeStore {
             }
         ) { [api] in
             try await api.readSettings(ifNot: $0)
-        }
+        } == .succeeded
     }
 
     func refreshInstructions() async {
