@@ -348,7 +348,8 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   its room ("Translating…"). A voice message is its words, lit as they are heard; a tap on one
   plays from it. A photo or video with no words is the picture alone, never its file's name; what Life can't show says
   what it is and opens the chat's own app. Its bar opens each of its networks' own app, by its mark alone, and the name takes all the room up to them; in a merged chat a small mark shows where the network
-  changes. Its head opens the chat's info sheet (faces, name and network, the network's trouble,
+  changes. Its head opens who he is talking to, the person's or the organization's page, whose last row, "Chat settings", opens
+  the chat's info sheet; a group's, or someone's Life doesn't know, opens that sheet at once (faces, name and network, the network's trouble,
   and under "Only in Life" its draft notifications for this chat and, on a 1:1, for that person (Default, On, Quiet,
   Off), then Pin, Mute, Archive, Unread and "Show hidden messages"). The Messaging tab's badge counts his
   chats with unread, read while Life is in front too; while Messaging is in front one held poll keeps the list and the

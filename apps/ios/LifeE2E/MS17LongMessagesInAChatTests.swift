@@ -60,6 +60,22 @@ import XCTest
         standsAtItsNewest(newest)
     }
 
+    /// A tap on who he is talking to opens their page, and the chat's own settings are its last row.
+    internal func testTheHeadOpensTheirPage() {
+        launch("MS17")
+        openTheChat()
+        standsAtItsNewest(kept)
+        let head: XCUIElement = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Ben, ")).firstMatch
+        appears(head, "the chat's head")
+        head.tap()
+        let settings: XCUIElement =
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Chat settings")).firstMatch
+        appears(settings, "their page, with the chat's settings")
+        for _ in 0..<4 where !settings.isHittable { app.swipeUp() }
+        settings.tap()
+        appears(text("Show hidden messages"), "the chat's info")
+    }
+
     /// The way his chats open: the newest messages were read ahead, then the page's own read lands over them, with
     /// messages in another language among them. Filmed: nothing on screen may move.
     internal func testNothingMovesWhenTheWholePageLandsOverTheReadAhead() {

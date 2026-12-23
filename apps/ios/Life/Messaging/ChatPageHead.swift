@@ -3,8 +3,8 @@ import LifeUI
 import SwiftUI
 
 /// Who a chat is with, in the bar's own glass: the face concentric with the capsule's edge, then the name; a tap opens
-/// the chat's info. Its size comes from the name alone: a face, a read or someone typing changes what is in it, never
-/// how big it is.
+/// their page (a group's, the chat's info). Its size comes from the name alone: a face, a read or someone typing
+/// changes what is in it, never how big it is.
 struct ChatPageHead: View {
     let faces: [ChatFace]
     let name: String
@@ -15,7 +15,9 @@ struct ChatPageHead: View {
     internal var typingNames: [String] = []
     /// Its networks' own chats in their own apps, the bar's trailing buttons (`ChatPageBar`).
     var opens: [ChatNetworkOpen] = []
-    var openInfo: () -> Void = {}
+    /// A tap opens a person's or an organization's page, not the chat's info.
+    var hasPage = false
+    var tap: () -> Void = {}
     /// The widest its name runs: what the bar has left (`ChatPageBar`).
     var wordsRoom = firstWords
 
@@ -35,7 +37,7 @@ struct ChatPageHead: View {
     }
 
     var body: some View {
-        Button(action: openInfo) {
+        Button(action: tap) {
             HStack(spacing: Metrics.Spacing.s) {
                 HeadFace(faces: faces, name: name, size: Self.face)
                 words
@@ -55,7 +57,7 @@ struct ChatPageHead: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spoken)
         .accessibilityAddTraits(.isButton)
-        .accessibilityHint("Shows the chat’s details")
+        .accessibilityHint(hasPage ? "Opens their page" : "Shows the chat’s details")
     }
 
     private var spoken: String {
