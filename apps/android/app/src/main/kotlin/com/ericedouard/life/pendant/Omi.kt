@@ -23,6 +23,10 @@ object OmiGatt {
     /** One byte: 1 charging, 0 not (`transport.c`). */
     val charging: UUID = UUID.fromString("19B10013-E8F2-537E-4F6C-D104768A1214")
 
+    val deviceInformation: UUID = UUID.fromString("0000180A-0000-1000-8000-00805F9B34FB")
+    val firmwareRevision: UUID = UUID.fromString("00002A26-0000-1000-8000-00805F9B34FB")
+    val modelNumber: UUID = UUID.fromString("00002A24-0000-1000-8000-00805F9B34FB")
+
     /** Epoch seconds, a little-endian UInt32. The ring writes nothing until the clock is set. */
     val timeWrite: UUID = UUID.fromString("19B10031-E8F2-537E-4F6C-D104768A1214")
 }
@@ -160,6 +164,9 @@ sealed interface OmiNotification {
  * server places and decodes it. */
 object OmiRecord {
     const val SIZE = 444
+
+    /** About the audio one holds: 5 frames of 20 ms, at the Omi's 32 kbps. For words on screen, never for a place in time. */
+    const val MILLIS = 100L
 }
 
 /** Rebuilds whole records from data notifications that split them anywhere. One per read: `begin` at its start. */

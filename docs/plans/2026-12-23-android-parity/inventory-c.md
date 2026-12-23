@@ -41,7 +41,7 @@ equivalents come from platform knowledge, not a docs check: confirm each API aga
 | C19 | An unreadable page becomes a known gap and does not block the rest | `Kit/SourceStore/StorageIncident.swift` | | partial: Omi records pass raw | Same rule for Limitless pages | |
 | C20 | Sets the pendant's clock on connect | `DrainCoordinator.swift`, `Kit/PendantProtocol/Omi.swift` | | present for Omi, missing for Limitless | Same | |
 | C21 | Keeps recording safe with the app closed, after a reboot and after coming back in range | `CaptureStore.swift`, `Kit/Capture/CoreBluetoothTransport.swift` | | present in code: one service holds the link; a phone with an Omi must show it | `connectedDevice` foreground service plus Companion Device presence | |
-| C22 | "Sync now", and pull to refresh | `PendantScreen.swift`, `Life/Sync/SyncStore.swift` | uploads | partial: Start and Stop only, a copy every 5 minutes | Button and pull to refresh | |
+| C22 | "Sync now", and pull to refresh | `PendantScreen.swift`, `Life/Sync/SyncStore.swift` | uploads | present: the button and the pull copy and upload at once | `NextCopy.kt` | |
 | C23 | Lets an old Omi go after a drain so it keeps recording | `DrainCoordinator+Drain.swift` (`letGo`) | | present: only while the ring says it needs it | Keep below 3.0.24, change for C24 | |
 | C24 | Streams an Omi live on custody firmware, with its own card still the only saved copy | `Kit/Capture/DrainCoordinator+OmiLive.swift` | | missing | Subscribe after a granted `CUSTODY_ENABLE` | |
 | C25 | Streams an Omi live on 3.0.20 to 3.0.22, saved on the phone before anything hears it | same | pages, separate life | missing | Separate life in the outbox | |
@@ -52,20 +52,20 @@ equivalents come from platform knowledge, not a docs check: confirm each API aga
 
 | Id | Feature | iOS source | Calls | Now | Android way | iPhone assumption |
 | --- | --- | --- | --- | --- | --- | --- |
-| C28 | One plain status: recording since, paused, syncing %, out of range, full, no pendant | `PendantView.swift`, `Kit/Incidents` | | partial: text status and queue | Compose screen, state flow from the service | |
-| C29 | Catch-up bar with time left | `PendantView.swift`, `Kit/Upload/CatchUpProgress.swift` | | missing | Progress indicator | |
-| C30 | Battery %, charging, and low warning | `Kit/Capture/CaptureStatus+Battery.swift` | | missing | 0x2A19, Omi charging characteristic | |
-| C31 | Battery time left, learned from this pendant | `Kit/SourceStore/BatteryLife.swift` | | missing | Same store | |
-| C32 | Pause and resume recording (Limitless), shown done only when the pendant confirms | `Kit/Capture/RecordingControl.swift` | | missing | Switch with a pending state | |
+| C28 | One plain status: recording since, paused, syncing %, out of range, full, no pendant | `PendantView.swift`, `Kit/Incidents` | | present for Omi: recording since and paused are the Limitless Pendant’s, an Omi says neither | `PendantReading.kt` | |
+| C29 | Catch-up bar with time left | `PendantView.swift`, `Kit/Upload/CatchUpProgress.swift` | | present | `CatchUp.kt` | |
+| C30 | Battery %, charging, and low warning | `Kit/Capture/CaptureStatus+Battery.swift` | | present: shown with its time once it is old | `OmiCopies.kt`, `PendantSheet.kt` | |
+| C31 | Battery time left, learned from this pendant | `Kit/SourceStore/BatteryLife.swift` | | present: learned while the phone keeps reading it | `BatteryLife.kt` | |
+| C32 | Pause and resume recording (Limitless), shown done only when the pendant confirms | `Kit/Capture/RecordingControl.swift` | | missing: an Omi has no pause; it comes with the Limitless Pendant’s link (C15) | Switch with a pending state | |
 | C33 | Sound's journey: pendant, phone, computer, with where it is stuck | `Life/Pendant/SoundJourneyView.swift`, `Kit/Upload/SoundJourney.swift` | `GET /sources/{id}/ingest` | partial: last upload and queue | Same three steps | |
-| C34 | Each problem as a card: what it means, what to do, a fix button | `CaptureCondition+Copy.swift` | | partial: a few error lines | Cards, about 24 conditions | |
+| C34 | Each problem as a card: what it means, what to do, a fix button | `CaptureCondition+Copy.swift` | | present for what an Omi can say | `PendantProblem` in `PendantReading.kt` | |
 | C35 | "Just heard": the newest words and who said them, live | `LatestTurnsView.swift` | `GET /turns/latest` every 2 s | missing | List while on screen | |
 | C36 | "Maybe you" can be confirmed from that list by playing the clip | `OwnerVoiceConfirmControl.swift` | `POST /owner-voice/candidates`, `/confirm`, `GET /owner-voice/clip` | missing | Inline player | |
 | C37 | Light guide for each model, animated, still under reduced motion | `LightGuide.swift`, `Kit/Incidents/PendantLight.swift` | | missing | Compose animation, honours the animator setting | |
 | C38 | Pendant light brightness | `Kit/Capture/LightBrightness.swift`, `Life/Settings/Areas/PendantPage.swift` | `change_setting` `phone.pendantLight` | missing | Slider, written on connect | |
-| C39 | Shows the Omi's firmware, and why wireless updates are off on 3.0.20 and 3.0.21 | `PendantScreen.swift` | | missing | Read 0x2A26 and 0x2A24 | |
-| C40 | Warns when the Omi's firmware can lose audio mid-delivery | `OmiCustodyCard` | | missing | Card | |
-| C41 | Live status while the screen is open, slower in battery saver | `DrainCoordinator.swift` (`watchLive`) | | missing | `PowerManager.isPowerSaveMode` | |
+| C39 | Shows the Omi's firmware, and why wireless updates are off on 3.0.20 and 3.0.21 | `PendantScreen.swift` | | present | `OmiFirmware.kt`, `PendantSheet.kt` | |
+| C40 | Warns when the Omi's firmware can lose audio mid-delivery | `OmiCustodyCard` | | present: said while a backlog is copied | `PendantSheet.kt` | |
+| C41 | Live status while the screen is open, slower in battery saver | `DrainCoordinator.swift` (`watchLive`) | | present for an Omi the phone holds: every 10 s, 30 s in battery saver; one it must let go of is not connected to more often | `NextCopy.kt` | |
 | C42 | Encrypted audio waits for "Accept as a gap" with a confirm | `IncidentCards.swift` | | missing | Card and dialog | |
 | C43 | Pendant settings: speech to text, voice, names, words, alerts, light guide, replace | `PendantPage.swift`, `PendantMorePage.swift` | `read_settings`, `change_setting` | missing | Settings screens (shared with inventory B) | |
 
@@ -148,7 +148,7 @@ equivalents come from platform knowledge, not a docs check: confirm each API aga
 | C96 | Pendant battery low, at a chosen level, once per discharge | same | | partial: at the level kept in Life, off included; no choice on this phone yet | same channel | |
 | C97 | Paused or resumed on the pendant itself, never for changes made in the app | `Kit/Incidents/PendantChanges.swift` | | Limitless only: an Omi never says it paused or stopped | same | |
 | C98 | Disconnected for 10 min, and back, with how much is left to copy | same | | present for Omi | same | |
-| C99 | Alerts clear themselves once fixed, and open the Pendant screen | `IncidentNotifier.swift`, `Wire/NotificationRoute.swift` | | partial: clear themselves, open the app and not yet the Pendant screen | Cancel by id, deep link | |
+| C99 | Alerts clear themselves once fixed, and open the Pendant screen | `IncidentNotifier.swift`, `Wire/NotificationRoute.swift` | | present | `pendantPage` in `SystemPendantNotices.kt` | |
 
 ## 9. Push notifications
 
