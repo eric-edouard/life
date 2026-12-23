@@ -435,7 +435,8 @@ struct ThreadView: View {
             let above = visibleHeight > 0 ? Int(scrollOffset.top / visibleHeight) : 0
             let scrolledFarUp = visibleHeight > 0 && distanceFromBottom > visibleHeight
             return ScrollMetrics(
-                isAtBottom: atBottom, screensAbove: above, viewportHeight: visibleHeight, isScrolledFarUp: scrolledFarUp)
+                isAtBottom: atBottom, screensAbove: above, viewportHeight: visibleHeight, isScrolledFarUp: scrolledFarUp
+            )
         } action: { _, metrics in
             screensAbove = metrics.screensAbove
             viewportHeight = metrics.viewportHeight
@@ -460,7 +461,7 @@ struct ThreadView: View {
                 if phase == .idle {
                     scrollState.settleScrollIdle()
                     // Back at the bottom: the older turns he scrolled through leave the memory.
-                    if scrollState.anchorsBottomOnSizeChanges {
+                    if scrollState.anchorsBottomOnSizeChanges, scrollState.isAtBottom {
                         firstDrawnTurn = lines.suffix(Self.drawnTurns).first?.turnID
                     }
                 }
@@ -483,7 +484,9 @@ struct ThreadView: View {
                 scrollToPinnedTurn(id)
                 thread.scroll.clear(jump.token)
             case .entry(let id):
-                if lines[..<first].contains(where: { $0.turnID == id }) { firstDrawnTurn = id }
+                if let target = lines[..<first].firstIndex(where: { $0.turnID == id }) {
+                    firstDrawnTurn = lines[max(0, target - Self.drawnTurns)].turnID
+                }
                 jumpToEntry(id, token: jump.token)
             }
         }
