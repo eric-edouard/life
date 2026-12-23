@@ -192,21 +192,6 @@ export const metadataRuns = async (fixture: Fixture): Promise<Runs> => {
 // Holdings answer an exact count of all stored items, not a routine intake/wake window. Keep their metadata-only
 // aggregate scans explicit. The newest readers, in contrast, must seek through an existing index.
 export const METADATA_BASELINE: Record<string, Record<string, number>> = {
-  // The bridged networks share one archive and one reader, so one more network is no new row.
-  ...Object.fromEntries(
-    NETWORKS.filter((n) => n.name !== "whatsapp").flatMap(
-      ({ name }): [string, Record<string, number>][] => [
-        [
-          `${name}.holding`,
-          {
-            [`${name}.holding: SCAN messages USING COVERING INDEX messages_by_at`]: 1,
-          },
-        ],
-        [`${name}.newest`, {}],
-        [`${name}.pictures`, {}],
-      ]
-    )
-  ),
   "apple-health.holding": {
     "apple-health.holding: SCAN measurements USING COVERING INDEX measurements_start": 1,
   },
@@ -253,3 +238,24 @@ export const METADATA_BASELINE: Record<string, Record<string, number>> = {
   "whatsapp.pictures": {},
   "whatsapp.shownNameOf": {},
 };
+
+/** Each bridged network's metadata reads: they share one archive and one reader, so one more network is no new row. */
+const BRIDGED_METADATA_BASELINE: Record<string, Record<string, number>> = {
+  holding: { "SCAN messages USING COVERING INDEX messages_by_at": 1 },
+  newest: {},
+  pictures: {},
+};
+export const bridgedMetadataPlans = () =>
+  Object.fromEntries(
+    NETWORKS.filter((n) => n.name !== "whatsapp").flatMap(({ name }) =>
+      Object.entries(BRIDGED_METADATA_BASELINE).map(([member, plans]) => [
+        `${name}.${member}`,
+        Object.fromEntries(
+          Object.entries(plans).map(([plan, times]) => [
+            `${name}.${member}: ${plan}`,
+            times,
+          ])
+        ),
+      ])
+    )
+  );

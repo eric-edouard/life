@@ -84,7 +84,11 @@ import {
 } from "@life/server/src/test-data/store-fixtures";
 
 import { testWorkspace } from "../shared/test-workspace";
-import { METADATA_BASELINE, metadataRuns } from "./source-metadata-query-plans";
+import {
+  METADATA_BASELINE,
+  bridgedMetadataPlans,
+  metadataRuns,
+} from "./source-metadata-query-plans";
 
 const SINCE = new Date("2026-12-01T00:00:00Z");
 const BEFORE = new Date("2026-12-02T00:00:00Z");
@@ -104,6 +108,7 @@ const READ_PATHS: Record<
   CodeMembers<Descriptor>,
   "plan" | "messaging" | `no: ${string}`
 > = {
+  activity: "no: the source's words in Activity",
   backgroundSync: "no: Apple Health's upload sync, a writer",
   bridge: "no: the network's terms",
   callsWith: "plan",
@@ -170,19 +175,28 @@ const NON_SQLITE: SourceName[] = [
 const BRIDGED: readonly Network[] = NETWORKS.filter(
   (n) => n.name !== "whatsapp"
 );
-/** What one bridged network's reads may cost: they share one reader, so one more network is no new row. */
-const bridgedPlansOf = ({ callOf, name }: Network) => ({
-  [`${name}.incoming`]: {
-    [`${name}.incoming: CORRELATED SCALAR SUBQUERY 1`]: 1,
-  },
-  [`${name}.messageAt`]: {},
-  [`${name}.read`]: { [`${name}.read: CORRELATED SCALAR SUBQUERY 6`]: 1 },
-  ...(callOf ? { [`${name}.readEnded`]: {} } : {}),
-});
+/** What each bridged network's reads may cost: they share one reader, so one more network is no new row. */
+const BRIDGED_BASELINE: Record<string, Record<string, number>> = {
+  incoming: { "CORRELATED SCALAR SUBQUERY 1": 1 },
+  messageAt: {},
+  read: { "CORRELATED SCALAR SUBQUERY 6": 1 },
+  readEnded: {},
+};
+const bridgedPlansOf = ({ callOf, name }: Network) =>
+  Object.fromEntries(
+    Object.entries(BRIDGED_BASELINE)
+      .filter(([member]) => member !== "readEnded" || callOf !== undefined)
+      .map(([member, plans]) => [
+        `${name}.${member}`,
+        Object.fromEntries(
+          Object.entries(plans).map(([plan, times]) => [
+            `${name}.${member}: ${plan}`,
+            times,
+          ])
+        ),
+      ])
+  );
 const BASELINE: Record<string, Record<string, number>> = {
-  ...Object.fromEntries(
-    BRIDGED.flatMap((n) => Object.entries(bridgedPlansOf(n)))
-  ),
   "apple-health.read": {},
   "github.messageAt": {},
   "github.read": {
@@ -481,7 +495,14 @@ test("architecture-query-plan-ratchet: every SQLite SOURCES read has a disposabl
         flagIndexScans: true,
       });
     }
-    expect(problems).toStrictEqual({ ...BASELINE, ...METADATA_BASELINE });
+    expect(problems).toStrictEqual({
+      ...Object.fromEntries(
+        BRIDGED.flatMap((n) => Object.entries(bridgedPlansOf(n)))
+      ),
+      ...BASELINE,
+      ...bridgedMetadataPlans(),
+      ...METADATA_BASELINE,
+    });
   } finally {
     noAddresses.mockRestore();
   }
