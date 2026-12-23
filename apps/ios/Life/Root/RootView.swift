@@ -675,7 +675,8 @@ struct RootView: View {
             return PendantComposer(
                 ask: ask,
                 send: { thread.sendHeyLifeWords(screen: cards.threadScreen(onTop: door.askPages)) },
-                cancel: { thread.cancelHeyLife(ask: ask.id) }
+                // One animation for the field, its bar and the thread over it: they close together.
+                cancel: { Motion.animate { thread.cancelHeyLife(ask: ask.id) } }
             )
         default:
             return nil

@@ -42,6 +42,7 @@ public struct HeyLifeMark: View {
         }
         .frame(width: size, height: size)
         .animation(reduceMotion ? Motion.yields : Motion.morph, value: form)
+        .geometryGroup()  // As `Spinner`: a bar that grows as it appears is never repeated with its writing and breathing.
         .accessibilityHidden(true)
     }
 

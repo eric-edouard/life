@@ -32,6 +32,7 @@ struct TypingDots: View {
             withTransaction(still) { isRisen = false }
         }
         .frame(minHeight: Metrics.Spacing.l, alignment: .center)
+        .geometryGroup()  // As `Spinner`: a list that moves as they appear is never repeated with them.
         .accessibilityLabel("Typing")
     }
 }
