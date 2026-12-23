@@ -20,10 +20,6 @@
     {
       "endedAt": "2026-10-03T10:00:00.000Z",
       "id": "matter_dddddddddddd",
-      "lastStep": {
-        "day": "2026-10-01",
-        "text": "Return the drill"
-      },
       "lastStepAt": "2026-10-01T10:00:00.000Z",
       "name": "Return the old drill",
       "openedAt": "2026-10-01T10:00:00.000Z",
@@ -41,5 +37,5 @@
       "pendingOwnerRequestCount": 0
     }
   ],
-  "version": "b7e2df330c27af4e"
+  "version": "b0a37f1b2c12fc9b"
 }

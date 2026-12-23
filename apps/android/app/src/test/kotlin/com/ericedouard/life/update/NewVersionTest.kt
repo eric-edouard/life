@@ -32,4 +32,33 @@ class NewVersionTest {
         life.accessToken = "another"
         assertTrue(runBlocking { runCatching { api.readNewestVersion() }.exceptionOrNull() } is LifeError.Failed)
     }
+
+    @Test fun theOfferGoesWithThePairing() = FakeLife().use { life ->
+        val held = life.pair()
+        val api = LifeAPI(MCPClient(FakeLife.Memory(held)), held.pairingId)
+        life.newestVersion = "0.19.0"
+        var paired: LifeAPI? = api
+        val later = LaterVersion("0.18.0") { paired }
+        runBlocking { later.read() }
+        assertEquals("0.19.0", later.offered)
+        paired = null
+        later.forget()
+        assertNull(later.offered)
+        runBlocking { later.read() }
+        assertNull(later.offered)
+    }
+
+    @Test fun aLateAnswerOfTheLastComputerIsDropped() = FakeLife().use { life ->
+        val held = life.pair()
+        val api = LifeAPI(MCPClient(FakeLife.Memory(held)), held.pairingId)
+        life.newestVersion = "0.19.0"
+        // Forgotten, then paired with another, while the computer answered.
+        for (now in listOf(null, LifeAPI(MCPClient(FakeLife.Memory()), "another"))) {
+            val paired = ArrayDeque(listOf(api, now))
+            val later = LaterVersion("0.18.0") { paired.removeFirst() }
+            runBlocking { later.read() }
+            assertTrue("The computer answered", paired.isEmpty())
+            assertNull(later.offered)
+        }
+    }
 }

@@ -12,7 +12,6 @@ import androidx.lifecycle.viewModelScope
 import com.ericedouard.life.cards.CardPage
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.readDesignCatalog
-import com.ericedouard.life.connector.readNewestVersion
 import com.ericedouard.life.evidence.EvidencePage
 import com.ericedouard.life.evidence.EvidenceReads
 import com.ericedouard.life.maclink.AppMacLink
@@ -30,8 +29,8 @@ import com.ericedouard.life.thread.EntryToShow
 import com.ericedouard.life.thread.ThreadModel
 import com.ericedouard.life.toasts.Toasts
 import com.ericedouard.life.ui.Design
+import com.ericedouard.life.update.LaterVersion
 import com.ericedouard.life.update.installedVersion
-import com.ericedouard.life.update.isNewer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
@@ -59,6 +58,7 @@ class App(application: Application) : AndroidViewModel(application) {
     private val waitingLink = WaitingLink()
 
     val evidence = EvidenceReads(store::api)
+    val laterVersion = LaterVersion(installedVersion(application), store::api)
 
     /** The entry a link asked for: the thread shows it once it holds it. */
     var entryToShow by mutableStateOf<EntryToShow?>(null)
@@ -88,29 +88,13 @@ class App(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** A later version of this app than the one installed, as his computer knows it. */
-    var newVersion by mutableStateOf<String?>(null)
-        private set
-
-    /** Asked each time the app comes to the front. Out of reach, what was known stays. */
-    suspend fun readNewVersion() {
-        val api = store.api() ?: return
-        try {
-            val newest = api.readNewestVersion()
-            // Forgotten or paired again meanwhile: another computer's answer.
-            if (store.pairing.load()?.pairingId != api.pairingId) return
-            newVersion = newest?.takeIf { isNewer(it, installedVersion(getApplication())) }
-        } catch (_: LifeError) {
-        }
-    }
-
     /** Paired with Life, perhaps another: every page of the last one closes but Settings, which says how pairing goes.
      * Why his thread did not read, or null. */
     private suspend fun paired(): String? {
         forget(kept = SettingsPage)
         viewModelScope.launch { store.settingsModel.refresh() }
         viewModelScope.launch { readLook() }
-        viewModelScope.launch { readNewVersion() }
+        viewModelScope.launch { laterVersion.read() }
         return if (thread.refresh()) null else thread.problem
     }
 
@@ -121,7 +105,7 @@ class App(application: Application) : AndroidViewModel(application) {
         evidence.words.clear()
         entryToShow = null
         design = Design.builtIn
-        newVersion = null
+        laterVersion.forget()
         withContext(Dispatchers.IO) { store.reads.dropOthers() }
     }
 

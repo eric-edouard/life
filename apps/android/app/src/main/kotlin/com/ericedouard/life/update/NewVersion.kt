@@ -4,8 +4,14 @@ import android.content.Context
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.ericedouard.life.App
+import com.ericedouard.life.connector.LifeAPI
+import com.ericedouard.life.connector.LifeError
+import com.ericedouard.life.connector.readNewestVersion
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.LocalOpenLink
 import com.ericedouard.life.ui.Panel
@@ -27,10 +33,33 @@ internal fun isNewer(offered: String?, installed: String?): Boolean {
     return new.zip(held).firstOrNull { (a, b) -> a != b }?.let { (a, b) -> a!! > b!! } ?: false
 }
 
+/** A later version of this app than the one installed, as his computer knows it. `api`: the computer paired now. */
+class LaterVersion(private val installed: String?, private val api: () -> LifeAPI?) {
+    var offered by mutableStateOf<String?>(null)
+        private set
+
+    /** Asked each time the app comes to the front. Out of reach, what was known stays. */
+    suspend fun read() {
+        val asked = api() ?: return
+        try {
+            val newest = asked.readNewestVersion()
+            // Forgotten or paired again meanwhile: another computer's answer.
+            if (api()?.pairingId != asked.pairingId) return
+            offered = newest?.takeIf { isNewer(it, installed) }
+        } catch (_: LifeError) {
+        }
+    }
+
+    /** The pairing ended. */
+    fun forget() {
+        offered = null
+    }
+}
+
 /** A new version of the app, while there is one: what it is, and the file. */
 @Composable
 fun NewVersion(app: App) {
-    val version = app.newVersion ?: return
+    val version = app.laterVersion.offered ?: return
     val open = LocalOpenLink.current
     Panel {
         SectionHeading("Life $version is ready for this phone")
