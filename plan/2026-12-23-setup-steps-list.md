@@ -49,7 +49,7 @@ that doesn't exist on this computer is not in it. An older computer sends no lis
 | `agents` | an account is ready in T3 | yes | | T3 not answered yet: `unknown`; agents off: not listed |
 | `google` | its integration works | yes | an account it holds stopped working | a failed check: `unknown` |
 | `pendant` | the voice server knows one | once it was heard | | "No pendant": `skipped`; no answer: `unknown` |
-| `transcription` | as the Mac step | no | | listed with a pendant only |
+| `transcription` | as the Mac step | no | | listed with a pendant, or while the voice server can't run without it |
 | `owner_voice` | the voice is known | yes | | listed with a pendant only |
 | `messaging` | one network works | yes | signed out, and it holds messages | a bridge not answering: `unknown` |
 | `computer_screen` | on, with its permission | yes | | |
@@ -77,6 +77,8 @@ Order: `full_disk_access`, `ai`, `power`, `unlock`, `reach`, `backup`, `how_far_
 7. **Nothing here starts, opens or sends anything**, and no upgraded phone is sent through setup again.
 
 ## Work
+
+`core/gog.ts` keeps why an account's check failed, so no network never reads as signed out, here or on any other surface.
 
 `wire/settings/setup-step-catalog.ts` (ids, order, words), `host/status/setup-steps.ts` (facts and states),
 `setting-tools.ts` (the field), `setupSkipped` in `core/settings.ts` and `setting-rows.json`, the glossary.

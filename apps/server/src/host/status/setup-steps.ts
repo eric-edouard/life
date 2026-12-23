@@ -41,7 +41,7 @@ import { backupNodeOf } from "./life-nodes";
 /** What the facts say of a step, before a skip or an opened Mac step. */
 export type SetupStepFact =
   | { isTested: boolean; state: "done" }
-  | { reason?: string; state: "broken" | "needed" }
+  | { by?: "phone"; reason?: string; state: "broken" | "needed" }
   | { state: "unknown" }
   | { state: "working" }
   /** He turned it off by its own setting: `undo` turns it on again. */
@@ -98,7 +98,12 @@ export function messagingStepOf(
   networks:
     | readonly Pick<
         Integration,
-        "bridgeLinked" | "holds" | "needsSignIn" | "state" | "why"
+        | "bridgeLinked"
+        | "canReconnectFromPhone"
+        | "holds"
+        | "needsSignIn"
+        | "state"
+        | "why"
       >[]
     | undefined
 ): SetupStepFact {
@@ -112,13 +117,18 @@ export function messagingStepOf(
   if (linked.some((n) => n.state === "connecting")) {
     return { state: "working" };
   }
-  const signedOut = networks.filter((n) => n.needsSignIn === true);
+  // One he turned off keeps its bridge, signed out: nothing to finish.
+  const signedOut = networks.filter(
+    (n) => n.state !== "off" && n.needsSignIn === true
+  );
   const lost = signedOut.find((n) => n.holds !== undefined);
-  if (lost) {
-    return { reason: lost.why, state: "broken" };
-  }
-  if (signedOut.length > 0) {
-    return needed(signedOut[0]?.why);
+  const asks = lost ?? signedOut[0];
+  if (asks) {
+    return {
+      ...(asks.canReconnectFromPhone === true ? { by: "phone" as const } : {}),
+      reason: asks.why,
+      state: lost ? "broken" : "needed",
+    };
   }
   return networks.some((n) => n.state === "broken") ? unknown : needed();
 }
@@ -212,8 +222,15 @@ export function pendantStepsOf({
       },
     };
   }
-  if (hasPendant !== true) {
-    return { pendant: hasPendant === undefined ? unknown : needed() };
+  if (hasPendant === undefined) {
+    // No voice server runs before speech is set up, where the computer has none of its own: then that comes first.
+    return {
+      pendant: unknown,
+      ...(isTranscriptionSet ? {} : { transcription: needed() }),
+    };
+  }
+  if (!hasPendant) {
+    return { pendant: needed() };
   }
   return {
     owner_voice:
@@ -412,6 +429,7 @@ export function setupStepsOf(
     return [
       {
         ...base,
+        by: fact.by ?? by,
         ...(fact.reason === undefined ? {} : { reason: words(fact.reason) }),
         state:
           macStep !== undefined && opened.has(macStep) ? "waiting" : fact.state,

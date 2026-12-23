@@ -2,7 +2,10 @@ import { expect, test } from "bun:test";
 
 import { Settings } from "../../core/settings";
 import { SETUP_STEPS } from "../../wire/settings/setup-step-catalog";
-import { GOOGLE_UNCHECKED_WHY } from "../integrations/integration-health";
+import {
+  GOOGLE_UNCHECKED_WHY,
+  googleMissingOf,
+} from "../integrations/integration-health";
 import type { SetupStepFact, SetupStepFacts } from "./setup-steps";
 import {
   aiStepOf,
@@ -116,6 +119,13 @@ test("setup-steps-messaging: one app that works is enough; a first sign-in is no
     messagingStepOf([{ bridgeLinked: false, state: "broken" }]).state
   ).toBe("unknown");
   expect(messagingStepOf([off]).state).toBe("needed");
+  // Turned off on purpose, its bridge still there and signed out.
+  expect(
+    messagingStepOf([{ ...off, holds: "12 messages", needsSignIn: true }])
+  ).toEqual({ state: "needed" });
+  expect(
+    messagingStepOf([{ ...asks, canReconnectFromPhone: true }])
+  ).toMatchObject({ by: "phone" });
   expect(messagingStepOf(undefined).state).toBe("unknown");
 });
 
@@ -166,6 +176,17 @@ test("setup-steps-pendant: no pendant hides its voice steps; a silent voice serv
   expect(pendantStepsOf({ ...base, hasPendant: undefined })).toEqual({
     pendant: { state: "unknown" },
   });
+  // A computer with no speech of its own runs no voice server until it is set up.
+  expect(
+    pendantStepsOf({
+      ...base,
+      hasPendant: undefined,
+      isTranscriptionSet: false,
+    })
+  ).toEqual({
+    pendant: { state: "unknown" },
+    transcription: { state: "needed" },
+  });
   expect(pendantStepsOf({ ...base, isNoPendant: true })).toEqual({
     pendant: {
       state: "skipped",
@@ -190,4 +211,16 @@ test("setup-steps-how-far-back: a new Life is asked; one with a memory, or a day
     "done"
   );
   expect(howFarBackStepOf("2026-01-02", null).state).toBe("done");
+});
+
+test("setup-steps-google-offline: no network says nothing of his sign-in", () => {
+  const offline = { address: "a@example.com", isUnchecked: true, valid: false };
+  const why = googleMissingOf([{ ...offline, isUnchecked: true }], []);
+  expect(why).toBe(GOOGLE_UNCHECKED_WHY);
+  expect(
+    googleStepOf({ state: "waiting_on_user", why }, [offline], false).state
+  ).toBe("unknown");
+  expect(
+    googleMissingOf([{ ...offline, isUnchecked: undefined }], [])
+  ).toContain("Sign in with Google again");
 });

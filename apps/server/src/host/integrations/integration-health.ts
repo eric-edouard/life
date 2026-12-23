@@ -379,15 +379,23 @@ export const GOOGLE_UNCHECKED_WHY =
 
 /** Why the Google integration needs attention: revoked accounts, ungranted scopes, or an inconclusive probe. */
 export const googleMissingOf = (
-  google: readonly { address: string; valid: boolean }[],
+  google: readonly {
+    address: string;
+    isUnchecked?: true;
+    valid: boolean;
+  }[],
   short: readonly string[] | null
 ): string | undefined => {
-  const revoked = google.filter((a) => !a.valid).map((a) => a.address);
+  const revoked = google
+    .filter((a) => !a.valid && a.isUnchecked !== true)
+    .map((a) => a.address);
   const shortList = Array.isArray(short) ? short : [];
   if (revoked.length > 0 || shortList.length > 0) {
     const all = [...new Set([...revoked, ...shortList])];
     const suffix = shortList.length > 0 ? " and tick every box." : ".";
     return `Sign in with Google again for ${all.join(", ")}${suffix}`;
   }
-  return Array.isArray(short) ? undefined : GOOGLE_UNCHECKED_WHY;
+  return Array.isArray(short) && !google.some((a) => a.isUnchecked === true)
+    ? undefined
+    : GOOGLE_UNCHECKED_WHY;
 };

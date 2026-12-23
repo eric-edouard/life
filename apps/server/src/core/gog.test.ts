@@ -209,3 +209,19 @@ describe("gog-killed-empty-output", () => {
     ).rejects.toThrow("gog exited with code 2");
   });
 });
+
+test("google-unchecked-offline: an account gog couldn't try is unchecked, not signed out; only a refused token is", () => {
+  const accounts = (error: string) =>
+    googleAccountsOf({
+      accounts: [{ email: "a@example.com", error, valid: false }],
+    });
+  expect(
+    accounts(
+      'Post "https://oauth2.googleapis.com/token": dial tcp: lookup oauth2.googleapis.com: no such host'
+    )[0]?.isUnchecked
+  ).toBe(true);
+  expect(
+    accounts('oauth2: "invalid_grant" "Token has been expired or revoked."')[0]
+      ?.isUnchecked
+  ).toBeUndefined();
+});
