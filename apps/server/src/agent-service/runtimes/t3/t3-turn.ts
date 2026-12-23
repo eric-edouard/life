@@ -15,7 +15,6 @@ import { T3CallFailed } from "./t3-client";
 import { delegatedTasksOf } from "./t3-delegated-tasks";
 import { runFollowerOf, runUsageOf } from "./t3-run-events";
 import type { T3Server } from "./t3-server";
-import { armT3Tools, disarmT3Tools } from "./t3-tool-claims";
 import { whyNotKeptWarm } from "./t3-warm-session";
 import type { T3StreamItem, T3Subagent } from "./t3-wire";
 import { IS_RUN_END, T3Run, t3RowsOf } from "./t3-wire";
@@ -176,7 +175,7 @@ function armManagedT3Turn(
   agent: Agent,
   threadId: string
 ): void {
-  // A managed turn's revocable credential alone reaches Life's tools; a permanent key arms nothing.
+  // A managed turn's revocable credential alone reaches Life's tools; a permanent key records nothing.
   if (!agent.agentToolConnection.key.startsWith(TURN_CREDENTIAL_PREFIX)) {
     return;
   }
@@ -192,7 +191,6 @@ function armManagedT3Turn(
   if (!isHeld) {
     throw new PrePromptCancelled("no open turn to name its thread");
   }
-  armT3Tools(threadId, agent.id, agent.agentToolConnection.key);
   // A limit the hook can't read would let a delegated task past it: no turn starts without it.
   // An unnamed thread reads as an unlinked child, refused every delegation while a limit holds.
   // A scoped turn also holds a sentinel key until T3 restarts: T3 stops its tasks after the Stop returns and only
@@ -472,7 +470,6 @@ export async function runT3Turn(
       const needsUnload =
         reason.includes("unload required") ||
         reason.includes("stray MCP traffic while disarmed");
-      disarmT3Tools(threadId);
       if (needsUnload && (await unload(r.client, threadId))) {
         checkNotCancelled();
         try {
@@ -493,7 +490,6 @@ export async function runT3Turn(
           armManagedT3Turn(deps, agent, threadId);
           await armOnce();
         } catch (retryError) {
-          disarmT3Tools(threadId);
           ctx.dirtyThreads.add(threadId);
           throw new PrePromptCancelled(
             `the embedded T3 server did not arm the turn's MCP doors: ${whyOf(retryError)}`
@@ -632,7 +628,6 @@ export async function runT3Turn(
     isEnded = true;
     tasks.close();
     active.delete(threadId);
-    disarmT3Tools(threadId);
     begun.reject(
       new Error(end.why ?? "the run ended before its model answered")
     );
@@ -880,7 +875,6 @@ export async function runT3Turn(
     });
   } catch (error) {
     active.delete(threadId);
-    disarmT3Tools(threadId);
     void r.client.disarmMcpDoors?.(threadId).catch(observed("disarm"));
     ctx.dirtyThreads.add(threadId);
     isEnded = true;

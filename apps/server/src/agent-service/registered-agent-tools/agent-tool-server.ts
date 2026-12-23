@@ -30,7 +30,7 @@ import { readsServerOf, registeredAgentToolServer } from "./agent-tool-mcp";
 // The agents' own paths of the agent tool server (the agent service spec, 5.2), the agent service's HTTP server on loopback only: `/mcp/<agt_…>`
 // (its MCP tools in `agent-tool-mcp.ts`), `/reads/<agt_…>` and `/spending/<agt_…>`. Its other paths, his main session's and the embedded T3's, are
 // answered beside this file (`agent-tool-port.ts`). Each managed turn authenticates with its ephemeral revocable turn credential
-// (`trn_…`, `session-tool-credentials.ts`), claimed once by the embedded T3 bridge (`t3-tool-claims.ts`). It is the one MCP bridge of the
+// (`trn_…`, `session-tool-credentials.ts`), which T3's MCP gateway sends for the armed turn (patch 0015). It is the one MCP server of the
 // sessions the agent service starts: their agent tool server and the connector's reads (`READS_SERVER`), on every runtime alike.
 
 const BEARER = /^Bearer /;

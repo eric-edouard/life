@@ -6,14 +6,10 @@ import {
 import { mainSessionFetch } from "./main-session/main-session-requests";
 import { agentToolRequestHandler } from "./registered-agent-tools/agent-tool-server";
 import {
-  t3ClaimFetch,
   t3OwnerPairingFetch,
   t3ProviderSetupFetch,
 } from "./runtimes/t3/t3-requests";
-import {
-  T3_CLAIM_PATH,
-  T3_OWNER_PAIRING_PATH,
-} from "./runtimes/t3/t3-tool-wire";
+import { T3_OWNER_PAIRING_PATH } from "./runtimes/t3/t3-tool-wire";
 import type { AgentService } from "./store/agent-service-writes";
 
 // The one port the agent service listens on, on loopback only, and who answers each path. Admission is the handler's
@@ -32,7 +28,6 @@ export type AgentToolPortRoute = (
 export const AGENT_TOOL_PORT_ROUTES: ReadonlyMap<string, AgentToolPortRoute> =
   new Map<string, AgentToolPortRoute>([
     [MAIN_SESSION_PATH, mainSessionFetch],
-    [T3_CLAIM_PATH, t3ClaimFetch],
     [T3_OWNER_PAIRING_PATH, (_, req) => t3OwnerPairingFetch(req)],
     [
       PROVIDER_SETUP_PATH,

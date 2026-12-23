@@ -45,8 +45,8 @@
       "description": "Runs account sign-in, enable, install and update requests from the setup pages through T3."
     },
     "apps/server/src/agent-service/runtimes/t3/t3-requests.ts": {
-      "name": "T3 token endpoints",
-      "description": "Gives a tool bridge its turn token once and the owner's T3 app a one-time pairing credential."
+      "name": "T3 pairing and setup endpoints",
+      "description": "Gives the owner's T3 app a one-time pairing credential and answers provider setup asks."
     },
     "apps/server/src/agent-service/runtimes/t3/t3-run-events.ts": {
       "name": "T3 turn event translation",
@@ -68,17 +68,9 @@
       "name": "Account setup failure reports",
       "description": "Reports a failed provider sign-in or update once, if the owner shares error reports."
     },
-    "apps/server/src/agent-service/runtimes/t3/t3-tool-claims.ts": {
-      "name": "Tool bridge turn claims",
-      "description": "Matches a tool bridge's request to the turn running on its T3 thread or delegated task before granting access."
-    },
-    "apps/server/src/agent-service/runtimes/t3/t3-tool-shim.ts": {
-      "name": "T3 tool relay process",
-      "description": "Relays tool calls from a T3 thread to the agent tool server using the turn's one-time token."
-    },
     "apps/server/src/agent-service/runtimes/t3/t3-tool-wire.ts": {
-      "name": "Tool bridge message format",
-      "description": "Defines the paths, environment variables and tool server names shared by the tool bridge and its host."
+      "name": "T3 pairing path",
+      "description": "Defines the path where the owner's T3 app asks for a pairing credential."
     },
     "apps/server/src/agent-service/runtimes/t3/t3-turn.ts": {
       "name": "Single T3 turn execution",

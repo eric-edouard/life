@@ -16,9 +16,8 @@ import type { Update } from "../contract";
 import { PrePromptCancelled, SessionLive } from "../contract";
 import type { T3RuntimeDeps } from "./t3-runtime";
 import { REAL_T3_RUNTIME_DEPS } from "./t3-runtime";
-import { claimT3Tools, t3BridgeSecret } from "./t3-tool-claims";
 
-test("a new session launches a thread at his model and effort, arms the turn's credential, and maps the run to the contract", async () => {
+test("a new session launches a thread at his model and effort, and maps the run to the contract", async () => {
   const f = fakeT3();
   const rt = t3RuntimeOf(f.deps);
   const updates: Update[] = [];
@@ -38,9 +37,6 @@ test("a new session launches a thread at his model and effort, arms the turn's c
     runtimeMode: "full-access",
     threadId: "life-main-id_1",
   });
-  expect(
-    (await claimT3Tools("life-main-id_1", "mcp", t3BridgeSecret()))?.key
-  ).toBe("trn_test_a");
   f.run("life-main-id_1", "id_2", "running");
   f.item("life-main-id_1", {
     id: "i1",
@@ -84,60 +80,11 @@ test("a new session launches a thread at his model and effort, arms the turn's c
     },
     { kind: "words", text: "Jean Dupont." },
   ]);
-  // The run's end disarms the thread and unloads its Codex, so the next turn's load starts a fresh bridge.
-  expect(
-    await claimT3Tools("life-main-id_1", "reads", t3BridgeSecret())
-  ).toBeUndefined();
   await rt.stop("life-main-id_1");
   expectOneDispatch(f, "provider-session.detach", {
     providerSessionId: "provider-session:shared",
     threadId: "life-main-id_1",
   });
-});
-
-test("a thread the turn delegated claims its own key of the turn through T3's lineage, and none once the turn is over", async () => {
-  const task = { childThreadId: "child", runId: "run_1", status: "running" };
-  const f = fakeT3({
-    threads: {
-      child: {
-        thread: {
-          lineage: {
-            parentThreadId: "life-main-id_1",
-            relationshipToParent: "subagent",
-          },
-        },
-      },
-      "life-main-id_1": {
-        subagents: [task],
-        thread: {
-          lineage: { parentThreadId: null, relationshipToParent: null },
-        },
-      },
-    },
-  });
-  const rt = t3RuntimeOf(f.deps);
-  const r = await rt.talk(agent(), null, "Split the work.", () => undefined);
-  // Before T3 names the turn's run, nothing binds the child to it.
-  expect(
-    await claimT3Tools("child", "mcp", t3BridgeSecret(), () => "trn_child")
-  ).toBeUndefined();
-  f.run("life-main-id_1", "id_2", "running");
-  expect(
-    await claimT3Tools("child", "mcp", t3BridgeSecret(), (k) =>
-      k === "trn_test_a" ? "trn_child" : undefined
-    )
-  ).toEqual({ agentId: "agt_test", door: "mcp", key: "trn_child" });
-  f.run("life-main-id_1", "id_2", "completed");
-  await r.ended;
-  await rt.stop("life-main-id_1");
-  expectOneDispatch(f, "thread.stop", {
-    stopDelegatedTasks: true,
-    threadId: "life-main-id_1",
-  });
-  // Its turn over, the child claims nothing more.
-  expect(
-    await claimT3Tools("child", "reads", t3BridgeSecret(), () => "trn_child")
-  ).toBeUndefined();
 });
 
 // Regression case: scoped-child-outlives-stop (#3826). T3 stops a turn's tasks after its Stop returns and only logs a
@@ -490,9 +437,6 @@ test("a follow-up on the kept session dispatches into its thread, after the last
     text: "two",
     threadId: "life-main-id_1",
   });
-  expect(
-    (await claimT3Tools("life-main-id_1", "mcp", t3BridgeSecret()))?.key
-  ).toBe("trn_test_b");
   // The first run's late update is not the second's end.
   f.run("life-main-id_1", "id_2", "completed");
   let isEnded = false;
@@ -503,20 +447,6 @@ test("a follow-up on the kept session dispatches into its thread, after the last
   expect(isEnded).toBe(false);
   f.run("life-main-id_1", "id_3", "completed", 2);
   expect((await second.ended).ok).toBe(true);
-});
-
-test("a key no turn granted arms nothing: its bridge claims no turn", async () => {
-  const f = fakeT3();
-  const rt = t3RuntimeOf(f.deps);
-  await rt.talk(
-    agent({ agentToolConnection: { key: "ungranted-key", url: "u" } }),
-    null,
-    "hi",
-    () => undefined
-  );
-  expect(
-    await claimT3Tools("life-main-id_1", "mcp", t3BridgeSecret())
-  ).toBeUndefined();
 });
 
 test("codex-idle-closes-starting-server: a slow thread start still completes its turn", async () => {

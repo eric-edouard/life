@@ -324,7 +324,7 @@ try {
   for (const kind of variants) {
     build(kind);
   }
-  // The packaged send guard and tool shim rely on this exact CLI mode.
+  // The packaged send guard relies on this exact CLI mode.
   const probe = join(root, "probe.js");
   writeFileSync(probe, 'console.log("ran external script")');
   for (const kind of ["bundle", "aot"]) {

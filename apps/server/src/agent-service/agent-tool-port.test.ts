@@ -16,10 +16,7 @@ import {
 } from "./agent-tool-port";
 import { agentToolRequestHandler } from "./registered-agent-tools/agent-tool-server";
 import { T3_RUNTIMES } from "./runtimes/t3/t3-runtime";
-import {
-  T3_CLAIM_PATH,
-  T3_OWNER_PAIRING_PATH,
-} from "./runtimes/t3/t3-tool-wire";
+import { T3_OWNER_PAIRING_PATH } from "./runtimes/t3/t3-tool-wire";
 import type { AgentService } from "./store/agent-service-writes";
 import { openAgentServiceStore } from "./store/agent-service-writes";
 import { fakeRuntime } from "./test-support/fake-runtime";
@@ -103,12 +100,7 @@ describe("agent tool port admission", () => {
       new Error("reached T3")
     );
     expect([...AGENT_TOOL_PORT_ROUTES.keys()].toSorted()).toEqual(
-      [
-        MAIN_SESSION_PATH,
-        T3_CLAIM_PATH,
-        T3_OWNER_PAIRING_PATH,
-        PROVIDER_SETUP_PATH,
-      ].toSorted()
+      [MAIN_SESSION_PATH, T3_OWNER_PAIRING_PATH, PROVIDER_SETUP_PATH].toSorted()
     );
     expect(await unguardedOf(AGENT_TOOL_PORT_ROUTES)).toEqual([]);
     expect(pairing).not.toHaveBeenCalled();

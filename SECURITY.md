@@ -151,10 +151,10 @@ another is refused by `delegationRefusalOf`, as is any task from a child thread 
 on or not (its instructions, and the hook beside each `delegate_task` result, say a task still running at the turn's
 end is stopped and its result lost), never in a linked environment (an `environmentId` set, or a `target` the guard
 can't read: it would leave the Mac). The child thread
-is T3's: it gets no agent instructions, the same send guard on every call, and Life's tools only by a key of its own,
-issued once per door to a thread T3's own record (its `subagent` lineage and its parent's task row) shows was made by
-the live turn's own run, bound to that turn's power and revoked with it (`t3-tool-claims.ts`,
-`issueChildTurnCredential`); never the root's key, nothing under a later turn. Life's Stop reaches every descendant
+is T3's: it gets no agent instructions, the same send guard on every call, and Life's tools only by a key of its own:
+T3's MCP gateway (patch 0015) admits a thread only when T3's own record (its `subagent` lineage and its parent's task
+row) shows the live turn's own run made it, and Life's server answers it under a key bound to that turn's power and
+revoked with it (`issueChildTurnCredential`); nothing under a later turn. Life's Stop reaches every descendant
 (T3's `stopDelegatedTasks`). A turn stays open until every task its runs delegated has delivered its result: T3 brings
 each result to the root thread as a new run, which Life follows as the same turn (its key armed, its usage and tool calls
 counted in the turn's spending stop), and the turn ends once a run ends with no task still owing one (T3's task status and
@@ -190,7 +190,7 @@ or another program the agent starts get past it, and the agent can edit the guar
 checkout. It also refuses a little too much: any call that names a messaging site, reading Gmail in a browser included. Submitting a form, booking, paying, `gh pr create` and pushes stay its
 instruction only, as does a one-off project's first look staying read-only on his things until he approves a preview (the owner's decision of 28 Nov 2026): the guard cannot tell a read from a change on his Mac. A turn that fails keeps the adapter's last error lines in the agent service's store; with his environment passed
 in, those lines may hold whatever the adapter printed. Its door
-is on loopback only; each managed turn receives an ephemeral revocable bearer token (`trn_…`, claimed once by the embedded T3 bridge) bound to its turn, agent, assignment and subject, and revoked when the turn settles, cancels, rolls back or changes subject.
+is on loopback only; each managed turn receives an ephemeral revocable bearer token (`trn_…`, sent by the embedded T3's MCP gateway for the armed turn) bound to its turn, agent, assignment and subject, and revoked when the turn settles, cancels, rolls back or changes subject.
 What an agent of his own did beyond reading is kept on his Mac as one line per call (`core/agent-acts.ts`, beside the
 guard on every runtime): the programs a shell ran with their subcommand (for PowerShell, only the leading cmdlet name when recognized), the files a writer changed, an outside tool's
 name; never a command's arguments, a file's contents or a tool's input. Only his action log reads it; nothing leaves the Mac.
@@ -274,7 +274,7 @@ tunnel (`--host 127.0.0.1`, `tailscaleServeEnabled: false`, `T3CODE_LAN=false`).
 secret handed over a pipe at launch, never on disk, on a command line or in its environment; it counts as started only
 once it answers a fresh challenge with this launch's readiness secret, so a stale or foreign listener on the port is
 refused rather than trusted. On Windows, Life requires a kill-on-close job before writing the bootstrap line to the
-child's stdin. Windows gets the same settings, tool hooks and tool bridges as the Mac. Memory sign-in stays separate.
+child's stdin. Windows gets the same settings, tool hooks and tool doors as the Mac. Memory sign-in stays separate.
 It runs as Life's attached child with an allowlisted environment (none of Life's keys or
 the Keychain's) and its own home under `LIFE_STATE_DIR/agent-service/t3`, apart from any personal T3. Nothing sends it
 his asks and his agents' full-power turns once the agent service runs, on his own Life and on a second Life on other
