@@ -130,9 +130,7 @@ lookup of deferred tool schemas (`ToolSearch`, `tool_search`, by exact name: it 
 it. Web: Claude Code's WebSearch and WebFetch are its own tools, so the guard sees and refuses them; Codex's hosted web
 search is off on a `reads` thread (`hostedWebSearchOffThreads`, Life's T3 patch 0006), so its page opens can't carry
 his data to an address a stranger's words named; Pi has no web tool. It runs on the same T3 instance as a full turn, so,
-its context carries no more of his own setup than a full turn's: nothing on Claude; on Codex and Pi, by the owner's decision of
-19 Dec 2026, his instruction files, skill list and MCP servers' tool lists (those servers start for it), never his plugins or
-hooks (`personalHooksAndPlugins: false`, T3 patch 0006); it is told up front which of its tool servers it can call
+its context carries no more of his own setup than a full turn's: nothing on Claude or Codex; on Pi, by the owner's decision of 19 Dec 2026, his instruction files, skill list and MCP servers' tool lists (those servers start for it), never his plugins or hooks (`personalConfig: false`, T3 patch 0006); it is told up front which of its tool servers it can call
 (`readsLimitOf`: `agent_service`, and `life_connector` on his own Life), and the
 guard refuses the rest. A reads thread is resumed only by a read-only turn (its nudge), never by a full one. If he
 forks a reads thread in his own T3 app, the fork is an ordinary thread with full power: his own act. T3 gives every session its
@@ -199,18 +197,14 @@ On the embedded T3 (`agent-service/runtimes/t3/`), a turn is one T3 thread run o
 T3 owns their setup, sign-in, installs, updates and catalog (the owner's direction of 19 Dec 2026), and Life writes
 none (it took out once the ones it had written into its old homes, `t3SettingsOf`). They run signed in as he is
 and otherwise fresh, with only what Life gives them (the owner's ruling of 23 Dec 2026, "fresh context, only what they need from life", which reverses his "intelligence parity with personal T3" of 18 Dec 2026):
-on Claude nothing of his own setup loads: no settings file, instruction file, skill, plugin, hook, MCP server or claude.ai connector, and no memory of Claude's own; on Codex and Pi none of his hooks or plugins, while their instruction files, skills and MCP servers still load until each has a home of Life's own (`plan/2026-12-23-fresh-agents.md`)
-(cases `agents-start-fresh`, `main-session-runs-his-hooks`). Life holds
-T3's `personalHooksAndPlugins: false` (`T3_SETTINGS_LIFE_HOLDS`), and Life's T3 patch 0006 enforces it for every
-driver while T3's own tool hooks keep running: Claude Code starts with no settings source and only T3's own MCP servers (`settingSources: []`, `strictMcpConfig`); Codex each hook it lists (but T3's own and managed ones) and each installed plugin off by name;
+on Claude nothing of his own setup loads: no settings file, instruction file, skill, plugin, hook, MCP server or claude.ai connector, and no memory of Claude's own; nor on Codex, which runs in Life's own Codex home (`MACHINE_DIR/codex`, one ChatGPT sign-in for memory, voice summaries and every Codex agent) with apps, plugins, the skill list and project instructions off; on Pi none of his hooks or plugins, while its instruction files, skills and MCP servers still load until it has a home of Life's own (`plan/2026-12-23-fresh-agents.md`)
+(cases `agents-start-fresh`). Life holds
+T3's `personalConfig: false` (`T3_SETTINGS_LIFE_HOLDS`), and Life's T3 patch 0006 enforces it for every
+driver while T3's own tool hooks keep running: Claude Code starts with no settings source and only T3's own MCP servers (`settingSources: []`, `strictMcpConfig`); Codex runs in Life's home (`LIFE_CODEX_PRIMARY_HOME`, patch 0009) with `features.apps`, `features.plugins`, `skills.include_instructions` off and `project_doc_max_bytes` 0, and each hook it lists (but T3's own and managed ones) and each installed plugin off by name;
 Pi starts with `--no-extensions`, its own built-ins and T3's extension loaded by name, in sessions and probes (a Pi
-package's skills and prompt templates still load: Pi has no switch for them). Tests start the real programs on a made-up home: Claude
-Code loads none of it (`t3-tool-hooks-personal.test.ts`), Codex and Pi none of its hooks, plugins or extensions, and still its
-instruction file, skill and MCP server (`t3-pi-parity.test.ts`). The server runs in his shell's home and PATH, the guard's facts and the agents' mark
+package's skills and prompt templates still load: Pi has no switch for them). Tests start the real programs on a made-up home: Claude Code and Codex load none of it (`t3-tool-hooks-personal.test.ts`), Pi none of its extensions, and still its instruction file, skill and MCP server (`t3-pi-parity.test.ts`). The server runs in his shell's home and PATH, the guard's facts and the agents' mark
 (`agentEnvOf`), never a secret of Life's. A turn runs only on an instance T3 lists ready, signed in and with every
-host hook (`hostHooks`: the send guard as tool hooks on every call, the agent's instructions on its own thread, his
-hooks and plugins kept out), while T3 runs on the settings Life wrote (its `toolHooks` and `personalHooksAndPlugins:
-false` in force; `readT3Refusal`); any other is refused before the prompt, in T3's words. T3 itself opens no session
+host hook (`hostHooks`: the send guard as tool hooks on every call, the agent's instructions on its own thread, his own provider setup kept out), while T3 runs on the settings Life wrote (its `toolHooks` and `personalConfig: false` in force; `readT3Refusal`); any other is refused before the prompt, in T3's words. T3 itself opens no session
 with tool hooks on a driver that doesn't declare it runs them (patch 0004, `runsToolHooks`: Claude Code, Codex and Pi),
 so no child thread starts unguarded on another driver either. T3 trusts a Codex thread's hooks by the hash it
 computes, once that Codex's own `hooks/list` gives the same key and hash for a never-trusted canary hook; a Codex that
@@ -298,13 +292,12 @@ instances: on or off, sign-in, install, update, adding another account of a prov
 only T3's own provider calls (`t3-provider-setup.ts`). Using a saved reset and allowing usage access are also his
 phone's, by its own token alone and "Are you sure?" each time (`change_ai_account`, his yes of 22 Dec 2026), over that
 same loopback call; its answer carries that account's usage, never its email or sign-in. A key he types in setup goes on stdin to T3, never stored by Life.
-`bun life agent-service providers` is one of `OWNER_WRITES`: no agent can run it. On a fresh Mac, ChatGPT setup can use one private Life login
-for memory, voice summaries and the primary Codex agent. Existing logins stay separate until the person explicitly
-chooses Life’s memory account. The empty `codex-linked` file in Life’s Application Support folder records that
-choice, outside the login. Signing out of the linked account affects all three. No credentials are copied or merged.
-Added accounts and custom homes keep their own sign-ins. Before a memory or summary call, Life also checks that
-the private Codex folder isn’t redirected and has no home instructions. Neither linking nor signing in turns on
-a provider, grants more tools or changes which content may leave the computer.
+`bun life agent-service providers` is one of `OWNER_WRITES`: no agent can run it. Codex has one ChatGPT sign-in for all of Life, in a home of its
+own (`MACHINE_DIR/codex`): memory, voice summaries and every Codex agent use it, and signing out of it affects all
+three. A person's everyday `~/.codex` is never read, linked or copied. An added account keeps its own sign-in and
+shares only that home; an account naming a home of its own is refused. Before a memory or summary call, Life also
+checks that the private Codex folder isn't redirected and has no home instructions. Signing in turns on no
+provider, grants no more tools and changes nothing about what may leave the computer.
 
 Life never puts the server on a network; the
 owner may serve its loopback port to his own devices on his tailnet with his Mac's `tailscale serve` (his machine's

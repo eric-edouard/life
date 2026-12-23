@@ -99,5 +99,5 @@ Reverting restores today's behaviour, and Codex threads hand off once more. No s
 
 ## Next safe action (23 Dec 2026)
 
-- #5076 is reviewed and ready; it lands when main's landing pause lifts. Then the live checks above.
-- The Codex PR is built on a branch stacked on it (`life/fresh-agents-codex`), reviewed by a fresh session before it lands.
+- #5076 landed. The live checks above are still to run.
+- The Codex PR is built: a fresh session reviews it before it lands. Pi then gets its own.

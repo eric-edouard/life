@@ -25,7 +25,6 @@ const ASKS_THE_PLATFORM: string[] = [
   "apps/server/src/agent-service/runtimes/t3/t3-runtime.ts",
   "apps/server/src/agent-service/runtimes/t3/t3-server.ts",
   "apps/server/src/core/chrome.ts",
-  "apps/server/src/core/codex-login.ts",
   "apps/server/src/core/git.ts",
   "apps/server/src/core/helper-environment.ts",
   "apps/server/src/core/imessage-automation.ts",

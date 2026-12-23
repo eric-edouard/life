@@ -2423,9 +2423,6 @@
   "apps/server/src/host/commands/voice-command.ts": {
     "no-console": {
       "count": 9
-    },
-    "typescript/unbound-method": {
-      "count": 1
     }
   },
   "apps/server/src/host/commands/watch-command.ts": {
