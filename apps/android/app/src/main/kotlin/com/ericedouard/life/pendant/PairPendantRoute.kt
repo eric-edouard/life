@@ -50,7 +50,7 @@ data object PairPendantPage : Page {
 /** His pick, until the sync service has it: it outlives a turned screen. */
 private var picking by mutableStateOf<Job?>(null)
 
-/** What he picked, for what its light says. */
+/** What he picked, for what its light says, until the sync service has it. */
 private var pickedKind by mutableStateOf<PendantKind?>(null)
 
 /**
@@ -132,7 +132,7 @@ fun PairPendant(app: App, worn: PendantKind?, leave: () -> Unit) {
         access, isBluetoothOn, if (isShown || !isScanning) heard else emptyList(), isScanning, isPicked, status, hasGivenUp,
     )
     PairPendantSheet(
-        phase, if (isPicked) pickedKind else worn,
+        phase, if (isPicked) pickedKind ?: store.kind else worn,
         allow = sync::look, pick = pick, scanAgain = again,
         notThisOne = {
             chosen?.let { passedOver = passedOver + it }
