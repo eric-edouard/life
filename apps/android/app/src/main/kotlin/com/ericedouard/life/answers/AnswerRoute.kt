@@ -71,10 +71,10 @@ object SendTap {
 }
 
 /** Where the phone keeps what must outlive the app (`answer_taps`, `queued_answers`): on the phone's own private storage,
- * and on disk before `write` returns, since a call leaves right after. */
+ * and on disk before `write` returns, since a call leaves right after. False: it could not be put there. */
 interface AnswerRecords {
     fun read(name: String): String?
-    fun write(name: String, text: String)
+    fun write(name: String, text: String): Boolean
 }
 
 /**

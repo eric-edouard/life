@@ -1,5 +1,9 @@
 package com.ericedouard.life.share
 
+import androidx.compose.foundation.text.input.TextFieldState
+import com.ericedouard.life.pairing.PairOffer
+import com.ericedouard.life.pairing.PairingStatus
+import com.ericedouard.life.thread.add
 import java.io.File
 import java.io.IOException
 import java.util.UUID
@@ -10,7 +14,12 @@ import java.util.UUID
 class SharedInbox(private val folder: File) {
     class Share internal constructor(internal val folder: File, val words: String)
 
-    /** Kept, or false: this phone has no room for it. */
+    init {
+        // Half-written as the app ended.
+        folder.listFiles()?.filter { it.name.startsWith(".") }?.forEach { it.deleteRecursively() }
+    }
+
+    /** Kept, or false: this phone could not. */
     fun add(words: String, now: Long = System.currentTimeMillis()): Boolean {
         // By time first, so the oldest share is taken first.
         val id = "$now-${UUID.randomUUID()}"
@@ -30,9 +39,19 @@ class SharedInbox(private val folder: File) {
     fun waiting(): List<Share> = folder.listFiles().orEmpty().filter { !it.name.startsWith(".") }.sortedBy { it.name }
         .mapNotNull { share -> runCatching { Share(share, File(share, WORDS).readText()) }.getOrNull() }
 
-    fun remove(share: Share) {
-        share.folder.deleteRecursively()
+    /** Every share goes to `field`, and from here once `keep` put the field's words on disk: a crash in between loses
+     * nothing, and `add` never doubles it. */
+    fun moveTo(field: TextFieldState, keep: () -> Boolean) {
+        for (share in waiting()) {
+            field.add(share.words)
+            if (!keep()) return
+            share.folder.deleteRecursively()
+        }
     }
 
     private companion object { const val WORDS = "words.txt" }
 }
+
+/** Whether the thread's field can take what he shared. Not over setup, and not while a pairing link is on its page, even
+ * one that ended: "Try again" there reads his thread anew, which empties every field. */
+fun canTakeShares(status: PairingStatus, isSettingUp: Boolean, offer: PairOffer?) = status.life != null && !isSettingUp && offer == null

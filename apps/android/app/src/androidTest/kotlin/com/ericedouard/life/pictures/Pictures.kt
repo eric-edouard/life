@@ -54,6 +54,8 @@ abstract class Pictures {
             life().use { paired ->
                 set(look)
                 val pairing = Store.of(context).pairing
+                // What the last picture shared and nobody took.
+                File(context.filesDir, "shares").deleteRecursively()
                 if (paired == null) pairing.forget(Half.Life) else pairing.save(paired.credentials)
                 pairing.pairing = paired?.voicePairing
                 // Waits for this screen: a tap never lands on the last picture's.

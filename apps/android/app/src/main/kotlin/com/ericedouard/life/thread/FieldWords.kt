@@ -15,11 +15,13 @@ class FieldWords(private val records: AnswerRecords) {
     /** The field that speaks to `subject` (a card's ref; empty: the thread). */
     fun of(subject: String): TextFieldState = fields.getOrPut(subject) { TextFieldState(kept[subject].orEmpty()) }
 
-    fun keep() {
+    /** False: they are not on disk, and the next time tries again. */
+    fun keep(): Boolean {
         val words = (kept + fields.mapValues { it.value.text.toString() }).filterValues { it.isNotBlank() }
-        if (words == kept) return
+        if (words == kept) return true
+        if (!records.write(NAME, wireJson.encodeToString(words))) return false
         kept = words
-        records.write(NAME, wireJson.encodeToString(words))
+        return true
     }
 
     fun clear() {

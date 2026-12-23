@@ -33,6 +33,7 @@ import com.ericedouard.life.settings.SettingsPage
 import com.ericedouard.life.settings.SleptComputer
 import com.ericedouard.life.settings.openSettings
 import com.ericedouard.life.share.Shared
+import com.ericedouard.life.share.canTakeShares
 import com.ericedouard.life.shell.LifeRef
 import com.ericedouard.life.shell.LinkAction
 import com.ericedouard.life.shell.Page
@@ -99,7 +100,7 @@ class App(application: Application) : AndroidViewModel(application) {
     /** What another app shared goes to the thread's field, for him to read, change and send. */
     fun share(intent: Intent) {
         val shared = Shared.of(intent)
-        if (shared.words != null && !store.shares.add(shared.words)) return toasts.post(Toast("This phone is full.", tone = Toast.Tone.Problem))
+        if (shared.words != null && !store.shares.add(shared.words)) return sayNotKept()
         shared.leftOut?.let { toasts.post(Toast(it, tone = Toast.Tone.Problem)) }
         if (shared.words == null) return
         setup.makeWay()
@@ -110,17 +111,15 @@ class App(application: Application) : AndroidViewModel(application) {
         wantsField = true
     }
 
-    /** Not over setup, and not while he pairs: a pairing that ends empties every field. */
-    private val canTakeShares get() = store.pairing.status.value.life != null && !setup.record.isOpen && !pairing.isUnderWay
+    private fun sayNotKept() {
+        val isFull = getApplication<Application>().filesDir.usableSpace < FULL_BYTES
+        toasts.post(Toast(if (isFull) "This phone is full." else "Life couldn’t save it.", tone = Toast.Tone.Problem))
+    }
+
+    private val canTakeShares get() = canTakeShares(store.pairing.status.value, setup.record.isOpen, pairing.offer)
 
     private fun takeShares() {
-        if (!canTakeShares) return
-        for (share in store.shares.waiting()) {
-            draft("").add(share.words)
-            // On disk with his words first: a crash in between loses nothing, and `add` never doubles it.
-            fields.keep()
-            store.shares.remove(share)
-        }
+        if (canTakeShares) store.shares.moveTo(draft(""), fields::keep)
     }
 
     /** His next words answer this answer of Life's; the words already in the field stay. */
@@ -181,7 +180,7 @@ class App(application: Application) : AndroidViewModel(application) {
             store.settings.phone.map { it.hasNoPendant }.distinctUntilChanged().collect { it?.let(setup::setNoPendant) }
         }
         viewModelScope.launch {
-            combine(store.pairing.status, snapshotFlow { setup.record.isOpen to pairing.isUnderWay }) { _, _ -> }.collect { takeShares() }
+            combine(store.pairing.status, snapshotFlow { setup.record.isOpen to pairing.offer }) { _, _ -> }.collect { takeShares() }
         }
         viewModelScope.launch { store.pairing.status.collect { status -> waitingLink.due(status, pairing.isUnderWay)?.let(::openLink) } }
         // A link nobody said yes to goes as its page closes. One he did goes on, and says how it ended.
@@ -355,5 +354,6 @@ class App(application: Application) : AndroidViewModel(application) {
 
     private companion object {
         const val DESIGN = "design"
+        const val FULL_BYTES = 1L shl 20
     }
 }

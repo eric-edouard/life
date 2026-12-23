@@ -118,7 +118,7 @@ more case of `App.openRef`.
   is always the list's last item: what stands under it is drawn inside it. A row never changes for what comes in above it: the gap
   and the day over the next row are drawn under it.
 - In a field each key keeps its own place, and what fills the field never moves one under his finger: a second tap never sends or stops.
-- What another app shares goes through `App.share` to `SharedInbox`, on disk, then into the thread's field, unsent: not while he pairs or sets up, for a pairing empties every field. A share is removed only once the field's words are on disk.
+- What another app shares goes through `App.share` to `SharedInbox`, on disk, then into the thread's field, unsent: not over setup, nor while a pairing link is on its page (`canTakeShares`), for "Try again" there empties every field. A share is removed only once the field's words are on disk.
 - `FieldWords` holds the words not sent of every Ask Life field, on disk as he leaves the app and as he sends. `PhoneNotes` tells Life the page he
   opened and a permission that changed, with his next words only.
 - An answer that may have gone offers Check (`Answers.checked`): Life's read showing the card open with no answer held settles it,
