@@ -148,13 +148,17 @@ internal struct DrawnOverview {
     internal func settle() async { await RenderedSetupHarness.pump(view) }
 
     internal func part(_ id: String) -> AnyObject? {
-        RenderedSetupHarness.accessibilityTree(of: view).first { $0.accessibilityIdentifier?() == id }
+        RenderedSetupHarness.accessibilityTree(of: view).first { element in
+            let own: String? = element.accessibilityIdentifier?()
+            return own == id
+        }
     }
 
     /// Everything said inside one part, and nowhere else.
     internal func words(in part: AnyObject) -> [String] {
         RenderedSetupHarness.accessibilityTree(of: part).flatMap { element -> [String] in
-            [element.accessibilityLabel?(), element.accessibilityTitle?(), element.accessibilityValue?() as? String]
+            let value: String? = element.accessibilityValue?()
+            return [element.accessibilityLabel?(), element.accessibilityTitle?(), value]
                 .compactMap(\.self).filter { !$0.isEmpty }
         }
     }

@@ -1,4 +1,5 @@
 import AppKit
+import LifeAppCore
 import LifeAppWire
 import LifeWire
 import SwiftUI
@@ -25,7 +26,8 @@ internal struct OverviewParityTests {
         for node in state.sources + state.life {
             let row = try #require(drawn.part("node.\(node.id)"), "\(node.id) is not on the map")
             #expect(row.accessibilityLabel?() == "\(node.name), \(node.status)")
-            #expect(row.accessibilityValue?() as? String == node.line)
+            let value: String? = row.accessibilityValue?()
+            #expect(value == node.line)
         }
         for node in state.sources + state.life {
             fake.model.selected = node.id
@@ -117,7 +119,11 @@ internal struct OverviewParityTests {
         await drawn.settle()
         func rows() -> [String] {
             RenderedSetupHarness.accessibilityTree(of: drawn.view)
-                .compactMap { $0.accessibilityIdentifier?() }.filter { $0.hasPrefix("node.") }
+                .compactMap { element -> String? in
+                    let id: String? = element.accessibilityIdentifier?()
+                    return id
+                }
+                .filter { $0.hasPrefix("node.") }
         }
         #expect(rows() == (state.sources + state.life).map { "node.\($0.id)" })
         fake.model.selected = state.sources[0].id
