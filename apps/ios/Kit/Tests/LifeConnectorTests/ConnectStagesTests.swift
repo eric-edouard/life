@@ -50,7 +50,8 @@ private func state(_ view: SettingsView, after seconds: TimeInterval = 60) -> Co
     #expect(state(try read(apps: renewed), after: 300) == .ranOut)
     // The code used was an older one, or a newer one.
     #expect(state(try read(open: ends, used: made.addingTimeInterval(-30))) == .code)
-    #expect(state(try read(used: ends.addingTimeInterval(30), apps: renewed)) == .replaced)
+    // Another code's use alone replaces nothing: only an open or locked one does.
+    #expect(state(try read(used: ends.addingTimeInterval(30), apps: renewed)) == .code)
 }
 
 @Test func aCodeRunsOutIsReplacedOrStopsWorking() throws {

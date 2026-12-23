@@ -37,7 +37,8 @@ public struct ConnectAppStage: Hashable, Sendable {
         /// How long after this phone's code another one ends; the same code within a second.
         func after(_ end: Date?) -> TimeInterval? { end.map { $0.timeIntervalSince(codeEnds) } }
         func isThisCode(_ end: Date?) -> Bool { after(end).map { abs($0) < 1 } ?? false }
-        let ends = [view.openPairingExpiresAt, view.lockedPairingExpiresAt, view.usedPairingExpiresAt]
+        // A code another device used is not a new one of mine, so only an open or locked code replaces it.
+        let ends = [view.openPairingExpiresAt, view.lockedPairingExpiresAt]
         state =
             if isThisCode(view.usedPairingExpiresAt) {
                 .connected
