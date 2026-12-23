@@ -137,8 +137,9 @@ test("a slow read of what is connected is waited for, never shown as not checked
   expect(healthOf(Overview.parse(await make()), "ai")).toBe("ok");
 });
 
-test("a first look longer than an answer may take is no answer yet, then the true one", async () => {
-  const looked = Promise.withResolvers<void>();
+test("a look at the sources still running is no answer yet, at the start or later, then the true one", async () => {
+  let looked = Promise.withResolvers<void>();
+  const now = spyOn(performance, "now");
   const ask = createOverview(
     ADDRESS,
     {
@@ -150,9 +151,18 @@ test("a first look longer than an answer may take is no answer yet, then the tru
     },
     { host: hostPlatformFor(false), waitMs: 100 }
   );
-  expect(await ask()).toBeNull();
-  looked.resolve();
-  expect(healthOf(await answered(ask), "ai")).toBe("ok");
+  try {
+    for (const minutesLater of [0, 10]) {
+      const real = Bun.nanoseconds.bind(Bun);
+      now.mockImplementation(() => real() / 1e6 + minutesLater * 60_000);
+      looked = Promise.withResolvers<void>();
+      expect(await ask()).toBeNull();
+      looked.resolve();
+      expect(healthOf(await answered(ask), "ai")).toBe("ok");
+    }
+  } finally {
+    now.mockRestore();
+  }
 });
 
 test.each(Object.keys(OVERVIEW_READS))(
