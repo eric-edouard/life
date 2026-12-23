@@ -91,7 +91,7 @@ Every owner gets saved logins through iOS AutoFill on his phone's form, from wha
 - **Delete:** Settings → Vault gains "Saved on this phone", with site and account rows and a swipe to delete each. No password is ever shown.
 - **Copy:** the form's footer ("Life won't save it", `SignInForm.swift`) becomes true to 3b: Life keeps it only if he taps Save, on this phone. docs/product.md describes the toast, the list on the card and the Vault section.
 - **Lost phone:** the logins are gone with it. He types them once on the new phone, and Life offers to save again.
-- **Not in 3b:** use by a worker without his tap. That's 3c, which will need its own source Life can read unattended.
+- **Not in 3b:** use by a worker without his tap. Dropped with 3c (23 Dec 2026).
 - **Docs:** SECURITY.md: the phone keeps saved logins in its Keychain, this device only, behind Face ID or the passcode, never restored to another device, leaving the phone only into `POST /sign-in` like a typed login. Amend "keys and sign-ins are Mac steps only" (around :263 and :559) and "only the chat list's first page is cached on the phone's disk" (around :416) for this exception, his word of 19 Dec. Mirror the same in `acts-and-sends.md`. Glossary: "Saved login (on this phone)". 
 - **Proof:**
   - Kit tests: origin matching (case, `:443`, trailing dot, subdomain, parent, `http`, other port); the add, update and delete queries and the access control, through the fake item store; no Save without a passcode or an account.
