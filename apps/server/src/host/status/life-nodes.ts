@@ -370,6 +370,8 @@ export interface AIRead {
     isWaiting: boolean;
     /** It waits on nothing but its credit: with an unread balance, that proves nothing. */
     isWaitingOnCredit?: boolean;
+    /** Its key stopped being accepted: what to do about it, in its card's words. */
+    keyRefusedWhy?: string;
   };
   /** Whether Life read anything yet: before, nothing is said of money. */
   isNew: boolean;
@@ -520,6 +522,9 @@ function aiProblemOf(
   accounts: readonly Account[]
 ): Pick<OverviewNode, "line" | "status"> | undefined {
   const { label } = r.engine;
+  if (r.integration?.keyRefusedWhy !== undefined) {
+    return { line: "Key refused", status: r.integration.keyRefusedWhy };
+  }
   if (r.creditUsd !== undefined && r.creditUsd <= 0) {
     return {
       line: "Used up",

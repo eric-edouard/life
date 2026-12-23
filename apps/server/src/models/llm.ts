@@ -31,7 +31,7 @@ import {
   openRouterRouteFor,
   openrouter,
 } from "./providers/api-engines";
-import { MAX_TOKENS } from "./providers/api-routes";
+import { MAX_TOKENS, readRouterKey } from "./providers/api-routes";
 import { claude, readClaudeLoginDir } from "./providers/claude";
 import { codex, CODEX_HOME } from "./providers/codex/codex";
 import type { LocalPhotoCall } from "./providers/local-photo";
@@ -271,7 +271,7 @@ export async function readEngineCheck(engine = readEngine()) {
     // Each key it takes, the page where it is made, and whether it is set.
     keys: PROVIDERS[engine].keys.map((k) => ({
       ...k,
-      set: Boolean(process.env[k.name]),
+      set: readRouterKey(k.name) !== undefined,
     })),
     online: await isModelProviderReachable(engine),
     signedIn: met?.signedIn ?? true,

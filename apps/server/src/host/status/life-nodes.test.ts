@@ -224,6 +224,13 @@ test("AI: out of credit, out of plan, not set up or not answering is broken, unr
       ai({ accounts: plans(100) }),
       ai({ integration: { ...ok, isWaiting: true } }),
       ai({ integration: { ...ok, isOffline: true } }),
+      ai({
+        integration: {
+          ...ok,
+          isOffline: true,
+          keyRefusedWhy: "Sign in again.",
+        },
+      }),
       ai({ integration: undefined }),
     ].map((n) => looks(n).slice(0, 2))
   ).toEqual([
@@ -231,6 +238,7 @@ test("AI: out of credit, out of plan, not set up or not answering is broken, unr
     ["broken", "Used up"],
     ["broken", "Finish setup"],
     ["broken", "No answer"],
+    ["broken", "Key refused"],
     ["unknown", "Not checked"],
   ]);
 });

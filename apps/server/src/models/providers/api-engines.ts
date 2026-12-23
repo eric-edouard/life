@@ -12,6 +12,7 @@ import type { Router } from "./api-routes";
 import {
   askRoutes,
   DYNAMIC_OPENROUTER_HOST,
+  readRouterKey,
   ROUTERS,
   routesOf,
 } from "./api-routes";
@@ -129,7 +130,7 @@ const Credits = z.object({
 
 /** OpenRouter's balance, or null with no key set or a call that failed; whether it refused the key. Only a 401 does: a 403 is a key that works and may not read the balance (an organisation's), and a failed call says nothing of it. Privacy: only that key goes to OpenRouter (SECURITY.md, "What leaves the Mac"); off with another engine, but while he is choosing OpenRouter (`waitForOpenRouterCredits`). */
 export async function readCredits(
-  key: string | undefined = process.env[ROUTERS.openrouter.key]
+  key: string | undefined = readRouterKey(ROUTERS.openrouter.key)
 ): Promise<{ credits: number | null; isKeyRefused?: true }> {
   if (!key) {
     return { credits: null };
@@ -225,7 +226,7 @@ export const piRouteOf = (
 };
 
 /**
- * The first route's router and the key this process lacks for it: an API engine skips that router and answers from the
+ * The first route's router and the key Life lacks for it: an API engine skips that router and answers from the
  * next. Undefined for an engine without routers (claude, codex) or when the key is set.
  */
 export const missingFirstRouteKeyOf = (
@@ -235,7 +236,7 @@ export const missingFirstRouteKeyOf = (
   const [first] = Object.hasOwn(ROUTERS, llm.engine)
     ? routesOf(llm.model, llm.engine)
     : [];
-  return first && !env[ROUTERS[first.router].key]?.trim()
+  return first && !readRouterKey(ROUTERS[first.router].key, env)
     ? { key: ROUTERS[first.router].key, router: first.router }
     : undefined;
 };

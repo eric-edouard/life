@@ -665,6 +665,11 @@ export function createOverview(
                 q.kind === "credits" ||
                 (q.kind === "key" && q.optional === true)
             ),
+            // Broken with its own key not done: refused, never an outage.
+            ...(ai.state === "broken" &&
+              ai.requirements.some(
+                (q) => q.kind === "key" && q.optional !== true && !q.done
+              ) && { keyRefusedWhy: ai.why }),
           },
         }),
         isNew,
