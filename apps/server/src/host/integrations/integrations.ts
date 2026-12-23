@@ -30,7 +30,7 @@ import type {
   Newest,
 } from "../../sources/shared/contract";
 import type { Network } from "../../sources/shared/networks";
-import { NETWORKS, networkNamed } from "../../sources/shared/networks";
+import { NETWORKS } from "../../sources/shared/networks";
 import { readVoiceServerStatus } from "../../voice-server/voice-server-status";
 import { newestTurn } from "../../voice-server/voice-store";
 import type { IntegrationTerms, Requirement } from "../../wire/integration";
@@ -69,7 +69,7 @@ const isLinkedDevice = (d: Descriptor) =>
 /** The messaging network a source is: its bridge's, or its linked device's. */
 const networkOf = (d: Descriptor): Network | undefined =>
   d.bridge ??
-  (isLinkedDevice(d) ? networkNamed(d.name as Network["name"]) : undefined);
+  (isLinkedDevice(d) ? NETWORKS.find((n) => n.name === d.name) : undefined);
 
 /** What keeps a source from being read. A linked device's archive is made by its first message: none yet is no fault. */
 export const missingOf = (d: Descriptor) =>

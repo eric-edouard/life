@@ -6,9 +6,10 @@ import { ASK_TOLD } from "../../events/events";
 import {
   forwardedAskReceiptOf,
   handedEntryOfAsk,
+  screenOf,
   threadEntryScreenOf,
 } from "../store/forwarded-ask-reads";
-import { forwardedWordsOf, screenOf } from "./forwarded-ask";
+import { forwardedWordsOf } from "./forwarded-ask";
 
 test("screenOf parses valid screen JSON and omits absent values", () => {
   expect(screenOf(null)).toEqual({});

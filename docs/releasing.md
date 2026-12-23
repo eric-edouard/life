@@ -305,7 +305,7 @@ On Windows, the phone can approve an update, and every eligible update, also one
 * **Write-boundary recovery protocol (v2):** Both Mac (`LifeRecovery`) and Windows (`recover-update.ps1`) enforce the `preflight -> migrating -> validating -> updated | repairNeeded` state machine (`write-boundary.ack` before the first durable storage write so rollback never restores an older binary over newly migrated data).
 * **Windows live rehearsal:** Run both Windows update jobs on a real Windows runner. The desktop job takes a feed that recovery can't cover and updates from the tray alone. The recovery job's new version stores data differently, as nearly every release does. It verifies the login entry, an abandoned recovery resumed by Life's own start, rollback before the write boundary with stored data unchanged, a refused command meanwhile, parking after it and clearing once the store can be read, preservation of pairing and data, an uninterrupted update, a corrupt backup and an unreadable journal. Verify that endpoint protection allows recovery without a user prompt.
 * **macOS live rehearsal:** Run [`mac-recovery.yml`](../.github/workflows/mac-recovery.yml) by hand. It fails an update between the two latest published, stapled apps in `/Applications`, before the write boundary (the previous app comes back) and after it (parks in `repairNeeded`, still serving). It needs no secret. The first proves the ten-minute limit, not the faster return on a conversion that reported `failed`. It cannot show the hand-over from the phone's tap, the healthy window that ends in `updated` or `rolledBack`, or that Keychain and privacy grants survive with a real paired phone: rehearse those on a disposable Mac with a signed build whose switch is on, before turning it on for everyone.
-* A pin covers fresh installs. Existing Synapse installations keep their version.
+* A pin covers fresh installs, which take the Synapse wheel built into Life.app (`bundleSynapse`). Existing Synapse installations keep their version.
   Review installed version differences and any required security upgrade separately
   before enabling phone approval. Keep the host desktop-only if compatibility with
   the restored version cannot be established.
@@ -403,7 +403,7 @@ skipped. Each run's summary says hit, earlier tip or miss (the owner's "bounded 
 Residual risk: GitHub scopes caches by branch, not by workflow, and a key, once written, is never replaced. Any job
 running on `main` (where main may be red) could write a `release-*` key first, for example for a commit production is
 about to reach, or any newer `release-mac-build-` key at all, which the release's prefix fallback takes whenever its
-own commit has none (and which pushes the real key out of the prune). Downloaded pins are re-hashed, but built intermediates (the T3 build, git, the bridges) and the Windows
+own commit has none (and which pushes the real key out of the prune). Downloaded pins are re-hashed, but built intermediates (the T3 build, git, the bridges, Synapse) and the Windows
 T3, whose record only checks itself, are trusted as restored, then signed. Whoever can push to main can already change
 what a later promotion builds; this widens that to code that was never promoted. To rule a cache out, delete the
 `release-*` keys (`gh cache delete`) before the release: it then builds cold.

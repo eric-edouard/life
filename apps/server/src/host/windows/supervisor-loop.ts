@@ -35,6 +35,8 @@ export interface SupervisorMachine {
   applyOpenAtLogin?: (on: boolean) => boolean | void;
   /** Effective launch fingerprints by child name (e.g. `"voice run server"`): a change restarts that child. */
   fingerprints?: () => Promise<Partial<Record<string, string>>>;
+  /** Lifts any button or key a view of the screen left down (`letGoOfScreenOnWindows`); never throws. */
+  letGoOfScreen: () => void;
   /** The tray's menu: the integrations now (`trayMenuOf`). */
   menu: () => Promise<TrayMenu>;
   /** What `failures` answers may have changed: the tray's menu is told again. */
@@ -48,6 +50,9 @@ export interface SupervisorMachine {
   /** Resolves after `ms`: the wall clock, or a test's own. */
   wait: (ms: number) => Promise<void>;
 }
+
+/** The child that shows his screen on his phone: ended with it, `life-screen` lets go of nothing. */
+const SCREEN_CHILD = "gateway";
 
 /** The longest a crashed child waits to start again, as the Mac's `CommandBackoff`. */
 const RESTART_MAX_SECONDS = 300;
@@ -119,6 +124,9 @@ export function supervisorOf(machine: SupervisorMachine) {
   let admitted = false;
   let appliedLogin: boolean | undefined;
 
+  // What a supervisor that crashed mid-drag left down.
+  machine.letGoOfScreen();
+
   const applyLogin = (on: boolean) => {
     if (appliedLogin === on) {
       return;
@@ -128,6 +136,15 @@ export function supervisorOf(machine: SupervisorMachine) {
     }
   };
   const nameOf = (args: string[]) => args.join(" ");
+  const stopNamed = (name: string, child: Child) => {
+    try {
+      machine.stop(child);
+    } finally {
+      if (name === SCREEN_CHILD) {
+        machine.letGoOfScreen();
+      }
+    }
+  };
 
   /** Starts `args` as `name`, and again after its backoff (`restartDelaySecondsOf`) when it stops, while it is still wanted. */
   function keep(name: string, args: string[]) {
@@ -230,7 +247,7 @@ export function supervisorOf(machine: SupervisorMachine) {
         continue;
       }
       try {
-        machine.stop(child);
+        stopNamed(name, child);
         children.delete(name);
         childFingerprints.delete(name);
         crashes.delete(name);
@@ -336,7 +353,7 @@ export function supervisorOf(machine: SupervisorMachine) {
     if (args !== undefined) {
       const running = children.get(id);
       if (running) {
-        machine.stop(running);
+        stopNamed(id, running);
         children.delete(id);
       }
       // The reconcile below notes the launch it runs with now.
@@ -359,7 +376,7 @@ export function supervisorOf(machine: SupervisorMachine) {
     try {
       const child = children.get(name);
       if (child) {
-        machine.stop(child);
+        stopNamed(name, child);
         children.delete(name);
         childFingerprints.delete(name);
         await Promise.race([child.exited, machine.wait(STOP_WAIT_MS)]);
@@ -400,7 +417,7 @@ export function supervisorOf(machine: SupervisorMachine) {
     let stopError: { value: unknown } | undefined;
     for (const [name, child] of [...children]) {
       try {
-        machine.stop(child);
+        stopNamed(name, child);
         children.delete(name);
         childFingerprints.delete(name);
       } catch (error) {

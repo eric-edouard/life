@@ -3,6 +3,7 @@ import { homedir, tmpdir } from "node:os";
 import { posix, win32 } from "node:path";
 
 import { HOME, WINDOWS } from "./platform";
+import { powershellCommandOf } from "./windows-powershell";
 
 // Verified Google Chrome discovery and minimal spawn environment for credential-bearing sign-in browsers
 // (`host/site-sign-in/site-sign-in.ts` and `host/bridges/sign-in-browser.ts`). Never resolves unsigned
@@ -169,24 +170,12 @@ export async function verifyChrome(
   const windows = options.windows ?? WINDOWS;
   const run = options.run ?? defaultRun;
   if (windows) {
-    const winEnv = chromeEnvOf({ windows: true });
-    const env: Record<string, string> = {
-      ...winEnv,
-      LIFE_CHROME_PATH: chromePath,
-    };
-    const powershell = win32.join(
-      winEnv.SystemRoot ?? "C:\\Windows",
-      "System32",
-      "WindowsPowerShell",
-      "v1.0",
-      "powershell.exe"
-    );
+    const [powershell = "", ...args] = powershellCommandOf(WIN_VERIFY_SCRIPT);
     requireVerified(
-      await run(
-        powershell,
-        ["-NoProfile", "-NonInteractive", "-Command", WIN_VERIFY_SCRIPT],
-        env
-      )
+      await run(powershell, args, {
+        ...chromeEnvOf({ windows: true }),
+        LIFE_CHROME_PATH: chromePath,
+      })
     );
     return;
   }

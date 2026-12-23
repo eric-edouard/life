@@ -2754,6 +2754,12 @@ describe("hey-life-send-tap: his tap sends a wake's live words once", () => {
       entry: asked?.id,
     });
     await cancelMainSessionWake(c.d.s.agentService, c.at(0), c.at(12), c.at(5));
+    // The Live Activity stays on the request that runs.
+    expect(
+      liveActivityRowsOf(db, "live_activity:").map((r) => r.value)
+    ).toContain(
+      JSON.stringify({ ask: { wakeStart: c.at(0) }, entry: asked?.id })
+    );
     const running = await c.d.toldMain(1);
     // The next recording holds words from before his ×: they are not asked.
     n += 1;

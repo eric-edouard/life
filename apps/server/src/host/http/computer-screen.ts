@@ -1,23 +1,21 @@
 // His computer's screen on his phone (plan/2026-12-22-computer-reaches-you.md, C1; his "full on, full permission" of
-// 22 Dec 2026). A view runs one native helper, `life-screen` (apps/mac/Sources/LifeScreen), a child of Life.app so the
+// 22 Dec 2026). A view runs one native helper, `life-screen` (apps/mac/Sources/LifeScreen; on Windows
+// apps/windows-screen, which speaks the same frames and lines), a child of Life.app so the
 // Screen Recording and Accessibility grants are Life.app's: its pictures go to the phone as they come, and the phone's
 // numbered batches (acknowledgements, clicks, keys) go to its stdin. One view at a time, and every way it ends (`ViewEnd`)
 // ends the helper, which lets go of every held button first. Nothing seen or typed is stored or logged.
 
 import { randomUUID } from "node:crypto";
-import { dirname, join } from "node:path";
 
 import { z } from "zod";
 
 import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { permissionsHelperPath } from "../../core/platform";
 import { allowlistEnv, exec } from "../../core/proc";
 import { isPairedClient } from "../connector/oauth-store";
 import { recordOwnerChange } from "../health/owner-changes";
 import { hostPlatform } from "../platform/host-platform";
-import { readIsLocked } from "../platform/unlock-mac";
 
 /** Why a view ended, as the phone reads it in the stream's last frame. */
 const VIEW_ENDS = [
@@ -178,12 +176,9 @@ export interface ComputerScreenDeps {
   record: (what: string) => void;
 }
 
-/** Beside the permissions helper in Life.app; none outside it, nor on Windows yet. */
 const helperCommand = () => {
-  const helper = permissionsHelperPath();
-  return !hostPlatform.showsScreenToPhone || helper === undefined
-    ? undefined
-    : [join(dirname(helper), "life-screen")];
+  const helper = hostPlatform.screenHelper();
+  return helper === undefined ? undefined : [helper];
 };
 
 const DEPS: ComputerScreenDeps = {
@@ -193,7 +188,7 @@ const DEPS: ComputerScreenDeps = {
     return () => clearInterval(timer);
   },
   hearEveryMs: 10_000,
-  isLocked: readIsLocked,
+  isLocked: hostPlatform.readIsLocked,
   isPaired: isPairedClient,
   now: () => performance.now(),
   record: (what) =>
@@ -358,7 +353,7 @@ function startView(
       return;
     }
     const running: Helper = Bun.spawn([...command, "stream"], {
-      env: allowlistEnv(["HOME", "PATH", "TMPDIR", "USER"]),
+      env: allowlistEnv(["HOME", "PATH", "SystemRoot", "TMPDIR", "USER"]),
       stderr: "inherit",
       stdin: "pipe",
       stdout: "pipe",

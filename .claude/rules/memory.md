@@ -206,10 +206,10 @@ named: its send goes only while that answer stands and the stored draft still ha
 - What needs him comes only from `openingPartOf` (`opening-part.ts`; his three parts: `now`, `questions`,
   `done`, "Done, or still on?": ending checks, then every step of his not due). His inbox holds every open ask but an
   ending check (`isInboxRequestForOwner`) and a your move card the matter gate hides (his snooze or Later); a quiet one
-  (private, uncertain, below his `minInterruptImpact`: `matterGateOf`) comes last, never blocking, in `inboxOrderOf`'s order; the badge counts the `now` part (a your move card only when `askOfStep`
+  (private, uncertain, below his `minInterruptImpact`, or under Only what I ask one he neither opened nor asked to hear of: `matterGateOf`) comes last, never blocking, in `inboxOrderOf`'s order; the badge counts the `now` part (a your move card only when `askOfStep`
   says so). `askOfStep` is the one rule for his steps: it blocks when
   due within `ASK_WITHIN_DAYS` (3).
-- An agent's card pushes once, when the gate delivers it (`gateVerdictOf`, `memory/owner-requests/gate-verdict.ts`, run by `agent-service/owner-requests/gate.ts`: one pure rule over its `push`, his `minInterruptImpact`, his words and his moment); a hold delays that push, never the card (the owner's plan of 22 Dec 2026); Life's own requests push nothing. Time-sensitive only within 3 hours of its deadline, else per his `interrupt` instruction; his `quiet` makes it passive, near its deadline too
+- An agent's card pushes once, when the gate delivers it (`gateVerdictOf`, `memory/owner-requests/gate-verdict.ts`, run by `agent-service/owner-requests/gate.ts`: one pure rule over its `push`, his `minInterruptImpact`, the ask of his it answers (`answersAsk`, true only as `hisAskOf` finds it on the work that asked the card, never on the agent's word), his words and his moment); a hold delays that push, never the card (the owner's plan of 22 Dec 2026); Life's own requests push nothing. Time-sensitive only within 3 hours of its deadline, else per his `interrupt` instruction; his `quiet` makes it passive, near its deadline too
   (`pushLevelOf`, by the one precedence `effectOf`: by time, a later narrower line replacing a broader one, a
   refusal beating a grant), never for a sensitive subject. A card into a chat whose notifications are `off` (`chatNotifyOf`: chat over person over network, a
   Life mute counting as off) never pushes and one into a `quiet` chat is passive, both decided in `pushNew`, which both

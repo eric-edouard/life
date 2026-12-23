@@ -271,6 +271,23 @@ private func picture(_ seq: UInt32, isKey: Bool = false) -> ComputerScreen.Heard
         #expect(look.computer.batches[0]["inputs"] == nil)
     }
 
+    @Test func aWindowsComputerSaysWhatItKeepsFromHisHands() async throws {
+        var parser = ComputerScreen.Parser()
+        let windows = #"{"canControl":true,"display":7,"displays":[],"height":1080,"system":"windows","width":1920}"#
+        let heard = try parser.take(
+            frame(1, Data(windows.utf8)) + frame(6, Data(#"{"isOutOfReach":true}"#.utf8)))
+        let look = Look()
+        try await look.live(heard[0])
+        #expect(look.view.screen?.isWindows == true)
+        #expect(!look.view.isOutOfReach)
+        look.computer.say(heard[1])
+        await look.until { look.view.isOutOfReach }
+        // Each new screen says it again.
+        look.computer.say(try shown())
+        await look.until { !look.view.isOutOfReach }
+        #expect(look.view.screen?.isWindows == false)
+    }
+
     @Test func anotherDisplayIsAskedForByName() async throws {
         let look = Look()
         try await look.live()

@@ -31,6 +31,7 @@ import {
   bundledNotice,
   bundleGit,
   bundleGog,
+  bundleSynapse,
   checkAppMacOSMinimum,
   MACOS_MINIMUM,
 } from "./bundled-tools";
@@ -48,7 +49,8 @@ import { writeRollbackShape } from "./rollback-shape";
 // Contents/Helpers with its files in Contents/Resources/life, and what voice's launchd jobs run (`host/processes/voice.ts`): its
 // server, restic and uv in Contents/Helpers, speaker recognition's files and the embedder's model in
 // Contents/Resources, llama.cpp's server shared with the describer, git and gog in
-// Helpers/tools/bin and the messaging bridges in Helpers/bridges (`scripts/packaging/bundled-tools.ts`), and the embedded
+// Helpers/tools/bin and the messaging bridges in Helpers/bridges, their homeserver's wheel in
+// Resources/life/synapse (`scripts/packaging/bundled-tools.ts`), and the embedded
 // T3 server the agent service launches in Resources/t3 (`scripts/packaging/embedded-t3-build.ts`). Signed: with `LIFE_SIGN_IDENTITY` (an Apple-issued
 // certificate, Apple Development or Developer ID, by hash or name, from `.env`) under the hardened runtime, which
 // loads Sparkle only from the same team (so no self-signed one), else ad hoc. An ad hoc app is a new app to macOS at each build, so
@@ -484,6 +486,10 @@ await timedStep("parallel parts", () =>
 
 await timedStep("bridges", () =>
   bundleBridges(join(helpers, "bridges"), BUILD_CACHE, sign)
+);
+
+await timedStep("synapse", () =>
+  bundleSynapse(join(resources, "life", "synapse"), BUILD_CACHE, sign)
 );
 
 await timedStep("macOS minimum", () => checkAppMacOSMinimum(app));

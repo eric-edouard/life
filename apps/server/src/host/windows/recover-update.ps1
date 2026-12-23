@@ -2,6 +2,8 @@
 param([string]$Attempt, [string]$Old, [string]$Target, [string]$PackageName,
       [string]$Digest, [long]$Bytes, [string]$Shape, [int]$ParentId,
       [string]$TargetShape = '', [int]$RecoveryProtocol = 1)
+# Windows' own modules alone (core/windows-powershell.ts).
+$env:PSModulePath = $PSHOME + '\Modules'
 $ErrorActionPreference = 'Stop'
 $local = [Environment]::GetFolderPath('LocalApplicationData')
 $root = Join-Path $local 'LifeApp'
@@ -12,6 +14,13 @@ $journal = Join-Path $dir 'transaction.json'
 $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $settled = @('updated','failed','rolledBack','manual','repairNeeded')
 $versionPattern = '^\d{1,9}\.\d{1,9}\.\d{1,9}$'
+
+# Life starts with the module path Windows gives every program, never this script's own.
+function Start-Life {
+  $env:PSModulePath = [Environment]::GetEnvironmentVariable('PSModulePath', 'Machine')
+  try { Start-Process -FilePath $exe -WorkingDirectory $current }
+  finally { $env:PSModulePath = $PSHOME + '\Modules' }
+}
 
 function Write-RecoveryError($err) {
   $line = "$((Get-Date).ToUniversalTime().ToString('o')) line=$($err.InvocationInfo.ScriptLineNumber) $($err.Exception.Message)"
@@ -317,7 +326,7 @@ function Recover {
   if (!(App-Processes)) {
     if ($t.phase -eq 'restarting') { throw 'Previous launch failed' }
     Save-Phase 'restarting'
-    Start-Process -FilePath $exe -WorkingDirectory $current
+    Start-Life
   }
   if (!(Wait-Healthy $t.old) -or (Identity) -ne 'old') { throw 'Previous app unhealthy' }
   if ($t.restored -or (Test-Path -LiteralPath "$work\failed")) { return 'rolledBack' }
@@ -375,7 +384,7 @@ if ($MyInvocation.InvocationName -ne '.') {
         if ($t -and $t.writeBoundaryAt) { Save-Phase 'repairNeeded' }
         else { Save-Phase 'manual' }
         # Whatever is installed serves, and tells the phone.
-        if (!(App-Processes)) { Start-Process -FilePath $exe -WorkingDirectory $current }
+        if (!(App-Processes)) { Start-Life }
         throw
       }
       Save-Phase $result

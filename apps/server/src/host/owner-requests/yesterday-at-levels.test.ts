@@ -24,6 +24,7 @@ const look = (h: number, facts: Omit<GateFacts, "now">): Delivered => {
   return {
     ...v,
     at: iso(hour(h)),
+    isHisAsk: facts.isHisAsk ?? false,
     id: "dec_000000000001",
     kind: "delivered",
     rules,
@@ -45,40 +46,70 @@ const levels = (
     to,
     ...more,
   });
-  return all && [said(all.high), said(all.medium), said(all.low)];
+  return all && [said(all.asked), said(all.high), said(all.medium)];
 };
 
-describe("yesterday at each level: Urgent only, Important, Everything", () => {
+describe("yesterday at each level: Only what I ask, Urgent only, Life decides", () => {
   test("a push asked for a good moment waits at Urgent only: about, past the day or until its deadline nears that day", () => {
     const far = { deadline: iso(hour(60)), push: "good_moment" } as const;
     expect(
       levels(far, [look(9, { ...far, level: "medium" })], "pushed")
-    ).toEqual(["about held", "pushed", "pushed"]);
+    ).toEqual(["silent", "about held", "pushed"]);
     // Regression: it buzzed at 9:00 and he answered, or his payment was seen, at noon. Neither says what he would have
     // done without the buzz, so Urgent only is never a sure `silent` nor a sure `pushed`.
     const near = { ...far, deadline: iso(hour(20)) };
     expect(
       levels(near, [look(9, { ...near, level: "medium" })], "pushed")
-    ).toEqual(["about pushed", "pushed", "pushed"]);
+    ).toEqual(["silent", "about pushed", "pushed"]);
   });
 
-  test("one asked to stay quiet would push at Everything, about; one pushed there is surely silent at the others", () => {
+  test("one asked to stay quiet is surely silent at every level", () => {
     const card = { deadline: iso(hour(60)), push: "none" } as const;
     expect(
       levels(card, [look(9, { ...card, level: "medium" })], "silent")
-    ).toEqual(["silent", "silent", "about pushed"]);
-    expect(
-      levels(card, [look(9, { ...card, level: "low" })], "pushed")
-    ).toEqual(["silent", "silent", "pushed"]);
+    ).toEqual(["silent", "silent", "silent"]);
   });
 
-  test("regression: a batch, then a bad moment past midnight that nothing stored tells, is never a sure push at Everything", () => {
-    const card = { deadline: iso(hour(60)), push: "none" } as const;
+  test("only-what-i-ask: whether he asked decides it: known, it is sure; on a line from before it was kept, only about", () => {
+    const card = { deadline: iso(hour(60)), push: "now" } as const;
+    const his = look(9, { ...card, isHisAsk: true });
+    expect(levels(card, [his], "pushed")).toEqual([
+      "pushed",
+      "pushed",
+      "pushed",
+    ]);
+    const other = look(9, card);
+    expect(levels(card, [other], "pushed")).toEqual([
+      "silent",
+      "pushed",
+      "pushed",
+    ]);
+    const { isHisAsk: _, ...older } = other;
+    expect(levels(card, [older], "pushed")).toEqual([
+      "about silent",
+      "pushed",
+      "pushed",
+    ]);
+    // An ask of his is at a good moment at Urgent only too, surely.
+    const soon = { ...card, push: "good_moment" } as const;
     expect(
-      levels(card, [look(9, { ...card, level: "medium" })], "silent", {
-        effectsAt: () => ({ batchAt: hour(18) }),
-      })
-    ).toEqual(["silent", "silent", "about pushed"]);
+      levels(soon, [look(9, { ...soon, isHisAsk: true })], "pushed")
+    ).toEqual(["pushed", "pushed", "pushed"]);
+  });
+
+  test("only-what-i-ask: his interrupt later that day lets the waiting card through there too", () => {
+    const card = { deadline: iso(hour(60)), push: "now" } as const;
+    const effectsAt = (at: number) =>
+      at >= hour(11) ? ({ effect: "interrupt" } as const) : {};
+    const lines = [
+      look(9, { ...card, badUntil: hour(12) }),
+      look(11, { ...card, effect: "interrupt" }),
+    ];
+    expect(levels(card, lines, "pushed", { effectsAt })).toEqual([
+      "pushed",
+      "pushed",
+      "pushed",
+    ]);
   });
 
   test("a batch he has since deleted leaves no level sure of the push it held", () => {
@@ -98,13 +129,19 @@ describe("yesterday at each level: Urgent only, Important, Everything", () => {
       {},
       { effect: "interrupt" },
       { isSensitive: true },
+      { isAlreadyTold: true },
       { effect: "quiet" },
       { batchAt: hour(30) },
     ] as const) {
       const line = look(9, { ...card, ...effects });
       const real = line.verdict === "hold" ? "held" : "pushed";
+      // Only what I ask keeps back what is only urgent or batched, never what his words or a limit decided.
+      const isDecided =
+        "effect" in effects ||
+        "isAlreadyTold" in effects ||
+        "isSensitive" in effects;
       expect(levels(card, [line], real, { effectsAt: () => effects })).toEqual([
-        real,
+        isDecided ? real : "silent",
         real,
         real,
       ]);
@@ -116,8 +153,8 @@ describe("yesterday at each level: Urgent only, Important, Everything", () => {
     const evening = look(-10, { ...card, askedAt: hour(-10), level: "high" });
     const pushed = look(17, { ...card, level: "high" });
     expect(levels(card, [evening, pushed], "pushed")).toEqual([
+      "silent",
       "pushed",
-      "about earlier",
       "about earlier",
     ]);
   });
@@ -137,7 +174,7 @@ describe("yesterday at each level: Urgent only, Important, Everything", () => {
   });
 
   test("the level he had says what really happened, and never about, whatever the card, the moment and his words", () => {
-    const LEVELS: Level[] = ["high", "medium", "low"];
+    const LEVELS: Level[] = ["asked", "high", "medium"];
     let checked = 0;
     for (const level of LEVELS) {
       for (const push of ["now", "good_moment", "none", undefined] as const) {
@@ -184,7 +221,9 @@ describe("yesterday at each level: Urgent only, Important, Everything", () => {
               const last = lines.at(-1);
               const real =
                 last?.verdict === "hold"
-                  ? "held"
+                  ? last.rules?.includes("only what he asks") === true
+                    ? "silent"
+                    : "held"
                   : last?.silent
                     ? "silent"
                     : "pushed";

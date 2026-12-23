@@ -99,6 +99,8 @@ export interface HostPlatform {
         localLanguages: string[];
         suggestedName?: string;
       }>;
+  /** Whether the session is locked now; null when the OS gives no answer (never taken for unlocked). */
+  readIsLocked: () => Promise<boolean | null>;
   resources: (helpers: string) => string;
   resticPlatform: "win32" | "darwin";
   runChild: (
@@ -109,12 +111,12 @@ export interface HostPlatform {
   /** Whether searching by meaning runs here, on a model of its own (`syncEmbedderModel`). */
   runsEmbedder: boolean;
   sampleResources: boolean;
+  /** `life-screen`, the computer's screen on his phone; undefined where this install has none. */
+  screenHelper: () => string | undefined;
   sectionTitle: (id: string, title: string) => string;
   /** The terminal shows what he types again (`true`) or hides it (a pasted secret). */
   setTerminalEcho: (isOn: boolean) => void;
   setupPage: (page: string) => boolean;
-  /** Whether the app brings the helper that shows this computer's screen on his phone (`life-screen`). */
-  showsScreenToPhone: boolean;
   /** Whether Life's sign-in browser runs here (`site-sign-in/site-sign-in.ts`). */
   signsInToSites: boolean;
   /** The speech service, where it is a download Life installs. */

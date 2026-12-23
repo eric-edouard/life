@@ -95,23 +95,23 @@
     "section": "notifications",
     "choices": [
       {
-        "label": "Everything",
-        "value": "low"
-      },
-      {
-        "label": "Important",
-        "value": "medium"
+        "label": "Only what I ask",
+        "value": "asked"
       },
       {
         "label": "Urgent only",
         "value": "high"
+      },
+      {
+        "label": "Life decides",
+        "value": "medium"
       }
     ],
     "info": {
       "title": "Interrupt level",
-      "what": "Which of Life's cards may buzz your phone. Every card is in your inbox at once, whatever you pick.",
-      "effect": "Pick Urgent only to hear just what can't wait and what is nearly due, or Everything to hear about every card at a good moment.",
-      "default": "Important, so what matters reaches you when you're free and the rest waits in your inbox."
+      "what": "What may send you a notification. Every card is in Life at once, whatever you pick.",
+      "effect": "Pick Only what I ask to hear just what you asked for: the rest waits quietly in Life, even urgent things and deadlines. Pick Urgent only to hear what can't wait and what is nearly due.",
+      "default": "Life decides, so what matters reaches you when you're free and the rest waits quietly in Life."
     }
   },
   {

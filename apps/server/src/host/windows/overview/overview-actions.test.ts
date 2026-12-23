@@ -22,7 +22,8 @@ test("two sources turned on at once are both on", async () => {
   const press = overviewActions({
     onMutate: undefined,
     // The settings command: it writes the whole list it was given, after a while.
-    run: async ([, , , value = ""]) => {
+    run: async (args) => {
+      const value = args[3] ?? "";
       await Bun.sleep(20);
       writeSettings(SETTINGS, {
         ...BEFORE,

@@ -7,17 +7,17 @@
     },
     "log": {
       "engine": "claude",
-      "input": 844,
-      "model": "sonnet",
+      "input": 864,
+      "model": "haiku",
       "ok": true,
-      "output": 10,
+      "output": 377,
       "prompt": "owner-request-self-check.v2",
-      "run": "prompt-case-f9b6f11d-9c0f-40ec-93ef-9acc213d89ce"
+      "run": "prompt-case-49f2eb89-91e4-4ace-b121-10051ff80f0b"
     },
     "output": {
       "askNow": false
     },
-    "run": "prompt-case-f9b6f11d-9c0f-40ec-93ef-9acc213d89ce",
+    "run": "prompt-case-49f2eb89-91e4-4ace-b121-10051ff80f0b",
     "system": "Push: Delivery update / Can you check the newest message?\nCard: Delivery update\nCan you check the newest message?\nThe sender replied in the delivery chat.\nAnswers: [Check it] [Later] [No] [Tell the agent…]\nBefore any card, read it as Avery will on Avery's phone, with nothing else open: ask only what is truly Avery's, after checking everything your tools reach, in the clearest, lightest way to put it."
   },
   {
@@ -28,17 +28,17 @@
     },
     "log": {
       "engine": "claude",
-      "input": 857,
-      "model": "sonnet",
+      "input": 878,
+      "model": "haiku",
       "ok": true,
-      "output": 35,
+      "output": 11,
       "prompt": "owner-request-self-check.v2",
-      "run": "prompt-case-b90f7849-b848-4eb9-9f70-cdb22ac8b5fc"
+      "run": "prompt-case-ff46fdc6-bb62-4843-b93c-d0ad5599c068"
     },
     "output": {
       "askOwner": true
     },
-    "run": "prompt-case-b90f7849-b848-4eb9-9f70-cdb22ac8b5fc",
+    "run": "prompt-case-ff46fdc6-bb62-4843-b93c-d0ad5599c068",
     "system": "Push: Delivery fee / Approve the $35 delivery fee?\nCard: Delivery fee\nApprove the $35 delivery fee?\nThe fee matches the invoice and the agreed delivery price.\nAnswers: [Approve] [Later] [No] [Tell the agent…]\nBefore any card, read it as Avery will on Avery's phone, with nothing else open: ask only what is truly Avery's, after checking everything your tools reach, in the clearest, lightest way to put it."
   }
 ]

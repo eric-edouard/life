@@ -130,3 +130,16 @@ Life ships Anthropic's `frontend-design` agent skill
 41bbe19d1a1a7eaab5e7bb9050a417e5c6cffc8f), unchanged, in
 assets/default-skills/frontend-design/. It is licensed under the Apache License,
 Version 2.0, whose text is its LICENSE.txt.
+
+Life for Windows' screen helper (life-screen.exe) links these Rust crates,
+unchanged, and Rust's standard library (https://github.com/rust-lang/rust):
+
+- windows and the windows-* crates (https://github.com/microsoft/windows-rs),
+  Copyright (c) Microsoft Corporation; serde, serde_core, serde_json and itoa
+  (https://github.com/serde-rs, https://github.com/dtolnay/itoa). Life uses each,
+  and the standard library, under the Apache License 2.0
+  (licenses/Apache-2.0.txt).
+- memchr (https://github.com/BurntSushi/memchr), released into the public domain
+  (The Unlicense).
+- zmij (https://github.com/dtolnay/zmij), under the MIT License, whose text is
+  above.
