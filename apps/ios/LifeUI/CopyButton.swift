@@ -2,20 +2,24 @@ import LifeWire
 import CoreImage.CIFilterBuiltins
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 public struct CopyButton: View {
     let text: String
     let label: String
+    let expiresAt: Date?
     @State private var isCopied = false
 
-    public init(text: String, label: String) {
+    /// - Parameter expiresAt: when the words leave the clipboard by themselves; nil keeps them.
+    public init(text: String, label: String, expiresAt: Date? = nil) {
         self.text = text
         self.label = label
+        self.expiresAt = expiresAt
     }
 
     public var body: some View {
         Button {
-            UIPasteboard.general.string = text
+            copy()
             isCopied = true
         } label: {
             Glyph(isCopied ? .tick : .copy, size: 18)
@@ -41,6 +45,15 @@ public struct CopyButton: View {
         .haptic(.success, trigger: isCopied) { _, isCopied in isCopied }
         // One clock for the tick: a second copy restarts it, and a cancelled wait clears nothing.
         .task(id: isCopied) { await clearCopied() }
+    }
+
+    private func copy() {
+        guard let expiresAt else {
+            UIPasteboard.general.string = text
+            return
+        }
+        UIPasteboard.general.setItems(
+            [[UTType.utf8PlainText.identifier: text]], options: [.expirationDate: expiresAt])
     }
 
     private func clearCopied() async {

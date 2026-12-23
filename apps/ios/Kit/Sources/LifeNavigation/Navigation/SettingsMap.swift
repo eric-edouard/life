@@ -69,6 +69,8 @@ public enum SettingsMap {
     static let computerScreen = [screenOnPhone, "screen.remembersWords", "voice.listensToCalls"]
     /// Unlock from iPhone: turned on and finished in its own sheet, never by its switch alone.
     public static let unlockFromPhone = "host.unlockFromPhone"
+    /// How far back Life reads: changed on its own bar, in a sheet over Data sources.
+    public static let history = "backfillFrom"
     public static let light = "phone.pendantLight"
     public static let heyLife = "voice.heyLife"
     /// Where recordings are transcribed: the one choice of the Speech to text page.
@@ -165,7 +167,7 @@ public enum SettingsMap {
 
     private static let privacy: [PrivacyPart: [Group]] = [
         .sources: [
-            Group(title: "", entries: ["backfillFrom", "describePhotos.from", "deviceNames"].map(Entry.one)),
+            Group(title: "", entries: [history, "describePhotos.from", "deviceNames"].map(Entry.one)),
             Group(title: "Computer screen", entries: ["screen.remembersWords", "screen.excludedApps"].map(Entry.one)),
         ],
         .aboutYou: [

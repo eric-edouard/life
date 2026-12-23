@@ -449,6 +449,12 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
     /// Where an assistant (Claude, ChatGPT, any MCP client) adds Life: the connector's `/mcp` on its web address. Nil
     /// while only his computer reaches it, or outside Devices and pairing.
     public let connectorAddress: URL?
+    /// When the pairing code still waiting to be typed runs out; nil when there is none.
+    public let openPairingExpiresAt: Date?
+    /// The same of a code that too many wrong tries ended early.
+    public let lockedPairingExpiresAt: Date?
+    /// The same of the code last used, however long ago.
+    public let usedPairingExpiresAt: Date?
     public let profile: ProfileSummary?
     /// What never sleep is doing on his computer now (Your Mac's live line); nil outside that section.
     public let hostPower: HostPower?
@@ -480,7 +486,8 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
 
     private enum CodingKeys: String, CodingKey {
         case version, aiOverview, sections, settings, macSteps, macStepWords, pairedApps, connectorAddress, profile,
-            hostPower, hostUnlock, automation, yesterday, setupSteps
+            hostPower, hostUnlock, automation, yesterday, setupSteps, openPairingExpiresAt,
+            lockedPairingExpiresAt, usedPairingExpiresAt
     }
 
     public init(from decoder: any Decoder) throws {
@@ -495,6 +502,9 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
         macStepWords = try c.decodeIfPresent(MacStepWords.self, forKey: .macStepWords)
         pairedApps = try c.decodeIfPresent([PairedApp].self, forKey: .pairedApps) ?? []
         connectorAddress = try c.decodeIfPresent(String.self, forKey: .connectorAddress).flatMap(URL.init(string:))
+        openPairingExpiresAt = try c.decodeIfPresent(Date.self, forKey: .openPairingExpiresAt)
+        lockedPairingExpiresAt = try c.decodeIfPresent(Date.self, forKey: .lockedPairingExpiresAt)
+        usedPairingExpiresAt = try c.decodeIfPresent(Date.self, forKey: .usedPairingExpiresAt)
         profile = try c.decodeIfPresent(ProfileSummary.self, forKey: .profile)
         hostPower = try c.decodeIfPresent(HostPower.self, forKey: .hostPower)
         hostUnlock = try c.decodeIfPresent(HostUnlock.self, forKey: .hostUnlock)

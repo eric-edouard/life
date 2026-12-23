@@ -832,7 +832,7 @@
       "title": "History start",
       "what": "How far back Life reads past messages, emails, and notes into memory.",
       "effect": "Moving the date earlier triggers a backfill of older history. Moving it forward skips older items not yet read.",
-      "default": "3 months back, balancing useful context with speed and cost.",
+      "default": "The last 7 days, until you pick a start.",
       "note": "Reading older history uses AI quota; Life asks you to confirm before starting."
     }
   },

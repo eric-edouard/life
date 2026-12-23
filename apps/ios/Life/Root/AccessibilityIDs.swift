@@ -73,6 +73,8 @@ enum AID {
     static func settingsPutAway(_ choice: String) -> String { "settings.putAway.\(choice)" }
     static let settingsReach = "settings.reach"
     static let settingsRemindAgain = "settings.remindAgain"
+    static let onePassword = "settings.vault.1password"
+    static let onePasswordNext = "settings.vault.1password.next"
     static let vaultToken = "settings.vault.1password.token"
     static let vaultConnect = "settings.vault.1password.connect"
     static let vaultDisconnect = "settings.vault.1password.disconnect"

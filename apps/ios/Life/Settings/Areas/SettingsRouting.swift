@@ -45,6 +45,8 @@ extension OutsideThreadDoor {
         if openAISetting(setting.key) { return }
         if let sheet = ComputerPage.cover(of: setting.key) {
             open(sheet)
+        } else if setting.key == SettingsMap.history {
+            open(.privacySheet(.history))
         } else if setting.changesInOneTap {
             open(.settingDetail(SettingDetail(title: setting.label, keys: [setting.key])))
         } else {

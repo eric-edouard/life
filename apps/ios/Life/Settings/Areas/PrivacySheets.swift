@@ -7,6 +7,9 @@ enum PrivacySheet {
     /// One connected app, by its name.
     case app(String)
     case connectApp, otherServices
+    /// How far back Life reads.
+    case history
+    case onePassword
 }
 
 struct PrivacySheetView: View {
@@ -19,6 +22,8 @@ struct PrivacySheetView: View {
         case .app(let name): ConnectedAppSheet(name: name, close: close)
         case .connectApp: ConnectAppSheet(close: close)
         case .otherServices: OtherServicesSheet(close: close)
+        case .history: HistorySheet(close: close)
+        case .onePassword: OnePasswordSheet(close: close)
         }
     }
 }
