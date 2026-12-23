@@ -96,7 +96,8 @@ struct AgentAIPage: View {
             ) {
                 HandedToAIPicture(
                     words: ["“When is my train?”", "“Find a dentist”"],
-                    product: view.aiOverview?.product(ofAccount: shown, named: name) ?? KnownProduct(appName: name),
+                    product: view.aiOverview?.product(ofAccount: shown, named: name) ?? KnownProduct(id: shown)
+                        ?? KnownProduct(appName: name),
                     name: name,
                     facts: [("Data kept", terms.dataKept), ("Price", terms.price)])
             }

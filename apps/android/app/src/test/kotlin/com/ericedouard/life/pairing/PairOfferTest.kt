@@ -7,11 +7,14 @@ import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.maclink.MadeUpComputer
 import com.ericedouard.life.thread.MemoryPreferences
 import com.sun.net.httpserver.HttpServer
+import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.ServerSocket
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import okhttp3.OkHttpClient
@@ -105,6 +108,50 @@ class PairOfferTest {
         offer.run(door)
         assertFalse(offer.isPaired)
         assertEquals("This link’s address is not valid. Make a new one on your computer.", offer.reason(Half.Voice, hadPairing = false))
+    }
+
+    /** Said of a pairing that ended behind another page: only what is true of each half. */
+    @Test fun anEndingSaysWhichHalfIsPaired() = runBlocking {
+        suspend fun ending(door: Door) = PairOffer(link).also { it.run(door) }.ending().let { it.title to it.detail }
+        assertEquals("Paired" to null, ending(Door()))
+        assertEquals("Paired" to "Your thread hasn’t loaded yet. Life keeps trying.", ending(Door(thread = "No answer.")))
+        assertEquals(
+            "Pairing did not finish" to "Life is paired. Voice server did not pair. Make a new link on your computer.",
+            ending(Door(voice = PairingFailed("The server answered 503."))),
+        )
+        assertEquals("Pairing did not finish", ending(Door(takes = false)).first)
+    }
+
+    /** Settings closed: an offer nobody said yes to goes in silence, one that ended there was seen, one that ended elsewhere is said. */
+    @Test fun leavingSettingsDropsTheOfferAndSaysAnEndingNotSeen() = runBlocking {
+        val computer = MadeUpComputer()
+        try {
+            val model = PairingModel(PairingStore(MemoryPreferences(), FlipSeal(), left = {}), computer.phone(), this) { null }
+            // An address no request can be made of: it ends at once, asking nobody.
+            val broken = "life://pair?url=https%3A%2F%2Fhome.example%3A99999%2Fvoice&token=home-token-1234567"
+            model.offer(broken)
+            assertFalse(model.isUnderWay)
+            assertNull(model.leave(wasSeen = false))
+            assertNull(model.offer)
+            for (wasSeen in listOf(true, false)) {
+                model.offer(broken)
+                model.start()
+                while (model.offer?.phase != PairOffer.Phase.Done) delay(5)
+                assertEquals("Pairing did not finish".takeIf { !wasSeen }, model.leave(wasSeen)?.title)
+                assertNull(model.offer)
+            }
+            // A server that takes the call and says nothing.
+            ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use {
+                model.offer("life://pair?url=https%3A%2F%2F127.0.0.1%3A${it.localPort}%2Fvoice&token=home-token-1234567")
+                model.start()
+                yield()
+                assertTrue(model.isUnderWay)
+                model.dismiss()
+                assertFalse(model.isUnderWay)
+            }
+        } finally {
+            computer.close()
+        }
     }
 
     @Test fun aLinkThatIsNoneLeavesThePairingUnderWayAlone() = runBlocking {

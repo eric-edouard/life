@@ -1,5 +1,6 @@
 package com.ericedouard.life.shell
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,6 +41,8 @@ import com.ericedouard.life.pendant.PendantPage
 import com.ericedouard.life.pendant.recorderTone
 import com.ericedouard.life.settings.SettingsPage
 import com.ericedouard.life.ui.Brand
+import com.ericedouard.life.ui.DesignBasic
+import com.ericedouard.life.ui.LocalDesign
 
 /**
  * Every page of the app: its title with the way back (a tab's root: Pendant and Settings), its content, and the field
@@ -67,7 +70,8 @@ fun PageFrame(
         bottomBar = {
             if (field != null) {
                 Box(
-                    Modifier.fillMaxWidth()
+                    // Filled: the page scrolls behind it.
+                    Modifier.fillMaxWidth().background(brand.page)
                         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)),
                     contentAlignment = Alignment.Center,
                 ) { Box(Modifier.widthIn(max = READING_WIDTH)) { field() } }
@@ -100,7 +104,7 @@ private fun PhoneActions(app: App) {
 fun ScrollingColumn(padding: PaddingValues, content: @Composable ColumnScope.() -> Unit) {
     Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding), contentAlignment = Alignment.TopCenter) {
         Column(
-            Modifier.widthIn(max = READING_WIDTH).fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+            Modifier.widthIn(max = READING_WIDTH).fillMaxWidth().padding(horizontal = LocalDesign.current[DesignBasic.Gutter].dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp), content = content,
         )
     }

@@ -18,12 +18,13 @@ class LookTest {
         fun token(name: String) = Regex("--$name: light-dark\\(#([0-9a-f]{6}), #([0-9a-f]{6})\\)").find(tokens)!!.groupValues.drop(1)
         val (light, dark) = Brand(dark = false) to Brand(dark = true)
         val copies = mapOf(
-            "bg" to Brand::page, "card" to Brand::card, "fg" to Brand::ink, "muted" to Brand::muted,
+            "bg" to Brand::page, "fg" to Brand::ink, "muted" to Brand::muted,
             "flag" to Brand::flag, "ai" to Brand::ai, "ok" to Brand::ok,
         )
         copies.forEach { (name, colour) ->
             assertEquals(name, token(name), listOf(light, dark).map { "%06x".format(colour(it).toArgb() and 0xFFFFFF) })
         }
+        assertEquals(listOf(token("card")[0], token("raised")[1]), listOf(light, dark).map { "%06x".format(it.card.toArgb() and 0xFFFFFF) })
     }
 
     @Test fun theDesignBasicsAreTheSharedOnes() {

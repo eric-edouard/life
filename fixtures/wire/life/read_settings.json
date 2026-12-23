@@ -542,8 +542,8 @@
       "default": {},
       "info": {
         "default": "Life shows its usual titles and previews.",
-        "effect": "Your iPhone uses your wording on the lock screen. Include {original} wherever you want the usual text.",
-        "note": "Draft titles keep the recipient first. Questions and draft text stay intact. If iOS can’t run Life, it shows a generic alert.",
+        "effect": "Your phone uses your wording on the lock screen. Include {original} wherever you want the usual text.",
+        "note": "Draft titles keep the recipient first. Questions and draft text stay intact. If your phone can’t run Life, it shows a generic alert.",
         "title": "Notification wording",
         "what": "Change the title or body of each kind of push notification."
       },
@@ -574,7 +574,7 @@
       "default": "apple",
       "info": {
         "default": "On your phone, fast and private unless it can't hear you.",
-        "effect": "On your phone transcribes with Apple's on-device speech after you stop. When it can't hear you (another language, a missing model), the recording goes once to your computer instead, which transcribes it as Speech to text says. On your computer shows words as you speak, and follows Speech to text for other languages. Cloud sends what you dictate through your computer to Microsoft, through OpenRouter with zero data retention.",
+        "effect": "On your phone uses your phone's own speech recognition after you stop. When it can't hear you (another language, a missing model), the recording goes once to your computer instead, which transcribes it as Speech to text says. On your computer shows words as you speak, and follows Speech to text for other languages. Cloud sends what you dictate through your computer to Microsoft, through OpenRouter with zero data retention.",
         "note": "Cloud needs OpenRouter connected on your computer.",
         "title": "Dictation",
         "what": "Choose where Life transcribes your speech."
@@ -727,7 +727,7 @@
       "default": 15,
       "info": {
         "default": "15 min, catching stalled uploads early without nagging during short recordings.",
-        "effect": "If iOS pauses background uploads for longer than this window, you get a gentle nudge so recordings keep syncing.",
+        "effect": "If your phone pauses background uploads for longer than this window, you get a gentle nudge so recordings keep syncing.",
         "title": "Open Life reminder",
         "what": "Reminds you to open Life if pendant audio has been waiting to upload."
       },
@@ -1035,7 +1035,7 @@
       "default": true,
       "info": {
         "default": "On, so you feel what you start and when Life answers.",
-        "effect": "Turn it off and Life's screens stay still under your finger. Notifications and your iPhone's own controls keep following your phone's settings. Your choice is saved on your Mac so a new phone feels the same.",
+        "effect": "Turn it off and Life's screens stay still under your finger. Notifications and your phone's own controls keep following its settings. Your choice is saved on your Mac so a new phone feels the same.",
         "title": "Haptics",
         "what": "The small taps you feel from Life on this phone, like when you press the microphone or an answer starts."
       },
@@ -2838,7 +2838,7 @@
       },
       "default": true,
       "info": {
-        "default": "On, so your iPhone can reach Life whenever your Mac is awake.",
+        "default": "On, so your phone can reach Life whenever your Mac is awake.",
         "effect": "Turning it off immediately cuts off all phones and paired apps until you re-enable it directly on your Mac.",
         "title": "Connector",
         "what": "The server on your Mac that lets this phone and paired apps talk to Life."

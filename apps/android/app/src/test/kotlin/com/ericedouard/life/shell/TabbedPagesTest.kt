@@ -33,6 +33,21 @@ class TabbedPagesTest {
         Tab.entries.forEach { assertEquals(emptyList<String>(), open(it)) }
     }
 
+    /** Paired again from Settings: the last pairing's pages close, Settings says how it goes. */
+    @Test fun aPageKeptIsOpenedAgainOnlyIfItWasOpen() {
+        val settings = Fake("settings")
+        pages.open(Fake("card"))
+        pages.closeAll(kept = settings)
+        assertEquals(emptyList<String>(), open(Tab.Life))
+        pages.tap(Tab.Inbox)
+        pages.open(settings)
+        pages.open(chat)
+        pages.closeAll(kept = settings)
+        assertEquals(listOf("settings"), open(Tab.Life))
+        assertEquals(Tab.Life, pages.selected)
+        for (tab in listOf(Tab.Inbox, Tab.Messaging)) assertEquals(emptyList<String>(), open(tab))
+    }
+
     @Test fun aSecondTapOnTheTabHeIsOnClosesItsPages() {
         pages.open(Fake("card"))
         pages.tap(Tab.Inbox)

@@ -94,7 +94,7 @@ fun PendantSheet(
         val lastRecordAt = store.lastRecordAt
         // A first copy that stopped halfway brought some all the same: what waits says it.
         if (lastRecordAt > 0 || status.queued == 0L) Line("Last recording", brand.muted, if (lastRecordAt > 0) moment(context, lastRecordAt) else "None yet")
-        Line("Waiting to upload", if (status.queued > 0) brand.ai else brand.ok, if (status.queued > 0) audioWords(status.queued) else "Nothing")
+        Line("Waiting to upload", if (status.queued > 0) brand.ai else brand.ok, if (status.queued > 0) audioWords(status.queued) else "Nothing", isCount = status.queued > 0)
         Line(
             "Last upload",
             if (status.uploadError != null) brand.flag else if (status.lastUpload != null) brand.ok else brand.muted,

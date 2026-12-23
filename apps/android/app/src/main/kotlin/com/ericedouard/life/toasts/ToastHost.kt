@@ -30,7 +30,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -66,7 +65,7 @@ fun ToastHost(toasts: Toasts, modifier: Modifier = Modifier) {
  * while he holds it or reads its second line, and longer when his accessibility settings ask for more. */
 @Composable
 private fun ToastView(entry: ToastStack.Entry<Toast>, toasts: Toasts) {
-    val brand = Brand.current
+    val brand = Brand.inverse
     val toast = entry.content
     val haptics = LocalHapticFeedback.current
     val accessibility = LocalAccessibilityManager.current
@@ -114,7 +113,7 @@ private fun ToastView(entry: ToastStack.Entry<Toast>, toasts: Toasts) {
             }
             .widthIn(max = 560.dp)
             .clip(RoundedCornerShape(Brand.panel))
-            .background(brand.tint.compositeOver(brand.page))
+            .background(brand.page)
             .then(if (toast.more != null) Modifier.clickable { isOpen = !isOpen } else Modifier)
             .heightIn(min = 48.dp)
             .padding(horizontal = 18.dp, vertical = 12.dp),

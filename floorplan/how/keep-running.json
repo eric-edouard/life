@@ -1,0 +1,200 @@
+{
+  "id": "keep-running",
+  "label": "How Life keeps running",
+  "summary": "What happens when a program of Life crashes, the computer sleeps or the internet is gone.",
+  "details": "Life is not one program. On the owner's computer, several programs run side by side: one copies messages, one answers the phone, one processes what is new, one runs the agents. The owner should not have to look after any of them.\n\nFour things can go wrong: a program stops, a program hangs, the computer sleeps, or the internet is gone. Life answers each differently. A stopped program is started again, with longer and longer waits. A job that hangs is reported but not cut off, because it may be writing. Sleep is prevented where the owner allows it. Without internet, most work waits and continues later from a stored position.\n\nThe desktop app is the program that watches the others. It opens at login by default. No separate program reopens it after a crash. On Windows, the tray icon can restart it when it hangs.",
+  "product": ["system.status", "remote.awake"],
+  "technical": ["host.operations.processes", "host.operations.status", "host.operations.platform", "desktop.supervisor"],
+  "steps": [
+    {
+      "id": "login",
+      "label": "Desktop app opened",
+      "runs": "computer",
+      "summary": "The desktop app opens when the owner logs in to the computer. This is on by default.",
+      "details": "On a Mac this is a login item, which macOS may ask the owner to approve. On Windows it is an entry in the list of programs that start with the owner's account. The setting “Open at login” removes it again.\n\nThe desktop app does little itself. Its main work is to start the other programs of Life and to watch them. Until setup is finished, it starts none of them for normal work.",
+      "code": [
+        "apps/mac/Sources/LifeApp/LifeApp.swift",
+        "apps/server/src/host/windows/launch-at-login.ts",
+        "apps/server/src/wire/settings/setting-rows.json"
+      ]
+    },
+    {
+      "id": "list",
+      "label": "List of programs",
+      "runs": "computer",
+      "summary": "The host says which programs must run on this computer, from the owner's settings and the system.",
+      "details": "The archive copies messages, the gateway answers the phone and assistants, and the watcher processes what is new. These three always run. The agent service runs if agents are on, and the program that listens to calls only if the owner turned that on.\n\nA Mac adds a program that tells the phone about changed chats. A Windows PC adds the voice server and its speech program, if they can run there.\n\nThe list exists once, in the host. The Mac app and the Windows app both ask for it, so neither has its own version that could become outdated.",
+      "code": [
+        "apps/server/src/host/processes/supervised.ts",
+        "apps/server/src/host/platform/host-platform-mac.ts",
+        "apps/server/src/host/platform/host-platform-windows.ts",
+        "apps/server/src/host/status/app-answer.ts"
+      ]
+    },
+    {
+      "id": "start",
+      "label": "Programs started",
+      "runs": "computer",
+      "summary": "The desktop app starts what is missing, stops what is no longer wanted, and compares again every minute.",
+      "details": "The gateway starts first, in a small version, so that the paired phone can see what is happening. The others wait until the stored data has been checked.\n\nThe same comparison applies changes. If the owner turns agents on, the agent service starts within about a minute. If the settings for outside access change, only the gateway is stopped and started. The archive, the gateway and the watcher also end by themselves when the owner adds or removes a source, and the desktop app starts them with the new list.\n\nThe nightly run is different: it is not kept running, but started every 30 minutes to look whether something is due. A second one never starts while one is still running.",
+      "code": [
+        "apps/mac/Sources/LifeAppCore/Supervisor.swift",
+        "apps/server/src/host/windows/supervisor-loop.ts",
+        "apps/server/src/host/processes/running-code.ts"
+      ],
+      "see": "updates"
+    },
+    {
+      "id": "own",
+      "label": "Programs outside the Mac app",
+      "runs": "computer",
+      "summary": "On a Mac, macOS itself keeps the messaging bridges and the voice server running, even if Life is closed.",
+      "details": "These programs receive things that cannot be asked for again later, or that the phone is sending. They are registered with launchd, the part of macOS that runs background programs. It starts them at login and starts a stopped one again after 10 seconds.\n\nOnce a day, after the nightly run, Life restarts the bridges and checks that each one answers. This repairs a bridge that hangs while it still reports a working connection.\n\nWindows is the opposite. All programs belong to one Windows job object. When the desktop app ends for any reason, Windows ends all of them too, so the next start never finds old copies. There are no bridges on Windows.",
+      "code": [
+        "apps/server/src/host/platform/launchd-mac.ts",
+        "apps/server/src/host/bridges/bridges.ts",
+        "apps/server/src/host/processes/voice.ts",
+        "apps/server/src/host/platform/job-object.ts"
+      ]
+    },
+    {
+      "id": "lock",
+      "label": "One copy of each program",
+      "runs": "stored",
+      "summary": "Each main program takes a lock file with its process number. A second copy waits until the first has ended.",
+      "details": "Two copies of the archive or of the agent service would do the same work twice and disturb each other. The lock is one per computer, so it also covers two installations of Life. A waiting copy looks again every minute.\n\nA crash leaves the lock file behind. Life does not trust the file alone. The lock is void if its process no longer runs, if the file is older than the last start of the computer, or if the process with that number started after the file was written. The last case matters because systems give old numbers to new processes.\n\nThe file is written completely and then put in place in one operation. A crash can therefore not leave a half-written lock.",
+      "code": [
+        "apps/server/src/core/lock.ts",
+        "apps/server/src/core/process-start.ts",
+        "apps/server/src/core/life-processes.ts"
+      ]
+    },
+    {
+      "id": "crash",
+      "label": "Restart after a crash",
+      "runs": "computer",
+      "summary": "A stopped program starts again after 5 seconds. Each further failure doubles the wait, up to 5 minutes.",
+      "details": "The waits are 5, 10, 20, 40, 80 and 160 seconds, then 5 minutes each time. A short fault is over almost at once. A lasting one, such as a damaged file, does not keep the computer busy with useless starts.\n\nA run of 30 seconds counts as healthy: after it, the next failure waits only 5 seconds again. Every program has its own count, so one that keeps failing does not delay the others.\n\nThe regular check every minute does not shorten a wait. Only the owner can, with “Try again”. While the Mac sleeps, waits are cancelled, and after waking everything is compared again.",
+      "code": [
+        "apps/mac/Sources/LifeAppCore/Supervisor.swift",
+        "apps/server/src/host/windows/supervisor-loop.ts",
+        "apps/server/src/host/processes/supervised.ts"
+      ]
+    },
+    {
+      "id": "loop",
+      "label": "Repeated crashes",
+      "runs": "computer",
+      "summary": "After 5 failures in a row, the app says that Life keeps stopping. It continues to try.",
+      "details": "One crash is usually repaired before anybody notices, so it needs no alarm. Five in a row mean that starting again does not help.\n\nThe host counts separately, from its own log. Five crashes within 30 minutes are a crash loop, also when they are spread over several programs. A loop that is over by the time of the next check is still reported once for that day.\n\nLife does not give up after a number of tries. The cause may disappear by itself, for example when a disk has space again.",
+      "code": [
+        "apps/mac/Sources/LifeAppCore/Supervisor.swift",
+        "apps/server/src/host/windows/supervisor-loop.ts",
+        "apps/server/src/host/health/crash-card.ts"
+      ]
+    },
+    {
+      "id": "frozen",
+      "label": "Desktop app not responding",
+      "runs": "computer",
+      "summary": "On Windows, the tray icon notices when the app has been silent for 3 minutes and offers “Restart Life”.",
+      "details": "A program that watches others can hang itself. On Windows, the icon next to the clock is a separate program. The desktop app writes to it every minute. After about three minutes without a word, the icon shows “Life isn't responding”.\n\nThe owner's click ends the app with everything it started and opens it again. The icon does not do this by itself. It counts only time in which the PC is awake, so waking from sleep does not look like a fault.\n\nThe Mac app has no such separate watcher.",
+      "code": [
+        "apps/server/src/host/windows/tray.ps1",
+        "apps/server/src/host/windows/supervise.ts"
+      ]
+    },
+    {
+      "id": "jobs",
+      "label": "Health of each job",
+      "runs": "computer",
+      "summary": "Each regular job records its last success, its failures in a row and whether it takes too long.",
+      "details": "A program can run while one of its jobs fails. So each job, such as copying one network or reading the voice server, has its own record and its own time limit. Copying a source should take less than 5 minutes; the nightly run may take 8 hours.\n\nThree failures in a row, or a run over its limit, turn the status red. A job never runs twice at once.\n\nA job over its limit is reported, but it is not stopped and its place is not given to another. It may only be slow, and two writers at the same time would do more harm than a delay. If a run holds the memory for more than 3 hours, Life sends a report about it.",
+      "code": [
+        "apps/server/src/host/health/job-status.ts",
+        "apps/server/src/host/status/job-cards.ts",
+        "apps/server/src/host/watcher/watch-jobs.ts"
+      ]
+    },
+    {
+      "id": "awake",
+      "label": "Sleep prevented",
+      "runs": "computer",
+      "summary": "“Never sleep” is on by default. It ends at 10% battery, or when a Mac is too hot.",
+      "details": "The phone can reach Life only while the computer is awake. The watcher compares the setting with the state of the computer every minute. On a Mac, staying awake with a closed lid needs the owner's password once, for a rule that allows exactly two commands: sleep prevented, and sleep allowed. Without it, Life can only prevent sleep while the Mac is open and connected to power.\n\nOn Windows, Life changes the lid and sleep settings of the current power plan, and keeps the old values to put them back.\n\nOn battery, sleep is allowed at 10% and prevented again only above 20% or on power, so that it does not switch back and forth. The heat check exists on the Mac only. If the owner puts the Mac to sleep from the phone, Life leaves it asleep until somebody uses it. Quitting Life ends its hold. A setting made by the owner or another program is not touched.",
+      "code": [
+        "apps/server/src/host/platform/never-sleep.ts",
+        "apps/server/src/host/platform/power-mac.ts",
+        "apps/server/src/host/platform/power-windows.ts",
+        "apps/mac/Sources/LifeApp/Quitting.swift"
+      ]
+    },
+    {
+      "id": "offline",
+      "label": "No internet",
+      "runs": "computer",
+      "summary": "Life asks whether the AI provider can be reached. If not, model work waits and does not count as failed.",
+      "details": "The check asks the provider's address for any answer, for at most 5 seconds. It sends no key and no text.\n\nThe nightly run has only 3 tries a day. Without this check, one evening without internet could use all of them. So a run that finds no connection does nothing, and one that fails because the connection was lost does not lose a try.\n\nNew messages are not marked as read by the model, and are read when the provider answers again. What needs no internet continues, such as copying messages that are already on the computer.",
+      "code": [
+        "apps/server/src/models/llm.ts",
+        "apps/server/src/host/night/nightly.ts",
+        "apps/server/src/memory/observer/matter-arrival.ts"
+      ]
+    },
+    {
+      "id": "resume",
+      "label": "Continue where it stopped",
+      "runs": "stored",
+      "summary": "Each reader stores how far it got, together with what it copied. After a stop it continues from there.",
+      "details": "For most networks, the archive writes copied messages and its new position in one database transaction. For WhatsApp, the position is in a separate file, and after a crash Life first checks whether the last group was saved. No message is skipped, and none is stored twice.\n\nThe watcher keeps a position in the voice server's list of changes and asks again every 30 seconds after a failure. A “Hey Life” that waited in a recording is still answered if it is at most 7 days old. The nightly run keeps the finished parts and continues with the rest.\n\nThere is a limit. A bridge that was stopped asks its network for what it missed, up to 500 messages per chat. A message that was sent and deleted before Life could copy it is lost.",
+      "code": [
+        "apps/server/src/sources/bridges/bridged-copy.ts",
+        "apps/server/src/host/watcher/watch.ts",
+        "apps/server/src/host/watcher/hearing-queue.ts",
+        "apps/server/src/host/bridges/bridges.ts"
+      ]
+    },
+    {
+      "id": "status",
+      "label": "Problem shown to the owner",
+      "runs": "owner",
+      "summary": "The menu bar or tray names the problem and offers “Try again”. A red status is also reported once a day.",
+      "details": "The report is checked at each half-hourly run. It covers what Life cannot run or read: a crash loop, a job that failed 3 times or takes too long, a source that cannot be read. A source that is only quiet is not a red problem.\n\nEach problem is reported at most once a day, by email if the owner set an address, otherwise on the computer. Without internet, the report waits.\n\nThe computer cannot report that it is switched off itself. The phone does that.",
+      "code": [
+        "apps/server/src/host/outputs/report.ts",
+        "apps/server/src/host/night/nightly.ts",
+        "apps/server/src/host/status/snapshot.ts",
+        "apps/server/src/host/windows/supervisor-loop.ts"
+      ],
+      "see": "private-connection"
+    }
+  ],
+  "lines": [
+    { "from": "login", "to": "list", "label": "app is open" },
+    { "from": "login", "to": "frozen", "label": "silent for 3 minutes" },
+    { "from": "list", "to": "start", "label": "programs to run" },
+    { "from": "list", "to": "own", "label": "bridges and voice on a Mac" },
+    { "from": "start", "to": "lock", "label": "new program" },
+    { "from": "lock", "to": "jobs", "label": "the only copy runs" },
+    { "from": "lock", "to": "crash", "label": "program stops" },
+    { "from": "lock", "to": "awake", "label": "watcher runs" },
+    { "from": "crash", "to": "jobs", "label": "running again" },
+    { "from": "crash", "to": "loop", "label": "5 failures in a row" },
+    { "from": "jobs", "to": "offline", "label": "connection is lost" },
+    { "from": "jobs", "to": "status", "label": "failed or too slow" },
+    { "from": "awake", "to": "resume", "label": "after sleep" },
+    { "from": "offline", "to": "resume", "label": "connection is back" },
+    { "from": "loop", "to": "status", "label": "Life keeps stopping" },
+    { "from": "frozen", "to": "status", "label": "“Restart Life”" }
+  ],
+  "walk": [
+    { "step": "login", "note": "Mia restarts her Mac and logs in. Life opens by itself." },
+    { "step": "list", "note": "The host answers with five programs, because Mia uses agents and does not let Life listen to calls." },
+    { "step": "start", "note": "The gateway starts first, then the archive, the watcher, the chat updates and the agent service." },
+    { "step": "lock", "note": "The archive finds a lock file from before the restart. It is older than the start of the Mac, so it is void." },
+    { "step": "crash", "note": "At 14:00 the watcher crashes. It is back 5 seconds later. It then runs for more than 30 seconds, and its count starts again at zero." },
+    { "step": "jobs", "note": "All its jobs report success again. Mia has seen nothing of it." },
+    { "step": "offline", "note": "In the evening the internet is gone for two hours. The half-hourly runs find no AI provider and leave the work for later." },
+    { "step": "resume", "note": "The connection returns. The bridges fetch what Tom wrote meanwhile, and the archive continues after the last message it had copied." }
+  ]
+}

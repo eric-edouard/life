@@ -8,6 +8,7 @@ import androidx.core.net.toUri
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
+import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
@@ -54,7 +55,8 @@ abstract class Pictures {
                 set(look)
                 val pairing = Store.of(context).pairing
                 if (paired == null) pairing.forget(Half.Life) else pairing.save(paired.credentials)
-                context.startActivity(
+                // Waits for this screen: a tap never lands on the last picture's.
+                instrumentation.startActivitySync(
                     Intent(context, MainActivity::class.java).setData(link?.toUri())
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
                 )
@@ -115,17 +117,29 @@ abstract class Pictures {
 /** The way to a place, as he would go: by what is on screen. Each step waits for it. */
 class Walk(private val device: UiDevice, private val life: MadeUpLife?) {
     fun see(words: String) { find(By.textContains(words), words) }
-    fun tap(words: String) = find(By.text(words), words).click()
+    fun tap(words: String) = click(By.text(words), words)
 
     /** An icon, by its spoken name. */
-    fun tapIcon(name: String) = find(By.desc(name), name).click()
+    fun tapIcon(name: String) = click(By.desc(name), name)
 
     fun loseTheComputer() = life!!.close()
+
+    /** Drawn again between found and tapped, it is found again. */
+    private fun click(what: BySelector, words: String) {
+        repeat(TRIES) {
+            try {
+                return find(what, words).click()
+            } catch (e: StaleObjectException) {
+                if (it == TRIES - 1) throw e
+            }
+        }
+    }
 
     private fun find(what: BySelector, words: String): UiObject2 =
         device.wait(Until.findObject(what), WAIT_MILLIS) ?: error("“$words” never showed")
 
     private companion object {
         const val WAIT_MILLIS = 15_000L
+        const val TRIES = 3
     }
 }

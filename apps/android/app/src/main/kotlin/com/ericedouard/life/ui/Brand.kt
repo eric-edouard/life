@@ -16,7 +16,8 @@ import androidx.compose.ui.unit.dp
  */
 class Brand(dark: Boolean) {
     val page = Color(if (dark) 0xFF000000 else 0xFFF3F4F5)
-    val card = Color(if (dark) 0xFF0B0C0E else 0xFFE8E9EB)
+    /** In the dark `--raised`, not `--card`: that one is all but the page's own black. */
+    val card = Color(if (dark) 0xFF1A1C20 else 0xFFE8E9EB)
     val ink = Color(if (dark) 0xFFFFF8EA else 0xFF0D0E11)
     val muted = Color(if (dark) 0xFF8A867E else 0xFF57544F)
     val flag = Color(if (dark) 0xFFF0896F else 0xFFB3412B)
@@ -37,5 +38,8 @@ class Brand(dark: Boolean) {
         )
 
         val current: Brand @Composable get() = Brand(isSystemInDarkTheme())
+
+        /** The other look's colours, for what stands over a page and its cards (a toast), as Material's inverse surface. */
+        val inverse: Brand @Composable get() = Brand(!isSystemInDarkTheme())
     }
 }
