@@ -205,7 +205,7 @@ private struct ReceiptsChoices: View {
                     SettingsFactRow(title: title) {
                         // The switch alone, as VoiceOver reads it, names its app.
                         RowSwitch(title: "\(network.label). \(title)", isOn: list.isOn(signal, in: network)) { isOn in
-                            Task { await list.changeSignal(signal, on: isOn, source: network.source) }
+                            change(signal, to: isOn)
                         }
                     }
                     SettingsFailure(text: list.refusal(.signal(network.source, signal)))
@@ -223,6 +223,10 @@ private struct ReceiptsChoices: View {
                 SettingsAside(text: "Off, opening a chat in Life tells nobody.")
             }
         }
+    }
+
+    private func change(_ signal: ChatSignal, to isOn: Bool) {
+        Task { await messaging.list.changeSignal(signal, on: isOn, source: network.source) }
     }
 }
 
