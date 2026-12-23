@@ -1,6 +1,6 @@
 import { statSync } from "node:fs";
 
-import { oneAtATime } from "../../core/lock";
+import { oneAtATimePer } from "../../core/lock";
 import { exec } from "../../core/proc";
 
 // What a chat page says of a media file beside its bytes: a photo's or video's size as shown (its rotation applied), a
@@ -72,30 +72,29 @@ const known = new Map<string, Promise<MediaFacts>>();
 
 /** At most this many files are read at once, over every page. */
 const AT_ONCE = 4;
-const lanes = Array.from({ length: AT_ONCE }, () => oneAtATime());
+const inLane = oneAtATimePer();
 
 /** A photo's, video's or voice note's facts; none for any other file, one not on this Mac or one that can't be read. */
-export async function readMediaFacts(
+export function readMediaFacts(
   { mime, path }: { mime: string; path?: string },
   ffmpeg = "ffmpeg",
   timeout = PROBE_MS
 ): Promise<MediaFacts> {
   if (path === undefined || !/^(?:audio|image|video)\//.test(mime)) {
-    return {};
+    return Promise.resolve({});
   }
   const stat = statSync(path, { throwIfNoEntry: false });
   if (stat === undefined) {
-    return {};
+    return Promise.resolve({});
   }
   const key = `${path}|${stat.mtimeMs}|${stat.size}`;
   const kept = known.get(key);
   if (kept) {
     return kept;
   }
-  const lane = lanes[known.size % AT_ONCE] as (typeof lanes)[number];
-  const facts = lane(() => probe(path, mime, ffmpeg, timeout)).catch(
-    () => ({})
-  );
+  const facts = inLane(String(known.size % AT_ONCE), () =>
+    probe(path, mime, ffmpeg, timeout)
+  ).catch(() => ({}));
   known.set(key, facts);
   return facts;
 }

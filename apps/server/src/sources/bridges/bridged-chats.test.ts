@@ -195,7 +195,7 @@ test("chat-row-reaction-to-him: a reaction of theirs on his message or sticker a
   // His own; on someone else's message.
   expect(toHim()).toEqual([]);
   const love = react(ANA, his, "❤️");
-  const sender = reads.page(ROOM, {}, 1)[0]?.sender as string;
+  const sender = reads.page(ROOM, {}, 1)[0]?.sender ?? "";
   expect(toHim()).toEqual([["❤️", idOf(streamOf(his)), sender]]);
   // Replaced by another emoji: the bridge redacts the first.
   event("m.room.redaction", ANA, {}, { redacts: love });

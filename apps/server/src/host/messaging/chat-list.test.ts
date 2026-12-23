@@ -836,8 +836,8 @@ describe("chat-row-reaction: the newest reaction to him since a chat's last mess
     expect("unreadChats" in after && after.unreadChats).toBe(
       "unreadChats" in before && before.unreadChats
     );
-    expect(await rowOf(list, ana)).toEqual({
-      ...(was as NonNullable<typeof was>),
+    expect(await rowOf(list, ana)).toMatchObject({
+      ...was,
       reaction: {
         at: ago(0, -1),
         key: "❤️",

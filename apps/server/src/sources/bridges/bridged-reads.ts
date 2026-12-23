@@ -11,7 +11,6 @@ import {
   archiveDb,
   archivedMessageId,
   EXPORT_ROW,
-  FILES_OF_MESSAGE,
   LATEST_VERSIONS,
   latestVersionsOf,
   openArchiveReadOnly,
@@ -85,13 +84,15 @@ function readBridgedReactions(
       [string, string | null] | [string, string | null, string]
     >(
       `select r.eventId, r.chat, r.sender, r.fromMe, r.at, r.key, m.id as onId,
-       case when m.deleted then null else ${wordsSqlOf("m.text", FILES_OF_MESSAGE)} end as onText, case when m.fromMe then 'me' else m.sender end as onSender, m.chatName
+       case when m.deleted then null else ${wordsSqlOf("m.text", "f.files")} end as onText, case when m.fromMe then 'me' else m.sender end as onSender, m.chatName
      from reactions r
        left join reactions rem on rem.chat = r.chat and rem.eventId = r.eventId and rem.removed = 1
        left join messages m on m.chat = r.chat and m.eventId = r.onEventId
        left join messages newer on newer.chat = m.chat and newer.eventId = m.eventId and newer.rowid > m.rowid
+       left join files f on f.chat = m.chat and f.eventId = m.eventId
+       left join files later on later.chat = f.chat and later.eventId = f.eventId and later.rowid > f.rowid
      where r.at >= ?1 and (?2 is null or r.at < ?2) and r.removed = 0${chatClause}
-       and rem.rowid is null and newer.rowid is null
+       and rem.rowid is null and newer.rowid is null and later.rowid is null
      order by r.at, r.eventId`
     )
     .all(...params)

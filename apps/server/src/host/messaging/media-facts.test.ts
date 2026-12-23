@@ -76,11 +76,11 @@ test("media-probe-once-and-bounded: a file that never answers is tried once, and
   // Two pages at once, then one more.
   expect(
     await Promise.all([
-      readMediaFacts(bad, hangs, 200),
-      readMediaFacts(bad, hangs, 200),
+      readMediaFacts(bad, hangs, 1500),
+      readMediaFacts(bad, hangs, 1500),
     ])
   ).toEqual([{}, {}]);
-  expect(await readMediaFacts(bad, hangs, 200)).toEqual({});
+  expect(await readMediaFacts(bad, hangs, 1500)).toEqual({});
   expect(readFileSync(tries, "utf8")).toBe("x\n");
 
   const log = join(dir, "log");

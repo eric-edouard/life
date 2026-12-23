@@ -20,6 +20,7 @@ import { FILES } from "../../memory/store/memory-paths";
 import { filesReadSince } from "../../memory/units/gather";
 import { readFiles } from "../../memory/units/read-files";
 import { enabledSources, SOURCES } from "../../memory/units/sources";
+import type { SourceEvent } from "../../records/source";
 import {
   CHATS_CHANGED,
   COPY_NOW_DIR,
@@ -31,7 +32,7 @@ import {
   matrixService,
   readMatrixSync,
 } from "../../sources/matrix/matrix-service";
-import type { Descriptor, SourceEvent } from "../../sources/shared/contract";
+import type { Descriptor } from "../../sources/shared/contract";
 import type { ReadThrough } from "../../wire/chat-message";
 import {
   isPortalJoinGateOpen,
@@ -120,7 +121,7 @@ const messagingSources = () =>
 export const chatsOfFilesIn = (
   sources: readonly Pick<Descriptor, "messaging" | "name">[],
   refs: ReadonlySet<string>,
-  readOf: (s: { name: SourceName }) => SourceEvent[]
+  readOf: (s: { name: SourceName }) => Pick<SourceEvent, "chat" | "files">[]
 ): { chat: string; source: SourceName }[] =>
   sources.flatMap((s) => {
     if (!(s.messaging && [...refs].some((r) => r.startsWith(`${s.name}:`)))) {

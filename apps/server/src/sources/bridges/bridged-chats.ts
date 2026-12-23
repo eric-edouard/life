@@ -23,7 +23,6 @@ import {
   archivedMessageId,
   archivedTitleReader,
   DELETED_OF_SHOWN,
-  FILES_OF_MESSAGE,
   SHOWN_VERSIONS,
   shownChatNameOf,
   wordsSqlOf,
@@ -246,11 +245,11 @@ function readReactionsToHim(
 function editedOf(db: Database, r: MessageRow, d: DetailsRow[]) {
   const versions = textVersionsOf(
     db
-      .query<{ seenAt: string; text: string }, [string, string]>(
-        `select ${wordsSqlOf("m.text", FILES_OF_MESSAGE)} as text, m.seenAt from messages m
-          where m.chat = ? and m.eventId = ? and m.deleted = 0 order by m.rowid`
+      .query<{ seenAt: string; text: string }, [string, string, string | null]>(
+        `select ${wordsSqlOf("text", "?3")} as text, seenAt from messages
+          where chat = ?1 and eventId = ?2 and deleted = 0 order by rowid`
       )
-      .all(r.chat, r.eventId)
+      .all(r.chat, r.eventId, r.files)
   );
   if (versions.length < 2) {
     return null;
@@ -571,6 +570,14 @@ function readChanged(ctx: Ctx, from: Record<string, number>) {
   );
 }
 
+/** A message's newest files, as stored. */
+const readFilesOf = (db: Database, chat: string, eventId: string) =>
+  db
+    .query<{ files: string }, [string, string]>(
+      "select files from files where chat = ? and eventId = ? order by rowid desc limit 1"
+    )
+    .get(chat, eventId)?.files ?? null;
+
 /** A message's text versions, oldest first: the original at its own instant, each edit at its `editedAt` (stream order). */
 function readVersions(ctx: Ctx, chat: string, id: string) {
   return withArchive(
@@ -586,12 +593,12 @@ function readVersions(ctx: Ctx, chat: string, id: string) {
             db
               .query<
                 { at: string; seenAt: string; text: string },
-                [string, string]
+                [string, string, string | null]
               >(
-                `select m.at, m.seenAt, ${wordsSqlOf("m.text", FILES_OF_MESSAGE)} as text from messages m
-                  where m.chat = ? and m.eventId = ? and m.deleted = 0 order by m.rowid`
+                `select at, seenAt, ${wordsSqlOf("text", "?3")} as text from messages
+                  where chat = ?1 and eventId = ?2 and deleted = 0 order by rowid`
               )
-              .all(chat, event)
+              .all(chat, event, readFilesOf(db, chat, event))
           )
         : [];
       if (texts.length < 2) {
@@ -646,11 +653,7 @@ function readFile(ctx: Ctx, chat: string, id: string, part: FilePart) {
         .get(chat, stream);
       const event = message?.eventId;
       if (message && typeof part === "object") {
-        const files = db
-          .query<{ files: string }, [string, string]>(
-            "select files from files where chat = ? and eventId = ? order by rowid desc limit 1"
-          )
-          .get(chat, message.eventId)?.files;
+        const files = readFilesOf(db, chat, message.eventId);
         const f = parseChatJson(files, StoredFile.array(), [])[part.file];
         return (
           f &&

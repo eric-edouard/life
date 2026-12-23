@@ -14,8 +14,7 @@ import { join } from "node:path";
 import { chatRefOf } from "../../memory/refs/refs";
 import type { IndexedSource } from "../../memory/search/chat-search-index";
 import type { MatrixSyncAnswer as SyncAnswer } from "../../sources/matrix/matrix-service";
-import type { MessagingReads } from "../../sources/shared/chat-contract";
-import type { Descriptor, SourceEvent } from "../../sources/shared/contract";
+import type { Descriptor } from "../../sources/shared/contract";
 import { fakeMessaging } from "../../test-data/messaging-fake";
 import * as bridges from "../bridges/bridges";
 import {
@@ -786,11 +785,14 @@ test("voice-note-heard-tells-the-page: a file Life read since moves the chat tha
 });
 
 test("chats-of-files: a file is found in its own source's messages, its chat under the canonical key, once", () => {
-  const event = (chat: string, ref: string) =>
-    ({ chat, files: [{ ref }] }) as unknown as SourceEvent;
+  const event = (chat: string, ref: string) => ({
+    chat,
+    files: [{ mime: "audio/ogg", ref }],
+  });
   const messaging = {
+    ...fakeMessaging([]).reads,
     readChatKeyOf: () => (key: string) => key.replace("lid", "phone"),
-  } as MessagingReads;
+  };
   const asked: string[] = [];
   expect(
     chatsOfFilesIn(
