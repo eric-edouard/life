@@ -15,7 +15,7 @@ they differ until he installs on that phone.
 
 It runs in two lanes, so an iPhone build never holds the Mac: `tick` is the computer lane (the Mac app, then the relays),
 `tick phone` the phone's. The phone lane borrows the checkout for its checks, then builds on its own; Life.app builds in
-`heavy.sh`'s own `mac` lane.
+`heavy.sh`'s `mac` lane: next after the heavy job that runs, never behind a phone build.
 
 - **Need your change on his Mac now?** From the live checkout, run `tools/release-main.sh now mac`. It only asks: the
   release job skips the 10-minute rest and does everything else as usual, at most once every 15 minutes, so your turn

@@ -59,18 +59,23 @@ describe("heavy lane locks", (): void => {
 
   // Regression case: heavy-mac-beside-release (22 Dec 2026): Life.app's build shared the phone build's lane, so the Mac
   // waited up to an hour for it.
-  it("heavy-mac-beside-release: a Life.app build starts beside a phone build, and holds new default jobs", async () => {
+  it("heavy-mac-beside-release: a Life.app build starts beside a phone build, passes the job it pauses, and holds the next one", async () => {
     using state = testWorkspace();
     memoryShims(state.path);
     const phone = await liveSlotHolder(state.path, "check.lock.release");
+    const paused = queuedJob(state.path);
+    await readUntil(paused.stderr, "guard=mem/swap/release/land");
     const mac = queuedJob(state.path, "mac");
     await readUntil(mac.stdout, "READY");
     phone.kill();
     await phone.exited;
-    const check = queuedJob(state.path);
-    await readUntil(check.stderr, "guard=mem/swap/release/land");
+    const check = queuedJob(state.path, "sim");
+    await readUntil(check.stderr, "lane=sim, slots=1, slot=check.lock.mac");
+    expect(paused.exitCode).toBeNull();
     expect(mac.exitCode).toBeNull();
     await finishJob(mac);
+    await readUntil(paused.stdout, "READY");
+    await finishJob(paused);
     await readUntil(check.stdout, "READY");
     await finishJob(check);
   });

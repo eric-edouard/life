@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { testWorkspace } from "../shared/test-workspace";
+import { memoryShims } from "./heavy-job-fixture";
 
 describe("heavy lane script", (): void => {
   // scripts/gates/heavy-lane.ts: a heavy script runs itself again inside heavy.sh's lane, or at once inside a held slot (26 Nov:
@@ -43,26 +44,25 @@ console.log(\`held=\${process.env.HEAVY_HELD} lane=\${process.env.HEAVY_LANE}\`)
     expect(script(state.path, { HEAVY_HELD: "1" })).toBe("held=1 lane=");
   }, 30_000);
 
-  it("sim lane runs beside the default slot and records metadata + history.jsonl", () => {
+  it("light runs beside a heavy job, and sim keeps its own lock name and records metadata + history.jsonl", () => {
     using state = testWorkspace();
-    // Hold the default slot with our live pid: a sim-lane job still starts immediately.
-    mkdirSync(join(state.path, "check.lock"));
-    writeFileSync(join(state.path, "check.lock", "pid"), `${process.pid}\n`);
+    memoryShims(state.path);
+    const env = {
+      ...process.env,
+      HEAVY_HELD: "",
+      LIFE_TOOLS_STATE: state.path,
+      PATH: `${state.path}/bin:${process.env.PATH ?? ""}`,
+    };
     const out = Bun.spawnSync(
       [
         "bash",
         "tools/heavy.sh",
         "sh",
         "-c",
-        'cat "$LIFE_TOOLS_STATE/check.lock.sim/meta" && exit 7',
+        'cat "$LIFE_TOOLS_STATE/check.lock.sim/meta" && HEAVY_HELD= HEAVY_LANE=light bash tools/heavy.sh true && exit 7',
       ],
       {
-        env: {
-          ...process.env,
-          HEAVY_HELD: "",
-          HEAVY_LANE: "sim",
-          LIFE_TOOLS_STATE: state.path,
-        },
+        env: { ...env, HEAVY_LANE: "sim" },
         timeout: 15_000,
       }
     );
@@ -71,8 +71,8 @@ console.log(\`held=\${process.env.HEAVY_HELD} lane=\${process.env.HEAVY_LANE}\`)
     const lines = readFileSync(join(state.path, "history.jsonl"), "utf8")
       .trim()
       .split("\n");
-    expect(lines).toHaveLength(1);
-    const entry = JSON.parse(lines[0] as string) as {
+    expect(lines).toHaveLength(2);
+    const entry = JSON.parse(lines[1] as string) as {
       lane: string;
       rc: number;
       slot: string;
