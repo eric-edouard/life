@@ -191,13 +191,13 @@ import Testing
     }
 
     @Test(
-        "teach-voice-offered: once the phone pairs, only to an owner whose voice Life doesn't know and with voice set up",
-        arguments: [(false, true, true), (true, true, false), (false, false, false)])
-    func offered(isKnown: Bool, hasVoice: Bool, isShown: Bool) async throws {
+        "teach-voice-left-to-phone: once the phone pairs, setup ends here and the phone asks for his voice",
+        arguments: [true, false])
+    func leftToPhone(hasVoice: Bool) async throws {
         let helper = try VoiceHelper(paired: false)
         defer { helper.close() }
         let setup: Setup = helper.setup
-        helper.answers["owner-state"] = (0, #"{"isKnown":\#(isKnown),"state":"needed"}"#)
+        helper.answers["owner-state"] = (0, #"{"isKnown":false,"state":"needed"}"#)
         setup.sources = hasVoice ? ["voice"] : []
         try #require(setup.needsTranscriptionSetup != hasVoice)
         await setup.refresh()
@@ -206,7 +206,7 @@ import Testing
         helper.replay.info = try answer(started: true, paired: true, wanted: [])
         await setup.refresh()
         try await helper.until { setup.step == .voice || setup.closingState != nil }
-        #expect((setup.step == .voice && setup.closingState == nil) == isShown)
+        #expect(setup.step != .voice && setup.closingState == .connected && helper.asked.isEmpty)
     }
 
     @Test("teach-voice-before-setup: opened before Life is set up, setup itself goes on")

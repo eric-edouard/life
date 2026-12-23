@@ -75,17 +75,8 @@ extension Setup {
         pairCheckNote = nil
         hideCode()
         explicit = nil
-        // Without voice set up there is no sentence to hear: he meets the voice step once it is.
-        guard !needsTranscriptionSetup else {
-            end(.connected)
-            return
-        }
-        forgetPlace()
-        Task {
-            let isNeeded = await offersVoice()
-            guard step == .pair, paired, closingState == nil else { return }
-            if isNeeded { jump(to: .voice) } else { end(.connected) }
-        }
+        // His phone asks for the rest, his voice too: this window never asks for the same thing beside it.
+        end(.connected)
     }
 
     /// Re-read the host without creating a new pairing code or trusting a tap as evidence.

@@ -11,7 +11,7 @@ struct OverviewNotice: Equatable {
     let button: String?
 
     static let connected = Self(
-        title: "You’re connected", detail: "Life is running on this Mac and paired with your iPhone.",
+        title: "You’re connected", detail: "Life is running on this Mac. Go on with your iPhone.",
         button: "Show Life")
     static let pairLater = Self(
         title: "Almost ready", detail: "Life is running on this Mac, and your iPhone isn’t paired yet.",
