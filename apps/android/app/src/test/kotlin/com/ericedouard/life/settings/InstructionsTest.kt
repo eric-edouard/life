@@ -36,9 +36,10 @@ class InstructionsTest {
 
     @Test fun newWordsNeverKeepTheOldEndAndOneWithAnEffectGoesToLife() {
         assertEquals(
-            InstructionRequest("all", "Shorter still", "Shorter still", replaces = "ins_9"),
+            InstructionRequest("all", "Shorter still", "Shorter still", until = "never", replaces = "ins_9"),
             drafts.copy(until = now.plusSeconds(3600)).rewritten("Shorter still"),
         )
+        assertNull("nothing to end", drafts.rewritten("Shorter still")!!.until)
         assertNull("its effect was read from the old words", view.inForce[0].rewritten("Louder"))
     }
 

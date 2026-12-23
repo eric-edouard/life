@@ -63,10 +63,10 @@ import kotlinx.serialization.Serializable
         ).joinToString(". ").ifEmpty { null }
     }
 
-    /** His new words for it. They may mean another time, so the old end never carries over. Null for one with an effect:
+    /** His new words for it. They may mean another time, so the old end goes: left out, Life would keep it. Null for one with an effect:
      * that was read from the old words, so only Life can say what the new ones do. */
     fun rewritten(words: String): InstructionRequest? =
-        if (effect != null) null else InstructionRequest(scope = scope, text = words, said = words, replaces = id)
+        if (effect != null) null else InstructionRequest(scope = scope, text = words, said = words, until = until?.let { InstructionRequest.NEVER }, replaces = id)
 
     /** As it was, put back; null when that isn't safe. */
     fun restoration(now: Instant): InstructionRequest? = restoreTarget?.let {
