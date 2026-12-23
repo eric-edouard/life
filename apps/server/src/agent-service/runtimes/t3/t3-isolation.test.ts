@@ -330,11 +330,11 @@ for (const provider of ["codex", "claude"] as const) {
       expect(warmOf(1)).not.toContain("WARM-SECOND");
       expect(warmOf(2)).toContain("MSG-W-1");
       expect(warmOf(2)).toContain("WARM-SECOND");
-      if (provider === "claude") {
-        // The system prompt's, then the whole changed brief with the prompt.
-        expect(warmOf(2).split("TAIL-W-END")).toHaveLength(3);
-        expect(warmOf(2)).not.toContain("persisted-output");
-      }
+      // Claude: the first brief in the system prompt, then the whole changed one with the prompt.
+      expect(
+        provider === "codex" || warmOf(2).split("TAIL-W-END").length === 3
+      ).toBe(true);
+      expect(warmOf(2)).not.toContain("persisted-output");
       expect(warmOf(3).split("WARM-SECOND")).toHaveLength(
         warmOf(2).split("WARM-SECOND").length
       );
