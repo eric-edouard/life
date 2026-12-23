@@ -15,6 +15,7 @@ import whatsappMark from "../../../../../assets/marks/networks/whatsapp.png" wit
 import claudeMark from "../../../../../assets/marks/providers/claude.svg" with { type: "file" };
 import deepseekMark from "../../../../../assets/marks/providers/deepseek.svg" with { type: "file" };
 import openaiMark from "../../../../../assets/marks/providers/openai.svg" with { type: "file" };
+import { MIN, SECOND } from "../../core/clock";
 import { ENGINE_CHOICES } from "../../core/engine";
 import { isObject, settings } from "../../core/settings";
 import {
@@ -41,11 +42,13 @@ import { createSetupReporter } from "../setup/setup-reporting";
 import { appAnswer, setupCatalogOf } from "../status/app-answer";
 import setupHtml from "./setup/index.html" with { type: "file" };
 import setupActionsJs from "./setup/setup-actions.js" with { type: "file" };
+import setupAddressJs from "./setup/setup-address.js" with { type: "file" };
 import setupAgentsJs from "./setup/setup-agents.js" with { type: "file" };
 import setupHandlersJs from "./setup/setup-handlers.js" with { type: "file" };
 import setupRunJs from "./setup/setup-run.js" with { type: "file" };
 import setupStateJs from "./setup/setup-state.js" with { type: "file" };
 import setupStepsJs from "./setup/setup-steps.js" with { type: "file" };
+import setupVoiceJs from "./setup/setup-voice.js" with { type: "file" };
 import setupWhatsappJs from "./setup/setup-whatsapp.js" with { type: "file" };
 import setupJs from "./setup/setup.js" with { type: "file" };
 import { speechInstallation } from "./speech-installation";
@@ -109,8 +112,16 @@ const STATIC: Record<string, { file: string; type: string }> = {
     file: setupActionsJs,
     type: "text/javascript; charset=utf-8",
   },
+  "/setup-address.js": {
+    file: setupAddressJs,
+    type: "text/javascript; charset=utf-8",
+  },
   "/setup-handlers.js": {
     file: setupHandlersJs,
+    type: "text/javascript; charset=utf-8",
+  },
+  "/setup-voice.js": {
+    file: setupVoiceJs,
     type: "text/javascript; charset=utf-8",
   },
   "/setup-whatsapp.js": {
@@ -179,6 +190,8 @@ const WHOLE_COMMANDS = new Set([
   "agent-service providers",
   "backup check",
   "backup folders",
+  "backup key-saved",
+  "backup unsaved-key",
   "pair --link",
   "sign-in codex",
   "sign-in codex install",
@@ -188,7 +201,6 @@ const WHOLE_COMMANDS = new Set([
   "sign-in claude",
   "sign-in claude install",
   "sign-in openrouter",
-  "voice start",
   "voice status",
 ]);
 
@@ -249,6 +261,18 @@ const isWebAddressCommand = (rest: readonly string[]): boolean => {
   );
 };
 
+/** The voice step's commands (`life voice owner-…`): the helper checks their words, and only its owner's page runs them. */
+const VOICE_STEP_ARGS: Record<string, number> = {
+  "owner-clip": 2,
+  "owner-confirm": 1,
+  "owner-state": 0,
+  "owner-turns": 1,
+};
+const isVoiceStepCommand = ([command, verb = "", ...rest]: readonly string[]) =>
+  command === "voice" &&
+  rest.length === VOICE_STEP_ARGS[verb] &&
+  rest.every((arg) => arg !== "" && !arg.startsWith("-"));
+
 const isSpeechJobCommand = (
   command: string,
   rest: readonly string[]
@@ -294,7 +318,7 @@ export function isSetupCommand(
   ) {
     return true;
   }
-  if (isSpeechJobCommand(command, rest)) {
+  if (isSpeechJobCommand(command, rest) || isVoiceStepCommand(args)) {
     return true;
   }
   if (command === "install-speech") {
@@ -359,11 +383,42 @@ const READ_ONLY_COMMANDS = new Set([
   "agent-service providers",
   "backup check",
   "backup folders",
+  "backup unsaved-key",
   "computer",
   "pair --link",
   "sign-in codex models",
   "voice status",
 ]);
+
+/** Commands that wait on him in a browser: Cancel, or leaving the page, stops them. Every other one that changes something
+ * runs to its end once begun, so a tab closed or reloaded half-way never leaves half a setup, or a key nobody saw. */
+const STOPS_WITH_PAGE = new Set(["agent-service", "connect-google", "sign-in"]);
+/** How long a save may run: just past the page's own wait for it, or 5 minutes for Life's first setup and its AI, where
+ * the page has none, so a hung one never holds up his next try. A backup
+ * being made has none: its key must reach him, however late. */
+const LIMITS_MS = new Map([
+  ["ai", 5 * MIN],
+  ["init", 5 * MIN],
+  ["settings", MIN + 5 * SECOND],
+  ["setup-languages", 2 * MIN + 5 * SECOND],
+  ["voice", 50 * SECOND],
+]);
+
+const isReadOnlyCommand = (args: readonly string[]): boolean =>
+  READ_ONLY_COMMANDS.has(args.join(" ")) ||
+  (isVoiceStepCommand(args) && args[1] !== "owner-confirm") ||
+  (args[0] === "web-address" && (args[1] === "status" || args[1] === "check"));
+
+/** The last run of each command that finishes without the page, by its first word: a second one waits for it, so a
+ * reloaded page never runs two at once. */
+const createTurns = () => {
+  const last = new Map<string, Promise<unknown>>();
+  return async <T>(command: string, run: () => Promise<T>): Promise<T> => {
+    const turn = (last.get(command) ?? Promise.resolve()).then(run, run);
+    last.set(command, turn);
+    return await turn;
+  };
+};
 
 const forwardCommandLine = (
   line: string,
@@ -387,10 +442,9 @@ async function runStreamedCommand(opts: {
   signal: AbortSignal;
 }): Promise<void> {
   const reported = opts.reporter.command(opts.args);
+  // His "That's me" changes the voice server's own state: nothing for the supervisor to reconcile.
   const isReadOnly =
-    READ_ONLY_COMMANDS.has(opts.args.join(" ")) ||
-    (opts.args[0] === "web-address" &&
-      (opts.args[1] === "status" || opts.args[1] === "check"));
+    isReadOnlyCommand(opts.args) || isVoiceStepCommand(opts.args);
   let ended: Awaited<ReturnType<SetupRunner>> = { code: -1 };
   try {
     ended = await opts.run(
@@ -427,7 +481,13 @@ const createCommandStream = (opts: {
   reporter: SetupReporter;
   reqSignal: AbortSignal;
   run: SetupRunner;
+  turns: ReturnType<typeof createTurns>;
 }): ReadableStream<Uint8Array> => {
+  const [command = ""] = opts.args;
+  const limit = LIMITS_MS.get(command);
+  const isKept = !(
+    STOPS_WITH_PAGE.has(command) || isReadOnlyCommand(opts.args)
+  );
   const encoder = new TextEncoder();
   const abort = new AbortController();
   const onReqAbort = (): void => abort.abort();
@@ -445,7 +505,18 @@ const createCommandStream = (opts: {
         }
       };
       try {
-        await runStreamedCommand({ ...opts, send, signal: abort.signal });
+        await (isKept
+          ? opts.turns(command, () =>
+              runStreamedCommand({
+                ...opts,
+                send,
+                signal:
+                  limit !== undefined
+                    ? AbortSignal.timeout(limit)
+                    : new AbortController().signal,
+              })
+            )
+          : runStreamedCommand({ ...opts, send, signal: abort.signal }));
       } finally {
         opts.reqSignal.removeEventListener("abort", onReqAbort);
         if (!isClosed) {
@@ -464,6 +535,7 @@ async function runSetupCommand(
   port: number,
   speech: ReturnType<typeof speechInstallation>,
   reporter: SetupReporter,
+  turns: ReturnType<typeof createTurns>,
   onMutate?: () => void
 ): Promise<Response> {
   if (!isOwnOrigin(req.headers.get("origin"), port)) {
@@ -498,6 +570,7 @@ async function runSetupCommand(
     reporter,
     reqSignal: req.signal,
     run,
+    turns,
   });
   return new Response(stream, {
     headers: {
@@ -524,6 +597,7 @@ export function serveSetup(
 ): SetupServer {
   const key = keyRefusal();
   const speech = speechInstallation(run, reporter, onMutate);
+  const turns = createTurns();
   // The port the system chose, known once the listener has it: every request comes after that.
   let port = 0;
   const app = new Hono()
@@ -603,7 +677,7 @@ export function serveSetup(
       );
     })
     .post("/run", (c) =>
-      runSetupCommand(c.req.raw, run, port, speech, reporter, onMutate)
+      runSetupCommand(c.req.raw, run, port, speech, reporter, turns, onMutate)
     )
     // The page reached a step: reported while setup is unfinished and `reporting.setup` is on (`setup-reporting.ts`).
     .post("/event", async (c) => {
@@ -621,7 +695,7 @@ export function serveSetup(
     development: false,
     fetch: app.fetch,
     hostname: "127.0.0.1",
-    // A command can be silent for minutes (a sign-in waiting for his browser, `voice start`, a backup): never cut it.
+    // A command can be silent for minutes (a sign-in waiting for his browser, a backup): never cut it.
     idleTimeout: 0,
     port: 0,
   });

@@ -1,6 +1,8 @@
 // Pure HTML renderers and phone validation for the Windows setup page (`setup.js`).
 
+import { addressAnswerOf, addressHtml } from "./setup-address.js";
 import {
+  CANCELLED,
   AGENTS,
   agentsPage,
   aiReadinessOf,
@@ -22,9 +24,9 @@ export const cleanPhone = (raw) =>
 export const invalidPhone = (raw) =>
   Boolean(raw?.trim()) && !E164.test(cleanPhone(raw));
 
-/** Each Claude attempt owns its command and timer. Retry starts on the failed line with a fresh signal. */
-const CLAUDE_INSTALL_TIMEOUT = 600_000;
-export const createClaudeLines = ({ command, draw, timeoutMs = 180_000 }) => {
+/** Each Claude attempt owns its command, and the helper alone says when it waited too long. Retry starts on the failed
+ * line with a fresh signal. */
+export const createClaudeLines = ({ command, draw }) => {
   const install = {
     fix: "Try again",
     run: () => run(install, ["sign-in", "claude", "install"]),
@@ -42,10 +44,6 @@ export const createClaudeLines = ({ command, draw, timeoutMs = 180_000 }) => {
   };
   const run = async (line, args) => {
     const controller = new AbortController();
-    const timer = setTimeout(
-      () => controller.abort("timeout"),
-      line === login ? timeoutMs : CLAUDE_INSTALL_TIMEOUT
-    );
     line.controller = controller;
     draw();
     try {
@@ -65,20 +63,12 @@ export const createClaudeLines = ({ command, draw, timeoutMs = 180_000 }) => {
         controller.signal
       );
       if (controller.signal.aborted || out.aborted) {
-        const reason =
-          controller.signal.reason === "timeout"
-            ? "Claude took too long."
-            : "Cancelled.";
-        return {
-          ok: false,
-          why: `${reason} Try again or choose another account above.`,
-        };
+        return { ok: false, why: CANCELLED };
       }
       return out.code === 0
         ? { ok: true }
         : { ok: false, why: out.error || line.why };
     } finally {
-      clearTimeout(timer);
       if (line.controller === controller) {
         line.controller = undefined;
       }
@@ -87,17 +77,23 @@ export const createClaudeLines = ({ command, draw, timeoutMs = 180_000 }) => {
   return [install, login];
 };
 
-/** Runs a setup flow's lines in order; sets `flow.done = true` once every line passes so Continue / key fields unlock. */
+/** Runs a setup flow's lines in order; sets `flow.done = true` once every line passes so Continue / key fields unlock.
+ * @param {{ at: number, cancelled?: boolean, done: boolean, lines: { run: () => Promise<unknown>, since?: number, why?: string }[], running: boolean, why: string } | undefined} flow
+ * @param {{ before?: (() => Promise<string | undefined>) | undefined, draw: () => void, onStartLine?: ((line: unknown) => void) | undefined }} ctx */
 export async function runFlowSteps(flow, { before, draw, onStartLine }) {
   if (!flow || flow.running) {
     return false;
   }
+  const isCancelled = () => flow.cancelled === true;
   flow.running = true;
   flow.done = false;
+  flow.cancelled = false;
   flow.why = "";
   draw();
   if (before) {
-    const why = await before();
+    // A cancel can't stop `init` once it runs: it takes effect when the command ended, and no sign-in follows.
+    const failed = await before();
+    const why = (failed ?? "") === "" && isCancelled() ? CANCELLED : failed;
     if (why) {
       flow.why = why;
       flow.running = false;
@@ -131,21 +127,14 @@ export async function runFlowSteps(flow, { before, draw, onStartLine }) {
   return true;
 }
 
-/** What connecting would do on Step 5, none while a ticked row connects, and what is left once nothing more can be done here. */
+/** What connecting would do on Step 5, and what is left to finish once nothing more can be done here.
+ * @param {{ id: string, state: string }[]} list
+ * @param {Record<string, boolean | undefined>} picked */
 export function sourcesAnswerOf(list, picked) {
   const on = list.filter((x) => picked[x.id] && x.state === "off");
   const ticked = list.filter((x) => picked[x.id] || x.state !== "off");
   if (ticked.length === 0) {
     return "Skip for now";
-  }
-  if (
-    ticked.some(
-      (x) =>
-        x.id !== "google" &&
-        (x.state === "connecting" || x.state === "waiting_on_user")
-    )
-  ) {
-    return null;
   }
   if (on.length === 1 && on[0]?.id === "google") {
     return "Connect Google";
@@ -153,10 +142,8 @@ export function sourcesAnswerOf(list, picked) {
   if (on.length > 0) {
     return `Connect ${on.length}`;
   }
-  const broken = ticked.filter(
-    (x) => x.state === "broken" || x.state === "waiting_on_user"
-  ).length;
-  return broken > 0 ? `Continue, fix ${broken} later` : "Continue";
+  const pending = ticked.filter((x) => x.state !== "working").length;
+  return pending > 0 ? `Continue, finish ${pending} later` : "Continue";
 }
 
 const farAnswerOf = ({ FAR, aiIntegration, hasEnabledSources, picked }) => {
@@ -168,23 +155,50 @@ const farAnswerOf = ({ FAR, aiIntegration, hasEnabledSources, picked }) => {
   return at !== -1 ? FAR[at] : null;
 };
 
-const addressAnswerOf = (S) => {
-  const { web } =
-    /** @type {{ web?: { address?: string | null, customPick?: string | boolean | null } | null }} */ (
-      /** @type {unknown} */ (S)
+/** The choices while the picked one is being saved: seen, never pressed.
+ * @param {unknown} S */
+const savingLook = (S) =>
+  (/** @type {{ busy?: unknown }} */ (S).busy ?? null) === null ? "" : " inert";
+
+/** @param {string[]} words */
+const listOf = (words) =>
+  new Intl.ListFormat("en", { type: "conjunction" }).format(words);
+
+/** A recovery key waits for him, and the page doesn't have it: nothing is done yet, and nothing may be started. */
+export const isKeyUnread = (S) => {
+  const { app, backupKey, busy } =
+    /** @type {{ app?: { backupKeyUnsaved?: boolean } | null, backupKey: string | null, busy: unknown }} */ (
+      S
     );
-  return web !== null &&
-    web !== undefined &&
-    (web.address ?? "") === "" &&
-    web.customPick !== true &&
-    (typeof web.customPick !== "string" || web.customPick === "")
-    ? "Keep random address"
-    : "Continue";
+  return (
+    app?.backupKeyUnsaved === true && (backupKey ?? "") === "" && busy === null
+  );
+};
+
+/** A backup is set already (never while one is being made): there is nothing to start, and starting one would fail.
+ * @param {unknown} S */
+export const isBackupSet = (S) => {
+  const { backupKey, busy, settings } =
+    /** @type {{ backupKey: string | null, busy: unknown, settings?: { backup?: unknown } | null }} */ (
+      S
+    );
+  return (
+    Boolean(settings?.backup) &&
+    (backupKey ?? "") === "" &&
+    busy === null &&
+    !isKeyUnread(S)
+  );
 };
 
 const backupAnswerOf = (S) => {
   if (S.backupKey) {
     return "I saved it";
+  }
+  if (isKeyUnread(S)) {
+    return null;
+  }
+  if (isBackupSet(S)) {
+    return "Continue";
   }
   return "Back up here";
 };
@@ -205,10 +219,12 @@ const langsAnswerOf = (S) => {
 };
 
 const sourcesStepAnswerOf = (S, sources) => {
-  const label = sourcesAnswerOf(sources(), S.picked);
-  const { settings } = /** @type {{ settings?: { sources?: string[] } }} */ (
-    /** @type {unknown} */ (S)
-  );
+  const { picked, settings } =
+    /** @type {{ picked: Record<string, boolean | undefined>, settings?: { sources?: string[] } }} */ (
+      /** @type {unknown} */ (S)
+    );
+  const list = /** @type {{ id: string, state: string }[]} */ (sources());
+  const label = sourcesAnswerOf(list, picked);
   return label === "Skip for now" &&
     settings?.sources?.includes("whatsapp") === true
     ? "Continue"
@@ -234,7 +250,8 @@ const aiStepAnswerOf = ({ S, aiIntegration }) => {
 };
 
 const STEP_ANSWERS = {
-  address: ({ S }) => addressAnswerOf(S),
+  address: ({ S }) =>
+    addressAnswerOf(/** @type {Parameters<typeof addressAnswerOf>[0]} */ (S)),
   agents: () => (AGENTS.signIn ? null : "Done"),
   ai: aiStepAnswerOf,
   backup: ({ S }) => backupAnswerOf(S),
@@ -318,12 +335,21 @@ export function srcState(x) {
   return x.state === "waiting_on_user" ? '<span class="ai">Waiting</span>' : "";
 }
 
+/** @typedef {{ controller?: AbortController, fix?: string, help?: string, since?: number, t: string, wait?: string }} FlowLine
+ * @typedef {{ at: number, cancellable?: boolean, cancelled?: boolean, done: boolean, lines: FlowLine[], running: boolean, why: string }} Flow */
+/** @param {Flow} flow
+ * @param {string} id
+ * @param {FlowLine} line
+ * @param {number} i */
 const flowLineHtml = (flow, id, line, i) => {
   const now = i === flow.at && !flow.done;
   const cls =
     i < flow.at || flow.done ? "done" : now ? (flow.why ? "bad" : "now") : "";
   const cancel =
-    now && !flow.why && (line.controller || flow.cancellable)
+    now &&
+    !flow.why &&
+    flow.cancelled !== true &&
+    (line.controller || flow.cancellable)
       ? `<button type="button" class="chip sm" data-cancel="${id}">Cancel</button>`
       : "";
   const right =
@@ -341,9 +367,13 @@ const flowLineHtml = (flow, id, line, i) => {
   return `<li class="${cls}">${esc(line.t)}${right}${help}${why}</li>`;
 };
 
-/** A step's lines that tick themselves: what it runs, the one running, and, when one failed, its why and fix. */
+/** A step's lines that tick themselves: what it runs, the one running, and, when one failed, its why and fix.
+ * @param {string} id */
 export function flowLines(S, id) {
-  const flow = S.flows[id];
+  const { flows } = /** @type {{ flows: Record<string, Flow | undefined> }} */ (
+    /** @type {unknown} */ (S)
+  );
+  const flow = flows[id];
   if (!flow) {
     return "";
   }
@@ -498,9 +528,12 @@ export function createStepsUI(ctx) {
     picked,
     provider,
     sources,
+    voicePage,
   } = ctx;
   const S = ctx.S ?? ctx.state;
   return {
+    /** The voice step keeps its own state (`setup-voice.js`). */
+    voice: () => /** @type {() => string} */ (voicePage)(),
     agents: () => agentsPage(S),
     ai() {
       const running = S.flows.ai?.running === true;
@@ -577,8 +610,23 @@ export function createStepsUI(ctx) {
       return `${mark()}<h2 class="q">Which AI should Life use for memory?</h2><p class="lead">Your agents send work and context to the ChatGPT or Claude subscription you choose here unless you’ve already picked an agent account. DeepSeek alone is for memory only.</p><div class="opts">${cards}</div>${changeAccount}${confirmDeepSeek}${interrupted}${flow}${readiness}${later}${codex}${privacy}`;
     },
     backup() {
+      const { checkedBackup, hasBackup, saveWhy, settings } =
+        /** @type {{ checkedBackup: boolean, hasBackup: boolean, saveWhy: string, settings: { backup?: { repository: string } | null } }} */ (
+          /** @type {unknown} */ (S)
+        );
       if (S.backupKey) {
-        return `${mark()}<h2 class="q">Keep this key somewhere safe</h2><p class="lead">It opens your backup if this PC is lost. It is shown only now.</p><div class="key">${esc(S.backupKey)}</div><div class="chips"><button type="button" class="chip" data-copy>Copy</button></div><div class="priv">Without this key nobody can read the copy: not ${esc(provider())}, not Life's developer.</div>`;
+        return `${mark()}<h2 class="q">Keep this key somewhere safe</h2><p class="lead">It opens your backup if this PC is lost. Life shows it until you say you saved it.</p><div class="key">${esc(S.backupKey)}</div><div class="chips"><button type="button" class="chip" data-copy>Copy</button></div><div class="priv">Without this key nobody can read the copy: not ${esc(provider())}, not Life's developer.</div>${whyLine(saveWhy)}`;
+      }
+      if (isKeyUnread(S)) {
+        const { isKeyReadFailed } =
+          /** @type {{ isKeyReadFailed: boolean }} */ (
+            /** @type {unknown} */ (S)
+          );
+        return `${mark()}<h2 class="q">Your recovery key</h2><p class="lead">It opens your backup if this PC is lost. Life shows it until you say you saved it.</p><div class="num" role="status"><span class="spin"></span>${isKeyReadFailed ? "Life couldn’t show your recovery key. Trying again…" : ""}</div>`;
+      }
+      if (isBackupSet(S)) {
+        const isUnreachable = checkedBackup && !hasBackup;
+        return `${mark()}<h2 class="q">Life already keeps a copy</h2><p class="lead">Every night, encrypted, so your memory stays safe if this PC is lost.</p>${isUnreachable ? whyLine(`Life can’t open it right now. Check that ${settings.backup?.repository ?? "its folder"} is still there.`) : ""}`;
       }
       if (S.folders.length === 0) {
         const folderState =
@@ -589,7 +637,7 @@ export function createStepsUI(ctx) {
           folderState.checkingFolders === true ||
           folderState.checkedFolders !== true
             ? '<div class="tile"><div class="num"><span class="spin"></span>Looking for cloud folders…</div></div>'
-            : `<div class="tile">${folderState.backupWhy !== undefined && folderState.backupWhy !== "" ? whyLine(folderState.backupWhy) : '<div class="say">Life hasn’t found a cloud folder on this PC yet.</div>'}<div class="say">Open OneDrive or Google Drive and sign in, then check again. You can also skip for now and add a backup later.</div><div class="chips"><button type="button" class="chip" data-refresh-folders>Check again</button></div></div>`;
+            : `<div class="tile">${folderState.backupWhy !== undefined && folderState.backupWhy !== "" ? whyLine(folderState.backupWhy) : '<div class="say">Life hasn’t found a cloud folder on this PC yet.</div>'}<div class="say">Open OneDrive or Google Drive and sign in. Life will check again automatically. You can also skip for now and add a backup later.</div><div class="chips"><button type="button" class="chip" data-refresh-folders>Check again</button></div></div>`;
         return `${mark()}<h2 class="q">Where should Life keep a copy?</h2><p class="lead">Every night, encrypted, so your memory stays safe if this PC is lost.</p>${body}${whyLine(S.saveWhy)}`;
       }
       const folders = /** @type {{ name: string, path: string }[]} */ (
@@ -607,7 +655,7 @@ export function createStepsUI(ctx) {
           })
         )
         .join("");
-      return `${mark()}<h2 class="q">Where should Life keep a copy?</h2><p class="lead">Choose a folder for nightly encrypted backups. The first backup runs overnight.</p><div class="opts">${cards}</div><div class="tile"><div class="say">Life writes an encrypted copy locally first, then your cloud folder syncs only the locked files.</div></div><div class="priv">Only a locked copy goes there. Its key stays with you.</div>${whyLine(S.saveWhy)}`;
+      return `${mark()}<h2 class="q">Where should Life keep a copy?</h2><p class="lead">Choose a folder for nightly encrypted backups. The first backup runs overnight.</p><div class="opts"${savingLook(S)}>${cards}</div>${savingLook(S) !== "" ? '<div class="kv"><div class="num"><span class="spin"></span>Creating encrypted backup…</div><button type="button" class="chip sm" data-stop-backup>Stop waiting</button></div>' : ""}<div class="tile"><div class="say">Life writes an encrypted copy locally first, then your cloud folder syncs only the locked files.</div></div><div class="priv">Only a locked copy goes there. Its key stays with you.</div>${whyLine(S.saveWhy)}`;
     },
     computer() {
       const pc = S.computer;
@@ -638,8 +686,10 @@ export function createStepsUI(ctx) {
       }
       if (!far) {
         S.farSince ??= pageNow();
+        const isCheckingFar =
+          /** @type {{ checkingFar?: boolean }} */ (S).checkingFar === true;
         const slow = `<div class="say" hidden data-show-after="${S.farSince + 90_000}">This is taking longer than usual.</div>`;
-        return `${mark()}<h2 class="q">How far back should Life read?</h2><p class="lead">Life reads in the background, newest first.</p><div class="num"><span class="spin"></span>Reading what your sources hold…${clock(S.farSince)}</div>${slow}<div class="say">Or skip now so Life starts from today. You can add older history later.</div><div class="chips chips-start"><button type="button" class="chip" data-skip>Skip to start from today</button></div>`;
+        return `${mark()}<h2 class="q">How far back should Life read?</h2><p class="lead">Life reads in the background, newest first.</p><div class="num"><span class="spin"></span>Reading what your sources hold…${clock(S.farSince)}</div>${slow}<div class="say">Or skip now so Life starts from today. You can add older history later.</div><div class="chips chips-start"><button type="button" class="chip" data-skip>Skip to start from today</button><button type="button" class="chip quiet" data-check-far${isCheckingFar ? " disabled" : ""}>${isCheckingFar ? "Checking…" : "Check again"}</button></div>`;
       }
       const held = S.ints.filter(
         (x) => x.group === "sources" && x.state !== "off" && x.holds
@@ -674,7 +724,7 @@ export function createStepsUI(ctx) {
           })
         )
         .join("");
-      return `${mark()}<h2 class="q">How far back should Life read?</h2><p class="lead">Life reads in the background, newest first.</p>${holding}<div class="opts">${cards}</div><div class="priv">Read by ${esc(aiIntegration()?.name ?? "the AI you chose")}, on your own account. Your pick is your OK: Life never asks again for this.</div>${whyLine(S.saveWhy)}`;
+      return `${mark()}<h2 class="q">How far back should Life read?</h2><p class="lead">Life reads in the background, newest first.</p>${holding}<div class="opts"${savingLook(S)}>${cards}</div><div class="priv">Read by ${esc(aiIntegration()?.name ?? "the AI you chose")}, on your own account. Your pick is your OK: Life never asks again for this.</div>${whyLine(S.saveWhy)}`;
     },
     langs() {
       const pills = LANGS.map(
@@ -713,70 +763,31 @@ export function createStepsUI(ctx) {
           selected === S.computer.speech.recheck
             ? '<div class="tile"><div class="why">Transcription is paused. Life needs to check your saved model again. If files are missing, Life will download them.</div></div>'
             : "";
-        const local = `<div class="say">Transcribe on this PC in ${esc(S.computer.localLanguages.join(", "))}. Other languages stay on this PC too.</div>${modelPicker}<div class="priv">${selected === S.computer.speech.model ? "Installed on this PC." : "Keep 12 GB free for setup. Life installs speech in the background. You can continue or close setup."}</div><div class="chips"><button type="button" class="chip" data-skip>Skip for now</button></div>`;
+        const { computer, langs } =
+          /** @type {{ computer: { localLanguages: string[] }, langs: Record<string, boolean | undefined> }} */ (
+            /** @type {unknown} */ (S)
+          );
+        const covered = computer.localLanguages;
+        const uncovered = /** @type {string[]} */ (LANGS).filter(
+          (l) => langs[l] === true && !covered.includes(l)
+        );
+        const others =
+          uncovered.length > 0
+            ? `${listOf(uncovered)} and other languages aren’t`
+            : "Other languages aren’t";
+        const local = `<div class="say">Life transcribes ${esc(listOf(covered))} on this PC. ${esc(others)} supported here yet: what’s said in them may come out wrong or missing. No audio leaves this PC.</div>${modelPicker}<div class="priv">${selected === S.computer.speech.model ? "Installed on this PC." : "Keep 12 GB free for setup. Life installs speech in the background. You can continue or close setup."}</div><div class="chips"><button type="button" class="chip" data-skip>Skip for now</button></div>`;
         const cloud = `<div class="say">Life sends whole recordings to Microsoft Azure via OpenRouter.</div><div class="priv">Zero retention required. Charged by use. Vocabulary hints may include names.</div>${key}`;
         return `${mark()}<h2 class="q">Which languages are spoken around you?</h2><div class="vals">${pills}</div>${notice}<p class="lead">Choose how Life transcribes recordings.</p><div class="vals">${topOptions}</div><div class="tile">${selected === "mai" ? cloud : local}</div>${whyLine(S.saveWhy)}`;
       }
       return `${mark()}<h2 class="q">Which languages are spoken around you?</h2><p class="lead">So Life hears your day right. Tick every one, even the occasional.</p><div class="vals">${pills}</div><div class="tile"><div class="say">This build offers cloud transcription only. If you choose it, Life sends whole recordings.</div>${key}<div class="priv">Sent to Microsoft Azure via OpenRouter with zero retention required, charged by use. Vocabulary hints may include names.</div></div>${whyLine(S.saveWhy)}`;
     },
-    address() {
-      /** @typedef {{ address?: string | null, name?: string | null, canChange?: boolean, pendingName?: string | null, refused?: string | null, customPick?: string | boolean | null, renewFailed?: string | null }} SetupWeb */
-      const state =
-        /** @type {{ web?: SetupWeb | null, webMessage?: string, webName?: string, checkedName?: string, app?: { phonePaired?: boolean } | null }} */ (
+    address: () =>
+      mark() +
+      addressHtml(
+        /** @type {Parameters<typeof addressHtml>[0]} */ (
           /** @type {unknown} */ (S)
-        );
-      const { web } = state;
-      const title = `${mark()}<h2 class="q">Your web address</h2>`;
-      if (web === null || web === undefined) {
-        return `${
-          title
-        }<p class="lead">You can continue and choose an address later from setup.</p>${whyLine(
-          state.webMessage
-        )}`;
-      }
-      /** @param {...(string | null | undefined)} values */
-      const firstNonEmpty = (...values) =>
-        values.find(
-          (value) => value !== null && value !== undefined && value !== ""
-        ) ?? "";
-      const hasAddress = Boolean(web.address);
-      const hasPending = Boolean(web.pendingName);
-      const current = firstNonEmpty(web.address, web.name, "A random name");
-      const currentLabel = hasAddress ? "Current address" : "Proposed address";
-      const copyCurrent = hasAddress
-        ? `<button type="button" class="chip sm" data-copy-text="${esc(web.address)}">Copy</button>`
-        : "";
-      const details = hasAddress
-        ? web.canChange === true
-          ? "You can change this random address once. The old address stays active. Changing the sign-in address may require connected apps to sign in again."
-          : "This address is reserved for this PC."
-        : "Life checks availability and reserves your choice after your iPhone proves this installation. If the name is taken, return to Web address in setup.";
-      const notice = hasPending
-        ? "Life will retry automatically."
-        : web.refused;
-      const checked =
-        (state.checkedName ?? "") !== "" && state.checkedName === state.webName;
-      const choose = (!hasAddress || web.canChange === true) && !hasPending;
-      const action =
-        !hasAddress && state.app?.phonePaired !== true
-          ? '<button type="button" class="chip" data-web="save">Save for pairing</button>'
-          : '<button type="button" class="chip" data-web="check">Check availability</button>';
-      const keepCurrent = hasAddress
-        ? `<button type="button" class="chip quiet" data-web="keep"${(state.webName ?? "") === "" ? " hidden" : ""}>Keep current address</button>`
-        : "";
-      const field = choose
-        ? `<div class="field"><label for="web-name">Choose a name before .hostedbyme.app</label><input id="web-name" maxlength="30" placeholder="your-name" autocomplete="off" spellcheck="false" value="${esc(state.webName ?? "")}"></div><div class="chips chips-start">${action}${checked ? `<button type="button" class="chip" data-web="use">${hasAddress ? "Change address once" : "Use this name"}</button>` : ""}${keepCurrent}${web.customPick === true || (typeof web.customPick === "string" && web.customPick !== "") ? '<button type="button" class="chip" data-web="random">Use a random name</button>' : ""}</div>`
-        : "";
-      // The address that works now and the one on its way are two things: only the first can be copied.
-      const currentRow =
-        hasAddress || !hasPending
-          ? `<div class="kv"><span>${currentLabel}</span><span class="web-val"><b class="addr-inline">${esc(current)}</b>${copyCurrent}</span></div>`
-          : "";
-      const pendingRow = hasPending
-        ? `<div class="kv"><span>Setting up</span><b class="addr-inline">${esc(web.pendingName)}.hostedbyme.app</b></div>`
-        : "";
-      return `${title}<div class="tile">${currentRow}${pendingRow}<div class="say">${details}</div><div class="priv">Names appear in public certificate logs. Checking sends the name to Life’s relay. A separate connector address stays unchanged.</div>${field}<div role="status" class="say">${esc(firstNonEmpty(state.webMessage, notice, web.renewFailed))}</div></div>`;
-    },
+        )
+      ),
     pair() {
       const state =
         /** @type {{
@@ -840,7 +851,10 @@ export function createStepsUI(ctx) {
         qrBlock = `<div class="say">Code expired after 5 minutes.</div><div class="chips"><button type="button" class="chip" data-code>Show a new code</button>${fallbackLater}</div>`;
       } else {
         const retryLabel = hasSaveWhy ? "Try again" : "Show the code";
-        qrBlock = `${whyLine(state.saveWhy)}<div class="chips"><button type="button" class="chip" data-code>${retryLabel}</button>${fallbackLater}</div>`;
+        const check = hasSaveWhy
+          ? '<div class="say">Check that Life is running on this PC, then try again.</div>'
+          : "";
+        qrBlock = `${whyLine(state.saveWhy)}${check}<div class="chips"><button type="button" class="chip" data-code>${retryLabel}</button>${fallbackLater}</div>`;
       }
       const scan = originWhy
         ? `<div class="tile"><div class="say"><b>Set a reachable HTTPS address first</b></div><div class="why">${esc(originWhy)}</div><div class="field"><label for="origin">HTTPS address (tunnel)</label><input id="origin" placeholder="https://life.example.com" value="${esc(state.origin)}" autocomplete="off"></div><div class="chips chips-start"><button type="button" class="chip" data-save-origin>Save address</button>${isPairedAtEntry ? "" : '<button type="button" class="chip quiet" data-pair-later>Pair later</button>'}</div>${whyLine(state.originWhy)}</div>`
@@ -1012,11 +1026,11 @@ export function createStepsUI(ctx) {
           ? ""
           : '<button type="button" class="chip sm quiet" data-web="open">Web address</button>';
       const moreSettings = `<details class="more-opts"><summary>More settings</summary><div class="chips chips-start">${sourcesChip}${langsChip}${backupChip}${accountsChip}${addressChip}<button type="button" class="chip sm quiet" data-review>Review setup</button></div></details>`;
-      return `${mark()}<h2 class="q">${heading}</h2><p class="lead">${lead}</p><div class="tile"><h3 class="grp">What’s ready</h3><div class="kv"><span>Memory</span><b>${memoryStatus}</b></div><div class="kv"><span>Ask Life &amp; agents</span><b>${agentStatus}</b></div>${isPaired ? webRow : phoneRow}${voiceNote}</div>${nextTile}${pairNowAction}<div class="tile"><h3 class="grp">Where Life lives</h3><div class="say">Look for the <b>L</b> icon in the taskbar, by the clock (it may be under the ^ arrow). Right-click it for <b>AI accounts…</b>, <b>Set up Life…</b>, <b>Pair an app…</b> and <b>Quit Life</b>.</div></div>${moreSettings}<div class="say closed" hidden id="closed">Your browser kept this tab open. You can close it now.</div>`;
+      return `${mark()}<h2 class="q">${heading}</h2><p class="lead">${lead}</p><div class="tile"><h3 class="grp">What’s ready</h3><div class="kv"><span>Memory</span><b>${memoryStatus}</b></div><div class="kv"><span>Ask Life &amp; agents</span><b>${agentStatus}</b></div>${isPaired ? webRow : phoneRow}${voiceNote}</div>${nextTile}${pairNowAction}<div class="tile"><h3 class="grp">Where Life lives</h3><div class="say">Look for the <b>L</b> icon in the taskbar, by the clock (it may be under the ^ arrow). Right-click it for <b>AI accounts…</b>, <b>Set up Life…</b>, <b>Pair an app…</b>, <b>Teach Life your voice…</b>, <b>Save diagnostics</b> and <b>Quit Life</b>.</div></div>${moreSettings}<div class="say closed" hidden id="closed">Your browser kept this tab open. You can close it now.</div>`;
     },
     sources() {
       const sourceRows =
-        /** @type {{ id: string, name?: string, privacy?: string, state: string, value?: { answer?: string, ask?: string } | null }[]} */ (
+        /** @type {{ id: string, name?: string, privacy?: string, state: string, value?: { answer?: string, ask?: string } | null, why?: string }[]} */ (
           /** @type {unknown} */ (sources())
         );
       const {
@@ -1047,7 +1061,8 @@ export function createStepsUI(ctx) {
             x.value !== undefined && x.value !== null
               ? `<span class="vl"><q>${esc(x.value.ask)}</q> <span>${esc(x.value.answer)}</span></span>`
               : "";
-          const rowError = rowWhy?.[x.id];
+          const rowError =
+            rowWhy?.[x.id] ?? (x.state === "broken" ? x.why : undefined);
           const why =
             typeof rowError === "string" && rowError !== ""
               ? `<span class="why">${esc(rowError)}</span>`

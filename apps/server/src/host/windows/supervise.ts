@@ -23,6 +23,7 @@ import {
   readComputerHandoff,
   readComputerHandoffs,
 } from "../../memory/asks/computer-handoff";
+import { isBackupKeyUnsaved } from "../backups/backup";
 import { hasPairedPhone } from "../connector/oauth-store";
 import { integrationsNow } from "../integrations/integrations";
 import {
@@ -31,6 +32,7 @@ import {
   runHelper,
   startChild,
   stopChild,
+  setupPageUrlOf,
 } from "../platform/children";
 import {
   acknowledgeComputerHandoffs,
@@ -38,7 +40,7 @@ import {
 } from "../platform/computer-handoffs";
 import { supervisorJob } from "../platform/job-object";
 import { liftNeverSleep } from "../platform/never-sleep";
-import { speechPaths, speechToRecheck } from "../platform/speech-windows";
+import { speechToRecheck } from "../platform/speech-windows";
 import { publishLinkFailure } from "../platform/whatsapp-link-health";
 import { whatsappLive } from "../platform/whatsapp-live";
 import { readVoiceFingerprint } from "../processes/voice";
@@ -51,6 +53,7 @@ import { appAnswer } from "../status/app-answer";
 import { clearParkedUpdate } from "../updates/parked-update";
 import { runStartupAdmission } from "../updates/startup-admission";
 import { enableWhatsapp } from "./connect-whatsapp";
+import { diagnosticsRecordOf } from "./diagnostics";
 import { removeRunKey, writeRunKey } from "./launch-at-login";
 import { serveSetup } from "./setup-server";
 import { answerWithin, MENU_READ_MS, supervisorOf } from "./supervisor-loop";
@@ -83,8 +86,10 @@ import {
  * sends only while setup is unfinished and `reporting.setup` is on. */
 let reporter: SetupReporter | undefined;
 
-/** The supervisor's own log, its stages and failures one line each, so the tray's "Copy diagnostics…" names the stuck
- * step. A `life-` log: the process logs' one rotation rule bounds it (`process-logs.ts`). */
+/** What the tray's "Save diagnostics" saves: this start's stages, failures and last-read integrations. */
+const diagnostics = diagnosticsRecordOf();
+
+/** The supervisor's own log, its stages and failures one line each. A `life-` log: the process logs' one rotation rule bounds it (`process-logs.ts`). */
 const SUPERVISOR_LOG = join(LOGS, "life-supervisor.log");
 
 const supervisorLine = (line: string): void => {
@@ -101,6 +106,7 @@ const supervisorLine = (line: string): void => {
 /** A stage the supervisor reached: its log's line, and setup's report (fixed words only). */
 const reached = (stage: SupervisorStage): void => {
   supervisorLine(`stage ${stage}`);
+  diagnostics.stage(stage, "ok");
   reporter?.supervisor("supervisor_stage", stage);
 };
 
@@ -111,6 +117,7 @@ const failedAt =
     const err = errorOf(error);
     log("run.error", { ...err, stage, step: "supervisor" });
     supervisorLine(`error ${stage} ${err.error}`);
+    diagnostics.stage(stage, "failed");
     reporter?.supervisor("supervisor_error", stage);
   };
 
@@ -172,6 +179,8 @@ export function quitOf(steps: QuitSteps) {
 
 /** Minimal local startup state that decides whether setup's browser tab should open right away. */
 export interface StartupSetupState {
+  /** His backup's key was made and he hasn't said he saved it. */
+  isBackupKeyUnsaved: boolean;
   needsSpeechRecheck: boolean;
   phonePaired: boolean;
   started: boolean;
@@ -181,6 +190,9 @@ export interface StartupSetupState {
 export function startupPageOf(
   state: StartupSetupState
 ): { open: false } | { open: true; step: string | undefined } {
+  if (state.started && state.isBackupKeyUnsaved) {
+    return { open: true, step: "backup" };
+  }
   if (state.started && state.needsSpeechRecheck) {
     return { open: true, step: "langs" };
   }
@@ -198,7 +210,12 @@ export function readStartupSetupState(): StartupSetupState {
     started &&
     settings().voice?.transcriber === "local" &&
     speechToRecheck() !== undefined;
-  return { needsSpeechRecheck, phonePaired, started };
+  return {
+    isBackupKeyUnsaved: isBackupKeyUnsaved(),
+    needsSpeechRecheck,
+    phonePaired,
+    started,
+  };
 }
 
 export type InitialSetupOutcome =
@@ -270,6 +287,7 @@ export function startupSetupOpenerOf(deps: {
       }
     },
     onReconcile: async (answer: {
+      backupKeyUnsaved?: boolean;
       phonePaired: boolean;
       started: boolean;
     }): Promise<InitialSetupOutcome> => {
@@ -288,6 +306,7 @@ export function startupSetupOpenerOf(deps: {
         }
       }
       return await apply({
+        isBackupKeyUnsaved: answer.backupKeyUnsaved === true,
         needsSpeechRecheck,
         phonePaired: answer.phonePaired,
         started: answer.started,
@@ -306,10 +325,12 @@ export async function activateExistingSupervisor({
   open = openInBrowser,
   reachPage = (url: string) =>
     fetch(url, { signal: AbortSignal.timeout(1000) }),
+  stepOf = () => trayStepOf("set-up-life"),
 }: {
   file?: string;
   open?: (url: string) => Promise<boolean>;
   reachPage?: (url: string) => Promise<unknown>;
+  stepOf?: () => string | undefined;
 } = {}): Promise<"activated" | "activation_failed" | "takeover"> {
   let rawUrl: string;
   let probeUrl: string;
@@ -327,7 +348,9 @@ export async function activateExistingSupervisor({
     return "takeover";
   }
   try {
-    return (await open(rawUrl)) ? "activated" : "activation_failed";
+    return (await open(setupPageUrlOf(rawUrl, stepOf())))
+      ? "activated"
+      : "activation_failed";
   } catch {
     return "activation_failed";
   }
@@ -349,13 +372,27 @@ function writeTrayFiles() {
   }
 }
 
-/** Pairing and agent accounts have their own pages, even before setup finishes; Set up Life resumes setup. */
-export function trayStepOf(click: Exclude<TrayClick, "quit">) {
-  return {
+/** Pairing and agent accounts have their own pages, even before setup finishes; Set up Life resumes setup where a start
+ * would open it (`startupPageOf`), and shows the closing screen once nothing is left. */
+export function trayStepOf(
+  click: Exclude<TrayClick, "quit">,
+  readState: () => StartupSetupState = readStartupSetupState
+): string | undefined {
+  if (click === "set-up-life") {
+    try {
+      const page = startupPageOf(readState());
+      return page.open ? page.step : undefined;
+    } catch {
+      // Unreadable settings: setup still opens, on its own first page.
+      return undefined;
+    }
+  }
+  const page = {
     "agent-accounts": "agents",
     "pair-an-app": "pair",
-    "set-up-life": undefined,
-  }[click];
+    "teach-your-voice": "voice",
+  } as const;
+  return page[click];
 }
 
 /** How often the Windows supervisor checks `computer-handoffs.json` for newly queued steps so ack latency stays under ~2s. */
@@ -569,7 +606,10 @@ export async function superviseCommand(): Promise<number> {
       };
     },
     menu: async () =>
-      trayMenuOf(await integrationsNow(), readComputerHandoffs()),
+      trayMenuOf(
+        diagnostics.integrations(await integrationsNow()),
+        readComputerHandoffs()
+      ),
     start: (name, args) => {
       const child = startChild(
         name,
@@ -615,11 +655,9 @@ export async function superviseCommand(): Promise<number> {
       String(process.pid),
       "-Exe",
       process.execPath,
-      // What its "Copy diagnostics…" zips, and where it logs its own state (`tray.log`).
+      // Where it logs its own state (`tray.log`).
       "-Logs",
       LOGS,
-      "-CheckLog",
-      join(speechPaths().home, "check.log"),
     ],
     { stderr: "ignore", stdin: "pipe", stdout: "pipe", windowsHide: true }
   );
@@ -642,7 +680,10 @@ export async function superviseCommand(): Promise<number> {
     lastMenu = base;
     const update = readUpdate();
     const message: TrayMenu = update === undefined ? base : { ...base, update };
-    tray.stdin.write(`${trayMessageOf(message)}\n`);
+    const { phonePaired, started } = supervisor.latestAnswer();
+    tray.stdin.write(
+      `${trayMessageOf(message, diagnostics.summary({ phonePaired, started }))}\n`
+    );
   };
 
   let updateTimer: Timer | undefined;
@@ -796,6 +837,7 @@ export async function superviseCommand(): Promise<number> {
     }
   }, HANDOFF_POLL_MS);
   timer = setInterval(() => {
+    diagnostics.minute();
     // A minute that failed changes nothing: the next one reconciles again, and the tray keeps its last rows.
     supervisor
       .minute()

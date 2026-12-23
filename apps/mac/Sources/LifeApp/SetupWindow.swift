@@ -77,6 +77,7 @@ enum SetupWindow {
         window.center()
         self.window = window
         self.setup = setup
+        if step == nil { setup.openPage(nil) }
         // However it closes (his hand, the phone pairing), the window stops reading the helper: nothing runs for a window
         // nobody sees.
         NotificationCenter.default.addObserver(
@@ -92,13 +93,16 @@ enum SetupWindow {
         Task { await setup.start() }
     }
 
+    /// Whether any of the window shows on a screen: closed, minimized or covered, it doesn't.
+    @MainActor static var isVisible: Bool { window?.occlusionState.contains(.visible) == true }
+
     /// Closed from the inside: the phone paired, and its step says this window closes.
     @MainActor
     static func close() {
         window?.close()
     }
 
-    /// Recent enum-only setup timeline from the active setup window (used by MenuBar's `"Copy diagnostics…"`).
+    /// Recent enum-only setup timeline from the active setup window (used by MenuBar's `"Save diagnostics"`).
     @MainActor
     static var recentDiagnosticsEvents: [DiagnosticsExport.EventRecord] {
         setup?.host.progress.recentEvents ?? []
@@ -134,7 +138,9 @@ extension SetupHost {
         let progress = SetupProgress { await Helper.run($0) }
         return SetupHost(
             progress: progress,
-            run: { await Helper.run($0, input: $1) },
+            run: {
+                $0.first == "connect-google" ? await Helper.runCancellable($0) : await Helper.run($0, input: $1)
+            },
             stream: { await Helper.stream($0, $1) },
             computer: { await Helper.computer() },
             languageMode: { await Helper.languageMode(languages: $0, capable: $1) },
@@ -154,6 +160,7 @@ extension SetupHost {
                     progress: progress, onDone: done)
             },
             qrImage: { QR.image($0) },
-            defaults: .standard)
+            defaults: .standard,
+            isWindowVisible: { SetupWindow.isVisible })
     }
 }

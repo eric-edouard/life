@@ -51,12 +51,29 @@ public final class Setup {
         }
     }
 
-    /// An ordinary reopen only resumes unfinished onboarding. Explicit setup links remain available afterward.
-    public static func needsSetup(_ info: Info) -> Bool { !info.started || !info.phonePaired }
+    /// An ordinary reopen only resumes unfinished onboarding, or shows a backup key he hasn't saved. Explicit setup links
+    /// remain available afterward.
+    public static func needsSetup(_ info: Info) -> Bool {
+        !info.started || !info.phonePaired || info.backupKeyUnsaved == true
+    }
+
+    /// Backup, while his key was made and not saved: what a launch opens before anything else.
+    public static func unsavedKeyPage(_ info: Info) -> SetupStep? {
+        info.started && info.backupKeyUnsaved == true ? .backup : nil
+    }
+
+    /// Where "Set up Life…" opens setup (Windows' `startupPageOf`): a key still to save, pairing while no phone is
+    /// paired, else where he was (nil), which is the closing screen once nothing is left.
+    public static func startPage(_ info: Info?) -> SetupStep? {
+        guard let info, info.started else { return nil }
+        return unsavedKeyPage(info) ?? (info.phonePaired ? nil : .pair)
+    }
 
     public let supervisor: Supervisor
     /// Step 10: his Life's web address.
     public let address: WebAddressPicker
+    /// The voice step: teaching Life his voice through his pendant.
+    public let voice: SetupVoice
 
     // Step 1: this Mac.
     public internal(set) var mac: Computer?
@@ -77,6 +94,8 @@ public final class Setup {
     public var needsAICommand = false
     /// Engine configured in `settings.json`, when read.
     public internal(set) var configuredEngine: String?
+    /// Where voice is transcribed (`voice.transcriber`), once chosen.
+    private var transcriber: String?
     /// Compatible models reported by the managed Codex binary.
     public internal(set) var codexModels: [CodexMemoryModel] = []
     /// Model currently selected by the owner during Codex setup.
@@ -103,6 +122,12 @@ public final class Setup {
     internal var codexTask: Task<Void, Never>?
     internal var backupInFlightTask: Task<Void, Never>?
     internal var backupCancelled = false
+    /// He said he saved the key shown: a read under way must not bring it back.
+    internal var saidKeySaved = false
+    internal var readingUnsavedKey = false
+    /// The last read of a key he hasn't saved failed: the page says so, and every refresh asks again.
+    public internal(set) var isKeyReadFailed = false
+    internal var googleTask: Task<SetupHost.Ran, Never>?
     public internal(set) var restartingBridge: String?
     // Step 4: his languages, and OpenRouter readiness when cloud transcription is chosen.
     public var langs: Set<String> = []
@@ -154,10 +179,16 @@ public final class Setup {
     public internal(set) var folders: [CloudFolder] = []
     public internal(set) var folder: CloudFolder?
     public internal(set) var backupKey: String?
+    /// The page he opened that the unsaved key came before: shown once he saved it.
+    var afterKey: SetupStep?
     public internal(set) var backupWhy: String?
     public internal(set) var hasBackup = false
+    /// Where the copy goes, once a backup is set, whether or not it opens right now.
+    public internal(set) var backupRepository: String?
     public internal(set) var checkingPair = false
     public internal(set) var pairCheckNote: String?
+    /// A code has shown for three minutes and no phone paired: the page says what to check.
+    public internal(set) var isPairLate = false
     public internal(set) var checkingFolders = false
     public internal(set) var checkedFolders = false
     public internal(set) var startingBackup = false
@@ -206,6 +237,7 @@ public final class Setup {
         self.host = host
         explicit = step
         pendingPageID = pageID
+        voice = SetupVoice(host: host)
         address = WebAddressPicker(supervisor: supervisor, progress: host.progress, gateway: gateway)
         let saved = host.defaults.string(forKey: Self.keptStep)
         let keptStep = saved == "phone" ? .pair : saved.flatMap(SetupStep.init(rawValue:))
@@ -228,6 +260,7 @@ public final class Setup {
     public var catalog: SetupCatalog? { supervisor.info?.setup }
     private var pendingPageID: String?
     private var hasSeededLanguages = false
+    private var hasSavedLanguages = false
 
     func persistTicked() {
         if ticked.isEmpty {
@@ -250,6 +283,16 @@ public final class Setup {
             return status != "done"
         }
         return !sources.contains("voice")
+    }
+
+    /// Where his voice notes are transcribed, for the closing screen: nil while voice isn't set up.
+    public var voiceWhere: String? {
+        guard sources.contains("voice"), !needsTranscriptionSetup else { return nil }
+        return switch transcriber {
+        case "local": "Voice notes are transcribed here on this Mac."
+        case "mai": "Voice notes are transcribed in the cloud, as you chose."
+        default: "Voice notes are transcribed as you chose in setup."
+        }
     }
 
     /// Deterministic next useful action over verified host state for the `"You're connected"` closing screen.
@@ -302,7 +345,13 @@ public final class Setup {
         return nil
     }
 
+    /// The page starts from the languages he saved, so opening it again never replaces them with this Mac's own.
     private func seedLanguages() {
+        if !hasSavedLanguages, let saved = supervisor.info?.owner?.languages, !saved.isEmpty {
+            langs = Set(saved)
+            hasSavedLanguages = true
+            hasSeededLanguages = true
+        }
         guard !hasSeededLanguages, let catalog else { return }
         let code = Locale.current.language.languageCode?.identifier
         if let language = catalog.initialLanguage(for: code) {
@@ -319,13 +368,25 @@ public final class Setup {
 
     public func openPage(_ id: String?) {
         pendingPageID = id
-        if id == nil { jump(to: nil) } else { resolvePage() }
+        afterKey = nil
+        if id != nil {
+            resolvePage()
+            return
+        }
+        jump(to: nil)
+        if let info = supervisor.info, !Self.needsSetup(info) { closingState = .connected }
     }
 
     private func resolvePage() {
         guard let catalog else { return }
         if let id = pendingPageID {
-            let target = SetupStep.opened(id, catalog)
+            var target = SetupStep.opened(id, catalog)
+            // Nothing to teach before Life is set up: setup itself goes on.
+            if target == .voice, supervisor.info?.started != true { target = nil }
+            // A backup key he hasn't saved comes first.
+            if target == .voice, let info = supervisor.info, let key = Self.unsavedKeyPage(info) {
+                (target, afterKey) = (key, .voice)
+            }
             if supervisor.info?.started != true {
                 if !fullDiskAccess, let target, target != .computer {
                     closingState = nil
@@ -388,6 +449,7 @@ public final class Setup {
         codexTask = nil
         codexUsesInitialSetup = false
         address.stop()
+        voice.stop()
         supervisor.clearSetupFailures()
     }
 
@@ -401,6 +463,8 @@ public final class Setup {
         if ticked != hadTicked { persistTicked() }
         seedLanguages()
         resolvePage()
+        settleFailedAI()
+        await readUnsavedKey()
         if let owner = supervisor.info?.owner {
             if name.trimmed.isEmpty { name = owner.name }
             if email.trimmed.isEmpty, let stored = owner.email { email = stored }
@@ -441,7 +505,9 @@ public final class Setup {
         let ready = check?.ready == true
         let becameReady = ready && !hasBackup
         hasBackup = ready
+        backupRepository = read.backup?.repository
         configuredEngine = read.engine
+        transcriber = read.voice?.transcriber
         sources = read.sources ?? []
         if let answered = read.host?.neverSleep, neverSleepAnswered == nil {
             keepsAwake = answered
@@ -559,6 +625,7 @@ public final class Setup {
         if inSourceFlow {
             return step == .messaging || step == .far
         }
+        if step == .voice { return true }
         let firstRun = catalog.map(SetupStep.firstRun) ?? []
         if explicit != nil, !firstRun.contains(step) {
             return false
@@ -573,6 +640,7 @@ public final class Setup {
         explicit = step
         inSourceFlow = step == .sources
         if let step { keep(step) }
+        if step == .voice { voice.enter() } else { voice.stop() }
     }
 
     /// Opens a deferred or recovery step directly from the closing screen.
@@ -620,6 +688,10 @@ public final class Setup {
 
     public func back() {
         guard !savingFar else { return }
+        if step == .voice {
+            leaveVoiceScreen()
+            return
+        }
         if inSourceFlow {
             if step == .far {
                 explicit = .messaging
@@ -657,7 +729,7 @@ public final class Setup {
         case .ai: return supervisor.info?.started == true && ai == nil && aiIntegration?.state == .working
         case .far: return aiIntegration?.howFarBack?.picked != nil
         case .backup: return hasBackup && backupKey == nil
-        case .address, .power, .agents, .unlock: return true
+        case .address, .power, .agents, .unlock, .voice: return true
         case .computer, .langs, .sources, .messaging, .pair: return false
         }
     }

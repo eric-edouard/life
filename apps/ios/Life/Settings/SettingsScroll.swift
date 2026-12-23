@@ -1,6 +1,7 @@
 import LifeUI
 import SwiftUI
 
+/// A page's scroll: the gutter, the reading width, the soft edge.
 struct SettingsScroll<Content: View>: View {
     var spacing = Metrics.Spacing.xl
     @ViewBuilder var content: Content

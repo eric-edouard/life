@@ -2,6 +2,7 @@ import type { AutomationAct } from "../../core/imessage-automation";
 import { AUTOMATION_ACTS } from "../../core/imessage-automation";
 import WORDS from "./mac-step-words.json";
 import type { SettingSection } from "./setting-sections";
+import { TEACH_VOICE_WORDS } from "./teach-voice-words";
 
 // A Mac step: a sign-in, key or permission only his Mac can take, opened from his phone's Settings (`openMacSetupStep`,
 // `host/setup/mac-steps.ts`); not an access card, which is a request for a permission. The closed list: each step has a pane
@@ -29,12 +30,13 @@ export const SETUP_PAGES = [
   "power",
   "sources",
   "unlock",
+  "voice",
 ] as const;
 export type SetupPage = (typeof SETUP_PAGES)[number];
 
 /** Setup's first-run pages in the order he meets them (Life.app's `SetupStep`; Windows' page draws those it has).
  * Optional connections (`langs`, `sources`, `messaging`, `backup`, `address`, `power`, `agents`, `unlock`) are outside
- * first-run (`SETUP_PAGES`), and `far` stays inline inside the source-connection flow. */
+ * first-run (`SETUP_PAGES`), `voice` shows only to an owner whose voice Life doesn't know, and `far` stays inline inside the source-connection flow. */
 const FIRST_RUN_PAGES = [
   "computer",
   "full_disk_access",
@@ -55,6 +57,7 @@ export const ALL_SETUP_PAGES = [
   "power",
   "agents",
   "unlock",
+  "voice",
 ] as const;
 
 /** The words of iMessage automation's acts, as its tile under the iMessage source names them. */
@@ -70,7 +73,7 @@ const AUTOMATION_ACT_WORDS: Record<AutomationAct, string> = {
 /** The one setup catalog, read by Life.app (in `life app`'s answer) and Windows' setup page (`setup-catalog.js`): the
  * pages in order and those a Mac step opens, the languages offered (with the code a computer reports for each), the
  * three answers of "How far back" by the range's place, the AI's picks (`init --engine`'s names) with their
- * words, the web address's suffix, and the acts iMessage automation's test proves. */
+ * words, the web address's suffix, the acts iMessage automation's test proves, and the voice step's words. */
 export const SETUP_CATALOG = {
   addressSuffix: ".hostedbyme.app",
   aiPicks: [
@@ -117,6 +120,7 @@ export const SETUP_CATALOG = {
     { name: "Other" },
   ],
   outsidePages: SETUP_PAGES,
+  teachVoice: TEACH_VOICE_WORDS,
 };
 
 /** The permissions a Mac step opens (the access checks but free space, which is no permission). */

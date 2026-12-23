@@ -90,7 +90,9 @@ struct SetupReplayGateway: WebAddressGateway {
     func setup(
         step: SetupStep? = nil, gateway: any WebAddressGateway = SetupReplayGateway(),
         pageID: String? = nil,
-        streamHandler: (@MainActor ([String], @escaping @MainActor (String) -> Void) async -> Int32)? = nil
+        streamHandler: (@MainActor ([String], @escaping @MainActor (String) -> Void) async -> Int32)? = nil,
+        isWindowVisible: @escaping @MainActor () -> Bool = { true },
+        playClip: @escaping @MainActor (Data?) -> Bool = { _ in true }
     ) -> Setup {
         Setup(
             supervisor: supervisor, step: step,
@@ -123,7 +125,7 @@ struct SetupReplayGateway: WebAddressGateway {
                 sleep: { wait in
                     // The 3 s after a pairing passes at once; the code's 5 minutes don't pass in a test.
                     if wait > .seconds(10) { try await Task.sleep(for: wait) }
-                }),
+                }, isWindowVisible: isWindowVisible, playClip: playClip),
             gateway: { gateway },
             pageID: pageID)
     }
@@ -155,10 +157,122 @@ struct SetupReplayGateway: WebAddressGateway {
         setup.backupKey = "sample"
         setup.hasBackup = true
         #expect(setup.step == .backup && !setup.live.contains(.address))
-        setup.savedKey()
+        replay.replies["backup key-saved"] = (1, "", "")
+        await setup.savedKey()
+        #expect(setup.backupKey == "sample" && setup.backupWhy == "Life couldn’t save that. Try again.")
+        replay.replies["backup key-saved"] = nil
+        await setup.savedKey()
         #expect(setup.backupKey == nil && setup.closingState == .connected)
-        setup.savedKey()  // A repeated tap is a no-op.
+        await setup.savedKey()  // A repeated tap is a no-op.
         #expect(setup.closingState == .connected)
+    }
+
+    @Test("setup-backup-key-unsaved: the key comes back after a restart until he says he saved it, then never again")
+    func unsavedKeyComesBack() async throws {
+        let replay = try Replay()
+        defer { replay.supervisor.stop() }
+        replay.info = try answer(paired: true, wanted: [], backupKeyUnsaved: true)
+        #expect(Setup.needsSetup(replay.info) && Setup.unsavedKeyPage(replay.info) == .backup)
+        replay.replies["backup unsaved-key"] = (0, "MADE-UP-KEY\n", "")
+        let setup = replay.setup(pageID: "backup")
+        await setup.refresh()
+        #expect(setup.step == .backup && setup.backupKey == "MADE-UP-KEY")
+        #expect(setup.provider == "your cloud")
+        await setup.savedKey()
+        #expect(replay.ran.contains(["backup", "key-saved"]))
+        // The helper's older answer still says unsaved: it brings nothing back.
+        await setup.refresh()
+        #expect(setup.backupKey == nil && setup.closingState == .connected)
+        #expect(replay.ran.filter { $0 == ["backup", "unsaved-key"] }.count == 1)
+        // A backup set before this version has no key waiting: never asked, never shown.
+        let done = try Replay(paired: true)
+        defer { done.supervisor.stop() }
+        let other = done.setup()
+        await other.refresh()
+        #expect(other.backupKey == nil && !done.ran.contains(["backup", "unsaved-key"]))
+    }
+
+    @Test("setup-backup-key-unread: a key that can't be read is asked for again, also once he left it for later")
+    func unreadKeyIsAskedAgain() async throws {
+        let replay = try Replay()
+        defer { replay.supervisor.stop() }
+        replay.info = try answer(paired: true, wanted: [], backupKeyUnsaved: true)
+        replay.replies["backup unsaved-key"] = (1, "", "made-up failure")
+        let setup = replay.setup(pageID: "backup")
+        await setup.refresh()
+        #expect(setup.step == .backup && setup.isKeyUnread && setup.isKeyReadFailed)
+        setup.advance()
+        #expect(setup.closingState == .connected)
+        await setup.refresh()
+        #expect(setup.closingState == .connected && setup.backupKey == nil)
+        replay.replies["backup unsaved-key"] = (0, "MADE-UP-KEY\n", "")
+        await setup.refresh()
+        #expect(setup.closingState == nil && setup.step == .backup)
+        #expect(setup.backupKey == "MADE-UP-KEY" && !setup.isKeyUnread && !setup.isKeyReadFailed)
+    }
+
+    @Test("setup-menu-opens: Set up Life opens the unsaved key, then Pair, then the closing screen")
+    func menuOpens() async throws {
+        #expect(Setup.startPage(nil) == nil)
+        #expect(Setup.startPage(try answer(started: false, paired: false)) == nil)
+        #expect(Setup.startPage(try answer(paired: false)) == .pair)
+        #expect(Setup.startPage(try answer(paired: false, backupKeyUnsaved: true)) == .backup)
+        #expect(Setup.startPage(try answer(paired: true)) == nil)
+        let replay = try Replay(paired: true)
+        defer { replay.supervisor.stop() }
+        await replay.supervisor.refresh()
+        let setup = replay.setup()
+        setup.openPage(nil)
+        #expect(setup.closingState == .connected)
+    }
+
+    @Test("setup-review: Review setup walks the first-run pages again from the first, then ends on the closing screen")
+    func reviewSetup() async throws {
+        let replay = try Replay(paired: true)
+        defer { replay.supervisor.stop() }
+        await replay.supervisor.refresh()
+        let setup = replay.setup()
+        setup.openPage(nil)
+        setup.openFromClosing(.computer)
+        #expect(setup.step == .computer && setup.closingState == nil && !setup.canGoBack)
+        #expect(setup.progressSteps == setup.live)
+        while setup.closingState == nil, setup.step != .pair { setup.advance() }
+        #expect(setup.step == .pair)
+        setup.advance()
+        #expect(setup.closingState == .connected)
+    }
+
+    @Test("setup-power-unlock-alone: saved on their own page, both end on the closing screen, never on Welcome")
+    func alonePagesClose() async throws {
+        for paired in [true, false] {
+            let replay = try Replay(paired: paired)
+            defer { replay.supervisor.stop() }
+            replay.replies["settings never-sleep grant"] = (0, #"{"granted":true}"#, "")
+            replay.replies["settings unlock remove"] = (0, #"{"removed":true}"#, "")
+            let setup = replay.setup(pageID: "power")
+            await setup.refresh()
+            #expect(setup.step == .power)
+            await setup.submitPower()
+            #expect(setup.closingState == (paired ? .connected : .pairLater))
+            setup.openPage("unlock")
+            #expect(setup.step == .unlock && setup.closingState == nil)
+            await setup.submitUnlock()
+            #expect(setup.closingState == (paired ? .connected : .pairLater))
+        }
+    }
+
+    @Test("setup-languages-again: the page starts from the languages he saved, never this Mac's own")
+    func languagesStartFromSaved() async throws {
+        let replay = try Replay(paired: true)
+        defer { replay.supervisor.stop() }
+        replay.info = try answer(paired: true, wanted: [], languages: ["French", "Thai"])
+        let setup = replay.setup(pageID: "langs")
+        await setup.refresh()
+        #expect(setup.langs == ["French", "Thai"])
+        // His own picks on the page are never undone by a later read.
+        setup.toggle("German")
+        await setup.refresh()
+        #expect(setup.langs == ["French", "Thai", "German"])
     }
 
     @Test(
@@ -1137,7 +1251,7 @@ internal func googleSignInOneAtATime() async throws {
     #expect(Setup.googleUnverifiedNote.contains("Connecting sends nothing"))
 
     let first: Task<Void, Never> = Task { await setup.connectOrAdvance() }
-    try await eventually { setup.isSigningInToGoogle }
+    try await eventually { replay.ran.contains { $0.first == "connect-google" } }
     #expect(setup.googleSignInNote == "Finish signing in to Google in your browser…")
     // A second tap, on either button, starts no second sign-in.
     await setup.connect()
@@ -1150,6 +1264,40 @@ internal func googleSignInOneAtATime() async throws {
     #expect(!setup.isSigningInToGoogle && setup.googleSignInNote == nil)
     #expect(setup.rowWhy["google"]?.contains("Google Workspace") == true)
     #expect(setup.ticked.contains("google"))
+}
+
+@MainActor
+@Test("setup-google-cancel: Cancel ends Google's sign-in alone, and a broken Google can be connected again")
+internal func googleSignInCancelled() async throws {
+    let replay: Replay = try Replay()
+    replay.integrations = [
+        try fixtureIntegration("source:gmail", ["id": "google", "isHiddenInSetup": false, "state": "off"]),
+        try fixtureIntegration("source:notes", ["id": "source:notes", "state": "off"]),
+    ]
+    replay.holdRun = { args in
+        guard args.first == "connect-google" else { return }
+        while !Task.isCancelled { await Task.yield() }
+    }
+    replay.replies["connect-google ana@example.test"] = (143, "", "")
+    replay.replies["settings"] = (0, #"{"sources":[]}"#, "")
+    let setup: Setup = replay.setup(step: .sources)
+    defer { replay.supervisor.stop(); setup.pause() }
+    await setup.refresh()
+    for source in setup.sourceIntegrations { setup.toggle(source) }
+    setup.googleEmail = "ana@example.test"
+    let connecting: Task<Void, Never> = Task { await setup.connect() }
+    try await eventually { setup.isSigningInToGoogle }
+    setup.cancelGoogleSignIn()
+    await connecting.value
+    #expect(setup.rowWhy["google"] == "Sign-in stopped. You can connect Google later.")
+    #expect(replay.ran.contains { $0.starts(with: ["settings", "set", "sources"]) && $0[3].contains("notes") })
+
+    #expect(!setup.needsGoogleReconnect)
+    for state in ["broken", "waiting_on_user"] {
+        replay.integrations = [try fixtureIntegration("source:gmail", ["id": "google", "state": state])]
+        await setup.refresh()
+        #expect(setup.needsGoogleReconnect)
+    }
 }
 
 @MainActor
@@ -1704,12 +1852,16 @@ internal func aiRecoversAfterFailure() async throws {
     #expect(setup.aiReadiness?.memory == .notReady(why) && setup.canDeferAISetup && setup.aiAnswer == nil)
 
     replay.integrations = [try fixtureIntegration("ai", ["state": "working"])]
+    setup.needsAICommand = true
+    await setup.refresh()
+    #expect(setup.aiReadiness?.memory == .notReady(why) && setup.aiAnswer == nil)
+
+    setup.needsAICommand = false
     await setup.refresh()
     #expect(setup.aiReadiness?.memory == .ready("Claude"))
     #expect(!setup.canDeferAISetup && setup.aiAnswer == "Continue")
-
-    setup.needsAICommand = true
-    #expect(setup.aiReadiness?.memory == .notReady(why) && setup.aiAnswer == nil)
+    // Its red words go too.
+    #expect(setup.flows["ai"]?.why == nil && setup.flows["ai"]?.done == true)
 }
 
 @MainActor @Test("D7 progress dots track deferred source flow cleanly and hide on standalone outside pages")

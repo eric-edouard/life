@@ -2,6 +2,7 @@ import LifeWire
 import LifeUI
 import SwiftUI
 
+/// A switch row: the title and its switch, and why Life refused his newest change of it, under them.
 struct SettingSwitchRow: View {
     let title: String
     let isOn: Bool

@@ -26,6 +26,9 @@ public protocol LifeAPI: Sendable {
     func readIntegrations() async throws -> VersionedReadResponse<IntegrationList>
     /// Hey Life readiness counts and 30-day missed wake turns (`read_hey_life_readiness`), local and deterministic.
     func readHeyLifeReadiness() async throws -> HeyLifeReadiness
+    /// The number of the last of a "Hey Life" ask's live lines that is still said to Life, nil when Life can't say
+    /// (`read_hey_life_request_end`).
+    func readHeyLifeRequestEnd(lines: [String]) async throws -> Int?
     /// His settings (`read_settings`), as `SettingsView`.
     func readSettings(ifNot: String?) async throws -> VersionedReadResponse<SettingsView>
     /// His tap on a setting (`change_setting`): each as it now stands.
@@ -227,6 +230,12 @@ public struct MCPLifeAPI: LifeAPI {
     }
     public func readHeyLifeReadiness() async throws -> HeyLifeReadiness {
         try HeyLifeReadiness.parsed(try await client.call("read_hey_life_readiness", [String: String]()))
+    }
+    public func readHeyLifeRequestEnd(lines: [String]) async throws -> Int? {
+        struct RequestEnd: Decodable { var last: Int? }
+        // Life gives up after 3 s; an answer much later than that is about words he has long gone past.
+        let answer = try await client.call("read_hey_life_request_end", ["lines": lines], timeout: 5)
+        return try JSONDecoder.wire.decode(RequestEnd.self, from: Data(answer.utf8)).last
     }
     public func readSettings(ifNot: String?) async throws -> VersionedReadResponse<SettingsView> {
         try await VersionedReadResponse.decoded(

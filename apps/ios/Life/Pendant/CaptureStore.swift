@@ -496,8 +496,6 @@ final class CaptureStore {
     /// ended on a link still up (`liveLost`). A "Hey Life" ask still listening then ends (`HeyLifeAsks.interrupted`).
     @ObservationIgnored var onLiveWordsLost: ((HeyLifeEnd) -> Void)?
     @ObservationIgnored let heyLifeShadow = HeyLifeShadowDetector()
-    /// Smart Turn, which ends a "Hey Life" ask early (`HeyLifeSpeechEnd`): built, and its model loaded, with the app.
-    @ObservationIgnored let smartTurn = SmartTurnRunner()
     @ObservationIgnored let heyLifeLiveWords = HeyLifeLiveWords(enabled: false)
     @ObservationIgnored private var serverClient: (@Sendable () -> ServerClient?)?
 

@@ -23,6 +23,31 @@ export function keepThreadEntryAct(
   });
 }
 
+/** Keeps where the speech of `thread_entry` `id`, sent under a wake, starts. */
+const writeSpeechStart = (db: Database, id: number, speechStart: string) =>
+  runWrite(db, "insert or replace into cursor (name, value) values (?, ?)", [
+    `thread_speech_start:${id}`,
+    speechStart,
+  ]);
+
+/** Marks his request in `thread_entry` `id` closed for good: he turned to something else, so its message waits for his Send. */
+export const markRequestClosed = (db: Database, id: number) =>
+  runWrite(db, "insert or replace into cursor (name, value) values (?, ?)", [
+    `thread_request_closed:${id}`,
+    "1",
+  ]);
+
+/** What `isRequestClosed` reads of `thread_entry` `id`: its closed mark, wake and ask key. */
+export const requestCloseOf = (db: Database, id: number) =>
+  db
+    .query<
+      { askKey: string | null; isMarked: number; wakeStart: string | null },
+      [number]
+    >(
+      "select ask_key as askKey, wake_start as wakeStart, closed.name is not null as isMarked from thread_entry left join cursor closed on closed.name = 'thread_request_closed:' || thread_entry.id where id = ?"
+    )
+    .get(id);
+
 /** Inserts a new `thread_entry` and its `thread_entry_file` rows in order. Returns the new entry id. */
 export function insertThreadEntryWithFiles(
   db: Database,
@@ -32,7 +57,12 @@ export function insertThreadEntryWithFiles(
     key: string | null;
     screen: string | null;
     /** His tap on a "Hey Life" bubble's Send: its wake's start, optional captured audio start, and when he tapped (his phone's clock). */
-    wake?: { sentAt: string; speechStart?: string; start: string };
+    wake?: {
+      isClosed?: boolean;
+      sentAt: string;
+      speechStart?: string;
+      start: string;
+    };
     words: string;
   }
 ) {
@@ -51,10 +81,10 @@ export function insertThreadEntryWithFiles(
     ).lastInsertRowid
   );
   if (e.wake?.speechStart !== undefined) {
-    runWrite(db, "insert or replace into cursor (name, value) values (?, ?)", [
-      `thread_speech_start:${id}`,
-      e.wake.speechStart,
-    ]);
+    writeSpeechStart(db, id, e.wake.speechStart);
+  }
+  if (e.wake?.isClosed === true) {
+    markRequestClosed(db, id);
   }
   for (const [position, f] of (e.files ?? []).entries()) {
     runWrite(
@@ -67,20 +97,25 @@ export function insertThreadEntryWithFiles(
 }
 
 /**
- * Inserts a deleted tombstone `thread_entry` for a cancelled "Hey Life" wake so neither a racing verified send nor a
- * later batch upload runs it, while keeping it invisible in the chat thread.
+ * Inserts a deleted tombstone `thread_entry` for a cancelled "Hey Life" wake, or for only what he said after a send of
+ * it (`speechStart`), so neither a racing verified send nor a later batch upload runs it, while keeping it invisible in
+ * the chat thread.
  */
 export function insertCancelledWakeEntry(
   db: Database,
-  e: { at: string; wakeStart: string }
+  e: { at: string; speechStart?: string; wakeStart: string }
 ) {
-  return Number(
+  const id = Number(
     runWrite(
       db,
       "insert into thread_entry (ask_key, asked_at, words, screen, wake_start, wake_sent_at, deleted_at) values (null, ?, '', null, ?, ?, ?)",
       [e.at, e.wakeStart, e.at, e.at]
     ).lastInsertRowid
   );
+  if (e.speechStart !== undefined) {
+    writeSpeechStart(db, id, e.speechStart);
+  }
+  return id;
 }
 
 /** The `ask_key` of a live (non-deleted) `thread_entry`, or null. */
@@ -361,14 +396,16 @@ export const threadEntriesAskedBetweenOf = (
     .query<
       {
         askKey: string | null;
+        askedAt: string;
         id: number;
         isCancelled: number;
+        sentAt: string | null;
         speechStart: string | null;
         wakeStart: string | null;
       },
       [string, string]
     >(
-      "select id, ask_key as askKey, wake_start as wakeStart, speech.value as speechStart, (deleted_at is not null and words = '') as isCancelled from thread_entry left join cursor speech on speech.name = 'thread_speech_start:' || thread_entry.id where asked_at >= ? and asked_at <= ?"
+      "select id, ask_key as askKey, asked_at as askedAt, wake_start as wakeStart, wake_sent_at as sentAt, speech.value as speechStart, (deleted_at is not null and words = '') as isCancelled from thread_entry left join cursor speech on speech.name = 'thread_speech_start:' || thread_entry.id where asked_at >= ? and asked_at <= ?"
     )
     .all(fromIso, toIso);
 

@@ -3,6 +3,7 @@ import LifeWire
 import LifeUI
 import SwiftUI
 
+/// Profile's editors, each pushing its page, from his directory as `read_settings` gives it.
 struct ProfileRows: View {
     let profile: ProfileSummary
     @Binding var path: [SettingsPath]
