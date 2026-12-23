@@ -809,7 +809,8 @@ export async function superviseCommand(): Promise<number> {
     if (isRecoveryRunning()) {
       return;
     }
-    Bun.spawn([process.execPath], {
+    const program = process.execPath;
+    Bun.spawn([program], {
       detached: true,
       windowsHide: true,
       stdin: "ignore",
