@@ -113,47 +113,53 @@ Every owner gets saved logins through iOS AutoFill on his phone's form, from wha
 ### How one command goes
 
 1. A worker submits a card with one `admin` need, `{kind: "admin", command: [path, ...args], affects}`, and one option marked `runsAdmin`. No new tool: it is one more kind in the needs registry, as `signin` was.
-2. The phone shows the whole command as Life wrote it out, the computer's name and what it affects. He taps Run once. First time: the Mac password field. Later: Face ID.
-3. The phone sends `POST /admin/run {ref, cardVersion, password}` over the Mac link. Life checks the card again, records his answer, and runs that one command itself.
-4. Life stores how it ended on the card. The worker is woken by his answer with the exit code and the output, checks the real result by its own reads, and says that, not "approved".
+2. The phone shows the whole command as Life wrote it out, the computer's name, and what it affects in the worker's own words, marked as such. He taps Run once. First time: the Mac password field. Later: Face ID.
+3. The phone sends `POST /admin/run {ref, cardVersion, password}` over the Mac link. Life checks the card again, then has macOS check the password alone. Refused: the card was never answered, so it is simply still open.
+4. Accepted: Life records his answer, starts that one command itself and answers the phone at once ("started"). The phone keeps the password now, and reads the rest from the card.
+5. When the command ends, Life stores how on the card. That outcome, not his answer, wakes the worker. It checks the real result by its own reads and says that, not "approved".
 
 ### Decisions
 
-**Who asks:** a worker on its own open assignment at full power, like a sign-in card. The main session, a paired agent and the connector are refused. His "no" refuses the same command for the same task until his Undo, whoever asks.
+**Who asks:** a worker on its own open assignment at full power, like a sign-in card. The main session, a paired agent and the connector are refused. His "no" refuses the same command for the same task until his Undo, whoever asks. **No words are taken on it:** "Tell the agent…", a note and a Later's note are refused as on a sign-in card, so a password can't be typed where a worker would read it.
+
+**Still wanted, checked again right before the run:** the card open at the version he saw, its deadline not passed, its assignment open and its power still full (`readAssignmentPower`). Otherwise nothing runs, even when he taps the next day, and the worker may ask again.
 
 **What may be asked** (code, at the ask and again right before the run):
 - An argument list, never a shell line. Life draws it with shell quoting from the stored list, so what he reads is what runs. Refused: control, invisible and direction-changing characters, and more than 1,000 characters in all (he must be able to read it whole).
 - The program is an absolute path that is already its own real path, a regular executable file, it and every folder above it owned by root and writable by root alone. So a worker can't swap it between his yes and the run. Homebrew's and `/usr/local`'s own programs are therefore refused, and the refusal says so.
-- No shell, interpreter or launcher of another command (`sh`, `bash`, `zsh`, `env`, `sudo`, `su`, `xargs`, `osascript`, `python3`, `perl`, `ruby` and the like): one list by name. It catches the honest case; a program can still run others (`find -exec`), which is why he sees the exact command.
-- An argument that names an existing regular file non-root can change (a `.pkg`) is hashed at the ask, kept with the card, and hashed again right before the run; changed means nothing runs. The instant between that check and the program opening it remains, and is documented. Folders are not hashed.
-- Not asked at all when this can't work: not a Mac, his account isn't an administrator, no paired phone, or sudo has a Touch ID or other local step first (`/etc/pam.d/sudo_local` has an active line), since that would wait at the Mac.
+- **Files it uses.** Each argument, and what follows its first `=`, is resolved from `/` through links. When it names something, or a place, that something other than root can change (the file or any folder above it), the card names it under the command: "Also uses <path>. Other programs can change it." A regular file there is also hashed at the ask and again right before the run; changed, and nothing runs. Folders and files not there yet are only named. The instant between the last hash and the program opening the file remains, and is documented.
+- No list of forbidden programs: shells and `sudo` itself have many other names, so a list would only look like a boundary. The whole command, and any file that hides more of it, is what he judges.
+- Not asked at all when this can't work: not a Mac, his account isn't an administrator, no paired phone, or sudo has another step before the password: an active line in `/etc/pam.d/sudo_local`, or an `auth` line in `/etc/pam.d/sudo` other than Apple's own three. Touch ID there would wait at the Mac.
 
-**The run** (`host/admin/run-admin-command.ts`, the only place):
-- `/usr/bin/sudo -k -S -p <random prompt> -- <command>`, spawned directly by the gateway, folder `/`, a clean fixed environment with `LC_ALL=C`. `-k` with a command ignores any cached approval and stores none, so neither this run nor an earlier one opens anything to the worker.
-- The password is written only after sudo prints this run's own random prompt, then stdin closes. So a command a sudoers rule already allows without a password never finds it on its stdin.
-- One attempt. The prompt seen a second time means macOS refused the password; stdin is already closed, so sudo ends there.
-- Refused before anything runs: a password with a newline or other control character (what follows would reach the command), empty, or over 255 bytes.
-- One admin run at a time on the computer. Output is read to its end, 4 KB of it kept (the last part), with the password scrubbed from it, from errors and from logs. No route, log, card or event ever carries the password.
-- Ten minutes at most. Life can't stop a root process, so past that it says "still running when Life stopped watching" and never that it failed or was stopped.
+**The check, then the run** (`host/admin/run-admin-command.ts`, the only place). Both start `/usr/bin/sudo -k -S -p <random prompt>` directly from the gateway, in `/`, with a clean fixed environment and `LC_ALL=C`:
+- **Check:** `-v`. It runs nothing. The password counts as accepted only if sudo asked for it and then succeeded; as refused if it asked and failed. If sudo doesn't ask within 20 seconds (a smart card, a rule that never asks), stdin is closed, no password was sent, and the card says macOS didn't ask for it.
+- **Run:** `-- <command>`, once, straight after. `-k` ignores any cached approval and stores none, in both, so neither opens anything to the worker.
+- The password is written only after sudo prints this run's own random prompt, then stdin closes. So a command a sudoers rule allows without a password never finds it on its stdin.
+- One attempt: at a second prompt stdin is already closed, so sudo ends there.
+- Refused before anything starts: a password with a newline or other control character (what follows would reach the command), empty, or over 255 bytes.
+- One admin run at a time on the computer, from the check to the end. Output is read until the process ends, whatever Life has already said about it, so Life never breaks an installer's pipe. The last 4 KB is kept, with the password scrubbed from it, from errors and from logs. No route, log, card or event ever carries the password.
+- Life can't stop a root process. After ten minutes the card says it is still running and the worker is woken to look for itself; nothing is stopped.
 
-**How it ends,** on the card, following the `adds` act that exists today (answer first, one outcome line, never retried):
+**How it ends.** The run is a new act beside `add`, `send`, `end` and `look` (`actOfOption`, `ACT_RULES`): his answer first, one `ran` line with its outcome, never retried. The password check comes before the answer, so nothing ever has to void one, and `voidedBy` and `lapsedAtOf` don't change. `settledAtOf` holds the worker's wake until the outcome.
 
 | What happened | The card | The password on the phone |
 |---|---|---|
-| Exit 0 | "Done on <computer>" | kept (saved now if just typed) |
-| Another exit code | "It ran and reported an error", with its last line | kept, or saved |
-| macOS refused the password | open again, nothing ran, asks for the password | the stored one is deleted |
-| Command, file, card or assignment changed; another run going | open or refused, nothing ran, why | untouched |
-| Life stopped midway, or past ten minutes | "It may have run"; the worker looks before any new ask | untouched |
-| The connection dropped after sending | the phone reads the card again; never sends twice | untouched |
+| macOS refused the password | open, nothing ran, asks for the password again | the stored one is deleted |
+| macOS never asked for it | open, nothing ran, says so | untouched |
+| Command, file, card, deadline or assignment changed; another run going | nothing ran, why | untouched |
+| Accepted, running | "Running on <computer>" | kept (saved now if just typed) |
+| Exit 0 | "Done on <computer>" | kept |
+| Another exit code | "It ended with an error", with its last line. Never "it ran": sudo's own refusal of a command looks the same | kept |
+| Life stopped midway, or past ten minutes | "It may have run" / "Still running"; the worker looks before any new ask | kept |
+| The connection dropped before Life's answer | the phone reads the card again, never sends twice | a typed one is dropped, so he may type it once more |
 
-A run never repeats: a second tap, a second device and a retry find the first answer. Trying again is a new card. Undo is refused once a command ran.
+A run never repeats: a second tap, a second device and a retry find the first answer. Trying again is a new card. Undo is refused once the answer is in.
 
 ### The password on the phone
 
 - **One stored copy, shared with Unlock.** Checked: he chose on 23 Dec ("yes !") that the iPhone keeps the Mac password behind Face ID and Life types it at the lock screen (`t3/unlock-submit`, #4932, plan only, still paused). That plan's item is the one built here, in Kit as `MacPassword` beside `SavedLogins`: one generic password, `WhenPasscodeSetThisDeviceOnly` with `biometryCurrentSet`, never synced, named by the paired computer's link id, a fresh `LAContext` for every read. Unlock will read the same item. Nothing about Unlock changes here: `UNLOCK_PAUSED`, its routes, helper and screens stay. One line of its plan must change when it resumes: switching Unlock off no longer deletes the password by itself.
 - **Face ID every time,** the first included (he types it, then Face ID, then it is sent). No silent reuse, no grace period.
-- **Saved only once macOS accepted it.** Until then it lives in the view's state, emptied on send, close and background.
+- **Saved only once macOS accepted it.** The field is emptied on send, close and background; the one call in flight holds the typed password until Life's answer, then saves or drops it.
 - **Gone when:** macOS refuses it, he deletes it (one row on Settings → Privacy → Saved logins), Face ID is enrolled again (he types it again), or the phone unpairs or pairs with another computer.
 - A phone with no Face ID or Touch ID uses its passcode, keeps nothing, and he types the password each time.
 
@@ -170,7 +176,7 @@ A run never repeats: a second tap, a second device and a retry find the first an
 
 ### Proof
 
-- **Tests, no real sudo:** a fake sudo that checks the exact arguments, records its stdin and answers like the real one: accepted, refused, no password asked, not allowed, stuck, huge output, output echoing the password. Each caller class and each input class above, both allowed and refused. A changed program, file, card or assignment. Two devices at once. A crash between the answer and its outcome. A marker password searched for in every file, log, event and answer after each. On the phone: the item's exact attributes, save only after acceptance, delete on refusal, unpair and swipe.
+- **Tests, no real sudo:** a fake sudo that checks the exact arguments, records its stdin and answers like the real one: accepted, refused (three tries allowed, and one), no password asked, command not allowed, no prompt, huge output, output echoing the password, a run longer than the route's own limit and one longer than ten minutes. Each caller class and each input class above, both allowed and refused. A changed program, file, card or assignment. A deadline passed, an assignment closed, power lowered. Words, a note and a Later's note refused. Two devices at once. A crash between the answer and its outcome. A refused password wakes nobody; a run wakes the worker once, with its exit code. A marker password searched for in every file, log, event and answer after each. On the phone: the item's exact attributes, save only after acceptance, delete on refusal, unpair and swipe.
 - **Real sudo, invented password:** `bun run e2e:admin` on a throwaway GitHub macOS machine with an administrator account made for it: a harmless command whose effect is read back separately; a wrong password (one failed attempt, nothing run); a second command right after, which must need the password again; `sudo -n` from the same user still refused afterwards; a changed file.
 - **Phone:** the real app in a simulator against a paired test Life with that fake sudo, both themes, large text.
 - **His own check, last:** one harmless command on his Mac from his iPhone, together with the 5 minute saved-logins check still open from 3b. Nobody asks for the password in a chat or uses it in a test.
