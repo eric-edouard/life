@@ -106,7 +106,7 @@ class ThreadModel(
         val held = asks.mapNotNull { it.entry }.toSet()
         val keys = asks.map { it.key }.toSet()
         val recorded = history.entries.filter { it.follows == null && it.id !in held && it.askKey !in keys && phone?.hasRetired(it) != true }
-        (recorded.map { ThreadEntry.of(it, rowOf(it.id)) } + asks).sortedBy { it.at }
+        (recorded.map { ThreadEntry.of(it, rowOf(it.id)).copy(matter = phone?.matters?.get(it.id)) } + asks).sortedBy { it.at }
     }
     private val lateReplies: Map<Int, List<ThreadEntry>> by derivedStateOf {
         history.entries.filter { it.follows != null }.groupBy({ it.follows!! }) { ThreadEntry.of(it, rowOf(it.id)) }
@@ -357,7 +357,7 @@ class ThreadModel(
     /** Life's record holds `ask` now, as its entry `entry`, in the same row. */
     private fun take(ask: ThreadEntry, entry: Int) {
         rows = rows + (entry to ask.id)
-        change { it.copy(asks = it.asks.filterNot { other -> other.id == ask.id }) }
+        change { it.copy(asks = it.asks.filterNot { other -> other.id == ask.id }, matters = if (ask.matter == null) it.matters else it.matters + (entry to ask.matter)) }
     }
 
     private fun rowOf(entry: Int) = rows[entry] ?: "entry-$entry"
@@ -432,7 +432,7 @@ class ThreadModel(
         if (asks.none { it.id == row }) {
             val entry = failed.entry ?: return
             change { it.copy(retiredEntries = it.retiredEntries + entry) }
-            ask(failed.words)
+            ask(failed.words, matter = failed.matter)
             return
         }
         if (!failed.mayHaveGone) change { it.copy(retiredKeys = it.retiredKeys + failed.key, retiredEntries = it.retiredEntries + setOfNotNull(failed.entry)) }

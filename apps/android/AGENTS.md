@@ -65,7 +65,7 @@ more case of `App.openRef`.
   pairing's is never read and goes as the pairing does. A pairing unread drops nothing. What waits to be sent never goes there.
 - Life's words are Markdown: `Markdown` reads them (the iPhone's `ContextMarkdown`, same cases), `MarkdownWords` draws them. Their
   links are made by `linkTo` alone (`Words.kt`), which says where each really goes; HTML is text and an image a link, never fetched. What someone else wrote (`evidence`) is drawn by
-  `WrittenWords`, every character as written.
+  `WrittenWords`, as written but for the marks that turn text around.
 - His chats stay in memory only (`messaging/Chats`): no chat goes into `ReadCache` without a line in `SECURITY.md`. A changed list
   has a new version, and then every page shown is read again and swapped at once. The tab's count is Life's own.
 - A face is `ui/Face`; a network's mark comes from `assets/marks/networks`, packed as the app's assets.

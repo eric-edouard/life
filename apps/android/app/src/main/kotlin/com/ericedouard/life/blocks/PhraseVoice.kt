@@ -25,7 +25,8 @@ class PhraseVoice(private val context: Context) : AutoCloseable {
         }
         if (isReady) return run()
         if (speech != null) return
-        speech = TextToSpeech(context) { status ->
+        var hasFailed = false
+        val made = TextToSpeech(context) { status ->
             isReady = status == TextToSpeech.SUCCESS
             if (isReady) {
                 speech?.setAudioAttributes(
@@ -34,10 +35,13 @@ class PhraseVoice(private val context: Context) : AutoCloseable {
                 run()
             } else {
                 // The next tap tries again.
+                hasFailed = true
                 close()
                 hasNoVoice()
             }
         }
+        // A phone with no speech engine says so before it is even made.
+        speech = made.takeUnless { hasFailed }
     }
 
     private fun run() {

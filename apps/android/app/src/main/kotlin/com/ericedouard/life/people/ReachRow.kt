@@ -20,6 +20,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -46,6 +47,7 @@ import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Face
 import com.ericedouard.life.ui.LocalOpenLink
 import com.ericedouard.life.ui.Pill
+import com.ericedouard.life.ui.QuietNote
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.small
@@ -134,7 +136,17 @@ private fun NetworkDisc(network: String, size: Dp) {
 @Composable
 fun PicturesBlock(app: App, refs: List<String>) {
     val people = remember(refs) { refs.mapNotNull(People::pageOf).distinct().take(FACES) }
-    LaunchedEffect(people) { people.filter { app.people[it] == null }.forEach { app.people.read(it) } }
+    var problem by remember(people) { mutableStateOf<String?>(null) }
+    var attempt by remember(people) { mutableIntStateOf(0) }
+    LaunchedEffect(people, attempt) {
+        var failed: String? = null
+        people.filter { app.people[it] == null }.forEach { failed = app.people.read(it) ?: failed }
+        problem = failed
+    }
+    problem?.let {
+        QuietNote("Not every face could be read. $it")
+        Pill("Try again", primary = false) { attempt++ }
+    }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         people.mapNotNull { app.people[it]?.party }.forEach { party ->
             RoundButton(party.name, note = null, says = party.name, onClick = { app.pages.open(PersonPage(party.ref, party.name)) }) {

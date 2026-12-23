@@ -15,28 +15,43 @@ import kotlinx.coroutines.launch
 class Matters(private val api: () -> LifeAPI?, private val scope: CoroutineScope) {
     private val pages = mutableStateMapOf<String, Matter>()
 
-    /** The ones a tap of his is changing. */
-    private val changing = mutableStateMapOf<String, Unit>()
+    /** The ones a tap of his is changing, and which tap. */
+    private val changing = mutableStateMapOf<String, Any>()
     /** Why his last tap on one did not go through. */
     private val problems = mutableStateMapOf<String, String>()
+    /** His last tap on one whose answer was lost, until a read shows the matter as he asked or he taps again. */
+    private val lost = mutableStateMapOf<String, Lost>()
+
+    /** `isSo`: the matter stands as he asked. `isRead`: it was read since. */
+    private class Lost(val isSo: (Matter) -> Boolean, val isRead: Boolean = false)
+
+    /** Reads are counted: one that started before the newest kept, or before a tap ended, says nothing. */
+    private var started = 0
+    private val newest = mutableMapOf<String, Int>()
 
     operator fun get(id: String): Matter? = pages[id]
     fun isChanging(id: String): Boolean = id in changing
     fun problem(id: String): String? = problems[id]
+    /** Whether a later read may still show what his last tap came to. */
+    fun isUnsettled(id: String): Boolean = id in lost
+    /** Whether his last tap may have changed it, which no read has said yet. */
+    fun mayHaveGone(id: String): Boolean = lost[id]?.isRead == false
 
     /** He takes it, or hands it back to Life. */
     fun hold(id: String, isHis: Boolean) = change(id, { it.control == if (isHis) "owner" else "life" }) { holdMatter(id, isHis) }
 
     /** It is over by his word: his yes to "Are you sure?" only. */
-    fun close(id: String, isDropped: Boolean) = change(id, { it.lifecycle == "closed" }) { closeMatter(id, isDropped) }
+    fun close(id: String, isDropped: Boolean) =
+        change(id, { it.lifecycle == "closed" && it.closed?.ending == if (isDropped) "dropped" else "done" }) { closeMatter(id, isDropped) }
 
-    /** One tap at a time, sent once and never again by itself; then the matter is read, so the page shows what Life holds. An
-     * answer lost on its way is a problem only while the matter does not stand as he asked (`isSo`). */
+    /** One tap at a time, sent once and never again by itself; then the matter is read, so the page shows what Life holds. */
     private fun change(id: String, isSo: (Matter) -> Boolean, send: suspend LifeAPI.() -> Unit) {
         val api = api() ?: return
         if (isChanging(id)) return
-        changing[id] = Unit
+        val tap = Any()
+        changing[id] = tap
         problems -= id
+        lost -= id
         scope.launch {
             val error = try {
                 api.send()
@@ -44,21 +59,34 @@ class Matters(private val api: () -> LifeAPI?, private val scope: CoroutineScope
             } catch (e: LifeError) {
                 e
             }
-            val isRead = read(id) == null
             // Another pairing since: `forget` cleared it, and nothing of the last one is said of this one.
-            if (api()?.pairingId != api.pairingId) return@launch
-            if (error != null && !(error.isLost && isRead && pages[id]?.let(isSo) == true)) problems[id] = error.reason
-            changing -= id
+            if (changing[id] !== tap) return@launch
+            newest[id] = started
+            if (error != null) problems[id] = error.reason
+            if (error?.isLost == true) lost[id] = Lost(isSo)
+            read(id)
+            if (changing[id] === tap) changing -= id
         }
     }
 
     /** Reads it again; why it could not, or null. What was read before stays. */
     suspend fun read(id: String): String? {
         val api = api() ?: return null
+        val turn = ++started
         return try {
             val matter = api.readMatter(id)
             // Another pairing since: the last one's matter is not kept.
-            if (api()?.pairingId == api.pairingId) pages[id] = matter
+            if (api()?.pairingId == api.pairingId && turn > newest.getOrDefault(id, 0)) {
+                newest[id] = turn
+                pages[id] = matter
+                val tapped = lost[id]
+                if (tapped?.isSo?.invoke(matter) == true) {
+                    lost -= id
+                    problems -= id
+                } else if (tapped != null) {
+                    lost[id] = Lost(tapped.isSo, isRead = true)
+                }
+            }
             null
         } catch (e: LifeError) {
             e.reason
@@ -69,6 +97,7 @@ class Matters(private val api: () -> LifeAPI?, private val scope: CoroutineScope
         pages.clear()
         changing.clear()
         problems.clear()
+        lost.clear()
     }
 
     companion object {
