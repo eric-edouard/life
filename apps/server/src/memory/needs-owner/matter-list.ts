@@ -67,6 +67,7 @@ import {
 import type { People } from "../people/read-people";
 import { meant, readPeople } from "../people/read-people";
 import { MATTER_LOG } from "../store/memory-paths";
+import { localDate } from "../time/zone-store";
 import { dayNow } from "../time/zone-store";
 import type { MoveGate } from "./your-move";
 import { isMoveHiddenOf, isOwnerPayment, moveGateNow } from "./your-move";
@@ -101,6 +102,8 @@ export interface MatterRow {
   /** The last thing that happened: its newest step that may be shown (`isMatterRefVisibleSync`: never one cut, deleted or hidden) and is not open, whose words say what is still to come true. */
   lastStep?: { day: string; text: string };
   lastStepAt?: string;
+  /** The newest words its latest reading rests on, as they were said or written, when they may be shown: what last happened on it, where an open step only says what is still to come. */
+  lastWords?: { day: string; text: string };
   name: string;
   newestOpenStep?: { day: string; text: string };
   nextStep?: Pick<
@@ -159,6 +162,10 @@ function rowOf(
   const last = v.steps.findLast(
     (s) => hasHappened(s) && isMatterRefVisibleSync(s, deletions)
   );
+  const said = (v.sources ?? [])
+    .filter((s) => s.quote && isMatterRefVisibleSync(s, deletions))
+    .toSorted((a, b) => Date.parse(a.at) - Date.parse(b.at))
+    .at(-1);
   return {
     areas: some(v.areas.map((id) => nameIn(truth.areas, id))),
     dueOn: v.openSteps
@@ -172,6 +179,9 @@ function rowOf(
     important: v.important || undefined,
     lastStep: last && { day: last.day, text: last.text },
     lastStepAt: v.steps.at(-1)?.at,
+    lastWords: said?.quote
+      ? { day: localDate(said.at), text: said.quote }
+      : undefined,
     name: v.name,
     newestOpenStep: v.newestOpenStep && {
       day: v.newestOpenStep.day,

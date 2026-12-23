@@ -45,7 +45,20 @@ const clipped = (text = "") =>
     ? `${sliceWellFormedOf(text, TEXT_CHARS - 1)}…`
     : text) || undefined;
 
-/** One matter's line; empty fields are left out, and a last step whose words may not be shown gives its day alone. Pure. */
+/** What last happened on it: its last finished step, or the newest words it rests on (`said`, quoted as they were said) when they are newer; its day alone when neither may be shown. Pure. */
+const lastOf = (m: RunningMatter) => {
+  const { lastStep, lastWords } = m;
+  if (lastWords && (!lastStep || lastWords.day > lastStep.day)) {
+    return { said: `${lastWords.day} ${clipped(lastWords.text)}` };
+  }
+  return {
+    last: lastStep
+      ? `${lastStep.day} ${clipped(lastStep.text)}`
+      : m.lastStepAt?.slice(0, 10),
+  };
+};
+
+/** One matter's line; empty fields are left out. Pure. */
 export const digestLineOf = (m: RunningMatter): string =>
   JSON.stringify({
     id: m.id,
@@ -53,9 +66,7 @@ export const digestLineOf = (m: RunningMatter): string =>
     status: m.status,
     needsOwner: m.needsYou || undefined,
     next: clipped(m.nextStep?.text),
-    last: m.lastStep
-      ? `${m.lastStep.day} ${clipped(m.lastStep.text)}`
-      : m.lastStepAt?.slice(0, 10),
+    ...lastOf(m),
   });
 
 type Lines = ReadonlyMap<string, string>;
