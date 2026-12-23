@@ -95,6 +95,7 @@ const lookChanges = (map, look) => [
   ["if (sel && isPhone() && document.body.classList.contains('no-panel'))", "if (!sel && !isPhone() && !document.body.classList.contains('no-panel')) setPanel(false);\n  if (sel && document.body.classList.contains('no-panel'))"],
   ["  if (!isPhone()) store.set('panel', on);\n  if (was !== on && !isPhone()) fit(true);\n", ""],
   ["isPhone() || !store.get('panel', true)", "true"],
+  ["if (matchMedia('(max-width: 700px)').matches && !/[#&]s=/.test(location.hash))", "if (!/[#&]s=/.test(location.hash))"],
   ["if (init.s && isPhone()) {", "if (init.s) {"],
 ];
 

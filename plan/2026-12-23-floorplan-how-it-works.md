@@ -1,4 +1,4 @@
-# Maps: fill the gaps and add "How it works" [IMPLEMENTING]
+# Maps: fill the gaps and add "How it works" [DONE]
 
 Created: 2026-12-23
 Branch: t3/maps-how-it-works
@@ -36,7 +36,7 @@ Follows: 2026-12-23-floorplan-maps.md
 - [x] 4. Product map made clearer and gaps filled on both maps
 - [x] 5. Every page looked at and corrected as a picture
 - [x] 6. Independent Opus review: true, clear, literal, right hierarchy, beautiful. One full round, one recheck; stop if it goes back and forth
-- [ ] 7. Landed on main, published, checked live; README names the three maps; weekly refresh covers the third
+- [x] 7. Landed on main, published, checked live; README names the three maps; weekly refresh covers the third
 
 ## Log
 
@@ -44,3 +44,5 @@ Follows: 2026-12-23-floorplan-maps.md
 Answer: three weights (main, normal, minor), an icon per box, a colour per area, a thick main path. Pictures judged by a fresh reviewer.
 
 **Review, 23 Dec:** the truth review found 6 errors, all corrected. The second look at the pictures scored 7.5 to 9 on beauty and hierarchy and found 5 defects, all corrected: on three pages the thick line did not follow the usual path (`aside` in a page file now leaves out steps only some cases need). Phones show each front page as one column.
+
+**Landed and published, 23 Dec** (#4927). A follow-up places each page correctly on the first load.
