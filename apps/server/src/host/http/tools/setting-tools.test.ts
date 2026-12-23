@@ -92,9 +92,10 @@ test("settings-reads-budget: read_settings stays under the reads server's 30 KB 
     mayKeep: null,
   });
   expect(connectorRead.settings[0].info).toBeDefined();
-  expect(SetupRead.parse(connectorRead).setupSteps.map((s) => s.id)).toEqual(
-    expect.arrayContaining(["ai", "google", "notifications", "interview"])
-  );
+  const stepIds = SetupRead.parse(connectorRead).setupSteps.map((s) => s.id);
+  for (const id of ["ai", "google", "notifications", "interview"]) {
+    expect(stepIds).toContain(id);
+  }
 
   const reads = createMcpHandler(() => buildServer("reads").mcp);
   const callReads = async (args: object) => {
