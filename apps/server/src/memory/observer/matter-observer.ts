@@ -10,6 +10,8 @@ import { isObject } from "../../core/settings";
 import type { SourceName } from "../../core/source-name";
 import type { MatterNow } from "../../records/matter-event";
 import {
+  isOneOfTheFour,
+  MatterFollowedFor,
   matterKeyOf,
   sourcesOfMatter,
   titleOfMatter,
@@ -429,7 +431,8 @@ const partOf = (i: number) => `p${i + 1}`;
 /**
  * The second answer's actions, for the refused parts alone: each names its `part`, answered once. A matter the first
  * answer wrote is taken only where the refused part was about it, so nothing accepted is written twice. A part
- * refused with a reason and sent again as an open with none is not taken: it would open protected.
+ * refused with an optional reason and sent again as an open with none is not taken: it would open protected. One of
+ * the four is: better protected than missed.
  */
 function secondAnswersOf(
   actions: readonly unknown[],
@@ -453,7 +456,10 @@ function secondAnswersOf(
       target !== targetOf(old?.action);
     const isReasonless =
       isObject(old?.action) &&
-      old.action.followedFor !== undefined &&
+      (old.action.followedFor ?? undefined) !== undefined &&
+      !isOneOfTheFour(
+        MatterFollowedFor.safeParse(old.action.followedFor).data
+      ) &&
       action.action === "open" &&
       action.followedFor === undefined;
     if (old && !answers.has(n) && !isWritten && !isReasonless) {

@@ -1058,7 +1058,7 @@ test("no-instruction-then-dropped: left out, or sent again with no reason or the
   expect(res.applied[0]?.followedFor).toBe("money");
 });
 
-test("reason-never-shed: an open refused with a reason is not taken again with none, whatever refused it; one that gave none still has its quote repaired", async () => {
+test("reason-never-shed: an open refused with an optional reason is not taken again with none, whatever refused it; one of the four, or one that gave none, still has its quote repaired", async () => {
   for (const followedFor of ["asked", "none"]) {
     const { keys } = await answering(
       [openOf("invoice", { followedFor })],
@@ -1066,11 +1066,13 @@ test("reason-never-shed: an open refused with a reason is not taken again with n
     );
     expect(keys).toEqual([]);
   }
-  const quote = await answering(
-    [{ ...unread("invoice"), followedFor: undefined }],
-    [{ ...openOf("invoice", { followedFor: undefined }), part: "p1" }]
-  );
-  expect(quote.keys).toEqual(["invoice"]);
+  for (const followedFor of ["money", null, undefined]) {
+    const { keys } = await answering(
+      [{ ...unread("invoice"), followedFor }],
+      [{ ...openOf("invoice", { followedFor: undefined }), part: "p1" }]
+    );
+    expect(keys).toEqual(["invoice"]);
+  }
 });
 
 test("asked-for-stays-protected: no look, with or without items, judges what he asked for optional; one of the four it may", async () => {
