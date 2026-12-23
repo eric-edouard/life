@@ -560,7 +560,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   services may send Google its own usage data about the scanner. Off: open or paste the pairing link instead of
   scanning.
 - The Android app keeps the last page of his thread, its newest 300 entries and his design on the phone, to show before Life
-  answers again (`apps/android/app/src/main/kotlin/com/ericedouard/life/ReadCache.kt`), and his asks until Life's record holds
+  answers again (`apps/android/app/src/main/kotlin/com/ericedouard/life/ReadCache.kt`), his words not sent yet, and his asks until Life's record holds
   them (`thread/ThreadRecord.kt` beside it): in the app's own files, never backed up, deleted as the pairing ends (if Android
   stops the app at that very moment, when it next opens).
   What he deletes goes from the entries kept at the next read. A link he taps in Life's words opens in the phone's app for it (a browser, mail, the

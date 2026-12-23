@@ -42,7 +42,11 @@ import kotlinx.coroutines.flow.map
 data class CardPage(val ref: String) : Page {
     @Composable override fun Content(app: App) {
         val ask = app.thread.page?.card(ref)
-        PageFrame(app, "From Life", field = { AskField(app, AskedFrom(open = ref, title = ask?.title?.take(500))) }) { padding ->
+        PageFrame(app, "From Life", field = { AskField(
+            app, AskedFrom(open = ref, title = ask?.title?.take(500)),
+            prompt = if (ask?.card?.draft != null) "Ask Life to change this draft…" else "Ask Life about this…",
+        )
+    }) { padding ->
             ScrollingColumn(padding) {
                 if (ask == null) {
                     Evidence(app, ref)
