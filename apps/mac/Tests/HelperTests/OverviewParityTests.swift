@@ -53,7 +53,9 @@ internal struct OverviewParityTests {
                 case .pills: expected += control.choices.map(\.label)
                 case .button: expected += control.choices.map { "\($0.label) \(control.label)" }
                 case .menu: expected += control.choices.filter { $0.id == control.now }.map(\.label)
-                case .switch: expected.append(control.now == "on" ? "On" : "Off")
+                case .switch:
+                    let isOn = drawn.isOn(control.label, in: panel)
+                    #expect(isOn == (control.now == "on"), "\(control.id) is \(control.now ?? "unset")")
                 }
             }
             for word in expected where !words.contains(word) { Issue.record("\(node.id) does not say: \(word)") }
