@@ -1,8 +1,8 @@
 // Life's root helper for unlocking his Mac from his phone (plan/2026-12-21-your-host-and-your-data.md, Part 4),
 // installed root-owned at /Library/PrivilegedHelperTools/app.life.unlock by his one admin prompt. His user may run
 // exactly `challenge`, `grant` and `repair` through sudo. None of them can unlock without his phone's signature: the
-// lock-screen plug-in checks that, and `grant` checks it first, so nothing else presses at the lock screen. It runs nothing by name and takes no argument but its verb; a grant comes on stdin, hex.
-import CoreGraphics
+// lock-screen plug-in checks that, and `grant` checks it first, so nothing else touches the lock screen. It runs nothing by name and takes no argument but its verb; a grant comes on stdin, hex.
+import ApplicationServices
 import Foundation
 import IOKit
 import IOKit.pwr_mgt
@@ -58,23 +58,53 @@ func key(_ code: CGKeyCode) {
     }
 }
 
-/// Wakes the display, reveals the password field and submits it empty: Apple's rule refuses, ours reads the grant.
 /// Tells macOS someone is at the keyboard: loginwindow asks the plug-in only while user activity is declared.
 func declareActivity() {
     var id = IOPMAssertionID(0)
     _ = IOPMAssertionDeclareUserActivity("Life unlock" as CFString, kIOPMUserActiveLocal, &id)
 }
 
-func pressAtLockScreen() {
+/// The lock screen's own password field, when it is what has the focus, is empty and can be submitted; nil on anything
+/// else (the "?" help view, another app, words he is typing, no Accessibility), so nothing is ever submitted blind.
+func emptyPasswordField() -> AXUIElement? {
+    func value(_ name: String, of element: AXUIElement) -> CFTypeRef? {
+        var out: CFTypeRef?
+        return AXUIElementCopyAttributeValue(element, name as CFString, &out) == .success ? out : nil
+    }
+    let everything = AXUIElementCreateSystemWide()
+    AXUIElementSetMessagingTimeout(everything, 1)
+    guard let focused = value(kAXFocusedUIElementAttribute, of: everything),
+        CFGetTypeID(focused) == AXUIElementGetTypeID()
+    else { return nil }
+    let field = unsafeDowncast(focused, to: AXUIElement.self)
+    var pid: pid_t = 0
+    var path = [UInt8](repeating: 0, count: Int(MAXPATHLEN) * 4)
+    guard AXUIElementGetPid(field, &pid) == .success else { return nil }
+    let length = Int(proc_pidpath(pid, &path, UInt32(path.count)))
+    guard length > 0 else { return nil }
+    var actions: CFArray?
+    guard AXUIElementCopyActionNames(field, &actions) == .success,
+        UnlockRules.isEmptyPasswordField(
+            app: String(bytes: path.prefix(length), encoding: .utf8) ?? "",
+            subrole: value(kAXSubroleAttribute, of: field) as? String,
+            length: (value(kAXValueAttribute, of: field) as? String)?.count,
+            actions: actions as? [String] ?? [])
+    else { return nil }
+    return field
+}
+
+/// Wakes the lock screen and waits up to 4 s for its empty password field. Shift alone is pressed: it types and submits
+/// nothing. Return never is: where macOS shows the "?" button, it opened "Reset Password" instead (23 Dec 2026).
+func findPasswordField() -> AXUIElement? {
     declareActivity()
     sleep(1)
-    key(56)  // shift: wakes the lock screen
-    sleep(1)
-    key(56)  // shift: shows the password field
-    usleep(500_000)
-    // Unlocked by hand meanwhile: no Return typed into his live session.
-    guard isLocked() else { return }
-    key(36)  // return
+    key(56)  // shift
+    for _ in 0..<20 {
+        usleep(200_000)
+        declareActivity()
+        if let field = emptyPasswordField() { return field }
+    }
+    return nil
 }
 
 func readRight() -> [String: Any]? {
@@ -160,7 +190,7 @@ case .grant:
     // Locked first: a retry after an unlock whose answer was lost finds the challenge already burned, and must still
     // read as unlocked (`grantAnswerOf`), not as a refused grant.
     guard isLocked() else { refuse("the screen is not locked") }
-    // Only a grant his phone signed presses anything: a junk one would submit an empty password, which may count as a
+    // Only a grant his phone signed submits anything: a junk one would submit an empty password, which may count as a
     // failed attempt. A bad grant burns the challenge, as the plug-in does; his phone asks a fresh one each tap.
     guard let nonce = FileManager.default.contents(atPath: "\(dir)/challenge") else { refuse("no challenge") }
     guard let key = FileManager.default.contents(atPath: "\(dir)/trusted.pub"), let host = hostUUID(),
@@ -169,19 +199,39 @@ case .grant:
         unlink("\(dir)/challenge")
         refuse("not signed by the trusted key")
     }
-    guard writeRootFile("grant", grant) else { refuse("no grant written") }
-    pressAtLockScreen()
+    // Whatever happens, nothing usable stays behind for the next Return at the keyboard.
+    func burn() {
+        unlink("\(dir)/grant")
+        unlink("\(dir)/challenge")
+    }
+    guard AXIsProcessTrusted() else {
+        burn()
+        refuse("Life needs Accessibility on your computer")
+    }
+    guard let field = findPasswordField() else {
+        burn()
+        // Unlocked by hand meanwhile.
+        guard isLocked() else { refuse("the screen is not locked") }
+        refuse("the lock screen didn't show an empty password field, so Life left it alone")
+    }
+    guard isLocked(), writeRootFile("grant", grant) else {
+        burn()
+        refuse(isLocked() ? "no grant written" : "the screen is not locked")
+    }
+    // Submits the empty field itself: Apple's rule refuses, ours reads the grant.
+    let submitted = AXUIElementPerformAction(field, kAXConfirmAction as CFString)
     var unlocked = false
-    // loginwindow waits ~5 s for user activity after Return before it asks the plug-in; one declaration before the
-    // keys lets it give up two times in three (VM re-proof, 21 Dec 2026), so it is declared again every 300 ms.
+    // loginwindow waits ~5 s for user activity after a submit before it asks the plug-in; one declaration before
+    // it lets it give up two times in three (VM re-proof, 21 Dec 2026), so it is declared again every 300 ms.
     for _ in 0..<20 where !unlocked {
         declareActivity()
         usleep(300_000)
         unlocked = !isLocked()
     }
-    // Whatever happened, nothing usable stays behind for the next Return at the keyboard.
-    unlink("\(dir)/grant")
-    unlink("\(dir)/challenge")
+    burn()
+    if !unlocked, submitted != .success, submitted != .cannotComplete {
+        refuse("the lock screen didn't take it (\(submitted.rawValue))")
+    }
     answer(["unlocked": unlocked])
 case .install:
     guard let now = readRight(), let with = UnlockRules.rightWithOurs(now), writeRight(with),
