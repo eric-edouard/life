@@ -1236,6 +1236,90 @@ internal func aiChangeWaitsForCredits() async throws {
     #expect(setup.flows["ai"]?.done == true)
 }
 
+@MainActor
+@Test("ai-change-both: Claude and DeepSeek over DeepSeek is saved after the sign-in; a cancel leaves DeepSeek in use")
+internal func aiChangeToBothWaitsForClaude() async throws {
+    let replay: Replay = try replayOnClaude()
+    replay.replies["settings"] = (0, #"{"engine":"openrouter"}"#, "")
+    replay.integrations = [
+        try fixtureIntegration(
+            "ai",
+            ["state": "working", "requirements": [["with": "openrouter", "kind": "credits", "done": true]]])
+    ]
+    let (gate, release): (AsyncStream<Void>, AsyncStream<Void>.Continuation) = AsyncStream<Void>.makeStream()
+    var isHeld = true
+    let stream: @MainActor ([String], @escaping @MainActor (String) -> Void) async -> Int32 = { args, _ in
+        if isHeld, args == ["sign-in", "claude"] { for await _ in gate { break } }
+        return 0
+    }
+    let setup: Setup = replay.setup(step: .ai, streamHandler: stream)
+    defer { release.finish(); replay.supervisor.stop(); setup.pause() }
+    await setup.readSettings()
+    await setup.refresh()
+
+    let picked: Task<Void, Never> = Task { await setup.pick(.both) }
+    try await eventually { replay.streamed.contains(["sign-in", "claude"]) }
+    setup.cancelFlow("ai")
+    release.finish()
+    await picked.value
+    await setup.refresh()
+    // DeepSeek works, which says nothing of Claude's sign-in.
+    #expect(setup.flows["ai"]?.failed == true && setup.flows["ai"]?.done != true)
+    #expect(!replay.ran.contains { $0.first == "ai" } && setup.configuredEngine == "openrouter")
+
+    isHeld = false
+    await setup.runFlow("ai")
+    #expect(replay.ran.contains(["ai", "both"]) && setup.flows["ai"]?.done == true)
+}
+
+@MainActor @Test("ai-change-unread: DeepSeek with a balance nobody could read is kept until the new AI is signed in")
+internal func aiChangeKeepsAnUnreadBalance() async throws {
+    let replay: Replay = try replayOnClaude()
+    replay.replies["settings"] = (0, #"{"engine":"openrouter"}"#, "")
+    let unread: [String: Any] = ["with": "openrouter", "kind": "credits", "done": false, "isUnread": true]
+    replay.integrations = [
+        try fixtureIntegration("ai", ["state": "waiting_on_user", "requirements": [unread]])
+    ]
+    let setup: Setup = replay.setup(step: .ai) { args, _ in args == ["sign-in", "claude"] ? 1 : 0 }
+    defer { replay.supervisor.stop(); setup.pause() }
+    await setup.readSettings()
+    await setup.refresh()
+    await setup.pick(.claude)
+    #expect(setup.flows["ai"]?.failed == true)
+    #expect(!replay.ran.contains { $0.first == "ai" } && setup.configuredEngine == "openrouter")
+}
+
+@MainActor
+@Test(
+    "ai-failure-settles: a payment that lands later ends the setup once its credits are seen, never for Claude's sign-in",
+    arguments: [("claude", true, false), ("credits", false, false), ("credits", true, true)])
+internal func aiFailureSettles(failsAt: String, hasCredits: Bool, isDone: Bool) async throws {
+    let replay: Replay = try replayOnClaude()
+    replay.integrations = [try fixtureIntegration("ai", ["state": "off"])]
+    let (gate, release): (AsyncStream<Void>, AsyncStream<Void>.Continuation) = AsyncStream<Void>.makeStream()
+    // Held at the line he stops: Claude's own sign-in, or OpenRouter's, the last before his credits are asked for.
+    let held: [String] = ["sign-in", failsAt == "claude" ? "claude" : "openrouter"]
+    let stream: @MainActor ([String], @escaping @MainActor (String) -> Void) async -> Int32 = { args, _ in
+        if args == held { for await _ in gate { break } }
+        return 0
+    }
+    let setup: Setup = replay.setup(step: .ai, streamHandler: stream)
+    defer { release.finish(); replay.supervisor.stop(); setup.pause() }
+    await setup.readSettings()
+    await setup.refresh()
+    let picked: Task<Void, Never> = Task { await setup.pick(.both) }
+    try await eventually { replay.streamed.contains(held) }
+    setup.cancelFlow("ai")
+    release.finish()
+    await picked.value
+    #expect(setup.flows["ai"]?.failed == true && !setup.needsAICommand)
+
+    let credits: [[String: Any]] = hasCredits ? [["with": "openrouter", "kind": "credits", "done": true]] : []
+    replay.integrations = [try fixtureIntegration("ai", ["state": "working", "requirements": credits])]
+    await setup.refresh()
+    #expect(setup.flows["ai"]?.done == isDone && setup.flows["ai"]?.failed == !isDone)
+}
+
 @MainActor @Test("codex-setup-update-remove-models: update, remove and compatible model selection")
 internal func codexUpdateRemoveAndModels() async throws {
     let replay: Replay = try Replay(started: true)

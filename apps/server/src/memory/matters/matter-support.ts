@@ -17,6 +17,8 @@ import { writtenLinesOfMatter } from "./matter-document";
 
 /** One source verified as read fresh in the current Observer run. */
 export interface FreshRead {
+  /** The source's own instant, or its day when that is all it keeps (a payment): never one a model gives. */
+  at?: string;
   /**
    * A record verified by its id, with no quote needed: `raw` for his own records (a payment, a to-do item), `derived`
    * for Life's reading (an episode, an appointment, a source whose quote was found only in Life's summary). Unknown is

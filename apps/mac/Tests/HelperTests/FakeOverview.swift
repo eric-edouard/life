@@ -10,7 +10,7 @@ import Testing
 /// A made-up host for the overview: it answers from `fixtures/overview` and records what each button did.
 @MainActor
 internal final class FakeOverview {
-    internal static let states = ["all-good", "new", "everything", "source-stopped", "backup-stopped"]
+    nonisolated internal static let states = ["all-good", "new", "everything", "source-stopped", "backup-stopped"]
 
     internal static func fixture<T: Decodable>(_ name: String) throws -> T {
         let file = URL(filePath: #filePath).deletingLastPathComponent()
@@ -173,7 +173,7 @@ internal struct DrawnOverview {
     }
 
     internal func press(_ words: String, in part: AnyObject) throws {
-        let button = try #require(button(words, in: part), "no \(words) button here")
-        #expect(button.accessibilityPerformPress?() == true)
+        let found = try #require(self.button(words, in: part), "no \(words) button here")
+        #expect(found.accessibilityPerformPress?() == true)
     }
 }

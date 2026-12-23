@@ -163,7 +163,7 @@ store for a poll: no people, matter book or spending.
 `read_integrations`, his token only (an agent's is refused; the tokenless server has none), and `/status/integrations`
 on the local port: what he can turn on and where each stands, for setup and onboarding (`integrationsNow`,
 `host/integrations/integrations.ts`). One row each for the AI, voice, the pendant, every source on this system and every messaging
-network: its `requirements` in the order he meets them, each with `done` read now, and its `state` (`off`,
+network: its `requirements` in the order he meets them, each with `done` read now (his credits' `isUnread` when the balance couldn't be read), and its `state` (`off`,
 `waiting_on_user`, `connecting`, `working`, `broken`) with `why` in plain words, both `integrationHealthOf`'s, the same
 judgement the menu bar's dots show. A source also carries `holds` (what it holds, one line: "48,000
 messages since 2014") and `backfill` (the year it reads and its hours left, or "Import paused: ..."); the AI carries
