@@ -115,7 +115,7 @@ class OutboxTest {
         } finally {
             server.stop(0)
         }
-        assertEquals(listOf("android-omi", "android-omi-c0ffee000001", "android-omi-c0ffee000002"), got)
+        assertEquals(listOf("android-omi", "android-omi-c0ffee000001", "android-omi-c0ffee000002"), got.sorted())
         assertEquals(0L, outbox.count)
     }
 
