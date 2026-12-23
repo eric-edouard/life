@@ -52,11 +52,7 @@ import { locked } from "./store/memory-lock";
 import { SITUATIONS } from "./store/memory-paths";
 import { localDate } from "./time/zone-store";
 import { contiguousDayWindows } from "./time/zone-time";
-import {
-  PERIOD_CURSORS,
-  readChatPersons,
-  readChatSenders,
-} from "./units/changed-periods";
+import { PERIOD_CURSORS, readChatPersonsEver } from "./units/changed-periods";
 import { gather, readVoiceHashes } from "./units/gather";
 import { locate } from "./units/quote-check";
 import { readUnitDays } from "./units/read-units";
@@ -255,11 +251,8 @@ async function readUnitsWithWhom(units: readonly Unit[]) {
   const people = await readPeople();
   const withWhom = withReadOnlyDb(
     PERIOD_CURSORS,
-    (db) => ({
-      known: readChatSenders(db),
-      persons: readChatPersons(db, people.resolve),
-    }),
-    { known: new Map<string, string[]>(), persons: new Map<string, string>() }
+    (db) => readChatPersonsEver(db, people.resolve),
+    new Map<string, string[]>()
   );
   const paged = await pagedNow(people);
   return units.map((u) => {
@@ -267,24 +260,16 @@ async function readUnitsWithWhom(units: readonly Unit[]) {
     if (!isWithPeople(kindOf(u.source))) {
       return now;
     }
-    const one = withWhom.persons.get(conversationKeyOf(u));
-    const senders = withWhom.known.get(conversationKeyOf(u));
-    // Nothing says it was a group: it may have been 1:1 with any of its senders before another wrote there.
-    const isDirectOnce = isDirect(u.source, u.key, 0);
-    // A chat the makers know with no one they know (a shop) is in no one's text.
+    // A chat the makers know with no one they know (a group, a shop) is in no one's text.
+    const who = withWhom.get(conversationKeyOf(u));
     const isUnsaid =
-      !senders && isDirectOnce && !u.people.some((p) => p !== OWNER);
-    const wrote = isDirectOnce
-      ? (senders ?? []).map((s) => people.resolve(s, u.source))
-      : [];
+      !who &&
+      isDirect(u.source, u.key, 0) &&
+      !u.people.some((p) => p !== OWNER);
     return {
       ...now,
       people: [
-        ...new Set([
-          ...now.people,
-          ...[one, ...wrote].filter((p) => p !== undefined),
-          ...(isUnsaid ? paged : []),
-        ]),
+        ...new Set([...now.people, ...(who ?? []), ...(isUnsaid ? paged : [])]),
       ],
     };
   });
