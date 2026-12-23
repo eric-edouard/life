@@ -66,7 +66,7 @@
     },
     {
       "label": "Cloud transcription",
-      "caption": "Connects OpenRouter for languages your Mac can't hear locally",
+      "caption": "Connects OpenRouter for languages your computer can't hear locally",
       "id": "transcription",
       "section": "pendant",
       "canOpen": true,
@@ -234,12 +234,12 @@
     }
   ],
   "macStepWords": {
-    "button": "On your Mac",
-    "buttonCaption": "Opens on your Mac",
+    "button": "On your computer",
+    "buttonCaption": "Opens on your computer",
     "statuses": {
       "done": "Done",
       "needed": "Not set up",
-      "waiting": "Waiting for your Mac",
+      "waiting": "Waiting for your computer",
       "broken": "Stopped working"
     }
   },
