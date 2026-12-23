@@ -266,7 +266,7 @@ more case of `App.openRef`.
   service does every few minutes: it reads his thread (`Store.tellNews`), which notifies what he was not told, so a push that comes twice or late tells nothing twice.
   No answer in 8 s of Google's 10: the kind's fixed words stand in (`StandIns`), until a later read takes their place without a second sound. With his thread in front, that
   reads and nothing is notified. `PushToken` is the one use of Firebase: no token before he is paired and lets Life notify, deleted when either
-  ends, before another computer gets one. Firebase starts nothing by itself (the manifest), and no other product of it is added.
+  ends, before another computer gets one, and never on a phone without Play services. A push counts only while the token held is this pairing's. Firebase starts nothing by itself (the manifest), and no other product of it is added.
 - The read posts one local notification per answer to his asks he was not told of (`Told`, `ToldStore`), never an agent's own notice, and one per card
   Life lets ring by its `pushLevel` (`CardsTold`: `none` is seen and never rings, no level is not decided yet and not seen). The screen in
   front tells too. A first look notifies nothing. What he was told belongs to the pairing, and pairing again takes the

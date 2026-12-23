@@ -73,6 +73,9 @@ class PushToken(
         return kept == null || kept.at != digest(computer) || now() - kept.sentAt !in 0..<DAY_MILLIS
     }
 
+    /** Whether the token Google may hold is this pairing's: a push that comes otherwise is from a pairing that ended. */
+    fun isOfPairing() = computer()?.let { kept?.at == digest(it) } == true
+
     /** Google gave this phone another token. */
     fun changed() {
         kept?.let { kept = it.copy(sentAt = 0) }

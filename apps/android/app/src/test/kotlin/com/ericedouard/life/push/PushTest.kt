@@ -1,8 +1,10 @@
 package com.ericedouard.life.push
 
 import com.ericedouard.life.answers.PushLevel
+import com.google.android.gms.common.ConnectionResult
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -26,6 +28,11 @@ class PushTest {
         assertNull(Push.of(mapOf("kind" to "requestForOwner.new")))
         assertNull(Push.of(mapOf("kind" to "thread.answered", "pushId" to "Dinner at eight")))
         assertNull(Push.of(mapOf("kind" to "requestsForOwner.removed", "removed" to "")))
+    }
+
+    @Test fun `a phone without Google Play services asks Google nothing`() {
+        for (none in listOf(ConnectionResult.SERVICE_MISSING, ConnectionResult.SERVICE_INVALID, ConnectionResult.SERVICE_DISABLED)) assertFalse(isPlayServices(none))
+        for (some in listOf(ConnectionResult.SUCCESS, ConnectionResult.SERVICE_UPDATING, ConnectionResult.SERVICE_VERSION_UPDATE_REQUIRED)) assertTrue(isPlayServices(some))
     }
 
     @Test fun `its fixed words are the iPhone's`() {

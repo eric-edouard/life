@@ -725,11 +725,13 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   alert's fixed words, and never the Live Activity's. They go through Life's push relay from every install, which alone
   holds the sending key, limited to sending messages; the relay sees the phone's Google push token as it sees Apple's.
   The Android app asks Google for that token only once it is paired and he lets Life notify, and gives it to his own
-  computer (`apps/android/app/src/main/kotlin/com/ericedouard/life/push/PushToken.kt`). From that connection of the app's own
+  computer (`apps/android/app/src/main/kotlin/com/ericedouard/life/push/PushToken.kt`). On a phone without Google Play
+  services it never asks. From that connection of the app's own
   (`fcmregistrations.googleapis.com`, `firebaseinstallations.googleapis.com`, and Google Play services), Google also
   sees the phone's IP address, an installation id it makes for the app, the app's version and where it was installed
-  from, the phone's model, brand, kind and Android version, and the versions of Firebase's code in the app. The app has no
-  Firebase Analytics or Crashlytics, and its delivery statistics are off. Off: turn off Life's notifications in Android's
+  from, the phone's model, brand, kind and Android version, and the versions of Firebase's code in the app. Switched off in the app:
+  Firebase starting by itself and collecting data by default, Analytics and the delivery statistics export; neither
+  Firebase Analytics nor Crashlytics is in it. Off: turn off Life's notifications in Android's
   settings, or end the pairing: the phone then has Google delete the token and the installation id, once it is online.
 - To Life's push relay (`life-push.fly.dev`, `apps/push-relay`), from any install without the app's
   own APNs key, and from every install for an Android phone: the same pushes, ids only, plus the phone's push token, which is where they go. It sees one push's

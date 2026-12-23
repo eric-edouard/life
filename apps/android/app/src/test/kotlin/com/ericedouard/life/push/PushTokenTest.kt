@@ -87,6 +87,19 @@ class PushTokenTest {
         assertEquals(listOf("delete", "make", "token-2 to office"), done)
     }
 
+    @Test fun `a push counts only while the token held is this pairing's`() {
+        pair("home")
+        assertFalse(push().isOfPairing())
+        settle()
+        assertTrue(push().isOfPairing())
+        pair("office")
+        assertFalse("the first computer's token still stands", push().isOfPairing())
+        settle()
+        assertTrue(push().isOfPairing())
+        pairing.forget(Half.Life)
+        assertFalse(push().isOfPairing())
+    }
+
     @Test fun `it is sent again each day, when Google changes it, and until the computer took it`() {
         pair("home")
         isDown = true

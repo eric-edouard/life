@@ -37,6 +37,7 @@ import com.ericedouard.life.push.PushToken
 import com.ericedouard.life.push.PushTokenWorker
 import com.ericedouard.life.push.PushWake
 import com.ericedouard.life.push.SystemStandIns
+import com.ericedouard.life.push.hasPlayServices
 import com.ericedouard.life.push.tellNews
 import com.ericedouard.life.settings.PairedApps
 import com.ericedouard.life.settings.ChatFiltersModel
@@ -137,7 +138,7 @@ class Store(private val context: Context) {
 
     val pushToken by lazy {
         val manager = context.getSystemService(NotificationManager::class.java)
-        PushToken(prefs, pairing, manager::areNotificationsEnabled, FirebaseToken, { computer, token -> PushToken.put(computer, token, macLink.client(computer.macLink)) })
+        PushToken(prefs, pairing, { manager.areNotificationsEnabled() && hasPlayServices(context) }, FirebaseToken, { computer, token -> PushToken.put(computer, token, macLink.client(computer.macLink)) })
     }
 
     /** Whoever may push to this phone may have changed: a pairing, or whether he lets Life notify. */
@@ -153,7 +154,7 @@ class Store(private val context: Context) {
     @Volatile var showInFront: (suspend () -> Boolean)? = null
     val pushWake by lazy {
         PushWake(
-            standIns, cardNotices, { pairing.status.value.isPairedWithLife }, { showInFront?.invoke() == true },
+            standIns, cardNotices, { pushToken.isOfPairing() }, { showInFront?.invoke() == true },
             { api()?.let { tellNews(it).isSuccess } == true }, { NewsWorker.start(context) },
         )
     }

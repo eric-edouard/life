@@ -13,6 +13,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 class PushWake(
     private val standIns: StandIns,
     private val cards: CardNotices,
+    /** Whether the push can be from the pairing held now (`PushToken.isOfPairing`). */
     private val isPaired: () -> Boolean,
     /** Reads again what he has in front; true when that is his thread, which then tells him by itself. */
     private val showInFront: suspend () -> Boolean,
@@ -22,7 +23,7 @@ class PushWake(
     private val budgetMillis: Long = BUDGET_MILLIS,
 ) {
     suspend fun came(push: Push) {
-        // Its token may live on for a moment after the pairing ended.
+        // The last pairing's token may live on for a moment.
         if (!isPaired()) return
         if (push.kind == PushKind.REMOVED) {
             standIns.take { it.pushId in push.removed }
