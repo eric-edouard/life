@@ -214,15 +214,14 @@ test("setup-steps-how-far-back: a new Life is asked; one with a memory, or a day
 });
 
 test("setup-steps-google-offline: no network says nothing of his sign-in", () => {
-  const offline = { address: "a@example.com", isUnchecked: true, valid: false };
-  const why = googleMissingOf([{ ...offline, isUnchecked: true }], []);
+  const refused = { address: "a@example.com", valid: false };
+  const offline = { ...refused, isUnchecked: true } as const;
+  const why = googleMissingOf([offline], []);
   expect(why).toBe(GOOGLE_UNCHECKED_WHY);
   expect(
     googleStepOf({ state: "waiting_on_user", why }, [offline], false).state
   ).toBe("unknown");
-  expect(
-    googleMissingOf([{ ...offline, isUnchecked: undefined }], [])
-  ).toContain("Sign in with Google again");
+  expect(googleMissingOf([refused], [])).toContain("Sign in with Google again");
 });
 
 test("setup-steps-google-mixed: a missing permission beside an account that couldn't be tried is no stop", () => {
