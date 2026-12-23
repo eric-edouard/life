@@ -11,7 +11,7 @@ import type { GooglePush, RelayPush } from "./push";
 import { isForGoogle } from "./push";
 
 const SIGN_IN = "https://oauth2.googleapis.com/token";
-const SCOPE = "https://www.googleapis.com/auth/firebase.messaging";
+const FCM_SCOPE = "https://www.googleapis.com/auth/firebase.messaging";
 /** Two tries and a sign-in end within the voice server's 20 s for the relay. */
 const TIMEOUT_MS = 4000;
 const RETRY_AFTER_MS = 1000;
@@ -99,7 +99,7 @@ export const fcmPusher = (
       exp: now + SIGN_IN_S,
       iat: now,
       iss: client_email,
-      scope: SCOPE,
+      scope: FCM_SCOPE,
     };
     const input = `${part({ alg: "RS256", typ: "JWT" })}.${part(claims)}`;
     const signature = sign("sha256", Buffer.from(input), key);
