@@ -344,6 +344,7 @@ const WORD_OF_KIND: Record<LogKind, Word> = {
       : quietly("Read a file someone sent"),
   "matter.carry": upkeep("Tasks’ background work"),
   "matter.catch": upkeep("Tasks’ background work"),
+  "mac-link.relay_changed": upkeep("The computer’s link to the iPhone changed"),
   "matter.icons": upkeep("Tasks’ background work"),
   "matter.stale_write": upkeep("Skipped an outdated change to a task"),
   "matter.sweep": upkeep("Reviewed your tasks"),

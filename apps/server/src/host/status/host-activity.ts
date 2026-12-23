@@ -68,6 +68,7 @@ const LAYER_OF_KIND: Record<LogKind, Layer | "run"> = {
   "file.read": "memory",
   "matter.carry": "memory",
   "matter.catch": "memory",
+  "mac-link.relay_changed": "host",
   "matter.icons": "memory",
   "matter.stale_write": "memory",
   "matter.sweep": "memory",

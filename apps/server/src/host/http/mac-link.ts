@@ -207,12 +207,17 @@ async function bindMacLink({
   const endpoint = await builder.bind();
   // Kept: a dropped handle stops the watch. Beside the phone's `maclink.dial_failed`, a burst of these lines says the
   // Mac's side was cut off. No state is logged: iroh still names the relay while its connection is down (1.2.0).
-  relayWatch
-    ?.stop()
-    .catch((error: unknown) =>
-      log("run.error", { ...errorOf(error), step: "mac-link.watch" })
-    );
-  relayWatch = endpoint.watchHomeRelay(() => log("mac-link.relay_changed"));
+  try {
+    relayWatch
+      ?.stop()
+      .catch((error: unknown) =>
+        log("run.error", { ...errorOf(error), step: "mac-link.watch" })
+      );
+    relayWatch = endpoint.watchHomeRelay(() => log("mac-link.relay_changed"));
+  } catch (error) {
+    // The link works without its log.
+    log("run.error", { ...errorOf(error), step: "mac-link.watch" });
+  }
   return endpoint;
 }
 
