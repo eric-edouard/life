@@ -83,14 +83,9 @@ import Wire
 
         /// The catalog's answer blocks as the server sends them.
         private static let blocks = [
-            "document":
-                #"{"from":"Physio Lille","kind":"invoice","title":"Invoice 214","lines":["Physio, 3 sessions"],"total":"180 €"}"#,
             "phrase": #"{"lang":"fr","mine":"Where is the station?","text":"Où est la gare ?"}"#,
             "place": #"{"name":"Café Lune","address":"12 Rue Neuve, Lille"}"#,
             "question": #"{"answers":["Sunday","Saturday","Neither"],"recommended":"Sunday"}"#,
-            "table": ##"{"columns":["Bags","Seed"],"rows":[["#420","3"],["#455","4"]],"total":"7"}"##,
-            "timeline":
-                #"{"items":[{"when":"2026-11-02","title":"Asked for the deposit back"},{"when":"2026-11-05T14:30","title":"Landlord agreed to return it","state":"success","detail":"In full, within a week"},{"when":"2026-11-12","title":"Deposit transfer","state":"waiting","stretch":"expected"}]}"#,
             "which_person":
                 #"{"people":[{"name":"Lena Moreau","line":"From climbing"},{"name":"Lena Petit","line":"Next door"}]}"#,
         ]

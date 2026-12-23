@@ -543,6 +543,10 @@ public struct SettingChangeRequest: Encodable, Sendable {
     /// Choosing instant feedback changes only phone detection, independent of sample retention.
     public static let enableHeyLife = SettingChangeRequest(key: "voice.heyLife", value: .bool(true), confirmed: false)
 
+    /// Dictation back to its default, on the phone: cleared, never named, so any computer takes it.
+    public static let clearDictation = SettingChangeRequest(
+        key: PhoneSettingValues.Key.dictation, value: .null, confirmed: false)
+
     public struct Change: Encodable, Sendable, Equatable {
         public let key: String
         public let value: SettingValue
@@ -564,7 +568,7 @@ public struct SettingChangeRequest: Encodable, Sendable {
 /// The settings the phone itself carries out (`phone.*`); nil when Life holds no value.
 public struct PhoneSettingValues: Equatable, Sendable {
     public enum Appearance: String, Sendable { case auto, dark, light }
-    public enum Dictation: String, Sendable { case appleOnDevice = "apple", pairedHost = "host", remote = "remote" }
+    public enum Dictation: String, Sendable { case appleOnDevice = "phone", pairedHost = "host", remote = "remote" }
 
     public let appearance: Appearance?
     public let dictation: Dictation?

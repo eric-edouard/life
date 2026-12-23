@@ -35,7 +35,8 @@
   <!-- Grounded in Onboarding/OnboardingView.swift, Kit/Sources/LifeConnector/Onboarding.swift, DesignSystem/OnboardingBlocks.swift.
        Product: ../../product.md; decisions: ../philosophy.md (30 Nov). -->
   <script type="module">
-    import { QuestionBlock, TableBlock, SettingsAnswerBlock } from "../system/index.js";
+    import { QuestionBlock, SettingsAnswerBlock } from "../system/index.js";
+    import { TableBlock } from "./table.js";
     const into = (id, html) => { document.getElementById(id).innerHTML = html; };
 
     const action = (label) => QuestionBlock({answers:[label],recommended:label});

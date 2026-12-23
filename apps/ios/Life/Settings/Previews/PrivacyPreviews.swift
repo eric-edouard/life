@@ -77,7 +77,7 @@
                 row("reporting.diagnostics", "true"), row("reporting.analytics", "true"),
                 row("reporting.setup", isLong ? "true" : "false"),
                 row("voice.transcriber", isLong || hasEveryRecipient ? #""mai""# : "null"),
-                row("phone.dictation", #""apple""#),
+                row("phone.dictation", #""phone""#),
                 row("voice.heyLifeTranscriber", #""local""#), row("phone.siri", "true"),
                 row("personal.aboutMe", "false"), row("personal.personas", "true"),
                 row(

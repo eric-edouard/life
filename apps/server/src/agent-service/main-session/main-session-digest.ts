@@ -6,6 +6,7 @@ import {
   callOwnerSituation,
   callRunningMatters,
 } from "../../host/matters/running-matters-call";
+import { localDate } from "../../memory/time/zone-store";
 import type { Run } from "../runtimes/contract";
 import type { AgentService } from "../store/agent-service-writes";
 
@@ -45,7 +46,25 @@ const clipped = (text = "") =>
     ? `${sliceWellFormedOf(text, TEXT_CHARS - 1)}…`
     : text) || undefined;
 
-/** One matter's line; empty fields are left out, and a last step whose words may not be shown gives its day alone. Pure. */
+/** What last happened on it: its last finished step, or the newest words it rests on (`said`, by whom, as they were said) when they are newer; the day alone of anything newer still, or when neither may be shown. Pure. */
+const lastOf = (m: RunningMatter) => {
+  const { lastStep, lastWords } = m;
+  const lastDay = m.lastStepAt && localDate(m.lastStepAt);
+  if (lastWords && (!lastStep || lastWords.day > lastStep.day)) {
+    const { by = "sender not known", day, text } = lastWords;
+    return {
+      last: lastDay && lastDay > day ? lastDay : undefined,
+      said: `${day} ${by}: ${clipped(text)}`,
+    };
+  }
+  return {
+    last: lastStep
+      ? `${lastStep.day} ${clipped(lastStep.text)}`
+      : lastDay,
+  };
+};
+
+/** One matter's line; empty fields are left out. Pure. */
 export const digestLineOf = (m: RunningMatter): string =>
   JSON.stringify({
     id: m.id,
@@ -53,9 +72,7 @@ export const digestLineOf = (m: RunningMatter): string =>
     status: m.status,
     needsOwner: m.needsYou || undefined,
     next: clipped(m.nextStep?.text),
-    last: m.lastStep
-      ? `${m.lastStep.day} ${clipped(m.lastStep.text)}`
-      : m.lastStepAt?.slice(0, 10),
+    ...lastOf(m),
   });
 
 type Lines = ReadonlyMap<string, string>;

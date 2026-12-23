@@ -667,7 +667,7 @@ test("settings-host-words: Windows projects computer words while macOS keeps Mac
     "Your computer"
   );
   expect(JSON.stringify(windows)).not.toContain("your Mac");
-  expect(mac.macStepWords?.button).toContain("your Mac");
+  expect(mac.macStepWords?.button).toContain("your computer");
   expect(windows.macStepWords?.button).toContain("your computer");
   expect(windows.macSteps?.find((s) => s.id === "pair")?.canOpen).toBe(true);
   expect(

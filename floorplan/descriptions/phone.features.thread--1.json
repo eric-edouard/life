@@ -100,10 +100,6 @@
       "name": "Debug component preview",
       "description": "Shows one component full screen from a debug link, filled with the link's values or catalog samples."
     },
-    "apps/ios/Life/Blocks/DocumentBlock.swift": {
-      "name": "Invoice document block",
-      "description": "Shows a document such as an invoice in an answer, with title, lines and total."
-    },
     "apps/ios/Life/Blocks/PhraseBlock.swift": {
       "name": "Foreign phrase block",
       "description": "Shows a phrase that a tap speaks aloud in its language or enlarges to show someone."
@@ -119,26 +115,6 @@
     "apps/ios/Life/Blocks/RichVisualView.swift": {
       "name": "Sandboxed answer visual renderer",
       "description": "Shows HTML visuals from answers in an offline, locked-down web view, with cached heights and snapshots."
-    },
-    "apps/ios/Life/Blocks/TableBlock.swift": {
-      "name": "Answer table block",
-      "description": "Shows a table in an answer with muted column headings, rows and a total."
-    },
-    "apps/ios/Life/Blocks/TimelineBlock.swift": {
-      "name": "Timeline block",
-      "description": "Shows a chronology in an answer, oldest first, with dated events along a vertical line."
-    },
-    "apps/ios/Life/Blocks/TimelineDot.swift": {
-      "name": "Timeline event dot",
-      "description": "Shows each event's dot, styled by whether it succeeded, failed, was cancelled or is waiting."
-    },
-    "apps/ios/Life/Blocks/TimelineRow.swift": {
-      "name": "Timeline event row",
-      "description": "Shows one event's date, title and detail beside its dot."
-    },
-    "apps/ios/Life/Blocks/TimelineSegment.swift": {
-      "name": "Timeline connector line",
-      "description": "Shows the line between two events: solid, dashed for future ones or dotted for unknown gaps."
     },
     "apps/ios/Life/Blocks/WhichPersonBlock.swift": {
       "name": "Person disambiguation block",

@@ -28,7 +28,7 @@ import {
 } from "./mac-steps";
 import { readSettingsView } from "./settings-view";
 
-// Mac steps: the closed list, and "Waiting for your Mac" from the moment one opens until its status changes.
+// Mac steps: the closed list, and "Waiting for your computer" from the moment one opens until its status changes.
 
 test("every Mac step has its words and a pane to open, and each network has an installation step", () => {
   const steps = macStepsOf();

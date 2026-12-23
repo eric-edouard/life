@@ -2,13 +2,11 @@ import { describe, expect, it, mock, spyOn, test } from "bun:test";
 
 import type { Payment } from "../../payments/contract";
 import { PAYMENTS_FIXTURE } from "../../test-data/payments-fixture";
-import type { AnswerBlock } from "../../wire/answer-blocks";
-import { BLOCKS, parseBlock, valueProblemOf } from "../../wire/answer-blocks";
 import { defaultObserverReaders } from "../observer/matter-observer-readers";
 import { stayChunksOf } from "../people/places";
 import { readPaymentDays } from "./payments-read";
 
-// `read_payments` on a made-up money app: its ref and its per-category lines hold the catalog's example table.
+// `read_payments` on a made-up money app: its ref and its per-category lines hold the category totals.
 
 const paid = (id: string, category: string, eur: number): Payment => ({
   amount: -eur,
@@ -23,7 +21,7 @@ const paid = (id: string, category: string, eur: number): Payment => ({
   spending: true,
 });
 
-test("unnarrowed, it names its ref, and its per-category lines hold a spending table's values", async () => {
+test("unnarrowed, it names its ref, and its per-category lines hold each category's total and their sum", async () => {
   const backend = await import("../../payments/backend");
   const spy = spyOn(backend, "payments").mockReturnValue({
     ...PAYMENTS_FIXTURE,
@@ -36,11 +34,9 @@ test("unnarrowed, it names its ref, and its per-category lines hold a spending t
   });
   const text = await readPaymentDays({ from: "2026-11-01", to: "2026-11-30" });
   expect(text).toContain("(its ref: payments-days:2026-11-01/2026-11-30)");
-  const table = parseBlock({
-    json: JSON.stringify(BLOCKS.table.example),
-    kind: "table",
-  }) as AnswerBlock;
-  expect(valueProblemOf(table, text)).toBeUndefined();
+  for (const paidThere of ["183", "56", "239"]) {
+    expect(text).toContain(paidThere);
+  }
   expect(
     await readPaymentDays({ from: "2026-11-01", to: "2026-11-30", who: "x" })
   ).not.toContain("its ref");
