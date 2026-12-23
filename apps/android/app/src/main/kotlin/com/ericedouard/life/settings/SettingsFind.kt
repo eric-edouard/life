@@ -88,7 +88,7 @@ data class SettingsAsk(
         /** Life drafts the report as a card he sends himself: nothing goes from here. */
         val problemReport = SettingsAsk(
             "settings/privacy", listOf("Report to Life’s developer that sync keeps failing"), title = "Report a problem", prompt = "Report a problem",
-            lead = "Say what went wrong. Life writes a report to its developer, and you read it before you send it.", findsSettings = false,
+            lead = "Say what went wrong. Your words go to Ask Life’s AI, which writes the mail to Life’s developer. You read it before you send it.", findsSettings = false,
         )
 
         fun of(area: SettingsArea) = SettingsAsk(
