@@ -69,6 +69,21 @@ class SettingsAlertTest {
         assertEquals(listOf("backup", "power"), stopped.setup()!!.left.map { it.id })
     }
 
+    /** Settings shows each problem once and misses none, whatever he put away. */
+    @Test fun aFixNoAlertSaysIsStillListed() {
+        val refs = listOf(
+            "fix:broken/ai", "fix:broken/access", "fix:broken/backup", "fix:broken/google", "fix:signed-out/signal", "fix:broken/voice", "fix:phone-push/x",
+        )
+        assertEquals(refs, SettingsAlert.unsaid(refs, emptyList()))
+        val all = facts(
+            view(mapOf("backup" to "broken", "google" to "broken", "ai" to "broken")),
+            signal(), from("messages", "waiting_on_user", noAccess, "x"), from("ai", "broken"),
+        )
+        assertEquals(refs.takeLast(2), SettingsAlert.unsaid(refs, all.alerts()))
+        val putAway = SettingsReminders().putAway("backup", SettingsReminders.Choice.Never, now, java.time.ZoneId.of("UTC"))
+        assertEquals(listOf("backup"), all.needs(putAway, now).let { needs -> (needs.all - needs.alerts.toSet()).map { it.id } })
+    }
+
     @Test fun anAiUsedUpSaysUntilWhen() {
         val used = facts(view(usedPercent = 100.0)).alerts().single() as SettingsAlert.MemoryAiUsedUp
         assertEquals("Claude is used up until noon. Nothing new is added to your memory.", used.line(null, null) { "noon" })

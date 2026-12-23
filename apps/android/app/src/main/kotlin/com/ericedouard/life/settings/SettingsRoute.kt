@@ -85,17 +85,19 @@ private fun Home(app: App) {
             val view = model.view
             val facts = settingsFacts(app)
             val needs = needsNow(app, facts)
+            // Broken by its card in the thread, and by no alert here. What was said before the computer went away may no longer be so.
+            val page = app.thread.page.takeUnless { facts.isOutOfReach }
+            val broken = SettingsAlert.unsaid(page?.brokenSetup.orEmpty().map { it.ref }, needs.all).mapNotNull { page?.card(it) }
             if (needs.alerts.isNotEmpty() || needs.setup != null) {
                 NeedsHim(app, facts, needs)
-            } else {
+            } else if (broken.isEmpty()) {
                 val (calm, line) = facts.calm(needs, isReading)
                 BasicText(calm, Modifier.inset.padding(vertical = 8.dp).semantics { heading() }, style = title(Brand.current.ink))
                 line?.let { Said(it, isLarge = true) }
             }
-            // All that is broken, each opening its fix, and setup left to finish: the thread's one line leads here.
-            val page = app.thread.page
+            // The rest of what is broken, each opening its fix, and setup left to finish: the thread's one line leads here.
             Column(Modifier.inset, Arrangement.spacedBy(8.dp)) {
-                page?.brokenSetup.orEmpty().mapNotNull { page?.card(it.ref) }.forEach { CardRow(it, app.store.answers) { app.pages.open(CardPage(it.ref)) } }
+                broken.forEach { CardRow(it, app.store.answers) { app.pages.open(CardPage(it.ref)) } }
                 SetupRow(app.setup)
             }
             for (area in SettingsArea.entries) {

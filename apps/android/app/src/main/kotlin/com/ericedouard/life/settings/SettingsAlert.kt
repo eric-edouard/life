@@ -153,6 +153,22 @@ sealed class SettingsAlert(
             ) + signedOut + pendant + steps.map(::StepStopped)
         }
 
+        /** Of the cards asking for a fix, those none of `alerts` already says, so Settings shows each problem once and misses
+         * none (the iPhone's `SettingsAlert.unsaid`). */
+        fun unsaid(fixes: List<String>, alerts: List<SettingsAlert>): List<String> {
+            val said = alerts.map { it.id }
+            return fixes.filter { ref ->
+                val id = when {
+                    ref == "fix:broken/ai" -> MEMORY_AI
+                    ref == "fix:broken/access" -> AccessGone.id
+                    ref == "fix:broken/backup" -> BackupStopped.id
+                    ref.startsWith("fix:signed-out/") -> "network:${ref.removePrefix("fix:signed-out/")}"
+                    else -> "step:${ref.removePrefix("fix:broken/")}"
+                }
+                id !in said
+            }
+        }
+
         /** Used up is read from its own account; the rest from what it still lacks, once it has worked before. */
         private fun aiStop(on: List<Integration>, view: SettingsView, now: Long): SettingsAlert? {
             val memory = view.aiOverview?.memory
@@ -236,7 +252,7 @@ data class SettingsFacts(
         // Out of reach, its steps can't be finished nor known.
         val setup = if (isOutOfReach) null else SetupProgress.of(view, phone, all)?.takeIf { it.left.isNotEmpty() }
         return SettingsNeeds(
-            all.filter { !reminders.isAway(it.id, now) }, setup.takeIf { !reminders.isAway(SettingsReminders.SETUP, now) },
+            all, all.filter { !reminders.isAway(it.id, now) }, setup.takeIf { !reminders.isAway(SettingsReminders.SETUP, now) },
             isSettled = all.isEmpty() && setup == null,
         )
     }
@@ -307,6 +323,8 @@ data class SettingsFacts(
 
 /** Everything Settings' first screen says needs him, without what he put away. */
 data class SettingsNeeds(
+    /** Put away or not. */
+    val all: List<SettingsAlert>,
     val alerts: List<SettingsAlert>,
     /** Null: nothing left, not read yet, or put away. */
     val setup: SetupProgress?,
