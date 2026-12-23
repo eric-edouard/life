@@ -194,7 +194,13 @@ private fun Holder(app: App, matter: Matter) {
     // "Are you sure?" never comes back by itself.
     LaunchedEffect(canChange) { if (!canChange) closing = null }
     val problem = app.matters.problem(matter.id)
-    val says = if (isChanging) "Saving…" else if (mayHaveGone) "$problem It may have gone through. This page says so once your computer answers." else problem
+    val says = when {
+        isChanging -> "Saving…"
+        mayHaveGone -> "$problem It may have gone through. This page says so once your computer answers."
+        // He can tap again, knowing a slow one may still be running.
+        app.matters.isUnsettled(matter.id) -> "$problem Life may still be at it."
+        else -> problem
+    }
     says?.let { BasicText(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = small(if (isChanging) brand.muted else brand.flag)) }
     if (isOutOfReach && !isChanging && !matter.isClosed) BasicText("Your computer can’t be reached. You can change this once it’s back.", style = small(brand.muted))
     if (!canChange) return

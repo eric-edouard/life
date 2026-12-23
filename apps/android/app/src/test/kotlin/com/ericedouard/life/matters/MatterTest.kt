@@ -186,6 +186,26 @@ class MatterTest {
         }
     }
 
+    /** Life took it, and the page could not be read since: it never offers the old state's buttons. */
+    @Test fun aChangeThatWentIsNotOfferedAgainUntilItIsRead() = FakeLife().use { life ->
+        paired(life) { matters, _ ->
+            life.answer = { open }
+            matters.read(ID)
+            life.mcp = { exchange, body ->
+                if ("read_matter" in body) exchange.answer(502)
+                else exchange.answer(200, """{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"{\"done\":[]}"}]}}""")
+            }
+            matters.hold(ID, isHis = true)
+            until("its end") { !matters.isChanging(ID) }
+            assertTrue(matters.mayHaveGone(ID))
+            assertNotNull(matters.problem(ID))
+            life.mcp = null
+            life.answer = { his }
+            matters.read(ID)
+            assertEquals(null to false, matters.problem(ID) to matters.isUnsettled(ID))
+        }
+    }
+
     @Test fun aReadStartedBeforeANewerOneSaysNothing() = FakeLife().use { life ->
         paired(life) { matters, _ ->
             val asked = AtomicInteger()

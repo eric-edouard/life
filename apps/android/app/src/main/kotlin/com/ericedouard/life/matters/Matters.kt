@@ -19,7 +19,7 @@ class Matters(private val api: () -> LifeAPI?, private val scope: CoroutineScope
     private val changing = mutableStateMapOf<String, Any>()
     /** Why his last tap on one did not go through. */
     private val problems = mutableStateMapOf<String, String>()
-    /** His last tap on one whose answer was lost, until a read shows the matter as he asked or he taps again. */
+    /** His last tap on one whose answer, or the read after it, was lost, until a read shows the matter as he asked or he taps again. */
     private val lost = mutableStateMapOf<String, Lost>()
 
     /** `isSo`: the matter stands as he asked. `isRead`: it was read since. */
@@ -64,8 +64,14 @@ class Matters(private val api: () -> LifeAPI?, private val scope: CoroutineScope
             newest[id] = started
             if (error != null) problems[id] = error.reason
             if (error?.isLost == true) lost[id] = Lost(isSo)
-            read(id)
-            if (changing[id] === tap) changing -= id
+            val unread = read(id)
+            if (changing[id] !== tap) return@launch
+            // It went, and the page still shows the matter of before: not to be changed again until a read says.
+            if (error == null && unread != null) {
+                problems[id] = unread
+                lost[id] = Lost(isSo)
+            }
+            changing -= id
         }
     }
 
