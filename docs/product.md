@@ -75,12 +75,19 @@ that safe.
    Pairing checks the version on the current link. When an
    update applies, pairing waits for verification. A person can cancel before transfer or after a failure.
    Earlier audio syncs in the background. The person can finish setup without waiting for it.
-   Onboarding and Your voice explain that “Hey Life” requests can be answered after sync and transcription.
-   Instant feedback acknowledges detection on a connected phone. The answer comes later. Detection starts off until you choose instant feedback or turn it on in Settings.
-   Choosing instant feedback turns it on even after an earlier opt-out. Leaving setup preserves the current setting.
-   Saving three practice cues in one sample for future training is optional and separate.
-   Android’s recorder explains delayed replies. When Android supports phone detection, use the same choice in setup.
-   A confirmed profile immediately clears invitations for that computer, even if an earlier read finishes late. Below that state, the pendant's page shows where his sound is (pendant, phone, computer) with the one
+   “Hey Life” is one page in three places: a page of the phone's setup, a row on the Pendant page and a row in Settings →
+   Pendant. The row says where it stands (`HeyLifeSetup`) and opens the page at the step still missing: speech into words
+   at the computer, his voice, saying it once, then ready. A fact that wasn't read never makes a step. A pendant he paused
+   is no problem to solve. Without a pendant the page teaches his voice through the iPhone and ends there.
+   His voice: he reads a few lines, listens back, and **Only me** alone sends the sample to his computer. A pendant still
+   sending older recordings starts by itself after them, or he uses his iPhone at once. Saving with a pendant turns
+   detection on, even after an earlier opt-out, and the page says so before he does. Leaving changes nothing.
+   Trying it: the phone shows it heard him, then that Hey Life is ready. Whether the voice was his is his computer's to
+   say, a minute or more later: nobody waits for it, and “It’s you” or “Life wasn’t sure it’s you” shows only once it did.
+   After 20 seconds without hearing it the page says so. He can always go on.
+   Off, Life still hears “Hey Life” once the recording syncs, and answers later. Three practice cues for future training stay
+   optional and separate. Android’s recorder explains delayed replies. When Android supports phone detection, use the same
+   choice in setup. Below that state, the pendant's page shows where his sound is (pendant, phone, computer) with the one
    thing to say about it, then the last things heard, live: at most a day, about 40 turns. Words show as soon as they
    exist; a voice not listened to yet, a guess and a voice nobody knows each look like what they are, and nothing unknown
    is said as fine. These few are the only fixed points; everything else Life brings up.
@@ -361,7 +368,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   or unreadable is never asked. Scanning the code pairs at once on a phone without Life; a link opened from elsewhere is
   shown first.
 - **Later** leaves a page for the end, never for good. Closing the app comes back to the same page. The day plays once at
-  the end, each moment lit or dim, with **Set this up** on what is off. While the computer hasn't answered, setup can't
+  the end, each moment lit or dim, with **Set this up** on what is off and **Open Life** always in the same place under it. While the computer hasn't answered, setup can't
   end: **Open Life, finish later** sets it aside until the next launch. A phone that finished setup never sees it
   again, unless it is paired with another computer.
 - What only the computer can do opens there from the phone, which says what to do and moves on by itself. Once a phone
@@ -618,7 +625,7 @@ What stopped working and needs him is one card with a red "!", in place of the t
 
 An automation level sets four settings at once and says what moved, with Undo; Life refuses an Undo when his settings changed since, and says so. His own mix of the four reads Custom.
 
-Settings → Pendant → More → Voice recognition draws his voice: one ray for each sample his computer holds, around a round key. A clip that may be him plays from the key, the rays moving and its words lit as they are said; "That's me" adds a ray once his computer counts it, "Not me" only puts the clip away. Recording happens on the same page: the rays follow the microphone, he stops after 10 seconds or more (it stops by itself at 20), hears it back, and only "That's me" sends it to his computer. With no sample it says "Read a few lines, and Life knows you" and shows the lines. What his computer hasn't said reads Unknown, never zero. Under it: Hey Life, Speech to text, recording with the pendant and practising "Hey Life". Still under Reduce Motion.
+Settings → Pendant → More → Voice recognition draws his voice: one ray for each sample his computer holds, around a round key. A clip that may be him plays from the key, the rays moving and its words lit as they are said; "That's me" adds a ray once his computer counts it, "Not me" only puts the clip away. Recording happens on the same page: the rays follow the microphone, he stops after 10 seconds or more (it stops by itself at 20), hears it back, and only "That's me" sends it to his computer. With no sample it says "Read a few lines, and Life knows you" and shows the lines. What his computer hasn't said reads Unknown, never zero. Under it: Hey Life, Speech to text, and recording with the pendant and practising "Hey Life", both on Hey Life's own page. Still under Reduce Motion.
 
 A line in his own words opens as he said it, with how Life understands it. Save changes it, Remove deletes it. An edit of a line Life acts on by code (a quiet time, an alert) goes to Ask Life, which reads the new words. Automation → More → Earlier instructions shows earlier wording and asks before replacing the current version. An expired one restored without an end date stays active.
 

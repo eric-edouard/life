@@ -145,12 +145,12 @@ the **L** menu.
 
 You can also do it from your phone. Recording a phrase there needs local speech: its check that only one person
 speaks uses the local models.
-Once local speech is ready, open **Settings → Pendant → More → Voice recognition** on the paired iPhone.
-Choose **Start with pendant** and wait for **Speak now**, or record on the iPhone. Read the phrase alone,
-listen back, confirm it’s just you and save. Life keeps a voice reference on the PC.
+Once local speech is ready, open **Settings → Pendant → Hey Life** on the paired iPhone.
+Tap **Start reading** and read the lines alone, into your pendant or your iPhone. Listen back, then tap **Only me** to
+save. Life keeps a voice reference on the PC.
 
 You can then say **Hey Life** three times, once at each prompt. Saving this second recording keeps the clip on the PC for
-future training. You can skip it or return to **Your voice** later. Saving a clip doesn’t switch models.
+future training. You can skip it or return to **Hey Life** later. Saving a clip doesn’t switch models.
 Voice enrollment works independently. No install provisions the offline training inputs today (the
 cached standard encoder, room and noise pools, packed public “Hey Life” phrase set and local public
 background speech). An unprovisioned PC runs no training and downloads no training assets; training

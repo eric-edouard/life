@@ -180,7 +180,9 @@ Each is one PR that lands alone.
   go. Product doc lands here. Decided while building: no microphone page (iPhone asks when it is first used); no plate
   page, since the thread asks the interview right after; a scanned code pairs at once on a phone without Life, a link from
   elsewhere is confirmed; an unanswering computer sets the walk aside until the next launch, never ends it.
-- [ ] Hey Life · D02: the one flow, in the walk, the Pendant screen and Settings.
+- [ ] Hey Life · D02 (branch `t3/hey-life-one-flow`, written, not compiled yet): the one flow, in the walk, the Pendant screen
+  and Settings. Decided while building: the page never waits for "was it you", since the computer says so a minute or
+  more later; "Ready" turns into "It's you" or "Life wasn't sure" when its count moves.
 - [ ] Chats · D03: power 1's computer half landed (#4971, `d000fbf56d`); left: power 2, and the number filled in.
 - [ ] Fewer trips to the computer · D04: powers 3 and 6.
 - [ ] Sign in on the phone · D05: power 5, after its proof.
