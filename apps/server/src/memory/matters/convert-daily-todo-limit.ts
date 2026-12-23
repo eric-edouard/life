@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 import { clock } from "../../core/clock";
 import { digest } from "../../core/hash";
@@ -8,6 +8,7 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { LedgerEntry } from "../../records/ledger-entry";
 import { commitMemory } from "../store/commit-memory";
+import { LEDGER } from "../store/memory-paths";
 import {
   INSTRUCTIONS_FILE,
   MOST_SAID,
@@ -21,7 +22,7 @@ import {
 // the line's id comes from the limit, and one already there is never appended twice. Once the line is on disk nothing here
 // may stop a start.
 
-const LEDGER_FILE = "ledger.jsonl";
+const LEDGER_FILE = basename(LEDGER);
 
 /** Whole lines only: an append cut anywhere, even just before its newline, is not there yet, and `appendJsonl` sets it aside. */
 const linesOf = (file: string) =>
