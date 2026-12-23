@@ -14,7 +14,8 @@ interface OmiRing {
  * READ only once that is answered.
  *
  * A ring without an id (before custody firmware, `docs/voice/research/omi.md`) frees a record as soon as Bluetooth delivered it, a
- * risk the owner accepted: a small window bounds what a phone that dies can lose. One with an id frees only on
+ * risk the owner accepted. Its window is no smaller for it: such an Omi may drop its audio while a phone holds it, so each
+ * stop costs speech at every copy, against a phone that rarely dies in one. One with an id frees only on
  * ADVANCE_ID, which names the ring, and refuses if it was cleared since.
  *
  * Pages are `PendantStore.lifeBase` + the ring number. A new ring id, a write number at or below what the phone holds,
@@ -40,13 +41,12 @@ class RingDrain(
             if (isAnother || info.startsNewLife(store.lastSeq, store.ringId)) store.newLife(omi, info.ringId)
             else if (store.lifeOmi == null) store.lifeOmi = omi
         }
-        val window = if (info.ringId != null) WINDOW else WINDOW_FREED_ON_DELIVERY
         var next = info.read
         var stored = 0
         try {
             while (next < info.write) {
                 if (!outbox.hasRoom()) throw PhoneFull()
-                val read = read(next, minOf(window, info.write - next).toInt())
+                val read = read(next, minOf(WINDOW, info.write - next).toInt())
                 stored += read.stored
                 next = read.advanceTo ?: throw ProtocolException("nothing came from $next")
                 // Cleared since INFO: the next drain meets the new ring.
@@ -124,8 +124,6 @@ class RingDrain(
     }
 
     companion object {
-        /** Omi's own first window size (`ring_protocol.dart`), as the iPhone's `OmiWindow`: 16 kB. */
-        const val WINDOW_FREED_ON_DELIVERY = 36L
         const val WINDOW = 500L
         const val INFO_TRIES = 3
         private const val FLUSH_MILLIS = 1_000L

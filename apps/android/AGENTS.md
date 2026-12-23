@@ -81,7 +81,7 @@ One package per feature under `com.ericedouard.life`, so a feature is added as f
 - `RingDrain` copies window after window from the ring's oldest record, and frees (the ACK) only up to `DrainedRun.advanceTo`: one
   past the run of records the outbox fsync'd from the window's start, never across a hole, as ADVANCE_ID with the ring's id
   when INFO names one. The next window waits for the ACK. CLEAR is not representable. A ring without an id frees records on
-  delivery anyway (the owner accepted that risk): small windows bound it. `FakeOmi` is the firmware's side in tests.
+  delivery anyway (the owner accepted that risk); its windows stay as large, for each stop lengthens a copy during which it may drop audio. `FakeOmi` is the firmware's side in tests.
 - INFO answered "storage not ready" is asked again, then said on screen: restarting the Omi is what fixes it (#4635).
 - `Outbox` (one per process, `Store.outbox`) knows every record it holds: one that comes again is not written twice, one that comes back with
   other bytes is a cleared ring, and `count` counts each page once. Its files hold one upload's worth and go once the

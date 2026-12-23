@@ -61,6 +61,8 @@ class SyncService : Service() {
         } catch (_: ForegroundServiceStartNotAllowedException) { // Restarted by Android out of the background.
             return stop()
         }
+        // Android may start it again after he turned sync off: never past his word.
+        if (!Store.of(this).pendant.isSyncOn) return stop()
         if (running == null) {
             running = scope.launch {
                 val store = Store.of(this@SyncService)

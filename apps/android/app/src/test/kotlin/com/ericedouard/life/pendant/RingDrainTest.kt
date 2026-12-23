@@ -46,13 +46,13 @@ class RingDrainTest {
         assertEquals("files of one upload each", listOf(500, 500, 200), outbox.files().map { Outbox.records(it).count() })
     }
 
-    @Test fun aRingThatFreesOnDeliveryIsReadInSmallWindowsAndLetGo() {
-        val omi = FakeOmi().apply { record(80) }
+    @Test fun aRingThatFreesOnDeliveryIsReadInFewWindowsAndLetGo() {
+        val omi = FakeOmi().apply { record(1200) }
         val stored = mutableListOf<Long>()
         omi.before = { if (it is OmiCommand.Read) stored += outbox.count }
-        assertEquals(RingDrain.Drained(80, recordsWhileHeld = false), drain(omi))
-        assertEquals("the next window only once the last is stored", listOf(0L, 36L, 72L), stored)
-        assertEquals(80, waiting().size)
+        assertEquals(RingDrain.Drained(1200, recordsWhileHeld = false), drain(omi))
+        assertEquals("each stop loses speech; the next window only once the last is stored", listOf(0L, 500L, 1000L), stored)
+        assertEquals(1200, waiting().size)
     }
 
     /** An id alone doesn't say the Omi records while a phone holds it. */

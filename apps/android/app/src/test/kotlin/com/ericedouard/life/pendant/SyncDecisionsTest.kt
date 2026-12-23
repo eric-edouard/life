@@ -29,6 +29,14 @@ class SyncDecisionsTest {
         assertEquals(ExistingWorkPolicy.KEEP, UploadWorker.policy(now = false, isUploading = false))
     }
 
+    @Test fun anUploadGoesOnlyWhileSyncIsOnAndWaitsForAPairingItCannotRead() {
+        fun turn(isSyncOn: Boolean = true, isPaired: Boolean = false, isUnread: Boolean = false) = UploadWorker.turn(isSyncOn, isPaired, isUnread)
+        assertEquals(UploadWorker.Turn.Send, turn(isPaired = true))
+        assertEquals("sync went off since", UploadWorker.Turn.Nothing, turn(isSyncOn = false, isPaired = true))
+        assertEquals(UploadWorker.Turn.Later, turn(isUnread = true))
+        assertEquals("pairing starts one", UploadWorker.Turn.Nothing, turn())
+    }
+
     @Test fun onlyAPendantThatIsHereStartsSync() {
         assertTrue(PendantPresence.isHere(DevicePresenceEvent.EVENT_BLE_APPEARED))
         assertTrue(PendantPresence.isHere(DevicePresenceEvent.EVENT_BT_CONNECTED))
