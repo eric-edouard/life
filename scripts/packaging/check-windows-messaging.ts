@@ -13,6 +13,7 @@ import {
 } from "node:fs";
 import { join, resolve } from "node:path";
 
+import { stringify } from "yaml";
 import { z } from "zod";
 
 import { NETWORKS } from "../../apps/server/src/sources/shared/networks";
@@ -397,7 +398,8 @@ for (const [i, network] of names.filter((n) => n !== FIRST).entries()) {
           api_hash: "0123456789abcdef0123456789abcdef",
           api_id: 12_345,
         };
-        writeFileSync(configPath(network), Bun.YAML.stringify(config));
+        // Written as Life writes it: the bridges can't read YAML on one line.
+        writeFileSync(configPath(network), stringify(config));
         await lifeOk(["bridge", "restart"], 2 * MIN);
       }
       const found = await until(`${network}'s bridge`, MIN, async () => ({
@@ -601,7 +603,8 @@ await check(
       `@${registration.sender_localpart}:life.local`,
       "POST",
       "/createRoom",
-      { invite: [friendId, OWNER], name: "Made-up friend" }
+      // Open to the friend rather than inviting them: the bridge turns down an invite of a contact it doesn't know.
+      { invite: [OWNER], name: "Made-up friend", preset: "public_chat" }
     );
     const at = `/rooms/${encodeURIComponent(room)}`;
     await as(Done, friendId, "POST", `${at}/join`, {});

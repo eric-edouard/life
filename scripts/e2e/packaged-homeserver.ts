@@ -61,9 +61,8 @@ try {
     homeserverInstallStepsOf,
     runInstallStep,
   } = await import("../../apps/server/src/host/bridges/bridges");
-  const { execOk, untilAnswers } = await import(
-    "../../apps/server/src/core/proc"
-  );
+  const { execOk, untilAnswers } =
+    await import("../../apps/server/src/core/proc");
   const dir = dirname(HOMESERVER_YAML);
   if (!dir.startsWith(root)) {
     throw new Error(`refusing to install into ${dir}`);

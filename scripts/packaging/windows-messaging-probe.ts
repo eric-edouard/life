@@ -385,11 +385,18 @@ export async function tray(action: string, target: string) {
 /** Quit from the tray, as a person does; whatever outlives it is named, then ended so the next checks start clean. */
 export async function quitLife() {
   try {
-    await tray("open-tray-item", "Quit Life");
+    // The tray ends while it answers this click, which can fail the call: what counts is what still runs after it.
+    const clicked = await tray("open-tray-item", "Quit Life").then(
+      () => undefined,
+      (error: unknown) => error
+    );
     await until("every process of Life to end", MIN, async () => {
       const still = await left();
       if (still.length > 0) {
-        throw new Error(still.map((p) => `${p.name} ${p.pid}`).join(", "));
+        const why = clicked instanceof Error ? `; ${clicked.message}` : "";
+        throw new Error(
+          `${still.map((p) => `${p.name} ${p.pid}`).join(", ")}${why}`
+        );
       }
       return true;
     });
@@ -406,7 +413,8 @@ const Config = z.looseObject({
     username_template: z.string(),
   }),
   bridge: z.looseObject({ command_prefix: z.string() }),
-  network: z.looseObject({}),
+  // LINE's has no settings of its own.
+  network: z.looseObject({}).nullish(),
   provisioning: z.looseObject({ shared_secret: z.string() }),
 });
 const Registration = z.object({

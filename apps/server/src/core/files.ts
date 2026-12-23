@@ -63,6 +63,25 @@ export function whileBusy(act: () => void): void {
   }
 }
 
+/** `whileBusy` for a program that is still ending: Windows holds its files until it is gone, which takes seconds on a busy PC. */
+export async function onceReleased(
+  act: () => void,
+  ms = 15_000
+): Promise<void> {
+  const end = performance.now() + ms;
+  for (;;) {
+    try {
+      act();
+      return;
+    } catch (error) {
+      if (performance.now() >= end || !isWindowsRenameBusy(error)) {
+        throw error;
+      }
+    }
+    await Bun.sleep(100);
+  }
+}
+
 /** Atomic copy, using clone-on-write when supported; interruption leaves the previous destination. */
 export function cloneFileAtomically(from: string, to: string) {
   mkdirSync(dirname(to), { recursive: true });

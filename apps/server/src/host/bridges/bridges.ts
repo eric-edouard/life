@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { stringify } from "yaml";
 
 import { forgetCached } from "../../core/cached";
-import { whileBusy } from "../../core/files";
+import { onceReleased } from "../../core/files";
 import { oneAtATimeAcross } from "../../core/lock";
 import { log } from "../../core/log";
 import { LIFE_CODE_DIR, LIFE_STATE_DIR } from "../../core/paths";
@@ -300,22 +300,43 @@ export interface EnsureBridgeOptions {
   signal?: AbortSignal;
 }
 
+/** Waits for the homeserver. An answer it would never give is another program's on its port: said so, never taken for it. */
+export async function untilHomeserverAnswers(
+  signal?: AbortSignal,
+  { ms, url = HOMESERVER_URL }: { ms?: number; url?: string } = {}
+): Promise<void> {
+  const port = { isTaken: false };
+  try {
+    await untilAnswers(
+      async () => {
+        const { ok } = await fetch(`${url}/_matrix/client/versions`, {
+          signal,
+        });
+        port.isTaken = !ok;
+        return ok || undefined;
+      },
+      "the homeserver",
+      ms,
+      undefined,
+      signal
+    );
+  } catch (error) {
+    if (port.isTaken && !isAbortError(error)) {
+      throw notDone(
+        `another program on your computer uses port ${PORT}, which Life's messaging needs. Close that program and try again.`
+      );
+    }
+    throw error;
+  }
+}
+
 /** (Re)starts the one job, so it runs what is added now, and waits for the homeserver. */
 export async function restartBridges(signal?: AbortSignal): Promise<void> {
   if (signal?.aborted === true) {
     throw abortError();
   }
   await keepRunning("bridges", BRIDGES, BRIDGES_JOB, signal);
-  await untilAnswers(
-    () =>
-      fetch(`${HOMESERVER_URL}/_matrix/client/versions`, { signal }).then(
-        () => true
-      ),
-    "the homeserver",
-    undefined,
-    undefined,
-    signal
-  );
+  await untilHomeserverAnswers(signal);
 }
 
 /**
@@ -610,7 +631,7 @@ export async function removeBridge(
   if (isServed) {
     await restart();
   }
-  whileBusy(() =>
+  await onceReleased(() =>
     rmSync(join(BRIDGES, n.name), { force: true, recursive: true })
   );
 }

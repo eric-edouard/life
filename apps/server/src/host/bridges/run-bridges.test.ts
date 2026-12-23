@@ -11,7 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-import { whileBusy } from "../../core/files";
+import { onceReleased, whileBusy } from "../../core/files";
 import { releasePath, takeOwned } from "../../core/lock";
 import { MACHINE_DIR, WINDOWS } from "../../core/platform";
 import { matrixService } from "../../sources/matrix/matrix-service";
@@ -23,7 +23,13 @@ import {
 } from "../platform/bridge-restart";
 import { hostPlatformFor } from "../platform/host-platform";
 import { bridgeProgram, HOMESERVER_PYTHON } from "./bridge-programs";
-import { HOMESERVER_YAML, isAdded, placeBridge, removeBridge } from "./bridges";
+import {
+  HOMESERVER_YAML,
+  isAdded,
+  placeBridge,
+  removeBridge,
+  untilHomeserverAnswers,
+} from "./bridges";
 import { runBridges } from "./run-bridges";
 
 const { BRIDGES } = matrixService;
@@ -222,6 +228,50 @@ test("a file another process has open is tried again, any other failure is not",
   const full = refusing("ENOSPC", 1);
   expect(() => whileBusy(full.act)).toThrow("ENOSPC");
   expect(full.tries()).toBe(1);
+});
+
+test("the folder of a program still ending is tried until it lets go, for a bounded time", async () => {
+  const busy = () =>
+    Object.assign(new Error("EBUSY: resource busy or locked"), {
+      code: "EBUSY",
+    });
+  let tries = 0;
+  // More tries than `whileBusy` makes: a stopped bridge kept its folder longer than that on Windows.
+  await onceReleased(() => {
+    tries += 1;
+    if (tries < 8) {
+      throw busy();
+    }
+  });
+  expect(tries).toBe(8);
+  await expect(
+    onceReleased(() => {
+      throw busy();
+    }, 1)
+  ).rejects.toThrow("EBUSY");
+});
+
+test("another program on the homeserver's port is named, never taken for it", async () => {
+  let status = 404;
+  const other = Bun.serve({
+    fetch: () => new Response("another program", { status }),
+    hostname: "127.0.0.1",
+    port: 0,
+  });
+  const url = `http://127.0.0.1:${other.port}`;
+  try {
+    await expect(
+      untilHomeserverAnswers(undefined, { ms: 1, url })
+    ).rejects.toThrow("port 8008");
+    status = 200;
+    await untilHomeserverAnswers(undefined, { ms: 1, url });
+  } finally {
+    await other.stop(true);
+  }
+  // Nothing there at all is no other program.
+  await expect(
+    untilHomeserverAnswers(undefined, { ms: 1, url })
+  ).rejects.toThrow("the homeserver isn't answering");
 });
 
 test("a restart is a new stamp, done once the runner says it back", async () => {
