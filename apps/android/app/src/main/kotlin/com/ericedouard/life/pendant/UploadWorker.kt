@@ -25,13 +25,13 @@ class UploadWorker(context: Context, parameters: WorkerParameters) : CoroutineWo
         val pairing = store.pairing.pairing
         val turn = turn(store.pendant.isSyncOn, isPaired = pairing != null, isUnread = Half.Voice in store.pairing.status.value.unread)
         if (turn != Turn.Send || pairing == null) return if (turn == Turn.Later) Result.retry() else Result.success()
+        val clock = LimitlessClock(store.pendant)
         store.pendant.change { it.copy(isUploading = true) }
         val upload = try {
             attempt {
                 Uploader(
                     pairing, store.outbox, applicationContext.cacheDir, AppMacLink.of(applicationContext).client(pairing.macLink),
-                LimitlessClock(store.pendant),
-                    store.pendant::rebandFrom,
+                    clock, store.pendant::rebandFrom,
                 ).upload()
             }
         } finally {
@@ -42,7 +42,7 @@ class UploadWorker(context: Context, parameters: WorkerParameters) : CoroutineWo
             it.copy(
                 lastUpload = store.pendant.lastUpload.takeIf { t -> t > 0 },
                 uploadError = upload.exceptionOrNull()?.let { e -> e.message ?: "The upload failed" },
-                queued = store.outbox.count,
+                queued = store.outbox.count, awaitsNextPage = upload.isSuccess && store.outbox.files().any(clock::holdsBack),
             )
         }
         if (upload.isSuccess) Result.success() else Result.retry()

@@ -20,7 +20,7 @@ class LimitlessCopiesTest {
 
     private val store = PendantStore(FakePreferences())
     private var diskFull = false
-    private val outbox by lazy { Outbox(folder.root) { _, out -> if (diskFull) throw IOException("No space left") else out.fd.sync() } }
+    private val outbox by lazy { Outbox(folder.root) { _, channel -> if (diskFull) throw IOException("No space left") else channel.force(true) } }
     private val shade = PendantAlertsTest.Shade()
     private val alerts = PendantAlerts(FakePreferences(), shade, { true }, { PendantKind.Limitless }, { clock }) { PhoneSettings() }
     private var clock = 1_800_000_000_000L
@@ -198,7 +198,8 @@ class LimitlessCopiesTest {
     /** Started again away from the phone: its pages carry no time until the clock is set, and the first page after it times them all. */
     @Test fun pagesFromBeforeItsClockWasSetAreTimedByTheFirstOneAfter() {
         val pendant = FakeLimitless().apply { seal(3) { limitlessPage(it, openedAt = it * 1_000) } }
-        val clock = LimitlessClock(store)
+        store.recorder = "A"
+        val clock = LimitlessClock(store) { RECORDED_AT }
         fun timed() = outbox.files().flatMap { Outbox.records(it) }.map { (page, raw) -> clock.openedAt(page, LimitlessPage(raw)) }
         link(pendant) {
             until { settled == 1 }

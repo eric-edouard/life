@@ -206,12 +206,12 @@ more case of `App.openRef`.
   held through purple erases itself. An Omi never says it paused or stopped: those alerts are the Limitless Pendant's.
 - The Limitless Pendant is a second `serve` for `LinkKeeper` (`LimitlessCopies`), never a second service. `Limitless.kt` ports the iPhone's
   `PendantProtocol` on its fixtures; a command that erases, resets or unpairs is not representable. Its link is held for good: the clock is
-  set, its pages asked for once, and each new one comes by itself. One is freed only once fsync'd here, every 25 pages and at
-  each look, never across a hole: a missing page is asked for once more, then the link starts over. A page nobody can read is kept, uploaded and
+  set, its pages asked for once, and each new one comes by itself. One is freed only once fsync'd here (files found at a start
+  are forced to disk first: a killed app may have left them in memory), every 25 pages and at each look, never across a hole: a missing page is asked for once more, then the link starts over. A page nobody can read is kept, uploaded and
   freed like any other; the server marks the gap.
 - Its source is `android-limitless`, on the shared timeline. Its outbox entries carry a length, for its pages vary. Each page goes up with the time it
   opened (`startMs`): its uptime plus the offset of the first page opened after this phone set its clock (`LimitlessClock`). Until that page
-  comes, those of the same start wait (`isAwaited`): the server keeps the first copy it gets. Other bytes at a page held here, or another
+  comes, those of the same start wait while this phone still holds that Pendant (`isAwaited`), and the page says why: the server keeps the first copy it gets. Other bytes at a page held here, or another
   flash identity in its device info, start a new flash life.
 - It takes one Bluetooth bond at a time: `BondLost` when this phone has none, `NoAnswer` when another device holds it.
 - Android gets no push yet (Life's pushes go through Apple). Every few minutes the service reads his thread and posts one

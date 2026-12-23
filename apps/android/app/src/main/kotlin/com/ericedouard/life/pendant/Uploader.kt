@@ -45,7 +45,7 @@ class Uploader(
         var uploaded = false
         var rebands = 0
         while (true) {
-            val file = outbox.files().firstOrNull { !isUnplaced(it) } ?: return uploaded
+            val file = outbox.files().firstOrNull { !clock.holdsBack(it) } ?: return uploaded
             try {
                 for (batch in batches(Outbox.records(file))) {
                     currentCoroutineContext().ensureActive()
@@ -69,11 +69,6 @@ class Uploader(
             }
         }
     }
-
-    /** The Pendant started again since its clock was last set, so its pages don't say when they were recorded. The first
-     * page of the clock this phone set does, for all of them, and the server keeps what a page is first sent with. */
-    private fun isUnplaced(file: File) =
-        Outbox.sourceOf(file) == LIMITLESS_SOURCE && Outbox.records(file).any { (page, raw) -> clock.isAwaited(page, LimitlessPage(raw)) }
 
     private fun send(source: String, batch: List<Pair<Long, ByteArray>>) {
         val bytes = concat(batch)

@@ -21,7 +21,7 @@ import java.nio.file.StandardOpenOption
  *
  * One per process (`Store.outbox`): the drain appends while the upload sends, each under this object's lock.
  */
-class Outbox(dir: File, private val sync: (File, FileOutputStream) -> Unit = { _, out -> out.fd.sync() }) {
+class Outbox(dir: File, private val sync: (File, FileChannel) -> Unit = { _, channel -> channel.force(true) }) {
     private val dir = File(dir, "outbox").apply { mkdirs() }
 
     init {
@@ -48,6 +48,9 @@ class Outbox(dir: File, private val sync: (File, FileOutputStream) -> Unit = { _
 
     /** Where every stored record is, read from the files once and kept since. */
     private var runs: MutableList<Run>? = null
+
+    /** Every file `runs` was read from is on the disk itself: one written before the app was killed may not be, though it reads whole. */
+    private var isForced = false
 
     /** The file a drain still writes to: never sent before it is closed. */
     private var open: File? = null
@@ -88,6 +91,7 @@ class Outbox(dir: File, private val sync: (File, FileOutputStream) -> Unit = { _
             // Throws rather than leave the old numbers in place (a conflict found again would take band after band).
             Files.move(next.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
             runs = null
+            isForced = false
         }
     }
 
@@ -97,6 +101,7 @@ class Outbox(dir: File, private val sync: (File, FileOutputStream) -> Unit = { _
      * written again: a drain that broke off, or a disk that filled, sends the same records twice.
      */
     @Synchronized fun append(source: String, records: List<Pair<Long, ByteArray>>): Int {
+        force()
         if (open?.let(::sourceOf) != source) open = null
         val fresh = mutableListOf<Pair<Long, ByteArray>>()
         var durable = 0
@@ -121,10 +126,21 @@ class Outbox(dir: File, private val sync: (File, FileOutputStream) -> Unit = { _
         open = null
     }
 
+    /** Before a record found in a file counts as durable. */
+    private fun force() {
+        if (isForced) return
+        for (file in all()) FileChannel.open(file.toPath(), StandardOpenOption.READ).use { sync(file, it) }
+        forceDirectory()
+        isForced = true
+    }
+
+    /** The files' entries, as durable as what is in them. */
+    private fun forceDirectory() = FileChannel.open(dir.toPath(), StandardOpenOption.READ).use { it.force(true) }
+
     private fun store(source: String, records: List<Pair<Long, ByteArray>>) {
         val target = open ?: newFile(source).also {
-            // The new file's entry is durable too before anything in it is freed on the pendant.
-            FileChannel.open(dir.toPath(), StandardOpenOption.READ).use { d -> d.force(true) }
+            // Before anything in it is freed on the pendant.
+            forceDirectory()
             open = it
             openCount = 0
         }
@@ -193,7 +209,7 @@ class Outbox(dir: File, private val sync: (File, FileOutputStream) -> Unit = { _
                 buffered.write(record)
             }
             buffered.flush()
-            sync(target, out)
+            sync(target, out.channel)
         }
 
     companion object {

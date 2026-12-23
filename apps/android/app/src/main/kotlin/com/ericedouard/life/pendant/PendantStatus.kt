@@ -71,6 +71,8 @@ data class PendantStatus(
     val isUploading: Boolean = false,
     /** Records on this phone and not yet on his computer. */
     val queued: Long = 0,
+    /** Some of them can't go before the pendant's next page says when they were recorded (`LimitlessClock.holdsBack`). */
+    val awaitsNextPage: Boolean = false,
     /** How much one record holds: an Omi's always, a Limitless page on average. */
     val recordMillis: Long = OmiRecord.MILLIS,
 ) {
