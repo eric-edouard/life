@@ -113,6 +113,13 @@ public final class TabbedPages<Page: TabbedPage> {
         selectedTab == tab && modals.isEmpty && pages(in: tab).last?.id == page
     }
 
+    /// Whether nothing covers the Settings page `path`, for a page that is itself the top layer (`isTopLayer`): no modal,
+    /// or only the Settings sheet showing it.
+    public func isUncovered(_ path: SettingsPath) -> Bool {
+        guard let top = modals.last else { return true }
+        return top.what.modalNavigation == .settings && settingsPath.last == path
+    }
+
     /// Which tabs show: where the system's bar would sit at the bottom (no tab side bar, no side rail) Life's own, hidden
     /// while he types (the keyboard up, or the field focused with no software keyboard: the field takes the room) or
     /// while the selected tab's top page hides them; elsewhere the system's, which a page hides itself.

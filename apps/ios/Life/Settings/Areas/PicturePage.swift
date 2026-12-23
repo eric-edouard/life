@@ -270,7 +270,7 @@ extension View {
     func standsInPair() -> some View { layoutValue(key: StandsInPair.self, value: true) }
 }
 
-private struct StandsInPair: LayoutValueKey {
+nonisolated private struct StandsInPair: LayoutValueKey {
     static let defaultValue = false
 }
 

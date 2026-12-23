@@ -181,6 +181,9 @@ struct AmountField: View {
 
 #if DEBUG
     #Preview("Normal") { AIPreview.page(.normal) { SpendingLimitPage(spending: AIPreview.spending) } }
+    #Preview("Spending limit, Duo sideways", traits: .fixedLayout(width: 852, height: 786)) {
+        AIPreview.page(.normal) { SpendingLimitPage(spending: AIPreview.spending) }
+    }
     #Preview("Unknown") { AIPreview.page(.unknown) { SpendingLimitPage() } }
     #Preview("Not read yet") { AIPreview.page(.empty) { SpendingLimitPage() } }
 #endif

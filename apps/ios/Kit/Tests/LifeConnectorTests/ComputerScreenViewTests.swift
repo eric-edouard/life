@@ -16,10 +16,30 @@ final class FakeComputer: Sendable {
         var isHeld = false
         var held: [CheckedContinuation<Void, Never>] = []
         var closed = 0
+        /// Answers for the next stills, one each; none left is the first picture again. Nil: the link dropped.
+        var stills: [ComputerScreen.Still?] = []
+        var stillsAsked = 0
+        var stillsAtOnce = 0
+        var mostStillsAtOnce = 0
     }
     private let state = Mutex(State())
 
     var batches: [[String: any Sendable]] { state.withLock { $0.batches } }
+    var stillsAsked: Int { state.withLock { $0.stillsAsked } }
+    var mostStillsAtOnce: Int { state.withLock { $0.mostStillsAtOnce } }
+    func answerStills(_ stills: [ComputerScreen.Still?]) { state.withLock { $0.stills = stills } }
+    func still() async throws -> ComputerScreen.Still {
+        let still = state.withLock { state -> ComputerScreen.Still? in
+            state.stillsAsked += 1
+            state.stillsAtOnce += 1
+            state.mostStillsAtOnce = max(state.mostStillsAtOnce, state.stillsAtOnce)
+            return state.stills.isEmpty ? .picture(Data([1])) : state.stills.removeFirst()
+        }
+        await Task.yield()
+        state.withLock { $0.stillsAtOnce -= 1 }
+        guard let still else { throw MCPError.streamDropped }
+        return still
+    }
     var viewCount: Int { state.withLock { $0.views.count } }
 
     func view(_ hear: @escaping @Sendable (ComputerScreen.Heard) -> Void) async throws {

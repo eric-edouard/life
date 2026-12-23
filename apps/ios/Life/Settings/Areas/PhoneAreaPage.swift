@@ -109,6 +109,9 @@ private struct PhoneLookPicture: View {
 
 #if DEBUG
     #Preview("Phone") { PhoneAreaContent().areaPreview() }
+    #Preview("Phone, Duo sideways", traits: .fixedLayout(width: 852, height: 786)) {
+        PhoneAreaContent().areaPreview()
+    }
     #Preview("Phone, light, no haptics") {
         PhoneAreaContent().areaPreview(["phone.appearance": #""light""#, "phone.haptics": "false"])
     }

@@ -121,6 +121,9 @@ struct AISignIn: View {
 
 #if DEBUG
     #Preview("Normal") { AIPreview.page(.normal) { MemoryAIPage() } }
+    #Preview("Memory AI, Duo sideways", traits: .fixedLayout(width: 852, height: 786)) {
+        AIPreview.page(.normal) { MemoryAIPage() }
+    }
     #Preview("Unknown") { AIPreview.page(.unknown) { MemoryAIPage() } }
     #Preview("Not read yet") { AIPreview.page(.empty) { MemoryAIPage() } }
 #endif

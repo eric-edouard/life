@@ -220,6 +220,9 @@ private struct SpeechPicture: View {
 
 #if DEBUG
     #Preview("Speech to text") { SpeechToTextContent().areaPreview() }
+    #Preview("Speech to text, Duo sideways", traits: .fixedLayout(width: 852, height: 786)) {
+        SpeechToTextContent().areaPreview()
+    }
     #Preview("Speech to text, dark, some languages") {
         SpeechToTextContent().areaPreview(["voice.transcriber": #""hybrid""#]).preferredColorScheme(.dark)
     }

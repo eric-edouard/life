@@ -93,6 +93,9 @@ private struct PendantPageContent: View {
 
 #if DEBUG
     #Preview("Pendant") { PendantPageContent().areaPreview() }
+    #Preview("Pendant, Duo sideways", traits: .fixedLayout(width: 852, height: 786)) {
+        PendantPageContent().areaPreview()
+    }
     #Preview("Pendant, dark") { PendantPageContent().areaPreview().preferredColorScheme(.dark) }
     #Preview("Pendant, voice not confirmed") {
         PendantPageContent(isVoiceUnknown: true).areaPreview(["voice.heyLife": "true"])
