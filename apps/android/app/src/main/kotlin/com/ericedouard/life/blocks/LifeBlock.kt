@@ -119,7 +119,8 @@ sealed interface AnswerPart {
 
     companion object {
         /** An answer's parts in order. A fence of any indent, quoted or not, whose first word is `life:<kind>`, is a block,
-         * never Markdown: drawn when it reads, dropped when it does not. */
+         * never Markdown: drawn when it reads, dropped when it does not. Of blocks that ask, the first alone: a reply names
+         * the entry, so one entry asks once (`openQuestionsOf` on the server). */
         fun of(text: String): List<AnswerPart> = buildList {
             val prose = mutableListOf<String>()
             fun flush() {
@@ -149,7 +150,9 @@ sealed interface AnswerPart {
                 flush()
                 val kind = info.removePrefix("life:").takeWhile { !it.isWhitespace() }
                 // A visual cut short never runs.
-                if (kind != "visual" || isClosed) LifeBlock.of(kind, body.joinToString("\n"))?.let { add(Block(it)) }
+                val block = if (kind != "visual" || isClosed) LifeBlock.of(kind, body.joinToString("\n")) else null
+                val isAskedAgain = block is LifeBlock.Question && any { (it as? Block)?.block is LifeBlock.Question }
+                if (block != null && !isAskedAgain) add(Block(block))
             }
             flush()
         }

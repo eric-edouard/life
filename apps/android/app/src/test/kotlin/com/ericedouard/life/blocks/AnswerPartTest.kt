@@ -49,6 +49,18 @@ class AnswerPartTest {
         )) assertNull(body, read(body))
     }
 
+    /** A tap is recorded as the answer to its entry: a second block's would answer the first. */
+    @Test fun ofBlocksThatAskTheFirstAloneStands() {
+        val dentist = block("question", """{"answers":["Yes","No"]}""")
+        val gym = block("question", """{"answers":["Cancel it","Keep it"]}""")
+        assertEquals(
+            listOf(Words("Move the dentist?"), Block(question("Yes", "No")), Words("Cancel the gym?")),
+            AnswerPart.of("Move the dentist?\n$dentist\nCancel the gym?\n$gym"),
+        )
+        val several = block("question", """{"questions":[{"name":"Train","question":"Which train?","answers":[{"answer":"08:10"},{"answer":"10:40"}]},{"name":"Seat","question":"Which seat?","answers":[{"answer":"Window"},{"answer":"Aisle"}]}]}""")
+        assertEquals(listOf(Block(LifeBlock.of("question", several.lines()[1])!!)), AnswerPart.of("$several\n$gym"))
+    }
+
     @Test fun wordsAndBlocksInOrderAndWhatDoesNotReadIsDropped() {
         val text = """
             You owe two.
