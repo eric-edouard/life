@@ -598,7 +598,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   pause recording.
 - From the Android app, once a pendant is paired and he allows precise location: a fix every five minutes at most while
   sync runs and the pendant isn't known to be paused, with its time and accuracy, goes to his own computer
-  (`POST /location-history`), and Life sends it nowhere else
+  (`POST /location-history`), and the app sends it nowhere else; what agents then read of it is listed under their own lines
   (`apps/android/app/src/main/kotlin/com/ericedouard/life/location/LocationRecorder.kt`). Until the computer has it, it
   waits in the app's own files, never backed up or logged; what waits is deleted when he turns sync off, forgets the
   pendant, takes the location permission back (at the app's next start of sync) or pairs another computer. No address

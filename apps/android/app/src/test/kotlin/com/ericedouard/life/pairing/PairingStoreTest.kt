@@ -62,20 +62,24 @@ class PairingStoreTest {
         assertEquals(2, told)
     }
 
-    /** What was noted for one computer (where he was) never goes to another. */
+    /** What was noted for one computer (where he was) never goes to another: told before the new one is saved, and after. */
     @Test fun leavingAComputerIsTold() {
-        var moved = 0
-        val store = PairingStore(prefs, seal, moved = { moved++ }, left = {})
+        val told = mutableListOf<String?>()
+        lateinit var store: PairingStore
+        store = PairingStore(prefs, seal, moved = { told += store.pairing?.server }, left = {})
         store.pairing = home
-        moved = 0
+        told.clear()
         store.pairing = home.copy(token = "another-token-1234567")
-        assertEquals("the same computer, a new token", 0, moved)
-        store.pairing = home.copy(macLink = MacLinkAddress("b".repeat(52), "https://relay.example"))
-        assertEquals(1, moved)
-        store.pairing = home.copy(server = "https://elsewhere.example")
-        assertEquals(2, moved)
+        assertEquals("the same computer, a new token", emptyList<String?>(), told)
+        val elsewhere = home.copy(server = "https://elsewhere.example")
+        store.pairing = elsewhere
+        assertEquals(listOf(home.server, elsewhere.server), told)
+        told.clear()
+        store.pairing = elsewhere.copy(macLink = MacLinkAddress("b".repeat(52), "https://relay.example"))
+        assertEquals("another computer's key at one address", 2, told.size)
+        told.clear()
         store.pairing = null
-        assertEquals(3, moved)
+        assertEquals(listOf(elsewhere.server, null), told)
     }
 
     @Test fun aPlainPairingIsSealedOnce() {

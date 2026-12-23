@@ -2,6 +2,7 @@ package com.ericedouard.life.location
 
 import android.Manifest
 import android.app.Application
+import android.content.pm.PackageManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,8 +28,11 @@ object LocationStep : SetupStep {
     @Composable override fun Content(app: App, leave: () -> Unit) {
         val context = LocalContext.current
         var isAllowed by remember { mutableStateOf(context.mayLocate()) }
+        fun isRoughOnly() = !context.mayLocate() && context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        var isRough by remember { mutableStateOf(isRoughOnly()) }
         LifecycleResumeEffect(Unit) {
             isAllowed = context.mayLocate()
+            isRough = isRoughOnly()
             // The service takes it up at once.
             if (isAllowed) SyncService.start(context)
             onPauseOrDispose {}
@@ -37,7 +41,8 @@ object LocationStep : SetupStep {
             QuietNote("You allowed it while you use the app. To keep going after your phone restarts, choose “Allow all the time”.")
             AskPermission(app, Manifest.permission.ACCESS_BACKGROUND_LOCATION, allow = "Choose in Settings", name = "location all the time")
         } else {
-            QuietNote("Life sends it only to your own computer.")
+            if (isRough) QuietNote("With approximate location only, Life records no places. Allow precise location for them.")
+            QuietNote("This phone sends it only to your computer. The AI you chose for Life can read it there when a task needs it.")
             AskPermission(
                 app, Manifest.permission.ACCESS_FINE_LOCATION, allow = "Allow location", name = "precise location",
                 // Android ignores the exact one asked alone.

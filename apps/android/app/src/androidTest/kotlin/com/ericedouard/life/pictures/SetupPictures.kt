@@ -43,7 +43,7 @@ class SetupPictures : Pictures() {
         try {
             picture(
                 "setup-location", "Setup, location", "What location is for, that it goes on with the app closed, and Android's question behind one button.",
-                Look.Light, Look.Dark, Look.LargeText, life = at(SetupRecord(isBegun = true, isOpen = true, later = setOf("notifications"))),
+                Look.Light, Look.Dark, Look.LargeText, life = at(SetupRecord(isBegun = true, isOpen = true, later = setOf("notifications", SetupRecord.PENDANT))),
             ) { see("Allow location") }
         } finally {
             pendant.recorder = null

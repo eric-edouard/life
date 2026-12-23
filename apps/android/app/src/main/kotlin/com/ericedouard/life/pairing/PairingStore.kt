@@ -67,8 +67,12 @@ class PairingStore(
         get() = read<Pairing>(VOICE) { it.server }
         set(value) {
             val old = pairing
+            val isElsewhere = value == null || old?.isSameComputer(value) != true
+            // Before it is saved: an app killed right after must not find the old computer's places beside the new one.
+            if (isElsewhere) moved()
             put(VOICE, value?.let { Json.encodeToString(it) })
-            if (value == null || old?.isSameComputer(value) != true) moved()
+            // And after: what was noted for the old one between the two goes too.
+            if (isElsewhere) moved()
             look()
             if (value != null) paired()
         }

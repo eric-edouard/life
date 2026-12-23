@@ -125,7 +125,8 @@ class LocationRecorder(
         context.registerReceiver(receiver, IntentFilter(NEXT_FIX), Context.RECEIVER_NOT_EXPORTED)
         turn.invokeOnCancellation {
             alarms.cancel(alarm)
-            context.unregisterReceiver(receiver)
+            // Run too when a resume is cancelled before it got going: `onReceive` has unregistered it then, and a second time throws.
+            runCatching { context.unregisterReceiver(receiver) }
         }
         alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + EVERY_MILLIS, alarm)
         awake.release()
