@@ -1,15 +1,12 @@
 import { MIN } from "../../core/clock";
-import { readChangeStamp } from "../../core/file-stamp";
 import type { Episode } from "../../records/episode";
 import type { Unit } from "../../records/unit";
-import { storeFiles } from "../../voice-server/voice-store";
 import { deletionsNow } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";
 import { isCut, isGone, refKeyOf } from "../corrections/deletions";
 import { localDate } from "../time/zone-store";
 import { episodeSpanOf } from "../units/episode-span";
 import { sourceOf } from "../units/sources";
-import type { TwinDeletions } from "../units/twin-deletions";
 import { turnsWithDeletedTwin } from "../units/twin-deletions";
 import { voiceUnitId } from "../units/unit-ids";
 import { readEpisodesByIds, readRawUnitsByIds } from "./memory-reads";
@@ -174,25 +171,6 @@ const episodeCoversTurnAt = (
   return true;
 };
 
-let twinMemo:
-  | { byJob: Map<string, TwinDeletions>; d: Deletions; stamp: string }
-  | undefined;
-
-/** `turnsWithDeletedTwin` for one turn, each recording asked once until the store or his deletions change: a list asks for hundreds. */
-const isTwinDeleted = (jobId: string, turnRef: string, d: Deletions) => {
-  if (d.refs.size + d.cuts.size === 0) {
-    return false;
-  }
-  const { file } = storeFiles();
-  const stamp = readChangeStamp([file, `${file}-wal`]);
-  if (twinMemo?.d !== d || twinMemo.stamp !== stamp) {
-    twinMemo = { byJob: new Map(), d, stamp };
-  }
-  const known = twinMemo.byJob.get(jobId) ?? turnsWithDeletedTwin([jobId], d);
-  twinMemo.byJob.set(jobId, known);
-  return known.has(turnRef);
-};
-
 /**
  * Whether a voice turn (a clip or its `before` turn) is hidden by any deletion in `d`:
  * direct turn deletion/cut (`jobId:turnIndex`), conversation-day unit deletion, frozen chapter unit deletion, episode
@@ -208,7 +186,7 @@ export function isVoiceTurnDeleted(
     isDeleted ||
     (target.jobId !== undefined &&
       turnRef !== undefined &&
-      isTwinDeleted(target.jobId, turnRef, d))
+      turnsWithDeletedTwin([target.jobId], d).has(turnRef))
   ) {
     return true;
   }

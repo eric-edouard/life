@@ -20,6 +20,13 @@ export const storeFiles = (dir = WATCH) => ({
 /** A computer's recordings (`computer:<id>`, the contract's `SourceId`); a range, so an index can answer it. */
 export const IS_COMPUTER = (source: string) =>
   `${source} >= 'computer:' and ${source} < 'computer;'`;
+const endOf = (turn: string) => `coalesce(${turn}.end_at, ${turn}.start_at)`;
+const daysOf = (turn: string) =>
+  `(julianday(${endOf(turn)}) - julianday(${turn}.start_at))`;
+/** Whether turns `a` and `b` share at least half of `a`, or of the shorter one: a split-second touch is two people taking turns. */
+export const SHARES_HALF = (a: string, b: string, of: "a" | "shorter") =>
+  `2 * (min(julianday(${endOf(a)}), julianday(${endOf(b)})) - max(julianday(${a}.start_at), julianday(${b}.start_at)))
+    >= ${of === "a" ? daysOf(a) : `min(${daysOf(a)}, ${daysOf(b)})`}`;
 /** How near a computer's turn must be for a named person's to be the same speech: their clocks and cuts differ by seconds. */
 const SAME_SPEECH_S = 5;
 
@@ -29,7 +36,7 @@ const SAME_SPEECH_S = 5;
  * hidden here only. A turn is hidden when a computer's recording covers at least half of it and someone spoke in that
  * recording within `SAME_SPEECH_S` of it, whichever came first. The computer may have heard the other person alone (a
  * microphone that failed), so the owner's own turn is hidden only by one the computer has as the owner's, and a turn
- * whose voice is unknown, maybe his, only by one that overlaps it: showing words twice beats losing them. Hearing a press or a marked wake reads `turns`, the
+ * whose voice is unknown, maybe his, only by one that covers half of it: showing words twice beats losing them. Hearing a press or a marked wake reads `turns`, the
  * Pendant's own (`scripts/gates/heard-turns.test.ts` lists who may).
  * A view of the connection, never of the file: a read-only reader has it too, and nothing stored changes.
  */
@@ -47,8 +54,7 @@ const openHeardTurns = (db: Database) =>
           and case when t.is_owner = 1 or t.person_id is not null or t.person_name is not null
             then julianday(s.start_at) <= julianday(coalesce(t.end_at, t.start_at)) + ${SAME_SPEECH_S} / 86400.0
               and julianday(coalesce(s.end_at, s.start_at)) >= julianday(t.start_at) - ${SAME_SPEECH_S} / 86400.0
-            else julianday(s.start_at) < julianday(coalesce(t.end_at, t.start_at))
-              and julianday(coalesce(s.end_at, s.start_at)) > julianday(t.start_at) end))`);
+            else ${SHARES_HALF("t", "s", "a")} end))`);
 
 // Increment when the projection changes: replay the feed instead of keeping incomplete old rows.
 const STORE_VERSION = 3;
@@ -152,15 +158,14 @@ export function openStore(dir = WATCH) {
 }
 export type Store = ReturnType<typeof openStore>;
 
+export const isCaughtUp = (store: Store) =>
+  dbOf(store)
+    .query("select 1 from feed_state where id = 1 and refolding <> 0")
+    .get() === null;
+
 /** Memory reads must fail until the watcher has rebuilt the whole feed projection. */
 export function requireCaughtUp(store: Store) {
-  if (
-    dbOf(store)
-      .query<{ refolding: number }, []>(
-        "select refolding from feed_state where id = 1"
-      )
-      .get()?.refolding
-  ) {
+  if (!isCaughtUp(store)) {
     throw new Error("voice feed is refolding");
   }
 }

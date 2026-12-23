@@ -5,6 +5,8 @@ import { sha256Hasher } from "../core/hash";
 import type { LedgerEntry } from "../records/ledger-entry";
 import {
   IS_COMPUTER,
+  isCaughtUp,
+  SHARES_HALF,
   readStore,
   requireCaughtUp,
   type Store,
@@ -562,68 +564,73 @@ export const twinTurnRefs = (store: Store, jobId: string, turnIndex: number) =>
     .all(jobId, turnIndex)
     .map((o) => turnRef(o.job_id, o.turn_index, o.start_at));
 
-/** The turns another recording has while turn `a` of a recording by `source` is said, `a`'s own instants strictly inside. */
-const REALLY_OVERLAPPED = (a: "o" | "t", source: string) =>
-  `exists (select 1 from turns x join transcription_jobs y on y.id = x.job_id and y.source_id = ${source}
-    where x.start_at >= strftime('%Y-%m-%dT%H:%M:%fZ', ${a}.start_at, '-1 hour') and x.start_at <= coalesce(${a}.end_at, ${a}.start_at)
-      and julianday(x.start_at) < julianday(coalesce(${a}.end_at, ${a}.start_at))
-      and julianday(coalesce(x.end_at, x.start_at)) > julianday(${a}.start_at))`;
+/** Throws while the feed replays and one of these recordings is a computer's or unknown: it can't be told apart from one with no twin. */
+export const requireKnownRecordings = (store: Store, jobIds: string[]) => {
+  if (isCaughtUp(store)) {
+    return;
+  }
+  const isUnsure =
+    dbOf(store)
+      .query(
+        `select 1 from json_each(?) w left join transcription_jobs j on j.id = w.value
+        where j.id is null or ${IS_COMPUTER("j.source_id")} limit 1`
+      )
+      .get(JSON.stringify([...new Set(jobIds)])) !== null;
+  if (isUnsure) {
+    requireCaughtUp(store);
+  }
+};
+
+/** Whether any computer ever recorded a call: with none, no turn has a twin of one. */
+export const hasComputerRecordings = (store: Store) =>
+  dbOf(store)
+    .query(
+      `select 1 from transcription_jobs where ${IS_COMPUTER("source_id")} limit 1`
+    )
+    .get() !== null;
 
 /**
  * The twins between a computer and another source of every turn of these recordings, each with its conversation, whoever
- * is said to speak and whichever of the two is hidden. `isNear`: the two only come within `SAME_ASK_S` of each other;
- * then `hasOther` and `hasOtherTwin` say whether the turn, or its twin, really overlaps some turn of the other source,
- * its better match. While the feed replays, a computer's recording, or one the store lacks, can't be told apart from one
- * with no twin: it throws.
+ * is said to speak and whichever of the two is hidden: those of the same moment (`SHARES_HALF`) or, when the other
+ * source has none, those within `SAME_ASK_S`.
  */
 export const computerTwinsOf = (store: Store, jobIds: string[]) =>
-  store.transaction(() => {
-    const db = dbOf(store);
-    const jobs = JSON.stringify([...new Set(jobIds)]);
-    const isUnsure =
-      db
-        .query<unknown, [string]>(
-          `select 1 from json_each(?) w left join transcription_jobs j on j.id = w.value
-            where j.id is null or ${IS_COMPUTER("j.source_id")} limit 1`
-        )
-        .get(jobs) !== null;
-    if (isUnsure) {
-      requireCaughtUp(store);
-    }
-    return db
-      .query<
-        {
-          at: string;
-          conversation: string;
-          hasOther: number;
-          hasOtherTwin: number;
-          isNear: number;
-          job: string;
-          turn: number;
-          twinAt: string;
-          twinConversation: string;
-          twinJob: string;
-          twinTurn: number;
-        },
-        [string]
-      >(
-        `select w.*, w.isNear and ${REALLY_OVERLAPPED("t", "w.twinSource")} as hasOther,
-            w.isNear and ${REALLY_OVERLAPPED("o", "w.source")} as hasOtherTwin
-          from (select t.job_id as job, t.turn_index as turn, t.start_at as at, t.conversation_id as conversation,
-              j.source_id as source, o.job_id as twinJob, o.turn_index as twinTurn, o.start_at as twinAt,
-              o.conversation_id as twinConversation, k.source_id as twinSource,
-              not (julianday(o.start_at) < julianday(coalesce(t.end_at, t.start_at))
-                and julianday(coalesce(o.end_at, o.start_at)) > julianday(t.start_at)) as isNear
-            from ${TWINS}
-            where t.job_id in (select value from json_each(?))
-              and (${IS_COMPUTER("j.source_id")} or exists (select 1 from transcription_jobs c
-                where ${IS_COMPUTER("c.source_id")} and c.capture_start <= j.capture_end and c.capture_end >= j.capture_start))
-              and (${IS_COMPUTER("j.source_id")} or ${IS_COMPUTER("k.source_id")})) w
-          join turns t on t.job_id = w.job and t.turn_index = w.turn
-          join turns o on o.job_id = w.twinJob and o.turn_index = w.twinTurn`
-      )
-      .all(jobs);
-  });
+  dbOf(store)
+    .query<
+      {
+        at: string;
+        conversation: string;
+        job: string;
+        turn: number;
+        twinAt: string;
+        twinConversation: string;
+        twinJob: string;
+        twinTurn: number;
+      },
+      [string]
+    >(
+      `select t.job_id as job, t.turn_index as turn, t.start_at as at, t.conversation_id as conversation,
+          o.job_id as twinJob, o.turn_index as twinTurn, o.start_at as twinAt, o.conversation_id as twinConversation
+        from ${TWINS}
+        where t.job_id in (select value from json_each(?))
+          and (${IS_COMPUTER("j.source_id")} or ${IS_COMPUTER("k.source_id")})
+          and (${SHARES_HALF("t", "o", "shorter")} or not exists (select 1 from turns x
+            join transcription_jobs y on y.id = x.job_id and y.source_id = k.source_id
+            where x.start_at >= strftime('%Y-%m-%dT%H:%M:%fZ', t.start_at, '-1 hour')
+              and x.start_at <= coalesce(t.end_at, t.start_at) and ${SHARES_HALF("t", "x", "shorter")}))`
+    )
+    .all(JSON.stringify([...new Set(jobIds)]));
+
+/** The conversations a computer recorded some of, or was recording beside: the only ones with twins. */
+export const readConversationsNearComputer = (store: Store) =>
+  dbOf(store)
+    .query<{ endAt: string; id: string; startAt: string }, []>(
+      `select c.id, c.start_at as startAt, c.end_at as endAt from conversations c
+        where exists (select 1 from transcription_jobs k where ${IS_COMPUTER("k.source_id")}
+          and k.capture_start >= strftime('%Y-%m-%dT%H:%M:%fZ', c.start_at, '-1 hour')
+          and k.capture_start <= strftime('%Y-%m-%dT%H:%M:%fZ', c.end_at, '+${SAME_ASK_S} seconds'))`
+    )
+    .all();
 
 /** Every recording with a turn in this conversation, hidden ones too. */
 export const readRecordingIds = (store: Store, conversation: string) =>

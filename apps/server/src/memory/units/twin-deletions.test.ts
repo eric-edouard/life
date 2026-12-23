@@ -234,6 +234,57 @@ test("a turn only near the deleted one goes when nothing of its recording overla
   expect(gone()).toEqual(["jm:1"]);
 });
 
+const host = { addOnShownDerivedOf: () => Promise.resolve([]) };
+const builtHash = async (id: string) => {
+  const truth = await loadTruth();
+  const store = openStore();
+  try {
+    const { built } = await voiceUnits(store, new Date(0), truth);
+    return built.find((b) => b.unit.id === id)?.unit.hash;
+  } finally {
+    store.close();
+  }
+};
+const fact = (
+  id: string,
+  of: string,
+  ref: string,
+  unitHash = "cccccccccccccccc"
+) =>
+  Observation.parse({
+    area: null,
+    at: iso(10),
+    confidence: 1,
+    date: DAY,
+    id,
+    importance: 2,
+    // By default read before the unit's last hash: only its own id can hide it.
+    madeBy: { engine: "claude", model: "m", prompt: "p", run: "r", unitHash },
+    quote: "blue heron",
+    schemaVersion: 1,
+    source: { channel: "voice", ref },
+    speaker: "person:me",
+    subjects: [],
+    text: "The door's code is blue heron.",
+    type: "to_do",
+    tz: "Europe/Berlin",
+    unit: of,
+    validFrom: null,
+    validTo: null,
+    when: null,
+  });
+const isFactDeleted = (o: Observation) =>
+  isDeleted(
+    {
+      channel: "voice",
+      id: o.id,
+      ref: o.source.ref,
+      unit: o.unit,
+      unitHash: o.madeBy.unitHash,
+    },
+    deletionsOf(readCorrections())
+  );
+
 for (const [name, refs] of [
   ["a turn", [`jp:0@${iso(11)}`]],
   ["a whole conversation", [voiceUnitId("pendant", DAY)]],
@@ -245,17 +296,7 @@ for (const [name, refs] of [
       pendantHeard();
       computerHeard();
       const mac = voiceUnitId("mac", DAY);
-      const truth = await loadTruth();
-      const builtHash = async () => {
-        const store = openStore();
-        try {
-          const { built } = await voiceUnits(store, new Date(0), truth);
-          return built.find((b) => b.unit.id === mac)?.unit.hash;
-        } finally {
-          store.close();
-        }
-      };
-      const hashBefore = await builtHash();
+      const hashBefore = await builtHash(mac);
       const at = {
         date: DAY,
         end: iso(60),
@@ -281,42 +322,12 @@ for (const [name, refs] of [
           }),
         ]
       );
-      const fact = (id: string, ref: string) =>
-        Observation.parse({
-          area: null,
-          at: iso(10),
-          confidence: 1,
-          date: DAY,
-          id,
-          importance: 2,
-          madeBy: {
-            engine: "claude",
-            model: "m",
-            prompt: "p",
-            run: "r",
-            // Read before the unit's last hash: only its own id can hide it.
-            unitHash: "cccccccccccccccc",
-          },
-          quote: "blue heron",
-          schemaVersion: 1,
-          source: { channel: "voice", ref },
-          speaker: "person:me",
-          subjects: [],
-          text: "The door's code is blue heron.",
-          type: "to_do",
-          tz: "Europe/Berlin",
-          unit: mac,
-          validFrom: null,
-          validTo: null,
-          when: null,
-        });
       const facts = [
-        fact("obs_00000000000a", `jm:0@${iso(10)}`),
-        fact("obs_00000000000b", `jm:1@${iso(40)}`),
+        fact("obs_00000000000a", mac, `jm:0@${iso(10)}`),
+        fact("obs_00000000000b", mac, `jm:1@${iso(40)}`),
       ];
       mkdirSync(OBSERVATIONS, { recursive: true });
       appendJsonl(join(OBSERVATIONS, "2026-10.jsonl"), Observation, facts);
-      const host = { addOnShownDerivedOf: () => Promise.resolve([]) };
       const ask = { refs: [...refs], said: "that goes" };
       const preview = await deleteFromMemory(ask, host);
       if (!("askAgain" in preview)) {
@@ -329,27 +340,145 @@ for (const [name, refs] of [
       // The copy's turn is never named: its times would reach a third recording's.
       expect(line).toMatchObject({ refs: [...refs, "obs_00000000000a"] });
       const d = deletionsOf(readCorrections());
-      expect(
-        facts.map((o) =>
-          isDeleted(
-            {
-              channel: "voice",
-              id: o.id,
-              ref: o.source.ref,
-              unit: o.unit,
-              unitHash: o.madeBy.unitHash,
-            },
-            d
-          )
-        )
-      ).toEqual([true, false]);
+      expect(facts.map(isFactDeleted)).toEqual([true, false]);
       // Read again under a hash of its own, so what is read from the rest of the call shows.
       expect(d.oldHashes.has(hashBefore ?? "")).toBe(true);
       const now = readUnitDays([DAY]).find((u) => u.id === mac)?.hash ?? "";
-      expect(now).toBe((await builtHash()) ?? "none");
+      expect(now).toBe((await builtHash(mac)) ?? "none");
       expect(d.oldHashes.has(now)).toBe(false);
     } finally {
       voice.close();
     }
   });
 }
+
+test("the copy was hidden already: the other facts of its unit, which stays as it is, stay", async () => {
+  const voice = server();
+  setSettings({ sources: ["voice"] });
+  try {
+    heard(
+      "pendant-1",
+      "jp",
+      "pendant",
+      [
+        [11, 16],
+        [50, 55],
+      ],
+      false
+    );
+    computerHeard();
+    const id = voiceUnitId("pendant", DAY);
+    const hash = (await builtHash(id)) ?? "";
+    await writeUnits(
+      [DAY],
+      [
+        unit({
+          date: DAY,
+          end: iso(60),
+          hash,
+          id,
+          key: "pendant",
+          // Its ends as an earlier reading left them: the copy itself is one.
+          refs: [`jp:0@${iso(11)}`, `jp:1@${iso(50)}`],
+          source: "voice",
+          start: iso(0),
+        }),
+      ]
+    );
+    const facts = [
+      fact("obs_00000000000a", id, `jp:0@${iso(11)}`, hash),
+      fact("obs_00000000000b", id, `jp:1@${iso(50)}`, hash),
+    ];
+    mkdirSync(OBSERVATIONS, { recursive: true });
+    appendJsonl(join(OBSERVATIONS, "2026-10.jsonl"), Observation, facts);
+    const ask = { refs: [`jm:0@${iso(10)}`], said: "that goes" };
+    const preview = await deleteFromMemory(ask, host);
+    if (!("askAgain" in preview)) {
+      throw new Error("expected a preview");
+    }
+    expect(preview.reaches.facts).toEqual(["obs_00000000000a"]);
+    await deleteFromMemory({ ...ask, confirm: preview.confirm }, host);
+    expect(await builtHash(id)).toBe(hash);
+    expect(facts.map(isFactDeleted)).toEqual([true, false]);
+  } finally {
+    voice.close();
+  }
+});
+
+test("he cuts words twice in one turn: what was read of the copy's unit after the first cut stays", async () => {
+  const voice = server();
+  setSettings({ sources: ["voice"] });
+  try {
+    pendantHeard();
+    computerHeard();
+    const at = {
+      date: DAY,
+      end: iso(60),
+      source: "voice" as const,
+      start: iso(0),
+    };
+    const mac = voiceUnitId("mac", DAY);
+    await writeUnits(
+      [DAY],
+      [
+        unit({
+          ...at,
+          hash: (await builtHash(voiceUnitId("pendant", DAY))) ?? "",
+          id: voiceUnitId("pendant", DAY),
+          key: "pendant",
+          refs: [`jp:0@${iso(11)}`],
+        }),
+        unit({
+          ...at,
+          hash: (await builtHash(mac)) ?? "",
+          id: mac,
+          key: "mac",
+          refs: [`jm:0@${iso(10)}`, `jm:1@${iso(40)}`],
+        }),
+      ]
+    );
+    const cut = async (quote: string) => {
+      const ask = {
+        cuts: [{ quote, ref: `jp:0@${iso(11)}` }],
+        refs: [],
+        said: "those words go",
+      };
+      const preview = await deleteFromMemory(ask, host);
+      if (!("askAgain" in preview)) {
+        throw new Error("expected a preview");
+      }
+      await deleteFromMemory({ ...ask, confirm: preview.confirm }, host);
+    };
+    const old = (await builtHash(mac)) ?? "";
+    await cut("blue heron");
+    const hash = readUnitDays([DAY]).find((u) => u.id === mac)?.hash ?? "";
+    expect(deletionsOf(readCorrections()).oldHashes.has(old)).toBe(true);
+    const friday = fact("obs_00000000000b", mac, `jm:1@${iso(40)}`, hash);
+    mkdirSync(OBSERVATIONS, { recursive: true });
+    appendJsonl(join(OBSERVATIONS, "2026-10.jsonl"), Observation, [friday]);
+    await cut("The code of");
+    expect(await builtHash(mac)).toBe(hash);
+    expect(isFactDeleted(friday)).toBe(false);
+  } finally {
+    voice.close();
+  }
+});
+
+test("a split-second touch is not the copy: the words said right after are", () => {
+  heard("pendant-1", "jp", "pendant", [[10, 11]], true);
+  heard(
+    "computer:desk",
+    "jm",
+    "mac",
+    [
+      [9.5, 10.2],
+      [11.2, 12.2],
+      [20, 21],
+    ],
+    false
+  );
+  deleted({ refs: ["jp:0"] });
+  const gone = () => [...turnsWithDeletedTwin(["jm"], deletionsNow()).keys()];
+  // Nothing shares half with it, so neither near turn can be told from the copy: both go, and nothing further.
+  expect(gone().sort()).toEqual(["jm:0", "jm:1"]);
+});
