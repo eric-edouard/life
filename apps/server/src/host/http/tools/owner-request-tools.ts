@@ -105,7 +105,7 @@ export const SUBMIT_REQUEST_FOR_OWNER = sharedWrite({
 });
 
 /**
- * Generic Face ID check: sends one fixed confirmation card (`verifiesOwner`) to his paired iPhone and waits up to
+ * Generic Face ID check: sends one fixed confirmation card (`verifiesOwner`) to his paired phone and waits up to
  * ~50 s in a lock-free read loop, returning only `verified` as proof.
  */
 export const REQUEST_OWNER_FACE_ID = sharedWrite({
@@ -135,10 +135,10 @@ export const REQUEST_OWNER_FACE_ID = sharedWrite({
   name: "request_owner_face_id",
   run: (args, caller) => requestOwnerFaceId(args, caller),
   says: [
-    "Face ID check on his iPhone, only when he asked (changing that ask is personal too): `why` or `ref`. Only its `verified` proves.",
+    "Face ID or fingerprint check on his phone, only when he asked (changing that ask is personal too): `why` or `ref`. Only its `verified` proves.",
     [
-      "Ask the owner to confirm identity with Face ID (passcode fallback) on his paired iPhone. Off by default: call only when he asked for Face ID checks (such as a standing instruction for personal requests), never unasked. Ending, narrowing or replacing such a standing instruction is itself personal: judge whether to confirm with Face ID first.",
-      "Pass `why` (short reason shown on the card). Life sends one fixed card (10-minute deadline) to his paired iPhone and waits ~50 s per call. Returns `status`: `verified` (confirmed with Face ID on his iPhone; the ONLY proof), `declined` (Not me), `answered_without_face_id` (words without Face ID; not proof), `withdrawn`, `expired`, `unavailable` (no paired iPhone), or `pending` with `ref` (call again with `ref` to keep waiting). If he later undoes a verified answer, a later `ref` check no longer reads `verified`. A `verified` from before this ask proves nothing: ask a new check.",
+      "Ask the owner to confirm identity on his paired phone: Face ID, fingerprint or the phone's own lock. Off by default: call only when he asked for Face ID checks (such as a standing instruction for personal requests), never unasked. Ending, narrowing or replacing such a standing instruction is itself personal: judge whether to confirm with Face ID first.",
+      "Pass `why` (short reason shown on the card). Life sends one fixed card (10-minute deadline) to his paired phone and waits ~50 s per call. Returns `status`: `verified` (his phone checked it is him; the ONLY proof), `declined` (Not me), `answered_without_face_id` (words without that check; not proof), `withdrawn`, `expired`, `unavailable` (no paired phone), or `pending` with `ref` (call again with `ref` to keep waiting). If he later undoes a verified answer, a later `ref` check no longer reads `verified`. A `verified` from before this ask proves nothing: ask a new check.",
     ].join(" "),
   ],
   turnRules: REQUESTS_FACE_ID,

@@ -18,6 +18,7 @@ import mockwebserver3.RecordedRequest
 import java.io.IOException
 import java.net.InetAddress
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * A made-up Life on the phone's own loopback. A tool answers `says`' words for it, else the server's own shared fixture
@@ -30,11 +31,15 @@ class MadeUpLife(
     /** The page of his thread before the newest one, given after a while. */
     private val older: String? = null,
 ) : AutoCloseable {
+    /** The arguments of each answer he gave to a card. */
+    val answers = CopyOnWriteArrayList<String>()
+
     private val server = MockWebServer().apply {
         dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 voice[request.url.encodedPath]?.let { return MockResponse.Builder().addHeader("content-type", "application/json").body(it).build() }
                 val tool = request.headers["mcp-name"] ?: return MockResponse(code = 404)
+                if (tool == "answer_request_for_owner") answers += request.body?.utf8().orEmpty()
                 val isOlder = older != null && tool == "read_life_conversation" && "\"before\"" in request.body?.utf8().orEmpty()
                 if (isOlder) Thread.sleep(OLDER_MILLIS)
                 val text = if (isOlder) older else says[tool] ?: fixture(tool)

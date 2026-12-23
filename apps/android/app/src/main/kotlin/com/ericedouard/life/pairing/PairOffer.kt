@@ -197,10 +197,15 @@ class AppPairDoor(
     }
 }
 
+/** One small read of the voice server with this phone's token: the code it answers. */
+suspend fun Pairing.ask(http: OkHttpClient): Int {
+    val request = Request.Builder().url("${server.trimEnd('/')}/switches").header("authorization", "Bearer $token").build()
+    return runInterruptible(Dispatchers.IO) { http.newCall(request).execute().use { it.code } }
+}
+
 /** One authed read of the voice server, before its token is kept. */
 suspend fun Pairing.check(http: OkHttpClient) {
-    val request = Request.Builder().url("${server.trimEnd('/')}/switches").header("authorization", "Bearer $token").build()
-    val code = runInterruptible(Dispatchers.IO) { http.newCall(request).execute().use { it.code } }
+    val code = ask(http)
     if (code == 401) throw PairingFailed("The server did not accept this link’s token. Make a new one on your computer.")
     if (code != 200) throw PairingFailed("The server answered $code.")
 }

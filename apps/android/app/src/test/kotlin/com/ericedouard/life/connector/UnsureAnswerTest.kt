@@ -5,6 +5,7 @@ import com.ericedouard.life.answers.ActionState
 import com.ericedouard.life.answers.Answers
 import com.ericedouard.life.answers.DraftDelivery
 import com.ericedouard.life.answers.HostUnlock
+import com.ericedouard.life.answers.OwnerCheck
 import com.ericedouard.life.answers.LifeActions
 import com.ericedouard.life.answers.MemoryRecords
 import com.ericedouard.life.answers.answer
@@ -36,7 +37,7 @@ class UnsureAnswerTest {
         life.mcp = mcp
         val answers = Answers(
             call = { request, key, pairingId, onProgress -> LifeAPI(client, pairingId).answerRequestForOwner(request, key, onProgress) },
-            MemoryRecords(), { held.pairingId }, this, { false }, { HostUnlock.Outcome.Cancelled }, pause = {},
+            MemoryRecords(), { held.pairingId }, this, { OwnerCheck.Outcome.NotPassed("") }, { HostUnlock.Outcome.Cancelled }, pause = {},
         )
         val tap = card.answer(card.option("send"))!!
         answers.answer(tap, card, DRAWN_DRAFT_FIELDS)!!.join()

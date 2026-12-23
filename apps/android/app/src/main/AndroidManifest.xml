@@ -19,6 +19,8 @@
     <!-- The Mac link starts again on each new network. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Android's own prompt that it is him (`OwnerPrompt`): the app hears yes or no, never a fingerprint or a face. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 
     <!-- The device token and the outbox stay on the phone: no cloud backup, no device transfer. -->
     <application

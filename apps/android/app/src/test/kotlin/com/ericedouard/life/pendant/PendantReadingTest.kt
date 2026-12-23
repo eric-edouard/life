@@ -49,6 +49,22 @@ class PendantReadingTest {
         assertTrue(old.means, "3.0.19" in old.means)
     }
 
+    @Test fun settingsHomeSaysWhatThePageSays() {
+        fun home(status: PendantStatus, isSyncOn: Boolean = true, access: NearbyAccess = NearbyAccess.Allowed) =
+            read(status, isSyncOn = isSyncOn, access = access).onHome(status.uploadError, isSyncOn) { "9:41" }
+        val failed = copied.copy(uploadError = "Made up")
+        assertEquals(PendantReading.OnHome("Synced to this phone at 9:41", needsHim = false), home(copied))
+        assertEquals(PendantReading.OnHome("Synced to this phone at 9:41. The last upload failed.", needsHim = true), home(failed))
+        assertEquals("a pause he chose", PendantReading.OnHome("Sync is off", needsHim = false), home(failed.copy(syncing = false), isSyncOn = false))
+        assertEquals(
+            PendantReading.OnHome("Out of range. Bring it within a few metres.", needsHim = true), home(copied.after(LinkState.Waiting, NOW - 120_000)),
+        )
+        assertEquals(
+            "taken back, with sync still on", PendantReading.OnHome("Not connected. Allow Nearby devices for Life.", needsHim = true),
+            home(copied.copy(syncing = false), access = NearbyAccess.NotAsked),
+        )
+    }
+
     @Test fun withNoOmiWhatStopsTheSearchIsSaid() {
         fun without(access: NearbyAccess, isSyncOn: Boolean = true, link: PendantLink = PendantLink.Away) =
             read(PendantStatus(link = link), hasPendant = false, isSyncOn, access)

@@ -161,9 +161,9 @@ import kotlinx.serialization.json.JsonPrimitive
     /** What leaving it empty means, in words. */
     val unsetWords: String get() = SettingNames.unset[key] ?: NOT_SET
 
-    /** `shown` (`SettingsModel.shown`) named as a person reads it, for a line under its name; null is not known. */
-    fun now(shown: JsonElement?): String {
-        if (shown == null || !isKnown(shown)) return UNKNOWN
+    /** `shown` (`SettingsModel.shown`) named as a person reads it, for a line under its name; null when that isn't known. */
+    fun now(shown: JsonElement?): String? {
+        if (shown == null || !isKnown(shown)) return null
         AISelection.of(shown)?.let { return it.words(choices.orEmpty()) }
         // A map's keys and parts say nothing to him: how many it holds does.
         if (control.editor?.kind == SettingEditor.Kind.Map && shown.parts.isNotEmpty()) return "${shown.parts.size} set"
@@ -284,7 +284,8 @@ import kotlinx.serialization.json.JsonPrimitive
 
     companion object {
         const val NOT_SET = "Not set"
-        const val UNKNOWN = "Unknown"
+        /** On a setting's own page; a row says nothing until it is known. */
+        const val CANT_TELL = "Life can’t say what this is now."
 
         private val RESET_ASKS = setOf(
             SettingControl.Kind.Page, SettingControl.Kind.List, SettingControl.Kind.Multi, SettingControl.Kind.Text,

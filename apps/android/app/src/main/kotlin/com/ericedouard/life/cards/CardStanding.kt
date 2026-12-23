@@ -28,7 +28,7 @@ data class CardLine(val words: String, val isProblem: Boolean = false)
 /** Whether the card draws all this option needs: an answer that takes more (a person, words, several ticks), or one
  * this phone cannot carry out yet, waits for the iPhone or the Mac. Life sends only a draft exactly as he saw it. */
 private fun RequestForOwner.isOneTapHere(option: Option): Boolean =
-    option.takes == null && !option.signsIn && !option.verifiesOwner && !option.unlocksHost && !option.showsComputer && !option.adds &&
+    option.takes == null && !option.signsIn && !option.unlocksHost && !option.showsComputer && !option.adds &&
         !createsOrganizationBySheet(option) && (!multiSelect || option.plainNo) && (!option.outgoing || canSend(DRAWN_DRAFT_FIELDS))
 
 val RequestForOwner.oneTapOptions: List<Option> get() = optionsInOrder.filter(::isOneTapHere)

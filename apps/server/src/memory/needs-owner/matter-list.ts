@@ -161,12 +161,14 @@ function rowOf(
   const end = matterEndOf(v);
   const last = v.steps.findLast((s) => hasHappened(s) && isVisible(s));
   const said = (v.sources ?? [])
-    .filter((s) => s.quote && !s.ref.startsWith("obs_") && isVisible(s))
+    .filter(
+      (s) => (s.quote ?? "") !== "" && !s.ref.startsWith("obs_") && isVisible(s)
+    )
     .toSorted((a, b) => Date.parse(a.at) - Date.parse(b.at))
     .at(-1);
   // His ask of Life (`entry_…`) stores no sender: its words are his.
   const speaker =
-    said?.by ?? (said?.ref.startsWith("entry_") ? OWNER : undefined);
+    said?.by ?? (said?.ref.startsWith("entry_") === true ? OWNER : undefined);
   return {
     areas: some(v.areas.map((id) => nameIn(truth.areas, id))),
     dueOn: v.openSteps
@@ -180,13 +182,14 @@ function rowOf(
     important: v.important || undefined,
     lastStep: last && { day: last.day, text: last.text },
     lastStepAt: v.steps.at(-1)?.at,
-    lastWords: said?.quote
-      ? {
-          by: speaker && nameOf(speaker),
-          day: localDate(said.at),
-          text: said.quote,
-        }
-      : undefined,
+    lastWords:
+      said?.quote !== undefined
+        ? {
+            by: speaker === undefined ? undefined : nameOf(speaker),
+            day: localDate(said.at),
+            text: said.quote,
+          }
+        : undefined,
     name: v.name,
     newestOpenStep: v.newestOpenStep && {
       day: v.newestOpenStep.day,

@@ -94,10 +94,12 @@ more case of `App.openRef`.
   what only a phone shows is `docs/plans/2026-12-23-android-parity/mac-link-proof.md`.
 - Pairing is `PairOffer`, the iPhone's: nothing is asked before his yes; each half is tried, then kept; a half that failed
   leaves the pairing he had, and trying again asks nothing of the half that worked and proves the code no second time.
+- `connection/` asks each half whether it works (`ConnectionCheck`: his thread, the voice server's `/switches`) as Settings'
+  Connection opens and on Check now, line by line; the first line that failed is the last one shown.
 - `connector/` is Life's connector client, ported from the iPhone's `LifeConnector`: `LifeOAuth` (discovery,
   registration, PKCE, the pairing code as the approval, refresh), `MCPClient` (JSON-RPC tool calls over POST, JSON
   or SSE, one retry after a 401, refreshes one at a time), `LifeAPI` with its `…API.kt` files (the one place tool names appear: `read_life_conversation`,
-  `ask_life`, `answer_request_for_owner`, `read_settings`, `change_setting`, `read_integrations`, `open_mac_setup_step`, `sleep_host`, `change_design`, `read_hey_life_readiness`). `LifeWireTest` decodes Life's real answers in `fixtures/wire/life/`;
+  `ask_life`, `answer_request_for_owner`, `read_settings`, `change_setting`, `read_integrations`, `mint_pairing_code`, `open_mac_setup_step`, `sleep_host`, `change_design`, `read_hey_life_readiness`, `read_design_catalog`, `fetch`). `LifeWireTest` decodes Life's real answers in `fixtures/wire/life/`;
   `ConnectorTest` runs the sign-in and calls against a made-up Life on the loopback.
 - `answers/` ports the iPhone's `LifeActions`, `ActionRuns`, `AnswerRoute`, `AnswerTaps`, `QueuedAnswers` and the rules of
   `RequestForOwner` and `Need`; its tests are the iPhone's cases, on the same fixtures. Change both or say why not.
@@ -126,8 +128,9 @@ more case of `App.openRef`.
   again (`mayHaveGone`), and never shown as sent: Life's own record beats this phone's last try.
 - Out of reach, only his word about himself waits (`AnswerQueue`); a send, a sign-in, a check of him or a draft's change is off
   (`SendTap`).
-- `ownerVerified` goes only as an `OwnerProof`, which only a check that passed makes. The checks have no prompt yet
-  (`Store.answers` passes ones that never pass), so no card that needs one is offered.
+- `ownerVerified` goes only as an `OwnerProof`, which only a check that passed makes. `OwnerPrompt` is that check: Android's own prompt over
+  `MainActivity`, one at a time, each hearing only its own end. What passed counts for the card he tapped alone: `Answers` looks at the
+  card as it stands (`cardNow`) before it sends. Unlocking his computer has no key yet, so no option that `unlocksHost` is offered.
 - A send is offered only when the screen draws every field that goes out, verbatim (`DRAWN_DRAFT_FIELDS`, beside
   `DraftBlock`): a draft holding any other (files, mentions, several messages, a field added later) says "Review and send
   on iPhone or Mac". Add a field there only with its drawing.
@@ -168,7 +171,8 @@ more case of `App.openRef`.
   pages never detach the active ring from its id.
 - Settings' pages are `SettingsPathPage(path)` and, for one setting or a few read as one, `SettingDetailPage`; a tap or a link opens
   them through `App.openSettings`. A new page is a case of `SettingsPathContent` and leaves `isBuilt`'s list: until then no row and
-  no search leads to it. Every row shows `SettingsModel.shown`, never `setting.value`; not known, it says "Unknown".
+  no search leads to it. Every row shows `SettingsModel.shown`, never `setting.value`; a value not known
+  says nothing on a row, and `Setting.CANT_TELL` on its own page.
   "Are you sure?" (`SettingsQuestion`) shows over a `SettingsPlace` alone, and leaving Settings is a no. Pairing is its own `PairPage`.
 - The look (text size, spacing) is Life's design catalog: `Design` holds every basic of the shared `design-basics.json`, which the build puts in the
   app, and `DesignBasic` names the ones Android draws. Settings offers them all and says which Android doesn't show yet. `LookChanges` sends his changes in order.

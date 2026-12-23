@@ -297,7 +297,7 @@ describe("ask_owner_to_unlock_host", () => {
         { cardVersion: card.cardVersion, options: ["unlock"] },
         phone
       )
-    ).rejects.toThrow("Confirm on your iPhone.");
+    ).rejects.toThrow("Confirm on your phone.");
     await expect(
       requestOwnerFaceId({ ref: card.id }, caller(), { hasPhone: () => true })
     ).rejects.toThrow("is no Face ID check");

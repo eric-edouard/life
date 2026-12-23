@@ -29,6 +29,7 @@ import com.ericedouard.life.settings.PhoneSettings
 import com.ericedouard.life.settings.SettingSave
 import com.ericedouard.life.settings.SettingsMap
 import com.ericedouard.life.settings.SettingsPage
+import com.ericedouard.life.settings.SleptComputer
 import com.ericedouard.life.settings.openSettings
 import com.ericedouard.life.shell.LifeRef
 import com.ericedouard.life.shell.LinkAction
@@ -133,6 +134,7 @@ class App(application: Application) : AndroidViewModel(application) {
     var design by mutableStateOf(Design.builtIn)
         private set
     val voice = OwnerVoice(store::ownerVoice, store::api, store.scope)
+    val sleptComputer = SleptComputer(viewModelScope) { store.settingsModel.landed + thread.pagesRead }
     val look = LookChanges(store::api, viewModelScope, ::tookLook)
 
     init {
@@ -199,6 +201,7 @@ class App(application: Application) : AndroidViewModel(application) {
         laterVersion.forget()
         look.forget()
         voice.forget()
+        sleptComputer.forget()
         withContext(Dispatchers.IO) { store.reads.dropOthers() }
     }
 

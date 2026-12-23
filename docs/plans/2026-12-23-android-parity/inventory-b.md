@@ -73,13 +73,13 @@ Android entry points today: `Pairing.kt`, `Sheets.kt`, `MainActivity.kt`, `conne
 | B47 | Back online says so, with how many answers were sent | `Life/Root/ConnectionToast.swift` | none | present | Same | none |
 | B48 | Out of reach, everything saved stays readable and changing is off | `Life/Connector/LifeStore.swift`, `Kit/LifeCache/ReadCache.swift` | every read | partial: the thread, its cards and the look; each new read keeps its own | Room or files with the same keys; `enabled = false` | none |
 | B49 | Signing in again needs no one: tokens refresh alone, once at a time | `Kit/LifeTransport/LifeToken.swift`, `Kit/LifeTransport/MCPClient.swift`, `Kit/LifeTransport/OAuth.swift` | `/auth/oauth2/token` | present (`LifeOAuth.kt`, `MCPClient.kt`) | Same | none |
-| B50 | Connection page: each half's state, address, link fingerprint, when it was checked | `Life/Settings/ConnectionPage.swift`, `Kit/MacLink/MacLinkAddress.swift` | `read_settings` | partial: Pair sheet shows a dot and the host | Settings screen | none |
-| B51 | Check now runs the check line by line | `Life/Settings/ConnectionPage.swift`, `Life/Connection/ConnectionCheck.swift` | none | missing | Same | none |
-| B52 | What waits to be sent: audio, edits, recordings to back up, and why | `Life/Settings/ConnectionPage.swift`, `Life/Connection/ConnectionSummary.swift` | voice server client (area C) | partial: Queue count in Recorder | Same rows | none |
-| B53 | Edits the server refused are listed until dismissed | `Life/Settings/ConnectionPage.swift` | voice server client | missing | Same rows | none |
+| B50 | Connection page: each half's state, address, link fingerprint, when it was checked | `Life/Settings/ConnectionPage.swift`, `Kit/MacLink/MacLinkAddress.swift` | `read_settings` | present | Settings screen | none |
+| B51 | Check now runs the check line by line | `Life/Settings/ConnectionPage.swift`, `Life/Connection/ConnectionCheck.swift` | none | present | Same | none |
+| B52 | What waits to be sent: audio, edits, recordings to back up, and why | `Life/Settings/ConnectionPage.swift`, `Life/Connection/ConnectionSummary.swift` | voice server client (area C) | partial: answers and recordings, with why; edits and backups once Android has them | Same rows | none |
+| B53 | Edits the server refused are listed until dismissed | `Life/Settings/ConnectionPage.swift` | voice server client | missing: Android makes no edits yet | Same rows | none |
 | B54 | Forget this computer, or the voice server, after a confirmation | `Life/Settings/ConnectionPage.swift` | none | missing | Dialog | none |
-| B55 | Connector address with Copy | `Life/Settings/ConnectorAddress.swift` | `read_settings` | missing | Clipboard | none |
-| B56 | Get a pairing code for another app: large code, countdown, copy, a new one | `Life/Settings/ConnectorAddress.swift`, `LifeWire/Models/MintedPairingCode.swift` | `mint_pairing_code` (phone claim) | missing | Same | none |
+| B55 | Connector address with Copy | `Life/Settings/ConnectorAddress.swift` | `read_settings` | present | Clipboard | none |
+| B56 | Get a pairing code for another app: large code, countdown, copy, a new one | `Life/Settings/ConnectorAddress.swift`, `LifeWire/Models/MintedPairingCode.swift` | `mint_pairing_code` (phone claim) | present | Same | none |
 | B57 | The computer gets its own web address once a phone proves the install, silently | `Life/Connector/LifeStore+WebAddress.swift`, `Kit/LifeTransport/WebAddressProof.swift` | `POST /web-address/proof`; `web_address_*.json` | missing | Play Integrity, or Keystore key attestation | Yes: `apps/web-relay/app-attest.ts` verifies Apple App Attest only. Needs a second proof kind, relay and host together |
 
 ## Settings: home and finding things
@@ -90,8 +90,8 @@ Everything below in Settings reads `read_settings` (fixture `read_settings.json`
 |---|---|---|---|---|---|---|
 | B58 | Settings opens from every tab | `Life/Root/PhoneControls.swift` | none | present | Top app bar action | none |
 | B59 | Home says "All good", or the one problem that matters most with one button that fixes it | `Life/Settings/Areas/SettingsHome.swift`, `Life/Settings/Areas/SettingsProblem.swift` | `read_settings`, `read_integrations` | present | Card at the top of Settings | none |
-| B60 | Home shows Pendant, Phone and Computer, each with its live state | `Life/Settings/Areas/SettingsHome.swift`, `LifeWire/Models/SettingsFacts.swift` | `life_app.json`, `life_computer.json` | partial: the three rows, without their live state | Cards | none |
-| B61 | Home shows Interruptions, Automation, AI usage and Privacy with a live summary each | `Life/Settings/Areas/SettingsHome.swift`, `LifeWire/Models/SettingsFacts.swift` | `read_settings` | partial: Interruptions and Automation say how they are set, AI usage and Privacy only what is inside | Cards | none |
+| B60 | Home shows Pendant, Phone and Computer, each with its live state | `Life/Settings/Areas/SettingsHome.swift`, `LifeWire/Models/SettingsFacts.swift` | `life_app.json`, `life_computer.json` | present | Cards | none |
+| B61 | Home shows Interruptions, Automation, AI usage and Privacy with a live summary each | `Life/Settings/Areas/SettingsHome.swift`, `LifeWire/Models/SettingsFacts.swift` | `read_settings` | partial: each says how it is set; AI usage without what is left, Privacy without who gets what (B147) | Cards | none |
 | B62 | "Ask for any change" on each page sends the words to Life with the page they were said on | `Life/Settings/Areas/AskForChangePill.swift`, `Life/Settings/Areas/SettingsAskScreen.swift` | `ask_life` with `settings/<area>` | present | Field in the bottom bar | none |
 | B63 | Typing there also finds matching settings, synonyms included | `Life/Settings/Areas/SettingsAskScreen.swift`, `Life/Settings/Areas/SettingsFind.swift` | `read_settings` | present | Same index | none |
 | B64 | Dictating into that field | `Life/Settings/Areas/SettingsAskScreen.swift` | dictation (area C) | missing: waits for dictation (P10b) | SpeechRecognizer or the computer's transcriber | none |
@@ -164,7 +164,7 @@ macOS only, on iPhone and Android alike.
 | B109 | Another phone holds the key: said, with Use this phone | `Life/Settings/UnlockState.swift` | `hostUnlock` | missing | Same | none |
 | B110 | A phone without strong biometrics says why it can't | `Life/Settings/UnlockState.swift` | none | missing | `BiometricManager.canAuthenticate(BIOMETRIC_STRONG)`; face unlock is often too weak on Android | none |
 | B111 | An agent's ask to unlock can be answered from its card | `Life/Connector/LifeStore+Actions.swift`, `Kit/LifeTransport/HostUnlock.swift` | `answer_request_for_owner` with `ownerVerified` rules | missing | Same prompt on the card (card itself: area A) | Tool text says Face ID and "paired iPhone" (`owner-request-tools.ts`) |
-| B112 | An identity check asked by the owner is confirmed with biometrics or the passcode | `Life/Connector/LifeStore+Actions.swift` | `request_owner_face_id` card | missing | `BiometricPrompt` with `DEVICE_CREDENTIAL` | Refusal says "No paired iPhone is connected" |
+| B112 | An identity check asked by the owner is confirmed with biometrics or the passcode | `Life/Connector/LifeStore+Actions.swift` | `request_owner_face_id` card | built (A140) | `BiometricPrompt` with `DEVICE_CREDENTIAL` | – |
 
 ## The computer's screen
 

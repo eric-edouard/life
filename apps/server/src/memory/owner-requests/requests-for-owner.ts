@@ -74,7 +74,7 @@ export interface OwnerAnswerOption {
   discards?: true;
   /** Internal to `ask_owner_to_unlock_host`'s card, beside `verifiesOwner`: his iPhone app unlocks his computer (Face ID-signed grant) before answering. */
   unlocksHost?: true;
-  /** Internal to `request_owner_face_id`'s card: his iPhone app runs Face ID or passcode before answering with `ownerVerified: true`. */
+  /** Internal to `request_owner_face_id`'s card: his phone app checks it is him (Face ID, a fingerprint or the phone's lock) before answering with `ownerVerified: true`. */
   verifiesOwner?: true;
 }
 

@@ -63,14 +63,14 @@ data class SettingsView(
             return settings.filter { it.key !in NOT_LISTED && (it.needs != "pendant" || hasPendant) }
         }
 
-    /** What `step` is now, in a word. */
-    fun word(step: MacStep): String = when (step.status) {
+    /** What `step` is now, in a word; null when that isn't known. */
+    fun word(step: MacStep): String? = when (step.status) {
         MacStep.Status.Waiting -> "Waiting for your computer"
         MacStep.Status.Done -> stepWords["done"]
         MacStep.Status.Needed -> stepWords["needed"]
         MacStep.Status.Broken -> stepWords["broken"]
         MacStep.Status.Unknown -> null
-    } ?: Setting.UNKNOWN
+    }
 
     /** The step at the computer that a switch `shown` on still waits for: until then it does nothing. */
     fun missingStep(setting: Setting, shown: JsonElement?): MacStep? =
@@ -134,9 +134,9 @@ data class SettingsView(
     val needsHim: Boolean get() = status == Status.Needed || status == Status.Broken
 
     companion object {
-        /** "2 steps left", in a row's second line. */
-        fun summary(steps: List<MacStep>): String {
-            if (steps.isEmpty() || steps.any { it.status == Status.Unknown }) return Setting.UNKNOWN
+        /** "2 steps left", in a row's second line; null when one isn't known. */
+        fun summary(steps: List<MacStep>): String? {
+            if (steps.isEmpty() || steps.any { it.status == Status.Unknown }) return null
             return when (val left = steps.count { it.status != Status.Done }) {
                 0 -> "Done"
                 1 -> "1 step left"
