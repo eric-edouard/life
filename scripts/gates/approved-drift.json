@@ -2815,10 +2815,10 @@
     "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change"
   },
   {
-    "after": ["sha256:483d7a534b960a7a"],
+    "after": ["sha256:8795e44ac534fa3c"],
     "before": ["sha256:98fd18bf5ae17236"],
     "key": "tool:read_forwarded_owner_ask",
-    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change. 23 Dec 2026, his words that day on long asks and `/unhobble`: the worker also reads the files he attached and Life's own `context` for it, kept apart from his words."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change. 23 Dec 2026, his words that day on long asks and `/unhobble`: the worker also reads the files he attached and Life's own `context` for it, kept apart from his words. Same day, the same facts in under 300 characters so the tool-text limit holds: decided by THE UNBLOCKER (T3 thread), not the owner, as a reversible default; undo: #5142's wording."
   },
   {
     "after": ["sha256:706d2b705a2b2ace"],
