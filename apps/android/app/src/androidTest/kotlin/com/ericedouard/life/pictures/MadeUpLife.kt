@@ -22,7 +22,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * A made-up Life on the phone's own loopback. A tool answers `says`' words for it, else the server's own shared fixture
- * of that name (`fixtures/wire/life/<tool>.json`), else a refusal. `voice` is its voice
+ * of that name (`fixtures/wire/life/<tool>.json`), else a refusal; the archived chats are `ARCHIVED_CHATS`. `voice` is its voice
  * server's answers by path; none: the phone is not paired with one.
  */
 class MadeUpLife(
@@ -42,7 +42,8 @@ class MadeUpLife(
                 if (tool == "answer_request_for_owner") answers += request.body?.utf8().orEmpty()
                 val isOlder = older != null && tool == "read_life_conversation" && "\"before\"" in request.body?.utf8().orEmpty()
                 if (isOlder) Thread.sleep(OLDER_MILLIS)
-                val text = if (isOlder) older else says[tool] ?: fixture(tool)
+                val isArchived = tool == "read_chat_list" && "\"archived\":true" in request.body?.utf8().orEmpty()
+                val text = if (isOlder) older else if (isArchived) says[ARCHIVED_CHATS] else says[tool] ?: fixture(tool)
                 val answer = buildJsonObject {
                     put("jsonrpc", "2.0")
                     put("id", 1)
@@ -74,6 +75,7 @@ class MadeUpLife(
 
     companion object {
         const val OLDER_MILLIS = 8_000L
+        const val ARCHIVED_CHATS = "read_chat_list, archived"
 
         fun fixture(name: String): String? = try {
             InstrumentationRegistry.getInstrumentation().context.assets.open("$name.json").use { it.readBytes().decodeToString() }

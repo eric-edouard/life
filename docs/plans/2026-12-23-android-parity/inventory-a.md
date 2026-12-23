@@ -25,7 +25,7 @@ In the same change, stop reading `pending`, "may have gone" and a stopped run as
 | Id | Feature | iPhone source | Calls; fixtures | Android today | On Android | Assumes an iPhone |
 | --- | --- | --- | --- | --- | --- | --- |
 | A001 | Three tabs: Life, Inbox, Messaging, shown only once paired and past setup | `L/Root/RootView`, `L/Root/CompactTabBar`, `K/LifeNavigation/Navigation/AppTab` | – | missing: one screen | NavigationBar (NavigationRail on wide screens) | – |
-| A002 | Count on Inbox (what waits on him, less queued answers) and on Messaging (chats with unread) | `L/Root/RootView`, `K/LifeThreadState/Thread/ThreadRequests`, `K/LifeMessaging/Messaging/ChatListStore` | read_life_conversation, read_chat_list; *read_life_conversation, read_chat_list* | missing | BadgedBox | – |
+| A002 | Count on Inbox (what waits on him, less queued answers) and on Messaging (chats with unread) | `L/Root/RootView`, `K/LifeThreadState/Thread/ThreadRequests`, `K/LifeMessaging/Messaging/ChatListStore` | read_life_conversation, read_chat_list; *read_life_conversation, read_chat_list* | present | BadgedBox | – |
 | A003 | Each tab keeps its own stack of pages; tapping the chosen tab again closes its pages | `L/Root/OutsideThread`, `K/LifeNavigation/Navigation/TabbedPages` | – | missing | Navigation Compose with saved state per tab | – |
 | A004 | Opens on Life after a cold start or 5 minutes away, else on the tab he left | `K/LifeNavigation/Navigation/LaunchTab` | – | missing | SavedStateHandle and a clock | – |
 | A005 | Tabs hide on a chat page and while he types | `L/Root/OutsideThread`, `K/LifeNavigation/Navigation/TabbedPages` | – | missing | WindowInsets.ime | – |
@@ -266,23 +266,23 @@ In the same change, stop reading `pending`, "may have gone" and a stopped run as
 
 | Id | Feature | iPhone source | Calls; fixtures | Android today | On Android | Assumes an iPhone |
 | --- | --- | --- | --- | --- | --- | --- |
-| A191 | Chats of every network in Life's order, pinned first, with face, network, name, two lines of preview, time and unread count | `L/Messaging/ChatListScreen`, `L/Messaging/ChatListRow`, `W/Messaging/ChatRowLines` | read_chat_list; *read_chat_list* | missing | LazyColumn | – |
-| A192 | More chats load as he scrolls | `K/LifeMessaging/Messaging/ChatListStore` | read_chat_list (`before`); *read_chat_list* | missing | Manual paging | – |
+| A191 | Chats of every network in Life's order, pinned first, with face, network, name, two lines of preview, time and unread count | `L/Messaging/ChatListScreen`, `L/Messaging/ChatListRow`, `W/Messaging/ChatRowLines` | read_chat_list; *read_chat_list* | present | LazyColumn | – |
+| A192 | More chats load as he scrolls | `K/LifeMessaging/Messaging/ChatListStore` | read_chat_list (`before`); *read_chat_list* | present | Manual paging | – |
 | A193 | The list is there at launch from the last read | `K/LifeMessaging/Messaging/ChatListStore`, `K/LifeCache/ReadCache` | – | missing | Cache file | – |
 | A194 | One row per person or one per app's chat | `L/Messaging/ChatRowsToggle`, `W/Messaging/MessagingRows` | read_chat_list (`merged`), change_setting; *read_chat_list_merged* | missing | Segmented button | – |
 | A195 | Filter by one or more networks; long-press for only that one | `L/Messaging/PlatformFilterBar` | read_chat_list (`sources`); *read_chat_list* | missing | FilterChip row | – |
-| A196 | Archived chats on their own page, with the count | `L/Messaging/ArchivedChats` | read_chat_list (`archived`); *read_chat_list_archived* | missing | Destination | – |
+| A196 | Archived chats on their own page, with the count | `L/Messaging/ArchivedChats` | read_chat_list (`archived`); *read_chat_list_archived* | present | Destination | – |
 | A197 | Swipe right for Read or Unread; left for Archive, Mute, Pin | `W/Messaging/ChatRowActs`, `L/Messaging/ChatRowCell` | change_local_chat_state; *change_local_chat_state_list* | missing | SwipeToDismissBox for the main act, the rest in the long-press menu | – |
 | A198 | Long-press: Read, Pin, Mute, Archive, notifications, open in its app | `L/Messaging/ChatRowCell` | change_local_chat_state; *change_local_chat_state_list* | missing | DropdownMenu | – |
 | A199 | Mute for 1 hour, 8 hours, a week, or until he unmutes | `W/ChatMarkTap` | change_local_chat_state; *change_local_chat_state* | missing | Submenu | – |
 | A200 | Marks are Life's own, show at once and go back with why if Life refuses | `K/LifeMessaging/Messaging/ChatMarking`, `W/Messaging/ChatMarksWire` | change_local_chat_state; *change_local_chat_state* | missing | Optimistic state | – |
 | A201 | Read also sends the network's receipt, only where he allowed it; the menu says so | `K/LifeMessaging/Messaging/ChatMarking`, `W/Messaging/ChatRow+Receipts` | act_in_chat; *act_in_chat_done, act_in_chat_skipped* | missing | Same rule | – |
-| A202 | The row shows who is typing, or his draft | `L/Messaging/ChatListRow`, `K/LifeMessaging/Messaging/ChatListStore` | events poll `chat.changed`; *events_poll_chat_changed* | missing | Row state, 15 s expiry | – |
+| A202 | The row shows who is typing, or his draft | `L/Messaging/ChatListRow`, `K/LifeMessaging/Messaging/ChatListStore` | events poll `chat.changed`; *events_poll_chat_changed* | partial: the draft only | Row state, 15 s expiry | – |
 | A203 | Live: a held poll brings new messages, receipts and typing while Messaging is in front; the badge refreshes each minute elsewhere | `K/LifeMessaging/Messaging/MessagingStore` | events/poll; *events_poll_chat_changed, events_poll_chat_changed_reread* | missing | Coroutine bound to STARTED, 50 s hold | – |
 | A204 | Search chats by name and messages by words, matches in bold, older ones as he scrolls | `L/Messaging/ChatSearchResults`, `L/Messaging/ChatSearchRow`, `K/LifeMessaging/Messaging/ChatSearchStore` | search_chat_messages; *search_chat_messages, search_chat_messages_names* | missing | SearchBar, 150 ms pause | – |
-| A205 | A network that cannot send says so with Reconnect or its PIN | `L/Messaging/ChatListScreen`, `L/Messaging/ChatInfoSheet`, `K/LifeMessaging/Messaging/NetworkReconnectStore` | read_integrations, reconnect_messaging_network; *reconnect_messaging_network_step, reconnect_messaging_network_waiting, reconnect_messaging_network_done* | missing | Banner | – |
-| A206 | Empty states: connect your chats, nothing archived, none on this network | `L/Messaging/ChatListEmpty` | –; *read_chat_list_no_source* | missing | Empty state | – |
-| A207 | Out of reach, chats still open and read; marks are off with why | `L/Messaging/ChatListScreen`, `W/Messaging/ChatRowActs` | – | missing | Disabled menu | – |
+| A205 | A network that cannot send says so with Reconnect or its PIN | `L/Messaging/ChatListScreen`, `L/Messaging/ChatInfoSheet`, `K/LifeMessaging/Messaging/NetworkReconnectStore` | read_integrations, reconnect_messaging_network; *reconnect_messaging_network_step, reconnect_messaging_network_waiting, reconnect_messaging_network_done* | partial: says so, no Reconnect yet | Banner | – |
+| A206 | Empty states: connect your chats, nothing archived, none on this network | `L/Messaging/ChatListEmpty` | –; *read_chat_list_no_source* | present: the one for a filter comes with A195 | Empty state | – |
+| A207 | Out of reach, chats still open and read; marks are off with why | `L/Messaging/ChatListScreen`, `W/Messaging/ChatRowActs` | – | partial: the list stays; no chat opens yet, no marks yet | Disabled menu | – |
 
 ## 13. Messaging: a chat
 
