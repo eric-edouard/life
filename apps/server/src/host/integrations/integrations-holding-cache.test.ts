@@ -1,8 +1,12 @@
 import { describe, expect, it, spyOn } from "bun:test";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 
 import { cachedNonBlockingState, forgetCached } from "../../core/cached";
 import { SOURCES } from "../../memory/units/sources";
-import { integrationsNow } from "./integrations";
+import { archiveDb } from "../../sources/archive/archived";
+import { OVERVIEW_READS } from "../status/read-overview";
+import { integrationsNow, offHoldingsOf } from "./integrations";
 
 const HOLDING_RETRY_MS = 10_000;
 const HOLDING_HOUR_MS = 3_600_000;
@@ -119,6 +123,51 @@ describe("integrations-cold-holding-withholds-howfarback", (): void => {
     } finally {
       for (const d of withHolding) {
         forgetCached(`holding:${d.name}`);
+      }
+    }
+  });
+});
+
+describe("integrations-first-copy-count-is-kept-apart", (): void => {
+  it("integrations-first-copy-count-is-kept-apart: a count the overview took mid-copy never stands once the copy is done", async (): Promise<void> => {
+    const grown = SOURCES.find((d): boolean => d.name === "phone");
+    if (grown?.store === undefined) {
+      throw new Error("the phone source has no archive");
+    }
+    const { holding, store } = grown;
+    let isDone = false;
+    grown.store = { ...store, hasFirstCopy: (): boolean => isDone };
+    grown.holding = (): ReturnType<NonNullable<typeof holding>> => ({
+      count: isDone ? 5000 : 500,
+      earliest: isDone ? "2015-01-01" : "2026-01-01",
+      noun: "calls",
+    });
+    mkdirSync(dirname(archiveDb("phone")), { recursive: true });
+    const isMade = !existsSync(archiveDb("phone"));
+    if (isMade) {
+      writeFileSync(archiveDb("phone"), "");
+    }
+    const countOf = async (): Promise<number | undefined> => {
+      const { held } = await OVERVIEW_READS.holdings();
+      return held.get("phone")?.count;
+    };
+    const forget = (): void => {
+      forgetCached("holding:phone");
+      forgetCached("holding:phone:first");
+    };
+    forget();
+    try {
+      expect(await countOf()).toBe(500);
+      isDone = true;
+      expect(await countOf()).toBe(5000);
+      const here = offHoldingsOf(new Set()).get("phone");
+      expect(here?.count).toBe(5000);
+    } finally {
+      grown.store = store;
+      grown.holding = holding;
+      forget();
+      if (isMade) {
+        rmSync(archiveDb("phone"));
       }
     }
   });

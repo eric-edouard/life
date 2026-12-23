@@ -837,16 +837,21 @@ test("mac-status-integrations-decodes: `/status/integrations` rows as Life.app d
 
 test("setup-counts-first-copy: a source just turned on is still to be counted, never priced as empty", () => {
   const since = new Map<string, number>();
-  const uncopied = (over: Partial<IntegrationReads>, name = "notes") =>
+  const uncopied = (
+    over: Partial<IntegrationReads>,
+    name = "notes",
+    isCopied = false
+  ) =>
     uncopiedSourcesOf(
       [sourceOf(name)],
-      reads({ fullDiskAccess: "done", uncopied: new Set([name]), ...over }),
-      since
+      reads({ fullDiskAccess: "done", ...over }),
+      since,
+      () => isCopied
     );
   const { t } = reads({});
   expect(uncopied({})).toEqual(["notes"]);
   // Copied, not allowed or its copy failing: nothing more is coming, so no price waits for it.
-  expect(uncopied({ uncopied: new Set() })).toEqual([]);
+  expect(uncopied({}, "notes", true)).toEqual([]);
   expect(uncopied({ fullDiskAccess: "missing" })).toEqual([]);
   expect(
     uncopied({
@@ -870,6 +875,9 @@ test("setup-counts-first-copy: a source just turned on is still to be counted, n
   expect(uncopied({ t: t + 2 * 60_000 })).toEqual(["notes"]);
   expect(uncopied({ t: t + 3 * 60_000 })).toEqual([]);
   expect(uncopied({ t: t + 60 * 60_000 })).toEqual([]);
+  // Turned off, then on again: a new wait.
+  uncopiedSourcesOf([], reads({}), since);
+  expect(uncopied({ t: t + 61 * 60_000 })).toEqual(["notes"]);
 });
 
 test("setup-counts-first-copy-records: each copier's own record says when its first copy is done", () => {
