@@ -27,6 +27,9 @@ struct PairOtherOptionsSheet: View {
                 message: PhoneCopy.pairCameraScanMessage
             )
 
+            // A computer that is gone: its backup opens with this, on the new one.
+            BackupKeyRows()
+
             Spacer(minLength: 0)
         }
         .padding(.horizontal, Metrics.gutter)

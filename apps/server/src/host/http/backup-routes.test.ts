@@ -5,6 +5,7 @@ import { join } from "node:path";
 
 import type { AuthInfo } from "@modelcontextprotocol/server";
 import { Hono } from "hono";
+import { z } from "zod";
 
 import { SECRETS } from "../../core/secret";
 import { setSettings, settings } from "../../core/settings";
@@ -75,7 +76,9 @@ test("backup-routes-phone-only: no agent, other app or call outside the Mac link
 });
 
 test("backup-routes-key: a lost answer is told again, the same; once saved, never", async () => {
-  const offered = await (await call(PHONE, "/backup")).json();
+  const offered = z
+    .record(z.string(), z.unknown())
+    .parse(await (await call(PHONE, "/backup")).json());
   expect(offered).toEqual({
     folders: [{ free: "80 GB free", name: "iCloud Drive", path: folder }],
     isKeyUnsaved: false,
@@ -90,7 +93,7 @@ test("backup-routes-key: a lost answer is told again, the same; once saved, neve
   });
   const first = await call(PHONE, START, { folder });
   expect(first.status).toBe(200);
-  const { key } = (await first.json()) as { key: string };
+  const { key } = z.object({ key: z.string() }).parse(await first.json());
   expect(key).toBe(readFileSync(SECRETS.backupKey, "utf8").trim());
   expect(await (await call(PHONE, START, { folder })).json()).toEqual({ key });
   expect(await (await call(PHONE, "/backup")).json()).toMatchObject({

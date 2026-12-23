@@ -23,6 +23,11 @@ public enum PushToken {
         defaults.string(forKey: tokenKey)
     }
 
+    /// Whether a server said yes to iOS's newest token.
+    public static func isSent(in defaults: UserDefaults = .standard) -> Bool {
+        defaults.string(forKey: sentKey) != nil
+    }
+
     /// Clears the server-confirmed mark so the next run re-uploads the token (after the server dropped a dead one).
     public static func markUnsent(in defaults: UserDefaults = .standard) {
         defaults.removeObject(forKey: sentKey)

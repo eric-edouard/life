@@ -35,6 +35,17 @@
     },
     "kind": "hostUpdate.available"
   },
+  "notifications.test": {
+    "aps": {
+      "alert": {
+        "body": "This is how Life reaches you.",
+        "title": "Notifications work"
+      },
+      "mutable-content": 1,
+      "sound": "default"
+    },
+    "kind": "notifications.test"
+  },
   "requestForOwner.new": {
     "aps": {
       "alert": {
