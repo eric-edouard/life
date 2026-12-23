@@ -774,7 +774,13 @@ struct RootView: View {
         isAsking = true
     }
 
-    private func replyToAnswer(_ entry: ThreadEntry) {
+    private func replyToAnswer(_ entry: ThreadEntry, with picture: AskAttachment?) {
+        // A picture is made after his tap: an earlier pairing's never goes to the new computer.
+        guard thread.entries.contains(where: { $0.id == entry.id }) else { return }
+        if let picture {
+            attachments.append(picture)
+            life.upload(picture, for: life.pairedLife, isChat: false, chat: nil)
+        }
         let words = AnswerPart.plainText(of: AnswerPart.parts(of: entry.answer ?? "")).split(
             whereSeparator: \.isWhitespace
         )

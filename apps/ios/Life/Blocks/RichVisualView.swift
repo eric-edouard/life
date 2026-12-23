@@ -191,14 +191,16 @@ enum VisualSlotState: Equatable {
 /// width-bucketed snapshot backing so a turn drawn again never blinks, and literal fallback on failure, or in the kept room while slow.
 struct RichVisualView: View {
     let state: VisualSlotState
+    /// Takes its picture for the row under it; none where no row is drawn.
+    let camera: VisualCamera?
 
-    init(state: VisualSlotState) {
-        self.state = state
+    init(state: VisualSlotState, camera: VisualCamera? = nil) {
+        (self.state, self.camera) = (state, camera)
         _wasStreaming = State(initialValue: state == .loading)
     }
 
     init(visual: LifeBlock.Visual) {
-        self.state = .ready(visual)
+        (self.state, self.camera) = (.ready(visual), nil)
         _wasStreaming = State(initialValue: false)
     }
 
@@ -216,6 +218,10 @@ struct RichVisualView: View {
     @State private var containerWidth: CGFloat = RichVisualHeightStore.shared.lastKnownWidth
 
     private var visual: LifeBlock.Visual? { state.visual }
+
+    private var phase: VisualCamera.Phase {
+        lifecycle.failed ? .failed : lifecycle.hasPainted ? .ready : .drawing
+    }
 
     private var digest: String {
         visual.map { RichVisualDigest.of($0.html) } ?? ""
@@ -295,6 +301,7 @@ struct RichVisualView: View {
                     if let visual, let ruleList {
                         RichVisualWebViewRepresentable(
                             visual: visual,
+                            camera: camera,
                             digest: digest,
                             ruleList: ruleList,
                             isDark: colorScheme == .dark,
@@ -355,6 +362,9 @@ struct RichVisualView: View {
         .onChange(of: dynamicTypeSize) {
             measuredHeight = RichVisualHeightStore.shared.exactHeight(for: cacheKey)
             lifecycle.dropHeldHeight()
+        }
+        .onChange(of: phase, initial: true) { _, phase in
+            camera?.phase = phase
         }
         .onChange(of: state == .loading) { _, isLoading in
             if isLoading { wasStreaming = true }
@@ -563,6 +573,7 @@ private struct RichVisualWebViewRepresentable: UIViewRepresentable {
     }
 
     let visual: LifeBlock.Visual
+    let camera: VisualCamera?
     let digest: String
     let ruleList: WKContentRuleList
     let isDark: Bool
@@ -618,6 +629,7 @@ private struct RichVisualWebViewRepresentable: UIViewRepresentable {
         webView.navigationDelegate = context.coordinator
         webView.uiDelegate = context.coordinator
         context.coordinator.webView = webView
+        camera?.webView = webView
         return webView
     }
 
