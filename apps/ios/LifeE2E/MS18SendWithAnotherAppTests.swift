@@ -29,8 +29,9 @@ import XCTest
         let telegram: XCUIElement = app.buttons["Telegram"].firstMatch
         appears(telegram, "the menu again")
         let place: CGRect = telegram.frame
-        let end: XCUICoordinate = start.withOffset(
-            .init(dx: place.midX - key.frame.midX, dy: place.midY - key.frame.midY))
+        // Where the row stands on screen, not from Send: the keyboard's suggestions leave as the menu opens, and Send moves.
+        let end: XCUICoordinate = app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(.init(dx: place.midX, dy: place.midY))
         app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.1)).tap()
         vanishes(telegram, "the menu, closed")
         start.press(forDuration: 1, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.3)
