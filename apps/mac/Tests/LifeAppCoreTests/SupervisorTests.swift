@@ -21,6 +21,15 @@ import os
     func advance() { pending.removeFirst().finish() }
 }
 
+/// A helper that keeps running, and a nightly run that is over at once: one under way holds an update back.
+@MainActor private func helperOrNightly(_ args: [String]) -> Process {
+    let process = Process()
+    let isNightly = args.first == "memory"
+    process.executableURL = URL(filePath: isNightly ? "/usr/bin/true" : "/bin/sleep")
+    process.arguments = isNightly ? [] : ["60"]
+    return process
+}
+
 @MainActor func eventually(_ condition: () -> Bool) async throws {
     for _ in 0..<1000 {
         if condition() { return }
@@ -317,12 +326,7 @@ private func answerWithCommands(
         let info = TestValue(try answer(wanted: [["gateway"]], importRunning: true))
         let supervisor = Supervisor(
             readInfo: { .success(info.value) },
-            process: { _ in
-                let sleeping = Process()
-                sleeping.executableURL = URL(fileURLWithPath: "/bin/sleep")
-                sleeping.arguments = ["60"]
-                return sleeping
-            }, refreshVoice: { 0 }, readIntegrations: { _ in .success([]) },
+            process: helperOrNightly, refreshVoice: { 0 }, readIntegrations: { _ in .success([]) },
             readHandoffs: { _, _, _ in .failure(.unreachable) })
         defer { supervisor.stop() }
         await supervisor.start()
@@ -330,7 +334,7 @@ private func answerWithCommands(
         #expect(!supervisor.canDrain)
         info.value = try answer(wanted: [["gateway"]])
         await supervisor.refresh()
-        try await eventually { supervisor.canDrain }
+        try await soon { supervisor.canDrain }
         info.value = try answer(wanted: [["gateway"]], importRunning: true)
         #expect(await supervisor.drainForUpdate() == false)
         #expect(supervisor.updateWorkers != nil)
@@ -358,16 +362,11 @@ private func answerWithCommands(
                 }
                 return .success(info)
             },
-            process: { _ in
-                let sleeping = Process()
-                sleeping.executableURL = URL(fileURLWithPath: "/bin/sleep")
-                sleeping.arguments = ["60"]
-                return sleeping
-            }, refreshVoice: { 0 }, readIntegrations: { _ in .success([]) },
+            process: helperOrNightly, refreshVoice: { 0 }, readIntegrations: { _ in .success([]) },
             readHandoffs: { _, _, _ in .failure(.unreachable) })
         defer { supervisor.stop() }
         await supervisor.start()
-        try await eventually { supervisor.canDrain }
+        try await soon { supervisor.canDrain }
         refresh.value = { await supervisor.refresh() }
         #expect(await supervisor.drainForUpdate())
         #expect(reads.value == 3)

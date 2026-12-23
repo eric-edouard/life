@@ -461,7 +461,10 @@ async function rehearse() {
     while (
       readJournal() === undefined &&
       realTime() < end &&
-      !(realTime() > end - 170_000 && (await phoneReads(phone))?.offerId)
+      !(
+        realTime() > end - 170_000 &&
+        (await phoneReads(phone))?.offerId !== undefined
+      )
     ) {
       await Bun.sleep(1000);
     }
