@@ -728,8 +728,12 @@
           "pendant": {
             "$ref": "#/components/schemas/PendantStatus"
           },
-          "phoneHeartbeat": {
-            "$ref": "#/components/schemas/Heartbeat"
+          "phoneHeartbeats": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Heartbeat"
+            },
+            "description": "Each phone's last heartbeat of the last day, by model, newest first; none in a day, the last one there is"
           },
           "phones": {
             "type": "array",
@@ -757,7 +761,7 @@
               },
               "required": ["build", "model", "runningSince", "seenAt"]
             },
-            "description": "Each iPhone heard from in the last 30 days, by model, newest first"
+            "description": "Each phone heard from in the last 30 days, by model, newest first"
           },
           "pipeline": {
             "$ref": "#/components/schemas/Pipeline"
@@ -778,7 +782,7 @@
           "backup",
           "identity",
           "pendant",
-          "phoneHeartbeat",
+          "phoneHeartbeats",
           "phones",
           "pipeline",
           "transcription"

@@ -220,9 +220,10 @@ test("the phone's zone comes from a field voice server's heartbeat contract hold
   const beat = api.components.schemas.HeartbeatUpload.properties;
   expect(beat.timeZone.type).toBe("string");
   expect(
-    VoiceServerStatus.parse({ phoneHeartbeat: { timeZone: "Asia/Jakarta" } })
-      .phoneHeartbeat
-  ).toEqual({ timeZone: "Asia/Jakarta" });
+    VoiceServerStatus.parse({
+      phoneHeartbeats: [{ timeZone: "Asia/Jakarta" }],
+    }).phoneHeartbeats
+  ).toEqual([{ timeZone: "Asia/Jakarta" }]);
 });
 
 const DeleteWriteOperation = z.object({

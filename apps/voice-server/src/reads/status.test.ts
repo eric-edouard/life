@@ -103,7 +103,7 @@ test("status gives the Pendant, the phone, the model calls, the chain's steps an
     recording: "recording",
     recordingKnownAt: "2026-10-01T02:29:00.000Z",
   });
-  expect(status.phoneHeartbeat.sync).toBe("caught_up");
+  expect(status.phoneHeartbeats[0].sync).toBe("caught_up");
   expect(status.mac).toEqual({ llm: { able: false, reason: null } });
   expect(status.problemsLast24h.server_error).toBeGreaterThanOrEqual(1);
   // An app error stands for its repeats.
@@ -247,7 +247,7 @@ test("the live status is the cheap part, open to readers too", async () => {
     "identity",
     "mac",
     "pendant",
-    "phoneHeartbeat",
+    "phoneHeartbeats",
     "phones",
     "pipeline",
     "switches",

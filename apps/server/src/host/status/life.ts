@@ -66,30 +66,28 @@ export const watcherStateOf = (
 };
 
 /**
- * The phone's newest heartbeat as the voice server holds it (`/status/live`, under the snapshot's cache key): when it
- * reported, the Pendant pages it still holds, and why speech may be late (`uploads`); null before any heartbeat, the
- * error when the voice server can't be read. Data only: the reader judges it.
+ * Each phone's newest heartbeat as the voice server holds it (`/status/live`, under the snapshot's cache key), newest
+ * first: its model, when it reported, the Pendant pages it still holds, and why speech may be late (`uploads`); none
+ * before any heartbeat, the error when the voice server can't be read. Data only: the reader judges it.
  */
-export async function readPhoneStatus() {
+export async function readPhoneStatuses() {
   const live = await cached("voice-server", 30_000, () =>
     safe(readVoiceServerStatus)
   );
   if (!live.ok) {
     return { error: live.error };
   }
-  const beat = live.value.phoneHeartbeat;
-  return beat
-    ? {
-        backlog: beat.backlog ?? null,
-        observedAt: beat.observedAt ?? null,
-        uploads: beat.uploads ?? null,
-      }
-    : null;
+  return (live.value.phoneHeartbeats ?? []).map((beat) => ({
+    backlog: beat.backlog ?? null,
+    model: beat.build?.device ?? null,
+    observedAt: beat.observedAt ?? null,
+    uploads: beat.uploads ?? null,
+  }));
 }
 
 export async function lifeStatus(now = clock()) {
   // Started first: a slow voice server never holds up the local reads.
-  const phone = readPhoneStatus();
+  const phones = readPhoneStatuses();
   const health = readWatcherHealth();
   const lock = processingSince();
   // Read the system's current zone even when this long-running process started in another one.
@@ -104,7 +102,7 @@ export async function lifeStatus(now = clock()) {
       archive: copiedByStore(),
       // The key keeps its name for the status reads' contract: the verdicts are the episodes step's since 18 Oct.
       lastTriage: lastOf(list, "memory.episodes").latest?.result ?? null,
-      phone: await phone,
+      phones: await phones,
       voiceOkAt: health?.lastOkAt ?? null,
     },
     consolidation: lastOf(list, "memory.pages"),

@@ -83,7 +83,7 @@ const well: OverviewReads = {
     Promise.resolve({
       isVoiceRead: true,
       nights: { failedAt: null, nextAt: ago(-9), okAt: ago(7) },
-      phone: null,
+      phones: [],
       watcher: "ok",
     }),
   origin: () => ({ at: undefined }),
@@ -325,7 +325,7 @@ test("one health check the voice server missed is not a stop while Life still re
       integrations: () =>
         Promise.resolve([row("pendant", "working"), row("voice", "broken")]),
       jobs: () =>
-        Promise.resolve({ isVoiceRead, nights, phone: null, watcher: "ok" }),
+        Promise.resolve({ isVoiceRead, nights, phones: [], watcher: "ok" }),
     });
     return [healthOf(o, "voice"), o.needsHim];
   };

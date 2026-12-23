@@ -16,34 +16,38 @@ export const VoiceServerStatus = z.object({
       recordingKnownAt: looseString(),
     })
     .nullish(),
-  phoneHeartbeat: z
-    .object({
-      backlog: z.object({ pages: z.number().nullish() }).nullish(),
-      build: z
-        .object({
-          appBuild: looseString(),
-          executableUUID: looseString(),
-        })
-        .nullish(),
-      focus: z.boolean().nullish(),
-      observedAt: looseString(),
-      onCall: z.boolean().nullish(),
-      timeZone: looseString(),
-      // Why speech may be late, as the phone reported it (counts and codes only): passed on as data, judged by the reader.
-      uploads: z
-        .object({
-          failedJobs: z.number().nullish(),
-          failing: z.boolean().nullish(),
-          heardThrough: looseString(),
-          heavyWorkAllowed: z.boolean().nullish(),
-          lastErrorStatus: z.number().nullish(),
-          storedThrough: looseString(),
-          unsentSeconds: z.number().nullish(),
-        })
-        .nullish(),
-    })
+  // Each phone's own newest report, newest first.
+  phoneHeartbeats: z
+    .array(
+      z.object({
+        backlog: z.object({ pages: z.number().nullish() }).nullish(),
+        build: z
+          .object({
+            appBuild: looseString(),
+            device: looseString(),
+            executableUUID: looseString(),
+          })
+          .nullish(),
+        focus: z.boolean().nullish(),
+        observedAt: looseString(),
+        onCall: z.boolean().nullish(),
+        timeZone: looseString(),
+        // Why speech may be late, as the phone reported it (counts and codes only): passed on as data, judged by the reader.
+        uploads: z
+          .object({
+            failedJobs: z.number().nullish(),
+            failing: z.boolean().nullish(),
+            heardThrough: looseString(),
+            heavyWorkAllowed: z.boolean().nullish(),
+            lastErrorStatus: z.number().nullish(),
+            storedThrough: looseString(),
+            unsentSeconds: z.number().nullish(),
+          })
+          .nullish(),
+      })
+    )
     .nullish(),
-  // Each iPhone's own newest report (`phoneHeartbeat` is whichever spoke last).
+  // The build each phone runs, and since when.
   phones: z
     .array(
       z.object({
@@ -66,6 +70,6 @@ export async function readPhoneZone() {
   if (voiceServerMissing()) {
     return null;
   }
-  const beat = (await readVoiceServerStatus()).phoneHeartbeat;
+  const beat = (await readVoiceServerStatus()).phoneHeartbeats?.[0];
   return beat?.timeZone && isTimeZone(beat.timeZone) ? beat.timeZone : null;
 }
