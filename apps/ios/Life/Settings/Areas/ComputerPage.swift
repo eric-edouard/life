@@ -53,17 +53,29 @@ struct ComputerPage: View {
             // Asleep by his own tap, nothing is wrong.
             if !isAsleep { OwnAlertCard(thing: .computer) }
         } picture: {
-            ComputerControls(
-                state: state, unlock: .of(settings.value), isOutOfReach: isLost,
-                tapUnlock: { door.open(.computerUnlock) }
-            ) {
-                door.open(.computerSleepNow { isAsleep = true })
+            VStack(spacing: Metrics.Spacing.xl) {
+                ComputerControls(
+                    state: state, unlock: .of(settings.value), isOutOfReach: isLost,
+                    tapUnlock: { door.open(.computerUnlock) }
+                ) {
+                    door.open(.computerSleepNow { isAsleep = true })
+                }
+                if state.power != .asleep { ComputerLoadParts(load: life.computerLoadStore[""].value) }
             }
         } choices: {
             ComputerRows()
         }
         .onChange(of: settings[""].loadedAt) { isAsleep = false }
         .task { await life.refreshSettings() }
+        .task { await followLoad() }
+    }
+
+    /// The load is a sample a minute: read as often while this page is in front.
+    private func followLoad() async {
+        while !Task.isCancelled {
+            await life.refreshComputerLoad()
+            do { try await Task.sleep(for: .seconds(60)) } catch { return }
+        }
     }
 
     /// Asleep by his own tap, it answers nothing either: that is not a lost link.

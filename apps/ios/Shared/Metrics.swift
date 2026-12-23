@@ -217,6 +217,8 @@ public enum Metrics {
 
     /// Settings' pages and what they draw.
     public enum Settings {
+        /// A part of the computer drawn over its percent (`ComputerLoadParts`), its drawing this high.
+        public static let loadPart: CGFloat = 72
         /// The one choice inside its glass track.
         public static let choice: CGFloat = 48
         /// About one letter of its label, and the track's room on the narrowest phone.

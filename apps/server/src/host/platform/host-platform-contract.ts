@@ -136,7 +136,8 @@ export interface HostPlatform {
   ) => Promise<number>;
   /** Whether searching by meaning runs here, on a model of its own (`syncEmbedderModel`). */
   runsEmbedder: boolean;
-  sampleResources: boolean;
+  /** Whether the resource sample has a Mac's tools (`ps`, `sysctl`, `pmset`) to read; else Node's own readings alone. */
+  hasMacSampleTools: boolean;
   /** What the screen on his phone and his calls need from him here: read silently, and the one to turn on shown to him. */
   screenAccess: {
     ask: (check: ScreenCheck) => Promise<void>;

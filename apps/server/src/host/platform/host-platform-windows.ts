@@ -131,7 +131,7 @@ export const WINDOWS_HOST: HostPlatform = {
       stdout: "inherit",
       windowsHide: true,
     }).exited,
-  sampleResources: false,
+  hasMacSampleTools: false,
   screenAccess: {
     ask: openMicrophoneSettings,
     // Windows asks for neither the screen nor the hands.

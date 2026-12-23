@@ -1,3 +1,6 @@
+import { statfs } from "node:fs/promises";
+import { cpus, freemem, homedir, totalmem } from "node:os";
+
 import { SECOND } from "../../core/clock";
 import { lifeProcessNamed } from "../../core/life-processes";
 import { log } from "../../core/log";
@@ -7,8 +10,9 @@ import { NETWORKS } from "../../sources/shared/networks";
 import { hostPlatform } from "../platform/host-platform";
 import { readProcessFootprint } from "../platform/process-footprint";
 
-// What loads the Mac, once a minute: one `resource.sample` line (the watcher's minute, his own Life only). Per group
-// of Life's processes, CPU %, RSS and physical footprint; the system's load, memory, swap, disk, battery and heat. Metadata only.
+// What loads the computer, once a minute: one `resource.sample` line (the watcher's minute, his own Life only). The
+// whole computer's processor, memory and disk on both; on a Mac also CPU %, RSS and physical footprint per group of
+// Life's processes, and the system's load, memory pressure, swap, battery and heat. Metadata only.
 
 interface Proc {
   cmd: string;
@@ -205,15 +209,44 @@ export function footprintGroupsOf(
 const LOAD = /([\d.]+)\s+([\d.]+)\s+([\d.]+)/;
 const FREE = /free percentage:\s*(\d+)%/;
 const SWAP_USED = /used = ([\d.]+)M/;
-const SPACES = /\s+/u;
 const BATTERY = /(\d+)%/;
+const PRESSURE_LEVEL = /^(\d+)/;
 const POWER: Record<string, string> = { false: "battery", true: "ac" };
 const THERMAL_WARNING = /warning level[^\n]*?(\d+)/i;
 
-/** Free disk in GB from `df -k /`'s output, or null when it failed. */
-export const diskFreeGbOf = (df: string | null) => {
-  const kb = Number(df?.trim().split("\n").at(-1)?.split(SPACES)[3]);
-  return Number.isNaN(kb) ? null : Math.round((kb * 1024) / 1e9);
+/** Every processor's busy and total time since the computer started, summed. */
+export const cpuTimesOf = (processors = cpus()) =>
+  processors.reduce(
+    (sum, { times }) => {
+      const total =
+        times.user + times.nice + times.sys + times.idle + times.irq;
+      return {
+        busy: sum.busy + total - times.idle,
+        total: sum.total + total,
+      };
+    },
+    { busy: 0, total: 0 }
+  );
+
+type CpuTimes = ReturnType<typeof cpuTimesOf>;
+
+/** The whole computer's processor use in % between two readings, never its load average. */
+export const cpuPctBetween = (before: CpuTimes, now: CpuTimes) => {
+  const total = now.total - before.total;
+  return total > 0
+    ? Math.round(((now.busy - before.busy) / total) * 100)
+    : null;
+};
+
+/** The disk holding his files: free and whole size in GB, null when it couldn't be read. */
+export const readDisk = async (path = homedir()) => {
+  try {
+    const { bavail, blocks, bsize } = await statfs(path);
+    const gb = (count: number) => Math.round((count * bsize) / 1e9);
+    return { diskFreeGb: gb(bavail), diskTotalGb: gb(blocks) };
+  } catch {
+    return { diskFreeGb: null, diskTotalGb: null };
+  }
 };
 
 const numberOf = (text: string | null, re: RegExp) => {
@@ -224,7 +257,7 @@ const numberOf = (text: string | null, re: RegExp) => {
 /** The system's side of a sample, from its tools' outputs (pure); a tool that failed (null) gives null, never a 0. */
 export function systemOf(o: {
   batt: string | null;
-  df: string | null;
+  level: string | null;
   load: string | null;
   pressure: string | null;
   swap: string | null;
@@ -234,9 +267,9 @@ export function systemOf(o: {
   const warning = numberOf(o.therm, THERMAL_WARNING);
   return {
     battery: numberOf(o.batt, BATTERY),
-    diskFreeGb: diskFreeGbOf(o.df),
     load: o.load?.match(LOAD)?.slice(1, 4).map(Number) ?? null,
     memFree: numberOf(o.pressure, FREE),
+    memPressure: numberOf(o.level, PRESSURE_LEVEL),
     power: o.batt === null ? null : POWER[String(o.batt.includes("AC Power"))],
     swapMb: swap === null ? null : Math.round(swap),
     thermal:
@@ -274,30 +307,38 @@ const read = (cmd: string[]) =>
 
 let isSampling = false;
 let last: { at: number; procs: Proc[] } | undefined;
+let lastCpu: CpuTimes | undefined;
 /**
- * One `resource.sample` line (a Mac's tools); a sample still running skips this one. The first after a start only reads
- * the processes, for the next to measure from. A test run reads none.
+ * One `resource.sample` line; a sample still running skips this one. The first after a start only reads the processors
+ * and processes, for the next to measure from. A test run reads none.
  */
 export async function sampleResources() {
-  if (TEST || !hostPlatform.sampleResources || isSampling) {
+  if (TEST || isSampling) {
     return;
   }
   isSampling = true;
   const at = performance.now();
   try {
-    const [ps, load, pressure, swap, df, batt, therm] = await Promise.all([
-      read(["ps", "-axww", "-o", "pid=,ppid=,time=,rss=,command="]),
-      read(["sysctl", "-n", "vm.loadavg"]),
-      read(["memory_pressure", "-Q"]),
-      read(["sysctl", "-n", "vm.swapusage"]),
-      read(["df", "-k", "/"]),
-      read(["pmset", "-g", "batt"]),
-      read(["pmset", "-g", "therm"]),
-    ]);
+    const cpu = cpuTimesOf();
+    // A Mac's own tools; elsewhere each answers nothing.
+    const tool = (cmd: string[]) =>
+      hostPlatform.hasMacSampleTools ? read(cmd) : Promise.resolve(null);
+    const [ps, load, pressure, level, swap, disk, batt, therm] =
+      await Promise.all([
+        tool(["ps", "-axww", "-o", "pid=,ppid=,time=,rss=,command="]),
+        tool(["sysctl", "-n", "vm.loadavg"]),
+        tool(["memory_pressure", "-Q"]),
+        tool(["sysctl", "-n", "kern.memorystatus_vm_pressure_level"]),
+        tool(["sysctl", "-n", "vm.swapusage"]),
+        readDisk(),
+        tool(["pmset", "-g", "batt"]),
+        tool(["pmset", "-g", "therm"]),
+      ]);
     const now = ps === null ? undefined : { at, procs: parsePs(ps) };
     const before = last;
-    last = now ?? last;
-    if (now && !before) {
+    const cpuBefore = lastCpu;
+    [last, lastCpu] = [now ?? last, cpu];
+    if (!cpuBefore) {
       return;
     }
     const procs =
@@ -305,10 +346,16 @@ export async function sampleResources() {
         ? cpuSince(now.procs, before.procs, (now.at - before.at) / SECOND)
         : null;
     const envs = procs ? await readEnvs(envTargetsOf(procs)) : undefined;
+    const system = systemOf({ batt, level, load, pressure, swap, therm });
     log("resource.sample", {
       footprintMb: procs && footprintGroupsOf(procs, envs),
       procs: procs && resourceGroupsOf(procs, envs),
-      ...systemOf({ batt, df, load, pressure, swap, therm }),
+      ...system,
+      ...disk,
+      cpuPct: cpuPctBetween(cpuBefore, cpu),
+      memFree: hostPlatform.hasMacSampleTools
+        ? system.memFree
+        : Math.round((freemem() / totalmem()) * 100),
     });
   } finally {
     isSampling = false;
