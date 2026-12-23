@@ -207,7 +207,7 @@ private struct RecipientRows: Layout {
 
 extension DataRecipient {
     /// How wide its line is drawn: what it gets, by eye, never a measure.
-    fileprivate var flow: CGFloat {
+    var flow: CGFloat {
         switch kind {
         case .ai, .memoryAndSomeAgents: buildsMemory ? (runsAgents ? 12 : 10) : 7
         case .someAgents: 4

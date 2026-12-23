@@ -53,6 +53,9 @@ const PressResponse = z
   })
   .openapi("ButtonPress");
 
+// A timeline save runs in one go: past this, its event says how long this server answered nobody (a dictation's preview waits).
+const HELD_MS = 100;
+
 export function timelineRoutes({
   config,
   db,
@@ -247,7 +250,9 @@ export function timelineRoutes({
       (c) => {
         const { sourceId } = c.req.valid("param");
         const body = c.req.valid("json");
+        const started = performance.now();
         const done = saveTimeline(db, sourceId, body);
+        const saved = performance.now();
         for (const fields of done.moved) {
           record(db, "job.span_moved", fields);
         }
@@ -257,6 +262,14 @@ export function timelineRoutes({
           worker.poke();
         }
         regroup([sourceId]);
+        const ended = performance.now();
+        if (ended - started > HELD_MS) {
+          record(db, "timeline.held", {
+            groupMs: Math.round(ended - saved),
+            saveMs: Math.round(saved - started),
+            spans: body.spans.length,
+          });
+        }
         return c.json(
           {
             heardThrough: done.heardThrough?.toISOString() ?? null,

@@ -47,9 +47,9 @@ class InboxTest {
         val clock = HisClock(ZoneId.of("UTC"), true)
         val card = ask.card!!
         val given = AnswerRequest(ask.ref, listOf(card.options.first { it.outgoing }.id), card.cardVersion)
-        assertEquals("Goes when your computer is back.", rowLine(ask, null, given, isQueued = true, clock)?.words)
-        assertEquals("Sending…", rowLine(ask, ActionState.Running(), given, isQueued = false, clock)?.words)
-        val unsure = rowLine(ask, ActionState.Failed(ActionFailure.of(CallError.TimedOut)), given, isQueued = false, clock)!!
+        assertEquals("Goes when your computer is back.", rowLine(ask, null, given, isQueued = true, unsureSends = emptyMap(), clock)?.words)
+        assertEquals("Sending…", rowLine(ask, ActionState.Running(), given, isQueued = false, unsureSends = emptyMap(), clock)?.words)
+        val unsure = rowLine(ask, ActionState.Failed(ActionFailure.of(CallError.TimedOut)), given, isQueued = false, unsureSends = emptyMap(), clock)!!
         assertTrue(unsure.words, unsure.isProblem && unsure.words.startsWith("May have gone."))
     }
 }

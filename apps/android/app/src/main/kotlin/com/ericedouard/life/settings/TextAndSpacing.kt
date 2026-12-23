@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -17,8 +16,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.App
 import com.ericedouard.life.shell.PageFrame
-import com.ericedouard.life.thread.Turn
-import com.ericedouard.life.thread.answerStyle
+import com.ericedouard.life.thread.ExampleTurn
 import com.ericedouard.life.ui.Design
 import com.ericedouard.life.ui.DesignBasic
 import com.ericedouard.life.ui.LocalDesign
@@ -130,7 +128,7 @@ private fun LookFrame(app: App, title: String, design: Design, rows: @Composable
                     Modifier.inset.padding(vertical = 12.dp).clearAndSetSemantics {
                         contentDescription = "Example. You: When is my train? Life: At 14:10, from platform 4. Leave home by 13:30."
                     },
-                ) { Turn("When is my train?") { BasicText("At 14:10, from platform 4. Leave home by 13:30.", style = answerStyle()) } }
+                ) { ExampleTurn("When is my train?", "At 14:10, from platform 4. Leave home by 13:30.") }
             }
             app.look.problem?.let { Said(it, isProblem = true) }
             rows()

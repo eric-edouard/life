@@ -139,7 +139,7 @@ const nameIn = (list: { id: string; name: string }[], id: string) =>
 const hasHappened = (s: MatterStepNow) =>
   !isOpenStep(s) &&
   !(s.ending && "dropped" in s.ending && s.ending.dropped) &&
-  !(s.ending && "replacedBy" in s.ending && s.ending.replacedBy);
+  !(s.ending && "replacedBy" in s.ending && s.ending.replacedBy !== undefined);
 
 function rowOf(
   v: MatterView,

@@ -38,8 +38,8 @@ class Answers(
     private val actions = LifeActions(call, now, pause)
     /** The last answer that ran on each card: what its state is of. */
     private val given = mutableMapOf<String, AnswerRequest>()
-    /** By card, the version whose send left and may have gone: it is never sent again, whatever he answered since. */
-    private val unsure = MutableStateFlow(emptyMap<String, String?>())
+    /** By card, the send that left and may have gone: it is not sent again, whatever he answered since (`checked`). */
+    private val unsure = MutableStateFlow(emptyMap<String, UnsureSend>())
     /** The cards whose tap has not reached Life yet: his check may still be up. */
     private val leaving = mutableSetOf<String>()
     private val outOfReach = MutableStateFlow(false)
@@ -52,7 +52,7 @@ class Answers(
     val caughtUp: StateFlow<AnswerQueue.Catchup?> get() = queue.caughtUp
     val savingRefs: StateFlow<Set<String>> get() = queue.savingRefs
     val isOutOfReach: StateFlow<Boolean> get() = outOfReach
-    val unsureSends: StateFlow<Map<String, String?>> get() = unsure
+    val unsureSends: StateFlow<Map<String, UnsureSend>> get() = unsure
     /** A card's answer ended: Life's read is due. */
     val settled: SharedFlow<String> get() = ended
 
@@ -96,6 +96,28 @@ class Answers(
             if (request.stopRevise == true) runs.states.first { it[request.ref]?.isRunning != true }
             request
         }
+    }
+
+    /** `ask` as Life read it after his Check: an answer Life holds closes its card, so one still open with the same words
+     * got none, and what he sent into silence is his to send again. The tap keeps its key, for a call that lands late. */
+    fun checked(ask: RequestThreadItem): Job? {
+        follow()
+        val state = runs[ask.ref] as? ActionState.Failed
+        if (!ask.isAnswerable || runs[ask.ref]?.isRunning == true || ask.ref in leaving) return null
+        if (isLifesDoubt(ask)) return null
+        unsure.value -= ask.ref
+        val last = given[ask.ref]?.copy(ownerVerified = null) ?: return null
+        if (ask.card?.mayHaveGone(last, state, last, emptyMap()) != true) return null
+        return scope.launch { fail(last, ActionFailure.neverCame) }
+    }
+
+    /** Whether Life itself said that his answer to this same card may have gone: reading the card again settles nothing. */
+    fun isLifesDoubt(ask: RequestThreadItem): Boolean {
+        val card = ask.card?.takeIf { ask.isAnswerable } ?: return false
+        if (unsure.value[ask.ref]?.let { it.isLifesWord && it.cardVersion == card.cardVersion } == true) return true
+        val last = given[ask.ref]?.copy(ownerVerified = null) ?: return false
+        val state = runs[ask.ref]
+        return (state as? ActionState.Failed)?.failure?.kind == ActionFailure.LIFES_WORD && card.mayHaveGone(last, state, last, emptyMap())
     }
 
     /** Takes back an answer kept for later; refused once it is on its way. */
@@ -155,7 +177,10 @@ class Answers(
                 // The newest answer stands: one kept for later never follows it.
                 queue.cancel(request.ref)
                 val state = run(request, taps.key(request, route.pairingId), route.pairingId)
-                if (isSend && DraftDelivery.of(state) == DraftDelivery.MayHaveGone) unsure.value += request.ref to request.cardVersion
+                if (isSend && DraftDelivery.of(state) == DraftDelivery.MayHaveGone) {
+                    val failure = (state as? ActionState.Failed)?.failure
+                    unsure.value += request.ref to UnsureSend(request.cardVersion, isLifesWord = failure?.kind == ActionFailure.LIFES_WORD)
+                }
                 ended.tryEmit(request.ref)
             }
         }

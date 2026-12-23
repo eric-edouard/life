@@ -7,7 +7,12 @@ import type {
 } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
-import { clock, isMeasuredCopy, isReplayedCopy } from "../../core/clock";
+import {
+  clock,
+  isMeasuredCopy,
+  isReplayedCopy,
+  SECOND,
+} from "../../core/clock";
 import type { CollectionPage } from "../../core/collection-page";
 import { collectionPageOf } from "../../core/collection-page";
 import { asDataOf } from "../../core/data-tag";
@@ -21,6 +26,7 @@ import {
   refusalKindOf,
 } from "../../core/refused";
 import { recordIntent } from "../../core/replay";
+import { lap, measureLaps } from "../../core/trace";
 import type { Reader } from "../../memory/corrections/visibility";
 import type { FetchOptions } from "../../memory/lookups/words";
 import { dayNow } from "../../memory/time/zone-store";
@@ -140,10 +146,17 @@ const createNotifier = (
   };
 };
 
+/** A call this long says what it cost. */
+const SLOW_CALL_MS = SECOND;
+/** The shortest part of a slow call its line names (`lap`). */
+const LAP_MS = 50;
+
 const logMcpCall = (params: {
   args: unknown;
   authInfo: AuthInfo | undefined;
   body: string;
+  /** The processor time the process used since the call began (every call's, not this one's alone), and this call's parts that took the longest (`lap`). */
+  cost: () => Record<string, number>;
   name: string;
   read: boolean;
   reader: Reader;
@@ -156,6 +169,7 @@ const logMcpCall = (params: {
     args,
     authInfo,
     body,
+    cost,
     name,
     read,
     reader,
@@ -164,13 +178,15 @@ const logMcpCall = (params: {
     steps,
     traceId,
   } = params;
+  const ms = Math.round(performance.now() - started);
   log("mcp.call", {
     ...callerOf(authInfo, reader),
     args: isMeasuredCopy() ? cut(args) : argNamesOf(args),
     chars: body.length,
     error: result.isError,
     ids: [...new Set(body.match(IDS))],
-    ms: Math.round(performance.now() - started),
+    ms,
+    ...(ms > SLOW_CALL_MS ? cost() : {}),
     read,
     ...(result.isError
       ? { refused: result._meta?.["life/refusal"] ?? refusalClassOf(body) }
@@ -209,6 +225,8 @@ async function answer(
   const shown = (text: string) => (dataOf ? asDataOf(dataOf, text) : text);
   try {
     const a = await run();
+    // What the read itself named no part of.
+    lap("read");
     if (a === null) {
       return respond("Give more to look for.", true);
     }
@@ -217,6 +235,8 @@ async function answer(
       false
     );
   } catch (e) {
+    // A read that failed took its time reading, not as text.
+    lap("read");
     return respond(
       withinBudgetOf((e as Error).message, budget),
       true,
@@ -666,41 +686,54 @@ export function tool<S extends z.ZodObject>(
         name === "ask_life" && progressToken !== undefined
           ? setInterval(() => notify(), heartbeatMs)
           : undefined;
-      const result = await answer(
-        () => {
-          // A replayed copy keeps every write as an intent, as sent (what an agent tried is the replay's score); only a
-          // agent tool server's runs, inside the copy, whose outward exits all refuse (`refuseOutwardInCopy`).
-          if (isReplayed && !annotations.readOnlyHint) {
-            recordIntent({ agent, args, tool: name });
-            if (server.mode !== "registered-agent-tools") {
-              return Promise.resolve(RECORDED);
-            }
-          }
-          if (!(parsed.success && paging.success && version.success)) {
-            throw new Refused(
-              "invalid_arguments",
-              parsed.success
-                ? "Invalid paging or version arguments."
-                : `Invalid arguments: ${z.prettifyError(parsed.error)}`
-            );
-          }
-          if (isHisOnly && agent !== undefined && agent !== "") {
-            throw notHis();
-          }
-          return def
-            .run(parsed.data, caller)
-            .then((a) => withTransport(a, caller.page ?? {}, version.data));
-        },
-        isBudgeted ? budget : Number.POSITIVE_INFINITY,
-        isDataCall ? name : undefined,
-        { field: def.paged, cursor: caller.page?.cursor }
-      ).finally(() => clearInterval(heartbeat));
+      const cpu = process.cpuUsage();
+      const laps = measureLaps(LAP_MS);
+      const result = await laps
+        .run(() =>
+          answer(
+            () => {
+              // A replayed copy keeps every write as an intent, as sent (what an agent tried is the replay's score); only a
+              // agent tool server's runs, inside the copy, whose outward exits all refuse (`refuseOutwardInCopy`).
+              if (isReplayed && !annotations.readOnlyHint) {
+                recordIntent({ agent, args, tool: name });
+                if (server.mode !== "registered-agent-tools") {
+                  return Promise.resolve(RECORDED);
+                }
+              }
+              if (!(parsed.success && paging.success && version.success)) {
+                throw new Refused(
+                  "invalid_arguments",
+                  parsed.success
+                    ? "Invalid paging or version arguments."
+                    : `Invalid arguments: ${z.prettifyError(parsed.error)}`
+                );
+              }
+              if (isHisOnly && agent !== undefined && agent !== "") {
+                throw notHis();
+              }
+              return def
+                .run(parsed.data, caller)
+                .then((a) => withTransport(a, caller.page ?? {}, version.data));
+            },
+            isBudgeted ? budget : Number.POSITIVE_INFINITY,
+            isDataCall ? name : undefined,
+            { field: def.paged, cursor: caller.page?.cursor }
+          ).finally(() => lap("text"))
+        )
+        .finally(() => clearInterval(heartbeat));
       await flush();
       const body = result.content.map((c) => c.text).join("");
       logMcpCall({
         args,
         authInfo: ctx.http?.authInfo,
         body,
+        cost: () => {
+          const { system, user } = process.cpuUsage(cpu);
+          return {
+            cpuMs: Math.round((system + user) / 1000),
+            ...laps.counters(),
+          };
+        },
         name,
         read: annotations.readOnlyHint,
         reader: caller.reader,

@@ -1,3 +1,4 @@
+import LifeNavigation
 import CaptureTypes
 import Capture
 import Incidents
@@ -44,7 +45,11 @@ struct PairPendantSheet: View {
             .sheetScroll {
                 SheetHeader(title: title, color: color) { if !capture.omiUpdate.state.isRunning { dismiss() } }
             } buttons: {
-                VStack(spacing: Metrics.Spacing.m) { buttons }.faces(phase)
+                VStack(spacing: Metrics.Spacing.m) {
+                    buttons
+                    if ![.pairing, .paired].contains(phase) { SkipSetupStep(place: .pairPendant) { dismiss() } }
+                }
+                .faces(phase)
             }
             .readingWidth()
             .background(Palette.sheet)

@@ -15,6 +15,7 @@
       "state": "ready"
     },
     "open": null,
+    "partyKind": "person",
     "personNotify": {
       "notify": null,
       "person": "person:ben"
@@ -52,6 +53,7 @@
       "sentByCard": "dec_000000000001",
       "sticker": null,
       "text": "I'll bring the wine",
+      "unavailable": null,
       "voice": null
     },
     {
@@ -73,6 +75,7 @@
       "sentByCard": "dec_000000000001",
       "sticker": null,
       "text": "Perfect, see you there",
+      "unavailable": null,
       "voice": null
     },
     {
@@ -92,12 +95,14 @@
       "replyTo": null,
       "sender": {
         "name": "Ben",
+        "partyKind": "person",
         "picture": null,
         "ref": "person:ben"
       },
       "sentByCard": null,
       "sticker": null,
       "text": "Dinner at 8 tonight?",
+      "unavailable": null,
       "voice": null
     }
   ],

@@ -1,7 +1,10 @@
 package com.ericedouard.life.answers
 
 import com.ericedouard.life.cards.DRAWN_DRAFT_FIELDS
+import com.ericedouard.life.cards.CardLine
+import com.ericedouard.life.cards.isUnsure
 import com.ericedouard.life.cards.offered
+import com.ericedouard.life.cards.openLine
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -10,6 +13,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -107,6 +111,52 @@ class AnswersTest {
             answers.tap(card.copy(cardVersion = "another"), "send")!!.join()
             assertEquals(unsure.size + 2, call.requests.size)
         }
+    }
+
+    /** Check: Life's read tells a send it never got from one it may have. */
+    @Test fun lifesReadOfTheOpenCardGivesSendBack() = runBlocking {
+        fun ask(card: RequestForOwner?, state: RequestThreadItem.State = RequestThreadItem.State.NEEDS_YOU) =
+            RequestThreadItem("dec_1", state = state, isOpen = card != null, card = card)
+        val card = drafted()
+        val proxy: suspend ((String) -> Unit) -> String = { throw CallError.Failed("Life answered 502.") }
+        val refuse: suspend ((String) -> Unit) -> String = { throw CallError.Refused("Not now.") }
+        val call = ScriptedCall(proxy, refuse, { sent })
+        val answers = answers(call)
+        answers.tap(card, "send")!!.join()
+        // Closed or out of its hands: Life's record tells, and nothing is offered.
+        for (other in listOf(ask(null), ask(card, RequestThreadItem.State.UNDER_WAY))) assertNull(answers.checked(other))
+        assertEquals(listOf("wait", "later"), answers.offered(card))
+        assertFalse(answers.isLifesDoubt(ask(card)))
+        answers.checked(ask(card))!!.join()
+        assertEquals(listOf("send", "wait", "later"), answers.offered(card))
+        assertEquals("Life has no answer to this card.", openLine(answers.states.value["dec_1"], answers.answerGiven("dec_1"), card, answers.unsureSends.value, clock24)?.words)
+        // Sent again it is the same tap, for the first try that may still land.
+        answers.answer(card.answer(card.option("send"))!!, card, DRAWN_DRAFT_FIELDS)!!.join()
+        assertEquals(call.keys[0], call.keys[1])
+    }
+
+    /** Life's own "may have gone" is no lost answer: its card still open proves nothing. */
+    @Test fun aReadNeverSettlesWhatLifeItselfIsNotSureOf() = runBlocking {
+        val answers = answers(says("""{"ref":"dec_1","kind":"k","send":{"state":"may_have_gone"}}"""))
+        val card = drafted()
+        answers.tap(card, "send")!!.join()
+        val open = RequestThreadItem("dec_1", state = RequestThreadItem.State.NEEDS_YOU, card = card)
+        assertTrue(answers.isLifesDoubt(open))
+        assertNull(answers.checked(open))
+        assertEquals(listOf("wait", "later"), answers.offered(card))
+    }
+
+    /** Another answer failed since: the card says both, the send first. */
+    @Test fun theCardStillSaysTheSendMayHaveGoneAfterAnotherAnswerFailed() = runBlocking {
+        val refuse: suspend ((String) -> Unit) -> String = { throw CallError.Refused("Not now.") }
+        val answers = answers(ScriptedCall({ throw CallError.TimedOut }, refuse))
+        val card = drafted()
+        fun line() = openLine(answers.states.value["dec_1"], answers.answerGiven("dec_1"), card, answers.unsureSends.value, clock24)
+        answers.tap(card, "send")!!.join()
+        assertTrue(line()!!.words.startsWith("May have gone."))
+        answers.tap(card, "wait")!!.join()
+        assertEquals(CardLine("Your send may have gone. Check WhatsApp before sending again. Not now.", isProblem = true), line())
+        assertTrue(card.isUnsure(answers.states.value["dec_1"], answers.answerGiven("dec_1"), answers.unsureSends.value))
     }
 
     /** A send that surely never left stays his to send. */
