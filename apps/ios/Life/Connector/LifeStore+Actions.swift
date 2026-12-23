@@ -98,6 +98,7 @@ extension LifeStore {
         case .queued(let paired, let clientID):
             cards.queue(request, origin: paired.origin, clientID: clientID, at: now())
             updateBadge()
+            publishHomeCards()
             settled(.idle)
             return .idle
         case .sendNow(let paired): target = paired
@@ -205,6 +206,7 @@ extension LifeStore {
     func cancelQueued(_ ref: String) {
         cards.cancelQueued(ref)
         updateBadge()
+        publishHomeCards()
     }
 
     /// His answer naming who an ask is about: who it is (`who`) or no one (`who` nil).
@@ -325,6 +327,7 @@ extension LifeStore {
                 mark: .trash, title: "Draft discarded",
                 action: .init(label: GlanceCopy.undo) { [toasts] in
                     Motion.animate(Motion.turn) { DraftTaps.shared.undoDiscard(of: ref) }
+                    self.publishHomeCards()
                     toasts.withdraw(subject)
                 }),
             about: subject, stay: .seconds(DraftTaps.undoSeconds))
@@ -332,6 +335,7 @@ extension LifeStore {
         awake.id = UIApplication.shared.beginBackgroundTask(withName: "discard") { awake.end() }
         Task {
             await DraftTaps.shared.discard(ref, cardVersion: cardVersion) {
+                self.publishHomeCards()
                 await Self.undoTime()
                 toasts.withdraw(subject)
             } commit: {

@@ -70,6 +70,9 @@ nonisolated enum AppGroup {
         static let recordingGlance = "recordingGlance"
         /// The Watch face's note (`FaceNote`).
         static let faceNote = "faceNote"
+        /// `HomeGlance`: what the Home Screen widget draws, and the copy it last drew from.
+        static let homeGlance = "homeGlance"
+        static let homeGlanceDrawn = "homeGlanceDrawn"
         /// Events the notification extension recorded, waiting for the app (`keep`).
         static let keptEvents = "keptEvents"
     }
