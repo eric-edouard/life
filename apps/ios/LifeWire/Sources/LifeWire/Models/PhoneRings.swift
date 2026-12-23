@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Wire
 
@@ -15,9 +16,11 @@ public struct PhoneRing: Codable, Sendable, Equatable {
     public let revision, ring: Int
     /// Set as his wall clock reads it (`2026-11-19T09:00`), so it follows him to a new zone.
     public let wall: String?
+    /// Rung as an alarm, through silent mode and Focus.
+    public let alarm: Bool?
 
     enum CodingKeys: String, CodingKey {
-        case at, due, id, pushId, title, line, repeats = "repeat", revision, ring, wall
+        case at, due, id, pushId, title, line, repeats = "repeat", revision, ring, wall, alarm
     }
 }
 
@@ -26,7 +29,7 @@ extension PhoneRing {
     public func later(at: String) -> Self {
         Self(
             at: at, due: at, id: id, pushId: pushId, title: title, line: line, repeats: nil, revision: revision,
-            ring: ring, wall: nil)
+            ring: ring, wall: nil, alarm: alarm)
     }
 }
 
@@ -46,10 +49,13 @@ public struct HeldRing: Encodable, Sendable, Equatable {
     public let revision: Int
     public let repeats: Bool?
     public let wall: String?
+    /// Set as an alarm, not a notification.
+    public let alarm: Bool?
 
-    enum CodingKeys: String, CodingKey { case at, id, revision, repeats = "repeat", wall }
+    enum CodingKeys: String, CodingKey { case at, id, revision, repeats = "repeat", wall, alarm }
 
-    public init(_ ring: PhoneRing) {
+    public init(_ ring: PhoneRing, asAlarm: Bool = false) {
+        alarm = asAlarm ? true : nil
         (at, id, revision, wall) = (ring.at, ring.id, ring.revision, ring.wall)
         repeats = ring.repeats == nil ? nil : true
     }
@@ -60,12 +66,15 @@ public struct PhoneRinging: Encodable, Sendable, Equatable {
     public let held: [HeldRing]?
     /// This phone's push token, so Life leaves it out of the push for a ring it holds.
     public let pushToken: String?
-    public init(isAllowed: Bool, held: [HeldRing]? = nil, pushToken: String? = nil) {
+    /// Whether he refused Life's alarms; left out: iOS hasn't asked him.
+    public let isAlarmRefused: Bool?
+    public init(isAllowed: Bool, held: [HeldRing]? = nil, pushToken: String? = nil, isAlarmRefused: Bool? = nil) {
         (self.isAllowed, self.held, self.pushToken) = (isAllowed, held, pushToken)
+        self.isAlarmRefused = isAlarmRefused
     }
 }
 
-/// The local notification one ring becomes.
+/// The local notification or alarm one ring becomes.
 public struct LocalRing: Sendable, Equatable {
     public enum Trigger: Sendable, Equatable {
         case everyMinute
@@ -83,9 +92,19 @@ public struct LocalRing: Sendable, Equatable {
     public let identifier, title, body: String
     public let trigger: Trigger
     public let userInfo: [String: String]
+    public let isAlarm: Bool
+    /// The reminder it is a ring of.
+    public let reminder: String
+    /// The hour and minute an alarm is set at by his clock, which follows him to a new zone with the app never run:
+    /// a daily one's, or a wall time's when his clock reads it next then. Nil: it is set at its instant.
+    public let clockTime: DateComponents?
+    private let zone: TimeZone
+    /// The alarm's name in iOS, which tells nothing else of an alarm it holds: it changes with what the alarm says or when.
+    public let alarmID: UUID
 
     /// Nil when Life's times can't be read. `life` and `client` name the pairing, as on a push.
-    public init?(_ ring: PhoneRing, life: String, client: String?) {
+    public init?(_ ring: PhoneRing, life: String, client: String?, now: Date = Date(), zone: TimeZone = .current) {
+        (reminder, self.zone) = (ring.id, zone)
         guard let at = Date(wire: ring.at), let due = Date(wire: ring.due) else { return nil }
         let wall = ring.wall.flatMap(Self.components(wall:))
         switch ring.repeats {
@@ -116,12 +135,56 @@ public struct LocalRing: Sendable, Equatable {
         ]
         info[OwnerRequestNotification.pairingKey] = client
         userInfo = info
+        isAlarm = ring.alarm == true
+        let instant: Date?
+        switch trigger {
+        case .everyMinute: (instant, clockTime) = (nil, nil)
+        case .daily(let time): (instant, clockTime) = (nil, DateComponents(hour: time.hour, minute: time.minute))
+        case .wall(let time):
+            instant = Self.instant(of: time, in: zone)
+            let clock = DateComponents(hour: time.hour, minute: time.minute)
+            // "The next time it is 7:00" must be this ring: a day of 23 hours, or a time it skips, makes it another.
+            // Once passed, it keeps the name it was set by.
+            let isNext = instant.map { $0 <= now || Self.next(clock, after: now, in: zone) == $0 } == true
+            clockTime = isNext ? clock : nil
+        case .at(let date): (instant, clockTime) = (date, nil)
+        }
+        // Not the ring number: it goes up each time the computer rings the same reminder. The instant and the way it is
+        // set are in it, so a new zone, or becoming his clock's next, sets it again.
+        let when =
+            ring.repeats == nil
+            ? "\(ring.wall ?? ring.at) \(instant?.timeIntervalSince1970 ?? 0) \(clockTime == nil)"
+            : String(ring.wall?.suffix(5) ?? "")
+        let name = [life, client ?? "", identifier, title, String(ring.revision), when]
+        let digest = Array(SHA256.hash(data: Data(name.joined(separator: "\n").utf8)))
+        alarmID = digest.withUnsafeBytes { UUID(uuid: $0.loadUnaligned(as: uuid_t.self)) }
+    }
+
+    /// The instant a one-time ring sounds, read in the phone's zone as it is now; nil for one that repeats.
+    public var date: Date? {
+        switch trigger {
+        case .everyMinute, .daily: nil
+        case .wall(let time): Self.instant(of: time, in: zone)
+        case .at(let date): date
+        }
     }
 
     /// The time a notification of this phone's own was for, from when it sounded; nil for a push.
     public static func due(in userInfo: [AnyHashable: Any], delivered: Date) -> Date? {
         guard let after = (userInfo[afterKey] as? String).flatMap(Double.init) else { return nil }
         return delivered.addingTimeInterval(-after)
+    }
+
+    private static func instant(of wall: DateComponents, in zone: TimeZone) -> Date? {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        return calendar.date(from: wall)
+    }
+
+    private static func next(_ clock: DateComponents, after now: Date, in zone: TimeZone) -> Date? {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        return calendar.nextDate(after: now, matching: clock, matchingPolicy: .nextTime)
     }
 
     private static func components(wall: String) -> DateComponents? {

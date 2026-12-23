@@ -447,6 +447,14 @@ export const STORE_STEPS: readonly StoreStep[] = [
     isBefore: (db) =>
       columnsOf(db).get("reminder")?.includes("before") !== true,
   },
+  {
+    change: (db) => {
+      db.run("alter table reminder add column alarm integer");
+    },
+    id: "reminder-alarm",
+    isBefore: (db) =>
+      columnsOf(db).get("reminder")?.split(",").includes("alarm") !== true,
+  },
 ];
 
 const MIN_STORE_VERSION = 1;

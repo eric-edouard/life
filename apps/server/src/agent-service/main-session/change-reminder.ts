@@ -11,7 +11,11 @@ import {
   reminderById,
   zoneOfReminder,
 } from "../../agent-service-reads/reminder-reads";
-import { isPhoneRinging } from "../../agent-service-reads/reminder-ringing";
+import {
+  isAlarmRefused,
+  isNeitherAllowed,
+  isPhoneRinging,
+} from "../../agent-service-reads/reminder-ringing";
 import {
   nextRingOf,
   ReminderSchedule,
@@ -67,6 +71,12 @@ type When = z.infer<typeof When>;
 
 export const ReminderChange = z.strictObject({
   action: z.enum(["set", "change", "done", "later", "stop"]),
+  alarm: z
+    .boolean()
+    .optional()
+    .describe(
+      "True when he asks to be woken or for an alarm, or says not to let him miss it: it rings on his iPhone as an alarm, through silent mode and Focus. False: a notification again. Left out: a notification when set, unchanged otherwise"
+    ),
   reminder: z
     .string()
     .max(40)
@@ -220,6 +230,7 @@ function setReminder(
   const id = newId("rem");
   insertReminder(db, {
     again_minutes: c.ringAgainMinutes ?? null,
+    alarm: c.alarm === true ? 1 : null,
     asked_entry: askedEntry,
     created_at: now.toISOString(),
     id,
@@ -253,6 +264,7 @@ function editReminder(
   const schedule = c.when ? scheduleOf(c.when, here, now) : r.schedule;
   const isNothingNamed =
     c.title === undefined &&
+    c.alarm === undefined &&
     c.line === undefined &&
     c.ringAgainMinutes === undefined &&
     c.staleMinutes === undefined;
@@ -273,6 +285,7 @@ function editReminder(
   const isWaiting = answered === null && isStanding(changed, now);
   updateReminder(db, r.id, {
     again_minutes: againMinutes,
+    ...(c.alarm === undefined ? {} : { alarm: c.alarm ? 1 : null }),
     answered,
     revision: r.revision + 1,
     said,
@@ -296,6 +309,25 @@ function editReminder(
       : {}),
   });
 }
+
+/** How reminder `r` reaches him, for Life's one line at set or change: never that an alarm is set, only what will be. */
+const howItRingsOf = (r: Reminder) => {
+  if (r.alarm !== 1) {
+    return isPhoneRinging()
+      ? "that his iPhone rings it even with his computer off, once it has picked it up"
+      : "that his computer must be on for it to ring";
+  }
+  if (r.schedule.every?.unit === "minute") {
+    return "that it rings as a notification: an alarm can't repeat every minute";
+  }
+  if (isNeitherAllowed()) {
+    return "that it won't ring on his iPhone: it lets neither Life's alarms nor its notifications through; he can allow them in iPhone Settings";
+  }
+  if (isAlarmRefused()) {
+    return "that it rings as a notification, because his iPhone doesn't allow Life's alarms; he can allow them in iPhone Settings";
+  }
+  return "that it will ring as an alarm, through silent mode and Focus, once his iPhone has picked it up (not that it is set)";
+};
 
 const DONE_LINES = {
   change: "Reminder changed",
@@ -369,7 +401,7 @@ export function changeReminder(
           : {}),
         ...(c.action === "set" || c.action === "change"
           ? {
-              tellHim: `In one short line, when it starts, from \`nextTimes\`, and ${isPhoneRinging() ? "that his iPhone rings it even with his computer off, once it has picked it up" : "that his computer must be on for it to ring"}. His phone draws its title and schedule under your words.`,
+              tellHim: `In one short line, when it starts, from \`nextTimes\`, and ${howItRingsOf(r)}. His phone draws its title and schedule under your words.`,
             }
           : {}),
       },

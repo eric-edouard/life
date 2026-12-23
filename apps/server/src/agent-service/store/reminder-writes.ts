@@ -32,6 +32,7 @@ export const updateReminder = (db: Database, id: string, fields: Fields) => {
 const UNDONE = [
   "again_at",
   "again_minutes",
+  "alarm",
   "answered",
   "answered_at",
   "due_at",
@@ -67,6 +68,7 @@ export const insertReminder = (
   r: Pick<
     Reminder,
     | "again_minutes"
+    | "alarm"
     | "asked_entry"
     | "created_at"
     | "id"
@@ -81,7 +83,7 @@ export const insertReminder = (
 ) =>
   runWrite(
     db,
-    "insert into reminder (id, said, title, line, schedule, zone, again_minutes, stale_minutes, asked_entry, last, created_at, state, revision) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', 1)",
+    "insert into reminder (id, said, title, line, schedule, zone, again_minutes, stale_minutes, asked_entry, last, created_at, alarm, state, revision) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', 1)",
     [
       r.id,
       r.said,
@@ -94,6 +96,7 @@ export const insertReminder = (
       r.asked_entry,
       stored(r.last),
       r.created_at,
+      r.alarm,
     ]
   );
 

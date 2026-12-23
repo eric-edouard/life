@@ -219,6 +219,8 @@ targets:
         LifeAppGroup: group.$(PHONE_BUNDLE_ID)
         # The app's own bundle id, which names its Keychain service in every target that reads it (`Keychain.app`, Kit MacLink).
         LifeBundleID: $(PHONE_BUNDLE_ID)
+        # Asked at his first alarm (`ReminderAlarms.swift`).
+        NSAlarmKitUsageDescription: Life rings the reminders you asked to be alarms, through silent mode and Focus.
         # remote-notification: the server's silent push when a transcript or summary is ready.
         UIBackgroundModes: [bluetooth-central, processing, audio, remote-notification]
         # What Life is doing, on the Lock Screen and the Dynamic Island (`LifeActivityHost`): started by the app in

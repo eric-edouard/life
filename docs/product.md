@@ -163,6 +163,13 @@ when it's back; a Reply typed then waits in the chat and is sent. Once an answer
 push has every iPhone ask again; one iOS doesn't wake, or that can't reach Life, can still ring the old way until it next
 does. With Life open on the thread and the computer off, a ring shows as its notification.
 
+One he asks to be woken by, or not to miss, rings as an alarm: the system's full screen, through silent mode and Focus,
+where Stop is Done and Later is ten minutes. iOS asks him once, at the first one, with Life open; refused, or repeating
+every minute, it rings as a notification and Life says so. Life calls it set only once his iPhone says it holds it.
+An alarm set for a clock time follows him to a new zone by itself once it is within a day. One further out keeps the old
+zone's moment if Life never runs on his iPhone after he travels. Crossing the date line with Life not running, an alarm
+can ring on the wrong day until Life next runs.
+
 Under it stands the reminder's row, drawn as [approved](design/2026-12-23-reminders/README.md): its title and when.
 
 - It rings as a notification with its title and one useful line, and as one message in the thread. Both offer Done and

@@ -146,6 +146,7 @@ const PLIST = `<?xml version="1.0" encoding="UTF-8"?>
   <key>SUAutomaticallyUpdate</key><false/>
   <key>SUFeedURL</key><string>${process.env.LIFE_APPCAST_URL ?? ""}</string>
   <key>SUPublicEDKey</key><string>${process.env.LIFE_SPARKLE_KEY ?? ""}</string>
+  <key>LifeMainUpdater</key><string>${process.env.LIFE_MAIN_UPDATER ?? ""}</string>
   <key>NSContactsUsageDescription</key><string>Life reads your contacts to know who wrote to you.</string>
   <key>NSCalendarsFullAccessUsageDescription</key><string>Life writes what happened as past events, when you turn that on.</string>
   <key>NSAppleEventsUsageDescription</key><string>Life uses Messages to send iMessages when you ask, and keeps the apps you archive open.</string>

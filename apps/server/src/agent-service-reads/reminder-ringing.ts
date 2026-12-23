@@ -15,6 +15,7 @@ import { readAgentServiceStore } from "./agent-service-read";
 import type { Reminder } from "./reminder-reads";
 import {
   isPutOff,
+  nextTimeOf,
   openRemindersOf,
   reminderPushIdOf,
   zoneOfReminder,
@@ -35,6 +36,8 @@ const KEPT_FOR = 7 * DAY;
 const RUNG_KEPT = 100;
 
 export interface PhoneRing {
+  /** Rung as an alarm, through silent mode and Focus. */
+  alarm?: true;
   /** When it rings. */
   at: string;
   /** The time it is for: `at`, or earlier when it rings again because nobody answered. */
@@ -58,6 +61,7 @@ const wallOf = (z: Zoned) =>
 
 const Phone = z.object({
   held: z.array(HeldRing),
+  isAlarmRefused: z.boolean().optional(),
   isAllowed: z.boolean(),
   seenAt: z.string(),
   token: z.string().optional(),
@@ -79,6 +83,16 @@ export const isPhoneRinging = (now = clock()) =>
     (p) => p.isAllowed && now.getTime() - Date.parse(p.seenAt) < HEARD_WITHIN
   );
 
+/** Whether he refused Life's alarms on every iPhone heard from lately that was asked. */
+export const isAlarmRefused = (now = clock()) => {
+  const asked = Object.values(phonesNow()).filter(
+    (p) =>
+      p.isAlarmRefused !== undefined &&
+      now.getTime() - Date.parse(p.seenAt) < HEARD_WITHIN
+  );
+  return asked.length > 0 && asked.every((p) => p.isAlarmRefused === true);
+};
+
 /** Whether `h` is the ring of `r` for `at`; `isScheduled`: one of its schedule's own times, which a repeat covers. */
 const isSameRing = (
   h: HeldRing,
@@ -97,14 +111,55 @@ const isSameRing = (
     : h.wall === wallOf(zonedAt(at, zoneOfReminder(r)));
 };
 
+/** Whether he refused Life's alarms and no iPhone heard from lately lets its notifications through either. */
+export const isNeitherAllowed = (now = clock()) =>
+  isAlarmRefused(now) && !isPhoneRinging(now);
+
+/** How the next ring of alarm reminder `r` stands with his iPhones: set only once a phone says it holds that ring. */
+export const alarmStandingOf = (r: Reminder) => {
+  if (r.schedule.every?.unit === "minute") {
+    return "rings as a notification: an alarm can't repeat every minute";
+  }
+  if (isNeitherAllowed()) {
+    return "won't ring on his iPhone: it lets neither Life's alarms nor its notifications through";
+  }
+  const next = nextTimeOf(r);
+  const scheduled = nextRingOf(r.schedule, zoneOfReminder(r), r.last);
+  const isScheduled =
+    !isPutOff(r) && next?.epochMilliseconds === scheduled?.epochMilliseconds;
+  const held =
+    next === undefined
+      ? []
+      : Object.values(phonesNow()).flatMap((p) =>
+          p.held.filter(
+            (h) =>
+              (p.isAllowed || h.alarm === true) &&
+              isSameRing(h, r, next.toInstant().toString(), isScheduled)
+          )
+        );
+  if (held.some((h) => h.alarm === true)) {
+    return "set as an alarm on his iPhone";
+  }
+  if (isAlarmRefused()) {
+    return "rings as a notification: his iPhone doesn't allow Life's alarms";
+  }
+  return held.length > 0
+    ? "rings as a notification: his iPhone holds it, not as an alarm"
+    : "not yet confirmed by his iPhone";
+};
+
 /** The phones that set the ring of `r` for `at` themselves, each with its push token. */
 export const phonesHolding = (
   r: Pick<Reminder, "id" | "revision" | "zone">,
   at: string,
   isScheduled: boolean
 ): { token?: string }[] =>
-  Object.values(phonesNow()).filter(
-    (p) => p.isAllowed && p.held.some((h) => isSameRing(h, r, at, isScheduled))
+  // An alarm sounds with notifications off.
+  Object.values(phonesNow()).filter((p) =>
+    p.held.some(
+      (h) =>
+        (p.isAllowed || h.alarm === true) && isSameRing(h, r, at, isScheduled)
+    )
   );
 
 /** Keeps who held the ring Life put on the thread as `entry`, so its push, retried or after a restart, skips them. */
@@ -126,7 +181,7 @@ export const tokensRungFor = (entry: number): string[] =>
 /** A phone asked: keeps what it says it holds and whether it may show it. */
 export function recordRinging(
   client: string,
-  { held, isAllowed, pushToken }: PhoneRinging,
+  { held, isAlarmRefused, isAllowed, pushToken }: PhoneRinging,
   now = clock()
 ) {
   // The same iPhone paired again: its old pairing holds nothing any more.
@@ -153,8 +208,10 @@ export function recordRinging(
     const since = now.getTime() - Date.parse(h.at);
     return h.repeat !== true && since >= 0 && since < KEPT_FOR;
   });
+  const refused = isAlarmRefused ?? phones[client]?.isAlarmRefused;
   phones[client] = {
     held: said === undefined ? old : [...said, ...sounded],
+    ...(refused === undefined ? {} : { isAlarmRefused: refused }),
     isAllowed,
     seenAt: now.toISOString(),
     ...(pushToken === undefined ? {} : { token: pushToken }),
@@ -200,7 +257,10 @@ function ringsOf(r: Reminder, now: Date): PhoneRing[] {
     !r.schedule.at.endsWith("Z") &&
     every?.unit !== "minute" &&
     every?.unit !== "hour";
+  // An alarm can't repeat by the minute.
+  const isAlarm = r.alarm === 1 && every?.unit !== "minute";
   const ringAt = (at: Zoned, due: Zoned, isWall: boolean): PhoneRing => ({
+    ...(isAlarm ? { alarm: true } : {}),
     at: isoOf(at),
     due: isoOf(due),
     id: r.id,
@@ -257,8 +317,11 @@ function ringsOf(r: Reminder, now: Date): PhoneRing[] {
       break;
     }
     // A repeating notification fires from now on, whatever `at`: only for one due within its own period.
-    const period = repeat === "minute" ? MIN : DAY;
-    if (repeat && due.epochMilliseconds - now.getTime() <= period) {
+    // A day where he is: 23 or 25 hours when the clocks change.
+    const nextPeriod = here.add(
+      repeat === "minute" ? { minutes: 1 } : { days: 1 }
+    );
+    if (repeat && due.epochMilliseconds <= nextPeriod.epochMilliseconds) {
       return [
         ...out,
         { ...ringAt(due, due, repeat === "day" && isFloating), repeat },
@@ -291,13 +354,15 @@ export function ringingAnswerOf(client: string, ringing: PhoneRinging) {
   recordRinging(client, ringing);
   // What he deleted: its words leave the phone, delivered notifications too.
   const gone = [...deletionsNow().refs].filter(isReminderRef);
-  if (!ringing.isAllowed) {
-    return { gone, plan: [] };
-  }
+
   const read = readAgentServiceStore((db) => phoneRingsOf(db), []);
   // Never an empty plan for a store that can't be read: the phone would clear what it holds.
   if (read.state !== "ok") {
     throw notDone("Life can't read your reminders right now.");
   }
-  return { gone, plan: read.value };
+  // With notifications off, alarms still ring.
+  return {
+    gone,
+    plan: ringing.isAllowed ? read.value : read.value.filter((r) => r.alarm),
+  };
 }

@@ -1006,11 +1006,12 @@ considered, with its zone), `again_at` (when it rings before its next time), `en
 set it), `ring` (how many times it rang), `since_ring` (the first ring for the time it is on), `due_at` (that time), `answered`
 `done`, `later` or `moved` (its time changed under the ring), `answered_at` (his Undo names it), `before` (JSON: the row as it stood before his newest
 change or answer, for his Undo; null once it rings, is undone or is deleted; store step `reminder-undo`), `created_at`, `ended_at`, `deleted_at` (blanked by his deletion).
+`alarm` (1: it rings as an alarm on his iPhone; null: a notification; store step `reminder-alarm`).
 A ring is a `thread_entry` of kind `reminder`.
 
 State for the phones that ring by themselves (`reminder-ringing.ts`), no words in it. `LIFE_STATE_DIR/reminder-phones.json`,
 by the phone's OAuth client, rebuilt at its next contact
-and dropped on his revoke of that client or when the same push token comes under another: `isAllowed`, `seenAt`, `token` (its push token) and
+(`isAlarmRefused`: whether he refused Life's alarms; a held ring with `alarm` is one) and dropped on his revoke of that client or when the same push token comes under another: `isAllowed`, `seenAt`, `token` (its push token) and
 `held`, the rings it set: `id`, `revision`, `at`, `repeat` (every time from then on), `wall` (set by his wall clock).
 `LIFE_STATE_DIR/reminder-rung.json`: by ring entry, the push tokens of the phones that held it, so its push skips them.
 

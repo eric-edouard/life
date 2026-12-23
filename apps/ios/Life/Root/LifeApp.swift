@@ -123,7 +123,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     private let location = LocationRecorder()
     let appleHealth = AppleHealthReader()
     /// Rings his reminders on this phone with the computer off: told of each contact with Life.
-    lazy var ringer = ReminderRinger(api: life.api)
+    lazy var ringer = ReminderRinger(api: life.api, alarms: SystemAlarmCenter())
     private var ringerWatches: [any NSObjectProtocol] = []
     private func syncRings() async {
         await ringer.sync(paired: life.pairedLife, pushToken: PushToken.kept())

@@ -634,6 +634,8 @@ const Reaction = z.string().min(1).max(16);
 
 /** A ring his phone has set: its reminder at that revision and when it sounds (`PhoneRing`); `repeat`: every time from then on. */
 export const HeldRing = z.strictObject({
+  /** Set as an alarm, not a notification. */
+  alarm: z.literal(true).optional(),
   at: z.iso.datetime({ offset: true }),
   id: z.string().min(1).max(40),
   repeat: z.literal(true).optional(),
@@ -647,6 +649,8 @@ export type HeldRing = z.infer<typeof HeldRing>;
 /** A phone asking what to ring by itself: whether it may show notifications, and, once it has set them, what it holds. */
 export const PhoneRinging = z.strictObject({
   held: z.array(HeldRing).max(64).optional(),
+  /** Whether he refused Life's alarms; left out: iOS hasn't asked him. */
+  isAlarmRefused: z.boolean().optional(),
   isAllowed: z.boolean(),
   /** Its push token, so a ring it holds is not pushed to it. */
   pushToken: z.string().max(512).optional(),
