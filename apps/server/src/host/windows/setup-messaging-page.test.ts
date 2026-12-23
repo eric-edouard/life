@@ -1,4 +1,4 @@
-import { afterAll, expect, test } from "bun:test";
+import { afterAll, expect, spyOn, test } from "bun:test";
 
 import type { Browser, Page } from "playwright-core";
 import { chromium } from "playwright-core";
@@ -7,6 +7,7 @@ import { z } from "zod";
 import { NO_SIGN_IN_BROWSER } from "../../core/chrome";
 import { networkNamed } from "../../sources/shared/networks";
 import { SETUP_CATALOG } from "../../wire/settings/mac-step-catalog";
+import * as bridgeChecks from "../bridges/bridge-check";
 import { NetworkSignIn } from "../bridges/network-sign-in";
 import { localKey } from "../connector/local-key";
 import { setupPageUrlOf } from "../platform/children";
@@ -111,9 +112,11 @@ const gateway = Bun.serve({
 
 /** The made-up private window: what it answers, and the call it is open for. */
 let windowOf: (signal: AbortSignal) => Promise<Map<string, string>> = () =>
-  Promise.resolve(new Map());
+  Promise.resolve(new Map<string, string>());
 let windowStep: unknown;
 let reconciled = 0;
+/** The last bridge check dropped, so the rows after it are read anew. */
+const forgotten = spyOn(bridgeChecks, "forgetBridgeChecks");
 const setup = serveSetup(
   () => Promise.resolve({ code: 0 }),
   () => {
@@ -192,12 +195,13 @@ const captureOf = async (page: Page, name: string) => {
 
 async function open(
   browserNow: Browser,
-  { answers = [] as Answer[], apps = APPS as object[], step = "messaging" } = {}
+  { answers = [] as Answer[], apps = APPS, step = "messaging" } = {}
 ) {
   queue = [...answers];
   asked = [];
   refusals = [];
   reconciled = 0;
+  forgotten.mockClear();
   const page = await browserNow.newPage({
     viewport: { height: 900, width: 980 },
   });
@@ -208,14 +212,13 @@ async function open(
     /** What an answer to the account question earns, and what the page posted. */
     accountStatus: 204,
     answered: [] as unknown[],
+    app: { phonePaired: true, started: true } as object,
     apps,
     restart: "exit: 0",
     whatsapp: { state: "idle" } as object,
   };
   page.on("pageerror", (error) => errors.push(error.message));
-  await page.route("**/app", (route) =>
-    route.fulfill({ json: { phonePaired: true, started: true } })
-  );
+  await page.route("**/app", (route) => route.fulfill({ json: life.app }));
   await page.route("**/settings", (route) => route.fulfill({ json: {} }));
   await page.route("**/whatsapp", (route) =>
     route.fulfill({ json: life.whatsapp })
@@ -375,6 +378,24 @@ inChrome(
 );
 
 inChrome(
+  "messaging-after-sources: reached from Sources, Back stays after a reload; opened by itself there is none",
+  async (b) => {
+    const { page, seeRows } = await open(b, { step: "sources" });
+    const back = page.locator("#back");
+    await page.locator("#go").click();
+    await seeRows();
+    expect(await back.isVisible()).toBe(true);
+    await page.reload();
+    await seeRows();
+    await back.waitFor();
+    await page.goto(setupPageUrlOf(setup.url, "messaging"));
+    await back.waitFor({ state: "hidden" });
+    await seeRows();
+    await page.close();
+  }
+);
+
+inChrome(
   "messaging-stages: setting up shows its stage and time; Cancel stops the gateway and Try again starts over",
   async (b) => {
     const { connect, errors, page, press, see, seeRows } = await open(b, {
@@ -412,10 +433,11 @@ inChrome(
     await connect("telegram");
     await see(SIGN_IN.scan.telegram);
     expect(
-      await page.locator("img.qr").evaluate((el) => {
-        const image = el as HTMLImageElement;
-        return image.complete && image.naturalWidth > 0;
-      })
+      await page
+        .locator("img.qr")
+        .evaluate(
+          (image: HTMLImageElement) => image.complete && image.naturalWidth > 0
+        )
     ).toBe(true);
     expect(await page.locator("#body").innerHTML()).not.toContain(
       "made-up-code"
@@ -438,6 +460,7 @@ inChrome(
     await captureOf(page, "05-connected");
     expect(asked[3]?.input).toEqual({ flow: "phone", network: "telegram" });
     expect(reconciled).toBe(1);
+    expect(forgotten).toHaveBeenCalledTimes(1);
     await seeRows();
     await row("telegram").getByText(WORDS.states.ready).waitFor();
     expect(errors).toEqual([]);
@@ -448,7 +471,7 @@ inChrome(
 inChrome(
   "messaging-form: fields are asked in full, sent once, never drawn back; a refusal says why and can be tried again",
   async (b) => {
-    const { connect, errors, page, press, see } = await open(b, {
+    const { connect, errors, life, page, press, see } = await open(b, {
       answers: [
         FORM,
         { lines: [{ error: "Not done: LINE didn't accept that. Try again." }] },
@@ -471,6 +494,18 @@ inChrome(
       "someone@example.com"
     );
     await captureOf(page, "06-form");
+    // One that draws the whole step anew (a line of speech setup came) puts back what he typed.
+    await page.locator("h2.q").click();
+    life.app = {
+      phonePaired: true,
+      speechJob: { line: "Speech is ready.", state: "installed" },
+      started: true,
+    };
+    await see("Speech is ready.");
+    expect(await page.getByLabel("Email").inputValue()).toBe(
+      "someone@example.com"
+    );
+    expect(await go.isDisabled()).toBe(false);
     await page.getByLabel("Password").press("Enter");
     await see("LINE didn't accept that. Try again.");
     expect(asked[1]?.input).toEqual({

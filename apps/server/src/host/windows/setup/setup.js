@@ -34,6 +34,7 @@ import {
   isAnswerOff,
   isFinished,
   isInSourceFlow,
+  keepAfterSources,
   isYouConfirmed,
   LANGS,
   creditsDone,
@@ -312,12 +313,12 @@ function go(by) {
     S.current = next;
     if (next === "far" || next === "messaging") {
       keepExplicit = next;
-      S.isAfterSources = true;
+      keepAfterSources(true);
     }
   } else if (by === -1 && S.current === "far") {
     S.current = "messaging";
     keepExplicit = "messaging";
-    S.isAfterSources = true;
+    keepAfterSources(true);
   } else if (by === -1 && from === "messaging") {
     S.current = "sources";
     keepExplicit = "sources";
@@ -594,6 +595,7 @@ function draw() {
     entering
   );
   whatsapp.wire(body);
+  messaging.refill(body);
   handlers.fillProgress();
   syncContact();
   handlers.tick();
@@ -1219,6 +1221,7 @@ function takeAddress() {
   }
   if (step && STEPS.includes(step)) {
     S.done = false;
+    keepAfterSources(false);
     sessionStorage.removeItem("done");
     sessionStorage.setItem("explicitStep", step);
     sessionStorage.setItem("step", step);

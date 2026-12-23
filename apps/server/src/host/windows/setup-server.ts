@@ -21,6 +21,7 @@ import { ENGINE_CHOICES } from "../../core/engine";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { isObject, settings } from "../../core/settings";
+import { forgetBridgeChecks } from "../bridges/bridge-check";
 import {
   connectorOrigin,
   phonePairProblemOf,
@@ -500,6 +501,10 @@ async function runStreamedCommand(opts: {
     });
   }
   const { code, error } = ended;
+  // Another process changed the bridges: this one's own last check is out of date.
+  if (code === 0 && opts.args[0] === "bridge") {
+    forgetBridgeChecks();
+  }
   if (code === 0 && !isReadOnly) {
     opts.onMutate?.();
   }
@@ -648,6 +653,11 @@ export function serveSetup(
     run,
     whatsapp,
   });
+  // The rows are read again right after: never from the check made before he signed in or out.
+  const onSignInChanged = () => {
+    forgetBridgeChecks();
+    onMutate?.();
+  };
   const app = new Hono()
     .use(async (c, next): Promise<Response | undefined> => {
       if (!isOwnHost(c.req.header("host"), port)) {
@@ -696,11 +706,11 @@ export function serveSetup(
         return text("unavailable", 503);
       }
       const status = await answerWhatsappAccount(
-        await c.req.json().catch(() => undefined),
+        await c.req.json().catch(() => null),
         whatsapp
       );
       if (status === 204) {
-        onMutate?.();
+        onSignInChanged();
       }
       return new Response(null, { status });
     })
@@ -761,7 +771,7 @@ export function serveSetup(
     // One step of a messaging network's sign-in, on the Messaging page (`setup-network-sign-in.ts`).
     .post("/network/sign-in", (c) =>
       isOwnOrigin(c.req.header("origin") ?? null, port)
-        ? networkSignInLines(c.req.raw, signInHost, onMutate)
+        ? networkSignInLines(c.req.raw, signInHost, onSignInChanged)
         : text("not our page", 403)
     )
     // The page reached a step: reported while setup is unfinished and `reporting.setup` is on (`setup-reporting.ts`).

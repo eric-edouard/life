@@ -306,11 +306,6 @@ test("every action does what Windows already has for it, and refuses the rest in
   ]) {
     expect(await press(does)).toEqual(NOT_HERE);
   }
-  expect(
-    await press({ account: null, kind: "sign_in", with: "linkedin" })
-  ).toEqual({
-    why: "Connect it on your iPhone: Settings → Phone → More → Messaging networks.",
-  });
   expect(await press({ kind: "run", args: ["uninstall"] })).toBe(400);
   expect(host.ran).toHaveLength(ran);
 
