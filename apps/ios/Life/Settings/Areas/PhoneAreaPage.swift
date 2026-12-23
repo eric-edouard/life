@@ -44,10 +44,7 @@ private struct PhoneAreaContent: View {
         } choices: {
             if view != nil {
                 AreaSettingLine(key: SettingsMap.haptics)
-                SettingsRowButton(
-                    title: "More", detail: "Text size, permissions, messaging",
-                    id: AID.settingsMore(SettingsArea.phone.rawValue)
-                ) { door.openSettings(.more(.phone)) }
+                NamedPlaceRow(area: .phone)
             }
         }
     }

@@ -106,10 +106,7 @@ struct AIUsagePage: View {
                     id: AID.settingsRow(SettingsMap.spendingLimit)
                 ) { door.openSettings(.ai(.spendingLimit)) }
             }
-            SettingsRowButton(
-                title: "More", detail: "Accounts, AI by project",
-                id: AID.settingsMore(SettingsArea.aiUsage.rawValue)
-            ) { door.openSettings(.more(.aiUsage)) }
+            NamedPlaceRow(area: .aiUsage)
         }
     }
 }
