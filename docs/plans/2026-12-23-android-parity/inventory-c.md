@@ -217,7 +217,7 @@ equivalents come from platform knowledge, not a docs check: confirm each API aga
 | C145 | Pause or resume from the watch, with a tap for done or failed, never queued | `Watch/App`, `WatchRelay.swift` | | missing | `MessageClient` | |
 | C146 | Watch face complications, one with a button | `Watch/Widgets` | | missing | Complication data source | |
 | C147 | The result of a tap shows on the watch face for a minute | `Watch/Shared` | | missing | Complication and Tile | |
-| C148 | Answer Send, Reply or Later from the watch | categories in `OwnerRequestNotification.swift` | `answer_request_for_owner` | missing | Bridged by Android once C104 to C106 exist | |
+| C148 | Answer Send, Reply or Later from the watch | categories in `OwnerRequestNotification.swift` | `answer_request_for_owner` | missing | Waits for the Wear app: a card's notification stays off a watch, which could pass by Google (`setLocalOnly`) | |
 
 ## 13. Health, location, Focus, calls and diagnostics
 

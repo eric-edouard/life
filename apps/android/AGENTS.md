@@ -213,7 +213,9 @@ more case of `App.openRef`.
   would end the pairing.
 - A card's notification (`CardNotification` its words and buttons, `SystemCardNotices` the shade) answers through `CardTaps`: it reads
   the card again and answers only the version it showed, through `Answers`, once. A button stands only when all its words are measured to show;
-  one that needs more than the tap opens the card, and a card that checks him, signs him in or unlocks his computer is never answered there. All but Later ask for the unlocked phone.
+  one that needs more than the tap opens the card, and a card that checks him, signs him in or unlocks his computer is never answered there. All but Later need the unlocked phone, checked
+  again at the tap (`CardTaps`): an app with notification access presses a button without Android's own check. Android draws every button under a banner's one cut line, even with a layout of the
+  app's own, so the notification that has them never alerts (`GROUP_ALERT_SUMMARY`): a second one without buttons does, for a few seconds, and only for the loudest new card of a read.
 - The brand is Life's (`assets/brand/tokens.css`, `.claude/skills/life-design/SKILL.md`): colours copied in
   `ui/Brand.kt`, the system sans to read, IBM Plex Mono bundled to count (OFL, licence in `fonts/`), no borders but the
   draft's dashed outline.

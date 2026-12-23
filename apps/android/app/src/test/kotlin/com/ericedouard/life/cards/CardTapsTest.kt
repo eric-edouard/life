@@ -2,12 +2,15 @@ package com.ericedouard.life.cards
 
 import com.ericedouard.life.answers.AnswerRequest
 import com.ericedouard.life.answers.Answers
+import com.ericedouard.life.answers.CallError
+import com.ericedouard.life.answers.DraftDelivery
 import com.ericedouard.life.answers.HostUnlock
 import com.ericedouard.life.answers.MemoryRecords
 import com.ericedouard.life.answers.OwnerCheck
 import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.answers.RequestThreadItem.State
 import com.ericedouard.life.answers.ScriptedCall
+import com.ericedouard.life.answers.card
 import com.ericedouard.life.answers.clock24
 import com.ericedouard.life.answers.t0
 import com.ericedouard.life.connector.LifeError
@@ -30,9 +33,20 @@ class CardTapsTest {
     private val checked = """[{"id":"confirm","label":"It's me","verifiesOwner":true},{"id":"decline","label":"Not me"}]"""
     private val open = ask("dec_1", options = options)
 
-    private fun CoroutineScope.taps(read: suspend () -> ThreadPage) = CardTaps(
+    private var isLocked = false
+
+    private fun CoroutineScope.taps(call: ScriptedCall = this@CardTapsTest.call, read: suspend () -> ThreadPage) = CardTaps(
         Answers(call, MemoryRecords(), { pairing }, this, { OwnerCheck.Outcome.NotPassed("Not asked here") }, { HostUnlock.Outcome.Cancelled }, now = { t0 }, pause = {}),
-        { pairing }, read, shade, { clock24 },
+        { pairing }, read, shade, { clock24 }, { isLocked },
+    )
+
+    /** A drafted message, its card at `version`. */
+    private fun drafted(version: String = "v1") = RequestThreadItem(
+        "dec_1", state = State.NEEDS_YOU,
+        card = card(
+            """[{"id":"send","label":"Send","outgoing":true},{"id":"wait","label":"Wait"}]""", version = version,
+            more = """"recommended":"send","draft":{"to":"Kit","channel":"whatsapp","text":"See you at eight"}""",
+        ),
     )
 
     private fun tap(action: String, version: String = "v1") = CardTap("mac", "dec_1", version, action)
@@ -50,6 +64,43 @@ class CardTapsTest {
     @Test fun `his own words go to the asker`() {
         said(open, tap("reply"), typed = " Friday ")
         assertEquals("Friday", call.requests.single().note)
+    }
+
+    @Test fun `Send sends the draft shown, once`() {
+        val call = ScriptedCall({ """{"ref":"dec_1","kind":"agent question","send":{"state":"sent"}}""" })
+        runBlocking { taps(call) { page(drafted()) }.answer(tap("send")) }
+        assertEquals("Sent to Kit.", shade.said.last().line)
+        assertEquals(listOf(AnswerRequest("dec_1", listOf("send"), "v1")), call.requests)
+        assertEquals("Sending…", shade.said.first().word)
+    }
+
+    @Test fun `a draft that changed since is not sent`() {
+        assertEquals("Not sent. It changed. Open Life to answer it.", said(drafted("v2"), tap("send")))
+        assertTrue(call.requests.isEmpty())
+    }
+
+    @Test fun `a send whose answer was lost may have gone, and a second tap sends nothing`() {
+        val call = ScriptedCall({ throw CallError.TimedOut })
+        runBlocking {
+            val taps = taps(call) { page(drafted()) }
+            repeat(2) { taps.answer(tap("send")) }
+        }
+        assertEquals(1, call.requests.size)
+        assertTrue(shade.said.none { it.word == DraftDelivery.Sent.word || it.word == "Not sent." })
+    }
+
+    @Test fun `on a locked phone only Later goes, whoever pressed the button`() {
+        isLocked = true
+        assertEquals("Not sent. Unlock your phone, then open Life to answer it.", said(drafted(), tap("send")))
+        assertEquals("Not done Unlock your phone, then open Life to answer it.\nYou wrote: “Friday”", said(open, tap("reply"), "Friday"))
+        assertTrue(call.requests.isEmpty())
+        said(open, tap("later"))
+        assertEquals(listOf(AnswerRequest.later("dec_1")), call.requests)
+    }
+
+    @Test fun `his words stand in the shade while they are on their way`() {
+        said(open, tap("reply"), "Friday")
+        assertTrue("You wrote: “Friday”" in shade.said.first().line)
     }
 
     @Test fun `Later goes whatever the card says now`() {

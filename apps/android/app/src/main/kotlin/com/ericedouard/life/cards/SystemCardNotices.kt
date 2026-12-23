@@ -23,13 +23,17 @@ import com.ericedouard.life.answers.SaidOutcome
 import com.ericedouard.life.connector.LifeCredentials
 import java.time.ZoneId
 
-/** The cards' notifications in Android's shade: a tap opens the card, a button answers it (`CardTapReceiver`). */
+/**
+ * The cards' notifications in Android's shade: a tap opens the card, a button answers it (`CardTapReceiver`). The one with the
+ * buttons never makes a sound nor pops up, whatever its channel: a banner cuts the words to one line and still draws
+ * every button under them, its own layout given or not. What alerts is a second one beside it, with no button, gone in seconds.
+ */
 class SystemCardNotices(private val context: Context, private val pairing: () -> LifeCredentials?) : CardNotices {
     private val manager = context.getSystemService(NotificationManager::class.java)
 
     fun clock() = HisClock(ZoneId.systemDefault(), DateFormat.is24HourFormat(context))
 
-    override fun post(ask: RequestThreadItem, isUpdate: Boolean) {
+    override fun post(ask: RequestThreadItem, alerts: Boolean) {
         val card = ask.card ?: return
         val level = ask.pushLevel ?: return
         val credentials = pairing() ?: return
@@ -40,23 +44,28 @@ class SystemCardNotices(private val context: Context, private val pairing: () ->
             .setSubText(CardNotification.subtitle(card, clock()).ifEmpty { null })
             .setContentText(body)
             .setStyle(Notification.BigTextStyle().bigText(body))
-            .setOnlyAlertOnce(isUpdate)
         ask.at?.let { post.setWhen(it.toEpochMilli()).setShowWhen(true) }
         post.extras.putString(VERSION, card.cardVersion)
         for (action in CardNotification.actions(card, isWhole = fits(body))) {
             post.addAction(button(action, CardTap(credentials.pairingId, card.ref, card.cardVersion, action.id)))
         }
         show(card.ref, stack, post)
+        if (alerts && level > PushLevel.PASSIVE) {
+            manager.notify(
+                ALERT + card.ref, 0,
+                builder(level, open(card.ref, credentials)).setContentTitle(CardNotification.title(card)).setContentText(body).setTimeoutAfter(ALERT_MILLIS).build(),
+            )
+        }
     }
 
-    override fun say(ref: String, outcome: SaidOutcome) {
+    override fun say(ref: String, outcome: SaidOutcome, isUnderWay: Boolean) {
         val credentials = pairing() ?: return
         val stack = active().firstOrNull { it.tag == CARD + ref }?.notification?.group ?: (STACK + "life-requests-for-owner")
-        show(
-            ref, stack,
-            builder(PushLevel.PASSIVE, stack, open(ref, credentials)).setContentTitle(outcome.word).setContentText(outcome.line)
-                .setStyle(Notification.BigTextStyle().bigText(outcome.line)).setOnlyAlertOnce(true),
-        )
+        val post = builder(PushLevel.PASSIVE, stack, open(ref, credentials)).setContentTitle(outcome.word).setContentText(outcome.line)
+            .setStyle(Notification.BigTextStyle().bigText(outcome.line))
+        if (isUnderWay) post.extras.putString(VERSION, CardNotices.UNDER_WAY)
+        manager.cancel(ALERT + ref, 0)
+        show(ref, stack, post)
     }
 
     override fun asking(): Map<String, String> = active().mapNotNull { shown ->
@@ -68,12 +77,13 @@ class SystemCardNotices(private val context: Context, private val pairing: () ->
         val shown = active()
         val stack = shown.firstOrNull { it.tag == CARD + ref }?.notification?.group
         manager.cancel(CARD + ref, 0)
+        manager.cancel(ALERT + ref, 0)
         if (stack != null && shown.none { it.tag.startsWith(CARD) && it.tag != CARD + ref && it.notification.group == stack }) manager.cancel(stack, 0)
     }
 
     override fun clear() = active().forEach { manager.cancel(it.tag, 0) }
 
-    private fun active() = manager.activeNotifications.filter { it.tag?.startsWith(CARD) == true || it.tag?.startsWith(STACK) == true }
+    private fun active() = manager.activeNotifications.filter { shown -> listOf(CARD, STACK, ALERT).any { shown.tag?.startsWith(it) == true } }
 
     /** With the head Android stacks a matter's cards under; alone, the card shows by itself. */
     private fun show(ref: String, stack: String, post: Notification.Builder) {
@@ -82,9 +92,13 @@ class SystemCardNotices(private val context: Context, private val pairing: () ->
         manager.notify(CARD + ref, 0, post.build())
     }
 
-    /** On this phone alone: a card's words never go to a watch, which could pass by Google. */
-    private fun builder(level: PushLevel, stack: String, open: PendingIntent) = Notification.Builder(context, channel(level))
-        .setSmallIcon(R.drawable.ic_mark).setContentIntent(open).setAutoCancel(true).setGroup(stack).setLocalOnly(true)
+    /** In a stack: its head alone may alert, and never does. */
+    private fun builder(level: PushLevel, stack: String, open: PendingIntent) =
+        builder(level, open).setGroup(stack).setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY)
+
+    /** Android itself passes none on to a watch, which could go by Google. An app he lets read his notifications still sees them. */
+    private fun builder(level: PushLevel, open: PendingIntent) = Notification.Builder(context, channel(level))
+        .setSmallIcon(R.drawable.ic_mark).setContentIntent(open).setAutoCancel(true).setLocalOnly(true)
         // What a lock screen that hides sensitive content shows: none of the card's words, and no button.
         .setVisibility(Notification.VISIBILITY_PRIVATE)
         .setPublicVersion(Notification.Builder(context, channel(level)).setSmallIcon(R.drawable.ic_mark).setContentTitle("A card from Life").build())
@@ -129,7 +143,7 @@ class SystemCardNotices(private val context: Context, private val pairing: () ->
         fun px(unit: Int, value: Float) = TypedValue.applyDimension(unit, value, metrics)
         val paint = TextPaint().apply { textSize = px(TypedValue.COMPLEX_UNIT_SP, 14f) }
         val screen = context.resources.configuration.smallestScreenWidthDp.coerceIn(200, 360)
-        val width = px(TypedValue.COMPLEX_UNIT_DIP, screen - 96f).toInt()
+        val width = px(TypedValue.COMPLEX_UNIT_DIP, screen - 112f).toInt()
         val drawn = StaticLayout.Builder.obtain(body, 0, body.length, paint, width).build()
         return drawn.lineCount <= MOST_LINES && drawn.height <= px(TypedValue.COMPLEX_UNIT_DIP, 180f)
     }
@@ -138,6 +152,9 @@ class SystemCardNotices(private val context: Context, private val pairing: () ->
         const val WORDS = "words"
         private const val CARD = "card/"
         private const val STACK = "cards/"
+        private const val ALERT = "card-alert/"
+        /** Past the time a banner stays. */
+        private const val ALERT_MILLIS = 7_000L
         private const val VERSION = "life.cardVersion"
         private const val MOST_LINES = 8
     }

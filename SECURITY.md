@@ -567,9 +567,12 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   dialer), which then sees its address.
 - The Android app's notifications of his thread (the words of an answer to his ask, and a card Life marks as one that may
   notify: its title, who asks, its question or its draft whole) are made on the phone, from what it reads of Life itself:
-  no push service sees them, and a card's stays on the phone, never passed on to a watch. An answer tapped on a card's
+  no push service sees them. How an answer from a card's notification went takes its place, with the words he typed until
+  they went. Any app he gave Android's notification access (a watch's companion, a car's, an automation) can read them all
+  whole and press their buttons as he would; Life marks a card's as not for other devices, which Android's own watch link follows and such
+  an app need not. He sees and stops those apps in Android's Settings, Notifications, Device and app notifications. An answer tapped on a card's
   notification goes to his computer as one tapped in the app does: only for the version it showed, and, but for Later, only
-  once the phone is unlocked. Android keeps them until he opens or dismisses them, the card is answered or he pairs again;
+  while the phone is unlocked, whoever pressed it. Android keeps them until he opens or dismisses them, the card is answered or he pairs again;
   what was notified is kept as entry and card ids, never words. Off: Android's notification settings for Life, or sync off.
 - The Android app asks Android itself to check it is him (`BiometricPrompt`, the `USE_BIOMETRIC` permission) before it answers
   a Face ID check card. Android keeps his fingerprint, his face and his screen lock to itself: Life hears only that the check passed
