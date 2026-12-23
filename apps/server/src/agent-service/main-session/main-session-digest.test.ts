@@ -173,25 +173,22 @@ it("last-words-told: a matter tells the newest words it rests on, unless a step 
     text: "Yes, Friday works",
   };
   const line = (over: Partial<RunningMatter>) =>
-    JSON.parse(digestLineOf(row("a", { lastWords, ...over }))) as {
-      last?: string;
-      said?: string;
-    };
-  expect(line({ lastStep: undefined })).toMatchObject({
-    said: "2026-10-14 Ana: Yes, Friday works",
+    expect(JSON.parse(digestLineOf(row("a", { lastWords, ...over }))));
+  const said = "2026-10-14 Ana: Yes, Friday works";
+  line({ lastStep: undefined }).toMatchObject({ said });
+  line({}).toMatchObject({ said });
+  line({}).not.toHaveProperty("last");
+  line({ lastWords: { ...lastWords, by: undefined } }).toMatchObject({
+    said: "2026-10-14 sender not known: Yes, Friday works",
   });
-  expect(line({}).said).toBe("2026-10-14 Ana: Yes, Friday works");
-  expect(line({ lastWords: { ...lastWords, by: undefined } }).said).toBe(
-    "2026-10-14 sender not known: Yes, Friday works"
-  );
   // Something newer that may not be told still gives its day.
-  expect(line({ lastStepAt: "2026-10-16T09:00:00.000Z" }).last).toBe(
-    "2026-10-16"
-  );
-  expect(line({}).last).toBeUndefined();
+  line({ lastStepAt: "2026-10-16T09:00:00.000Z" }).toMatchObject({
+    last: "2026-10-16",
+    said,
+  });
   const done = line({ lastStep: { day: "2026-10-14", text: "Quote sent" } });
-  expect(done.last).toBe("2026-10-14 Quote sent");
-  expect(done.said).toBeUndefined();
+  done.toMatchObject({ last: "2026-10-14 Quote sent" });
+  done.not.toHaveProperty("said");
 });
 
 it("a last step whose words may not be shown gives its day alone", () => {
