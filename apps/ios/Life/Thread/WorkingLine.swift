@@ -1,3 +1,4 @@
+import AudioPipeline
 import CaptureTypes
 import LifeThreadState
 import LifeUI
@@ -15,6 +16,9 @@ struct WorkingLine: View {
     @Environment(SyncStore.self) private var sync
     @Environment(PlaybackStore.self) private var playback
 
+    /// Still true for the padding after `isDeaf` ends: what the pendant hears then is kept from every ask too.
+    @State private var wasDeaf = false
+
     /// A dictation, a recording played out loud or a paused pendant: his words would go to no ask.
     private var isDeaf: Bool {
         switch capture.status.recording {
@@ -25,12 +29,23 @@ struct WorkingLine: View {
 
     var body: some View {
         if thread.isHeyLifeRow(entry) {
-            let isOn = !isDeaf && thread.isStillListening(on: entry)
+            let isOn = !isDeaf && !wasDeaf && thread.isStillListening(on: entry)
             // Off, the bars rest: nothing unseen animates.
             HearingLine(line: line, isOn: isOn, level: isOn ? thread.stillListeningLevel : nil)
+                .task(id: isDeaf) { await followDeafness() }
         } else {
             line
         }
+    }
+
+    private func followDeafness() async {
+        guard !isDeaf else {
+            wasDeaf = true
+            return
+        }
+        guard wasDeaf else { return }
+        do { try await Task.sleep(for: .milliseconds(PlaybackQuiet.paddingMillis)) } catch { return }
+        wasDeaf = false
     }
 }
 
