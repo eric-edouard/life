@@ -577,9 +577,7 @@ const setupReplayRecoveryDirs = async (): Promise<{
 
 it("a conversation whose end moved wakes its matter again, citing the same turn, unless its bare turn is remembered", () => {
   const waiting = openWatchesOf([
-    matter("matter_00000000c240", [
-      { after: SINCE, channels: ["voice"] } as MatterWatch["triggers"][number],
-    ]),
+    matter("matter_00000000c240", [{ after: SINCE, channels: ["voice"] }]),
   ]);
   const ref = "job-1:0@2026-11-28T10:05:00.000Z";
   const look = (until: string, seen: Record<string, string>) => {

@@ -201,7 +201,7 @@ test("conversation.recorded on the connector: a closed conversation with the wor
     setSystemTime(START + HOUR);
     said("c1", "j1", 10, 20);
     const second = await poll(first.cursor);
-    expect(second.events.map((e) => e.data.turn)).toEqual([`j1:0@${at(10)}`]);
+    expect(second.events).toMatchObject([{ data: { turn: `j1:0@${at(10)}` } }]);
     expect(JSON.stringify(second.events)).not.toContain("boat");
     const third = await poll(second.cursor);
     expect(third.events).toEqual([]);
@@ -211,13 +211,13 @@ test("conversation.recorded on the connector: a closed conversation with the wor
     expect(open.events).toEqual([]);
     said("c1", "j1", 10, 30);
     const grown = await poll(open.cursor);
-    expect(grown.events.map((e) => [e.data.turn, e.data.until])).toEqual([
-      [`j1:0@${at(10)}`, at(30)],
+    expect(grown.events).toMatchObject([
+      { data: { turn: `j1:0@${at(10)}`, until: at(30) } },
     ]);
     // Its end moves without it opening again.
     said("c1", "j1", 10, 40);
     const longer = await poll(grown.cursor);
-    expect(longer.events.map((e) => e.data.until)).toEqual([at(40)]);
+    expect(longer.events).toMatchObject([{ data: { until: at(40) } }]);
     expect((await poll(longer.cursor)).events).toEqual([]);
     // Heard before ids held the end: its bare turn is remembered.
     const old = encode({ seen: { [`j1:0@${at(10)}`]: at(20) }, since: START });

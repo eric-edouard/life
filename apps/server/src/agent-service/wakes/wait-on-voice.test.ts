@@ -1,5 +1,7 @@
 import { afterEach, expect, setSystemTime, test } from "bun:test";
 
+import { z } from "zod";
+
 import { queuedEvents } from "../../agent-service-reads/agent-service-read";
 import { clock, HOUR, iso, MIN } from "../../core/clock";
 import { voiceChannelOf } from "../../events/event-channels";
@@ -26,6 +28,8 @@ import { pollChannels, readPeopleOnce } from "./agent-service-polls";
 import { wakeDue } from "./wake-due";
 
 // An agent's wait on the voice channel, over a made-up conversation.
+
+const Heard = z.object({ until: z.string() });
 
 afterEach(() => {
   setSystemTime();
@@ -71,7 +75,7 @@ async function waiting() {
     advance(MIN);
     await pollChannels(s.agentService, readPeopleOnce());
     return queuedEvents(s.agentService.db, asgOf(s.agentService, id)).map(
-      (e) => JSON.parse(e.payload).until
+      (e) => Heard.parse(JSON.parse(e.payload)).until
     );
   };
   return {
