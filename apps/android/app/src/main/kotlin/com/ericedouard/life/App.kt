@@ -68,7 +68,7 @@ class App(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             store.pairing.status.map { it.isPairedWithLife }.distinctUntilChanged().drop(1).collect { if (!it) forget() }
         }
-        viewModelScope.launch { store.pairing.status.collect { status -> waitingLink.due(status)?.let(::openLink) } }
+        viewModelScope.launch { store.pairing.status.collect { status -> waitingLink.due(status, pairing.isUnderWay)?.let(::openLink) } }
         // A link nobody said yes to goes as Settings closes. One he did goes on, and says how it ended.
         viewModelScope.launch {
             var wasOnSettings = false

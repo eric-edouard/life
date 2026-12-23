@@ -27,6 +27,7 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.R
+import com.ericedouard.life.shell.LinkAction
 import kotlinx.coroutines.launch
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
@@ -93,11 +94,13 @@ private val linkPattern = Regex(
 /** What a tap may open: a web page, a mail, a call, or one of Life's own refs. */
 private val openable = Regex("(https?://|mailto:|tel:|life:).+", RegexOption.IGNORE_CASE)
 
-/** Characters that turn the direction of what follows: in a label they could redraw the host beside it. */
+/** Characters that turn the direction of what follows: anywhere before a link, they could redraw the host beside it. */
 private val turning = Regex("[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]")
 
-/** `words` cut at its links; whole, with `hasLinks` false. An address of another kind is no link: its words stay as Life wrote them. */
-fun wordPieces(words: String, hasLinks: Boolean = true): List<WordPiece> = if (!hasLinks) listOf(WordPiece(words)) else buildList {
+/** `written` cut at its links; whole, with `hasLinks` false. An address of another kind, or a web one whose host can't be
+ * read, is no link: its words stay as Life wrote them. */
+fun wordPieces(written: String, hasLinks: Boolean = true): List<WordPiece> = if (!hasLinks) listOf(WordPiece(written)) else buildList {
+    val words = written.replace(turning, "")
     var from = 0
     fun plain(until: Int) {
         if (until > from) add(WordPiece(words.substring(from, until)))
@@ -106,20 +109,37 @@ fun wordPieces(words: String, hasLinks: Boolean = true): List<WordPiece> = if (!
         val bare = match.groupValues[4]
         val address = bare.ifEmpty { match.groupValues[2] + match.groupValues[3] }.let { if (bare.isEmpty()) it else withoutTail(it) }
         if (!openable.matches(address)) continue
+        val isWeb = address.startsWith("http", ignoreCase = true)
+        val host = if (isWeb) address.toHttpUrlOrNull()?.host ?: continue else null
         plain(match.range.first)
-        val label = match.groupValues[1].replace(turning, "")
-        add(if (label.isEmpty() || label == address) WordPiece(address, address) else WordPiece(label, address, goesTo(address)))
+        val label = match.groupValues[1].ifEmpty { address }
+        val goesTo = when {
+            host != null -> host.takeIf { label != address || !startsWithHost(address, it) }
+            label == address -> null
+            else -> reached(address)
+        }
+        add(WordPiece(label, address, goesTo))
         from = if (bare.isEmpty()) match.range.last + 1 else match.range.first + address.length
     }
     plain(words.length)
 }
 
-/** Where an address leads, as he can check it: a site's host as the browser reads it (never the name before an `@`, a
- * look-alike letter spelled out), a mail's address, a call's number. Life's own refs stay in the app: nothing to say. */
-private fun goesTo(address: String): String? = when (address.substringBefore(':').lowercase()) {
-    "life" -> null
-    "mailto", "tel" -> address.substringAfter(':').substringBefore('?')
-    else -> address.toHttpUrlOrNull()?.host ?: address
+/** Whether a web address shows `host`, the one the browser reads, where he looks for it: not a name before an `@`, nor a
+ * look-alike letter, which `host` spells out. */
+private fun startsWithHost(address: String, host: String): Boolean {
+    val shown = address.substringAfter("://")
+    return shown.startsWith(host) && (shown.length == host.length || shown[host.length] in "/:?#")
+}
+
+/** Whom a mail or a call reaches: every address a mail goes to, wherever it is written, a call's number. Life's own refs
+ * stay in the app: nothing to say. */
+private fun reached(address: String): String? {
+    val (scheme, rest) = address.split(":", limit = 2)
+    if (scheme.equals("life", ignoreCase = true)) return null
+    val (first, query) = (rest.split("?", limit = 2) + "").take(2)
+    val others = query.split("&").map { (it.split("=", limit = 2) + "").take(2) }
+        .filter { (name, _) -> LinkAction.decoded(name).lowercase() in listOf("to", "cc", "bcc") }.map { (_, value) -> value }
+    return (listOf(first) + others).filter(String::isNotBlank).joinToString(", ").ifEmpty { address }
 }
 
 /** A bare address without the punctuation of its sentence: a closing parenthesis stays when the address opened it. */

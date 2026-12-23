@@ -39,18 +39,27 @@ class LinkActionTest {
     @Test fun aLinkOpenedWhileThePairingIsUnreadWaitsForIt() {
         val unread = PairingStatus(unread = setOf(Half.Life))
         val paired = PairingStatus(life = "home.example")
-        val waiting = WaitingLink()
+        var now = 0L
+        val waiting = WaitingLink { now }
         waiting.keep(ScreenLink.THREAD_LINK, unread)
-        assertEquals(null, waiting.due(unread))
-        assertEquals(ScreenLink.THREAD_LINK, waiting.due(paired))
-        assertEquals(null, waiting.due(paired))
+        assertEquals(null, waiting.due(unread, isPairing = false))
+        assertEquals(ScreenLink.THREAD_LINK, waiting.due(paired, isPairing = false))
+        assertEquals(null, waiting.due(paired, isPairing = false))
         // Forgotten meanwhile: a later pairing never opens it.
         waiting.keep(ScreenLink.THREAD_LINK, unread)
-        assertEquals(null, waiting.due(PairingStatus()))
-        assertEquals(null, waiting.due(paired))
+        assertEquals(null, waiting.due(PairingStatus(), isPairing = false))
+        assertEquals(null, waiting.due(paired, isPairing = false))
         // Not paired at all: nothing waits.
         waiting.keep(ScreenLink.THREAD_LINK, PairingStatus())
-        assertEquals(null, waiting.due(paired))
+        assertEquals(null, waiting.due(paired, isPairing = false))
+        // He pairs again, perhaps with another computer.
+        waiting.keep(ScreenLink.THREAD_LINK, unread)
+        assertEquals(null, waiting.due(paired, isPairing = true))
+        assertEquals(null, waiting.due(paired, isPairing = false))
+        // Long after his tap.
+        waiting.keep(ScreenLink.THREAD_LINK, unread)
+        now += 6 * 60_000
+        assertEquals(null, waiting.due(paired, isPairing = false))
     }
 
     /** Any page may send a link, and Life repeats a ref it does not know: words of its own would read as Life's. */

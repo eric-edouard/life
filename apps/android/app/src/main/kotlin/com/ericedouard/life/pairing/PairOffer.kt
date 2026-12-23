@@ -81,7 +81,7 @@ class PairOffer(
             isKept -> Toast("Paired", detail = "Your thread hasn’t loaded yet. Life keeps trying.", tone = Toast.Tone.Done)
             // Its code is spent: the same link would be refused.
             done.isNotEmpty() -> Toast(
-                "Pairing did not finish", detail = "${done.single().title} is paired, ${missing.single().title} is not. Make a new link on your computer.",
+                "Pairing did not finish", detail = "${done.single().title} is paired. ${missing.single().title} did not pair. Make a new link on your computer.",
                 tone = Toast.Tone.Problem,
             )
             else -> Toast("Pairing did not finish", detail = "Open the link again, or make a new one on your computer.", tone = Toast.Tone.Problem)

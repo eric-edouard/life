@@ -26,7 +26,42 @@ class WordsTest {
         assertEquals(null, goesTo("[Ana](life:person:ana)"))
         assertEquals(null, goesTo("https://a.test/x"))
         assertEquals(null, goesTo("[https://a.test/x](https://a.test/x)"))
-        assertEquals("bank.test", wordPieces("[\u202Ebank.test\u2069](https://evil.test)").single().text)
+    }
+
+    /** An address that is its own label shows its host only when it does not already start with it. */
+    @Test fun anAddressAsItsOwnLabelStillShowsItsRealHost() {
+        val hosts = mapOf(
+            "https://b\u0430nk.test/" to "xn--bnk-6cd.test", "https://bank.test@evil.test/" to "evil.test",
+            "https://bank.test:pin@evil.test/" to "evil.test", "https://bank.test\\@evil.test/" to "bank.test",
+            "https://bank.test/x" to null, "https://bank.test" to null, "https://bank.test:8443/" to null, "https://bank.test?q=1" to null,
+        )
+        for ((address, host) in hosts) for (words in listOf(address, "[$address]($address)")) {
+            assertEquals(words, listOf(WordPiece(address, address, host)), wordPieces(words))
+        }
+        // No host to read: words, not a link.
+        assertEquals(emptyList<Any>(), links("[bank.test](https://exa%mple)"))
+    }
+
+    /** Marks that turn the text's direction would redraw the host after them. */
+    @Test fun nothingTurnsTheDirectionOfWhatALinkShows() {
+        val turned = listOf(
+            "\u202E[bank](https://evil.test)" to "evil.test", "\u2067pay https://bank.test@evil.test/" to "evil.test",
+            "[\u202Ebank\u2069](https://evil.test)" to "evil.test", "\u202E[bank](mailto:\u202Ea@evil.test)" to "a@evil.test",
+            "[bank](tel:\u202E+155)" to "+155",
+        )
+        for ((words, goesTo) in turned) {
+            val pieces = wordPieces(words)
+            assertEquals(words, goesTo, pieces.last().goesTo)
+            assertEquals(words, false, pieces.any { piece -> "$piece".any { it in "\u202E\u2067\u2069" } })
+        }
+        assertEquals("[bank](https://exa%mple)", wordPieces("\u202E[bank](https://\u202Eexa%mple)").joinToString("") { it.text })
+    }
+
+    @Test fun aMailSaysEveryAddressItGoesTo() {
+        fun goesTo(address: String) = wordPieces("[Write to Ana]($address)").single().goesTo
+        assertEquals("x@evil.test", goesTo("mailto:?to=x@evil.test"))
+        assertEquals("ana@a.test, x@evil.test, y@evil.test", goesTo("mailto:ana@a.test?subject=hi&%62cc=x@evil.test&CC=y@evil.test"))
+        assertEquals("mailto:?subject=hi", goesTo("mailto:?subject=hi"))
     }
 
     /** What Life says to a ref holding words of its own: those words link nowhere (`Evidence`). */
