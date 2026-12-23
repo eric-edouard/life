@@ -41,25 +41,25 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
 
 @Test func theAnswerBarPicksItsAnswersByRoleNeverByLabel() throws {
     let send = try option(#"{"id":"send","label":"Send","outgoing":true}"#)
-    let mine = try option(#"{"id":"mine","label":"Anything","role":"take-over"}"#)
+    let mine = try option(#"{"id":"mine","label":"Anything","role":"discard"}"#)
     let none = try option(
         #"{"id":"no-reply-3","label":"Whatever","role":"no-reply","closes":{"action":"drop","matterOutcome":"no_matter","remainingSteps":0,"steps":[],"todoItems":[]}}"#
     )
     let later = try option(#"{"id":"later","label":"Later","role":"later"}"#)
     let answers = DraftAnswers(options: [send, none, mine, later])
-    #expect(answers.send == send && answers.takeOver == mine && answers.closes == none && answers.others.isEmpty)
+    #expect(answers.send == send && answers.discard == mine && answers.closes == none && answers.others.isEmpty)
     // Options Life marks as neither stay in •••.
-    let drop = try option(#"{"id":"drop","label":"I'll handle it"}"#)
+    let drop = try option(#"{"id":"drop","label":"Discard"}"#)
     let old = DraftAnswers(options: [send, drop])
-    #expect(old.takeOver == nil && old.closes == nil && old.others == [drop])
-    // A take-over that would send is never "I'll handle it".
-    let sending = try option(#"{"id":"x","label":"x","role":"take-over","outgoing":true}"#)
-    #expect(DraftAnswers(options: [sending]).takeOver == nil)
-    // A card's options as Life marks them (`takesOver`, `role: no-reply`), whatever their words or ids.
-    let handles = try option(#"{"id":"a","label":"Mine now","takesOver":true}"#)
+    #expect(old.discard == nil && old.closes == nil && old.others == [drop])
+    // A discard that would send is never "Discard".
+    let sending = try option(#"{"id":"x","label":"x","role":"discard","outgoing":true}"#)
+    #expect(DraftAnswers(options: [sending]).discard == nil)
+    // A card's options as Life marks them (`discards`, `role: no-reply`), whatever their words or ids.
+    let handles = try option(#"{"id":"a","label":"Mine now","discards":true}"#)
     let closesReply = try option(#"{"id":"no-reply-2","label":"Leave it","role":"no-reply"}"#)
     let marked = DraftAnswers(options: [closesReply, handles, send])
-    #expect(marked.takeOver == handles && marked.closes == closesReply && marked.send == send)
+    #expect(marked.discard == handles && marked.closes == closesReply && marked.send == send)
     // An answer that only closes something (no role) is never "No reply needed".
     // A put-off is picked by its role, whatever its id: never one of the other answers in •••.
     let putOff = try option(#"{"id":"hold-it-9","label":"Hold","role":"put-off"}"#)
@@ -96,13 +96,13 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
         from: Data(#"{"requestForOwner":"dec_1","cardVersion":"v","askAgainAt":"2027-01-15T09:00:00Z"}"#.utf8))
     #expect(page.askAgainAt == own.askAgainAt && own.askAgainAt != nil)
 
-    let mine = try option(#"{"id":"mine","label":"I'll handle it","role":"take-over"}"#)
+    let mine = try option(#"{"id":"mine","label":"Discard","role":"discard"}"#)
     let none = try option(
         #"{"id":"no-reply-3","label":"No reply needed","role":"no-reply","closes":{"action":"drop","matterOutcome":"no_matter","remainingSteps":0,"steps":[],"todoItems":[]}}"#
     )
     let other = try option(#"{"id":"skip","label":"Skip"}"#)
     let answers = DraftAnswers(options: [send, mine, none, other])
-    #expect(answers.effect(of: mine, now: now) == "Nothing is sent. Life stops drafting.")
+    #expect(answers.effect(of: mine, now: now) == nil)
     #expect(answers.effect(of: none, now: now) == "Closes this. Nothing is sent.")
     // The wire says nothing: no line, never one guessed from its words.
     #expect(answers.effect(of: other, now: now) == nil)
@@ -123,15 +123,15 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
     let draftCard = DraftAnswers(
         options: try options(
             "[" + send + ","
-                + #"{"id":"opaque-take","label":"Custom label","role":"take-over","takesOver":true},"#
+                + #"{"id":"opaque-discard","label":"Custom label","role":"discard","discards":true},"#
                 + #"{"id":"label-only","label":"I’ll handle it"},{"id":"label-only-no-reply","label":"No reply needed"},"#
                 + #"{"id":"no-reply-2","label":"No reply needed","role":"no-reply","icon":"drop","closes":{"action":"drop","matter":{"id":"m_1","name":"Dinner with Jonas"},"matterOutcome":"closes_matter","remainingSteps":0,"steps":[{"kind":"promise","ref":"obs_1","text":"Reply"}],"todoItems":[]}},"#
                 + #"{"id":"drop","label":"Don’t send","icon":"drop"},{"id":"no","label":"Skip","icon":"no","plainNo":true}]"#
         ))
-    #expect(draftCard.takeOver?.id == "opaque-take" && draftCard.closes?.id == "no-reply-2")
+    #expect(draftCard.discard?.id == "opaque-discard" && draftCard.closes?.id == "no-reply-2")
     #expect(draftCard.menu.map(\.id) == ["no-reply-2"])
     #expect(draftCard.others.map(\.id) == ["label-only", "label-only-no-reply"])
-    #expect(draftCard.effect(of: try #require(draftCard.takeOver), now: now) == "Nothing is sent. Life stops drafting.")
+    #expect(draftCard.effect(of: try #require(draftCard.discard), now: now) == nil)
     #expect(
         draftCard.effect(of: try #require(draftCard.closes), now: now) == "Closes Dinner with Jonas. Nothing is sent.")
     #expect(draftCard.others.map { draftCard.effect(of: $0, now: now) } == [nil, nil])
@@ -147,7 +147,7 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
         options: try options(
             "[" + send + ","
                 + #"{"id":"drop-it","label":"Drop it","icon":"drop","ends":"step","closes":{"action":"drop","matter":{"id":"m_1","name":"Dinner with Jonas"},"matterOutcome":"keeps_matter_open","remainingSteps":1,"steps":[{"kind":"promise","ref":"obs_1","text":"Reply"}],"todoItems":[]}},"#
-                + #"{"id":"take-over","label":"I’ll handle it","role":"take-over","takesOver":true},"#
+                + #"{"id":"discard","label":"I’ll handle it","role":"discard","discards":true},"#
                 + #"{"id":"no-reply-2","label":"No reply needed","role":"no-reply","icon":"drop","closes":{"action":"drop","matter":{"id":"m_1","name":"Dinner with Jonas"},"matterOutcome":"closes_matter","remainingSteps":0,"steps":[{"kind":"promise","ref":"obs_1","text":"Reply"}],"todoItems":[]}}]"#
         ))
     #expect(closingDrop.closes?.id == "no-reply-2" && closingDrop.menu.map(\.id) == ["no-reply-2"])
@@ -181,17 +181,20 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
     #expect(
         DraftBarState.of(action: .idle, tapped: nil, send: "send", isRedrafting: false, laterUntil: until)
             == .later(until: until))
-    // His Send: sending, then done or may have gone; a plain not sent reopens with its reason.
+    // His Send: sending, then done or may have gone; a plain not sent says why, with Try again.
     let running = ActionState<ActionProof>.running(steps: [], limit: nil)
     #expect(DraftBarState.of(action: running, tapped: "send", send: "send", isRedrafting: false) == .sending)
     #expect(
         DraftBarState.of(action: .failed(failed, steps: []), tapped: "send", send: "send", isRedrafting: false)
+            == .notSent("Ben wrote since"))
+    // A failed answer that sends nothing leaves every answer, with why.
+    #expect(
+        DraftBarState.of(action: .failed(failed, steps: []), tapped: "discard", send: "send", isRedrafting: false)
             == .open(failure: "Ben wrote since"))
     let unsure = ActionFailure(reason: "Dropped", retry: .no, mayHaveHappened: true)
     #expect(
         DraftBarState.of(action: .failed(unsure, steps: []), tapped: "send", send: "send", isRedrafting: false)
             == .mayHaveGone)
-    #expect(!DraftBarState.mayHaveGone.canSend && !DraftBarState.redrafting.canSend)
     // Someone wrote while he sent and Life redrafts: "Updating reply…", never Send again on the old words.
     var wrote = ActionFailure(reason: "Ben wrote since", retry: .allowed, mayHaveHappened: false)
     wrote.wrote = try JSONDecoder.wire.decode(ActionFailure.Wrote.self, from: Data(#"{"by":"Ben"}"#.utf8))
@@ -204,14 +207,25 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
             == .busy(option: "mine"))
 }
 
+/// The owner's table of 23 Dec 2026 ("The draft's controls"): what stands under a draft in each state. A Send that may
+/// have gone is never offered twice.
+@Test func theRowUnderADraftFollowsWhereItStands() {
+    #expect(DraftBarState.writing.controls == [.stop])
+    #expect(DraftBarState.open(failure: nil).controls == [.discard, .edit, .change, .send])
+    #expect(DraftBarState.redrafting.controls == [.stop])
+    #expect(DraftBarState.sending.controls.isEmpty)
+    #expect(DraftBarState.notSent("WhatsApp is down").controls == [.discard, .edit, .change, .tryAgain])
+    #expect(DraftBarState.mayHaveGone.controls == [.check])
+    #expect(DraftBarState.done.controls.isEmpty && DraftBarState.later(until: nil).controls.isEmpty)
+}
+
 @Test func whereADraftGoesInItsWords() throws {
     let chat = DraftDestination(name: "Jonas Weber", network: "WhatsApp")
-    #expect(chat.goesTo == "Goes to Jonas Weber on WhatsApp" && chat.sendLabel == "Send to Jonas")
+    #expect(chat.sendLabel == "Send to Jonas")
     #expect(chat.sentTo == "To Jonas Weber on WhatsApp")
     let group = DraftDestination(name: "Atelier Nord", network: "LINE", people: 6)
-    #expect(group.goesTo == "Goes to Atelier Nord on LINE, 6 people" && group.sendLabel == "Send to group")
+    #expect(group.sendLabel == "Send to group")
     let mail = DraftDestination(name: "nora@example.test", network: nil, cc: "pierre@example.test")
-    #expect(mail.goesTo == "Goes to nora@example.test cc pierre@example.test")
     #expect(mail.sendLabel == "Send to nora@example.test + 1")
 }
 
@@ -241,7 +255,7 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
     // A card's own Later option says the same (`RequestForOwner.effect`), as does Life's answer once he tapped it.
     let later = try option(#"{"id":"later","label":"Later","role":"later"}"#)
     let effect = RequestForOwner.effect(
-        of: later, isNoReply: false, isTakeOver: false, isDrop: false, isDebt: false, askAgainAt: back, now: now)
+        of: later, isNoReply: false, isDrop: false, isDebt: false, askAgainAt: back, now: now)
     #expect(effect == LaterWords.backLine(back, now: now))
     let tapped = try JSONDecoder().decode(
         AnswerResult.self,
@@ -261,19 +275,18 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
 /// matter page's "not sent" follows the send.
 @Test func anEditedDraftHasOneProvenanceAndTheMatterHeaderFollowsTheSend() throws {
     let edited = DraftProvenance(isHandEdited: true, isRedrafting: false)
-    #expect(edited.headerLine(onMatter: false, delivery: .notSent) == "Your own words")
-    #expect(edited.headerLine(onMatter: true, delivery: .notSent) == "Your own words · not sent")
-    // The header says it on the chat and matter pages; the card's chat head says nothing, so its note does.
+    #expect(edited.headerLine(delivery: .notSent) == "Your own words · not sent")
+    // The header says it on the matter page; the card's chat head says nothing, so its note does.
     #expect(edited.note == "Your own words")
     let life = DraftProvenance(isHandEdited: false, isRedrafting: false)
-    #expect(life.headerLine(onMatter: false, delivery: .notSent) == "Life drafted this" && life.note == nil)
-    #expect(life.headerLine(onMatter: true, delivery: .notSent) == "Life’s draft · not sent")
+    #expect(life.note == nil)
+    #expect(life.headerLine(delivery: .notSent) == "Life’s draft · not sent")
     for went in [DraftDelivery.handed(bubbles: 1), .sent, .mayHaveGone, .partlySent(sent: 1, of: 2)] {
-        #expect(life.headerLine(onMatter: true, delivery: went) == "Life’s draft")
-        #expect(edited.headerLine(onMatter: true, delivery: went) == "Your own words")
+        #expect(life.headerLine(delivery: went) == "Life’s draft")
+        #expect(edited.headerLine(delivery: went) == "Your own words")
     }
     #expect(
-        DraftProvenance(isHandEdited: true, isRedrafting: true).headerLine(onMatter: true, delivery: .notSent)
+        DraftProvenance(isHandEdited: true, isRedrafting: true).headerLine(delivery: .notSent)
             == "Life is redrafting…")
     // The chat page's edited card is his own words.
     let page = try JSONDecoder.wire.decode(
@@ -297,21 +310,19 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
 }
 
 @Test func aGuessedRecipientKeepsItsTildeOnEveryLine() throws {
-    // Life's guess of who it goes to is his only sign the name may be wrong: "~ " on Goes to, Send and Sent alike.
+    // Life's guess of who it goes to is his only sign the name may be wrong: "~ " on Send and Sent alike.
     let draft = RequestForOwner.Draft(to: "Kit Moreau", channel: "whatsapp", words: ["See you at eight"])
     let guessed = DraftDestination(draft: draft, name: "Kit Moreau", network: "WhatsApp", isGuessed: true)
-    #expect(guessed.goesTo == "Goes to ~ Kit Moreau on WhatsApp")
     #expect(guessed.sendLabel == "Send to ~ Kit Moreau")
     #expect(guessed.sentTo == "To ~ Kit Moreau on WhatsApp")
     let known = DraftDestination(draft: draft, name: "Kit Moreau", network: "WhatsApp")
-    #expect(known.goesTo == "Goes to Kit Moreau on WhatsApp" && known.sendLabel == "Send to Kit")
+    #expect(known.sendLabel == "Send to Kit")
     // A guessed mail recipient: the same "~ ", once, on every line and on the sheet's To.
     let mail = try JSONDecoder.wire.decode(
         RequestForOwner.Draft.self,
         from: Data(
             #"{"to":"nora@example.test","from":"me@example.test","text":"Hello","cc":"pierre@example.test"}"#.utf8))
     let guessedMail = DraftDestination(draft: mail, name: "nora@example.test", network: nil, isGuessed: true)
-    #expect(guessedMail.goesTo == "Goes to ~ nora@example.test cc pierre@example.test")
     #expect(guessedMail.sendLabel == "Send to ~ nora@example.test + 1")
     #expect(guessedMail.sentTo == "To ~ nora@example.test")
     let to = mail.mailSheet(isRecipientGuessed: true)?.fields.first { $0.label == "To" }?.value

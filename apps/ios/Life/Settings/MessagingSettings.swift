@@ -54,9 +54,8 @@ struct MessagingSignIns: View {
     }
 }
 
-/// Settings → Messaging's networks (§8.3), under the section's own rows from `read_settings` ("Show chats by",
-/// `phone.messagingRows`, carried out by `PhoneSettings`): first "Keep out of my list", a row per chat
-/// filter and "Add a filter" (`ChatFilterPage`, the list's `filters`); then each network Life reads (the chat list's `networkReach`):
+/// Settings → Messaging's networks (§8.3), under the section's own rows from `read_settings`: first "Keep out of my
+/// list", a row per chat filter and "Add a filter" (`ChatFilterPage`, the list's `filters`); then each network Life reads (the chat list's `networkReach`):
 /// its draft notifications (On, Quiet, Off: `change_local_chat_state {source, notify}`) and his two signals, "Send read
 /// receipts" and "Show when you’re typing" (`change_setting` of `messaging.<signal>`), each drawn only
 /// where the network carries it. Every network row acts at once, its tick only once Life saved the value shown, and goes back

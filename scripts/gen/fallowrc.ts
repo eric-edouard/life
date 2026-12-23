@@ -396,6 +396,7 @@ const config = {
     "apps/voice-server/src/thin-phone/vad-worker.ts",
     "apps/voice-server/src/naming/voice-map-worker.ts",
     "apps/voice-server/src/backup/archive-copy-worker.ts",
+    "apps/voice-server/src/backup/archive-health-worker.ts",
     // Tool configs: bun fmt and bun lint load these (and lint's plugin) by path.
     "oxfmt.config.ts",
     "oxlint.config.ts",

@@ -64,6 +64,7 @@ export const answerIconOf = (o: Marked): AnswerIcon | undefined =>
 /** What an option is to his app, so it reads no id or label (`option role`, docs/glossary.md). */
 export type OptionRole =
   | "decline"
+  | "discard"
   | "later"
   | "no-reply"
   | "not-yet"
@@ -72,8 +73,7 @@ export type OptionRole =
   | "run-check"
   | "send"
   | "show-on-computer"
-  | "start"
-  | "take-over";
+  | "start";
 
 /** Whether `role` is a put-off role (`later` or `put-off`), which always takes precedence over `plainNo`. */
 export const isPutOffRole = (role?: OptionRole): boolean =>
@@ -90,13 +90,13 @@ interface OptionRoleCard {
 
 interface OptionRoleInput {
   closesReply?: true;
+  discards?: true;
   icon?: string;
   id: string;
   label: string;
   looks?: true;
   outgoing?: true;
   role?: OptionRole;
-  takesOver?: true;
 }
 
 const cardOptionRoleOf = (
@@ -134,8 +134,8 @@ const cardOptionRoleOf = (
 };
 
 const optionOwnRoleOf = (o: OptionRoleInput): OptionRole | undefined => {
-  if (o.takesOver === true) {
-    return "take-over";
+  if (o.discards === true) {
+    return "discard";
   }
   if (o.closesReply === true || o.role === "no-reply") {
     return "no-reply";
@@ -153,7 +153,7 @@ const optionOwnRoleOf = (o: OptionRoleInput): OptionRole | undefined => {
   return o.outgoing ? "send" : undefined;
 };
 
-/** The one rule for an option's role on the wire: a plan's start or decline, the start of a new matter or a your move, a name card's organization, "Not yet" on a step or ending card, "Show on my computer" on a fix or access card, "I'll handle it" (`takesOver` -> `take-over`), Life's "No reply needed" (`closesReply` -> `no-reply`), the Later pick (`isLaterOptions` on his app's side), any other put-off (by icon, id or label), a send. Pure. */
+/** The one rule for an option's role on the wire: a plan's start or decline, the start of a new matter or a your move, a name card's organization, "Not yet" on a step or ending card, "Show on my computer" on a fix or access card, "Discard" (`discards` -> `discard`), Life's "No reply needed" (`closesReply` -> `no-reply`), the Later pick (`isLaterOptions` on his app's side), any other put-off (by icon, id or label), a send. Pure. */
 export const optionRoleOf = (
   card: OptionRoleCard,
   o: OptionRoleInput

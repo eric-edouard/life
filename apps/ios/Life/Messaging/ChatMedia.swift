@@ -30,9 +30,11 @@ final class FrameRun {
 struct LoopingPlayer: UIViewRepresentable {
     let url: URL
     let isPlaying: Bool
+    var fills = false
 
     func makeUIView(context: Context) -> PlayerView {
         let view = PlayerView()
+        view.playerLayer?.videoGravity = fills ? .resizeAspectFill : .resizeAspect
         view.looper = AVPlayerLooper(player: view.player, templateItem: AVPlayerItem(url: url))
         return view
     }
@@ -51,13 +53,13 @@ struct LoopingPlayer: UIViewRepresentable {
         var looper: AVPlayerLooper?
 
         override static var layerClass: AnyClass { AVPlayerLayer.self }
+        var playerLayer: AVPlayerLayer? { layer as? AVPlayerLayer }
 
         override init(frame: CGRect) {
             super.init(frame: frame)
             player.isMuted = true
             player.preventsDisplaySleepDuringVideoPlayback = false
-            (layer as? AVPlayerLayer)?.player = player
-            (layer as? AVPlayerLayer)?.videoGravity = .resizeAspect
+            playerLayer?.player = player
         }
 
         required init?(coder: NSCoder) { nil }

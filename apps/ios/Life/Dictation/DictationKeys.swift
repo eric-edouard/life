@@ -12,41 +12,55 @@ struct DictationKeys: View {
     var isCard = false
     var isDictating: Bool? = nil
     var stop: (() -> Void)?
+    /// A chat's sparkle: while it has the slot the microphone never moves. Else Send comes and goes.
+    var sparkle: ComposerSparkle?
+    var act = SendKey.Act.send
 
     @State private var press: DictationPress
 
     init(
         dictation: Dictation, hasWords: Bool, send: (() -> Void)?, start: @escaping () -> Void, isCard: Bool = false,
-        isDictating: Bool? = nil, stop: (() -> Void)? = nil
+        isDictating: Bool? = nil, stop: (() -> Void)? = nil, sparkle: ComposerSparkle? = nil,
+        act: SendKey.Act = .send
     ) {
         (self.dictation, self.hasWords, self.send, self.start) = (dictation, hasWords, send, start)
         self.isCard = isCard
         self.isDictating = isDictating
         self.stop = stop
+        self.sparkle = sparkle
+        self.act = act
         _press = State(initialValue: DictationPress(canSend: send != nil))
     }
 
     var body: some View {
-        let gap: CGFloat = isCard ? Metrics.Spacing.xs : Metrics.Spacing.s
+        // A chat's keys are full tap targets side by side; the discs inside them keep the gap.
+        let gap: CGFloat = sparkle != nil ? Metrics.Spacing.zero : isCard ? Metrics.Spacing.xs : Metrics.Spacing.s
         if isCard {
-            let slot = Metrics.Dictation.cardDiscMin
+            let slot = sparkle != nil ? Metrics.tapTarget : Metrics.Dictation.cardDiscMin
             let hasStop = stop != nil && dictation.phase == .rest
-            let showsTrailing = hasStop || (send != nil && showsSend)
+            let showsSparkle = sparkle?.isShown == true && !hasStop && !showsSend
+            let showsTrailing = hasStop || sparkle?.holdsSlot == true || (send != nil && showsSend)
             ZStack(alignment: .trailing) {
                 DictationMic(dictation: dictation, press: $press, start: start, isCard: true)
                     .frame(width: slot, height: Metrics.tapTarget)
                     .offset(x: showsTrailing ? -(slot + gap) : 0)
                     .motion(Motion.keyboard, value: showsTrailing)
-                Group {
-                    if let stop, dictation.phase == .rest {
-                        StopKey(stop: stop, isCard: true)
-                    } else if let send {
-                        // Off while a run's words are written: they land first.
-                        SendKey(
-                            dictation: dictation,
-                            isLit: (isRunning || hasWords && dictation.phase == .rest) && !press.isArmed,
-                            send: send, isCard: true
-                        )
+                ZStack {
+                    Group {
+                        if let stop, dictation.phase == .rest {
+                            StopKey(stop: stop, isCard: true)
+                        } else if let send {
+                            // Off while a run's words are written: they land first.
+                            SendKey(
+                                dictation: dictation,
+                                isLit: (isRunning || hasWords && dictation.phase == .rest) && !press.isArmed,
+                                send: send, isCard: true, act: act, width: slot
+                            )
+                        }
+                    }
+                    .crossFades(isShown: !showsSparkle)
+                    if let sparkle {
+                        SparkleKey(sparkle: sparkle).crossFades(isShown: showsSparkle)
                     }
                 }
                 .offset(x: showsTrailing ? 0 : slot)
@@ -84,6 +98,15 @@ struct DictationKeys: View {
         hasWords || isActiveDictation || dictation.isSending
     }
     private var isRunning: Bool { dictation.phase == .starting || dictation.phase == .listening }
+}
+
+extension View {
+    /// One of two keys sharing a slot. Only its opacity animates here: where it stands moves with the field.
+    fileprivate func crossFades(isShown: Bool) -> some View {
+        allowsHitTesting(isShown)
+            .accessibilityHidden(!isShown)
+            .animation(Motion.standard) { $0.opacity(isShown ? 1 : 0) }
+    }
 }
 
 /// Stop, while Life works: one solid `fg` disc with a square in it, in the place of the keys.

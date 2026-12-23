@@ -107,6 +107,7 @@ export function healthRoutes(
     | "calls"
     | "db"
     | "excerpts"
+    | "health"
     | "heyLife"
     | "notice"
     | "restic"
@@ -355,7 +356,7 @@ export function healthRoutes(
         path: "/status",
         responses: { 200: json(Status, "Status") },
       }),
-      (c) => c.json(status(db, s), 200)
+      async (c) => c.json(await status(db, s), 200)
     )
     .openapi(
       createRoute({

@@ -32,6 +32,11 @@ struct AskComposer<Plus: View>: View {
     let stop: () -> Void
     /// The + before the words, when this send takes files: beside them on one line, under them once he writes.
     let plus: Plus?
+    /// A merged chat's network, after the +; nil everywhere else.
+    var network: ComposerNetwork?
+    /// What a chat's field holds in Send's slot while empty; nil everywhere else.
+    var sparkle: ComposerSparkle?
+    var act = SendKey.Act.send
     /// Changes (e.g. a re-pair or draft edit closing) cancel any in-flight dictation and drop its captured caret.
     var resetKey = ""
     /// Stable destination key for crash-safe recovery (Ask Life, overlay, draft edit, or a specific chat).
@@ -79,10 +84,13 @@ struct AskComposer<Plus: View>: View {
             }
             // One layout keeps every piece's identity, so a press on the microphone survives the change.
             ComposerLayout(stackProgress: isStacked ? 1 : 0) {
-                leadingKey
-                    .padding(.vertical, Metrics.Spacing.xs)
-                    .opacity(isPendantActive ? 0 : 1)
-                    .allowsHitTesting(!isPendantActive)
+                HStack(spacing: Metrics.Spacing.zero) {
+                    leadingKey
+                    if let network { ComposerNetworkMenu(network: network) }
+                }
+                .padding(.vertical, Metrics.Spacing.xs)
+                .opacity(isPendantActive ? 0 : 1)
+                .allowsHitTesting(!isPendantActive)
                 // Keep the editor mounted, with only the visible surface accepting touches.
                 ZStack(alignment: isStacked ? .topLeading : .leading) {
                     TextField(
@@ -94,6 +102,7 @@ struct AskComposer<Plus: View>: View {
                     )
                     .contentTransition(.identity)
                     .id(textFieldID)
+                    .transition(.identity)
                     .tint(Palette.fg)
                     .accessibilityLabel(
                         offeredSuggestion.map { "\($0), Space to use" } ?? prompt
@@ -152,7 +161,10 @@ struct AskComposer<Plus: View>: View {
                 .padding(.top, isStacked ? Metrics.Spacing.m : Metrics.Spacing.s)
                 .padding(.bottom, isStacked ? Metrics.Spacing.zero : Metrics.Spacing.s)
                 .padding(
-                    .leading, isStacked ? wordsLeadingInset : (plus != nil ? Metrics.Spacing.xs : Metrics.Spacing.zero)
+                    .leading,
+                    isStacked
+                        ? wordsLeadingInset
+                        : (plus != nil && network == nil ? Metrics.Spacing.xs : Metrics.Spacing.zero)
                 )
                 .padding(.trailing, isStacked ? Metrics.Spacing.m : Metrics.Spacing.zero)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -171,7 +183,8 @@ struct AskComposer<Plus: View>: View {
                             },
                             isCard: true,
                             isDictating: isDictationShown,
-                            stop: keys == .stop ? stop : nil
+                            stop: keys == .stop ? stop : nil,
+                            sparkle: sparkle, act: act
                         )
                         .transition(.opacity)
                     }
@@ -257,6 +270,10 @@ struct AskComposer<Plus: View>: View {
                 run.selection = TextSelection(insertionPoint: text.endIndex)
             }
         }
+        // Another message of the draft he edits came into the field: he goes on at its end.
+        .onChange(of: resetKey) {
+            if focused.wrappedValue { run.selection = TextSelection(insertionPoint: text.endIndex) }
+        }
         .onChange(of: text) { old, new in
             if let accepted = Composer.acceptingPromptSuggestion(
                 old: old, new: new, suggestion: promptSuggestion, isDictating: isDictationShown
@@ -295,8 +312,12 @@ struct AskComposer<Plus: View>: View {
             .allowsHitTesting(isActive)
             .accessibilityHidden(!isActive)
         }
-        .frame(width: (plus == nil && !isDictationShown) || isPendantActive ? 0 : Metrics.tapTarget)
+        .frame(width: hasLeadingKey ? Metrics.tapTarget : 0)
+        // As close to the field's side as to its top and bottom (the owner, 23 Dec 2026).
+        .padding(.leading, hasLeadingKey ? -Metrics.Spacing.tight : Metrics.Spacing.zero)
     }
+
+    private var hasLeadingKey: Bool { (plus != nil || isDictationShown) && !isPendantActive }
 
     private func pendantKeys(_ pendant: PendantComposer, dictation: Dictation) -> some View {
         HStack(spacing: Metrics.Spacing.xs) {
@@ -321,8 +342,9 @@ struct AskComposer<Plus: View>: View {
         }
     }
 
-    /// Words on their own row line up with the + below; with no +, the field's own leading inset holds them.
-    private var wordsLeadingInset: CGFloat { plus != nil ? Metrics.Spacing.m : 0 }
+    /// Words on their own row line up with the + or the network below; with neither, the field's own leading inset holds
+    /// them.
+    private var wordsLeadingInset: CGFloat { plus != nil || network != nil ? Metrics.Spacing.m : 0 }
 
     private var isPendantActive: Bool {
         pendant != nil && !isDictationShown && text.isEmpty

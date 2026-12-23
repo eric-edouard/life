@@ -1,7 +1,9 @@
 import Foundation
 import LifeActions
+import LifeMessaging
 import LifeThreadState
 import LifeTransport
+import LifeUI
 import LifeWire
 import LocalAuthentication
 import UIKit
@@ -69,7 +71,7 @@ extension LifeStore {
     }
 
     /// His answer to an ask: sent now, or kept for when Life is back while it is out of reach (a tap on a screen; an
-    /// answer from a notification is tried at once). Validates the tap's captured `PairedLife` before either queueing
+    /// answer from a notification is tried at once), but for an edit or a change of a draft, never kept. Validates the tap's captured `PairedLife` before either queueing
     /// or sending so a re-pair between tap and task execution never queues or sends to the new Mac, and returns the
     /// pairing-scoped action state captured immediately after send (before any post-send refresh).
     @discardableResult
@@ -80,6 +82,7 @@ extension LifeStore {
         -> ActionState<ActionProof>
     {
         let key = ActionKey.answer(ref: request.ref)
+        let delivery: DeliveryMode = request.changesDraft ? .sendNow : delivery
         let shouldQueue = delivery == .queueIfOutOfReach
         let route = AnswerRoute.of(
             request, for: life ?? pairedLife, pairing: parties.generation.current, isRunning: state(of: key).isRunning,
@@ -239,24 +242,51 @@ extension LifeStore {
         await answerNaming(ownerRequest, request, who: who, for: target)
     }
 
+    /// What he wrote in a draft, saved to its card (or what to change, asked of Life), from a chat's field or Life's.
+    /// Nothing is sent. Not taken, `cards` gives his words back; a chat's field says why itself, Life's says it by the draft.
+    func saveDraftEdit(_ submission: DraftEditSubmission, in chat: ChatPageTarget? = nil) {
+        let (edit, target, pairing) = (submission.edit, pairedLife, cards.pairing)
+        guard !edit.isByHand || !submission.changed.isEmpty else {
+            Motion.animate(Motion.keyboard) { cards.cancelDraftEdit(in: chat) }
+            return
+        }
+        guard submission.isComplete else { return }
+        Task {
+            if let chat {
+                _ = await messaging.sends(chat).answerDraft(.edit(submission), ref: edit.ref)
+                return
+            }
+            await commitDraftEdit(submission, for: target)
+            guard pairing == cards.pairing, case .failed(let failure, _) = state(of: .answer(ref: edit.ref)),
+                let version = cards.askOnAMatter(edit.ref)?.requestForOwner?.cardVersion ?? edit.cardVersion
+            else { return }
+            DraftTaps.shared.refused(edit.ref, cardVersion: version, why: failure.reason)
+        }
+    }
+
     /// His change of a draft sent: by hand, Life replaces the card with his exact text (ordered after any in-flight
     /// matter hand-back); by words, its agent redoes it. Bound to the edit session and exact visible words captured at
     /// Send tap time so typing more words, cancelling/reopening the same card, or a competing answer during hand-back
     /// never submits stale or newly-typed words or clears the field.
-    /// `.sendNow` (a chat's draft, `SendTap.delivery`) never keeps it for later out of reach. The hand edit's new
+    /// Never kept for later out of reach: the words stay in the field. The hand edit's new
     /// card, the one a Send answers next (never the withdrawn one); nil for a change by words or an edit not made.
     @discardableResult
-    func commitDraftEdit(_ submission: DraftEditSubmission, for target: PairedLife? = nil, delivery: DeliveryMode)
-        async -> AnswerResult.EditedCard?
+    func commitDraftEdit(_ submission: DraftEditSubmission, for target: PairedLife? = nil) async
+        -> AnswerResult.EditedCard?
     {
-        guard !state(of: .answer(ref: submission.edit.ref)).isRunning, delivery == .queueIfOutOfReach || !isOutOfReach
-        else { return nil }
+        guard !state(of: .answer(ref: submission.edit.ref)).isRunning, !isOutOfReach else { return nil }
+        DraftTaps.shared.forget(submission.edit.ref)
         guard
             let request = await cards.waitForHandBackAndCommit(
                 submission, isCardBusy: { self.state(of: .answer(ref: submission.edit.ref)).isRunning })
         else { return nil }
-        let outcome = await answer(request, for: target, delivery: delivery)
-        cards.changeSettled(request.ref)
+        let outcome = await answer(request, for: target, delivery: .sendNow)
+        if case .succeeded(let proof, _) = outcome {
+            let made: String? = if case .answered(let result) = proof { result.editedCard?.cardVersion } else { nil }
+            cards.changeSettled(request.ref, isTaken: true, made: made)
+        } else {
+            cards.changeSettled(request.ref, isTaken: false)
+        }
         guard case .succeeded(.answered(let result), _) = outcome else { return nil }
         // The push showed the words before his edit: it goes, so no Send there names the old version (plan
         // 2026-12-18-unified-draft, decision 7).
@@ -277,13 +307,97 @@ extension LifeStore {
     }
 
     /// One-tap Later on an ask: sends no `until` so Life binds its persisted `askAgainAt` (SHARED-RULES §11).
-    func later(_ ref: String, for target: PairedLife? = nil) async {
+    @discardableResult
+    func later(_ ref: String, for target: PairedLife? = nil) async -> ActionState<ActionProof> {
         await answer(.later(ref), for: target, delivery: .queueIfOutOfReach)
+    }
+
+    // MARK: Discard
+
+    /// His Discard of a draft: it leaves every page at the tap, with Undo in a toast, and Life hears it only once the
+    /// Undo is over or he leaves the app; out of reach it waits in the queue. Refused, the draft is back with why.
+    /// `chat`: the page that shows it, read again after.
+    func discardDraft(_ ref: String, cardVersion: String, option: String, in chat: ChatPageTarget?) {
+        let (paired, subject) = (pairedLife, Toast.Subject.notice("discard-\(ref)"))
+        let request = AnswerRequest(ref: ref, options: [option], cardVersion: cardVersion)
+        toasts.post(
+            Toast(
+                mark: .trash, title: "Draft discarded",
+                action: .init(label: GlanceCopy.undo) { [toasts] in
+                    Motion.animate(Motion.turn) { DraftTaps.shared.undoDiscard(of: ref) }
+                    toasts.withdraw(subject)
+                }),
+            about: subject, stay: .seconds(DraftTaps.undoSeconds))
+        let awake = Awake()
+        awake.id = UIApplication.shared.beginBackgroundTask(withName: "discard") { awake.end() }
+        Task {
+            await DraftTaps.shared.discard(ref, cardVersion: cardVersion) {
+                await Self.undoTime()
+                toasts.withdraw(subject)
+            } commit: {
+                let why = await self.commitDiscard(request, for: paired, in: chat)
+                // Undone or refused at once, the draft is back and so are the words he had begun.
+                if why == nil { self.cards.forgetDraftEdit(ref) }
+                return why
+            }
+            awake.end()
+        }
+    }
+
+    /// Ends the Undo of a draft he discarded: he asks for another, so this one is gone for good.
+    func endDiscardUndo(of ref: String) {
+        toasts.withdraw(.notice("discard-\(ref)"))
+        Task { await DraftTaps.shared.endUndo(of: ref) }
+    }
+
+    /// Undo's few seconds, over at once when he leaves the app.
+    private static func undoTime() async {
+        let left = UIApplication.didEnterBackgroundNotification
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask {
+                do { try await Task.sleep(for: .seconds(DraftTaps.undoSeconds)) } catch { /* he left the app */  }
+            }
+            group.addTask { for await _ in NotificationCenter.default.notifications(named: left) { return } }
+            _ = await group.next()
+            group.cancelAll()
+        }
+    }
+
+    /// Why Life did not take the discard; nil once it did, or once it waits for Life.
+    private func commitDiscard(_ request: AnswerRequest, for paired: PairedLife?, in chat: ChatPageTarget?) async
+        -> String?
+    {
+        guard let paired else { return ActionFailure(.notPaired).reason }
+        var outcome = await answer(request, for: paired, delivery: .queueIfOutOfReach)
+        // Life went out of reach as it left: kept for its return, under the same tap's key.
+        if case .failed(let failure, _) = outcome, failure.retry == .allowed, isOutOfReach {
+            outcome = await answer(request, for: paired, delivery: .queueIfOutOfReach)
+        }
+        if let chat, !isOutOfReach { await messaging.rereadDrafts(in: chat) }
+        guard case .failed(let failure, _) = outcome else { return nil }
+        return failure.reason
+    }
+
+    /// Whether he discarded this version of a draft: just now, or in the queue since before the app last closed.
+    func isDraftDiscarded(_ ref: String, cardVersion: String, options: [RequestForOwner.Option]) -> Bool {
+        if DraftTaps.shared.isDiscarded(ref, cardVersion: cardVersion) { return true }
+        guard let entry = cards.queued.entry(for: ref), entry.request.cardVersion == cardVersion else { return false }
+        return options.contains { $0.isDiscard && entry.request.options == [$0.id] }
     }
 
     /// His Undo of an answer or a send (`answer_request_for_owner`'s `undo`): an attempt; the ask says how it went.
     func undo(_ ref: String, for target: PairedLife? = nil) async {
-        await answer(.undoing(ref), for: target, delivery: .sendNow)
+        guard case .succeeded = await answer(.undoing(ref), for: target, delivery: .sendNow) else { return }
+        DraftTaps.shared.answerUndone(ref)
+    }
+
+    /// His Stop while Life changes a draft: Life hears it once his ask to change it has, so his Send is back.
+    func stopDraftChange(_ ref: String) async {
+        let paired = pairedLife
+        while state(of: .answer(ref: ref)).isRunning {
+            do { try await Task.sleep(for: .milliseconds(50)) } catch { return }
+        }
+        await answer(.stoppingRevision(ref), for: paired, delivery: .sendNow)
     }
 
     /// The Life the phone is paired with now, as an answer decided now captures it (`PairedLife`).
@@ -331,6 +445,17 @@ extension LifeStore {
             !cards.queued.entries.isEmpty
         else { return }
         let generation = parties.generation
+        // The pages that show what was queued read their drafts again after.
+        let pages = Set(cards.queued.entries.compactMap { cards.ask($0.request.ref)?.requestForOwner?.chatPage })
+        let discards = Set(
+            cards.queued.entries.filter { entry in
+                cards.ask(entry.request.ref)?.requestForOwner?.options.contains {
+                    $0.isDiscard && entry.request.options == [$0.id]
+                } == true
+                    || entry.request.cardVersion.map {
+                        DraftTaps.shared.isDiscarded(entry.request.ref, cardVersion: $0)
+                    } == true
+            }.map(\.request.ref))
         await cards.flush(origin: origin, clientID: clientID, now: now) { entry in
             let key = ActionKey.answer(ref: entry.request.ref)
             // Never overwrite an already-running answer's ownership token; return `.running` so `flush` retains it.
@@ -343,9 +468,16 @@ extension LifeStore {
                     entry.request, key: entry.key, for: life,
                     whilePaired: { generation.current == life.generation }, emit: $0)
             }
-            return life.generation == runs.pairing ? run.outcome : .idle
+            let outcome: ActionState<ActionProof> = life.generation == runs.pairing ? run.outcome : .idle
+            if discards.contains(entry.request.ref), let cardVersion = entry.request.cardVersion,
+                case .failed(let failure, _) = outcome, failure.retry != .allowed || failure.mayHaveHappened
+            {
+                DraftTaps.shared.refused(entry.request.ref, cardVersion: cardVersion, why: failure.reason)
+            }
+            return outcome
         }
         updateBadge()
         await refreshItems()
+        for page in pages { await messaging.rereadDrafts(in: page) }
     }
 }

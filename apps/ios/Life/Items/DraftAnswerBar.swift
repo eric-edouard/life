@@ -1,184 +1,181 @@
-import LifeWire
 import LifeUI
+import LifeWire
 import SwiftUI
 
-/// A draft's answers, the same on every surface (plan 2026-12-18-unified-draft, decision 8): "Send to Jonas" filled and
-/// full width, then one-tap Later (Life's "Back <when>" under it, only when Life names that time) beside "I'll handle
-/// it" (its effect from the wire), then the quick edits, "Change something…" and ••• ("No reply needed", the card's other answers, "Open
-/// the chat ↗"). Which answer is which is the option's role, never its words (`DraftAnswers`); where the bar stands is
-/// one state machine (`DraftBarState`). `context` trims it: the matter page keeps Send, Later and I'll handle it (its
-/// Edit is in the draft's header); the chat page and the card keep everything. Value inputs and closures only: the
-/// store and the send are `DraftCard`'s.
+/// What he can do with a draft, one row under its bubble on his side, the same on every page: a trash discards it, the
+/// pencil lets him write in it, the sparkle asks Life to change it, and Send, the one word, is filled in its network's
+/// colour. Where the draft stands picks the row (`DraftBarState.controls`): Stop while Life writes, Try again once it did
+/// not go, the network's app once it may have. Under it, quieter and never in the chat, Later (Life's own return time
+/// beside it), and on the card what else its asker offers. Which answer is which is the option's role, never its words
+/// (`DraftAnswers`). Value inputs and closures only: the store and the send are `DraftCard`'s.
 struct DraftAnswerBar: View {
     let ref: String
     let context: DraftView.Context
     let answers: DraftAnswers
     let destination: DraftDestination
+    var look: ChatLook = .of(nil)
     let state: DraftBarState
-    /// Why Send can't go now (Life or the draft's own network out of reach), shown under it; nil: it can.
+    /// Send names who it goes to: Life only guesses it, or nothing else on the page says it.
+    var namesRecipient = false
+    /// Life did not take his last change or discard: why, the draft standing as it was.
+    var notice: String?
+    /// Why Send can't go now; nil: it can. Every other answer works all the same.
     let whyNotSend: String?
-    /// The answers that send nothing can't go now: Life is out of reach and they can't wait for it (the chat page's
-    /// never wait). Elsewhere they wait for Life, said on the card ("Waiting for your computer…").
-    let isHeld: Bool
-    /// The card's quick edits ("Shorter", "Warmer"), and the one Life is working on.
-    var quickEdits: [String] = []
-    var busyQuickEdit: String?
     let now: Date
     let pick: (RequestForOwner.Option) -> Void
-    let later: () -> Void
+    var later: () -> Void = { /* no Later in a chat */  }
+    /// His hand edit; nil where the draft has no words to edit.
+    var edit: (() -> Void)?
+    /// Life changes it on his words; nil where Life can't.
     var change: (() -> Void)?
-    var quickEdit: ((String) -> Void)?
-    var openChat: (() -> Void)?
-    /// "See card" from the chat page: the whole card, its context and every answer.
-    var openCard: (() -> Void)?
-    /// He is editing its words in the field: the field's send is the one primary, so this Send dims and waits (it would
-    /// send the words as stored, not his edit).
+    /// Off while he already does that, or while Life is out of reach.
+    var canEdit = true
+    var canDiscard = true
+    var canChange = true
+    var stop: () -> Void = { /* nothing is being written */  }
+    /// Opens the chat in its network's app, to look whether it went.
+    var check: (() -> Void)?
+    /// He is editing its words in the field: the field's send is the one primary, so this Send waits (it would send the
+    /// words as stored, not his edit).
     var isEditing = false
 
-    @Environment(\.calendar) private var calendar
-
     var body: some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-            switch state {
-            case .open, .redrafting, .busy:
-                if case .open(let failure?) = state {
-                    Text(failure).font(.line).foregroundStyle(Palette.flag)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier(AID.askFailure(ref))
+        VStack(alignment: .trailing, spacing: Metrics.Spacing.s) {
+            if let line {
+                Text(line.words).font(.line).foregroundStyle(line.isTrouble ? Palette.flag : Palette.muted)
+                    .multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier(AID.askFailure(ref))
+                    .appears(Motion.fade)
+            }
+            if !state.controls.isEmpty {
+                // One container, no closer than they stand: neighbours never melt into each other.
+                GlassEffectContainer(spacing: Metrics.Spacing.zero) {
+                    RightFlow(spacing: Metrics.Spacing.zero, lineSpacing: Metrics.Spacing.zero) {
+                        ForEach(state.controls, id: \.self) { control(for: $0).appears(Motion.fade) }
+                    }
                 }
-                send
-                secondRow
-                if context != .matter { changes }
-            case .later(let until):
-                if let until {
-                    Text(LaterWords.backLine(until, now: now, calendar: calendar))
-                        .font(.line).foregroundStyle(Palette.muted)
-                }
-            case .sending, .done, .mayHaveGone:
-                // The draft's own line says where the send stands; nothing here to tap.
-                EmptyView()
+                .padding(.vertical, -DraftPill.margin)
+                .appears(Motion.fade)
+            }
+            if showsQuietRow {
+                RightFlow(spacing: Metrics.Spacing.l, lineSpacing: Metrics.Spacing.zero) { quietRow }
+                    .appears(Motion.fade)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .trailing)
         .motion(Motion.standard, value: state)
+        .motion(Motion.standard, value: line?.words)
     }
+
+    // MARK: The one line
+
+    private var line: (words: String, isTrouble: Bool)? {
+        switch state {
+        case .notSent(let why): (words: why, isTrouble: true)
+        case .open(let failure?): (words: failure, isTrouble: true)
+        case .mayHaveGone: (words: PhoneCopy.mayHaveGoneLine(destination.network ?? "Mail"), isTrouble: true)
+        case .later(let until?): (words: LaterWords.backLine(until, now: now), isTrouble: false)
+        case .open(nil), .busy: (notice ?? whyNotSend).map { (words: $0, isTrouble: notice != nil) }
+        case .writing, .redrafting, .later(nil), .sending, .done: nil
+        }
+    }
+
+    // MARK: Discard, edit, change, Send
 
     private var busyOption: String? { if case .busy(let option) = state { option } else { nil } }
     private var isBusy: Bool { busyOption != nil }
 
-    // MARK: Send, or "Updating reply…" while Life redrafts
-
-    @ViewBuilder private var send: some View {
-        if state == .redrafting {
-            HStack(spacing: Metrics.Spacing.s) {
-                Spinner(size: .small)
-                Text(PhoneCopy.updatingReply)
+    @ViewBuilder private func control(for control: DraftBarState.Control) -> some View {
+        switch control {
+        case .stop:
+            Button(GlanceCopy.stop, action: stop).buttonStyle(DraftPill())
+                .accessibilityIdentifier(AID.askAnswer(ref, "stop"))
+        case .discard:
+            if let discard = answers.discard {
+                mark(.trash, discard.label) { pick(discard) }.disabled(isBusy || !canDiscard)
+                    .accessibilityIdentifier(AID.askAnswer(ref, discard.id))
             }
-            .font(.heading).foregroundStyle(Palette.muted)
-            .frame(maxWidth: .infinity, minHeight: PillStyle.Size.large.rawValue)
-            .pillFill(Palette.tint)
-            .accessibilityElement(children: .combine)
-        } else if let option = answers.send {
-            VStack(spacing: Metrics.Spacing.xs) {
-                Button(destination.sendLabel) { pick(option) }
-                    .buttonStyle(.pill(.filled, size: .large))
-                    .frame(maxWidth: .infinity)
-                    .disabled(whyNotSend != nil || isBusy || isEditing)
-                    .accessibilityIdentifier(AID.askAnswer(ref, option.id))
-                if let whyNotSend {
-                    Text(whyNotSend).font(.meta).foregroundStyle(Palette.muted)
-                        .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-                }
+        case .edit:
+            if let edit {
+                mark(.pencil, "Edit the words", act: edit).disabled(isBusy || !canEdit)
+                    .accessibilityIdentifier(AID.draftEdit(ref))
             }
-        }
-    }
-
-    // MARK: Later beside "I'll handle it"
-
-    private var secondRow: some View {
-        let handle: RequestForOwner.Option? = answers.takeOver ?? (context == .matter ? nil : answers.others.first)
-        return HStack(alignment: .top, spacing: Metrics.Spacing.s) {
-            if answers.hasLater { laterControl }
-            if let handle {
-                answerColumn(handle, effect: answers.effect(of: handle, now: now))
+        case .change:
+            if let change {
+                mark(.sparkle, "Ask Life to change it", act: change).disabled(isBusy || !canChange)
+                    .accessibilityIdentifier(AID.draftChange(ref))
+            }
+        case .send: send(namesRecipient ? destination.sendLabel : "Send")
+        case .tryAgain: send(PhoneCopy.tryAgain)
+        case .check:
+            if let check {
+                Button("Check in \(NetworkName.app(destination.network ?? "Mail"))", action: check)
+                    .buttonStyle(DraftPill())
+                    .accessibilityIdentifier(AID.askAnswer(ref, "check"))
             }
         }
     }
 
-    /// One tap, no menu and no time of his: Life brings it back at the time it names under the pill.
-    private var laterControl: some View {
-        VStack(spacing: Metrics.Spacing.xs) {
-            Button(action: later) {
-                HStack(spacing: Metrics.Spacing.s) {
-                    if busyOption == OwnerRequestNotification.later { Spinner(size: .small) }
-                    Text(UICopy.later)
-                }
-                .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.pill(.quiet, size: .compact))
-            .disabled(isHeld || isBusy)
-            .accessibilityIdentifier(AID.askAnswer(ref, OwnerRequestNotification.later))
-            if let back = answers.laterEffect(now: now) {
-                Text(back).font(.meta).foregroundStyle(Palette.muted)
-            }
-        }
-        .frame(maxWidth: .infinity)
+    private func mark(_ glyph: Glyph.Mark, _ label: String, act: @escaping () -> Void) -> some View {
+        Button(action: act) { Glyph(glyph, size: Metrics.Spacing.l) }
+            .buttonStyle(DraftPill(isRound: true)).accessibilityLabel(label)
     }
 
-    private func answerColumn(_ option: RequestForOwner.Option, effect: String?) -> some View {
-        VStack(spacing: Metrics.Spacing.xs) {
-            Button {
-                pick(option)
-            } label: {
-                HStack(spacing: Metrics.Spacing.s) {
-                    if busyOption == option.id { Spinner(size: .small) }
-                    Text(option.label)
-                }
-                .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.pill(.quiet, size: .compact))
-            .disabled(isHeld || isBusy)
-            .accessibilityIdentifier(AID.askAnswer(ref, option.id))
-            if let effect {
-                Text(effect).font(.meta).foregroundStyle(Palette.muted)
-                    .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .frame(maxWidth: .infinity)
-    }
-
-    // MARK: Quick edits, "Change something…" and •••
-
-    @ViewBuilder private var changes: some View {
-        let more = moreAnswers
-        let hasMenu = !more.isEmpty || (openChat != nil && context != .chat) || openCard != nil
-        if !quickEdits.isEmpty || change != nil || hasMenu {
-            EditChips(edits: state == .redrafting ? [] : quickEdits, busy: busyQuickEdit) { label in
-                quickEdit?(label)
-            } more: {
-                if let change, state != .redrafting {
-                    QuietChip(PhoneCopy.changeSomething, isMuted: true) { change() }
-                        .fixedSize()
-                        .accessibilityIdentifier(AID.askChange(ref))
-                }
-                if hasMenu {
-                    moreMenu(more)
-                }
-            }
-            .disabled(isHeld || isBusy)
+    @ViewBuilder private func send(_ label: String) -> some View {
+        if let option = answers.send {
+            Button(label) { pick(option) }
+                .buttonStyle(DraftPill(filled: look))
+                .disabled(whyNotSend != nil || isBusy || isEditing)
+                .accessibilityIdentifier(AID.askAnswer(ref, option.id))
+                .accessibilityHint(namesRecipient ? "" : destination.sentTo)
         }
     }
 
-    /// What ••• holds, as the card's ••• does: "No reply needed" (or, without it, the asker's plain no), the card's
-    /// other answers that send nothing, then the asker's Drop, last and destructive.
-    private var moreAnswers: [RequestForOwner.Option] {
-        let shownSecond = answers.takeOver == nil ? answers.others.first?.id : nil
-        let menu = answers.menu
-        return menu.filter { !answers.isDrop($0) } + answers.others.filter { $0.id != shownSecond }
-            + menu.filter { answers.isDrop($0) }
+    // MARK: Later, and what else the card offers
+
+    private var showsQuietRow: Bool {
+        guard context == .card || context == .matter else { return false }
+        return switch state {
+        case .open, .notSent, .busy: answers.hasLater || (context == .card && (answers.closes != nil || !more.isEmpty))
+        case .writing, .redrafting, .later, .sending, .done, .mayHaveGone: false
+        }
     }
 
-    private func moreMenu(_ more: [RequestForOwner.Option]) -> some View {
+    /// The asker's own answers that send nothing, its Drop last; "No reply needed" stands in the row itself.
+    private var more: [RequestForOwner.Option] {
+        let menu = answers.menu.filter { $0.id != answers.closes?.id }
+        return menu.filter { !answers.isDrop($0) } + answers.others + menu.filter { answers.isDrop($0) }
+    }
+
+    @ViewBuilder private var quietRow: some View {
+        if context == .card {
+            if !more.isEmpty { moreMenu }
+            if let closes = answers.closes {
+                quiet(closes.label, option: closes.id) { pick(closes) }
+            }
+        }
+        if answers.hasLater {
+            quiet(UICopy.later, option: OwnerRequestNotification.later, beside: answers.laterEffect(now: now), later)
+        }
+    }
+
+    private func quiet(_ label: String, option: String, beside: String? = nil, _ act: @escaping () -> Void) -> some View
+    {
+        Button(action: act) {
+            HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.compact) {
+                if busyOption == option { Spinner(size: .small) }
+                Text(label).font(.lineStrong)
+                if let beside { Text(beside).font(.meta) }
+            }
+            .foregroundStyle(Palette.muted)
+            .frame(minHeight: Metrics.tapTarget).contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .disabled(isBusy)
+        .accessibilityIdentifier(AID.askAnswer(ref, option))
+    }
+
+    private var moreMenu: some View {
         Menu {
             ForEach(more, id: \.id) { option in
                 Button(role: answers.isDrop(option) ? .destructive : nil) {
@@ -188,20 +185,42 @@ struct DraftAnswerBar: View {
                     if let effect = answers.effect(of: option, now: now) { Text(effect) }
                 }
             }
-            if let openChat, context != .chat {
-                Button(PhoneCopy.openTheChat, action: openChat)
-            }
-            if let openCard {
-                Button(PhoneCopy.seeCard, action: openCard)
-            }
         } label: {
-            Text("•••").font(.heading).foregroundStyle(Palette.muted)
-                .padding(.horizontal, Metrics.Spacing.m).frame(minHeight: Metrics.chip)
-                .pillFill(Palette.tint)
-                .frame(minHeight: Metrics.tapTarget).contentShape(.rect)
+            Text("•••").font(.lineStrong).foregroundStyle(Palette.muted)
+                .frame(minWidth: Metrics.tapTarget, minHeight: Metrics.tapTarget).contentShape(.rect)
         }
-        .fixedSize()
+        .disabled(isBusy)
         .accessibilityLabel(PhoneCopy.moreAnswers)
         .accessibilityIdentifier(AID.draftMore(ref))
+    }
+}
+
+/// One of a draft's answers: a small glass capsule inside its 44 pt target (the owner, 23 Dec 2026), the bars' own
+/// glass, or Send's in the network's colour. The glass answers his touch itself. Off, its words dim and Send's colour
+/// goes, never the glass's opacity (glass fades to a flat pane).
+private struct DraftPill: ButtonStyle {
+    static let margin = (Metrics.tapTarget - Metrics.chip) / 2
+    var filled: ChatLook?
+    /// A mark alone, in a circle: all but Send (the owner, 23 Dec 2026).
+    var isRound = false
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.lineStrong).accessibleLineLimit(1, accessibility: 1)
+            .foregroundStyle(isEnabled ? filled?.text ?? Palette.fg : Palette.muted)
+            .padding(.horizontal, isRound ? Metrics.Spacing.zero : Metrics.Spacing.content)
+            .frame(minWidth: Metrics.chip, minHeight: Metrics.chip)
+            .glassEffect(glass.interactive(isEnabled), in: .capsule)
+            .glassEffectTransition(.materialize)
+            .motion(Motion.standard, value: isEnabled)
+            // The room a round mark's target keeps around it, so every gap in the row is the same.
+            .padding(.leading, isRound ? Metrics.Spacing.zero : Self.margin)
+            .frame(minWidth: Metrics.tapTarget, minHeight: Metrics.tapTarget).contentShape(.rect)
+    }
+
+    private var glass: Glass {
+        guard isEnabled, let filled else { return .bar }
+        return .regular.tint(filled.sentTint)
     }
 }

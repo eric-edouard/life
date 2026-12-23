@@ -481,7 +481,7 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
       chats: { "chat:whatsapp|made-up": { archived: true, pinned: 1 } },
       people: {},
       seq: 1,
-      sources: { line: { notify: "quiet" } },
+      sources: { line: { notify: "quiet" as const } },
     };
     const frozen = { ...kept, archiveKinds: ["business"] };
     writeFileSync(path, JSON.stringify(frozen));

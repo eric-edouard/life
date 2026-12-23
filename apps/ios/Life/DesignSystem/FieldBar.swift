@@ -3,16 +3,17 @@ import LifeUI
 import SwiftUI
 
 /// The one bar over the field (§10.5): what his next Send answers or changes, with × to drop it. Replying to a
-/// message (who, then its words), editing his sent message (its original, muted; the field holds the new words), or
-/// editing or changing a card's draft. One bar for all of them, never a bar per kind.
+/// message (who, then its words), editing his sent message (its original, muted; the field holds the new words), editing
+/// one message of a card's draft, or saying what Life should change in it (each one line of one height: the draft itself
+/// is in front of him, and going from one to the other moves nothing). One bar for all of them, never a bar per kind.
 struct FieldBar: View {
     enum Kind: Equatable {
         case replying(to: String, quote: String)
         case editingMessage(original: String)
-        /// He rewrites a draft himself.
-        case editingDraft(title: String)
+        /// He rewrites message `message` (from 1) of a draft's `of` himself.
+        case editingDraft(message: Int, of: Int)
         /// He says what to change; Life redrafts.
-        case changingDraft(title: String)
+        case changingDraft
     }
 
     private static let quotePreviewLines: Int = 2
@@ -20,17 +21,25 @@ struct FieldBar: View {
     let kind: Kind
     /// Another answer runs on the same card: Send waits.
     var isBusy = false
+    /// The draft's quick edits ("Shorter"), on the bar's line; `areEditsOff` once he writes his own change.
+    var quickEdits: [String] = []
+    var areEditsOff = false
+    var pickQuickEdit: (String) -> Void = { _ in /* none shown */ }
     let cancel: () -> Void
 
     private var heading: String {
-        if isBusy { return "Another answer is running…" }
+        if isWaiting { return "Another answer is running…" }
         return switch kind {
         case .replying(let name, _): "Replying to \(name)"
         case .editingMessage: "Editing message"
-        case .editingDraft: "Editing draft"
-        case .changingDraft: "Revising draft · only tells Life"
+        case .editingDraft(_, of: 1): "Editing the draft"
+        case .editingDraft(let message, let count): "Editing message \(message) of \(count)"
+        case .changingDraft: "Life changes the draft"
         }
     }
+
+    /// A message he rewrites is in front of him, whatever its last save is doing.
+    private var isWaiting: Bool { if case .editingDraft = kind { false } else { isBusy } }
 
     private var cancelLabel: String {
         switch kind {
@@ -40,19 +49,41 @@ struct FieldBar: View {
         }
     }
 
+    /// At accessibility sizes the chips need a row of their own.
+    @Environment(\.dynamicTypeSize) private var size
+    private var edits: some View {
+        EditChips(edits: quickEdits, isOneLine: !size.isAccessibilitySize, pick: pickQuickEdit)
+            .disabled(isBusy || areEditsOff)
+    }
+
     var body: some View {
-        HStack(spacing: Metrics.Spacing.m) {
+        VStack(spacing: Metrics.Spacing.zero) {
+            line
+            if !quickEdits.isEmpty, size.isAccessibilitySize {
+                edits.padding(.horizontal, Metrics.Spacing.m).padding(.bottom, Metrics.Spacing.s)
+            }
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    private var line: some View {
+        HStack(spacing: Metrics.Spacing.s) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
-                Text(heading).font(.metaStrong).foregroundStyle(isBusy ? Palette.flag : Palette.muted)
+                Text(heading).font(.metaStrong).foregroundStyle(isWaiting ? Palette.flag : Palette.muted)
                 switch kind {
                 case .replying(_, let words), .editingMessage(let words):
                     Text(words).font(.line).foregroundStyle(Palette.muted).accessibleLineLimit(
                         Self.quotePreviewLines, accessibility: Metrics.messagePreviewLines)
-                case .editingDraft(let title), .changingDraft(let title):
-                    Text(title).font(.bodyStrong).accessibleLineLimit()
+                case .editingDraft, .changingDraft: EmptyView()
                 }
             }
-            Spacer(minLength: 0)
+            .layoutPriority(1)
+            if !quickEdits.isEmpty, !size.isAccessibilitySize {
+                // The ✕ keeps its own room inside its target.
+                edits.padding(.trailing, -Metrics.Spacing.compact)
+            } else {
+                Spacer(minLength: 0)
+            }
             Button(action: cancel) {
                 Glyph(.close, size: 16).foregroundStyle(Palette.fg).frame(
                     width: Metrics.cancelDisc, height: Metrics.cancelDisc
@@ -65,13 +96,14 @@ struct FieldBar: View {
         .padding(.leading, Metrics.Spacing.l).padding(.trailing, Metrics.Spacing.xs).padding(
             .vertical, Metrics.Spacing.xs
         )
-        .accessibilityElement(children: .contain)
     }
 }
 
 extension FieldBar.Kind {
     /// A card's draft edit as the bar names it.
     init(_ edit: DraftEdit) {
-        self = edit.kind == .byWords ? .changingDraft(title: edit.title) : .editingDraft(title: edit.title)
+        self =
+            edit.isByHand
+            ? .editingDraft(message: edit.bubble + 1, of: edit.bubbles) : .changingDraft
     }
 }

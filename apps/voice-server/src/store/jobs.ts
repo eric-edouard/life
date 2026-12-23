@@ -566,7 +566,8 @@ export const completedJobTimes = (db: Db, since: Date) =>
     .from(jobs)
     .where(
       and(
-        eq(jobs.state, "completed"),
+        // Unary `+` keeps SQLite on the day's `completed_at`, not on every completed job ever.
+        sql`+${jobs.state} = 'completed'`,
         isNotNull(jobs.pages),
         gt(jobs.completedAt, since)
       )

@@ -1,12 +1,15 @@
 import { existsSync, statSync } from "node:fs";
-import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, open, readFile, rename, rm } from "node:fs/promises";
 import { basename, dirname, join, win32 } from "node:path";
 
 import { sliceWellFormedOf } from "../../core/clip-words";
 import { HOUR, MIN, realTime, SECOND } from "../../core/clock";
 import { sha256Of } from "../../core/hash";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import { isUpdateChecksAllowed } from "../health/update-checks-policy";
 import { takeHostUpdateCheck } from "../updates/host-update-status";
+import { isWindowsRenameBusy } from "../updates/parked-update";
 import type { FeedAsset } from "./feed-asset";
 import type { TrayUpdate } from "./tray";
 import {
@@ -29,7 +32,8 @@ export const PACKAGE_ID = "LifeApp";
 /** The feed's name in the release (`scripts/packaging/windows.ts` packs it there). */
 export const FEED_FILE = "releases.win.json";
 const FEED_TIMEOUT_MS = 30 * SECOND;
-const DOWNLOAD_TIMEOUT_MS = 5 * MIN;
+/** How long a download may bring nothing before it fails. The whole file has no limit: a slow connection finishes. */
+const DOWNLOAD_SILENCE_MS = MIN;
 const MAX_VERSION_LEN = 32;
 const MAX_NOTES_CHARS = 2000;
 const MAX_NOTES_LINES = 40;
@@ -175,41 +179,104 @@ export async function readFeed(source: string) {
     : [];
 }
 
+/** The package at `from` into `file` as it comes, never more than one chunk past the `size` it should have. */
+async function download(
+  from: string,
+  file: string,
+  size: number,
+  silenceMs: number,
+  cancelled: AbortSignal
+) {
+  const silence = new AbortController();
+  const timer = setTimeout(() => {
+    silence.abort(new Error(`${from}: nothing arrived for ${silenceMs} ms`));
+  }, silenceMs);
+  try {
+    const res = await fetch(from, {
+      signal: AbortSignal.any([silence.signal, cancelled]),
+    });
+    if (!(res.ok && res.body)) {
+      throw new Error(`${from}: ${res.status}`);
+    }
+    const out = await open(file, "w");
+    try {
+      let written = 0;
+      for await (const chunk of res.body) {
+        timer.refresh();
+        await out.writeFile(chunk);
+        written += chunk.byteLength;
+        if (written > size) {
+          break;
+        }
+      }
+    } finally {
+      await out.close();
+    }
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** A download under way: never a package's own name, so one cut short is never taken for a package. */
+const PARTIAL_FILE = "download.partial";
+
+/** Windows refuses a rename while something (its virus scan) still reads the file: tried again for 3 seconds. */
+async function renameOnceFree(from: string, to: string) {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      await rename(from, to);
+      return;
+    } catch (error) {
+      if (attempt >= 5 || !isWindowsRenameBusy(error)) {
+        throw error;
+      }
+      await Bun.sleep(300 * attempt);
+    }
+  }
+}
+
 /**
- * `asset`'s package into `packages` (Velopack's own folder), copied from the feed's folder or downloaded beside it, its
- * sha256 and size checked: a file that is not the one the feed names is removed and refused, never installed.
+ * `asset`'s package into `packages` (Velopack's own folder), copied from the feed's folder or downloaded beside it. It
+ * takes its own name only once its sha256 and size are checked: a file that is not the one the feed names is removed and
+ * refused, never installed. One at a time (`updateLoopOf`): they share the partial file.
  */
 export async function downloadUpdate(
   asset: FeedAsset,
   source: string,
-  packages: string
+  packages: string,
+  cancelled = new AbortController().signal,
+  silenceMs = DOWNLOAD_SILENCE_MS
 ): Promise<string> {
   if (!isSafePackageFileName(asset.FileName)) {
     throw new Error(`unsafe package file name: ${asset.FileName}`);
   }
   const file = join(packages, asset.FileName);
+  const partial = join(packages, PARTIAL_FILE);
   const from = inFeed(source, asset.FileName);
   await mkdir(packages, { recursive: true });
-  if (from.includes("://")) {
-    const res = await fetch(from, {
-      signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
-    });
-    if (!res.ok) {
-      throw new Error(`${from}: ${res.status}`);
+  // One a crash left.
+  await rm(partial, { force: true });
+  try {
+    await (from.includes("://")
+      ? download(from, partial, asset.Size, silenceMs, cancelled)
+      : copyFile(from, partial));
+    const { size } = statSync(partial);
+    const sum = await sha256Of(partial);
+    if (size !== asset.Size || sum !== asset.SHA256.toLowerCase()) {
+      throw new Error(
+        `${asset.FileName} is not the file the feed names (${size} bytes, ${sum})`
+      );
     }
-    await writeFile(file, Buffer.from(await res.arrayBuffer()));
-  } else {
-    await copyFile(from, file);
+    cancelled.throwIfAborted();
+    await renameOnceFree(partial, file);
+    return file;
+  } catch (error) {
+    // Best effort: the next download clears it, and the reason it failed is what matters.
+    await rm(partial, { force: true }).catch((left: unknown) => {
+      log("run.error", { ...errorOf(left), step: "windows-update.partial" });
+    });
+    throw error;
   }
-  const { size } = statSync(file);
-  const sum = await sha256Of(file);
-  if (size !== asset.Size || sum !== asset.SHA256.toLowerCase()) {
-    await rm(file, { force: true });
-    throw new Error(
-      `${asset.FileName} is not the file the feed names (${size} bytes, ${sum})`
-    );
-  }
-  return file;
 }
 
 /**
@@ -291,8 +358,11 @@ export interface UpdateMachine {
     arm: typeof armRecovery;
     refused: typeof markRefused;
   };
-  /** Downloads and verifies `asset` into Velopack's `packages` folder; called only after acceptance for that version. */
-  download: (asset: FeedAsset) => Promise<string>;
+  /**
+   * Downloads and verifies `asset` into Velopack's `packages` folder; called only after acceptance for that version, and
+   * never while another runs. `cancelled` ends it.
+   */
+  download: (asset: FeedAsset, cancelled: AbortSignal) => Promise<string>;
   /**
    * The hand-off of `file` to `Update.exe`, run by Quit once every child has stopped; none where Velopack did not install
    * Life, so the package is kept.
@@ -321,13 +391,16 @@ export async function checkForUpdate({
 }
 
 /** Downloads and verifies an accepted asset into Velopack's `packages` folder. */
-const downloadAcceptedUpdate = async (asset: FeedAsset): Promise<string> => {
+const downloadAcceptedUpdate = async (
+  asset: FeedAsset,
+  cancelled: AbortSignal
+): Promise<string> => {
   const root = velopackRoot();
   const source = updateFeed();
   if (root === undefined || source === undefined) {
     throw new Error("Windows update feed or Velopack install is unavailable");
   }
-  return await downloadUpdate(asset, source, join(root, "packages"));
+  return await downloadUpdate(asset, source, join(root, "packages"), cancelled);
 };
 
 /** `downloadAcceptedUpdate`'s package handed to `Update.exe`, where Velopack installed Life, the supervisor still there for it to wait on. */
@@ -396,6 +469,7 @@ export function updateLoopOf(
   let promptSeq = 0;
   let checking: Promise<void> | undefined;
   let downloading: Promise<void> | undefined;
+  let cancelDownload: AbortController | undefined;
   let minutes = 0;
   let lastCheckedAt: number | undefined;
   const skippedVersions = new Set<string>();
@@ -412,6 +486,7 @@ export function updateLoopOf(
     (result?.phase === "manual" &&
       (result.target === undefined || !isNewerVersion(version, result.target)));
   const withdraw = () => {
+    cancelDownload?.abort();
     if (offer) {
       offer = undefined;
       onChange?.();
@@ -801,9 +876,17 @@ export function updateLoopOf(
     };
     onChange?.();
     const currentOffer = (): ActiveOffer | undefined => offer;
+    // A withdrawn one still ending: the new one starts after it.
+    const before = downloading;
+    const cancel = new AbortController();
+    cancelDownload = cancel;
     downloading = (async () => {
       try {
-        const file = await machine.download(acceptedAsset);
+        if (before) {
+          await before;
+          cancel.signal.throwIfAborted();
+        }
+        const file = await machine.download(acceptedAsset, cancel.signal);
         if (currentOffer()?.asset !== acceptedAsset) {
           return;
         }
@@ -816,6 +899,9 @@ export function updateLoopOf(
           onChange?.();
         }
       } catch (error) {
+        if (cancel.signal.aborted) {
+          return;
+        }
         onError?.(error);
         if (currentOffer()?.asset !== acceptedAsset) {
           return;
@@ -830,7 +916,10 @@ export function updateLoopOf(
         };
         onChange?.();
       } finally {
-        downloading = undefined;
+        if (cancelDownload === cancel) {
+          downloading = undefined;
+          cancelDownload = undefined;
+        }
       }
     })();
     return downloading;

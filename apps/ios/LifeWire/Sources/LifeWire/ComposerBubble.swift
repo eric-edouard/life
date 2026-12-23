@@ -4,8 +4,8 @@ public enum ComposerTarget: Equatable, Sendable {
     case editMessage(MessageRef, ChatRef)
 }
 
-/// A Send back in his composer: one that did not go, was held when the chain broke, or an agent draft he changed that
-/// a new message stopped (§10.5 "his words stay in the field"). Its bubbles as he composed them, its files (already on
+/// A Send back in his composer: one that did not go, was held when the chain broke, or his edit of an agent draft that
+/// changed under it (§10.5 "his words stay in the field"). Its bubbles as he composed them, its files (already on
 /// Life's Mac) and the message it replied to or edited.
 public struct ReturnedSend: Equatable, Sendable {
     public var bubbles: [ComposerBubble]
@@ -40,6 +40,9 @@ public struct ComposerBubble: Equatable, Sendable {
             (words, translated, translatedFrom, backTranslation, isTranslating)
     }
 
+    /// A draft's message as it is, before he changes it: it goes as it stands, in whatever language.
+    public init(drafted words: String) { self.init(words: words, translated: words, translatedFrom: words) }
+
     /// A card bubble's `text` and `translation`.
     public struct Outgoing: Equatable, Sendable {
         public let text: String
@@ -58,5 +61,12 @@ public struct ComposerBubble: Equatable, Sendable {
         }
         if translated == words, !isReworded { return Outgoing(text: words, translation: nil) }
         return Outgoing(text: translated, translation: backTranslation ?? words)
+    }
+
+    /// How its draft shows it as he types: what goes; while that translates, the last translation over his new words, so
+    /// the message never flips between two languages.
+    public func shown(isTranslated: Bool) -> Outgoing {
+        if let going = outgoing(isTranslated: isTranslated) { return going }
+        return translated.map { Outgoing(text: $0, translation: words) } ?? Outgoing(text: words, translation: nil)
     }
 }

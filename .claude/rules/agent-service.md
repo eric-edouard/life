@@ -170,7 +170,7 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
 - Cards never block one another: an agent may keep any number of pending cards, on one matter or across matters, and sees them in its context (the owner's decision of 19 Dec 2026 after the limits inventory).
 - His silence on a card, or its withdrawal, refuses no later card: they are facts the agent weighs from its context
   (`earlierCardsOf`; [Attention and follow-up](../../docs/agent-harness.md#attention-and-follow-up)). Only his Drop and
-  his take-over refuse the same subject until a source changes or he hands it back (`repeatProblemOf`).
+  his Discard of a draft refuse the same subject until a source changes or he asks for it (`repeatProblemOf`).
 - The fold: a matter's open assignment moves to its agent; an agent left with nothing open ends.
 - A matter he moved (`hand_over`) stays put (`pinnedAssignmentsOf`); a move whose new holder never begins is rolled back.
 - An agent works freely on a branch or worktree of a project's repo; it pushes, opens pull requests and merges only on

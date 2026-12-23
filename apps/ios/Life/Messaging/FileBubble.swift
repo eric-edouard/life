@@ -7,8 +7,8 @@ import Lottie
 import SwiftUI
 import UIKit
 
-/// A file in a chat (§10.4): a photo or a video as its thumb, at most `Metrics.Chat.thumb` on its longest side, aspect
-/// kept, a spinner on its tile until the bytes come, the same tile saying so when they can't or the Mac never got them; any other file as its
+/// A file in a chat (§10.4): a photo or a video as its thumb, filling a tile sized from its data (`ChatTile`), its
+/// tint alone until the bytes come, the same tile saying so when they can't or the Mac never got them; any other file as its
 /// glyph, name and size in the network's bubble (a voice note is `VoiceNoteBubble`). One the Mac doesn't hold says so, with the app that has it.
 struct FileBubble: View {
     let kind: FileKind
@@ -16,6 +16,8 @@ struct FileBubble: View {
     var size: Int?
     let look: ChatLook
     var isMine = false
+    var isFirstOfRun = true
+    var isLastOfRun = true
     /// A photo or video's thumb (`form=thumb`), nil until read.
     var thumb: Data?
     var decodedThumb: UIImage?
@@ -44,7 +46,7 @@ struct FileBubble: View {
         } else {
             Group {
                 if kind == .photo || kind == .video {
-                    media.overlay { messageHighlight(look.radius, isHighlighted) }
+                    media.overlay { messageHighlight(shape, isHighlighted) }
                 } else if !isPresent {
                     bubble { CouldntShow(text: PhoneCopy.notOnYourComputer, open: open) }
                 } else {
@@ -57,18 +59,25 @@ struct FileBubble: View {
     }
 
     private func bubble(@ViewBuilder _ content: () -> some View) -> some View {
-        MessageBubble(tone: isMine ? .sent : .theirs, look: look) { content() }.font(.line)
-            .overlay { messageHighlight(look.bubble(isMine: isMine), isHighlighted) }
+        MessageBubble(
+            tone: isMine ? .sent : .theirs, look: look, isFirstOfRun: isFirstOfRun, isLastOfRun: isLastOfRun
+        ) { content() }
+        .font(.line)
+        .overlay { messageHighlight(shape, isHighlighted) }
     }
 
-    /// A photo or video: its tile at `tile`'s size whatever it shows (loading, the picture fitted inside, or why it
+    private var shape: UnevenRoundedRectangle {
+        look.bubble(isMine: isMine, isFirstOfRun: isFirstOfRun, isLastOfRun: isLastOfRun)
+    }
+
+    /// A photo or video: its tile at `tile`'s size whatever it shows (loading, the picture filling it, or why it
     /// can't), so its row never changes height as it loads (`ChatTile`).
     private var media: some View {
-        let shape = RoundedRectangle(cornerRadius: look.radius)
-        return ZStack {
+        ZStack {
             Palette.tint
             if let image {
-                Image(uiImage: image).resizable().scaledToFit()
+                Image(uiImage: image).resizable().scaledToFill()
+                    .frame(width: tile.width, height: tile.height).clipped()
                     .overlay { if kind == .video { PlayDisc() } }
                     .transition(.opacity)
                     .accessibilityElement(children: .ignore)
@@ -82,7 +91,8 @@ struct FileBubble: View {
                 if isCaptioned {
                     CouldntShow(text: text, open: open).padding(Metrics.Spacing.s)
                 } else {
-                    MediaFailed(isVideo: kind == .video, text: text, open: open, radius: look.radius, isInTile: true)
+                    MediaFailed(
+                        isVideo: kind == .video, text: text, open: open, radius: ChatLook.radius, isInTile: true)
                 }
             } else {
                 // Only the tint while the thumb comes (it is read ahead, so rarely for long): no spinner in every tile.
@@ -92,7 +102,9 @@ struct FileBubble: View {
         }
         .frame(width: tile.width, height: tile.height)
         .overlay(alignment: .bottomTrailing) { if let time, !isCaptioned { MediaTime(time: time) } }
-        .clipShape(shape)
+        // A caption's bubble clips it to its own corners.
+        .clipShape(isCaptioned ? AnyShape(.rect) : AnyShape(shape))
+        .contentShape(.rect)
         .motion(Motion.standard, value: image != nil)
     }
 

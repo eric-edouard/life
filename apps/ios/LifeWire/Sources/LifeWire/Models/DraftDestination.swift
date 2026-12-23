@@ -1,7 +1,7 @@
 import Foundation
 
-/// Where a draft goes, in the words every surface draws it with (SHARED-RULES §1): "Goes to Jonas on WhatsApp" right
-/// above Send, "Send to Jonas" on it, and "To Jonas on WhatsApp" once it went. Mail names its addresses.
+/// Where a draft goes, in the words every surface draws it with (SHARED-RULES §1): "Send to Jonas" on its Send,
+/// "To Jonas on WhatsApp" once it went. Mail names its addresses.
 public struct DraftDestination: Sendable, Equatable {
     /// Who it goes to as the head names them (a guessed recipient keeps its "~").
     public let name: String
@@ -17,7 +17,7 @@ public struct DraftDestination: Sendable, Equatable {
     }
 
     /// A draft's destination: mail by its address and copies, a chat by its name and network. A recipient Life guessed
-    /// keeps its "~ " on every line (`goesTo`, `sendLabel`, `sentTo`): it is his only sign the name is a guess.
+    /// keeps its "~ " on every line (`sendLabel`, `sentTo`): it is his only sign the name is a guess.
     public init(draft: RequestForOwner.Draft, name: String, network: String?, isGuessed: Bool = false) {
         if draft.isMail {
             self.init(name: DraftDestination.shownName(draft.to, isGuessed: isGuessed), network: nil, cc: draft.cc)
@@ -32,12 +32,6 @@ public struct DraftDestination: Sendable, Equatable {
     public static func shownName(_ name: String, isGuessed: Bool) -> String { isGuessed ? "~ " + name : name }
 
     private var isGroup: Bool { (people ?? 0) > 2 }
-
-    /// The line right above Send.
-    public var goesTo: String {
-        if network == nil { return "Goes to \(name)" + (cc.map { " cc \($0)" } ?? "") }
-        return "Goes to \(name) on \(network ?? "")" + (isGroup ? ", \(people ?? 0) people" : "")
-    }
 
     /// The line under "✓ Sent".
     public var sentTo: String { network.map { "To \(name) on \($0)" } ?? "To \(name)" }
@@ -59,5 +53,25 @@ extension RequestForOwner.Draft {
             words, nil, nil, nil, nil, nil
         )
         (self.from, self.cc, self.subject, self.recent, self.people, self.sendBlocked) = (nil, nil, nil, nil, nil, nil)
+    }
+
+    /// The same draft in the words he gave it by hand: what it answers and who it goes to stay.
+    public init(_ draft: Self, inHisWords words: [String]) {
+        self.init(draft, edited: words.map { .init(text: $0, translation: nil) })
+    }
+
+    /// The same, each message with its translation: one he left as it was keeps the draft's.
+    public init(_ draft: Self, edited: [ComposerBubble.Outgoing]) {
+        let (old, was) = (draft.bubbleWords, draft.bubbleTranslations)
+        (self.to, self.channel, self.text, self.translation) = (draft.to, draft.channel, nil, nil)
+        (self.bubbles, self.translations, self.reaction, self.files, self.quoted, self.mentions) = (
+            edited.map(\.text),
+            edited.enumerated().map { i, one in
+                one.translation ?? (old.indices.contains(i) && old[i] == one.text ? was[i] : nil)
+            }, draft.reaction, draft.files, draft.quoted, draft.mentions
+        )
+        (self.from, self.cc, self.subject, self.recent, self.people, self.sendBlocked) = (
+            draft.from, draft.cc, draft.subject, draft.recent, draft.people, draft.sendBlocked
+        )
     }
 }

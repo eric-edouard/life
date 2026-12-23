@@ -1,31 +1,33 @@
 import LifeWire
 import LifeUI
 import SwiftUI
-import UIKit
 
-/// A chat page's head in the navigation bar (§10.4): its face, or a group's faces, beside the name over a subline (the
-/// network and who is in it, or "typing…" in `ai`), on the bar's leading edge and fitted to its height, a tap opening the
-/// chat's info. On no glass of its own. A merged chat shows its networks' marks in the subline. A page takes it with
-/// `chatPageHead(_:)`, which puts its `ChatOpenLink` on the page under the bar, where a tap reaches it.
+/// Who a chat is with, in the bar's own glass: the face concentric with the capsule's edge, then the name; a tap opens
+/// the chat's info. Its size comes from the name alone: a face, a read or someone typing changes what is in it, never
+/// how big it is.
 struct ChatPageHead: View {
-
     let faces: [ChatFace]
     let name: String
-    /// "Telegram · Lena, Sara and 3 more".
+    /// "Telegram · 7 people": said by VoiceOver, never drawn.
     let subline: String
-    /// The chat's networks: one, or a merged chat's.
-    var networks: [String] = []
-    /// A group's members past `faces` (its `more`), counted in the stack's "+N".
-    var more = 0
     var isTyping = false
     /// Who is typing in a group chat (e.g. ["Camille"] -> "Camille is typing…").
     internal var typingNames: [String] = []
-    /// Where the chat opens in its app; nil: no app on the phone takes it.
-    var open: ChatOpen?
+    /// Its networks' own chats in their own apps, the bar's trailing buttons (`ChatPageBar`).
+    var opens: [ChatNetworkOpen] = []
     var openInfo: () -> Void = {}
 
+    /// A trailing button's width, which a long name leaves room for.
+    static let openWidth: CGFloat = 36
+    private static let height = Metrics.tapTarget
+    private static let inset = Metrics.Spacing.xs
+    private static let face = height - 2 * inset
+    /// The widest a name runs beside the back button and one network's.
+    private static let words: CGFloat = 168
+    private static let typing = "typing…"
+
     private var typingText: String {
-        guard !typingNames.isEmpty else { return "typing…" }
+        guard !typingNames.isEmpty else { return Self.typing }
         if typingNames.count == 1 { return "\(typingNames[0]) is typing…" }
         return "\(typingNames.formatted(.list(type: .and))) are typing…"
     }
@@ -33,33 +35,76 @@ struct ChatPageHead: View {
     var body: some View {
         Button(action: openInfo) {
             HStack(spacing: Metrics.Spacing.s) {
-                if faces.count > 1 {
-                    StackedFaces(faces: faces, size: Metrics.Chat.headFace, more: more)
-                } else if let face = faces.first {
-                    Face(name: face.name, pictureID: face.pictureID, size: Metrics.Chat.headFace)
-                }
-                VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
-                    Text(name).font(.rowTitle).foregroundStyle(Palette.fg).accessibleLineLimit()
-                    HStack(spacing: Metrics.Spacing.xs) {
-                        if networks.count > 1 {
-                            ForEach(networks, id: \.self) { NetworkMark(network: $0, size: Metrics.Chat.badge / 4 * 3) }
-                        }
-                        Text(isTyping ? typingText : subline).font(.meta)
-                            .foregroundStyle(isTyping ? Palette.ai : Palette.muted).accessibleLineLimit()
-                            .contentTransition(.opacity)
-                    }
-                    .motion(Motion.standard, value: isTyping)
-                }
-                // The bar proposes the item next to no width: it takes its words' own, up to a cap.
-                .frame(maxWidth: Metrics.Chat.headWords, alignment: .leading)
-                .fixedSize(horizontal: true, vertical: false)
+                HeadFace(faces: faces, name: name, size: Self.face)
+                words
+                    // The bar proposes the item next to no width: it takes its name's own, up to a cap.
+                    .frame(
+                        maxWidth: Self.words - CGFloat(max(opens.count - 1, 0)) * Self.openWidth, alignment: .leading
+                    )
+                    .fixedSize(horizontal: true, vertical: false)
             }
+            .padding(.leading, Self.inset).padding(.trailing, Metrics.Spacing.content)
+            .frame(height: Self.height)
+            .contentShape(.capsule)
         }
         .buttonStyle(.plain)
+        // The bar keeps one height, as the system's own titles do: a long press shows the name large.
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+        .accessibilityShowsLargeContentViewer { Text(name) }
         // One element, read once: "Ben, WhatsApp" (the face would say the name again).
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(name), \(isTyping ? typingText : subline)")
+        .accessibilityLabel(spoken)
         .accessibilityAddTraits(.isButton)
         .accessibilityHint("Shows the chat’s details")
+    }
+
+    private var spoken: String {
+        [name, isTyping ? typingText : subline].filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+
+    /// The name, in the middle; it rises to let the typing line in, in room the capsule always keeps.
+    private var words: some View {
+        ZStack(alignment: .leading) {
+            Text(name).font(.rowTitle).foregroundStyle(Palette.fg).accessibleLineLimit(1, accessibility: 1)
+                .offset(y: isTyping ? -Metrics.Spacing.s : 0)
+            // The least the line needs, so a two-letter name leaves it room.
+            Text(Self.typing).font(.meta).hidden()
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .overlay(alignment: .leading) {
+                    ViewThatFits(in: .horizontal) {
+                        Text(typingText)
+                        Text(Self.typing)
+                    }
+                    .font(.meta).foregroundStyle(Palette.ai).accessibleLineLimit(1, accessibility: 1)
+                    .opacity(isTyping ? 1 : 0)
+                }
+                .offset(y: Metrics.Spacing.row)
+        }
+        .motion(Motion.standard, value: isTyping)
+    }
+}
+
+/// The head's one disc whoever the chat is with: a face, a group's first two overlapping in it, or the name's initial
+/// until a face is known.
+private struct HeadFace: View {
+    let faces: [ChatFace]
+    let name: String
+    let size: CGFloat
+
+    var body: some View {
+        ZStack {
+            if faces.count > 1 {
+                let small = size * 0.64
+                let step = size - small
+                Face(name: faces[0].name, pictureID: faces[0].pictureID, size: small)
+                    .cutUnder(size: small, at: CGSize(width: step, height: step))
+                    .frame(width: size, height: size, alignment: .topLeading)
+                Face(name: faces[1].name, pictureID: faces[1].pictureID, size: small)
+                    .frame(width: size, height: size, alignment: .bottomTrailing)
+            } else {
+                Face(name: faces.first?.name ?? name, pictureID: faces.first?.pictureID, size: size)
+            }
+        }
+        .frame(width: size, height: size)
     }
 }

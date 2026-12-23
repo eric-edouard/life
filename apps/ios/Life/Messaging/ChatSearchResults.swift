@@ -1,3 +1,4 @@
+import LifeReadState
 import LifeMessaging
 import LifeWire
 import LifeUI
@@ -11,6 +12,7 @@ struct ChatSearchResults: View {
     let search: ChatSearchStore
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(LifeStore.self) private var life
+    @Environment(PartyBook.self) private var parties
     @Environment(MessagingStore.self) private var messaging
 
     var body: some View {
@@ -30,9 +32,7 @@ struct ChatSearchResults: View {
         .background(Palette.bg.ignoresSafeArea())
         .motion(Motion.standard, value: search.hits.map(\.message.id))
         .motion(Motion.standard, value: life.isOutOfReach)
-        .task(id: pictureIDs) { await messaging.chatPictures.want(pictureIDs) }
-        // Faces here may be a group's own picture: held in memory only, as every chat picture is.
-        .environment(\.facePictures, (messaging.chatPictures).images)
+        .task(id: pictureIDs) { await parties.pictures.want(pictureIDs) }
         .accessibilityIdentifier(AID.chatSearch)
     }
 

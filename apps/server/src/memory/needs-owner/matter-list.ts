@@ -17,6 +17,7 @@ import { rankContextOf, rankedMattersOf } from "../lookups/read-open-items";
 import type { AgentHold, StandingAgent } from "../matters/held-matters";
 import { isHeldOf, selectWorkerOf } from "../matters/held-matters";
 import { matterOverridesNow } from "../matters/instructions";
+import { isAsleepUntil } from "../matters/matter-asleep";
 import { nextLookOfMatter, workLevelOf } from "../matters/matter-attention";
 import { isMoveEndBack } from "../matters/matter-controls";
 import type { GateMatter } from "../matters/matter-delivery";
@@ -210,13 +211,17 @@ export const isInScope = (
     (s.noProject !== true || of(v) === undefined);
 };
 
-/** Which matters a read lists: running (open and not dormant: `isOpenAndNotDormant`), open (the quiet ones too), or closed. */
+/** Running: open, neither dormant (`isOpenAndNotDormant`) nor asleep (`isAsleepUntil`). */
+const isRunning = (v: MatterView) =>
+  isOpenAndNotDormant(v) && !isAsleepUntil(v.asleepUntil, clock());
+
+/** Which matters a read lists: running (`isRunning`), open (the quiet and asleep ones too), or closed. */
 export const MATTER_STATES = ["running", "open", "closed"] as const;
 type MatterState = (typeof MATTER_STATES)[number];
 const IS_IN_STATE: Record<MatterState, (v: MatterView) => boolean> = {
   closed: (v) => !isOpenMatter(v),
   open: (v) => isOpenMatter(v),
-  running: isOpenAndNotDormant,
+  running: isRunning,
 };
 export const CLOSED_PAGE = 50;
 
@@ -224,9 +229,9 @@ export const CLOSED_PAGE = 50;
 const closedKeyOf = (at: string | number, id = "") =>
   `${new Date(at).toISOString()}|${id}`;
 
-/** A matter of a parked or done project, or a quiet one, ranks after every other: a stable partition, quiet before parked. */
+/** A matter of a parked or done project, or a quiet or asleep one, ranks after every other: a stable partition, quiet before parked. */
 const sunkOf = (isParked: (v: MatterView) => boolean) => (v: MatterView) =>
-  (isParked(v) ? 2 : 0) + (isOpenAndNotDormant(v) ? 0 : 1);
+  (isParked(v) ? 2 : 0) + (isRunning(v) ? 0 : 1);
 
 /** Filter the supplied book by state and scope, then rank open matters or page closed matters newest first. Unknown names throw; `nextBefore` continues a closed page. */
 export async function rankedMatters<R extends { book: MatterView[] }>(

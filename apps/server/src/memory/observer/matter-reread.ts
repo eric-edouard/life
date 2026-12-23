@@ -439,7 +439,8 @@ export async function citeTurnsNear(
   if (found.flatMap((f) => f.parts).length > most) {
     return refs.map((s) => [s]);
   }
-  for (const { near, parts } of found) {
+  for (const [i, { near, parts }] of found.entries()) {
+    const cited = refs[i]?.ref;
     for (const { quote, ref } of parts) {
       const turn = near.find((l) => l.ref === ref);
       if (turn && quote !== undefined) {
@@ -447,6 +448,7 @@ export async function citeTurnsNear(
         readInRun.set(ref, {
           at: turn.at,
           text: turn.text,
+          ...(read === undefined && { foundBeside: cited }),
           ...read,
           parts: [...(read?.parts ?? []), quote],
         });

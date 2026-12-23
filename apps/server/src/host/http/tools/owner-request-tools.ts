@@ -2,6 +2,7 @@ import { PUSH_ID } from "@life/push-relay/push";
 import { z } from "zod";
 
 import { notDone, Refused } from "../../../core/refused";
+import { stopRevision } from "../../../memory/needs-owner/owner-request-revision";
 import { OWNER_REQUEST_RULES } from "../../../memory/owner-requests/owner-request-pages";
 import { OwnerAnswerFields } from "../../../memory/owner-requests/owner-request-version";
 import {
@@ -274,21 +275,22 @@ export const OWNER_REQUEST_AND_CONVERSATION_TOOLS = [
           .strict()
           .optional(),
         revise: z.string().trim().min(1).max(2000).optional(),
+        stopRevise: z.literal(true).optional(),
       })
       // An argument it doesn't know is refused, never dropped.
       .strict(),
     isHisOnly: true,
     name: "answer_request_for_owner",
-    run: ({ edit, rate, ref, revise, undo, ...a }, call) => {
+    run: ({ edit, rate, ref, revise, stopRevise, undo, ...a }, call) => {
       // A card typed on his phone (a "Not sent" reopened, a remainder) is answered there alone: any option, edit, undo or mark.
       const stored = readAll().get(ref);
       if (stored && isOwnerComposedMessage(stored) && !call.isHisPhone) {
         throw new Refused("not_done", TYPED_ANSWER_REFUSAL);
       }
-      if (edit || revise) {
+      if (edit || revise || stopRevise) {
         // His edit or change comes alone: never silently beside a pick, an undo or a mark.
         if (
-          (edit && revise) ||
+          [edit, revise, stopRevise].filter(Boolean).length > 1 ||
           a.options.length > 0 ||
           a.ownerVerified ||
           a.note ||
@@ -298,7 +300,10 @@ export const OWNER_REQUEST_AND_CONVERSATION_TOOLS = [
           undo ||
           rate !== undefined
         ) {
-          throw notDone("`edit` or `revise` comes alone.");
+          throw notDone("`edit`, `revise` or `stopRevise` comes alone.");
+        }
+        if (stopRevise) {
+          return stopRevision(ref);
         }
         return revise
           ? reviseDraftWithVersion(ref, revise, a.cardVersion)
@@ -319,7 +324,7 @@ export const OWNER_REQUEST_AND_CONVERSATION_TOOLS = [
         "Record the owner's answer to a request listed by `read_pending_owner_requests`, only as he gave it in this chat (pass each card's `cardVersion` back with an acting answer): `ref`, `options` (the ids of the options he picked, matched by their `label`: one for Life's own requests; an agent question may take several, or none when he answered in his own words, which go to its agent), `note` (his words, verbatim; on a new matter's or a your move's `start`, the goal he saw, so leave it out unless he restated the goal), and what the option `takes`: `person`",
         "(`person:<id>`, or a name Life knows), `name` (a new person's or organization's name), or `note`. Life acts on it at once and returns the lines written. An agent question's asker is told; his pick of a draft's one `outgoing` option alone sends that draft, exactly, into its chat (only on his own answer in this chat); what the other option marks do: `fetch(\"ask/options\")`. Each alone: `options: [\"later\"]`, his Later (with `until`, his own time; without, Life picks; it shows",
         'as `later` in `read_life_conversation`); a draft\'s `edit` (`{"bubbles": [{"i", "text", "translation"?}]}`, each bubble he changed, `i` 0 for one message: his words on the same card, files, reply and destination kept;',
-        'returns `kind` `edited`, the same `ref` and its new `cardVersion`, the one to answer with next) or `revise: "<his words>"` (his "Change something…", to its agent; returns `kind` `revising`); on an answered request, `rate` or `undo` as `read_life_conversation` offers them (`undo` first deletes a sent message for everyone where its chat allows it now: `changed.deleted`).',
+        'returns `kind` `edited`, the same `ref` and its new `cardVersion`, the one to answer with next) or `revise: "<his words>"` (his "Change something…", to its agent; returns `kind` `revising`; `stopRevise: true` takes that change back: the draft stays as it is); on an answered request, `rate` or `undo` as `read_life_conversation` offers them (`undo` first deletes a sent message for everyone where its chat allows it now: `changed.deleted`).',
       ].join(" "),
     ],
     surfaces: ["connector"],

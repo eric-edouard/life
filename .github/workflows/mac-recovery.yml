@@ -1,7 +1,12 @@
 name: Rehearse a Mac update from the phone
 # Run by hand before unlocking updates from the phone on the Mac (docs/releasing.md). Builds from this commit, no secrets.
 on:
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      upgrade_to:
+        description: Only upgrade the published versions to the Mac app this run built (a release.yml or mac-recovery.yml run id)
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -12,6 +17,7 @@ env:
 jobs:
   build:
     name: Build the versions to update between
+    if: inputs.upgrade_to == ''
     # One Mac at a time, for rehearsals alone: five jobs must not hold main's Mac or a release's.
     concurrency:
       group: mac-slot-recovery
@@ -71,3 +77,43 @@ jobs:
           name: mac-rehearsal-builds
           path: ${{ runner.temp }}/builds
       - run: bun scripts/packaging/rehearse-mac-update.ts ${{ matrix.mode }} "$RUNNER_TEMP/builds"
+
+  upgrade:
+    name: The published versions become the new one
+    if: inputs.upgrade_to != ''
+    permissions:
+      actions: read
+      contents: read
+    # Its own: a release waits for this one, never for a rehearsal's five jobs.
+    concurrency:
+      group: mac-slot-upgrade
+      queue: max
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Download the new app and the published ones
+        env:
+          BUILD_RUN: ${{ inputs.upgrade_to }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # The candidate's own commit, or the stores' versions expected here are another app's.
+          if [ "$GITHUB_REF" = refs/heads/production ]; then
+            test "$(gh run view "$BUILD_RUN" --json headSha --jq .headSha)" = "$GITHUB_SHA"
+          fi
+          mkdir "$RUNNER_TEMP/new" "$RUNNER_TEMP/published"
+          gh run download "$BUILD_RUN" --name mac-release --dir "$RUNNER_TEMP/new" ||
+            gh run download "$BUILD_RUN" --name mac-rehearsal-builds --dir "$RUNNER_TEMP/new"
+          for version in 0.14.0 0.15.0 0.17.0; do
+            gh release download "v$version" --pattern "Life-$version.zip" --dir "$RUNNER_TEMP/published"
+          done
+      - run: |
+          set -euo pipefail
+          # A rehearsal's 1.0.0 is this commit as it is; its later versions change a stored shape.
+          new=$(find "$RUNNER_TEMP/new" -name 'Life-*.zip' | sort | head -n 1)
+          bun scripts/packaging/upgrade-published-mac.ts "$new" "$RUNNER_TEMP"/published/*.zip

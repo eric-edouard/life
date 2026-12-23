@@ -119,6 +119,7 @@ private struct SpokenListeningToast: ViewModifier {
         case working(String?)
     }
 
+    @Environment(LifeStore.self) private var life
     @Environment(LifeThread.self) private var thread
     @Environment(ThreadRequests.self) private var cards
     @Environment(Toasts.self) private var toasts
@@ -140,6 +141,8 @@ private struct SpokenListeningToast: ViewModifier {
         if let id = thread.activityID,
             let entry = thread.entries.first(where: { $0.id == id })
         {
+            // The chat in front shows this very ask in its draft's bubble.
+            if let chat = door?.chatInFront, DraftReply(life: life, target: chat).entry?.id == id { return .idle }
             let step = thread.live[id]?.step
             let verb = step?.verb ?? entry.progress?.verb
             let what = step?.what ?? entry.progress?.what

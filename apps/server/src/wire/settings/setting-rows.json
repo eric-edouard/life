@@ -249,7 +249,7 @@
     "default": "chat",
     "choices": [
       {
-        "label": "Chat",
+        "label": "App",
         "value": "chat"
       },
       {
@@ -259,9 +259,9 @@
     ],
     "info": {
       "title": "Show chats by",
-      "what": "How Messaging lists your chats: one row per chat, or one row per person.",
+      "what": "How Messaging lists your chats: one row per app's chat, or one row per person. Its menu is beside the network filters in Messaging.",
       "effect": "Pick Person to see someone's WhatsApp, Telegram and iMessage chats with you as one row and one page. Groups always keep their own row.",
-      "default": "Chat, so each app's conversation keeps its own row."
+      "default": "App, so each app's conversation keeps its own row."
     }
   },
   {

@@ -143,8 +143,8 @@ test("S2b follow-up: wire never sets plainNo by id alone on draft cards", async 
     expect(byId.get("send")?.plainNo).toBeUndefined();
     // An id alone never makes a plain no: "cancel" or "stop" may be an act ("Cancel it").
     expect(byId.get(plainId)?.plainNo).toBeUndefined();
-    expect(byId.get("take-over")?.plainNo).toBeUndefined();
-    expect(byId.get("take-over")?.role).toBe("take-over");
+    expect(byId.get("discard")?.plainNo).toBeUndefined();
+    expect(byId.get("discard")?.role).toBe("discard");
     expect(byId.get("no-reply")?.plainNo).toBeUndefined();
     expect(byId.get("no-reply")?.role).toBe("no-reply");
   }
@@ -213,7 +213,7 @@ test("S2b follow-up: wire sets plainNo for asker plain-nos by icon alone, role n
     iconNoCard?.options.find((o) => o.id === "send")?.plainNo
   ).toBeUndefined();
   expect(
-    iconNoCard?.options.find((o) => o.id === "take-over")?.plainNo
+    iconNoCard?.options.find((o) => o.id === "discard")?.plainNo
   ).toBeUndefined();
   expect(
     iconNoCard?.options.find((o) => o.id === "no-reply")?.plainNo

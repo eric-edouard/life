@@ -101,9 +101,9 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
         /// Life's `no-reply` role), set on every submitted request card so clients never guess from ids; on multi-select
         /// cards it answers alone.
         public let plainNo: Bool?
-        /// Life's own "I'll handle it" on a draft: he takes the reply over, nothing is sent and Life stops drafting
-        /// (its role, `take-over`, where Life names roles).
-        public let takesOver: Bool?
+        /// Life's own Discard on a draft: only the draft goes. Nothing is sent, the reply stays owed and its matter stays
+        /// Life's.
+        public let discards: Bool?
 
         public enum Ends: String, UnknownTolerant, Sendable {
             case step, matter
@@ -126,15 +126,15 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
             case putOff = "put-off"
             case runCheck = "run-check"
             case showOnComputer = "show-on-computer"
-            case takeOver = "take-over"
+            case discard
             case unknown
         }
 
         /// Whether this option is a put-off already covered by the dedicated Later control.
         public var isPutOff: Bool { role == .later || role == .putOff }
 
-        /// Whether this option is Life’s draft take-over ("I’ll handle it", `role == .takeOver` or `takesOver == true`).
-        public var isTakeOver: Bool { role == .takeOver || takesOver == true }
+        /// Whether this option is Life’s Discard (`role == .discard` or `discards == true`).
+        public var isDiscard: Bool { role == .discard || discards == true }
     }
 
     public struct Clip: Decodable, Sendable, Equatable {
@@ -261,7 +261,7 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
         /// with the first). Read through `bubbleWords`.
         public let bubbles: [String]?
         /// `translation` for `bubbles`, one per bubble. Read through `bubbleTranslations`.
-        public let translations: [String]?
+        public let translations: [String?]?
         public let reaction: String?
         public let files: [File]?
         public let quoted: Quoted?
@@ -953,16 +953,16 @@ extension RequestForOwner {
 
     /// `isNoReplyNeeded` for any card's options, a draft's (`isDraft`) or not: the rule `DraftAnswers` shares.
     public static func isNoReplyNeeded(_ option: Option, isDraft: Bool) -> Bool {
-        guard isDraft, !option.isTakeOver, option.outgoing != true else { return false }
+        guard isDraft, !option.isDiscard, option.outgoing != true else { return false }
         return option.role == .noReply
     }
 
     /// Whether `option` is an asker’s plain-no option on a draft card (identified strictly by the wire `plainNo` flag,
-    /// never by option id or label text), kept out of the main row so it never competes with "I’ll handle it".
+    /// never by option id or label text), kept out of the main row so it never competes with Discard.
     public func isDraftPlainNo(_ option: Option) -> Bool { Self.isDraftPlainNo(option, isDraft: draft != nil) }
 
     public static func isDraftPlainNo(_ option: Option, isDraft: Bool) -> Bool {
-        guard isDraft, !option.isTakeOver, option.outgoing != true, !isNoReplyNeeded(option, isDraft: isDraft) else {
+        guard isDraft, !option.isDiscard, option.outgoing != true, !isNoReplyNeeded(option, isDraft: isDraft) else {
             return false
         }
         return option.plainNo == true
@@ -1016,27 +1016,22 @@ extension RequestForOwner {
     /// It asks him to pay: it needs an amount or an account (Life's `isPaymentOf`, which a chat page's draft carries).
     public var isPayment: Bool { needs?.contains { [.amount, .account].contains($0.kind) } == true }
 
-    /// Plain consequence line built strictly from wire fields (`option.closes`, `role == .takeOver` / `takesOver`,
-    /// `askAgainAt`) plus the invariant debt notice. Returns `nil` when wire data is absent so missing slots stay
+    /// Plain consequence line built strictly from wire fields (`option.closes`, `askAgainAt`) plus the invariant debt notice. Returns `nil` when wire data is absent so missing slots stay
     /// hidden and nothing is guessed from option labels (SHARED-RULES §2, §4, §11).
     public func effect(for option: Option, now: Date = .now) -> String? {
         Self.effect(
-            of: option, isNoReply: isNoReplyNeeded(option), isTakeOver: draft != nil && option.isTakeOver,
-            isDrop: isDrop(option), isDebt: isPayment,
+            of: option, isNoReply: isNoReplyNeeded(option), isDrop: isDrop(option), isDebt: isPayment,
             desktopSurface: desktopSurface, askAgainAt: askAgainAt, now: now)
     }
 
     /// The one consequence line of an option, from the wire alone: the card's and every draft bar's
-    /// (`DraftAnswers.effect`). `isNoReply`, `isTakeOver` and `isDrop` are the caller's reading of the option's role.
+    /// (`DraftAnswers.effect`). `isNoReply` and `isDrop` are the caller's reading of the option's role.
     static func effect(
-        of option: Option, isNoReply: Bool, isTakeOver: Bool, isDrop: Bool, isDebt: Bool,
+        of option: Option, isNoReply: Bool, isDrop: Bool, isDebt: Bool,
         desktopSurface: DesktopSurface? = nil, askAgainAt: Date?, now: Date
     ) -> String? {
         if let closure = option.closes {
             return closureEffect(closure, isNoReply: isNoReply, isDebt: isDebt)
-        }
-        if isTakeOver {
-            return "Nothing is sent. Life stops drafting."
         }
         if option.role == .runCheck {
             return "If access is ready, Life sends you a test message and unsends it."

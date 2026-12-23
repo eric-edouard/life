@@ -176,7 +176,11 @@ it("matter-wire-v2: a closed matter reads closed, with its ending and its proof"
 
 it("junked-mail-closes-matter: a close because its mail went to junk reads why, in its history too", () => {
   const id = "matter_00000000aa09";
-  storedMatter(id, { heldSince: undefined, watch: undefined });
+  storedMatter(id, {
+    followedFor: "none",
+    heldSince: undefined,
+    watch: undefined,
+  });
   appendMatterEvent({
     at: "2026-12-04T05:00:00.000Z",
     by: "code",

@@ -111,8 +111,6 @@ public enum Metrics {
         public static let badge: CGFloat = 16
         public static let stackedFace: CGFloat = 20
         public static let headFace: CGFloat = 28
-        /// The widest a chat head's name and subline run in the bar before they truncate.
-        public static let headWords: CGFloat = 220
         /// A lifted message's menu.
         public static let focusMenu: CGFloat = 250
         public static let sticker: CGFloat = 120
@@ -207,10 +205,28 @@ public enum Metrics {
 
     /// Life's compact tab bar under the field.
     public enum CompactTab {
-        /// The pill behind the selected tab.
-        public static let pill: CGFloat = 72
+        /// The pill behind the selected tab, as ChatGPT's app draws it (owner, 23 Dec 2026).
+        public static let pill: CGFloat = 66
+        public static let pillHeight: CGFloat = 40
+        /// The system bar's own pill, which Life's is cut down from.
+        public static let systemPill = CGSize(width: 94, height: 54)
+        /// The ink in the pill at rest, over the little its glass keeps in motion.
+        public static let pillFill = 0.11
+        public static let lensFill = 0.06
+        /// From one tab's middle to the next: the system bar's own.
+        public static let pitch: CGFloat = 86
+        /// The system bar around the pills, room for its lens to swell included.
+        public static let bar = CGSize(width: 402, height: 62)
         /// A tab icon's size.
         public static let icon: CGFloat = 24
+        /// From the field to the pill.
+        public static let gap: CGFloat = 16
+        /// From the pill to the screen's edge.
+        public static let edge: CGFloat = 26
+        /// How far above their room the blur behind them starts, so it has no edge of its own: the field's middle.
+        public static let veilRise: CGFloat = 36
+        /// The page's colour over that blur.
+        public static let veil = 0.85
     }
 
     /// Onboarding-only sizes from the pairing flow mockups.

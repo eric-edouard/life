@@ -1,4 +1,4 @@
-# Two linked Floorplan maps: Product and Technical [IN PROGRESS]
+# Two linked Floorplan maps: Product and Technical [DONE]
 
 Created: 2026-12-23
 Branch: t3/review-floorplan-map
@@ -48,8 +48,8 @@ Method: build all, then review all. Fix every finding, then a fresh full review 
 - [x] 6. Switch page linking both maps; exports; README screenshot and link; lint exemptions
 - [x] 7. Old map removed; docs and references updated
 - [x] 8. Review all (fresh Opus): both maps, all four criteria, plus 20 newcomer questions. Loop until clear
-- [ ] 9. PR, landed on main, GitHub Pages live and checked in a browser
-- [ ] 10. Weekly refresh scheduled; owner emailed
+- [x] 9. Landed on main (#4844), GitHub Pages live and checked in a browser
+- [x] 10. Weekly refresh scheduled (Sundays 02:15); owner emailed
 
 ## Log
 

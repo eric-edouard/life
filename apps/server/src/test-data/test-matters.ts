@@ -32,6 +32,7 @@ import type {
   MatterEnding,
   MatterEvidence,
   MatterFeedback,
+  MatterFollowedFor,
   MatterImpact,
   MatterNow,
   MatterOrigin,
@@ -74,6 +75,7 @@ export interface MatterSeed {
   dismissedAt?: string;
   evidence?: MatterEvidence;
   feedback?: MatterFeedback | null;
+  followedFor?: MatterFollowedFor;
   goal?: string;
   heldSince?: string;
   id: string;
@@ -187,6 +189,7 @@ function appendOpened(
     deadline: seed.deadline ?? null,
     delivery: seed.delivery ?? "offer",
     evidence: seed.evidence ?? "strong",
+    ...(seed.followedFor ? { followedFor: seed.followedFor } : {}),
     goal,
     impact: seed.impact ?? "medium",
     kind: "opened",

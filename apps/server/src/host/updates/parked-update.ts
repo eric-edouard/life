@@ -11,7 +11,7 @@ import {
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
-const isWindowsRenameBusy = (error: unknown): boolean =>
+export const isWindowsRenameBusy = (error: unknown): boolean =>
   error instanceof Error &&
   "code" in error &&
   (error.code === "EPERM" || error.code === "EBUSY" || error.code === "EACCES");

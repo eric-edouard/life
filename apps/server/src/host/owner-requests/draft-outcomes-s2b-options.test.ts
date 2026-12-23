@@ -107,7 +107,7 @@ const seedDraftCard = (opts: {
   appendJsonl(OWNER_REQUESTS, SubmittedRequestDetails, [line]);
 };
 
-test("S2b P2 hand edit: 3-option draft card folds to 5 options on read, edits in place without hitting max-4 storage cap, and keeps take-over + no-reply on the same card", async () => {
+test("S2b P2 hand edit: 3-option draft card folds to 5 options on read, edits in place without hitting max-4 storage cap, and keeps discard + no-reply on the same card", async () => {
   const cardId = "dec_2b0000000009";
   seedDraftCard({
     id: cardId,
@@ -133,19 +133,24 @@ test("S2b P2 hand edit: 3-option draft card folds to 5 options on read, edits in
   const copy = readAll().get(cardId);
   expect(copy?.handEditedAt).toBe(NOW.toISOString());
   expect(copy?.askedOptions).toHaveLength(3);
-  expect(copy?.options.some((o) => o.takesOver === true)).toBe(true);
+  expect(copy?.options.some((o) => o.discards === true)).toBe(true);
   expect(copy?.options.some((o) => o.id === "no-reply")).toBe(true);
 
   // The hand-edited card is answerable in inbox with the returned cardVersion.
   const cards = await readInboxCards();
   const inboxCopy = cards.find((c) => c.ref === cardId);
   expect(inboxCopy?.cardVersion).toBe(edited.cardVersion);
-  expect(inboxCopy?.options.some((o) => o.role === "take-over")).toBe(true);
+  expect(inboxCopy?.options.some((o) => o.role === "discard")).toBe(true);
   expect(inboxCopy?.options.some((o) => o.closes !== undefined)).toBe(true);
 });
 
 test("S2b P0 security: reserved Life option ids are refused on submission and Life's draft options never resolve to send even on legacy colliding JSONL", async () => {
-  for (const reservedId of ["no-reply", "take-over", "handle-it"]) {
+  for (const reservedId of [
+    "no-reply",
+    "discard",
+    "take-over",
+    "handle-it",
+  ]) {
     const ask = {
       ask: "Send reply to Nora",
       context: "Nora asked whether dinner is still on.",
@@ -173,16 +178,16 @@ test("S2b P0 security: reserved Life option ids are refused on submission and Li
   }
 
   // Defense in depth: even a raw legacy JSONL card containing outgoing options with reserved ids
-  // gets unique non-colliding ids for Life's options and NEVER sends when "No reply needed" or "I'll handle it" is tapped.
+  // gets unique non-colliding ids for Life's options and NEVER sends when "No reply needed" or "Discard" is tapped.
   const cardNoReplyId = "dec_2b0000000010";
-  const cardTakeOverId = "dec_2b0000000011";
+  const cardDiscardId = "dec_2b0000000011";
   const collidingOptions = [
     { id: "no-reply", label: "Send", outgoing: true as const },
-    { id: "take-over", label: "Alt A" },
+    { id: "discard", label: "Alt A" },
     { id: "handle-it", label: "Alt B" },
   ];
   seedDraftCard({ id: cardNoReplyId, options: collidingOptions });
-  seedDraftCard({ id: cardTakeOverId, options: collidingOptions });
+  seedDraftCard({ id: cardDiscardId, options: collidingOptions });
 
   const sendSpy = spyOn(
     await import("../../memory/owner-requests/draft-send"),
@@ -211,29 +216,29 @@ test("S2b P0 security: reserved Life option ids are refused on submission and Li
     });
     expect(sendSpy).not.toHaveBeenCalled();
 
-    const card2 = cards.find((c) => c.ref === cardTakeOverId);
-    const takeOverOpt = card2?.options.find((o) => o.role === "take-over");
+    const card2 = cards.find((c) => c.ref === cardDiscardId);
+    const discardOpt = card2?.options.find((o) => o.role === "discard");
     expect(card2).toBeDefined();
-    expect(takeOverOpt).toBeDefined();
-    if (!card2 || !takeOverOpt) {
-      throw new Error("expected take-over option on card2");
+    expect(discardOpt).toBeDefined();
+    if (!card2 || !discardOpt) {
+      throw new Error("expected discard option on card2");
     }
-    expect(takeOverOpt.id).not.toBe("take-over");
-    expect(takeOverOpt.id).not.toBe("handle-it");
-    expect(takeOverOpt.outgoing).toBeUndefined();
+    expect(discardOpt.id).not.toBe("discard");
+    expect(discardOpt.id).not.toBe("handle-it");
+    expect(discardOpt.outgoing).toBeUndefined();
 
-    const res2 = await call(cardTakeOverId, {
+    const res2 = await call(cardDiscardId, {
       cardVersion: card2.cardVersion,
-      options: [takeOverOpt.id],
+      options: [discardOpt.id],
     });
     expect(res2).toMatchObject({
-      changed: { outcome: "take_over", state: "answered" },
+      changed: { outcome: "discarded", state: "answered" },
       send: null,
     });
     expect(sendSpy).not.toHaveBeenCalled();
 
     // Direct `actOf` invariant: even with a synthetic duplicate-id array where an outgoing option precedes
-    // Life's `closesReply` / `takesOver` option, `actOf` resolves Life's option first and NEVER returns `"send"`.
+    // Life's `closesReply` / `discards` option, `actOf` resolves Life's option first and NEVER returns `"send"`.
     const syntheticCard = {
       doneSeenBy: undefined,
       draft: {
@@ -258,7 +263,7 @@ test("S2b P0 security: reserved Life option ids are refused on submission and Li
           ...syntheticCard,
           options: [
             { id: "dup", label: "Send", outgoing: true as const },
-            { id: "dup", label: "I'll handle it", takesOver: true as const },
+            { id: "dup", label: "Discard", discards: true as const },
           ],
         },
         ["dup"]
@@ -284,7 +289,7 @@ test("S2b 6-option wire shape: a 4-option stored draft card folds to 6 wire opti
   const cards = await readInboxCards();
   const card = cards.find((c) => c.ref === cardId);
   expect(card?.options).toHaveLength(6);
-  expect(card?.options.some((o) => o.role === "take-over")).toBe(true);
+  expect(card?.options.some((o) => o.role === "discard")).toBe(true);
   expect(card?.options.some((o) => o.closes !== undefined)).toBe(true);
 
   const edited = await editDraftByHand(

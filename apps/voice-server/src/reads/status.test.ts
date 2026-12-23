@@ -1,5 +1,5 @@
 // GET /status: what the owner's sessions read about capture and processing.
-import { afterAll, beforeAll, expect, test } from "bun:test";
+import { afterAll, beforeAll, expect, spyOn, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 
 import { sha256Hex } from "@life/server/src/core/hash";
@@ -19,9 +19,15 @@ import { storeServerError } from "../store/error-reporting";
 import { record } from "../store/events";
 import { storeHeartbeat } from "../store/heartbeats";
 import type { Job } from "../store/jobs";
+import { completedJobTimes } from "../store/jobs";
 import { LATEST_VALID_SUMMARY_SQL } from "../store/runs";
 import { setSwitches } from "../store/switches";
-import { OWNER_TOKEN, testConfig, testDb } from "../test-support/testing";
+import {
+  OWNER_TOKEN,
+  seedTranscript,
+  testConfig,
+  testDb,
+} from "../test-support/testing";
 
 let env: Awaited<ReturnType<typeof testDb>>;
 beforeAll(() => {
@@ -285,4 +291,48 @@ test("voice-status-live-index: latest valid summary reads its partial index inst
   } finally {
     fixture.drop();
   }
+});
+
+// On an overloaded computer the archive check took the server's thread for minutes, and nothing else was answered.
+test("voice-answers-while-checking: while the archive check reads a large archive, plain requests are answered", async () => {
+  env.reset();
+  const job = seedTranscript(env.db, []);
+  env.db
+    .run(sql`with recursive n(i) as (select 0 union all select i + 1 from n where i < 200000)
+    insert into turns (job_id, turn_index, start_at, end_at, language, text, words)
+    select ${job}, i, i, i + 1, 'en', 'Made up.', '[]' from n`);
+  const app = createApp(
+    services(testConfig("http://localhost:1"), env.db, { intelligence: null })
+  );
+  const get = (path: string) =>
+    app.request(path, { headers: { Authorization: `Bearer ${OWNER_TOKEN}` } });
+  let isChecking = true;
+  const check = Promise.resolve(get("/status")).finally(() => {
+    isChecking = false;
+  });
+  // The check's own request is under way before the next one arrives.
+  await Bun.sleep(1);
+  expect((await get("/status/live")).status).toBe(200);
+  expect(isChecking).toBe(true);
+  const answer = await check;
+  expect(answer.status).toBe(200);
+  expect(await answer.json()).toMatchObject({
+    archive: { strayTurns: 200_001 },
+  });
+});
+
+test("voice-latency-plan: the day's jobs come from their completion index, not every completed job", () => {
+  const { $client: client } = env.db;
+  const prepared = spyOn(client, "prepare");
+  completedJobTimes(env.db, new Date());
+  const [text = ""] = prepared.mock.calls[0] ?? [];
+  prepared.mockRestore();
+  const plan = client
+    .prepare<{ detail: string }, []>(
+      `explain query plan ${text.replaceAll("?", "0")}`
+    )
+    .all()
+    .map((r) => r.detail)
+    .join("\n");
+  expect(plan).toContain("transcription_jobs_completed (completed_at>?)");
 });

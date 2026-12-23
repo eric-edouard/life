@@ -12,8 +12,8 @@ import UIKit
 struct LoopingVideo: View {
     let url: URL
     var open: ChatOpen?
-    /// Its corner while it plays; it fits its container (a GIF's tile, a sticker's box).
-    var radius: CGFloat = 0
+    /// Fills its container (a GIF's tile), else fits inside it (a sticker's box).
+    var fills = false
     /// "21:04", on its failure tile.
     var time: String?
     @Environment(\.accessibilityPlayAnimatedImages) private var playsAnimated
@@ -23,12 +23,11 @@ struct LoopingVideo: View {
         Group {
             switch isPlayable {
             case true?:
-                LoopingPlayer(url: url, isPlaying: playsAnimated).scaledToFit()
-                    .clipShape(.rect(cornerRadius: radius))
+                LoopingPlayer(url: url, isPlaying: playsAnimated, fills: fills)
             case false?:
                 // Inside its box (a GIF's tile, a sticker's), never a size of its own.
                 MediaFailed(
-                    isVideo: true, text: "Couldn’t play this video", open: open, time: time, radius: radius,
+                    isVideo: true, text: "Couldn’t play this video", open: open, time: time, radius: ChatLook.radius,
                     isInTile: true)
             case nil: Color.clear
             }

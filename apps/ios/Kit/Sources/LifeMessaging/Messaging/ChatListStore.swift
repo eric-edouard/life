@@ -11,7 +11,7 @@ import Observation
 /// counts, always the server's (never counted from the rows loaded).
 @MainActor @Observable
 public final class ChatListStore {
-    /// What the list reads: changing either drops every page and its version (the shapes never share one).
+    /// What the list reads: the shapes never share a version or a cursor.
     struct Shape: Equatable {
         var rows: MessagingRows
         /// Only these networks; nil: all.
@@ -29,10 +29,23 @@ public final class ChatListStore {
     public private(set) var isReadingEarlier = false
     public var rowsBy: MessagingRows { shape.rows }
     public var sources: [String]? { shape.sources }
+    /// Life answered for this shape, or its first page was kept from the last launch: only then is "no chats" a fact.
+    public var isShapeRead: Bool { readShape == shape }
+    /// Out of reach left this shape without its answer: it is read again once Life is back.
+    var needsRead: Bool { read.isUnreachable || (read.value != nil && !isShapeRead) }
 
     @ObservationIgnored var cache: ReadCache?
     private var shape: Shape
     private var pages: [(rows: [ChatRow], earlier: String?)] = []
+    /// The shape `read` and the pages' cursors answer; nil since a shape change, until its read lands.
+    private var readShape: Shape?
+    /// Each row mode's rows over every network, what a filter or a mode picked shows until its read lands. Never the
+    /// archived list's: its shape changes only before it shows.
+    @ObservationIgnored private var base: [MessagingRows: [ChatRow]] = [:]
+    /// No held row matched the shape picked: the rows before it stay up until its read lands.
+    @ObservationIgnored private var isStandingIn = false
+    /// The last row that appeared before this shape's read landed: it may be near enough the end to ask the next page.
+    @ObservationIgnored private var appearedEarly: ChatRow?
     private var cursorsAsked: Set<String> = []
     /// Page one's read in flight, and the shape it reads.
     @ObservationIgnored private var reading: (shape: Shape, task: Task<Void, Never>)?
@@ -99,12 +112,20 @@ public final class ChatListStore {
         hydrateFromCache()
     }
 
+    /// The last launch's list as the phone kept it, and when it was read; nil when none, or an older build's.
+    private func heldList() -> (list: ChatList, at: Date)? {
+        guard let held = cache?.load(cacheKey), let list = try? ChatList.parsed(held.text) else { return nil }
+        return (list, held.at)
+    }
+
     private func hydrateFromCache() {
-        guard let held = cache?.load(cacheKey), let list = try? ChatList.parsed(held.text) else { return }
-        read.apply(.succeeded(list, held.at))
+        guard let (list, at) = heldList() else { return }
+        read.apply(.succeeded(list, at))
         read.apply(.failed(.unreachable))
+        readShape = shape
         pages = [(list.chats, list.earlier)]
         settle()
+        keepBase()
     }
 
     /// The stores' clock: what a row's time and a mute's end are read against.
@@ -160,7 +181,7 @@ public final class ChatListStore {
 
     private func readPageOne(shape: Shape, isWhole: Bool) async {
         guard shape == self.shape else { return }
-        let ifNot = isWhole ? nil : read.value?.version
+        let ifNot = isWhole || !isShapeRead ? nil : read.value?.version
         read.apply(.started)
         guard
             let (answer, asked) = await reads.answer(
@@ -172,32 +193,41 @@ public final class ChatListStore {
                 }), shape == self.shape
         else { return }
         switch answer {
-        case .failure(let error): read.apply(.failed(error))
+        case .failure(let error):
+            read.apply(.failed(error))
+            endStandIn()
         case .success(.unchanged(let version, _)):
             if let held = read.value, held.version == version {
-                read.apply(.succeeded(held, asked)); didRead()
+                read.apply(.succeeded(held, asked)); keepBase(); didRead()
             } else {
                 read.apply(.failed(.unreadable))
             }
             return
         case .success(.value(let list, let text)):
+            // A launch starts on every network, so only that page is worth keeping.
+            let persistGate = shape.sources == nil ? cache?.writeGate() : nil
             let persistKey = cacheKey
-            let persistGate = cache?.writeGate()
             read.apply(.succeeded(list, asked))
             let page = (rows: list.chats, earlier: list.earlier)
-            if isWhole || pages.isEmpty {
+            if isWhole || pages.isEmpty || !isShapeRead {
                 (pages, cursorsAsked) = ([page], [])
             } else {
                 let fresh = Set(list.chats.map(\.target))
                 for i in pages.indices.dropFirst() { pages[i].rows.removeAll { fresh.contains($0.target) } }
                 pages[0] = page
             }
+            (readShape, isStandingIn) = (shape, false)
             chatsReadHere = []
             marked = marked.filter {
                 marksStore.pageOwned.contains($0.key) || markRuns[.row($0.key)]?.isRunning == true
             }
-            await settleSettings(list)
             settle()
+            keepBase()
+            await settleSettings(list)
+            if let row = appearedEarly {
+                appearedEarly = nil
+                Task { await appeared(row) }
+            }
             await persistGate?.store(text, key: persistKey, asked: asked)
             didRead()
         }
@@ -205,6 +235,10 @@ public final class ChatListStore {
 
     /// A row appeared: once it is `earlierFromEnd` from the end, the next page is read, once per cursor.
     public func appeared(_ row: ChatRow) async {
+        guard isShapeRead else {
+            appearedEarly = row
+            return
+        }
         guard let index = rows.firstIndex(where: { $0.target == row.target }),
             index >= rows.count - Self.earlierFromEnd, let cursor = pages.last?.earlier,
             !cursorsAsked.contains(cursor)
@@ -229,14 +263,16 @@ public final class ChatListStore {
         guard pages.last?.earlier == cursor else { return }
         pages.append((list.chats, list.earlier))
         settle()
+        keepBase()
     }
 
-    /// Only these networks (nil: all; one: "Only this one"): page one read again in that shape.
+    /// Only these networks (nil: all; one: "Only this one"): their rows held here at once, then page one read in that
+    /// shape.
     public func filter(_ sources: [String]?) async {
         await reshape(Shape(rows: shape.rows, sources: sources))
     }
 
-    /// His "Show chats by": the list read again in that shape, with no version; an open chat page stays.
+    /// His "By person" or "By app": the same, in the other row mode; an open chat page stays.
     public func show(by rows: MessagingRows) async {
         await reshape(Shape(rows: rows, sources: shape.sources))
     }
@@ -244,8 +280,55 @@ public final class ChatListStore {
     private func reshape(_ new: Shape) async {
         guard new != shape else { return }
         shape = new
-        empty()
+        (readShape, cursorsAsked, isReadingEarlier, appearedEarly) = (nil, [], false, nil)
+        showHeld()
         await refresh()
+    }
+
+    /// The new shape's rows as far as they are held, with no cursor: the mode's base (this session's, else the last
+    /// launch's), else what is on screen. When none of them match, what is on screen stays until the read lands.
+    private func showHeld() {
+        if !isArchived, base[shape.rows] == nil, let (list, _) = heldList() { base[shape.rows] = list.chats }
+        let held = (base[shape.rows] ?? pages.flatMap(\.rows)).filter(isAsked)
+        isStandingIn = held.isEmpty
+        guard !held.isEmpty else { return }
+        pages = [(held, nil)]
+        settle()
+    }
+
+    /// The read failed with other networks' rows still up: they leave, for they are not what he picked.
+    private func endStandIn() {
+        guard isStandingIn else { return }
+        isStandingIn = false
+        pages = [(pages.flatMap(\.rows).filter(isAsked), nil)]
+        settle()
+    }
+
+    /// Whether the shape's networks take `row`, as Life's list decides it (`isAsked`, `chat-list.ts`: a merged row by any
+    /// of its chats), so its answer never takes back a row shown here.
+    private func isAsked(_ row: ChatRow) -> Bool {
+        guard let sources = shape.sources else { return true }
+        return sources.contains(row.source) || row.merged?.contains { sources.contains($0.ref.source) } == true
+    }
+
+    /// What a read of this shape says about the mode's base: every network's rows replace it; some networks' rows update
+    /// theirs in place and take out those gone.
+    private func keepBase() {
+        guard !isArchived, isShapeRead else { return }
+        let fresh = pages.flatMap(\.rows)
+        guard shape.sources != nil else {
+            base[shape.rows] = fresh
+            return
+        }
+        let byTarget = Dictionary(fresh.map { ($0.target, $0) }, uniquingKeysWith: { first, _ in first })
+        base[shape.rows] = base[shape.rows]?.compactMap { isAsked($0) ? byTarget[$0.target] : $0 }
+    }
+
+    /// Drops the first page kept on disk and the rows held for a filter: a hidden or deleted chat never comes back from
+    /// either.
+    func dropHeld() {
+        cache?.clear()
+        base = [:]
     }
 
     // MARK: Changes
@@ -270,16 +353,20 @@ public final class ChatListStore {
         }
     }
 
-    /// Nothing of this list stays (a pairing change, a new shape).
+    /// Nothing of this list stays, his filter included (a pairing change).
     func empty() {
         (read, rows, pages, cursorsAsked, chatsReadHere, typing, isReadingEarlier, marked) = (
             ReadState(), [], [], [], [], [:], false, [:]
         )
         (notified, signalled, filtersTurned, reading) = ([:], [:], [:], nil)
+        (shape.sources, readShape, base, isStandingIn, appearedEarly) = (nil, nil, [:], false, nil)
     }
 
+    /// The pictures the rows show: people's and groups' own.
+    public var pictureIDs: [String] { rows.flatMap(\.pictureIDs) }
+
     private var cacheKey: String {
-        "chat-list-\(isArchived)-\(shape.rows.rawValue)-\((shape.sources ?? []).sorted().joined(separator: ","))"
+        "chat-list-\(isArchived)-\(shape.rows.rawValue)-"
     }
 
     private var slot: String { filterId.map { "chats of \($0)" } ?? (isArchived ? "archived chats" : "chats") }

@@ -59,7 +59,7 @@ private struct AnswerActions: View {
     var body: some View {
         HStack(spacing: Metrics.Spacing.l) {
             if parts.contains(where: \.hasWords) {
-                action(isCopied ? .tick : .copy, GlanceCopy.copy) {
+                action(isCopied ? .tick : .copy) {
                     UIPasteboard.general.string = AnswerPart.plainText(of: parts)
                     isCopied = true
                 }
@@ -68,7 +68,7 @@ private struct AnswerActions: View {
             }
             // Life knows an answer by its entry: one it has not numbered yet can't be named.
             if let fillAsk, entry.entry != nil {
-                action(.reply, PhoneCopy.reply) { fillAsk.reply(entry) }
+                action(.reply) { fillAsk.reply(entry) }
                     .accessibilityLabel("Reply to this answer")
                     .identified(AID.answerReply)
             }
@@ -88,17 +88,14 @@ private struct AnswerActions: View {
         } catch {}
     }
 
-    /// Small to the eye, a full target to the finger: the room around the words takes taps but no height. Most of it is
+    /// Small to the eye, a full target to the finger: the room around the mark takes taps but no height. Most of it is
     /// below, so it never covers the end of the answer.
-    private func action(_ mark: Glyph.Mark, _ title: String, act: @escaping () -> Void) -> some View {
+    private func action(_ mark: Glyph.Mark, act: @escaping () -> Void) -> some View {
         Button(action: act) {
-            HStack(spacing: Metrics.Spacing.xs) {
-                Glyph(mark, size: 12)
-                Text(title)
-            }
-            .font(.meta).foregroundStyle(Palette.muted)
-            .padding(Self.room)
-            .contentShape(.rect)
+            Glyph(mark, size: Metrics.Spacing.l)
+                .foregroundStyle(Palette.muted)
+                .padding(Self.room)
+                .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .padding(.top, -Self.room.top).padding(.bottom, -Self.room.bottom)

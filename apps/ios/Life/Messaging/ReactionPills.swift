@@ -49,7 +49,7 @@ struct ReactionPills: View {
             }
         }
         // Inset onto the bubble's corner, never on its rounded edge.
-        .padding(.horizontal, Metrics.Spacing.m)
+        .padding(.horizontal, ChatLook.insetX)
         .frame(maxWidth: .infinity, alignment: isOnMine ? .trailing : .leading)
         .motion(Motion.react, value: reactions)
     }
