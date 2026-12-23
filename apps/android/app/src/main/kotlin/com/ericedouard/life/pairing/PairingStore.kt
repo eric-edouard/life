@@ -18,7 +18,7 @@ import kotlinx.serialization.json.Json
 
 /** Both pairings, on disk and sealed, each whole in one value: the voice server's and Life's connector's. Keeping one
  * throws `Kept.NotKept` when the phone cannot. `status` is what the screens show;
- * `left` runs as a pairing with Life ends, for what it shows outside the app; `paired`, once one with the voice server is kept. */
+ * `left` runs as a pairing with Life ends, for what it leaves outside these preferences; `paired`, once one with the voice server is kept. */
 class PairingStore(
     private val prefs: SharedPreferences, seal: Seal, private val paired: () -> Unit = {}, private val left: () -> Unit,
 ) : TokenStore {
@@ -107,8 +107,9 @@ class PairingStore(
         put(LIFE, credentials?.let { Json.encodeToString(it) }) {
             prefs.all.keys.filter { name -> OF_PAIRING.any(name::startsWith) }.forEach(::remove)
         }
-        left()
+        // First: `left` asks where the pairing stands.
         look()
+        left()
     }
 
     /** One half's write takes its unsealed values with it: left behind, the next start would seal them over this one. */

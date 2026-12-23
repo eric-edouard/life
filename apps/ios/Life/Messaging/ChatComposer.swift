@@ -217,7 +217,7 @@ struct ChatComposer: View {
                 title: PhoneCopy.pairAgainToSend,
                 subtitle: nil,
                 actionLabel: GlanceCopy.pairAgain,
-                action: { door.open(.settings(.phone(.pair))) },
+                action: { door.openSettings(.phone(.pair)) },
                 dismiss: nil
             )
         }

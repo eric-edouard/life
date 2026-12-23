@@ -30,6 +30,7 @@ import {
   pidsOf,
   PUBLIC,
   reportMac,
+  run,
   say,
   setUp,
   show,
@@ -140,26 +141,37 @@ const digestOfData = () => {
       ])
   );
 };
-const isLifeRunning = () =>
-  pidsOf(`^${APP}/Contents/(MacOS|Helpers|Resources)/`).length > 0;
-/** The data as the previous version left it: after the hand-over, while nothing runs from Life.app. */
+/** The data as the previous version left it. Life writes `install` once everything but the app itself has stopped, then
+ * quits, and the new version can start within 200 ms: the app is held still while the data is read. */
 const digestBetweenVersions = async (id: string) => {
+  const [app] = pidsOf(`^${APP}/Contents/MacOS/Life`);
+  assert(app !== undefined, "the previous version isn't running");
   const end = realTime() + 600_000;
-  while (!existsSync(join(UPDATE, id, "install")) || isLifeRunning()) {
-    assert(realTime() < end, "Life never stopped for the installer");
+  while (!existsSync(join(UPDATE, id, "install"))) {
+    assert(realTime() < end, "Life never handed over to the installer");
     assert(
       readJournal()?.phase === "installing",
-      "the new version started before the data was read"
+      "the update moved on without a hand-over"
     );
-    await Bun.sleep(100);
+    await Bun.sleep(5);
   }
-  const digest = digestOfData();
-  assert(
-    !isLifeRunning(),
-    "the new version started while the data was being read"
-  );
-  assert(digest.size > 2, "there is no data to compare");
-  return digest;
+  try {
+    process.kill(app, "SIGSTOP");
+  } catch {
+    throw new Error("the previous version quit before it could be held still");
+  }
+  try {
+    const running = pidsOf(`^${APP}/Contents/(MacOS|Helpers|Resources)/`);
+    assert(
+      running.length === 1 && running[0] === app,
+      `something beside the app (${app}) still ran at the hand-over: ${run(["ps", "-o", "pid=,command=", "-p", running.join(",") || String(app)]).stdout}`
+    );
+    const digest = digestOfData();
+    assert(digest.size > 2, "there is no data to compare");
+    return digest;
+  } finally {
+    process.kill(app, "SIGCONT");
+  }
 };
 
 // The update feed, over https this machine trusts for the length of the run: Life's own rule for a feed.

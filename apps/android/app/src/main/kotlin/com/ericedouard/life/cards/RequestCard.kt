@@ -87,7 +87,8 @@ fun RequestCard(ask: RequestThreadItem, answers: Answers) {
         recommended?.let { Pill(label(it), primary = true, Modifier.fillMaxWidth()) { tap(it) } }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             options.filter { it != recommended }.forEach {
-                Pill(label(it), primary = false, modifier = Modifier.weight(1f)) { tap(it) }
+                // As wide as its words: what doesn't fit beside the others goes under them, on one line.
+                Pill(label(it), primary = false) { tap(it) }
             }
         }
     }

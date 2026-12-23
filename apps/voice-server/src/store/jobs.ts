@@ -6,10 +6,11 @@ import type {
   TranscriptionSettings,
 } from "@voice/db/schema";
 import {
-  computerOfSql,
   hasRawPages,
   holdsPages,
-  isComputer,
+  isOwnRecorder,
+  isOwnRecorderSql,
+  ownRecorderOfSql,
   transcriptionJobs as jobs,
   sources,
   speechFragments,
@@ -212,9 +213,9 @@ export function alreadyBought(
   if (!range) {
     return false;
   }
-  // A computer's audio and a Pendant's never cover each other: either may hold what the other missed. Life hides the
-  // words heard twice (`heard_turns`).
-  if (isComputer(sourceId)) {
+  // Two recorders' audio never cover each other: either may hold what the other missed. Life hides the words a
+  // computer heard too (`heard_turns`).
+  if (isOwnRecorder(sourceId)) {
     return false;
   }
   const [hit] = db.all(sql`
@@ -222,7 +223,7 @@ export function alreadyBought(
       json_each(${JSON.stringify(map.segments)}) b
     where j.state in ('completed', 'submitted')
       and coalesce(j.source_id, '') not like 'import:%'
-      and coalesce(j.source_id, '') not like 'computer:%'
+      and not ${sql.raw(isOwnRecorderSql("coalesce(j.source_id, '')"))}
       and (j.pages is null or j.source_id is not ${sourceId}
         or j.created_at < (select handed_over_at from sources where id = ${sourceId}))
       and j.capture_start < ${range.end} and j.capture_end > ${range.start}
@@ -711,7 +712,7 @@ export const earliestBusyCapture = (
         inArray(jobs.state, unfinishedJobStates),
         lt(jobs.captureStart, c.captureEndedAt),
         gt(jobs.captureEnd, c.captureStartedAt),
-        sql`(${sql.raw(computerOfSql("source_id"))}) is ${isComputer(c.sourceId) ? c.sourceId : null}`
+        sql`(${sql.raw(ownRecorderOfSql("source_id"))}) is ${isOwnRecorder(c.sourceId) ? c.sourceId : null}`
       )
     )
     .all();

@@ -1,0 +1,284 @@
+{
+  "id": "to-do-list",
+  "label": "The to-do list",
+  "summary": "Life and the owner change the same list in Apple Reminders or Google Tasks, and Life can tell whose change it was.",
+  "details": "The owner keeps using the to-do app they know. An item that Life adds appears there, and an item that the owner ticks there is also done in Life. Nothing has to be entered twice.\n\nThe hard part is to know who changed what. A list app shows only the current state, answers late and sometimes not at all. If Life took its own change for the owner's, it could close something that nobody finished. So Life writes down what it is going to do before it does it. A difference that is not in this record comes from the owner.\n\nThe to-do list is off until the owner chooses an app. Connecting a Google account in setup chooses Google Tasks if nothing was chosen before. Apple Reminders works only on a Mac, through the separate program remctl, which must be installed. Life uses one of the two at a time.\n\nLife changes the list only on the owner's words or tap. Automatic adding is a separate permission and is off by default.",
+  "product": [
+    "commitments.todos"
+  ],
+  "technical": [
+    "host.commitments.todos"
+  ],
+  "steps": [
+    {
+      "id": "request",
+      "label": "Request by the owner",
+      "runs": "owner",
+      "summary": "The owner asks for a change in words, or marks a matter as done, dropped or open again.",
+      "details": "Life can add, change, tick, untick, remove and restore an item. Each change is stored with the owner's own words that asked for it.\n\nAn ordinary agent cannot change the list. Only the agent that answers the owner, or an outside assistant that the owner connected, can pass a request on. An item that belongs to a matter is changed together with it: marking the matter as done ticks its items, and dropping it removes them.",
+      "code": [
+        "apps/server/src/host/http/tools/todo-list-tools.ts",
+        "apps/server/src/host/matters/correct-matter.ts",
+        "apps/server/src/host/acts/change-todo-item.ts"
+      ],
+      "see": "matters"
+    },
+    {
+      "id": "auto",
+      "label": "Automatic adding",
+      "runs": "computer",
+      "summary": "If the owner allowed it, adds an important to-do that was said aloud in the owner's own voice. Off by default.",
+      "details": "The permission is narrow. The item must come from a current to-do or promise with the highest importance, in a recording where the voice was recognised as the owner's. Life uses the recorded sentence as the reason, never the words of an assistant. At most 20 items a day are added, and none to a shared list.\n\nThe permission ends by itself. If the owner removes one item that was added this way, or if Life cannot confirm one, automatic adding stops until the owner turns it on again.",
+      "code": [
+        "apps/server/src/host/acts/change-todo-item.ts",
+        "apps/server/src/host/http/tools/todo-list-tools.ts"
+      ],
+      "see": "attention"
+    },
+    {
+      "id": "can",
+      "label": "Check of the app's abilities",
+      "runs": "computer",
+      "summary": "Refuses a change that the chosen app cannot store, before anything is written.",
+      "details": "Apple Reminders can set an alarm at a time, repeat an item, sort it into a section, move it to another list and bring back a removed one. Google Tasks keeps a day without a time, and has none of these.\n\nLife does not leave out the part that is missing. An item “tomorrow at 15:00” is refused for Google Tasks, because an item without its alarm would look like a success. The agent can then offer another way.\n\nA date that does not exist is refused too, and so is an hour that is skipped or happens twice when the clocks change.",
+      "code": [
+        "apps/server/src/todo-list/backend.ts",
+        "apps/server/src/todo-list/contract.ts",
+        "apps/server/src/todo-list/remctl.ts",
+        "apps/server/src/todo-list/google.ts",
+        "apps/server/src/host/acts/change-todo-item.ts"
+      ]
+    },
+    {
+      "id": "duplicate",
+      "label": "Search for a duplicate",
+      "runs": "computer",
+      "summary": "Adds nothing if an open item with the same title exists, or if an earlier try was never answered.",
+      "details": "Titles are compared without regard to capital letters and accents. Only Latin letters and digits count, so two titles written entirely in another script, such as Thai, look the same to this check. Life compares with its own record of the list and not with the app, because the app can be a few seconds behind.\n\nAll programs of Life share one lock, so only one change is made at a time. This rule has a history: two parts of Life once wrote at the same time and made 147 copies of the same items. Today a single function may change the list, and an automatic test checks that.",
+      "code": [
+        "apps/server/src/host/acts/change-todo-item.ts",
+        "apps/server/src/todo-list/todo-items-from-ledger.ts",
+        "apps/server/src/memory/identity/unit-names.ts",
+        "scripts/gates/todo-list-writers.test.ts",
+        "apps/server/src/todo-list/README.md"
+      ]
+    },
+    {
+      "id": "intent",
+      "label": "Intention written first",
+      "runs": "stored",
+      "summary": "Adds one line to Life's record: this change is about to be made. Only then is the app called.",
+      "details": "If the computer stops in the middle, the record shows that a change was tried and that its end is unknown. Without this line, Life would later find an item it does not remember, and take it for the owner's.\n\nThe same line answers the question of who did it. Any value that Life tried to write counts as Life's own until the app has shown what is really there.",
+      "code": [
+        "apps/server/src/host/acts/change-todo-item.ts",
+        "apps/server/src/records/ledger-entry.ts",
+        "apps/server/src/host/watcher/todo-list-changes.ts"
+      ]
+    },
+    {
+      "id": "write",
+      "label": "Change in the app",
+      "runs": "computer",
+      "summary": "Sends the change to Reminders or Google Tasks through a small program, and stores the result.",
+      "details": "Life records the item's state before and after, or the error. For Reminders it also keeps a second, lasting identifier: an item moved to another list can get a new number, and would otherwise look like a new item.\n\nSome changes have several parts. If the item was created but its section failed, the result is “partly saved”. After a change with a date, Life reads the item once more and tells the owner which date and alarm it really found.",
+      "code": [
+        "apps/server/src/todo-list/backend.ts",
+        "apps/server/src/todo-list/remctl.ts",
+        "apps/server/src/todo-list/google.ts",
+        "apps/server/src/host/acts/change-todo-item.ts"
+      ]
+    },
+    {
+      "id": "unsure",
+      "label": "No answer",
+      "runs": "computer",
+      "summary": "After one minute without an answer the result is unknown, not failed. Life does not try again by itself.",
+      "details": "The app may have received the change and only the answer was lost. A second try could create the item twice. So the intention stays open in the record, and the agent is told that the change may have happened.\n\nFor one hour, a new item with the same title is refused. As soon as the app answers again, reading the list shows whether the item is there.",
+      "code": [
+        "apps/server/src/host/acts/change-todo-item.ts",
+        "apps/server/src/core/proc.ts",
+        "apps/server/src/todo-list/contract.ts"
+      ]
+    },
+    {
+      "id": "app",
+      "label": "The owner's list",
+      "runs": "outside",
+      "summary": "Holds the items in Apple Reminders or Google Tasks, on all devices where the owner uses that app.",
+      "details": "The app is where the owner sees and changes items. For Life it is a way to write and to read back, not the only truth: Life's own record is enough to know every item, even when the list is turned off.\n\nWith Google Tasks the titles are stored at Google. With Reminders they go where the owner's Reminders are kept.",
+      "code": [
+        "apps/server/src/todo-list/remctl.ts",
+        "apps/server/src/todo-list/google.ts"
+      ]
+    },
+    {
+      "id": "owner",
+      "label": "Change by the owner",
+      "runs": "owner",
+      "summary": "The owner ticks, edits, adds or removes an item directly in the app, without telling Life.",
+      "details": "This is the normal way to use a to-do list, and Life must not make it more difficult. Every such change is understood: title, note, day, list, priority and state.\n\nIt is a statement about the list, and nothing more. An item with the title “Write to Tom” that the owner adds in the app does not make an agent write to Tom.",
+      "code": [
+        "apps/server/src/host/watcher/todo-list-changes.ts"
+      ]
+    },
+    {
+      "id": "reread",
+      "label": "Reading the list",
+      "runs": "computer",
+      "summary": "Reads Reminders within seconds after a change, and Google Tasks every minute. Shared lists are never read.",
+      "details": "Reminders stores its items in files on the Mac. Every 5 seconds Life looks whether these files changed. It then waits 3 seconds and reads. A full reading every hour covers a change that was missed. Google Tasks has no such file, so Life asks each minute.\n\nA Reminders list that is shared with somebody is skipped, because its items are also another person's. If Life cannot tell whether a list is shared, it counts as shared. For Google Tasks no sharing is known.",
+      "code": [
+        "apps/server/src/host/watcher/todo-list-read.ts",
+        "apps/server/src/todo-list/backend.ts",
+        "apps/server/src/core/file-trigger.ts",
+        "apps/server/src/todo-list/remctl.ts"
+      ]
+    },
+    {
+      "id": "compare",
+      "label": "Whose change is it?",
+      "runs": "computer",
+      "summary": "Compares each item with what Life last wrote. A difference is the owner's, unless Life itself tried to write that value.",
+      "details": "An item that Life changed in the last 30 seconds is left alone, because Reminders shows a change about 2 seconds late. Life looks again when this time is over. A value from an unconfirmed try is accepted as it is now, and is not counted as the owner's act.\n\nAn item that is ticked, or that is among the deleted ones, was closed by the owner. An item that is in neither place has only vanished: perhaps it was moved to a shared list. That ends nothing.\n\nThe first reading takes the whole list over as the starting point. Otherwise every old item would count as a change made today.",
+      "code": [
+        "apps/server/src/host/watcher/todo-list-changes.ts",
+        "apps/server/src/todo-list/todo-items-from-ledger.ts",
+        "apps/server/src/host/watcher/todo-list-read.ts"
+      ]
+    },
+    {
+      "id": "record",
+      "label": "Record of changes",
+      "runs": "stored",
+      "summary": "Stores every change in one file to which lines are only added: Life's with the owner's words, the owner's without.",
+      "details": "A change read from the app has no quoted words. This difference is deliberate: a request always needs the words that asked for it, so no line from the list can ever be taken for a request.\n\nLife calculates the current list from this file. Agents and the daily overview read it from there, without waiting for the app.",
+      "code": [
+        "apps/server/src/records/ledger-entry.ts",
+        "apps/server/src/todo-list/todo-items-from-ledger.ts",
+        "apps/server/src/host/watcher/todo-list-changes.ts",
+        "apps/server/src/host/acts/change-todo-item.ts"
+      ]
+    },
+    {
+      "id": "matter",
+      "label": "Step of a matter ends",
+      "runs": "computer",
+      "summary": "When an item is ticked or removed, ends the step it stands for. The last one can close the matter.",
+      "details": "A ticked item ends its step as done, and a removed one as dropped. This happens at once and not in the nightly run. No AI model is needed, because the owner's act is the evidence.\n\nIf another step is still open, the matter stays open. If the list only lost the item, the step stays.",
+      "code": [
+        "apps/server/src/host/acts/change-todo-item.ts",
+        "apps/server/src/memory/matters/matter-controls.ts"
+      ],
+      "see": "matters"
+    }
+  ],
+  "lines": [
+    {
+      "from": "request",
+      "to": "can",
+      "label": "change and the words"
+    },
+    {
+      "from": "auto",
+      "to": "can",
+      "label": "to-do said aloud"
+    },
+    {
+      "from": "can",
+      "to": "duplicate",
+      "label": "possible change"
+    },
+    {
+      "from": "duplicate",
+      "to": "intent",
+      "label": "nothing like it exists"
+    },
+    {
+      "from": "intent",
+      "to": "write",
+      "label": "recorded intention"
+    },
+    {
+      "from": "write",
+      "to": "app",
+      "label": "change to the item"
+    },
+    {
+      "from": "write",
+      "to": "unsure",
+      "label": "no answer in a minute"
+    },
+    {
+      "from": "owner",
+      "to": "app",
+      "label": "tick, edit, add, remove"
+    },
+    {
+      "from": "app",
+      "to": "reread",
+      "label": "current items"
+    },
+    {
+      "from": "reread",
+      "to": "compare",
+      "label": "items and deleted items"
+    },
+    {
+      "from": "unsure",
+      "to": "compare",
+      "label": "open intention"
+    },
+    {
+      "from": "compare",
+      "to": "record",
+      "label": "the owner's changes"
+    },
+    {
+      "from": "record",
+      "to": "matter",
+      "label": "ticked or removed item"
+    }
+  ],
+  "walk": [
+    {
+      "step": "request",
+      "note": "The owner says to Life: “Put on my list to call Mia tomorrow at three.”"
+    },
+    {
+      "step": "can",
+      "note": "The owner uses Reminders, which can set an alarm at a time."
+    },
+    {
+      "step": "duplicate",
+      "note": "No open item has the title “Call Mia”, and no earlier try is waiting for an answer."
+    },
+    {
+      "step": "intent",
+      "note": "Life writes down that it is about to add this item, with the owner's sentence."
+    },
+    {
+      "step": "write",
+      "note": "Reminders creates the item. Life stores its number and lasting identifier, and reads the date and alarm once more."
+    },
+    {
+      "step": "app",
+      "note": "“Call Mia” appears in Reminders on the owner's iPhone, with an alarm at 15:00."
+    },
+    {
+      "step": "reread",
+      "note": "The next day the owner calls Mia and ticks the item in Reminders. The file on the Mac changes, and a few seconds later Life reads the list."
+    },
+    {
+      "step": "compare",
+      "note": "In Life's record the item is open, and Life did not try to tick it. So the owner did."
+    },
+    {
+      "step": "record",
+      "note": "One line is added: done, changed on the list, without quoted words."
+    },
+    {
+      "step": "matter",
+      "note": "The item was the last step of the matter “Weekend with Mia”. The matter closes as done."
+    }
+  ]
+}

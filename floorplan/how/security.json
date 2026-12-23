@@ -71,7 +71,7 @@
       "label": "Chosen AI provider",
       "runs": "outside",
       "summary": "Receives the text to read, on the owner's own account. It cannot open Life's files by itself.",
-      "details": "The owner chooses the provider: a Claude or ChatGPT subscription, or a service used with the owner's own key. The provider receives the text of each call and applies its own terms. This is the largest path out, so its recipient is always the owner's choice.\n\nBefore a memory call, Life removes lines that look like passwords and codes, key blocks, bank account numbers and card numbers. The filter works by pattern and can miss a secret. The model gets no tools, and code checks the quotes in its reply against the source.\n\nWith OpenRouter, Life uses only hosts that promise not to keep the text.",
+      "details": "The owner chooses the provider: a Claude or ChatGPT subscription, or a service used with the owner's own key. The provider receives the text of each call and applies its own terms. This is the largest path out, so its recipient is always the owner's choice.\n\nBefore a memory call, Life removes lines that look like passwords and codes, key blocks, bank account numbers and card numbers. The filter works by pattern and can miss a secret. The model gets no tools, and code checks the quotes in its reply against the source.\n\nWith OpenRouter, Life uses only hosts that OpenRouter lists as keeping no data.",
       "code": [
         "apps/server/src/models/llm.ts",
         "apps/server/src/core/redact.ts",
@@ -79,7 +79,7 @@
         "apps/server/src/models/providers/api-routes.ts",
         "apps/server/src/memory/units/quote-check.ts"
       ],
-      "see": "facts"
+      "see": "ai-models"
     },
     {
       "id": "boundary",

@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.answers.Draft
+import com.ericedouard.life.answers.NetworkName
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.dashedOutline
@@ -31,7 +32,7 @@ fun DraftBlock(draft: Draft) {
         Modifier.fillMaxWidth().dashedOutline(brand.muted).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        listOfNotNull(draft.to, draft.channel).takeIf { it.isNotEmpty() }?.let {
+        listOfNotNull(draft.to, draft.channel?.let(NetworkName::of)).takeIf { it.isNotEmpty() }?.let {
             BasicText(it.joinToString(" · "), style = small(brand.muted))
         }
         draft.from?.let { BasicText("From $it", style = small(brand.muted)) }

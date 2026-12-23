@@ -47,7 +47,7 @@ class Uploader(
             try {
                 for (batch in batches(Outbox.records(file))) {
                     currentCoroutineContext().ensureActive()
-                    runInterruptible { send(batch) }
+                    runInterruptible { send(Outbox.sourceOf(file), batch) }
                     uploaded = true
                 }
                 outbox.remove(file)
@@ -68,7 +68,7 @@ class Uploader(
         }
     }
 
-    private fun send(batch: List<Pair<Long, ByteArray>>) {
+    private fun send(source: String, batch: List<Pair<Long, ByteArray>>) {
         val bytes = concat(batch)
         val metadata = PageBatch(
             codec = PageBatch.Codec.omi,
@@ -77,7 +77,7 @@ class Uploader(
         )
         val file = File(scratch, "pages").apply { writeBytes(bytes) }
         val response = api.sourcesSourceIdPagesFirstPagePutWithHttpInfo(
-            SOURCE, batch.first().first, Json.encodeToString(metadata), file,
+            source, batch.first().first, Json.encodeToString(metadata), file,
         )
         if (response.statusCode == 409 && response is ClientError) {
             val conflict = json.decodeFromString<ServerConflict>(response.body as String)
@@ -92,8 +92,16 @@ class Uploader(
     private class PageConflict(val page: Long) : Exception("Page conflict at $page")
 
     companion object {
-        /** Android's own source, never the iPhone's `omi-pendant`. */
-        const val SOURCE = "android-omi"
+        /** Every Omi copied by Android had this one source until each had its own. */
+        const val SHARED_SOURCE = "android-omi"
+
+        /**
+         * The source of the Omi at `address`, never the iPhone's `omi-pendant`. The server hears a source as one recorder,
+         * its pages in the order they were recorded, and keeps each Omi's speech apart (`isOwnRecorder` in `@voice/db`). An Omi keeps
+         * its source whichever phone holds it.
+         */
+        fun sourceOf(address: String) = "$SHARED_SOURCE-${address.replace(":", "").lowercase()}"
+
         private const val SILENCE_SECONDS = 60L
         const val MAX_PAGES = 500
         private const val MAX_REBANDS = 8

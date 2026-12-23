@@ -43,6 +43,7 @@ struct RootView: View {
     @Environment(ReadStore<AgentWorkNow>.self) private var agentWork
     @Environment(ReadStore<PersonNow>.self) private var person
     @Environment(ReadStore<Matter>.self) private var matters
+    @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(LifeThread.self) private var thread
     @Environment(ReadStore<DesignCatalog>.self) private var designs
     @Environment(OnboardingStore.self) private var onboarding
@@ -53,8 +54,6 @@ struct RootView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// What is open over the thread: only `OutsideThread`'s cases.
     @State private var door = OutsideThreadDoor()
-    /// Shared namespace for the top bar's Liquid Glass buttons.
-    @Namespace private var navGlass
     @Namespace private var pageZoom
     /// A phrase is shown to someone (`PhraseShown`): the field and the top controls fade.
     @State private var isPhraseShown = false
@@ -312,7 +311,7 @@ struct RootView: View {
         .onChange(of: life.isOutOfReach, initial: true) { life.noteReach() }
         // `life://pair?...` opens Pair inside Settings when already paired, else first-run onboarding;
         // `life://open?ref=...` or `life://open?screen=...` replaces any open modal/overlay directly with zero flash.
-        .onOpenURL(perform: openAppURL)
+        .onOpenURL { openAppURL($0) }
         #if DEBUG
             .onChange(of: scenePhase == .active, initial: true) { _, isActive in
                 if isActive, let link = E2E.takeOpenURL() { openAppURL(link) }
@@ -323,7 +322,7 @@ struct RootView: View {
             \.openURL,
             OpenURLAction { url in
                 if url.scheme == "life" {
-                    openAppURL(url)
+                    openAppURL(url, isInApp: true)
                     return .handled
                 }
                 guard let ref = URL.lifeRef(url) else { return .systemAction }
@@ -673,7 +672,7 @@ struct RootView: View {
                 title: title,
                 subtitle: subtitle,
                 actionLabel: shown.action?.label,
-                action: shown.action != nil ? { openAppURL(shown.link) } : nil,
+                action: shown.action != nil ? { openAppURL(shown.link, isInApp: true) } : nil,
                 dismiss: { thread.cancelHeyLife(ask: ask.id) }
             )
         }
@@ -923,25 +922,22 @@ struct RootView: View {
 
     /// The thread's top bar where no vertical bar holds them (`PhoneControls`): the Pendant and Settings, in the order every tab
     /// keeps, each its own glass circle (with no pendant, one: Settings). The component gallery lives in Settings → Computer → More → Developer, never here.
+    /// Never in a `GlassEffectContainer`: the system finds no zoom source in one, and the page grows from the screen's middle.
     private var buttons: some View {
-        GlassEffectContainer(spacing: Metrics.Spacing.xs) {
-            HStack(spacing: Metrics.Spacing.m) {
-                Spacer(minLength: 0)
-                if !hasOnlyPhone {
-                    PendantButton(scope: Self.lifeScope)
-                        .buttonStyle(FloatingDisc())
-                        .glassEffectID("pendant", in: navGlass)
-                        .pageZoomSource(PendantButton.zoomID(Self.lifeScope))
-                }
-                SettingsButton(scope: Self.lifeScope)
+        HStack(spacing: Metrics.Spacing.m) {
+            Spacer(minLength: 0)
+            if !hasOnlyPhone {
+                PendantButton(scope: Self.lifeScope)
                     .buttonStyle(FloatingDisc())
-                    .glassEffectID("settings", in: navGlass)
-                    .pageZoomSource(SettingsButton.zoomID(Self.lifeScope))
+                    .pageZoomSource(PendantButton.zoomID(Self.lifeScope))
             }
-            .padding(.horizontal, Metrics.Spacing.l)
-            // None above: the discs stand where the system's bar puts them on the other tabs.
-            .padding(.bottom, Metrics.Spacing.xs)
+            SettingsButton(scope: Self.lifeScope)
+                .buttonStyle(FloatingDisc())
+                .pageZoomSource(SettingsButton.zoomID(Self.lifeScope))
         }
+        .padding(.horizontal, Metrics.Spacing.l)
+        // None above: the discs stand where the system's bar puts them on the other tabs.
+        .padding(.bottom, Metrics.Spacing.xs)
     }
 
     /// He has no pendant: Settings alone, never a Pendant screen with nothing on it.
@@ -1035,8 +1031,9 @@ struct RootView: View {
         }
     }
 
-    /// Handles a `life://` URL from `.onOpenURL`, pasted links or E2E launch arguments.
-    private func openAppURL(_ url: URL) {
+    /// Handles a `life://` URL from `.onOpenURL`, pasted links or E2E launch arguments. `isInApp`: he tapped it in the
+    /// app, so a place in Settings opens over where he is, and back returns there.
+    private func openAppURL(_ url: URL, isInApp: Bool = false) {
         let offer: PairOffer? = PairOffer(link: url)
         switch LinkAction(url: url, isPairLink: offer != nil, isPairing: life.pairOffer?.phase == .pairing) {
         case .pair:
@@ -1053,7 +1050,11 @@ struct RootView: View {
             }
         case let .screen(screen):
             guard life.isPaired else { return }
-            openScreen(screen)
+            if isInApp, !showsDedicatedOnboarding, door.modals.isEmpty, case .settings(let key?) = screen {
+                door.openPage(SettingsPlace(key), in: settings.value, zoomFrom: nil)
+            } else {
+                openScreen(screen)
+            }
         case .ignore: break
         }
     }

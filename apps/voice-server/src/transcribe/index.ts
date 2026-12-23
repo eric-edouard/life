@@ -23,6 +23,7 @@ export {
   speechServiceSet,
   transcribeBlock,
   type Unanswered,
+  warmSpeechService,
 } from "./speech-service";
 export {
   captureMillis,

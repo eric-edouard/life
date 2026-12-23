@@ -923,6 +923,10 @@ test("network-setup-served: each messaging row says what its setup asks next, an
   ) => rows.find((i) => i.id === id)?.setup;
   const rows = networkIntegrationsOf(reads({ on: new Set() }));
   expect(setupOf(rows, "network:whatsapp")).toBe("offered");
+  const canAdd = (from: ReturnType<typeof networkIntegrationsOf>) =>
+    from.filter((i) => i.canAddFromPhone).map((i) => i.id);
+  expect(canAdd(rows)).toContain("network:whatsapp");
+  expect(canAdd(rows)).not.toContain("network:telegram");
   expect(setupOf(rows, "network:telegram")).toBeUndefined();
   const windows = networkIntegrationsOf(
     reads({ on: new Set() }),
@@ -930,6 +934,8 @@ test("network-setup-served: each messaging row says what its setup asks next, an
     { bridges: false, sources: SOURCES }
   );
   expect(setupOf(windows, "network:telegram")).toBeUndefined();
+  // WhatsApp there is a device of its own, linked at the computer.
+  expect(canAdd(windows)).toEqual([]);
 });
 
 describe("a first messaging sign-in", () => {

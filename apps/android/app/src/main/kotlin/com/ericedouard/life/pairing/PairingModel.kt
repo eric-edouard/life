@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.ericedouard.life.PairLink
 import com.ericedouard.life.maclink.MacLink
+import com.ericedouard.life.toasts.Toast
 import kotlinx.coroutines.CoroutineScope
 
 /** The pairing sheet's state: the link he is asked about, or why there is none. */
@@ -41,6 +42,14 @@ class PairingModel(
     fun dismiss() {
         offer?.cancel()
         offer = null
+    }
+
+    /** Settings closed: its offer goes. What to say of a pairing that ended behind another page (`wasSeen` false), or null. */
+    fun leave(wasSeen: Boolean): Toast? {
+        val ending = offer?.takeIf { !wasSeen && it.phase == PairOffer.Phase.Done }?.ending()
+        dismiss()
+        problem = null
+        return ending
     }
 
     fun forget(half: Half) = try {
