@@ -99,7 +99,7 @@ describe
     // The other browser, and a program of Windows' own.
     for (const path of [other.path, WINDOWS_POWERSHELL]) {
       await expect(verifyChrome(path, { name })).rejects.toThrow(
-        `${name} failed publisher verification`
+        `Reinstall ${name}`
       );
     }
     const dir = mkdtempSync(join(tmpdir(), "life-other-signer-"));
@@ -110,7 +110,7 @@ describe
         signInWithChrome(step("session"), new AbortController().signal, {
           browser: { name, path },
         })
-      ).rejects.toThrow("failed publisher verification");
+      ).rejects.toThrow(`Reinstall ${name}`);
     } finally {
       rmSync(dir, { force: true, recursive: true });
     }

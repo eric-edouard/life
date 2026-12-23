@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { Command } from "commander";
 
 import { forgetCached } from "../../core/cached";
+import { NO_SIGN_IN_BROWSER } from "../../core/chrome";
 import type {
   MatrixCookieStep as CookieStep,
   MatrixLoginStep as LoginStep,
@@ -128,7 +129,7 @@ async function signIn(step: CookieStep) {
   }
   // Read from the clipboard: a copied request is several lines, longer than a terminal line can hold.
   prompt(
-    `Signed in at ${step.url}: developer tools → Network, reload, right-click a request to it → Copy as cURL, then press Enter.`
+    `${NO_SIGN_IN_BROWSER}\nOr, signed in at ${step.url} in another browser: developer tools → Network, reload, right-click a request to it → Copy as cURL, then press Enter.`
   );
   return cookieValues(
     step.fields ?? [],

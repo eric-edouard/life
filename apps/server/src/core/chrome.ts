@@ -204,7 +204,9 @@ function requireVerified(name: BrowserName, status: number | null) {
     );
   }
   if (status !== 0) {
-    throw new Error(`${name} failed publisher verification`);
+    throw new Error(
+      `${name} isn't signed by ${BROWSERS[name].publisher}, so Life didn't open it. Reinstall ${name}, then try again.`
+    );
   }
 }
 
