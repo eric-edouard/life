@@ -53,7 +53,7 @@ private struct ChatFilterRows: View {
 
     private static func detail(_ filter: ListedChatFilter, isOn: Bool) -> String {
         guard isOn else { return "Off" }
-        if filter.caught == 0 { return filter.toRead > 0 ? "Checking…" : "No chats kept out" }
+        if filter.caught == 0 { return filter.toRead > 0 ? "None kept out yet" : "No chats kept out" }
         return "\(ChatFilterWords.chats(filter.caught)) kept out"
     }
 }

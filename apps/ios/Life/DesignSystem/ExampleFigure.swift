@@ -10,17 +10,22 @@ struct ExampleFigure<Picture: View>: View {
     /// The whole picture in one sentence.
     let spoken: String
     @ViewBuilder let picture: Picture
+    @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
                 Text(caption).font(.line).foregroundStyle(Palette.muted)
                 if let figure {
-                    HStack(alignment: .firstTextBaseline) {
-                        // One line beside what waits, a little smaller when long.
+                    // One line beside what waits, a little smaller when long; under it once the text is large.
+                    let layout =
+                        size >= .xxLarge
+                        ? AnyLayout(VStackLayout(alignment: .leading, spacing: Metrics.Spacing.xs))
+                        : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
+                    layout {
                         Text(figure).font(.settingsFigure).foregroundStyle(Palette.fg)
                             .accessibleLineLimit().minimumScaleFactor(0.75)
-                        Spacer(minLength: Metrics.Spacing.s)
+                        if size < .xxLarge { Spacer(minLength: Metrics.Spacing.s) }
                         if let side { Text(side).font(.line).foregroundStyle(Palette.muted).layoutPriority(1) }
                     }
                 }

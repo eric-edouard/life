@@ -9,7 +9,6 @@ import SwiftUI
 struct PhoneMorePage: View {
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<InstructionsView>.self) private var instructions
-    @Environment(ReadStore<IntegrationList>.self) private var integrationsRead
     @Environment(MessagingStore.self) private var messaging
     @Environment(OnboardingStore.self) private var onboarding
     @Environment(SyncStore.self) private var sync
@@ -47,15 +46,8 @@ struct PhoneMorePage: View {
     /// The first network that needs him, else how many are signed in; nil until the chat list is read.
     private var networks: String? {
         guard let reach = messaging.list.read.value?.networkReach else { return nil }
-        let integrations = integrationsRead.value
-        for network in reach {
-            let integration = integrations?.integration("network:\(network.source)")
-            if network.isFlaggedInSettings(in: integration) {
-                return "\(network.label): \(network.availability(in: integration))"
-            }
-        }
-        if let left = integrations?.phoneSignIns.first(where: { $0.needsSignIn == true }) {
-            return "\(left.name) signed out"
+        if let stopped = life.messagingNetworks.first(where: \.isFlagged) {
+            return "\(stopped.label): \(stopped.connection)"
         }
         return reach.isEmpty ? "None yet" : reach.count == 1 ? "1 network" : "\(reach.count) networks"
     }

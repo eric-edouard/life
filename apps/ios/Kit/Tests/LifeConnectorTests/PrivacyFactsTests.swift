@@ -78,6 +78,8 @@ private func overview(memory: String, agents: String) throws -> AIAccountsOvervi
     #expect(sources.map(\.word) == ["Hidden", "Signed out", "Off"])
     #expect(sources.map(\.isInUse) == [true, true, false])
     #expect(DataSource.all(in: try view([]), integrations: list) == nil, "unread is not off")
+    let off = try view([row("sources", #"["notes"]"#, choices)])
+    #expect(DataSource.all(in: off, integrations: list)?[1].word == "Signed out", "off does not hide a lost sign-in")
     let broken = line.replacingOccurrences(of: "waiting_on_user", with: "broken")
         .replacingOccurrences(of: #","needsSignIn":true"#, with: "")
     let stopped = try JSONDecoder.json().decode(IntegrationList.self, from: Data(broken.utf8))

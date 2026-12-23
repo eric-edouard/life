@@ -61,9 +61,8 @@ struct SettingsAskScreen: View {
         }
         .defaultScrollAnchor(.bottom)
         .scrollDismissesKeyboard(.interactively)
-        .scrollEdgeEffectStyle(.soft, for: .vertical)
         .background(Palette.bg)
-        .toolbar { CloseItem(close: close) }
+        .sheetBars { SheetHeader(close: close) }
         .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { field }
         .presentationBackground(Palette.bg)
     }

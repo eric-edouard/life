@@ -182,13 +182,6 @@ enum ChatFilterWords {
     static let add = "Add a filter"
 
     static func chats(_ count: Int) -> String { count == 1 ? "1 chat" : "\(count) chats" }
-
-    /// A filter's value on its row: off, how many chats it keeps out, or that it is still reading them.
-    static func state(of filter: ListedChatFilter, isOn: Bool) -> String? {
-        if !isOn { return GlanceCopy.off }
-        if filter.caught > 0 { return chats(filter.caught) }
-        return filter.toRead > 0 ? "Checking…" : nil
-    }
 }
 
 extension ChatListStore {

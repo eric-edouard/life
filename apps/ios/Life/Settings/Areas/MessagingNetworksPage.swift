@@ -36,6 +36,8 @@ struct MessagingNetwork: Identifiable {
     /// Whether it is signed in, in words.
     var connection: String {
         if let reach {
+            // The sign-in decides, as on Data sources: "Read only" would hide why.
+            if integration?.needsSignIn == true, integration?.needsFullDiskAccess != true { return "Signed out" }
             let word = reach.availability(in: integration)
             return reach.reach.state == .ready && integration?.needsFullDiskAccess != true ? "Signed in" : word
         }

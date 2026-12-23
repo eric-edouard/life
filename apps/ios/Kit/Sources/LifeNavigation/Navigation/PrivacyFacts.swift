@@ -15,14 +15,14 @@ public struct DataSource: Identifiable, Equatable, Sendable {
     public let holds: String?
     public let isOn: Bool
     public let isHidden: Bool
-    /// What keeps an on source from being read now.
+    /// What keeps an on source from being read now, or a messaging app he turned off that is also signed out.
     public let problem: String?
 
     /// On, hidden, or holding something from before: on Data sources. The rest are Other sources.
     public var isInUse: Bool { isOn || isHidden || holds != nil }
 
     /// Under its name; nil when Life reads it as it should.
-    public var word: String? { !isOn ? "Off" : problem ?? (isHidden ? "Hidden" : nil) }
+    public var word: String? { problem ?? (!isOn ? "Off" : isHidden ? "Hidden" : nil) }
 
     /// Every source Life offers, in its order; nil when Life couldn't say which are on.
     public static func all(in view: SettingsView?, integrations: IntegrationList?) -> [DataSource]? {
@@ -36,12 +36,13 @@ public struct DataSource: Identifiable, Equatable, Sendable {
             let isOn = setting.value.items.contains(choice.value)
             return DataSource(
                 id: id, name: choice.label, holds: integration?.holds ?? integration?.backfill, isOn: isOn,
-                isHidden: hidden.contains(id), problem: isOn ? integration.flatMap(problem) : nil)
+                isHidden: hidden.contains(id), problem: integration.flatMap { problem($0, isOn: isOn) })
         }
     }
 
-    private static func problem(_ integration: Integration) -> String? {
+    private static func problem(_ integration: Integration, isOn: Bool) -> String? {
         if integration.network != nil, integration.needsSignIn == true { return "Signed out" }
+        guard isOn else { return nil }
         return switch integration.state {
         case .broken, .waitingOnUser: "Needs attention"
         case .off, .connecting, .working, .unknown: nil

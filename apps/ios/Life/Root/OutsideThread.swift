@@ -412,7 +412,7 @@ private struct ModalLevel: ViewModifier {
             NotificationWordingSheet(kind: kind) { door.closeModal(from: level) }
         case .textPart(let part): TextPartSheet(part: part) { door.closeModal(from: level) }
         case .settingsAsk(let ask):
-            SettingsAskScreen(ask: ask) { door.closeModal(from: level) }.sheetStack()
+            SettingsAskScreen(ask: ask) { door.closeModal(from: level) }
         case .pendantPair: PairPendantSheet().sheetStack()
         case .pendantLightGuide: LightGuide().sheetStack()
         case .pendantReplace:

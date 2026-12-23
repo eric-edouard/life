@@ -155,9 +155,10 @@ struct SourceSheet: View {
     // MARK: A messaging app
 
     @ViewBuilder private func messaging(_ source: DataSource) -> some View {
+        let app = life.messagingNetworks.first { $0.source == id }
         HStack(spacing: Metrics.Spacing.m) {
-            Text(network?.availability(in: integration) ?? "Not connected").font(.rowTitle)
-                .foregroundStyle(network?.isFlaggedInSettings(in: integration) == true ? Palette.flag : Palette.fg)
+            Text(app?.connection ?? "Not connected").font(.rowTitle)
+                .foregroundStyle(app?.isFlagged == true ? Palette.flag : Palette.fg)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if let ref = life.signInCard(for: id)?.signInPINRef(for: id) {
                 GlassKey(title: PhoneCopy.showSignInPIN) { door.openSignInCard(ref) }
