@@ -1848,10 +1848,10 @@
     "ruling": "Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
   },
   {
-    "after": ["sha256:7a5e64d1b426bcc6"],
+    "after": ["sha256:dce2c9d33911a45a"],
     "before": ["sha256:90b9178216403f0a"],
     "key": "tool:read_pending_owner_requests",
-    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change The owner, 23 Dec 2026: \"I don't use my inbox by the way. The inbox is two days old and it's gonna be nuked.\" No new matter offers or opening screen; broken setup, and `waiting` as the badge."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change The owner, 23 Dec 2026: \"I don't use my inbox by the way. The inbox is two days old and it's gonna be nuked.\" No new matter offers or opening screen; broken setup, and `waiting` as the badge. Then faces on notifications (owner, 23 Dec 2026: \"the avatars like the images of the users if a reply or draft or a matter concerns them directly\", #5016): the page names three added fields, `onlyParty`, `mailParty` and `isPartyGuessed`"
   },
   {
     "after": ["sha256:2372db0f019716f6"],

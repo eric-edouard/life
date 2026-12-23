@@ -40,6 +40,8 @@ public struct OwnerRequestNotification: Sendable, Equatable {
 
     /// Only used while rendering. Never include the recipient in the kept metadata.
     private var draftRecipient: String?
+    /// Whose picture it shows (`NotificationFace`): only used while rendering, never in the kept metadata either.
+    public private(set) var face: Party?
     /// The card's id and the `cardVersion` of what the notification shows: its Send names that version, so it never
     /// sends words he edited since (plan 2026-12-18-unified-draft, decision 5).
     public var ref: String = ""
@@ -110,6 +112,7 @@ public struct OwnerRequestNotification: Sendable, Equatable {
     static func of(_ requestForOwner: RequestForOwner, card: String) -> Self {
         var shown = written(requestForOwner, card: card)
         (shown.ref, shown.cardVersion) = (requestForOwner.ref, requestForOwner.cardVersion)
+        shown.face = requestForOwner.concernedParty
         return shown
     }
 

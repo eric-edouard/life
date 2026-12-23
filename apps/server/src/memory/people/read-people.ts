@@ -37,6 +37,7 @@ import { readPeopleStamp } from "./people-stamp";
 import {
   authorFrom,
   foldsOf,
+  holdersIn,
   lidPhonesNow,
   namedLike,
   nearNames,
@@ -131,6 +132,8 @@ async function readPeopleUncached() {
     contacts,
     corrections,
     inferred,
+    /** Everyone whose directory entry or Contacts card holds a phone or mail address (`holdersIn`): `resolve` names one even when several share it. */
+    holdersOf: holdersIn(parties, contacts, canon),
     /** Whether a person ref, as it reads today, is only a guess (`guessTestOf`). */
     isGuess: (ref: string) => isGuessNow(refOf(ref)),
     /** Whether a person ref, as it reads today, is someone he knows (`knownTestOf`). */

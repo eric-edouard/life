@@ -145,7 +145,11 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
                 ])
         }
         held.deliver(
-            card.map { held.original.written(by: $0, life: life, client: client, badge: badge) }
+            card.map {
+                NotificationFace.adding(
+                    $0.face, to: held.original.written(by: $0, life: life, client: client, badge: badge),
+                    from: AppGroup.pictures)
+            }
                 ?? held.original.stamped(life: held.life, client: held.client, badge: badge))
     }
 

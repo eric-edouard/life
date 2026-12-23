@@ -213,6 +213,9 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
         public let important: Bool?
         /// Its icon's key (his pick, else Life's), sent by `read_life_conversation`: the ask row's face when no one is behind it.
         public let icon: String?
+        /// The one person or organization the matter is with, on a card's own `matter`; nil when it is with several, no
+        /// one, or someone Life only guesses, or from a Life that predates it.
+        public let onlyParty: Party?
     }
 
     /// A `life:` link in `context`: exactly the ref `fetch` opens, and what it names, for its glyph.
@@ -309,6 +312,8 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
         public let openUrl: URL?
         /// Who Life holds the account to be: a person check's person, or whoever a draft's chat resolves to.
         public let party: Party?
+        /// Life only guesses who `party` is, whether or not that guess is asked beside the draft (`confirm`); nil otherwise.
+        public let isPartyGuessed: Bool?
 
         /// Field by field: one Life sends in a shape this build doesn't know is nil, never a failed read.
         public init(from decoder: any Decoder) throws {
@@ -320,10 +325,16 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
             newest = try? c.decodeIfPresent(Newest.self, forKey: .newest)
             openUrl = (try? c.decodeIfPresent(String.self, forKey: .openUrl)).flatMap { $0.flatMap(URL.init(string:)) }
             party = try? c.decodeIfPresent(Party.self, forKey: .party)
+            do {
+                isPartyGuessed = try c.decodeIfPresent(Bool.self, forKey: .isPartyGuessed)
+            } catch {
+                // Unreadable: a guess, so never a wrong face.
+                isPartyGuessed = true
+            }
         }
 
         private enum CodingKeys: String, CodingKey {
-            case network, handle, shownName, chat, newest, openUrl, party
+            case network, handle, shownName, chat, newest, openUrl, party, isPartyGuessed
         }
     }
 
@@ -448,6 +459,8 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
     /// Who a person check is about, or the chat a request's draft goes into, as the network shows it; nil for other kinds,
     /// when none was found, or from a Life that predates it.
     public let networkIdentity: NetworkIdentity?
+    /// Who a mail draft goes to, when one party alone holds its one address; nil otherwise, or from a Life that predates it.
+    public let mailParty: Party?
     /// A Contacts card's own name and handles; nil for every other kind, or from a Life that predates it.
     public let contactsCard: ContactsCard?
     /// A request whose draft goes to someone Life only guesses: that guess, asked beside it. A request holding one is a RequestForOwner itself, so it is an array.
@@ -808,6 +821,23 @@ extension RequestForOwner {
 
     /// Its draft goes to someone Life only guesses: the guess is asked beside it (`confirm`).
     public var isRecipientGuessed: Bool { !(confirm ?? []).isEmpty }
+
+    /// Who its draft goes to, as Life resolved its chat or its mail address: nil for a group, several addresses, and a
+    /// recipient Life only guesses.
+    public var draftParty: Party? {
+        guard let draft, draft.people == nil, !isRecipientGuessed, networkIdentity?.isPartyGuessed != true
+        else { return nil }
+        return networkIdentity?.party ?? mailParty
+    }
+
+    /// The one person or organization it directly concerns, whose picture its notification shows: who its draft goes to,
+    /// else the only one its matter is with (a payment's never: that is not who is paid). Nil for a question about who someone is, and
+    /// whenever Life names several, no one, or him.
+    public var concernedParty: Party? {
+        guard !isAboutWho, !isSignIn else { return nil }
+        let party = draft != nil ? draftParty : isPayment ? namedPayee : matter?.onlyParty
+        return party?.isOwner == true ? nil : party
+    }
 
     /// The `kind` Life recorded for `ref` in `lifeLinks`; shared by in-app card links and expanded notifications.
     public func linkKind(for ref: String) -> String? { lifeLinks?.first { $0.ref == ref }?.kind.rawValue }

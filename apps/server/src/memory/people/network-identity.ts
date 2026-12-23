@@ -2,6 +2,7 @@ import { redact } from "../../core/redact";
 import type { SourceName } from "../../core/source-name";
 import type { Unit } from "../../records/unit";
 import { isPhoneNumber } from "../../sources/archive/archived";
+import { isMailAddress } from "../../sources/shared/normalize";
 import { shownRecipientOf } from "../asks/draft";
 import type { Party } from "../identity/party";
 import { OWNER } from "../identity/read-truth";
@@ -29,6 +30,8 @@ export interface NetworkIdentity {
   chat: string;
   /** Their number or address on that network as he can read it (`isReadableHandle`); null when the chat holds none, or only the network's own id. */
   handle: string | null;
+  /** Life only guesses who `party` is (`isGuess`), on a draft's chat alone, whether or not that guess is asked beside it (`confirm`): no picture on its notification. */
+  isPartyGuessed?: true;
   /** The network, as he calls it (its source's `label`): WhatsApp, iMessage, LINE… */
   network: string;
   /** The chat's newest message Life holds: who wrote it, when, its text on one line. */
@@ -43,6 +46,8 @@ export interface NetworkIdentity {
 
 /** A check's `networkIdentity`: who a person check is about as their network shows them (`withNetworkIdentities`); null when none was found, and for other kinds. */
 export interface NetworkIdentified {
+  /** Who a mail draft goes to (`mailPartyOf`), beside `networkIdentity`, which names a chat and which a mail never has; absent when Life can't name exactly one. */
+  mailParty?: Party;
   networkIdentity?: NetworkIdentity | null;
 }
 
@@ -56,6 +61,7 @@ interface PersonCheck {
 
 /** A draft as Life stamped it: its resolved chat, the source it sends through and the chat's name (`to`). */
 interface DraftChat {
+  cc?: string;
   channel?: string;
   chat?: string;
   to: string;
@@ -269,7 +275,32 @@ function withShownName(identity: NetworkIdentity, source: SourceName) {
 }
 
 /** Who the identities name, as `withNetworkIdentity` reads them. */
-type IdentityPeople = Pick<People, "nameOf" | "partyOf" | "resolve">;
+type IdentityPeople = Pick<
+  People,
+  "holdersOf" | "isGuess" | "nameOf" | "partyOf" | "resolve"
+>;
+
+/** Who a mail draft goes to: the one person or organization holding its one address, no one copied; undefined when unknown, shared, only a guess, or his own. */
+function mailPartyOf(d: DraftChat | null | undefined, people: IdentityPeople) {
+  const source = SOURCES.find(
+    (s) => s.name === d?.channel && s.kind === "mail"
+  );
+  const address =
+    d && source && (d.cc ?? "") === "" && isMailAddress(d.to)
+      ? d.to
+      : undefined;
+  const [holder, ...others] =
+    address === undefined ? [] : people.holdersOf(address);
+  // The resolver has the last word: his corrections can say the address is not theirs.
+  return address !== undefined &&
+    holder !== undefined &&
+    others.length === 0 &&
+    holder !== OWNER &&
+    !people.isGuess(holder) &&
+    people.resolve(address, source?.name) === holder
+    ? people.partyOf(holder)
+    : undefined;
+}
 
 /** A check with its network identity, and each guess it confirms with theirs; null where none was found. A draft's card also gets its head. */
 export function withNetworkIdentity<
@@ -277,6 +308,7 @@ export function withNetworkIdentity<
     confirm: C[];
     draft?: DraftChat | null;
     head?: ReturnType<typeof draftHeadOf>;
+    mailParty?: Party;
     networkIdentity?: NetworkIdentity | null;
     ref: string;
   },
@@ -286,10 +318,13 @@ export function withNetworkIdentity<
   people: IdentityPeople
 ): C {
   const draftChat = draftChatOf(c.draft, people);
+  const mailParty =
+    c.confirm.length === 0 ? mailPartyOf(c.draft, people) : undefined;
   return {
     ...c,
     confirm: c.confirm.map((x) => withNetworkIdentity(x, identities, people)),
     ...(c.draft ? { head: draftHeadOf(c.draft, draftChat) } : {}),
+    ...(mailParty ? { mailParty } : {}),
     networkIdentity: shownOf(identities.get(c.ref) ?? draftChat),
   };
 }
@@ -318,7 +353,13 @@ function draftChatOf(d: DraftChat | null | undefined, people: IdentityPeople) {
   const ref =
     (shown.handle && people.resolve(shown.handle, source)) ||
     (isPhoneNumber(recipient) ? people.resolve(recipient, source) : null);
-  return ref ? { ...shown, party: people.partyOf(ref) } : shown;
+  return ref
+    ? {
+        ...shown,
+        ...(people.isGuess(ref) ? { isPartyGuessed: true as const } : {}),
+        party: people.partyOf(ref),
+      }
+    : shown;
 }
 
 /**

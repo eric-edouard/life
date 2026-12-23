@@ -17,11 +17,17 @@ import {
 import { needsShownOf } from "../asks/needs";
 import { isWaitingOnOwner, requestOrderOf } from "../asks/what-waits";
 import { deletionsNow, readCorrections } from "../corrections/corrections";
+import { OWNER } from "../identity/read-truth";
 import { readIconPicks, withIconPicks } from "../ledger/icon-picks";
 import { rankContextOf, rankedMattersOf } from "../lookups/read-open-items";
 import { isClosingMatter } from "../matters/matter-events";
 import { readDismissedMatterIds } from "../matters/matter-index-reads";
-import { isAwaitingHisWord, matterFinderOf } from "../matters/matter-steps";
+import {
+  currentStepsOf,
+  isAwaitingHisWord,
+  matterFinderOf,
+  matterPeopleOf,
+} from "../matters/matter-steps";
 import { matterBookStampOf } from "../matters/matters";
 import { withDraftConfirms } from "../owner-requests/draft-ask";
 import type { Fix, HostChecks } from "../owner-requests/fix-owner-requests";
@@ -52,6 +58,7 @@ import { requestSubjectOf } from "../people/voice-guesses";
 import { shownCardOf } from "../refs/refs";
 import { isLocked } from "../store/memory-lock";
 import { dayNow, localDate } from "../time/zone-store";
+import { UNKNOWN } from "../units/units";
 import type {
   Ctx,
   MatterId,
@@ -372,6 +379,56 @@ const rankedRequestOf = <T extends object, M extends object>(
   meta: M
 ): T & M => ({ ...shown, ...meta });
 
+/**
+ * Everyone a step's record names: its observation's speaker and subjects, or who sent the message it was made from
+ * (`by`, a stranger too, whom the matter's `people` never holds). Undefined when Life can't list them: an episode, an
+ * observation that doesn't show, or a voice turn, a unit or a message with no sender kept.
+ */
+const namedInStepOf = (
+  { by, kind, ref }: MatterId["steps"][number],
+  lines: Ctx["byId"]
+) => {
+  const line = lines.get(ref);
+  if (line) {
+    return [line.speaker, ...line.subjects].filter(
+      (r) => r.startsWith("person:") || r.startsWith(UNKNOWN)
+    );
+  }
+  if (by !== undefined) {
+    return [by];
+  }
+  // A to-do item and a ledger entry name no one.
+  return kind === "todo_item" || kind === "ledger" ? [] : undefined;
+};
+
+/**
+ * The one person or organization a matter is with, besides him; undefined when several, none, not known by Life, or
+ * only a guess. A matter's roles keep one person a step, so everyone its current steps name counts too (all its
+ * steps once each has ended, as on a closing matter).
+ */
+const onlyPartyOf = (m: MatterId, { byId, people }: Ctx) => {
+  const current = currentStepsOf(m.steps);
+  const named = (current.length > 0 ? current : m.steps).map((s) =>
+    namedInStepOf(s, byId)
+  );
+  if (named.includes(undefined)) {
+    return undefined;
+  }
+  const refs = new Set(
+    [...matterPeopleOf(m), ...named.flatMap((r) => r ?? [])].map((ref) =>
+      people.refOf(ref)
+    )
+  );
+  refs.delete(OWNER);
+  const [ref] = refs;
+  return refs.size !== 1 ||
+    ref === undefined ||
+    ref.startsWith(UNKNOWN) ||
+    people.isGuess(ref)
+    ? undefined
+    : people.partyOf(ref);
+};
+
 export const requestsForOwnerOf = (
   inputs: RequestInputs
 ): RequestForOwner[] => {
@@ -404,8 +461,12 @@ export const requestsForOwnerOf = (
             (id) => inputs.where.has(id),
             quote
           );
+          const heldBy = matterOf([check.subject ?? check.ref], pick);
+          const cardMatter = cardMatterOf(heldBy);
           const resolvedMatter =
-            cardMatterOf(matterOf([check.subject ?? check.ref], pick)) ?? null;
+            heldBy && cardMatter
+              ? { ...cardMatter, onlyParty: onlyPartyOf(heldBy, c) }
+              : null;
           const optionClosures = closuresOf({
             draftNoReplyOptionId,
             group: check.group,

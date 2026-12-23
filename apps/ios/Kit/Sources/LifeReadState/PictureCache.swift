@@ -49,7 +49,7 @@ public final class PictureCache {
     public func want(_ ids: some Sequence<String>, while isCurrent: () -> Bool = { true }) async {
         var diskCandidates: [(id: String, file: URL)] = []
         var missing: [String] = []
-        for id in Set(ids) where Self.isPictureID(id) {
+        for id in Set(ids) where Party.Picture.isID(id) {
             if shown[id] != nil {
                 touch(id)
             } else if askedSet.contains(id) {
@@ -219,9 +219,5 @@ public final class PictureCache {
         asked.removeAll(where: gone.contains)
     }
 
-    private func file(_ id: String) -> URL? { directory?.appending(path: id + ".jpg") }
-
-    /// A picture's id is its bytes' digest, 32 hex digits: never a path.
-    private static func isPictureID(_ id: String) -> Bool { id.count == 32 && id.allSatisfy(\.isHexDigit) }
-
+    private func file(_ id: String) -> URL? { directory.map { Party.Picture.file(id, in: $0) } }
 }
