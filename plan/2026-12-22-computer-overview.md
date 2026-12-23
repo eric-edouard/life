@@ -144,9 +144,9 @@ Independent plan review, Opus 5.6 in a fresh session, on `cb8b3a93f8`: reshape, 
 
 ## Milestones
 - [x] Contract, fixtures and pictures · P0 (#4713)
-- [x] The host's answer · P1 (#4733, follow-up on `t3/overview-followup`)
-- [ ] The Mac window · P2 (#4738: recheck of 890551ef85 and hosted Swift run under way)
+- [x] The host's answer · P1 (#4733, #4765)
+- [x] The Mac window · P2 (#4738; first whole compile is main's own Mac run after it)
 - [x] Importing ChatGPT and Claude · P3 (#4724)
-- [ ] The Windows page · P4 (#4748: review clear at 0b4a1270e9; lands after #4743, which replaced #4712)
+- [x] The Windows page · P4 (#4748; not tried on a real PC)
 - [x] Life's memory use · P5 (#4728; the live effect is read in P6)
 - [ ] Live proof on the owner's Mac · P6
