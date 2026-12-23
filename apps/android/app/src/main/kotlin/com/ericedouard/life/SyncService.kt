@@ -8,6 +8,7 @@ import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.PowerManager
+import com.ericedouard.life.connector.readLifeConversation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -59,6 +60,7 @@ class SyncService : Service() {
                 lock.acquire(CYCLE_TIMEOUT_MILLIS)
                 try {
                     cycle(store, outbox)
+                    tell(store)
                 } finally {
                     lock.release()
                 }
@@ -80,6 +82,13 @@ class SyncService : Service() {
         store.pendant.status.update {
             it.copy(lastUpload = store.pendant.lastUpload.takeIf { t -> t > 0 }, uploadError = upload.exceptionOrNull()?.message, queued = outbox.count)
         }
+    }
+
+    /** Android gets no push: each cycle reads his thread, and what he was not told yet is notified (`ToldStore`).
+     * Unreachable or unpaired, the next cycle looks again. */
+    private suspend fun tell(store: Store) {
+        val api = store.api() ?: return
+        attempt { store.told.notify(api.pairingId, api.readLifeConversation()) }
     }
 
     private fun notification(): Notification {

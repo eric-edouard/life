@@ -9,7 +9,7 @@ public struct Glyph: View {
             stop, clock, card, wave, life, bank, speak, full, paintbrush, bell, heart, camera, moon, pulse, play,
             shield, copy, mail,
             settings, pinned, muted, pause, alert, archive, unarchive, reply, forward, trash, info, minus, translate,
-            playOff, phone, more, sparkle, lock, unlock, plane, pendant, pencil, chat
+            playOff, phone, more, sparkle, lock, unlock, plane, pendant, pencil, chat, hidden
 
         fileprivate var path: (d: String, weight: CGFloat) {
             switch self {
@@ -129,6 +129,12 @@ public struct Glyph: View {
             case .trash:
                 (
                     "M4 6.5h16M9.5 6.5V4h5v2.5M6 6.5l1 12.5A1.5 1.5 0 0 0 8.5 20.5h7A1.5 1.5 0 0 0 17 19l1-12.5M10 10.5v6M14 10.5v6",
+                    1.8
+                )
+            // An eye struck through: kept out of what he sees.
+            case .hidden:
+                (
+                    "M4 4l16 16M9.5 5.8A9.8 9.8 0 0 1 12 5.5c5 0 8.5 4 9.5 6.5a12 12 0 0 1-2.8 3.9M6 7.7A12.5 12.5 0 0 0 2.5 12c1 2.5 4.5 6.5 9.5 6.5 1.5 0 2.9-.4 4.1-.9",
                     1.8
                 )
             case .shield: ("M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6Z", 1.8)

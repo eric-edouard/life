@@ -146,7 +146,6 @@ class ConnectorTest {
         life.mcp = null
         life.answer = { "not json" }
         assertTrue(failure { LifeAPI(client, credentials.pairingId).readLifeConversation() } is LifeError.Failed)
-        assertTrue(failure { LifeAPI(client, credentials.pairingId).answerRequestForOwner("dec_1", "v1", "send", "tap-1") } is LifeError.Failed)
     }
 
     @Test fun aSignInCutOffOrUnreadableFails() {

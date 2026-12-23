@@ -38,8 +38,8 @@ nonisolated public enum Palette {
     public static let onLightBubble = Color.black
     public static let onDarkBubble = Color.white
 
-    /// A colour for dark and light. Life's own are the tokens above; the only other caller is a draft's chat, drawn in
-    /// its platform's own colours (`ChatLook`, decision 82).
+    /// A colour for dark and light. Life's own are the tokens above; the other callers are a draft's chat, drawn in
+    /// its platform's own colours (`ChatLook`, decision 82), and a product's mark, in its brand's (`ProductTile`).
     public static func token(dark: UInt32, light: UInt32) -> Color {
         #if os(watchOS)
             Color(uiColor: rgb(dark))

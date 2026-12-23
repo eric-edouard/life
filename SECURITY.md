@@ -553,6 +553,10 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   (`apps/android/app/src/main/kotlin/com/ericedouard/life/MainActivity.kt`), which reads the code on the phone; Play
   services may send Google its own usage data about the scanner. Off: open or paste the pairing link instead of
   scanning.
+- The Android app's notifications of his thread (the words of an answer to his ask, never a card) are made on the phone, from
+  what it reads of Life itself: no push service sees them. Android keeps them until he opens the thread, dismisses them
+  or pairs again; what was notified is kept as entry ids, never words. Off: Android's notification settings
+  for Life, or sync off.
 - Claude Code and Codex, when Life runs them on his subscription (its model calls), send Anthropic and
   OpenAI their own usage telemetry besides the calls themselves. Off: turn telemetry off in that CLI's own settings.
 - To a registered agent's runtime on the embedded T3: Codex, which sends its turns to OpenAI on his ChatGPT sign-in, or
