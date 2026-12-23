@@ -18,9 +18,11 @@ import { MAC_POWER } from "./power-mac";
 const SETUP_LINK = "life-setup";
 
 export const MAC_HOST: HostPlatform = {
+  asksFullDiskAccess: true,
   bridges: true,
   canRecognizeHere,
   cloudFolders: macCloudFolders,
+  computerWord: "Mac",
   defaultArgs: (args) => args,
   claudeSignIn: {
     checksProgram: false,
@@ -37,8 +39,10 @@ export const MAC_HOST: HostPlatform = {
   hearsDictation: true,
   keepsVoice: "launchd",
   localSpeechNeedsLanguages: false,
+  opensImports: true,
   phoneNeedsReachableAddress: false,
   runsEmbedder: true,
+  showsScreenToPhone: true,
   signsInToSites: true,
   // A checkout on Linux takes this host too.
   unlocksFromPhone: isMac,
