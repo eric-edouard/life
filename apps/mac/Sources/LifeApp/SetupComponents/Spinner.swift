@@ -7,7 +7,9 @@ struct Spinner: View {
     @State private var turning = false
 
     var body: some View {
+        // Its whole line stays in the frame: a scroll view cuts what hangs out.
         Circle()
+            .inset(by: Brand.Motion.spinnerWidth / 2)
             .trim(from: 0, to: Brand.Motion.spinnerArc)
             .stroke(style: StrokeStyle(lineWidth: Brand.Motion.spinnerWidth, lineCap: .round))
             .frame(width: Brand.Size.spinner, height: Brand.Size.spinner)
