@@ -1,4 +1,4 @@
-# A picture an agent makes shows in the Life thread [DRAFTING]
+# A picture an agent makes shows in the Life thread [IMPLEMENTING]
 
 Created: 2026-12-23
 Updated: 2026-12-23
@@ -51,9 +51,29 @@ parity list gets a line), video, editing pictures.
 - Phone: a preview and one simulator picture, light and dark.
 - Live: the same ask on the owner's Life shows the photo in his thread.
 
+## Amended after the plan review (23 Dec 2026)
+
+The review of 2378887056 blocked on 1 to 3; each fix below is the reviewer's own, so the PR review checks them.
+
+1. **While the answer streams:** the picture's ref is written on the open entry just before its block is said, so `GET /files/<id>`
+   serves it at once. Settling overwrites `refs`; a failed turn resets them. A route check fetches between block and settle.
+2. **On the phone:** one helper gives an entry's files plus the `file_<sha256>` refs of its answer's `pictures` blocks, live parts
+   included. `holdsFile` and `forgetDeleted` both use it: the picture loads while streaming and its cached copy goes on deletion.
+3. **A worker's waiting result:** `sweepAskFiles` also holds ids named in `work:*` cursor values (a result waiting on a card or on
+   the assignment it reports to). Checked with the clock two days ahead.
+4. **Deletion:** `refs` are not blanked, `deleted_at` is set; the sweep computes `deletedAt` from deleted entries' refs too, so the
+   bytes go at the next tick.
+5. **Name and type** come from the same content sniffer when serving, with one fixed name on both sides.
+6. **Block check:** `readBlockCheck` handles `file:file_<64 hex>` for `pictures` only; `memory/` never imports the ask-file store.
+7. **The tool:** absolute path, regular file, checked before it is opened; `access: "write"`; only on the owner's own Life; its
+   reply says to put the block in the final answer, after the last tool call.
+8. **No prompt version bump:** the tool's text and the block's guide say when to use it. If the live case shows the main prompt's line
+   on generated visuals winning, stop and ask the owner before a bump.
+9. `SECURITY.md` says these bytes stay on this computer, go to the owner's own app, and are in the owner's own exports like attached files.
+
 ## Milestones
 
-- [ ] Plan cleared · P01
+- [x] Plan reviewed, findings taken in · P01
 - [ ] Server, tool and block · P02
 - [ ] Phone photo · P03
 - [ ] Reviewed and landed · P04
