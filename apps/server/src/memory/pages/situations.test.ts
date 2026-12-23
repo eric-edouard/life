@@ -241,10 +241,22 @@ test("a fact he took off a page, or whose episode he hid or deleted, does not co
   // The day's readers leave a hidden or deleted episode out, so its unit looks like one of none.
   for (const kind of ["wrong", "not-important", "deleted"] as const) {
     const hidden = hiddenIdsOf([
-      kind === "deleted"
-        ? { at: fact.at, kind, refs: [dinner.id] }
-        : { at: fact.at, kind, note: null, observations: [dinner.id] },
-    ] as unknown as Correction[]);
+      {
+        at: "2026-11-13T09:00:00.000Z",
+        schemaVersion: 1,
+        ...(kind === "deleted"
+          ? {
+              cuts: [],
+              kind,
+              oldHashes: [],
+              refs: [dinner.id],
+              said: "that goes",
+              shown: [],
+              withSources: false,
+            }
+          : { kind, observations: [dinner.id] }),
+      } as Correction,
+    ]);
     expect(inNoEpisode([fact], none, [dinner], hidden)).toEqual([]);
   }
 });
