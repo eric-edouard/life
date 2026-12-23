@@ -232,6 +232,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
 - The thread is chat-first. Asks and matters in it are text links (`ChatLinkRow`), never cards. A tapped ask, matter
   or person opens full screen over the thread with a blurred backdrop, zoomed from the centre, swiped sideways to close,
   the thread's scroll kept.
+- "Open Life" is a control (Lock Screen, Control Center, Action button) and a circle under the Lock Screen's clock: one tap opens the app, nothing more. "Talk to Life" is a second control: it opens the main chat already listening.
 - A tapped card push opens its Ask at once: no flash of the chat, no keyboard.
 - He tunes Life's pacing by asking Ask Life (his preferences): how many days ahead a step he owes asks him, how near
   a deadline a push breaks through, how long an agent waits on his own promise, the reminder on Life's appointments,
@@ -309,9 +310,11 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   (Vault 3b, his word of 19 Dec 2026).
 - A Face ID check card ("Confirm it's you", asked by `request_owner_face_id` only when he asked for it) draws no new
   visible element: its options (`It's me`, `Not me`) render like any card. `It's me` (`verifiesOwner`) is never a
-  notification one-tap and never queues offline; tapping it in the iPhone app runs Face ID (passcode fallback) and
-  answers with `ownerVerified: true`, while cancelling or failing sends nothing. Android carries no biometric code and
-  gets the server's refusal ("Confirm on your iPhone.").
+  notification one-tap and never queues offline; tapping it runs Face ID (passcode fallback) in the iPhone app,
+  or Android's own prompt (fingerprint, face or screen lock) in the Android app, and
+  answers with `ownerVerified: true`, while cancelling or failing sends nothing. Android then says why under the card, as it does with no
+  screen lock set, or when the card changed or Life went out of reach meanwhile. Out of reach, `It's me` goes and the card
+  reads "Confirming needs your computer." Any other app gets the server's refusal ("Confirm on your phone.").
 - Asked during his own Ask Life ask typed on his phone (not spoken, not Siri, not a worker's), the check is confirmed in
   place on the live answer instead (his pick of 21 Dec 2026, auto-prompt): Life streams a `face_id` line with the card's
   `ref` and `cardVersion`, and the row reads "Confirming it's you" beside the device's own glyph (Face ID, Touch ID or

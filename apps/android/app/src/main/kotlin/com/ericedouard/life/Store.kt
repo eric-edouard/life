@@ -4,6 +4,7 @@ import android.content.Context
 import com.ericedouard.life.answers.AnswerStore
 import com.ericedouard.life.answers.Answers
 import com.ericedouard.life.answers.HostUnlock
+import com.ericedouard.life.cards.OwnerPrompt
 import com.ericedouard.life.connection.PhoneNetwork
 import com.ericedouard.life.connection.ReachStore
 import com.ericedouard.life.connection.SystemComputerNotice
@@ -80,15 +81,17 @@ class Store(context: Context) {
     /** What his computer knows of his voice, under the pairing held now; null when not paired with its voice server. */
     fun ownerVoice(): OwnerVoiceAPI? = pairing.pairing?.let { OwnerVoiceAPI(it, macLink.client(it.macLink)) }
 
-    /** His answers, for as long as the app lives. Its two checks of him have no prompt yet: until then neither passes,
-     * so no answer that needs one leaves. */
+    /** Android's prompt that it is him, over `MainActivity`. */
+    val ownerPrompt = OwnerPrompt()
+
+    /** His answers, for as long as the app lives. Unlocking his computer from this phone is not built: it never passes. */
     val answers by lazy {
         Answers(
             call = { request, key, pairingId, onProgress -> LifeAPI(client, pairingId).answerRequestForOwner(request, key, onProgress) },
             records = AnswerStore(prefs),
             pairing = { pairing.load()?.pairingId },
             scope = scope,
-            check = { false },
+            check = ownerPrompt,
             unlock = { HostUnlock.Outcome.Cancelled },
         )
     }

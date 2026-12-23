@@ -35,8 +35,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewModelScope
 import com.ericedouard.life.App
 import com.ericedouard.life.R
+import com.ericedouard.life.connection.ConnectionRows
+import com.ericedouard.life.connection.PairingCodeRows
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.sleepHost
+import com.ericedouard.life.pairing.Half
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.CopyButton
@@ -351,17 +354,15 @@ internal fun ConnectionContent(app: App) {
     PageFrame(app, "Connection", field = { AskForChange(app, SettingsAsk.of(SettingsArea.Computer)) }) { padding ->
         SettingsColumn(padding) {
             Said("How this phone reaches Life", isLarge = true)
-            val isReached = app.isLifeReached
-            PlainRow(app.connectionWord ?: "One moment", if (isReached == false) model.problem ?: app.thread.problem else null, isFlagged = true)
-            if (isReached == false) TryAgain(app, "Try again")
+            Half.entries.forEach { ConnectionRows(app, it) }
             SettingsRow("Pairing", "What this phone is paired with") { app.pages.open(PairPage) }
-            model.view?.let { ConnectionRows(app, it) }
+            model.view?.let { ConnectionSettings(app, it) }
         }
     }
 }
 
 @Composable
-private fun ConnectionRows(app: App, view: SettingsView) {
+private fun ConnectionSettings(app: App, view: SettingsView) {
     val (origin, connector) = SettingsMap.connection.map(view::setting)
     origin?.let { SettingLine(app, view, it) }
     connector?.let { SettingLine(app, view, it, "Turning it off disconnects this phone too") }
@@ -371,7 +372,8 @@ private fun ConnectionRows(app: App, view: SettingsView) {
     if (address == null) {
         Said("Life has no web address yet, so assistants can’t reach it.")
     } else {
-        Said("Add it as a connector in Claude, ChatGPT or any MCP app.")
+        Said("Add it as a connector in Claude, ChatGPT or any MCP app, then approve it with a one-use pairing code.")
         PlainRow(address, trailing = { CopyButton(address) })
+        PairingCodeRows(app)
     }
 }

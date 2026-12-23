@@ -92,7 +92,7 @@ function actProblemOf(
   return refused !== undefined && refusals[refused];
 }
 
-/** What a pick refuses before anything else: an option not on the card, then a sign-in card's own rules (its `signsIn` option is picked by his sign-in form alone, once the site shows him signed in (`isSignedIn`), and it takes no words), then a Face ID check's (`verifiesOwner` is picked only from his paired iPhone after Face ID, `isOwnerVerified`, with no words). */
+/** What a pick refuses before anything else: an option not on the card, then a sign-in card's own rules (its `signsIn` option is picked by his sign-in form alone, once the site shows him signed in (`isSignedIn`), and it takes no words), then a Face ID check's (`verifiesOwner` is picked only from his paired phone after it checked him, `isOwnerVerified`, with no words). */
 const pickProblemOf = (
   d: Omit<SubmittedRequestForOwner, "state">,
   options: string[],
@@ -113,7 +113,7 @@ const pickProblemOf = (
   }
   if (picked.some((o) => o.verifiesOwner)) {
     if (!isOwnerVerified) {
-      return "Confirm on your iPhone.";
+      return "Confirm on your phone.";
     }
     if (note !== undefined) {
       return "a Face ID confirmation takes no words.";
@@ -143,7 +143,7 @@ function answerProblemOf(
     canAdd: boolean;
     canEnd: boolean;
     canLook: boolean;
-    /** His paired iPhone app confirmed Face ID or device passcode (`isHisPhone` and `ownerVerified: true`). */
+    /** His paired phone app checked him: Face ID, a fingerprint or the phone's lock (`isHisPhone` and `ownerVerified: true`). */
     isOwnerVerified?: boolean;
     /** His card's own sign-in form signed in on the site (`signInByHisWord`): its `signsIn` option is his answer. */
     isSignedIn?: boolean;
@@ -394,7 +394,7 @@ export async function answerSubmittedRequest(
     end?: EndByHisWord;
     freshen?: Freshen;
     heldNow?: HeldNow;
-    /** Only from his paired iPhone app after Face ID or passcode passed (`isHisPhone` and `ownerVerified: true`). */
+    /** Only from his paired phone app after Face ID, a fingerprint or the phone's lock passed (`isHisPhone` and `ownerVerified: true`). */
     isOwnerVerified?: true;
     look?: LookForDone;
     now?: Date;

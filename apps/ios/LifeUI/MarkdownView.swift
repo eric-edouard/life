@@ -236,8 +236,10 @@ public struct MarkdownView: View {
         let gap = isAnswer ? catalog.number("answer.listItemGap") : Metrics.Spacing.xs
         let markerGap = isAnswer ? catalog.number("answer.listMarkerGap") : Metrics.Spacing.s
         let out = NSMutableAttributedString()
+        // One column for every marker, so the words after `9.` and `10.` line up.
+        let markerWidth =
+            items.map { ($0.marker as NSString).size(withAttributes: [.font: faces.body]).width }.max() ?? 0
         for (i, item) in items.enumerated() {
-            let markerWidth = (item.marker as NSString).size(withAttributes: [.font: faces.body]).width
             let line = NSMutableAttributedString(
                 string: item.marker + "\t", attributes: [.font: faces.body, .foregroundColor: UIColor(Palette.muted)])
             line.append(item.text.styled(faces))

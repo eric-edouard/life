@@ -66,6 +66,11 @@ struct SyncLifeIntent: AppIntent {
 nonisolated struct LifeShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
+            intent: AskLifeShortcutIntent(),
+            phrases: [
+                "Ask \(.applicationName)", "Ask \(.applicationName) a question", "Talk to \(.applicationName)",
+            ], shortTitle: "Ask Life", systemImageName: "bubble.left")
+        AppShortcut(
             intent: RecordingStatusIntent(),
             phrases: [
                 "Am I recording in \(.applicationName)", "Is my Pendant recording in \(.applicationName)",
