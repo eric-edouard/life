@@ -188,7 +188,7 @@ async function readLine(
     return { line: { ...line, ref }, read };
   }
   const current = exact?.text?.trim();
-  return exact && current
+  return exact && current !== undefined && current !== ""
     ? {
         isChanged: true,
         line: { ...line, quote: current.slice(0, 300) },
@@ -243,7 +243,7 @@ async function readShown(
   if (isObservationDeleted(o, deletionsNow())) {
     return { reason: CHANGED };
   }
-  if (isKept && isDeletedSince(o.at)) {
+  if (isKept === true && isDeletedSince(o.at)) {
     return { reason: "kept_quote_before_deletion" };
   }
   // Two steps may rest on one line, one by its words and one by a kept quote: both stay evidence.
@@ -268,8 +268,8 @@ async function readShown(
       saidBy: world.nameOf(o.speaker),
       source: {
         ...line,
-        ...(isChanged && { changed: true }),
-        ...(isKept && { kept: true }),
+        ...(isChanged === true && { changed: true }),
+        ...(isKept === true && { kept: true }),
       },
       unit: o.unit,
     },
@@ -764,7 +764,7 @@ export async function lookAtOwnerSteps(opts: {
     const read = await Promise.all(
       batch.map((s) => readShown(s, world, readers, fresh))
     );
-    const steps = read.filter((s) => !("reason" in s));
+    const steps = read.flatMap((s) => ("reason" in s ? [] : [s]));
     for (const [i, s] of batch.entries()) {
       const why = read[i];
       if (why && "reason" in why) {

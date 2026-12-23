@@ -535,7 +535,7 @@ function sayIn(
   const of = unit({
     date: DAY,
     end: `${DAY}T10:00:00.000Z`,
-    ...(hash && { hash }),
+    ...(hash === undefined ? {} : { hash }),
     id: `unit_${idOf(n)}`,
     key: `talk-${n}`,
     source,

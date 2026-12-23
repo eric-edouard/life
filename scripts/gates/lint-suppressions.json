@@ -5768,9 +5768,6 @@
     "life/no-silent-catch": {
       "count": 1
     },
-    "typescript/consistent-return": {
-      "count": 2
-    },
     "typescript/no-unnecessary-condition": {
       "count": 2
     },
