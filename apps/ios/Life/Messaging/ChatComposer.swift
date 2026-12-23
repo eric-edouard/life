@@ -485,8 +485,8 @@ struct ChatComposer: View {
     private var editedWords: ComposerStore<AskAttachment>.Words? {
         guard handEdit != nil else { return nil }
         return .init(
-            read: { [composers, target] in cards.draftEditBubbles(in: target) },
-            write: { [composers, target] in cards.setDraftEditBubble($0, $1, in: target) })
+            read: { [cards, target] in cards.draftEditBubbles(in: target) },
+            write: { [cards, target] in cards.setDraftEditBubble($0, $1, in: target) })
     }
 
     /// Each bubble whose words changed, into the chat's language on the phone; each reworded one, back into his.
