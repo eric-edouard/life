@@ -192,6 +192,21 @@ export const metadataRuns = async (fixture: Fixture): Promise<Runs> => {
 // Holdings answer an exact count of all stored items, not a routine intake/wake window. Keep their metadata-only
 // aggregate scans explicit. The newest readers, in contrast, must seek through an existing index.
 export const METADATA_BASELINE: Record<string, Record<string, number>> = {
+  // The bridged networks share one archive and one reader, so one more network is no new row.
+  ...Object.fromEntries(
+    NETWORKS.filter((n) => n.name !== "whatsapp").flatMap(
+      ({ name }): [string, Record<string, number>][] => [
+        [
+          `${name}.holding`,
+          {
+            [`${name}.holding: SCAN messages USING COVERING INDEX messages_by_at`]: 1,
+          },
+        ],
+        [`${name}.newest`, {}],
+        [`${name}.pictures`, {}],
+      ]
+    )
+  ),
   "apple-health.holding": {
     "apple-health.holding: SCAN measurements USING COVERING INDEX measurements_start": 1,
   },
@@ -237,29 +252,4 @@ export const METADATA_BASELINE: Record<string, Record<string, number>> = {
   "whatsapp.newest": {},
   "whatsapp.pictures": {},
   "whatsapp.shownNameOf": {},
-  "instagram.holding": {
-    "instagram.holding: SCAN messages USING COVERING INDEX messages_by_at": 1,
-  },
-  "instagram.newest": {},
-  "instagram.pictures": {},
-  "line.holding": {
-    "line.holding: SCAN messages USING COVERING INDEX messages_by_at": 1,
-  },
-  "line.newest": {},
-  "line.pictures": {},
-  "linkedin.holding": {
-    "linkedin.holding: SCAN messages USING COVERING INDEX messages_by_at": 1,
-  },
-  "linkedin.newest": {},
-  "linkedin.pictures": {},
-  "messenger.holding": {
-    "messenger.holding: SCAN messages USING COVERING INDEX messages_by_at": 1,
-  },
-  "messenger.newest": {},
-  "messenger.pictures": {},
-  "telegram.holding": {
-    "telegram.holding: SCAN messages USING COVERING INDEX messages_by_at": 1,
-  },
-  "telegram.newest": {},
-  "telegram.pictures": {},
 };

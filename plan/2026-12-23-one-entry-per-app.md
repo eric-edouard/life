@@ -1,6 +1,6 @@
 # One entry per app
 
-Status: [PLANNED], reshaped after the first independent review of `342a783a08`. Base `8d756a99e2`.
+Status: [IN PROGRESS]. Reviewed twice; the second review (`505098fbf8`) asked for the pinned expressions and the two drift entries, both in. Base `8d756a99e2`.
 
 ## Goal
 
@@ -16,15 +16,15 @@ Extend the two entries that exist: `NETWORKS` (`sources/shared/networks.ts`) for
 
 ## Proof of sameness
 
-`scripts/gates/app-lists-record.test.ts` and its `.json`, recorded on main before any change: the map as a whole and each source in 320 states, activity words, guard decisions by site and app name, process groups, settings choices, setup words, Windows marks. Moving code may not edit the `.json`. Step 2 adds the same for the phone as literals in a Swift test, the three missing reconnect links included. Both go when the plan is done, except cases worth keeping.
+`agent-service/runtimes/app-lists-record.test.ts` and its `.json`, recorded on main before any change: the map as a whole and each source in 320 states, activity words, guard decisions by site and app name, process groups, settings choices, setup words, Windows marks. Moving code may not edit the `.json`. Step 2 adds the same for the phone as literals in a Swift test, the three missing reconnect links included. Both go when the plan is done, except cases worth keeping.
 
 ## Step 1. Server (strict: send guard)
 
 | List | Change |
 | --- | --- |
-| `MAP_SOURCES` (`source-nodes.ts`) | `Descriptor.map`: about, group, icon, name, noun, order, or `"not-on-map"`. Required on every descriptor and in the `satisfies` clause of `NETWORKS`, so forgetting it does not compile. The bridged noun and group are the builder's. `NOT_ON_MAP` goes |
+| `MAP_SOURCES` (`source-nodes.ts`) | `Descriptor.onMap`: about, group, icon, name, noun, order, or `false`. Required on every descriptor and in the `satisfies` clause of `NETWORKS`, so forgetting it does not compile. The bridged noun and group are the builder's. `NOT_ON_MAP` goes |
 | `SOURCE_NAMES`, `SAVED_NOUN` (`activity-words.ts`) | A separate optional `Descriptor.activity`: name, saved noun. A bridged network's noun is "<label> conversation". Rows that are no source (contacts, Google accounts, OpenRouter) stay |
-| App and site patterns (`send-guard.ts`) | `NETWORKS[].guard { apps, sites }`, required. Mail, Messages, Beeper, Signal stay in the guard. Exact pattern sets tested. Instagram and LinkedIn keep an empty `apps` (issue #4820, item 4): closing that is a behaviour change and the owner's to pick. `networks.ts` stays free of run-time imports, tested, since the hook refuses everything if it fails to load |
+| App and site patterns (`send-guard.ts`) | `NETWORKS[].guard { apps, sites }`, required. Mail, Messages, Beeper, Signal stay in the guard. Both assembled expressions are pinned to today's source and flags, alternative order aside. Instagram and LinkedIn keep an empty `apps` (issue #4820, item 4): closing that is a behaviour change and the owner's to pick. `networks.ts` stays free of run-time imports, tested, since the hook refuses everything if it fails to load |
 | Name unions (`network-sign-in.ts`, `resource-sample.ts`, `bridge-command.ts`) | `Network["name"]` |
 | Two `choices` arrays (`setting-rows.json`) | Written by `scripts/gen/source-lists.ts` in `SOURCE_NAMES` order, from the label or an explicit `settingsLabel` (Apple Mail, Apple Photos, Apple Notes, Agent reports). Nothing else in that file is touched; a test fails on a stale file |
 | Bridged rows in `copier-tests`, `source-query-plans`, `source-metadata-query-plans` | Built from `NETWORKS`; same expected plans, no baseline loosened |
@@ -54,4 +54,5 @@ Cloud transcription, answer blocks, AI provider facts, a plug-in loader, a made-
 - Focused tests of changed files, gates for layers, names, folder order and the behaviour baseline, `lint:changed`.
 - Hosted once per PR, on the final head: `linux` for step 1, `apple` and Android for step 2.
 - Independent review of each PR.
+- `behaviour-baseline` pins `MESSAGING_APPS` and `MESSAGING_SITES` as literals: two entries in `approved-drift.json`, citing the owner's goal above and the pinned-expression test.
 - Not provable here: installed apps, a real phone, a Windows PC.

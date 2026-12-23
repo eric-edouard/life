@@ -552,6 +552,7 @@ const makeReplaySource = (state: {
       }
       return events.filter((e) => Date.parse(e.at) >= since.getTime());
     },
+    onMap: false,
     silentAfter: SILENT_AFTER_SECS,
   };
 };

@@ -1,4 +1,5 @@
 import type { Engine } from "../../core/engine";
+import { SOURCES } from "../../memory/units/sources";
 import type { Holding } from "../../sources/shared/contract";
 import type { OverviewAction, OverviewNode } from "../../wire/overview";
 import {
@@ -83,118 +84,11 @@ interface MapSource {
   noun: string;
 }
 
-const chat = (id: string, name: string, about: string): MapSource => ({
-  about,
-  group: 0,
-  icon: id,
-  id,
-  name,
-  noun: "message",
-});
-const CHATS = "Your chats, sent and received.";
-const DIRECT = "Your direct messages, sent and received.";
-
-/** Every source on the map, in the order he sees them. A source of `SOURCES` in neither list fails `source-nodes.test.ts`. */
-export const MAP_SOURCES: readonly MapSource[] = [
-  chat("whatsapp", "WhatsApp", CHATS),
-  chat("imessage", "iMessage", "Your messages, sent and received."),
-  chat("instagram", "Instagram", DIRECT),
-  chat("line", "LINE", CHATS),
-  chat("messenger", "Messenger", CHATS),
-  chat("linkedin", "LinkedIn", DIRECT),
-  chat("telegram", "Telegram", CHATS),
-  {
-    about: "Your Gmail accounts, sent and received.",
-    group: 1,
-    icon: "gmail",
-    id: "gmail",
-    name: "Gmail",
-    noun: "email",
-  },
-  {
-    about: "The accounts in Apple Mail.",
-    group: 1,
-    icon: "mail",
-    id: "mail",
-    name: "Mail",
-    noun: "email",
-  },
-  {
-    about: "Your issues and pull requests.",
-    group: 1,
-    icon: "github",
-    id: "github",
-    name: "GitHub",
-    noun: "update",
-  },
-  {
-    about: "What your pendant records, turned into text.",
-    group: 2,
-    icon: "waveform",
-    id: "voice",
-    name: "Pendant",
-    noun: "conversation",
-  },
-  {
-    about: "Who you called and for how long. Never what was said.",
-    group: 2,
-    icon: "phone",
-    id: "phone",
-    name: "Calls",
-    noun: "call",
-  },
-  {
-    about: "What your photos show, described on this Mac.",
-    group: 2,
-    icon: "photos",
-    id: "photos",
-    name: "Photos",
-    noun: "photo",
-  },
-  {
-    about:
-      "Which apps and sites you use, on all your devices. Never what’s in them.",
-    group: 2,
-    icon: "screen",
-    id: "screen",
-    name: "Screen Time",
-    noun: "event",
-  },
-  {
-    about: "Your Apple Notes.",
-    group: 2,
-    icon: "notes",
-    id: "notes",
-    name: "Notes",
-    noun: "note",
-  },
-  {
-    about: "Sleep, steps and heart, from your iPhone.",
-    group: 2,
-    icon: "heart",
-    id: "apple-health",
-    name: "Health",
-    noun: "reading",
-  },
-  {
-    about: "Your past conversations with ChatGPT.",
-    group: 3,
-    icon: "chatgpt",
-    id: "chatgpt",
-    name: "ChatGPT",
-    noun: "conversation",
-  },
-  {
-    about: "Your past conversations with Claude.",
-    group: 3,
-    icon: "claude",
-    id: "claude",
-    name: "Claude",
-    noun: "conversation",
-  },
-];
-/** Integrations with no node: a repository's commits are imported by hand and shown nowhere he connects from. */
-export const NOT_ON_MAP = ["git"] as const;
+/** Every source on the map (`Descriptor.onMap`), in the order he sees them. */
+export const MAP_SOURCES: readonly MapSource[] = SOURCES.flatMap(
+  ({ label, name: id, onMap }) =>
+    onMap === false ? [] : [{ icon: id, id, name: label, ...onMap }]
+).toSorted((a, b) => a.group - b.group || a.order - b.order);
 
 const IMPORTED = new Set(["chatgpt", "claude"]);
 /** Its count means nothing to him: Screen Time's stints, Health's readings. */

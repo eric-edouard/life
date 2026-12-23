@@ -489,6 +489,7 @@
     ["LinkedIn", null, null],
     ["Notes", null, null],
     ["OnLINE", null, null],
+    ["LINEAR", null, null],
     ["whatsapp", null, null]
   ],
   "guardedSites": [
@@ -532,6 +533,8 @@
       "Life's send guard refused this (a messaging site): Agents don't open a messaging site. Ask him with a card instead (`submit_request_for_owner` with the message as its draft): Life sends it on his yes."
     ],
     ["example.com", null],
+    ["notwa.me", null],
+    ["first line message", null],
     [
       "WEB.WHATSAPP.COM",
       "Life's send guard refused this (a messaging site): Agents don't open a messaging site. Ask him with a card instead (`submit_request_for_owner` with the message as its draft): Life sends it on his yes."

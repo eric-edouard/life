@@ -3,24 +3,24 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { sendRefusalOf } from "@life/server/src/agent-service/runtimes/send-guard";
-import type { Integration } from "@life/server/src/host/integrations/integrations";
-import { hostPlatformFor } from "@life/server/src/host/platform/host-platform";
+import type { Integration } from "../../host/integrations/integrations";
+import { hostPlatformFor } from "../../host/platform/host-platform";
 import {
   sourceNameOf,
   sweepWordsOf,
   wordsOfLine,
-} from "@life/server/src/host/status/activity-words";
-import type { SourcesRead } from "@life/server/src/host/status/source-nodes";
-import { sourceNodesOf } from "@life/server/src/host/status/source-nodes";
+} from "../../host/status/activity-words";
+import type { SourcesRead } from "../../host/status/source-nodes";
+import { sourceNodesOf } from "../../host/status/source-nodes";
 import {
   envTargetsOf,
   parsePs,
   resourceGroupsOf,
-} from "@life/server/src/host/watcher/resource-sample";
-import { overviewFileOf } from "@life/server/src/host/windows/overview/overview-page";
-import { SETUP_CATALOG } from "@life/server/src/wire/settings/mac-step-catalog";
-import { settingDefinitionOf } from "@life/server/src/wire/settings/setting-definitions";
+} from "../../host/watcher/resource-sample";
+import { overviewFileOf } from "../../host/windows/overview/overview-page";
+import { SETUP_CATALOG } from "../../wire/settings/mac-step-catalog";
+import { settingDefinitionOf } from "../../wire/settings/setting-definitions";
+import { sendRefusalOf } from "./send-guard";
 
 // What every list of apps said before each app got one entry (plan/2026-12-23-one-entry-per-app.md), recorded on main and
 // never edited while the lists move: the move changes nothing he sees and nothing an agent is refused. Goes with the plan.
@@ -189,6 +189,8 @@ const SITES = [
   "line.me",
   "chat.line.biz",
   "example.com",
+  "notwa.me",
+  "first line message",
   "WEB.WHATSAPP.COM",
 ];
 const APPS = [
@@ -205,6 +207,7 @@ const APPS = [
   "LinkedIn",
   "Notes",
   "OnLINE",
+  "LINEAR",
   "whatsapp",
 ];
 const isRefused = (tool_name: string, tool_input: unknown) =>

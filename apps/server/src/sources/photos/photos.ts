@@ -632,6 +632,14 @@ export const photosSource: Descriptor = {
   },
   kind: "photos",
   label: "Photos",
+  onMap: {
+    about: "What your photos show, described on this Mac.",
+    group: 2,
+    noun: "photo",
+    order: 3,
+  },
+  settingsLabel: "Apple Photos",
+  activity: { name: "your photos" },
   macOnly: true,
   missing: () =>
     unreadable(

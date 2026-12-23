@@ -167,7 +167,22 @@ const NON_SQLITE: SourceName[] = [
   "told-life",
   "voice",
 ];
+const BRIDGED: readonly Network[] = NETWORKS.filter(
+  (n) => n.name !== "whatsapp"
+);
+/** What one bridged network's reads may cost: they share one reader, so one more network is no new row. */
+const bridgedPlansOf = ({ callOf, name }: Network) => ({
+  [`${name}.incoming`]: {
+    [`${name}.incoming: CORRELATED SCALAR SUBQUERY 1`]: 1,
+  },
+  [`${name}.messageAt`]: {},
+  [`${name}.read`]: { [`${name}.read: CORRELATED SCALAR SUBQUERY 6`]: 1 },
+  ...(callOf ? { [`${name}.readEnded`]: {} } : {}),
+});
 const BASELINE: Record<string, Record<string, number>> = {
+  ...Object.fromEntries(
+    BRIDGED.flatMap((n) => Object.entries(bridgedPlansOf(n)))
+  ),
   "apple-health.read": {},
   "github.messageAt": {},
   "github.read": {
@@ -184,29 +199,6 @@ const BASELINE: Record<string, Record<string, number>> = {
   "imessage.read": {
     "imessage.read: CORRELATED SCALAR SUBQUERY 1": 1,
   },
-  "instagram.incoming": {
-    "instagram.incoming: CORRELATED SCALAR SUBQUERY 1": 1,
-  },
-  "instagram.messageAt": {},
-  "instagram.read": {
-    "instagram.read: CORRELATED SCALAR SUBQUERY 6": 1,
-  },
-  "instagram.readEnded": {},
-  "line.incoming": {
-    "line.incoming: CORRELATED SCALAR SUBQUERY 1": 1,
-  },
-  "line.messageAt": {},
-  "line.read": {
-    "line.read: CORRELATED SCALAR SUBQUERY 6": 1,
-  },
-  "line.readEnded": {},
-  "linkedin.incoming": {
-    "linkedin.incoming: CORRELATED SCALAR SUBQUERY 1": 1,
-  },
-  "linkedin.messageAt": {},
-  "linkedin.read": {
-    "linkedin.read: CORRELATED SCALAR SUBQUERY 6": 1,
-  },
   "mail.incoming": {
     "mail.incoming: CORRELATED SCALAR SUBQUERY 1": 1,
   },
@@ -217,28 +209,12 @@ const BASELINE: Record<string, Record<string, number>> = {
   "mail.readSentTo": {
     "mail.readSentTo: CORRELATED SCALAR SUBQUERY 1": 1,
   },
-  "messenger.incoming": {
-    "messenger.incoming: CORRELATED SCALAR SUBQUERY 1": 1,
-  },
-  "messenger.messageAt": {},
-  "messenger.read": {
-    "messenger.read: CORRELATED SCALAR SUBQUERY 6": 1,
-  },
-  "messenger.readEnded": {},
   "notes.read": {},
   "phone.callsWith": {},
   "phone.read": {},
   "phone.readEnded": {},
   "photos.read": {},
   "screen.read": {},
-  "telegram.incoming": {
-    "telegram.incoming: CORRELATED SCALAR SUBQUERY 1": 1,
-  },
-  "telegram.messageAt": {},
-  "telegram.read": {
-    "telegram.read: CORRELATED SCALAR SUBQUERY 6": 1,
-  },
-  "telegram.readEnded": {},
   "whatsapp.incoming": {
     "whatsapp.incoming: CORRELATED SCALAR SUBQUERY 1": 1,
   },
@@ -435,7 +411,7 @@ test("architecture-query-plan-ratchet: every SQLite SOURCES read has a disposabl
     },
   };
   const networks: readonly Network[] = NETWORKS;
-  for (const network of networks.filter((n) => n.name !== "whatsapp")) {
+  for (const network of BRIDGED) {
     openBridged(network.name, archive).close();
     runs[`${network.name}.read`] = () => {
       readBridged(network, SINCE, BEFORE, { archive, synapse: hs.synapse });

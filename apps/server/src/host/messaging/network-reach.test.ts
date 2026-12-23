@@ -23,6 +23,7 @@ const source = (
   on: true,
   read: { at: "2026-12-09T09:59:00.000Z", ok: true },
   requirements: [],
+  onMap: false,
   silentAfter: 86_400_000,
   ...over,
 });

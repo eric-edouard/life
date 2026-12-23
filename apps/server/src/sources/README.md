@@ -52,18 +52,20 @@ The smallest one to copy is `phone/`: `phone/phone-copy.ts` copies, `phone/phone
 1. **Name it** in `SOURCE_NAMES` (`../core/source-name.ts`).
 2. **Read it** in a new folder here: a function that takes a start and an end and gives back `SourceEvent`s. Open the
    app's own store read-only.
-3. **Describe it**: export a `Descriptor` (`shared/contract.ts`) from the same folder. Only `name`, `label`, `kind` and
-   `silentAfter` are required. Leave out what it can't do; add `send` only if a card's draft can go there.
+3. **Describe it**: export a `Descriptor` (`shared/contract.ts`) from the same folder. Only `name`, `label`, `kind`,
+   `silentAfter` and `onMap` (its place on the computer overview, or `false`) are required. Leave out what it can't do; add `send` only if a card's draft can go there.
 4. **List it** in `../memory/units/source-registry.ts`. The place matters: when two sources hold the same thing, the one
    listed first keeps it.
 5. **Name its door** in `SOURCE_DOORS` (`scripts/gates/surfaces.test.ts`).
-6. **Let the owner turn it on**: add it to the `sources` choices, and to the list of sources that can be hidden, in
-   `../wire/settings/setting-rows.json`. Both follow the order of `SOURCE_NAMES`.
+6. **Let the owner turn it on**: run `bun scripts/gen/source-lists.ts`. It writes the source into Settings' lists.
 7. **Say what it reads**: a row in `docs/sources.md`, and in `SECURITY.md` if anything goes to a new service.
 
 Does the app lose things Life should keep? Then Life needs its own copy. That is a new table in the archive, so ask the
 owner first. The rules are in `.claude/rules/sources.md`: `archive/archive-store.ts` alone writes it, a pass copies one
 slice, and `scripts/gates/copier-tests.test.ts` wants a test for an interrupted copy and one for a repeated copy.
+
+A new chat network on a bridge has no folder of its own: it is one entry in `NETWORKS` (`shared/networks.ts`), its name in
+step 1, then step 6. `scripts/gates/network-lists.test.ts` names the few written lists it is still missing from.
 
 Life refuses to start while steps 1 and 4 disagree. The tests catch steps 5 and 6.
 
