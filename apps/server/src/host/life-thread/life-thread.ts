@@ -7,6 +7,7 @@ import {
 } from "../../agent-service-reads/agent-service-read";
 import { estimateOf } from "../../agent-service-reads/agent-service-turn-reads";
 import { shownAskFilesOf } from "../../agent-service-reads/ask-files";
+import { openQuestionsOf } from "../../agent-service-reads/open-questions";
 import { readPromptSuggestion } from "../../agent-service-reads/prompt-suggestion-read";
 import {
   reminderById,
@@ -588,11 +589,16 @@ function readThreadStorePage(
     entries: [] as ThreadRow[],
     isOlder: false,
     nextEntryId: undefined as number | undefined,
+    openQuestions: [] as number[],
     deleted: [] as { id: number; askKey: string | undefined }[],
   };
   const agentService = readAgentServiceStore(
     (db) => ({
       ...entriesOf(db, { from, to, now, beforeId: o.beforeId }),
+      openQuestions:
+        o.before === undefined
+          ? openQuestionsOf(db, gone).map((q) => q.entry)
+          : [],
       deleted:
         o.before === undefined
           ? deletedThreadEntriesOf(db, gone).map(({ id, key }) => ({
@@ -720,7 +726,7 @@ function buildConversationItems({
  * first page also holds Life's own open checks, as now (`c.at` when one has it), never a your move card
  * (his pick of 4 Dec 2026: on his opening screen and its matter's page only) or a request. `earlier`: pass it as
  * `before` for the page before, null when there is none. The first page also holds `opening`, what his phone's opening
- * screen shows (`openingOf`). With `ifNot` its version, only `unchangedOf` it.
+ * screen shows (`openingOf`), and `openQuestions`, the entries whose question still waits (`openQuestionsOf`). With `ifNot` its version, only `unchangedOf` it.
  */
 export async function readLifeConversation(
   o: {
@@ -738,13 +744,8 @@ export async function readLifeConversation(
   }
   const to = o.before ?? now.toISOString();
   const from = new Date(Date.parse(to) - PAGE_DAYS * DAY).toISOString();
-  const { entries, isOlder, nextEntryId, deleted } = readThreadStorePage(
-    from,
-    to,
-    now,
-    gone,
-    o
-  );
+  const { entries, isOlder, nextEntryId, openQuestions, deleted } =
+    readThreadStorePage(from, to, now, gone, o);
   const all = agentQuestionsNow(now);
   const offers = rateOffersOf(all);
   lap("thread", entries.length);
@@ -811,7 +812,7 @@ export async function readLifeConversation(
         endedMoveItemsOf(readCorrections(), now, gone)
       );
   const version = answerVersionOf(
-    JSON.stringify({ items, opening, deleted, promptSuggestion })
+    JSON.stringify({ items, opening, deleted, openQuestions, promptSuggestion })
   );
   lap("page", items.length);
   if (o.ifNot === version) {
@@ -841,6 +842,8 @@ export async function readLifeConversation(
       ? {}
       : { nextEntries: { beforeId: nextEntryId, before: to } }),
     items: shownItems,
+    // The first page's alone, for every page his phone holds: the entries whose question he can still tap.
+    ...(o.before === undefined ? { openQuestions } : {}),
     opening: shownOpening,
     ...(promptSuggestion ? { promptSuggestion } : {}),
     askJoinGapMs: ASK_JOIN_GAP_MS,

@@ -1,6 +1,7 @@
 package com.ericedouard.life.pairing
 
 import android.app.Activity
+import android.content.pm.PackageManager
 import android.widget.Toast
 import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.Composable
@@ -21,6 +22,10 @@ fun PairingRoute(store: PairingStore, model: PairingModel, offer: (String) -> Bo
 
 /** Google's scanner, open again after a code that is not Life's. */
 private fun scan(activity: Activity, model: PairingModel, offer: (String) -> Boolean) {
+    if (isPlayServicesOff(activity)) {
+        model.problem = NO_SCANNER
+        return
+    }
     val options = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
     GmsBarcodeScanning.getClient(activity, options).startScan()
         .addOnSuccessListener { code ->
@@ -29,5 +34,14 @@ private fun scan(activity: Activity, model: PairingModel, offer: (String) -> Boo
             Toast.makeText(activity, model.problem, Toast.LENGTH_SHORT).show()
             scan(activity, model, offer)
         }
-        .addOnFailureListener { model.problem = "The scanner did not open. Point your phone’s camera app at the code, or paste the pairing link." }
+        .addOnFailureListener { model.problem = NO_SCANNER }
+}
+
+private const val NO_SCANNER = "The scanner did not open. Point your phone’s camera app at the code, or paste the pairing link."
+
+/** Installed but switched off: Google's scanner then waits for them for good and says nothing. Missing, it fails by itself. */
+private fun isPlayServicesOff(activity: Activity) = try {
+    !activity.packageManager.getApplicationInfo("com.google.android.gms", 0).enabled
+} catch (_: PackageManager.NameNotFoundException) {
+    false
 }

@@ -254,6 +254,7 @@ final class LifeStore {
             cards.syncInbox(value)
             thread.seedCachedHistoryCursor(from: value)
             thread.setPromptSuggestion(value.promptSuggestion)
+            thread.setOpenQuestions(value.openQuestions)
         }
         thread.refreshConversation = { [weak self] in await self?.refreshItems() }
         thread.onSpokenWakeSettled = {
@@ -470,6 +471,7 @@ final class LifeStore {
             thread.adopt(read.entries)
             thread.setPromptSuggestion(read.promptSuggestion)
             publishHomeCards()
+            thread.setOpenQuestions(read.openQuestions)
             let open = Set(read.cards.compactMap(\.openPushId))
             // Nor does any read while he is out of the app: an answer from a notification or the widget reads the cards
             // too, and he hasn't seen its result.

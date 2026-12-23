@@ -8,6 +8,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 
+import { questionAskKeyOf } from "../../agent-service-reads/open-questions";
 import { MIN } from "../../core/clock";
 import { OUTPUTS } from "../../core/outputs";
 import { ARTIFACTS_DIR } from "../../core/paths";
@@ -124,9 +125,10 @@ const mainOf = (t: TestAgentService): string =>
 const asked = async <T>(
   t: TestAgentService,
   words: string,
-  act: (main: string) => Promise<T>
+  act: (main: string) => Promise<T>,
+  key = words
 ): Promise<T> => {
-  const end = askLife(t.agentService, { key: words, words }, () => undefined);
+  const end = askLife(t.agentService, { key, words }, () => undefined);
   await flush();
   const done = await act(mainOf(t));
   const ref = t.fake.said.at(-1)?.ref ?? "";
@@ -140,10 +142,14 @@ const asked = async <T>(
 const handed = async (
   t: TestAgentService,
   agent: string,
-  said: string
+  said: string,
+  key = said
 ): Promise<string> => {
-  const answer = await asked(t, said, (main) =>
-    call(t, main, "forward_owner_ask_to_agent", { agent, said })
+  const answer = await asked(
+    t,
+    said,
+    (main) => call(t, main, "forward_owner_ask_to_agent", { agent, said }),
+    key
   );
   await receiveSpokenAndForwardedOwnerAsks(t.agentService);
   await wakeDue(t.agentService);
@@ -273,6 +279,27 @@ test("a worker publishes on an ask the main session handed it, and on nothing el
   expect(await call(t, worker, "take_down_web_page", args)).toContain(
     '"isPublic":false'
   );
+});
+
+/** Regression case `tapped-answer-handed-on-publishes`: a tap on Life's question, handed to a worker, put a page online. */
+test("a tapped answer handed to a worker neither publishes nor takes down a page", async () => {
+  const { t, worker } = opened();
+  const { artifactId } = draft("<p>game</p>");
+  const ask = await handed(
+    t,
+    worker,
+    "Yes, put it online",
+    questionAskKeyOf(1)
+  );
+  expect(await call(t, worker, "read_forwarded_owner_ask", { ask })).toContain(
+    "Yes, put it online"
+  );
+  for (const name of ["publish_web_page", "take_down_web_page"]) {
+    expect(await call(t, worker, name, { artifactId, ask })).toContain(
+      "Name in `ask`"
+    );
+  }
+  expect(existsSync(join(ARTIFACTS_DIR, "published.json"))).toBe(false);
 });
 
 test("a link that does not answer with this very page is never called live, and no address publishes nothing", async () => {

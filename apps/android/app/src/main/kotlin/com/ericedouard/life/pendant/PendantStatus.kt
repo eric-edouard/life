@@ -68,8 +68,6 @@ data class PendantStatus(
     /** Records on this phone and not yet on his computer. */
     val queued: Long = 0,
 ) {
-    val needsHim: Boolean get() = uploadError != null || syncing && (failure != null || link == PendantLink.BluetoothOff)
-
     fun after(state: LinkState, now: Long) = when (state) {
         LinkState.LetGo -> copy(link = PendantLink.Resting, apartSince = null, catchUp = null)
         LinkState.Waiting -> copy(link = PendantLink.Away, apartSince = apartSince ?: now, catchUp = null)

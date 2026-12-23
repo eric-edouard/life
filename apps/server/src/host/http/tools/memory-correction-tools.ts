@@ -136,7 +136,7 @@ export const DELETE_FROM_MEMORY = sharedWrite({
     // Only a deletion that stands leaves a receipt (a preview, or a `confirm` of another set, deletes nothing), kept
     // even when his list app then refuses removing its to-do items.
     await deleteFromMemoryAndTodoItems(
-      { ...request, said: caller.hisWords(request.said) },
+      { ...request, said: caller.hisWords(request.said, "consent") },
       deletionThreadReads,
       () => caller.acted({ kind: "done", what: "Deleted from your memory" })
     ),

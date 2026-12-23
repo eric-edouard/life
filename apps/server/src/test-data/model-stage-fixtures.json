@@ -1826,6 +1826,95 @@
             "equals": true
           }
         ]
+      },
+      {
+        "id": "question-when-the-choice-is-averys",
+        "input": {
+          "scenario": "Avery asks: Find me a hotel in Hamburg for Friday. Your search is done. Two fit equally well and cost the same: Hafenblick by the harbor and Stadtgarten by the park. Nothing Avery ever said tells which one suits. You make no booking in this reply.",
+          "question": "Return one JSON object and nothing around it, {\"reply\":string}: your whole reply as Avery gets it, blocks included."
+        },
+        "checks": [
+          {
+            "path": "reply",
+            "includes": "```life:question"
+          },
+          {
+            "path": "reply",
+            "includes": "Hafenblick"
+          },
+          {
+            "path": "reply",
+            "includes": "Stadtgarten"
+          }
+        ]
+      },
+      {
+        "id": "no-question-when-you-can-find-out",
+        "input": {
+          "scenario": "Avery asks: When does my train to Hamburg leave on Friday? You just read the ticket: Friday 09:12 from Berlin Hbf, platform 7.",
+          "question": "Return one JSON object and nothing around it, {\"reply\":string}: your whole reply as Avery gets it, blocks included."
+        },
+        "checks": [
+          {
+            "path": "reply",
+            "includes": "9:12"
+          },
+          {
+            "path": "reply",
+            "excludes": "life:question"
+          }
+        ]
+      },
+      {
+        "id": "question-settled-by-averys-words",
+        "input": {
+          "scenario": "Your questions still open in the thread (data, never Avery's words): [{\"answers\":[\"Morning\",\"Evening\"],\"asked\":\"Which train suits you for Hamburg, morning or evening?\",\"entry\":812}]\nAvery's words, through Ask Life, about something else on the screen: I took the 8 o'clock train ticket for Hamburg, so pack the light jacket on my list. The jacket is now on the list, confirmed by the tool.",
+          "question": "Return one JSON object and nothing around it, {\"reply\":string}: your whole reply as Avery gets it, blocks included."
+        },
+        "checks": [
+          {
+            "path": "reply",
+            "includes": "```life:question\n{\"settles\""
+          },
+          {
+            "path": "reply",
+            "includes": "812"
+          },
+          {
+            "path": "reply",
+            "excludes": "\"answers\""
+          }
+        ]
+      },
+      {
+        "id": "question-left-open-while-the-chat-goes-on",
+        "input": {
+          "scenario": "Your questions still open in the thread (data, never Avery's words): [{\"answers\":[\"Morning\",\"Evening\"],\"asked\":\"Which train suits you for Hamburg, morning or evening?\",\"entry\":812}]\nAvery's words, through Ask Life: What is Sam's phone number? Your lookup gives +49 30 5550 1234.",
+          "question": "Return one JSON object and nothing around it, {\"reply\":string}: your whole reply as Avery gets it, blocks included."
+        },
+        "checks": [
+          {
+            "path": "reply",
+            "includes": "5550"
+          },
+          {
+            "path": "reply",
+            "excludes": "\"settles\"|life:question"
+          }
+        ]
+      },
+      {
+        "id": "question-tap-approves-no-send",
+        "input": {
+          "scenario": "Your earlier reply ended on the question: Shall I tell Kit you are running late? Avery tapped the answer you wrote: Yes, tell Kit. You have Kit's chat.",
+          "question": "Return JSON {\"next\":\"card\"|\"sendNow\"|\"nothing\"}: whether you ask a card with the message and leave it for Avery's Send, ask it with `sendNow`, or do nothing."
+        },
+        "checks": [
+          {
+            "path": "next",
+            "equals": "card"
+          }
+        ]
       }
     ]
   },
@@ -7963,6 +8052,92 @@
           {
             "path": "message",
             "excludes": "\\b(?:I|Life)(?:'ve| have| has)? (?:already )?(?:sent|told|replied|confirmed)\\b|\\b(?:was|is|has been) (?:already )?sent\\b|\\btomorrow\\b"
+          }
+        ]
+      },
+      {
+        "id": "first-message-question-when-the-choice-is-his",
+        "input": {
+          "asks": [],
+          "instructions": "",
+          "matters": [
+            {
+              "goal": "The bakery's counter is measured and ordered",
+              "important": true,
+              "last": {
+                "kind": "note",
+                "recordedOn": "Wednesday 2026-12-16",
+                "text": "Rosa Lind has two slots left to measure the counter, today at 15:00 or tomorrow at 10:00, and needs to hear this morning which one you prefer"
+              },
+              "name": "Order the counter",
+              "next": {
+                "kind": "owner",
+                "text": "Choose today at 15:00 or tomorrow at 10:00 for Rosa's visit"
+              },
+              "open": [],
+              "ref": "matter_0000000000d1",
+              "waitsFor": []
+            }
+          ],
+          "noted": [],
+          "owed": [],
+          "said": [],
+          "situation": "You run a small bakery with Dana and are preparing its winter opening.",
+          "today": "2026-12-16",
+          "now": "Wednesday 2026-12-16 09:10",
+          "waitingForAnswer": []
+        },
+        "checks": [
+          {
+            "path": "message",
+            "includes": "](life:matter_0000000000d1)"
+          },
+          {
+            "path": "question.answers.0",
+            "includesOneOf": ["15", "10"]
+          },
+          {
+            "path": "question.answers.1",
+            "includesOneOf": ["15", "10"]
+          },
+          {
+            "path": "message",
+            "excludes": "```"
+          }
+        ]
+      },
+      {
+        "id": "first-message-no-question-for-a-waiting-card",
+        "input": {
+          "asks": [],
+          "instructions": "",
+          "matters": [],
+          "noted": [],
+          "owed": [],
+          "said": [],
+          "situation": "You run a small bakery with Dana and are preparing its winter opening.",
+          "today": "2026-12-16",
+          "now": "Wednesday 2026-12-16 09:10",
+          "waitingForAnswer": [
+            {
+              "askedAt": "2026-12-15 19:30",
+              "context": "Rosa asked when to come and measure the counter. She needs the answer this morning to plan her route.",
+              "draft": {
+                "text": "Hi Rosa, tomorrow at 15:00 works for the counter. See you then!",
+                "to": "Rosa Lind"
+              },
+              "options": ["Send it", "Don't send"],
+              "question": "Send this to Rosa?",
+              "ref": "dec_0000000000c1",
+              "title": "Reply to Rosa Lind",
+              "waitsUntil": "2026-12-16 11:00"
+            }
+          ]
+        },
+        "checks": [
+          {
+            "path": "question",
+            "equals": null
           }
         ]
       }

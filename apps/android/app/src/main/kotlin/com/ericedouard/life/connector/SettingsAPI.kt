@@ -26,7 +26,7 @@ suspend fun LifeAPI.readSettings(held: SettingsView? = null): SettingsView {
     }
 }
 
-/** Opens the setup page `step` on his computer. */
+/** Opens a setup step on his computer (`open_mac_setup_step`); only he finishes it there. */
 suspend fun LifeAPI.openComputerSetup(step: String) {
     call("open_mac_setup_step", buildJsonObject { put("step", step) })
 }
@@ -46,9 +46,9 @@ private suspend fun LifeAPI.changeSettings(values: Map<String, JsonElement>, con
     call("change_setting", arguments, isChange = true)
 }
 
-/** Opens a setup step on his computer (`open_mac_setup_step`); only he finishes it there. */
-suspend fun LifeAPI.openMacSetupStep(step: String) {
-    call("open_mac_setup_step", buildJsonObject { put("step", step) })
+/** Ends one pairing (`revoke_paired_app`), after his yes: its next call is refused. */
+suspend fun LifeAPI.revokePairedApp(client: String) {
+    call("revoke_paired_app", buildJsonObject { put("client", client); put("confirmed", true) }, isChange = true)
 }
 
 /** Puts his computer to sleep (`sleep_host`), after his yes: Life answers nothing until someone wakes it there. */
