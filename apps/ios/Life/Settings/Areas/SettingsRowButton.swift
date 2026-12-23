@@ -7,14 +7,14 @@ struct SettingsRowButton: View {
     var detail: String?
     /// What it is now needs him.
     var isFlagged = false
-    var network: String?
+    var tile: ProductTile?
     var id: String?
     let open: () -> Void
 
     var body: some View {
         Button(action: open) {
             HStack(spacing: Metrics.Spacing.m) {
-                if let network { NetworkMark(network: network, size: Metrics.Chat.headFace) }
+                tile
                 SettingsRowWords(title: title, detail: detail, isFlagged: isFlagged)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 RowValue()

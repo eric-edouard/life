@@ -1,5 +1,16 @@
-import { afterEach, beforeEach, describe, expect, it, test } from "bun:test";
-import { rmSync } from "node:fs";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  setSystemTime,
+  spyOn,
+  test,
+} from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { DAY, MIN } from "../../core/clock";
 import type { Deletions } from "../../memory/corrections/deletions";
@@ -13,6 +24,7 @@ import {
   fakePeople,
   isBridgedIdAfter,
 } from "../../test-data/messaging-fake";
+import * as voiceServerCall from "../../voice-server/voice-server-call";
 import { OWNER_CHANGES } from "../health/owner-changes";
 import type { ChatReadDeps, MessagingSource } from "./chat-fold";
 import { chatFoldReader } from "./chat-fold";
@@ -252,7 +264,9 @@ test("chat-read-applies-deletions (page): gone messages leave, cuts blank, a rep
   ]);
   expect(all.messages[2]?.text).not.toContain("Joe");
   expect(all.messages[1]?.replyTo).toStrictEqual({ gone: true, id: gone });
-  expect(all.messages[0]?.files.map((f) => f.name)).toStrictEqual(["b.jpg"]);
+  expect(all.messages[0]?.files.map((f) => f.part)).toStrictEqual([
+    { file: 1 },
+  ]);
   // A page whose rows are all deleted still gives a cursor that reaches the rows before.
   const first = await page({ chat: `chat:whatsapp|${WA}`, limit: 2 });
   const second = await page({
@@ -623,3 +637,110 @@ describe("draft approval on merged conversations", () => {
     ]);
   });
 });
+
+test("voice-note-state-says-why: still to come, heard with nothing said, never hearable, not on this Mac and too old are five states", async (): Promise<void> => {
+  const dir = mkdtempSync(join(tmpdir(), "voice-state-"));
+  const path = join(dir, "note.m4a");
+  writeFileSync(path, "not audio");
+  const missing = spyOn(voiceServerCall, "voiceServerMissing");
+  setSystemTime(NOW);
+  try {
+    const add = (n: number, sentAt: string, ref: string, file?: string) =>
+      wa.add(WA, {
+        at: sentAt,
+        files: [
+          { kind: "voice", mime: "audio/mp4", path: file, present: true, ref },
+        ],
+        id: waId(n),
+        kind: "voice",
+        sender: "+33600000001",
+        text: "",
+      });
+    add(1, new Date(NOW - 30 * DAY).toISOString(), "f-old", path);
+    add(2, at(2), "f-gone", join(dir, "gone.m4a"));
+    add(3, at(3), "f-broken", path);
+    add(4, at(4), "f-silent", path);
+    add(5, at(5), "f-new", path);
+    const readPage = chatPageReader(
+      chatFoldReader({
+        ...deps,
+        fileTexts: () =>
+          new Map([
+            ["f-broken", {}],
+            ["f-silent", { durationMs: 2000 }],
+          ]),
+      }),
+      callSources
+    );
+    const states = async () =>
+      (await readPage({ chat: `chat:whatsapp|${WA}` })).messages.map(
+        (m) => m.voice?.state
+      );
+    missing.mockReturnValue(undefined);
+    expect(await states()).toStrictEqual([
+      "pending",
+      "no_speech",
+      "failed",
+      "unavailable",
+      "not_transcribed",
+    ]);
+    // No voice server set up: nothing will hear it, so nothing says it is on its way.
+    missing.mockReturnValue("voice server not set up");
+    expect((await states())[0]).toBe("not_transcribed");
+  } finally {
+    setSystemTime();
+    missing.mockRestore();
+    rmSync(dir, { force: true, recursive: true });
+  }
+});
+
+test.skipIf(Bun.which("ffmpeg") === null)(
+  "media-size-and-length-on-the-page: a note's length before it is heard, a video's and photo's size, no media file name; a document keeps its name",
+  async (): Promise<void> => {
+    const dir = mkdtempSync(join(tmpdir(), "media-page-"));
+    try {
+      const make = (args: string[], out: string) =>
+        Bun.$`ffmpeg -loglevel error -f lavfi -i ${args} ${out}`.quiet();
+      const note = join(dir, "audioclip-1-2.mp4");
+      const video = join(dir, "clip.mp4");
+      const photo = join(dir, "photo.png");
+      await make(["sine=d=2"], note);
+      await make(["color=s=60x90:d=1"], video);
+      await Bun.$`ffmpeg -loglevel error -i ${video} -frames:v 1 ${photo}`.quiet();
+      const files = [
+        { kind: "voice", mime: "audio/mp4", path: note },
+        { kind: "video", mime: "video/mp4", path: video },
+        { kind: "photo", mime: "image/png", path: photo },
+        { kind: "file", mime: "application/pdf", path: join(dir, "a.pdf") },
+      ] as const;
+      for (const [n, f] of files.entries()) {
+        wa.add(WA, {
+          at: at(n),
+          files: [
+            { ...f, name: `name-${n}.bin`, present: true, ref: `f-media-${n}` },
+          ],
+          id: waId(n),
+          kind: f.kind,
+          sender: "+33600000001",
+          text: "",
+        });
+      }
+      const { messages } = await read()({ chat: `chat:whatsapp|${WA}` });
+      const [pdf, shownPhoto, shownVideo, shownNote] = messages;
+      expect(shownNote?.voice?.durationMs).toBeGreaterThan(1900);
+      expect(shownNote?.voice?.durationMs).toBeLessThan(2200);
+      for (const m of [shownVideo, shownPhoto]) {
+        expect(m?.files[0]).toMatchObject({ height: 90, width: 60 });
+      }
+      expect(messages.map((m) => m.files[0]?.name)).toStrictEqual([
+        "name-3.bin",
+        undefined,
+        undefined,
+        undefined,
+      ]);
+      expect(pdf?.files[0]?.width).toBeUndefined();
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  }
+);

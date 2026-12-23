@@ -3086,7 +3086,7 @@
       "count": 36
     },
     "typescript/no-unsafe-call": {
-      "count": 14
+      "count": 13
     },
     "typescript/no-unsafe-member-access": {
       "count": 62
@@ -7962,7 +7962,7 @@
       "count": 1
     },
     "typescript/strict-boolean-expressions": {
-      "count": 13
+      "count": 12
     }
   },
   "apps/server/src/sources/bridges/bridged-copy.ts": {
@@ -8557,13 +8557,13 @@
   },
   "apps/server/src/sources/whatsapp/whatsapp-chats.ts": {
     "typescript/consistent-return": {
-      "count": 2
+      "count": 1
     },
     "typescript/no-unsafe-type-assertion": {
       "count": 3
     },
     "typescript/strict-boolean-expressions": {
-      "count": 8
+      "count": 6
     }
   },
   "apps/server/src/sources/whatsapp/whatsapp-copy.test.ts": {

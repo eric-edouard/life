@@ -139,7 +139,7 @@ export const isPhoneNumber = (name: string): boolean =>
   PHONE.test(name.replace(PHONE_MARKS, ""));
 
 /**
- * A bare phone number grouped to read ("+66878021106" gives "+66 87 802 1106"); any other name as it is.
+ * A bare phone number grouped to read ("+66800000000" gives "+66 80 000 0000"); any other name as it is.
  * ponytail: country code by ITU length and the rest as (n-7) 3 4, not each country's own grouping; a phone library
  * when a number reads wrong.
  */
@@ -477,6 +477,16 @@ export const EXPORT_ROW = "m.eventId like 'export:%'";
 export const EXPORT_ROW_ID = "m.id like 'export:%'";
 
 /**
+ * A message version's own words (`text`) as SQL, from a Matrix-shaped archive: empty when they are only the name of one
+ * of its files (`files`, the JSON its bridge's event gave). A Matrix file sent with no caption carries its name as its
+ * text; a caption beside a name differs from it. Applied at read: the archive keeps the event's text. The files are as
+ * `JSON.stringify` wrote them, so the name's own field is looked for as written, with no subquery per row: a quote
+ * inside a value is escaped there, so nothing else can match.
+ */
+export const wordsSqlOf = (text: string, files: string): string =>
+  `case when instr(${files}, '"fileName":' || json_quote(${text})) > 0 then '' else ${text} end`;
+
+/**
  * From a Matrix-shaped archive (alias `m`): of each message's versions, the one `read` shows, the latest with a text or
  * not deleted (a photo has no text), with its latest files (`f`). Every reader of a shown message builds on it (`read`'s
  * `LATEST_VERSIONS`, Messaging's page): his cuts are offsets into this text, so a page and `read` must agree on it.
@@ -516,7 +526,7 @@ export const latestVersionsOf = (chatFilter?: string): string => {
     from touched t cross join messages m on m.chat = t.chat and m.eventId = t.eventId
     where (m.text <> '' or not m.deleted)
   )
-  select m.id, m.chat, m.chatName, m.sender, m.fromMe, m.at, m.type, m.text, lf.files,
+  select m.id, m.chat, m.chatName, m.sender, m.fromMe, m.at, m.type, ${wordsSqlOf("m.text", "lf.files")} as text, lf.files,
     (hd.chat is not null) as deleted
   from ranked m
   left join latest_files lf on lf.chat = m.chat and lf.eventId = m.eventId and lf.n = 1

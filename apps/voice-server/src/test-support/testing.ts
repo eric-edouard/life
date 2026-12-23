@@ -283,39 +283,17 @@ export function fakeMai() {
 // /embed-ranges, `cut` says what each range holds (null: unusable), and `ranges` records every call.
 // /transcribe answers `heard` (500 while `failing`, a 200 cut off mid-body while `cutOff`), after
 // `meanwhile` settles; `blocks` counts its calls.
-const LOCAL_CODES = new Set(["en", "fr", "de", "es", "it", "pt"]);
-
-const inferDictateLanguage = (
-  override: string | undefined,
-  heard: Heard
-): string | undefined => {
-  if (override !== undefined) {
-    return override;
-  }
-  if (heard.turns.length === 0) {
-    return "und";
-  }
-  const unsupported = heard.turns.find(
-    (t) => typeof t.language === "string" && !LOCAL_CODES.has(t.language)
-  );
-  if (typeof unsupported?.language === "string") {
-    return unsupported.language;
-  }
-  const firstJudged = heard.turns.find((t) => typeof t.language === "string");
-  return typeof firstJudged?.language === "string"
-    ? firstJudged.language
-    : undefined;
-};
-
+// One language per turn: the service judges each phrase, and sound left without words (its own contract test has both).
 const handleDictate = (
   fake: {
     blocks: number;
     dictates: number;
-    dictateLanguage: string | undefined;
     failing: boolean;
     heard: Heard;
     meanwhile: () => void;
     previews: boolean[];
+    /** Each /dictate's `X-Resumable`. */
+    resumables: boolean[];
     priorities: string[];
   },
   req: Request
@@ -324,17 +302,21 @@ const handleDictate = (
   fake.dictates += 1;
   const isPreview = req.headers.get("X-Preview") === "1";
   fake.previews.push(isPreview);
+  fake.resumables.push(req.headers.get("X-Resumable") === "1");
   fake.priorities.push(req.headers.get("X-Priority") ?? "ordinary");
   fake.meanwhile();
   if (fake.failing) {
     return new Response("RuntimeError", { status: 500 });
   }
-  const inferredLang = isPreview
-    ? undefined
-    : inferDictateLanguage(fake.dictateLanguage, fake.heard);
   return Response.json({
     durationSeconds: fake.heard.durationSeconds,
-    language: inferredLang,
+    languages: isPreview
+      ? []
+      : fake.heard.turns.length > 0
+        ? fake.heard.turns.flatMap((t) =>
+            t.language === null ? [] : [t.language]
+          )
+        : ["und"],
     models: fake.heard.models,
     words: fake.heard.words,
   });
@@ -344,8 +326,9 @@ export function fakeSpeechService() {
   const fake: {
     blocks: number;
     dictates: number;
-    dictateLanguage: string | undefined;
     previews: boolean[];
+    /** Each /dictate's `X-Resumable`. */
+    resumables: boolean[];
     busy: boolean;
     cutOff: boolean;
     failing: boolean;
@@ -362,8 +345,8 @@ export function fakeSpeechService() {
   } = {
     blocks: 0,
     dictates: 0,
-    dictateLanguage: undefined,
     previews: [],
+    resumables: [],
     busy: false,
     cut: ([from, to]) => ({
       durationSeconds: to - from,

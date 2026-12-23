@@ -37,6 +37,7 @@
       "picture": {
         "stack": ["p_ben", "p_cleo"]
       },
+      "reaction": null,
       "ref": "chat:whatsapp|120360000000000001@g.us",
       "source": "whatsapp",
       "unread": 0,
@@ -101,5 +102,5 @@
     "translateInto": "en"
   },
   "unreadChats": 1,
-  "version": "v_783d34471c7a"
+  "version": "v_670c9179ec95"
 }

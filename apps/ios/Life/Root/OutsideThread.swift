@@ -25,9 +25,9 @@ enum OutsideThread {
     case settingInfo(Setting.Info)
     /// Over Settings: one setting, or a few read as one, changed in place.
     case settingDetail(SettingDetail)
-    /// Over Computer: putting it to sleep, `slept` once it went; its backup; its updates.
+    /// Over Computer: putting it to sleep, `slept` once it went; its backup; its updates; setting up Unlock.
     case computerSleepNow(slept: () -> Void)
-    case computerBackup, computerUpdates
+    case computerBackup, computerUpdates, computerUnlock
     /// Over AI usage: an account, a saved reset, a limit, a model (`AISheetView`).
     case aiSheet(AISheet)
     /// An exception or an instruction in his own words, read, changed or added.
@@ -129,7 +129,8 @@ extension OutsideThread: TabbedPage {
     var isFieldPage: Bool {
         switch self {
         case .file, .artifact, .pendant, .settings, .settingsPage, .settingDetail, .aiSheet, .ownWords, .settingsAsk,
-            .privacySheet, .computerSleepNow, .computerBackup, .computerUpdates, .notificationWording, .textPart:
+            .privacySheet, .computerSleepNow, .computerBackup, .computerUpdates, .computerUnlock, .notificationWording,
+            .textPart:
             false
         default: true
         }
@@ -204,6 +205,7 @@ extension OutsideThread: TabbedPage {
     var topField: OutsideThread? { pages.topField }
 
     func isTopLayer(_ page: UUID?, in tab: AppTab) -> Bool { pages.isTopLayer(page, in: tab) }
+    func isUncovered(_ path: SettingsPath) -> Bool { pages.isUncovered(path) }
     /// The chat in front of him, nothing over it.
     var chatInFront: ChatPageTarget? {
         guard let top = messagingPath.last, isTopLayer(top.id, in: .messaging), case .chatPage(let shown) = top.what
@@ -405,6 +407,7 @@ private struct ModalLevel: ViewModifier {
         case .computerSleepNow(let slept): ComputerSleepSheet(slept: slept) { door.closeModal(from: level) }
         case .computerBackup: BackupSheet { door.closeModal(from: level) }
         case .computerUpdates: UpdatesSheet { door.closeModal(from: level) }
+        case .computerUnlock: UnlockSheet { door.closeModal(from: level) }
         case .aiSheet(let sheet): AISheetView(sheet: sheet) { door.closeModal(from: level) }
         case .ownWords(let own): OwnWordsSheet(own: own) { door.closeModal(from: level) }
         case .privacySheet(let sheet): PrivacySheetView(sheet: sheet) { door.closeModal(from: level) }

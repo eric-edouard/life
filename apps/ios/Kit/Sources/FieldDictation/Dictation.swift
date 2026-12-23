@@ -68,9 +68,8 @@ public final class Dictation {
     public internal(set) var preview = ""
     /// Whether the active dictation mode and target provide live streaming preview text.
     public var hasLivePreview: Bool = false
-    var previewEvery: Duration = .milliseconds(450)
+    var previewEvery: Duration = .milliseconds(300)
     var previewing: Task<Void, Never>?
-    var hearingPreview: Bool = false
     var target = ServerClient.DictationTarget.field
     /// The run's loudness, 0 to 1, one per `sampleEvery`, newest last; `sampledAt` is the newest's time.
     public internal(set) var levels: [Double] = []
@@ -139,7 +138,6 @@ public final class Dictation {
             problem = .refused
             return
         }
-        hearingPreview = false
         phase = .starting
         // The recording holds this: weak, so a field that went away isn't kept by its microphone.
         let ended: @MainActor () -> Void = { [weak self] in
@@ -189,8 +187,9 @@ public final class Dictation {
         guard phase == .starting || phase == .listening else { return }
         let current = run
         phase = .writing
-        // Stop capture immediately; let an already submitted non-local preview finish before sending the final.
-        if isLocal || !hearingPreview { previewing?.cancel(); previewing = nil }
+        // Nobody reads a preview once he stopped: the final goes at once, and the Mac drops one it hasn't begun.
+        previewing?.cancel()
+        previewing = nil
         sampling?.cancel()
         let starting = starting
         writing = Task {
@@ -256,7 +255,6 @@ public final class Dictation {
     private func stopTasks() {
         previewing?.cancel()
         previewing = nil
-        hearingPreview = false
         preview = ""
         guard phase != .rest else { return }
         run += 1
@@ -309,19 +307,8 @@ public final class Dictation {
         guard run == current, !Task.isCancelled else { return }
         let words = words
         let localRun: Bool = isLocal
-        let pending = previewing
         do {
-            let text = try await bounded {
-                if let pending {
-                    await withTaskCancellationHandler {
-                        await pending.value
-                    } onCancel: {
-                        pending.cancel()
-                    }
-                }
-                try Task.checkCancellation()
-                return try await words(audio)
-            }
+            let text = try await bounded { try await words(audio) }
             guard run == current, !Task.isCancelled else { return }
             land(text, audio: audio, isLocal: localRun, isRetry: isRetry)
         } catch {

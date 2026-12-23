@@ -192,7 +192,7 @@ export function messagingToolsOf(
       run: (a, { isHisPhone }) => readList(a, isHisPhone === true),
       says: [
         "His chats on every app but mail, as Messaging lists them.",
-        "His chats on every messaging app but mail, newest first (pinned first), as the Messaging tab lists them: each row's last message, unread, marks and open draft; `networkReach` per app; `filters`, what he wants kept out of the list in his own words, with how many each keeps out (`caught`) and has still to read (`toRead`); `filter`, an id, lists those, each with `why`. `merged`: one row per person. Paged by `earlier`. With no messaging source on: no chats.",
+        "His chats on every messaging app but mail, newest first (pinned first), as the Messaging tab lists them: each row's last message, unread, marks and open draft, and `reaction`, the newest someone put on a message of his since; `networkReach` per app; `filters`, what he wants kept out of the list in his own words, with how many each keeps out (`caught`) and has still to read (`toRead`); `filter`, an id, lists those, each with `why`. `merged`: one row per person. Paged by `earlier`. With no messaging source on: no chats.",
       ],
       surfaces: ["connector"],
     }),

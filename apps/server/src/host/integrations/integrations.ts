@@ -210,9 +210,9 @@ export function isDoneOf(
       return reads.fullDiskAccess === "done";
     }
     case "sign_in": {
-      // Google is done once one of his accounts still works; Claude's is the engine check's (`isEngineDoneOf`).
+      // Google is done once one of his accounts still works, or couldn't be tried; Claude's is the engine check's (`isEngineDoneOf`).
       return r.with === "google"
-        ? reads.google?.some((a) => a.valid) === true
+        ? reads.google?.some((a) => a.valid || a.isUnchecked === true) === true
         : r.with !== "network" || reads.bridges.get(name)?.signedIn !== false;
     }
     case "key": {

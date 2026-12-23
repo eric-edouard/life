@@ -77,7 +77,7 @@ const sharedSteps: Record<string, string[]> = {
 
 const xcodebuild = phoneBuildCommand();
 // The phone and Life.app build on a Mac only, and only when a branch touches them or what they
-// read; otherwise the gate says it skipped them. The Android app is parked: its own gradle build, outside the gate.
+// read; otherwise the gate says it skipped them. Android has its own run: `.github/workflows/android.yml`.
 const macSteps: Record<
   (typeof SWIFT_SERIAL)[number] | "swift format",
   string[]

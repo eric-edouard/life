@@ -67,6 +67,8 @@ export interface SettingDefinition {
   /** Unset runs a default Life works out (a provider, a path, a chain), not off: its reset can widen what leaves. */
   hasLiveDefault?: boolean;
   info: SettingInfo;
+  /** Drawn elsewhere (the setup steps): it changes like any setting, and no list of settings shows it. */
+  isUnlisted?: boolean;
   kept?: Kept;
   /** Its settings.json path; also its screen link, `settings/<key>`. */
   key: string;
@@ -205,6 +207,7 @@ const Row = z
         what: z.string().min(1),
       })
       .strict(),
+    isUnlisted: z.literal(true).optional(),
     kept: z
       .union([
         z

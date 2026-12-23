@@ -2,7 +2,8 @@ import { join } from "node:path";
 
 import type { StoreShape } from "../../core/sqlite";
 import { withReadOnlyDb } from "../../core/sqlite";
-import { ARCHIVE, archiveDb } from "../archive/archived";
+import type { ChatSummary } from "../../wire/chat-message";
+import { ARCHIVE, archiveDb, archivedMessageId } from "../archive/archived";
 import { eachField, fieldsOf } from "../formats/protobuf";
 import {
   BRIDGES,
@@ -15,6 +16,7 @@ import {
   readWhatsappLidPhones,
   readWhatsappPortals,
   whatsappChatKeyOf,
+  whatsappChatKeysOf,
   whatsappGhostJidOf,
   senderOf,
   WHATSAPP_READER_SHAPE,
@@ -206,6 +208,51 @@ export function readWhatsappReactions(
     undefined,
     { shape: WHATSAPP_REACTIONS_SHAPE, store: "whatsapp-reactions" }
   );
+}
+
+/**
+ * `summaries` with the reactions to him that came after each one's last message and still stand, newest first: one read
+ * for them all. The bridge is bounded by the reaction's own instant, Desktop's store by its target's.
+ */
+export function withWhatsappReactionsToHim(
+  summaries: Omit<ChatSummary, "reactionsToHim">[],
+  whatsapp: string | undefined,
+  { archive = ARCHIVE, bridges = BRIDGES } = {}
+): ChatSummary[] {
+  const lids = readWhatsappLidPhones(bridges, whatsapp);
+  const sender = senderOf(lids);
+  const since = Math.min(...summaries.map((s) => Date.parse(s.last.at)));
+  const byChat = Map.groupBy(
+    summaries.length === 0
+      ? []
+      : readWhatsappReactions(
+          whatsapp,
+          {
+            chats: summaries.flatMap((s) =>
+              whatsappChatKeysOf(s.chat, bridges, whatsapp)
+            ),
+            since: new Date(since),
+          },
+          { archive, bridges }
+        ).filter((m) => m.onSender === "me"),
+    (m) => whatsappChatKeyOf(m.chat, lids)
+  );
+  return summaries.map((s) => ({
+    ...s,
+    reactionsToHim: (byChat.get(s.chat) ?? [])
+      .flatMap((m) =>
+        m.reactions
+          .filter((r) => !r.fromMe && r.at > s.last.at)
+          .map((r) => ({
+            at: r.at,
+            key: r.key,
+            on: archivedMessageId("whatsapp", m.chat, m.onId),
+            sender: sender(r.sender),
+            senderName: null,
+          }))
+      )
+      .sort((a, b) => b.at.localeCompare(a.at)),
+  }));
 }
 
 /** A native reaction ref includes its archived target and instant; its own stanza is not in messages. */

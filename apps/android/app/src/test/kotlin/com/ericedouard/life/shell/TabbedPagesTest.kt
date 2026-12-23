@@ -1,0 +1,123 @@
+package com.ericedouard.life.shell
+
+import androidx.compose.runtime.Composable
+import com.ericedouard.life.App
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+/** The iPhone's `TabbedPagesTests` and `LaunchTabTests`, for what Android has: every page pushed, no modal. */
+class TabbedPagesTest {
+    private data class Fake(val name: String, override val tab: Tab? = null) : Page {
+        @Composable override fun Content(app: App) = Unit
+    }
+
+    private val chat = Fake("chat", Tab.Messaging)
+    private val pages = TabbedPages()
+    private fun open(tab: Tab) = pages.stack(tab).mapNotNull { (it.page as Fake?)?.name }
+
+    @Test fun eachTabKeepsItsOwnPagesAndEveryClosePathDropsWhatItNames() {
+        pages.open(Fake("card"))
+        pages.open(chat)
+        assertEquals(Tab.Messaging, pages.selected)
+        assertEquals(listOf("card"), open(Tab.Life))
+        // A page opened from the chat is Messaging's.
+        pages.open(Fake("file"))
+        assertEquals(listOf("chat", "file"), open(Tab.Messaging))
+        // A link into Life keeps Messaging's pages and replaces Life's.
+        pages.replace(Fake("linked"))
+        assertEquals(Tab.Life, pages.selected)
+        assertEquals(listOf("linked"), open(Tab.Life))
+        assertEquals(listOf("chat", "file"), open(Tab.Messaging))
+        pages.closeAll()
+        assertEquals(Tab.Life, pages.selected)
+        Tab.entries.forEach { assertEquals(emptyList<String>(), open(it)) }
+    }
+
+    @Test fun aSecondTapOnTheTabHeIsOnClosesItsPages() {
+        pages.open(Fake("card"))
+        pages.tap(Tab.Inbox)
+        assertEquals(listOf("card"), open(Tab.Life))
+        pages.tap(Tab.Life)
+        assertEquals(listOf("card"), open(Tab.Life))
+        pages.tap(Tab.Life)
+        assertEquals(emptyList<String>(), open(Tab.Life))
+    }
+
+    @Test fun backClosesThePageOnTopThenComesBackToLife() {
+        pages.tap(Tab.Inbox)
+        pages.open(Fake("card"))
+        pages.back()
+        assertEquals(Tab.Inbox, pages.selected)
+        assertEquals(null, pages.top.page)
+        pages.back()
+        assertEquals(Tab.Life, pages.selected)
+    }
+
+    @Test fun aDoubleTapOpensAPageOnceAndTheSamePageOpenedLaterIsAnother() {
+        pages.open(Fake("card"))
+        val first = pages.top.id
+        pages.open(Fake("card"))
+        assertEquals(first, pages.top.id)
+        pages.back()
+        pages.open(Fake("card"))
+        assertEquals(1, open(Tab.Life).size)
+        assertEquals(false, first == pages.top.id)
+    }
+
+    @Test fun afterFiveMinutesAwayHeIsBackOnLifeUnlessALinkChoseATab() {
+        pages.tap(Tab.Messaging)
+        // Never away: nothing moves.
+        pages.cameBack(0)
+        assertEquals(Tab.Messaging, pages.selected)
+        pages.wentAway(0)
+        pages.cameBack(AWAY_LIMIT_MILLIS - 1)
+        assertEquals(Tab.Messaging, pages.selected)
+        pages.wentAway(0)
+        pages.cameBack(AWAY_LIMIT_MILLIS)
+        assertEquals(Tab.Life, pages.selected)
+        // The system delivers a link before the app is back in front.
+        pages.wentAway(0)
+        pages.replace(chat)
+        pages.cameBack(AWAY_LIMIT_MILLIS * 2)
+        assertEquals(Tab.Messaging, pages.selected)
+        // A tab he tapped before he left is no link.
+        pages.tap(Tab.Messaging)
+        pages.wentAway(0)
+        pages.cameBack(AWAY_LIMIT_MILLIS * 2)
+        assertEquals(Tab.Life, pages.selected)
+    }
+
+    /** What the thread shows counts as told only while he has it before him (`ToldStore`). */
+    @Test fun onlyTheThreadItselfIsInFront() {
+        assertEquals(true, pages.isThreadInFront)
+        pages.open(Fake("card"))
+        assertEquals(false, pages.isThreadInFront)
+        pages.back()
+        assertEquals(true, pages.isThreadInFront)
+        for (tab in listOf(Tab.Inbox, Tab.Messaging)) {
+            pages.tap(tab)
+            assertEquals(false, pages.isThreadInFront)
+        }
+        pages.back()
+        assertEquals(true, pages.isThreadInFront)
+        pages.wentAway(0)
+        assertEquals(false, pages.isThreadInFront)
+        pages.cameBack(1)
+        assertEquals(true, pages.isThreadInFront)
+    }
+
+    /** A tap on a notification: the thread, whatever he left open over it or beside it. */
+    @Test fun theThreadsLinkBringsTheThreadInFront() {
+        pages.open(Fake("card"))
+        pages.open(chat)
+        pages.wentAway(0)
+        assertEquals(LinkAction.Screen(ScreenLink.Thread), LinkAction.of(ScreenLink.THREAD_LINK))
+        pages.closeAll(Tab.Life)
+        pages.cameBack(1)
+        assertEquals(true, pages.isThreadInFront)
+        assertEquals(listOf("chat"), open(Tab.Messaging))
+    }
+
+    @Test fun aReadThatFailsIsTriedSoonerThenEveryThirtySeconds() =
+        assertEquals(listOf(30L, 1, 2, 4, 8, 16, 30, 30), (0..7).map { nextReadMillis(it) / 1_000 })
+}
