@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.ericedouard.life.App
+import com.ericedouard.life.signin.SavedLoginsPage
 import com.ericedouard.life.update.UpdatesPage
 import com.ericedouard.life.update.summary
 
@@ -16,8 +17,7 @@ val SettingsPath.isBuilt: Boolean
         is SettingsPath.Phone -> page != PhonePage.Diagnostics && page != PhonePage.PhoneBackup
         is SettingsPath.Privacy -> page != PrivacyPage.ConnectedApps
         is SettingsPath.ReconnectNetwork, SettingsPath.Agents, SettingsPath.ChatFilters,
-        SettingsPath.History, SettingsPath.MessagingNetworks, SettingsPath.OwnerVoice,
-        SettingsPath.Vault -> false
+        SettingsPath.History, SettingsPath.MessagingNetworks, SettingsPath.OwnerVoice -> false
         else -> true
     }
 
@@ -49,6 +49,7 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
     SettingsPath.ComputerSetup ->
         SettingsFrame(app, "Computer setup", "These steps finish at the computer", SettingsAsk.of(SettingsArea.Computer)) { SetupRows(app, it) }
     SettingsPath.Updates -> UpdatesPage(app)
+    SettingsPath.Vault -> SavedLoginsPage(app)
     SettingsPath.Phone(PhonePage.Connection) -> ConnectionContent(app)
     SettingsPath.Phone(PhonePage.Permissions) -> PermissionsContent(app)
     SettingsPath.TextAndSpacing -> TextAndSpacingContent(app)
@@ -117,8 +118,9 @@ internal fun AreaRows(app: App, view: SettingsView, area: SettingsArea) {
         }
         SettingsArea.Interruptions -> lines(SettingsMap.INTERRUPTION_LEVEL)
         SettingsArea.Automation -> view.automation?.title?.let { Said("Now: $it", isLarge = true) }
-        SettingsArea.Privacy -> PrivacyPage.entries.forEach {
-            if (SettingsPath.Privacy(it).isBuilt) SettingsRow(app, SettingsPath.Privacy(it), it.title)
+        SettingsArea.Privacy -> {
+            PrivacyPage.entries.forEach { if (SettingsPath.Privacy(it).isBuilt) SettingsRow(app, SettingsPath.Privacy(it), it.title) }
+            SettingsRow(app, SettingsPath.Vault, "Saved logins", "1Password")
         }
         SettingsArea.AiUsage -> {
             page(SettingsPath.Ai(AiPage.Memory), AiPage.Memory.title, SettingsMap.MEMORY_AI)

@@ -25,7 +25,7 @@ import com.ericedouard.life.answers.SendTap
 import com.ericedouard.life.answers.answer
 import com.ericedouard.life.answers.canSend
 import com.ericedouard.life.answers.isHandOver
-import com.ericedouard.life.signin.SignInForm
+import com.ericedouard.life.signin.SignInPart
 import com.ericedouard.life.signin.SiteSignIns
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
@@ -96,12 +96,7 @@ fun RequestCard(ask: RequestThreadItem, answers: Answers, cardNow: () -> Request
         }
         fun label(option: Option) = if (option.outgoing && card.draft?.replacesMessage != null) "Approve edit" else option.label
         signIn?.let { (option, need) ->
-            // A card that changed under his form closes it: he sees the new one before he types.
-            val flow = flows[ask.ref]?.takeIf { it.isBusy || it.isSignedIn || it.cardVersion == card.cardVersion }
-            if (flow != null) SignInForm(ask.ref, need, flow, signIns, isOutOfReach, refresh)
-            else if (!isOutOfReach) {
-                Pill(option.label, primary = recommended == null, Modifier.fillMaxWidth()) { signIns.open(card) }
-            }
+            SignInPart(card, option, need, flows[ask.ref], signIns, isOutOfReach, isPick = recommended == null, refresh)
         }
         recommended?.let { Pill(label(it), primary = true, Modifier.fillMaxWidth()) { tap(it) } }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

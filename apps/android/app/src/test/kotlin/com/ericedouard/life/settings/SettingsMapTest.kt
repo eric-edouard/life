@@ -171,7 +171,7 @@ class SettingsMapTest {
         fun titles(words: String) = SettingsFind.matching(words, view).map { it.title }
         assertTrue("New to-dos" in titles("to-dos i mention"))
         assertTrue("Saved logins" in titles("1password"))
-        assertFalse("found, and said not to be on Android yet", SettingsFind.matching("1password", view).single().isBuilt)
+        assertTrue("found, and its page is there", SettingsFind.matching("1password", view).single().isBuilt)
         assertTrue("Developer settings are found hidden or not", "Hey Life sensitivity" in titles("sensitivity"))
         val all = SettingsFind.all(view, withDeveloper = false)
         assertFalse(all.any { it.detail == "Developer" })

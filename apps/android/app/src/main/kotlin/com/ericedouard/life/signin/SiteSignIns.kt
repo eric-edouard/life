@@ -3,11 +3,17 @@ package com.ericedouard.life.signin
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
+import com.ericedouard.life.connector.OnePasswordMatch
+import com.ericedouard.life.connector.OnePasswordMatches
 import com.ericedouard.life.connector.SiteSignInAnswer
 import com.ericedouard.life.connector.SiteSignInAnswer.Outcome
 import com.ericedouard.life.connector.enterSignInCode
 import com.ericedouard.life.connector.signIn
+import com.ericedouard.life.connector.signInMatches
+import com.ericedouard.life.connector.signInWithOnePassword
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -59,6 +65,23 @@ class SiteSignIns(
 
     fun enterCode(ref: String, code: String) {
         take(ref) { enterSignInCode(ref, code) }
+    }
+
+    /** His tap on one of 1Password's logins for the card. */
+    fun signInWith(card: RequestForOwner, match: OnePasswordMatch) {
+        open(card)
+        take(card.ref) { signInWithOnePassword(card.ref, it.cardVersion, match) }
+    }
+
+    /** 1Password's logins for the card, kept by whoever drew them and nowhere else; null when not paired. */
+    suspend fun matches(ref: String, refresh: Boolean): OnePasswordMatches? = pairing()?.let {
+        try {
+            life(it).signInMatches(ref, refresh)
+        } catch (e: LifeError) {
+            // Stopped here, as he left the card.
+            currentCoroutineContext().ensureActive()
+            OnePasswordMatches(error = e.reason)
+        }
     }
 
     private fun take(ref: String, step: suspend LifeAPI.(Flow) -> SiteSignInAnswer) {
