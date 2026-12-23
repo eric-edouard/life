@@ -94,3 +94,18 @@ private func at(_ day: Int, _ hour: Int, _ calendar: Calendar) throws -> Date {
     #expect(reminders.isAway("pendantFull", now: .now) && reminders.isAway("memoryAI", now: .now))
     #expect(reminders.back("access", now: .now) == .distantFuture && reminders.back("backup", now: .now) == nil)
 }
+
+@Test func aReminderSaysItsDay() throws {
+    let calendar = try calendar("Asia/Bangkok")
+    // 10 December 2026 is a Thursday.
+    let now = try at(10, 22, calendar)
+    func words(_ day: Int) throws -> String {
+        SettingsReminders.words(until: try at(day, 8, calendar), now: now, calendar: calendar)
+    }
+    #expect(try words(10) == "You’ll be reminded today")
+    #expect(try words(11) == "You’ll be reminded tomorrow")
+    #expect(try words(16) == "You’ll be reminded on Wednesday")
+    // The same weekday as today would read as today.
+    #expect(try words(17) == "You’ll be reminded on 17 December")
+    #expect(SettingsReminders.words(until: .distantFuture, now: now) == "You won’t be reminded")
+}

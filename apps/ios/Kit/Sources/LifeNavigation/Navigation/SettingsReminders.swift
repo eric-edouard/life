@@ -48,6 +48,22 @@ public struct SettingsReminders: Hashable, Sendable {
         isAway(id, now: now) ? rests[id]?.until ?? .distantFuture : nil
     }
 
+    /// "You’ll be reminded tomorrow", "on Wednesday", or the date from a week on, when a weekday would read as today.
+    public static func words(until back: Date, now: Date, calendar: Calendar = .current) -> String {
+        guard back != .distantFuture else { return "You won’t be reminded" }
+        let days =
+            calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: back)).day
+            ?? 0
+        var style = Date.FormatStyle(
+            locale: Locale(identifier: "en_GB"), calendar: calendar, timeZone: calendar.timeZone)
+        style = days < 7 ? style.weekday(.wide) : style.day().month(.wide)
+        return switch days {
+        case ...0: "You’ll be reminded today"
+        case 1: "You’ll be reminded tomorrow"
+        default: "You’ll be reminded on \(back.formatted(style))"
+        }
+    }
+
     /// Tomorrow and a week end once it is solved, so the next time says so at once. Never holds.
     /// - Parameter isKnown: whether what Life read now can tell of it.
     public mutating func forgetSolved(still: Set<String>, isKnown: (String) -> Bool) {

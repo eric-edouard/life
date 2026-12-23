@@ -232,11 +232,6 @@ struct SettingsWaitingSheet: View {
 struct SetupStepSheet: View {
     let opening: OutsideThread.SetupStepOpening
     let close: () -> Void
-    @Environment(LifeStore.self) private var life
-    @Environment(ReadStore<SettingsView>.self) private var settings
-    @Environment(OutsideThreadDoor.self) private var door
-    @State private var isLeaving = false
-    @State private var failure: String?
 
     var body: some View {
         VStack(spacing: Metrics.Spacing.s) {
@@ -245,41 +240,10 @@ struct SetupStepSheet: View {
             } else {
                 ComputerStepView(id: opening.id, isRepair: opening.isRepair, onDone: close)
             }
-            if let step = skippable {
-                Button("I don’t need this") { ask(step) }
-                    .buttonStyle(.pill(.quiet, isBusy: isLeaving))
-                    .disabled(isLeaving || life.isOutOfReach)
-                    .accessibilityIdentifier(AID.settingsSetupSkip)
-                SettingsFailure(text: failure)
-            }
+            if !opening.isRepair { SkipSetupStep(place: .computerStep(opening.id), onSkip: close) }
         }
         .sheetScroll { SheetHeader(close: close) }
         .fittedSheet()
-    }
-
-    /// Only before its window opens there, and only for what was never set up.
-    private var skippable: SetupStep? {
-        guard !opening.isRepair else { return nil }
-        return settings.value?.setupSteps?.first {
-            $0.macStep == opening.id && $0.state == .needed && $0.isSkippable
-        }
-    }
-
-    private func ask(_ step: SetupStep) {
-        if step.id == FinishStep.backup.rawValue {
-            door.confirmNoBackup(isStopped: false) { skip(step) }
-        } else {
-            skip(step)
-        }
-    }
-
-    private func skip(_ step: SetupStep) {
-        (isLeaving, failure) = (true, nil)
-        Task {
-            failure = await life.skip(step)
-            isLeaving = false
-            if failure == nil { close() }
-        }
     }
 }
 

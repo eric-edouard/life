@@ -35,14 +35,31 @@ public struct SetupProgress: Hashable, Sendable {
         let asked = steps.filter { !red.contains($0.id) && SetupStep.landing(of: $0.id, macStep: $0.macStep) != nil }
         return SetupProgress(
             done: asked.count { $0.state == .done || $0.state == .unknown && phone[$0.id] == true },
-            left: asked.filter {
-                [.needed, .waiting].contains($0.state) || $0.state == .unknown && phone[$0.id] == false
-            })
+            left: asked.filter { $0.state == .waiting || $0.isNeeded(phone: phone) })
     }
 }
 
 extension SetupStep {
     public var landing: SettingsFix.Landing? { Self.landing(of: id, macStep: macStep) }
+
+    /// Where "I don't need this" stands: the place that solves the step. Nil when Life can't do without it.
+    public var skipPlace: SettingsFix.Landing? {
+        guard isSkippable else { return nil }
+        // The interview is asked in the chat, which keeps no settings: the list of steps has it.
+        return landing == .interview ? .page(.computerSetup) : landing
+    }
+
+    /// Still to do, and not open on the computer now.
+    fileprivate func isNeeded(phone: [String: Bool]) -> Bool {
+        state == .needed || state == .unknown && phone[id] == false
+    }
+
+    /// The steps he can say no to at `place`, now.
+    public static func skippable(
+        at place: SettingsFix.Landing, in view: SettingsView?, phone: [String: Bool]
+    ) -> [SetupStep] {
+        (view?.setupSteps ?? []).filter { $0.skipPlace == place && $0.isNeeded(phone: phone) }
+    }
 }
 
 extension MacStep {

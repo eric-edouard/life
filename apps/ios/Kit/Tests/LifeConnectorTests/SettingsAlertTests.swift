@@ -251,13 +251,53 @@ private func everyStep() throws -> [String] {
     }
 }
 
-/// The setup steps' shared list as the server defines it (`SETUP_STEPS`), each with its computer step.
-@Test func everySetupStepLandsWhereItIsDone() throws {
+/// The server's own list (`SETUP_STEPS`): each id and whether Life can do without it.
+private func everySetupStep() throws -> [(id: String, isSkippable: Bool)] {
     var root = URL(filePath: #filePath)
     for _ in 0..<6 { root.deleteLastPathComponent() }
     let file = root.appending(path: "apps/server/src/wire/settings/setup-step-catalog.ts")
-    let ids = try String(contentsOf: file, encoding: .utf8)
-        .matches(of: /stepOf\(\s*"([a-z_]+)"/).map { String($0.output.1) }
+    let list = try String(contentsOf: file, encoding: .utf8).components(separatedBy: "  stepOf(").dropFirst()
+    return try list.map { text in
+        (String(try #require(text.firstMatch(of: /"([a-z_]+)"/)).output.1), !text.contains("isSkippable: false"))
+    }
+}
+
+@Test func everyStepHeCanDoWithoutSaysSoWhereItIsSolved() throws {
+    // The places that draw `SkipSetupStep`, beside each computer step's own sheet.
+    let drawn: [SettingsFix.Landing] = [
+        .page(.value("backfillFrom")), .page(.phone(.permissions)), .page(.ownerVoice), .page(.messagingNetworks),
+        .page(.computerSetup), .pairPendant,
+    ]
+    for (id, isSkippable) in try everySetupStep() {
+        let step = SetupStep(id: id, label: id, gain: "x", isSkippable: isSkippable)
+        #expect(isSkippable == (id != "ai"), "\(id)")
+        guard isSkippable else {
+            #expect(step.skipPlace == nil, "\(id) can be skipped")
+            continue
+        }
+        switch step.skipPlace {
+        case .computerStep: break
+        case .some(let place): #expect(drawn.contains(place), "\(id) has no place to skip from")
+        case nil: Issue.record("\(id) has no place to skip from")
+        }
+    }
+}
+
+@Test func onlyWhatIsStillNeededCanBeSkipped() throws {
+    func ids(_ state: String, phone: [String: Bool] = [:]) throws -> [String] {
+        SetupStep.skippable(
+            at: .page(.phone(.permissions)), in: try view(["health": state, "power": state]), phone: phone
+        ).map(\.id)
+    }
+    #expect(try ids("needed") == ["health"])
+    #expect(try ids("unknown", phone: ["health": false]) == ["health"])
+    #expect(try ids("unknown").isEmpty && ids("unknown", phone: ["health": true]).isEmpty)
+    for state in ["done", "skipped", "broken", "waiting", "working"] { #expect(try ids(state).isEmpty, "\(state)") }
+}
+
+/// The setup steps' shared list as the server defines it (`SETUP_STEPS`), each with its computer step.
+@Test func everySetupStepLandsWhereItIsDone() throws {
+    let ids = try everySetupStep().map(\.id)
     #expect(ids.count == 18)
     let steps = Set(try everyStep())
     for id in ids {

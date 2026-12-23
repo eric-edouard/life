@@ -117,7 +117,7 @@ struct RemindAgain: View {
         // The soonest of them: this row stands for them all.
         if let back = away.compactMap({ reminders.back($0, now: .now) }).min() {
             SettingsFactRow(
-                title: back == .distantFuture ? "You won’t be reminded" : "Reminder \(back.moment)",
+                title: SettingsReminders.words(until: back, now: .now),
                 detail: about, isFlagged: false
             ) {
                 GlassKey(title: "Remind me", isDisabled: false) {
@@ -125,6 +125,56 @@ struct RemindAgain: View {
                 }
                 .accessibilityIdentifier(AID.settingsRemindAgain)
             }
+        }
+    }
+}
+
+/// "I don't need this", where a setup step is solved: each one still to do there that Life can do without, with Undo.
+struct SkipSetupStep: View {
+    let place: SettingsFix.Landing
+    var onSkip: () -> Void = { /* the row goes with its step */  }
+    @Environment(LifeStore.self) private var life: LifeStore?
+    @Environment(ReadStore<SettingsView>.self) private var settings: ReadStore<SettingsView>?
+    @Environment(OnboardingStore.self) private var onboarding: OnboardingStore?
+    @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
+    @State private var leaving: String?
+    @State private var failure: String?
+
+    var body: some View {
+        let steps = SetupStep.skippable(at: place, in: settings?.value, phone: onboarding?.setupFacts ?? [:])
+        if !steps.isEmpty {
+            VStack(spacing: Metrics.Spacing.m) {
+                ForEach(steps) { step in
+                    // A page about more than the step says which one.
+                    if steps.count > 1 || place == .page(.computerSetup) {
+                        SettingsRowWords(title: step.label, detail: step.gain, isFlagged: false)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    Button("I don’t need this") { ask(step) }
+                        .buttonStyle(.pill(.quiet, isBusy: leaving == step.id))
+                        .disabled(leaving != nil || life?.isOutOfReach == true)
+                        .accessibilityLabel("I don’t need this: \(step.label)")
+                        .accessibilityIdentifier(AID.settingsSetupSkip)
+                }
+                SettingsFailure(text: failure)
+            }
+        }
+    }
+
+    private func ask(_ step: SetupStep) {
+        if step.id == FinishStep.backup.rawValue {
+            door?.confirmNoBackup(isStopped: false) { skip(step) }
+        } else {
+            skip(step)
+        }
+    }
+
+    private func skip(_ step: SetupStep) {
+        (leaving, failure) = (step.id, nil)
+        Task {
+            failure = await life?.skip(step)
+            leaving = nil
+            if failure == nil { onSkip() }
         }
     }
 }

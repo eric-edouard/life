@@ -256,6 +256,15 @@ private struct OwnerVoiceSetup: View {
             wakeReady,
             denied, failed
 
+        /// Nothing of his is being recorded or saved.
+        var isStill: Bool {
+            switch self {
+            case .prompt, .denied, .failed: true
+            case .checking, .starting, .recording, .stopping, .review, .saving, .ready, .enablingFeedback, .wakeReady:
+                false
+            }
+        }
+
         var reportName: String {
             switch self {
             case .checking: "checking"
@@ -342,6 +351,7 @@ private struct OwnerVoiceSetup: View {
                             }
                         }.buttonStyle(.pill(.quiet))
                     }
+                    if stage.isStill { SkipSetupStep(place: .page(.ownerVoice)) { dismiss() } }
                 }
             }
             .frame(maxWidth: .infinity)

@@ -29,6 +29,7 @@ struct ComputerSetupPage: View {
                 ComputerSteps(
                     steps: view.macSteps, isWindows: hostUpdates.status?.platform == .windows
                 ) { ComputerStepRow(step: $0) }
+                SkipSetupStep(place: .page(.computerSetup))
             } else {
                 ReadWait(state: settings[""])
             }
