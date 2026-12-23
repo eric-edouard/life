@@ -2821,7 +2821,7 @@
     "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change"
   },
   {
-    "after": ["sha256:c87e86126688578b"],
+    "after": ["sha256:706d2b705a2b2ace"],
     "before": ["sha256:d60ebc56be4b606b"],
     "key": "tool:read_life_calendar_appointment",
     "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change"
