@@ -14,6 +14,8 @@ export interface StageCase {
   checks?: {
     path: string;
     equals?: unknown;
+    /** A pattern the text must not hold, letter case aside. */
+    excludes?: string;
     includes?: string;
     oneOf?: unknown[];
   }[];

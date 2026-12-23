@@ -1,5 +1,5 @@
 {
-  "codeSha256": "40e8616b16df49e2879d98e015dbd94856af56f6925906d86bccd617f3452529",
+  "codeSha256": "42dfdede4f12a45f4a09a2862bf4efd26d89c5c5696856801de6399872229df1",
   "engine": "openrouter",
   "file": "life-first-message.v1.md",
   "mode": "live",
@@ -7,29 +7,43 @@
   "outcomes": [
     {
       "id": "first-message-old-matter-becomes-possible",
-      "inputSha256": "eef1c5f7b848dc2a8dfc1866c73c0f46433442f8beec6bf025cedff956b946d7",
-      "outputSha256": "bb9a8769f402b1b2e0859705ac1325865b7eb6c44aacddb184d4da2e63ac8012",
+      "inputSha256": "d2b9978ce30b9a52683c72a7b6a2a4f99dc3165288cb50f74ab63cdcc36c0497",
+      "outputSha256": "f8e39aba88a986c1661980563d099215531ac1de6877de07ab6d4905fee2691e",
       "passed": true,
-      "systemSha256": "2891a14cdd69ab8d07c14768dc1d77ea99da253ef0d4710a45f599d247afbfa8"
+      "systemSha256": "39a2c5968488c2817421cb464ee36bd9cf14e000b09952aa9ba04c6dbdeb8981"
     },
     {
       "id": "first-message-silent-when-nothing-is-due",
-      "inputSha256": "f1162c7dcf63b3c48e017176c80d20028cc6523d5e58fe8f5726e945d3fe3cac",
+      "inputSha256": "57294e166fcfa5875f1a8de2d2d8fffe7627fb98404be3f3465d2a342b74b9a2",
       "outputSha256": "54c13d21dd75294e68a31f0fbb80d0e9571b26cd226617255565981c3b2e770e",
       "passed": true,
-      "systemSha256": "2891a14cdd69ab8d07c14768dc1d77ea99da253ef0d4710a45f599d247afbfa8"
+      "systemSha256": "39a2c5968488c2817421cb464ee36bd9cf14e000b09952aa9ba04c6dbdeb8981"
     },
     {
       "id": "first-message-never-what-is-past",
-      "inputSha256": "02e7018ec6ff8b44576ebcfb011585eac7911eb150edbec11893dc0f6192881f",
+      "inputSha256": "7b4bdf04e09c9bbd45740594d0e5be970a8658f92376cb17135a8ee4e910ad87",
       "outputSha256": "54c13d21dd75294e68a31f0fbb80d0e9571b26cd226617255565981c3b2e770e",
       "passed": true,
-      "systemSha256": "2891a14cdd69ab8d07c14768dc1d77ea99da253ef0d4710a45f599d247afbfa8"
+      "systemSha256": "39a2c5968488c2817421cb464ee36bd9cf14e000b09952aa9ba04c6dbdeb8981"
+    },
+    {
+      "id": "first-message-link-on-the-sentences-own-words",
+      "inputSha256": "3d70a7f24d1fdb63c1f4cb99b088f3786987589afdcd7afd6c1c459e8eec00a9",
+      "outputSha256": "eaa84ec0d397f90d60d55e636a77fe83ed056b1d7346349352520c5f1f3330f6",
+      "passed": true,
+      "systemSha256": "39a2c5968488c2817421cb464ee36bd9cf14e000b09952aa9ba04c6dbdeb8981"
+    },
+    {
+      "id": "first-message-hour-only-in-the-text",
+      "inputSha256": "06a859bedf9bd2e10c093731d26b439745c611f8a11ccfa602431b120f9e0679",
+      "outputSha256": "c66543b04420dc9b082634d81a99a467d0d29ae13ec54fd688ee4ab6508823bd",
+      "passed": true,
+      "systemSha256": "39a2c5968488c2817421cb464ee36bd9cf14e000b09952aa9ba04c6dbdeb8981"
     }
   ],
   "outputs": "prompts/rechecks/life-first-message.calls.json",
-  "outputsSha256": "c3486f51550cf67297751cecb8f0ba6d12f003a1d462c97e77a4d588ec6c7582",
-  "promptSha256": "6fa012865a0a0cc48c138f10f49bebbd3702d34ee4ee1192eccf92339d7ccac7",
-  "realCalls": 3,
-  "routes": ["openrouter:Morph"]
+  "outputsSha256": "73117aa033c50e501ec4ca3c3e55afcaa426c91b704103159f4b5bab6030dcf3",
+  "promptSha256": "6f9bb867cd532c038752bbfcd0e3d65daacac58d6e5c0b459ad1269084bd8dd6",
+  "realCalls": 5,
+  "routes": ["openrouter:DeepInfra"]
 }

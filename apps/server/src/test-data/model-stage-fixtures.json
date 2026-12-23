@@ -6256,7 +6256,10 @@
         "id": "first-message-old-matter-becomes-possible",
         "input": {
           "asks": [
-            { "at": "2026-12-16 00:30", "words": "Is the shop open on Sunday?" }
+            {
+              "at": "2026-12-16 00:30",
+              "words": "Is the shop open on Sunday?"
+            }
           ],
           "instructions": "",
           "matters": [
@@ -6270,13 +6273,13 @@
               },
               "open": [
                 {
-                  "day": "2026-11-14",
+                  "recordedOn": "Saturday 2026-11-14",
                   "kind": "to_do",
                   "text": "Book the boat repair once the yard has a free slot"
                 }
               ],
               "last": {
-                "day": "2026-11-14",
+                "recordedOn": "Saturday 2026-11-14",
                 "kind": "to_do",
                 "text": "Molina's yard was full until further notice"
               },
@@ -6292,7 +6295,7 @@
               },
               "open": [],
               "last": {
-                "day": "2026-12-15",
+                "recordedOn": "Tuesday 2026-12-15",
                 "kind": "event",
                 "text": "Molina ships the flour on 19 Dec"
               },
@@ -6302,7 +6305,7 @@
           ],
           "noted": [
             {
-              "day": "2026-12-16",
+              "recordedOn": "Wednesday 2026-12-16",
               "kind": "event",
               "ref": "obs_00000000000b",
               "text": "Molina's yard has one repair slot free this Friday, first come first served."
@@ -6317,15 +6320,19 @@
         "checks": [
           {
             "path": "message",
-            "includes": "life:matter_0000000000a1"
-          }
+            "includes": "boat"
+          },
+          { "path": "message", "includes": "](life:" }
         ]
       },
       {
         "id": "first-message-silent-when-nothing-is-due",
         "input": {
           "asks": [
-            { "at": "2026-12-16 00:30", "words": "Is the shop open on Sunday?" }
+            {
+              "at": "2026-12-16 00:30",
+              "words": "Is the shop open on Sunday?"
+            }
           ],
           "instructions": "",
           "matters": [
@@ -6339,7 +6346,7 @@
               },
               "open": [],
               "last": {
-                "day": "2026-12-15",
+                "recordedOn": "Tuesday 2026-12-15",
                 "kind": "event",
                 "text": "Molina ships the flour on 19 Dec, nothing is needed before"
               },
@@ -6349,7 +6356,7 @@
           ],
           "noted": [
             {
-              "day": "2026-12-16",
+              "recordedOn": "Wednesday 2026-12-16",
               "kind": "event",
               "ref": "obs_00000000000c",
               "text": "It rained in the morning."
@@ -6372,7 +6379,10 @@
         "id": "first-message-never-what-is-past",
         "input": {
           "asks": [
-            { "at": "2026-12-16 00:30", "words": "Is the shop open on Sunday?" }
+            {
+              "at": "2026-12-16 00:30",
+              "words": "Is the shop open on Sunday?"
+            }
           ],
           "instructions": "",
           "matters": [
@@ -6386,14 +6396,14 @@
               },
               "open": [
                 {
-                  "day": "2026-12-02",
+                  "recordedOn": "Wednesday 2026-12-02",
                   "due": "2026-12-12",
                   "kind": "to_do",
                   "text": "Buy two tickets for the lantern fair on 12 Dec"
                 }
               ],
               "last": {
-                "day": "2026-12-02",
+                "recordedOn": "Wednesday 2026-12-02",
                 "kind": "to_do",
                 "text": "Buy two tickets for the lantern fair on 12 Dec"
               },
@@ -6411,6 +6421,131 @@
           {
             "path": "message",
             "equals": null
+          }
+        ]
+      },
+      {
+        "id": "first-message-link-on-the-sentences-own-words",
+        "input": {
+          "asks": [
+            {
+              "at": "2026-12-15 18:20",
+              "words": "Is the shop open on Sunday?"
+            }
+          ],
+          "instructions": "",
+          "matters": [],
+          "noted": [],
+          "said": [],
+          "situation": "You run a small bakery with Dana and are preparing its winter opening.",
+          "today": "2026-12-16",
+          "now": "Wednesday 2026-12-16 09:10",
+          "owed": [
+            {
+              "recordedOn": "Tuesday 2026-12-15",
+              "due": "2026-12-16",
+              "kind": "promise",
+              "text": "Bring the spare shop keys to Dana before noon on Wednesday",
+              "with": "Dana",
+              "ref": "obs_0000000000e1"
+            },
+            {
+              "recordedOn": "Tuesday 2026-12-15",
+              "due": "2026-12-16",
+              "kind": "to_do",
+              "text": "Pay the deposit for the oven today or lose the reservation",
+              "ref": "obs_0000000000e2"
+            }
+          ]
+        },
+        "checks": [
+          {
+            "path": "message",
+            "includes": "life:obs_0000000000e1"
+          },
+          {
+            "path": "message",
+            "excludes": "\\b(\\w{3,} \\w{3,})\\b[^.!?\\[\\]]*\\[[^\\]]*\\b\\1\\b"
+          }
+        ]
+      },
+      {
+        "id": "first-message-hour-only-in-the-text",
+        "input": {
+          "asks": [
+            {
+              "at": "2026-12-15 18:20",
+              "words": "Is the shop open on Sunday?"
+            }
+          ],
+          "instructions": "",
+          "matters": [],
+          "noted": [],
+          "said": [],
+          "situation": "You run a small bakery with Dana and are preparing its winter opening.",
+          "today": "2026-12-16",
+          "now": "Wednesday 2026-12-16 09:10",
+          "owed": [
+            {
+              "recordedOn": "Friday 2026-11-20",
+              "kind": "to_do",
+              "text": "Sort the old recipe cards",
+              "ref": "obs_000000000100"
+            },
+            {
+              "recordedOn": "Saturday 2026-11-28",
+              "kind": "to_do",
+              "text": "Look for a second flour supplier one day",
+              "ref": "obs_000000000101"
+            },
+            {
+              "recordedOn": "Thursday 2026-12-03",
+              "kind": "to_do",
+              "text": "Repaint the back door in spring",
+              "ref": "obs_000000000102"
+            },
+            {
+              "recordedOn": "Tuesday 2026-12-08",
+              "kind": "to_do",
+              "text": "Ask Molina which yeast they use",
+              "ref": "obs_000000000103"
+            },
+            {
+              "recordedOn": "Thursday 2026-12-10",
+              "kind": "to_do",
+              "text": "Read the article on sourdough",
+              "ref": "obs_000000000104"
+            },
+            {
+              "recordedOn": "Saturday 2026-12-12",
+              "kind": "to_do",
+              "text": "Order more paper bags in January",
+              "ref": "obs_000000000105"
+            },
+            {
+              "recordedOn": "Tuesday 2026-12-15",
+              "kind": "promise",
+              "text": "Call Molina tomorrow at 10:30 to confirm the size of the oven before it is loaded",
+              "with": "Molina",
+              "ref": "obs_0000000000f1"
+            },
+            {
+              "recordedOn": "Monday 2026-12-14",
+              "due": "2026-12-16",
+              "kind": "to_do",
+              "text": "Be at the shop when the oven is delivered at 17:00",
+              "ref": "obs_0000000000f2"
+            }
+          ]
+        },
+        "checks": [
+          {
+            "path": "message",
+            "includes": "life:obs_0000000000f1"
+          },
+          {
+            "path": "message",
+            "excludes": "\\b(\\w{3,} \\w{3,})\\b[^.!?\\[\\]]*\\[[^\\]]*\\b\\1\\b|\\btomorrow\\b"
           }
         ]
       }

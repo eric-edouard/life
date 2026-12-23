@@ -127,11 +127,14 @@ const asleepUntilOf = (m: MatterNow | undefined, now: Date) => {
     : undefined;
 };
 
-/** A step as the call is shown it. */
+/** A day the call is shown, its weekday first: a "tomorrow" or a "Friday" in a step's words counts from it. */
+const namedDay = (day: string) => `${when(day).weekday} ${day}`;
+
+/** A step as the call is shown it. `due` is a whole day: an hour stands in its words alone. */
 const stepOf = (s: MatterStepNow, nameOf: People["nameOf"]) => ({
-  day: s.day,
   due: s.when,
   kind: s.kind,
+  recordedOn: namedDay(s.day),
   text: s.text,
   with: s.with === undefined ? undefined : nameOf(s.with),
 });
@@ -201,7 +204,12 @@ async function readFirstMessageRecords(people: People, now: Date) {
         !hidden.includes(o.source.channel) &&
         !hiddenIds?.has(o.id)
     )
-    .map((o) => ({ day: o.date, kind: o.type, ref: o.id, text: o.text }));
+    .map((o) => ({
+      kind: o.type,
+      recordedOn: namedDay(o.date),
+      ref: o.id,
+      text: o.text,
+    }));
   const all = [...matters, ...owed, ...noted];
   return {
     matters,

@@ -35,7 +35,7 @@ import type { MatterNow } from "../../records/matter-event";
 import { matterNowFixture } from "../../test-data/test-matters";
 import { agentToolPortHandler } from "../agent-tool-port";
 import type { AgentService } from "../store/agent-service-writes";
-import { openAgentServiceStore } from "../store/agent-service-writes";
+import { openAgentServiceStore, writing } from "../store/agent-service-writes";
 import { insertThreadEntryWithFiles } from "../store/thread-writes";
 import { setup } from "../test-support/test-agent-service";
 import { speakFirstOnOpen } from "./first-message-on-open";
@@ -229,6 +229,10 @@ test("life-first-message-early-ask: one ask at 00:30 silences nothing, the call 
     { at: localTime("2026-12-16T00:30:00.000Z"), words: "What time is it?" },
   ]);
   expect(shownInput().now).toBe(`Wednesday ${localTime(NOW.toISOString())}`);
+  // When a step was recorded, never read as when it is due: its "tomorrow" counts from there.
+  expect(shownInput().owed).toMatchObject([
+    { recordedOn: "Tuesday 2026-11-10", text: "Call the bank" },
+  ]);
   expect(await opened()).toBe(true);
 });
 
@@ -420,12 +424,14 @@ test("his opening goes through the main session's path, starts no turn, and his 
 
   const [first] = entries();
   // However many late replies came after it, it is still told.
-  for (let i = 0; i < 12; i += 1) {
-    service.db.run(
-      "insert into thread_entry (asked_at, answered_at, answer, refs, follows) values (?1, ?1, ?2, '[]', ?3)",
-      [`2026-12-16T09:01:${10 + i}.000Z`, `Late reply ${i}`, first?.id ?? 0]
-    );
-  }
+  writing(service.db, () => {
+    for (let i = 0; i < 12; i += 1) {
+      service.db.run(
+        "insert into thread_entry (asked_at, answered_at, answer, refs, follows) values (?1, ?1, ?2, '[]', ?3)",
+        [`2026-12-16T09:01:${10 + i}.000Z`, `Late reply ${i}`, first?.id ?? 0]
+      );
+    }
+  });
   const now = asks("yes, do that", "2026-12-16T09:05:00.000Z");
   const { text } = messageOf(service.db, { words: "yes, do that" }, now);
   expect(text).toContain(
