@@ -409,6 +409,7 @@ export async function quitLife() {
 
 const Config = z.looseObject({
   appservice: z.looseObject({
+    bot: z.looseObject({ username: z.string() }),
     port: z.number(),
     username_template: z.string(),
   }),

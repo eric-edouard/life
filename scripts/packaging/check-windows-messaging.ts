@@ -754,8 +754,8 @@ await check(
   "what is sent while a bridge is killed mid-write reaches it once it is back",
   6 * MIN,
   async () => {
-    const { sender_localpart: bot } = registrationOf(FIRST);
-    const botId = `@${bot}:life.local`;
+    // The bot a person writes to, never the registration's own sender, which no one ever sees.
+    const botId = `@${configOf(FIRST).appservice.bot.username}:life.local`;
     const prefix = configOf(FIRST).bridge.command_prefix;
     // Each room with the bridge's bot is a write in its database; its "Unknown command" shows the command arrived.
     const ask = async () => {
