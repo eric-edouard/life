@@ -29,8 +29,8 @@
       "description": "Seals and opens tokens that name one attachment of a chat message without exposing its path."
     },
     "apps/server/src/core/chrome.ts": {
-      "name": "Google Chrome finder",
-      "description": "Finds the installed Google Chrome, verifies Google's signature and builds a minimal environment to launch it."
+      "name": "Sign-in browser finder",
+      "description": "Finds the installed Google Chrome, or Edge on a PC without it, verifies its publisher's signature and builds a minimal environment to launch it."
     },
     "apps/server/src/core/cli-env.ts": {
       "name": "Child command environment",
