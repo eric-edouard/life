@@ -39,7 +39,7 @@ const STATE_TROUBLE: Partial<Record<(typeof HELPER_STATES)[number], string>> = {
   "not-allowed":
     "Life can't remember what is on the screen: Screen Recording is off for Life in System Settings",
   stuck:
-    "Life can't remember what is on the screen: the app in front doesn't answer. Life tries again every half minute",
+    "Life can't remember what is on the screen: reading the window in front took too long. Life tries again every half minute",
 };
 
 const HelperLine = z.union([

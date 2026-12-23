@@ -428,7 +428,7 @@ pub enum WordsState {
     Watching,
     /// Windows has text recognition for none of the owner's languages.
     NoLanguage,
-    /// A look never ended: an app in front froze.
+    /// A look took far too long: the app in front froze, or reading was that slow.
     Stuck,
 }
 

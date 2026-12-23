@@ -10,7 +10,7 @@ The PC's screen on its owner's paired iPhone, and their hands on it: Windows' ha
   Exit 1 is Windows' refusal.
 - `life-screen lock`: `true`, `false`, or `null` when Windows does not say.
 - `life-screen words <apps left out>`: the Mac's JSON lines on stdout (`{"state":…}`, or a window's app, title and lines), until
-  its input ends. `no-language` is Windows' own: no text recognition is installed for the PC's languages; so is `stuck`: a look never ended, and it left for the host to
+  its input ends. `no-language` is Windows' own: no text recognition is installed for the PC's languages; so is `stuck`: a look took far too long, and it left for the host to
   start it again. `watching` is said once a first look ended. Exit 1 is a failure of Windows'.
 
 Two additions to the Mac's frames: the screen says `"system":"windows"`, and kind 6 (`{"isOutOfReach":true}`) says that what

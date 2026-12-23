@@ -65,8 +65,13 @@ const NEVER_LOOKED_AT = [
   "iCloudPasswords.exe",
   "CredentialUIBroker.exe",
 ];
-/** Life's own pages in a browser (its window on Windows, setup, the voices), by their title; the browser's name follows it. */
-const LIFES_PAGE = /(?:· |^Set up )Life(?![\p{L}\p{N}])/u;
+/**
+ * Life's own pages in a browser (its window on Windows, setup, the voices), by their title. It ends there (Safari, and
+ * Chrome on a Mac), or the browser goes on: " - Google Chrome", " — Mozilla Firefox", and Edge's count of its other
+ * tabs, in its own language (" and 3 more pages - Personal - Microsoft Edge").
+ */
+const LIFES_PAGE =
+  /(?:· |^Set up )Life(?:$| [-–—] | [^-–—\d]*\d+ [^-–—]* - .*Edge$)/u;
 
 /** Every app left out: Life's own list and his (`screen.excludedApps`). */
 export const appsLeftOut = (his: readonly string[] = []) => [
