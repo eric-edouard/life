@@ -63,7 +63,9 @@ final class OnboardingStore {
         for (id, access) in [
             ("health", PhoneAccess.health), ("notifications", .notifications), ("location", .location),
         ]
-        where Self.activeAccesses.contains(access) && status(access) != .skipped {
+        where Self.activeAccesses.contains(access) && status(access) != .skipped
+            && (access != .health || permissions.hasReadHealth)
+        {
             facts[id] = !access.isShownInCard(status(access))
         }
         return facts

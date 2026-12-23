@@ -1,4 +1,5 @@
 import LifeUI
+import LifeWire
 import SwiftUI
 
 /// Drawings of setup's day, on a fixed box: made-up, and never a control.
@@ -304,7 +305,7 @@ struct ChatsPicture: View {
 }
 
 /// A voice's rays: loose until it is known.
-struct VoicePicture: View {
+struct KnownVoicePicture: View {
     let isKnown: Bool
     private static let rays = 24
 

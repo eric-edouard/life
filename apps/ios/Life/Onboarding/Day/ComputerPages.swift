@@ -1,3 +1,4 @@
+import LifeNavigation
 import LifeOnboarding
 import LifeUI
 import LifeWire

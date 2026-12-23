@@ -9,7 +9,7 @@ import SwiftUI
 
 /// The pendant, found, paired and updated from here. What it says and when is `PendantPairing`'s; this page only draws
 /// it. Leaving it for later is never "I have no pendant".
-struct PendantPage: View {
+struct DayPendantPage: View {
     let isLit: Bool
     let leave: (DayLeave) -> Void
     @Environment(OnboardingStore.self) private var onboarding

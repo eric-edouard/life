@@ -156,10 +156,10 @@ struct DayMomentPicture: View {
         case .google: MailPicture(isOn: isOn)
         case .place: MapPicture(isOn: isOn)
         case .pendant: PendantPicture(light: isOn ? 1 : 0, isHanging: true)
-        case .voice: VoicePicture(isKnown: isOn)
+        case .voice: KnownVoicePicture(isKnown: isOn)
         case .chats:
             ChatsPicture(apps: walk.chatApps.filter { isOn ? $0.setup == .connected : $0.setup != .off })
-        case .plate: VoicePicture(isKnown: isOn)
+        case .plate: KnownVoicePicture(isKnown: isOn)
         }
     }
 }

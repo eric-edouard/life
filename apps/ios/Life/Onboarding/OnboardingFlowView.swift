@@ -15,6 +15,8 @@ struct OnboardingFlowView: View {
     @Environment(\.scenePhase) private var scenePhase
 
     @State private var hasStarted = false
+    /// Back after a close: where to go on waits for what the computer and iPhone say now.
+    @State private var isResuming = false
     @State private var showsIntro = false
     /// The pages of this sitting, for the way back.
     @State private var visited: [SetupPage] = []
@@ -29,13 +31,17 @@ struct OnboardingFlowView: View {
         ZStack {
             Palette.bg.ignoresSafeArea()
             OnboardingAmbientGlow()
-            VStack(spacing: Metrics.Spacing.zero) {
-                topBar(walk)
-                stage(walk)
-                    .environment(\.dayPresence, DayPresence(isShown: flow.isVisible, direction: flow.direction))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            if isResuming {
+                Glyph(.life, size: Metrics.Chat.rowFace).foregroundStyle(Palette.fg).transition(Motion.fade)
+            } else {
+                VStack(spacing: Metrics.Spacing.zero) {
+                    topBar(walk)
+                    stage(walk)
+                        .environment(\.dayPresence, DayPresence(isShown: flow.isVisible, direction: flow.direction))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                .padding(.bottom, Metrics.Spacing.s)
             }
-            .padding(.bottom, Metrics.Spacing.s)
         }
         // The computer's own steps play theirs (`FinishAtComputer`).
         .haptic(.success, trigger: walk) { was, now in
@@ -48,10 +54,7 @@ struct OnboardingFlowView: View {
         }
         // A sheet of his closed: what he did there counts now.
         .onChange(of: door.shown.isEmpty) { _, isEmpty in if isEmpty { reread() } }
-        .onChange(of: flow.stage, initial: true) { old, new in
-            if old == .pair, new != .pair { onboarding.reporter.left(.pair, isSkipped: false) }
-            onboarding.reporter.shown(new)
-        }
+        .onChange(of: flow.stage) { onboarding.reporter.shown(flow.stage) }
         .onDisappear {
             capture.leavePairing()
             flow.cancel()
@@ -79,7 +82,7 @@ struct OnboardingFlowView: View {
                 }
                 Spacer(minLength: 0)
                 if case .page(let page) = flow.stage, canLeave(page, walk) {
-                    QuietChip(title: GlanceCopy.later) { leave(page, .later) }
+                    QuietChip(title: UICopy.later) { leave(page, .later) }
                         .accessibilityIdentifier(AID.dayLater)
                         .transition(Motion.fade)
                 }
@@ -107,7 +110,7 @@ struct OnboardingFlowView: View {
     @ViewBuilder private func stage(_ walk: SetupWalk) -> some View {
         switch flow.stage {
         case .pair:
-            if showsIntro { DayIntro { advance(from: nil) } } else { PairPage(onConnected: connected) }
+            if showsIntro { DayIntro(start: begin) } else { PairPage(onConnected: connected) }
         case .page(let page):
             pageView(page, walk).id(page)
         case .day:
@@ -160,7 +163,7 @@ struct OnboardingFlowView: View {
         case .health: SleepPage(isLit: isLit, leave: leave)
         case .notifications: AlertsPage(isLit: isLit, leave: leave)
         case .place: PlacePage(isLit: isLit, leave: leave)
-        case .pendant: PendantPage(isLit: isLit, leave: leave)
+        case .pendant: DayPendantPage(isLit: isLit, leave: leave)
         case .voice: VoicePage(walk: walk, isLit: isLit, leave: leave)
         case .chats: ChatsPage(walk: walk, isLit: isLit, leave: leave)
         case .plate: EmptyView()
@@ -175,19 +178,40 @@ struct OnboardingFlowView: View {
         if !life.isPaired || life.pairOffer?.isFirst == true {
             flow.reset(to: .pair)
         } else if let page = onboarding.record.page.flatMap(SetupPage.init) {
-            // Back where the app was closed, or on what is left since.
-            let walk = onboarding.walk
-            if walk.standing(page) == .open {
-                visited = [page]
-                flow.reset(to: .page(page))
-            } else {
-                flow.reset(to: stage(after: page))
+            isResuming = true
+            Task {
+                await resume(at: page)
+                await reveal()
             }
+            return
         } else {
             showsIntro = true
             flow.reset(to: .pair)
         }
-        Task { if await flow.pause(.initialReveal) { flow.isVisible = true } }
+        onboarding.reporter.shown(flow.stage)
+        Task { await reveal() }
+    }
+
+    private func reveal() async { if await flow.pause(.initialReveal) { flow.isVisible = true } }
+
+    /// Back where the app was closed, or on what is left since: read first, so a page still to do isn't passed over. A
+    /// computer that doesn't answer in two seconds holds nothing up; the end waits for it.
+    private func resume(at page: SetupPage) async {
+        for _ in 0..<20 where !onboarding.canPlaceWalk {
+            do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+        }
+        if onboarding.walk.standing(page) == .open {
+            visited = [page]
+            flow.reset(to: .page(page))
+        } else {
+            flow.reset(to: stage(after: page))
+        }
+        Motion.animate(Motion.onboardingStep) { isResuming = false }
+    }
+
+    private func begin() {
+        onboarding.reporter.left(.pair, isSkipped: false)
+        advance(from: nil)
     }
 
     private func connected() {

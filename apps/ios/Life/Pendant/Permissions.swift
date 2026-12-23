@@ -22,8 +22,9 @@ final class PermissionsStore {
     private(set) var appleHealth = Status.notAsked
     private(set) var microphone = Status.notAsked
     private(set) var bluetooth = Status.notAsked
-    /// iOS has answered once: before, the values above are guesses.
+    /// iOS has answered once, Health on its own: before, the values above are guesses.
     private(set) var hasRead = false
+    private(set) var hasReadHealth = false
     /// Each Allow's tap: asking iOS, then its answer for 2 s, or why iOS never asked (`RowState.tap`).
     private(set) var asks: [Kind: RowState] = [:]
     /// Always was asked this run and iOS put it off: its provisional Always, which it asks to upgrade later.
@@ -60,11 +61,6 @@ final class PermissionsStore {
     }
 
     func refresh() async {
-        if AppleHealthReader.isAvailable {
-            do { appleHealth = try await AppleHealthReader.hasAsked() ? .asked : .notAsked } catch { _ = report(error) }
-        } else {
-            appleHealth = .off
-        }
         notifications =
             switch await UNUserNotificationCenter.current().notificationSettings().authorizationStatus {
             case .authorized: .allowed
@@ -93,6 +89,13 @@ final class PermissionsStore {
             default: .notAsked
             }
         hasRead = true
+        // Last: Health can take its time to answer, and the others don't wait for it.
+        if AppleHealthReader.isAvailable {
+            do { appleHealth = try await AppleHealthReader.hasAsked() ? .asked : .notAsked } catch { _ = report(error) }
+        } else {
+            appleHealth = .off
+        }
+        hasReadHealth = true
     }
 
     /// Each permission read again, its state noted on the thread for his next words (`LifeThread.noteState`: only a

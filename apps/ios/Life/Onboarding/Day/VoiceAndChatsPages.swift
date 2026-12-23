@@ -27,7 +27,7 @@ struct VoicePage: View {
                     ? "It can tell your words from everyone else’s."
                     : "Read a few lines aloud, so Life knows which words are yours."
             ) {
-                VoicePicture(isKnown: isLit)
+                KnownVoicePicture(isKnown: isLit)
             } foot: {
                 DayButton(title: isLit ? "Next" : "Start reading") {
                     if isLit { leave(.next) } else { door.open(.settings(.ownerVoice)) }

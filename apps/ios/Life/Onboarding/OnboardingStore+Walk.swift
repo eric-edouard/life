@@ -18,6 +18,9 @@ extension OnboardingStore {
             hasPendantHere: capture.hasKnownPendant, hasNoPendant: record.hasNoPendant)
     }
 
+    /// The computer's list and iPhone's own answers are in: the walk can tell what is left.
+    var canPlaceWalk: Bool { life.settings.value != nil && permissions.hasRead }
+
     /// The pages he left for later: not asked again in the walk, still offered at its end.
     var later: Set<SetupPage> { Set((record.laterPages ?? []).compactMap(SetupPage.init)) }
 
