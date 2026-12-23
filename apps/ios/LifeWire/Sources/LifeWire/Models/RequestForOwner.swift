@@ -320,6 +320,8 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
         public let openUrl: URL?
         /// Who Life holds the account to be: a person check's person, or whoever a draft's chat resolves to.
         public let party: Party?
+        /// Life only guesses who `party` is, whether or not that guess is asked beside the draft (`confirm`); nil otherwise.
+        public let isPartyGuessed: Bool?
 
         /// Field by field: one Life sends in a shape this build doesn't know is nil, never a failed inbox.
         public init(from decoder: any Decoder) throws {
@@ -331,10 +333,11 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
             newest = try? c.decodeIfPresent(Newest.self, forKey: .newest)
             openUrl = (try? c.decodeIfPresent(String.self, forKey: .openUrl)).flatMap { $0.flatMap(URL.init(string:)) }
             party = try? c.decodeIfPresent(Party.self, forKey: .party)
+            isPartyGuessed = try? c.decodeIfPresent(Bool.self, forKey: .isPartyGuessed)
         }
 
         private enum CodingKeys: String, CodingKey {
-            case network, handle, shownName, chat, newest, openUrl, party
+            case network, handle, shownName, chat, newest, openUrl, party, isPartyGuessed
         }
     }
 
@@ -827,12 +830,13 @@ extension RequestForOwner {
     /// Who its draft goes to, as Life resolved its chat or its mail address: nil for a group, several addresses, and a
     /// recipient Life only guesses.
     public var draftParty: Party? {
-        guard let draft, draft.people == nil, !isRecipientGuessed else { return nil }
+        guard let draft, draft.people == nil, !isRecipientGuessed, networkIdentity?.isPartyGuessed != true
+        else { return nil }
         return networkIdentity?.party ?? mailParty
     }
 
     /// The one person or organization it directly concerns, whose picture its notification shows: who its draft goes to,
-    /// the payee its account names, else the only one its matter is with. Nil for a question about who someone is, and
+    /// else the only one its matter is with (a payment's never: that is not who is paid). Nil for a question about who someone is, and
     /// whenever Life names several, no one, or him.
     public var concernedParty: Party? {
         guard !isAboutWho, !isSignIn else { return nil }

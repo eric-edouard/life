@@ -30,6 +30,8 @@ export interface NetworkIdentity {
   chat: string;
   /** Their number or address on that network as he can read it (`isReadableHandle`); null when the chat holds none, or only the network's own id. */
   handle: string | null;
+  /** Life only guesses who `party` is (`isGuess`), on a draft's chat alone, whether or not that guess is asked beside it (`confirm`): no picture on its notification. */
+  isPartyGuessed?: true;
   /** The network, as he calls it (its source's `label`): WhatsApp, iMessage, LINE… */
   network: string;
   /** The chat's newest message Life holds: who wrote it, when, its text on one line. */
@@ -275,10 +277,10 @@ function withShownName(identity: NetworkIdentity, source: SourceName) {
 /** Who the identities name, as `withNetworkIdentity` reads them. */
 type IdentityPeople = Pick<
   People,
-  "holdersOf" | "nameOf" | "partyOf" | "resolve"
+  "holdersOf" | "isGuess" | "nameOf" | "partyOf" | "resolve"
 >;
 
-/** Who a mail draft goes to: the one person or organization holding its one address, no one copied; undefined when unknown, shared, or his own. */
+/** Who a mail draft goes to: the one person or organization holding its one address, no one copied; undefined when unknown, shared, only a guess, or his own. */
 function mailPartyOf(d: DraftChat | null | undefined, people: IdentityPeople) {
   const source = SOURCES.find(
     (s) => s.name === d?.channel && s.kind === "mail"
@@ -294,6 +296,7 @@ function mailPartyOf(d: DraftChat | null | undefined, people: IdentityPeople) {
     holder !== undefined &&
     others.length === 0 &&
     holder !== OWNER &&
+    !people.isGuess(holder) &&
     people.resolve(address, source?.name) === holder
     ? people.partyOf(holder)
     : undefined;
@@ -350,7 +353,13 @@ function draftChatOf(d: DraftChat | null | undefined, people: IdentityPeople) {
   const ref =
     (shown.handle && people.resolve(shown.handle, source)) ||
     (isPhoneNumber(recipient) ? people.resolve(recipient, source) : null);
-  return ref ? { ...shown, party: people.partyOf(ref) } : shown;
+  return ref
+    ? {
+        ...shown,
+        ...(people.isGuess(ref) ? { isPartyGuessed: true as const } : {}),
+        party: people.partyOf(ref),
+      }
+    : shown;
 }
 
 /**

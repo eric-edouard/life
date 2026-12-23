@@ -61,6 +61,9 @@ private func cornerAlpha(_ image: CGImage) throws -> UInt8 {
     #expect(try note(draft(people: #","people":4"#) + identity).face == nil)
     let guess = #","confirm":[\#(requestForOwnerJSON(pushId: "1111111111111111"))]"#
     #expect(try note(draft() + identity + guess).face == nil)
+    // Guessed still, though the guess is asked nowhere ("I don't care").
+    let guessed = #","networkIdentity":{"network":"WhatsApp","isPartyGuessed":true,"party":\#(party())}"#
+    #expect(try note(draft() + guessed).face == nil)
     #expect(try note(draft()).face == nil)
     // A mail to one address only one party holds; Life names no one for any other mail.
     let mail = #","draft":{"to":"mai@example.com","from":"me@example.com","subject":"Friday","text":"Hello"}"#

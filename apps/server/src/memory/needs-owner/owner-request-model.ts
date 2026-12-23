@@ -24,6 +24,7 @@ import { rankContextOf, rankedMattersOf } from "../lookups/read-open-items";
 import { isClosingMatter } from "../matters/matter-events";
 import { readDismissedMatterIds } from "../matters/matter-index-reads";
 import {
+  currentStepsOf,
   isAwaitingHisWord,
   matterFinderOf,
   matterPeopleOf,
@@ -427,9 +428,38 @@ const rankedRequestOf = <T extends object, M extends object>(
   meta: M
 ): T & M => ({ ...shown, ...meta });
 
-/** The one person or organization a matter is with, besides him; undefined when several, none, not known by Life, or only a guess. */
-const onlyPartyOf = (m: MatterId, people: RequestInputs["people"]) => {
-  const refs = new Set(matterPeopleOf(m).map((ref) => people.refOf(ref)));
+/** Everyone a step's record names; undefined when Life can't list them (an episode, or an observation that doesn't show). */
+const namedInStepOf = (
+  { kind, ref }: MatterId["steps"][number],
+  lines: Ctx["byId"]
+) => {
+  // A to-do item and a ledger entry name no one.
+  if (kind === "todo_item" || kind === "ledger") {
+    return [];
+  }
+  const line = lines.get(ref);
+  return (
+    line &&
+    [line.speaker, ...line.subjects].filter(
+      (r) => r.startsWith("person:") || r.startsWith(UNKNOWN)
+    )
+  );
+};
+
+/**
+ * The one person or organization a matter is with, besides him; undefined when several, none, not known by Life, or
+ * only a guess. A matter's roles keep one person a step, so everyone its current steps name counts too.
+ */
+const onlyPartyOf = (m: MatterId, { byId, people }: Ctx) => {
+  const named = currentStepsOf(m.steps).map((s) => namedInStepOf(s, byId));
+  if (named.includes(undefined)) {
+    return;
+  }
+  const refs = new Set(
+    [...matterPeopleOf(m), ...named.flatMap((r) => r ?? [])].map((ref) =>
+      people.refOf(ref)
+    )
+  );
   refs.delete(OWNER);
   const [ref] = refs;
   return refs.size !== 1 ||
@@ -476,7 +506,7 @@ export const requestsForOwnerOf = (
           const cardMatter = cardMatterOf(heldBy);
           const resolvedMatter =
             heldBy && cardMatter
-              ? { ...cardMatter, onlyParty: onlyPartyOf(heldBy, c.people) }
+              ? { ...cardMatter, onlyParty: onlyPartyOf(heldBy, c) }
               : null;
           const optionClosures = closuresOf({
             draftNoReplyOptionId,

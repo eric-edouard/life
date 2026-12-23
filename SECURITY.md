@@ -607,7 +607,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   removed; its stored details hold only the push id, a digest of the words shown, whether its Send applies and the pairing, never the chat, its
   handles or its messages, and the phone reads those again from the Mac when he taps or sends. Other cards'
   notifications keep the card, as before. A card's notification about one person or organization also holds a copy of
-  their picture, made from the ones already on the phone (`NotificationFace`): nothing is fetched for it, the push still
+  their picture, made from the ones already on the phone (`NotificationFace`): the app fetches those ahead from the Mac, the notification itself fetches nothing, the push still
   carries ids only, and iOS deletes the copy with the notification.
 - To an assistant he connected, and to his agents: what they read through the connector or on the Mac; a wait's own
   coordinates (`near` in `wakesOn`) are in the reads `read_registered_agents` and `read_matter`. People's pictures, to any app he paired, never to a paired agent

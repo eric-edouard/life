@@ -142,6 +142,7 @@ test("in a group, their newest message names the group as the chat, their handle
 /** Who the identities name: Kit, by his WhatsApp number; Dana is the owner. */
 const kitPeople = {
   holdersOf: (): string[] => [],
+  isGuess: (ref: string) => ref.startsWith("person:inf_"),
   nameOf: () => "Dana",
   partyOf: (ref: string) => ({ kind: "person" as const, name: "Kit", ref }),
   resolve: (h: string) => (h === "+33600000001" ? "person:inf_kit" : null),
@@ -466,6 +467,34 @@ test("chat-header-known-name: a draft whose stored recipient is a phone number o
   ).toEqual({ name: "Kit Moreau", network: "WhatsApp" });
 });
 
+test("a draft to someone Life only guesses says so with no guess asked beside it, whichever way its chat names them", () => {
+  const isGuessedIn = (chat: string, to: string, resolved: string) => {
+    const card: NetworkIdentified & {
+      confirm: never[];
+      draft: { channel: string; chat: string; to: string };
+      ref: string;
+    } = {
+      confirm: [],
+      draft: { channel: "whatsapp", chat, to },
+      ref: "dec_guess",
+    };
+    const { networkIdentity } = withNetworkIdentity(card, new Map(), {
+      ...kitPeople,
+      // As the real one: a number however it is spaced.
+      resolve: (h: string) =>
+        h.replaceAll(" ", "") === "+33600000001" ? resolved : null,
+    });
+    expect(networkIdentity?.party?.ref).toBe(resolved);
+    return networkIdentity?.isPartyGuessed;
+  };
+  expect(isGuessedIn(KIT_CHAT, "Kit", "person:inf_kit")).toBe(true);
+  // A chat known by an id alone, its guess found by the number it is named by.
+  expect(isGuessedIn("123456@lid", "+33600000001", "person:inf_kit")).toBe(
+    true
+  );
+  expect(isGuessedIn(KIT_CHAT, "Kit", "person:kit")).toBeUndefined();
+});
+
 test("a mail draft names who holds its one address, beside `networkIdentity`, and no one when unsure", () => {
   interface Card {
     confirm: Card[];
@@ -475,6 +504,7 @@ test("a mail draft names who holds its one address, beside `networkIdentity`, an
     ref: string;
   }
   const holders: Record<string, string[]> = {
+    "guess@example.com": ["person:inf_kit"],
     "kit@example.com": ["person:kit"],
     "me@example.com": ["person:me"],
     "office@example.com": ["person:kit", "person:noor"],
@@ -502,6 +532,7 @@ test("a mail draft names who holds its one address, beside `networkIdentity`, an
   };
   expect(shown("kit@example.com")).toBe("person:kit");
   expect(shown("stranger@example.com")).toBeUndefined();
+  expect(shown("guess@example.com")).toBeUndefined();
   expect(shown("office@example.com")).toBeUndefined();
   expect(shown("ruled-out@example.com")).toBeUndefined();
   expect(shown("me@example.com")).toBeUndefined();

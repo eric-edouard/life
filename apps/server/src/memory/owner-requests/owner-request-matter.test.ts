@@ -6,6 +6,7 @@ import {
   request,
   stepsOf,
 } from "../../test-data/owner-requests-test-inputs";
+import type { RequestInputs } from "../needs-owner/owner-request-context";
 import { requestsForOwnerOf } from "../needs-owner/owner-request-model";
 import type { RequestMatterSummary } from "./requests-for-owner";
 
@@ -54,16 +55,24 @@ test("a card's matter carries his important mark, in `matter` and `onMatters`; a
 });
 
 test("a card's matter names its one other party, never one of several, a stranger or a guess", () => {
-  const o = line({ id: "obs_aaaaaaaaaaaa", text: "Send the quote." });
   const onlyPartyWith = (
     over: Partial<
       Record<"owedTo" | "waitingOn" | "with", string[]> & {
         folds: Record<string, string>;
         inferred: string[];
+        /** What the matter's one step is made from. */
+        said: { speaker?: string; subjects?: string[] };
+        steps: RequestInputs["matters"][number]["steps"];
       }
     >
   ) => {
-    const { folds, inferred, ...people } = over;
+    const { folds, inferred, said, ...people } = over;
+    const o = line({
+      id: "obs_aaaaaaaaaaaa",
+      speaker: "person:me",
+      text: "Send the quote.",
+      ...said,
+    });
     const card = requestsForOwnerOf(
       inputs([o], {
         folds,
@@ -100,5 +109,33 @@ test("a card's matter names its one other party, never one of several, a strange
     onlyPartyWith({ inferred: [guess], with: [`person:${guess}`] })
   ).toBeUndefined();
   expect(onlyPartyWith({ with: ["person:me"] })).toBeUndefined();
+  // A step's role keeps its first person: everyone its observation names counts, known or not.
+  const withDana = { with: ["person:dana"] };
+  expect(
+    onlyPartyWith({
+      ...withDana,
+      said: { subjects: ["person:dana", "project:boat"] },
+    })
+  ).toBe("person:dana");
+  expect(
+    onlyPartyWith({
+      ...withDana,
+      said: { subjects: ["person:dana", "person:noor"] },
+    })
+  ).toBeUndefined();
+  expect(
+    onlyPartyWith({
+      ...withDana,
+      said: { speaker: "person:dana", subjects: ["unknown:Camille"] },
+    })
+  ).toBeUndefined();
+  // An episode keeps only its first person here: who else took part can't be told.
+  const [step] = stepsOf("epi_aaaaaaaaaaaa");
+  expect(
+    onlyPartyWith({
+      ...withDana,
+      steps: step ? [...stepsOf("obs_aaaaaaaaaaaa"), step] : [],
+    })
+  ).toBeUndefined();
   expect(onlyPartyWith({})).toBeUndefined();
 });
