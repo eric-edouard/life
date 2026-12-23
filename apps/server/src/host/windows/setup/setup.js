@@ -64,7 +64,12 @@ import {
   stepAnswerOf,
 } from "./setup-steps.js";
 import { voiceStep } from "./setup-voice.js";
-import { whatsappPanel, whatsappSetup } from "./setup-whatsapp.js";
+import {
+  olderChatsPart,
+  whatsappPanel,
+  whatsappQuestion,
+  whatsappSetup,
+} from "./setup-whatsapp.js";
 
 /**
  * @typedef {{ path: string, name?: string }} SetupFolder
@@ -385,8 +390,10 @@ const computerScreen = createComputerScreen({
   json,
   writeSetting: (key, value) => actions.writeSetting(key, value),
 });
-const whatsapp = whatsappSetup(draw, () =>
-  ["messaging", "sources"].includes(String(shownStep()))
+const whatsapp = whatsappSetup(
+  draw,
+  () => ["messaging", "sources"].includes(String(shownStep())),
+  () => readState().then(draw)
 );
 const messaging = messagingStep({
   apps: messagingApps,
@@ -397,7 +404,11 @@ const messaging = messagingStep({
     messagingApps().some((x) => x.state !== "off"),
   leave: () => go(1),
   refresh: () => readState().then(draw),
-  whatsappPart: () => whatsappPanel(whatsapp.view),
+  whatsapp: () => ({
+    canMove: whatsapp.view.canMove,
+    olderChats: olderChatsPart(whatsapp.view),
+    question: whatsappQuestion(whatsapp.view),
+  }),
 });
 const STEPS_UI = createStepsUI({
   ...stepContext,

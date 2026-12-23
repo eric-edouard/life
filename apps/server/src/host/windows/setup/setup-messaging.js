@@ -21,7 +21,7 @@ import { pageNow } from "./setup-steps.js";
  *   hasMessaging: () => boolean,
  *   leave: () => void,
  *   refresh: () => Promise<void>,
- *   whatsappPart: () => string
+ *   whatsapp: () => { canMove: boolean, olderChats: string, question: string }
  * }} MessagingStepDeps */
 
 const WORDS = SETUP_CATALOG.messaging;
@@ -65,7 +65,7 @@ export function messagingStep({
   hasMessaging,
   leave,
   refresh,
-  whatsappPart,
+  whatsapp,
 }) {
   const view = {
     /** The network being signed in, in place of the rows. @type {App | null} */
@@ -292,6 +292,10 @@ export function messagingStep({
 
   // MARK: - Drawing
 
+  /** WhatsApp's old text-only link still reads, with no bridge signed in: its row offers Connect all the same. @param {App} app */
+  const isMoving = (app) =>
+    app.id === "network:whatsapp" && whatsapp().canMove === true;
+
   /** @param {App} app */
   function controlOf(app) {
     const { states } = WORDS;
@@ -314,9 +318,17 @@ export function messagingStep({
         );
   }
 
-  /** @param {App} app */
-  function rowOf(app) {
-    const network = networkOf(app.id);
+  /** @param {App} listed */
+  function rowOf(listed) {
+    const network = networkOf(listed.id);
+    const app = isMoving(listed)
+      ? {
+          ...listed,
+          privacy:
+            "Your saved chats stay. Life needs you to scan one new code.",
+          state: "off",
+        }
+      : listed;
     const isWorking = app.state === "working";
     const isStopped =
       (app.state === "broken" || app.state === "waiting_on_user") &&
@@ -339,8 +351,10 @@ export function messagingStep({
     return `<div class="irow" data-row="${esc(network)}"><img class="net-mark" src="/marks/networks/${esc(network)}.png" alt="" aria-hidden="true"><span class="tx"><b>${esc(app.name)}</b>${lines}${last}</span><span class="st">${controlOf(app)}</span></div>`;
   }
 
-  const rowsPage = () =>
-    `${mark()}<h2 class="q">${esc(WORDS.title)}</h2><p class="lead">${esc(WORDS.lead)}</p>${whatsappPart()}<div class="rows">${apps().map(rowOf).join("")}</div>${whyLine(view.restartWhy)}`;
+  const rowsPage = () => {
+    const { olderChats, question } = whatsapp();
+    return `${mark()}<h2 class="q">${esc(WORDS.title)}</h2><p class="lead">${esc(WORDS.lead)}</p>${question}<div class="rows">${apps().map(rowOf).join("")}</div>${whyLine(view.restartWhy)}${olderChats}`;
+  };
 
   /** @param {App} app */
   function startingPart(app) {

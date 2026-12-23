@@ -406,15 +406,13 @@ export function sources() {
   ];
 }
 
-/** The messaging networks setup signs in through a bridge; WhatsApp has its own part of the page (`whatsappPanel`). */
+/** The messaging networks setup signs in through a bridge. */
 export function messagingApps() {
   const { ints } =
     /** @type {{ ints: { group?: string, id: string, state?: string }[] }} */ (
       /** @type {unknown} */ (S)
     );
-  return ints.filter(
-    (x) => x.group === "messaging" && x.id !== "network:whatsapp"
-  );
+  return ints.filter((x) => x.group === "messaging");
 }
 
 export const hasEnabledSources = () => {

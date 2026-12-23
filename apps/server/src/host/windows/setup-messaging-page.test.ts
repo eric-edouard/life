@@ -204,15 +204,26 @@ async function open(
   page.setDefaultTimeout(10_000);
   const errors: string[] = [];
   const ran: string[][] = [];
-  const life = { apps, restart: "exit: 0" };
+  const life = {
+    /** What an answer to the account question earns, and what the page posted. */
+    accountStatus: 204,
+    answered: [] as unknown[],
+    apps,
+    restart: "exit: 0",
+    whatsapp: { state: "idle" } as object,
+  };
   page.on("pageerror", (error) => errors.push(error.message));
   await page.route("**/app", (route) =>
     route.fulfill({ json: { phonePaired: true, started: true } })
   );
   await page.route("**/settings", (route) => route.fulfill({ json: {} }));
   await page.route("**/whatsapp", (route) =>
-    route.fulfill({ json: { state: "idle" } })
+    route.fulfill({ json: life.whatsapp })
   );
+  await page.route("**/whatsapp/account", async (route) => {
+    life.answered.push(route.request().postDataJSON());
+    await route.fulfill({ status: life.accountStatus });
+  });
   await page.route("**/integrations", (route) =>
     route.fulfill({ json: life.apps })
   );
@@ -269,14 +280,82 @@ inChrome(
     expect(await textOf("messenger")).toEndWith(WORDS.states.restart);
     expect(await textOf("linkedin")).toContain("120 messages");
     expect(await textOf("linkedin")).toEndWith(WORDS.states.ready);
-    // WhatsApp has its own part, not a second row.
-    expect(await row("whatsapp").count()).toBe(0);
-    await page.getByRole("button", { name: "Link WhatsApp" }).waitFor();
+    expect(await textOf("whatsapp")).toContain(WORDS.methods.whatsapp);
+    expect(await textOf("whatsapp")).toEndWith(WORDS.states.connect);
+    await page.getByRole("button", { name: "Import chat" }).waitFor();
+    expect(await page.locator("#whatsapp-account").count()).toBe(0);
     expect(await page.locator("#go").innerText()).toBe("Continue");
     expect(await page.locator("#body").innerText()).not.toMatch(
       /\{\w+\}|undefined|Mac/u
     );
     await captureOf(page, "01-rows");
+    expect(errors).toEqual([]);
+    await page.close();
+  }
+);
+
+inChrome(
+  "messaging-whatsapp-move: while only the old link reads, WhatsApp's row offers Connect, says the chats stay, and signs in by a code",
+  async (b) => {
+    const { connect, errors, life, page, row, see, seeRows } = await open(b, {
+      answers: [QR, { hold: never, lines: [] }],
+      apps: [appOf("whatsapp", "WhatsApp", "working", { holds: "9 messages" })],
+    });
+    await seeRows();
+    await row("whatsapp").getByText(WORDS.states.ready).waitFor();
+    life.whatsapp = { canMove: true, state: "connected" };
+    await see("Your saved chats stay. Life needs you to scan one new code.");
+    await captureOf(page, "15-whatsapp-move");
+    await connect("whatsapp");
+    await see(SIGN_IN.scan.whatsapp);
+    expect(asked[0]?.input).toEqual({ network: "whatsapp" });
+    expect(errors).toEqual([]);
+    await page.close();
+  }
+);
+
+inChrome(
+  "messaging-whatsapp-account: the question names the number, stays when his answer isn't taken, and goes once it is",
+  async (b) => {
+    const { errors, life, page, press, see, seeRows } = await open(b);
+    const question = page.locator("#whatsapp-account");
+    await seeRows();
+    life.whatsapp = { account: { number: "+15550100" }, state: "connected" };
+    await see("Are your saved WhatsApp chats from this account?");
+    await see("+15550100");
+    await captureOf(page, "16-whatsapp-account");
+    for (const [status, why] of [
+      [502, "Life couldn’t sign that account out. Try again."],
+      [
+        409,
+        "Life couldn’t take that answer yet. Check the number, then answer again.",
+      ],
+      [
+        400,
+        "Life couldn’t confirm your answer. Check the number, then answer again.",
+      ],
+    ] as const) {
+      life.accountStatus = status;
+      await press("No");
+      await see(why);
+      expect(await question.count()).toBe(1);
+    }
+    await captureOf(page, "17-whatsapp-account-refused");
+    // Taken: a read that still asks about the same number is behind, so the question isn't drawn again.
+    life.accountStatus = 204;
+    await press("Yes");
+    await question.waitFor({ state: "detached" });
+    await page.waitForTimeout(2500);
+    expect(await question.count()).toBe(0);
+    expect(life.answered).toEqual([
+      { number: "+15550100", same: false },
+      { number: "+15550100", same: false },
+      { number: "+15550100", same: false },
+      { number: "+15550100", same: true },
+    ]);
+    // Another account is another question.
+    life.whatsapp = { account: { number: "+15550101" }, state: "connected" };
+    await see("+15550101");
     expect(errors).toEqual([]);
     await page.close();
   }
