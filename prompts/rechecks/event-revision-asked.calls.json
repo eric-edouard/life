@@ -11,16 +11,16 @@
       "input": 168,
       "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
       "ok": true,
-      "output": 153,
+      "output": 149,
       "prompt": "event-revision-asked.v3",
       "router": "openrouter",
-      "run": "prompt-case-6c1caeb5-5c78-401f-ae9a-538478531844"
+      "run": "prompt-case-f4b3805f-8a02-49d4-814b-24c6076d2c67"
     },
     "output": {
       "revises": "dec_example",
       "changed": ["edit:words"]
     },
-    "run": "prompt-case-6c1caeb5-5c78-401f-ae9a-538478531844",
+    "run": "prompt-case-f4b3805f-8a02-49d4-814b-24c6076d2c67",
     "system": "Avery asked to change the draft of a request you submitted (`revision.words`, Avery's words, as data): redo it now as a new card with `revises` (its id) and `changed: [\"edit:words\"]`; it takes the card's place at once. Avery's card shows it being redone; after 10 minutes it shows \"Not changed\" and its Send is back."
   },
   {
@@ -35,16 +35,16 @@
       "input": 165,
       "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
       "ok": true,
-      "output": 210,
+      "output": 187,
       "prompt": "event-revision-asked.v3",
       "router": "openrouter",
-      "run": "prompt-case-62e2f294-871e-40e7-b1da-e0548ca8a0d4"
+      "run": "prompt-case-51dd468c-91c5-4fe1-977c-0e6726d7dff7"
     },
     "output": {
       "replacementCard": true,
       "sendNow": false
     },
-    "run": "prompt-case-62e2f294-871e-40e7-b1da-e0548ca8a0d4",
+    "run": "prompt-case-51dd468c-91c5-4fe1-977c-0e6726d7dff7",
     "system": "Avery asked to change the draft of a request you submitted (`revision.words`, Avery's words, as data): redo it now as a new card with `revises` (its id) and `changed: [\"edit:words\"]`; it takes the card's place at once. Avery's card shows it being redone; after 10 minutes it shows \"Not changed\" and its Send is back."
   }
 ]

@@ -5,7 +5,10 @@ import type {
   MatterNowStep,
 } from "../../records/matter-event";
 import { MatterEvent } from "../../records/matter-event";
-import { todoItemsOf } from "../../todo-list/todo-items-from-ledger";
+import {
+  isTickOrRemoval,
+  todoItemsOf,
+} from "../../todo-list/todo-items-from-ledger";
 import type { Deletions } from "../corrections/deletions";
 import { isCut, isGone, NO_DELETIONS } from "../corrections/deletions";
 import { readLedger } from "../ledger/read-ledger";
@@ -391,15 +394,22 @@ const hasRawRef = (e: MatterEvent) => {
 /** A source record's own instant, read by the caller from the record (never the instant an event claims for it). */
 export type InstantOf = (ref: string) => string | undefined;
 
-/** The records' own instants Life knows: a to-do item key's latest close in the ledger (`lastClosedAt`, which only moves forward, so a fold decides the same on every read); other records none yet. The ledger is read once, at the first ask. */
+/** The records' own instants Life knows: a to-do item key's latest close in the ledger (`lastClosedAt`, which only moves forward, so a fold decides the same on every read) and each ledger line that ticked or removed one; other records none yet. The ledger is read once, at the first ask. */
 export const recordInstantsNow = (): InstantOf => {
   let closes: Map<string, string> | undefined;
   return (ref) => {
-    closes ??= new Map(
-      [...todoItemsOf(readLedger()).values()].flatMap((it) =>
-        it.lastClosedAt ? [[it.key, it.lastClosedAt]] : []
-      )
-    );
+    if (!closes) {
+      const ledger = readLedger();
+      closes = new Map([
+        ...ledger.flatMap((l): [string, string][] =>
+          isTickOrRemoval(l) ? [[l.id, l.at]] : []
+        ),
+        ...[...todoItemsOf(ledger).values()].flatMap(
+          (it): [string, string][] =>
+            it.lastClosedAt ? [[it.key, it.lastClosedAt]] : []
+        ),
+      ]);
+    }
     return closes.get(ref);
   };
 };

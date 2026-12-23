@@ -4,13 +4,11 @@ import { rmSync } from "node:fs";
 
 import type { AgentChoices } from "../../agent-service-reads/agent-choices";
 import * as catalog from "../../agent-service-reads/agent-choices";
+import { accountLabelOf } from "../../agent-service-reads/agent-choices";
 import { HOUR } from "../../core/clock";
 import { MEMORY_QUOTA_STATE } from "../../core/paths";
 import { setSettings } from "../../core/settings";
-import {
-  accountLabelOf,
-  readAIAccountsOverview,
-} from "../../host/settings/ai-accounts-overview";
+import { readAIAccountsOverview } from "../../host/settings/ai-accounts-overview";
 import { changeSetting } from "../../host/settings/settings-gate";
 import { readSettingsView } from "../../host/setup/settings-view";
 import { PROVIDERS, quota, readLatestMemoryQuota } from "../../models/llm";
@@ -615,6 +613,9 @@ test("case-9b-email-shaped-account-label: a custom account label that is an emai
     ],
   });
   expect(accountLabelOf(choices, "codex_2")).toBe("codex_2");
+  expect(
+    catalog.selectionLabelOf({ instanceId: "codex_2", model: "m" }, choices)
+  ).toBe("codex_2 · m");
   expect(accountLabelOf(undefined, "x@example.test")).toBe("Your account");
 });
 
@@ -701,6 +702,7 @@ test("with no catalog, an instance reads as the same program on his settings and
   ] as const) {
     expect(accountLabelOf(undefined, instanceId)).toBe(label);
     expect(programLabelOf(instanceId)).toBe(label);
+    expect(catalog.selectionLabelOf({ instanceId }, undefined)).toBe(label);
   }
   // Only a stored agent may still carry the id from before T3's instances.
   expect(programLabelOf("claude")).toBe("Claude");

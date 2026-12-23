@@ -44,6 +44,8 @@ function logWith(rests: Record<string, RawRef[]>) {
       {
         at: "2026-12-01T09:00:00.000Z",
         by: "code",
+        // A junked mail closes only a matter judged optional (`isProtectedMatter`).
+        followedFor: "none",
         goal: "Pay the redelivery fee",
         kind: "opened",
         matterId,

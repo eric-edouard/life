@@ -6,7 +6,10 @@ import type { MatterLifecycle } from "../../records/matter-event";
 import type { Observation } from "../../records/observation";
 import { KEEP_AT, TOP_AT } from "../../records/unit";
 import type { LedgerTodoItem } from "../../todo-list/todo-items-from-ledger";
-import { isOpenTodoItem } from "../../todo-list/todo-items-from-ledger";
+import {
+  isOpenTodoItem,
+  isTickedOrRemoved,
+} from "../../todo-list/todo-items-from-ledger";
 import { OWNER } from "../identity/read-truth";
 import { successorsOf } from "../observations/re-read-succession";
 import { dayStart, localDate } from "../time/zone-store";
@@ -222,7 +225,10 @@ function recordsOf(line: Line, ix: Index) {
   }
   for (const id of observations.keys()) {
     for (const item of ix.byRef.get(id) ?? []) {
-      items.set(item.key, item);
+      // One his lists only lost adds no second step: its observation still stands (case lost-item-of-a-promise).
+      if (isOpenTodoItem(item) || isTickedOrRemoved(item)) {
+        items.set(item.key, item);
+      }
     }
   }
   return {
@@ -338,14 +344,15 @@ function stepsOf(
       return {
         at,
         day: localDate(at),
-        ending: isOpenTodoItem({ fields: f })
-          ? undefined
-          : {
+        // One his lists only lost has not ended: he may still owe it (case lost-item-step-stays-open).
+        ending: isTickedOrRemoved({ fields: f })
+          ? {
               at: closedAt ?? at,
               by: "todo_item",
               // Removed without being ticked: dropped; ticked, then cleared from his list: still done.
               ...(f.deleted && !f.completed ? { dropped: true as const } : {}),
-            },
+            }
+          : undefined,
         kind: "todo_item",
         priority: (f.priority as string | null) ?? undefined,
         quote: title,

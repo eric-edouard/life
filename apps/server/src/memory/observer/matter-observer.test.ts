@@ -12,6 +12,10 @@ const HEX16 = /^[0-9a-f]{16}$/;
 
 const NOW = new Date("2026-12-02T10:00:00Z");
 const AT = NOW.toISOString();
+const RULE = "ins_0123456789ab";
+const UNSHOWN = "ins_ba9876543210";
+/** His standing instructions as a run shows them; the words of one mention an id that is no line of its own. */
+const SHOWN_RULE = `P Owner's standing instructions, newest first.\n- [${RULE}, 2026-12-01] Scope: P One. Start on what P One asks (was ${UNSHOWN}).`;
 
 const stubReaders = (over: Partial<ObserverReaders> = {}): ObserverReaders => ({
   appointments: () => Promise.resolve(unavailable({ kind: "appointments" })),
@@ -852,4 +856,488 @@ test("voice arrivals keep commitments and can recover every older source by Matt
     readsRemaining: 11,
   });
   expect(result.readInRun.has(target.primary.ref)).toBe(false);
+});
+
+test("followed-for-stored: an open keeps its reason, opens unjudged without one, and opens nothing for `none` or `asked`", async () => {
+  const open = (over: object) => ({
+    action: "open",
+    evidence: "strong",
+    goal: "Pay invoice 42819",
+    impact: "medium",
+    matterKey: "invoice-42819",
+    sources: [
+      {
+        at: "2026-12-02T09:00:00Z",
+        channel: "whatsapp",
+        quote: "Can you pay invoice 42819 (250 EUR) by Friday?",
+        ref: "msg:whatsapp|m1",
+      },
+    ],
+    steps: [{ kind: "to_do", ref: "msg:whatsapp|m1" }],
+    title: "Pay invoice 42819",
+    ...over,
+  });
+  const opened = async (over: object) =>
+    (
+      await observeMatter(
+        { items: [item()], matters: [] },
+        {
+          ask: () => Promise.resolve({ actions: [open(over)] }),
+          now: NOW,
+          readers: stubReaders(),
+        }
+      )
+    ).applied;
+  expect((await opened({ followedFor: "money" }))[0]?.followedFor).toBe(
+    "money"
+  );
+  const unjudged = await opened({});
+  expect(unjudged).toHaveLength(1);
+  expect(unjudged[0]?.followedFor).toBeUndefined();
+  expect(await opened({ followedFor: "none" })).toEqual([]);
+  expect(await opened({ followedFor: "asked" })).toEqual([]);
+});
+
+test("followed-for-never-lowered & todo-note-read-before-close: a revise keeps one of the four with the rest of its reading, and a to-do step shows its own note", async () => {
+  const ITEM = "entry_000000000b01";
+  const matter = matterNowFixture({
+    at: "2026-12-01T09:00:00Z",
+    followedFor: "promise",
+    goal: "The shelf is fixed",
+    id: "matter_000000000b01",
+    origin: "inferred",
+    primary: { at: "2026-12-01T09:00:00Z", ref: "msg:whatsapp|b1" },
+    steps: [{ kind: "todo_item", ref: ITEM }],
+  });
+  const shown: unknown[] = [];
+  const res = await observeMatter(
+    {
+      items: [item({ ref: "msg:whatsapp|b2", text: "The brackets came" })],
+      matters: [matter],
+    },
+    {
+      ask: (payload) => {
+        shown.push(payload);
+        return Promise.resolve({
+          actions: [
+            {
+              action: "revise",
+              followedFor: "none",
+              id: matter.id,
+              sources: [
+                {
+                  at: "2026-12-02T09:00:00Z",
+                  channel: "whatsapp",
+                  quote: "The brackets came",
+                  ref: "msg:whatsapp|b2",
+                },
+              ],
+              title: "Fix the shelf with the new brackets",
+            },
+          ],
+        });
+      },
+      now: NOW,
+      readers: stubReaders({
+        todoNotes: () =>
+          Promise.resolve(new Map([[ITEM, "Hang it on the kitchen wall"]])),
+      }),
+    }
+  );
+  expect(res.rejected).toStrictEqual([]);
+  expect(res.applied[0]).toMatchObject({
+    followedFor: "promise",
+    title: "Fix the shelf with the new brackets",
+  });
+  expect(JSON.stringify(shown)).toContain("Hang it on the kitchen wall");
+});
+
+test("arrivals-never-judge-optional: `none` on a matter not judged is ignored with an arrival, kept from a look at the matter itself", async () => {
+  const matter = matterNowFixture({
+    at: "2026-12-01T09:00:00Z",
+    goal: "The shelf is fixed",
+    id: "matter_000000000b02",
+    origin: "inferred",
+    primary: { at: "2026-12-01T09:00:00Z", ref: "msg:whatsapp|b3" },
+    steps: [{ kind: "to_do", ref: "msg:whatsapp|b3" }],
+  });
+  const judgedWith = async (
+    items: MatterBatchItem[],
+    followedFor = "none",
+    cited = { at: "2026-12-01T09:00:00Z", ref: "msg:whatsapp|b3" }
+  ) => {
+    const instruction = followedFor === "instruction" ? RULE : undefined;
+    const res = await observeMatter(
+      { items, matters: [matter] },
+      {
+        ask: () =>
+          Promise.resolve({
+            actions: [
+              {
+                action: "revise",
+                followedFor,
+                id: matter.id,
+                instruction,
+                sources: [cited],
+                title: "Fix the shelf",
+              },
+            ],
+          }),
+        instructions: SHOWN_RULE,
+        now: NOW,
+        readers: stubReaders({
+          source: () => Promise.resolve({ text: "The shelf is loose" }),
+        }),
+      }
+    );
+    expect(res.applied[0]?.title).toBe("Fix the shelf");
+    return res.applied[0]?.followedFor;
+  };
+  expect(await judgedWith([item()])).toBeUndefined();
+  expect(await judgedWith([])).toBe("none");
+
+  // `instruction` lifts it too: only on his own line, and only when that line is cited.
+  const line = item({ text: "Sam asked for the shelf again" });
+  const cited = {
+    at: line.at,
+    channel: line.channel,
+    quote: line.text,
+    ref: line.ref,
+  };
+  const theirs = { ...line, sender: "person:p-one" };
+  expect(await judgedWith([theirs], "instruction", cited)).toBeUndefined();
+  expect(await judgedWith([line], "instruction")).toBeUndefined();
+  expect(await judgedWith([line], "instruction", cited)).toBe("instruction");
+  expect(await judgedWith([theirs], "money", cited)).toBe("money");
+});
+
+const QUOTE = "Can you pay invoice 42819 (250 EUR) by Friday?";
+const openOf = (key: string, over: object = {}) => ({
+  action: "open",
+  evidence: "strong",
+  followedFor: "money",
+  goal: "Invoice 42819 is paid",
+  impact: "medium",
+  matterKey: key,
+  sources: [
+    {
+      at: "2026-12-02T09:00:00Z",
+      channel: "whatsapp",
+      quote: QUOTE,
+      ref: "msg:whatsapp|m1",
+    },
+  ],
+  steps: [{ kind: "to_do", ref: "msg:whatsapp|m1" }],
+  title: "Pay invoice 42819",
+  ...over,
+});
+/** Never read in the run, so refused. */
+const unread = (key: string) =>
+  openOf(key, {
+    sources: [
+      { at: "2026-12-02T09:00:00Z", quote: QUOTE, ref: "msg:whatsapp|zz" },
+    ],
+  });
+const answering = async (...answers: unknown[]) => {
+  const asked: unknown[] = [];
+  const res = await observeMatter(
+    { items: [item()], matters: [] },
+    {
+      ask: (payload) => {
+        asked.push(payload);
+        const answer = answers[asked.length - 1];
+        return answer instanceof Error
+          ? Promise.reject(answer)
+          : Promise.resolve({ actions: answer });
+      },
+      instructions: SHOWN_RULE,
+      now: NOW,
+      readers: stubReaders(),
+    }
+  );
+  return { asked, keys: res.applied.map((m) => m.matterKey), res };
+};
+const OTHER = { goal: "The parcel is sent", title: "Send the parcel" };
+
+test("refused-then-repaired: a refused part is shown once more with why, and only it is taken from the second answer", async () => {
+  const { asked, keys, res } = await answering(
+    [openOf("parcel", OTHER), unread("invoice")],
+    [
+      // The accepted part again, unnamed then under the refused part's name, and a part nobody refused.
+      openOf("parcel", OTHER),
+      { ...openOf("parcel", OTHER), part: "p1" },
+      { ...openOf("new"), part: "p2" },
+      { ...openOf("invoice"), part: "p1" },
+      { ...openOf("invoice-again"), part: "p1" },
+    ]
+  );
+  expect(asked).toHaveLength(2);
+  expect(asked[1]).toMatchObject({
+    readsRemaining: 12,
+    refused: [
+      {
+        action: { matterKey: "invoice" },
+        missing: ["msg:whatsapp|zz"],
+        part: "p1",
+        reason: "unverified_sources",
+      },
+    ],
+    roundsRemaining: 1,
+  });
+  expect(keys).toEqual(["parcel", "invoice"]);
+  expect(res.events.filter((e) => e.kind === "opened")).toHaveLength(2);
+  expect(res).toMatchObject({ rejected: [], rounds: 2 });
+});
+
+test("refused-twice: asked again once, never more, and the rest of the answer stands, even when that call fails", async () => {
+  const first = [openOf("parcel", OTHER), unread("invoice")];
+  const twice = await answering(first, [{ ...unread("invoice"), part: "p1" }]);
+  expect(twice.asked).toHaveLength(2);
+  expect(twice.keys).toEqual(["parcel"]);
+  expect(twice.res.rejected.map((r) => r.reason)).toEqual([
+    "unverified_sources",
+  ]);
+  const reasonsAfter = async (second: unknown) => {
+    const { keys, res } = await answering(first, second);
+    expect(keys).toEqual(["parcel"]);
+    return res.rejected.map((r) => `${r.kind}:${r.reason}`);
+  };
+  // Left out, it is only refused; a second answer that failed or can't be read says so, and is worth asking again.
+  const refused = "action:unverified_sources";
+  expect(await reasonsAfter([])).toEqual([refused]);
+  expect(await reasonsAfter(new Error("no answer"))).toEqual([
+    refused,
+    "parse:second_ask_failed",
+  ]);
+  expect(await reasonsAfter("not a list")).toEqual([
+    refused,
+    "parse:invalid_turn_json",
+  ]);
+});
+
+test("refused-form-says-which-field: a part in the wrong form is told the field, and one accepted whole is never asked again", async () => {
+  const { asked, keys } = await answering(
+    [openOf("invoice", { impact: "huge" })],
+    [{ ...openOf("invoice"), part: "p1" }]
+  );
+  expect(JSON.stringify(asked[1])).toContain("impact");
+  expect(keys).toEqual(["invoice"]);
+  expect((await answering([openOf("invoice")])).asked).toHaveLength(1);
+});
+
+const byRule = (over: object = {}) =>
+  openOf("poster", { followedFor: "instruction", ...over });
+
+test("instruction-names-its-line: a reason of `instruction` stands on a line shown in the run, or on a reply owed", async () => {
+  const { asked, res } = await answering([byRule({ instruction: RULE })]);
+  expect(asked).toHaveLength(1);
+  expect(res.applied[0]?.followedFor).toBe("instruction");
+  expect(JSON.stringify(res.events)).not.toContain(RULE);
+  const reply = await answering([
+    byRule({
+      matterKey: "reply:33600000001@s.whatsapp.net",
+      watch: {
+        expects: "The answer in that chat",
+        triggers: [{ chat: "33600000001@s.whatsapp.net", from_me: true }],
+      },
+    }),
+  ]);
+  expect(reply.res.rejected).toEqual([]);
+  expect(reply.res.applied[0]?.followedFor).toBe("instruction");
+  for (const instruction of [undefined, UNSHOWN, "ins_"]) {
+    const no = await answering([byRule({ instruction })], new Error("down"));
+    expect(no.asked[1]).toMatchObject({
+      refused: [{ part: "p1", reason: "no_such_instruction" }],
+    });
+    expect(no.keys).toEqual([]);
+    expect(no.res.rejected[0]?.reason).toBe("no_such_instruction");
+  }
+});
+
+test("no-instruction-then-dropped: left out, or sent again with no reason or the same one, it opens nothing; a true reason still opens", async () => {
+  for (const second of [
+    [],
+    [{ ...byRule({ followedFor: undefined }), part: "p1" }],
+    [{ ...byRule(), part: "p1" }],
+  ]) {
+    const { keys, res } = await answering([byRule()], second);
+    expect(keys).toEqual([]);
+    expect(res.rejected).toEqual([
+      { kind: "action", reason: "no_such_instruction" },
+    ]);
+  }
+  const { res } = await answering(
+    [byRule()],
+    [{ ...byRule({ followedFor: "money" }), part: "p1" }]
+  );
+  expect(res.applied[0]?.followedFor).toBe("money");
+});
+
+test("everything-is-no-topic: an instruction about everything never opens a matter", async () => {
+  const openedUnder = async (scope: string) => {
+    const res = await observeMatter(
+      { items: [item()], matters: [] },
+      {
+        ask: () =>
+          Promise.resolve({ actions: [byRule({ instruction: RULE })] }),
+        instructions: SHOWN_RULE.replace("Scope: P One.", `Scope: ${scope}.`),
+        now: NOW,
+        readers: stubReaders(),
+      }
+    );
+    return res.applied.length;
+  };
+  expect(await openedUnder("everything")).toBe(0);
+  expect(await openedUnder("everything about P One")).toBe(1);
+});
+
+test("reason-never-shed: an open refused with an optional reason is not taken again with none, whatever refused it; one of the four, or one that gave none, still has its quote repaired", async () => {
+  for (const followedFor of ["asked", "none"]) {
+    const { keys } = await answering(
+      [openOf("invoice", { followedFor })],
+      [{ ...openOf("invoice", { followedFor: undefined }), part: "p1" }]
+    );
+    expect(keys).toEqual([]);
+  }
+  for (const followedFor of ["money", null, undefined]) {
+    const { keys } = await answering(
+      [{ ...unread("invoice"), followedFor }],
+      [{ ...openOf("invoice", { followedFor: undefined }), part: "p1" }]
+    );
+    expect(keys).toEqual(["invoice"]);
+  }
+});
+
+test("asked-for-stays-protected: no look, with or without items, judges what he asked for optional; one of the four it may", async () => {
+  const judged = async (
+    origin: "agent" | "ask" | "inferred",
+    followedFor: string,
+    items: MatterBatchItem[] = []
+  ) => {
+    const matter = matterNowFixture({
+      at: "2026-12-01T09:00:00Z",
+      goal: "The visa appeal is filed",
+      id: "matter_000000000b04",
+      origin,
+      primary: { at: "2026-12-01T09:00:00Z", ref: "msg:whatsapp|b5" },
+      steps: [{ kind: "to_do", ref: "msg:whatsapp|b5" }],
+    });
+    const res = await observeMatter(
+      { items, matters: [matter] },
+      {
+        ask: () =>
+          Promise.resolve({
+            actions: [
+              {
+                action: "revise",
+                followedFor,
+                id: matter.id,
+                instruction: RULE,
+                sources: [items[0] ? openOf("x").sources[0] : matter.primary],
+                title: "File the appeal",
+              },
+            ],
+          }),
+        instructions: SHOWN_RULE,
+        now: NOW,
+        readers: stubReaders(),
+      }
+    );
+    expect(res.applied[0]?.title).toBe("File the appeal");
+    return res.applied[0]?.followedFor;
+  };
+  for (const origin of ["ask", "agent"] as const) {
+    expect(await judged(origin, "none")).toBeUndefined();
+    expect(await judged(origin, "instruction")).toBeUndefined();
+    expect(await judged(origin, "instruction", [item()])).toBeUndefined();
+    expect(await judged(origin, "legal")).toBe("legal");
+  }
+  expect(await judged("inferred", "none")).toBe("none");
+  expect(await judged("inferred", "instruction")).toBe("instruction");
+});
+
+test("no-instruction-on-a-revise: its facts are kept once it comes back without the reason, never dropped with it", async () => {
+  const matter = matterNowFixture({
+    at: "2026-12-01T09:00:00Z",
+    followedFor: "none",
+    goal: "The poster is printed",
+    id: "matter_000000000b03",
+    origin: "inferred",
+    primary: { at: "2026-12-01T09:00:00Z", ref: "msg:whatsapp|b4" },
+    steps: [{ kind: "to_do", ref: "msg:whatsapp|b4" }],
+  });
+  const revise = {
+    action: "revise",
+    id: matter.id,
+    sources: openOf("x").sources,
+    title: "Print the poster",
+  };
+  const run = (second: unknown[]) =>
+    observeMatter(
+      { items: [item()], matters: [matter] },
+      {
+        ask: (_payload, round) =>
+          Promise.resolve({
+            actions:
+              round === 1
+                ? [{ ...revise, followedFor: "instruction" }]
+                : second,
+          }),
+        instructions: SHOWN_RULE,
+        now: NOW,
+        readers: stubReaders(),
+      }
+    );
+  const kept = await run([{ ...revise, part: "p1" }]);
+  expect(kept.applied[0]).toMatchObject({
+    followedFor: "none",
+    title: "Print the poster",
+  });
+  expect((await run([])).rejected).toHaveLength(1);
+});
+
+test("refused-quote-read-then-repaired: the second ask may use the reads left, once, then must answer", async () => {
+  const asked: unknown[] = [];
+  const far = {
+    at: "2026-12-02T09:00:00Z",
+    channel: "whatsapp",
+    quote: "Invoice 42819 is due on Friday",
+    ref: "msg:whatsapp|zz",
+  };
+  const need = { need: [{ kind: "search", query: "invoice" }] };
+  const answers = [
+    { actions: [unread("invoice")] },
+    need,
+    {
+      actions: [{ ...openOf("invoice", { sources: [far] }), part: "p1" }],
+      ...need,
+    },
+  ];
+  const res = await observeMatter(
+    { items: [item()], matters: [] },
+    {
+      ask: (payload) => {
+        asked.push(payload);
+        return Promise.resolve(answers[asked.length - 1]);
+      },
+      now: NOW,
+      readers: stubReaders({
+        search: (request) =>
+          Promise.resolve({
+            fresh: { [far.ref]: { text: far.quote } },
+            payload: far.quote,
+            request,
+            status: "ok",
+          }),
+      }),
+    }
+  );
+  expect(asked).toHaveLength(3);
+  expect(asked[2]).toMatchObject({
+    readsRemaining: 11,
+    refused: [{ part: "p1" }],
+    roundsRemaining: 0,
+  });
+  expect(res.applied.map((m) => m.matterKey)).toEqual(["invoice"]);
+  expect(res).toMatchObject({ rejected: [], rounds: 3 });
 });

@@ -973,7 +973,7 @@ export function createStepsUI(ctx) {
       );
       const isPaired = state.app?.phonePaired === true;
       const aiInt = readAiIntegration?.();
-      const readiness = aiReadinessOf(S, aiInt);
+      const readiness = aiReadinessOf(S, aiInt, true);
       const voice = (state.settings?.sources ?? []).includes("voice");
       const transcriber = state.settings?.voice?.transcriber;
       const voiceWhere =

@@ -1991,7 +1991,7 @@
       "count": 1
     },
     "typescript/strict-boolean-expressions": {
-      "count": 12
+      "count": 10
     }
   },
   "apps/server/src/host/acts/deletion-door.test.ts": {

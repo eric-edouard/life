@@ -4,7 +4,7 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { readPreferences } from "../../core/settings";
 import type { MatterNow } from "../../records/matter-event";
-import { sourcesOfMatter } from "../../records/matter-event";
+import { isProtectedMatter, sourcesOfMatter } from "../../records/matter-event";
 import { deletionsNow, refuseIfDeletedSince } from "../corrections/corrections";
 import {
   instructionsNow,
@@ -27,7 +27,10 @@ import {
 } from "../matters/matter-index-reads";
 import { isActiveWithinQuietDays } from "../matters/matter-steps";
 import { isPolicyStale } from "../matters/matter-subject";
-import type { MatterEventDraft } from "../matters/matter-writer";
+import type {
+  AppendedMatterEvents,
+  MatterEventDraft,
+} from "../matters/matter-writer";
 import { appendMatterEvents } from "../matters/matter-writer";
 import { readPeople } from "../people/read-people";
 import { MATTER_LOG } from "../store/memory-paths";
@@ -44,6 +47,8 @@ import { defaultObserverReaders } from "./matter-observer-readers";
 export const MIN_SWEEP_MATTERS = 25;
 export const SWEEP_NIGHTS = 7;
 const RETRY_AFTER = DAY;
+/** When a matter whose drop was refused (`protected`) is looked at again: its proof rarely comes overnight. */
+const REFUSED_DROP_AFTER = SWEEP_NIGHTS * DAY;
 
 /** When an active matter is next due: only its explicit `nextLook`, active watch fallback, or `askLookOf` (no synthetic 14/30/90d private rechecks). */
 export const dueAtOf = (m: GateMatter, prefs?: AskPreferences) =>
@@ -108,7 +113,7 @@ export function dueMatters(
     .map((x) => x.m);
 }
 
-/** Close stepless open matters quiet past their newest source/event and deadline for `QUIET_DAYS`, excluding watches and owner-held matters. */
+/** Close stepless open matters quiet past their newest source/event and deadline for `QUIET_DAYS`, excluding watches, owner-held matters and protected ones (`isProtectedMatter`: silence proves nothing there). */
 export function quietSteplessClosuresOf(
   matters: readonly MatterNow[],
   now: Date
@@ -117,7 +122,12 @@ export function quietSteplessClosuresOf(
   const today = localDate(at);
   const out: MatterEventDraft[] = [];
   for (const m of matters) {
-    if (!isOpenMatter(m) || m.watch || m.control === "owner") {
+    if (
+      !isOpenMatter(m) ||
+      m.watch ||
+      m.control === "owner" ||
+      isProtectedMatter(m)
+    ) {
       continue;
     }
     if (m.steps.some((s) => !s.ending && isActionableStepKind(s.kind))) {
@@ -148,7 +158,7 @@ function inspectedDraftOf(
   m: GateMatter,
   policyHash: string | undefined,
   now: Date,
-  isRejected: boolean,
+  retryAfter: number | undefined,
   prefs: AskPreferences
 ): MatterEventDraft | undefined {
   const isDue = dueAtOf(m, prefs) <= now.getTime();
@@ -159,7 +169,8 @@ function inspectedDraftOf(
   const isSnoozed =
     Boolean(m.snoozedUntil) &&
     Date.parse(m.snoozedUntil as string) > now.getTime();
-  const afterLook = isRejected ? iso(now.getTime() + RETRY_AFTER) : null;
+  const afterLook =
+    retryAfter === undefined ? null : iso(now.getTime() + retryAfter);
   const nextLook = isSnoozed ? (m.snoozedUntil ?? null) : afterLook;
   return {
     at,
@@ -186,7 +197,7 @@ interface SweepRunnerContext {
     drafts: readonly MatterEventDraft[],
     evidence?: ObserveResult["readInRun"],
     expected?: ReadonlyMap<string, number>
-  ) => void;
+  ) => AppendedMatterEvents["refused"];
   failed: string[];
   inspected: Set<string>;
   now: Date;
@@ -197,6 +208,26 @@ interface SweepRunnerContext {
   readers: ObserverReaders;
   /** Why a look's answer was not written, by matter: an answer lost with no trace is never found. */
   rejected: string[];
+}
+
+/** `m`'s next look put off after its drop was refused, on `m` as the look's other events left it; else it costs a call every night. */
+function backOffRefusedDrop(
+  m: GateMatter,
+  lookedAt: GateMatter,
+  ctx: SweepRunnerContext
+) {
+  const left = ctx.pool.get(m.id);
+  const now = left && left.revision !== m.revision ? left : lookedAt;
+  const backedOff = inspectedDraftOf(
+    now,
+    ctx.policyHashFor(m),
+    ctx.now,
+    REFUSED_DROP_AFTER,
+    ctx.prefs
+  );
+  if (backedOff) {
+    ctx.commitDrafts([backedOff], undefined, new Map([[m.id, now.revision]]));
+  }
 }
 
 async function lookAtOneMatter(
@@ -241,7 +272,14 @@ async function lookAtOneMatter(
       : res.events;
     if (events.length > 0) {
       if (ctx.persist) {
-        ctx.commitDrafts(events, res.readInRun, expectedOf(events));
+        const refused = ctx.commitDrafts(
+          events,
+          res.readInRun,
+          expectedOf(events)
+        );
+        if (refused.some((r) => r.reason === "protected")) {
+          backOffRefusedDrop(m, lookedAt, ctx);
+        }
       } else {
         ctx.applied.push(...res.applied);
       }
@@ -251,7 +289,7 @@ async function lookAtOneMatter(
       lookedAt,
       ctx.policyHashFor(m),
       ctx.now,
-      res.rejected.length > 0,
+      res.rejected.length > 0 ? RETRY_AFTER : undefined,
       ctx.prefs
     );
     if (advanced) {
@@ -264,7 +302,7 @@ async function lookAtOneMatter(
       lookedAt,
       m.policyHash,
       ctx.now,
-      true,
+      RETRY_AFTER,
       ctx.prefs
     );
     if (backedOff) {
@@ -318,7 +356,7 @@ export async function sweepMatters(opts: {
     expected
   ) => {
     if (drafts.length === 0 || opts.persist === false) {
-      return;
+      return [];
     }
     const res = appendMatterEvents(drafts, {
       d,
@@ -346,6 +384,7 @@ export async function sweepMatters(opts: {
         });
       }
     }
+    return res.refused;
   };
 
   if (!opts.only) {

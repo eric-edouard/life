@@ -30,6 +30,20 @@ export const MaterialChange = z.enum([
 ]);
 export type MaterialChange = z.infer<typeof MaterialChange>;
 
+/**
+ * Why Life follows a matter (glossary "followed for"): his standing instruction, or one of the four a miss
+ * costs him (`money`, `legal`, `health`, `promise`), which win over the others; `none`, judged and only optional.
+ */
+export const MatterFollowedFor = z.enum([
+  "instruction",
+  "money",
+  "legal",
+  "health",
+  "promise",
+  "none",
+]);
+export type MatterFollowedFor = z.infer<typeof MatterFollowedFor>;
+
 export const MatterFeedback = z.enum(["useful", "not_useful"]);
 export type MatterFeedback = z.infer<typeof MatterFeedback>;
 export const MatterStepKind = z.enum([
@@ -130,6 +144,7 @@ const READING = {
   deadline: isoDateTime.nullable().optional(),
   delivery: MatterDelivery.optional(),
   evidence: MatterEvidence.optional(),
+  followedFor: MatterFollowedFor.optional(),
   impact: MatterImpact.optional(),
   materialChange: MaterialChange.optional(),
   matterKey: text(200).optional(),
@@ -443,6 +458,8 @@ export interface MatterNow extends Pick<
   evidence?: MatterEvidence;
   /** His mark on whether it was worth his time. */
   feedback?: MatterFeedback | null;
+  /** Why Life follows it; absent, not judged yet. */
+  followedFor?: MatterFollowedFor;
   goal: string;
   /** His latest hand-back or current hold, timed by his control event. */
   handBack?: { at: string; heldSince: string; id: string };
@@ -480,6 +497,18 @@ export interface MatterNow extends Pick<
   /** Who wrote the messages Life's readings of a reply matter cited (`RawRef.by`, none when unreadable) and where; only the fold adds, none is taken out. */
   writers?: { by?: string; source?: SourceName }[];
 }
+
+const ONE_OF_THE_FOUR: ReadonlySet<MatterFollowedFor | undefined> = new Set<
+  MatterFollowedFor | undefined
+>(["legal", "money", "health", "promise"]);
+
+/** Whether missing it costs him: money, legal, health or a promise. Pure. */
+export const isOneOfTheFour = (f: MatterFollowedFor | undefined) =>
+  ONE_OF_THE_FOUR.has(f);
+
+/** Whether Life may not let `m` go without his word or proof: one of the four, or not judged yet. Pure. */
+export const isProtectedMatter = (m: Pick<MatterNow, "followedFor">) =>
+  m.followedFor === undefined || isOneOfTheFour(m.followedFor);
 
 /** Active waits on `m` (`[waitId, watch]` pairs), supporting both `waits` and single `watch`. Pure. */
 export const activeWaitsOfMatter = (

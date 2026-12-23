@@ -5,7 +5,7 @@ import { InstructionId } from "../../records/fields";
 import type { MatterControl, MatterNow } from "../../records/matter-event";
 import { backendPrefix, canRestoreTodoItems } from "../../todo-list/backend";
 import {
-  isOpenTodoItem,
+  isTickedOrRemoved,
   todoItemsOf,
 } from "../../todo-list/todo-items-from-ledger";
 import { deletionsNow, readCorrections } from "../corrections/corrections";
@@ -15,12 +15,18 @@ import { isDerivedRefOf } from "../refs/refs";
 import { MATTER_LOG } from "../store/memory-paths";
 import type { InstructionMatterOps } from "./apply-instruction";
 import { recordMatterDelivered } from "./matter-delivery";
-import { isOpenMatter, stepOfRef } from "./matter-events";
+import {
+  isActionableStepKind,
+  isClosingMatter,
+  isOpenMatter,
+  stepOfRef,
+} from "./matter-events";
 import {
   readMatterById,
   readMatterWithEvents,
   readOpenMatters,
 } from "./matter-index-reads";
+import { isLedgerRef } from "./matter-protection";
 import type { MatterEventDraft } from "./matter-writer";
 import { appendMatterEvents } from "./matter-writer";
 import type { IsMoveEndBack, MoveEnded } from "./move-ended";
@@ -229,6 +235,53 @@ const stepEndingsOf = (
 };
 
 /**
+ * Code's close of `m` on his tick or removal of a to-do item (`proofRef`), once no step is left to do, where the fold
+ * closes nothing by itself: an open matter that item raised with no step holding it (case typed-item-ticked-closes), or
+ * a closing one the item raised or is a step of (case closing-matter-closes-on-his-tick).
+ */
+const closeOnTickOf = (
+  m: MatterNow,
+  ended: readonly RecordEnded[]
+): Draft[] => {
+  const his = ended.flatMap(({ at, dropped, proofRef, ref }) =>
+    proofRef !== undefined && isLedgerRef(ref)
+      ? [{ at, dropped, proofRef, ref, step: stepOfRef(m, ref)?.id }]
+      : []
+  );
+  const ticked = new Map(
+    his.map((r) => [r.step, r.dropped ? "dropped" : "done"] as const)
+  );
+  const act = his.find(
+    (r) =>
+      r.ref === m.primary.ref || (isClosingMatter(m) && r.step !== undefined)
+  );
+  const endings = m.steps
+    .filter((s) => isActionableStepKind(s.kind))
+    .map((s) => s.ending ?? ticked.get(s.id));
+  const isClosedByFold =
+    isOpenMatter(m) &&
+    m.steps.some((s) => s.ending === undefined && ticked.has(s.id));
+  if (
+    act === undefined ||
+    isClosedByFold ||
+    !(isOpenMatter(m) || isClosingMatter(m)) ||
+    endings.includes(undefined)
+  ) {
+    return [];
+  }
+  const isDropped =
+    endings.length > 0 ? endings.every((e) => e === "dropped") : act.dropped;
+  return [
+    {
+      by: "code",
+      ending: isDropped ? "dropped" : "done",
+      kind: "closed",
+      refs: [{ at: act.at, ref: act.proofRef }],
+    },
+  ];
+};
+
+/**
  * The minute records end (his to-do items ticked or removed, his `outdated`, or extraction supersessions), their steps
  * end in the log: `step_ended` on each open matter (`readOpenMatters`) holding one of them, by code or by his
  * word (`by`), case step-ending-written-same-minute. Fold-close in `matter-events.ts` closes the matter once its last
@@ -244,7 +297,10 @@ export function endStepsOnRecords(
   const file = o.file ?? MATTER_LOG;
   const at = (o.now ?? clock()).toISOString();
   return readOpenMatters(undefined, file, o.index).flatMap((m) => {
-    const drafts = stepEndingsOf(m, ended, o.by);
+    const drafts = [
+      ...stepEndingsOf(m, ended, o.by),
+      ...(o.by === "code" ? closeOnTickOf(m, ended) : []),
+    ];
     try {
       return drafts.length > 0 && appendHis(m.id, drafts, { at, file }).matter
         ? [m.id]
@@ -365,7 +421,7 @@ function readMoveEndUndo(end: MoveEnded) {
     isOpenMatter(current.now) &&
     !end.steps.some((ref) => Boolean(stepOfRef(current.now, ref)?.ending)) &&
     end.items.every((key) =>
-      [...items.values()].some((it) => it.key === key && isOpenTodoItem(it))
+      [...items.values()].some((it) => it.key === key && !isTickedOrRemoved(it))
     ) &&
     observations.every(
       (ref) => Date.parse(reopened.get(ref) ?? "") >= Date.parse(end.at)

@@ -184,7 +184,31 @@ export function providerFamilyOf(
       : "AI provider";
 }
 
-/** The words for selection `s` among `choices`: the instance's and model's names, its ids when T3 lists it no more. */
+/** Display label for an instance id from `choices`, falling back to known driver names. */
+export const accountLabelOf = (
+  choices: AgentChoices | undefined,
+  instanceId: string | undefined
+): string => {
+  const known =
+    choices?.instances.find((instance) => instance.instanceId === instanceId)
+      ?.label ??
+    choices?.planUsages?.find((account) => account.instanceId === instanceId)
+      ?.label;
+  // A custom account label may be an email: what a person reads never carries one.
+  if (known !== undefined && known !== "" && !known.includes("@")) {
+    return known;
+  }
+  const program = builtInProgramNameOf(instanceId);
+  if (program !== undefined) {
+    return program;
+  }
+  return instanceId !== undefined && !instanceId.includes("@")
+    ? instanceId
+    : "Your account";
+};
+
+/** The words for selection `s` among `choices`: its account's (`accountLabelOf`) and its model's name, its id when T3
+ * doesn't list it. */
 export function selectionLabelOf(
   s: { instanceId: string; model?: string | null },
   choices: AgentChoices | undefined
@@ -193,7 +217,7 @@ export function selectionLabelOf(
     (i) => i.instanceId === s.instanceId
   );
   const model = instance?.models.find((m) => m.id === s.model);
-  return [instance?.label ?? s.instanceId, model?.name ?? s.model]
+  return [accountLabelOf(choices, s.instanceId), model?.name ?? s.model]
     .filter(Boolean)
     .join(" · ");
 }
