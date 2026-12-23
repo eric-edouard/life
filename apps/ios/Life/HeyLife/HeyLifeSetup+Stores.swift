@@ -14,10 +14,10 @@ extension HeyLifeSetup {
         sync: SyncStore, capture: CaptureStore, life: LifeStore, readiness: HeyLifeReadiness?,
         isPendantAway: Bool = false
     ) {
-        let (view, voice) = (life.settings.value, sync.voiceChecks)
+        let view = life.settings.value
         self.init(
             needsWords: view?.setupSteps?.first { $0.id == "transcription" }?.state.isToDo == true,
-            voice: voice.hasProfile.map { !$0 ? .unknown : voice.isThin ? .thin : .known },
+            voice: sync.voiceChecks.hasProfile.map { $0 ? .known : .unknown },
             hasPendant: capture.hasKnownPendant,
             isOn: view?.setting(SettingsMap.heyLife)?.value.isOn ?? sync.feed.switches?.heyLife,
             readiness: readiness, isComputerAway: life.isOutOfReach, isPendantAway: isPendantAway,

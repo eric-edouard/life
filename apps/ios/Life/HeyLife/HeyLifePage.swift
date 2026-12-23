@@ -14,8 +14,8 @@ struct HeyLifePage: View {
     var leave: ((DayLeave) -> Void)?
     /// Setup's list already said Life doesn't know his voice: it opens on the reading.
     var isUntaught = false
-    /// He asked for another sample: it opens on the reading, his voice already known.
-    var recordsAtOnce = false
+    /// He asked for another sample, or to practice: it opens there, his voice already known.
+    var begins: HeyLifeFlow.Sample?
     #if DEBUG
         var pose: HeyLifePose?
     #endif
@@ -51,7 +51,7 @@ struct HeyLifePage: View {
     @ViewBuilder private func live(_ stores: HeyLifeFlow.Stores) -> some View {
         if let server = sync.pairedServerID {
             HeyLifeStages(
-                flow: HeyLifeFlow(stores, server: server, isUntaught: isUntaught, recordsAtOnce: recordsAtOnce),
+                flow: HeyLifeFlow(stores, server: server, isUntaught: isUntaught, begins: begins),
                 leave: leave
             )
             // Another computer has another voice.
@@ -61,7 +61,14 @@ struct HeyLifePage: View {
             DayPage(title: "Hey Life", lead: "This iPhone needs to pair with your computer again for this.") {
                 LinkPicture(state: .apart)
             } foot: {
-                DayButton(title: "Pair again") { door.openSettings(.phone(.pair)) }
+                DayButton(title: "Pair again") {
+                    // First setup has no tab to push a page on: there it comes as a sheet.
+                    if leave == nil {
+                        door.openSettings(.phone(.pair))
+                    } else {
+                        door.open(.settings(.phone(.pair)))
+                    }
+                }
                 if let leave { DayQuiet(title: "Go on with my phone") { leave(.later) } }
             }
         }
@@ -114,6 +121,7 @@ private struct HeyLifeStages: View {
     @Environment(OnboardingStore.self) private var onboarding
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scene
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     init(flow: HeyLifeFlow, leave: ((DayLeave) -> Void)?) {
         _flow = State(initialValue: flow)
@@ -128,8 +136,10 @@ private struct HeyLifeStages: View {
         case .trying where flow.isPendantAway: return .away
         case .standing:
             let next = flow.setup.next
-            // First setup ends at the voice where there is nothing more to do or to say.
-            return isWalk && [.needsPendant, .unread].contains(next) ? .stage(.known) : .step(next)
+            // First setup ends at a known voice where there is nothing more to do or to say.
+            let isDone =
+                flow.setup.voice == .known && flow.note == nil && [.needsPendant, .unread].contains(next)
+            return isWalk && isDone ? .stage(.known) : .step(next)
         default: return .stage(flow.stage)
         }
     }
@@ -144,6 +154,8 @@ private struct HeyLifeStages: View {
             .onChange(of: scene) { _, now in
                 if now == .active { flow.cameBack() } else { flow.leftFront(isBackground: now == .background) }
             }
+            // A sheet over the page closed, its sign-in perhaps done.
+            .onChange(of: door.shown.count) { was, now in if now < was { flow.readSignIn() } }
             .haptic(.success, trigger: shown) { _, now in isWon(now) }
     }
 
@@ -249,7 +261,7 @@ private struct HeyLifeStages: View {
         case .aiSignedOut: signedOut
         case .off: ("Hey Life", flow.note ?? step.line)
         case .moreVoice: ("Hey Life", "Sometimes it isn’t sure it’s you. A little more of your voice helps.")
-        case .unread: ("Hey Life", "Your computer didn’t say how it stands.")
+        case .unread: ("Hey Life", flow.note ?? "Your computer didn’t say how it stands.")
         case .words, .voice, .pendantAway, .tryIt, .ready: ("Hey Life", step.line)
         }
     }
@@ -312,7 +324,7 @@ private struct HeyLifeStages: View {
                 isHim ? "It’s you. Hey Life is ready" : "Hey Life is ready",
                 "Ask out loud, anywhere. Life ignores other voices."
             )
-        case .notSure: return ("Life wasn’t sure it’s you", "One more sample makes it certain.")
+        case .notSure: return ("Life wasn’t sure it’s you", "One more sample helps.")
         case .cannotAnswer: return signedOut
         case .noAnswer(let why): return (noAnswer.title, why ?? noAnswer.lead)
         case .refused(let why): return ("Not from here yet", why)
@@ -344,7 +356,9 @@ private struct HeyLifeStages: View {
 
     @ViewBuilder private func middle(_ shown: HeyLifeShown) -> some View {
         switch shown {
-        case .stage(.listenBack): HeyLifeNote(text: beforeSaving)
+        // Its room is there before and after, so the picture stays where it is.
+        case .stage(.closing), .stage(.listenBack), .stage(.saving):
+            HeyLifeNote(text: beforeSaving).modifier(Kept(isShown: isListeningBack(shown)))
         case .stage(.ready): notifications
         case .step(.voice), .step(.needsPendant), .step(.computerAway), .step(.words): EmptyView()
         case .step:
@@ -354,6 +368,10 @@ private struct HeyLifeStages: View {
             }
         default: EmptyView()
         }
+    }
+
+    private func isListeningBack(_ shown: HeyLifeShown) -> Bool {
+        if case .stage(.listenBack) = shown { true } else { false }
     }
 
     /// What "Only me" does with what he read, and what it turns on.
@@ -468,14 +486,14 @@ private struct HeyLifeStages: View {
             skip
         case .needsPendant:
             DayButton(title: "Connect a pendant") { door.open(.pendantPair) }
-            if flow.canRecord { DayQuiet(title: "Add a voice sample", act: flow.addSample) }
+            more
         case .off: if isWalk { onward }
         case .pendantAway:
             DayWait(words: "Waiting for it")
             if isWalk { notNow }
         case .moreVoice:
             moreVoice
-            if isWalk { notNow }
+            if isWalk { notNow } else { DayQuiet(title: "Try it", act: flow.tryIt) }
         case .aiSignedOut: signInAgain
         case .ready where isWalk:
             onward
@@ -485,7 +503,7 @@ private struct HeyLifeStages: View {
             if isWalk { notNow } else { more }
         case .unread:
             DayButton(title: "Check again", act: flow.checkAgain)
-            more
+            if isWalk { goOn } else { more }
         case .words: EmptyView()
         }
     }
@@ -515,8 +533,10 @@ private struct HeyLifeStages: View {
 
     @ViewBuilder private var noAnswerWays: some View {
         DayButton(title: "Try again", act: flow.checkAgain)
-        if isWalk { DayQuiet(title: "Go on with my phone") { leave?(.later) } } else { skip }
+        if isWalk { goOn } else { skip }
     }
+
+    private var goOn: some View { DayQuiet(title: "Go on with my phone") { leave?(.later) } }
 
     @ViewBuilder private var signInAgain: some View {
         DayButton(title: "Sign in again") { door.open(.setupStep(.init(id: "ai", isRepair: true))) }
@@ -570,8 +590,11 @@ private struct HeyLifeStages: View {
             // Its place is kept from the start, so "Start over" stays where it was.
             TimelineView(.explicit([start, start.addingTimeInterval(VoiceSampleLength.enough)])) { context in
                 let isEnough = VoiceSampleLength.isEnough(context.date.timeIntervalSince(start))
-                DayButton(title: "I’ve read it all", act: flow.stop).modifier(Kept(isShown: isEnough))
-                    .motion(Motion.standard, value: isEnough)
+                // Large text needs that place for what the page says.
+                if isEnough || !typeSize.isAccessibilitySize {
+                    DayButton(title: "I’ve read it all", act: flow.stop).modifier(Kept(isShown: isEnough))
+                }
+                .motion(Motion.standard, value: isEnough)
             }
             DayQuiet(title: "Start over", act: flow.startOver)
         }

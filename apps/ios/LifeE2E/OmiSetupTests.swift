@@ -49,7 +49,7 @@ import XCTest
         appears(replaceNow, "Replace now confirmation button")
         replaceNow.tap()
         appears(element("pendant.pairSheet"), "the pairing sheet with Bluetooth off")
-        appears(text("Bluetooth is off"), "Bluetooth off guidance")
+        appears(text("open Settings › Bluetooth"), "Bluetooth off guidance")
         let pairOpenSettings = app.buttons.matching(
             NSPredicate(format: "identifier == %@ AND label == %@", "pendant.pairSheet", "Open Settings")
         ).firstMatch
@@ -129,7 +129,11 @@ import XCTest
         appears(text("Your pendant is catching up"), "older recordings first, said as such")
         appears(element(AID.heyLifePendantWait), "it starts by itself")
         tap(AID.dayQuiet)
-        appears(text("Your iPhone is listening."), "the iPhone listens instead of a pendant still syncing")
+        // The test phone may refuse the microphone: then the page says so, and still no longer waits for the pendant.
+        let iPhoneTookOver = app.staticTexts.matching(
+            NSPredicate(
+                format: "label CONTAINS %@ OR label == %@", "Your iPhone is listening.", "Turn on the microphone"))
+        appears(iPhoneTookOver.firstMatch, "the iPhone instead of a pendant still syncing")
         app.terminate()
 
         launch("OV2", open: "life://open?screen=settings", extraArguments: ["-fakePendant", "healthyRecording"])

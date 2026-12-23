@@ -52,7 +52,7 @@
     #Preview("Hey Life: off") { stands { $0.isOn = false } }
     #Preview("Hey Life: needs a pendant") { stands { $0.hasPendant = false } }
     #Preview("Hey Life: pendant out of reach") { stands { $0.isPendantAway = true } }
-    #Preview("Hey Life: needs more voice") { stands { $0.voice = .thin } }
+    #Preview("Hey Life: needs more voice") { stands { $0 = .preview(verified: 1, refused: 4) } }
     #Preview("Hey Life: AI signed out") { stands { $0.isAISignedOut = true } }
     #Preview("Hey Life: speech into words") { stands { $0.needsWords = true } }
     #Preview("Hey Life: unread") { stands { $0.voice = nil } }
@@ -95,7 +95,7 @@
             case "off": setup.isOn = false
             case "needsPendant": setup.hasPendant = false
             case "pendantAway": setup.isPendantAway = true
-            case "moreVoice": setup.voice = .thin
+            case "moreVoice": setup = .preview(verified: 1, refused: 4)
             case "signedOut": setup.isAISignedOut = true
             case "unread": setup.voice = nil
             case "reel":

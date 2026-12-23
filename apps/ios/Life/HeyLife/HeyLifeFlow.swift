@@ -82,7 +82,8 @@ import Timeline
     let stores: Stores
     private let server: String
     @ObservationIgnored private var client: ServerClient?
-    @ObservationIgnored private var recordsAtOnce: Bool
+    /// What he opened the page for, taken once: a sample or the practice, his voice already known.
+    @ObservationIgnored private var begins: Sample?
     @ObservationIgnored private var reports = PhoneReport.Screen()
     @ObservationIgnored private var exercise: PendantExercise?
     @ObservationIgnored private var sampleEnd: Date?
@@ -98,10 +99,10 @@ import Timeline
     #endif
 
     /// `isUntaught`: setup already said Life doesn't know him, so its page opens on the reading at once.
-    init(_ stores: Stores, server: String, isUntaught: Bool = false, recordsAtOnce: Bool = false) {
+    init(_ stores: Stores, server: String, isUntaught: Bool = false, begins: Sample? = nil) {
         self.stores = stores
         self.server = server
-        self.recordsAtOnce = recordsAtOnce
+        self.begins = begins
         stage = isUntaught ? .ask : .checking
     }
 
@@ -109,7 +110,7 @@ import Timeline
         init(_ stores: Stores, pose: HeyLifePose) {
             self.stores = stores
             server = "demo"
-            recordsAtOnce = false
+            begins = nil
             stage = pose.stage
             (sample, voice, clips) = (pose.sample, pose.voice, pose.clips)
             (isUsingPendant, isPendantAway, canPractice) = (pose.setup.hasPendant, pose.setup.isPendantAway, true)
@@ -206,10 +207,14 @@ import Timeline
 
     private func look(_ client: ServerClient) async {
         async let counts = HeyLifeSetup.readReadiness(using: stores.life.api)
+        // An answer from his computer also ends "offline", and a sign-in done since counts.
+        async let settings: Void = stores.life.refreshSettings()
+        async let integrations: Void = stores.life.refreshIntegrations()
         let ticket = stores.sync.voiceChecks.begin()
         do {
             let status = try await client.readOwnerVoice()
             readiness = await counts
+            _ = await (settings, integrations)
             guard !Task.isCancelled, isPaired else { return }
             await take(status, ticket: ticket)
         } catch {
@@ -240,8 +245,11 @@ import Timeline
         if isWaitingForIt {
             switch status.state {
             case .ready:
-                if recordsAtOnce, status.canRecord {
-                    recordsAtOnce = false
+                let first = begins
+                begins = nil
+                if first == .practice {
+                    practice()
+                } else if first == .voice, status.canRecord {
                     addSample()
                 } else if setup.next == .tryIt {
                     tryIt()
@@ -372,7 +380,7 @@ import Timeline
                 } catch {
                     guard !Task.isCancelled else { return }
                     // Older recordings still on their way are no failure: it starts by itself after them.
-                    if case .syncing = self.pendantReadiness() {
+                    if self.isPendantComing {
                         do { try await Task.sleep(for: .seconds(1)) } catch { return }
                         continue
                     }
@@ -380,6 +388,13 @@ import Timeline
                     return
                 }
             }
+        }
+    }
+
+    private var isPendantComing: Bool {
+        switch pendantReadiness() {
+        case .syncing, .checking: true
+        case .ready, .paused, .idle, .waiting: false
         }
     }
 
@@ -615,7 +630,6 @@ import Timeline
                 return
             }
             self.go(.heard)
-            let before = await counted
             do { try await Task.sleep(for: .seconds(1.3)) } catch { return }
             guard !self.setup.isAISignedOut else {
                 self.go(.cannotAnswer)
@@ -623,7 +637,7 @@ import Timeline
             }
             self.go(.ready(isHim: false))
             await self.stores.onboarding.permissions.refresh()
-            await self.followCount(from: before)
+            await self.followCount(from: await counted)
         }
     }
 
@@ -671,6 +685,16 @@ import Timeline
         guard !isPosed else { return }
         if stage == .micOff, AVAudioApplication.shared.recordPermission == .granted { ask() }
         Task { await stores.onboarding.permissions.refresh() }
+        readSignIn()
+    }
+
+    /// He may have signed in again, in the sheet over this page or at his computer.
+    func readSignIn() {
+        guard !isPosed, setup.isAISignedOut else { return }
+        Task {
+            await stores.life.refreshIntegrations()
+            if stage == .cannotAnswer, !setup.isAISignedOut { go(.ready(isHim: false)) }
+        }
     }
 
     func close() {
@@ -730,12 +754,12 @@ struct LiveMissedWakeTurns: MissedWakeTurnsSource {
 
     extension HeyLifeSetup {
         /// Made-up facts: a pendant worn, Hey Life on and working this week.
-        static func preview(_ voice: Voice? = .known) -> Self {
+        static func preview(_ voice: Voice? = .known, verified: Int = 18, refused: Int = 1) -> Self {
             Self(
                 voice: voice, hasPendant: true, isOn: true,
                 readiness: HeyLifeReadiness(
                     observedAt: Date(timeIntervalSince1970: 1_797_862_620), missedWakeTurns: [],
-                    wakes: .init(verified: 18, refusedForVoice: 1, windowDays: 7),
+                    wakes: .init(verified: verified, refusedForVoice: refused, windowDays: 7),
                     provider: .init(lastAnswerAt: nil, lastFailureAt: nil), voiceServerReachable: true))
         }
     }

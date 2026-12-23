@@ -77,7 +77,8 @@ that safe.
    Earlier audio syncs in the background. The person can finish setup without waiting for it.
    “Hey Life” is one page in three places: a page of the phone's setup, a row on the Pendant page and a row in Settings →
    Pendant. The row says where it stands (`HeyLifeSetup`) and opens the page at the step still missing: speech into words
-   at the computer, his voice, saying it once, then ready. A fact that wasn't read never makes a step. A pendant he paused
+   at the computer, his voice, saying it once, then ready. A fact that wasn't read never makes a step. One sample is enough:
+   more of his voice is asked for only when his computer turned his “Hey Life” down as often as it took it. A pendant he paused
    is no problem to solve. Without a pendant the page teaches his voice through the iPhone and ends there.
    His voice: he reads a few lines, listens back, and **Only me** alone sends the sample to his computer. A pendant still
    sending older recordings starts by itself after them, or he uses his iPhone at once. Saving with a pendant turns

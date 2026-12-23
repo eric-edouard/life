@@ -35,10 +35,10 @@ private func but(_ change: (inout HeyLifeSetup) -> Void) -> HeyLifeSetup {
     let mends: [(inout HeyLifeSetup) -> Void] = [
         { $0.needsWords = false },
         { ($0.isComputerAway, $0.readiness) = (false, readiness(verified: 0, refused: 3)) },
-        { $0.voice = .thin },
+        { $0.voice = .known },
         { $0.isOn = true },
         { $0.isPendantAway = false },
-        { ($0.voice, $0.readiness) = (.known, readiness(verified: 0, refused: 0)) },
+        { $0.readiness = readiness(verified: 0, refused: 0) },
         { $0.isAISignedOut = false },
         { $0.hasHeard = true },
     ]
@@ -63,16 +63,16 @@ private func but(_ change: (inout HeyLifeSetup) -> Void) -> HeyLifeSetup {
 
 @Test func heyLifeWithoutAPendantEndsAtTheVoice() {
     #expect(but { ($0.hasPendant, $0.voice) = (false, .unknown) }.next == .voice)
-    for voice in [HeyLifeSetup.Voice.thin, .known] {
-        // Nothing of the pendant's is asked for: not its switch, not a try.
-        #expect(HeyLifeSetup(voice: voice, hasPendant: false, isOn: false).next == .needsPendant)
-    }
+    // Nothing of the pendant's is asked for: not its switch, not a try.
+    #expect(HeyLifeSetup(voice: .known, hasPendant: false, isOn: false).next == .needsPendant)
 }
 
 @Test func heyLifeWantsMoreVoiceOnlyWhenTurnedDownAsOftenAsTaken() {
     #expect(but { $0.readiness = readiness(verified: 2, refused: 2) }.next == .moreVoice)
     #expect(but { $0.readiness = readiness(verified: 3, refused: 2) }.next == .ready)
-    #expect(but { $0.voice = .thin }.next == .moreVoice)
+    // Just taught, never turned down: one sample asks for nothing more.
+    #expect(but { $0.readiness = readiness(verified: 0, refused: 0) }.next == .tryIt)
+    #expect(but { ($0.readiness, $0.hasHeard) = (readiness(verified: 0, refused: 0), true) }.next == .ready)
 }
 
 @Test func heyLifeLinesArePlainAndDifferent() {

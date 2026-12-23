@@ -565,7 +565,7 @@ private struct VoiceChoices: View {
             }
             if status?.state == .ready, canPractice {
                 SettingsRowButton(title: "Practice “Hey Life”", detail: "Three times, for future training") {
-                    door.openSettings(.ownerVoice)
+                    door.openSettings(.ownerVoicePractice)
                 }
             }
             WhoRows()

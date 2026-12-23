@@ -7,10 +7,8 @@ import LifeWire
 /// A fact that wasn't read, or whose read failed, is nil: it never makes a step of its own, and never says Ready.
 /// A pendant he paused is no problem of Hey Life's, so nothing here says so.
 public struct HeyLifeSetup: Sendable, Equatable {
-    public enum Voice: Sendable, Equatable {
-        /// `thin`: his computer holds a few samples, too few to be sure of him.
-        case unknown, thin, known
-    }
+    /// One sample is enough to answer him: only his computer turning him down asks for more, never a count of samples.
+    public enum Voice: Sendable, Equatable { case unknown, known }
 
     /// The next thing to do, or where it stands once nothing is missing.
     public enum Step: String, Sendable, CaseIterable {
@@ -100,7 +98,7 @@ public struct HeyLifeSetup: Sendable, Equatable {
         guard hasPendant else { return .needsPendant }
         if isOn == false { return .off }
         if isPendantAway { return .pendantAway }
-        if voice == .thin || isOftenRefused { return .moreVoice }
+        if isOftenRefused { return .moreVoice }
         if isAISignedOut { return .aiSignedOut }
         guard isOn != nil, let readiness else { return .unread }
         return readiness.wakes.verified > 0 || hasHeard ? .ready : .tryIt

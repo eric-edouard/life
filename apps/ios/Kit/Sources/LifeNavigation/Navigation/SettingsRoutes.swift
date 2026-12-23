@@ -48,6 +48,8 @@ public enum SettingsPath: Hashable, Sendable {
     case ownerVoice
     /// The same setup, straight to its recording: he asked for another sample.
     case ownerVoiceRecording
+    /// The same setup, straight to its practice.
+    case ownerVoicePractice
     case voiceRecognition
     case speechToText
     case textAndSpacing

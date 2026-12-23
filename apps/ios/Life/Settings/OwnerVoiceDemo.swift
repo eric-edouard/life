@@ -87,7 +87,7 @@
                 case .thin, .thinNoRecording, .thinNoClips:
                     HeyLifePage(
                         pose: HeyLifePose(
-                            setup: .preview(.thin),
+                            setup: .preview(verified: 1, refused: 4),
                             voice: OwnerVoiceStatus(
                                 state: .ready, exemplars: 1, takesRecordings: state == .thinNoRecording ? false : nil),
                             clips: state == .thinNoClips ? [] : Self.clips)
