@@ -14,12 +14,9 @@ struct ThreadView: View {
     @State private var scrollState = ThreadScrollState()
     /// Whole screens of turns drawn above the ones he sees.
     @State private var screensAbove = 0
-    @State private var isResting = true
-    @State private var isDragging = false
-    @State private var prependAnchorID: UUID?
-    /// The anchor, once its place is known: turns drawn above it from then on move nothing he sees.
-    @State private var placedAnchorID: UUID?
-    @State private var scrollOffset = ScrollOffset()
+    @State private var phase = ScrollPhase.idle
+    @State private var place = ThreadPlace()
+    private static let space = "thread"
     @State private var sentBubbleID: UUID?
     @State private var viewportHeight: CGFloat = 0
     /// The oldest turn drawn. The thread opens on its newest turns and draws earlier ones as he scrolls up, all of them for
@@ -28,6 +25,7 @@ struct ThreadView: View {
     @State private var firstDrawnTurn: UUID?
     private static let drawnTurns = 8
     private static let screensReady = 5
+    private static let screensMoving = 2
     /// The column an answer fills, which its visuals are measured at.
     @State private var columnWidth: CGFloat = 0
     /// Single batched candidate resolver for every voice-refused spoken entry in this thread.
@@ -334,10 +332,6 @@ struct ThreadView: View {
         .appears(Motion.arrives)
     }
 
-    private final class ScrollOffset {
-        var top: CGFloat = 0
-    }
-
     private struct ScrollMetrics: Equatable {
         let isAtBottom: Bool
         let screensAbove: Int
@@ -350,22 +344,14 @@ struct ThreadView: View {
         return max(0, viewportHeight - catalog.number("thread.gutter"))
     }
 
-    /// Draws earlier turns before he meets the oldest one drawn: at rest, where adding them moves nothing, and in a fling
-    /// that got there first. Those already read come first, then a page from his computer.
+    /// Draws earlier turns before he meets the oldest one drawn: at rest, and in a fling that nears it first; never under
+    /// his finger. Those already read come first, then a page from his computer.
     private func showEarlierIfNeeded(_ lines: [ThreadTimeline.Line], before first: Int) {
-        guard viewportHeight > 0, !isDragging, !thread.isLoadingEarlier else { return }
-        let isNearTop = screensAbove < 1
+        guard viewportHeight > 0, phase != .interacting, !thread.isLoadingEarlier else { return }
+        guard screensAbove < (phase == .idle ? Self.screensReady : Self.screensMoving) else { return }
         if first > 0 {
-            guard isNearTop || (isResting && screensAbove < Self.screensReady) else { return }
-            let earlier = lines[max(0, first - Self.drawnTurns)].turnID
-            if scrollState.anchorsBottomOnSizeChanges || placedAnchorID == lines[first].turnID {
-                firstDrawnTurn = earlier
-            } else {
-                // The anchor first: once its place is known (`PrependAnchorTracker`), the turns above it are drawn.
-                prependAnchorID = lines[first].turnID
-            }
-        } else if isNearTop, scrollState.hasUserScrolled, thread.hasEarlier {
-            prependAnchorID = lines.first?.turnID
+            firstDrawnTurn = lines[max(0, first - Self.drawnTurns)].turnID
+        } else if scrollState.hasUserScrolled, thread.hasEarlier {
             Task { await thread.loadEarlier() }
         }
     }
@@ -396,26 +382,17 @@ struct ThreadView: View {
                     )
                     .frame(minHeight: isPinnedRow ? activeMinHeight : nil, alignment: .top)
                     .id(item.turnID)
-                    .modifier(
-                        PrependAnchorTracker(isAnchor: item.turnID == prependAnchorID) { isPlaced in
-                            if isPlaced {
-                                placedAnchorID = item.turnID
-                            } else if placedAnchorID == item.turnID {
-                                placedAnchorID = nil
-                            }
-                            if isPlaced, first > 0 { showEarlierIfNeeded(lines, before: first) }
-                        } onShift: { delta in
-                            let targetY = max(0, scrollOffset.top + delta)
-                            scrollOffset.top = targetY
-                            position.scrollTo(y: targetY)
-                        }
-                    )
+                    .onGeometryChange(for: CGRect.self) {
+                        $0.frame(in: .named(Self.space))
+                    } action: { frame in
+                        place.laidOut(item.turnID, at: frame, holds: !scrollState.anchorsBottomOnSizeChanges)
+                    }
+                    .onDisappear { place.leaves(item.turnID) }
                 }
                 if !lines.isEmpty, asksInterview(isThreadEmpty: false) { interview }
                 Notices()
             }
             .scrollTargetLayout()
-            .coordinateSpace(name: "threadStack")
             .frame(maxWidth: Metrics.cardReadingWidth, alignment: .leading)
             .onGeometryChange(for: CGFloat.self) {
                 $0.size.width
@@ -424,6 +401,8 @@ struct ThreadView: View {
             }
             .frame(maxWidth: .infinity, alignment: .center)
             .padding(.vertical, catalog.number("thread.gutter"))
+            .coordinateSpace(.named(Self.space))
+            .background { EnclosingScrollView { [place] in place.scroll = $0 } }
             .contentShape(.rect)
             // A tap beside the turns puts the keyboard away (the field's focus follows).
             .onTapGesture {
@@ -448,13 +427,14 @@ struct ThreadView: View {
         // rich visual rendering, or keyboard focus while scrolled up never jumps.
         .defaultScrollAnchor(scrollState.anchorsBottomOnSizeChanges ? .bottom : .top, for: .sizeChanges)
         .onScrollGeometryChange(for: ScrollMetrics.self) { geometry in
-            scrollOffset.top = geometry.contentOffset.y + geometry.contentInsets.top
+            let top = geometry.contentOffset.y + geometry.contentInsets.top
             // `containerSize` is already inset by `contentInsets` (safe area + top/bottom bars).
             let visibleHeight = max(0, geometry.containerSize.height)
             let distanceFromBottom =
                 geometry.contentSize.height - (geometry.visibleRect.maxY - geometry.contentInsets.bottom)
             let atBottom = distanceFromBottom <= Metrics.tapTarget
-            let above = visibleHeight > 0 ? Int(scrollOffset.top / visibleHeight) : 0
+            place.reads(at: top, height: visibleHeight)
+            let above = visibleHeight > 0 ? Int(top / visibleHeight) : 0
             let scrolledFarUp = visibleHeight > 0 && distanceFromBottom > visibleHeight
             return ScrollMetrics(
                 isAtBottom: atBottom, screensAbove: above, viewportHeight: visibleHeight, isScrolledFarUp: scrolledFarUp
@@ -466,18 +446,13 @@ struct ThreadView: View {
             if thread.showsScrollToBottom != metrics.isScrolledFarUp {
                 thread.showsScrollToBottom = metrics.isScrolledFarUp
             }
-            scrollState.applyGeometry(isAtBottom: metrics.isAtBottom)
-            if metrics.isAtBottom {
-                prependAnchorID = nil
-            }
+            scrollState.applyGeometry(isAtBottom: metrics.isAtBottom, isHisScroll: phase == .interacting || phase == .decelerating)
             thread.keepsBottomOnGrowth = scrollState.anchorsBottomOnSizeChanges
             showEarlierIfNeeded(lines, before: first)
         }
         .onScrollPhaseChange { _, phase in
-            isDragging = phase == .interacting
-            isResting = phase == .idle
+            self.phase = phase
             if phase == .interacting {
-                if !thread.isLoadingEarlier { prependAnchorID = nil }
                 scrollState.beginUserDrag()
                 thread.scroll.dragged()
             } else {
@@ -640,29 +615,6 @@ private struct UnchangedTurn<Content: View>: View, Equatable {
     nonisolated static func == (a: Self, b: Self) -> Bool {
         a.turn == b.turn && a.isLatest == b.isLatest && a.isLatestAsk == b.isLatestAsk && a.isNew == b.isNew
             && a.isVoiceConfirmed == b.isVoiceConfirmed && a.gap == b.gap
-    }
-}
-
-private struct PrependAnchorTracker: ViewModifier {
-    let isAnchor: Bool
-    let onPlaced: (Bool) -> Void
-    let onShift: (CGFloat) -> Void
-
-    func body(content: Content) -> some View {
-        // Keep the observer inside a background so toggling `isAnchor` never resets the row's SwiftUI identity.
-        content.background {
-            if isAnchor {
-                Color.clear
-                    .onAppear { onPlaced(true) }
-                    .onDisappear { onPlaced(false) }
-                    .onGeometryChange(for: CGFloat.self) { proxy in
-                        proxy.frame(in: .named("threadStack")).minY
-                    } action: { previousY, currentY in
-                        let delta = currentY - previousY
-                        if abs(delta) > 0.5 { onShift(delta) }
-                    }
-            }
-        }
     }
 }
 
