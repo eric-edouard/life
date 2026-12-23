@@ -47,14 +47,19 @@ describe("hey-life-fast-path regression gate", () => {
   test("on-device wake triggers instant local feedback + pending bubble, and NotificationService clears & caches handoff", () => {
     const app = read("apps/ios/Life/Root/LifeApp.swift");
     expect(app).toContain("life.noteSpokenWake(start: start, end: end)");
-    // #4284 routed instant local feedback through `onHeyLifeChange` -> `HeyLifeLiveActivity` (Live Activity, with
-    // `HeyLifeLocalFeedback.show` fallback when iOS refuses in the background).
+    // Instant local feedback: `onHeyLifeChange` -> `HeyLifeLiveActivity` -> the Live Activity's host, with
+    // `HeyLifeLocalFeedback.show` when iOS refuses in the background.
     expect(app).toContain(
       "life.thread.onHeyLifeChange = { [weak self] ask in self?.heyLifeChanged(ask) }"
     );
     expect(app).toContain("heyLifeOutside.follow(ask)");
-    const outside = read("apps/ios/Life/Thread/HeyLifeLiveActivity.swift");
-    expect(outside).toContain("Activity.request(");
+    const outside = read(
+      "apps/ios/Life/LiveActivity/HeyLifeLiveActivity.swift"
+    );
+    expect(outside).toContain("host.start(");
+    expect(read("apps/ios/Life/LiveActivity/LifeActivityHost.swift")).toContain(
+      "Activity.request("
+    );
     expect(outside).toContain(
       "HeyLifeLocalFeedback.show(ask, isFirst: isFirst)"
     );

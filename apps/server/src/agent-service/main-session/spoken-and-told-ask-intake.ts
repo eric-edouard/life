@@ -2,7 +2,6 @@ import {
   assignmentOf,
   currentAssignmentOf,
 } from "../../agent-service-reads/agent-service-read";
-import { clock } from "../../core/clock";
 import { reportToDeveloper } from "../../core/developer-reporting";
 import { readLines } from "../../core/file-lines";
 import { log } from "../../core/log";
@@ -25,7 +24,6 @@ import { isSpokenOrForwardedOwnerAsk } from "../../records/ledger-entry";
 import { hasHeardOwner } from "../../voice-server/voice-server-speakers";
 import { hasRequestClosedBetween } from "../../voice-server/voice-server-speech";
 import { parseTurnRef } from "../../voice-server/voice-turns";
-import type { MainSessionLine } from "../../wire/main-session-wire";
 import {
   isSuperseded,
   forwardedAskReceiptOf,
@@ -40,7 +38,7 @@ import {
   saveSpokenAndForwardedOwnerAsksCursor,
 } from "../store/agent-service-writes";
 import { moveHandedWork } from "../store/handed-results";
-import { recordThreadEntryProgress } from "../store/thread-writes";
+import { postLiveActivities, trackLiveActivity } from "./live-activities";
 import { askLife, isAsking } from "./main-session";
 import {
   answerEntry,
@@ -49,11 +47,7 @@ import {
   openEntry,
   tappedEntryHolding,
 } from "./thread-entries";
-import {
-  pushHeyLifeState,
-  sendThreadReceipt,
-  startThreadPushRetries,
-} from "./thread-pushes";
+import { sendThreadReceipt, startThreadPushRetries } from "./thread-pushes";
 
 // The agent service's one intake of his asks of the agent service in the ledger, of two kinds (`isSpokenOrForwardedOwnerAsk` takes both), each tick:
 // his spoken asks ("hey Life", `host/watcher/hear.ts`) and the told asks (below). Its stored cursor keeps
@@ -333,27 +327,6 @@ const spokenRejectionOf = (a: LedgerEntry): string | undefined => {
   return a.after.confidence === "low" ? NOT_SURE : undefined;
 };
 
-/** Records grounded tool step progress on the spoken ask's thread entry while the turn runs. */
-const recordSpokenStepProgress = (
-  db: AgentService["db"],
-  askKey: string,
-  line: MainSessionLine
-): void => {
-  if (line.kind !== "step") {
-    return;
-  }
-  const entry = askEntryOf(db, askKey);
-  if (entry?.deleted_at === null && entry.answered_at === null) {
-    recordThreadEntryProgress(db, entry.id, {
-      at: clock().toISOString(),
-      verb: line.verb,
-      what: line.what,
-    });
-    // Each step moves the ask's Live Activity on; the outcome's own push makes sure it ends.
-    void pushHeyLifeState(db, entry.id);
-  }
-};
-
 /**
  * Spoken ask `a`, asked of the main session unless this process waits on it: one receipt push once the entry is
  * registered (`thread:<id>`), grounded step progress recorded as real tool steps arrive, then one outcome push with
@@ -372,8 +345,9 @@ function askSpoken(agentService: AgentService, a: LedgerEntry) {
     a.after.transcriptUnavailable !== true;
   const why = isEmptyPress ? undefined : spokenRejectionOf(a);
   if (isEmptyPress || why !== undefined) {
-    const id =
-      before?.id ?? openEntry(db, { key: a.id, words: a.instruction?.quote });
+    const asked = { key: a.id, words: a.instruction?.quote };
+    const id = before?.id ?? openEntry(db, asked);
+    trackLiveActivity(db, asked, id);
     // A refusal or empty press goes straight to its outcome, with no receipt due.
     log("spoken.direct", { askId: a.id, entryId: id });
     if (why === undefined) {
@@ -396,10 +370,10 @@ function askSpoken(agentService: AgentService, a: LedgerEntry) {
       }
     }
     startThreadPushRetries(db, id);
+    void postLiveActivities(db);
     return;
   }
   // Not waited for: a turn of minutes never holds the tick.
-  // Record only grounded tool steps so notification/thread reads show real progress, never fake activity.
   // Held by a send that took its first turns: only what he said after it, as a continuation. Never what he dropped.
   const left = turnsLeftOf(db, a);
   const answered = askLife(
@@ -412,7 +386,7 @@ function askSpoken(agentService: AgentService, a: LedgerEntry) {
           : spokenOf(a),
       words: left?.words ?? a.instruction?.quote ?? "",
     },
-    (line) => recordSpokenStepProgress(db, a.id, line)
+    () => undefined
   );
   // Receipt push fires only once the thread entry is durably registered.
   // When the phone's on-device wake detector already showed instant local "On it." (`wakeStart`, its mark's start),
@@ -423,15 +397,8 @@ function askSpoken(agentService: AgentService, a: LedgerEntry) {
   if (!before && registeredId !== undefined) {
     if (typeof a.after.wakeStart === "string") {
       log("spoken.direct", { askId: a.id, entryId: registeredId });
-      // His marked wake's Live Activity moves to "Life is answering", with the words he asked.
-      void pushHeyLifeState(db, registeredId);
     } else {
       heard = sendThreadReceipt(db, registeredId);
-      // A continuation inherits root association without claiming wake ownership: keep normal receipt notification,
-      // and move the root wake's Live Activity onto the continuation entry.
-      if (typeof a.after.rootWakeStart === "string") {
-        void pushHeyLifeState(db, registeredId);
-      }
     }
   }
   Promise.all([answered, heard])
