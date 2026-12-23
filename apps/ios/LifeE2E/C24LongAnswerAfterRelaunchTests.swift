@@ -117,7 +117,10 @@ import XCTest
         XCTAssertEqual(app.staticTexts[question].frame, place, "and it stays there")
         app.swipeDown(velocity: .fast)
         restsWhereHeReads()
-        XCTAssertFalse(isInView(text("Where did I park?")), "his next fling goes no further than another")
+        let oldest = app.staticTexts["Where did I park?"]
+        XCTAssertFalse(isInView(oldest), "his next fling goes no further than another")
+        for _ in 0..<10 where !isInView(oldest) { app.swipeDown(velocity: .fast) }
+        XCTAssertTrue(isInView(oldest), "every older turn is still there")
     }
 
     /// At rest, five screens are drawn above him: not a point of it shows.

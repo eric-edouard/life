@@ -34,6 +34,7 @@ public struct ThreadScroll: Equatable, Sendable {
     }
 
     public mutating func dragged() {
+        jump = nil
         moves += 1
     }
 

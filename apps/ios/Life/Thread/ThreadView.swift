@@ -15,11 +15,8 @@ struct ThreadView: View {
     /// Whole screens of turns drawn above the ones he sees.
     @State private var screensAbove = 0
     @State private var phase = ScrollPhase.idle
-    /// A jump took him to an entry, and he hasn't scrolled since: SwiftUI sets the offset itself until then, so turns drawn
-    /// above would push the entry off the screen.
-    @State private var isPlacedByJump = false
     @State private var place = ThreadPlace()
-    private nonisolated static let space = "thread"
+    nonisolated private static let space = "thread"
     @State private var sentBubbleID: UUID?
     @State private var viewportHeight: CGFloat = 0
     /// The oldest turn drawn. The thread opens on its newest turns and draws earlier ones as he scrolls up, all of them for
@@ -348,10 +345,12 @@ struct ThreadView: View {
     }
 
     /// Draws earlier turns before he meets the oldest one drawn: at rest, and in a fling that nears it first; never under
-    /// his finger or during a jump. Those already read come first, then a page from his computer.
+    /// his finger or during a jump, nor after one until he scrolls: SwiftUI sets the offset itself until then, so what is
+    /// drawn above would push the turn it took him to off the screen. Those already read come first, then a page from his
+    /// computer.
     private func showEarlierIfNeeded(_ lines: [ThreadTimeline.Line], before first: Int) {
-        guard viewportHeight > 0, phase != .interacting, phase != .animating, !isPlacedByJump,
-            !thread.isLoadingEarlier
+        guard viewportHeight > 0, phase == .idle || phase == .decelerating, !thread.isLoadingEarlier,
+            scrollState.anchorsBottomOnSizeChanges || position.isPositionedByUser
         else { return }
         guard screensAbove < (phase == .idle ? Self.screensReady : Self.screensMoving) else { return }
         if first > 0 {
@@ -460,7 +459,6 @@ struct ThreadView: View {
         .onScrollPhaseChange { _, phase in
             self.phase = phase
             if phase == .interacting {
-                isPlacedByJump = false
                 scrollState.beginUserDrag()
                 thread.scroll.dragged()
             } else {
@@ -494,7 +492,6 @@ struct ThreadView: View {
         .onChange(of: thread.asksSent) { door?.interviewAsks = 0 }
         .onChange(of: thread.scroll.jump, initial: true) { _, jump in
             guard let jump else { return }
-            isPlacedByJump = false
             if jump.target == .bottom || jump.target == .firstMessage {
                 // A pinned turn gives up its room with the scroll, not in one cut.
                 Motion.animate(Motion.standard) { scrollState.applyJump(jump.target) }
@@ -577,10 +574,11 @@ struct ThreadView: View {
             } catch {
                 return
             }
+            // He sent something, went elsewhere or scrolled meanwhile.
+            guard thread.scroll.jump?.token == token else { return }
             // Only now does he leave where he was: the turns drawn for this jump moved nothing on the screen.
             scrollState.applyJump(.entry(id))
             thread.keepsBottomOnGrowth = scrollState.anchorsBottomOnSizeChanges
-            isPlacedByJump = true
             Motion.animate(Motion.standard) { position.scrollTo(id: id, anchor: .center) }
             thread.scroll.clear(token)
         }
