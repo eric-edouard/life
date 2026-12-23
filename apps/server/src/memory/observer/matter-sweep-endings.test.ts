@@ -436,17 +436,18 @@ describe("why it is followed", () => {
   });
 
   it("sweep-none-comes-back: judged optional and kept, or answered unusably, it is looked at again in a week", async () => {
-    for (const turn of [
-      { actions: [] },
-      { actions: [{ action: "nonsense" }] },
-    ]) {
+    for (const [turn, expected] of [
+      [{ actions: [] }, [1, 0, 1, 0]],
+      [{ actions: [{ action: "nonsense" }] }, [1, 1, 0, 1]],
+    ] as const) {
       const m = nightsOf();
       await m.night(0, { actions: [], followedFor: "none" });
       expect([
         await m.night(1, turn),
         await m.night(2, turn),
         await m.night(8, turn),
-      ]).toEqual([1, 0, 1]);
+        await m.night(9, turn),
+      ]).toEqual([...expected]);
       expect(m.now().lifecycle).toBe("open");
     }
   });
@@ -651,4 +652,38 @@ describe("sweep-next-look-table: whatever a look answers, the matter comes back,
       }
     }, 60_000);
   }
+
+  // A good look that itself picks the very date a retry would get.
+  const tomorrow = {
+    actions: [
+      { ...withoutLook(RAISED), nextLook: "2026-12-21T03:00:00.000Z" },
+    ],
+  };
+  const down = unsettled.throws;
+  const { unusable } = unsettled;
+  const due = { ...money, nextLook: "2026-12-19T09:00:00Z" };
+
+  it("a good look, then two bad: the first bad one is retried, the second rests a week", async () => {
+    for (const bad of [down, unusable]) {
+      const m = nightsOf(due);
+      const looks = [await m.night(0, tomorrow)];
+      for (let n = 1; n < 12; n += 1) {
+        looks.push(await m.night(n, bad));
+      }
+      expect(looks).toEqual([1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 0]);
+    }
+  });
+
+  it("a retry that runs a night late and fails still rests a week", async () => {
+    for (const bad of [down, unusable]) {
+      const m = nightsOf(due);
+      expect([
+        await m.night(0, bad),
+        await m.night(2.1, bad),
+        await m.night(3.1, bad),
+        await m.night(8.1, bad),
+        await m.night(9.1, bad),
+      ]).toEqual([1, 1, 0, 0, 1]);
+    }
+  });
 });

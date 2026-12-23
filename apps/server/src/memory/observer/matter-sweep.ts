@@ -186,16 +186,19 @@ function lookMarkOf(
     m.followedFor === undefined ||
     (m.followedFor === "none" && isOneOfTheFour(look.followedFor));
   const followedFor = isJudging ? look.followedFor : undefined;
+  const retryAt = nowMs + RETRY_AFTER;
+  const restAt =
+    look.restFor === undefined ? null : iso(nowMs + look.restFor);
+  const next = ahead ?? (look.isRetry ? iso(retryAt) : restAt);
+  // Only a retry has its exact date (`isRetryLook`): a good look's own choice of it moves a millisecond earlier.
+  const isRetryDate = next !== null && Date.parse(next) === retryAt;
   return {
     at: look.now.toISOString(),
     by: "code",
     kind: "revised",
     lookedAt: look.now.toISOString(),
     matterId: m.id,
-    nextLook:
-      ahead ??
-      (look.isRetry ? iso(nowMs + RETRY_AFTER) : undefined) ??
-      (look.restFor === undefined ? null : iso(nowMs + look.restFor)),
+    nextLook: isRetryDate && !look.isRetry ? iso(retryAt - 1) : next,
     ...(followedFor && { followedFor }),
     ...(look.policyHash !== undefined && { policyHash: look.policyHash }),
     refs: sourcesOfMatter(m).slice(0, 6),
@@ -210,10 +213,11 @@ export interface SweepResult {
   missed: string[];
 }
 
-/** Whether a look that came to nothing is made again tomorrow: once, then it rests (`REFUSED_REST`). */
-const isRetriedOf = (m: MatterNow, now: Date) =>
-  m.lookedAt === undefined ||
-  Date.parse(m.lookedAt) <= now.getTime() - 2 * RETRY_AFTER;
+/** Whether the look `m` is due for is a retry: only one is given exactly this date (`lookMarkOf`). */
+const isRetryLook = (m: MatterNow) =>
+  m.lookedAt !== undefined &&
+  typeof m.nextLook === "string" &&
+  Date.parse(m.nextLook) === Date.parse(m.lookedAt) + RETRY_AFTER;
 
 interface SweepRunnerContext {
   applied: MatterNow[];
@@ -309,7 +313,7 @@ async function lookAtOneMatter(
             (x.draft.kind === "revised" || x.draft.kind === "watch")
           )
       );
-    const isRetry = isUnusable && isRetriedOf(m, ctx.now);
+    const isRetry = isUnusable && !isRetryLook(m);
     // Just judged optional: only a later look may let it go (`isLettingGoProtected`).
     const isNowOptional =
       m.followedFor === undefined &&
@@ -333,12 +337,10 @@ async function lookAtOneMatter(
     log("run.error", { ...errorOf(error), matter: m.id, step: "matter.sweep" });
     // An episode's is shown again (`missed`).
     if (!opts.shownOf) {
-      const isRetry = isRetriedOf(m, ctx.now);
       const mark = lookMarkOf(m, {
-        isRetry,
+        isRetry: !isRetryLook(m),
         now: ctx.now,
-        // Changed rules bring it back sooner only while it is still retried.
-        policyHash: isRetry ? m.policyHash : ctx.policyHashFor(m),
+        policyHash: ctx.policyHashFor(m),
         restFor: REFUSED_REST,
       });
       ctx.commitDrafts([mark], undefined, expectedOf([mark]));
