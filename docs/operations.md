@@ -63,6 +63,8 @@ sources, `describePhotos` (the local photo describer), the agents' report sender
   --said '…' [--yes] | reset <key> --said '…'` reads and changes his settings through the gate (`changeSetting`,
   `host/settings/settings-gate.ts`), the screen's and Ask Life's one writer, keeping an owner change each; `--yes` is his "Are
   you sure?". Setup (Life.app, Windows' page) runs `set <key> <value> --setup`, one key at a time.
+- `bun life settings choose <control> <choice> [--confirmed]` saves one choice of a control in Life's window by the ids its
+  answer gave (`host/status/overview-controls.ts`), through the same gate, as his tap; no agent may run it.
 - Secrets stay out of it: each is a file named in `SECRETS` (`core/secret.ts`), mode 600, the sign-in keys in
   `LIFE_STATE_DIR/sign-in-keys.json`, and `.env` for a checkout.
 - Owner values are never defaults in code. Tests read `apps/server/src/test-data/state/settings.json`, made up.

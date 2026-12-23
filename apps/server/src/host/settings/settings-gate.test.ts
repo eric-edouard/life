@@ -34,6 +34,7 @@ import { effectiveVoiceTranscriberOf } from "../platform/computer";
 import { hostPlatform } from "../platform/host-platform";
 import * as neverSleep from "../platform/never-sleep";
 import * as unlockMac from "../platform/unlock-mac";
+import * as voice from "../processes/voice";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";
 import { connectorAddressOf, readSettingsView } from "../setup/settings-view";
 import { changeSetting } from "./settings-gate";
@@ -623,6 +624,32 @@ test("settings-engine-voice-stopped: changing engine succeeds while voice is set
     expect(switches.transcriber).toBe("local");
   } finally {
     server.close();
+  }
+});
+
+test("settings-backup-restarts-voice: pausing the backup and taking it up again each start the voice server again, which makes its own copy; setup's save doesn't", async (): Promise<void> => {
+  const started = spyOn(voice, "voiceStart").mockResolvedValue({
+    server: "restarted",
+  });
+  const jobs = spyOn(voice, "hasVoiceJobs").mockReturnValue(true);
+  const before = readSettings();
+  try {
+    writeSettings(SETTINGS, {
+      ...before,
+      backup: { repository: "/Volumes/Made up" },
+    });
+    const save = (value: boolean) =>
+      changeSetting([{ key: "backup", value }], "test", "tap", { by: "tap" });
+    await save(false);
+    expect(isBackupOn(readSettings())).toBe(false);
+    expect(started).toHaveBeenCalledTimes(1);
+    await save(true);
+    expect(isBackupOn(readSettings())).toBe(true);
+    expect(started).toHaveBeenCalledTimes(2);
+  } finally {
+    started.mockRestore();
+    jobs.mockRestore();
+    writeSettings(SETTINGS, before);
   }
 });
 

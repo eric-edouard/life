@@ -113,6 +113,10 @@ const REFUSED: [string, GuardedCall][] = [
     ),
   ],
   [
+    "a control of his window pressed from a shell",
+    bash("bun life settings choose limit none --confirmed"),
+  ],
+  [
     "his setting reset from a shell",
     bash(
       'bun life settings reset preferences.calendarReminderMinutes --said "ok"'

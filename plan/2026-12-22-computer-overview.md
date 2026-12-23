@@ -137,7 +137,7 @@ Left to the owner, because each costs speed: restarting speaker recognition when
 The contract lands first. Then P1, P2 and P3 side by side; P4 after P1 and #4712; P5 beside them. The Settings thread owns the phone's Settings and #4702.
 
 ## Not in this plan
-Replacing setup's Sources and Messaging pages; the phone app rebuilt on the Mac; settings on the Mac; memory browsing; a live stream; sounds; telemetry; reading the owner's exports; revoking old pairings.
+Replacing setup's Sources and Messaging pages; the phone app rebuilt on the Mac; settings on the Mac (superseded on 23 Dec 2026 by [`2026-12-23-overview-controls.md`](2026-12-23-overview-controls.md)); memory browsing; a live stream; sounds; telemetry; reading the owner's exports; revoking old pairings.
 
 ## Review
 Independent plan review, Opus 5.6 in a fresh session, on `cb8b3a93f8`: reshape, ten blockers. All ten are taken with the smallest fix: quitting and Never sleep, marked launches, "Pair later", the state table and headline order, facts whose read was wrong, hidden sources, missing actions, the import's lock and restart, the Windows page's policy, and parity tests that look inside a node.

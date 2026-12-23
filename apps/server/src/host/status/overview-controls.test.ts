@@ -94,9 +94,7 @@ test("every control the panels draw has the wire's shape, and a switch is on or 
   for (const { choices: offered, look, now } of controls) {
     const ids = offered.map((c) => c.id);
     expect(now === null || ids.includes(now)).toBe(true);
-    if (look === "switch") {
-      expect(ids).toEqual(["on", "off"]);
-    }
+    expect(look === "switch" ? ids : ["on", "off"]).toEqual(["on", "off"]);
   }
 });
 
@@ -134,8 +132,7 @@ test("overview-source-choice-keeps-a-new-link: a network linked while another so
           changes.map((c, i) => ({
             ...c,
             value: (now: unknown) => {
-              const make = c.value as (now: unknown) => unknown;
-              const made = make(now);
+              const made = gate.isValueFrom(c.value) ? c.value(now) : c.value;
               if (i === 0 && !linked) {
                 linked = true;
                 changeBridgeSource(network, true);
@@ -204,11 +201,16 @@ test("overview-screen-alone: calls and the screen each turn on by themselves, wh
   }
   // Life's listener asks macOS for calls itself.
   expect(asked).not.toHaveBeenCalled();
-  if (hostPlatform.readsScreenWords) {
-    await chooseOnOverview("screen-words", "on", true);
-    expect(asked.mock.calls).toEqual([["screen_recording"]]);
-    expect(readSettings().host?.screenOnPhone).toBe(false);
-  }
+  // Windows doesn't read the screen's words: the choice isn't there.
+  const refused = await chooseOnOverview("screen-words", "on", true).then(
+    () => false,
+    () => true
+  );
+  expect(refused).toBe(!hostPlatform.readsScreenWords);
+  expect(asked.mock.calls).toEqual(
+    hostPlatform.readsScreenWords ? [["screen_recording"]] : []
+  );
+  expect(readSettings().host?.screenOnPhone).toBe(false);
 });
 
 test("overview-sleep: with agents off only never sleep is written; with agents on both are; Never without the password opens setup", async () => {

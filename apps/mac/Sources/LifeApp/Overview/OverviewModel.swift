@@ -51,6 +51,13 @@ final class OverviewImports {
 /// The overview's state: what the host last answered, what moves, what he opened, and what each button started.
 @MainActor @Observable
 final class OverviewModel {
+    /// What a choice asks before it is pressed.
+    struct Asking {
+        let node: OverviewState.Node
+        let does: OverviewState.Action
+        let confirm: OverviewState.Control.Confirm
+    }
+
     private static let readEvery: Duration = .seconds(5)
     /// Reads in a row that fail before the window says so: a gateway restarting is not news, and one that has never
     /// answered may still be upgrading the memory.
@@ -67,6 +74,10 @@ final class OverviewModel {
     private(set) var arrivals: [Arrival] = []
     /// What is under way, by node.
     private(set) var busy: [String: String] = [:]
+    /// The choice being saved, by node: shown as the present one until the host answers with it.
+    private(set) var chosen: [String: OverviewState.Action] = [:]
+    /// A choice that asks first, waiting for his answer: nothing runs before it.
+    private(set) var asking: Asking?
     /// Why his last press did not work, on its node.
     private(set) var pressProblem: (node: String, words: String)?
     /// The source whose import panel is open.
@@ -76,6 +87,7 @@ final class OverviewModel {
             guard selected != oldValue else { return }
             imports.open = nil
             pressProblem = nil
+            asking = nil
             if let oldValue { imports.ends[oldValue] = nil }
         }
     }
@@ -278,7 +290,14 @@ final class OverviewModel {
             layer = one
         case .page(let page): host.showSetup(page)
         case .olderChats: host.showSetup(SetupStep.messaging.rawValue)
-        case .permission: openFullDiskAccess()
+        case .permission(.fullDiskAccess): openFullDiskAccess()
+        case .permission(.screenRecording):
+            work(on: node, "Asking macOS…") { model in
+                Self.whyRefused(
+                    await model.host.run(["computer-screen", "ask", "screen_recording"]),
+                    otherwise: "Life couldn’t ask macOS. Try again.")
+            }
+        case .choose: save(action, on: node, isConfirmed: false)
         case .importExport(let source):
             selected = node.id
             imports.open = source
@@ -293,6 +312,55 @@ final class OverviewModel {
         case .importRecordings: importRecordings(node)
         case .retry(let part): work(on: node, "Starting again…") { await $0.retry(part, of: node.id) }
         }
+    }
+
+    /// A control's choice: one that asks first waits for his yes.
+    func choose(_ choice: OverviewState.Control.Choice, on node: OverviewState.Node) {
+        guard busy[node.id] == nil else { return }
+        if let confirm = choice.confirm {
+            asking = Asking(node: node, does: choice.does, confirm: confirm)
+        } else {
+            press(choice.does, on: node)
+        }
+    }
+
+    /// He said yes to what a choice asked.
+    func confirm(_ asked: Asking) {
+        asking = nil
+        if case .choose = asked.does {
+            save(asked.does, on: asked.node, isConfirmed: true)
+        } else {
+            press(asked.does, on: asked.node)
+        }
+    }
+
+    func dropQuestion() { asking = nil }
+
+    /// The host saves it by the names it gave; this app knows no setting.
+    private func save(_ does: OverviewState.Action, on node: OverviewState.Node, isConfirmed: Bool) {
+        guard case .choose(let control, let choice) = does, busy[node.id] == nil else { return }
+        pressProblem = nil
+        chosen[node.id] = does
+        work(on: node, "Saving…") { model in
+            let ran = await model.host.run(
+                ["settings", "choose", control, choice] + (isConfirmed ? ["--confirmed"] : []))
+            let why = Self.whyRefused(ran, otherwise: "Life couldn’t save this. Try again.")
+            // What is saved now stands on the panel before "Saving…" goes.
+            if why == nil { await model.read() }
+            model.chosen[node.id] = nil
+            return why
+        }
+    }
+
+    /// The helper refuses in words with 2; whatever else stopped it is in the log.
+    private static func whyRefused(_ ran: Helper.CommandResult, otherwise: String) -> String? {
+        guard ran.code != 0 else { return nil }
+        let said = ran.err.split(whereSeparator: \.isNewline).last.map(String.init) ?? ""
+        guard ran.code == 2, !said.isEmpty else {
+            HelperRead.log(HelperReadFailure.exited)
+            return otherwise
+        }
+        return said.hasPrefix("Not done: ") ? String(said.dropFirst("Not done: ".count)) : said
     }
 
     /// One press under way on its node: its words while it runs, why it did not work, then a fresh read.

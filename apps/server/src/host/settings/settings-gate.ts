@@ -396,7 +396,7 @@ export async function changeSettingOf(
 
 /** What a change that adds to or takes from a setting makes of the value stored now: never of the one a screen showed. */
 type ValueFrom = (now: unknown) => unknown;
-const isValueFrom = (value: unknown): value is ValueFrom =>
+export const isValueFrom = (value: unknown): value is ValueFrom =>
   typeof value === "function";
 /** `change` with its value worked out from what `now` holds. */
 function valueIn(

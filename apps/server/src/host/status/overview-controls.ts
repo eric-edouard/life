@@ -13,7 +13,6 @@ import {
   isBackupOn,
   readSettings,
 } from "../../core/settings";
-import type { SourceName } from "../../core/source-name";
 import { appHere, SOURCES } from "../../memory/units/sources";
 import { PROVIDERS, readEngine } from "../../models/llm";
 import type {
@@ -84,7 +83,7 @@ const plain = (control: Omit<Control, "detail" | "fix">): Control => ({
 
 /** A list with `name` in it or out of it, whatever it holds by then. */
 const withName = (name: string, isIn: boolean) => (now: unknown) => {
-  const list = Array.isArray(now) ? now : [];
+  const list: unknown[] = Array.isArray(now) ? now : [];
   return isIn
     ? [...new Set([...list, name])]
     : list.filter((one) => one !== name);
@@ -576,7 +575,7 @@ async function readControl(id: string): Promise<Control | undefined> {
   if (kind === "source") {
     const source = SOURCES.find(
       (s) =>
-        s.name === (rest as SourceName) &&
+        rest === s.name &&
         s.retired !== true &&
         appHere(s) &&
         (s.bridge === undefined || hostPlatform.bridges)

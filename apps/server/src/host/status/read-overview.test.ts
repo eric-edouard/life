@@ -12,6 +12,12 @@ import { dirname, join } from "node:path";
 import { forgetCached } from "../../core/cached";
 import * as logs from "../../core/log";
 import { LIFE_STATE_DIR } from "../../core/paths";
+import {
+  readSettings,
+  SETTINGS,
+  setSettings,
+  writeSettings,
+} from "../../core/settings";
 import { INDEX, OUT } from "../../memory/store/memory-paths";
 import { registeredSourcesOf } from "../../memory/units/source-registry";
 import { SOURCES, withArchive } from "../../memory/units/sources";
@@ -59,6 +65,7 @@ const well: OverviewReads = {
       { changedAt: ago(1), id: "matter_1", title: "Plan the lake weekend" },
     ]),
   credits: () => Promise.resolve(undefined),
+  engines: () => Promise.resolve(["claude"]),
   google: () => Promise.resolve({ accounts: [], short: [] }),
   holdings: () => Promise.resolve({ held: new Map(), uncounted: [] }),
   imports: () => new Map(),
@@ -85,6 +92,16 @@ const well: OverviewReads = {
   origin: () => ({ at: undefined }),
   paired: () => [],
   people: () => Promise.resolve(12),
+  power: () =>
+    Promise.resolve({
+      battery: 80,
+      idleSeconds: 1,
+      isGranted: true,
+      isHeld: true,
+      isHot: false,
+      isOnBattery: false,
+    }),
+  screenAccess: () => Promise.resolve(true),
   spending: () => undefined,
   today: () =>
     Promise.resolve({
@@ -643,4 +660,69 @@ test("on Windows, integrations that can't be read list WhatsApp unchecked and no
     "unknown",
   ]);
   expect(chats.map((n) => n.id)).not.toContain("line");
+});
+
+test("overview-press-then-read: a window already open shows what was just saved, never the facts it kept", async () => {
+  const before = readSettings();
+  try {
+    writeSettings(SETTINGS, {
+      ...before,
+      backup: { repository: "/Volumes/Made up" },
+      openAtLogin: true,
+      sources: ["gmail"],
+    });
+    let apps = [{ client: "c1", isPhone: false, name: "Claude" }];
+    const ask = createOverview(
+      ADDRESS,
+      {
+        ...well,
+        integrations: async () => [
+          ...((await well.integrations()) ?? []),
+          {
+            group: "mail",
+            icon: "gmail",
+            id: "source:gmail",
+            name: "Gmail",
+            privacy: "",
+            requirements: [],
+            source: "gmail",
+            state: "working",
+          },
+        ],
+        paired: () => apps,
+      },
+      { host: hostPlatformFor(false), waitMs: 40 }
+    );
+    const nowOf = async () => {
+      const overview = await answered(ask);
+      const nodes = [overview.computer, ...overview.sources, ...overview.life];
+      return {
+        backup: healthOf(overview, "backup"),
+        now: Object.fromEntries(
+          nodes.flatMap((n) => n.controls.map((c) => [c.id, c.now]))
+        ),
+      };
+    };
+    const first = await nowOf();
+    expect(first).toMatchObject({
+      backup: "ok",
+      now: { backup: "on", login: "on", "source:gmail": "shown" },
+    });
+    expect(first.now).toHaveProperty(["app:c1"]);
+
+    setSettings({
+      backup: { off: true, repository: "/Volumes/Made up" },
+      memory: { hiddenSources: ["gmail"] },
+      openAtLogin: false,
+    });
+    apps = [];
+    const after = await nowOf();
+    expect(after).toMatchObject({
+      backup: "off",
+      now: { backup: "off", login: "off", "source:gmail": "hidden" },
+    });
+    expect(after.now).not.toHaveProperty(["app:c1"]);
+  } finally {
+    writeSettings(SETTINGS, before);
+  }
 });
