@@ -1,6 +1,7 @@
 package com.ericedouard.life.pictures
 
 import androidx.test.platform.app.InstrumentationRegistry
+import com.ericedouard.life.Pairing
 import com.ericedouard.life.connector.LifeCredentials
 import com.ericedouard.life.connector.LifeEndpoint
 import com.ericedouard.life.connector.LifeTokens
@@ -20,14 +21,23 @@ import java.util.UUID
 
 /**
  * A made-up Life on the phone's own loopback. A tool answers `says`' words for it, else the server's own shared fixture
- * of that name (`fixtures/wire/life/<tool>.json`), else a refusal.
+ * of that name (`fixtures/wire/life/<tool>.json`), else a refusal. `voice` is its voice
+ * server's answers by path; none: the phone is not paired with one.
  */
-class MadeUpLife(private val says: Map<String, String> = mapOf("read_life_conversation" to MadeUpDay.thread)) : AutoCloseable {
+class MadeUpLife(
+    private val says: Map<String, String> = mapOf("read_life_conversation" to MadeUpDay.thread),
+    private val voice: Map<String, String> = emptyMap(),
+    /** The page of his thread before the newest one, given after a while. */
+    private val older: String? = null,
+) : AutoCloseable {
     private val server = MockWebServer().apply {
         dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
+                voice[request.url.encodedPath]?.let { return MockResponse.Builder().addHeader("content-type", "application/json").body(it).build() }
                 val tool = request.headers["mcp-name"] ?: return MockResponse(code = 404)
-                val text = says[tool] ?: fixture(tool)
+                val isOlder = older != null && tool == "read_life_conversation" && "\"before\"" in request.body?.utf8().orEmpty()
+                if (isOlder) Thread.sleep(OLDER_MILLIS)
+                val text = if (isOlder) older else says[tool] ?: fixture(tool)
                 val answer = buildJsonObject {
                     put("jsonrpc", "2.0")
                     put("id", 1)
@@ -52,10 +62,14 @@ class MadeUpLife(private val says: Map<String, String> = mapOf("read_life_conver
             )
         }
 
+    val voicePairing: Pairing? get() = if (voice.isEmpty()) null else Pairing("http://127.0.0.1:${server.port}", "made-up-token-0001")
+
     /** The computer goes out of reach. */
     override fun close() = server.close()
 
     companion object {
+        const val OLDER_MILLIS = 8_000L
+
         fun fixture(name: String): String? = try {
             InstrumentationRegistry.getInstrumentation().context.assets.open("$name.json").use { it.readBytes().decodeToString() }
         } catch (_: IOException) {

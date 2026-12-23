@@ -34,11 +34,6 @@ class ShellPictures : Pictures() {
         see("Your chats")
     }
 
-    @Test fun settings() = picture("settings", "Settings", "Settings today: only what this phone is paired with.", Light, Dark, LargeText) {
-        tapIcon("Settings")
-        see("Paired with your computer")
-    }
-
     @Test fun outOfReach() = picture("out-of-reach", "Life", "The computer cannot be reached: the toast over the thread read last.", Light, Dark) {
         see(MadeUpDay.WORKING)
         loseTheComputer()

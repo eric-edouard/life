@@ -1,38 +1,51 @@
+import CaptureTypes
+import Incidents
 import LifeNavigation
 import LifeReadState
 import LifeUI
 import LifeWire
 import SwiftUI
 
-/// Settings' first screen: how Life is, its three things, and the four areas in pictures. What needs him leads.
+/// Settings' first screen: how Life is, its three things, and the four areas in pictures. What needs him leads, one card
+/// in place of the title with the rest on a line under it, and marks the thing it is about.
 struct SettingsHome: View {
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<SettingsView>.self) private var settingsRead
     @Environment(ReadStore<IntegrationList>.self) private var integrationsRead
     @Environment(ReadStore<RegisteredAgents>.self) private var agentsRead
+    @Environment(CaptureStore.self) private var capture
+    @Environment(OnboardingStore.self) private var onboarding: OnboardingStore?
     @Environment(OutsideThreadDoor.self) private var door
-    @Environment(\.dynamicTypeSize) private var size
     @State private var scope = UUID()
     @State private var accounts: [AccountShare]?
     @State private var hasReadAccounts = false
+    @AppStorage(SettingsReminders.key) private var reminders = SettingsReminders()
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.isTopLayer) private var isTopLayer
 
     var body: some View {
-        let problem = SettingsProblem.first(
-            outOfReach: life.whyOutOfReach, in: settingsRead.value, integrationsRead.value)
         let view = settingsRead.value
+        let needs = SettingsNeeds.now(
+            life: life, capture: capture, onboarding: onboarding, reminders: reminders)
+        let calm = needs.isEmpty ? calm(view, needs) : nil
         SettingsPageScaffold(
-            title: problem?.title ?? calm(view),
-            titleFont: (problem?.title.count ?? 0) > 18 ? .largeTitle : .settingsState, question: problem?.why,
-            bar: GlanceCopy.settings, ask: .home
+            title: calm?.title ?? "", titleFont: .settingsState, question: calm?.line, bar: GlanceCopy.settings,
+            ask: .home
         ) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-                if let problem, let fix = problem.fix { SettingsProblemCard(problem: problem, fix: fix) }
-                things(view)
+                // One at a time: the next shows once this one is settled or put away.
+                if let alert = needs.alerts.first {
+                    VStack(spacing: Metrics.Spacing.xs) {
+                        SettingsAlertCard(alert: alert).id(alert.id)
+                        SettingsRestRow(alerts: Array(needs.alerts.dropFirst()), setup: needs.setup)
+                    }
+                    .transition(.opacity)
+                } else if let setup = needs.setup {
+                    SettingsSetupCard(setup: setup).transition(.opacity)
+                }
+                things(view, marked: needs.marked)
                 let isReading = settingsRead[""].isAwaitingFirstValue
-                let columns = Array(
-                    repeating: GridItem(.flexible(), spacing: Metrics.Spacing.row),
-                    count: size.isAccessibilitySize ? 1 : 2)
-                LazyVGrid(columns: columns, spacing: Metrics.Spacing.row) {
+                TileGrid {
                     tile(
                         .interruptions, InterruptionLevel.now(in: view)?.title, isReading: isReading,
                         spoken: "The picture is an example"
@@ -47,15 +60,20 @@ struct SettingsHome: View {
                     }
                     tile(
                         .privacy, sharing(view), isReading: isReading || agentsRead[""].isAwaitingFirstValue
-                    ) { SharingPicture().frame(maxWidth: .infinity) }
+                    ) {
+                        SharingPicture(recipients: shared(view)?.recipients ?? []).frame(maxWidth: .infinity)
+                    }
                 }
             }
         }
+        .motion(Motion.standard, value: needs)
+        .onChange(of: isInFront) { _, isBack in if isBack { backInFront() } }
         .notesOpening(.settings)
         .task {
             async let settings: Void = life.refreshSettings()
             async let integrations: Void = life.refreshIntegrations()
             async let agents: Void = life.refreshRegisteredAgents()
+            await onboarding?.permissions.refresh()
             async let shares = life.readAccountShares()
             let read = await shares
             Motion.animate {
@@ -63,23 +81,56 @@ struct SettingsHome: View {
                 hasReadAccounts = true
             }
             _ = await (settings, integrations, agents)
+            forgetSolved()
         }
     }
 
-    /// "All good" only once everything a problem is read from has been.
-    private func calm(_ view: SettingsView?) -> String {
-        if view != nil, integrationsRead.value != nil { return "All good" }
-        return settingsRead[""].isAwaitingFirstValue || integrationsRead[""].isAwaitingFirstValue
-            ? "One moment" : "Unknown right now"
+    /// Nothing covers this screen, and the app is open: no page over it, no sheet but the one Settings may be itself.
+    private var isInFront: Bool {
+        scenePhase == .active && isTopLayer && door.settingsPath.isEmpty
+            && door.modals.allSatisfy { $0.what.modalNavigation == .settings }
     }
 
-    private func things(_ view: SettingsView?) -> some View {
+    private func backInFront() { Task { await lookAgain() } }
+
+    /// Back from a fix, or from the computer: what is solved leaves by itself.
+    private func lookAgain() async {
+        async let settings: Void = life.refreshSettings()
+        async let integrations: Void = life.refreshIntegrations()
+        await onboarding?.permissions.refresh()
+        _ = await (settings, integrations)
+        forgetSolved()
+    }
+
+    /// A reminder put off ends with what it was about; only what is known now can end one.
+    private func forgetSolved() {
+        let needs = SettingsNeeds.now(
+            life: life, capture: capture, onboarding: onboarding, reminders: SettingsReminders())
+        let isPendantHere = if case .ready = capture.status.connection { true } else { false }
+        let now = SolvedNow(
+            isOffline: life.isOffline, isOutOfReach: life.isOutOfReach, view: settingsRead.value,
+            integrations: integrationsRead.value,
+            setup: SetupProgress.now(
+                in: settingsRead.value, phone: onboarding?.setupFacts ?? [:], alerts: needs.alerts),
+            hasPendantRoom: isPendantHere && capture.status.storage != nil && !capture.isPendantFull)
+        reminders.forgetSolved(now.isSolved)
+    }
+
+    private func calm(_ view: SettingsView?, _ needs: SettingsNeeds) -> (title: String, line: String?) {
+        needs.calm(
+            unknowns: view?.unknowns(integrationsRead.value),
+            isReading: settingsRead[""].isAwaitingFirstValue || integrationsRead[""].isAwaitingFirstValue)
+    }
+
+    private func things(_ view: SettingsView?, marked: SettingsArea?) -> some View {
         HStack(alignment: .bottom, spacing: Metrics.Spacing.row) {
-            thing(.pendant) {
+            thing(.pendant, needsHim: marked == .pendant) {
                 PendantPicture(light: light(view)).frame(height: Metrics.Settings.pendant)
             }
-            thing(.phone) { HandsetPicture().frame(height: Metrics.Settings.handset) }
-            thing(.computer) {
+            thing(.phone, needsHim: marked == .phone) {
+                HandsetPicture().frame(height: Metrics.Settings.handset)
+            }
+            thing(.computer, needsHim: marked == .computer) {
                 LaptopPicture(screen: life.isOutOfReach ? .dark : .life)
                     .frame(width: Metrics.Settings.laptop)
             }
@@ -87,13 +138,20 @@ struct SettingsHome: View {
         .frame(maxWidth: .infinity)
     }
 
-    private func thing<Picture: View>(_ area: SettingsArea, @ViewBuilder picture: () -> Picture) -> some View {
+    private func thing<Picture: View>(
+        _ area: SettingsArea, needsHim: Bool, @ViewBuilder picture: () -> Picture
+    ) -> some View {
         let id = zoomID(scope, area.rawValue)
         return Button {
             door.openSettings(.area(area), zoomFrom: id)
         } label: {
             VStack(spacing: Metrics.Spacing.row) {
-                picture()
+                picture().overlay(alignment: .topTrailing) {
+                    if needsHim {
+                        SettingsAlertMark(size: Metrics.Settings.alertBadge)
+                            .offset(x: Metrics.Spacing.s, y: -Metrics.Spacing.s).transition(.opacity)
+                    }
+                }
                 Text(area.title).font(.lineStrong).foregroundStyle(Palette.fg)
                     .accessibleLineLimit().minimumScaleFactor(0.6)
             }
@@ -102,7 +160,7 @@ struct SettingsHome: View {
         .buttonStyle(SpringPressStyle(pressedScale: 0.96))
         .pageZoomSource(id)
         .frame(maxWidth: .infinity, alignment: .bottom)
-        .accessibilityLabel(area.title)
+        .accessibilityLabel(needsHim ? "\(area.title), needs you" : area.title)
         .accessibilityIdentifier(AID.settingsArea(area.rawValue))
     }
 
@@ -146,12 +204,57 @@ struct SettingsHome: View {
         return PendantPicture.light(level: level)
     }
 
-    /// Everyone on Privacy's map, counted; a count Life can't be sure of is not given.
-    private func sharing(_ view: SettingsView?) -> String? {
+    /// Everyone on Privacy's map, and what couldn't be read of them; nil until it is read.
+    private func shared(_ view: SettingsView?) -> (recipients: [DataRecipient], unknown: [String])? {
         guard let view, let agents = agentsRead.value else { return nil }
-        let shared = DataRecipient.all(in: view, overview: view.aiOverview, agents: agents)
+        return DataRecipient.all(in: view, overview: view.aiOverview, agents: agents)
+    }
+
+    /// Them counted; a count Life can't be sure of is not given.
+    private func sharing(_ view: SettingsView?) -> String? {
+        guard let shared = shared(view) else { return nil }
         guard shared.unknown.isEmpty else { return "Partly unknown" }
         return shared.recipients.count == 1 ? "1 service gets data" : "\(shared.recipients.count) services get data"
+    }
+}
+
+extension SettingsNeeds {
+    /// What needs him from everything the phone holds now.
+    @MainActor static func now(
+        life: LifeStore, capture: CaptureStore, onboarding: OnboardingStore?, reminders: SettingsReminders
+    ) -> SettingsNeeds {
+        let (view, integrations) = (life.settings.value, life.integrations.value)
+        let alerts = SettingsAlert.inOrder(
+            isOutOfReach: life.isOutOfReach, isOffline: life.isOffline, view: view, integrations: integrations,
+            isPendantFull: capture.isPendantFull, now: .now)
+        // Out of reach, its steps can't be finished nor known.
+        let setup =
+            life.isOutOfReach ? nil : SetupProgress.now(in: view, phone: onboarding?.setupFacts ?? [:], alerts: alerts)
+        return SettingsNeeds(all: alerts, setup: setup, reminders: reminders, now: .now)
+    }
+}
+
+extension CaptureStore {
+    /// Known only of a pendant connected now.
+    var isPendantFull: Bool {
+        PendantReading(
+            status: status, context: context, recordingSince: nil, lowBatteryPercent: nil, now: .now
+        ).state == .full
+    }
+}
+
+/// The areas' tiles, two beside each other on every screen.
+private struct TileGrid<Tiles: View>: View {
+    @ViewBuilder let tiles: Tiles
+    @Environment(\.dynamicTypeSize) private var size
+
+    var body: some View {
+        LazyVGrid(
+            columns: Array(
+                repeating: GridItem(.flexible(), spacing: Metrics.Spacing.row),
+                count: size.isAccessibilitySize ? 1 : 2),
+            spacing: Metrics.Spacing.row
+        ) { tiles }
     }
 }
 
@@ -210,7 +313,7 @@ private struct UsagePicture: View {
             ForEach(accounts) { account in
                 UsageBar(
                     left: account.left, color: account.jobs.contains(.memory) ? Palette.fg : Palette.ai,
-                    height: Metrics.Settings.usageTileBar)
+                    height: Metrics.Settings.usageTileBar, pace: account.pace(now: .now))
             }
         }
         .frame(maxHeight: .infinity)

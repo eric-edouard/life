@@ -12,10 +12,11 @@ import {
   googleMissingOf,
 } from "../integrations/integration-health";
 import * as unlockMac from "../platform/unlock-mac";
-import type { SetupStepFact, SetupStepFacts } from "./setup-steps";
+import type { SetupStepFact } from "../setup/shared-setup-facts";
+import { backupStepOf } from "../setup/shared-setup-facts";
+import type { SetupStepFacts } from "./setup-steps";
 import {
   aiStepOf,
-  backupStepOf,
   googleStepOf,
   howFarBackStepOf,
   messagingStepOf,
@@ -60,6 +61,14 @@ test("setup-steps-skip: a skipped step carries its Undo, a done one stays done, 
   expect(only({ ai: needed }, { skipped })?.state).toBe("needed");
 });
 
+test("setup-steps-skip-broken: what worked and stopped is said, though he skipped it before", () => {
+  const broken: SetupStepFact = { reason: "Signed out.", state: "broken" };
+  expect(only({ google: broken }, { skipped: ["google"] })).toMatchObject({
+    reason: "Signed out.",
+    state: "broken",
+  });
+});
+
 test("setup-steps-waiting: a step open at the computer waits there; one that finished doesn't", () => {
   const opened = new Set(["google", "ai"]);
   expect(only({ google: needed }, { opened })?.state).toBe("waiting");
@@ -96,6 +105,10 @@ test("setup-steps-ai: set is not tested; offline or an unread balance is unknown
     aiStepOf({ requirements: [signIn], state: "waiting_on_user" }).state
   ).toBe("needed");
   expect(aiStepOf({ requirements: [], state: "broken" }).state).toBe("unknown");
+  // The key it had is refused.
+  expect(
+    aiStepOf({ requirements: [signIn], state: "broken", why: "Refused." })
+  ).toEqual({ reason: "Refused.", state: "broken" });
   expect(
     aiStepOf({
       requirements: [{ ...signIn, isUnread: true }],
@@ -142,7 +155,27 @@ test("setup-steps-backup: tested once one was made, broken when it stopped, neve
     backupStepOf(backup, a[0], a[1], NOW);
   expect(of(true, undefined)).toEqual({ isTested: false, state: "done" });
   expect(of(true, { okAt })).toEqual({ isTested: true, state: "done" });
-  expect(of(true, { error: "no space left", okAt }).state).toBe("broken");
+  expect(of(true, { error: "no space left", okAt })).toEqual({
+    reason:
+      "The disk for your backup is full. Free some space on it: Life tries again by itself.",
+    state: "broken",
+  });
+  // The computer's own disk, before any copy: nothing is said of the backup's.
+  expect(of(true, { error: "staging: no space left", okAt })).toEqual({
+    reason: "The last backup didn’t finish. Life tries again by itself.",
+    state: "broken",
+  });
+  // The copy was made, its check failed: the run's error is the check's own, whatever it says of the disk.
+  const check = "restic check --read-data-subset=5%: no such file or directory";
+  expect(of(true, { error: check, okAt, verifyError: "x" })).toEqual({
+    reason: "The last backup was made, but checking it failed.",
+    state: "broken",
+  });
+  expect(
+    JSON.stringify(
+      of(true, { error: `restic forget --tag: x; ${check}`, okAt })
+    )
+  ).not.toContain("checking it failed");
   expect(of(true, { okAt: "2026-12-15T03:10:00Z" }).state).toBe("broken");
   expect(of(true, { error: "no such disk" }).state).toBe("needed");
   expect(of(false, { okAt }).state).toBe("broken");
@@ -190,15 +223,21 @@ test("setup-steps-pendant: the voice steps are there with or without a pendant; 
     ...voice,
     pendant: { state: "needed" },
   });
-  // A computer with no speech of its own runs no voice server until it is set up.
-  expect(
-    pendantStepsOf({
-      ...base,
-      hasPendant: undefined,
-      isTranscriptionSet: false,
-      ownerVoice: "down",
-    })
-  ).toEqual({
+  expect(pendantStepsOf({ ...base, hasPendant: undefined })).toEqual({
+    ...voice,
+    pendant: { state: "unknown" },
+  });
+  // A computer with no speech of its own runs no voice server until it is set up: no "unknown" that never ends.
+  const unset = {
+    ...base,
+    hasPendant: undefined,
+    isTranscriptionSet: false,
+  } as const;
+  expect(pendantStepsOf({ ...unset, ownerVoice: "down" })).toEqual({
+    transcription: { state: "needed" },
+  });
+  // One that runs and is slow to answer comes back.
+  expect(pendantStepsOf({ ...unset, ownerVoice: "unread" })).toEqual({
     owner_voice: { state: "unknown" },
     pendant: { state: "unknown" },
     transcription: { state: "needed" },
@@ -211,6 +250,26 @@ test("setup-steps-pendant: the voice steps are there with or without a pendant; 
       state: "skipped",
       undo: { key: "phone.noPendant", value: false },
     },
+    transcription: { isTested: false, state: "done" },
+  });
+  for (const ownerVoice of ["unread", "busy", "retry", "down"] as const) {
+    expect(pendantStepsOf({ ...base, ownerVoice }).owner_voice?.state).toBe(
+      "unknown"
+    );
+  }
+  // Without a pendant too: his iPhone or computer hears him.
+  expect(
+    pendantStepsOf({ ...unset, isNoPendant: true, ownerVoice: "down" })
+  ).toEqual({
+    pendant: {
+      state: "skipped",
+      undo: { key: "phone.noPendant", value: false },
+    },
+    transcription: { state: "needed" },
+  });
+  // Cloud speech, or Speaker recognition off: it never will be known, so it is no step.
+  expect(pendantStepsOf({ ...base, ownerVoice: "unavailable" })).toEqual({
+    pendant: { isTested: false, state: "done" },
     transcription: { isTested: false, state: "done" },
   });
 });

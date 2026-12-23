@@ -67,8 +67,6 @@ private struct ServerEnums: Decodable {
         "Integration.Setup": words(Integration.Setup.self),
         "Integration.State": words(Integration.State.self),
         "LatestPage.Item.Said.By": words(LatestPage.Item.Said.By.self),
-        "LifeBlock.Timeline.State": Set(LifeBlock.Timeline.State.allCases.map(\.rawValue)),
-        "LifeBlock.Timeline.Stretch": Set(LifeBlock.Timeline.Stretch.allCases.map(\.rawValue)),
         "MacStep.Status": words(MacStep.Status.self),
         "MainSessionErrorCode": words(MainSessionErrorCode.self),
         "MainSessionFailureAction": words(MainSessionFailureAction.self),

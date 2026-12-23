@@ -19,6 +19,9 @@ interface Page {
     /** It takes the whole height (a chat, its composer at the bottom): the tabs hide while it is on top. */
     val hidesTabs: Boolean get() = false
 
+    /** On a wide window it stays beside the page opened over it, as a tab's root does. */
+    val isList: Boolean get() = false
+
     @Composable fun Content(app: App)
 }
 
@@ -104,6 +107,10 @@ class TabbedPages {
         linked = null
     }
 }
+
+/** On a wide window, which page of `stack` stays beside the one on top: the last that lists others under it. None: the
+ * page on top has the window to itself. */
+fun listBeside(stack: List<TabbedPages.Shown>): Int = stack.dropLast(1).indexOfLast { it.page == null || it.page.isList }
 
 /** How long away still comes back on the last tab. */
 const val AWAY_LIMIT_MILLIS = 5 * 60_000L

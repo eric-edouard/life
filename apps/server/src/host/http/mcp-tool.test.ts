@@ -1,9 +1,12 @@
-import { describe, expect, it, test } from "bun:test";
+import { describe, expect, it, spyOn, test } from "bun:test";
 
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
+import { clock } from "../../core/clock";
 import { insideDataTagOf } from "../../core/data-tag";
+import { logEvents, logFileOf } from "../../core/log";
+import { lap } from "../../core/trace";
 import { CONNECTOR_TOOLS } from "./mcp";
 import type { ToolAnswer } from "./mcp-tool";
 import { answerPageOf, lifeServerOf, tool, withinBudgetOf } from "./mcp-tool";
@@ -425,4 +428,80 @@ describe("mcp-json-well-formed-surrogates", () => {
       )
     ).not.toMatch(LONE_SURROGATE_ESCAPE);
   });
+});
+
+// Regression case gateway-freeze-names-its-read (23 Dec 2026): a read held the phone's other requests for seconds and its line never said in which part.
+test("gateway-freeze-names-its-read: a call over a second says its processor time and its slow parts; a quick one doesn't", async () => {
+  let at = 0;
+  const now = spyOn(performance, "now").mockImplementation(() => at);
+  const server = lifeServerOf(
+    "connector",
+    new McpServer({ name: "test", version: "1" })
+  );
+  tool(server, {
+    access: "read",
+    input: z.object({ ms: z.int() }),
+    name: "made_up_slow_read",
+    run: async ({ ms }) => {
+      at += 20;
+      lap("quick");
+      await Promise.resolve();
+      at += ms;
+      lap("matters", 12);
+      if (ms === 2000) {
+        at += 300;
+        throw new Error("a made-up failure");
+      }
+      at += 60;
+      return {
+        toJSON: () => {
+          at += 200;
+          return {};
+        },
+      };
+    },
+    says: "A made-up read.",
+  });
+  try {
+    for (const ms of [700, 1500, 2000]) {
+      const response = await createMcpHandler(() => server.mcp).fetch(
+        new Request("https://life.example.test/mcp", {
+          body: JSON.stringify({
+            id: 1,
+            jsonrpc: "2.0",
+            method: "tools/call",
+            params: { arguments: { ms }, name: "made_up_slow_read" },
+          }),
+          headers: {
+            accept: "application/json, text/event-stream",
+            "content-type": "application/json",
+          },
+          method: "POST",
+        })
+      );
+      await response.text();
+    }
+  } finally {
+    now.mockRestore();
+  }
+  const [quick, slow, failed] = logEvents(
+    logFileOf(clock().toISOString()),
+    "mcp.call"
+  ).filter((e) => e.tool === "made_up_slow_read");
+  // What the read named no part of, then its answer turned into text.
+  expect(slow).toMatchObject({ "ms.text": 200 });
+  expect(quick).toMatchObject({ ms: 980 });
+  expect(quick).not.toHaveProperty("cpuMs");
+  expect(quick).not.toHaveProperty(["ms.matters"]);
+  expect(slow).toMatchObject({
+    ms: 1780,
+    "ms.read": 60,
+    "ms.matters": 1500,
+    "n.matters": 12,
+  });
+  expect(slow?.cpuMs).toBeNumber();
+  expect(slow).not.toHaveProperty(["ms.quick"]);
+  // A slow read that failed is no slow text.
+  expect(failed).toMatchObject({ "ms.matters": 2000, "ms.read": 300 });
+  expect(failed).not.toHaveProperty(["ms.text"]);
 });

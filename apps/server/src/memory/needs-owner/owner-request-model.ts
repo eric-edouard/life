@@ -4,6 +4,7 @@ import { LIFE_ASKER } from "../../core/life-names";
 import { pushIdOf } from "../../core/push-id";
 import { secretIn } from "../../core/secret";
 import { settings } from "../../core/settings";
+import { lap } from "../../core/trace";
 import { sourcesOfMatter, titleOfMatter } from "../../records/matter-event";
 import { readContactStores } from "../../sources/contacts/contacts";
 import { readNamingQueue } from "../../voice-server/voice-server-speakers";
@@ -572,6 +573,7 @@ export async function ownerRequestsAndKeyNow(
       : await readVoicesScoped(
           await readNamingQueue(undefined, options?.coldNamingWaitMs)
         );
+  lap("requests.voices", voices?.length);
   const today = dayNow();
   const fixes = fixesNow(checks, today);
   const requestsForOwner = readOpenSubmittedRequests();
@@ -591,7 +593,9 @@ export async function ownerRequestsAndKeyNow(
   const generation = lockedSeq;
   const { full, matters } = views;
   const cache = voices ? full : matters;
+  lap("requests.key");
   const base = await readBaseScoped(today, shouldRefresh);
+  lap("requests.base");
   const nowAt = clock();
   const waiting = waitingIdsOf(base.storedMatters, nowAt);
   const waitingKey = [...waiting].sort((a, b) => a.localeCompare(b)).join(",");
@@ -631,6 +635,7 @@ export async function ownerRequestsAndKeyNow(
     list = task;
   }
   const cards = await list;
+  lap("requests.list", cards.length);
   // Only a completed full read can warm counts. A pending enrichment must never block them.
   if (voices && full.get(viewKey) === list && !matters.get(baseKey)) {
     matters.set(

@@ -60,6 +60,20 @@ enum AID {
     internal static let pairingCodeMint: String = "settings.pairingCode.mint"
     internal static let pairingCodeValue: String = "settings.pairingCode.value"
     static let vault = "settings.vault"
+    // What needs him on Settings' first screen: its card, its fix and its way out
+    static let settingsAlert = "settings.alert"
+    static let settingsAlertFix = "settings.alert.fix"
+    static let settingsAlertWayOut = "settings.alert.wayOut"
+    static let settingsAlertAway = "settings.alert.away"
+    static let settingsSetup = "settings.setup"
+    static let settingsSetupContinue = "settings.setup.continue"
+    static let settingsSetupAway = "settings.setup.away"
+    static let settingsSetupSkip = "settings.setup.skip"
+    static let settingsWaiting = "settings.waiting"
+    static func settingsWaitingRow(_ id: String) -> String { "settings.waiting.\(id)" }
+    static func settingsPutAway(_ choice: String) -> String { "settings.putAway.\(choice)" }
+    static let settingsReach = "settings.reach"
+    static let settingsRemindAgain = "settings.remindAgain"
     static let vaultToken = "settings.vault.1password.token"
     static let vaultConnect = "settings.vault.1password.connect"
     static let vaultDisconnect = "settings.vault.1password.disconnect"

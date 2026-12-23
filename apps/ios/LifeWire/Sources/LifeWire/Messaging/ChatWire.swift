@@ -205,6 +205,8 @@ public struct ChatRow: Decodable, Sendable, Equatable {
     /// The newest chat's source on a merged row.
     public let source: String
     public let name: String
+    /// What its face shows a 1:1's party as; nil: a group or no one known.
+    public let partyKind: Party.Kind?
     public let picture: ChatPicture?
     public let isGroup: Bool
     /// How many people are in it, him included.
@@ -347,6 +349,8 @@ public struct ChatPageChat: Decodable, Sendable, Equatable {
     public let name: String
     public let isGroup: Bool
     public let members: Int
+    /// What its face shows a 1:1's party as; nil: a group or no one known.
+    public let partyKind: Party.Kind?
     public let picture: ChatPicture?
     /// Its network's reach (a merged page: its newest chat's).
     public let networkReach: NetworkReach
@@ -494,6 +498,8 @@ public struct ChatMessage: Decodable, Sendable, Equatable, RunItem {
     public struct Sender: Decodable, Sendable, Equatable {
         public let ref: String?
         public let name: String
+        /// Nil: no one known.
+        public let partyKind: Party.Kind?
         public let picture: ChatPicture?
     }
 
@@ -695,9 +701,11 @@ public struct ChatSearch: Decodable, Sendable, Equatable {
         public let ref: ChatRef
         public let name: String
         public let source: String
+        /// What its face shows a 1:1's party as; nil: a group or no one known.
+        public let partyKind: Party.Kind?
         public let picture: ChatPicture?
-        public init(ref: ChatRef, name: String, source: String, picture: ChatPicture?) {
-            (self.ref, self.name, self.source, self.picture) = (ref, name, source, picture)
+        public init(ref: ChatRef, name: String, source: String, partyKind: Party.Kind?, picture: ChatPicture?) {
+            (self.ref, self.name, self.source, self.partyKind, self.picture) = (ref, name, source, partyKind, picture)
         }
     }
 

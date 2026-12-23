@@ -288,7 +288,9 @@ export type Descriptor = {
   group?: (chat: string) => boolean;
   /** The handle a 1:1 chat's key holds (who wrote a fact that predates `speakerFrom`). */
   handleOf?: (key: string) => string | undefined;
-  /** The network's own link that opens a 1:1 chat with a handle (WhatsApp's `wa.me`, Messages' `sms:`, Telegram's `t.me`, Mail's `mailto:`); none for a handle it can't open, or a network without one. */
+  /** The one other person's id in a bridged 1:1 room, from its bridge's portal; none for a group, or a room the bridge doesn't have. */
+  portalHandleOf?: (key: string) => string | undefined;
+  /** The network's own link that opens a 1:1 chat with a handle (WhatsApp's `wa.me`, Messages' `sms:`, Telegram's `t.me`, Mail's `mailto:`); none for a handle it can't open, or a network without one (reach then opens the chat in Life's own Messaging). */
   chatLinkOf?: (handle: string) => string | undefined;
   /** The exact thread in the app on his phone (glossary "chat open link"); none when no link opens it, so `appOpenUrl` does. Not `chatLinkOf`. */
   chatOpenOf?: (c: ChatOpenFacts) => string | undefined;

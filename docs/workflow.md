@@ -98,7 +98,7 @@ ask once with `tools/release-main.sh now mac` ([Releasing](releasing.md)).
 flowchart TD
   Q{"What are you checking?"} -->|"one to ten test files, bun check"| L["Locally<br/>(heavy.sh routes it to the light lane)"]
   Q -->|"repo-wide gates, full suites,<br/>a finished Swift change"| H["Hosted CI<br/>portable.yml group=static, voice,<br/>application, apple or all"]
-  Q -->|"simulators, app builds,<br/>Swift while iterating"| HL["Locally through tools/heavy.sh<br/>(one default job at a time)"]
+  Q -->|"simulators, app builds,<br/>Swift while iterating"| HL["Locally through tools/heavy.sh<br/>(one heavy job at a time)"]
   Q -->|"private, live, secrets,<br/>the owner's data"| P["Never on runners:<br/>locally, and on promotion"]
 ```
 

@@ -21,7 +21,7 @@ const runInLane = (lane: string, isPriority = false): Promise<number> =>
   ).exited;
 
 /**
- * Runs the calling script inside `tools/heavy.sh`'s lane (one default job at a time, one per other lane), waiting for its turn:
+ * Runs the calling script inside `tools/heavy.sh`'s lane (one heavy job at a time: default, sim or mac), waiting for its turn:
  * unless it already runs in one (`HEAVY_HELD`), it runs itself again there and exits with that run's code. Every heavy
  * script (the check, Swift and Xcode builds, simulators) calls it first, so none runs outside the lane.
  */

@@ -382,6 +382,31 @@ test("pictures: a group's own, else its members' stacked (at most 3, those with 
   });
 });
 
+test("organization-face-kind: a 1:1's row says whether its party is a person or an organization, merged or not; a group and an unknown sender say nothing", async () => {
+  state.people = fakePeople(
+    { "+33600000001": "person:shop", "+33600000002": "person:ana" },
+    {
+      "person:ana": { name: "Ana" },
+      "person:shop": { isOrganization: true, name: "Test Bakery" },
+    }
+  );
+  state.peopleStamp = "s1";
+  const { list } = reader();
+  for (const merged of [false, true]) {
+    const a = await list({ merged });
+    if (!("chats" in a)) {
+      throw new Error("unchanged");
+    }
+    const kinds = Object.fromEntries(a.chats.map((c) => [c.name, c.partyKind]));
+    expect(kinds).toMatchObject({
+      Ana: "person",
+      "Test Bakery": "organization",
+    });
+    expect(kinds.Climbing).toBeUndefined();
+    expect(kinds["+33600000003"]).toBeUndefined();
+  }
+});
+
 // Demo, 11 Dec 2026: a 1:1 chat with someone Life places nowhere showed no picture, though its network shows one.
 describe("handle pictures", (): void => {
   it("unplaced-chat-shows-network-picture: a 1:1 whose member no one places shows that handle's picture, on a row already read too; a person's picture still wins", async (): Promise<void> => {

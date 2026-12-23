@@ -1,7 +1,6 @@
 package com.ericedouard.life.pairing
 
 import android.content.ClipboardManager
-import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -18,8 +17,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Line
@@ -123,9 +123,9 @@ private fun Offer(status: PairingStatus, offer: PairOffer, model: PairingModel, 
     when {
         offer.phase == PairOffer.Phase.Pairing -> Pill("Cancel", primary = false, Modifier.fillMaxWidth(), onClick = offer::cancel)
         offer.isPaired -> {
-            val view = LocalView.current
+            val haptics = LocalHapticFeedback.current
             LaunchedEffect(offer) {
-                view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                 delay(PAIRED_MILLIS)
                 paired()
             }

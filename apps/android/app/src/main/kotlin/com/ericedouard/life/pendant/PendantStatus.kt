@@ -1,0 +1,104 @@
+package com.ericedouard.life.pendant
+
+import com.ericedouard.life.pendant.PhoneFull as PhoneIsFull
+import com.ericedouard.life.pendant.StorageNotReady as StorageDidNotAnswer
+import java.io.IOException
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.serialization.Serializable
+
+/** Where the phone stands with the pendant's link. */
+enum class PendantLink {
+    BluetoothOff,
+
+    /** Waiting for it to connect. */
+    Away,
+    Copying,
+
+    /** Connected between two copies: it records meanwhile. */
+    Held,
+
+    /** Let go of between two copies, so it records. */
+    Resting,
+}
+
+/** Why the last copy failed, when more than a lost link. */
+sealed interface CopyFailure {
+    data object NotAnswering : CopyFailure
+
+    /** Its SD card isn't mounted (#4635). */
+    data object StorageNotReady : CopyFailure
+    data object PhoneFull : CopyFailure
+    data object CantSave : CopyFailure
+
+    /** Its firmware is older than its ring (`OmiFirmware.isTooOld`). */
+    data class TooOld(val version: String) : CopyFailure
+    data object Interrupted : CopyFailure
+
+    companion object {
+        /** Null: the link dropped, which being out of range says. */
+        fun of(cause: Exception): CopyFailure? = when (cause) {
+            is LinkLost -> null
+            is TimeoutCancellationException -> NotAnswering
+            is StorageDidNotAnswer -> StorageNotReady
+            is PhoneIsFull -> PhoneFull
+            is FirmwareTooOld -> TooOld(cause.version)
+            is IOException -> CantSave
+            else -> Interrupted
+        }
+    }
+}
+
+/** What the phone knows of the pendant and its records: facts, kept current by the service and the uploads. `PendantReading` says them. */
+data class PendantStatus(
+    /** The service runs. */
+    val syncing: Boolean = false,
+    val link: PendantLink = PendantLink.Away,
+    /** Since when the phone waits for it, with no copy ended meanwhile: a link that only comes and goes counts as apart. */
+    val apartSince: Long? = null,
+    val failure: CopyFailure? = null,
+    val failedAt: Long = 0,
+    /** A backlog being copied; null on a routine copy. */
+    val catchUp: CatchUp? = null,
+    val omi: OmiFacts = OmiFacts(),
+    /** The phone's free bytes, as last looked. */
+    val phoneFree: Long? = null,
+    val lastUpload: Long? = null,
+    val uploadError: String? = null,
+    val isUploading: Boolean = false,
+    /** Records on this phone and not yet on his computer. */
+    val queued: Long = 0,
+) {
+    val needsHim: Boolean get() = uploadError != null || syncing && (failure != null || link == PendantLink.BluetoothOff)
+
+    fun after(state: LinkState, now: Long) = when (state) {
+        LinkState.LetGo -> copy(link = PendantLink.Resting, apartSince = null, catchUp = null)
+        LinkState.Waiting -> copy(link = PendantLink.Away, apartSince = apartSince ?: now, catchUp = null)
+        is LinkState.Failed -> {
+            val away = copy(link = PendantLink.Away, apartSince = apartSince ?: now, catchUp = null)
+            CopyFailure.of(state.cause)?.let { away.copy(failure = it, failedAt = now) } ?: away
+        }
+    }
+
+    /** `left` records are still on the pendant. It answers: what went wrong before is over, or fails again. */
+    fun copying(left: Long, now: Long) = copy(
+        link = PendantLink.Copying, failure = null,
+        catchUp = catchUp?.after(left, now) ?: if (left >= CatchUp.BACKLOG) CatchUp.of(left, now) else null,
+    )
+
+    /** A copy ended, all of it stored. */
+    fun copied(now: Long) = copy(link = PendantLink.Held, apartSince = null, failure = null, catchUp = null, omi = omi.copy(copiedAt = now))
+}
+
+/** What the pendant last said of itself, kept: shown with its time while it is away. */
+@Serializable data class OmiFacts(
+    val copiedAt: Long? = null,
+    /** 0 to 1. */
+    val storageFree: Double? = null,
+    val battery: Int? = null,
+    val isCharging: Boolean? = null,
+    val batteryAt: Long = 0,
+    /** As its firmware writes it: "3.0.24". */
+    val firmware: String? = null,
+    val model: String? = null,
+    val firmwareAt: Long = 0,
+)

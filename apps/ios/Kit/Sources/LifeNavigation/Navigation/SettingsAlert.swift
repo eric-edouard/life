@@ -1,0 +1,150 @@
+import Foundation
+import LifeWire
+
+/// What stopped and needs him now, on Settings' first screen: one shows, the rest wait behind it in this order. What was
+/// never set up is a step of setup (`SetupProgress`), never one of these.
+public enum SettingsAlert: Hashable, Sendable, Identifiable {
+    /// Why the AI that builds his memory can't run.
+    public enum AIStop: Hashable, Sendable {
+        case usedUp(name: String, until: Date)
+        case signedOut(name: String)
+        /// Life's own reason, when it has one.
+        case other(why: String?)
+    }
+
+    // Life doesn't work now.
+    /// The iPhone itself has no internet: nothing is known of the computer.
+    case offline
+    case outOfReach
+    case memoryAIStopped(AIStop)
+    case accessGone
+    // Something is being lost now.
+    case backupStopped
+    /// A messaging app Life is signed out of, by its source and its name.
+    case signedOut(source: String, name: String)
+    case pendantFull
+    /// Any other computer step that worked and broke.
+    case stepStopped(id: String, name: String, about: String?)
+
+    /// The same thing whatever its reason is today: what "remind me later" holds on to.
+    public var id: String {
+        switch self {
+        case .offline: "offline"
+        case .outOfReach: "outOfReach"
+        case .memoryAIStopped: "memoryAI"
+        case .accessGone: "access"
+        case .backupStopped: "backup"
+        case .signedOut(let source, _): "network:\(source)"
+        case .pendantFull: "pendantFull"
+        case .stepStopped(let id, _, _): "step:\(id)"
+        }
+    }
+
+    /// Its name in a list of several.
+    public var name: String {
+        switch self {
+        case .offline: "Internet"
+        case .outOfReach: "Connection"
+        case .memoryAIStopped: "Memory AI"
+        case .accessGone: "Access"
+        case .backupStopped: "Backup"
+        case .signedOut(_, let name), .stepStopped(_, let name, _): name
+        case .pendantFull: "Pendant"
+        }
+    }
+
+    /// The same after the first of a list: a product keeps its capital.
+    public var nameInside: String {
+        switch self {
+        case .memoryAIStopped, .signedOut, .stepStopped: name
+        case .offline, .outOfReach, .accessGone, .backupStopped, .pendantFull: name.lowercased()
+        }
+    }
+
+    /// Which of his three things it is about.
+    public var thing: SettingsArea {
+        switch self {
+        case .outOfReach, .memoryAIStopped, .accessGone, .backupStopped, .stepStopped: .computer
+        case .offline, .signedOut: .phone
+        case .pendantFull: .pendant
+        }
+    }
+
+    /// Everything that needs him, most serious first. What Life hasn't said is left out, never guessed broken, and what
+    /// he turned off is settled.
+    /// - Parameter isPendantFull: what the phone itself hears from a pendant connected now.
+    public static func inOrder(
+        isOutOfReach: Bool, isOffline: Bool = false, view: SettingsView?, integrations: IntegrationList?,
+        isPendantFull: Bool = false, now: Date
+    ) -> [SettingsAlert] {
+        // What the computer said before it went away may no longer be so.
+        guard !isOutOfReach else { return [isOffline ? .offline : .outOfReach] + (isPendantFull ? [.pendantFull] : []) }
+        var alerts: [SettingsAlert] = []
+        let on = (integrations?.all ?? []).filter { $0.state != .off }
+        if let stop = aiStop(on, view, now) { alerts.append(.memoryAIStopped(stop)) }
+        // Life already read something of it: the permission was there and went. Its own step says first that it is back.
+        if view?.macStep(fullDiskAccess)?.status != .done,
+            on.contains(where: { $0.needsFullDiskAccess && $0.holds != nil })
+        {
+            alerts.append(.accessGone)
+        }
+        if isBackupStopped(view) { alerts.append(.backupStopped) }
+        for app in on where app.isSignedOut && app.holds != nil {
+            if let source = app.network { alerts.append(.signedOut(source: source, name: app.name)) }
+        }
+        if isPendantFull { alerts.append(.pendantFull) }
+        let isGoogleGone = on.contains { $0.holds != nil && $0.isMissing("sign_in", with: "google") }
+        let isSignedOut = on.contains { $0.isSignedOut && $0.holds != nil }
+        // Each of these has its own card above.
+        let said = ["ai", "full_disk_access", "backup"] + (isSignedOut ? ["messaging"] : [])
+        for step in view?.setupSteps ?? [] where !said.contains(step.id) {
+            guard step.state == .broken || step.id == "google" && step.state == .waiting && isGoogleGone else {
+                continue
+            }
+            alerts.append(.stepStopped(id: step.id, name: step.label, about: step.reason))
+        }
+        return alerts
+    }
+
+    static let fullDiskAccess = "permission:full_disk_access"
+
+    /// Used up is read from its own account; the rest from what it still lacks, once it has worked before.
+    private static func aiStop(_ on: [Integration], _ view: SettingsView?, _ now: Date) -> AIStop? {
+        let memory = view?.aiOverview?.memory
+        if let memory, let usage = memory.usage, usage.usedPercent >= 100, let until = usage.resetsAt, until > now {
+            return .usedUp(name: memory.provider, until: until)
+        }
+        guard let ai = on.first(where: { $0.id == "ai" }), ai.isKnownStopped else { return nil }
+        let step = view?.macStep("ai")?.status
+        // Opened at the computer, its step no longer says whether it had worked: what Life holds does.
+        let hasWorked =
+            ai.state == .broken || step == .broken || step == .waiting && on.contains { $0.holds != nil }
+        guard hasWorked else { return nil }
+        return ai.isMissing("sign_in") ? .signedOut(name: memory?.provider ?? ai.name) : .other(why: ai.why)
+    }
+
+    /// Opening the step on the computer settles nothing: `waiting` is still what it was. Off by his choice is `done`.
+    private static func isBackupStopped(_ view: SettingsView?) -> Bool {
+        switch view?.setupSteps?.first(where: { $0.id == "backup" })?.state {
+        case .broken: true
+        case .waiting: view?.setting("backup")?.value.isOn == true
+        case .needed, .working, .done, .skipped, .unknown, nil: false
+        }
+    }
+}
+
+extension Integration {
+    /// Signed out, and this phone can sign it in again.
+    var isSignedOut: Bool { needsSignIn == true && canReconnectFromPhone == true }
+
+    fileprivate func isMissing(_ kind: String, with: String? = nil) -> Bool {
+        requirements.contains { $0.kind == kind && $0.done == false && (with == nil || $0.with == with) }
+    }
+
+    /// It can't run, for a reason Life has read. A balance it couldn't read proves nothing.
+    fileprivate var isKnownStopped: Bool {
+        guard state == .broken || state == .waitingOnUser else { return false }
+        let unmet = requirements.filter { $0.done == false }
+        return unmet.isEmpty || unmet.contains { $0.isUnread != true }
+    }
+}

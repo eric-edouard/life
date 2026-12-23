@@ -8,7 +8,6 @@ import { settings } from "../../core/settings";
 import type { SignIn } from "../../memory/owner-requests/fix-owner-requests";
 import type { MatrixLogin as Login } from "../../sources/matrix/matrix-service";
 import { matrixService } from "../../sources/matrix/matrix-service";
-import type { Network } from "../../sources/shared/networks";
 import { NETWORKS } from "../../sources/shared/networks";
 
 const { BRIDGES, isBridgeAdded, readLogins, readPin, signInOf } = matrixService;
@@ -45,12 +44,8 @@ export const signInsOf = (
     return state ? [{ label, name, state }] : [];
   });
 
-const ownArchiveNetworks = new Set<string>(
-  NETWORKS.filter((n: Network) => n.hasOwnArchive === true).map((n) => n.name)
-);
-
-const wantsSignIn = ({ name }: { name: string }) =>
-  !ownArchiveNetworks.has(name) ||
+/** Whether he uses network `name`: one whose source he turned off is never asked to sign in, nor signed back in by Life. */
+export const wantsSignIn = ({ name }: { name: string }) =>
   (settings().sources as readonly string[]).includes(name);
 
 let readAt = 0;

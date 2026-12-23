@@ -88,6 +88,10 @@ struct CatalogView: View {
         }
     }
 
+    static let organization: Party = fixture(
+        #"{"ref":"organization:north-sails","kind":"organization","name":"North Sails","line":"Sail repairs"}"#
+    )
+
     static let people: [Party] = fixture(
         #"[{"ref":"person:lena","kind":"person","name":"Lena Moreau","line":"From climbing"},{"ref":"person:sara","kind":"person","name":"Sara","line":"Next door"}]"#
     )
@@ -195,7 +199,12 @@ struct CatalogView: View {
                 }
             },
             Sample("ShimmerText") { ShimmerText(text: Text("Looking at your calendar")) },
-            Sample("Face") { Face(party: Self.people[0], size: Metrics.profileFace) },
+            Sample("Face") {
+                HStack(spacing: Metrics.Spacing.l) {
+                    Face(party: Self.people[0], size: Metrics.profileFace)
+                    Face(party: Self.organization, size: Metrics.profileFace)
+                }
+            },
             Sample("FlowLayout") {
                 FlowLayout(spacing: Metrics.Spacing.s) {
                     ForEach(["Sunday", "Saturday", "Neither"], id: \.self) { Text($0) }
@@ -368,14 +377,6 @@ struct CatalogView: View {
                 QuestionBlock(answers: ["Sunday", "Saturday", "Neither"], recommended: "Sunday")
                 QuestionBlock(answers: ["Thanks", "Does the background setting work now?"])
             },
-            Sample("DocumentBlock", route: ("asks", 5), model: .document) {
-                DocumentBlock(title: "Reservation", lines: ["Sunday at 10:00"])
-                DocumentBlock(title: "Invoice 214", lines: ["Physio, 3 sessions"], total: "180 €")
-            },
-            Sample("TableBlock", route: ("asks", 6), model: .table) {
-                TableBlock(columns: ["Day", "Time"], rows: [["Sunday", "10:00"]])
-                TableBlock(columns: ["Bags", "Seed"], rows: [["#420", "3"], ["#455", "4"]], total: "7")
-            },
             Sample("PhraseBlock", route: ("asks", 7), model: .phrase) {
                 PhraseBlock(text: "Où est la gare ?", mine: "Where is the station?", lang: "fr")
             },
@@ -386,7 +387,6 @@ struct CatalogView: View {
                 PlaceAnswer(place: place).environment(\.isEveryAppInstalled, false)
             },
             Sample("WhichPersonBlock", model: .which_person) { WhichPersonBlock(people: Self.people) },
-            Sample("TimelineBlock", model: .timeline) { timelineSamples },
             Sample("RichVisualView", model: .visual) {
                 RichVisualView(
                     visual: LifeBlock.Visual(

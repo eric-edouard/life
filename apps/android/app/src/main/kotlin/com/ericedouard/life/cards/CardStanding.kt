@@ -5,11 +5,13 @@ import com.ericedouard.life.answers.AnswerOutcome
 import com.ericedouard.life.answers.AnswerRequest
 import com.ericedouard.life.answers.DraftDelivery
 import com.ericedouard.life.answers.HisClock
+import com.ericedouard.life.answers.NetworkName
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.RequestForOwner.Option
 import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.answers.RequestThreadItem.State
 import com.ericedouard.life.answers.SendTap
+import com.ericedouard.life.answers.UnsureSend
 import com.ericedouard.life.answers.answer
 import com.ericedouard.life.answers.canSend
 import com.ericedouard.life.answers.createsOrganizationBySheet
@@ -39,10 +41,23 @@ val RequestForOwner.primaryOption: Option?
 /** The one-tap answers he may give now, his last one standing as `state`: no outward act while Life is out of reach, and
  * none that may have gone already. */
 fun RequestForOwner.offered(
-    state: ActionState?, given: AnswerRequest?, unsureSends: Map<String, String?>, isOutOfReach: Boolean,
+    state: ActionState?, given: AnswerRequest?, unsureSends: Map<String, UnsureSend>, isOutOfReach: Boolean,
 ): List<Option> = oneTapOptions.filter { option ->
     !(isOutOfReach && SendTap.isOutwardAction(option, this)) &&
         answer(option)?.let { mayHaveGone(it, state, given, unsureSends) } != true
+}
+
+/** Whether an answer of his may have gone, so the card offers Check in its place. */
+fun RequestForOwner.isUnsure(state: ActionState?, given: AnswerRequest?, unsureSends: Map<String, UnsureSend>): Boolean =
+    oneTapOptions.any { option -> answer(option)?.let { mayHaveGone(it, state, given, unsureSends) } == true }
+
+/** `liveLine`, after what it no longer says once he answered something else: his send of this same card may have gone. */
+fun openLine(state: ActionState?, given: AnswerRequest?, card: RequestForOwner?, unsureSends: Map<String, UnsureSend>, clock: HisClock): CardLine? {
+    val line = liveLine(state, given, card, clock)
+    val sent = card?.let { unsureSends[it.ref] }?.takeIf { it.cardVersion == card.cardVersion }
+    if (card == null || sent == null || state?.isRunning == true || (given != null && card.isSend(given))) return line
+    val chat = card.draft?.channel?.let(NetworkName::of) ?: "the chat"
+    return CardLine(listOfNotNull("Your send may have gone. Check $chat before sending again.", line?.words).joinToString(" "), isProblem = true)
 }
 
 /** What his answer `given` says as it stands on the card he can still answer; null with nothing to say. */

@@ -61,7 +61,7 @@ class ThreadModelTest {
         { request, key, pairingId, onProgress -> LifeAPI(client, pairingId).answerRequestForOwner(request, key, onProgress) },
         records, { store.held?.pairingId }, scope, check = { false }, unlock = { HostUnlock.Outcome.Cancelled }, pause = {},
     )
-    private fun model(scope: CoroutineScope, reads: ReadCache? = null) = ThreadModel(api, answers(scope), scope, reads)
+    private fun model(scope: CoroutineScope, reads: ReadCache? = null) = ThreadModel(api, answers(scope), scope, records, reads)
 
     /** His tap on Send, on a card drawn at `version`. */
     private suspend fun Answers.send(version: String = "0000000000000001") {
@@ -172,7 +172,7 @@ class ThreadModelTest {
         runBlocking {
             val again = model(this, reads)
             assertFalse(again.refresh())
-            assertEquals(1, again.page?.items?.size)
+            assertEquals(1, again.page?.cards?.size)
             assertEquals(0, again.pagesRead)
             // One read that failed (the app came back before the network did) says nothing yet.
             assertNull(again.outOfReachSince)
@@ -196,7 +196,7 @@ class ThreadModelTest {
         life.answer = { fixture("read_life_conversation.json") }
         val held = store.held!!
         runBlocking {
-            val model = ThreadModel(api, answers(this), this, hasNetwork = { hasNetwork })
+            val model = ThreadModel(api, answers(this), this, records, hasNetwork = { hasNetwork })
             model.refresh()
             hasNetwork = false
             model.lostNetwork()
@@ -222,7 +222,7 @@ class ThreadModelTest {
     @Test fun aNetworkThatIsBackWithTheComputerDownIsNoLongerThePhoneOffline() {
         life.mcp = { exchange, _ -> exchange.answer(502) }
         runBlocking {
-            val model = ThreadModel(api, answers(this), this, hasNetwork = { true })
+            val model = ThreadModel(api, answers(this), this, records, hasNetwork = { true })
             model.lostNetwork()
             val since = model.outOfReachSince
             assertTrue(model.isOffline && since != null)
@@ -263,7 +263,7 @@ class ThreadModelTest {
         var refusal: IOException = IOException("silent")
         val http = LifeOAuth.defaultHttp.newBuilder().addInterceptor { throw refusal }.build()
         val refusing = MCPClient(store, { http })
-        val model = ThreadModel({ LifeAPI(refusing, store.held!!.pairingId) }, answers(this), this)
+        val model = ThreadModel({ LifeAPI(refusing, store.held!!.pairingId) }, answers(this), this, records)
         repeat(2) { model.refresh() }
         assertNotNull(model.outOfReachSince)
         refusal = MacLinkNotPaired()
@@ -325,27 +325,13 @@ class ThreadModelTest {
         dir.deleteRecursively()
     }
 
-    /** An ask Life still works on (`working`) ends on the screen without being answered. */
-    @Test fun onlyAReplyAnswersAnAsk() {
-        for ((result, isAnswered) in listOf("""{"entry":1}""" to false, """{"kind":"reply","entry":1,"text":"Hello"}""" to true)) {
-            life.answer = { tool -> if (tool == "ask_life") result else fixture("read_life_conversation.json") }
-            lateinit var model: ThreadModel
-            runBlocking {
-                model = model(this)
-                model.ask("Hi")
-            }
-            assertNull(result, model.asking)
-            assertEquals(result, isAnswered, model.answered != null)
-        }
-    }
-
-    /** Asked from a card, Life hears which, and never as his words. */
+    /** Asked from a card, Life hears which: its title before his words is what Life takes off (`hisOwnWordsOf`). */
     @Test fun anAskFromACardSaysWhichCard() {
         life.answer = { fixture("read_life_conversation.json") }
         runBlocking { model(this).ask("Why him?", AskedFrom(open = "dec_000000000001", title = "Ask Kit")) }
         val body = life.bodies.first { "\"ask_life\"" in it }
         val arguments = Json.parseToJsonElement(body).jsonObject["params"]!!.jsonObject["arguments"]!!.jsonObject
-        assertEquals("Why him?", arguments["words"]!!.jsonPrimitive.content)
+        assertEquals("About Ask Kit: Why him?", arguments["words"]!!.jsonPrimitive.content)
         assertEquals(Json.parseToJsonElement("""{"open":"dec_000000000001","title":"Ask Kit"}"""), arguments["screen"])
     }
 
@@ -388,7 +374,7 @@ class ThreadModelTest {
                     writeEvent(progress("""{"kind":"words","text":"Hello "}"""))
                     writeEvent(progress("""{"kind":"words","text":"world"}"""))
                     assertTrue(finishStream.await(5, TimeUnit.SECONDS))
-                    val reply = Json.encodeToString("""{"kind":"reply","entry":1,"text":"Hello world"}""")
+                    val reply = Json.encodeToString("""{"kind":"reply","entry":900,"text":"Hello world"}""")
                     writeEvent("""{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":$reply}]}}""")
                     exchange.responseBody.close()
                     exchange.close()
@@ -397,19 +383,12 @@ class ThreadModelTest {
             runBlocking {
                 val model = withContext(mainDispatcher) { model(CoroutineScope(mainDispatcher)) }
                 withContext(mainDispatcher) { model.ask("Hi") }
-                var line: String? = null
-                repeat(100) {
-                    line = withContext(mainDispatcher) { model.asking?.line }
-                    if (line == "Hello world") return@repeat
-                    delay(10)
-                }
-                assertEquals("Hello world", line)
+                suspend fun until(isSo: () -> Boolean) = repeat(500) { if (withContext(mainDispatcher) { isSo() }) return@repeat else delay(10) }
+                until { model.live.values.singleOrNull()?.runs?.toList() == listOf("Hello world") }
+                assertEquals(listOf("Hello world"), withContext(mainDispatcher) { model.live.values.single().runs.toList() })
                 finishStream.countDown()
-                repeat(100) {
-                    if (withContext(mainDispatcher) { model.asking == null && model.page != null }) return@repeat
-                    delay(10)
-                }
-                assertNull(withContext(mainDispatcher) { model.asking })
+                until { model.live.isEmpty() && model.page != null }
+                assertEquals("Hello world", withContext(mainDispatcher) { model.entries.last { it.words == "Hi" }.answer })
             }
             val offMain = synchronized(mutationThreads) { mutationThreads.filter { !it.startsWith("fake-main") } }
             assertEquals(emptyList<String>(), offMain)

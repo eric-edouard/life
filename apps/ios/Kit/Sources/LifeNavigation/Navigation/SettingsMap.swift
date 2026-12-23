@@ -65,6 +65,8 @@ public enum SettingsMap {
 
     /// Whether See my computer may open.
     public static let screenOnPhone = "host.screenOnPhone"
+    /// What the computer's screen permission serves.
+    static let computerScreen = [screenOnPhone, "screen.remembersWords", "voice.listensToCalls"]
     /// Unlock from iPhone: turned on and finished in its own sheet, never by its switch alone.
     public static let unlockFromPhone = "host.unlockFromPhone"
     public static let light = "phone.pendantLight"
@@ -156,7 +158,7 @@ public enum SettingsMap {
     /// The step at the computer a switch does nothing without, by the switch's key. Never sleep, Backup, speech to text
     /// and Unlock from iPhone say theirs on their own page or sheet.
     public static func setupStep(of key: String) -> String? {
-        [screenOnPhone, "screen.remembersWords", "voice.listensToCalls"].contains(key) ? "computer_screen" : nil
+        computerScreen.contains(key) ? "computer_screen" : nil
     }
 
     private static let privacy: [PrivacyPart: [Group]] = [
