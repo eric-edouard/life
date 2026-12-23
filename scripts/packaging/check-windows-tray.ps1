@@ -222,9 +222,9 @@ try {
   }
   $import = "Voice recordings$ellipsis"
   $export = "Export recordings$ellipsis"
-  CloseFolderWindow (OpenFolderWindow 'Imports' $import) 2
-  $window = OpenFolderWindow 'Voice' $export
-  # The menu answers beside an open folder window.
+  CloseFolderWindow (OpenFolderWindow 'Voice' $export) 2
+  $window = OpenFolderWindow 'Imports' $import
+  # The menu answers beside an open folder window: the small one, since "Save As" covers the tray's icon on this screen.
   ClickItem (OpenMenu "Set up Life$ellipsis")
   if ([ProbeMouse]::DialogsOf($tray.Id).Count -ne 1) { throw 'The menu closed the folder window' }
   CloseFolderWindow $window 2
