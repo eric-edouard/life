@@ -86,7 +86,8 @@ wrong. What the trial can't copy: an answered voice has left the naming queue, s
 
 **Checked against the sound (23 Dec 2026).** His answers cover too few people for 2 and 4. The sound has recognised over 20
 other people, and gave none of the voices he answered to a wrong other person. So `--by-sound` hides who it named, with
-its likeness, asks the naming from the talk and the day alone, and reads 1 and 2 against it. With `--unlisted` the hidden
+its likeness, asks the naming without them (briefs still
+count turns the sound named), and reads 1 and 2 against it. With `--unlisted` the hidden
 people are not offered either: a rough stand-in for strangers in 4. Condition 3 still rests on his own answers. The
 numbers stay as set. What it can't show: voices the sound recognises may be easier to name than those it doesn't.
 
@@ -98,9 +99,10 @@ numbers stay as set. What it can't show: voices the sound recognises may be easi
 | without the most frequent person | 0 of 56 (10 people) | 2 of 90 (12) | 2 of 152 (15) |
 | hidden person not offered: any person at `sure` (37 calls, fewer parts a person) | 1 of 236 voices | 2 of 205 | 3 of 441 |
 
-The gate is read on even days: 1 and 2 hold there. Both halves were seen before (odd days tuned the wording, even days
+The gate is read on even days: 1 and 2 hold there. On odd days 2 misses (2 of 90 is under 98 in 100). The most frequent
+person is picked for each column, so the halves don't add up to the total. Both halves were seen before (odd days tuned the wording, even days
 were read once for v5), so neither is fresh; the sound's labels on them are. Read by hand, one `sure` miss is the right
-person saved twice; the others can't be settled from the words and stay counted. 3 holds (his own answers).
+person saved twice (in both trials, so one of the 3 below is not a naming error); the others can't be settled from the words and stay counted. 3 holds (his own answers).
 
 4 does not hold as written, and its stand-in is weak: the person taken off the list still shows in the messages, calls
 and other people's briefs, which a real stranger would not. Those clues push the model to say "stranger", so the 3 is
@@ -161,6 +163,6 @@ Glossary ("voice naming", "voice guess"), `memory.md`, `docs/architecture.md`, `
 - [x] Plan reviewed: A and B clear, C refused as drawn · N1
 - [x] Brief and confidence built · N2
 - [x] Gate read: not passed, too few people and strangers · N3
-- [x] Gate read again against the sound: 1 to 3 hold, 4 is the owner's call
+- [x] Gate read again against the sound: 1 to 3 hold on even days, 4 is the owner's call
 - [ ] C designed again, reviewed, built · N4
 - [ ] Reviewed, landed, checked live · N5
