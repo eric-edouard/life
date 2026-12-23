@@ -521,10 +521,12 @@ jobs:
   android:
     name: Android
     # After the desktops are out, so nothing of Android's can hold them. A failed job can run again on its own.
-    needs: [prepare, publish]
+    needs: publish
     if: "!cancelled() && needs.publish.result == 'success' && vars.LIFE_ANDROID_RELEASE == 'enabled'"
     permissions:
       contents: write
       id-token: write
       attestations: write
     uses: ./.github/workflows/android-release.yml
+    # Without it a called workflow sees no secret, its own environment's included.
+    secrets: inherit

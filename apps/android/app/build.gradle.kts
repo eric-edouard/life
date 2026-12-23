@@ -24,12 +24,14 @@ android {
     }
 
     // The file people install, minified. Gradle leaves it unsigned: `release/sign.sh` signs it, on GitHub alone.
-    buildTypes.release {
-        isMinifyEnabled = true
-        isShrinkResources = true
-        proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-        // The two kinds of real phones. 32-bit is not only old: the Galaxy A13 runs Android 13 and 14 on it.
-        ndk.abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // The two kinds of real phones. 32-bit is not only old: the Galaxy A13 runs Android 13 and 14 on it.
+            ndk.abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
     }
 
     compileOptions {
