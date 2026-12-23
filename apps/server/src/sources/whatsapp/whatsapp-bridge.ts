@@ -81,6 +81,10 @@ export function whatsappLogin(db: Database) {
 export const whatsappIssuePath = (dir: string) =>
   archiveCheckpointPath("whatsapp-bridge-issue", dir);
 
+/** Whether the bridge writes the WhatsApp archive: its checkpoint exists, so nothing else live may. */
+export const isWhatsappBridgeWriting = (dir = ARCHIVE) =>
+  isThere(archiveCheckpointPath("whatsapp-bridge", dir));
+
 export const readWhatsappCaptureIssue = (dir = ARCHIVE) =>
   readJson<{ reason: string }>(whatsappIssuePath(dir))?.reason;
 
