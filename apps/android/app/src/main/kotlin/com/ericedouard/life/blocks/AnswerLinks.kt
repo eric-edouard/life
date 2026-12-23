@@ -12,7 +12,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
+import com.ericedouard.life.answers.isDiscarded
 import com.ericedouard.life.cards.CardPage
 import com.ericedouard.life.cards.CardRow
 import com.ericedouard.life.evidence.Evidence
@@ -60,6 +62,7 @@ internal fun AnswerWords(app: App, markdown: String) {
 @Composable
 internal fun ItemsBlock(app: App, refs: List<String>) {
     val page = app.thread.page
+    val gone by app.discards.gone.collectAsStateWithLifecycle()
     val listed = refs.distinct().filter { page?.card(it) != null || Matters.hasPage(it) }
     LaunchedEffect(listed, page) {
         for (ref in listed) if (page?.card(ref) == null && app.matters[ref] == null) app.matters.read(ref)
@@ -69,7 +72,7 @@ internal fun ItemsBlock(app: App, refs: List<String>) {
         for (ref in listed) {
             // An ending check goes by its matter's ref: held, it is the card.
             val card = page?.card(ref)
-            if (card != null) CardRow(card, app.store.answers) { app.pages.open(CardPage(ref)) }
+            if (card != null) CardRow(card, app.store.answers, card.isDiscarded(gone)) { app.pages.open(CardPage(ref)) }
             else MatterRow(app, ref, app.matters[ref]?.name)
         }
     }
