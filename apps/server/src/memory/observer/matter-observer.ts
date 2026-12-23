@@ -544,7 +544,7 @@ interface LookJudgement {
 
 /**
  * Why the look says `m` is followed: beside its actions, else on its own revision. Kept only when no one judged it yet,
- * or it raises a wrong `none` to one of the four; what he asked for (`isAskedForMatter`) takes one of the four alone. Pure.
+ * or it raises a weaker reason to one of the four; what he asked for (`isAskedForMatter`) takes one of the four alone. Pure.
  */
 function lookJudgementOf(
   m: MatterNow,
@@ -576,9 +576,9 @@ function lookJudgementOf(
   const isFour = isOneOfTheFour(given.followedFor);
   const isTaken =
     isFour || (!isAskedForMatter(m) && m.followedFor === undefined);
-  const isOpen = m.followedFor === undefined || m.followedFor === "none";
   return {
-    ...(isTaken && isOpen && { followedFor: given.followedFor }),
+    ...(isTaken &&
+      !isOneOfTheFour(m.followedFor) && { followedFor: given.followedFor }),
     isUnfounded: false,
   };
 }
@@ -719,7 +719,10 @@ export async function observeMatter(
       }
       ({ followedFor } = judged);
       if (followedFor) {
-        byId.set(looked.id, { ...(byId.get(looked.id) ?? looked), followedFor });
+        byId.set(looked.id, {
+          ...(byId.get(looked.id) ?? looked),
+          followedFor,
+        });
         // Nothing is let go on the answer that raises it, or that first judges it optional.
         ctx.isJustJudged =
           looked.followedFor === "none" || followedFor === "none";
