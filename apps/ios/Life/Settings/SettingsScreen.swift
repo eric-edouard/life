@@ -4,11 +4,6 @@ import LifeWire
 import LifeUI
 import SwiftUI
 
-/// Where Settings opens (`life://open?screen=settings/<place>`): one of the phone's own pages, or a setting by its key
-/// or a section by its id (the section's page). Nil: the root.
-/// Settings, over the thread (`OutsideThread.settings`): the root lists `read_settings`'s sections in its order, each
-/// page draws its settings by control kind (`SettingRow`); then Preferences and the pages this phone holds
-/// itself. Nothing here names a setting: a new one reaches this screen from Life alone.
 extension EnvironmentValues {
     /// True when `SettingsScreen` is pushed onto the main `NavigationStack` rather than inside a modal sheet.
     @Entry var isPushedSettings = false
@@ -51,44 +46,15 @@ struct SettingsSubpageView: View {
     }
 
     var body: some View {
-        Group {
-            #if DEBUG
-                if case .captureDump = page {
-                    CaptureDump()
-                } else {
-                    subpage
-                }
-            #else
-                subpage
-            #endif
-        }
-        .background(Palette.bg.ignoresSafeArea())
-        .environment(\.isPushedSettings, true)
-    }
-
-    @ViewBuilder private var subpage: some View {
-        switch page {
-        case .section(let id): SettingsSectionPage(id: id, path: pushedPath)
-        case .value(let key): SettingValuePage(key: key)
-        case .phone(let phonePage): phonePage.view { door.open(.settingsPage(.phone($0))) }
-        case .instructions: InstructionsPage(path: pushedPath)
-        case .instruction(let scope):
-            SettingsScroll {
-                PreferenceEditor(line: nil, fixed: scope) { dismiss() }
-            }.navigationTitle(GlanceCopy.instructions)
-        case .history: InstructionsHistoryPage()
-        case .vault: VaultPage()
-        case .updates: UpdatesPage()
-        case .ownerVoice: OwnerVoicePage()
-        case .textAndSpacing: TextAndSpacingPage()
-        case .profile, .agent, .reconnectNetwork, .chatFilter: settingsDetailPage(page)
-        #if DEBUG
-            case .captureDump: EmptyView()
-        #endif
-        }
+        SettingsPageView(page: page, path: pushedPath) { dismiss() }
+            .background(Palette.bg.ignoresSafeArea())
+            .environment(\.isPushedSettings, true)
     }
 }
 
+/// Settings, over the thread (`OutsideThread.settings`): the root lists `read_settings`'s sections in its order, each
+/// page draws its settings by control kind (`SettingRow`); then Preferences and the pages this phone holds
+/// itself. Nothing here names a setting: a new one reaches this screen from Life alone.
 struct SettingsScreen: View {
     var initial: SettingsPlace?
     var isPushed = false
@@ -137,15 +103,7 @@ struct SettingsScreen: View {
                     .toolbar { CloseItem { dismiss() } }
                     .searchable(text: $search, prompt: "Search settings")
                     .navigationDestination(for: SettingsPath.self) { page in
-                        #if DEBUG
-                            if case .captureDump = page {
-                                CaptureDump()
-                            } else {
-                                settingsPage(page)
-                            }
-                        #else
-                            settingsPage(page)
-                        #endif
+                        settingsPage(page)
                     }
             }
             .background(Palette.sheet)
@@ -161,30 +119,17 @@ struct SettingsScreen: View {
 
     /// A pushed page and its Close.
     private func settingsPage(_ page: SettingsPath) -> some View {
-        Group {
-            switch page {
-            case .section(let id):
-                SettingsSectionPage(id: id, path: Binding(get: { door.settingsPath }, set: { door.settingsPath = $0 }))
-            case .value(let key): SettingValuePage(key: key)
-            case .phone(let page): page.view { path.append(.phone($0)) }
-            case .instructions:
-                InstructionsPage(path: Binding(get: { door.settingsPath }, set: { door.settingsPath = $0 }))
-            case .instruction(let scope):
-                SettingsScroll {
-                    PreferenceEditor(line: nil, fixed: scope) { dismiss() }
-                }.navigationTitle(GlanceCopy.instructions)
-            case .history: InstructionsHistoryPage()
-            case .vault: VaultPage()
-            case .updates: UpdatesPage()
-            case .ownerVoice: OwnerVoicePage()
-            case .textAndSpacing: TextAndSpacingPage()
-            case .profile, .agent, .reconnectNetwork, .chatFilter: settingsDetailPage(page)
-            #if DEBUG
-                case .captureDump: EmptyView()  // drawn with no Close, by the destination
-            #endif
-            }
+        SettingsPageView(page: page, path: Binding(get: { door.settingsPath }, set: { door.settingsPath = $0 })) {
+            dismiss()
         }
-        .toolbar { if page != .instructions { CloseItem { dismiss() } } }
+        .toolbar { if hasClose(page) { CloseItem { dismiss() } } }
+    }
+
+    private func hasClose(_ page: SettingsPath) -> Bool {
+        #if DEBUG
+            if page == .captureDump { return false }
+        #endif
+        return page != .instructions
     }
 
     /// Opens where the link said, once: at once from a kept read, else when the first read lands.
@@ -371,24 +316,6 @@ struct SettingsScreen: View {
         "developer": "hammer",
     ]
 }
-
-@ViewBuilder private func settingsDetailPage(_ page: SettingsPath) -> some View {
-    switch page {
-    case .profile(let part): ProfilePage(part: part)
-    case .agent(let id): AgentPage(id: id)
-    case .reconnectNetwork(let source, let label): NetworkReconnectPage(source: source, label: label)
-    case .chatFilter(let id): ChatFilterPage(id: id)
-    default: EmptyView()
-    }
-}
-
-/// A page's scroll: the gutter, the reading width, the soft edge.
-
-/// A read not there yet: waiting, or why it failed.
-
-/// One section's settings, in the read's order, under its Mac steps and the parts Life gives beside its settings
-/// (`SettingsSectionParts`); those only the phone's own page draws (`phone`, Messaging's networks) under them, out of
-/// reach headed by that page's notice.
 
 /// Pendant-only controls follow the same visibility in search and sections.
 func isVisibleSetting(_ setting: Setting, view: SettingsView?) -> Bool {

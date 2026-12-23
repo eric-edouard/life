@@ -1134,7 +1134,7 @@
     "limit": "Rating and undo are separate operations. Feedback by itself cannot reverse an earlier action.",
     "journeys": ["J034"],
     "sources": [
-      "apps/ios/Life/Thread/RatingRow.swift",
+      "apps/ios/Life/DesignSystem/RatingRow.swift",
       "apps/server/src/host/owner-requests/answer-undo.ts"
     ],
     "tests": ["apps/ios/LifeE2E/Flows.swift"],
@@ -1365,7 +1365,7 @@
     "journeys": ["J040"],
     "sources": [
       "apps/ios/Life/Messaging/VoiceNoteBubble.swift",
-      "apps/ios/Life/Messaging/ReadAlong.swift",
+      "apps/ios/Life/Playback/ReadAlong.swift",
       "apps/server/src/voice-server/voice-notes.ts"
     ],
     "tests": ["apps/server/src/sources/tests/chat-voice-notes.test.ts"],

@@ -165,10 +165,6 @@ struct ReadAlong: View {
     }
 }
 
-/// A read-along's words, lit as they are heard (`litWord(at:)` on the player's heard position); a tap on one calls
-/// `seek` with its time when there is audio. Its font and the lit and unlit colours are the caller's: a card's page
-/// colours, or a bubble's ink.
-
 extension ReadAlongSource {
     /// Which recording plays (`PlaybackStore.playingID`): a clip's job and span start, a note's file token.
     var playbackID: String {

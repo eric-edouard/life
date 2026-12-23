@@ -3,6 +3,7 @@ import LifeWire
 import LifeUI
 import SwiftUI
 
+/// A read not there yet: waiting, or why it failed.
 struct ReadWait<V: Sendable>: View {
     let state: ReadState<V>
 

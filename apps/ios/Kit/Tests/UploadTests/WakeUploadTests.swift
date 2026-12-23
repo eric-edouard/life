@@ -95,7 +95,7 @@ import Wire
         hear: { ogg, from, endDate, isContinuation in
             do {
                 return .words(
-                    try await client.heyLifeWords(ogg, from: from, to: endDate, isContinuation: isContinuation))
+                    try await client.heyLifeWords(ogg, from: from, to: endDate, isContinuation: isContinuation).text)
             } catch {
                 return .held
             }

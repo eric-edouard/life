@@ -3,6 +3,9 @@ import LifeUI
 import SwiftUI
 import Wire
 
+/// A read-along's words, lit as they are heard (`litWord(at:)` on the player's heard position); a tap on one calls
+/// `seek` with its time when there is audio. Its font and the lit and unlit colours are the caller's: a card's page
+/// colours, or a bubble's ink.
 struct ReadAlongWords: View {
     let source: ReadAlongSource
     let isCurrent: Bool

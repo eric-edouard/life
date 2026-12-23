@@ -15,11 +15,6 @@ struct MessageQuote {
     var jump: () -> Void = {}
 }
 
-/// One message of words in its network's bubble: the photo or video it captions (inside the bubble, as the network
-/// draws it), the quote it replies to, then its words with their links in `ai`, and at their last line's foot the time,
-/// "Edited" (a tap lists the versions) and, on his, how far it went: one tick sent, two delivered, two in `ai` read. Every
-/// bubble has its foot, as each network's app draws it.
-
 extension TextBubble where Media == EmptyView {
     init(
         text: String, look: ChatLook, isMine: Bool = false, isLastOfRun: Bool = true, quote: MessageQuote? = nil,
@@ -32,10 +27,6 @@ extension TextBubble where Media == EmptyView {
         ) { EmptyView() }
     }
 }
-
-/// How far his message went, at its foot: one tick sent, two delivered, two in `ai` once read.
-
-/// A group sender's name over the first bubble of their run, in their colour (`ChatRuns.Place.senderTone`).
 
 extension View {
     /// A message he deleted for himself, drawn while "Show hidden messages" is on: dimmed, under "Hidden in Life".
@@ -98,9 +89,6 @@ struct RightwardPan: UIGestureRecognizerRepresentable {
     }
 }
 
-/// "3 new" on a chat page while he reads above its newest messages (23 Nov pick): a glass capsule over the page's foot,
-/// its tap going down to the newest. The page's one overlay.
-
 /// One entry of a lifted message's menu: what it says, its mark, and what it does.
 struct MessageFocusAct: Identifiable {
     let title: String
@@ -127,8 +115,3 @@ struct FocusedMessage {
     /// Over the bubble: the reaction bar, where its chat takes reactions.
     var bar = AnyView(EmptyView())
 }
-
-/// A long-pressed message (owner's ruling, 9 Dec): the page dims and blurs, the bubble lifts in place, the reaction bar's
-/// slot floats just above it (D plugs its `ReactionBar` in), and the glass menu sits just under it with the time as its
-/// header, the pair rising together when the bubble sits too low for the menu. A tap anywhere else, or VoiceOver's
-/// escape, puts it back.
