@@ -129,13 +129,14 @@
       "label": "Reconnection",
       "runs": "phone",
       "summary": "If a connection fails, the phone drops it, and the next request opens a new one by itself.",
-      "details": "After a change of network or a sleeping computer, an old connection can look open while nothing arrives. Ordinary reads therefore stop after 10 seconds and give that connection up. The app also reads again when the phone regains a network.\n\nThe host prevents most sleep: “Never sleep” is on by default, and a Mac needs the owner’s password once for it. The host lets the computer sleep when the battery reaches 10%, or when a Mac is too hot.",
+      "details": "After a change of network or a sleeping computer, an old connection can look open while nothing arrives. Ordinary reads therefore stop after 10 seconds and give that connection up. The app also reads again when the phone regains a network.\n\nThe host prevents most sleep while “Never sleep” is on, which is the default.",
       "code": [
         "apps/ios/Kit/Sources/MacLink/MacLinkURLProtocol.swift",
         "apps/ios/Life/Root/RootView.swift",
         "apps/ios/Kit/Sources/LifeTransport/MCPClient.swift",
         "apps/server/src/host/platform/never-sleep.ts"
-      ]
+      ],
+      "see": "keep-running"
     },
     {
       "id": "silent",

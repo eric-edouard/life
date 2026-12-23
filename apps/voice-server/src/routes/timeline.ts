@@ -5,6 +5,7 @@ import { createRoute, z } from "@hono/zod-openapi";
 import { DAY } from "@life/server/src/core/clock";
 
 import { regroupAfterCommit } from "../cut/index";
+import { warmVerifiedHeyLife } from "../naming/index";
 import type { Services } from "../services";
 import { Instant, OffsetInstant, TimelineSpan } from "../shared/index";
 import {
@@ -53,12 +54,16 @@ const PressResponse = z
   .openapi("ButtonPress");
 
 export function timelineRoutes({
+  config,
   db,
   rolling,
   states,
   worker,
   heyLife,
-}: Pick<Services, "db" | "heyLife" | "rolling" | "states" | "worker">) {
+}: Pick<
+  Services,
+  "config" | "db" | "heyLife" | "rolling" | "states" | "worker"
+>) {
   // What the request marked dirty (grouping.ts `markDirty`) is regrouped once it committed.
   // In the background after it: the voices read of what is still going on, and waiting reasons.
   const regroup = (sourceIds: string[]) => {
@@ -121,6 +126,10 @@ export function timelineRoutes({
           heyLife
             .marked(wake, hasActivity, { askId: ask, sourceId })
             .catch((error: unknown) => reportError(db, "heyLife", error));
+          // Not waited for either: a slow or failed load never touches the wake.
+          warmVerifiedHeyLife({ config, db }).catch((error: unknown) =>
+            reportError(db, "heyLife", error)
+          );
         }
         return c.json({ accepted }, 200);
       }

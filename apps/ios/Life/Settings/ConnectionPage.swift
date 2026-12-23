@@ -12,7 +12,7 @@ import Upload
 /// says what waits for it and the edits it refused.
 struct ConnectionPage: View {
     let connection: Connection
-    var onPair: (() -> Void)?
+    let onPair: () -> Void
     @Environment(SyncStore.self) private var sync
     @Environment(LifeStore.self) private var life
     @Environment(ThreadRequests.self) private var cards
@@ -158,13 +158,7 @@ struct ConnectionPage: View {
             }
             RowGroup(surface: .sheet) {
                 Row(title: address != nil ? GlanceCopy.pairAgain : GlanceCopy.pair) {
-                    RowButton(title: GlanceCopy.pair) {
-                        if let onPair {
-                            onPair()
-                        } else {
-                            door?.open(.settings(.phone(.pair)))
-                        }
-                    }
+                    RowButton(title: GlanceCopy.pair, action: onPair)
                 }
             }
         }

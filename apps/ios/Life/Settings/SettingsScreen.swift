@@ -12,7 +12,6 @@ struct SettingsScreen: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<SettingsView>.self) private var settings
-    @Environment(OnboardingStore.self) private var onboarding
     @Environment(OutsideThreadDoor.self) private var door
     /// Where it opened has been taken: once, after the first read on a cold cache (#2827).
     @State private var hasOpenedInitial = false
@@ -20,7 +19,8 @@ struct SettingsScreen: View {
     var body: some View {
         if isPushed {
             SettingsHome()
-        } else if initial == .ownerVoice && onboarding.record.showsFlow {
+        } else if initial == .ownerVoice {
+            // First setup, which has no tab to push on.
             OwnerVoicePage()
                 .toolbar { CloseItem { dismiss() } }
                 .sheetStack()
@@ -51,9 +51,8 @@ struct SettingsScreen: View {
     private func openInitial() {
         guard !hasOpenedInitial, door.settingsPath.isEmpty, let initial else { return }
         switch initial {
-        case .ownerVoice: door.settingsPath = [.ownerVoice]
         case .phone(let page): door.settingsPath = [.phone(page)]
-        case .reconnectNetwork: return
+        case .ownerVoice, .reconnectNetwork: return
         case .setting(let key):
             guard let view = settings.value else { return }
             guard let place = SettingsMap.place(of: key, in: view) else { break }

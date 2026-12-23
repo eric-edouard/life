@@ -116,8 +116,9 @@ import XCTest
             .firstMatch
         appears(yourVoice, "Voice recognition row in Settings")
         yourVoice.tap()
-        let record = app.buttons["Record a sample"]
-        appears(record, "Record a sample")
+        let record = app.buttons.containing(NSPredicate(format: "label BEGINSWITH %@", "Record with your pendant"))
+            .firstMatch
+        appears(record, "Record with your pendant")
         record.tap()
         let readiness = element("ownerVoice.pendantReadiness")
         appears(readiness, "live pendant readiness on prompt")
@@ -146,8 +147,9 @@ import XCTest
             .firstMatch
         appears(yourVoiceReady, "Voice recognition row in Settings (ready)")
         yourVoiceReady.tap()
-        let recordMore = app.buttons["Record more"]
-        appears(recordMore, "Record more, his voice being confirmed")
+        let recordMore = app.buttons.containing(NSPredicate(format: "label BEGINSWITH %@", "Record with your pendant"))
+            .firstMatch
+        appears(recordMore, "Record with your pendant, his voice being known")
         recordMore.tap()
         let cancel = app.buttons["Cancel"]
         appears(cancel, "the recording's way out")
