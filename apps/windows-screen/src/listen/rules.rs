@@ -453,9 +453,8 @@ mod tests {
         gate.see(&ringing, OWN, 1.0);
         let calling = [microphone("mic"), speakers("call")];
         gate.see(&calling, OWN, 20.0);
-        let is_in_use = |gate: &CallGate, id: &str| {
-            gate.call().unwrap().iter().find(|p| p.endpoint == id).map(|p| p.is_in_use)
-        };
+        let is_in_use =
+            |gate: &CallGate, id: &str| gate.call().unwrap().iter().find(|p| p.endpoint == id).map(|p| p.is_in_use);
         assert_eq!(is_in_use(&gate, "ring"), Some(false));
         assert_eq!(is_in_use(&gate, "call"), Some(true));
         gate.see(&calling, OWN, 21.0);

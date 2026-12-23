@@ -8,11 +8,8 @@ use std::time::{Duration, Instant};
 
 #[test]
 fn it_waits_writes_no_sound_and_leaves_with_its_input() {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_life-listen"))
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .unwrap();
+    let mut child =
+        Command::new(env!("CARGO_BIN_EXE_life-listen")).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
     std::thread::sleep(Duration::from_secs(3));
     assert!(child.try_wait().unwrap().is_none(), "it left by itself");
     let asked = Instant::now();
