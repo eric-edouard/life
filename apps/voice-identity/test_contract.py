@@ -1287,9 +1287,14 @@ class Check(unittest.TestCase):
     def test_setup_verifies_files_and_cpu_without_loading_models(self):
         from types import SimpleNamespace
 
-        runtime = SimpleNamespace(get_available_providers=lambda: ["CPUExecutionProvider"])
+        quieted = []
+        runtime = SimpleNamespace(
+            disable_telemetry_events=lambda: quieted.append(os.environ["ORT_DISABLE_TELEMETRY"]),
+            get_available_providers=lambda: ["CPUExecutionProvider"],
+        )
         with patch.dict("sys.modules", onnx_asr=SimpleNamespace(load_model=object), onnxruntime=runtime):
             app.verify()
+            self.assertEqual(quieted, ["1"])
             runtime.get_available_providers = lambda: []
             with self.assertRaisesRegex(SystemExit, "CPU"):
                 app.verify()

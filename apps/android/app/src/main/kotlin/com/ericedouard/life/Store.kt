@@ -1,16 +1,22 @@
 package com.ericedouard.life
 
+import android.app.KeyguardManager
 import android.content.Context
 import com.ericedouard.life.answers.AnswerStore
 import com.ericedouard.life.answers.Answers
 import com.ericedouard.life.answers.HostUnlock
+import com.ericedouard.life.cards.CardTaps
+import com.ericedouard.life.cards.CardsTold
 import com.ericedouard.life.cards.OwnerPrompt
+import com.ericedouard.life.cards.SystemCardNotices
 import com.ericedouard.life.connection.PhoneNetwork
 import com.ericedouard.life.connection.ReachStore
 import com.ericedouard.life.connection.SystemComputerNotice
 import com.ericedouard.life.connector.LifeAPI
+import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.connector.answerRequestForOwner
+import com.ericedouard.life.connector.readLifeConversation
 import com.ericedouard.life.files.PhoneFiles
 import com.ericedouard.life.maclink.AppMacLink
 import com.ericedouard.life.maclink.KeystoreSeal
@@ -25,19 +31,27 @@ import com.ericedouard.life.pendant.PendantWidget
 import com.ericedouard.life.pendant.SystemPendantNotices
 import com.ericedouard.life.pendant.UploadWorker
 import com.ericedouard.life.settings.PairedApps
+import com.ericedouard.life.settings.ChatFiltersModel
 import com.ericedouard.life.settings.AutomationModel
 import com.ericedouard.life.settings.InstructionsModel
 import com.ericedouard.life.settings.AgentsModel
+import com.ericedouard.life.settings.AiAccountActs
+import com.ericedouard.life.settings.NetworksModel
+import com.ericedouard.life.settings.SettingSwitch
+import com.ericedouard.life.settings.SettingsMap
 import com.ericedouard.life.settings.SettingsModel
 import com.ericedouard.life.settings.SettingsStore
 import com.ericedouard.life.settings.SleepChoices
+import com.ericedouard.life.settings.SpendingModel
 import com.ericedouard.life.share.SharedInbox
+import com.ericedouard.life.thread.Reply
 import com.ericedouard.life.thread.SystemThreadNotices
 import com.ericedouard.life.thread.ToldStore
 import com.ericedouard.life.voice.OwnerVoiceAPI
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -48,7 +62,8 @@ import java.io.File
 class Store(context: Context) {
     private val prefs = context.getSharedPreferences("life", Context.MODE_PRIVATE)
 
-    private val notices = SystemThreadNotices(context)
+    private val cardNotices = SystemCardNotices(context) { pairing.load() }
+    private val notices = SystemThreadNotices(context) { pairing.load()?.pairingId }
     private val computerNotice = SystemComputerNotice(context)
     val pairing = PairingStore(prefs, KeystoreSeal("pairing"), paired = { UploadWorker.start(context, now = true, hasPaired = true) }, left = ::left)
     val network = PhoneNetwork(context)
@@ -56,7 +71,7 @@ class Store(context: Context) {
     val setup = SetupStore(prefs)
     val refusals = PermissionRefusals(prefs)
     val reach = ReachStore(prefs, pairing, computerNotice, pendant::isSyncOn)
-    val pendantAlerts = PendantAlerts(prefs, SystemPendantNotices(context), pendant::isSyncOn) { settings.phone.value }
+    val pendantAlerts = PendantAlerts(prefs, SystemPendantNotices(context), { pendant.isSyncOn && pendant.recorder != null }, pendant::kind) { settings.phone.value }
     val outbox by lazy { Outbox(context.filesDir) }
     val reads = ReadCache(File(context.filesDir, "reads"), isUnread = { Half.Life in pairing.status.value.unread }) { pairing.load()?.pairingId }
     val files = PhoneFiles(
@@ -64,6 +79,9 @@ class Store(context: Context) {
     ) { pairing.load()?.pairingId }
     val shares = SharedInbox(File(context.filesDir, "shares"))
     val told = ToldStore(prefs, pairing, notices)
+    val cardsTold = CardsTold(prefs, pairing, cardNotices)
+    /** Words he typed on a notification, until the app sends them (`App.replied`). */
+    val reply = MutableStateFlow<Reply?>(null)
     val settings = SettingsStore(prefs)
 
     /** Work that outlives a screen: a turned one never loses his change. */
@@ -77,7 +95,13 @@ class Store(context: Context) {
     val settingsModel by lazy { SettingsModel(::api, scope, settings::follow) }
     val instructions by lazy { InstructionsModel(::api, scope) }
     val automation by lazy { AutomationModel(settingsModel, scope) }
+    val networks by lazy { NetworksModel(::api, scope) }
+    val chatFilters by lazy { ChatFiltersModel(::api, scope) }
     val agents by lazy { AgentsModel(::api, scope) }
+    val spending by lazy { SpendingModel(::api) }
+    val agentSwitch by lazy { SettingSwitch(settingsModel, scope, SettingsMap.AGENT_AI) }
+    val aiAccounts by lazy { AiAccountActs(::api, settingsModel, scope) }
+    val memorySwitch by lazy { SettingSwitch(settingsModel, scope, SettingsMap.MEMORY_AI) }
     val sleepChoices by lazy { SleepChoices(settingsModel, scope) }
     val pairedApps by lazy { PairedApps(settingsModel, scope) { pairing.load()?.endpoint?.clientId } }
 
@@ -87,6 +111,7 @@ class Store(context: Context) {
     /** A pairing with Life ended, the app open or not: its notifications and its kept pages go. */
     private fun left() {
         notices.clear()
+        cardNotices.clear()
         computerNotice.clear()
         reads.dropOthers()
         files.dropOthers()
@@ -110,6 +135,14 @@ class Store(context: Context) {
             scope = scope,
             check = ownerPrompt,
             unlock = { HostUnlock.Outcome.Cancelled },
+        )
+    }
+
+    /** His taps on a card's notification. */
+    val cardTaps by lazy {
+        CardTaps(
+            answers, { pairing.load()?.pairingId }, { (api() ?: throw LifeError.NotPaired).readLifeConversation() }, cardNotices, cardNotices::clock,
+            isLocked = { context.getSystemService(KeyguardManager::class.java).isDeviceLocked },
         )
     }
 

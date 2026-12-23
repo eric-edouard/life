@@ -370,7 +370,7 @@
       "controls": [
         {
           "fix": null,
-          "id": "app:app-claude",
+          "id": "app:Claude",
           "label": "Claude",
           "look": "button",
           "now": null,
@@ -381,20 +381,20 @@
               "confirm": {
                 "button": "Disconnect",
                 "title": "Disconnect Claude?",
-                "words": "Claude can’t read your memory any more. Pair it again to reconnect it."
+                "words": "Claude can’t read your memory any more. This ends its 2 connections. Pair it again to reconnect it."
               },
               "does": {
                 "choice": "disconnect",
-                "control": "app:app-claude",
+                "control": "app:Claude",
                 "kind": "choose"
               }
             }
           ],
-          "detail": null
+          "detail": "2 connections. Last used today at 10:15."
         },
         {
           "fix": null,
-          "id": "app:app-chatgpt",
+          "id": "app:ChatGPT",
           "label": "ChatGPT",
           "look": "button",
           "now": null,
@@ -409,12 +409,12 @@
               },
               "does": {
                 "choice": "disconnect",
-                "control": "app:app-chatgpt",
+                "control": "app:ChatGPT",
                 "kind": "choose"
               }
             }
           ],
-          "detail": null
+          "detail": "Last used yesterday at 18:38."
         }
       ]
     },

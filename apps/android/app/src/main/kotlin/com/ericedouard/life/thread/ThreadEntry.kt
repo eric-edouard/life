@@ -11,6 +11,7 @@ import com.ericedouard.life.connector.AskCode
 import com.ericedouard.life.connector.AskedFrom
 import com.ericedouard.life.connector.Handed
 import com.ericedouard.life.connector.MainSessionLine
+import com.ericedouard.life.connector.Reminder
 import com.ericedouard.life.connector.ThreadFile
 import com.ericedouard.life.connector.WireEntry
 import kotlinx.serialization.Serializable
@@ -49,6 +50,7 @@ data class ThreadEntry(
     val isSpoken: Boolean = false,
     /** Asked with "Hey Life", which the pendant heard: its words are whole. */
     val isFromWake: Boolean = false,
+    val reminder: Reminder? = null,
 ) {
     /** `Sending` from its tap to its end, a cut one included; `Waiting`: it never reached Life and goes once Life is back. */
     enum class Phase { Sending, Waiting, Answered, Failed, Stopped }
@@ -80,7 +82,7 @@ data class ThreadEntry(
             phase = if (w.error != null) Phase.Failed else if (w.answer == null) Phase.Sending else Phase.Answered,
             entry = w.id, replyEntry = w.replyEntry, answer = w.answer, why = w.error,
             code = if (w.canContinue) AskCode.INTERRUPTED else if (w.isBlocked) AskCode.BLOCKED else null,
-            action = w.failureAction, follows = w.follows, handed = w.handed, progress = w.progress, isSpoken = w.spoken != null, isFromWake = w.wakeStart != null,
+            action = w.failureAction, follows = w.follows, handed = w.handed, progress = w.progress, isSpoken = w.spoken != null, isFromWake = w.wakeStart != null, reminder = w.reminder,
         )
     }
 }

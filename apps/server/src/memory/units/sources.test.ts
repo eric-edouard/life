@@ -119,6 +119,7 @@ test("only the sources he turned on are read, and one not set up yet is left out
     label: "Ready",
     name: "notes",
     read: () => [],
+    onMap: false,
     silentAfter: 1,
   } as Descriptor;
   const notYet = {

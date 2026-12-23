@@ -12,6 +12,9 @@ import android.content.Context
 import android.content.IntentSender
 import android.os.Build
 import android.os.ParcelUuid
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Android binds this while the pendant he paired is in range or connected, and binds it again when the app's process died: sync
@@ -43,36 +46,60 @@ class PendantPresence : CompanionDeviceService() {
         internal fun isChosen(associated: String?, address: String) = associated.equals(address, ignoreCase = true)
 
         /**
-         * Makes the pendant at `address` this phone's companion: Android asks him once (`ask`), then watches for it.
-         * Refused, or another picked, sync works all the same, without being woken.
+         * Makes the pendant at `address` this phone's companion: Android asks him once (`ask`), then watches for it. Returns
+         * once he answered. Refused, not found, or another picked, sync works all the same, without being woken.
          *
-         * Android's prompt looks for any Omi, by the service it advertises, and what he picks is checked: a filter by
+         * Android's prompt looks for any pendant of its `kind`, by the service it advertises, and what he picks is checked: a filter by
          * address takes it for a public one (`ScanFilter.Builder.setDeviceAddress`), and an Omi's is random.
          */
-        fun watch(context: Context, address: String, ask: (IntentSender) -> Unit) {
+        suspend fun watch(context: Context, kind: PendantKind, address: String, ask: (IntentSender) -> Unit) {
             val manager = context.getSystemService(CompanionDeviceManager::class.java) ?: return
             val request = AssociationRequest.Builder()
                 .addDeviceFilter(
                     BluetoothLeDeviceFilter.Builder()
-                        .setScanFilter(ScanFilter.Builder().setServiceUuid(ParcelUuid(OmiGatt.audioService)).build()).build(),
+                        .setScanFilter(ScanFilter.Builder().setServiceUuid(ParcelUuid(kind.service)).build()).build(),
                 )
                 .build()
-            manager.associate(
-                request, context.mainExecutor,
-                object : CompanionDeviceManager.Callback() {
-                    override fun onAssociationPending(intentSender: IntentSender) = ask(intentSender)
+            val isAsked = CompletableDeferred<Unit>()
+            val isOver = CompletableDeferred<Unit>()
+            val answers = object : CompanionDeviceManager.Callback() {
+                override fun onAssociationPending(intentSender: IntentSender) {
+                    isAsked.complete(Unit)
+                    // Too late: it connects by now.
+                    if (isOver.isCompleted) return
+                    // Nor can a screen that is gone ask.
+                    if (runCatching { ask(intentSender) }.isFailure) isOver.complete(Unit)
+                }
 
-                    override fun onAssociationCreated(associationInfo: AssociationInfo) {
-                        if (!isChosen(associationInfo.deviceMacAddress?.toString(), address)) return manager.disassociate(associationInfo.id)
-                        // One pendant per phone: the one before is no longer watched for.
-                        manager.myAssociations.filter { it.id != associationInfo.id }.forEach { manager.disassociate(it.id) }
-                        runCatching { observe(manager, associationInfo.id, address) }
-                    }
+                override fun onAssociationCreated(associationInfo: AssociationInfo) {
+                    isOver.complete(Unit)
+                    if (!isChosen(associationInfo.deviceMacAddress?.toString(), address)) return manager.disassociate(associationInfo.id)
+                    // One pendant per phone: the one before is no longer watched for.
+                    manager.myAssociations.filter { it.id != associationInfo.id }.forEach { manager.disassociate(it.id) }
+                    runCatching { observe(manager, associationInfo.id, address) }
+                }
 
-                    override fun onFailure(error: CharSequence?) = Unit
-                },
-            )
+                override fun onFailure(error: CharSequence?) {
+                    isOver.complete(Unit)
+                }
+            }
+            try {
+                manager.associate(request, context.mainExecutor, answers)
+                withTimeoutOrNull(FOUND_MILLIS) { select<Unit> { isAsked.onAwait {}; isOver.onAwait {} } } ?: return
+                withTimeoutOrNull(ANSWERED_MILLIS) { isOver.await() }
+            } finally {
+                isOver.complete(Unit)
+            }
         }
+
+        /** The pendant he let go of is no longer watched for. */
+        fun forget(context: Context) {
+            val manager = context.getSystemService(CompanionDeviceManager::class.java) ?: return
+            manager.myAssociations.forEach { manager.disassociate(it.id) }
+        }
+
+        private const val FOUND_MILLIS = 8_000L
+        private const val ANSWERED_MILLIS = 60_000L
 
         private fun observe(manager: CompanionDeviceManager, id: Int, address: String) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {

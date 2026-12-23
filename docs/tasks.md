@@ -152,8 +152,9 @@ stay after 2 hours without a point, and the phone sends positions only near the 
 as a departure; they come once the voice server says why a stay ended.
 For `voice` (the lifelog, `voiceChannelOf`, `events/event-channels.ts`) the agent service reads the watcher's own store at every poll while some wait
 names it, and queues `conversation.recorded` once per agent for each conversation the voice server closed in the last
-48 hours, after the agent was created: its id, span, who was on it and its first turn's ref (the event's id, which
-survives regrouping), never words. A filter on it must name `person`, `text_matches` or a window (`after`, `before`),
+48 hours, after the agent was created: its id, span, who was on it and its first turn's ref (which survives
+regrouping), never words. It comes again each time its end moves while it is closed: the event's id is that ref
+and where it ended. A filter on it must name `person`, `text_matches` or a window (`after`, `before`),
 else it is refused as too wide; its words are read from the voice server on the Mac only for `text_matches`, only for
 a conversation the filter's other keys already pass, once per conversation. Every filter, on any channel, takes
 `after` and `before`: only events overlapping that window.

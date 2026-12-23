@@ -237,29 +237,25 @@ export const METADATA_BASELINE: Record<string, Record<string, number>> = {
   "whatsapp.newest": {},
   "whatsapp.pictures": {},
   "whatsapp.shownNameOf": {},
-  "instagram.holding": {
-    "instagram.holding: SCAN messages USING COVERING INDEX messages_by_at": 1,
-  },
-  "instagram.newest": {},
-  "instagram.pictures": {},
-  "line.holding": {
-    "line.holding: SCAN messages USING COVERING INDEX messages_by_at": 1,
-  },
-  "line.newest": {},
-  "line.pictures": {},
-  "linkedin.holding": {
-    "linkedin.holding: SCAN messages USING COVERING INDEX messages_by_at": 1,
-  },
-  "linkedin.newest": {},
-  "linkedin.pictures": {},
-  "messenger.holding": {
-    "messenger.holding: SCAN messages USING COVERING INDEX messages_by_at": 1,
-  },
-  "messenger.newest": {},
-  "messenger.pictures": {},
-  "telegram.holding": {
-    "telegram.holding: SCAN messages USING COVERING INDEX messages_by_at": 1,
-  },
-  "telegram.newest": {},
-  "telegram.pictures": {},
 };
+
+/** Each bridged network's metadata reads: they share one archive and one reader, so one more network is no new row. */
+const BRIDGED_METADATA_BASELINE: Record<string, Record<string, number>> = {
+  holding: { "SCAN messages USING COVERING INDEX messages_by_at": 1 },
+  newest: {},
+  pictures: {},
+};
+export const bridgedMetadataPlans = () =>
+  Object.fromEntries(
+    NETWORKS.filter((n) => n.name !== "whatsapp").flatMap(({ name }) =>
+      Object.entries(BRIDGED_METADATA_BASELINE).map(([member, plans]) => [
+        `${name}.${member}`,
+        Object.fromEntries(
+          Object.entries(plans).map(([plan, times]) => [
+            `${name}.${member}: ${plan}`,
+            times,
+          ])
+        ),
+      ])
+    )
+  );

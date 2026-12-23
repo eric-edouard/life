@@ -682,9 +682,6 @@ export function createOverview(
       }),
       phoneNodeOf({
         ...(paired && {
-          apps: [...new Set(paired.apps.map((a) => a.name))].toSorted((a, b) =>
-            a.localeCompare(b)
-          ),
           isPaired: paired.hasPhone,
         }),
         ...(Array.isArray(phones) && {

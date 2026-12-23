@@ -3,6 +3,7 @@ package com.ericedouard.life
 import android.app.Application
 import android.content.Intent
 import android.net.Uri
+import android.view.accessibility.AccessibilityManager
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.runtime.getValue
@@ -11,8 +12,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.ericedouard.life.connector.ChatTarget
+import com.ericedouard.life.answers.Discards
+import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.cards.CardPage
+import com.ericedouard.life.cards.DRAWN_DRAFT_FIELDS
+import com.ericedouard.life.cards.cardToAnswer
+import com.ericedouard.life.connector.ChatTarget
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.openComputerSetup
@@ -32,6 +37,7 @@ import com.ericedouard.life.pairing.PairingStatus
 import com.ericedouard.life.pendant.PendantPage
 import com.ericedouard.life.pendant.PendantStep
 import com.ericedouard.life.settings.LookChanges
+import com.ericedouard.life.settings.NetworkSignIn
 import com.ericedouard.life.settings.PairPage
 import com.ericedouard.life.settings.PhoneSettings
 import com.ericedouard.life.settings.SettingSave
@@ -52,6 +58,7 @@ import com.ericedouard.life.thread.EntryToShow
 import com.ericedouard.life.thread.FieldWords
 import com.ericedouard.life.thread.Jump
 import com.ericedouard.life.thread.NotificationsStep
+import com.ericedouard.life.thread.Reply
 import com.ericedouard.life.thread.ThreadEntry
 import com.ericedouard.life.thread.ThreadModel
 import com.ericedouard.life.thread.add
@@ -62,6 +69,7 @@ import com.ericedouard.life.update.LaterVersion
 import com.ericedouard.life.update.installedVersion
 import com.ericedouard.life.voice.OwnerVoice
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -77,9 +85,17 @@ class App(application: Application) : AndroidViewModel(application) {
     val store = Store.of(application)
     val pages = TabbedPages()
     val toasts = Toasts()
+    /** Undo stays as long as he set Android to leave what can be tapped, as its toast does. */
+    private val undoMillis: Long
+        get() = getApplication<Application>().getSystemService(AccessibilityManager::class.java)
+            .getRecommendedTimeoutMillis(Discards.UNDO_MILLIS.toInt(), AccessibilityManager.FLAG_CONTENT_TEXT or AccessibilityManager.FLAG_CONTENT_CONTROLS).toLong()
+    val discards = Discards(store.answers, store.scope, undoTime = { delay(undoMillis) })
     val thread = ThreadModel(store::api, store.answers, viewModelScope, store.askRecords, store.reads, { store.network.isThere }) { pairingId, page ->
         // An ask may end after he left the app, or behind a page: only the thread in front tells him.
-        if (pages.isThreadInFront && !setup.record.isOpen) withContext(Dispatchers.IO) { store.told.shown(pairingId, page) }
+        if (pages.isThreadInFront && !setup.record.isOpen) withContext(Dispatchers.IO) {
+            store.told.shown(pairingId, page)
+            store.cardsTold.shown(pairingId, page)
+        }
     }
     val pairing = PairingModel(store.pairing, AppMacLink.of(application), viewModelScope, readThread = ::paired)
 
@@ -171,6 +187,14 @@ class App(application: Application) : AndroidViewModel(application) {
         wantsField = true
     }
 
+    /** Words he typed on a notification of the thread, once: sent as if typed there. Without its pairing they wait in the field, never lost. */
+    private fun replied(reply: Reply) {
+        setup.makeWay()
+        pages.closeAll(Tab.Life)
+        val isIts = store.pairing.load()?.pairingId == reply.pairingId
+        if (!isIts || thread.ask(reply.words, reply.context) == null) write(reply.words)
+    }
+
     /** The words of `field` are Life's or on disk as an ask: gone from it at once, there too, so no crash brings them back. */
     fun sent(field: TextFieldState) {
         field.clearText()
@@ -180,10 +204,10 @@ class App(application: Application) : AndroidViewModel(application) {
     /** He left the app, or it is made again (`isLeaving` false: a rotation, a fold). */
     fun wentAway(isLeaving: Boolean) {
         fields.keep()
-        if (isLeaving) {
-            thread.wentToBackground()
-            tray.left()
-        }
+        if (!isLeaving) return
+        discards.endAll()
+        thread.wentToBackground()
+        tray.left()
     }
 
     /** What a failed ask needs, on his computer: its page of AI accounts. */
@@ -202,7 +226,7 @@ class App(application: Application) : AndroidViewModel(application) {
     private val waitingLink = WaitingLink()
 
     val evidence = EvidenceReads(store::api)
-    val chats = Chats(store::api) { store.settings.phone.value.messagingRows == PhoneSettings.MessagingRows.Person }
+    val chats = Chats(store::api, isOutOfReach = { thread.outOfReachSince != null }) { store.settings.phone.value.messagingRows == PhoneSettings.MessagingRows.Person }
     val laterVersion = LaterVersion(installedVersion(application), store::api)
 
     /** The entry a link asked for: the thread shows it once it holds it. */
@@ -212,6 +236,10 @@ class App(application: Application) : AndroidViewModel(application) {
         private set
     val voice = OwnerVoice(store::ownerVoice, store::api, store.scope)
     val sleptComputer = SleptComputer(viewModelScope) { store.settingsModel.landed }
+    val networkSignIn = NetworkSignIn(store::api, viewModelScope) {
+        refreshSettings()
+        store.networks.readAgain()
+    }
     val look = LookChanges(store::api, viewModelScope, ::tookLook)
 
     init {
@@ -240,6 +268,7 @@ class App(application: Application) : AndroidViewModel(application) {
             }
         }
         viewModelScope.launch { store.pairing.status.collect { status -> waitingLink.due(status, pairing.isUnderWay)?.let(::openLink) } }
+        viewModelScope.launch { store.reply.collect { if (it != null && store.reply.compareAndSet(it, null)) replied(it) } }
         // A link nobody said yes to goes as its page closes. One he did goes on, and says how it ended.
         viewModelScope.launch {
             var wasOnPairing = false
@@ -289,6 +318,7 @@ class App(application: Application) : AndroidViewModel(application) {
     private suspend fun forget(kept: Page? = null) {
         pages.closeAll(kept)
         toasts.clear()
+        discards.clear()
         fields.clear()
         tray.open()
         evidence.words.clear()
@@ -352,6 +382,22 @@ class App(application: Application) : AndroidViewModel(application) {
             if (store.answers.isLifesDoubt(card)) toasts.say("Life isn’t sure it went. Look for it before you answer again.")
             else store.answers.checked(card)
         }
+    }
+
+    /** Discard, on a card: the draft goes from every page at once, and Life hears it once its Undo is over. */
+    fun discard(option: RequestForOwner.Option, card: RequestForOwner) {
+        val about = "discard-${card.ref}"
+        val isGone = discards.discard(
+            option, card, DRAWN_DRAFT_FIELDS, cardNow = { thread.page.cardToAnswer(card.ref) }, ended = { toasts.withdraw(about) },
+            refused = { why -> toasts.post(Toast("Draft not discarded", detail = why, tone = Toast.Tone.Problem)) },
+        )
+        if (!isGone) return
+        val undo = Toast.Action("Undo") {
+            discards.undo(card.ref)
+            toasts.withdraw(about)
+        }
+        toasts.post(Toast("Draft discarded", action = undo), about, Discards.UNDO_MILLIS)
+        if (pages.top.page == CardPage(card.ref)) pages.back()
     }
 
     /** He asks for the thread again: Try again, on a read that failed. */

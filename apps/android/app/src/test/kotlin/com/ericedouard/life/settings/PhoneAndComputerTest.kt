@@ -107,7 +107,9 @@ class PhoneAndComputerTest {
         val larger = Design.builtIn.with(mapOf("answer.body.size" to "20"))
         assertEquals("20 pt, changed", answers.line(larger))
         assertEquals("1 change", TextPart.summary(larger))
-        assertEquals("48 pt. Not shown on Android yet", TextPart.all.first { it.title == "Greeting" }.line(Design.builtIn))
+        // A first heading is drawn as the greeting.
+        assertEquals("48 pt", TextPart.all.first { it.title == "Greeting" }.line(Design.builtIn))
+        assertEquals("15 pt. Not shown on Android yet", TextPart.all.first { it.title == "Secondary text" }.line(Design.builtIn))
     }
 
     @Test fun picksOfTheLookShowAtOnceGoInOrderAndGoBackWhenRefused() = runBlocking<Unit> {

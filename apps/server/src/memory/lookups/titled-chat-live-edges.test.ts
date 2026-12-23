@@ -78,6 +78,7 @@ const liveSourceDesc = (
     send: (): Promise<string[]> => Promise.resolve(["sent_edge"]),
     takes: (): typeof TAKES_ALL => TAKES_ALL,
   },
+  onMap: false,
   silentAfter: 0,
 });
 

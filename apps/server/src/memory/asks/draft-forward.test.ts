@@ -74,6 +74,7 @@ const chatSource = (
     send: async () => ["$ev"],
     takes: () => TAKES,
   },
+  onMap: false,
   silentAfter: 0,
 });
 

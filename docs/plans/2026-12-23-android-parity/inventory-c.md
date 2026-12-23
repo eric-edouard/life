@@ -15,38 +15,38 @@ equivalents come from platform knowledge, not a docs check: confirm each API aga
 
 | Id | Feature | iOS source | Calls | Now | Android way | iPhone assumption |
 | --- | --- | --- | --- | --- | --- | --- |
-| C01 | Explains and asks for Bluetooth, and offers Settings when it was refused | `Life/Pendant/PairPendantSheet.swift`, `Permissions.swift` | | partial: asks, no refused path | `BLUETOOTH_SCAN` and `BLUETOOTH_CONNECT` requests, app settings intent | |
-| C02 | Finds a nearby Limitless Pendant | `PairPendantSheet.swift`, `Kit/PendantProtocol/DeviceTraits.swift` | | missing | Scan filter on the Limitless service, or the Companion Device picker | S1 |
-| C03 | Finds a nearby Omi | same | | present | Same | |
-| C04 | Several heard: "Which one is yours?", closest first. Nothing connects until picked | `PairPendantSheet.swift`, `Kit/Incidents/PendantPairing.swift` | | partial: raw address list | Bottom sheet list by name and signal | |
-| C05 | "Not this one", scan again, cancel | `PairPendantSheet.swift` | | missing | Same sheet | |
-| C06 | Pairing says why it gave up and offers Try again | `PairPendantSheet.swift` | | missing | Same sheet, plus the system bond dialog | |
-| C07 | Shows the pendant's light for each pairing step | `LightGuide.swift`, `Kit/Incidents/PendantLight.swift` | | missing | Compose canvas over the same tables | |
-| C08 | After pairing, asks to finish transcription setup if the computer still needs it | `PairPendantSheet.swift` | `read_settings` | missing | Next step in the sheet | |
-| C09 | Replace says how much audio is not on the computer yet | `ReplaceSheet.swift`, `Kit/Upload/NotOnTheMac.swift` | `GET /sources/{id}/ingest` | missing | Confirmation sheet | |
-| C10 | "Upload first" shows progress, then replaces by itself once empty | `ReplaceSheet.swift` | page or speech uploads | missing | Same | |
-| C11 | "Replace now" keeps the phone's copy and says what stops uploading | `ReplaceSheet.swift` | | missing | Same | |
-| C12 | Forgets the pendant on the phone only. Never unpairs or wipes the device | `ReplaceSheet.swift`, `Life/Pendant/CaptureStore.swift` | | missing | Clear the saved address. Bond removal is a system setting | |
-| C13 | Pairing another model keeps each model's audio in its own slot | `Kit/PendantProtocol/DeviceKind.swift` | source id | missing | One outbox per source id | S1 |
+| C01 | Explains and asks for Bluetooth, and offers Settings when it was refused | `Life/Pendant/PairPendantSheet.swift`, `Permissions.swift` | | present: says why, asks, and opens the settings once refused | `PairPendantRoute.kt` | |
+| C02 | Finds a nearby Limitless Pendant | `PairPendantSheet.swift`, `Kit/PendantProtocol/DeviceTraits.swift` | | present: `NearbyPendants.kt`, `bond`, not yet run with a Pendant | | S1 |
+| C03 | Finds a nearby Omi | same | | present | `NearbyPendants.kt` | |
+| C04 | Several heard: "Which one is yours?", closest first. Nothing connects until picked | `PairPendantSheet.swift`, `Kit/Incidents/PendantPairing.swift` | | present: closest first, and he picks even when one is heard | `PendantPairing.kt` | |
+| C05 | "Not this one", scan again, cancel | `PairPendantSheet.swift` | | present | `PairPendantRoute.kt` | |
+| C06 | Pairing says why it gave up and offers Try again | `PairPendantSheet.swift` | | present: gives up after 60 seconds. An Omi has no system bond, so no such dialog | `PendantPairing.Reason` | |
+| C07 | Shows the pendant's light for each pairing step | `LightGuide.swift`, `Kit/Incidents/PendantLight.swift` | | present for Omi | `PendantLight.kt`, `LightGuide.kt` | |
+| C08 | After pairing, asks to finish transcription setup if the computer still needs it | `PairPendantSheet.swift` | `read_settings` | present: lists the steps left on the computer | `PairPendantRoute.kt` | |
+| C09 | Replace says how much audio is not on the computer yet | `ReplaceSheet.swift`, `Kit/Upload/NotOnTheMac.swift` | `GET /sources/{id}/ingest` | present: from what the pendant last said and what waits on the phone | `NotOnComputer.kt` | |
+| C10 | "Upload first" shows progress, then replaces by itself once empty | `ReplaceSheet.swift` | page or speech uploads | present | `ReplacePendantRoute.kt` | |
+| C11 | "Replace now" keeps the phone's copy and says what stops uploading | `ReplaceSheet.swift` | | present: nothing on the phone stops uploading on Android, and it says so | `ReplacePendantRoute.kt` | |
+| C12 | Forgets the pendant on the phone only. Never unpairs or wipes the device | `ReplaceSheet.swift`, `Life/Pendant/CaptureStore.swift` | | present | `forgetPendant` in `SyncService.kt` | |
+| C13 | Pairing another model keeps each model's audio in its own slot | `Kit/PendantProtocol/DeviceKind.swift` | source id | present: one source id per model and Omi, `PendantStore.kind` | | S1 |
 
 ## 2. Drain, custody and staying connected
 
 | Id | Feature | iOS source | Calls | Now | Android way | iPhone assumption |
 | --- | --- | --- | --- | --- | --- | --- |
 | C14 | Copies everything an Omi recorded, freeing only what is safely saved | `Kit/Capture/DrainCoordinator+Drain.swift`, `OmiWindow.swift` | `PUT /sources/{id}/pages/{firstPage}` | present: stored, then freed, window by window; an Omi whose storage fails says so | `pendant/RingDrain.kt` | |
-| C15 | Copies everything a Limitless Pendant recorded, freeing only what is safely saved | `Kit/Capture/DrainCoordinator*.swift`, `Kit/PendantProtocol/{Wire,Fragment,Message,Command}.swift` | pages or speech | missing | Port over `BluetoothGatt` with bonding | **S1** |
-| C16 | Limitless audio arrives by itself as it is recorded, no poll | `DrainCoordinator+Drain.swift` (`startTail`, `catchUp`) | | missing | Keep the link in the foreground service | S1 |
+| C15 | Copies everything a Limitless Pendant recorded, freeing only what is safely saved | `Kit/Capture/DrainCoordinator*.swift`, `Kit/PendantProtocol/{Wire,Fragment,Message,Command}.swift` | pages or speech | present: `LimitlessCopies.kt`, not yet run on a Pendant | Pairing it is C02 | **S1** |
+| C16 | Limitless audio arrives by itself as it is recorded, no poll | `DrainCoordinator+Drain.swift` (`startTail`, `catchUp`) | | present: `LimitlessCopies.kt` | | S1 |
 | C17 | Audio saved before a crash or force stop is neither lost nor freed early | `Kit/SourceStore/SourceStore.swift` | | present for Omi | `Outbox.kt`, `FileChannel.force(true)` | |
-| C18 | A cleared or reset pendant starts a new life instead of mixing with old audio | `DrainCoordinator+Drain.swift` (`startNewFlashLife`) | | present for Omi, missing for Limitless | `Bands.kt` | |
-| C19 | An unreadable page becomes a known gap and does not block the rest | `Kit/SourceStore/StorageIncident.swift` | | partial: Omi records pass raw | Same rule for Limitless pages | |
-| C20 | Sets the pendant's clock on connect | `DrainCoordinator.swift`, `Kit/PendantProtocol/Omi.swift` | | present for Omi, missing for Limitless | Same | |
+| C18 | A cleared or reset pendant starts a new life instead of mixing with old audio | `DrainCoordinator+Drain.swift` (`startNewFlashLife`) | | present: `Bands.kt`, `PendantStore.newLife` | | |
+| C19 | An unreadable page becomes a known gap and does not block the rest | `Kit/SourceStore/StorageIncident.swift` | | present: every page goes up as it came, the server marks the gap | | |
+| C20 | Sets the pendant's clock on connect | `DrainCoordinator.swift`, `Kit/PendantProtocol/Omi.swift` | | present | | |
 | C21 | Keeps recording safe with the app closed, after a reboot and after coming back in range | `CaptureStore.swift`, `Kit/Capture/CoreBluetoothTransport.swift` | | present in code: one service holds the link; a phone with an Omi must show it | `connectedDevice` foreground service plus Companion Device presence | |
 | C22 | "Sync now", and pull to refresh | `PendantScreen.swift`, `Life/Sync/SyncStore.swift` | uploads | present: the button and the pull copy and upload at once | `NextCopy.kt` | |
 | C23 | Lets an old Omi go after a drain so it keeps recording | `DrainCoordinator+Drain.swift` (`letGo`) | | present: only while the ring says it needs it | Keep below 3.0.24, change for C24 | |
 | C24 | Streams an Omi live on custody firmware, with its own card still the only saved copy | `Kit/Capture/DrainCoordinator+OmiLive.swift` | | missing | Subscribe after a granted `CUSTODY_ENABLE` | |
 | C25 | Streams an Omi live on 3.0.20 to 3.0.22, saved on the phone before anything hears it | same | pages, separate life | missing | Separate life in the outbox | |
-| C26 | A single press on the pendant sends what was just said at once | `Kit/Capture/PressClock.swift`, `DrainCoordinator+OmiLive.swift`, `SyncStore.swift` | `POST /sources/{id}/presses` | missing | Omi button characteristic, Limitless status | |
-| C27 | A receipt tells the owner the press was heard | `Life/Pendant/IncidentNotifier.swift` | `GET /changes` | missing | Quiet notification | |
+| C26 | A single press on the pendant sends what was just said at once | `Kit/Capture/PressClock.swift`, `DrainCoordinator+OmiLive.swift`, `SyncStore.swift` | `POST /sources/{id}/presses` | present, not proved on a pendant: an Omi whose link is held (3.0.24 on), and a Limitless Pendant | `Presses.kt`, `SyncService.pressed` | |
+| C27 | A receipt tells the owner the press was heard | `Life/Pendant/IncidentNotifier.swift` | `GET /changes` | present: a silent notification, whatever came of the press shows in the thread | `SystemPendantNotices.pressed` | |
 
 ## 3. The Pendant screen
 
@@ -56,17 +56,17 @@ equivalents come from platform knowledge, not a docs check: confirm each API aga
 | C29 | Catch-up bar with time left | `PendantView.swift`, `Kit/Upload/CatchUpProgress.swift` | | present | `CatchUp.kt` | |
 | C30 | Battery %, charging, and low warning | `Kit/Capture/CaptureStatus+Battery.swift` | | present: shown with its time once it is old | `OmiCopies.kt`, `PendantSheet.kt` | |
 | C31 | Battery time left, learned from this pendant | `Kit/SourceStore/BatteryLife.swift` | | present: learned while the phone keeps reading it | `BatteryLife.kt` | |
-| C32 | Pause and resume recording (Limitless), shown done only when the pendant confirms | `Kit/Capture/RecordingControl.swift` | | missing: an Omi has no pause; it comes with the Limitless Pendant’s link (C15) | Switch with a pending state | |
+| C32 | Pause and resume recording (Limitless), shown done only when the pendant confirms | `Kit/Capture/RecordingControl.swift` | | present: `RecordingControl.kt`, not yet run on a Pendant; an Omi has no pause | | |
 | C33 | Sound's journey: pendant, phone, computer, with where it is stuck | `Life/Pendant/SoundJourneyView.swift`, `Kit/Upload/SoundJourney.swift` | `GET /sources/{id}/ingest` | partial: last upload and queue | Same three steps | |
 | C34 | Each problem as a card: what it means, what to do, a fix button | `CaptureCondition+Copy.swift` | | present for what an Omi can say | `PendantProblem` in `PendantReading.kt` | |
 | C35 | "Just heard": the newest words and who said them, live | `LatestTurnsView.swift` | `GET /turns/latest` every 2 s | missing | List while on screen | |
 | C36 | "Maybe you" can be confirmed from that list by playing the clip | `OwnerVoiceConfirmControl.swift` | `POST /owner-voice/candidates`, `/confirm`, `GET /owner-voice/clip` | missing | Inline player | |
-| C37 | Light guide for each model, animated, still under reduced motion | `LightGuide.swift`, `Kit/Incidents/PendantLight.swift` | | missing | Compose animation, honours the animator setting | |
+| C37 | Light guide for each model, animated, still under reduced motion | `LightGuide.swift`, `Kit/Incidents/PendantLight.swift` | | present | `LightGuide.kt`, `PendantLight.kt`: honours the animator setting | |
 | C38 | Pendant light brightness | `Kit/Capture/LightBrightness.swift`, `Life/Settings/Areas/PendantPage.swift` | `change_setting` `phone.pendantLight` | missing | Slider, written on connect | |
 | C39 | Shows the Omi's firmware, and why wireless updates are off on 3.0.20 and 3.0.21 | `PendantScreen.swift` | | present | `OmiFirmware.kt`, `PendantSheet.kt` | |
 | C40 | Warns when the Omi's firmware can lose audio mid-delivery | `OmiCustodyCard` | | present: said while a backlog is copied | `PendantSheet.kt` | |
 | C41 | Live status while the screen is open, slower in battery saver | `DrainCoordinator.swift` (`watchLive`) | | present for an Omi the phone holds: every 10 s, 30 s in battery saver; one it must let go of is not connected to more often | `NextCopy.kt` | |
-| C42 | Encrypted audio waits for "Accept as a gap" with a confirm | `IncidentCards.swift` | | missing | Card and dialog | |
+| C42 | Encrypted audio waits for "Accept as a gap" with a confirm | `IncidentCards.swift` | | not needed: the phone never opens a page, so none blocks; the server marks the gap | | |
 | C43 | Pendant settings: speech to text, voice, names, words, alerts, light guide, replace | `PendantPage.swift`, `PendantMorePage.swift` | `read_settings`, `change_setting` | missing | Settings screens (shared with inventory B) | |
 
 ## 4. Omi firmware update
@@ -158,25 +158,26 @@ equivalents come from platform knowledge, not a docs check: confirm each API aga
 | C101 | A push arrives with the app closed | `SyncStore.swift` (`uploadPushToken`) | `PUT /notifications/push-token` | missing | FCM high-priority data message, ids only | **S2** |
 | C102 | A new card shows its real title, question or draft, read from the computer | `apps/ios/NotificationService`, `Wire/OwnerRequestNotification.swift` | `read_pending_owner_requests` | missing | The app builds the notification itself, no extension | S2, S7 |
 | C103 | Falls back to safe generic words if the computer does not answer in time | `NotificationService` | | missing | Same, generic first and then replace | S7 |
-| C104 | Send, straight from the notification, only the version it showed | `OwnerRequestNotification.swift` (`bound`) | `answer_request_for_owner` | missing | Action with `setAuthenticationRequired(true)` | |
-| C105 | Reply in own words | same (`replyAction`) | same | missing | `RemoteInput`, authentication required | |
-| C106 | Later | same (`laterAction`) | same | missing | Action | |
-| C107 | The card's own answers as buttons, the main one first | same (`actions`) | same | missing | Up to 3 standard actions. iPhone shows 4, so use a custom expanded view for the fourth | |
-| C108 | No Later on "who is this?", no Reply on a sign-in | same (categories) | same | missing | Choose actions per card | |
-| C109 | Expanded view of the draft, mail, QR or payment | `apps/ios/NotificationContent` | same | missing | `BigTextStyle`, `MessagingStyle`, `BigPictureStyle`, or `RemoteViews` | |
+| C104 | Send, straight from the notification, only the version it showed | `OwnerRequestNotification.swift` (`bound`) | `answer_request_for_owner` | built | `cards/CardTap.kt`: the card is read again, only the version shown goes. Not with files or while the words do not fit: the card opens | |
+| C105 | Reply in own words | same (`replyAction`) | same | built | `RemoteInput`, authentication required. When three buttons leave no room, on the card | |
+| C106 | Later | same (`laterAction`) | same | built | Action, with the phone locked too, as on the iPhone | |
+| C107 | The card's own answers as buttons, the main one first | same (`actions`) | same | partial: 3 of 4 | Android shows three buttons at most: the card's own first, then Later. The rest on the card | |
+| C108 | No Later on "who is this?", no Reply on a sign-in | same (categories) | same | built | `CardNotification.actions` | |
+| C109 | Expanded view of the draft, mail, QR or payment | `apps/ios/NotificationContent` | same | partial: words | `BigTextStyle`: a draft or mail whole, a question with what he needs in hand. No picture or QR yet | |
 | C110 | A notification leaves once its card is answered anywhere | `NotificationRoute.swift` (`removed`) | `requestsForOwner.removed` | missing | Data message, cancel by id | S2 |
-| C111 | The result of an action replaces the notification quietly | `IncidentNotifier.swift` | | missing | Update same id, `setOnlyAlertOnce` | |
-| C112 | "Life heard you", replaced by the answer or the reason it failed | `Wire/ThreadNotification.swift` | `read_life_conversation` by `pushId` | missing | One id per exchange | S2 |
-| C113 | Reply to, or stop, an ask from its notification | same | `ask_life`, stop | missing | `RemoteInput`, action | |
+| C111 | The result of an action replaces the notification quietly | `IncidentNotifier.swift` | | built | Same tag, quiet channel | |
+| C112 | "Life heard you", replaced by the answer or the reason it failed | `Wire/ThreadNotification.swift` | `read_life_conversation` by `pushId` | partial: the answer or why | "Life heard you" waits for push: minutes late it says nothing. One id per exchange | S2 |
+| C113 | Reply to, or stop, an ask from its notification | same | `ask_life`, stop | partial: reply | `RemoteInput`; the app opens and sends the words. Stop comes with "Life heard you" | |
+| C113b | A reminder rings at its time, with Done, Later and Reply, there and in the thread (#4952) | `OwnerReminders`, `08669a0cc7` | `ask_life` (`reminder`) | built | `thread/ReminderAnswers.kt`. Minutes late until push | |
 | C114 | An appointment Life added: open it, or remove it | `Wire/Appointment.swift` (`CalendarNotification`) | `read_life_calendar_appointment`, `remove_or_restore_life_appointment` | missing | Actions, calendar intent | S2 |
 | C115 | An exact alert matched, opening that message | `NotificationRoute.swift` | `fetch` | missing | Deep link | S2 |
 | C116 | An update is ready for the computer | same | | missing | Deep link to Updates | S2 |
 | C117 | "Your Pendant has audio waiting to sync" | same (`voice.waiting`) | | missing | Mostly moot with a service, keep as the safety net | **S8** |
-| C118 | Quiet, normal and urgent levels are kept, urgent ones through Do Not Disturb if allowed | `apps/push-relay/apns-request.ts` | | missing | Channel importance. Bypassing DND is the user's channel setting | S2 |
-| C119 | App icon badge follows the open cards | `NotificationService` | `read_pending_owner_requests` | missing | Launcher dot, automatic. A number depends on the launcher | |
-| C120 | No notification for what is already on screen | `IncidentNotifier.swift` | | missing | Check process and route before posting | |
-| C121 | Cards of one matter stack together | `OwnerRequestNotification.swift` (`thread`) | | missing | Notification groups | |
-| C122 | Notifications of another pairing can do nothing | same (`PairingStamp`) | | missing | Same stamp in the intent extras | |
+| C118 | Quiet, normal and urgent levels are kept, urgent ones through Do Not Disturb if allowed | `apps/push-relay/apns-request.ts` | | partial: local | Three channels, by Life's `pushLevel`. Bypassing DND is the user's channel setting. Push later | S2 |
+| C119 | App icon badge follows the open cards | `NotificationService` | `read_pending_owner_requests` | built | Launcher dot, Android's own: it follows the notifications. No number | |
+| C120 | No notification for what is already on screen | `IncidentNotifier.swift` | | partial: cards | The thread in front tells its new cards | |
+| C121 | Cards of one matter stack together | `OwnerRequestNotification.swift` (`thread`) | | built | One notification group per matter | |
+| C122 | Notifications of another pairing can do nothing | same (`PairingStamp`) | | built | The pairing's id in each button, its stamp in each link; a new pairing takes them down | |
 | C123 | The owner's chosen wording for notifications | `Areas/NotificationWordingPage.swift`, `NotificationService` | `read_settings` | missing | Same settings | |
 
 ## 10. Live Activity and Dynamic Island
@@ -217,7 +218,7 @@ equivalents come from platform knowledge, not a docs check: confirm each API aga
 | C145 | Pause or resume from the watch, with a tap for done or failed, never queued | `Watch/App`, `WatchRelay.swift` | | missing | `MessageClient` | |
 | C146 | Watch face complications, one with a button | `Watch/Widgets` | | missing | Complication data source | |
 | C147 | The result of a tap shows on the watch face for a minute | `Watch/Shared` | | missing | Complication and Tile | |
-| C148 | Answer Send, Reply or Later from the watch | categories in `OwnerRequestNotification.swift` | `answer_request_for_owner` | missing | Bridged by Android once C104 to C106 exist | |
+| C148 | Answer Send, Reply or Later from the watch | categories in `OwnerRequestNotification.swift` | `answer_request_for_owner` | missing | Waits for the Wear app: a card's notification stays off a watch, which could pass by Google (`setLocalOnly`) | |
 
 ## 13. Health, location, Focus, calls and diagnostics
 

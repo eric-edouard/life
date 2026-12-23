@@ -12,7 +12,7 @@ import kotlinx.serialization.json.jsonArray
 /**
  * Life's answer to `read_settings`: the sections in its order, every setting, and what the home and the rows read beside
  * them. Each part is absent from an older computer's answer or a read narrowed past it. The parts only one area draws
- * (his profile, AI accounts, yesterday's notifications) are for that area to add.
+ * (his profile, yesterday's notifications) are for that area to add.
  */
 data class SettingsView(
     val version: String? = null,
@@ -25,6 +25,7 @@ data class SettingsView(
     /** Where an assistant adds Life; null: no web address yet. */
     val connectorAddress: String? = null,
     val hostPower: HostPower? = null,
+    val aiOverview: AiOverview? = null,
     /** Null on a Windows computer. */
     val hostUnlock: HostUnlock? = null,
     /** How many of its rows and parts this app could not read: left out, and said (`unreadLine`). */
@@ -109,11 +110,12 @@ data class SettingsView(
             val automation = part("automation")?.let { reading { LifeAPI.json.decodeFromJsonElement<Automation>(it) } }
             val hostPower = part("hostPower")?.let { reading { LifeAPI.json.decodeFromJsonElement<HostPower>(it) } }
             val hostUnlock = part("hostUnlock")?.let { reading { LifeAPI.json.decodeFromJsonElement<HostUnlock>(it) } }
+            val aiOverview = part("aiOverview")?.let { reading { LifeAPI.json.decodeFromJsonElement<AiOverview>(it) } }
             val stepWords = part("macStepWords")?.parts?.get("statuses")?.parts.orEmpty()
                 .mapNotNull { (status, word) -> word.text?.let { status to it } }.toMap()
             return SettingsView(
                 answer["version"]?.text, sections, settings, macSteps, automation, stepWords, part("connectorAddress")?.text,
-                hostPower, hostUnlock, unread, pairedApps, readFrom,
+                hostPower, aiOverview, hostUnlock, unread, pairedApps, readFrom,
             )
         }
 

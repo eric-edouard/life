@@ -37,10 +37,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.cards.hisClock
@@ -51,6 +55,7 @@ import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.MessageVersion
 import com.ericedouard.life.connector.readMessageVersions
 import com.ericedouard.life.shell.READING_WIDTH
+import com.ericedouard.life.toasts.Toast
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.DesignBasic
 import com.ericedouard.life.ui.LocalDesign
@@ -121,6 +126,17 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
         snapshotFlow { state.firstVisibleItemIndex to state.layoutInfo.totalItemsCount }
             .collect { (first) -> if (first <= ROWS_AHEAD && model.hasLater) scope.launch { model.readLater() } }
     }
+    val owner = LocalLifecycleOwner.current
+    // In front, with nothing over it: a sheet or a menu of ours is a window of its own, and what comes in under it is not seen.
+    val window = LocalWindowInfo.current
+    LaunchedEffect(model, owner, window) {
+        owner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            model.keepRead(
+                // Past the bottom padding, which counts back from 0.
+                { message -> window.isWindowFocused && state.layoutInfo.visibleItemsInfo.any { it.key == message && it.offset + it.size > 0 } },
+            ) { to, receipts -> app.chats.readAsSeen(model, to, receipts) }
+        }
+    }
     LaunchedEffect(jumpTo) {
         val message = jumpTo ?: return@LaunchedEffect
         val index = snapshotFlow { shown.indexOfFirst { it.message.id == message } to (hasAsked && !model.isLookingFor) }
@@ -145,6 +161,13 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
     }
     val senders = remember(rows, chat.isGroup) { if (chat.isGroup) rows.mapNotNull { it.message.sender?.picture?.id }.distinct() else emptyList() }
     LaunchedEffect(senders) { if (senders.isNotEmpty()) app.chats.pictures.want(senders) }
+
+    fun hide(message: ChatMessage, isHidden: Boolean) {
+        app.store.scope.launch {
+            val why = app.chats.hide(model, message, isHidden) ?: return@launch
+            app.toasts.post(Toast(if (isHidden) "Not hidden" else "Still hidden", detail = why, tone = Toast.Tone.Problem))
+        }
+    }
 
     fun jump(message: ChatMessage, to: String) {
         // Life reads around a message in one chat only: from a person's page it is that chat's own.
@@ -178,6 +201,7 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
                         MessageView(
                             row, chat.isGroup, model.delivery(row.message), clock.time(row.message.at), isFlashed = flashed == row.message.id,
                             app.chats.pictures, jump = { jump(row.message, it) }, openVersions = { edited = row.message },
+                            canHide = app.thread.outOfReachSince == null, hide = { hide(row.message, it) },
                         )
                     }
                 }
@@ -225,7 +249,7 @@ private fun NothingRead(app: App, model: ChatPageModel, row: ChatRow?, refresh: 
                     val message = ChatMessage("", row.ref ?: "chat:${row.source}|", row.last.at, row.last.fromMe, text = row.last.preview)
                     MessageView(
                         MessageRow(message, newDay = null, opensRun = true, closesRun = true, newNetwork = null, isFirstUnread = false),
-                        isGroup = false, delivery = null, hisClock().time(row.last.at), isFlashed = false, app.chats.pictures, jump = {}, openVersions = {},
+                        isGroup = false, delivery = null, hisClock().time(row.last.at), isFlashed = false, app.chats.pictures, jump = {}, openVersions = {}, canHide = false, hide = null,
                     )
                 }
                 BasicText("This chat opens when your computer answers", Modifier.fillMaxWidth(), style = small(Brand.current.muted).copy(textAlign = TextAlign.Center))

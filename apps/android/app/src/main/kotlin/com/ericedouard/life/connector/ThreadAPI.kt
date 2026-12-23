@@ -3,6 +3,8 @@ package com.ericedouard.life.connector
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.answers.WireInstant
+import com.ericedouard.life.answers.WireWord
+import com.ericedouard.life.answers.WireWordReader
 import com.ericedouard.life.answers.isBrokenSetup
 import com.ericedouard.life.answers.orNull
 import com.ericedouard.life.answers.wireJson
@@ -94,6 +96,8 @@ data class WireEntry(
     val progress: Progress? = null,
     val spoken: Spoken? = null,
     val wakeStart: WireInstant? = null,
+    /** The reminder this entry rings. */
+    val reminder: Reminder? = null,
 ) {
     val isSettled: Boolean get() = answeredAt != null || answer != null || error != null
 
@@ -102,6 +106,29 @@ data class WireEntry(
 
     /** Said to the pendant: the whole capture is in `words`, its opening here when Life knows it. */
     @Serializable data class Spoken(val opening: String? = null)
+}
+
+/** One ring of a reminder he asked for (`reminderRingsByEntry`, `agent-service-reads/reminder-reads.ts`). */
+@Serializable data class Reminder(
+    val id: String,
+    val revision: Int,
+    val ring: Int,
+    val state: State = State.UNKNOWN,
+    val title: String,
+    /** When it rings again after his Later. */
+    val again: WireInstant? = null,
+    /** Unanswered past this, it no longer matters and leaves the thread. */
+    val until: WireInstant? = null,
+) {
+    /** `OVER`: stopped, or its time was changed: this ring takes no answer. */
+    @Serializable(with = State.Reader::class)
+    enum class State(override val wire: String) : WireWord {
+        WAITING("waiting"), DONE("done"), LATER("later"), OVER("over"), UNKNOWN("unknown");
+
+        object Reader : WireWordReader<State>("Reminder.State", entries, UNKNOWN)
+    }
+
+    fun isOver(now: Instant): Boolean = state == State.WAITING && until != null && until <= now
 }
 
 /** Work an agent took over from an entry. */

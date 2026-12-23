@@ -269,17 +269,17 @@ macOS only, on iPhone and Android alike.
 
 | Id | Feature | iOS source | Calls and fixtures | Android today | On Android | Server assumes an iPhone |
 |---|---|---|---|---|---|---|
-| B180 | Each AI account's use in its windows, with when it resets | `Life/Settings/Areas/AIUsagePage.swift`, `Kit/LifeNavigation/Navigation/AccountShare.swift` | `read_settings` `aiOverview`; `read_settings_ai_accounts.json` | missing | Progress bars | none |
-| B181 | An account used up says so and offers the next one, with Undo | `Life/Settings/Areas/AIUsagePage.swift` | `change_setting` | missing | Button, snackbar | none |
-| B182 | Life's own use this month and in the last four | `Life/Settings/Areas/AIUsagePage.swift` | `read_model_spending.json` | missing | Bar chart | none |
-| B183 | Memory AI: compare providers, data kept and price, then Use | `Life/Settings/Areas/MemoryAIPage.swift` | `engine` | missing | Pager or cards | none |
-| B184 | Agent AI: which account, model and effort agents run on | `Life/Settings/Areas/AgentAIPage.swift`, `Life/Settings/Areas/AISheets.swift` | `agentService.*` | missing | Pickers | none |
-| B185 | Models per role or project | `Life/Settings/Areas/AIMorePages.swift` | `agentService.roleSelections`, `.scopes` | missing | Structured editor | none |
-| B186 | Limits: pause background work above a share, spending stops | `Life/Settings/Areas/AIMorePages.swift` | `subscriptionReservePercent`, `preferences.*` | missing | Stepper sheets | none |
-| B187 | Monthly spending limit: pick, type any amount, or remove after a confirmation | `Life/Settings/Areas/SpendingLimitPage.swift` | `budget.monthlyUsd` | missing | Chips and field | none |
-| B188 | Accounts sheet: allow reading usage, switch, sign in again | `Life/Settings/Areas/AISheets.swift` | `change_ai_account` (phone claim); two fixtures | missing | Bottom sheet | none |
-| B189 | Use a saved reset, asked once and never sent twice | `Life/Settings/Areas/AISheets.swift` | `change_ai_account`; `change_ai_account_unsure.json` | missing | Dialog; the unsure answer is never retried | none |
-| B190 | Backup AI when the first one runs out | `Life/Settings/Areas/AISheets.swift` | `read_settings` | missing | Bottom sheet | none |
+| B180 | Each AI account's use in its windows, with when it resets | `Life/Settings/Areas/AIUsagePage.swift`, `Kit/LifeNavigation/Navigation/AccountShare.swift` | `read_settings` `aiOverview`; `read_settings_ai_accounts.json` | present: `settings/AiUsagePages.kt`, `AiOverview.kt`, with its pace | Progress bars | none |
+| B181 | An account used up says so and offers the next one, with Undo | `Life/Settings/Areas/AIUsagePage.swift` | `change_setting` | present: `settings/AiUsagePages.kt`, `SettingSwitch.kt` | Button, Undo beside what changed | none |
+| B182 | Life's own use this month and in the last four | `Life/Settings/Areas/AIUsagePage.swift` | `read_model_spending.json` | present: `settings/AiUsagePages.kt`, `ModelSpending.kt`, `SpendingModel.kt` | Bar chart | none |
+| B183 | Memory AI: compare providers, data kept and price, then Use | `Life/Settings/Areas/MemoryAIPage.swift` | `engine` | present: `settings/AiChoicePages.kt`, `AiChoices.kt` | Choices side by side, then Use | none |
+| B184 | Agent AI: which account, model and effort agents run on | `Life/Settings/Areas/AgentAIPage.swift`, `Life/Settings/Areas/AISheets.swift` | `agentService.*` | present: `settings/AiChoicePages.kt`, `AiChoices.kt` | Choices, then a page for model and effort | none |
+| B185 | Models per role or project | `Life/Settings/Areas/AIMorePages.swift` | `agentService.roleSelections`, `.scopes` | present: `settings/AiChoicePages.kt`, `AiChoices.kt` | One page per account; by project, the structured editor | none |
+| B186 | Limits: pause background work above a share, spending stops | `Life/Settings/Areas/AIMorePages.swift` | `subscriptionReservePercent`, `preferences.*` | present: `settings/AiChoicePages.kt`, `AiChoices.kt` | Rows, each with steps and a typed number | none |
+| B187 | Monthly spending limit: pick, type any amount, or remove after a confirmation | `Life/Settings/Areas/SpendingLimitPage.swift` | `budget.monthlyUsd` | present: `settings/AiChoicePages.kt`, `AiChoices.kt` | Amounts, a typed one, and no limit | none |
+| B188 | Accounts sheet: allow reading usage, switch, sign in again | `Life/Settings/Areas/AISheets.swift` | `change_ai_account` (phone claim); two fixtures | present: `settings/AiAccountPages.kt`, `AiAccountActs.kt` | Each account on its page | none |
+| B189 | Use a saved reset, asked once and never sent twice | `Life/Settings/Areas/AISheets.swift` | `change_ai_account`; `change_ai_account_unsure.json` | present: `settings/AiAccountPages.kt`, `AiAccountActs.kt` | Dialog; one that may have gone holds back the next | none |
+| B190 | Backup AI when the first one runs out | `Life/Settings/Areas/AISheets.swift` | `read_settings` | present: `settings/AiChoicePages.kt` | On the Agent AI page | none |
 
 ## Messaging networks
 
@@ -287,12 +287,12 @@ The chats themselves are area A.
 
 | Id | Feature | iOS source | Calls and fixtures | Android today | On Android | Server assumes an iPhone |
 |---|---|---|---|---|---|---|
-| B191 | Each network's sign-in state | `Life/Settings/Areas/MessagingNetworksPage.swift` | `read_integrations` | missing | List | none |
-| B192 | Drafts, receipts and typing for one network | `Life/Settings/Areas/MessagingNetworksPage.swift` | `messaging.*` | missing | Switches | none |
-| B193 | Sign in again with a code, a QR or fields, step by step | `Life/Settings/NetworkReconnectPage.swift` | `reconnect_messaging_network` (phone claim); 5 fixtures | missing | Screen | none |
+| B191 | Each network's sign-in state | `Life/Settings/Areas/MessagingNetworksPage.swift` | `read_integrations` | present: `settings/MessagingNetworksPages.kt`, `MessagingNetworks.kt` | List | none |
+| B192 | Drafts, receipts and typing for one network | `Life/Settings/Areas/MessagingNetworksPage.swift` | `messaging.*`, `change_local_chat_state` | present: `settings/MessagingNetworksPages.kt`, `MessagingNetworks.kt` | Switches | none |
+| B193 | Sign in again with a code, a QR or fields, step by step | `Life/Settings/NetworkReconnectPage.swift` | `reconnect_messaging_network` (phone claim); 5 fixtures | present: `settings/NetworkSignInPage.kt`, `NetworkSignIn.kt` | Screen | none |
 | B194 | Networks that need the site's own page sign in inside a private browser | `Life/Settings/PhoneSignInWebView.swift` | `network_sign_in_step_cookies.json` | missing | `WebView` in its own profile (androidx.webkit), cookies cleared after | none; the sites may refuse an Android WebView's user agent |
-| B195 | Another way to sign in when one fails | `Life/Settings/NetworkReconnectPage.swift` | `fallbackFlow` in the step | missing | Button | none |
-| B196 | Chat filters: list, make, edit, remove | `Life/Settings/Areas/ChatFiltersPage.swift`, `Life/Settings/ChatFilterPage.swift` | `change_setting` | missing | Screens | none |
+| B195 | Another way to sign in when one fails | `Life/Settings/NetworkReconnectPage.swift` | `fallbackFlow` in the step | present: `settings/NetworkSignInPage.kt`, `NetworkSignIn.kt` | Button | none |
+| B196 | Chat filters: list, make, edit, remove | `Life/Settings/Areas/ChatFiltersPage.swift`, `Life/Settings/ChatFilterPage.swift` | `read_chat_list` (`filter`), `change_local_chat_state` (`filter`, `chats`) | present: `settings/ChatFiltersPages.kt`, `ChatFilters.kt` | Screens | none |
 
 ## Pendant and voice settings
 

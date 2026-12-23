@@ -12,8 +12,7 @@ import com.ericedouard.life.App
 val SettingsPath.isBuilt: Boolean
     get() = when (this) {
         is SettingsPath.Phone -> page != PhonePage.Diagnostics && page != PhonePage.PhoneBackup
-        is SettingsPath.ReconnectNetwork, SettingsPath.ChatFilters, SettingsPath.MessagingNetworks, SettingsPath.OwnerVoice,
-        SettingsPath.Updates, SettingsPath.Vault -> false
+        SettingsPath.OwnerVoice, SettingsPath.Updates, SettingsPath.Vault -> false
         else -> true
     }
 
@@ -22,6 +21,7 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
     SettingsPath.Area(SettingsArea.Computer) -> ComputerArea(app)
     SettingsPath.Area(SettingsArea.Interruptions) -> InterruptionsArea(app)
     SettingsPath.Area(SettingsArea.Automation) -> AutomationArea(app)
+    SettingsPath.Area(SettingsArea.AiUsage) -> AiUsageArea(app)
     is SettingsPath.Area -> SettingsFrame(app, path.area.title, ask = SettingsAsk.of(path.area)) { AreaRows(app, it, path.area) }
     is SettingsPath.More -> SettingsFrame(app, path.area.placeTitle, ask = SettingsAsk.of(path.area)) { MoreRows(app, it, path.area) }
     is SettingsPath.Defaults -> SettingsFrame(app, "Defaults", path.area.title, SettingsAsk.of(path.area)) { view ->
@@ -29,7 +29,7 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
         if (changed.isEmpty()) Said(view.unreadLine ?: "Everything here is as Life came.")
         changed.forEach { SettingEditorOf(app, view, it, isNamed = true) }
     }
-    is SettingsPath.Ai -> SettingsFrame(app, path.page.title, ask = SettingsAsk.of(SettingsArea.AiUsage)) { Editors(app, it, SettingsMap.keysOn(path.page)) }
+    is SettingsPath.Ai -> AiChoiceContent(app, path.page)
     SettingsPath.Privacy(PrivacyPage.Sources) ->
         SettingsFrame(app, PrivacyPage.Sources.title, "What can Life read?", SettingsAsk.of(SettingsArea.Privacy)) { DataSourcesRows(app, it) }
     SettingsPath.Privacy(PrivacyPage.ConnectedApps) ->
@@ -55,19 +55,13 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
     SettingsPath.TextAndSpacing -> TextAndSpacingContent(app)
     SettingsPath.History -> SettingsFrame(app, "Earlier instructions", "What you changed or ended", SettingsAsk.of(SettingsArea.Automation)) { EarlierInstructions(app) }
     SettingsPath.Agents -> AgentsContent(app)
+    is SettingsPath.ReconnectNetwork -> NetworkSignInContent(app, path.network, path.name)
+    SettingsPath.MessagingNetworks -> MessagingNetworksContent(app)
+    SettingsPath.ChatFilters -> ChatFiltersContent(app)
     SettingsPath.All -> SettingsFrame(app, "All settings", "A to Z") { AllRows(app, it) }
     SettingsPath.Developer -> SettingsFrame(app, "Developer", "For building and testing Life") { DeveloperRows(app, it) }
     else -> SettingsFrame(app, "Settings") { Said("This page isn’t on Android yet.", isLarge = true) }
 }
-
-private val AiPage.title
-    get() = when (this) {
-        AiPage.Memory -> "Memory AI"
-        AiPage.Agents -> "Agent AI"
-        AiPage.SpendingLimit -> "Spending limit"
-        AiPage.Limits -> "Limits"
-        AiPage.Models -> "Models by account"
-    }
 
 private val PrivacyPage.title
     get() = when (this) {
@@ -90,12 +84,6 @@ private fun Editors(app: App, view: SettingsView, keys: List<String>) {
 internal fun AreaRows(app: App, view: SettingsView, area: SettingsArea) {
     val model = app.store.settingsModel
     val listed = view.listed.filter { SettingsMap.home(it.key, it.section) == SettingsMap.Home.Page(area) }
-
-    @Composable
-    fun page(path: SettingsPath, title: String, vararg keys: String) {
-        val on = listed.filter { it.key in keys }
-        if (on.isNotEmpty()) SettingsRow(app, path, title, lineOf(on.associateWith(model::shown)))
-    }
 
     @Composable
     fun lines(vararg inPlace: String, except: List<String> = emptyList()) {
@@ -127,11 +115,8 @@ internal fun AreaRows(app: App, view: SettingsView, area: SettingsArea) {
             }
             SettingsRow(app, SettingsPath.Privacy(it), it.title, line)
         }
-        SettingsArea.AiUsage -> {
-            page(SettingsPath.Ai(AiPage.Memory), AiPage.Memory.title, SettingsMap.MEMORY_AI)
-            page(SettingsPath.Ai(AiPage.Agents), AiPage.Agents.title, SettingsMap.AGENT_AI)
-            page(SettingsPath.Ai(AiPage.SpendingLimit), AiPage.SpendingLimit.title, SettingsMap.SPENDING_LIMIT)
-        }
+        // Its rows stand under the picture of `AiUsageArea`.
+        SettingsArea.AiUsage -> {}
     }
     SettingsRow(app, SettingsPath.More(area), area.placeTitle)
 }
@@ -142,6 +127,8 @@ private fun MoreRows(app: App, view: SettingsView, area: SettingsArea) {
     if (area == SettingsArea.Phone) {
         SettingsRow(app, SettingsPath.TextAndSpacing, TEXT_AND_SPACING, TextPart.summary(app.look.shown(app.design)))
         SettingsRow(app, SettingsPath.Phone(PhonePage.Permissions), "Permissions", permissionsSummary())
+        MessagingNetworksRow(app)
+        ChatFiltersRow(app)
     }
     if (area == SettingsArea.Computer) {
         SettingsRow(app, SettingsPath.Phone(PhonePage.Connection), "Connection", app.connectionWord, isFlagged = app.isLifeReached == false)
@@ -150,8 +137,12 @@ private fun MoreRows(app: App, view: SettingsView, area: SettingsArea) {
     if (area == SettingsArea.Automation) AgentsRow(app)
     SettingGroups(app, view, SettingsMap.groups(area, view))
     InstructionDefaultRows(app, area)
+    if (area == SettingsArea.Interruptions) SettingsRow(app, SettingsPath.MessagingNetworks, "Messages", "Alerts from each app")
     if (area == SettingsArea.Automation) SettingsRow(app, SettingsPath.History, "Earlier instructions", "What you changed or ended")
-    if (area == SettingsArea.AiUsage) SettingsRow(app, SettingsPath.Ai(AiPage.Limits), "Limits", "When Life slows down or stops")
+    if (area == SettingsArea.AiUsage) {
+        SettingsRow("AI accounts", view.aiOverview?.accounts?.let { "${it.size} signed in" }) { app.pages.open(AiAccountsPage) }
+        SettingsRow(app, SettingsPath.Ai(AiPage.Limits), "Limits", limitsSummary(view))
+    }
     if (area == SettingsArea.Computer) {
         SettingsMap.newSections(view).forEach { SettingsRow(app, SettingsPath.Section(it.id), it.title) }
         if (app.store.settings.isDeveloperShown) SettingsRow(app, SettingsPath.Developer, "Developer", "For building and testing Life")

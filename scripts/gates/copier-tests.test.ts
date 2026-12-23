@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { ARCHIVED } from "@life/server/src/memory/units/sources";
+import { NETWORKS } from "@life/server/src/sources/shared/networks";
 
 // Every source whose store the archive copies names a test that re-runs its copy (nothing added twice) and one that
 // interrupts it (a pass that dies keeps no half, and the next lands each row once). Bridged networks share one copier.
@@ -26,6 +27,10 @@ const BRIDGED: CopierTests = {
   ],
 };
 const COPIERS: Record<string, CopierTests> = {
+  // WhatsApp has its own archive and its own copier, below.
+  ...Object.fromEntries(
+    NETWORKS.filter((n) => n.name !== "whatsapp").map((n) => [n.name, BRIDGED])
+  ),
   gmail: {
     interrupt: [
       `${SOURCES_DIR}/mail/gmail-archive.test.ts`,
@@ -36,10 +41,6 @@ const COPIERS: Record<string, CopierTests> = {
       "a stored message is never got again, and a message gone from Gmail stays in the copy",
     ],
   },
-  instagram: BRIDGED,
-  line: BRIDGED,
-  linkedin: BRIDGED,
-  messenger: BRIDGED,
   notes: {
     interrupt: [
       `${SOURCES_DIR}/notes/notes.test.ts`,
@@ -70,7 +71,6 @@ const COPIERS: Record<string, CopierTests> = {
       "each device's records are copied once; one synced late with an older time still lands",
     ],
   },
-  telegram: BRIDGED,
   whatsapp: {
     interrupt: [
       `${SOURCES_DIR}/tests/copier-passes.test.ts`,

@@ -115,6 +115,7 @@ function maiChat() {
         reply: true,
       }),
     },
+    onMap: false,
     silentAfter: 0,
     view: [],
   } as unknown as Descriptor;

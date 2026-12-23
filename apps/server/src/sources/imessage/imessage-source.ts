@@ -42,6 +42,13 @@ export const imessageSource: Descriptor = {
   },
   kind: "chat",
   label: "iMessage",
+  onMap: {
+    about: "Your messages, sent and received.",
+    group: 0,
+    noun: "message",
+    order: 2,
+  },
+  activity: { saved: "iMessage conversation" },
   macOnly: true,
   messageAt: (id) => readImessageAt(id),
   messaging: {

@@ -3,6 +3,7 @@ package com.ericedouard.life.pendant
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import com.ericedouard.life.pendant.BatteryLife.seeing
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.serialization.json.Json
@@ -55,12 +56,22 @@ class PendantStore(private val prefs: SharedPreferences) {
                 // What was learned is that Omi's own.
                 if (isAnother) { remove("omiFacts"); remove("batterySteps"); remove("lastRecordAt") }
             }
-            if (isAnother) change { it.copy(omi = OmiFacts(), failure = null, catchUp = null, apartSince = null) }
+            if (isAnother) change {
+                it.copy(
+                    link = PendantLink.Away, omi = OmiFacts(), recordMillis = OmiRecord.MILLIS, recording = RecordingState.Unknown,
+                    failure = null, catchUp = null, apartSince = null,
+                )
+            }
             chosen.value = value
         }
 
     /** `recorder`, as it changes. */
     val chosen = MutableStateFlow(recorder)
+
+    /** What `recorder` is. Set before it: the service connects as soon as that changes. */
+    var kind: PendantKind
+        get() = PendantKind.entries.firstOrNull { it.name == prefs.getString("recorderKind", null) } ?: PendantKind.Omi
+        set(value) = prefs.edit(commit = true) { putString("recorderKind", value.name) }
 
     /** When a copy last brought something new: connected alone doesn't mean the Omi records. 0 before the first. */
     var lastRecordAt: Long
@@ -97,7 +108,7 @@ class PendantStore(private val prefs: SharedPreferences) {
 
     /** A cleared ring restarts its numbers at 0 (and, on custody firmware, takes a new `ringId`): its records go into
      * the next band, so no index is reused. Another Omi's do too: `omi` is the ring's. */
-    fun newLife(omi: String, ringId: Long?) {
+    fun newLife(omi: String, ringId: Long?, flashLife: String? = null) {
         val next = bands.newLife()
         prefs.edit(commit = true) {
             putLong("life", next.life)
@@ -105,15 +116,38 @@ class PendantStore(private val prefs: SharedPreferences) {
             putLong("lastSeq", -1)
             putString("lifeOmi", omi)
             putLong("sharedThrough", -1)
+            putString("flashLife", flashLife)
             if (ringId != null) putLong("ringId", ringId) else remove("ringId")
         }
     }
 
-    /** A fresh band for the pages from a 409 at `conflict` on, and its base (`Bands.rebanded`). */
+    /** A fresh band for the pages from a 409 at `conflict` on, and its base (`Bands.rebanded`). What times them follows. */
     fun rebandFrom(conflict: Long): Long = bands.rebanded(conflict).let { (next, base) ->
         bands = next
+        clockAnchors += clockAnchors.filter { Band.of(it.page) == Band.of(conflict) }.map { it.copy(page = base + Band.seq(it.page)) }
         base
     }
+
+    /** What a Limitless Pendant says of itself in this flash life (`LimitlessInfo.flashLife`); null until it does. */
+    var flashLife: String?
+        get() = prefs.getString("flashLife", null)
+        set(value) = prefs.edit(commit = true) { putString("flashLife", value) }
+
+    /** The newest start a Limitless Pendant's pages came from; null before the first. */
+    var pendantBoot: Long?
+        get() = if (prefs.contains("pendantBoot")) prefs.getLong("pendantBoot", 0) else null
+        set(value) = prefs.edit(commit = true) { if (value != null) putLong("pendantBoot", value) else remove("pendantBoot") }
+
+    /** One for each time this phone set a Limitless Pendant's clock, oldest first; the last few hundred. */
+    var clockAnchors: List<ClockAnchor> = kept("clockAnchors") ?: emptyList()
+        @Synchronized get
+        @Synchronized set(value) {
+            field = value.takeLast(MAX_ANCHORS)
+            prefs.edit(commit = true) { putString("clockAnchors", Json.encodeToString(field)) }
+        }
+
+    private inline fun <reified T> kept(key: String): T? =
+        prefs.getString(key, null)?.let { runCatching { Json.decodeFromString<T>(it) }.getOrNull() }
 
     var lastUpload: Long
         get() = prefs.getLong("lastUpload", 0)
@@ -121,11 +155,11 @@ class PendantStore(private val prefs: SharedPreferences) {
 
     /** What the pendant last said of itself, for the screens and after a restart. */
     private val omiFacts: OmiFacts
-        get() = prefs.getString("omiFacts", null)?.let { runCatching { Json.decodeFromString<OmiFacts>(it) }.getOrNull() } ?: OmiFacts()
+        get() = kept("omiFacts") ?: OmiFacts()
 
     /** How its battery went, for how long it lasts (`BatteryLife`). */
     var batterySteps: List<BatteryStep>
-        get() = prefs.getString("batterySteps", null)?.let { runCatching { Json.decodeFromString<List<BatteryStep>>(it) }.getOrNull() }.orEmpty()
+        get() = kept<List<BatteryStep>>("batterySteps").orEmpty()
         private set(value) = prefs.edit(commit = true) { putString("batterySteps", Json.encodeToString(value)) }
 
     fun batteryRead(battery: OmiBattery, now: Long) {
@@ -139,10 +173,40 @@ class PendantStore(private val prefs: SharedPreferences) {
 
     val nextCopy = NextCopy()
 
+    val presses = Presses(prefs)
+
+    /** Over its links: a Limitless Pendant says its last press again on each. */
+    val pressGate = PressGate()
+
+    /** What is known of a Limitless Pendant's recording, over its links; another one's begins anew (`LimitlessCopies.beginLife`). */
+    @Volatile var recording = RecordingControl()
+
+    /** His Recording switch, true to record: taken by the link that is up, never kept for a later one. */
+    val recordingAsked = Channel<Boolean>(Channel.CONFLATED)
+
     /** Changes what is known, keeping what the pendant said of itself. */
     fun change(next: (PendantStatus) -> PendantStatus) {
         val before = status.value.omi
         val after = status.updateAndGet(next).omi
         if (after != before) prefs.edit { putString("omiFacts", Json.encodeToString(after)) }
     }
+
+    private companion object {
+        const val MAX_ANCHORS = 300
+    }
+}
+
+/** The pendants this phone can hold. */
+enum class PendantKind(
+    val label: String,
+    /** How it is started again without losing anything on it. */
+    val restart: String,
+) {
+    Omi("Omi", "turn it off and on."),
+
+    /** A press, then a hold through purple is its factory reset (`docs/voice/pendant.md`, "Button and lights"). */
+    Limitless(
+        "Limitless Pendant",
+        "hold its button until red, release, hold until it goes off, then press. Never hold it until purple: that erases it.",
+    ),
 }
