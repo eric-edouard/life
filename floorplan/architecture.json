@@ -15,6 +15,7 @@
     "scripts/gen/product-*",
     "scripts/gen/product-view/**",
     "apps/voice-server/fixtures/**",
+    "apps/windows-screen/tests/**",
     "**/*_test.py",
     "tools/test_*.py",
     "**/*.test.ts",
@@ -316,8 +317,8 @@
       "id": "host",
       "label": "Host",
       "kind": "service",
-      "summary": "The main program, on the owner’s computer. It reads sources, builds memory, runs agents, and serves the phone and assistants.",
-      "details": "Everything else connects to the host. The voice server runs beside it as a separate process, and the desktop apps start and update it.",
+      "summary": "The main program, on the owner’s computer.",
+      "details": "It reads sources, builds memory, runs agents, and serves the phone and assistants. Everything else connects to the host. The voice server runs beside it as a separate process, and the desktop apps start and update it.",
       "paths": [
         "apps/server"
       ],
@@ -451,10 +452,11 @@
       "parent": "host.sources",
       "label": "Voice recordings",
       "kind": "feature",
-      "summary": "Reads conversations from the voice server and keeps a local index of them.",
+      "summary": "Reads conversations from the voice server, and sends it the sound of calls on the computer.",
       "paths": [
         "apps/server/src/voice-server/**",
-        "apps/server/src/sources/voice/**"
+        "apps/server/src/sources/voice/**",
+        "apps/server/src/host/processes/call-sound*.ts"
       ]
     },
     {
@@ -1107,8 +1109,8 @@
       "id": "voice",
       "label": "Voice server",
       "kind": "service",
-      "summary": "Stores recordings and recognizes speakers. It turns sound into conversations with names.",
-      "details": "It runs beside the host as its own process, so that recording continues when the host restarts.",
+      "summary": "Stores recordings, recognizes speakers.",
+      "details": "It turns sound into conversations with names. It runs beside the host as its own process, so that recording continues when the host restarts.",
       "paths": [
         "apps/voice-server",
         "packages/voice-db",
@@ -1264,9 +1266,9 @@
       "parent": "desktop",
       "label": "Mac system helpers",
       "kind": "service",
-      "summary": "Give the host access to the screen, the calendar and the lock screen.",
+      "summary": "Give the host access to the screen, call sound, calendar and lock screen.",
       "paths": [
-        "apps/mac/Sources/{LifeEventKit,LifeScreen,ScreenRules,LifeUnlock,UnlockRules}/**",
+        "apps/mac/Sources/{LifeListen,ListenRules,LifeEventKit,LifeScreen,ScreenRules,LifeUnlock,UnlockRules}/**",
         "apps/mac/unlock/**"
       ]
     },
@@ -1283,9 +1285,9 @@
     {
       "id": "desktop.windows",
       "parent": "desktop",
-      "label": "Windows screen program",
+      "label": "Windows system helpers",
       "kind": "service",
-      "summary": "Captures a Windows screen for the phone, and applies its taps and typing.",
+      "summary": "Give the host access to the Windows screen and to call sound.",
       "paths": [
         "apps/windows-screen/**"
       ]
@@ -1294,8 +1296,8 @@
       "id": "development",
       "label": "Development",
       "kind": "script",
-      "summary": "Code checks, builds and evaluation. None of it runs in the installed product.",
-      "details": "Tests sit beside the code they check, and this map does not draw them.",
+      "summary": "Code checks, builds and evaluation.",
+      "details": "None of it runs in the installed product. Tests sit beside the code they check, and this map does not draw them.",
       "paths": [
         "scripts",
         "tools",
@@ -1361,19 +1363,22 @@
       "id": "accounts",
       "label": "Connected apps and accounts",
       "kind": "external",
-      "summary": "Messages, WhatsApp, Gmail, Notes and others. Life reads the apps and accounts that the owner connects."
+      "summary": "Messages, WhatsApp, Gmail and others.",
+      "details": "Life reads the apps and accounts that the owner connects, such as Apple Notes, calendars and reminders."
     },
     {
       "id": "assistants",
       "label": "Paired assistants",
       "kind": "external",
-      "summary": "Assistants the owner allows to use Life. For example Claude or ChatGPT."
+      "summary": "Assistants allowed to use Life.",
+      "details": "For example Claude or ChatGPT, after the owner pairs them."
     },
     {
       "id": "ai",
       "label": "AI providers",
       "kind": "external",
-      "summary": "Claude, ChatGPT or OpenRouter. Life uses the account that the owner chose."
+      "summary": "Claude, ChatGPT or OpenRouter.",
+      "details": "Life uses the account that the owner chose."
     },
     {
       "id": "apple",
@@ -1872,6 +1877,24 @@
       "to": "host.sources.context",
       "kind": "call",
       "label": "rules every source follows"
+    },
+    {
+      "from": "host.sources.voice",
+      "to": "desktop.helpers",
+      "kind": "call",
+      "label": "captures call sound"
+    },
+    {
+      "from": "host.sources.voice",
+      "to": "desktop.windows",
+      "kind": "call",
+      "label": "captures call sound"
+    },
+    {
+      "from": "host.sources.voice",
+      "to": "voice.api",
+      "kind": "http",
+      "label": "recorded calls"
     },
     {
       "from": "host.sources.chats",

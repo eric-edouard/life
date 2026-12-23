@@ -1,8 +1,8 @@
 {
   "files": {
     "apps/server/src/host/commands/call-sound-command.ts": {
-      "name": "Call sound command",
-      "description": ""
+      "name": "Call recording command",
+      "description": "Starts the process that records calls on this computer."
     }
   }
 }

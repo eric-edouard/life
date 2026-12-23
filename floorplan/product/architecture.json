@@ -15,6 +15,7 @@
     "scripts/gen/product-*",
     "scripts/gen/product-view/**",
     "apps/voice-server/fixtures/**",
+    "apps/windows-screen/tests/**",
     "**/*_test.py",
     "tools/test_*.py",
     "**/*.test.ts",
@@ -45,18 +46,19 @@
       "id": "capture",
       "label": "Capture",
       "kind": "feature",
-      "summary": "Reads recordings, messages, mail and notes. The owner chooses each source.",
+      "summary": "Reads recordings, messages and notes.",
       "exclude": [
         "apps/voice-server/scripts/**",
         "**/Package.swift"
-      ]
+      ],
+      "details": "The owner chooses each source. Life also reads mail, photos, calendars and activity."
     },
     {
       "id": "capture.pendant",
       "parent": "capture",
       "label": "Pendant recording",
       "kind": "feature",
-      "summary": "Records conversations with a Limitless Pendant or an Omi, and copies them through the phone.",
+      "summary": "Records in-person conversations with a Limitless Pendant or an Omi, and copies them through the phone.",
       "paths": [
         "apps/ios/Life/Pendant/**",
         "apps/ios/Life/Sync/**",
@@ -88,6 +90,18 @@
         "apps/voice-server/src/intelligence/**",
         "apps/voice-identity/**",
         "apps/server/src/memory/people/voice-*.ts"
+      ]
+    },
+    {
+      "id": "capture.calls",
+      "parent": "capture",
+      "label": "Call recording",
+      "kind": "feature",
+      "summary": "Records both sides of calls on the computer. It is off by default.",
+      "paths": [
+        "apps/server/src/host/processes/call-sound*.ts",
+        "apps/mac/Sources/{LifeListen,ListenRules}/**",
+        "apps/windows-screen/src/listen/**"
       ]
     },
     {
@@ -171,11 +185,12 @@
       "id": "memory",
       "label": "Memory",
       "kind": "feature",
-      "summary": "Stores facts, people and past events. Each fact keeps a reference to its source.",
+      "summary": "Stores facts, people and past events.",
       "exclude": [
         "apps/voice-server/scripts/**",
         "**/Package.swift"
-      ]
+      ],
+      "details": "Each fact keeps a reference to its source."
     },
     {
       "id": "memory.days",
@@ -263,11 +278,12 @@
       "id": "ask",
       "label": "Ask Life",
       "kind": "feature",
-      "summary": "Answers questions, in text or by voice. It also accepts requests and gives them to agents.",
+      "summary": "Answers questions, by text or voice.",
       "exclude": [
         "apps/voice-server/scripts/**",
         "**/Package.swift"
-      ]
+      ],
+      "details": "It also accepts requests and gives them to agents."
     },
     {
       "id": "ask.conversation",
@@ -327,11 +343,12 @@
       "id": "commitments",
       "label": "Matters & Commitments",
       "kind": "feature",
-      "summary": "Tracks what is open for the owner. Each matter stays open until it is done or stopped.",
+      "summary": "Tracks what is open for the owner.",
       "exclude": [
         "apps/voice-server/scripts/**",
         "**/Package.swift"
-      ]
+      ],
+      "details": "Each matter stays open until it is done or stopped."
     },
     {
       "id": "commitments.matters",
@@ -397,11 +414,12 @@
       "id": "agents",
       "label": "Agents",
       "kind": "feature",
-      "summary": "Carry out tasks for the owner. Agents are AI programs that use Life’s memory and tools.",
+      "summary": "Carry out tasks for the owner.",
       "exclude": [
         "apps/voice-server/scripts/**",
         "**/Package.swift"
-      ]
+      ],
+      "details": "Agents are AI programs that use Life’s memory and tools."
     },
     {
       "id": "agents.registered",
@@ -457,11 +475,12 @@
       "id": "autonomy",
       "label": "Proactivity & Autonomy",
       "kind": "feature",
-      "summary": "Sets what Life can do without being asked. Some actions always need approval.",
+      "summary": "Sets what Life can start by itself.",
       "exclude": [
         "apps/voice-server/scripts/**",
         "**/Package.swift"
-      ]
+      ],
+      "details": "Some actions always need the owner’s approval."
     },
     {
       "id": "autonomy.level",
@@ -531,11 +550,12 @@
       "id": "decisions",
       "label": "Decisions & Notifications",
       "kind": "feature",
-      "summary": "Asks the owner, then carries out the answer. It also controls when the phone shows a notification.",
+      "summary": "Ask the owner and carry out the answer.",
       "exclude": [
         "apps/voice-server/scripts/**",
         "**/Package.swift"
-      ]
+      ],
+      "details": "They also control when the phone shows a notification."
     },
     {
       "id": "decisions.requests",
@@ -609,11 +629,12 @@
       "id": "messaging",
       "label": "Messaging",
       "kind": "feature",
-      "summary": "Shows chats from every network in one inbox.",
+      "summary": "Shows chats from every network.",
       "exclude": [
         "apps/voice-server/scripts/**",
         "**/Package.swift"
-      ]
+      ],
+      "details": "All connected networks share one inbox."
     },
     {
       "id": "messaging.translation",
@@ -741,7 +762,7 @@
         "apps/server/src/host/http/unlock-routes.ts",
         "apps/mac/Sources/{LifeScreen,ScreenRules,LifeUnlock,UnlockRules}/**",
         "apps/mac/unlock/**",
-        "apps/windows-screen/**",
+        "apps/windows-screen/src/*.rs",
         "apps/server/src/host/platform/unlock-mac.ts"
       ]
     },
@@ -858,6 +879,12 @@
       "to": "capture.conversations",
       "kind": "data",
       "label": "recorded sound"
+    },
+    {
+      "from": "capture.calls",
+      "to": "capture.conversations",
+      "kind": "data",
+      "label": "call sound"
     },
     {
       "from": "capture.conversations",

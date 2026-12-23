@@ -33,8 +33,8 @@
       "description": "Decides when a chat message leaves the owner owing a reply and who wrote it."
     },
     "apps/server/src/memory/observer/owner-step-look.ts": {
-      "name": "Owner step look",
-      "description": ""
+      "name": "Nightly check of open steps",
+      "description": "Judges the owner's new or changed open steps at night, and opens a matter for those that would hurt to miss."
     }
   }
 }

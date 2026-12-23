@@ -41,12 +41,12 @@
       "description": "Installs and runs the voice server, speaker recognition and embedder as background jobs."
     },
     "apps/server/src/host/processes/call-sound-spool.ts": {
-      "name": "Call sound spool",
-      "description": ""
+      "name": "Call sound upload queue",
+      "description": "Stores call sound on disk until the voice server has accepted it."
     },
     "apps/server/src/host/processes/call-sound.ts": {
-      "name": "Call sound",
-      "description": ""
+      "name": "Call recording process",
+      "description": "Runs the call sound helper while the setting is on, and uploads what it captures to the voice server."
     }
   }
 }

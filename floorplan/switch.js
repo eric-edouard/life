@@ -71,6 +71,7 @@
   });
   map.on("ready", () => {
     map.render();
+    document.title = `Life: ${links.label} map`;
     map.refreshPanel();
     const params = new URLSearchParams(location.hash.slice(1));
     const item = params.get("s");

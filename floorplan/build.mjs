@@ -102,7 +102,15 @@ for (const [index, map] of MAPS.entries()) {
   run(path.join(map.dir, "serve.mjs"), "--export", page);
   const shared = [...files[map.id]].filter((p) => files[other.id].has(p));
   const data = { here: map.id, other: other.id, otherLabel: other.label, label: map.label, to, shared };
-  const html = read(page)
+  // The viewer's own group headings, in the words of NAMING.md.
+  const headings = [
+    ["label: 'Apps people use', hint: 'what users and staff open'", "label: 'Apps', hint: ''"],
+    ["label: 'Behind the scenes', hint: 'servers, background work, shared code'", `label: '${map.id === "product" ? "Capabilities" : "Programs"}', hint: ''`],
+    ["label: 'Outside services', hint: 'other companies your app relies on'", "label: 'Outside services', hint: ''"],
+    ["label: 'Developer tools', hint: 'scripts, tests, deployment'", "label: 'Development', hint: ''"],
+  ];
+  const html = headings
+    .reduce((text, [from, to]) => text.replace(from, to), read(page))
     .replace(/<title>[^<]*<\/title>/u, `<title>Life: ${map.label} map</title>`)
     .replace(/<\/body>(?![\s\S]*<\/body>)/u, () => `<script>window.LIFE_MAP_LINKS = ${scriptJson(data)};</script>\n<script>${scriptCode(ui)}</script>\n</body>`);
   fs.writeFileSync(page, withPolicy(html, "export"));

@@ -9,7 +9,7 @@
       "description": "Shows the typed address name with an underline that turns green when free and red when refused."
     },
     "apps/mac/Sources/LifeApp/SetupComponents/OptionCard.swift": {
-      "name": "Selectable option card",
+      "name": "Setup option card",
       "description": "Shows one choice with its radio button, provider mark, recommendation, facts and price."
     },
     "apps/mac/Sources/LifeApp/SetupComponents/Part.swift": {

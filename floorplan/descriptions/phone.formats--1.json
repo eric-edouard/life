@@ -53,7 +53,7 @@
       "description": "Builds the line saying where a request stands, such as later, waiting, sent or done, and trims repeated context."
     },
     "apps/ios/LifeWire/Sources/LifeWire/Cards/DraftAnswers.swift": {
-      "name": "Draft answer buttons",
+      "name": "Draft answer choices",
       "description": "Sorts a draft card's options into Send, Later and the owner doing it alone, by role rather than wording."
     },
     "apps/ios/LifeWire/Sources/LifeWire/Cards/DraftBarState.swift": {

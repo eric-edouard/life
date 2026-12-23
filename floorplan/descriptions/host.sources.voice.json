@@ -5,15 +5,15 @@
       "description": "Lists the pendant as a source that is expected to record during waking hours."
     },
     "apps/server/src/voice-server/teach-owner-voice.ts": {
-      "name": "Owner voice teaching",
-      "description": "Offers recent spoken turns to play during setup and records the owner's confirmation of their voice."
+      "name": "Owner voice request",
+      "description": "Asks the voice server to learn the owner's voice, and turns each refusal into a readable reason."
     },
     "apps/server/src/voice-server/voice-notes.ts": {
-      "name": "Voice note transcription",
-      "description": "Converts voice messages with ffmpeg and asks the voice server for their words and timings."
+      "name": "Voice note request",
+      "description": "Sends a chat voice note to the voice server and returns its words."
     },
     "apps/server/src/voice-server/voice-server-call.ts": {
-      "name": "Voice server client",
+      "name": "Host calls to the voice server",
       "description": "Calls the voice server with its token, allowing only listed reads and writes."
     },
     "apps/server/src/voice-server/voice-server-conversations.ts": {

@@ -45,8 +45,8 @@
       "description": "Shows a title, its choices as pills and a muted line explaining the choice, for values outside the host's settings list."
     },
     "apps/ios/Life/Settings/SettingWrites.swift": {
-      "name": "Setting change writer",
-      "description": "Shows the editor for one setting and writes the new value to the host, asking for confirmation where required."
+      "name": "Setting change confirmation",
+      "description": "Asks for confirmation when a setting's rules require it, then writes the new value."
     },
     "apps/ios/Life/Settings/StructuredSettingEditor.swift": {
       "name": "Multi-field setting form",

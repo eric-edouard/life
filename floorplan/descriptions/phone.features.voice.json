@@ -69,7 +69,7 @@
       "description": "Connects dictation to a text field: picks the transcriber, restores unfinished recordings and inserts the words."
     },
     "apps/ios/Life/Dictation/DictationCapture.swift": {
-      "name": "Phone microphone capture",
+      "name": "Dictation recording",
       "description": "Records dictation audio from the phone's microphone, keeping what is needed to recover it after a crash."
     },
     "apps/ios/Life/Dictation/DictationField.swift": {
