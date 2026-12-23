@@ -3,9 +3,21 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { computerHandoffShownLine } from "../../memory/asks/computer-handoff";
+import type { OverviewAction } from "../../wire/overview";
 import type { IntegrationState } from "../integrations/integration-health";
+import {
+  archiveWhyOf,
+  GOOGLE_UNCHECKED_WHY,
+  PHONE_SILENT_WHY,
+} from "../integrations/integration-health";
 import type { Integration } from "../integrations/integrations";
+import { WINDOWS_HOST } from "../platform/host-platform-windows";
+import { SPEECH_NEEDS_SETUP_WHY } from "../processes/voice";
+import { aiNodeOf } from "../status/life-nodes";
+import type { SourcesRead } from "../status/source-nodes";
+import { sourceNodesOf } from "../status/source-nodes";
 import { diagnosticsRecordOf } from "./diagnostics";
+import { overviewActions } from "./overview/overview-actions";
 import { dispatchTrayLine, handleWindowsHandoffClick } from "./supervise";
 import type { TrayUpdateAction } from "./tray";
 import {
@@ -80,6 +92,250 @@ test("one row per integration that is on, what needs him first, then the list's 
   ]);
 });
 
+/** A made-up integration as Life lists it, in the state a row needs him in. */
+const needing = (
+  id: string,
+  state: IntegrationState,
+  over: Partial<Integration> = {}
+): Integration => ({
+  ...integration({ name: id, state }),
+  id,
+  ...over,
+});
+const gmail = (state: IntegrationState) =>
+  needing("source:gmail", state, { source: "gmail" });
+const pendant = (state: IntegrationState) =>
+  needing("pendant", state, { group: "voice", source: "voice" });
+const whatsapp = (state: IntegrationState, over: Partial<Integration> = {}) =>
+  needing("network:whatsapp", state, {
+    bridgeLinked: true,
+    group: "messaging",
+    source: "whatsapp",
+    ...over,
+  });
+
+/** The button Life's window shows on Windows for the part a row names, from the same integrations. */
+const fixInWindow = (
+  node: string,
+  integrations: Integration[],
+  own: Partial<SourcesRead> = {}
+) => {
+  const now = new Date("2026-12-23T12:00:00.000Z");
+  const engine = { id: "claude", label: "Claude", privacy: "" } as const;
+  const ai = integrations.find((i) => i.id === "ai");
+  const nodes = [
+    ...sourceNodesOf(
+      {
+        bridges: { checking: [], down: [] },
+        engine,
+        google: {
+          accounts: [{ address: "me@example.com", valid: true }],
+          short: [],
+        },
+        hidden: [],
+        holdings: new Map(
+          ["gmail", "whatsapp"].map((source) => [
+            source,
+            {
+              count: 3,
+              earliest: "2026-01-01T00:00:00.000Z",
+              noun: "messages" as const,
+            },
+          ])
+        ),
+        host: WINDOWS_HOST,
+        integrations,
+        now,
+        transcriber: "local",
+        ...own,
+      },
+      new Set()
+    ),
+    aiNodeOf({
+      engine,
+      ...(ai && { integration: ai }),
+      isNew: false,
+      now,
+      zone: "UTC",
+    }),
+  ];
+  return nodes.find((n) => n.id === node)?.action?.does;
+};
+
+/** What Windows did with a press of that button: the setup page it opens, or what it started. */
+const pressOnWindows = async (does: OverviewAction) => {
+  const started: string[] = [];
+  const pressed = await overviewActions({
+    onMutate: undefined,
+    // The supervisor starts only a part it runs.
+    retry: (part) => {
+      started.push(part);
+      return Promise.resolve(SUPERVISED.includes(part));
+    },
+    run: (args) => {
+      started.push(args.join(" "));
+      return Promise.resolve({ code: 0 });
+    },
+    whatsapp: {
+      command: (command) => {
+        started.push(`whatsapp ${command}`);
+        return Promise.resolve(true);
+      },
+      hasArchive: () => true,
+      status: () => ({ qr: undefined, state: "starting" }),
+    },
+  })(does, new AbortController().signal);
+  return { pressed, started };
+};
+const SUPERVISED = WINDOWS_HOST.supervised({
+  agentService: true,
+  canRunVoiceServer: true,
+}).map((args) => args.join(" "));
+
+test.each<
+  [string, string, Integration[], Partial<SourcesRead>, OverviewAction]
+>([
+  [
+    "a voice server that runs but doesn't answer",
+    "voice",
+    [needing("voice", "broken", { group: "voice" }), pendant("working")],
+    {},
+    { kind: "retry", part: "voice run server" },
+  ],
+  [
+    "speech to text never set up",
+    "voice",
+    [
+      needing("voice", "broken", {
+        group: "voice",
+        why: SPEECH_NEEDS_SETUP_WHY.cloudChosen,
+      }),
+      pendant("working"),
+    ],
+    {},
+    { kind: "page", page: "langs" },
+  ],
+  [
+    "an unreadable archive he hid from memory",
+    "gmail",
+    [gmail("broken")],
+    { hidden: ["gmail"] },
+    { kind: "retry", part: "archive" },
+  ],
+  [
+    "an unreadable Gmail archive, a row setup hides",
+    "gmail",
+    [{ ...gmail("broken"), isHiddenInSetup: true }],
+    {},
+    { kind: "retry", part: "archive" },
+  ],
+  [
+    "an unreadable WhatsApp archive",
+    "whatsapp",
+    [whatsapp("broken", { why: archiveWhyOf("network:whatsapp") })],
+    { bridges: { checking: [], down: ["whatsapp"] } },
+    { kind: "retry", part: "archive" },
+  ],
+  [
+    "WhatsApp's connection down",
+    "whatsapp",
+    [whatsapp("broken")],
+    { bridges: { checking: [], down: ["whatsapp"] } },
+    { kind: "retry", part: "whatsapp" },
+  ],
+  [
+    "WhatsApp signed out",
+    "whatsapp",
+    [
+      whatsapp("waiting_on_user", {
+        requirements: [{ done: false, kind: "sign_in", with: "network" }],
+      }),
+    ],
+    {},
+    { account: null, kind: "sign_in", with: "whatsapp" },
+  ],
+  [
+    "Google signed out",
+    "gmail",
+    [needing("google", "waiting_on_user"), gmail("working")],
+    {
+      google: {
+        accounts: [{ address: "me@example.com", valid: false }],
+        short: [],
+      },
+    },
+    { account: "me@example.com", kind: "sign_in", with: "google" },
+  ],
+  [
+    "the AI's missing key",
+    "ai",
+    [
+      needing("ai", "waiting_on_user", {
+        group: "ai",
+        requirements: [
+          { done: false, kind: "key", name: "API key", opens: "" },
+        ],
+      }),
+    ],
+    {},
+    { kind: "page", page: "ai" },
+  ],
+  [
+    "the AI signed out",
+    "ai",
+    [
+      needing("ai", "waiting_on_user", {
+        group: "ai",
+        requirements: [{ done: false, kind: "sign_in", with: "claude" }],
+      }),
+    ],
+    {},
+    { kind: "page", page: "ai" },
+  ],
+])(
+  "%s: its row opens Life's window, which fixes it",
+  async (_, node, list, own, fix) => {
+    expect(trayRowsOf(list)[0]?.opensLife).toBe(true);
+    expect(fixInWindow(node, list, own)).toEqual(fix);
+    const { pressed, started } = await pressOnWindows(fix);
+    expect(pressed.why).toBeUndefined();
+    expect(pressed.page !== undefined || started.length > 0).toBe(true);
+  }
+);
+
+test("a row Life's window can't fix opens nothing, nor does one that works", () => {
+  const opens = (...list: Integration[]) => trayRowsOf(list)[0]?.opensLife;
+  const health = needing("source:apple-health", "broken", {
+    isHiddenInSetup: true,
+    source: "apple-health",
+  });
+  const phoneSilent = { ...pendant("broken"), why: PHONE_SILENT_WHY };
+  expect(opens(needing("payments", "broken", { isHiddenInSetup: true }))).toBe(
+    undefined
+  );
+  expect(opens(needing("source:git", "broken", { source: "git" }))).toBe(
+    undefined
+  );
+  expect(opens(health)).toBeUndefined();
+  expect(opens(phoneSilent)).toBeUndefined();
+  expect(fixInWindow("voice", [phoneSilent])).toBeUndefined();
+  // Google for the calendar alone: the window shows Google only on its Gmail.
+  expect(opens(needing("google", "waiting_on_user"), gmail("off"))).toBe(
+    undefined
+  );
+  // Life checks Google's permissions again by itself.
+  expect(
+    opens(
+      needing("google", "waiting_on_user", { why: GOOGLE_UNCHECKED_WHY }),
+      gmail("working")
+    )
+  ).toBeUndefined();
+  expect(opens(whatsapp("working"))).toBeUndefined();
+  expect(opens(needing("ai", "connecting"))).toBeUndefined();
+  const script = readFileSync(join(import.meta.dir, "tray.ps1"), "utf-8");
+  expect(script).toContain("elseif (Prop $row 'opensLife')");
+});
+
 test("the icon carries the flag's dot while anything is broken, even one that is off", () => {
   const working = [integration({ name: "Google", state: "working" })];
   expect(trayMenuOf(working).broken).toBe(false);
@@ -91,7 +347,7 @@ test("the icon carries the flag's dot while anything is broken, even one that is
   expect(trayMenuOf(broken)).toEqual({
     broken: true,
     rows: [
-      { dot: "broken", line: "Not answering", text: "Voice" },
+      { dot: "broken", line: "Not answering", opensLife: true, text: "Voice" },
       { dot: "ok", text: "Google" },
     ],
   });

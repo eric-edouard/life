@@ -250,6 +250,7 @@ describe("runMatterArrival (appointment shell)", () => {
           projects: () => Promise.resolve([]),
           search: (req) => Promise.resolve(unavailable(req)),
           source: () => Promise.resolve(undefined),
+          turnsNear: () => Promise.resolve([]),
           unit: (req) => Promise.resolve(unavailable(req)),
         },
         seenPath,
@@ -516,6 +517,7 @@ const stubReaders: ObserverReaders = {
   projects: () => Promise.resolve([]),
   search: unavailableNow,
   source: () => Promise.resolve(undefined),
+  turnsNear: () => Promise.resolve([]),
   unit: unavailableNow,
 };
 const OLD_AT = "2026-06-01T10:00:00.000Z";

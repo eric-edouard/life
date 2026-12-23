@@ -230,7 +230,7 @@ named: its send goes only while that answer stands and the stored draft still ha
 
 - Facts are read by episode (`episodes.ts`, then `extract.ts` over its unread units); a grown chat for its new lines
   (`Extracted.lines`), earlier facts a reading to correct, never evidence.
-- A matter's quote is someone's own words (a message, a voice turn, a unit's lines). Life's summaries (an episode's, an
+- A matter's quote is someone's own words (a message, a voice turn, a unit's lines). A quote its cited turn does not hold is stored under the turns beside it that do, each with its own words (`citeTurnsNear`). Life's summaries (an episode's, an
   observation's text) may prove a source was read now, never stand as a quote: a quote found only there is dropped and
   the source rests on its record by id (`withoutLifeQuotes`, `matter-reread.ts`). Life's readings (an episode, an
   appointment, a fact's text, a page) never stand alone: every matter write rests on at least one raw source, someone's

@@ -200,7 +200,7 @@ export interface StartupSetupState {
   started: boolean;
 }
 
-/** Which setup step (if any) should open automatically on startup from minimal authoritative local state. Pure. */
+/** The setup step still his to finish, if any, from minimal authoritative local state. Pure. */
 export function startupPageOf(
   state: StartupSetupState
 ): { open: false } | { open: true; step: string | undefined } {
@@ -247,7 +247,6 @@ export function startupSetupOpenerOf(deps: {
   onError?: (error: unknown) => void;
   onOpened?: () => void;
   open: (step?: string) => Promise<boolean>;
-  readSpeechRecheck?: () => boolean;
   readState: () => Promise<StartupSetupState> | StartupSetupState;
 }) {
   let status: "failed" | "opening" | "pending" | "settled" = "pending";
@@ -257,7 +256,8 @@ export function startupSetupOpenerOf(deps: {
     if (status !== "pending") {
       return "already_handled";
     }
-    const decision = startupPageOf(state);
+    // Life checks a saved speech model itself, and opens the page if that fails (`speech-installation.ts`).
+    const decision = startupPageOf({ ...state, needsSpeechRecheck: false });
     if (!decision.open) {
       status = "settled";
       return "skipped";
@@ -308,20 +308,9 @@ export function startupSetupOpenerOf(deps: {
       if (status !== "pending") {
         return "already_handled";
       }
-      let needsSpeechRecheck = false;
-      if (answer.started) {
-        try {
-          needsSpeechRecheck =
-            deps.readSpeechRecheck?.() ??
-            (usesLocalSpeech(settings().voice?.transcriber) &&
-              speechToRecheck() !== undefined);
-        } catch {
-          needsSpeechRecheck = false;
-        }
-      }
       return await apply({
         isBackupKeyUnsaved: answer.backupKeyUnsaved === true,
-        needsSpeechRecheck,
+        needsSpeechRecheck: false,
         phonePaired: answer.phonePaired,
         started: answer.started,
       });
@@ -385,7 +374,8 @@ function writeTrayFiles() {
 }
 
 /** Pairing and agent accounts have their own pages, even before setup finishes; Set up Life resumes setup where a start
- * would open it (`startupPageOf`), and shows the closing screen once nothing is left. */
+ * would open it (`startupPageOf`), or on a saved speech model's check, and shows the closing screen once nothing is
+ * left. */
 export function trayStepOf(
   click: Exclude<TrayClick, "open-life" | "quit">,
   readState: () => StartupSetupState = readStartupSetupState
@@ -659,7 +649,7 @@ export async function superviseCommand(): Promise<number> {
     app: () => {
       const answer = appAnswer();
       if (answer.started) {
-        page.keepRecognition();
+        page.keepSpeech();
       }
       return Promise.resolve(answer);
     },

@@ -30,6 +30,8 @@ import { voiceDbOf } from "@life/server/src/test-data/voice-store-test-db";
 import { openStore } from "@life/server/src/voice-server/voice-store";
 import { z } from "zod";
 
+import { connect, migrateDb } from "../../packages/voice-db/src";
+import { transcripts } from "../../packages/voice-db/src/schema";
 import { rollbackInputs } from "../packaging/rollback-shape";
 import { testWorkspace } from "../shared/test-workspace";
 
@@ -390,6 +392,29 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
     expect(mutatedProblem).toContain(".claude/rules/memory.md");
   });
 
+  test("settings.json as v0.12's init wrote it upgrades to the current schema", () => {
+    using dir = testWorkspace();
+    const path = join(dir.path, "settings.json");
+    const frozen = {
+      agentReportSenders: [],
+      agentService: { runtimes: {} },
+      budget: { monthlyUsd: 20 },
+      engine: "codex",
+      memoryLanguage: "English",
+      messaging: { agentReplies: false, readReceipts: {}, typing: {} },
+      sources: ["told-life", "agent"],
+    };
+    writeFileSync(path, JSON.stringify(frozen));
+    expect(() => readSettings(path)).toThrow();
+    expect(migrateSettingsFile(path, dir.path).changed).toBe(true);
+    expect(readSettings(path)).toEqual(
+      Settings.parse({
+        ...frozen,
+        agentService: { defaultSelection: { instanceId: "codex" } },
+      })
+    );
+  });
+
   test("frozen v0.14 watch/voice.sqlite v1 refolds cleanly while preserving Life-owned seen_at and marks", () => {
     using dir = testWorkspace();
     const voicePath = join(dir.path, "voice.sqlite");
@@ -416,6 +441,27 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
     } finally {
       db.close();
     }
+  });
+
+  test("a transcript as v0.10's voice server stored it, plain JSON, reads after the archive's migration", () => {
+    const db = connect(":memory:");
+    migrateDb(db);
+    db.$client.run("pragma foreign_keys = off");
+    const parsed = { languageCode: "en", turns: [], words: [] };
+    const raw = { text: "Hello from v0.10." };
+    db.$client.run(
+      "insert into transcripts (job_id, language_code, parsed, parser_version, raw, created_at) values ('sample', 'en', ?, 1, ?, 1000)",
+      [JSON.stringify(parsed), JSON.stringify(raw)]
+    );
+    const read = (): unknown =>
+      db
+        .select({ parsed: transcripts.parsed, raw: transcripts.raw })
+        .from(transcripts)
+        .all();
+    expect(read).toThrow();
+    migrateDb(db);
+    expect(read()).toEqual([{ parsed, raw }]);
+    db.$client.close(true);
   });
 
   test("stale derived index.sqlite (old PRAGMA user_version) auto-rebuilds cleanly to MEMORY_STORE_VERSION", () => {

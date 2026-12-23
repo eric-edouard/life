@@ -1,7 +1,12 @@
+import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { eq } from "drizzle-orm";
 
+import type { OldTranscripts } from "./index";
 import { connect, migrateDb } from "./index";
 import { transcriptionJobs, transcripts } from "./schema";
 
@@ -117,5 +122,90 @@ test("transcripts store zstd BLOBs and round-trip through Drizzle select, query 
     expect(afterUpdate?.parsed).toEqual(updated);
   } finally {
     db.$client.close(true);
+  }
+});
+
+test("plain-text transcripts of v0.10 and older are compressed once, after one snapshot, and read back whole", () => {
+  const dir = mkdtempSync(join(tmpdir(), "voice-plain-"));
+  const file = join(dir, "archive.sqlite");
+  const snapshots = () =>
+    readdirSync(dir).filter((f) =>
+      f.startsWith("archive.before-zstd-transcripts.")
+    );
+  const ids = Array.from(
+    { length: 75 },
+    (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`
+  );
+  try {
+    const old = connect(file);
+    migrateDb(old);
+    expect(snapshots()).toEqual([]);
+    for (const id of ids) {
+      old
+        .insert(transcriptionJobs)
+        .values({
+          audioSha256: `sha-${id}`,
+          billableSeconds: 30,
+          id,
+          preparedDurationSeconds: 30,
+          settings: { keyterms: [], languageCode: "en", numSpeakers: null },
+          settingsHash: `hash-${id}`,
+          state: "completed",
+        })
+        .run();
+      old.$client
+        .query(
+          "insert into transcripts (job_id, language_code, parsed, parser_version, raw, created_at) values (?, 'en', ?, 1, ?, 1000)"
+        )
+        .run(id, JSON.stringify(SAMPLE_PARSED), JSON.stringify(SAMPLE_RAW));
+    }
+    old.$client.close(true);
+
+    const db = connect(file);
+    try {
+      // No room for the snapshot (a folder stands where it is copied): the server starts, and nothing is converted.
+      const taken = join(dir, "archive.before-zstd-transcripts.partial");
+      mkdirSync(join(taken, "x"), { recursive: true });
+      const steps: string[] = [];
+      const tell = (step: OldTranscripts) => {
+        steps.push(step.state);
+      };
+      migrateDb(db, tell);
+      expect(steps).toEqual(["started", "skipped"]);
+      expect(
+        db.$client
+          .query(
+            "select count(*) as n from transcripts where typeof(raw) = 'text'"
+          )
+          .get()
+      ).toEqual({ n: 75 });
+      rmSync(taken, { force: true, recursive: true });
+
+      migrateDb(db, tell);
+      migrateDb(db, tell);
+      expect(steps.slice(2)).toEqual(["started", "done"]);
+      const rows = db.select().from(transcripts).all();
+      expect(rows.map((row) => row.jobId).toSorted()).toEqual(ids);
+      for (const row of rows) {
+        expect(row.parsed).toEqual(SAMPLE_PARSED);
+        expect(row.raw).toEqual(SAMPLE_RAW);
+      }
+    } finally {
+      db.$client.close(true);
+    }
+    expect(snapshots()).toHaveLength(1);
+    const kept = new Database(join(dir, snapshots()[0] ?? ""), {
+      readonly: true,
+    });
+    expect(
+      kept
+        .query(
+          "select count(*) as n from transcripts where typeof(raw) = 'text'"
+        )
+        .get()
+    ).toEqual({ n: 75 });
+    kept.close(true);
+  } finally {
+    rmSync(dir, { force: true, recursive: true });
   }
 });
