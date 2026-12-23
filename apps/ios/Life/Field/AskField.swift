@@ -13,9 +13,9 @@ extension EnvironmentValues {
 
 struct FillAsk {
     let fill: @MainActor (String) -> Void
-    /// His next words reply to this answer, with the picture of its visual he replied to; the words already in the field
-    /// stay.
-    let reply: @MainActor (ThreadEntry, AskAttachment?) -> Void
+    /// His next words reply to this answer, with the picture of its visual he replied to, made at his tap; the words
+    /// already in the field stay.
+    let reply: @MainActor (ThreadEntry, (@MainActor () async throws -> AskAttachment)?) async -> Void
     /// His next words answer that question of the answer.
     let answer: @MainActor (ThreadEntry, Int) -> Void
     @MainActor func callAsFunction(_ words: String) { fill(words) }

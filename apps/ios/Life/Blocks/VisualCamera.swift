@@ -13,10 +13,9 @@ final class VisualCamera {
     /// On the page's own colour with room around it: the visual itself is see-through, and its words would vanish on
     /// another app's background.
     /// ponytail: a visual wider than the screen or past `RichVisualWebKit.maxHeight` gives the part in view.
-    func picture() async -> UIImage? {
-        guard phase == .ready, let webView, let drawn = try? await webView.takeSnapshot(configuration: nil) else {
-            return nil
-        }
+    func picture() async throws -> UIImage {
+        guard phase == .ready, let webView else { throw CocoaError(.fileReadUnknown) }
+        let drawn = try await webView.takeSnapshot(configuration: nil)
         let traits = webView.traitCollection
         let format = UIGraphicsImageRendererFormat(for: traits)
         format.opaque = true
@@ -30,6 +29,13 @@ final class VisualCamera {
     }
 }
 
+extension VisualCamera {
+    func png() async throws -> Data {
+        guard let png = try await picture().pngData() else { throw CocoaError(.fileReadUnknown) }
+        return png
+    }
+}
+
 /// What the share sheet takes of a visual: its picture, made only once he picks where it goes.
 struct VisualPicture: Transferable {
     let camera: VisualCamera
@@ -37,8 +43,7 @@ struct VisualPicture: Transferable {
 
     static var transferRepresentation: some TransferRepresentation {
         DataRepresentation(exportedContentType: .png) { visual in
-            guard let png = await visual.camera.picture()?.pngData() else { throw CocoaError(.fileReadUnknown) }
-            return png
+            try await visual.camera.png()
         }
         .suggestedFileName { "\($0.name).png" }
     }

@@ -6,74 +6,100 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 extension EnvironmentValues {
-    /// The settled answer being drawn: a visual in it draws its own Copy, Reply and Share.
-    @Entry var settledAnswer: ThreadEntry?
+    /// Set in an answer whose visuals draw their own Copy, Reply and Share.
+    @Entry var visualActions: VisualActions?
+}
+
+/// What a visual's row acts for: its room is kept while Life still writes, its marks wait for the settled entry.
+struct VisualActions {
+    let entry: ThreadEntry?
+}
+
+/// How many of an answer's visuals could not be drawn and show their words instead.
+private struct FailedVisuals: PreferenceKey {
+    static let defaultValue = 0
+    static func reduce(value: inout Int, nextValue: () -> Int) { value += nextValue() }
+}
+
+extension Toast {
+    static func noPicture(_ error: any Error) -> Toast {
+        Toast(
+            mark: .alert, title: "Couldn’t make the picture",
+            detail: error.isOutOfSpace ? PhoneCopy.phoneIsFull : nil)
+    }
 }
 
 /// An answer with its quiet Copy, Reply and Share under it, as one block: the thread keeps its own gaps. An answer with
-/// a visual has them under the visual instead, for its picture (`VisualWithActions`).
+/// a visual has them under the visual instead, for its picture (`VisualWithActions`); one with none that could be drawn is
+/// all words again, so the row is here, once.
 struct AnswerWithActions<Answer: View>: View {
     /// The settled entry; nil while Life still writes, so the row waits for the whole answer.
     let entry: ThreadEntry?
     /// What the answer shows; one that shows nothing has nothing to copy or reply to.
     let parts: [AnswerPart]
     @ViewBuilder let answer: Answer
+    @State private var failedVisuals = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-            answer.environment(\.settledAnswer, entry)
-            if let entry, !parts.isEmpty, !parts.contains(where: \.isVisual) {
+            answer
+                .environment(\.visualActions, VisualActions(entry: entry))
+                .onPreferenceChange(FailedVisuals.self) { failedVisuals = $0 }
+            if let entry, !parts.isEmpty, failedVisuals >= parts.count(where: \.isVisual) {
                 WordsActions(entry: entry, parts: parts).appears(Motion.fade)
             }
         }
     }
 }
 
-/// A visual with Copy, Reply and Share for its picture under it. One that could not be drawn shows its words, so the
-/// row is the words'.
+/// A visual with Copy, Reply and Share for its picture under it. One that could not be drawn shows its words and has none.
 struct VisualWithActions: View {
     let state: VisualSlotState
     @State private var camera = VisualCamera()
-    @Environment(\.settledAnswer) private var entry
+    @Environment(\.visualActions) private var actions
     @Environment(\.fillAsk) private var fillAsk
+    @Environment(Toasts.self) private var toasts: Toasts?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             RichVisualView(state: state, camera: camera)
-            if let entry, let visual = state.visual {
-                if camera.phase == .failed {
-                    WordsActions(entry: entry, parts: AnswerPart.parts(of: entry.answer ?? ""))
-                } else {
-                    pictureActions(entry, name: (visual.title ?? "Life").replacing("/", with: "-"))
-                        // Its room is there from the start: nothing moves once the visual is drawn.
-                        .opacity(camera.phase == .ready ? 1 : 0)
-                        .disabled(camera.phase != .ready)
-                        .motion(Motion.standard, value: camera.phase)
-                }
+            if let actions, camera.phase != .failed {
+                let isReady = camera.phase == .ready && actions.entry != nil
+                pictureActions(actions.entry, name: (state.visual?.title ?? "Life").replacing("/", with: "-"))
+                    // Its room is there from the start: nothing moves once the visual is drawn or the answer settles.
+                    .opacity(isReady ? 1 : 0)
+                    .disabled(!isReady)
+                    .accessibilityHidden(!isReady)
+                    .motion(Motion.standard, value: isReady)
             }
         }
+        .preference(key: FailedVisuals.self, value: camera.phase == .failed ? 1 : 0)
     }
 
-    private func pictureActions(_ entry: ThreadEntry, name: String) -> some View {
+    private func pictureActions(_ entry: ThreadEntry?, name: String) -> some View {
         let picture = VisualPicture(camera: camera, name: name)
         return ActionRow(
             what: "picture",
             copy: {
-                guard let png = await camera.picture()?.pngData() else { return false }
-                UIPasteboard.general.setData(png, forPasteboardType: UTType.png.identifier)
-                return true
+                do {
+                    UIPasteboard.general.setData(try await camera.png(), forPasteboardType: UTType.png.identifier)
+                    return true
+                } catch {
+                    toasts?.post(.noPicture(error), about: .notice("visualPicture"), stay: .seconds(5))
+                    return false
+                }
             },
             reply: fillAsk.flatMap { fillAsk in
-                entry.entry == nil ? nil : { fillAsk.reply(entry, await attachment(name)) }
+                guard let entry, entry.entry != nil else { return nil }
+                return {
+                    await fillAsk.reply(entry) {
+                        try await AskAttachment.photo(try await camera.picture(), named: "\(name).jpg")
+                    }
+                }
             }
         ) { label in
             ShareLink(item: picture, preview: SharePreview(name, image: picture)) { label }
         }
-    }
-
-    private func attachment(_ name: String) async -> AskAttachment? {
-        guard let picture = await camera.picture() else { return nil }
-        return try? await AskAttachment.photo(picture, named: "\(name).jpg")
     }
 }
 
@@ -118,7 +144,7 @@ private struct WordsActions: View {
                 }
             },
             // Life knows an answer by its entry: one it has not numbered yet can't be named.
-            reply: fillAsk.flatMap { fillAsk in entry.entry == nil ? nil : { fillAsk.reply(entry, nil) } }
+            reply: fillAsk.flatMap { fillAsk in entry.entry == nil ? nil : { await fillAsk.reply(entry, nil) } }
         ) { label in
             if let words { ShareLink(item: words) { label } }
         }
@@ -172,11 +198,12 @@ private struct ActionRow<Share: View>: View {
         }
     }
 
-    /// One at a time: a second tap while a picture is made does nothing.
+    /// One at a time: a second tap while a picture is made does nothing. It begins within the tap, so what it reads then
+    /// (which computer is paired) is what he tapped on.
     private func run(_ act: @escaping () async -> Void) {
         guard !isBusy else { return }
         isBusy = true
-        Task {
+        Task.immediate {
             await act()
             isBusy = false
         }

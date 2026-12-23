@@ -39,6 +39,30 @@ import XCTest
         XCTAssertEqual(ask?["about"] as? String, "Reply to #2 · Ask: When is the dentist? · Life: An answer.")
     }
 
+    /// A late reply is no turn of its own, and is replied to like any answer.
+    internal func testALateReplyIsRepliedTo() {
+        launch("LongAnswer")
+        let origin: XCUIElement = app.buttons["When does the lake house open?"].firstMatch
+        appears(origin, "the late reply, under the question it answers")
+        Thread.sleep(forTimeInterval: 1)
+        let replies: [XCUIElement] = app.buttons.matching(identifier: "thread.answer.reply").allElementsBoundByIndex
+        guard let reply = replies.first(where: { $0.frame.minY > origin.frame.maxY }) else {
+            return XCTFail("no Reply under the late reply")
+        }
+        tapAtRest(reply)
+        appears(app.staticTexts["Replying to Life"], "the composer's reply bar")
+    }
+
+    /// Each visual has its own row, and the words none.
+    internal func testTwoVisualsHaveARowEach() {
+        launch("TwoVisuals")
+        askLife("How did the watch repair go?")
+        let copies: XCUIElementQuery = app.buttons.matching(NSPredicate(format: "label == 'Copy the picture'"))
+        poll("a row under each visual") { copies.count == 2 && copies.allElementsBoundByIndex.allSatisfy(\.isEnabled) }
+        XCTAssertFalse(app.buttons["Copy the answer"].exists, "none for the words")
+        photograph("two visuals")
+    }
+
     internal func testAVisualIsCopiedSharedAndRepliedToAsItsPictureDark() { visualAsItsPicture(in: .dark) }
     internal func testAVisualIsCopiedSharedAndRepliedToAsItsPictureLight() { visualAsItsPicture(in: .light) }
 
