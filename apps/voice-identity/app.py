@@ -22,6 +22,8 @@ POST /dictate       body: one composer dictation's audio, as above. Header X-Ide
                   /embed-ranges work: previews run Parakeet Ultra alone; finals add VoxLingua107's top code for
                   each phrase (no Nemotron diarization). Of a resumable recording only the
                   words settled so far and a digest of their audio wait in memory, about a minute at most, never audio.
+POST /warm          no body. Header X-Identity-Secret. Loads every model /transcribe and /embed-ranges use that an idle
+              stretch unloaded, on the handler thread, and hears nothing. -> {ok: true} once they are loaded
 GET /owner-voice and POST /owner-voice: authenticated speaker pin and single-speaker setup embedding.
 GET  /health  -> {ok: true}
 
@@ -43,7 +45,7 @@ LIFE_SPEECH_MODEL (onnx only) chooses the recognition model: "ultra" (Parakeet U
 The speaker, language and turn models are shared by every choice; the answers' shape never changes.
 
 LIFE_SPEECH_MODE=recognition runs voice recognition alone, for a computer whose transcription is in the cloud: every
-command below handles only the speaker model, and what needs another model (/transcribe, /dictate and
+command below handles only the speaker model, and what needs another model (/transcribe, /dictate, /warm and
 POST /owner-voice, whose one-speaker check is Nemotron's) answers 409. Unset runs everything.
 
   python app.py download   fetch the pinned models into MODEL_DIR (once; the server's volume)
@@ -475,6 +477,12 @@ class Models:
     @property
     def parakeet(self):
         return self._get("parakeet")
+
+    def warm(self):
+        """Loads what an idle stretch unloaded, one model at a time under its own lock alone: a dictation meanwhile waits
+        at most for a model it needs itself. Parakeet first: the live words need it soonest."""
+        for name in ("parakeet", "nemotron", "speaker", "voxlingua"):
+            self._get(name)
 
     def loaded_names(self) -> set[str]:
         return set(self._slots)
@@ -1230,7 +1238,7 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(404, {"error": "not found"})
 
     def do_POST(self):
-        if self.path not in ("/embed-ranges", "/transcribe", "/dictate", "/owner-voice"):
+        if self.path not in ("/embed-ranges", "/transcribe", "/dictate", "/owner-voice", "/warm"):
             return self.reply(404, {"error": "not found"})
         given = self.headers.get("X-Identity-Secret", "").encode()
         if not hmac.compare_digest(given, self.secret):
@@ -1252,6 +1260,14 @@ class Handler(BaseHTTPRequestHandler):
         if not TRANSCRIBES and self.path != "/embed-ranges":
             return self.reply(409, {"error": "this service only recognizes voices"})
         try:
+            if self.path == "/warm":
+                if self.models is None:
+                    return self.reply(503, {"error": "busy"}, {"Retry-After": RETRY_AFTER})
+                try:
+                    self.models.warm()
+                except Exception as error:
+                    return self.reply(500, {"error": type(error).__name__})
+                return self.reply(200, {"ok": True})
             if self.path == "/dictate":
                 samples = read_audio(body)
                 if self.models is None:

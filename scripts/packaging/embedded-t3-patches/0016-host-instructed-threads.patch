@@ -1,5 +1,5 @@
 diff --git a/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.test.ts b/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.test.ts
-index 23ca8b182..9aed4e016 100644
+index 23ca8b182..42dbf874a 100644
 --- a/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.test.ts
 +++ b/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.test.ts
 @@ -728,6 +728,32 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
@@ -35,50 +35,196 @@ index 23ca8b182..9aed4e016 100644
    it("adds host instructions to a prompt only when they differ from what the session last received", async () => {
      // A fresh session's system prompt carried rev 1.
      const delivered = new Map([["thread-a", "rev 1"]]);
+@@ -777,11 +803,51 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
+       nativeThreadId: "native-host-hook",
+       resume: true,
+       cwd: "/workspace",
+-      onUserPromptSubmit: hook,
++      onUserPromptSubmit: [hook],
+     });
+     assert.strictEqual(options.hooks?.UserPromptSubmit?.[0]?.hooks[0], hook);
+   });
+ 
++  it("splits long host instructions so no hook passes Claude Code's 10,000 characters", async () => {
++    let text = "Règle: 規則は守る。\n".repeat(900);
++    const delivered = new Map<string, string>();
++    const hooks = [0, 1, 2, 3, 4, 5, 6, 7].map((part) =>
++      ClaudeAdapter.hostInstructionsHook(
++        {
++          threadId: "thread-a",
++          get now() {
++            return text;
++          },
++        },
++        delivered,
++        part,
++      ),
++    );
++    const say = async () =>
++      (
++        await Promise.all(
++          hooks.map((hook) =>
++            hook({} as never, undefined, { signal: new AbortController().signal }),
++          ),
++        )
++      ).flatMap((out) => {
++        const said = (out as { hookSpecificOutput?: { additionalContext: string } })
++          .hookSpecificOutput?.additionalContext;
++        return said === undefined ? [] : [said];
++      });
++    const parts = await say();
++    assert.isAbove(parts.length, 1);
++    for (const part of parts) assert.isBelow(part.length, 10_000);
++    assert.include(parts[1], `Part 2 of ${parts.length}.`);
++    assert.strictEqual(parts.map((p) => p.slice(p.indexOf("\n\n") + 2)).join(""), text);
++    assert.deepEqual(await say(), []);
++    // Past what the hooks carry, the last one holds the rest: nothing is dropped unsaid.
++    text = "x".repeat(100_000);
++    const long = await say();
++    assert.lengthOf(long, hooks.length);
++    assert.strictEqual(long.map((p) => p.slice(p.indexOf("\n\n") + 2)).join(""), text);
++  });
++
+   it("makes a resumed Claude session wait for its MCP servers before the first request", () => {
+     const appThread = {
+       lineage: {
 diff --git a/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts b/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts
-index c6e9323a9..fe3ff85ff 100644
+index c6e9323a9..24493bb8e 100644
 --- a/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts
 +++ b/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts
-@@ -2716,6 +2716,9 @@ const HOST_INSTRUCTIONS_REVISED_HEADER =
+@@ -15,6 +15,7 @@ import {
+   formatSearchToolLabel,
+ } from "@t3tools/shared/toolActivity";
+ import { field, text } from "../unknownField.ts";
++import { splitUtf8 } from "../HostThreadInstructions.ts";
+ import { shouldPrepareBackgroundCompaction } from "../BackgroundCompaction.ts";
+ import { mergeWorkflowAgentMetadata, type WorkflowAgentMetadata } from "../workflowAgentAnswers.ts";
+ import {
+@@ -2716,25 +2717,61 @@ const HOST_INSTRUCTIONS_REVISED_HEADER =
   */
  export const deliveredHostInstructions = new Map<string, string>();
  
 +/** Per thread, its current turn's host instructions: a live query outlives the turn that opened it. */
 +const currentHostInstructions = new Map<string, string | undefined>();
 +
++/** Claude Code cuts a hook's context over 10,000 characters to a preview and a file's path; the header needs room too. */
++const HOST_INSTRUCTIONS_PART_BYTES = 9000;
++/** shortcut: 72,000 bytes arrive whole and the last part takes the rest, raise when a host's instructions near that. */
++const HOST_INSTRUCTIONS_PARTS = Array.from({ length: 8 }, (_, part) => part);
++
++const deliveredKeyOf = (threadId: string, part: number) =>
++  part === 0 ? threadId : `${threadId}#${part}`;
++
++/** Notes `text` as what the thread's session holds, or with none that it may hold nothing. */
++const noteDeliveredHostInstructions = (threadId: string, text?: string) => {
++  for (const part of HOST_INSTRUCTIONS_PARTS) {
++    const key = deliveredKeyOf(threadId, part);
++    if (text === undefined) {
++      deliveredHostInstructions.delete(key);
++    } else {
++      deliveredHostInstructions.set(key, text);
++    }
++  }
++};
++
  /**
   * Claude Code keeps a session's first system prompt when it resumes, so host instructions go
-  * with a prompt once they differ from what the session last received.
-@@ -3003,7 +3006,9 @@ export function makeClaudeQueryOptions(input: {
+- * with a prompt once they differ from what the session last received.
++ * with a prompt once they differ from what the session last received. One hook gives one `part`:
++ * Claude Code runs them side by side, so each keeps what it delivered itself.
+  */
+ export const hostInstructionsHook =
+   (
+     state: { readonly threadId: string; readonly now?: string | undefined },
+     delivered: Map<string, string> = deliveredHostInstructions,
++    part = 0,
+   ): HookCallback =>
+   () => {
+     const now = state.now;
+-    if (now === undefined || delivered.get(state.threadId) === now) {
++    const key = deliveredKeyOf(state.threadId, part);
++    if (now === undefined || delivered.get(key) === now) {
+       return Promise.resolve({});
+     }
+-    delivered.set(state.threadId, now);
++    delivered.set(key, now);
++    const parts = splitUtf8(now, HOST_INSTRUCTIONS_PART_BYTES);
++    const isLast = part === HOST_INSTRUCTIONS_PARTS.length - 1;
++    const text = isLast ? parts.slice(part).join("") : (parts[part] ?? "");
++    if (text === "") {
++      return Promise.resolve({});
++    }
++    const label =
++      parts.length === 1
++        ? ""
++        : ` Part ${part + 1} of ${Math.min(parts.length, HOST_INSTRUCTIONS_PARTS.length)}.`;
+     return Promise.resolve({
+       hookSpecificOutput: {
+         hookEventName: "UserPromptSubmit" as const,
+-        additionalContext: `${HOST_INSTRUCTIONS_REVISED_HEADER}\n\n${now}`,
++        additionalContext: `${HOST_INSTRUCTIONS_REVISED_HEADER}${label}\n\n${text}`,
+       },
+     });
+   };
+@@ -2828,8 +2865,8 @@ export function makeClaudeQueryOptions(input: {
+   readonly onUserDialog?: ClaudeQueryOptions["onUserDialog"];
+   readonly onElicitation?: ClaudeQueryOptions["onElicitation"];
+   readonly onStop?: HookCallback;
+-  /** Adds the hosting app's current instructions for this thread to each prompt (see hostInstructionsHook). */
+-  readonly onUserPromptSubmit?: HookCallback;
++  /** Add the hosting app's current instructions for this thread to each prompt (see hostInstructionsHook). */
++  readonly onUserPromptSubmit?: HookCallback[];
+   /** The settings' tool hooks around every tool call, subagents' included (see toolHookCallback). */
+   readonly onPreToolUse?: HookCallback;
+   readonly onPostToolUse?: HookCallback;
+@@ -3003,15 +3040,17 @@ export function makeClaudeQueryOptions(input: {
          }) +
            (input.mcpServers?.[CLAUDE_T3_MCP_SERVER] === undefined
              ? ""
 -            : t3CodeOrchestrationInstructions({
+-                widgetRouting: input.homeWidgetsAvailable === true,
+-              }) +
+-              CLAUDE_BACKGROUND_WAIT_INSTRUCTIONS +
+-              CLAUDE_SEND_TO_USER_INSTRUCTIONS +
+-              (browserInstructions ? `\n${CLAUDE_BROWSER_INSTRUCTIONS}\n` : "") +
+-              (deviceInstructions
+-                ? `\n${T3_CODE_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH}\n`
+-                : "")),
 +            : input.hostInstructions !== undefined
 +              ? t3CodeOrchestrationInstructions({ delegationOnly: true })
 +              : t3CodeOrchestrationInstructions({
-                 widgetRouting: input.homeWidgetsAvailable === true,
-               }) +
-               CLAUDE_BACKGROUND_WAIT_INSTRUCTIONS +
-@@ -3032,7 +3037,7 @@ export function makeClaudeQueryOptions(input: {
++                  widgetRouting: input.homeWidgetsAvailable === true,
++                }) +
++                CLAUDE_BACKGROUND_WAIT_INSTRUCTIONS +
++                CLAUDE_SEND_TO_USER_INSTRUCTIONS +
++                (browserInstructions ? `\n${CLAUDE_BROWSER_INSTRUCTIONS}\n` : "") +
++                (deviceInstructions
++                  ? `\n${T3_CODE_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH}\n`
++                  : "")),
+         ...launchAppendSystemPrompt,
+       ].join("\n\n"),
+     },
+@@ -3031,8 +3070,8 @@ export function makeClaudeQueryOptions(input: {
+               : { PostToolUse: [{ hooks: [input.onPostToolUse] }] }),
              ...(input.onUserPromptSubmit === undefined
                ? {}
-               : { UserPromptSubmit: [{ hooks: [input.onUserPromptSubmit] }] }),
+-              : { UserPromptSubmit: [{ hooks: [input.onUserPromptSubmit] }] }),
 -            ...(deviceInstructions || browserInstructions
++              : { UserPromptSubmit: [{ hooks: input.onUserPromptSubmit }] }),
 +            ...(input.hostInstructions === undefined && (deviceInstructions || browserInstructions)
                ? {
                    SubagentStart: [
                      {
-@@ -13270,6 +13275,8 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
+@@ -13270,6 +13309,8 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
              }
              // A failed or interrupted attempt leaves the retained context in place.
              adoptedCompactions.delete(context.nativeThreadId);
 +            // The summary may drop instructions given with a prompt: the next prompt says them again.
-+            deliveredHostInstructions.delete(context.input.threadId);
++            noteDeliveredHostInstructions(context.input.threadId);
              const budget = pdfBudgets.get(context.nativeThreadId);
              if (budget !== undefined) {
                // Aggregate persisted usage cannot identify attachments in a
-@@ -15386,10 +15393,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
+@@ -15386,10 +15427,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
            nativeThreadId: string,
            queryPolicy: Effect.Success<ReturnType<typeof queryPolicyForTurn>>,
          ) {
@@ -90,17 +236,32 @@ index c6e9323a9..fe3ff85ff 100644
            const mcpSession = yield* mcpSessions.read(turnInput.threadId);
            // Claude Code defers its goal Stop hook only for its own background tasks, so a goal
            // re-prompts in a loop while T3 work that will wake this thread is still running.
-@@ -15716,7 +15720,12 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
+@@ -15665,7 +15703,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
+             : threadSdkSettings;
+           // A fresh session's system prompt holds the instructions; a resumed one keeps its first.
+           if (!shouldResume && turnInput.hostInstructions !== undefined) {
+-            deliveredHostInstructions.set(turnInput.threadId, turnInput.hostInstructions.text);
++            noteDeliveredHostInstructions(turnInput.threadId, turnInput.hostInstructions.text);
+           }
+           const queryOptions = makeClaudeQueryOptions({
+             agentFeedback: turnInput.agentFeedback ?? "off",
+@@ -15716,7 +15754,18 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
              onUserDialog,
              onElicitation,
              onStop,
 -            onUserPromptSubmit: hostInstructionsHook(hostInstructionsState),
-+            onUserPromptSubmit: hostInstructionsHook({
-+              threadId: turnInput.threadId,
-+              get now() {
-+                return currentHostInstructions.get(turnInput.threadId);
-+              },
-+            }),
++            onUserPromptSubmit: HOST_INSTRUCTIONS_PARTS.map((part) =>
++              hostInstructionsHook(
++                {
++                  threadId: turnInput.threadId,
++                  get now() {
++                    return currentHostInstructions.get(turnInput.threadId);
++                  },
++                },
++                deliveredHostInstructions,
++                part,
++              ),
++            ),
              ...(sessionToolHooks === undefined || sessionToolHooks.length === 0
                ? {}
                : {

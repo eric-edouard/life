@@ -136,8 +136,8 @@ or unreadable one is let go of without reconnecting until the owner updates it a
 - **Holes.** Records the ring overwrote when full, or freed before the phone stored them, never come: the timeline
   breaks there. ADVANCE never crosses them.
 - **Android.** `apps/android` copies an Omi's ring the same way (clock, INFO, READ in windows from the oldest record, ADVANCE or
-  ADVANCE_ID past what it fsync'd, a new life on a new ring id) and sends each record raw to the server under its own source,
-  `android-omi`. It never subscribes to live audio. The firmware writes the ring for a connected phone that doesn't
+  ADVANCE_ID past what it fsync'd, a new life on a new ring id) and sends each record raw to the server under the Omi's own source,
+  `android-omi-<its address>`. It never subscribes to live audio. The firmware writes the ring for a connected phone that doesn't
   (`transport.c`, `pusher`, the branch for no subscription) at 3.0.23, 3.0.24 and 3.0.26, so there the link is held; at 3.0.20 and
   3.0.21 that audio is dropped, so the phone lets go between copies, and what is said during a copy is lost.
 - **INFO can be refused.** With the SD card not mounted 5 s after INFO, the firmware answers ACK status 9

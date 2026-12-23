@@ -31,10 +31,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
@@ -84,10 +86,10 @@ fun Shell(app: App, cameForward: suspend () -> Unit) {
                             app.pages.tap(tab)
                         },
                         icon = { Icon(painterResource(tab.icon), contentDescription = null) },
-                        label = { Text(tab.name) },
+                        label = { TabWords { Text(tab.name, maxLines = 1) } },
                         navigationSuiteType = type,
                         badge = if (waiting == 0) null else {
-                            { Badge(Modifier.semantics { contentDescription = "$waiting waiting on you" }) { Text("$waiting") } }
+                            { TabWords { Badge(Modifier.semantics { contentDescription = "$waiting waiting on you" }) { Text("$waiting") } } }
                         },
                     )
                 }
@@ -106,6 +108,13 @@ fun Shell(app: App, cameForward: suspend () -> Unit) {
         }
         News(app)
     }
+}
+
+/** A tab's words grow with his text size, up to what three tabs side by side can hold. */
+@Composable
+private fun TabWords(content: @Composable () -> Unit) {
+    val density = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.5f)), content)
 }
 
 private val Tab.icon
@@ -173,7 +182,8 @@ private fun opener(app: App): (String) -> Unit {
 }
 
 /** The thread read again while the app is in front: every 30 seconds, sooner after a read that failed, and at once when
- * the thread is uncovered, so an answer read behind a page counts as told now that he sees it. */
+ * the thread is uncovered, so an answer read behind a page counts as told now that he sees it, and when the phone gets
+ * another network. */
 @Composable
 private fun KeepUpToDate(app: App, life: String?, cameForward: suspend () -> Unit) {
     val owner = LocalLifecycleOwner.current
@@ -187,8 +197,10 @@ private fun KeepUpToDate(app: App, life: String?, cameForward: suspend () -> Uni
             app.readLook()
         }
     }
-    LaunchedEffect(owner, life, app.pages.isThreadOnTop) {
+    val network by app.store.network.network.collectAsStateWithLifecycle()
+    LaunchedEffect(owner, life, app.pages.isThreadOnTop, network) {
         owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            if (network == null) app.thread.lostNetwork()
             var failures = 0
             while (true) {
                 failures = if (app.thread.refresh()) 0 else failures + 1

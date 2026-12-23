@@ -69,7 +69,7 @@ object CardNotification {
 
     /** Never on a card that asks who its recipient is, nor while its draft is redone. */
     private fun sendOption(card: RequestForOwner): Option? = card.options.firstOrNull {
-        it.outgoing && it.takes == null && card.draft != null && !card.isRecipientGuessed && !card.isRedoing && card.wroteSince == null
+        it.outgoing && it.takes == null && card.draft != null && card.draft.replacesMessage == null && !card.isRecipientGuessed && !card.isRedoing && card.wroteSince == null
     }
 
     /** At most four: the main option first (never another in its place), the other one-tap ones, his own words, Later. */

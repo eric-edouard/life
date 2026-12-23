@@ -11,6 +11,7 @@ import com.ericedouard.life.addressWords
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.LifeOAuth
 import com.ericedouard.life.maclink.MacLink
+import com.ericedouard.life.toasts.Toast
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -66,9 +67,26 @@ class PairOffer(
 
     val halves = listOfNotNull(Half.Life.takeIf { link.life != null }, Half.Voice.takeIf { link.server != null })
     val isPaired get() = phase == Phase.Done && halves.all { kept[it] == true && runs[it]?.failedAt == null }
+    /** The pairing is kept, though his thread did not read. */
+    val isKept get() = phase == Phase.Done && halves.all { kept[it] == true }
     val isEncryptedLink get() = (link.life?.macLink ?: link.server?.macLink) != null
 
     fun address(half: Half) = addressWords(if (half == Half.Life) link.life!!.origin else link.server!!.server)
+
+    /** How it ended, for him who looked away meanwhile. */
+    fun ending(): Toast {
+        val (done, missing) = halves.partition { kept[it] == true }
+        return when {
+            isPaired -> Toast("Paired", tone = Toast.Tone.Done)
+            isKept -> Toast("Paired", detail = "Your thread hasn’t loaded yet. Life keeps trying.", tone = Toast.Tone.Done)
+            // Its code is spent: the same link would be refused.
+            done.isNotEmpty() -> Toast(
+                "Pairing did not finish", detail = "${done.single().title} is paired. ${missing.single().title} did not pair. Make a new link on your computer.",
+                tone = Toast.Tone.Problem,
+            )
+            else -> Toast("Pairing did not finish", detail = "Open the link again, or make a new one on your computer.", tone = Toast.Tone.Problem)
+        }
+    }
 
     /** Why `half` failed; `hadPairing`: it had one before, which still works. */
     fun reason(half: Half, hadPairing: Boolean) =

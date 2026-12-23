@@ -14,26 +14,27 @@ struct MemoryAIPage: View {
 
     var body: some View {
         let view = settings.value
-        SettingsPageScaffold(
-            title: view?.setting(SettingsMap.memoryAI)?.label ?? "Memory AI", question: "Which AI builds your memory?",
-            ask: .aiUsage
-        ) {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
-                if let setting = view?.setting(SettingsMap.memoryAI), !setting.isUnavailable {
-                    choice(setting)
-                } else if view != nil {
-                    Text("Unknown").font(.titleLight).foregroundStyle(Palette.muted)
-                } else {
-                    ReadWait(state: settings[""])
-                }
+        let setting = view?.setting(SettingsMap.memoryAI)
+        let known = setting?.isUnavailable == true ? nil : setting
+        PicturePage(title: setting?.label ?? "Memory AI", subtitle: "Which AI builds your memory?") {
+            if let known {
+                choice(known)
+            } else if view != nil {
+                Text("Unknown").font(.titleLight).foregroundStyle(Palette.muted)
+            } else {
+                ReadWait(state: settings[""])
+            }
+        } picture: {
+            if let known { picture(known) }
+        } choices: {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
                 if let status = view?.aiOverview?.memory.status { SettingsNoteLine(text: status) }
                 AISignIn(section: "ai")
-            }
-            if let effort = view?.setting(SettingsMap.memoryEffort) {
-                SettingsRowButton(title: effort.label, detail: effort.now, id: AID.settingsRow(effort.key)) {
-                    door.openSetting(effort)
+                if let effort = view?.setting(SettingsMap.memoryEffort) {
+                    SettingsRowButton(title: effort.label, detail: effort.now, id: AID.settingsRow(effort.key)) {
+                        door.openSetting(effort)
+                    }
                 }
-                .padding(.top, Metrics.Spacing.l)
             }
         }
         .task { await life.refreshSettings() }
@@ -45,10 +46,10 @@ struct MemoryAIPage: View {
         return (first + choices.filter { !first.contains($0) }).map { ($0.value, $0.label) }
     }
 
-    @ViewBuilder private func choice(_ setting: Setting) -> some View {
+    private func choice(_ setting: Setting) -> some View {
         let shown = picked ?? setting.value
         let name = setting.words(shown) ?? "Unknown"
-        AIAccountChoice(
+        return AIAccountChoice(
             label: setting.label, choices: Self.ordered(setting.choices ?? []), selection: shown,
             now: setting.value, nowName: setting.now, change: change
         ) {
@@ -56,17 +57,24 @@ struct MemoryAIPage: View {
         } use: {
             change.use(shown, named: name, life: life, door: door) { picked = nil }
         }
+    }
+
+    private func picture(_ setting: Setting) -> some View {
+        let shown = picked ?? setting.value
+        let name = setting.words(shown) ?? "Unknown"
         let terms = AccountTerms(shown.text)
-        ExampleFigure(
-            caption: "Example",
-            spoken: "New messages and notes go to \(name). Data kept: \(terms.dataKept). Price: \(terms.price)."
-        ) {
-            HandedToAIPicture(
-                words: ["“Dinner with Nadia on Friday”", "“Rent is due”"], product: KnownProduct(id: shown.text),
-                name: name,
-                facts: [("Data kept", terms.dataKept), ("Price", terms.price)])
+        return VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
+            ExampleFigure(
+                caption: "Example",
+                spoken: "New messages and notes go to \(name). Data kept: \(terms.dataKept). Price: \(terms.price)."
+            ) {
+                HandedToAIPicture(
+                    words: ["“Dinner with Nadia on Friday”", "“Rent is due”"], product: KnownProduct(id: shown.text),
+                    name: name,
+                    facts: [("Data kept", terms.dataKept), ("Price", terms.price)])
+            }
+            if shown.text == "openrouter" { SettingsNoteLine(text: "Recommended: it keeps no data.") }
         }
-        if shown.text == "openrouter" { SettingsNoteLine(text: "Recommended: it keeps no data.") }
     }
 }
 

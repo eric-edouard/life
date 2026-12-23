@@ -29,41 +29,46 @@ struct DataSharingMap: View {
     // MARK: In
 
     private var inflow: some View {
-        let rows = DataSource.mapRows(sources.count)
         let isAnyOn = sources.contains(where: \.isOn)
+        let names = sources.map { $0.isHidden ? "\($0.name) (hidden)" : $0.name }
+        let columns = DataSource.mapColumns(sources.count)
         return Button(action: openSources) {
-            VStack(spacing: Metrics.Spacing.zero) {
-                IconRows(rows: rows, step: Metrics.Settings.mapIcon + Metrics.Spacing.s) {
-                    ForEach(sources) { SourceIcon(source: $0, size: Metrics.Settings.mapIcon) }
-                }
-                inflowLines(Array(sources.suffix(rows.last ?? 0)))
+            LazyVGrid(
+                columns: Array(repeating: GridItem(.flexible(), spacing: Metrics.Spacing.zero), count: columns.count),
+                spacing: Metrics.Spacing.s
+            ) {
+                ForEach(sources) { SourceIcon(source: $0, size: Metrics.Settings.mapIcon) }
             }
+            .padding(.bottom, Metrics.Settings.mapInflow)
+            .background { inflowLines(columns) }
             .contentShape(.rect)
         }
         .buttonStyle(SpringPressStyle(pressedScale: 0.98))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(
-            "Data sources: \(isAnyOn ? sources.map(\.name).formatted(.list(type: .and)) : "none on")"
-        )
+        .accessibilityLabel("Data sources: \(isAnyOn ? names.formatted(.list(type: .and)) : "none on")")
         .accessibilityAddTraits(.isButton)
         .accessibilityAction(.default, openSources)
     }
 
-    /// One line from each icon of the last row, all meeting above the computer. The rows over it are one block with
-    /// it: a line each would only run behind the icons.
-    private func inflowLines(_ last: [DataSource]) -> some View {
+    /// One line a column, from under its last icon and in that icon's colour, all meeting above the computer. Each drops
+    /// straight past the last row before it bends, so none runs behind an icon.
+    private func inflowLines(_ columns: [Int]) -> some View {
         Canvas { context, size in
-            let middle: CGFloat = size.width / 2
-            for (index, source) in last.enumerated() where source.isOn {
-                let x: CGFloat = size.width / CGFloat(last.count) * (CGFloat(index) + 0.5)
-                let line: Path = Self.curve(from: CGPoint(x: x, y: 4), to: CGPoint(x: middle, y: size.height))
-                let strength: Double = source.isHidden ? 0.25 : 0.7
+            let step: CGFloat = Metrics.Settings.mapIcon + Metrics.Spacing.s
+            let bend: CGFloat = size.height - Metrics.Settings.mapInflow + 4
+            for (column, place) in columns.enumerated() where sources[place].isOn {
+                let x: CGFloat = size.width / CGFloat(columns.count) * (CGFloat(column) + 0.5)
+                let top: CGFloat = step * CGFloat(place / columns.count) + Metrics.Settings.mapIcon + 4
+                var line = Path()
+                line.move(to: CGPoint(x: x, y: top))
+                line.addLine(to: CGPoint(x: x, y: bend))
+                Self.curve(&line, from: CGPoint(x: x, y: bend), to: CGPoint(x: size.width / 2, y: size.height))
+                let strength: Double = sources[place].isHidden ? 0.25 : 0.7
                 context.stroke(
-                    line, with: .color(ProductTile.color(source.product).opacity(strength)),
+                    line, with: .color(ProductTile.color(sources[place].product).opacity(strength)),
                     style: StrokeStyle(lineWidth: Metrics.Settings.mapLine, lineCap: .round))
             }
         }
-        .frame(height: Metrics.Settings.mapInflow)
     }
 
     // MARK: Out
@@ -74,7 +79,9 @@ struct DataSharingMap: View {
                 let middle: CGFloat = size.width / 2
                 for (index, recipient) in recipients.enumerated() {
                     let x: CGFloat = size.width / CGFloat(recipients.count) * (CGFloat(index) + 0.5)
-                    let line: Path = Self.curve(from: CGPoint(x: middle, y: 0), to: CGPoint(x: x, y: size.height))
+                    var line = Path()
+                    line.move(to: CGPoint(x: middle, y: 0))
+                    Self.curve(&line, from: CGPoint(x: middle, y: 0), to: CGPoint(x: x, y: size.height))
                     context.stroke(
                         line, with: .color(ProductTile.color(recipient.product)),
                         style: StrokeStyle(lineWidth: recipient.flow, lineCap: .butt))
@@ -121,52 +128,22 @@ struct DataSharingMap: View {
     private var list: some View {
         VStack(spacing: Metrics.Spacing.zero) {
             ForEach(recipients) { recipient in
-                HStack(spacing: Metrics.Spacing.m) {
-                    ProductTile(
+                SettingsRowButton(
+                    title: recipient.name, detail: recipient.gets,
+                    tile: ProductTile(
                         product: recipient.product, name: recipient.name, size: Metrics.tapTarget, isRound: true)
-                    SettingsRowButton(title: recipient.name, detail: recipient.gets) { open(recipient) }
-                }
+                ) { open(recipient) }
             }
         }
         .padding(.top, Metrics.Spacing.l)
     }
 
     /// Straight down out of one end and into the other, so lines that meet run into each other.
-    private static func curve(from: CGPoint, to: CGPoint) -> Path {
+    private static func curve(_ line: inout Path, from: CGPoint, to: CGPoint) {
         let drop: CGFloat = to.y - from.y
-        var path = Path()
-        path.move(to: from)
-        path.addCurve(
+        line.addCurve(
             to: to, control1: CGPoint(x: from.x, y: from.y + drop * 0.6),
             control2: CGPoint(x: to.x, y: from.y + drop * 0.4))
-        return path
-    }
-}
-
-/// The map's icons on rows of these counts, one column width for all: a shorter row sits in the middle.
-private struct IconRows: Layout {
-    let rows: [Int]
-    /// From one row's top to the next.
-    let step: CGFloat
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let icon: CGSize = subviews.first?.sizeThatFits(.unspecified) ?? .zero
-        let width: CGFloat = proposal.width ?? icon.width * CGFloat(rows.last ?? 0)
-        return CGSize(width: width, height: icon.height + step * CGFloat(max(0, rows.count - 1)))
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let column: CGFloat = bounds.width / CGFloat(max(1, rows.last ?? 1))
-        var next = 0
-        for (row, count) in rows.enumerated() {
-            let start: CGFloat = bounds.midX - column * CGFloat(count) / 2
-            let y: CGFloat = bounds.minY + step * CGFloat(row)
-            for place in 0..<count where next < subviews.count {
-                let x: CGFloat = start + column * (CGFloat(place) + 0.5)
-                subviews[next].place(at: CGPoint(x: x, y: y), anchor: .top, proposal: .unspecified)
-                next += 1
-            }
-        }
     }
 }
 
@@ -232,7 +209,7 @@ extension DataRecipient {
     /// How wide its line is drawn: what it gets, by eye, never a measure.
     fileprivate var flow: CGFloat {
         switch kind {
-        case .ai: buildsMemory ? (runsAgents ? 12 : 10) : 7
+        case .ai, .memoryAndSomeAgents: buildsMemory ? (runsAgents ? 12 : 10) : 7
         case .someAgents: 4
         case .microsoft: 3
         case .apple, .developer: 2

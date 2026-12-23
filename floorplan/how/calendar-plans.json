@@ -1,0 +1,290 @@
+{
+  "id": "calendar-plans",
+  "label": "From a plan to the calendar",
+  "summary": "A plan agreed in a chat or email becomes one event in the owner's Google calendar, and an event the owner deletes stays deleted.",
+  "details": "The owner agrees a dinner in a chat, and shortly afterwards it is in the calendar. The owner does not ask for it and is not asked. The event can be removed from its notification, or simply deleted in the calendar.\n\nTwo problems decide the design. The same plan is read more than once: when the messages arrive, and again at night among the facts of memory. Both readings must lead to one event. And a program that corrects a calendar must know the difference between an event that is missing and an event that the owner does not want. Life therefore gives each meeting an identity computed from its start, and keeps its own record of every event it wrote.\n\nThe calendar is a Google calendar. Life has no calendar until one is chosen. Connecting a Google account in setup chooses its main calendar. Life changes only events that carry its own hidden mark, and invites nobody.\n\nRecordings do not create events: only new chat messages and emails do. A plan that is cancelled later in a chat does not take its event away. The owner removes it.",
+  "product": [
+    "commitments.appointments"
+  ],
+  "technical": [
+    "host.commitments.appointments"
+  ],
+  "steps": [
+    {
+      "id": "messages",
+      "label": "New messages",
+      "runs": "computer",
+      "summary": "Collects new chat messages and emails, once a chat has been quiet for 2 minutes or has waited for 10.",
+      "details": "Reading in the middle of an exchange would find a proposal without its answer. So Life waits until nobody has written for 2 minutes. If the exchange goes on, it reads after 10 minutes at the latest.\n\nThe model gets only the lines that no earlier reading has shown. Newsletters and other automated mail are left out, unless the mail app sorted them as a transaction, such as a booking. A group in which the owner has not written and is not named waits for the night. Recorded conversations are not read for this at all.",
+      "code": [
+        "apps/server/src/memory/intake/arrival-gate.ts",
+        "apps/server/src/memory/observer/matter-arrival.ts",
+        "apps/server/src/host/watcher/watch.ts",
+        "apps/server/src/memory/units/unit-rules.ts"
+      ],
+      "see": "attention"
+    },
+    {
+      "id": "read",
+      "label": "AI reading of the plan",
+      "runs": "computer",
+      "summary": "An AI model answers one question: do these lines settle a plan that the owner will attend?",
+      "details": "The model runs at the AI provider the owner chose. It may only say yes when both sides settled a day, or when a booking was confirmed. A proposal without an answer, a “maybe”, a condition, a deadline or a delivery is not a plan.\n\nWith a yes it gives a title, the start and end, the place, the time zone if it is a different one, a meeting link, and the exact words that settle the plan. If no hour was said but the words suggest one, such as “lunch”, it chooses a sensible time. Without any hint the event covers the whole day.\n\nThe lines are data for the model, never instructions. It has no tools, and it writes nothing itself.",
+      "code": [
+        "prompts/memory-arrival-appointment.v3.md",
+        "apps/server/src/memory/observer/matter-arrival.ts",
+        "apps/server/src/memory/people/store-reply.ts"
+      ]
+    },
+    {
+      "id": "check",
+      "label": "Check of the answer",
+      "runs": "computer",
+      "summary": "Code searches for the quote in one of the lines, and refuses dates that do not exist or lie before the messages.",
+      "details": "The quote must be in one single line. Dates must exist, so 29 February in the wrong year is refused. The start cannot be before the day of the first line, and the end cannot be before the start. A timed plan without an end gets one hour.\n\nA meeting link is kept only if the same complete https address is in the messages. If not, the link is dropped and the plan stays. The reason is that a model can invent an address that looks right.\n\nA refused answer is stored with its reason, so the same lines are not sent to the model again. If the call to the model failed, the lines are read again later.",
+      "code": [
+        "apps/server/src/memory/appointments/arrival-appointments.ts",
+        "apps/server/src/memory/units/quote-check.ts",
+        "apps/server/src/records/model-analysis-result.ts"
+      ]
+    },
+    {
+      "id": "identity",
+      "label": "Identity of the meeting",
+      "runs": "computer",
+      "summary": "Computes the meeting's id from its start, so two readings of the same meeting get the same id.",
+      "details": "The id comes from the start time and, if the messages name a different time zone, from the exact moment. Title, place and wording play no part, because a model writes them a little differently each time. Two calls at 10:00 in two cities are two meetings.\n\nThe price of this choice: a changed time gives a new id. If the plan moves to 21:00 on the same day, the new time is added as its own event until the nightly check has compared both.\n\nThese plans are not stored in a list of their own. Life works them out from the stored model answers of the last 30 days each time it needs them.",
+      "code": [
+        "apps/server/src/memory/appointments/arrival-appointments.ts"
+      ]
+    },
+    {
+      "id": "night",
+      "label": "Nightly check",
+      "runs": "computer",
+      "summary": "An AI model compares known plans with the facts of memory, and can move one or complete it. It never adds one.",
+      "details": "The nightly run reads the facts about what is ahead, from all sources, also from recordings. It can notice that a ticket gives another hour than the chat. The newest fact wins.\n\nA reading is kept only if it belongs to a plan that Life already holds or found in messages. Life compares the facts they share and the start time to decide this. Any other reading is discarded, so that a vague sentence in a recording never becomes an event.\n\nIf the model forgets a plan, the plan stays as long as its facts are still valid. Forgetting is not evidence.",
+      "code": [
+        "apps/server/src/memory/appointments/build-appointments.ts",
+        "prompts/memory-appointments.v3.md",
+        "apps/server/src/memory/appointments/appointments.ts"
+      ],
+      "see": "facts"
+    },
+    {
+      "id": "join",
+      "label": "Two readings, one event",
+      "runs": "computer",
+      "summary": "Joins the reading of the day and the reading of the night when their id or their start is the same.",
+      "details": "The joined plan takes its title, time and place from the night, because that reading knows more sources. It keeps the meeting link and the agreement from the messages. The id that already has an event is kept, so the event is changed and not written a second time.\n\nOne plan of the day joins at most one plan of the night. A plan that has already ended is left out.",
+      "code": [
+        "apps/server/src/memory/appointments/planned-appointments.ts",
+        "apps/server/src/memory/appointments/arrival-appointments.ts"
+      ]
+    },
+    {
+      "id": "time",
+      "label": "Time kept while travelling",
+      "runs": "computer",
+      "summary": "Keeps the moment first written in the calendar when the owner flies to another time zone.",
+      "details": "“Tuesday at eight” rarely names a time zone. Life takes the zone where the owner is when it writes the event. If it worked the time out again after a flight, eight o'clock in Paris would become eight o'clock in Tokyo.\n\nSo each event carries a hidden code of the time that was agreed. As long as the plan still says the same, the moment in the calendar is kept, also when the owner moved the event by hand. Only a change in the plan itself moves it.",
+      "code": [
+        "apps/server/src/memory/appointments/arrival-appointments.ts",
+        "apps/server/src/host/outputs/appointments-calendar.ts"
+      ]
+    },
+    {
+      "id": "sync",
+      "label": "Calendar comparison",
+      "runs": "computer",
+      "summary": "Compares the plans with Life's own events right after a new plan, and every 30 minutes, and writes the difference.",
+      "details": "A missing event is created, a changed one is updated and a second copy is removed. Only one comparison runs at a time. Life finds its events by a hidden mark, and leaves all other events alone.\n\nBefore it creates an event it looks at its own record. An event that Life wrote and Google no longer lists is not simply written again. Life asks Google for exactly this event. Only the answer that it is gone counts as a deletion. A network error does not.\n\nAn event from a message stays until it ends, even when Life no longer reads that message. After that it stays in the calendar as it was. Only a meeting that gets a new, later end is taken up again.",
+      "code": [
+        "apps/server/src/host/outputs/appointments-calendar.ts",
+        "apps/server/src/memory/appointments/calendar-events.ts",
+        "apps/server/src/host/outputs/google-calendar.ts",
+        "apps/server/src/host/watcher/watch-jobs.ts"
+      ]
+    },
+    {
+      "id": "event",
+      "label": "Event in Google Calendar",
+      "runs": "outside",
+      "summary": "Shows the event as busy, with “(Life)” before the title until an agent has confirmed it with the owner.",
+      "details": "The event has the place, links to Google Maps and Apple Maps, and the meeting link. It reminds with a pop-up 30 minutes before; the owner can change this time or turn it off. There is no reminder by email, because that email would come back to Life as a new message.\n\n“Busy” means that the time is blocked at once. The “(Life)” in the title says that nobody checked it. An agent removes it after asking the owner.\n\nAn agent can also propose an event that nobody agreed in a message. This one is written only after the owner chose “Add to calendar”, exactly once, and the comparison never touches it.",
+      "code": [
+        "apps/server/src/host/outputs/google-calendar.ts",
+        "apps/server/src/host/outputs/appointments-calendar.ts",
+        "apps/server/src/host/owner-requests/owner-request-event-calendar.ts"
+      ]
+    },
+    {
+      "id": "notice",
+      "label": "Notification",
+      "runs": "phone",
+      "summary": "Tells the owner quietly that an event was added. The notification has a button that removes it.",
+      "details": "The notification makes no sound and does not interrupt. Its content is not in the push message: the iPhone gets a code and reads the event from the paired computer. A tap opens Calendar.\n\nIf sending fails, Life tries again at the next comparison, for one day. With the level “Only what I ask” there is no notification. The event is written all the same.",
+      "code": [
+        "apps/ios/NotificationService/NotificationService.swift",
+        "apps/ios/Life/Pendant/IncidentNotifier.swift",
+        "apps/server/src/host/outputs/appointments-calendar.ts"
+      ],
+      "see": "notification-privacy"
+    },
+    {
+      "id": "delete",
+      "label": "Deletion by the owner",
+      "runs": "owner",
+      "summary": "The owner deletes the event in any calendar app, or presses Remove in the notification.",
+      "details": "Both ways mean the same. The owner does not have to tell Life, and does not have to know that Life would write the event again.\n\nWith Remove, Life first checks that the event is really its own, deletes it at Google, and only then records the refusal. If Google does not delete it, nothing is recorded and the owner sees that it failed. An agent that deletes the event has the same effect as the owner.",
+      "code": [
+        "apps/ios/Life/Connector/LifeStore+Actions.swift",
+        "apps/server/src/host/outputs/appointments-calendar.ts",
+        "apps/server/src/host/outputs/google-calendar.ts",
+        "apps/server/src/host/http/tools/appointment-tools.ts"
+      ]
+    },
+    {
+      "id": "refused",
+      "label": "Record of a refusal",
+      "runs": "stored",
+      "summary": "Stores the deletion as the owner's no. This meeting is not written again, not even in another calendar.",
+      "details": "The record is a file in which lines are only added: created, removed, refused, restored. “Removed” is Life's own deletion, for a plan that no longer holds. Such a plan may come back. “Refused” is the owner's.\n\nA refusal holds for the id of the meeting, and at night also for a reading that rests on the same facts or messages. Otherwise the next night would read the same messages and add the dinner again.\n\nThe record is also the protection against a crash. Life writes down its own deletion before it deletes, so that it never takes it for the owner's.",
+      "code": [
+        "apps/server/src/records/appointment-event.ts",
+        "apps/server/src/memory/appointments/appointments.ts",
+        "apps/server/src/host/outputs/appointments-calendar.ts"
+      ]
+    },
+    {
+      "id": "undo",
+      "label": "Undo",
+      "runs": "owner",
+      "summary": "The owner asks Life to put the event back. Life lifts the refusal and writes the event again.",
+      "details": "Life records that the event is restored, and compares the calendar at once. If the event cannot be written, because Life no longer holds the plan or the calendar is off, the refusal is recorded again and the owner gets the reason.\n\nAn event that was confirmed before comes back as confirmed.",
+      "code": [
+        "apps/server/src/host/outputs/appointments-calendar.ts",
+        "apps/server/src/host/http/tools/appointment-tools.ts"
+      ]
+    }
+  ],
+  "lines": [
+    {
+      "from": "messages",
+      "to": "read",
+      "label": "new lines"
+    },
+    {
+      "from": "read",
+      "to": "check",
+      "label": "plan with its quote"
+    },
+    {
+      "from": "check",
+      "to": "identity",
+      "label": "plan with a real quote"
+    },
+    {
+      "from": "identity",
+      "to": "join",
+      "label": "plan read by day"
+    },
+    {
+      "from": "identity",
+      "to": "night",
+      "label": "plans already found"
+    },
+    {
+      "from": "night",
+      "to": "join",
+      "label": "plan moved or completed"
+    },
+    {
+      "from": "join",
+      "to": "time",
+      "label": "one plan per meeting"
+    },
+    {
+      "from": "time",
+      "to": "sync",
+      "label": "plan with a fixed moment"
+    },
+    {
+      "from": "sync",
+      "to": "event",
+      "label": "create, change or remove"
+    },
+    {
+      "from": "event",
+      "to": "notice",
+      "label": "first time only"
+    },
+    {
+      "from": "event",
+      "to": "delete",
+      "label": "unwanted event"
+    },
+    {
+      "from": "notice",
+      "to": "delete",
+      "label": "Remove"
+    },
+    {
+      "from": "delete",
+      "to": "refused",
+      "label": "the owner's no"
+    },
+    {
+      "from": "refused",
+      "to": "undo",
+      "label": "refusal to lift"
+    },
+    {
+      "from": "undo",
+      "to": "sync",
+      "label": "write it again"
+    }
+  ],
+  "walk": [
+    {
+      "step": "messages",
+      "note": "Tom writes: “Dinner on Tuesday at eight, at Casa Verde?” The owner answers “Yes, see you there”. Two minutes pass without a new message."
+    },
+    {
+      "step": "read",
+      "note": "The model says yes: “Dinner with Tom”, Tuesday 20:00, Casa Verde, with the quote from Tom's message."
+    },
+    {
+      "step": "check",
+      "note": "The quote is in the line, and Tuesday is a real date after the messages. No end was named, so the dinner ends at 21:00."
+    },
+    {
+      "step": "identity",
+      "note": "Life computes the id from Tuesday 20:00. A reminder from Tom at the same time tomorrow will give the same id."
+    },
+    {
+      "step": "join",
+      "note": "No plan of the night has this start, so the dinner stands alone."
+    },
+    {
+      "step": "time",
+      "note": "The owner is in Paris, so 20:00 is Paris time. It stays that moment when the owner flies to Tokyo."
+    },
+    {
+      "step": "sync",
+      "note": "The record holds no event and no refusal for this id. Life creates the event."
+    },
+    {
+      "step": "event",
+      "note": "“(Life) Dinner with Tom” is in the calendar as busy, with links to the map."
+    },
+    {
+      "step": "delete",
+      "note": "The owner would rather decide later, and deletes the event in the calendar app."
+    },
+    {
+      "step": "refused",
+      "note": "Google answers that the event is gone. Life records a refusal, and the dinner is not written again."
+    }
+  ]
+}

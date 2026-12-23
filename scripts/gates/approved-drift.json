@@ -923,10 +923,10 @@
     "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30. The owner approved the five fixes of plan/2026-12-22-agent-context.md on 22 Dec 2026 (\"ALL YES\"; PR #4650): an agent reads a matter's body and steps once each, and the help says what it leaves out."
   },
   {
-    "after": ["sha256:0f8770eed94d9344"],
+    "after": ["sha256:3fbcbfec6a329a2b"],
     "before": ["sha256:f434193b30d825f6"],
     "key": "tool:read_matters",
-    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30. The owner approved the five fixes of plan/2026-12-22-agent-context.md on 22 Dec 2026 (\"ALL YES\"; PR #4650): `lastStep` is new, and an agent gets people as `ref` and `name`, without what only a screen draws.; owner approved 22 Dec 2026 in chat: follow less, and how asleep and let go are stored and read (plan/2026-12-22-quiet-attention.md)"
+    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30. The owner approved the five fixes of plan/2026-12-22-agent-context.md on 22 Dec 2026 (\"ALL YES\"; PR #4650): `lastStep` is new, and an agent gets people as `ref` and `name`, without what only a screen draws.; owner approved 22 Dec 2026 in chat: follow less, and how asleep and let go are stored and read (plan/2026-12-22-quiet-attention.md); help text only (#4931): what `lastStep` and `lastStepAt` tell. The owner, 23 Dec 2026, on the finding that `lastStep` told things that had not happened: \"are you fixing it ? If no, whats the plan ?\""
   },
   {
     "after": ["sha256:12a803469192b874"],

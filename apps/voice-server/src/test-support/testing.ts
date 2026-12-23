@@ -342,6 +342,8 @@ export function fakeSpeechService() {
     priorities: string[];
     rangePriorities: string[];
     ranges: [number, number][][];
+    /** The calls to load its models (`/warm`), answered as `/transcribe` is. */
+    warms: number;
   } = {
     blocks: 0,
     dictates: 0,
@@ -359,6 +361,7 @@ export function fakeSpeechService() {
     priorities: [],
     rangePriorities: [],
     ranges: [],
+    warms: 0,
   };
   const server = Bun.serve({
     fetch: async (req) => {
@@ -370,6 +373,13 @@ export function fakeSpeechService() {
       }
       if (new URL(req.url).pathname === "/dictate") {
         return handleDictate(fake, req);
+      }
+      if (new URL(req.url).pathname === "/warm") {
+        fake.warms += 1;
+        await fake.meanwhile();
+        return fake.failing
+          ? new Response("RuntimeError", { status: 500 })
+          : Response.json({ ok: true });
       }
       if (new URL(req.url).pathname === "/transcribe") {
         fake.blocks += 1;

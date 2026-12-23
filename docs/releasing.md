@@ -285,7 +285,8 @@ From a clean checkout of the release's tag, with no `dist/windows`, in the order
 2. Put them and the rollback marker in the update feed, then check both: `bun scripts/release/embed-release-notes.ts --version <version>
    --notes dist/approved-notes.md --appcast dist/updates/appcast.xml`, then `bun scripts/release/check-rollback-shape.ts` with the
    publish job's variables, `MAC_RESULT=success` and `WINDOWS_RESULT=skipped`.
-3. Run `scripts/release/check-mac-update.ts` and `scripts/release/check-mac-dmg.ts` on those files. A failure ends the release.
+3. Run `scripts/release/check-mac-update.ts` and `scripts/release/check-mac-dmg.ts` on those files. A failure ends the release. By hand on a Mac
+   where Life runs, quit it before `check-mac-dmg.ts`: the copy it opens would leave at once.
 4. `bun scripts/release/release-assets.ts carry` with the same variables, so the last Windows files stay in the release. Without them
    Windows loses its download and its updates.
 5. `gh release create v<version> --draft --verify-tag --title "Life <version>" --notes-file dist/approved-notes.md` with the nine files of
@@ -490,11 +491,14 @@ Once, by the maintainer:
 4. Replace the key, as below, and tell people why: a phone keeps trusting the old key until Life is uninstalled.
 
 **The key is lost, or replaced.** Android refuses a file signed by the new one over the old app, so everyone reinstalls once.
+Life's own panel still says "Your pairing stays": that is not true for this one update.
 
-1. Make a new key and put it in 1Password and in both environments (steps 1 to 3 above).
-2. Write its fingerprint in `signer.sha256` (step 4) and bring that to `production`.
-3. Prove it with a tester's build, then set `LIFE_ANDROID_RELEASE` again.
-4. Tell people, before the next release: open Life near your recorder and wait until everything is sent, uninstall it, install the new file, pair again.
+1. Unset `LIFE_ANDROID_RELEASE` first, so no release goes out half changed.
+2. Make a new key and put it in 1Password and in both environments (steps 1 to 3 above).
+3. Write its fingerprint in `signer.sha256` (step 4) and bring that to `production`.
+4. Prove it with a tester's build.
+5. Tell people that Life's panel is wrong this time, and what to do: open Life near your recorder and wait until everything is sent, uninstall it, install the new file, pair again.
+6. Set `LIFE_ANDROID_RELEASE` to `enabled` again.
 
 **Google Play later, without anyone reinstalling.** Play signs what it delivers. By default it makes a new key, which phones holding today's file would refuse. Before the
 first release to open testing or production, choose **Change key** and give Play a copy of this key (Google takes RSA of 2048 bits or more, encrypted by its own tool;

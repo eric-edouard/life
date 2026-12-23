@@ -7,7 +7,11 @@ import { readSettings, setSettings } from "../../core/settings";
 import { BRIDGES } from "../../sources/matrix/matrix-homeserver";
 import type { MatrixLoginStep } from "../../sources/matrix/matrix-service";
 import { expectWire } from "../../test-data/connector/wire-fixture";
-import { HOLD, reconnectMessagingNetwork } from "./network-sign-in";
+import {
+  HOLD,
+  PHONE_RECONNECT_REFUSAL,
+  reconnectMessagingNetwork,
+} from "./network-sign-in";
 
 // Phone bridge reconnect (`reconnect_messaging_network`, `host/bridges/network-sign-in.ts`): fake bridges only.
 // Verifies WhatsApp phone link code + QR flows, Telegram phone code + 2FA password refusal,
@@ -293,8 +297,12 @@ const writeFakeConfigs = async (
     NETWORKS_WITH_BRIDGE.map(async (name): Promise<void> => {
       const dir = join(BRIDGES, name);
       const cfg = join(dir, "config.yaml");
-      kept.set(cfg, await readFile(cfg, "utf-8").catch(() => undefined));
+      const registration = join(dir, "registration.yaml");
       await mkdir(dir, { recursive: true });
+      for (const file of [cfg, registration]) {
+        kept.set(file, await readFile(file, "utf-8").catch(() => undefined));
+      }
+      await writeFile(registration, "id: made-up\n");
       await writeFile(
         cfg,
         `appservice:\n  port: ${port}\nprovisioning:\n  shared_secret: s3cret\n`
@@ -711,20 +719,13 @@ describe("phone bridge reconnect: browser cookies (instagram, messenger, linkedi
 });
 
 describe("phone bridge reconnect refusals: gates", () => {
-  test("a connected bridge is done with no login started; missing bridge and pending app keys are refused", async (): Promise<void> => {
+  test("a connected bridge is done with no login started; pending app keys are refused", async (): Promise<void> => {
     await withFakeBridge(async ({ setState }): Promise<void> => {
       setState("CONNECTED");
       expect(
         await reconnectMessagingNetwork({ network: "whatsapp" }, PHONE)
       ).toEqual({ network: "whatsapp", status: "done" });
       setState("LOGGED_OUT");
-
-      await rm(join(BRIDGES, "messenger", "config.yaml"), { force: true });
-      await expect(
-        reconnectMessagingNetwork({ network: "messenger" }, PHONE)
-      ).rejects.toThrow(
-        "Not done: Messenger isn't set up on your computer yet. Set it up in Life on your computer."
-      );
 
       await expect(
         reconnectMessagingNetwork({ network: "telegram" }, PHONE, noop, {
@@ -735,6 +736,72 @@ describe("phone bridge reconnect refusals: gates", () => {
         "Not done: Telegram needs its setup keys on your computer first."
       );
     });
+  });
+});
+
+describe("phone adds a network", () => {
+  test("a network not added yet is added, then its sign-in starts; the phone hears it is still working", async (): Promise<void> => {
+    await withFakeBridge(async ({ setState }): Promise<void> => {
+      setState("LOGGED_OUT");
+      const added: string[] = [];
+      const reports: unknown[] = [];
+      const { pingMs } = HOLD;
+      HOLD.pingMs = 5;
+      const first = await reconnectMessagingNetwork(
+        { network: "whatsapp" },
+        PHONE,
+        (step) => reports.push(step),
+        {
+          ensureBridgeAdded: async (n) => {
+            added.push(n.name);
+            await Bun.sleep(30);
+            return { needsKeys: false };
+          },
+          hasCompleteBridgeSetup: () => false,
+        }
+      ).finally(() => {
+        HOLD.pingMs = pingMs;
+      });
+      expect(added).toEqual(["whatsapp"]);
+      expect(reports).toContainEqual({ step: "waiting" });
+      expect(first.status).toBe("step");
+    });
+  });
+
+  test("one that waits for his own keys installs nothing", async (): Promise<void> => {
+    await withFakeBridge(async (): Promise<void> => {
+      // Half added: its keys were still missing when it stopped.
+      await rm(join(BRIDGES, "telegram", "registration.yaml"), { force: true });
+      const added: string[] = [];
+      await expect(
+        reconnectMessagingNetwork({ network: "telegram" }, PHONE, noop, {
+          ensureBridgeAdded: (n) => {
+            added.push(n.name);
+            return Promise.resolve({ needsKeys: true });
+          },
+        })
+      ).rejects.toThrow("needs its setup keys on your computer first");
+      expect(added).toEqual([]);
+    });
+  });
+
+  test("no other app or agent adds one", async (): Promise<void> => {
+    const added: string[] = [];
+    await expect(
+      reconnectMessagingNetwork(
+        { network: "line" },
+        { isHisPhone: false },
+        noop,
+        {
+          ensureBridgeAdded: (n) => {
+            added.push(n.name);
+            return Promise.resolve({ needsKeys: false });
+          },
+          hasCompleteBridgeSetup: () => false,
+        }
+      )
+    ).rejects.toThrow(PHONE_RECONNECT_REFUSAL);
+    expect(added).toEqual([]);
   });
 });
 

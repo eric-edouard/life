@@ -1,5 +1,6 @@
 import { join } from "node:path";
 
+import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { redact } from "../../core/redact";
@@ -30,6 +31,7 @@ import {
   STEP,
   sendBubbles,
 } from "./draft-send-parts";
+import { readEditOriginal } from "./edit-original";
 import { cloneToSend, newSendFolder, removeSendFolder } from "./send-files";
 
 // A card's draft, sent, on his answer to its outgoing option (`answerSubmittedRequest`, the only caller of `sendDraft`):
@@ -171,7 +173,7 @@ async function refuseIfWroteSince(
 /** Everything before the hand-off: the path and its source, and the files as he saw them, each cloned into `folder`, or why nothing goes (`sendDraft`). */
 async function readySend(
   draft: StoredDraft,
-  { isTyped, onStep, ownIds, since }: SendSteps,
+  { freshen, isTyped, onStep, ownIds, since }: SendSteps,
   sources: Descriptor[],
   folder: string
 ) {
@@ -203,6 +205,17 @@ async function readySend(
   for (const [i, f] of (draft.files ?? []).entries()) {
     paths.push(await cloneToSend(f, join(folder, String(i))));
   }
+  if (draft.replacesMessage !== undefined && isTyped !== true) {
+    await freshen?.(s.name);
+    const original = readEditOriginal(
+      s,
+      draft.chat ?? "",
+      draft.replacesMessage,
+      clock()
+    );
+    if (original !== draft.quoted?.text)
+      throw notSent("the original message changed. Ask for a new edit.");
+  }
   // His typed reaction or edit after others wrote is the normal case: it skips the check.
   if (isChat(s) && isChatCheckedOf(draft, isTyped)) {
     await refuseIfWroteSince(draft, s, { isTyped, ownIds, since });
@@ -226,7 +239,7 @@ const checkNextBubble = (
 
 /**
  * Sends a stored draft once per `txn` (its request's id, `<id>.v<n>` once an answer of his was voided, `answerRevisionOf`), exactly as the card showed it: each file is cloned now and
- * the clone must hash to its stamp, and (`isChatCheckedOf`: all but his typed reaction or edit) a chat nobody wrote in past `since` (`sinceOf`; his own messages
+ * the clone must hash to its stamp, and (`isChatCheckedOf`: all but edits and his typed reactions) a chat nobody wrote in past `since` (`sinceOf`; his own messages
  * count, but not his sends `ownIds`) else nothing goes; draft bubbles one by one, checked again before each (`sendBubbles`).
  * `onStep` hears `chat_checked` (a chat only), `handed` and `confirmed`. Returns the sent messages' ids, in order (Life's own where the path knows them). Throws why not:
  * anything that fails before the hand-off is `not sent:` (nothing left), whatever it says; bubbles stopped after some went are `laterPartFailed`'s, with `stopped`.

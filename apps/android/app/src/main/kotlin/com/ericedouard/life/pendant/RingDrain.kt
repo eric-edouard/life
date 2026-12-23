@@ -39,7 +39,10 @@ class RingDrain(
             // A life from before its Omi was noted is this one's: until then no other could be chosen.
             val isAnother = store.lifeOmi.let { it != null && it != omi }
             if (isAnother || info.startsNewLife(store.lastSeq, store.ringId)) store.newLife(omi, info.ringId)
-            else if (store.lifeOmi == null) store.lifeOmi = omi
+            else {
+                if (store.lifeOmi == null) store.lifeOmi = omi
+                if (store.sharedThrough == null) store.sharedThrough = store.lastSeq
+            }
         }
         onWindow(info.write - info.read, info.capacity)
         var next = info.read
@@ -104,10 +107,15 @@ class RingDrain(
         var left = records
         while (left.isNotEmpty()) {
             val base = store.lifeBase
-            val durable = outbox.append(left.map { (seq, record) -> base + seq to record })
-            if (durable > 0) store.lastSeq = maxOf(store.lastSeq, left.take(durable).maxOf { it.first })
+            val shared = store.sharedThrough ?: -1
+            // One source at a time: what the shared one has already, then the Omi's own.
+            val isShared = left.first().first <= shared
+            val part = left.takeWhile { (seq, _) -> (seq <= shared) == isShared }
+            val source = if (isShared) Uploader.SHARED_SOURCE else Uploader.sourceOf(omi)
+            val durable = outbox.append(source, part.map { (seq, record) -> base + seq to record })
+            if (durable > 0) store.lastSeq = maxOf(store.lastSeq, part.take(durable).maxOf { it.first })
             left = left.drop(durable)
-            if (left.isNotEmpty()) store.newLife(omi, store.ringId)
+            if (durable < part.size) store.newLife(omi, store.ringId)
         }
     }
 

@@ -102,8 +102,7 @@ class FlowTest: XCTestCase {
         // A drag from the thread down past the keyboard's top: a short swipe never reached it. It starts in the right
         // margin, where no row (a button that takes the touch) reaches.
         for _ in 0..<3 where app.keyboards.firstMatch.exists {
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.3)).press(
-                forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.97)))
+            dragTheKeyboardAway()
             Thread.sleep(forTimeInterval: 1)
         }
         vanishes(app.keyboards.firstMatch, "the keyboard put away")

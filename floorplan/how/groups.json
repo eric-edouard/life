@@ -6,6 +6,7 @@
       "hey-life",
       "dictation",
       "transcription",
+      "pendant-link",
       "speakers",
       "calls"
     ],
@@ -16,6 +17,9 @@
     "label": "Memory",
     "pages": [
       "facts",
+      "messages-in",
+      "chat-files",
+      "identity",
       "pages",
       "deletion",
       "history"
@@ -28,10 +32,13 @@
     "pages": [
       "attention",
       "matters",
-      "notification-timing",
       "answer",
       "agent-work",
+      "notification-timing",
       "approved-send",
+      "writing-style",
+      "calendar-plans",
+      "to-do-list",
       "website-sign-in",
       "published-pages"
     ],
@@ -44,6 +51,7 @@
       "security",
       "agent-limits",
       "notification-privacy",
+      "screen-words",
       "mac-unlock",
       "releases"
     ],
@@ -56,6 +64,8 @@
       "private-connection",
       "assistant-access",
       "screen-control",
+      "keep-running",
+      "ai-models",
       "updates",
       "backups"
     ],

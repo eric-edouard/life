@@ -48,7 +48,8 @@
         "apps/server/src/host/night/backfill.ts",
         "apps/server/src/host/health/spending.ts",
         "apps/server/src/memory/runs/schedule.ts"
-      ]
+      ],
+      "see": "ai-models"
     },
     {
       "id": "week",

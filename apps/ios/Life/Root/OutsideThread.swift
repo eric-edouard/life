@@ -25,9 +25,11 @@ enum OutsideThread {
     case settingInfo(Setting.Info)
     /// Over Settings: one setting, or a few read as one, changed in place.
     case settingDetail(SettingDetail)
-    /// Over Computer: putting it to sleep, `slept` once it went; its backup; its updates; setting up Unlock.
+    /// Over Computer: putting it to sleep, `slept` once it went; its backup; its updates; why Unlock is paused.
     case computerSleepNow(slept: () -> Void)
     case computerBackup, computerUpdates, computerUnlock
+    /// What only the computer can finish, its window opening there at once (`FinishAtComputer`).
+    case finishAtComputer(FinishStep)
     /// Over AI usage: an account, a saved reset, a limit, a model (`AISheetView`).
     case aiSheet(AISheet)
     /// An exception or an instruction in his own words, read, changed or added.
@@ -78,7 +80,7 @@ enum OutsideThread {
     case forward(ForwardPresentation)
     /// Alternative pairing options sheet (iPhone Camera app or paste pairing link).
     case pairOtherOptions
-    /// The component gallery, as its own screen (Settings → Computer → More → Developer).
+    /// The component gallery, as its own screen (Settings → Computer → Connection and setup → Developer).
     case gallery
     /// "Working on": what his agents are doing now, zoomed out of the agents' pill (`AgentWorkPage`).
     case agentWork
@@ -129,8 +131,8 @@ extension OutsideThread: TabbedPage {
     var isFieldPage: Bool {
         switch self {
         case .file, .artifact, .pendant, .settings, .settingsPage, .settingDetail, .aiSheet, .ownWords, .settingsAsk,
-            .privacySheet, .computerSleepNow, .computerBackup, .computerUpdates, .computerUnlock, .notificationWording,
-            .textPart:
+            .privacySheet, .computerSleepNow, .computerBackup, .computerUpdates, .computerUnlock, .finishAtComputer,
+            .notificationWording, .textPart:
             false
         default: true
         }
@@ -206,6 +208,8 @@ extension OutsideThread: TabbedPage {
 
     func isTopLayer(_ page: UUID?, in tab: AppTab) -> Bool { pages.isTopLayer(page, in: tab) }
     func isUncovered(_ path: SettingsPath) -> Bool { pages.isUncovered(path) }
+    /// Nothing over Settings' pages: no modal, or only the Settings sheet holding them.
+    var isSettingsUncovered: Bool { modals.last.map { $0.what.modalNavigation == .settings } ?? true }
     /// The chat in front of him, nothing over it.
     var chatInFront: ChatPageTarget? {
         guard let top = messagingPath.last, isTopLayer(top.id, in: .messaging), case .chatPage(let shown) = top.what
@@ -408,6 +412,7 @@ private struct ModalLevel: ViewModifier {
         case .computerBackup: BackupSheet { door.closeModal(from: level) }
         case .computerUpdates: UpdatesSheet { door.closeModal(from: level) }
         case .computerUnlock: UnlockSheet { door.closeModal(from: level) }
+        case .finishAtComputer(let step): FinishAtComputerSheet(step: step) { door.closeModal(from: level) }
         case .aiSheet(let sheet): AISheetView(sheet: sheet) { door.closeModal(from: level) }
         case .ownWords(let own): OwnWordsSheet(own: own) { door.closeModal(from: level) }
         case .privacySheet(let sheet): PrivacySheetView(sheet: sheet) { door.closeModal(from: level) }

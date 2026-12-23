@@ -7,6 +7,7 @@ import com.ericedouard.life.PairLink
 import com.ericedouard.life.Pairing
 import com.ericedouard.life.addressWords
 import com.ericedouard.life.answers.AnswerStore
+import com.ericedouard.life.connection.ReachStore
 import com.ericedouard.life.connector.LifeCredentials
 import com.ericedouard.life.connector.TokenStore
 import com.ericedouard.life.maclink.Seal
@@ -17,7 +18,7 @@ import kotlinx.serialization.json.Json
 
 /** Both pairings, on disk and sealed, each whole in one value: the voice server's and Life's connector's. Keeping one
  * throws `Kept.NotKept` when the phone cannot. `status` is what the screens show;
- * `left` runs as a pairing with Life ends, for what it shows outside the app; `paired`, once one with the voice server is kept. */
+ * `left` runs as a pairing with Life ends, for what it leaves outside these preferences; `paired`, once one with the voice server is kept. */
 class PairingStore(
     private val prefs: SharedPreferences, seal: Seal, private val paired: () -> Unit = {}, private val left: () -> Unit,
 ) : TokenStore {
@@ -35,16 +36,31 @@ class PairingStore(
 
     val status = MutableStateFlow(now())
 
-    private fun now() = PairingStatus(
-        server = pairing?.host, life = load()?.endpoint?.origin?.let(::addressWords),
-        unread = Half.entries.filter { kept.isUnread(if (it == Half.Life) LIFE else VOICE) }.toSet(),
-    )
+    private fun now(): PairingStatus {
+        val voice = pairing
+        val life = load()
+        return PairingStatus(
+            server = voice?.host, life = life?.endpoint?.origin?.let(::addressWords),
+            unread = setOfNotNull(Half.Life.takeIf { life == null && LIFE in kept }, Half.Voice.takeIf { voice == null && VOICE in kept }),
+            unknown = setOfNotNull(Half.Life.takeIf { life == null && kept[LIFE] != null }, Half.Voice.takeIf { voice == null && kept[VOICE] != null }),
+        )
+    }
+
+    /** What is kept under `name`, or null: none, or `unread`, as is a value another version of the app wrote in a shape this one
+     * does not know, or whose address (`address`) names no host. That one stays stored too. */
+    private inline fun <reified T> read(name: String, address: (T) -> String): T? = kept[name]?.let {
+        try {
+            Json.decodeFromString<T>(it).also { value -> addressWords(address(value)) }
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+    }
 
     /** Tries again what could not be read, and says where both halves stand. */
     fun look() = status.update { now() }
 
     var pairing: Pairing?
-        get() = kept[VOICE]?.let { Json.decodeFromString<Pairing>(it) }
+        get() = read<Pairing>(VOICE) { it.server }
         set(value) {
             put(VOICE, value?.let { Json.encodeToString(it) })
             look()
@@ -52,7 +68,7 @@ class PairingStore(
         }
 
     /** Life's connector: its endpoint, tokens and pairing id; null once Life no longer knows the phone. */
-    override fun load(): LifeCredentials? = kept[LIFE]?.let { Json.decodeFromString<LifeCredentials>(it) }
+    override fun load(): LifeCredentials? = read<LifeCredentials>(LIFE) { it.endpoint.origin }
 
     /** A new pairing: what belonged to the last one goes with it (`OF_PAIRING`). */
     override fun save(credentials: LifeCredentials) = synchronized(prefs) { write(credentials) }
@@ -70,11 +86,14 @@ class PairingStore(
         true
     }
 
-    /** Whether `link` leads to another place than the pairing it replaces: another address, or another computer's key. */
+    /** Whether `link` leads to another place than the pairing it replaces: another address, or another computer's key.
+     * One that cannot be read now may be anywhere, so he is warned. */
     fun isElsewhere(link: PairLink): Boolean {
         val life = load()?.endpoint
         val voice = pairing
-        return (life != null && link.life != null && (life.origin != link.life.origin.trimEnd('/') || life.macLink?.mac != link.life.macLink?.mac)) ||
+        val unread = now().unread
+        return (link.life != null && Half.Life in unread) || (link.server != null && Half.Voice in unread) ||
+            (life != null && link.life != null && (life.origin != link.life.origin.trimEnd('/') || life.macLink?.mac != link.life.macLink?.mac)) ||
             (voice != null && link.server != null && (voice.server != link.server.server || voice.macLink?.mac != link.server.macLink?.mac))
     }
 
@@ -88,8 +107,9 @@ class PairingStore(
         put(LIFE, credentials?.let { Json.encodeToString(it) }) {
             prefs.all.keys.filter { name -> OF_PAIRING.any(name::startsWith) }.forEach(::remove)
         }
-        left()
+        // First: `left` asks where the pairing stands.
         look()
+        left()
     }
 
     /** One half's write takes its unsealed values with it: left behind, the next start would seal them over this one. */
@@ -117,21 +137,29 @@ class PairingStore(
         val PLAIN = mapOf(VOICE to listOf("server", "token", "mac", "relay"), LIFE to listOf("lifeCredentials"))
 
         /** What belongs to one pairing with Life, by the start of its name: gone in the same write as the pairing. */
-        val OF_PAIRING = listOf(AnswerStore.PREFIX, ToldStore.NAME)
+        val OF_PAIRING = listOf(AnswerStore.PREFIX, ToldStore.NAME, ReachStore.NAME)
     }
 }
 
-/** Each pairing's host, or none; `unread`: the halves that are paired, though this phone cannot read them now. */
-data class PairingStatus(val server: String? = null, val life: String? = null, val unread: Set<Half> = emptySet()) {
+/** Each pairing's host, or none; `unread`: the halves that are paired, though this phone cannot read them now; `unknown`: those of
+ * them it opens, in a shape this version of the app does not know. */
+data class PairingStatus(
+    val server: String? = null, val life: String? = null, val unread: Set<Half> = emptySet(), val unknown: Set<Half> = emptySet(),
+) {
     fun of(half: Half) = if (half == Half.Life) life else server
 
     /** Whether this phone is paired with Life, read or not: a pairing it cannot read now is not none. */
     val isPairedWithLife get() = life != null || Half.Life in unread
 
     /** Where `half` stands, in words. */
-    fun words(half: Half) = of(half) ?: if (half in unread) "Can’t be read right now" else "Not paired"
-
-    companion object {
-        const val UNREAD = "This phone can’t read its pairing right now. It keeps trying. If this stays, restart your phone, or pair again."
+    fun words(half: Half) = of(half) ?: when (half) {
+        in unknown -> "Can’t be read"
+        in unread -> "Can’t be read right now"
+        else -> "Not paired"
     }
+
+    /** What he can do about `half`, unread. */
+    fun unreadWords(half: Half) =
+        if (half in unknown) "This version of Life can’t read this phone’s pairing. Update Life, or pair again."
+        else "This phone can’t read its pairing right now. It keeps trying. If this stays, restart your phone, or pair again."
 }
