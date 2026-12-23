@@ -27,6 +27,7 @@ import { standUp } from "./assignments/role-agents";
 import { postLiveActivities } from "./main-session/live-activities";
 import { applyThreadDeletions } from "./main-session/main-questions";
 import { refreshMainSessionHealth } from "./main-session/main-session-health";
+import { ringDueReminders } from "./main-session/reminders";
 import { receiveSpokenAndForwardedOwnerAsks } from "./main-session/spoken-and-told-ask-intake";
 import {
   applyAgentChanges,
@@ -267,7 +268,7 @@ const receiveAsks = (agentService: AgentService) => {
  *    standing role (`followRuntimeSettings`), and each move one step on (`advanceReassignmentsAndRuntimeSwitches`);
  * 2. the standing main session (`standUp`);
  * 3. his spoken and forwarded asks for the main session and workers;
- * 4. his deleted thread entries blanked, his Live Activity told what changed, and, when the poll is due, the ask files swept;
+ * 4. his deleted thread entries blanked, his reminders that are due rung (`ringDueReminders`), his Live Activity told what changed, and, when the poll is due, the ask files swept;
  * 6. his Undo (`stopWithdrawn`, a guard: what he took back is never queued nor woken), his answers (`pollAnswers`)
  *    and hand-backs (`pollHandBacks`), the turns that never began (`endUnbegunTurns`), and what came for the running
  *    turns (`steerRunningTurns`);
@@ -308,6 +309,8 @@ export const TICK_PHASES: readonly TickPhase[] = [
     name: "thread_deletions",
     run: (agentService) => applyThreadDeletions(agentService.db),
   },
+  // By code alone, whatever the AI, the budget or requests-only mode say: he asked for it.
+  { after: ["thread_deletions"], name: "reminders", run: ringDueReminders },
   {
     after: [],
     isPoll: true,

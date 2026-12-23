@@ -632,10 +632,29 @@ export const isAskOf = (a: { files?: unknown[]; words?: string }) =>
 /** A reaction: one emoji. */
 const Reaction = z.string().min(1).max(16);
 
+/** His Done or Later on one ring of a reminder: the ring as his phone showed it, so a repeat or a late tap changes nothing else. */
+export const ReminderAnswer = z
+  .strictObject({
+    answer: z.enum(["done", "later"]),
+    /** When a Later rings again, or `minutes` from now; neither: an hour. */
+    at: z.iso.datetime({ offset: true }).optional(),
+    id: z.string().min(1).max(40),
+    minutes: z.number().int().min(1).optional(),
+    revision: z.number().int().min(1),
+    ring: z.number().int().min(1),
+  })
+  .refine(
+    (r) =>
+      (r.at === undefined && r.minutes === undefined) ||
+      (r.answer === "later" && (r.at === undefined || r.minutes === undefined)),
+    "`at` or `minutes`, one of them, goes with `later` alone"
+  );
+export type ReminderAnswer = z.infer<typeof ReminderAnswer>;
+
 /**
  * His ask (`MainSessionAskFields`, its fields; `MainSessionAsk`, checked whole): his words, the files he attached (`files`, with his words or alone), his screen, the catalog version his phone draws, and the key that makes a retry ask once; `tap`: his words are what he tapped (a quick edit's label, a question's answer, an offer), so a redraft on them is `edit:tap`; with his words or files, `phoneChanges`, `wroteAt` (when he wrote them, his phone's clock: words sent late, offline) and `matter` (the matter open on his screen, carried alongside words and files into Ask Life) and `continues` (the entry of an interrupted ask his Continue takes up: his new words, never a replay). `siri`: Siri handed these words over (his phone's intent, on his unlocked iPhone), so they go with a key and nothing else; they are his ask like any. Or, with
  * no words: `stop` (the ask its `key` names cancelled; refused without one), `react` (his reaction to one of Life's entries, null to take it off: kept
- * on it, one at a time, never his word for an act, and it starts no turn), `opened` (his phone's app opened on the thread, alone: Life may say its first message), or nothing (foreground or composing: prepare T3 without a turn).
+ * on it, one at a time, never his word for an act, and it starts no turn), `opened` (his phone's app opened on the thread, alone: Life may say its first message), `reminder` (his Done or Later on a ring, alone), or nothing (foreground or composing: prepare T3 without a turn).
  */
 export const MainSessionAskFields = z
   .object({
@@ -652,6 +671,7 @@ export const MainSessionAskFields = z
       .object({ entry: z.number().int().min(1), with: Reaction.nullable() })
       .strict()
       .optional(),
+    reminder: ReminderAnswer.optional(),
     screen: MainSessionScreen.optional(),
     siri: z.literal(true).optional(),
     /** Captured audio start of a tapped or verified "Hey Life" ask (may precede `wakeStart` by pre-roll); only with `wakeStart`. Over `WAKE_TOLERANCE_MS` after it, the ask is a follow-up of that wake. */
@@ -710,6 +730,11 @@ export const MainSessionAsk = MainSessionAskFields.refine(
   .refine((a) => a.opened === undefined || Object.keys(a).length === 1, {
     message: "`opened` goes alone",
   })
+  .refine(
+    ({ key: _key, reminder, ...rest }) =>
+      reminder === undefined || Object.keys(rest).length === 0,
+    { message: "`reminder` goes alone" }
+  )
   .refine((a) => a.speechStart === undefined || a.wakeStart !== undefined, {
     message: "`speechStart` goes only with `wakeStart`",
   })

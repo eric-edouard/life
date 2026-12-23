@@ -42,7 +42,7 @@
       "id": "model", "label": "Ask Life session", "runs": "outside",
       "summary": "A model on the owner's own AI account reads the question, chooses what to look up, and writes the answer.",
       "details": "The agent program T3 runs on the computer and calls the provider the owner chose. Without another choice, Claude uses Sonnet 5.6 and Codex uses GPT-6.3-Astra, both at medium effort. The owner can pick another model for Ask Life. If the owner set a backup model in T3, it can take over when the account reaches its usage limit.\n\nAfter an answer, the session can stay ready for 20 minutes, so that the next question starts faster. It is kept only when nothing in it can still act by itself.\n\nLife does not prescribe the steps. The instructions ask for the answer first, for links to the evidence, and for a clear statement of what is unknown. The session can also change things in Life, but only on the owner's words.",
-      "code": ["prompts/main-session.v27.md", "prompts/answer-first.v3.md", "apps/server/src/agent-service-reads/agent-choices.ts", "apps/server/src/agent-service/runtimes/t3/t3-warm-session.ts", "apps/server/src/agent-service/runtimes/t3/t3-turn.ts"]
+      "code": ["prompts/main-session.v28.md", "prompts/answer-first.v3.md", "apps/server/src/agent-service-reads/agent-choices.ts", "apps/server/src/agent-service/runtimes/t3/t3-warm-session.ts", "apps/server/src/agent-service/runtimes/t3/t3-turn.ts"]
     },
     {
       "id": "memory", "label": "Memory search and reads", "runs": "computer",

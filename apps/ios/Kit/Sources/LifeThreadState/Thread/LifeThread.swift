@@ -66,6 +66,7 @@ public struct ThreadEntry: Identifiable, Equatable, Sendable, Codable {
     public var handed: [ThreadWireEntry.Handed]?
     public var reactions: [ThreadWireEntry.Reaction]?
     public var progress: ThreadWireEntry.Progress?
+    public var reminder: ThreadWireEntry.Reminder?
 }
 
 /// Ordered pieces of an in-flight streamed answer so visuals and trailing prose stay in their final positions.
@@ -569,7 +570,7 @@ public final class LifeThread {
             item.memoryReceipt = record.memoryReceipt ?? item.askKey.flatMap { receipts[$0] }
             return item
         }
-        wire = (wire.filter { !numbers.contains($0.id) } + refreshed).sorted { $0.at < $1.at }
+        wire = Self.newestRings(wire.filter { !numbers.contains($0.id) } + refreshed).sorted { $0.at < $1.at }
         return newPrimaryCount
     }
 
@@ -612,14 +613,26 @@ public final class LifeThread {
         _ = threadRevision
         if let cached = entriesCache { return cached }
         let held = Set(pending.compactMap(\.entry))
+        let at = now()
         let record = wire.filter { w in
-            w.follows == nil && !held.contains(w.id) && !retried.contains(w.id) && !pending.contains { isTheAsk($0, w) }
+            w.follows == nil && w.reminder?.isOver(at: at) != true && !held.contains(w.id) && !retried.contains(w.id)
+                && !pending.contains { isTheAsk($0, w) }
         }
         let timelineEntries = (record.map(entry(of:)) + pending).enumerated()
             .sorted { ($0.element.at, $0.offset) < ($1.element.at, $1.offset) }.map(\.element)
         entriesCache = timelineEntries
         return timelineEntries
     }
+
+    /// When the next unanswered ring stops mattering: the thread is drawn again then (`leaveOverRings`), with no read.
+    public var nextRingEnd: Date? {
+        _ = threadRevision
+        let at = now()
+        return wire.compactMap { w in w.reminder.flatMap { $0.state == .waiting ? $0.until : nil } }
+            .filter { $0 > at }.min()
+    }
+
+    public func leaveOverRings() { invalidateTimeline() }
 
     /// The late replies of an agent to his ask `entry` (Life's number), oldest first.
     public func lateReplies(to entry: Int) -> [ThreadEntry] {
@@ -666,6 +679,12 @@ public final class LifeThread {
         let current = Dictionary(uniqueKeysWithValues: wire.map { ($0.id, $0) })
         let refreshed: [ThreadWireEntry] = read.map { record in
             if let settled = current[record.id], Self.isSettled(settled), !Self.isSettled(record) { return settled }
+            // His Done or Later stands until Life says the reminder changed: a read begun before it can land after.
+            if let held = current[record.id], let kept = held.reminder, let read = record.reminder,
+                kept.state != .waiting, read.state == .waiting, read.revision <= kept.revision
+            {
+                return held
+            }
             var item: ThreadWireEntry = record
             item.memoryReceipt = record.memoryReceipt ?? item.askKey.flatMap { receipts[$0] }
             return item
@@ -685,7 +704,7 @@ public final class LifeThread {
                     && !($0.words ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                     && $0.askKey.map { !pendingKeys.contains($0) } ?? true
             }.max { $0.at < $1.at }
-        wire = (wire.filter { !numbers.contains($0.id) } + refreshed)
+        wire = Self.newestRings(wire.filter { !numbers.contains($0.id) } + refreshed)
             .sorted { $0.at < $1.at }
         if let spoken = newSpokenEntry {
             scroll.go(.pin(stableRowID(for: spoken.id)))
@@ -790,7 +809,15 @@ public final class LifeThread {
             code: w.canContinue == true ? .interrupted : w.isBlocked == true ? .blocked : nil,
             failureAction: w.failureAction, follows: w.follows,
             handed: w.handed,
-            reactions: w.reactions, progress: w.progress)
+            reactions: w.reactions, progress: w.progress, reminder: w.reminder)
+    }
+
+    /// A reminder has one ring on the thread, its newest: Life deletes the one a new ring replaces, and a page never says so.
+    private static func newestRings(_ entries: [ThreadWireEntry]) -> [ThreadWireEntry] {
+        let newest = entries.reduce(into: [String: Int]()) { newest, entry in
+            if let id = entry.reminder?.id { newest[id] = max(newest[id] ?? 0, entry.id) }
+        }
+        return entries.filter { entry in entry.reminder.map { newest[$0.id] == entry.id } ?? true }
     }
 
     private static func isSettled(_ w: ThreadWireEntry) -> Bool {
@@ -1253,6 +1280,7 @@ public final class LifeThread {
         guard case .thread(let push?, let shown, let origin, let client) = route,
             let paired, PairingStamp(life: origin, client: client).matches(paired)
         else { return false }
+        if case .reminder(let answer) = action { return await answerReminder(answer, paired: paired) }
         let read: ThreadRead
         do { read = try await api.readLifeConversation(pushId: push, for: paired.target, timeout: 10) } catch {
             return false
@@ -1268,7 +1296,21 @@ public final class LifeThread {
                 entry.answeredAt == nil, entry.answer == nil, entry.error == nil
             else { return false }
             do { return try await api.stopNotifiedAsk(key: key, for: paired.target) } catch { return false }
+        case .reminder: return false  // Answered above, with no read.
         }
+    }
+
+    /// His Done or Later on a ring, from the thread or its notification: shown once Life holds it, else nothing changed.
+    public func answerReminder(_ answer: ReminderAnswer, paired: PairedLife?) async -> Bool {
+        let pairing = currentPairing
+        guard let paired, (try? await api.answerReminder(answer, for: paired.target)) == true else { return false }
+        guard pairing == currentPairing else { return true }
+        if let at = wire.firstIndex(where: { $0.reminder?.id == answer.id && $0.reminder?.ring == answer.ring }) {
+            wire[at].reminder?.state = answer.answer == .done ? .done : .later
+            save()
+        }
+        await refreshConversation?()
+        return true
     }
 
     /// Lets go of an ask still waiting for Life, which never got it: nothing sends it once Life is back.

@@ -553,6 +553,12 @@ struct ThreadView: View {
         .onAppear {
             resolveRefusedVoiceCandidates()
         }
+        .task(id: thread.nextRingEnd) {
+            guard let end = thread.nextRingEnd else { return }
+            // Just past it, so the ring reads as over.
+            do { try await Task.sleep(for: .seconds(end.timeIntervalSinceNow + 0.5)) } catch { return }
+            thread.leaveOverRings()
+        }
         .task(id: visualMeasure) {
             await measureVisuals()
         }
@@ -823,6 +829,7 @@ private struct EntryView: View {
                 }
             } else {
                 if entry.answer != nil {
+                    if let reminder = entry.reminder { ReminderAnswers(reminder: reminder, thread: thread) }
                     if let mine = entry.ownerReaction.flatMap(Reaction.init(rawValue:)) { ReactionMark(reaction: mine) }
                 } else if entry.phase == .failed {
                     VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {

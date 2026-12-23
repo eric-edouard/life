@@ -178,9 +178,37 @@ create table if not exists thread_entry (
   wake_start text,
   -- When he tapped that Send (his phone's clock, \`wroteAt\`): with \`wake_start\`, the span his tap sent.
   wake_sent_at text,
-  -- What an entry that answers no ask is: \`first_message\`, what Life said first when he opened the app. Null on every other.
+  -- What an entry that answers no ask is: \`first_message\`, what Life said first when he opened the app; \`reminder\`, one ring of a reminder. Null on every other.
   kind text
 );
+-- A reminder (docs/glossary.md): what he asked to be told, and when. Its next ring is worked out, never stored
+-- (\`reminder-schedule.ts\`). \`last\`: the newest time considered, with the zone he was in. \`asked_entry\`: the ask that set it, \`entry_id\`: its ring on the thread,
+-- \`due_at\`: the time that ring was for, \`since_ring\`: the first ring for that time.
+create table if not exists reminder (
+  id text primary key,
+  said text not null,
+  title text not null,
+  line text,
+  schedule text not null,
+  zone text,
+  again_minutes integer,
+  stale_minutes integer,
+  state text not null,
+  revision integer not null,
+  last text not null,
+  again_at text,
+  entry_id integer,
+  asked_entry integer,
+  ring integer not null default 0,
+  since_ring integer not null default 0,
+  due_at text,
+  answered text,
+  created_at text not null,
+  ended_at text,
+  deleted_at text
+);
+create index if not exists reminder_by_state on reminder (state, ended_at);
+create index if not exists reminder_by_entry on reminder (entry_id) where entry_id is not null;
 create index if not exists thread_entry_by_kind on thread_entry (kind, asked_at) where kind is not null;
 create index if not exists thread_entry_by_wake on thread_entry (wake_start) where wake_start is not null;
 create index if not exists thread_entry_by_asked on thread_entry (asked_at);

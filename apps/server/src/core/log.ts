@@ -48,6 +48,7 @@ export type LogKind =
   | "agent-service.move"
   | "agent-service.net"
   | "agent-service.queued"
+  | "agent-service.reminder"
   | "agent-service.runtime"
   | "agent-service.session_open"
   | "agent-service.session_taken_back"
