@@ -94,7 +94,7 @@ test("wrong author, room, bot, malformed events, fake calls and reactions cannot
   f.event("$malformed", textMessageOf("bad"));
   f.hs.run("update event_json set json='{' where event_id='$malformed'");
   f.event("$call", {
-    ...text("call"),
+    ...textMessageOf("call"),
     "com.beeper.action_message": { type: "call" },
   });
   f.map("$call", "CALL");
@@ -494,11 +494,11 @@ function everyKind(f: ReturnType<typeof fixture>) {
   };
   say("asked", textMessageOf("Lunch?"));
   say("reply", {
-    ...text("Yes"),
+    ...textMessageOf("Yes"),
     "m.relates_to": { "m.in_reply_to": { event_id: "$asked" } },
   });
   say("link", {
-    ...text("https://example.test/a"),
+    ...textMessageOf("https://example.test/a"),
     "com.beeper.linkpreviews": [
       {
         matched_url: "https://example.test/a",
@@ -508,7 +508,10 @@ function everyKind(f: ReturnType<typeof fixture>) {
       },
     ],
   });
-  say("bare", { ...text("no preview"), "com.beeper.linkpreviews": [] });
+  say("bare", {
+    ...textMessageOf("no preview"),
+    "com.beeper.linkpreviews": [],
+  });
   say(
     "sticker",
     {
@@ -550,7 +553,7 @@ function everyKind(f: ReturnType<typeof fixture>) {
   );
   say("album", notice("Sent an album with 2 images:"));
   f.event("$ring", {
-    ...text("Incoming call. Use the WhatsApp app to answer."),
+    ...textMessageOf("Incoming call. Use the WhatsApp app to answer."),
     "com.beeper.action_message": { type: "call" },
   });
   f.db.run(
