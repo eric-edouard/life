@@ -459,3 +459,100 @@ internal func anEndedAskStaysEndedWhenAnOlderReadLandsAfterIt(_ ended: ThreadEnt
     await thread.stop()
     #expect(life.askedKeys.withLock { $0 } == [key, key, key])
 }
+
+/// Regression iphone-ask-runs-twice (#4922): cut after Life took it, then refused: Try again made a new key, and Life,
+/// which knows a repeat by its key alone, ran the ask again.
+@MainActor @Test internal func anAskCutThenRefusedIsTriedAgainUnderItsOwnKey() async throws {
+    let life: FakeLife = .init()
+    let calls: Mutex<Int> = .init(0)
+    life.asked = { _ in
+        let call: Int = calls.withLock {
+            $0 += 1; return $0
+        }
+        throw call == 1 ? MCPError.streamDropped : MCPError.notPaired
+    }
+    let thread: LifeThread = .init(api: life)
+    let id: UUID = try #require(thread.ask("Hello", screen: MainSessionScreen()))
+    try await until { thread.entries.first?.phase == .failed }
+    life.asked = { _ in reply }
+    thread.askAgain(id, screen: MainSessionScreen())
+    try await until { thread.entries.first?.phase == .answered }
+    let keys: [String?] = life.askedKeys.withLock { $0 }
+    #expect(keys.count == 3 && Set(keys).count == 1)
+}
+
+/// Refused with nothing of it ever sent, or settled by Life's own word on it: trying again is a new ask.
+@MainActor @Test(arguments: [false, true])
+internal func anAskLifeNeverRanOrEndedIsTriedAgainAsANewOne(_ hasEntry: Bool) async throws {
+    let life: FakeLife = .init()
+    life.asked = { _ in
+        guard hasEntry else { throw MCPError.refused("Not now.") }
+        return #"{"kind":"error","entry":4,"what":"Life couldn't finish."}"#
+    }
+    let thread: LifeThread = .init(api: life)
+    let id: UUID = try #require(thread.ask("Hello", screen: MainSessionScreen()))
+    try await until { thread.entries.first?.phase == .failed }
+    life.asked = { _ in reply }
+    thread.askAgain(id, screen: MainSessionScreen())
+    try await until { thread.entries.first?.phase == .answered }
+    #expect(Set(life.askedKeys.withLock { $0 }).count == 2)
+}
+
+/// Cut, then out of reach: Life may have it, so it is never "waiting", which would let it go while Life carries on.
+@MainActor @Test internal func anAskCutThenOfflineIsStoppedNeverLetGo() async throws {
+    let life: FakeLife = .init()
+    let calls: Mutex<Int> = .init(0)
+    life.asked = { _ in
+        let call: Int = calls.withLock {
+            $0 += 1; return $0
+        }
+        throw call == 1 ? MCPError.streamDropped : MCPError.offline
+    }
+    let thread: LifeThread = .init(api: life)
+    let id: UUID = try #require(thread.ask("Hello", screen: MainSessionScreen()))
+    try await until { thread.live[id]?.stage == .offline }
+    thread.drop(waiting: id)
+    #expect(thread.entries.first?.phase == .sending && thread.canStop)
+    await thread.stop()
+    #expect(thread.entries.first?.phase == .stopped)
+    #expect(life.askedRequests.withLock { $0.last?.stop } == true)
+}
+
+/// The Stop was lost and Life finished: its answer replaces "Stopped", in the same row.
+@MainActor @Test internal func anAnswerInLifesRecordReplacesALostStop() async throws {
+    let life: FakeLife = .init()
+    life.asked = { _ in throw MCPError.streamDropped }
+    let thread: LifeThread = .init(api: life)
+    let id: UUID = try #require(thread.ask("Hello", screen: MainSessionScreen()))
+    try await until { thread.live[id]?.stage == .reconnecting }
+    await thread.stop()
+    #expect(thread.entries.first?.phase == .stopped)
+    var finished: ThreadWireEntry = try record(4, words: "Hello", answer: "Done.")
+    finished.askKey = thread.entries.first?.key
+    thread.adopt([finished])
+    #expect(thread.entries.map(\.id) == [id])
+    #expect(thread.entries.first?.phase == .answered && thread.entries.first?.answer == "Done.")
+}
+
+/// The app killed while its call was out: the next launch takes the ask up under its key, and offers Stop.
+@MainActor @Test internal func anAskOutAsTheAppEndsIsTakenUpAgainNeverWaiting() async throws {
+    let life: FakeLife = .init()
+    let (stream, hold): (AsyncStream<Void>, AsyncStream<Void>.Continuation) = AsyncStream.makeStream()
+    defer { hold.finish() }
+    life.asked = { _ in
+        for await _ in stream { break }
+        return reply
+    }
+    let cache: ReadCache = .init(
+        directory: FileManager.default.temporaryDirectory.appending(path: "adopt-\(UUID())"))
+    let first: LifeThread = .init(api: life, cache: cache)
+    first.ask("Hello", screen: MainSessionScreen())
+    try await until { life.askedKeys.withLock { $0.count } == 1 }
+    let second: FakeLife = .init()
+    second.asked = { _ in reply }
+    let relaunched: LifeThread = .init(api: second, cache: cache)
+    #expect(relaunched.entries.first?.phase == .sending && relaunched.canStop)
+    await relaunched.sendWaiting(screen: MainSessionScreen())
+    #expect(relaunched.entries.first?.phase == .answered)
+    #expect(second.askedKeys.withLock { $0 } == life.askedKeys.withLock { $0 })
+}

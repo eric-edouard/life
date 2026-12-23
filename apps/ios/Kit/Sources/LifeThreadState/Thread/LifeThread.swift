@@ -10,7 +10,7 @@ import Observation
 /// One exchange. The phone holds pending asks until Life’s record adopts them.
 public struct ThreadEntry: Identifiable, Equatable, Sendable, Codable {
     public enum Phase: String, Sendable, Codable {
-        /// A disconnected ask stays sending during reattachment. Waiting means queued offline.
+        /// A disconnected ask stays sending during reattachment. Waiting means it never left: queued offline.
         case sending, waiting, answered, failed, stopped
     }
 
@@ -22,6 +22,9 @@ public struct ThreadEntry: Identifiable, Equatable, Sendable, Codable {
     public var files: [ThreadFile]?
     /// The key that makes a retry ask once.
     public var key: String
+    /// Life may have the ask under this key: set before its call leaves, whatever a later try meets, until Life's own
+    /// result. Such an ask keeps its key and is stopped, never let go.
+    public var mayHaveGone: Bool?
     public var phase: Phase
     public var entry: Int?
     /// A confirmed steer shares the response on this earlier entry, until Life answers it on its own.
@@ -407,9 +410,16 @@ public final class LifeThread {
     public func restoreIfNeeded() {
         guard !restored, let cache else { return }
         guard var saved: Kept = cache.loadJSON(Self.key, restored: &restored) else { return }
-        // Keep changes made during a locked launch. Only interrupted sends go back to waiting.
+        // Keep changes made during a locked launch. An interrupted send Life may have is taken up again; one that never
+        // left goes back to waiting.
         for idx in saved.pending.indices where saved.pending[idx].phase == .sending {
-            saved.pending[idx].phase = .waiting
+            if saved.pending[idx].mayHaveGone == true {
+                let answer = LiveAnswer()
+                answer.connection = .reconnecting
+                live[saved.pending[idx].id] = answer
+            } else {
+                saved.pending[idx].phase = .waiting
+            }
         }
         pending = saved.pending + pending
         if wire.isEmpty { wire = saved.wire }
@@ -651,9 +661,12 @@ public final class LifeThread {
             scroll.go(.pin(stableRowID(for: spoken.id)))
         }
         // A completed record can win the race with a disconnected stream. Never settle by words or time.
-        for ask in pending where !flying.contains(ask.id) && (ask.phase == .sending || ask.phase == .waiting) {
+        for ask in pending where !flying.contains(ask.id) && ask.phase != .answered {
             guard let record = read.first(where: { $0.askKey == ask.key && ($0.answer != nil || $0.error != nil) })
             else { continue }
+            // Ended on this phone, answered by Life all the same (a lost Stop, a retry refused): its answer shows.
+            let hadEnded = ask.phase == .failed || ask.phase == .stopped
+            if hadEnded, record.error != nil { continue }
             rowIDs[record.id] = ask.id
             let hadBegun = live[ask.id]?.hasBegun == true
             live[ask.id] = nil
@@ -666,7 +679,7 @@ public final class LifeThread {
                 }
             }
             // Life answered an ask of an earlier launch before this one tried it.
-            if traces[ask.key] == nil { traces[ask.key] = AskTrace(began: now(), isRestored: true) }
+            if !hadEnded, traces[ask.key] == nil { traces[ask.key] = AskTrace(began: now(), isRestored: true) }
             if record.error != nil {
                 endTrace(ask.key, .failed, reason: .adopted)
             } else {
@@ -1187,7 +1200,8 @@ public final class LifeThread {
         }
         let pairing = currentPairing
         (pending[at].entry, pending[at].replyEntry, pending[at].memoryReceipt) = (nil, nil, nil)
-        let key = UUID().uuidString
+        // Life runs a key once: an ask it may have goes again under its own.
+        let key = pending[at].mayHaveGone == true ? pending[at].key : UUID().uuidString
         askedKey = key
         (pending[at].phase, pending[at].key, pending[at].why) = (.sending, key, nil)
         traces[pending[at].key] = AskTrace(began: now())
@@ -1342,7 +1356,7 @@ public final class LifeThread {
             e.phase == .sending || e.phase == .waiting, flying.insert(id).inserted
         else { return }
         defer { flying.remove(id) }
-        update(id) { $0.phase = .sending }
+        update(id) { ($0.phase, $0.mayHaveGone) = (.sending, true) }
         if traces[e.key] == nil { traces[e.key] = AskTrace(began: now(), isRestored: true) }
         traces[e.key]?.tried()
         let answer: LiveAnswer = live[id] ?? LiveAnswer()
@@ -1369,6 +1383,13 @@ public final class LifeThread {
                 if answer.hasStreamedContent { answerBegan(answer, id: id) }
             }
         }
+        // On disk before it leaves: the app's end mid-call leaves an ask Life may have.
+        save()
+        await savesWritten()
+        guard pairing == currentPairing, live[id] === answer else {
+            feed.finish()
+            return
+        }
         // His screen when he wrote them: the setup interview's words stay the interview's, whatever screen sends them.
         let sent = changes
         let outcome: Result<MainSessionResult, MCPError>
@@ -1389,6 +1410,16 @@ public final class LifeThread {
         // Another Life paired while this ask ran: apply zero acts, mutate nothing, and never overwrite the new cache.
         guard pairing == currentPairing, live[id] === answer else { return }
         let wasStopped = stopped.remove(id) != nil
+        // What this try alone says: nothing left the phone, or Life refused it before running it.
+        let isSurelyNotRun =
+            switch outcome {
+            case .failure(.offline), .failure(.notPaired), .failure(.refused), .failure(.invalidArguments),
+                .success(.error(_, nil, _, _)):
+                true
+            default: false
+            }
+        let mayHaveGone = e.mayHaveGone == true || answer.lineCount > 0 || !isSurelyNotRun
+        update(id) { $0.mayHaveGone = mayHaveGone }
         switch outcome {
         case let .success(.reply(number, text, refs, reaction, acts)):
             // A follow-up answered on its own keeps its answer; one answered with the earlier ask shares that one.
@@ -1405,6 +1436,7 @@ public final class LifeThread {
                     .answered, number, text, refs, MemoryReceipt(acts: acts)
                 )
                 item.lifeReaction = reaction ?? item.lifeReaction
+                item.mayHaveGone = nil
             }
             if let wake = e.wakeStart {
                 heyLife.delivered(
@@ -1417,8 +1449,8 @@ public final class LifeThread {
             } else {
                 reconnect(id, screen: screen, in: pairing, delay: delay)
             }
-        case .failure(.offline) where !wasStopped && answer.lineCount > 0:
-            // Already received. The network observer resumes this row with its original key.
+        case .failure(.offline) where !wasStopped && mayHaveGone:
+            // Life may have it. The network observer resumes this row with its original key.
             answer.connection = .offline
         case .failure(.offline): update(id) { $0.phase = wasStopped ? .stopped : .waiting }
         case .success(.error(_, let number?, .wakeAlreadyAsked, _)) where e.wakeStart != nil:
@@ -1431,6 +1463,8 @@ public final class LifeThread {
                 ($0.phase, $0.why, $0.code, $0.entry, $0.failureAction) = (
                     wasStopped ? .stopped : .failed, what, code, number, action
                 )
+                // Its entry is Life's word on it: trying again is a new ask.
+                if number != nil { $0.mayHaveGone = nil }
             }
         case .failure(let failure):
             // Refused arguments: the phone's own words, never Life's technical why.
