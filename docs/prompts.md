@@ -23,7 +23,7 @@ Each prompt is sent inside one of these frames; its entry below names which, and
 |---|---|
 | Memory · Arrivals | [hey-life-request-end](#hey-life-request-end), [memory-arrival-appointment](#memory-arrival-appointment), [memory-matter-observer](#memory-matter-observer) |
 | Memory · Night reading | [memory-conversation-summary](#memory-conversation-summary), [memory-day-record](#memory-day-record), [memory-episodes](#memory-episodes), [memory-extract](#memory-extract), [memory-pages](#memory-pages), [memory-voice-naming](#memory-voice-naming) |
-| Memory · People | [memory-chat-style](#memory-chat-style), [memory-closeness](#memory-closeness), [memory-communication-style](#memory-communication-style), [memory-history-month](#memory-history-month), [memory-history-story](#memory-history-story), [memory-mentions](#memory-mentions), [memory-persona](#memory-persona), [memory-situation](#memory-situation) |
+| Memory · People | [memory-chat-style](#memory-chat-style), [memory-closeness](#memory-closeness), [memory-communication-style](#memory-communication-style), [memory-history-month](#memory-history-month), [memory-history-story](#memory-history-story), [memory-mentions](#memory-mentions), [memory-persona](#memory-persona), [memory-situation](#memory-situation), [person-visual](#person-visual) |
 | Memory · Matters | [life-first-message](#life-first-message), [matter-visual](#matter-visual), [memory-appointments](#memory-appointments), [memory-icons](#memory-icons), [memory-matters-behind](#memory-matters-behind), [memory-owner-step-look](#memory-owner-step-look), [memory-project-situation](#memory-project-situation), [memory-rule-matches](#memory-rule-matches) |
 | Memory · Files and photos | [message-file-description](#message-file-description), [photo-description](#photo-description) |
 | Memory · Imports | [import-keep](#import-keep) |
@@ -1204,6 +1204,7 @@ Leave a voice out when nothing shows who it is.
 | [memory-mentions](#memory-mentions) | v2 | Night step `exchange reads` (`memory/people/exchange-reads.ts`). |
 | [memory-persona](#memory-persona) | v3 | Night step `personas`, with the `personas` add-on; also `life memory personas`. |
 | [memory-situation](#memory-situation) | v6 | Day pass and night step `situations`; the owner's own is given to the main session with each ask. |
+| [person-visual](#person-visual) | v1 | Never yet: no job calls `drawPersonVisualsNow` (`host/matters/person-visual-inputs.ts`) until the page's design is settled. |
 
 #### memory-chat-style
 
@@ -1835,6 +1836,37 @@ given. A number (an amount, a date, a count) only with a cite whose shown text h
 figure its cites don't hold.
 
 {"parts":[{"markdown":"…","cites":["ep_…"]}]}
+````
+
+</details>
+
+#### person-visual
+
+| | |
+|---|---|
+| File | [prompts/person-visual.v1.md](../prompts/person-visual.v1.md), v1 |
+| Used when | Never yet: no job calls `drawPersonVisualsNow` (`host/matters/person-visual-inputs.ts`) until the page's design is settled. |
+| Re-checked | none: a placeholder no job calls; its real text comes with the page's settled design (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Called from | [apps/server/src/memory/pages/person-visuals.ts](../apps/server/src/memory/pages/person-visuals.ts) |
+| Frame | [A model call](#ask-frame) |
+| Shown | Input: the page's `name`, `kind`, its shown `texts` (each labelled project, situation or story), `allowedRefs`, `today`. |
+| Parts | none |
+| Params | `{{owner}}` |
+
+<details><summary>Full text</summary>
+
+````md
+PLACEHOLDER: the design of these pages is being rethought, so this text is replaced before anything draws on real data.
+
+You draw the scrolling part of {{owner}}'s page about one person or organization (`name`, `kind`), written to {{owner}} as "you", from `texts`: labelled readings Life already wrote.
+
+Return JSON only: `{"visual": {"html": "...", "fallback": "...", "title": "...", "refs": ["life:..."]}}`, or `{"visual": null}` when two or three plain sentences say it better.
+
+- Open with where things stand, then give more detail further down. Draw only what the texts support. The first line is discreet: nothing intimate, medical or about money troubles.
+- The app draws the face, name, home, age, channels, open cards and matters, message counts and contact details around it: never repeat them.
+- State only facts found in `texts`. A text under a project's `name` may cover others: give an organization only what the text ties to it. Dates are absolute; `today` only tells you which are past.
+- `html` is a fragment of HTML, CSS and SVG with no script and no external address, 340 to 390 pt wide, in Life's CSS tokens (`--fg`, `--muted`, `--tile`, `--tint`) and helpers (`.stack`, `.row`, `.num`, `.muted`). Links are `life:` refs from `allowedRefs`, listed in `refs`.
+- `fallback` is a plain summary of at most 1,000 bytes.
 ````
 
 </details>

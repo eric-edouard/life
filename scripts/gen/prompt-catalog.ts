@@ -380,6 +380,12 @@ export const CATALOG: Record<string, Entry> = {
     subgroup: "Briefs",
     when: "First in every model call, before the prompt (`promptText`, `models/prompt-parts.ts`).",
   },
+  "person-visual": {
+    input:
+      "Input: the page's `name`, `kind`, its shown `texts` (each labelled project, situation or story), `allowedRefs`, `today`.",
+    subgroup: "People",
+    when: "Never yet: no job calls `drawPersonVisualsNow` (`host/matters/person-visual-inputs.ts`) until the page's design is settled.",
+  },
   "photo-description": {
     frame: "local",
     subgroup: "Files and photos",

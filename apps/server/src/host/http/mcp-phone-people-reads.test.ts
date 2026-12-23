@@ -5,15 +5,23 @@ import { dirname, join } from "node:path";
 import { writeJson } from "../../core/files";
 import * as party from "../../memory/identity/party";
 import * as requestsForOwner from "../../memory/needs-owner/owner-request-model";
+import { PERSON_VISUALS_DIR } from "../../memory/pages/person-visuals";
 import { promptNameNow } from "../../memory/pages/situation-parts";
 import { readPeople } from "../../memory/people/read-people";
 import { reindex } from "../../memory/search/index-writer";
-import { INDEX, situationPath, UNITS } from "../../memory/store/memory-paths";
+import {
+  EXCHANGE_COUNTS,
+  INDEX,
+  situationPath,
+  UNITS,
+} from "../../memory/store/memory-paths";
 import * as sources from "../../memory/units/sources";
+import * as models from "../../models/llm";
 import { madeUpInbox } from "../../test-data/connector/mcp-phone-reads-fixture";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { madeBy, unit } from "../../test-data/record-fixtures";
+import { drawPersonVisualsNow } from "../matters/person-visual-inputs";
 
 // The phone's people reads, as real answers (`wire-fixture.ts`), over test-data's Test Ana and Test Bakery.
 
@@ -54,6 +62,28 @@ test("the phone's people reads: the list, a person's now and latest, an organiza
     shown: [],
     subject: ANA,
   });
+  // Two days counted as last night counted them, and a drawing the pass made of her page (a stubbed model's).
+  const counted = (day: string) => ({
+    days: [day],
+    got: 1,
+    gotDeleted: 0,
+    heOpened: false,
+    hisWaits: [],
+    sent: 1,
+    sentDeleted: 0,
+    start: `${day}T09:14:00.000Z`,
+    theirWaits: [],
+  });
+  writeJson(EXCHANGE_COUNTS, {
+    built: "2026-11-17T03:00:00.000Z",
+    people: { [ANA]: [counted("2019-04-02"), counted("2026-11-17")] },
+    sources: ["whatsapp"],
+  });
+  const drawing = spyOn(models, "askOnce").mockResolvedValue({
+    visual: { fallback: "Her stall", html: "<p>Known since 2019</p>" },
+  });
+  await drawPersonVisualsNow(ANA);
+  drawing.mockRestore();
   const said = (minute: number, fromMe: boolean, text: string) => ({
     at: `2026-11-17T09:1${minute}:00.000Z`,
     chat: CHAT,
@@ -122,9 +152,13 @@ test("the phone's people reads: the list, a person's now and latest, an organiza
     ),
   ];
   try {
-    const read = async (name: string, args: object = {}) => {
+    const read = async (
+      name: string,
+      args: object = {},
+      claims: object = { phone: true }
+    ) => {
       const { json } = await rpc(
-        await token({ agent: undefined, client_id: "phone" }),
+        await token({ agent: undefined, client_id: "phone", ...claims }),
         "tools/call",
         { arguments: args, name }
       );
@@ -138,6 +172,26 @@ test("the phone's people reads: the list, a person's now and latest, an organiza
     expectWire(
       "read_people_and_organizations_now",
       await read("fetch", { id: `${ANA}/now` })
+    );
+    // His phone's app alone gets the drawing and the counts; everyone else the same text without them.
+    const { exchangeCounts, visual, ...text } = JSON.parse(
+      await read("fetch", { id: `life:${ANA}/now` })
+    );
+    expect(visual.html).toBe("<p>Known since 2019</p>");
+    expect(exchangeCounts.daysByYear).toEqual([
+      { days: 1, year: 2019 },
+      { days: 1, year: 2026 },
+    ]);
+    for (const claims of [{}, { agent: "coder", phone: true }]) {
+      const theirs = JSON.parse(
+        await read("fetch", { id: `${ANA}/now` }, claims)
+      );
+      expect(theirs.visual).toBeUndefined();
+      expect(theirs.exchangeCounts).toBeUndefined();
+      expect(theirs.situation).toEqual(text.situation);
+    }
+    expect(JSON.parse(await read("fetch", { id: `${ANA}/now` }, {}))).toEqual(
+      text
     );
     expectWire(
       "read_people_and_organizations_organization",
@@ -153,6 +207,8 @@ test("the phone's people reads: the list, a person's now and latest, an organiza
     }
     rmSync(INDEX, { force: true });
     rmSync(UNITS, { force: true, recursive: true });
+    rmSync(EXCHANGE_COUNTS, { force: true });
+    rmSync(PERSON_VISUALS_DIR, { force: true, recursive: true });
     rmSync(situationPath(ANA), { force: true });
   }
 });

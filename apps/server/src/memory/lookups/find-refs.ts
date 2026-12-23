@@ -246,6 +246,14 @@ export function isOpenableRef(
   );
 }
 
+/** Whether a bare ref opens now (`findRef`): what a drawing's links are checked with, `reads` shared between them. */
+export const canOpenRefWith =
+  (reads: SharedReads) =>
+  async (bare: string): Promise<boolean> => {
+    const ref = parseRef(bare);
+    return !("error" in ref) && (await findRef(ref, reads)).found;
+  };
+
 /** Whether `ref` names something that exists, by its kind's reader. */
 export async function findRef(
   ref: Ref,

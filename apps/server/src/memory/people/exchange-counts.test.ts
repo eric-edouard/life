@@ -7,6 +7,7 @@ import { EXCHANGE_COUNTS } from "../store/memory-paths";
 import { directChats } from "./closeness";
 import {
   exchangeCountsOf,
+  exchangeYearsOf,
   pairCountsOf,
   readExchangeCounts,
 } from "./exchange-counts";
@@ -30,6 +31,23 @@ const msg = (
   ...extra,
 });
 const resolve = (s: string) => (s === "+1" ? "person:ann" : null);
+
+test("a page's facts are the first message and each year's days, a day of two exchanges counted once", () => {
+  expect(exchangeYearsOf([])).toBeUndefined();
+  const rows = exchangeCountsOf([
+    msg("2024-05-02", 0, false),
+    msg("2026-10-01", 0, false),
+    msg("2026-10-01", 600, true),
+    msg("2026-10-02", 0, true),
+  ]);
+  expect(exchangeYearsOf(rows.toReversed())).toEqual({
+    daysByYear: [
+      { days: 1, year: 2024 },
+      { days: 2, year: 2026 },
+    ],
+    firstAt: "2024-05-02T12:00:00.000Z",
+  });
+});
 
 const october = [
   msg("2026-10-01", 0, false),

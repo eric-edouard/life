@@ -7,7 +7,7 @@ import { z } from "zod";
 import { readThreadVisualFromStore } from "../../../agent-service-reads/thread-reads";
 import { messageRefOf } from "../../../memory/corrections/deletions";
 import { PERSON_PICTURES, pictureFileOf } from "../../../memory/identity/party";
-import { readsOnce } from "../../../memory/lookups/find-refs";
+import { canOpenRefWith, readsOnce } from "../../../memory/lookups/find-refs";
 import { readChatsPage } from "../../../memory/lookups/words";
 import { standingInstructionsFor } from "../../../memory/matters/instructions";
 import { readPlacesVisited } from "../../../memory/people/places";
@@ -16,7 +16,7 @@ import { openById } from "../../../memory/reads/open-by-id";
 import { area } from "../../../memory/reads/read-area-page";
 import { DAY_SECTIONS, day } from "../../../memory/reads/read-day";
 import { offersOf } from "../../../memory/reads/read-person-page";
-import { chatRefOf, deepLinkOf } from "../../../memory/refs/refs";
+import { chatRefOf, deepLinkOf, parseRef } from "../../../memory/refs/refs";
 import { openScreenWords } from "../../../memory/search/screen-words-read";
 import { personalParts } from "../../../personal/person-parts";
 import { situationDescriptionSuffix } from "../../../personal/personal-add-ons";
@@ -28,6 +28,7 @@ import {
   readExactAlerts,
 } from "../../matters/exact-alerts";
 import { readPeopleAndOrganizations } from "../../matters/matter-rows";
+import { withPhoneParts } from "../../matters/person-visual-inputs";
 import { messagingNow } from "../../messaging/chat-marks";
 import { readPublishedMeeting } from "../../outputs/appointments-calendar";
 import { searchInWorker } from "../../search/search-in-worker";
@@ -94,14 +95,21 @@ const answersHim = ({
 }: Pick<Caller<LifeServer>, "can" | "server">) =>
   can.isHisRead || server.isMainSession === true;
 
+/** Whether `id` is a person's or organization's `now`, linked as `life:` or not. */
+const isPersonNow = (id: string) => {
+  const ref = parseRef(id.startsWith("life:") ? id.slice(5) : id);
+  return !("error" in ref) && ref.kind === "person" && ref.read.part === "now";
+};
+
 /**
  * Opens any `fetch` ref with per-request appointment calendar bounds, the server's tool pages among the ask pages. A
  * drawn answer of his Ask Life conversation (`visual:…`) is found for him and his main session alone, as the
- * conversation is (`read_life_conversation`): for any other agent there is none.
+ * conversation is (`read_life_conversation`): for any other agent there is none. A person's `now` carries its drawing and
+ * its counts to his phone's app alone (`withPhoneParts`): everyone else reads the text.
  */
 const openFetched = async (
   { at, fromTurn, id, limit, until }: z.infer<typeof FetchArgs>,
-  caller: Pick<Caller<LifeServer>, "can" | "server">
+  caller: Pick<Caller<LifeServer>, "can" | "isHisPhone" | "server">
 ) => {
   const { server } = caller;
   if (id === "guide:personal") {
@@ -118,18 +126,22 @@ const openFetched = async (
   if (screen !== undefined) {
     return screen;
   }
-  return await openById(
+  const reads = readsOnce(
+    readPublishedMeeting,
+    answersHim(caller) ? readThreadVisualFromStore : undefined
+  );
+  const opened = await openById(
     id,
     fromTurn,
     limit,
     readPeopleAndOrganizations,
-    readsOnce(
-      readPublishedMeeting,
-      answersHim(caller) ? readThreadVisualFromStore : undefined
-    ),
+    reads,
     { at, until, spokenEvidence: server.spokenEvidence },
     server.pages
   );
+  return caller.isHisPhone === true && isPersonNow(id)
+    ? await withPhoneParts(opened, canOpenRefWith(reads))
+    : opened;
 };
 
 /** What `read_people_and_organizations` returns (its page): the parts on offer are only those whose add-on is on (`personalParts()`), so a client is never told of one that is not there. */

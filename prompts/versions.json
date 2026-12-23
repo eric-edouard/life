@@ -240,6 +240,10 @@
     "rechecked": "none: moved out of code, text unchanged (10 Dec 2026)",
     "sha256": "09cf5c3a1321be6b1087c122f04af8fcbd49f6c199091f613749c35347a7f6d9"
   },
+  "person-visual.v1.md": {
+    "rechecked": "none: a placeholder no job calls; its real text comes with the page's settled design",
+    "sha256": "468514be198b63720d9ffe52bcc325dfc62ba03b566f058e1a275ec3b3c7d7ea"
+  },
   "photo-description.v2.md": {
     "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded",
     "sha256": "f653c1c18fa29525e8f0c88f06657ccf27f924bc1306231d74036b279e9ee19e"

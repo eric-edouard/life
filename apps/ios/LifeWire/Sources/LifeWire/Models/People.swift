@@ -192,6 +192,20 @@ public struct PersonNow: Decodable, Sendable, Equatable {
         public var line: String { until.map { "\(role) · until \($0)" } ?? role }
     }
 
+    /// The days they wrote to each other, counted by code (`exchangeYearsOf`, `memory/people/exchange-counts.ts`).
+    public struct ExchangeCounts: Decodable, Sendable, Equatable {
+        public struct Year: Decodable, Sendable, Equatable, Identifiable {
+            public let year: Int
+            /// The local days with a message.
+            public let days: Int
+            public var id: Int { year }
+        }
+        /// When the first counted message was written.
+        public let firstAt: Date
+        /// Oldest first; a year without a message is not there.
+        public let daysByYear: [Year]
+    }
+
     public let row: PersonRow
     public let reach: [Reach]
     public let details: [Detail]
@@ -210,8 +224,13 @@ public struct PersonNow: Decodable, Sendable, Equatable {
     public let domains: [String]
     /// The pictures he can pick from, one per source; none outside his directory (no pick can be written there).
     public let pictures: [PictureChoice]
+    /// Life's drawing of what this page says, for his phone alone; nil: none, and the text is the page.
+    @LifeBlock.LossyVisual public internal(set) var visual: LifeBlock.Visual?
+    /// nil: nothing was counted (or this app can't read it), never zeros.
+    public let exchangeCounts: ExchangeCounts?
 
     private enum Key: String, CodingKey {
+        case visual, exchangeCounts
         case reach, details, knows, open, situation, requestsForOwner, more, moreReach, domains, pictures
         case members = "people"
     }
@@ -226,6 +245,9 @@ public struct PersonNow: Decodable, Sendable, Equatable {
         more = try container.decodeIfPresent([String: Int].self, forKey: .more) ?? [:]
         moreReach = try container.decodeIfPresent(String.self, forKey: .moreReach)
         (members, domains, pictures) = (try list(.members), try list(.domains), try list(.pictures))
+        _visual = try container.decode(LifeBlock.LossyVisual.self, forKey: .visual)
+        // Both are extras beside the text: one this app can't read never loses the page.
+        exchangeCounts = try? container.decodeIfPresent(ExchangeCounts.self, forKey: .exchangeCounts)
     }
 
     /// What his pick names now: the source of the picture they show, `none` when they show none. Read off the party

@@ -7,6 +7,7 @@
   },
   "ref": "person:test-ana",
   "deepLink": "life://open?kind=person&ref=person%3Atest-ana",
+  "lastExchangeAt": "2026-11-17T09:14:00.000Z",
   "needsYou": true,
   "communicationStyle": [],
   "communicationStyleState": {
@@ -107,5 +108,22 @@
       "cites": ["person:test-ana"],
       "markdown": "Ana bakes for Test Bakery; you have known her since 2019, when she made the bread for your first market stall."
     }
-  ]
+  ],
+  "exchangeCounts": {
+    "daysByYear": [
+      {
+        "days": 1,
+        "year": 2019
+      },
+      {
+        "days": 1,
+        "year": 2026
+      }
+    ],
+    "firstAt": "2019-04-02T09:14:00.000Z"
+  },
+  "visual": {
+    "fallback": "Her stall",
+    "html": "<p>Known since 2019</p>"
+  }
 }

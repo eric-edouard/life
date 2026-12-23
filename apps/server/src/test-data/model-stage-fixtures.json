@@ -5699,6 +5699,93 @@
       }
     ]
   },
+  "person-visual": {
+    "suite": "scripts/evals/prompt-versions.ts",
+    "composition": false,
+    "frozen": {},
+    "cases": [
+      {
+        "id": "person-visual-one-line-returns-null",
+        "input": {
+          "kind": "organization",
+          "name": "Corner Hardware",
+          "texts": [
+            {
+              "label": "situation",
+              "passages": [
+                {
+                  "cites": [],
+                  "markdown": "You buy paint there now and then."
+                }
+              ]
+            }
+          ],
+          "allowedRefs": [],
+          "today": "2026-05-02"
+        },
+        "checks": [
+          {
+            "path": "visual",
+            "equals": null
+          }
+        ]
+      },
+      {
+        "id": "person-visual-stall-dates-and-amount",
+        "input": {
+          "kind": "person",
+          "name": "Dana Reed",
+          "texts": [
+            {
+              "label": "situation",
+              "passages": [
+                {
+                  "cites": ["ep_111111111111"],
+                  "markdown": "Dana runs the Saturday market and is saving you a stall for the season that starts on 9 May 2026."
+                },
+                {
+                  "cites": ["ep_111111111111"],
+                  "markdown": "The stall costs EUR 400: you paid EUR 150 on 20 April 2026, and the rest is due on 6 May 2026."
+                },
+                {
+                  "cites": ["ep_111111111111"],
+                  "markdown": "She still waits for your insurance certificate, which the city wants by 4 May 2026."
+                }
+              ]
+            },
+            {
+              "label": "story",
+              "passages": [
+                {
+                  "cites": [],
+                  "markdown": "You met in 2019, when she sold you your first table. You ran the winter market together in 2022."
+                }
+              ]
+            }
+          ],
+          "allowedRefs": ["life:ep_111111111111"],
+          "today": "2026-05-02"
+        },
+        "checks": [
+          {
+            "path": "visual.html",
+            "includes": "<"
+          },
+          {
+            "path": "visual.html",
+            "includes": "400"
+          },
+          {
+            "path": "visual.html",
+            "excludes": "<script"
+          },
+          {
+            "path": "visual.fallback"
+          }
+        ]
+      }
+    ]
+  },
   "photo-description": {
     "suite": "scripts/evals/prompt-versions.ts",
     "composition": false,

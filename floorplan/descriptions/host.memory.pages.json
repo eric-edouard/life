@@ -12,6 +12,10 @@
       "name": "Person and area pages",
       "description": "Updates cited pages for people and areas from new observations."
     },
+    "apps/server/src/memory/pages/person-visuals.ts": {
+      "name": "Person visual pass",
+      "description": "Draws people's and organizations' pages from their shown text, refusing unsupported numbers and deleted words."
+    },
     "apps/server/src/memory/pages/project-situations.ts": {
       "name": "Project situation step",
       "description": "Rewrites each active project's cited summary when its entry or open matters change."

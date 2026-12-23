@@ -149,6 +149,26 @@ export const lastExchangeAtOf =
       .toSorted()
       .at(-1);
 
+/**
+ * What a person's page shows of their counted exchanges: the first message's instant and the local days with a message
+ * in each year, oldest first. Undefined when none was counted: never zeros. Pure.
+ */
+export function exchangeYearsOf(rows: readonly ExchangeCounts[]) {
+  const firstAt = rows
+    .map((r) => r.start)
+    .toSorted((a, b) => Date.parse(a) - Date.parse(b))[0];
+  if (firstAt === undefined) {
+    return undefined;
+  }
+  const days = new Set(rows.flatMap((r) => r.days));
+  return {
+    daysByYear: [...Map.groupBy(days, (d) => Number(d.slice(0, 4)))]
+      .map(([year, list]) => ({ days: list.length, year }))
+      .toSorted((a, b) => a.year - b.year),
+    firstAt,
+  };
+}
+
 /** How long his usual answer takes, at least, for a chat to count as one he answers in batches; how many answers say so. */
 const BATCHED_AFTER_MIN = 120;
 const BATCHED_FROM = 5;
