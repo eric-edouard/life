@@ -13,6 +13,7 @@ import type { Network } from "../../sources/shared/networks";
 import { NETWORKS } from "../../sources/shared/networks";
 import { pendingAppKeys } from "../bridges/app-keys";
 import { forgetBridgeChecks } from "../bridges/bridge-check";
+import { HOMESERVER_PYTHON } from "../bridges/bridge-programs";
 import {
   afterLinked,
   changeBridgeSource,
@@ -49,7 +50,7 @@ const {
 function drawQr(data: string) {
   return Bun.spawnSync(
     [
-      join(BRIDGES, "synapse", ".venv", "bin", "python"),
+      HOMESERVER_PYTHON,
       "-I",
       "-c",
       "import qrcode,sys;q=qrcode.QRCode(border=1);q.add_data(sys.argv[1]);q.print_ascii(invert=True)",

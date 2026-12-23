@@ -40,6 +40,11 @@ import { hostPlatform } from "../platform/host-platform";
 import { configPath, needsAppKeys, pendingAppKeys } from "./app-keys";
 import { forgetBridgeChecks } from "./bridge-check";
 import { ensureOwnerHomeserverToken } from "./bridge-homeserver-token";
+import {
+  bridgeProgram,
+  HOMESERVER_PYTHON,
+  HOMESERVER_REGISTER,
+} from "./bridge-programs";
 import { logInstallRefusal } from "./homeserver-install-refusal";
 import type { PortalJoins } from "./portal-joins";
 import { isPortalJoinGateOpen, readPortalJoins } from "./portal-joins";
@@ -68,8 +73,6 @@ export const inBridgeTurn = oneAtATimeAcross(
 );
 
 const SYNAPSE_DIR = join(BRIDGES, "synapse");
-const VENV = join(SYNAPSE_DIR, ".venv", "bin");
-const PYTHON = join(VENV, "python");
 export const HOMESERVER_YAML = join(SYNAPSE_DIR, "homeserver.yaml");
 const PORT = Number(new URL(HOMESERVER_URL).port);
 
@@ -347,7 +350,7 @@ export async function healBridges(): Promise<void> {
     for (const n of NETWORKS.filter(isAdded)) {
       const built = bundledBridge(n.name);
       if (built && existsSync(built)) {
-        syncBundledBridge(built, join(BRIDGES, n.name, "bridge"));
+        syncBundledBridge(built, bridgeProgram(n.name));
       }
       const config = readYaml(configPath(n));
       const kept = bridgeConfigOf(config, { asToken, gate, network: n.name });
@@ -395,7 +398,7 @@ export const homeserverInstallStepsOf = (
     "install",
     "-q",
     "-p",
-    PYTHON,
+    HOMESERVER_PYTHON,
     "--only-binary",
     ":all:",
     `matrix-synapse==${SYNAPSE_VERSION}`,
@@ -435,7 +438,7 @@ export async function runInstallStep(
  * (`isHomeserverMissing`), so the Mac's sign-in window says so.
  */
 export const isHomeserverInstalled = (): Promise<boolean> =>
-  Bun.file(join(VENV, "register_new_matrix_user")).exists();
+  Bun.file(HOMESERVER_REGISTER).exists();
 
 /**
  * Generates `homeserver.yaml` into a temporary staging path, applies Life's mandatory loopback/no-federation/retention
@@ -450,7 +453,7 @@ export async function generateHardenedHomeserverConfig(
   ) =>
     execOk(
       [
-        PYTHON,
+        HOMESERVER_PYTHON,
         "-m",
         "synapse.app.homeserver",
         "--server-name",
@@ -515,7 +518,7 @@ async function addHomeserver(
     throw abortError();
   }
   mkdirSync(SYNAPSE_DIR, { recursive: true });
-  const hasVenv = existsSync(PYTHON);
+  const hasVenv = existsSync(HOMESERVER_PYTHON);
   if (!hasVenv) {
     log("run.entered", { step: "bridge.homeserver" });
   }
@@ -700,7 +703,7 @@ export async function ensureBridgeAdded(
     }
     await runAddHomeserver({ onStage, signal });
     const dir = join(BRIDGES, n.name);
-    const bin = join(dir, "bridge");
+    const bin = bridgeProgram(n.name);
     mkdirSync(dir, { recursive: true });
     syncBin(built, bin);
     if (!checkAdded(n)) {
@@ -780,8 +783,8 @@ export async function saveAppKeys(
     const values = parseAppKeyValues(n, pending, answers);
     writeYaml(configPath(n), withKeys(readYaml(configPath(n)), values));
     const dir = join(BRIDGES, n.name);
-    if (!hasCompleteBridgeSetup(n) && existsSync(join(dir, "bridge"))) {
-      await ensureRegistration(n, join(dir, "bridge"), dir, signal);
+    if (!hasCompleteBridgeSetup(n) && existsSync(bridgeProgram(n.name))) {
+      await ensureRegistration(n, bridgeProgram(n.name), dir, signal);
     }
     onStage?.("starting_server");
     await restartBridges(signal);
