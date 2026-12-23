@@ -91,7 +91,8 @@ data class OwnWordsPage(val id: String) : SettingsPlace {
         }
         if (isEmpty) Said("Say what you want first.", isProblem = true)
         model.refusal(id)?.let { Said(it, isProblem = true) }
-        if (model.busy == id) return Said("Saving…")
+        // One change at a time, another line's too: a tap now would go nowhere.
+        if (model.busy != null) return Said("Saving…")
         Save {
             val said = words.text.trim().toString()
             isEmpty = said.isEmpty()
@@ -186,6 +187,7 @@ data class InstructionDefaultPage(val family: String) : SettingsPlace {
                     }
                 }
             }
+            if (model.busy != null) Said("Saving…")
             model.refusal(row.key)?.let { Said(it, isProblem = true) }
             About(row.info)
         }

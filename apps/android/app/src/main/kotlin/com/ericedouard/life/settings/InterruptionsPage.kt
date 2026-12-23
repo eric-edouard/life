@@ -63,8 +63,8 @@ internal fun InterruptionsArea(app: App) {
         val level = setting?.let(app.store.settingsModel::shown)?.takeIf(setting::isKnown)?.text
         setting?.let { SettingEditorOf(app, view, it, isNamed = false, hasAbout = false) }
         // The level as he found it: any other was picked on this visit.
-        val found = rememberSaveable { level }
-        val day = yesterday?.let { DayPicture.of(it, level, isPicked = level != found, hisClock()) { id -> instructions.view?.line(id)?.ownWords } }
+        val found = rememberSaveable { level.orEmpty() }
+        val day = yesterday?.let { DayPicture.of(it, level, isPicked = level.orEmpty() != found, hisClock()) { id -> instructions.view?.line(id)?.ownWords } }
             ?: DayPicture.example(level)
         day?.let { DayPictureView(it) }
         Said("This phone doesn’t get these yet. It only tells you about Life’s answers, your computer and your pendant.")
