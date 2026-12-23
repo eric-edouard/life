@@ -528,8 +528,14 @@ describe("mac-link-rebind (#3250): a closed endpoint is bound again", () => {
     return Promise.resolve();
   };
 
-  test("an endpoint whose acceptNext gives null is closed and bound again, and the new one carries callers", async () => {
+  test("an endpoint whose acceptNext gives null is closed before the next bind, and the new one carries callers", async () => {
+    const order: string[] = [];
     const first = endpointOf([]);
+    const firstClose = first.close;
+    first.close = () => {
+      order.push("close");
+      return firstClose();
+    };
     const second = endpointOf([caller]);
     const endpoints = [first, second];
     let made = 0;
@@ -539,6 +545,7 @@ describe("mac-link-rebind (#3250): a closed endpoint is bound again", () => {
     await keepMacLinkBound({
       bind: () => {
         made += 1;
+        order.push("bind");
         return Promise.resolve(endpoints[made - 1] ?? second);
       },
       carry: (incoming: Caller) => {
@@ -555,10 +562,12 @@ describe("mac-link-rebind (#3250): a closed endpoint is bound again", () => {
     expect(await binds[1]).toBe(second);
     expect(carried).toEqual([caller]);
     expect(first.closed).toEqual([true]);
+    expect(order.slice(0, 3)).toEqual(["bind", "close", "bind"]);
+    // The first endpoint carried no one, so the wait after it doubled; the second carried a caller and reset it.
     expect(waits).toEqual([REBIND_FIRST_MS, REBIND_FIRST_MS]);
   });
 
-  test("an acceptNext that throws rebinds too; failing binds wait twice as long each time, up to the cap, and a bind that works resets it", async () => {
+  test("an acceptNext that throws rebinds too; failing binds and endpoints that carry no one wait twice as long each time, up to the cap", async () => {
     const outcomes: (() => Promise<ReturnType<typeof endpointOf>>)[] = [
       () => Promise.resolve(endpointOf([], new Error("connection lost"))),
       ...Array.from(
@@ -591,7 +600,7 @@ describe("mac-link-rebind (#3250): a closed endpoint is bound again", () => {
       REBIND_MAX_MS,
       REBIND_MAX_MS,
       REBIND_MAX_MS,
-      REBIND_FIRST_MS,
+      REBIND_MAX_MS,
     ]);
   });
 });

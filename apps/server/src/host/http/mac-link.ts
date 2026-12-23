@@ -133,7 +133,7 @@ export interface AcceptingEndpoint<I> {
 /**
  * Keeps the Mac link bound for the life of the process. An endpoint that closes (`acceptNext` gives `null`, or throws)
  * is closed for good, logged (`mac-link.closed`) and bound again with the same key, after a wait that doubles from
- * `REBIND_FIRST_MS` to `REBIND_MAX_MS` while binds keep failing; a bind that works resets it. Without this, one closed
+ * `REBIND_FIRST_MS` to `REBIND_MAX_MS` until an endpoint carries a caller, which resets it. Without this, one closed
  * endpoint left the phone and the web address unreachable until the gateway restarted (#3250).
  */
 export async function keepMacLinkBound<I, E extends AcceptingEndpoint<I>>({
@@ -156,12 +156,13 @@ export async function keepMacLinkBound<I, E extends AcceptingEndpoint<I>>({
     let endpoint: E | undefined;
     try {
       endpoint = await binding;
-      delay = REBIND_FIRST_MS;
       for (
         let incoming = await endpoint.acceptNext();
         incoming !== null;
         incoming = await endpoint.acceptNext()
       ) {
+        // Only an endpoint that carried a caller resets the wait: one that dies at once keeps backing off.
+        delay = REBIND_FIRST_MS;
         carry(incoming).catch(() => {
           // The phone left mid-handshake or closed its connection: nothing to do.
         });
