@@ -97,21 +97,39 @@ const checkLint = (): void => {
   checkFormat();
 };
 
-/** A row of Fallow's JSON report. */
-type DeadCodeRow = ReturnType<typeof JSON.parse>;
+/** A row of Fallow's JSON report: the fields its categories use, each present on some of them. */
+interface DeadCodeRow {
+  binary_name?: string;
+  export_name?: string;
+  from_path?: string;
+  from_zone?: string;
+  line?: number;
+  matched?: string;
+  message?: string;
+  name?: string;
+  path?: string;
+  rule_id?: string;
+  to_path?: string;
+  to_zone?: string;
+  used_in?: { line?: number; path?: string }[];
+}
 export const deadCodeFindingOf = (
   category: string,
   row: DeadCodeRow
 ): GateFinding => {
   // An import across zones names its two files and zones, in fields of their own.
-  const crossing = row.from_zone && `${row.from_zone}->${row.to_zone}`;
+  const crossing =
+    row.from_zone === undefined
+      ? undefined
+      : `${row.from_zone}->${row.to_zone ?? "?"}`;
   const path = pathOf(
     row.path ?? row.from_path ?? row.used_in?.[0]?.path ?? "package.json"
   );
-  const imported = crossing ? pathOf(row.to_path) : "";
-  const message = crossing
-    ? `${crossing}: imports ${imported}`
-    : (row.message ?? row.name ?? row.export_name ?? category);
+  const imported = row.to_path === undefined ? "" : pathOf(row.to_path);
+  const message =
+    crossing !== undefined
+      ? `${crossing}: imports ${imported}`
+      : (row.message ?? row.name ?? row.export_name ?? category);
   return {
     path,
     line: row.line ?? row.used_in?.[0]?.line ?? 1,
@@ -135,7 +153,7 @@ const deadCodeFindings = (): GateFinding[] => {
     if (!Array.isArray(rows)) {
       throw new Error(`Unmapped Fallow category ${category}`);
     }
-    return rows.map((row) => deadCodeFindingOf(category, row));
+    return rows.map((row: DeadCodeRow) => deadCodeFindingOf(category, row));
   });
 };
 const healthFindings = (): GateFinding[] => {
