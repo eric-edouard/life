@@ -24,8 +24,8 @@ and **Quit Life**. While something needs you, the **L** carries a flag.
 its details and its one button. A red line stops short of this PC: something there needs you. **Activity** lists what Life
 did, newest first. Choose a line to read what is behind it.
 
-To import your past ChatGPT or Claude conversations, choose **ChatGPT** or **Claude**, then its import button. Drop the .zip
-you got by email. Life says what is new in it first and reads nothing until you choose **Import**.
+To import your past ChatGPT or Claude conversations, choose **ChatGPT** or **Claude**, then **Add a file**
+(**Add newer file** once you imported one). Drop the .zip you got by email. Life says what is new in it first and reads nothing until you choose **Import**.
 
 ## Sign in with Claude
 

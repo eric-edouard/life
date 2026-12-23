@@ -72,7 +72,7 @@ const networkOf = (d: Descriptor): Network | undefined =>
   (isLinkedDevice(d) ? networkNamed(d.name as Network["name"]) : undefined);
 
 /** What keeps a source from being read. A linked device's archive is made by its first message: none yet is no fault. */
-const missingOf = (d: Descriptor) =>
+export const missingOf = (d: Descriptor) =>
   isLinkedDevice(d) && !existsSync(archiveDb(d.name))
     ? undefined
     : d.missing?.();

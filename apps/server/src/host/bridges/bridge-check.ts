@@ -80,9 +80,9 @@ export async function readBridgeCheck(n: Network): Promise<BridgeCheck> {
 }
 
 /** The checks of a host that runs no bridge: its one linked device, once he linked it (`Descriptor.linked`). */
-export function linkedDeviceChecksOf(
+function linkedDeviceChecksOf(
   sources: readonly Descriptor[],
-  link = readWhatsappLink()
+  link: ReturnType<typeof readWhatsappLink>
 ) {
   const checks = new Map<string, BridgeCheck>();
   const source = sources.find((s) => s.linked !== undefined);
@@ -102,12 +102,20 @@ export function linkedDeviceChecksOf(
   });
 }
 
-/** Every network with something to check: its source is on, or its bridge is added. */
-async function bridgeChecksNow(): Promise<Map<string, BridgeCheck>> {
-  if (!hostPlatform.bridges) {
-    return linkedDeviceChecksOf(enabledSources());
+/** Every network with something to check: its source is on, or its bridge is added. The options are a test's. */
+export async function bridgeChecksNow({
+  bridges: runsBridges = hostPlatform.bridges,
+  enabled = enabledSources(),
+  readLink = readWhatsappLink,
+}: {
+  bridges?: boolean;
+  enabled?: readonly Descriptor[];
+  readLink?: typeof readWhatsappLink;
+} = {}): Promise<Map<string, BridgeCheck>> {
+  if (!runsBridges) {
+    return linkedDeviceChecksOf(enabled, readLink());
   }
-  const on = new Set(enabledSources().map((d) => d.name as string));
+  const on = new Set(enabled.map((d) => d.name as string));
   const networks = NETWORKS.filter(
     (n) => on.has(n.name) || matrixService.isBridgeAdded(n.name)
   );

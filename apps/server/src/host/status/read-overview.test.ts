@@ -14,12 +14,12 @@ import * as logs from "../../core/log";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { INDEX, OUT } from "../../memory/store/memory-paths";
 import { registeredSourcesOf } from "../../memory/units/source-registry";
-import { SOURCES } from "../../memory/units/sources";
+import { SOURCES, withArchive } from "../../memory/units/sources";
 import { archiveDb } from "../../sources/archive/archived";
 import { Overview } from "../../wire/overview";
-import { linkedDeviceChecksOf } from "../bridges/bridge-check";
+import { bridgeChecksNow } from "../bridges/bridge-check";
 import type { IntegrationReads } from "../integrations/integrations";
-import { networkIntegrationsOf } from "../integrations/integrations";
+import { missingOf, networkIntegrationsOf } from "../integrations/integrations";
 import { hostPlatformFor } from "../platform/host-platform";
 import {
   publishLinkFailure,
@@ -329,17 +329,19 @@ async function windowsOverview({
     choice: join(dir, "live.json"),
     health: join(dir, "health.json"),
   };
-  const sources = registeredSourcesOf(true);
+  const { bridges } = hostPlatformFor(true);
+  const sources = registeredSourcesOf(true).map(withArchive);
   const now = new Date();
   try {
     if (choice !== undefined) {
       writeFileSync(files.choice, JSON.stringify(choice));
     }
     publishLinkFailure(failure, files.health, now.getTime());
-    const checks = linkedDeviceChecksOf(
-      sources.filter((s) => on.includes(s.name)),
-      readWhatsappLink({ ...files, now: now.getTime() })
-    );
+    const checks = await bridgeChecksNow({
+      bridges,
+      enabled: sources.filter((s) => on.includes(s.name)),
+      readLink: () => readWhatsappLink({ ...files, now: now.getTime() }),
+    });
     const holdings = new Map(
       held.map((name) => [
         name,
@@ -359,7 +361,7 @@ async function windowsOverview({
         google: [],
         isHomeserverMissing: true,
         life: { error: "not set up", ok: false },
-        missing: new Map(),
+        missing: new Map(sources.map((d) => [d.name, missingOf(d)])),
         newest: new Map([["whatsapp", archive]]),
         now,
         on: new Set(on),
@@ -368,7 +370,7 @@ async function windowsOverview({
         turn: { ok: true, value: null },
       },
       (d) => (held.includes(d.name) ? { holds: "1,200 messages" } : {}),
-      { bridges: hostPlatformFor(true).bridges, sources }
+      { bridges, sources }
     );
     const overview = await createOverview(
       ADDRESS,
@@ -456,6 +458,13 @@ test.each<
     ],
   ],
 ])("WhatsApp on Windows, %s", async (_name, made, expected) => {
+  // No archive is made here: its own descriptor calls that missing, a linked device doesn't (`missingOf`).
+  expect(
+    registeredSourcesOf(true)
+      .map(withArchive)
+      .find((s) => s.name === "whatsapp")
+      ?.missing?.()
+  ).toBe("WhatsApp not archived yet");
   const { nodes, rows } = await windowsOverview(made);
   expect(
     nodes.map((n) => [

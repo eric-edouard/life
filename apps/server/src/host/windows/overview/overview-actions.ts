@@ -50,10 +50,22 @@ export function overviewActions({
   /** Starts one of the supervisor's children again; false when it runs none of that name. */
   restart?: (part: string) => boolean;
   run: SetupRunner;
-  whatsapp: Pick<ReturnType<typeof whatsappLive>, "command"> | undefined;
+  whatsapp:
+    | Pick<ReturnType<typeof whatsappLive>, "command" | "hasArchive" | "status">
+    | undefined;
 }) {
   /** Each save writes the whole list of sources: the next one reads it only once this one is in. */
   const inTurn = oneAtATime();
+
+  /** WhatsApp's link tried again, with the archive that holds it when that stopped. One already coming back is left alone. */
+  async function linkAgain() {
+    if (whatsapp === undefined) {
+      return false;
+    }
+    return (await whatsapp.command("sync"))
+      ? whatsapp.hasArchive() || restart("archive")
+      : ["connected", "starting"].includes(whatsapp.status().state);
+  }
 
   /** One setup command; a page it opens (Google's) opens in his browser. */
   async function setUp(
@@ -136,9 +148,9 @@ export function overviewActions({
       }
       case "retry": {
         // Windows links WhatsApp itself; every other part is a child of the supervisor's.
-        return (does.part === "whatsapp" &&
-          (await whatsapp?.command("sync"))) ||
-          restart(does.part)
+        return (
+          does.part === "whatsapp" ? await linkAgain() : restart(does.part)
+        )
           ? {}
           : { why: "Life couldn’t start this again." };
       }

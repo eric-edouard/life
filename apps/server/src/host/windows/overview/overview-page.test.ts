@@ -91,6 +91,7 @@ const setup = serveSetup(
       host.whatsapp.push(action);
       return Promise.resolve(true);
     },
+    hasArchive: () => true,
   } as unknown as ReturnType<typeof whatsappLive>,
   () => true,
   {
@@ -981,7 +982,7 @@ inBrowser(
     await page.getByText("or choose Open Life in the L menu").waitFor();
     hold();
     host.overview = stateOf("everything");
-    await page.getByText("Try again").click();
+    await page.getByRole("button", { name: "Try again" }).click();
     answer();
     await nodeIn(page, "backup").click();
     await page.locator(".panel h2", { hasText: "Backup" }).waitFor();
