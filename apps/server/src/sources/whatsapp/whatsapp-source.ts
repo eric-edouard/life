@@ -101,8 +101,6 @@ export const windowsWhatsappSource: Descriptor = {
     append: (value, archive) => appendLinkedWhatsapp(value, archive),
     askedLogin: () => askedWhatsappLogin(),
     isReplaced: () => isWhatsappBridgeWriting(),
-    keepExport: (path, ctx) =>
-      whatsappExportDoor.keep(path, ctx, { requireMessages: true }),
   },
   store: {
     captureIssue: () => readWhatsappCaptureIssue(),

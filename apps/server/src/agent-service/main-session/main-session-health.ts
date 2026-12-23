@@ -74,11 +74,7 @@ export function refreshMainSessionHealth(
       }
     }
     const sources = enabled
-      .filter(
-        (s) =>
-          s.messaging !== undefined &&
-          appHere(s)
-      )
+      .filter((s) => s.messaging !== undefined && appHere(s))
       .map((s) => s.name);
     // The old link's failure stands for its network: that one's bridge isn't reading yet.
     messaging = [

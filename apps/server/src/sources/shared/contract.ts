@@ -158,8 +158,12 @@ export interface ExportDoor {
     isKeptText: (text: string) => boolean;
     plan: (folder: string) => JudgedImportPlan;
   };
-  /** Keeps it in his data, never replacing an earlier one. */
-  keep: (path: string, ctx: ExportContext) => KeptExport;
+  /** Keeps it in his data, never replacing an earlier one. `requireMessages`: refuses one Life reads no message in. */
+  keep: (
+    path: string,
+    ctx: ExportContext,
+    options?: { requireMessages?: boolean }
+  ) => KeptExport;
   /** The kept copies Life cannot read now, each with its shape report and when it was copied: reported as paused (`offerPausedImportReports`). `dirs` names other places than his data's own (a test). */
   paused?: (dirs: { archive?: string; data?: string }) => {
     at: string;
@@ -244,13 +248,12 @@ export type Descriptor = {
     idOfMessage: (message: string) => string | undefined;
     readSkipped: (ids: readonly string[]) => ReadonlySet<string>;
   };
-  /** Single implementer (WhatsApp on Windows): the old text-only link until the bridge replaces it (`append`, `isReplaced`), the account it asks about (`askedLogin`, `adopt`: his Yes) and the text-upload import door (`host/platform/whatsapp-live.ts`, `host/windows/whatsapp-import.ts`, `host/windows/connect-whatsapp.ts`). */
+  /** Single implementer (WhatsApp on Windows): the old text-only link until the bridge replaces it (`append`, `isReplaced`), and the account it asks about (`askedLogin`, `adopt`: his Yes) (`host/platform/whatsapp-live.ts`, `host/windows/whatsapp-move.ts`). */
   linked?: {
     adopt: (login: string) => boolean;
     append: (value: unknown, archive?: string) => boolean;
     askedLogin: () => string | undefined;
     isReplaced: () => boolean;
-    keepExport: (path: string, ctx: ExportContext) => KeptExport;
   };
   /** Mail accounts owned by this source (`mail`, `gmail`), composed by `memory/units/sources.ts` for event filters and the send guard. */
   ownAccounts?: () => {

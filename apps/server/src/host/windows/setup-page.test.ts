@@ -1272,7 +1272,8 @@ test.skipIf(!browser)(
       expect(importFileName).toBe("chat.txt");
       expect(importBody).toBe("example");
       await page.locator("#go:enabled").click();
-      await page.locator("#whatsapp").waitFor({ state: "detached" });
+      // Sources is behind: Messaging's own part takes its place.
+      await page.getByText("Older WhatsApp chats", { exact: true }).waitFor();
     } finally {
       await page.close();
     }
