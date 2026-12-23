@@ -44,7 +44,7 @@ const refusalOf = (body: string): string => {
   try {
     const { error } = Refusal.parse(JSON.parse(body));
     return (
-      error.details?.find((d) => d.errorCode)?.errorCode ??
+      error.details?.find((d) => (d.errorCode ?? "") !== "")?.errorCode ??
       error.status ??
       "Refused"
     );

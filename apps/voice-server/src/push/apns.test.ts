@@ -299,7 +299,7 @@ test("an Android phone's pushes go through the relay even with the app's own key
   // Google calls it gone: it alone is dropped.
   status = 410;
   await phoneNotice(env.db, both)(card);
-  server.stop(true);
+  await server.stop(true);
   expect(listPushTokens(env.db)).toEqual([PUSH_TOKEN]);
 });
 

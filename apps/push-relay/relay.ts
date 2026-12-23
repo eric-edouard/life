@@ -79,12 +79,13 @@ const pusherIn = (env: Env): Pusher => {
   const apple = env.APNS_TOPIC
     ? apnsPusherFrom(env, "production", env.APNS_TOPIC)
     : undefined;
-  if (!(apple && env.FCM_SERVICE_ACCOUNT)) {
+  const account = env.FCM_SERVICE_ACCOUNT ?? "";
+  if (!apple || account === "") {
     throw new Error(
       "The push relay needs APNS_KEY_ID, APNS_PRIVATE_KEY, APNS_TEAM_ID, APNS_TOPIC and FCM_SERVICE_ACCOUNT."
     );
   }
-  const google = fcmPusher(env.FCM_SERVICE_ACCOUNT);
+  const google = fcmPusher(account);
   return (token, push) =>
     (GOOGLE_TOKEN.test(token) ? google : apple)(token, push);
 };

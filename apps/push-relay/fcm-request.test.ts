@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 import { generateKeyPairSync, verify } from "node:crypto";
 
+import { z } from "zod";
+
 import { fcmMessageOf, fcmPusher } from "./fcm-request";
 import type { RelayPush } from "./push";
 import { GOOGLE_TOKEN } from "./push";
@@ -24,24 +26,29 @@ const ACCOUNT = Buffer.from(
   })
 ).toString("base64");
 
+/** Why the relay says it was refused. */
+const Said = z.object({ reason: z.string() });
+
 /** Google's refusal, as it wrote one to a made-up token on 23 Dec 2026. */
 const refused = (code: number, status: string, errorCode?: string) =>
   Response.json(
     {
       error: {
         code,
-        details: errorCode
-          ? [
-              {
-                "@type": "type.googleapis.com/google.rpc.BadRequest",
-                fieldViolations: [],
-              },
-              {
-                "@type": "type.googleapis.com/google.firebase.fcm.v1.FcmError",
-                errorCode,
-              },
-            ]
-          : undefined,
+        details:
+          typeof errorCode === "string"
+            ? [
+                {
+                  "@type": "type.googleapis.com/google.rpc.BadRequest",
+                  fieldViolations: [],
+                },
+                {
+                  "@type":
+                    "type.googleapis.com/google.firebase.fcm.v1.FcmError",
+                  errorCode,
+                },
+              ]
+            : undefined,
         message: "made up",
         status,
       },
@@ -58,7 +65,7 @@ const google = (...answers: (() => Promise<Response> | Response)[]) => {
     ACCOUNT,
     async (url, init) => {
       if (url === "https://oauth2.googleapis.com/token") {
-        signIns.push(new URLSearchParams(String(init.body)));
+        signIns.push(new URLSearchParams(await new Response(init.body).text()));
         return Response.json({
           access_token: `bearer-${signIns.length}`,
           expires_in: 3599,
@@ -66,7 +73,7 @@ const google = (...answers: (() => Promise<Response> | Response)[]) => {
       }
       messages.push({
         bearer: new Headers(init.headers).get("authorization"),
-        body: JSON.parse(String(init.body)),
+        body: await new Response(init.body).json(),
         url,
       });
       const next = answers.length > 1 ? answers.shift() : answers[0];
@@ -163,7 +170,7 @@ test("it signs in once for pushes that come together, with a claim Google can ch
 test("a token Google calls gone is answered as Apple's 410, and any other refusal keeps it", async () => {
   const answerTo = async (refusal: Response) => {
     const { body, status } = await google(() => refusal).pusher(TOKEN, CARD);
-    return [status, JSON.parse(body).reason];
+    return [status, Said.parse(JSON.parse(body)).reason];
   };
   expect(await answerTo(refused(404, "NOT_FOUND", "UNREGISTERED"))).toEqual([
     410,
@@ -213,7 +220,29 @@ test("a try cut off or Google down is made once more; a refused sign-in is made 
 
 test("words never go to Google, whoever asks: a Live Activity is refused before anything is sent", async () => {
   const { messages, pusher, signIns } = google();
-  const activity = { kind: "liveActivity" } as unknown as RelayPush;
+  const activity: RelayPush = {
+    event: "update",
+    kind: "liveActivity",
+    priority: 10,
+    state: {
+      agentCount: 0,
+      agents: [],
+      agentsLead: false,
+      at: 819_000_000,
+      id: "4f7b1c1e-6a55-4d0e-9d43-0d5b1f3c9a10",
+      lead: {
+        heyLife: {
+          state: {
+            asked: "Where did I park?",
+            id: "4f7b1c1e-6a55-4d0e-9d43-0d5b1f3c9a10",
+            joinsUntil: 819_000_010,
+            phase: { listening: {} },
+            wakes: [{ end: 819_000_001, start: 819_000_000 }],
+          },
+        },
+      },
+    },
+  };
   await expect(pusher(TOKEN, activity)).rejects.toThrow("never goes to Google");
   expect(messages.length + signIns.length).toBe(0);
 });
