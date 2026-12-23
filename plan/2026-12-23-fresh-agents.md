@@ -1,4 +1,4 @@
-# Life's agents start fresh [DRAFTING]
+# Life's agents start fresh [IMPLEMENTING]
 
 Created: 2026-12-23
 Updated: 2026-12-23
@@ -31,41 +31,53 @@ its memory. An agent of Life's reads none of a person's own provider setup, on a
 
 One host-held T3 setting already keeps a person's hooks and plugins out on every driver (`personalHooksAndPlugins: false`, patch
 0006), and Life refuses an instance that does not report it (`personalConfigOff`). Widen that one setting to all personal
-configuration and rename it `personalConfig`. No second switch, no list of exceptions.
+configuration and rename it `personalConfig`, once, in T3's patch and Life together. Amended after the independent plan review of
+37a0411902 (blocked on four points, each taken below).
 
-1. **Claude:** the four switches above, from the setting. They replace turning plugins off by name. T3's own hooks and
-   `mcpServers` are SDK options, so they stay.
-2. **Codex:** Life's own Codex home for the primary instance (patch 0009, `LIFE_CODEX_PRIMARY_HOME`), always, not only when
-   linked; the person signs in to it once through Life's setup, which exists. Per thread: `features.apps`, `features.plugins` and
-   `features.memories` false, `skills.include_instructions` false. An instance still on a personal home does not report
-   `personalConfigOff`, so Life refuses it with the sign-in as the way out.
-3. **Pi:** add the two flags, and keep a person's own MCP file out.
-4. **Life's two skills** (`web-automation`, `frontend-design`): stop copying them into a person's home. The brief and
-   `create_web_page_draft` name the bundled file by path. Delete `default-skills.ts` and its state. Copies already in a home are
-   the person's now: left alone.
-5. **Work in a repository:** the brief says to read that repository's own `AGENTS.md` first, since no provider loads it now.
-6. **Linking a service** (Drive, analytics): not built. When one is asked for, Life holds the link and gives it to every provider
-   through T3's `mcpServers`, as it gives its own tools.
+**First PR: Claude, the provider every agent runs on now.**
 
-The main session's conversation is kept: what it already read of the personal files leaves at its next compaction.
+1. `settingSources: []` and `strictMcpConfig: true` from the setting; `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` in `t3LaunchOf`. They
+   replace turning hooks and plugins off by name. T3's hooks and `mcpServers` are SDK options, so they stay.
+2. T3 reads the settings files itself too (`readSettingsSnapshot`): with the setting off it reads none.
+3. Life depended on the person's own `autoCompactWindow` (400,000). Life holds that window itself, at today's value: this keeps
+   behaviour, it adds no compaction rule.
+4. Life's two skills (`web-automation`, `frontend-design`): named by their bundled path, built when the app runs, never copied into
+   a person's home. Delete `default-skills.ts` and its state; copies already in a home are the person's now.
+5. The two briefs stop telling an agent to install a skill for later sessions. This bumps their versions: the owner's yes first.
+
+**Second PR: Codex and Pi, each in a home of Life's own.**
+
+6. Codex: Life's home always, the shared home of added accounts too, by one resolver that usage reads as well.
+   `personalConfigOff` is worked out from the resolved home, never a constant. `features.apps` and `features.plugins` false,
+   `skills.include_instructions` false, `project_doc_max_bytes` 0. What linking a Mac's Codex needed goes (`codex-linked`,
+   `linkedCodexHome`, the link commands); voice's fallback home is decided there. Codex threads restart from a handoff.
+7. Pi: a Life-owned `PI_CODING_AGENT_DIR` with `--no-skills` and `--no-context-files`: its own MCP file and system prompt files
+   stay out. Pi then needs its own sign-in, and T3 offers none: that step is designed before this PR.
+
+**Not built:** linking a service (Drive, analytics). When one is asked for, Life holds the link and gives it to every provider
+through T3's `mcpServers`, as it gives its own tools.
+
+The person's global file also held facts Life's brief lacks (which account serves what, which browser profile, where secrets are).
+They are his: he picks which become standing instructions of Life's.
+
+The main session's Claude conversation is kept: what it already read of the personal files leaves at its next compaction.
 
 ## What could go wrong, and the check
 
-- A provider still loads something personal: a test per driver starts the real CLI in a home holding a made-up instruction
-  file, skill, plugin and MCP server, and finds none of them; and still finds T3's servers and hooks.
-- An agent loses something it needs: on the live Mac, one real turn each for a mail question, a web page, a browser step and a
-  file, read-only, before and after.
-- A person's sign-in is lost: Claude's is by account, not by settings; Codex is refused with its sign-in step, never silently.
-- Windows: same T3 code; the tests run on the Windows job. A live Windows turn stays unproven until a pilot runs one.
+- A provider still loads something personal: a test starts the real CLI on a home holding a made-up instruction file, skill, plugin
+  and MCP server, and finds none; and still finds T3's servers and hooks. It must not pass by being skipped.
+- The conversation grows past today's window: the threshold T3 reports on the live main session stays 367,000.
+- An agent loses something it needs: on the live Mac one real, read-only turn each for mail, a web page, a browser step and a file.
+- Windows: the new test joins the manual Windows job; Pi there and a live Windows turn stay unproven until a pilot runs one.
 
 ## Recovery
 
-One setting and one environment value: reverting the PR restores today's behaviour. No stored data changes.
+Reverting restores today's behaviour, and Codex threads hand off once more. No stored data changes.
 
 ## Milestones
 
-- [ ] Plan cleared by an independent review · F0
-- [ ] Claude, Codex and Pi load no personal configuration · F1
-- [ ] Life's skills read from its own bundle, the brief and rules updated · F2
-- [ ] Independent PR review, landed · F3
-- [ ] Live turns checked, tokens compared · F4
+- [x] Plan reviewed independently, its blockers taken · F0
+- [ ] Claude loads no personal configuration, its window held by Life · F1
+- [ ] Life's skills read from its own bundle, briefs, rules and SECURITY updated · F2
+- [ ] First PR reviewed and landed, live turns and tokens checked · F3
+- [ ] Codex and Pi in homes of Life's own, reviewed and landed · F4
