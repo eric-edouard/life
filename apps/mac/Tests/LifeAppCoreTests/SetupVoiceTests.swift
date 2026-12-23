@@ -302,8 +302,19 @@ import Testing
     static func silentWAV(seconds: Int) -> Data {
         func bytes(_ value: some FixedWidthInteger) -> Data { withUnsafeBytes(of: value.littleEndian) { Data($0) } }
         let size = UInt32(seconds * 32_000)
-        return Data("RIFF".utf8) + bytes(size + 36) + Data("WAVEfmt ".utf8) + bytes(UInt32(16)) + bytes(UInt16(1))
-            + bytes(UInt16(1)) + bytes(UInt32(16_000)) + bytes(UInt32(32_000)) + bytes(UInt16(2)) + bytes(UInt16(16))
-            + Data("data".utf8) + bytes(size) + Data(count: Int(size))
+        // One step per part: as a single sum, the compiler gives up on its type.
+        var wav = Data("RIFF".utf8)
+        wav += bytes(size + 36)
+        wav += Data("WAVEfmt ".utf8)
+        wav += bytes(UInt32(16))
+        wav += bytes(UInt16(1))
+        wav += bytes(UInt16(1))
+        wav += bytes(UInt32(16_000))
+        wav += bytes(UInt32(32_000))
+        wav += bytes(UInt16(2))
+        wav += bytes(UInt16(16))
+        wav += Data("data".utf8)
+        wav += bytes(size)
+        return wav + Data(count: Int(size))
     }
 }
