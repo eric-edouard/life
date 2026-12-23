@@ -20,7 +20,7 @@ import SwiftUI
 
     func use(
         _ value: SettingValue, named name: String, life: LifeStore, door: OutsideThreadDoor,
-        done: @escaping () -> Void = {}
+        done: @escaping () -> Void = { /* nothing */  }
     ) {
         let undo = life.settings.value?.setting(key).map { $0.isChanged ? $0.value : .null }
         write(value, life: life, door: door) {

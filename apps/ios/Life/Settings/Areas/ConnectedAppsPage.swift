@@ -129,6 +129,6 @@ struct ConnectAppSheet: View {
     #Preview("Connected apps, long") { PrivacyPreview(.long) { ConnectedAppsPage() } }
     #Preview("Connected apps, none") { PrivacyPreview(.empty) { ConnectedAppsPage() } }
     #Preview("Connected apps, unknown") { PrivacyPreview(.unknown) { ConnectedAppsPage() } }
-    #Preview("One connected app") { PrivacyPreview { ConnectedAppSheet(name: "Life on iPhone") {} } }
-    #Preview("Connect an app") { PrivacyPreview { ConnectAppSheet {} } }
+    #Preview("One connected app") { PrivacyPreview { ConnectedAppSheet(name: "Life on iPhone") { /* made up */  } } }
+    #Preview("Connect an app") { PrivacyPreview { ConnectAppSheet { /* made up */  } } }
 #endif

@@ -125,13 +125,14 @@ struct SettingsLiveSwitch: View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
             SettingsFactRow(title: "Connection", detail: "Works")
             SettingsFactRow(title: "Google sign-in", detail: "Not set up", isFlagged: true) {
-                GlassKey(title: "Set up") {}
+                GlassKey(title: "Set up") { /* made up */  }
             }
             SettingsSwitchLine(
                 title: "Keep awake while agents work", detail: "Already covered by Never sleep", isOn: true,
                 failure: "Your computer didn’t answer."
-            ) { _ in }
-            SettingsRowButton(title: "Telegram", detail: "Signed out", isFlagged: true, network: "telegram") {}
+            ) { _ in /* made up */ }
+            SettingsRowButton(title: "Telegram", detail: "Signed out", isFlagged: true, network: "telegram")
+            { /* made up */  }
         }
         .padding(.horizontal, Metrics.gutter)
     }

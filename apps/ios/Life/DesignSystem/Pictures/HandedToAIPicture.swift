@@ -44,7 +44,7 @@ struct HandedToAIPicture: View {
     }
 }
 
-private nonisolated struct Dashes: Shape {
+nonisolated private struct Dashes: Shape {
     func path(in rect: CGRect) -> Path {
         Path { path in
             path.move(to: CGPoint(x: rect.minX, y: rect.midY))

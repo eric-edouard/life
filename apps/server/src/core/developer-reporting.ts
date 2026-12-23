@@ -322,7 +322,7 @@ const basePropertiesOf = (distinctId: string): Record<string, unknown> =>
   ]);
 
 // Privacy: only fixed events, numeric versions, elapsed seconds and an independent random ID per switch to PostHog EU.
-// Turn either off in Settings → General. No SDK, automatic properties, profiles or queue.
+// Turn either off in Settings → Privacy → Usage and diagnostics. No SDK, automatic properties, profiles or queue.
 const captureOf = (
   reporting: z.infer<typeof Reporting> | undefined,
   report: unknown,

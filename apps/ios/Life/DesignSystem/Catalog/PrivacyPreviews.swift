@@ -102,7 +102,7 @@
             func load() -> LifeCredentials? { nil }
             func reload() -> LifeCredentials? { nil }
             func save(_ credentials: LifeCredentials) -> Bool { false }
-            func clear() {}
+            func clear() { /* made up */  }
         }
 
         @ViewBuilder let content: Content

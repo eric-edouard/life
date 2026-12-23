@@ -276,11 +276,11 @@ struct UnlockSetup: View {
                 ], id: \.words
             ) { state in
                 Text(state.words).font(.titleLight).foregroundStyle(Palette.muted)
-                ComputerControls(state: state, unlock: {}, sleep: {})
+                ComputerControls(state: state, unlock: { /* made up */  }, sleep: { /* made up */  })
             }
             ComputerControls(
                 state: ComputerState(power: .awake, isLocked: true), failure: "Your computer stayed locked.",
-                unlock: {}, sleep: {})
+                unlock: { /* made up */  }, sleep: { /* made up */  })
         }
         .padding(.horizontal, Metrics.gutter)
     }

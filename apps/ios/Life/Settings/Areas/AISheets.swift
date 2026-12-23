@@ -547,10 +547,11 @@ struct AIModelSheet: View {
         }
     }
 
+    private var isAccount: Bool { if case .account = target { true } else { false } }
+
     @ViewBuilder private func pickers(_ menu: AgentMenu) -> some View {
         VStack(spacing: Metrics.Spacing.s) {
-            if case .account = target {
-            } else {
+            if !isAccount {
                 line("AI") {
                     RowMenu(
                         title: "AI",
@@ -627,38 +628,52 @@ struct AIModelSheet: View {
 }
 
 #if DEBUG
-    #Preview("Account") { AIPreview.showing(.normal) { AIAccountSheet(id: "claude", close: {}) } }
+    #Preview("Account") { AIPreview.showing(.normal) { AIAccountSheet(id: "claude", close: { /* made up */  }) } }
     #Preview("Account, credit") {
         AIPreview.showing(.normal) {
-            AIAccountSheet(id: AccountShare.memoryID, spending: AIPreview.spending, close: {})
+            AIAccountSheet(id: AccountShare.memoryID, spending: AIPreview.spending, close: { /* made up */  })
         }
     }
-    #Preview("Account, permission needed") { AIPreview.showing(.unknown) { AIAccountSheet(id: "claude", close: {}) } }
-    #Preview("Account, unknown") { AIPreview.showing(.empty) { AIAccountSheet(id: "claude", close: {}) } }
+    #Preview("Account, permission needed") {
+        AIPreview.showing(.unknown) { AIAccountSheet(id: "claude", close: { /* made up */  }) }
+    }
+    #Preview("Account, unknown") {
+        AIPreview.showing(.empty) { AIAccountSheet(id: "claude", close: { /* made up */  }) }
+    }
     #Preview("Reset") {
         AIPreview.showing(.normal) {
-            if let account = AIPreview.account { AIResetSheet(account: account, close: {}, use: { .done }) }
+            if let account = AIPreview.account {
+                AIResetSheet(account: account, close: { /* made up */  }, use: { .done })
+            }
         }
     }
     #Preview("Reset, unsure") {
         AIPreview.showing(.normal) {
             if let account = AIPreview.account {
                 AIResetSheet(
-                    account: account, close: {},
+                    account: account, close: { /* made up */  },
                     use: { .unsure("Your saved reset may have been used. Check this account before trying again.") })
             }
         }
     }
-    #Preview("Accounts") { AIPreview.showing(.long) { AIAccountsSheet(spending: AIPreview.spending, close: {}) } }
-    #Preview("Backup") { AIPreview.showing(.normal) { AIBackupSheet(close: {}) } }
+    #Preview("Accounts") {
+        AIPreview.showing(.long) { AIAccountsSheet(spending: AIPreview.spending, close: { /* made up */  }) }
+    }
+    #Preview("Backup") { AIPreview.showing(.normal) { AIBackupSheet(close: { /* made up */  }) } }
     #Preview("Limit") {
-        AIPreview.showing(.normal) { AILimitSheet(key: "preferences.workSpendingStopPercent", close: {}) }
+        AIPreview.showing(.normal) {
+            AILimitSheet(key: "preferences.workSpendingStopPercent", close: { /* made up */  })
+        }
     }
     #Preview("Limit, unknown") {
-        AIPreview.showing(.unknown) { AILimitSheet(key: "preferences.workSpendingStopPercent", close: {}) }
+        AIPreview.showing(.unknown) {
+            AILimitSheet(key: "preferences.workSpendingStopPercent", close: { /* made up */  })
+        }
     }
-    #Preview("Model") { AIPreview.showing(.normal) { AIModelSheet(target: .agents, close: {}) } }
+    #Preview("Model") { AIPreview.showing(.normal) { AIModelSheet(target: .agents, close: { /* made up */  }) } }
     #Preview("Model, one account") {
-        AIPreview.showing(.normal) { AIModelSheet(target: .account("claude", name: "Claude"), close: {}) }
+        AIPreview.showing(.normal) {
+            AIModelSheet(target: .account("claude", name: "Claude"), close: { /* made up */  })
+        }
     }
 #endif

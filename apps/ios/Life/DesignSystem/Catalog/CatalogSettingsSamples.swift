@@ -10,9 +10,9 @@ extension CatalogView {
             Sample("ChoiceSelector", route: ("settings-pictures", 0)) { SelectorSample() },
             Sample("GlassKey", route: ("settings-pictures", 1)) {
                 HStack {
-                    GlassKey(title: "Undo") {}
-                    GlassKey(title: "Add exception", mark: .plus) {}
-                    GlassKey(title: "Undo", isDisabled: true) {}
+                    GlassKey(title: "Undo") { /* made up */  }
+                    GlassKey(title: "Add exception", mark: .plus) { /* made up */  }
+                    GlassKey(title: "Undo", isDisabled: true) { /* made up */  }
                 }
             },
             Sample("ExampleFigure", route: ("settings-pictures", 2)) {
@@ -81,7 +81,7 @@ private struct SelectorSample: View {
             ChoiceSelector(
                 label: "Unknown", choices: Self.levels.map { ($0, $0.title) },
                 selection: InterruptionLevel?.none
-            ) { _ in }
+            ) { _ in /* made up */ }
             .disabled(true)
         }
     }

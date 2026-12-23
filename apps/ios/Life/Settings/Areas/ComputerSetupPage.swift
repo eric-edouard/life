@@ -108,13 +108,15 @@ private struct ComputerStepLine: View {
     ScrollView {
         VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
             ComputerSteps(steps: steps, isWindows: false) { step in
-                ComputerStepLine(step: step, word: words[step.status.rawValue]) {}
+                ComputerStepLine(step: step, word: words[step.status.rawValue]) { /* made up */  }
             }
             ComputerSteps(steps: Array(steps.suffix(1)), isWindows: true) { step in
                 ComputerStepLine(step: step, word: words[step.status.rawValue], failure: "Your computer didn’t answer.")
-                {}
+                { /* made up */  }
             }
-            ComputerSteps(steps: [], isWindows: false) { step in ComputerStepLine(step: step, word: nil) {} }
+            ComputerSteps(steps: [], isWindows: false) { step in
+                ComputerStepLine(step: step, word: nil) { /* made up */  }
+            }
         }
         .padding(.horizontal, Metrics.gutter)
     }

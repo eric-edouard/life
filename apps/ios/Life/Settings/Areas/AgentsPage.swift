@@ -75,8 +75,8 @@ private struct AgentRows: View {
                         id: "c", name: "Kitchen renovation quotes and appointments",
                         doing: "Waiting for two quotes, then comparing what each one includes and leaves out"),
                 ]
-            ) { _ in }
-            AgentRows(agents: []) { _ in }
+            ) { _ in /* made up */ }
+            AgentRows(agents: []) { _ in /* made up */ }
         }
         .padding(.horizontal, Metrics.gutter)
     }

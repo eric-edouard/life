@@ -174,7 +174,10 @@ struct NotificationWordingSheet: View {
         }
         var kinds = if case .record(let kinds) = setting.value { kinds } else { [String: SettingValue]() }
         kinds[kind.id] = parts.isEmpty ? nil : .record(Dictionary(uniqueKeysWithValues: parts))
-        guard .record(kinds) != setting.value else { return close() }
+        guard .record(kinds) != setting.value else {
+            close()
+            return
+        }
         (isSaving, failure) = (true, nil)
         Task {
             // Save, or Use usual text, is his yes.
@@ -224,14 +227,14 @@ private struct NotificationPicture: View {
             kind: WordingKind(
                 id: "answer", name: "Answer ready", usualTitle: "Life", usualText: "Your train leaves at 14:10",
                 hasText: true)
-        ) {}
+        ) { /* made up */  }
         .areaPreview()
     }
     #Preview("Draft ready, his own, dark") {
         NotificationWordingSheet(
             kind: WordingKind(
                 id: "draftReady", name: "Draft ready", usualTitle: "A reply is ready", usualText: nil, hasText: false)
-        ) {}
+        ) { /* made up */  }
         .areaPreview(["phone.notificationWording": #"{"draftReady":{"title":"{original} for you"}}"#])
         .preferredColorScheme(.dark)
     }

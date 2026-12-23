@@ -225,8 +225,8 @@ struct TextPartSheet: View {
     #Preview("Text size and spacing, large text") {
         TextSizeContent().areaPreview().dynamicTypeSize(.accessibility2)
     }
-    #Preview("Answers") { TextPartSheet(part: TextPart.all[3]) {}.areaPreview() }
+    #Preview("Answers") { TextPartSheet(part: TextPart.all[3]) { /* made up */  }.areaPreview() }
     #Preview("Message bubble, dark") {
-        TextPartSheet(part: TextPart.all[10]) {}.areaPreview().preferredColorScheme(.dark)
+        TextPartSheet(part: TextPart.all[10]) { /* made up */  }.areaPreview().preferredColorScheme(.dark)
     }
 #endif

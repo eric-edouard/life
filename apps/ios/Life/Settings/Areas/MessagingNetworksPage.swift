@@ -207,7 +207,7 @@ struct MessagingNetworkPage: View {
             NetworkRows(
                 networks: MessagingNetwork.all(reaches: reaches, integrations: nil)
                     + [MessagingNetwork(source: "line", label: "LINE")]
-            ) { _ in }
+            ) { _ in /* made up */ }
         }
         .padding(.horizontal, Metrics.gutter)
     }

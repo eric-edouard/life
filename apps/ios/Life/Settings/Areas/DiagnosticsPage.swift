@@ -43,14 +43,15 @@ struct DiagnosticsReadings: View {
                 readings: [
                     ("Life answers", StateMark(glyph: .ok, word: "Works")),
                     ("Pendant connection", StateMark(glyph: .ok, word: "Connected")),
-                ], version: "Build 1.0 (20260101.0900) · iOS 27.2", run: {}, copy: {})
+                ], version: "Build 1.0 (20260101.0900) · iOS 27.2", run: { /* made up */  }, copy: { /* made up */  })
             DiagnosticsReadings(
                 readings: [
                     ("Life answers", StateMark(glyph: .ok, word: "Works")),
                     ("Uploads", StateMark(glyph: .flag, word: "Failing")),
                     ("Audio waiting on the phone", StateMark(glyph: .off, word: "Unknown")),
-                ], version: "Build 1.0", isChecking: true, isCopied: true, run: {}, copy: {})
-            DiagnosticsReadings(readings: [], version: "Build 1.0", run: {}, copy: {})
+                ], version: "Build 1.0", isChecking: true, isCopied: true, run: { /* made up */  },
+                copy: { /* made up */  })
+            DiagnosticsReadings(readings: [], version: "Build 1.0", run: { /* made up */  }, copy: { /* made up */  })
         }
         .padding(.horizontal, Metrics.gutter)
     }

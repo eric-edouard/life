@@ -72,13 +72,13 @@ struct SpendingPicture: View {
 }
 
 /// Where a day's dollars sit: the month's first day at the left, its last at the right, no dollars at the bottom.
-private nonisolated func spot(day: Int, dollars: Double, of days: Int, top: Double, in rect: CGRect) -> CGPoint {
+nonisolated private func spot(day: Int, dollars: Double, of days: Int, top: Double, in rect: CGRect) -> CGPoint {
     CGPoint(
         x: rect.minX + rect.width * CGFloat(day) / CGFloat(max(1, days)),
         y: rect.maxY - rect.height * CGFloat(min(1, dollars / top)))
 }
 
-private nonisolated struct SpendingArea: Shape {
+nonisolated private struct SpendingArea: Shape {
     let spending: MonthSpending
     var top: Double
     var animatableData: Double {
@@ -101,7 +101,7 @@ private nonisolated struct SpendingArea: Shape {
     }
 }
 
-private nonisolated struct SpendingAhead: Shape {
+nonisolated private struct SpendingAhead: Shape {
     let spending: MonthSpending
     let end: Double
     var top: Double

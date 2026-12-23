@@ -63,8 +63,8 @@ private struct ChatFilterRows: View {
     )
     ScrollView {
         VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
-            ChatFilterRows(filters: filters.map { ($0, $0.on) }) { _ in }
-            ChatFilterRows(filters: []) { _ in }
+            ChatFilterRows(filters: filters.map { ($0, $0.on) }) { _ in /* made up */ }
+            ChatFilterRows(filters: []) { _ in /* made up */ }
         }
         .padding(.horizontal, Metrics.gutter)
     }

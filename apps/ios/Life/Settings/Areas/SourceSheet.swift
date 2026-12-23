@@ -107,8 +107,11 @@ struct SourceSheet: View {
         }
     }
 
-    private func setOn(_ isOn: Bool, _ source: DataSource, then next: @escaping () -> Void = {}) {
-        guard isOn != source.isOn else { return next() }
+    private func setOn(_ isOn: Bool, _ source: DataSource, then next: @escaping () -> Void = { /* nothing */  }) {
+        guard isOn != source.isOn else {
+            next()
+            return
+        }
         guard let setting = life.settings.value?.setting("sources") else { return }
         let items = setting.value.items.filter { $0 != .string(id) } + (isOn ? [.string(id)] : [])
         Optional(door).change(setting, to: .list(items)) { confirmed in
@@ -116,8 +119,13 @@ struct SourceSheet: View {
         }
     }
 
-    private func setHidden(_ isHidden: Bool, _ source: DataSource, then next: @escaping () -> Void = {}) {
-        guard isHidden != source.isHidden else { return next() }
+    private func setHidden(
+        _ isHidden: Bool, _ source: DataSource, then next: @escaping () -> Void = { /* nothing */  }
+    ) {
+        guard isHidden != source.isHidden else {
+            next()
+            return
+        }
         guard let setting = life.settings.value?.setting(HiddenSources.key) else { return }
         let value = HiddenSources.after(HiddenSources.of(setting.value), id, isHidden: source.isHidden)
         door.open(
@@ -195,8 +203,8 @@ struct SourceSheet: View {
 }
 
 #if DEBUG
-    #Preview("Source: in memory") { PrivacyPreview { SourceSheet(id: "notes") {} } }
-    #Preview("Source: signed out") { PrivacyPreview(.long) { SourceSheet(id: "telegram") {} } }
-    #Preview("Source: off") { PrivacyPreview { SourceSheet(id: "git") {} } }
-    #Preview("Source: unknown") { PrivacyPreview(.unknown) { SourceSheet(id: "notes") {} } }
+    #Preview("Source: in memory") { PrivacyPreview { SourceSheet(id: "notes") { /* made up */  } } }
+    #Preview("Source: signed out") { PrivacyPreview(.long) { SourceSheet(id: "telegram") { /* made up */  } } }
+    #Preview("Source: off") { PrivacyPreview { SourceSheet(id: "git") { /* made up */  } } }
+    #Preview("Source: unknown") { PrivacyPreview(.unknown) { SourceSheet(id: "notes") { /* made up */  } } }
 #endif

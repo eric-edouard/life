@@ -229,7 +229,10 @@ private struct VoiceClipRow: View {
     }
 
     private func listen(_ source: ReadAlongSource?, isPlaying: Bool) {
-        guard !isPlaying else { return playback.stop() }
+        guard !isPlaying else {
+            playback.stop()
+            return
+        }
         guard let source, !isLoading else { return }
         isLoading = true
         Task {
@@ -252,7 +255,7 @@ private struct VoiceClipRow: View {
         VoiceRecognitionContent(
             status: OwnerVoiceStatus(state: .ready, exemplars: 24),
             clips: [sampleClip(0, "Can you call me back later?"), sampleClip(1, "I’ll bring the bread")],
-            confirming: nil, answer: { _, _ in }
+            confirming: nil, answer: { _, _ in /* made up */ }
         ).areaPreview()
     }
     #Preview("Voice recognition, long, dark") {
@@ -260,16 +263,16 @@ private struct VoiceClipRow: View {
             status: OwnerVoiceStatus(state: .ready, exemplars: 1),
             clips: (0..<8).map {
                 sampleClip($0, "Remind me to call the garage tomorrow morning about the winter tyres and the brakes")
-            }, confirming: "00000000-0000-4000-8000-000000000042#1", answer: { _, _ in }
+            }, confirming: "00000000-0000-4000-8000-000000000042#1", answer: { _, _ in /* made up */ }
         ).areaPreview().preferredColorScheme(.dark)
     }
     #Preview("Voice recognition, no clips") {
         VoiceRecognitionContent(
-            status: OwnerVoiceStatus(state: .needed), clips: [], confirming: nil, answer: { _, _ in }
+            status: OwnerVoiceStatus(state: .needed), clips: [], confirming: nil, answer: { _, _ in /* made up */ }
         ).areaPreview()
     }
     #Preview("Voice recognition, unknown") {
-        VoiceRecognitionContent(status: nil, clips: nil, confirming: nil, answer: { _, _ in })
+        VoiceRecognitionContent(status: nil, clips: nil, confirming: nil, answer: { _, _ in /* made up */ })
             .areaPreview(unknown: ["voice.heyLife", "voice.transcriber"])
     }
 #endif

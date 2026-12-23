@@ -149,8 +149,11 @@ private struct BackupContent<Computer: View>: View {
                 BackupContent(
                     state: state, phone: state == .unknown ? "Unknown" : "Copied 07:15. 12 recording files waiting",
                     failure: state == .broken ? "Connect to Wi-Fi or a charger, then try again." : nil,
-                    backUpPhone: {}, openFull: {}
-                ) { SettingsSwitchLine(title: "Computer", detail: state.words, isOn: state == .on) { _ in } }
+                    backUpPhone: { /* made up */  }, openFull: { /* made up */  }
+                ) {
+                    SettingsSwitchLine(title: "Computer", detail: state.words, isOn: state == .on) { _ in /* made up */
+                    }
+                }
             }
         }
         .padding(.horizontal, Metrics.gutter)

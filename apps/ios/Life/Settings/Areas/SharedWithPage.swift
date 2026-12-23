@@ -150,5 +150,5 @@ struct OtherServicesSheet: View {
     #Preview("Shared with Apple") { PrivacyPreview { SharedWithPage(id: "apple") } }
     #Preview("Shared with nobody now") { PrivacyPreview(.empty) { SharedWithPage(id: "gone") } }
     #Preview("Shared with, unknown") { PrivacyPreview(.unknown) { SharedWithPage(id: "apple") } }
-    #Preview("Other services") { OtherServicesSheet {} }
+    #Preview("Other services") { OtherServicesSheet { /* made up */  } }
 #endif

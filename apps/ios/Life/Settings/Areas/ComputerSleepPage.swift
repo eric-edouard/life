@@ -284,14 +284,16 @@ struct ComputerSleepSheet: View {
     ScrollView {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xxl) {
             ForEach(ComputerSleep.Choice.allCases, id: \.self) { choice in
-                ComputerSleepChoice(sleep: ComputerSleep(choice: choice), choose: { _ in }) { EmptyView() }
+                ComputerSleepChoice(sleep: ComputerSleep(choice: choice), choose: { _ in /* made up */ }) {
+                    EmptyView()
+                }
             }
             ComputerSleepChoice(
                 sleep: ComputerSleep(
                     choice: .never, needsSetup: true, exception: "The battery is low, so it can sleep for now."),
-                failure: "Your computer didn’t answer.", choose: { _ in }
-            ) { Button("Finish on your computer") {}.buttonStyle(.pill(.filled)) }
-            ComputerSleepChoice(sleep: ComputerSleep(choice: nil), choose: { _ in }) { EmptyView() }
+                failure: "Your computer didn’t answer.", choose: { _ in /* made up */ }
+            ) { Button("Finish on your computer") { /* made up */  }.buttonStyle(.pill(.filled)) }
+            ComputerSleepChoice(sleep: ComputerSleep(choice: nil), choose: { _ in /* made up */ }) { EmptyView() }
         }
         .padding(.horizontal, Metrics.gutter)
     }
