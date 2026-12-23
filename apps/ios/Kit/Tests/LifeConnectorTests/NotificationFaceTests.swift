@@ -15,7 +15,8 @@ private func party(_ ref: String = "person:mai", kind: String = "person") -> Str
 
 private func note(_ extra: String) throws -> OwnerRequestNotification {
     try #require(
-        OwnerRequestNotification.of(pushId: push, inbox: inbox([requestForOwnerJSON(pushId: push, extra: extra)])))
+        OwnerRequestNotification.of(
+            pushId: push, in: pendingRequests([requestForOwnerJSON(pushId: push, extra: extra)])))
 }
 
 private func draft(people: String = "") -> String {
@@ -87,7 +88,7 @@ private func cornerAlpha(_ image: CGImage) throws -> UInt8 {
     #expect(try note(one + #","needs":[{"kind":"amount","line":"200 euros"}]"#).face == nil)
     // Who someone is: a face would read as the answer.
     let who = requestForOwnerJSON(pushId: push, extra: one).replacing(#""agent question""#, with: #""name""#)
-    #expect(try #require(OwnerRequestNotification.of(pushId: push, inbox: inbox([who]))).face == nil)
+    #expect(try #require(OwnerRequestNotification.of(pushId: push, in: pendingRequests([who]))).face == nil)
 }
 
 @Test func theFaceIsNeverKeptWithADraftsNotification() throws {
