@@ -264,3 +264,11 @@ function arrive() {
   svg.style.transformOrigin = turn.point;
   return move([{ opacity: 0, transform: `scale(${1 - turn.way * .05})` }, { opacity: 1, transform: 'none' }], 200, EASE).then(() => { svg.style.transformOrigin = ''; });
 }
+/** The first pages are drawn in memory while nobody presses anything, so the first press is as quick as the others. */
+const idle = window.requestIdleCallback || ((run) => setTimeout(run, 200));
+async function rehearse(items) {
+  if (!items.length) return;
+  await layout(buildView(items[0])).catch(() => {});
+  idle(() => rehearse(items.slice(1)));
+}
+setTimeout(() => idle(() => rehearse(visibleKids('root').filter(drillable).slice(0, 6))), 900);
