@@ -8,11 +8,15 @@ struct DayPill: View {
     /// The visible top: a header held there is pinned.
     let visibleTop: VisibleTop
     let isScrolling: Bool
-    /// Its top in the content's space (`content`, the chat's content).
-    @State private var top: CGFloat = .infinity
-    static let content = "chatContent"
+    /// Its top in the content's space (`content`, the chat's content), none until it has its place.
+    @State private var top: CGFloat?
+    nonisolated static let content = "chatContent"
 
-    private var isPinned: Bool { top <= visibleTop.minY + 1 }
+    private var isHidden: Bool {
+        guard !isScrolling else { return false }
+        guard let top else { return true }
+        return top <= visibleTop.minY + 1
+    }
 
     var body: some View {
         DateSeparator(day: day)
@@ -21,8 +25,9 @@ struct DayPill: View {
             } action: { minY in
                 top = minY
             }
-            .opacity(isPinned && !isScrolling ? 0 : 1)
-            .animation(Motion.standard.delay(isScrolling ? 0 : 0.8), value: isPinned && !isScrolling)
+            .opacity(isHidden ? 0 : 1)
+            // Only a scroll's end fades it: a page that opens at rest never shows a date over its messages.
+            .animation(Motion.standard.delay(isScrolling ? 0 : 0.8), value: isScrolling)
     }
 }
 
