@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { nightGate, ownerStepGate, turnGate } from "./matter-night";
+import { nightGate, ownerStepGate } from "./matter-night";
 
 const passed = async (
   headroom: "over" | "spare" | "unknown",
@@ -24,11 +24,4 @@ test("owner-step-night-share: the owner step look takes at most ten groups a nig
   expect(await passed("over", ownerStepGate)).toBe(0);
   expect(await passed("unknown", ownerStepGate)).toBe(4);
   expect(await passed("spare", ownerStepGate)).toBe(10);
-});
-
-test("reread-turn-ends: the re-read after a night starts no chunk once its turn is spent, nor when the reserve says no", async () => {
-  const yes = () => Promise.resolve(true);
-  expect(await turnGate(yes, 60_000)()).toBe(true);
-  expect(await turnGate(yes, 0)()).toBe(false);
-  expect(await turnGate(() => Promise.resolve(false), 60_000)()).toBe(false);
 });

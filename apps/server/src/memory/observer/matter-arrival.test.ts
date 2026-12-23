@@ -4,8 +4,6 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { z } from "zod";
-
 import * as logs from "../../core/log";
 import { isObject } from "../../core/settings";
 import type { MatterSeed } from "../../test-data/test-matters";
@@ -82,7 +80,7 @@ const sampleBuilt = (): Built => ({
 });
 
 describe("runMatterArrival (appointment shell)", () => {
-  test("a rules change does not re-read appointments already seen under other rules", async () => {
+  test("read-once: a message read before an instruction changed is never read again, nor its appointments", async () => {
     const dir = tempDir();
     const seenPath = join(dir, "matter-seen.json");
     const read: number[] = [];
@@ -120,7 +118,7 @@ describe("runMatterArrival (appointment shell)", () => {
       )
     );
     const again = await run();
-    expect(again.items).toBe(1);
+    expect(again.items).toBe(0);
     expect(again.appointmentReads).toBe(0);
     expect(read).toStrictEqual([1]);
   });
@@ -819,14 +817,10 @@ test("an accepted sibling survives a failed second ask and new evidence on retry
 
 describe("the reserve's gate over a whole pass", () => {
   /** One pass over 60 chat lines and 2 spoken ones, letting `chunks` through. */
-  const passOf = async (
-    chunks: number,
-    before: Record<string, string> = {},
-    { isSettling = false, onlyNew = false } = {}
-  ) => {
+  const passOf = async (chunks: number) => {
     const dir = tempDir();
     const seenPath = join(dir, "matter-seen.json");
-    writeFileSync(seenPath, JSON.stringify(before));
+    writeFileSync(seenPath, "{}");
     const spokenUnit = sampleBuilt();
     spokenUnit.unit = {
       ...spokenUnit.unit,
@@ -850,9 +844,7 @@ describe("the reserve's gate over a whole pass", () => {
       },
       people,
       {
-        appointments: isSettling
-          ? () => Promise.resolve({ failed: [], stored: 0 })
-          : false,
+        appointments: false,
         file: join(dir, "matter-log.jsonl"),
         mayStart: () => {
           asked += 1;
@@ -864,7 +856,6 @@ describe("the reserve's gate over a whole pass", () => {
           return Promise.resolve({ actions: [] });
         },
         online: anytime,
-        onlyNew,
         readers: stubReaders,
         seenPath,
         spoken: () =>
@@ -897,43 +888,6 @@ describe("the reserve's gate over a whole pass", () => {
     expect(seen).toContain("voice:a");
     expect(seen).toContain("voice:b");
     expect(seen.match(/^ {2}"/gmu)).toHaveLength(CHUNK_ITEMS);
-  });
-
-  it("new-words-before-reread: after his instructions change, words never read go before those read under the old ones", async () => {
-    const old = "2026-12-02T10:05:00.000Z 0000000000000000";
-    const { seen } = await passOf(1, { "voice:a": old, "voice:b": old });
-    const stamps = z.record(z.string(), z.string()).parse(JSON.parse(seen));
-    expect(stamps["voice:a"]).toBe(old);
-    expect(stamps["voice:b"]).toBe(old);
-    expect(Object.values(stamps).filter((stamp) => stamp !== old)).toHaveLength(
-      CHUNK_ITEMS
-    );
-  });
-
-  it("night-never-rereads: after his instructions change, the night reads the new words alone and the turn after it the rest", async () => {
-    const old = "2026-12-02T10:05:00.000Z 0000000000000000";
-    const before = { "voice:a": old, "voice:b": old };
-    const night = await passOf(50, before, { onlyNew: true });
-    expect(JSON.parse(night.seen)).toMatchObject(before);
-    expect(night.seen.match(/^ {2}"/gmu)).toHaveLength(62);
-    const after = await passOf(50, before);
-    expect(after.seen).not.toContain(old);
-  });
-
-  it("night-leaves-old-reads-due: a chat half read under the old instructions is read whole by the turn after the night", async () => {
-    const old = "2026-12-02T10:05:00.000Z 0000000000000000";
-    const half = z
-      .record(z.string(), z.string())
-      .parse(JSON.parse((await passOf(1)).seen));
-    const before = Object.fromEntries(Object.keys(half).map((k) => [k, old]));
-    const night = await passOf(50, before, { isSettling: true, onlyNew: true });
-    const after = await passOf(
-      50,
-      z.record(z.string(), z.string()).parse(JSON.parse(night.seen)),
-      { isSettling: true }
-    );
-    expect(night.seen).toContain(old);
-    expect(after.seen).not.toContain(old);
   });
 });
 

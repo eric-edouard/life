@@ -71,7 +71,6 @@ import {
 import { ARCHIVE_LOOKBACK, openIncidents } from "../processes/archive";
 import { snapshot } from "../status/snapshot";
 import { backfill } from "./backfill";
-import { rereadHeldArrivals } from "./matter-night";
 import {
   listedActionsForNight,
   readRequestsForNightReport,
@@ -165,7 +164,7 @@ export async function archiveLine(since: string) {
 }
 
 /** Every card in red on the status snapshot, the one judge of Life's health: an email when a card's problem is new
- * that day. After the turn, so no run waits on it; a failure only logs. */
+ * that day. Before the turn: a night cut short by a restart never reaches its end (23 Dec 2026: 21 in a day, no mail). A failure only logs. */
 const alertRedCards = async (): Promise<void> => {
   try {
     const red = redCards(await snapshot());
@@ -285,6 +284,7 @@ async function runNightly(
   const here = await readZoneHere();
   await locked(() => noteZone(here, now));
   const tick = scheduleAt(now);
+  await alertRedCards();
   const { failed, isNight } = await memoryTurn(days, tick, force, emit);
   let code = failed;
   // The Past calendar follows the episodes each tick, those ending in the last 3 days, and the whole of it after the
@@ -300,7 +300,7 @@ async function runNightly(
     },
     (e: unknown) => log("run.error", { ...errorOf(e), step: "past" })
   );
-  // The bridges' daily restart (`healBridges`), before the source alert judges them; a failure only logs.
+  // The bridges' daily restart (`healBridges`); a failure only logs.
   const night = readState(tick);
   if (!force && afterNightDue(tick, night, readState(tick, "bridges"))) {
     const healed = await healBridges().then(
@@ -312,7 +312,6 @@ async function runNightly(
     );
     recordState(tick, healed, "bridges");
   }
-  await alertRedCards();
   if (!force && afterNightDue(tick, night, readState(tick, "backup"))) {
     // Recorded even when it throws, so a day never tries more than 3 times.
     let backedUp = 1;
@@ -327,19 +326,12 @@ async function runNightly(
     }
     code = Math.max(code, backedUp);
   }
-  // The backfill drains over ticks once today's night succeeded (`isBackfillTurn`), one twenty-minute turn per tick, once
-  // nothing his changed instructions made due again is left (`rereadHeldArrivals`: one turn a tick, not both);
-  // neither runs before `FIRST_HOUR` or on a day whose night failed. A failure only logs; the next turn retries or skips stuck weeks.
+  // The backfill drains over ticks once today's night succeeded (`isBackfillTurn`), one twenty-minute turn per tick;
+  // it never runs before `FIRST_HOUR` or on a day whose night failed. A failure only logs; the next turn retries or skips stuck weeks.
   if (!force && isBackfillTurn(tick, night)) {
-    const hasReread = await rereadHeldArrivals(now).catch((e: unknown) => {
-      log("run.error", { ...errorOf(e), step: "matter.reread" });
-      return false;
-    });
-    if (!hasReread) {
-      await backfill(now).catch((e: unknown) =>
-        log("run.error", { ...errorOf(e), step: "backfill" })
-      );
-    }
+    await backfill(now).catch((e: unknown) =>
+      log("run.error", { ...errorOf(e), step: "backfill" })
+    );
   }
   return { failed: code };
 }
