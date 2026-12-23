@@ -2,9 +2,9 @@ import XCTest
 
 /// MS14: one draft everywhere (plan 2026-12-18-unified-draft). His hand edit of a draft on its matter page keeps the same
 /// card (`kind: "edited"`, the same ref, a new `cardVersion`); its chat page then shows that card, and its Send there
-/// sends it once. Edited, the draft says "Your own words" once on the chat, card and matter pages, and its card page has
-/// one ••• (the draft's). Made-up people and chats only. Step 1's chat page is the server's edited page
-/// (`read_messaging_chat_page_draft_edited.json`): his words end its last bubble.
+/// sends it once. Edited, the matter page's draft says "Your own words" once; the chat's shows the words alone. Made-up
+/// people and chats only. Step 1's chat page is the server's edited page (`read_messaging_chat_page_draft_edited.json`):
+/// his words end its last bubble.
 @MainActor internal final class MS14DraftEditedOnMatterSendsFromChatTests: FlowTest {
     private static let card = "dec_000000000001"
 
@@ -16,14 +16,16 @@ import XCTest
         appears(opens, "the row that opens its matter")
         opens.tap()
         appears(text("Life’s draft · not sent"), "the matter's draft, its minimal header")
-        // His hand edit, from the matter: the one field takes the draft's words.
+        // His hand edit, from the matter: the one field takes the message he taps.
         tap(AID.draftEdit(Self.card))
         let rows: XCUIElement = element(AID.askHandEdit(Self.card))
         appears(rows, "the draft's words in the field")
+        app.staticTexts["Table is at 8"].firstMatch.tap()
+        poll("the message he tapped, in the field") { rows.value as? String == "Table is at 8" }
         app.typeText(" Thanks!")
-        let send: XCUIElement = app.buttons["Send"]
-        appears(send, "the field's Send")
-        send.tap()
+        let done: XCUIElement = app.buttons["Done"]
+        appears(done, "the field's Done, never a Send")
+        done.tap()
         poll("his edit, one answer on the same card") {
             self.answers().contains {
                 $0["ref"] as? String == Self.card && ($0["options"] as? [String])?.isEmpty == true
@@ -36,27 +38,12 @@ import XCTest
         appears(element(AID.chatRow), "the chat list")
         app.descendants(matching: .any).matching(identifier: AID.chatRow).firstMatch.tap()
         appears(element(AID.chatPage), "the chat page")
-        // His words once: "Your own words" heads it, never "Life drafted this" over it.
-        appears(app.staticTexts["Your own words"], "the same draft, on its chat, his own words")
-        XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label == %@", "Your own words")).count, 1)
-        XCTAssertFalse(app.staticTexts["Life drafted this"].exists, "one provenance on the chat page")
         appears(
             app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Table is at 8 Thanks!")).firstMatch,
             "his edited words, on its chat"
         )
+        XCTAssertFalse(app.staticTexts["Your own words"].exists, "the bubble alone, no header over it")
         shot("chat page")
-        // Its card, from the draft's •••: one ••• on it, the draft's own, and his own words once.
-        tap(AID.draftMore(Self.card))
-        let seeCard: XCUIElement = app.buttons["See card"]
-        appears(seeCard, "See card, in the draft's •••")
-        seeCard.tap()
-        appears(app.staticTexts["Can you come Friday? Thanks!"], "the edited card's page")
-        appears(element(AID.draftMore(Self.card)), "the draft's own •••")
-        XCTAssertFalse(element(AID.askMoreMenu).exists, "no second ••• at the top of a draft's card")
-        XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label == %@", "Your own words")).count, 1)
-        XCTAssertFalse(app.staticTexts["Life drafted this"].exists, "one provenance on the card page")
-        shot("card page")
-        goBack("the card's page")
         let draftSend: XCUIElement = element(AID.askAnswer(Self.card, "send"))
         appears(draftSend, "its Send on the chat page")
         draftSend.tap()

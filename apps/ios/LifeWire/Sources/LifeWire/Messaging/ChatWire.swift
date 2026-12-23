@@ -376,6 +376,8 @@ public struct ChatPageChat: Decodable, Sendable, Equatable {
         public let mine: MessageRef?
         public let signals: ChatSignals?
         public let takes: ChatTakes?
+        /// This chat in its own app, as the page's `open`; nil where none opens.
+        public let open: ChatOpen?
 
         public var receipt: ChatAct? {
             ChatAct.read(lastIncoming?.id, in: ref, isOn: signals?.readReceipts, isTaken: takes?.readReceipts)

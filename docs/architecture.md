@@ -321,9 +321,11 @@ Suites run on [hosted CI](../CONTRIBUTING.md#what-you-can-run), and in full on p
 
 Messaging's phone stores own their reads: `ChatListStore` joins page-one reads of the same shape, independently of
 its callers' tasks; `MessagingStore` prefetches the top six newest chat pages sequentially into memory without read
-marks. A prefetched page shows at once on open, then reads its newest again (a draft or an arrival since). An open page
-holds every page it read until it closes, keeping only its newest after; its scroll keeps the edge growth didn't happen
-at still (`ChatPageStore.keepsBottomOnGrowth`). Opening a page leaves list refreshes to the held poll while it runs.
+marks. A held or prefetched page shows at once on open, then a whole read lands into it by message id (one erased since goes;
+nothing in common replaces it). An open page holds every page it read; a moment after it closes only its newest stays.
+At the newest its foot stays in view as it grows; above, what he reads stays still (`ChatPageStore.isAtNewest`);
+an earlier page is read only within a screen of the top, never under his finger, and the message he reads stays where it is as it goes in
+(`ScrollPlace`: the offset moves by what was added in the same layout, so a fling keeps its speed). Opening a page leaves list refreshes to the held poll while it runs.
 Each chat is read by its enabled receipt act, which also records Life's read point, or by the marks writer, never both.
 `ChatSearchStore` shows loaded name matches immediately, cancels superseded searches and reads after a 150 ms pause.
 `LifeToken` caches Keychain credentials in process, invalidated on save, clear and a 401 reload.

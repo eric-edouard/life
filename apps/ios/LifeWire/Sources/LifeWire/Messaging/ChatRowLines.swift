@@ -16,12 +16,12 @@ extension ChatRow {
         return who.map { "\($0): \(last.preview)" } ?? last.preview
     }
 
-    /// Group pictures stay in memory. People use their usual picture cache.
-    public var pictureIDs: (chat: [String], people: [String]) {
+    /// The pictures its face shows: a person's, a group's own, or its members'.
+    public var pictureIDs: [String] {
         switch picture {
-        case .one(let id): isGroup ? ([id], []) : ([], [id])
-        case .stack(let ids, _): ([], ids)
-        case nil: ([], [])
+        case .one(let id): [id]
+        case .stack(let ids, _): ids
+        case nil: []
         }
     }
 }

@@ -213,6 +213,19 @@ private let fieldAtRest = ComposerRest(text: "", isFocused: false, isDictating: 
     #expect(life.askedKeys.withLock { $0.count } == 2)
 }
 
+/// Stop on a draft still waiting for his computer: Life coming back never writes it.
+@MainActor @Test func anAskDroppedWhileItWaitsIsNeverSent() async throws {
+    let life = FakeLife()
+    life.asked = { _ in throw MCPError.offline }
+    let thread = LifeThread(api: life)
+    let id = try #require(thread.ask("Draft a reply", screen: MainSessionScreen()))
+    try await until { thread.entries.last?.phase == .waiting }
+    thread.drop(waiting: id)
+    #expect(thread.entries.last?.phase == .stopped)
+    await thread.sendWaiting(screen: MainSessionScreen())
+    #expect(life.askedKeys.withLock { $0.count } == 1)
+}
+
 @MainActor @Test func aReplyNamesItsAnswerAndLeavesHisWordsAlone() async throws {
     let life = FakeLife()
     life.asked = { _ in #"{"kind":"reply","entry":4,"text":"Friday works.","refs":[],"acts":[]}"# }

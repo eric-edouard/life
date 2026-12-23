@@ -52,7 +52,6 @@ import {
   actOfOption,
   isPlainNoOf,
   isRevisingOf,
-  isTakenOverOf,
   readAll,
 } from "../owner-requests/submitted-request-state";
 import {
@@ -529,11 +528,6 @@ async function actOnAnswer(
   now: Date
 ) {
   const act = actDueOf(stored);
-  if (act === undefined && isTakenOverOf(stored)) {
-    // Owner took over this reply ("I'll handle it"): obligation stays open, Life stops drafting on the matter.
-    takeMattersHeAnswered([stored.matter], now);
-    return [];
-  }
   if (act === undefined) {
     return [];
   }

@@ -3145,7 +3145,7 @@
       "count": 1
     },
     "typescript/strict-boolean-expressions": {
-      "count": 8
+      "count": 7
     }
   },
   "apps/server/src/host/http/tools/pairing-tools.test.ts": {

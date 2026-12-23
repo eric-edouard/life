@@ -30,8 +30,8 @@ import {
 import type { OwnerRequestSubmission } from "../../memory/owner-requests/request-submission";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import {
+  isDiscardedOf,
   isDroppedOf,
-  isTakenOverOf,
 } from "../../memory/owner-requests/submitted-request-state";
 import {
   agentQuestionsNow,
@@ -40,6 +40,7 @@ import {
 } from "../../memory/owner-requests/submitted-requests";
 import type { AgentService } from "../store/agent-service-writes";
 import { markTurnHeard } from "../store/agent-service-writes";
+import { lastToldAtOf } from "../store/forwarded-ask-reads";
 import { owedNow } from "../store/handed-results";
 import { answeredAskProblemOf } from "./answered-ask";
 import { readOwnerRequestHome } from "./owner-request-home";
@@ -278,8 +279,9 @@ export async function submitAgentRequest(
     throw notDone(`${askProblem}. Leave \`answersAsk\` out and ask again.`);
   }
   const link = agentOf(db, id)?.link;
-  // His Drop or take-over, whoever asked (`isDroppedOf`, `isTakenOverOf`); his silence and a withdrawal are the agent's to
+  // His Drop or Discard, whoever asked (`isDroppedOf`, `isDiscardedOf`); his silence and a withdrawal are the agent's to
   // judge from its context, never a refusal. A Face ID check never blocks or is blocked by prior matter drops.
+  const askedAt = lastToldAtOf(db, s.id);
   const validate = (chat?: string): AgentChecks => {
     const { instructions, problem, sourceVersions } = agentRequestOf(
       ask,
@@ -288,9 +290,9 @@ export async function submitAgentRequest(
         : agentQuestionsNow().filter(
             (d) =>
               !d.options.some((o) => o.verifiesOwner) &&
-              (isDroppedOf(d) || isTakenOverOf(d))
+              (isDroppedOf(d) || isDiscardedOf(d))
           ),
-      { matter, chat }
+      { askedAt, chat, matter }
     );
     if (typeof problem === "string") {
       throw new Error(`Not done: ${problem}.`);

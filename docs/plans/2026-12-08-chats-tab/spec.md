@@ -3503,7 +3503,7 @@ only when the notification draws it too.
 |---|---|---|
 | `Face`, `NetworkMark`, `PageShell`, `PageLoadingSkeleton`, `SentLine`, `SendFlight`, `EditChips`, `AttachmentTray`, `Motion`, `Glass`, `SelectableText`, `SegmentedChoice`, `NoticeBlock` | `ChatLook` (internal → `public`, `LifeUI/DraftBlock.swift`), bubble shape → `MessageBubble` (LifeUI), `LineTranslation` → `MessageTranslation` (LifeUI), `ReadAlong` → `ReadAlongSource`, `DraftDelivery` per bubble, `LinkCard` extended, `Notices`' out-of-reach words (§10.3) | In `Life/DesignSystem/`: `ChatListRow`, `ChatPageHead`, `StackedFaces`, `PlatformFilterBar`, `ReactionPills`, `TypingDots`, `FileBubble`, `StickerView`, `LoopingVideo`, `CallLine`, `DeletedLine`, `DateSeparator`, `UnreadDivider` (C); `ReactionBar`, `VoiceNoteBubble`, `TranslationRow`, `SuggestionChips`, `NotSentBubble`, `ForwardPreview` (D); the reply and edit bars are `AskField`'s `editBar` generalized (§10.5), not new. Screens: `ChatInfoSheet` (C), `MessagingSettings` (C row, D rest) |
 
-Chat pictures do not use `PictureCache` (§10.1, S1).
+Chat pictures share `PictureCache` with people's (the owner's ruling of 23 Dec 2026).
 
 ---
 

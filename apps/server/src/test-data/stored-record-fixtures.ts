@@ -556,6 +556,11 @@ export const HISTORICAL_DISCRIMINATED_LINES = [
     schema: "OwnerRequestLine",
   },
   {
+    kind: "revision-stopped",
+    line: '{"at":"2026-10-09T10:01:00.000Z","id":"dec_0123456789ab","kind":"revision-stopped","schemaVersion":3}',
+    schema: "OwnerRequestLine",
+  },
+  {
     kind: "draft-edited",
     line: '{"at":"2026-10-09T10:00:00.000Z","bubblesByOwner":[0],"draft":{"channel":"whatsapp","text":"Made-up words of his own.","to":"Made-up Friend"},"id":"dec_0123456789ab","kind":"draft-edited","schemaVersion":3}',
     schema: "OwnerRequestLine",

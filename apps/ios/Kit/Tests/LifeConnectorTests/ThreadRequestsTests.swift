@@ -125,7 +125,7 @@ private func cache() -> ReadCache {
 }
 
 /// The queued row every page draws (the card page, and a draft card on the matter or chat page) shows a queued Later or
-/// "I'll handle it" going, with no Cancel, once the flush sends it or its answer runs; before that it waits with Cancel.
+/// "Discard" going, with no Cancel, once the flush sends it or its answer runs; before that it waits with Cancel.
 @MainActor @Test func everyQueuedRowShowsItsFlushGoing() async {
     let cards = ThreadRequests(cache: cache())
     cards.queue(AnswerRequest.later("a"), origin: lifeA, clientID: "client-a", at: at)
@@ -354,8 +354,8 @@ private func cache() -> ReadCache {
     #expect(secondLaunch.queued.entries.isEmpty)
     #expect(secondLaunch.caughtUp == ThreadRequests.Catchup(sent: 0, dropped: 1))
 
-    // Queued Later (with no `until`) and draft revision (`revise`) round-trip cleanly across cold start without
-    // losing their payload fields.
+    // A queued Later (with no `until`) round-trips across a cold start; a change of a draft is never kept: it is of the
+    // words he saw.
     let roundTripCache = cache()
     let laterRequest = AnswerRequest.later("later_card")
     let reviseRequest = AnswerRequest.revising("revise_card", "Make it warmer")
@@ -370,7 +370,7 @@ private func cache() -> ReadCache {
         replayed.append(entry.request)
         return .succeeded(.recorded, steps: [])
     }
-    #expect(replayed == [laterRequest, reviseRequest])
+    #expect(replayed == [laterRequest])
 }
 
 /// Reopening Edit while the previous Cancel's hand-back is still in flight waits for the hand-back to finish before
@@ -705,7 +705,7 @@ private func cache() -> ReadCache {
     #expect(cards.commitDraftEdit(" ") == nil && cards.draftEdit() != nil)
     #expect(cards.commitDraftEdit("Make it warmer") == .revising("dec_1", "Make it warmer"))
     #expect(cards.draftEdit() == nil && cards.sentChange == .init(ref: "dec_1", words: "Make it warmer"))
-    cards.changeSettled("dec_1")
+    cards.changeSettled("dec_1", isTaken: true)
     #expect(cards.sentChange == nil && held.isEmpty)
 }
 

@@ -32,11 +32,12 @@ struct InboxTab<BottomBar: View>: View {
                     if onboarding.record.isBegun {
                         OnboardingView(isCompactByDefault: true, isInterviewShown: .constant(false))
                     }
-                    ForEach(cards.inbox.parts, id: \.part) { part($0) }
-                    if cards.inbox.parts.isEmpty, cards.read.value != nil, !hostUpdates.showsInInbox {
+                    ForEach(parts, id: \.part) { part($0).transition(Motion.fade) }
+                    if parts.isEmpty, cards.read.value != nil, !hostUpdates.showsInInbox {
                         empty
                     }
                 }
+                .motion(Motion.standard, value: parts)
                 .frame(maxWidth: Metrics.cardReadingWidth, alignment: .leading)
                 .frame(maxWidth: .infinity, alignment: .center)
                 .padding(.leading, Metrics.Spacing.l)
@@ -50,11 +51,23 @@ struct InboxTab<BottomBar: View>: View {
             .environment(\.isTopLayer, door.isTopLayer(nil, in: .inbox))
             .navigationTitle(GlanceCopy.inbox)
             .navigationBarTitleDisplayMode(.large)
+            .modifier(PhoneControls(scope: "inbox"))
             .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { CompactTabsSlot() }
             .navigationDestination(for: OutsideThreadDoor.Shown.self) { page in
                 OverlayPage(door: door, page: page)
                     .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar(page.what) }
             }
+        }
+    }
+
+    /// Life's parts without the drafts he just discarded: gone at his tap, back on his Undo.
+    private var parts: [InboxState.Part] {
+        cards.inbox.parts.compactMap { part in
+            let rows = part.rows.filter { row in
+                guard case .ask(let ref) = row, let card = cards.ask(ref)?.requestForOwner else { return true }
+                return !life.isDraftDiscarded(ref, cardVersion: card.cardVersion, options: card.options)
+            }
+            return rows.isEmpty ? nil : InboxState.Part(part: part.part, says: part.says, rows: rows)
         }
     }
 

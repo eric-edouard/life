@@ -26,9 +26,9 @@ import type { Ask } from "./request-submission";
 import { DROP_ICONS, isRedraftOf, Option } from "./request-submission";
 import type { SubmittedRequestForOwner } from "./submitted-request-events";
 import {
+  isDiscardedOf,
   isDroppedOf,
   isPlainNoOf,
-  isTakenOverOf,
   RESERVED_LIFE_OPTION_IDS,
 } from "./submitted-request-state";
 
@@ -150,7 +150,7 @@ function optionRulesProblemsOf(part: OptionsPart): string[] {
   return [
     new Set(ids).size !== ids.length && "option ids repeat",
     options.some((o) => RESERVED_LIFE_OPTION_IDS.has(o.id)) &&
-      'the option ids `take-over`, `handle-it`, and `no-reply` are reserved for Life: Life adds "I\'ll handle it" and "No reply needed" on draft cards itself (fetch("ask/options"))',
+      'the option ids `discard`, `take-over`, `handle-it`, and `no-reply` are reserved for Life: Life adds "Discard" and "No reply needed" on draft cards itself (fetch("ask/options"))',
     options.length > most && tooManyOptionsWordsOf(most),
     new Set(labels).size !== labels.length && "option labels repeat",
     options.some((o) => TELL.test(o.label.trim())) &&
@@ -492,21 +492,34 @@ export function askFieldsProblemOf(ask: {
   );
 }
 
+/** What a new card rides on: its matter, its draft's chat once resolved, and when he last gave its asker words of his own. */
+interface AskedOn {
+  askedAt?: string;
+  chat?: string;
+  matter?: string;
+}
+
 /**
  * What refuses a card on the subject of an earlier card he dropped (`isDroppedOf`, case drop-answer-refuses-reask) or
- * took over (`isTakenOverOf`), whoever asked it (`earlier`): the same subject is asked again only on a real change. On a
+ * discarded (`isDiscardedOf`, a draft alone), whoever asked it (`earlier`): the same subject is asked again only on a real change. On a
  * matter (`sources`, its cited sources now), one of its sources changed since that card (`sourceVersionsOf` against the
  * card's stamp; a card before the stamp: a source newer than it), whatever the new card says; off a matter, the new card
- * says what `changed`. His silence or a withdrawal refuses nothing: the asker judges them from its context.
+ * says what `changed`. His own words to the asker since a Discard (`askedAt`) ask for a draft again. His silence or a withdrawal refuses nothing: the asker judges them from its context.
  * `matter`: the matter the new one rides on. False when nothing does.
  */
 function repeatProblemOf(
   ask: Pick<z.infer<typeof Ask>, "changed" | "draft" | "subject">,
   earlier: readonly Pick<
     SubmittedRequestForOwner,
-    "answer" | "at" | "matter" | "options" | "sourceVersions" | "subject"
+    | "answer"
+    | "at"
+    | "draft"
+    | "matter"
+    | "options"
+    | "sourceVersions"
+    | "subject"
   >[],
-  matter?: string,
+  { askedAt, chat, matter }: AskedOn,
   matterNow?: MatterNow
 ) {
   const isSame = (d: Pick<SubmittedRequestForOwner, "matter" | "subject">) =>
@@ -515,7 +528,7 @@ function repeatProblemOf(
     (matter !== undefined && d.matter === matter);
   const sources = matterNow && sourcesOfMatter(matterNow);
   const versions = matterNow && sourceVersionsOfMatter(matterNow);
-  // After his Drop or Take-over, his edit is no change: only what the agent says changed besides it.
+  // After his Drop or Discard, his edit is no change: only what the agent says changed besides it.
   const isUnchanged = (
     d: Pick<SubmittedRequestForOwner, "at" | "sourceVersions">
   ) => {
@@ -526,21 +539,31 @@ function repeatProblemOf(
       ? !sources.some((s) => Date.parse(s.at) > Date.parse(d.at))
       : d.sourceVersions === versions;
   };
-  const isHandedBackSince = (
-    d: Pick<SubmittedRequestForOwner, "answer" | "at">
+  // Two drafts on no matter and no subject are the same one when they go into the same chat.
+  const isSameChatAlone = (
+    d: Pick<SubmittedRequestForOwner, "draft" | "matter" | "subject">
   ) =>
-    matterNow?.handBack !== undefined &&
-    Date.parse(matterNow.handBack.at) >= Date.parse(d.answer?.at ?? d.at);
+    chat !== undefined &&
+    d.draft?.chat === chat &&
+    [matter, ask.subject, d.matter, d.subject].every((x) => x === undefined);
+  const isAskedSince = (d: Pick<SubmittedRequestForOwner, "answer" | "at">) =>
+    [askedAt, matterNow?.handBack?.at].some(
+      (at) =>
+        at !== undefined && Date.parse(at) >= Date.parse(d.answer?.at ?? d.at)
+    );
   if (
     ask.draft !== undefined &&
     earlier.some(
       (d) =>
-        isTakenOverOf(d) && isSame(d) && !isHandedBackSince(d) && isUnchanged(d)
+        isDiscardedOf(d) &&
+        (isSame(d) || isSameChatAlone(d)) &&
+        !isAskedSince(d) &&
+        isUnchanged(d)
     )
   ) {
     return sources
-      ? "he said he will handle this reply himself: stop drafting on this matter until a source changes or he hands it back"
-      : "he said he will handle this reply himself: do not draft again on this subject unless `changed` names a real change";
+      ? "he discarded a draft on this matter and none of its sources changed since: the reply stays owed, but draft it again only once one does or he asks for a draft"
+      : "he discarded this draft: the reply stays owed, but draft it again only when he asks for one or with `changed`, what really changed";
   }
   if (earlier.some((d) => isDroppedOf(d) && isSame(d) && isUnchanged(d))) {
     return sources
@@ -659,14 +682,14 @@ export const requestInstructionsOf = (
 /**
  * What refuses an agent's card at the agent tool server beyond `requestSubmissionProblemsOf`, and the ids of his instructions in force on it
  * (`instructionsFor`: its matter, its draft's channel, chat and person), kept on its line: a field
- * every agent's card writes missing, a draft he refused, a subject he dropped or took over asked again with no real
- * change (`earlier`: any agent's cards he dropped or took over), and the stamp of its matter's sources (`sourceVersions`) its line keeps.
+ * every agent's card writes missing, a draft he refused, a subject he dropped or a draft he discarded asked again with no real
+ * change (`earlier`: any agent's cards he dropped or discarded), and the stamp of its matter's sources (`sourceVersions`) its line keeps.
  */
 export function agentRequestOf(
   ask: Parameters<typeof askFieldsProblemOf>[0] &
     Pick<z.infer<typeof Ask>, "changed" | "draft" | "subject">,
   earlier: Parameters<typeof repeatProblemOf>[1],
-  on: { matter?: string; chat?: string }
+  on: AskedOn
 ) {
   const matter = on.matter
     ? readMatterById(readMergedInto()(on.matter))
@@ -680,7 +703,7 @@ export function agentRequestOf(
     problem:
       askFieldsProblemOf(ask) ||
       draftsProblemOf(ask, inForce) ||
-      repeatProblemOf(ask, earlier, on.matter, matter ?? undefined),
+      repeatProblemOf(ask, earlier, on, matter ?? undefined),
     sourceVersions: matter ? sourceVersionsOfMatter(matter) : undefined,
   };
 }

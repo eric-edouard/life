@@ -33,8 +33,6 @@ public final class MessagingStore {
     public let versionReads: ReadStore<MessageVersions>
     public let forwardReads: ReadStore<[ChatMessage]>
     public let search: ChatSearchStore
-    /// Group chats' own pictures, held in memory only (S1); people's faces keep the app's `PictureCache`.
-    public let chatPictures: PictureCache
     /// Report read results to the shared reachability check.
     @ObservationIgnored public var noteRead: (Result<Void, MCPError>, Date) -> Void {
         get { reads.noteRead }
@@ -53,8 +51,6 @@ public final class MessagingStore {
     /// His hand edit of an agent's draft (`LifeStore.commitDraftEdit`, `.sendNow`): the copy's ref and version, or nil.
     @ObservationIgnored public var commitDraftEdit:
         @MainActor (DraftEditSubmission, PairedLife) async -> AnswerResult.EditedCard? = { _, _ in nil }
-    /// Hands a matter back to Life (`ThreadRequests.handBackMatter`): a changed draft a new message stopped.
-    @ObservationIgnored public var handBackMatter: @MainActor (String) async -> Void = { _ in }
 
     @ObservationIgnored private let event: @Sendable (String, [String: String]) -> Void
     @ObservationIgnored private let api: any LifeAPI
@@ -97,7 +93,6 @@ public final class MessagingStore {
             marks: marks)
         archived = ChatListStore(
             isArchived: true, rows: rows, api: api, reads: reads, calendar: calendar, sleep: sleep, marks: marks)
-        chatPictures = PictureCache(directory: nil, api: api)
         search = ChatSearchStore(list: list, api: api, reads: reads, sleep: sleep)
         list.isUnpairedToSend = { [weak self] in self?.isUnpairedToSend == true }
         archived.isUnpairedToSend = { [weak self] in self?.isUnpairedToSend == true }
@@ -152,6 +147,11 @@ public final class MessagingStore {
         }
     }
 
+    /// The chat's row in a list he holds: what its page shows before its first read.
+    public func heldRow(_ target: ChatPageTarget) -> ChatRow? {
+        list.rows.first { $0.target == target } ?? archived.rows.first { $0.target == target }
+    }
+
     public func page(_ target: ChatPageTarget) -> ChatPageStore {
         touch(target)
         if let page = pages[target] { return page }
@@ -167,8 +167,7 @@ public final class MessagingStore {
         touch(target)
         if let sends = chatSends[target] { return sends }
         let sends = ChatSends(
-            now: now, newest: { [weak self] in self?.pages[target]?.newest(in: $0) },
-            handBackMatter: { [weak self] in await self?.handBackMatter($0) }
+            now: now, newest: { [weak self] in self?.pages[target]?.newest(in: $0) }
         ) { [weak self] answer, channel, asked in
             await self?.answerSend(answer, in: target, channel: channel, asked: asked) ?? .outOfReach
         }
@@ -200,12 +199,6 @@ public final class MessagingStore {
         return state == nil || state == .ready || state == .connecting
     }
 
-    /// Whether his edit of the draft card `ref` on `target` can go: reach on the draft's own network, never the
-    /// composer's `into` (a person page merges several networks).
-    public func canSendDraftEdit(_ ref: String, in target: ChatPageTarget) -> Bool {
-        canSendDraft(through: page(target).draftCard(ref)?.draft?.channel, in: target)
-    }
-
     /// Why a draft card's Send can't go now, in one plain line under it (nil: it can): Send is never off unexplained.
     public func whyNotSendDraft(through channel: String?, in target: ChatPageTarget? = nil) -> String? {
         guard !canSendDraft(through: channel, in: target) else { return nil }
@@ -226,9 +219,7 @@ public final class MessagingStore {
     /// The one client send of a draft card, wherever it shows (plan 2026-12-18-unified-draft, decision 7): the card's
     /// answer by its ref, never queued. Reach is checked again before acting: a typed card on its chat's network; a
     /// draft card's outgoing answer on the draft's own `channel` (nil: mail, Life's reach alone), else on the chat
-    /// page's network; an answer that sends nothing on Life alone. Edit then Send is two calls: the hand edit (which
-    /// keeps the card's ref and gives its new `cardVersion`), then the send naming that version, which Life refuses
-    /// cleanly (`card_moved`) if the card moved between them. `asked` hears the typed or edited card's ref first.
+    /// page's network; his edit and any answer that sends nothing on Life alone. `asked` hears the typed card's ref first.
     @preconcurrency
     public func answerSend(
         _ answer: ChatAnswer, in target: ChatPageTarget?, channel: String? = nil,
@@ -236,10 +227,10 @@ public final class MessagingStore {
     ) async -> ChatAnswerEnd {
         func isReachable() -> Bool {
             switch answer {
-            case .sendsNothing, .editOnly: return !isOutOfReach()
+            case .sendsNothing, .edit: return !isOutOfReach()
             case .typed(let card):
                 return target.map { canSend(in: $0, through: card.draft.channel) } ?? false
-            case .card, .editThenSend:
+            case .card:
                 if let channel { return canSendDraft(through: channel, in: target) }
                 guard let target else { return canSendDraft(through: nil) }
                 let chat: ChatPageChat? = pages[target]?.read.value?.chat
@@ -265,17 +256,13 @@ public final class MessagingStore {
             }
         case .card(let card), .sendsNothing(let card):
             request = card
-        case .editOnly(let submission), .editThenSend(let submission, _):
+        case .edit(let submission):
             guard let edited = await commitDraftEdit(submission, paired) else {
                 await refreshDraft(in: target)
                 return isReachable() ? .notAsked("Your change wasn’t kept. Nothing was sent.") : .outOfReach
             }
-            guard case .editThenSend(_, let option) = answer else {
-                await refreshDraft(in: target)
-                return .answered(ref: edited.ref, .idle)
-            }
-            asked(edited.ref, edited.cardVersion)
-            request = AnswerRequest(ref: edited.ref, options: [option], cardVersion: edited.cardVersion)
+            await refreshDraft(in: target)
+            return .answered(ref: edited.ref, .idle)
         }
         guard isReachable() else { return .outOfReach }
         let outcome: ActionState<ActionProof> = await self.answer(request, paired)
@@ -416,16 +403,22 @@ public final class MessagingStore {
         }
     }
 
+    /// Puts the faces of the rows kept from the last launch on hand, so the tab opens with them drawn.
+    public func warmFaces(in pictures: PictureCache) async {
+        let pairing = reads.generation.current
+        await pictures.want(list.pictureIDs) { reads.generation.current == pairing }
+    }
+
     /// Prioritize the list on Messaging. Seed missing owner languages on Life.
     public func readListFirst(on tab: AppTab) async {
         guard list.read.phase != .loaded, tab == .messaging || list.read.value?.owner == nil else { return }
         await list.refresh()
     }
 
-    /// His "Show chats by": both lists read again in that shape; an open chat page stays.
+    /// His "By person" or "By app": both lists read again in that shape; an open chat page stays.
     public func show(by rows: MessagingRows) async {
         await list.show(by: rows)
-        await archived.show(by: rows)
+        await archived.show(by: list.rowsBy)  // his newest pick, had he changed it meanwhile
     }
 
     /// A card's push came: the badge read again (Messaging, in front, is already live).
@@ -469,7 +462,7 @@ public final class MessagingStore {
     public func startOver(cache: ReadCache? = nil) {
         versionReads.startOver()
         forwardReads.startOver()
-        list.cache?.clear()
+        list.dropHeld()
         list.cache = cache
         api.clearChatFileCache()
         NotificationCenter.default.post(name: Self.decodedChatFilesDropped, object: nil)
@@ -489,7 +482,6 @@ public final class MessagingStore {
         recentChats = []
         chatSends = [:]
         search.empty()
-        chatPictures.forgetAsked()
         follow(isActive: front.isActive, tab: front.tab)
     }
 
@@ -527,7 +519,7 @@ public final class MessagingStore {
             await apply(news.events.map(\.data))
             // Life answered: a list, page or search asked out of reach is asked again; a read on open refused out of
             // reach goes now.
-            for store in [list, archived] where store.read.isUnreachable { await store.refresh() }
+            for store in [list, archived] where store.needsRead { await store.refresh() }
             for page in pages.values { await page.openIfUnreached() }
             await search.searchIfUnreached()
             await advancePages()
@@ -546,7 +538,8 @@ public final class MessagingStore {
         var (readsList, isWhole) = (false, false)
         for fact in facts {
             if !Set(fact.changes).isDisjoint(with: [.edit, .marks, .reread]) {
-                list.cache?.clear()
+                // Never the pictures: an id is its picture's bytes, so a changed one comes under a new id.
+                list.dropHeld()
                 api.clearChatFileCache()
             }
             if let chat = fact.chat, fact.changes.contains(.typing) {

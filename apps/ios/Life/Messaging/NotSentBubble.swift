@@ -32,7 +32,7 @@ struct NotSentBubble: View {
                 MessageBubble(
                     tone: outcome == .restOfRun ? .washed : .sent, look: look, isDashed: outcome == .restOfRun
                 ) { Text(text) }
-                .font(.line)
+                .font(.body15)
                 .opacity(Metrics.Opacity.notSent)
                 .fixedSize(horizontal: false, vertical: true)
             }

@@ -10,8 +10,6 @@ public enum Motion {
     public static let keyboard = Animation.interpolatingSpring(mass: 3, stiffness: 1000, damping: 500)
     /// Something arriving: the selection bar, a card appearing.
     public static let rise = Animation.spring(duration: 0.35, bounce: 0.12)
-    /// The compact tabs' capsule sliding to the chosen tab: short, so the bar feels instant.
-    public static let tabSlide = Animation.spring(duration: 0.24, bounce: 0.14)
     /// A reaction landing on a bubble: a quick, springy pop, as a message reaction does.
     public static let react = Animation.spring(duration: 0.4, bounce: 0.45)
     /// Turn by turn's spring (the prototype's `--spring`): his words rising, shrinking to a caption, an answer landing.

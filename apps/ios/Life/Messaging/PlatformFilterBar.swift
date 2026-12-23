@@ -3,24 +3,25 @@ import LifeUI
 import SwiftUI
 import UIKit
 
-/// The list's filter (§10.2): All, then each network with its unread count, in one row of quiet pills running to the
-/// screen's edges; the chosen ones inverted (`on` on `fg`). A tap keeps one network on or off; a long press on a pill
-/// (lifting that pill alone), or the accessibility action, offers "Only <network>". An empty selection is All. Whenever
-/// the pick or the pills change, the row scrolls just enough to show the first one picked (or back to All), so what is
-/// on always shows and a row that fits never moves; a pill VoiceOver reaches scrolls to the middle, whole before it is pressed. The count is unread
-/// messages in chats neither muted nor archived.
+/// The one row of filters over the chat list: how it groups chats, All, then each network's mark alone (its name and
+/// unread count are VoiceOver's; a long press names it).
 struct PlatformFilterBar: View {
     /// Each network the list reads, in Life's order (`networkReach`), with its unread count.
     let networks: [(network: String, unread: Int)]
     @Binding var selection: Set<String>
+    let rows: ChatRowsToggle
+    /// Out of reach: the grouping is Life's to change.
+    var isGroupingOff = false
     @AccessibilityFocusState private var focused: String?
 
     private static let all = "all"
+    private static let grouping = "grouping"
 
     var body: some View {
         ScrollViewReader { reader in
             ScrollView(.horizontal) {
                 HStack(spacing: Metrics.Spacing.s) {
+                    rows.disabled(isGroupingOff).id(Self.grouping)
                     chip(Self.all, isOn: selection.isEmpty) {
                         Text("All").font(.lineStrong)
                     } tap: {
@@ -29,7 +30,7 @@ struct PlatformFilterBar: View {
                     ForEach(networks, id: \.network) { item in
                         let name = NetworkName.name(item.network)
                         chip(item.network, isOn: selection.contains(item.network)) {
-                            pill(item)
+                            NetworkMark(network: item.network, size: Metrics.Spacing.l)
                         } tap: {
                             if selection.contains(item.network) {
                                 selection.remove(item.network)
@@ -43,10 +44,8 @@ struct PlatformFilterBar: View {
                             Button("Only \(name)") { selection = [item.network] }
                         } preview: {
                             // The pressed pill alone, never the whole row.
-                            HStack(spacing: Metrics.Spacing.xs) { pill(item) }
-                                .foregroundStyle(Palette.fg)
-                                .padding(.horizontal, Metrics.Spacing.m)
-                                .frame(minHeight: Metrics.chip)
+                            NetworkMark(network: item.network, size: Metrics.Spacing.l)
+                                .frame(width: Metrics.tapTarget, height: Metrics.chip)
                                 .background(Palette.tint).background(Palette.bg)
                         }
                         .accessibilityAction(named: "Only \(name)") { selection = [item.network] }
@@ -65,30 +64,25 @@ struct PlatformFilterBar: View {
         .motion(Motion.standard, value: selection)
     }
 
-    /// All back at the leading edge when nothing is picked; else the first pill picked, in the row's order, only as far as
+    /// The row back at its start when nothing is picked; else the first pill picked, in the row's order, only as far as
     /// it is clipped (no anchor: the least scroll), so a row that fits from All never moves.
     private func scrollToPick(_ reader: ScrollViewProxy) {
         let first = networks.first { selection.contains($0.network) }?.network
         Motion.animate(Motion.standard) {
-            if let first { reader.scrollTo(first) } else { reader.scrollTo(Self.all, anchor: .leading) }
+            if let first { reader.scrollTo(first) } else { reader.scrollTo(Self.grouping, anchor: .leading) }
         }
-    }
-
-    @ViewBuilder private func pill(_ item: (network: String, unread: Int)) -> some View {
-        NetworkMark(network: item.network)
-        Text(NetworkName.name(item.network)).font(.lineStrong)
-        if item.unread > 0 { Text("\(item.unread)").font(.meta).monospacedDigit() }
     }
 
     private func chip(
         _ id: String, isOn: Bool, @ViewBuilder _ label: () -> some View, tap: @escaping () -> Void
     ) -> some View {
         Button(action: tap) {
-            HStack(spacing: Metrics.Spacing.xs) { label() }
+            label()
                 .foregroundStyle(isOn ? Palette.on : Palette.fg)
                 .padding(.horizontal, Metrics.Spacing.m)
-                .frame(minHeight: Metrics.chip)
-                .pillFill(isOn ? Palette.fg : Palette.tint)
+                .frame(minWidth: Metrics.tapTarget, minHeight: Metrics.chip)
+                // On the page's ground, so a chat passing under the bar never shows through a quiet pill.
+                .pillFill(isOn ? Palette.fg : Palette.tint).pillFill(Palette.bg)
                 .frame(minHeight: Metrics.tapTarget)
                 .contentShape(.rect)
         }

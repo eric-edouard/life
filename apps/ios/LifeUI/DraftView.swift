@@ -5,11 +5,12 @@ import UIKit
 
 /// One draft, drawn the same wherever it shows (plan 2026-12-18-unified-draft, decision 8): the exact message he
 /// approves, as a strip of the chat it goes into (decision 82): a header, Life's note or check line, the draft's bubbles
-/// (or a mail's sheet), dashed on a wash of the platform's colour until it goes, then solid, and one line under it: where
-/// it goes ("Goes to Jonas on WhatsApp", right above the answer bar's Send) while it waits, else where its send stands.
-/// Pure value inputs, so the notification extension draws it too. `context` decides only the header and the recent
-/// strip: the card and the notification head it with the chat and its last messages; the chat page (the chat is right
-/// there) and the matter page head it with one quiet line. Kit decides what each line is (`chatLines`, `textRuns`,
+/// (or a mail's sheet), dashed on a wash of the platform's colour until he sends, then solid where they stand
+/// (`DraftBubble`). While Life writes, its step shimmers in the first bubble; the words then sweep in and each next
+/// message separates from the one before. Pure value inputs, so the notification extension draws it too, still.
+/// `context` decides only the header and the recent strip: the card and the notification head it with the chat and its
+/// last messages; the matter page with one quiet line; the chat page not at all, the chat being right there. What he can
+/// do with it is its answer bar's (`DraftAnswerBar`). Kit decides what each line is (`chatLines`, `textRuns`,
 /// `DraftDelivery`, `DraftDestination`); the look alone is the network's (`ChatLook`).
 public struct DraftView: View {
     /// Where the draft is drawn.
@@ -44,24 +45,38 @@ public struct DraftView: View {
     public let draft: RequestForOwner.Draft
     public let recipient: Recipient
     public let context: Context
-    /// Where the send stands: the outline goes once the app has it, and the line under the draft says each step.
+    /// Where the send stands: a bubble that did not go is a draft again, one its network has wears its tick.
     public var delivery: DraftDelivery
     /// Life's quiet note over the draft ("Replaces an older draft").
     public var note: String?
     /// He wrote its words himself: its one provenance is "Your own words", in the header or the note, never both.
     public var isHandEdited: Bool
-    /// His Send is under way and nothing went yet: the line under it says "Sending…", never where it goes.
+    /// His Send is under way: every bubble is solid at once.
     public var isSending: Bool
+    /// How many bubbles their network confirmed, in order.
+    public var confirmed: Int
+    /// What Life is doing while it writes the draft; nil once it has words.
+    public var step: String?
+    /// How its words come to the page.
+    public var reveal: DraftReveal
+    /// Now, as a sent bubble's foot says it; nil where the draft never turns into its message (the notification).
+    public var time: String?
     /// Life's check line, in its flag tone ("Guess: …"), under the draft.
     public var check: String?
-    /// Someone wrote since: Life redrafts it, its words shimmer and the answer bar's Send waits.
+    /// Life changes it: the words it has stand, dimmed, until the new ones land.
     public var isRedrafting: Bool
-    /// The answer bar's Edit (his hand edit): beside "Goes to …", or in the matter's header; nil draws none.
-    public var edit: (() -> Void)?
+    /// His hand edit, on a tap on bubble `i`; nil: a tap does nothing.
+    public var edit: ((Int) -> Void)?
+    /// The bubble he edits now, its words as he types them: the others stand aside.
+    public var editing: Int?
+    /// He says what Life should change: every bubble stands aside, whole.
+    public var isAside: Bool
     /// The image of each photo or video, or a loader of it; none draws each as its tile, waiting.
     public var thumbnails: DraftThumbnails?
     /// On the chat page, how many of its bubbles the page already shows as messages: those leave the draft.
     public var landed: Int
+    /// On the chat page, sent right after another message of his: its first bubble joins that one.
+    public var continuesRun: Bool
     /// On paper of its own (the notification); on a page it sits on the page with no box.
     public var isBoxed: Bool
     /// The chat's own scroll, for a notification that cannot scroll; none on a page, which scrolls once, whole.
@@ -80,23 +95,27 @@ public struct DraftView: View {
     public init(
         card: String, draft: RequestForOwner.Draft, recipient: Recipient, context: Context,
         delivery: DraftDelivery = .notSent, note: String? = nil, isHandEdited: Bool = false, isSending: Bool = false,
-        check: String? = nil, isRedrafting: Bool = false, edit: (() -> Void)? = nil, thumbnails: DraftThumbnails? = nil,
-        landed: Int = 0, isBoxed: Bool = false,
-        maxChatHeight: CGFloat? = nil, openChat: (() -> Void)? = nil, section: Section = .all, isGuessed: Bool = false
+        confirmed: Int = 0, step: String? = nil, reveal: DraftReveal = .still, time: String? = nil,
+        check: String? = nil, isRedrafting: Bool = false, edit: ((Int) -> Void)? = nil, editing: Int? = nil,
+        isAside: Bool = false, thumbnails: DraftThumbnails? = nil, landed: Int = 0, continuesRun: Bool = false,
+        isBoxed: Bool = false, maxChatHeight: CGFloat? = nil, openChat: (() -> Void)? = nil, section: Section = .all,
+        isGuessed: Bool = false
     ) {
         (self.card, self.draft, self.recipient, self.context) = (card, draft, recipient, context)
         self.isGuessed = isGuessed
         self.section = section
         (self.delivery, self.note, self.check, self.isRedrafting) = (delivery, note, check, isRedrafting)
-        (self.isHandEdited, self.isSending) = (isHandEdited, isSending)
+        (self.isHandEdited, self.isSending, self.confirmed) = (isHandEdited, isSending, confirmed)
+        (self.step, self.reveal, self.time) = (step, reveal, time)
         (self.edit, self.thumbnails, self.landed, self.isBoxed) = (edit, thumbnails, landed, isBoxed)
-        (self.maxChatHeight, self.openChat) = (maxChatHeight, openChat)
+        (self.editing, self.isAside) = (editing, isAside)
+        (self.continuesRun, self.maxChatHeight, self.openChat) = (continuesRun, maxChatHeight, openChat)
     }
 
     /// A card's draft, its head and note from the card; nil for a card with no draft.
     public init?(
         requestForOwner: RequestForOwner, context: Context, delivery: DraftDelivery = .notSent,
-        isRedrafting: Bool = false, edit: (() -> Void)? = nil, thumbnails: DraftThumbnails? = nil,
+        isRedrafting: Bool = false, edit: ((Int) -> Void)? = nil, thumbnails: DraftThumbnails? = nil,
         isBoxed: Bool = false, maxChatHeight: CGFloat? = nil, section: Section = .all,
         openChat: (() -> Void)? = nil
     ) {
@@ -110,7 +129,7 @@ public struct DraftView: View {
     }
 
     /// Words alone, for a draft-ready push read without its card: its bubbles, dashed, to whom (empty: unknown, so no
-    /// head and no "Goes to" line), on which network.
+    /// head), on which network.
     public init(words: [String], to: String, channel: String?, context: Context = .notification) {
         self.init(
             card: "", draft: RequestForOwner.Draft(to: to, channel: channel, words: words),
@@ -126,15 +145,17 @@ public struct DraftView: View {
     }
 
     private var provenance: DraftProvenance { DraftProvenance(isHandEdited: isHandEdited, isRedrafting: isRedrafting) }
-    /// The chat page and the matter page head the draft with its provenance; the card and the notification with its
-    /// chat, so their note says it.
+    /// The matter page heads the draft with its provenance and the chat page shows its words alone; the card and the
+    /// notification head it with its chat, so their note says it.
     private var shownNote: String? {
         context == .chat || context == .matter ? note : provenance.note ?? note
     }
 
     private var look: ChatLook { ChatLook.of(draft.channel) }
-    private func isDrafted(bubble i: Int) -> Bool { delivery.isDrafted(bubble: i) }
+    private func isDrafted(bubble i: Int) -> Bool { !isSending && delivery.isDrafted(bubble: i) }
     private var isDrafted: Bool { isDrafted(bubble: 0) }
+    /// Nil while bubble `i` is a draft, or where it wears no foot; then whether its network has it.
+    private func isConfirmed(bubble i: Int) -> Bool? { isDrafted(bubble: i) ? nil : i < confirmed || delivery == .sent }
     private var destination: DraftDestination {
         // The raw name: the destination puts the guess's "~ " on it once, for chat and mail alike.
         DraftDestination(
@@ -205,15 +226,10 @@ public struct DraftView: View {
             )
             .padding(.bottom, Metrics.Spacing.s)
         case .matter:
-            HStack(spacing: Metrics.Spacing.s) {
-                Text(provenance.headerLine(onMatter: true, delivery: delivery))
-                    .font(.metaStrong).foregroundStyle(Palette.muted)
-                Spacer(minLength: 0)
-                if delivery == .notSent, let edit { EditChip(card: card, edit: edit) }
-            }
+            Text(provenance.headerLine(delivery: isSending ? .handed(bubbles: 1) : delivery))
+                .font(.metaStrong).foregroundStyle(Palette.muted)
         case .chat:
-            Text(provenance.headerLine(onMatter: false, delivery: delivery))
-                .font(.meta).foregroundStyle(Palette.muted)
+            EmptyView()
         }
     }
 
@@ -227,55 +243,26 @@ public struct DraftView: View {
     /// What goes (the draft, its note, its line) is drawn: all but Duo's left pane.
     private var showsOutgoing: Bool { section != .context }
 
-    // MARK: Under the draft: where it goes, or where its send stands
+    // MARK: Under the draft: that it went, away from its chat
 
     @ViewBuilder private var under: some View {
         switch delivery {
-        case .notSent where recipient.name.isEmpty:
-            EmptyView()
-        case .notSent where isSending:
-            Text(UICopy.sending).font(.line).foregroundStyle(Palette.muted)
-                .padding(.top, Metrics.Spacing.s)
-        case .notSent:
-            HStack(spacing: Metrics.Spacing.s) {
-                Text(destination.goesTo).font(.line).foregroundStyle(Palette.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-                if context != .matter, let edit { EditChip(card: card, edit: edit) }
-            }
-            .padding(.top, Metrics.Spacing.s)
-        case .handed:
-            Label {
-                Text(GlanceCopy.confirming)
-            } icon: {
-                Glyph(.clock, size: 12)
-            }.foregroundStyle(Palette.muted)
-                .modifier(DeliveryLineStyle())
-        case .sent:
+        case .sent where context != .chat:
             VStack(spacing: Metrics.Spacing.xs) {
                 Text("✓ \(GlanceCopy.sent)").font(.bodyBold).foregroundStyle(Palette.ok)
                 Text(destination.sentTo).font(.line).foregroundStyle(Palette.muted)
             }
             .frame(maxWidth: .infinity).padding(.top, Metrics.Spacing.m).transition(.opacity)
-        case .partlySent(let sent, let of):
-            // The rest surely did not go: his Try again sends it.
+        case .partlySent(let sent, let of) where context == .notification:
+            // The rest surely did not go. In the app its answer bar says why, with Try again.
             Label {
                 Text("\(sent) of \(of) sent · The rest not sent")
             } icon: {
                 Glyph(.alert, size: 12)
             }.foregroundStyle(Palette.flag)
                 .modifier(DeliveryLineStyle())
-        case .mayHaveGone:
-            // Never sent again from here: he looks in the chat, or copies the words.
-            VStack(spacing: Metrics.Spacing.s) {
-                Text(PhoneCopy.mayHaveGoneLine(recipient.network)).font(.line).foregroundStyle(Palette.flag)
-                    .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-                if let url = recipient.openUrl {
-                    OpenInAppLink(PhoneCopy.openTheChat, url: url)
-                }
-                CopyButton(text: draft.bubbleWords.joined(separator: "\n\n"), label: PhoneCopy.copyTheText)
-            }
-            .frame(maxWidth: .infinity).padding(.top, Metrics.Spacing.m).transition(.opacity)
+        case .sent, .notSent, .handed, .mayHaveGone, .partlySent:
+            EmptyView()
         }
     }
 
@@ -304,7 +291,11 @@ public struct DraftView: View {
     // MARK: A chat
 
     private var chat: some View {
-        VStack(alignment: isOnHisSide ? .trailing : .leading, spacing: Metrics.Spacing.compact) {
+        // On the chat page, its messages' own rhythm: nothing moves when they take their place.
+        VStack(
+            alignment: isOnHisSide ? .trailing : .leading,
+            spacing: isOnHisSide ? Metrics.Spacing.optical : Metrics.Spacing.compact
+        ) {
             chatLines
         }
     }
@@ -338,16 +329,24 @@ public struct DraftView: View {
             // As each path sends it: where a caption goes apart (iMessage), each file then the words; else the words
             // on the first file, then each next file alone. On the chat page, a bubble whose message landed leaves.
             let files = draft.files ?? []
-            if look.isCaptionApart, !files.isEmpty, !draft.bubbleWords.isEmpty {
-                fileBubbles(files[...])
-                if landed < 1 { copyable(drafted(draftBubbleText(words, index: 0)), draft.bubbleWords.first) }
-            } else {
-                if landed < 1 { copyable(drafted(draftContent), draft.bubbleWords.first) }
-                fileBubbles(files.dropFirst())
+            if isCaptionApart { fileBubbles(files[...]) }
+            // One view from Life's first step to the message: what it holds changes, never the bubble.
+            if landed < 1 {
+                copyable(drafted(draftContent, words: draft.bubbleWords.first), draft.bubbleWords.first).transition(
+                    .identity)
             }
-            // Each next bubble whole, in order, as it goes.
+            if !isCaptionApart { fileBubbles(files.dropFirst()) }
+            // Each next bubble whole, in order, as it goes: it separates from the one before, a beat later.
             ForEach(Array(draft.bubbleWords.enumerated().dropFirst(max(1, landed))), id: \.offset) { i, bubble in
-                copyable(drafted(draftBubbleText(Text(bubble), index: i), bubble: i), bubble)
+                copyable(drafted(draftBubbleText(Text(bubble), index: i), bubble: i, words: bubble), bubble)
+                    .appears(
+                        .asymmetric(
+                            insertion: .opacity.combined(with: .offset(y: -Metrics.Spacing.xl))
+                                .animation(Motion.turn.delay(Double(i) * DraftReveal.beat)),
+                            removal: .identity),
+                        reduced: .asymmetric(insertion: Motion.fade, removal: .identity)
+                    )
+                    .zIndex(-Double(i))
             }
         }
     }
@@ -375,7 +374,7 @@ public struct DraftView: View {
                 }
                 if let text = line.text, !line.isMine { MessageTranslation(text: text) }
             }
-            .font(.line)
+            .font(.body15)
         }
         .messageSide(isMine: line.isMine)
     }
@@ -439,12 +438,16 @@ public struct DraftView: View {
         }
     }
 
+    private var isCaptionApart: Bool {
+        look.isCaptionApart && !(draft.files ?? []).isEmpty && !draft.bubbleWords.isEmpty
+    }
+
     /// The draft's own bubble: its subject (a new issue's title), the message it replies to, its first file, its words.
     private var draftContent: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             if let subject = draft.subject { Text(subject).font(.bodyBold) }
             if let quoted = draft.quoted { quote(quoted, onSent: !isDrafted) }
-            if let file = draft.files?.first {
+            if !isCaptionApart, let file = draft.files?.first {
                 opens(0, file) { draftFile(0, file) }
             }
             if !draft.bubbleWords.isEmpty { draftBubbleText(words, index: 0) }
@@ -452,11 +455,12 @@ public struct DraftView: View {
     }
 
     @ViewBuilder private func draftBubbleText(_ body: Text, index: Int) -> some View {
-        let shown: AnyView = isRedrafting ? AnyView(ShimmerText(text: body)) : AnyView(body.textSelection(.enabled))
+        let shown = DraftWords(
+            text: body, look: look, reveal: reveal.after(index), time: time, isConfirmed: isConfirmed(bubble: index))
         if let translation = inlineTranslation(for: index) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
                 shown
-                Text(translation).font(.meta).foregroundStyle(Palette.fg.opacity(Metrics.Opacity.notSent))
+                Text(translation).font(.meta).opacity(Metrics.Opacity.notSent)
                     .fixedSize(horizontal: false, vertical: true)
             }
         } else {
@@ -509,12 +513,21 @@ public struct DraftView: View {
         }
     }
 
-    /// A drafted bubble (`bubble`, from 0): an outline in the platform's colour, dashed, over a wash of it, until it is
-    /// handed; then solid.
-    private func drafted(_ content: some View, bubble i: Int = 0) -> some View {
-        let isDrafted = isDrafted(bubble: i)
-        return MessageBubble(tone: isDrafted ? .washed : .sent, look: look, isDashed: isDrafted) { content.font(.line) }
-            .animation(Motion.undrafted, value: isDrafted)
+    /// A bubble of the draft (`bubble`, from 0), read as one message: what it is while it goes, then that it went.
+    private func drafted(_ content: some View, bubble i: Int = 0, words: String? = nil) -> some View {
+        let isConfirmed = isConfirmed(bubble: i)
+        let said: String? = words.flatMap { words in isConfirmed.map { "\($0 ? "Sent" : "Sending"): \(words)" } }
+        return DraftBubble(
+            look: look, isFirstOfRun: i == 0 && !continuesRun, isLastOfRun: i >= draft.bubbleWords.count - 1,
+            isSolid: isConfirmed != nil,
+            step: i == 0 ? step : nil, isChanging: isRedrafting, isAside: isAside || editing.map { $0 != i } ?? false,
+            tap: edit.map { edit in { edit(i) } }
+        ) { content.font(.body15) }
+        // As he types the bubble grows and shrinks softly; its words are there at once.
+        .motion(Motion.standard, value: editing == i ? words : nil)
+        .accessibilityAddTraits(editing == i ? .isSelected : [])
+        .accessibilityElement(children: said == nil ? .contain : .ignore)
+        .accessibilityLabel(said ?? "", isEnabled: said != nil)
     }
 
     // MARK: Mail
@@ -563,6 +576,7 @@ public struct DraftView: View {
                 }
             }
         }
+        .opacity(isRedrafting ? Metrics.Opacity.dim : 1)
         .foregroundStyle(Palette.fg).padding(Metrics.Spacing.content).frame(maxWidth: .infinity, alignment: .leading)
         .background(Palette.glass, in: .rect(cornerRadius: Metrics.Radius.control))
         .overlay {
@@ -686,26 +700,6 @@ private struct DraftThumb: View {
             Thumbnails.keep(image, for: source.key)
             loaded = (source.key, image)
         }
-    }
-}
-
-/// The Edit chip: his hand edit of the draft, in the one field.
-private struct EditChip: View {
-    let card: String
-    let edit: () -> Void
-
-    var body: some View {
-        Button(action: edit) {
-            Text(GlanceCopy.edit)
-                .font(.heading).foregroundStyle(Palette.fg)
-                .padding(.horizontal, Metrics.Spacing.m).frame(minHeight: Metrics.chip)
-                .pillFill(Palette.tint)
-                .frame(minHeight: Metrics.tapTarget).contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityHint("Change it before it goes")
-        // `AID.draftEdit` in the app.
-        .accessibilityIdentifier("draft.edit.\(card)")
     }
 }
 

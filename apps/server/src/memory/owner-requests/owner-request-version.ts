@@ -177,7 +177,7 @@ export function cardVersionOf(
         ...(o.outgoing ? { outgoing: true } : {}),
         ...(o.showsComputer ? { showsComputer: true } : {}),
         ...(o.signsIn ? { signsIn: true } : {}),
-        ...(o.takesOver === true ? { takesOver: true } : {}),
+        ...(o.discards === true ? { discards: true } : {}),
         ...(o.unlocksHost ? { unlocksHost: true } : {}),
         ...(o.verifiesOwner ? { verifiesOwner: true } : {}),
       })),

@@ -19,11 +19,11 @@ private let kBenPage: ChatPageTarget = .chat(kBen)
         cardVersion: "0123456789abcdef")
     let whitespaceOnly: DraftEditSubmission = .init(session: UUID(), edit: edit, words: ["  See you at 8  "])
     #expect(whitespaceOnly.isComplete)
-    #expect(!whitespaceOnly.hasHandEditChanges)
+    #expect(whitespaceOnly.changed.isEmpty)
 
     let realChange: DraftEditSubmission = .init(session: UUID(), edit: edit, words: ["See you at 9"])
     #expect(realChange.isComplete)
-    #expect(realChange.hasHandEditChanges)
+    #expect(realChange.changed == [0])
 
     let multiEdit: DraftEdit = .init(
         ref: "dec_2", title: "Ben", matter: nil, kind: .byHand(original: ["Hi", "See you at 8"]),
@@ -152,13 +152,13 @@ private let kBenPage: ChatPageTarget = .chat(kBen)
             ref: delivered.requestForOwner, title: "Ben", matter: delivered.matter,
             kind: .byHand(original: delivered.draft?.bubbleWords ?? []), cardVersion: delivered.cardVersion),
         words: ["Updated wording"])
-    let editEnd: ChatAnswerEnd = await store.answerSend(.editOnly(submission), in: kBenPage)
+    let editEnd: ChatAnswerEnd = await store.answerSend(.edit(submission), in: kBenPage)
     #expect(editEnd == .answered(ref: "dec_copy_2", .idle))
     #expect(edited.withLock { $0.count } == 1)
     #expect(answered.withLock { $0 } == [skip, later])
 
     isOut.withLock { $0 = true }
-    #expect(await store.answerSend(.editOnly(submission), in: kBenPage) == .outOfReach)
+    #expect(await store.answerSend(.edit(submission), in: kBenPage) == .outOfReach)
 }
 
 @Test(arguments: [

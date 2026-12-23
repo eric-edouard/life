@@ -64,7 +64,7 @@ export const PlanStep = z
   })
   .strict();
 /**
- * What a card on a subject asked before says changed, as a fact for him (after his Drop or take-over only a changed source
+ * What a card on a subject asked before says changed, as a fact for him (after his Drop or Discard only a changed source
  * reopens it, `repeatProblemOf`). A redraft says how he asked it: `edit:tap` (a quick edit he tapped) or `edit:words` (his typed or spoken words);
  * `edit:hand` is his own text in the draft, written only by his hand edit (`editDraftByHand`), never by an asker.
  */

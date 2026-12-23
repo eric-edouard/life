@@ -16,7 +16,7 @@ import { agentQuestionVersionOf } from "./submitted-request-summary";
 
 // His "Change something…" on a draft card (his ruling of 4 Dec 2026): his words go to the agent that asked it, never
 // to Ask Life, and the card stays where it is, being redone, until its asker's card `revises` it in its place
-// (`contestOfAskIn`) or `REVISION_WAIT` passes. Only this gesture revises a card: his other words never do.
+// (`contestOfAskIn`), he stops it (`stopRevision`) or `REVISION_WAIT` passes. Only this gesture revises a card: his other words never do.
 
 /** Whether his change can go to card `d`'s asker: a draft an agent asked (never his own app's, never Life's). */
 export const isRevisableOf = (
@@ -61,5 +61,26 @@ export function askRevision(
       },
     ]);
     return { kind: "revising" as const, ref: id };
+  });
+}
+
+/**
+ * His Stop of that change on card `id`: its words stand as they are, his Send is back, and its asker's late `revises` is
+ * refused. Nothing being changed (it landed first, or never came) writes nothing.
+ */
+export function stopRevision(id: string, now = clock()) {
+  return inOwnerRequestsTurn(() => {
+    const d = requireOpenSubmittedRequest(id, now);
+    if (d.revision) {
+      appendJsonl(OWNER_REQUESTS, SubmittedRequestEvent, [
+        {
+          at: now.toISOString(),
+          id,
+          kind: "revision-stopped",
+          schemaVersion: OWNER_REQUESTS_VERSION,
+        },
+      ]);
+    }
+    return { kind: "revision_stopped" as const, ref: id };
   });
 }

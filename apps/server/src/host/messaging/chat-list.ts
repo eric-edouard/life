@@ -629,8 +629,14 @@ const listPageAnswerOf = (args: {
   const { fold, owner, request, signals, version } = args;
   const rows = chatRowsOf(fold, Boolean(request.merged));
   const live = rows.filter((r) => !r.marks.archived);
+  // A merged person is on every network they have a chat on, or unread messages counted there would have no row.
+  const { sources } = request;
   const isAsked = (r: ChatRow) =>
-    !request.sources || request.sources.includes(r.source);
+    !sources ||
+    sources.includes(r.source) ||
+    (r.merged ?? []).some((m) =>
+      sources.includes(fold.entries.get(m.ref)?.source ?? "")
+    );
   const archived = rows.filter((r) => r.marks.archived && isAsked(r));
   const filter = request.filter ?? undefined;
   const out =

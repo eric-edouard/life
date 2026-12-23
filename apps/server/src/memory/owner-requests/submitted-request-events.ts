@@ -21,12 +21,12 @@ export { OWNER_REQUESTS } from "../store/memory-paths";
 /** The version request records use. */
 export const OWNER_REQUESTS_VERSION = 3;
 const optionalNonemptyText = z.string().min(1).optional();
-/** In-memory folded request option shape (adds read-time Life-owned flags for draft "I'll handle it" and "No reply needed"; never stored on disk). */
+/** In-memory folded request option shape (adds read-time Life-owned flags for draft "Discard" and "No reply needed"; never stored on disk). */
 export type FoldedOption = z.infer<typeof Option> & {
   /** Life's read-time "No reply needed" option: closes only an open subject step, never sends, stripped from wire options in favor of `closes`. */
   closesReply?: true;
-  /** Owner takes over handling this reply himself: nothing sent, obligation stays open, Life stops drafting (`role: "take-over"`). */
-  takesOver?: true;
+  /** Life's read-time Discard: this draft goes, nothing is sent, the reply stays owed and the matter Life's (`role: "discard"`). */
+  discards?: true;
 };
 
 export const SubmittedRequestDetails = Ask.extend({
@@ -59,7 +59,7 @@ export const SubmittedRequestDetails = Ask.extend({
   seenUpTo: Cursor.optional(),
   /** An agent ask's seen chat cursor, or a hand-edit copy's or remainder's original cursor: where "someone wrote since" had reached, carried whole (`sinceOf`). */
   since: Cursor.optional(),
-  /** The fingerprint of its matter's cited sources when asked (`sourceVersionsOf`), the agent service's: a card on the same matter after his Drop or take-over is asked again only once it changed (`repeatProblemOf`). Cards before 3 Dec 2026, or off a matter, have none. */
+  /** The fingerprint of its matter's cited sources when asked (`sourceVersionsOf`), the agent service's: a card on the same matter after his Drop or Discard is asked again only once it changed (`repeatProblemOf`). Cards before 3 Dec 2026, or off a matter, have none. */
   sourceVersions: optionalNonemptyText,
 }).strict();
 export const Answered = z
@@ -279,6 +279,15 @@ export const RevisionAsked = z
     words: z.string().trim().min(1).max(2000),
   })
   .strict();
+/** His Stop of that ask (`stopRevision`): his Send is back, and a late `revises` is refused, so the words he kept stand. */
+export const RevisionStopped = z
+  .object({
+    at: isoDateTime,
+    id: SubmittedRequestId,
+    kind: z.literal("revision-stopped"),
+    schemaVersion: z.literal(OWNER_REQUESTS_VERSION),
+  })
+  .strict();
 /** His mark on how Life did on a card ("How am I doing?"): the latest stands, null his mark taken back; silence and the cross write nothing. */
 export const MARKS = ["bad", "okay", "good"] as const;
 export const Rated = z
@@ -321,6 +330,7 @@ export const SubmittedRequestEvent = z.discriminatedUnion("kind", [
   PartsDeleted,
   Rated,
   RevisionAsked,
+  RevisionStopped,
   DraftEdited,
 ]);
 /** Every kind of line a card's `done` holds on the wire. */
@@ -391,7 +401,7 @@ export type SubmittedRequestForOwner = Omit<
   SubmittedRequestDetails,
   "options"
 > & {
-  /** Original stored `options` before read-time options (`take-over`, `no-reply`, `drop`) were appended, restored by `askedCopyOf` on hand-edit and remainder copies. */
+  /** Original stored `options` before read-time options (`discard`, `no-reply`, `drop`) were appended, restored by `askedCopyOf` on hand-edit and remainder copies. */
   askedOptions?: SubmittedRequestDetails["options"];
   options: FoldedOption[];
   /** A lapsed card's newer card by its asker on its matter, step or chat, worked out when read: his answer goes there. */
@@ -418,7 +428,7 @@ export type SubmittedRequestForOwner = Omit<
   bubblesByOwner?: number[];
   /** When he last edited its draft by hand (`draft-edited`). */
   handEditedAt?: string;
-  /** His latest ask to change its draft (`revision-asked`). */
+  /** His latest ask to change its draft (`revision-asked`), until he stops it (`revision-stopped`). */
   revision?: z.infer<typeof RevisionAsked>;
   /** The newest `not sent:` outcome, which voided the answer in `voided` (the card is open again). */
   notSent?: SendFailed;

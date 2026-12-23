@@ -77,9 +77,11 @@ struct LifeApp: App {
                         page: page,
                         scrolled: rest.dropFirst().first.flatMap(Double.init).map { CGFloat($0) } ?? 0
                     )
+                    // A door of its own: a sample that opens pages has one, and opens nothing.
+                    .environment(OutsideThreadDoor())
                     .stores(of: appDelegate)
                 } else {
-                    CatalogView().stores(of: appDelegate)
+                    CatalogView().environment(OutsideThreadDoor()).stores(of: appDelegate)
                 }
             } else {
                 root

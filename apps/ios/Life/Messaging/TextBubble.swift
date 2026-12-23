@@ -15,6 +15,7 @@ struct TextBubble<Media: View>: View {
     internal let text: String
     let look: ChatLook
     var isMine = false
+    var isFirstOfRun = true
     var isLastOfRun = true
     var quote: MessageQuote?
     /// "21:04".
@@ -32,11 +33,16 @@ struct TextBubble<Media: View>: View {
     private var tone: BubbleTone { isMine ? .sent : .theirs }
 
     var body: some View {
-        MessageBubble(tone: tone, look: look, isLastOfRun: isLastOfRun) {
+        MessageBubble(tone: tone, look: look, isFirstOfRun: isFirstOfRun, isLastOfRun: isLastOfRun) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
                 media
-                    .clipShape(.rect(cornerRadius: look.radius - kCaptionedMediaRim))
-                    .padding(.horizontal, -Metrics.Spacing.s).padding(.top, -Metrics.Spacing.xs)
+                    .clipShape(
+                        look.bubble(
+                            isMine: isMine, isFirstOfRun: isFirstOfRun, isLastOfRun: isLastOfRun,
+                            inset: kCaptionedMediaRim)
+                    )
+                    .padding(.horizontal, kCaptionedMediaRim - ChatLook.insetX)
+                    .padding(.top, kCaptionedMediaRim - ChatLook.insetY)
                 if let quote { quoteView(quote) }
                 // The foot after the last line's words, wrapping under them when the line is full.
                 ViewThatFits(in: .horizontal) {
@@ -52,7 +58,7 @@ struct TextBubble<Media: View>: View {
         }
         .overlay {
             if isHighlighted {
-                look.bubble(isMine: isMine, isLastOfRun: isLastOfRun)
+                look.bubble(isMine: isMine, isFirstOfRun: isFirstOfRun, isLastOfRun: isLastOfRun)
                     .fill(Palette.ai.opacity(Metrics.Opacity.wash * kQuoteHighlightMultiplier))
                     .allowsHitTesting(false)
                     .transition(.opacity)

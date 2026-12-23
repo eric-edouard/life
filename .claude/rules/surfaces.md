@@ -54,10 +54,10 @@ Optional SwiftUI references in `.claude/skills/` include `apple-motion-feel`, `l
 ## Owner UI rulings (21 Dec 2026)
 
 - **Composer chrome:** slightly lighter Liquid Glass (`Metrics.Opacity.barTint = 0.18`), symmetrical outer padding (`Metrics.Spacing.s`), calm focused top padding (`Metrics.Spacing.m`) aligned with `+`, unfocused left breathing room (`Metrics.Spacing.xs`).
-- **Send button:** Lucide `arrow-up` (`size: 20`, weight `2.2`), hidden when empty and idle; fades in (`.opacity` on `Motion.keyboard`) inside a locked frame when typing, dictating, or sending, pushing the mic left.
+- **Send button:** Lucide `arrow-up` (`size: 20`, weight `2.2`), hidden when empty and idle; fades in (`.opacity` on `Motion.keyboard`) inside a locked frame when typing, dictating, or sending, pushing the mic left; in a chat with no draft open its slot is held by the sparkle, so the mic never moves.
 - **Loading & dictation:** keep the `Palette.tint` disc lit around Stop's `.regular` spinner; use a visible `track:` ring on inverted `SendKey`'s `.regular` spinner; no muted grey tentative words; live host previews stay still on Stop while non-live modes sweep in via `HeardWordsText`; keyboard stays put when starting dictation (focused stays up, unfocused stays down).
 - **Composer errors:** every error inside the composer wraps its content in the reusable concentric translucent `ComposerErrorCard` (`Palette.fg.opacity(0.04)` + `0.5 pt` hairline, `outerRadius - inset`); single-line `.threadCaption` title + muted subtitle, single-line `.fixedSize()` action chip (no mic icon), compact circular `×`.
-- **iPhone Duo rail & icons:** Pendant above Settings, split into separate glass pills via `ToolbarSpacer(.fixed, placement: .topBarTrailing)`; Settings uses Lucide's minimalist 6-tooth gear (`lucide-static 1.89.0`).
+- **iPhone Duo rail & icons:** Pendant above Settings on every tab and pushed page (`PhoneControls`, the owner, 23 Dec 2026), two system buttons side by side, never merged (`ToolbarSpacer(.fixed)`), the system's own glass and gap; Settings uses Lucide's minimalist 6-tooth gear (`lucide-static 1.89.0`).
 - **Links:** subtle blue (`sky` for web/system, `Palette.ai` for `life:`), clean solid underline on the label only, non-wrapping `↗` with a hair space (`\u{2060}\u{200A}\u{2197}`) and no underline on the arrow.
 - **Fast phone iteration:** skip pushes, unit tests, and reviews until the owner ends the batch; copy edited Swift files into `derived/install-build` and run warm incremental Release USB builds straight to the iPhone (`devicectl`).
 

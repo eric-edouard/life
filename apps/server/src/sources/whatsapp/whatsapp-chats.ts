@@ -63,6 +63,7 @@ import {
   whatsappChatKeysOf,
 } from "./whatsapp-lids";
 import { readWhatsappReactions } from "./whatsapp-reactions";
+import { readWhatsappTicks } from "./whatsapp-receipts";
 import type { WhatsappRow } from "./whatsapp-window";
 import {
   hasPhoneCallsTable,
@@ -476,7 +477,7 @@ const mutedUntilOf = (seconds: number | null, now: number) => {
   return until - now > ALWAYS_MS ? "always" : new Date(until).toISOString();
 };
 
-/** The bridge reports tags and mute changes, but no exact unread count. */
+/** The bridge reports tags, mute changes and a 1:1's receipts, but no exact unread count. */
 function readThroughOf(ctx: Ctx, chats: string[], now: number) {
   const through = new Map<string, ReadThrough>();
   if (ctx.whatsapp === undefined) {
@@ -487,9 +488,8 @@ function readThroughOf(ctx: Ctx, chats: string[], now: number) {
       const p = portals.get(chat);
       const muted = p?.muted ?? 0;
       through.set(chat, {
-        delivered: null,
+        ...(p ? readWhatsappTicks(p, ctx) : { delivered: null, theirs: null }),
         mine: null,
-        theirs: null,
         unread: null,
         network: p
           ? {

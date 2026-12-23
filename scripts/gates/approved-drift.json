@@ -869,10 +869,10 @@
     "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
-    "after": ["sha256:cd7c07d57372d388"],
+    "after": ["sha256:e86cbcdbf5e6a2c6"],
     "before": ["sha256:c05f37081180ec99"],
     "key": "tool:answer_request_for_owner",
-    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's nuke of Apify (19 Dec 2026): no option starts a paid run."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's nuke of Apify (19 Dec 2026): no option starts a paid run. The owner, 23 Dec 2026, \"all great, go\" to the draft controls (plan/2026-12-23-chat-redesign.md, \"The draft's controls\"): Stop while Life changes a draft keeps its old words (`stopRevise`)."
   },
   {
     "after": ["sha256:c5ec63f4bc5e62c9"],
@@ -1395,6 +1395,12 @@
     "before": ["\"/^lw_[0-9a-f]{10}$/\""],
     "key": "const:LIFE_WORK_ID",
     "ruling": "Owner chose a fresh T3 thread by model and automatic delivery notices, 2026-12-14"
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: `edit` or `revise` comes alone.",
+    "ruling": "The owner, 23 Dec 2026, \"all great, go\" to the draft controls (plan/2026-12-23-chat-redesign.md, \"The draft's controls\"): Stop while Life changes a draft keeps its old words (`stopRevise`). The refusal names it too."
   },
   {
     "after": null,

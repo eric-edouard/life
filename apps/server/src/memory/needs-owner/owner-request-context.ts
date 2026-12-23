@@ -352,12 +352,12 @@ export interface ClosingCard {
   matter?: string | null;
   options: readonly {
     closesReply?: true;
+    discards?: true;
     ends?: "matter" | "step";
     icon?: string;
     id: string;
     label?: string;
     outgoing?: true;
-    takesOver?: true;
   }[];
   subject?: string | null;
 }
@@ -404,7 +404,7 @@ const closureEndsOf = (
   if (
     d.hasDraft === true &&
     isLifeNoReply &&
-    option.takesOver !== true &&
+    option.discards !== true &&
     option.outgoing !== true
   ) {
     return {
