@@ -14,13 +14,19 @@ struct SettingsPageView: View {
 
     var body: some View {
         content.background(Palette.bg.ignoresSafeArea()).environment(\.settingsAsk, page.ask)
-            .task { await readWhatIsMissing() }
+            .task { await readForLink() }
     }
 
-    /// A link opens a page with none of the pages above it, whose reads it would have shown.
-    private func readWhatIsMissing() async {
+    /// A link opens a page with none of the pages above it, whose reads it would have shown: what is missing is read, and
+    /// what this page is about is read again, since Life may just have changed it.
+    private func readForLink() async {
+        let isAboutAgents =
+            switch page {
+            case .agent, .privacy(.sharedWith): true
+            default: false
+            }
         let (needsSettings, needsInstructions, needsAgents) = (
-            settings.value == nil, instructions.value == nil, agents.value == nil
+            settings.value == nil, instructions.value == nil || page == .history, agents.value == nil || isAboutAgents
         )
         async let first: Void = needsSettings ? life.refreshSettings() : ()
         async let second: Void = needsInstructions ? life.refreshInstructions() : ()

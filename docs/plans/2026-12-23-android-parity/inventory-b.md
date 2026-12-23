@@ -15,7 +15,7 @@ Android entry points today: `Pairing.kt`, `Sheets.kt`, `MainActivity.kt`, `conne
 | Id | Feature | iOS source | Calls and fixtures | Android today | On Android | Server assumes an iPhone |
 |---|---|---|---|---|---|---|
 | B01 | Opening the app shows Life's mark on its canvas, then fades into the app; no fade movement with Reduce Motion | `Life/Root/LaunchSplashView.swift` | none | missing | SplashScreen API (`core-splashscreen`) with an exit animation | none |
-| B02 | A QR code on the computer pairs both halves (Life and the voice server) in one scan | `Life/Onboarding/QRScannerView.swift`, `Life/Onboarding/OnboardingPairStage.swift`, `Kit/MacLink/PairLink.swift` | `life://pair` link; `pairing-links.json` | partial: scans with Google's code scanner, both halves handled; needs Google Play services | Keep the code scanner; CameraX + bundled ML Kit where Play services are absent | none |
+| B02 | A QR code on the computer pairs both halves (Life and the voice server) in one scan | `Life/Onboarding/QRScannerView.swift`, `Life/Onboarding/OnboardingPairStage.swift`, `Kit/MacLink/PairLink.swift` | `life://pair` link; `pairing-links.json` | present: scans with Google's code scanner, both halves handled. Without Google Play services the page names the two other ways: the phone's camera app (the QR is a `life://pair` link the app opens; not every camera app may follow one) and pasting the link | Decided 23 Dec 2026: no scanner of our own. It would put the camera permission on every phone, and a library in the app, for the few without Play services | none |
 | B03 | The camera view opens inside the pairing step, live, with no extra tap | `Life/Onboarding/InlineScannerState.swift`, `Life/Onboarding/OnboardingPairStage.swift` | none | missing (a full-screen scanner opens on a tap) | CameraX preview in Compose, or accept the system scanner as the Android pattern | none |
 | B04 | Camera not asked yet or refused: the step says so and offers Allow camera or Open Settings | `Life/Onboarding/InlineScannerState.swift`, `Life/Onboarding/OpenAppSettings.swift` | none | not needed with the system scanner (it asks for no camera permission) | Runtime permission + app details intent, only if CameraX is chosen | none |
 | B05 | A QR that isn't Life's says "That isn't a Life pairing code" and scanning goes on | `Life/Onboarding/OnboardingPairStage.swift`, `Life/Settings/PairLinkPaste.swift` | `pairing-links.json` | partial: says it is not a link, the scan ends | Same words, reopen the scanner | none |
@@ -73,13 +73,13 @@ Android entry points today: `Pairing.kt`, `Sheets.kt`, `MainActivity.kt`, `conne
 | B47 | Back online says so, with how many answers were sent | `Life/Root/ConnectionToast.swift` | none | present | Same | none |
 | B48 | Out of reach, everything saved stays readable and changing is off | `Life/Connector/LifeStore.swift`, `Kit/LifeCache/ReadCache.swift` | every read | partial: the thread, its cards and the look; each new read keeps its own | Room or files with the same keys; `enabled = false` | none |
 | B49 | Signing in again needs no one: tokens refresh alone, once at a time | `Kit/LifeTransport/LifeToken.swift`, `Kit/LifeTransport/MCPClient.swift`, `Kit/LifeTransport/OAuth.swift` | `/auth/oauth2/token` | present (`LifeOAuth.kt`, `MCPClient.kt`) | Same | none |
-| B50 | Connection page: each half's state, address, link fingerprint, when it was checked | `Life/Settings/ConnectionPage.swift`, `Kit/MacLink/MacLinkAddress.swift` | `read_settings` | partial: Pair sheet shows a dot and the host | Settings screen | none |
-| B51 | Check now runs the check line by line | `Life/Settings/ConnectionPage.swift`, `Life/Connection/ConnectionCheck.swift` | none | missing | Same | none |
-| B52 | What waits to be sent: audio, edits, recordings to back up, and why | `Life/Settings/ConnectionPage.swift`, `Life/Connection/ConnectionSummary.swift` | voice server client (area C) | partial: Queue count in Recorder | Same rows | none |
-| B53 | Edits the server refused are listed until dismissed | `Life/Settings/ConnectionPage.swift` | voice server client | missing | Same rows | none |
+| B50 | Connection page: each half's state, address, link fingerprint, when it was checked | `Life/Settings/ConnectionPage.swift`, `Kit/MacLink/MacLinkAddress.swift` | `read_settings` | present | Settings screen | none |
+| B51 | Check now runs the check line by line | `Life/Settings/ConnectionPage.swift`, `Life/Connection/ConnectionCheck.swift` | none | present | Same | none |
+| B52 | What waits to be sent: audio, edits, recordings to back up, and why | `Life/Settings/ConnectionPage.swift`, `Life/Connection/ConnectionSummary.swift` | voice server client (area C) | partial: answers and recordings, with why; edits and backups once Android has them | Same rows | none |
+| B53 | Edits the server refused are listed until dismissed | `Life/Settings/ConnectionPage.swift` | voice server client | missing: Android makes no edits yet | Same rows | none |
 | B54 | Forget this computer, or the voice server, after a confirmation | `Life/Settings/ConnectionPage.swift` | none | missing | Dialog | none |
-| B55 | Connector address with Copy | `Life/Settings/ConnectorAddress.swift` | `read_settings` | missing | Clipboard | none |
-| B56 | Get a pairing code for another app: large code, countdown, copy, a new one | `Life/Settings/ConnectorAddress.swift`, `LifeWire/Models/MintedPairingCode.swift` | `mint_pairing_code` (phone claim) | missing | Same | none |
+| B55 | Connector address with Copy | `Life/Settings/ConnectorAddress.swift` | `read_settings` | present | Clipboard | none |
+| B56 | Get a pairing code for another app: large code, countdown, copy, a new one | `Life/Settings/ConnectorAddress.swift`, `LifeWire/Models/MintedPairingCode.swift` | `mint_pairing_code` (phone claim) | present | Same | none |
 | B57 | The computer gets its own web address once a phone proves the install, silently | `Life/Connector/LifeStore+WebAddress.swift`, `Kit/LifeTransport/WebAddressProof.swift` | `POST /web-address/proof`; `web_address_*.json` | missing | Play Integrity, or Keystore key attestation | Yes: `apps/web-relay/app-attest.ts` verifies Apple App Attest only. Needs a second proof kind, relay and host together |
 
 ## Settings: home and finding things
@@ -88,69 +88,69 @@ Everything below in Settings reads `read_settings` (fixture `read_settings.json`
 
 | Id | Feature | iOS source | Calls and fixtures | Android today | On Android | Server assumes an iPhone |
 |---|---|---|---|---|---|---|
-| B58 | Settings opens from every tab | `Life/Root/PhoneControls.swift` | none | missing | Top app bar action | none |
-| B59 | Home says "All good", or the one problem that matters most with one button that fixes it | `Life/Settings/Areas/SettingsHome.swift`, `Life/Settings/Areas/SettingsProblem.swift` | `read_settings`, `read_integrations` | missing | Card at the top of Settings | none |
-| B60 | Home shows Pendant, Phone and Computer, each with its live state | `Life/Settings/Areas/SettingsHome.swift`, `LifeWire/Models/SettingsFacts.swift` | `life_app.json`, `life_computer.json` | missing | Cards | none |
-| B61 | Home shows Interruptions, Automation, AI usage and Privacy with a live summary each | `Life/Settings/Areas/SettingsHome.swift`, `LifeWire/Models/SettingsFacts.swift` | `read_settings` | missing | Cards | none |
-| B62 | "Ask for any change" on each page sends the words to Life with the page they were said on | `Life/Settings/Areas/AskForChangePill.swift`, `Life/Settings/Areas/SettingsAskScreen.swift` | `ask_life` with `settings/<area>` | missing | Field in the bottom bar | none |
-| B63 | Typing there also finds matching settings, synonyms included | `Life/Settings/Areas/SettingsAskScreen.swift`, `Life/Settings/Areas/SettingsFind.swift` | `read_settings` | missing | Same index | none |
-| B64 | Dictating into that field | `Life/Settings/Areas/SettingsAskScreen.swift` | dictation (area C) | missing | SpeechRecognizer or the computer's transcriber | none |
-| B65 | All settings A to Z, with search | `Life/Settings/Areas/SettingsListPages.swift`, `Life/Settings/Areas/SettingsFind.swift` | `read_settings` | missing | `SearchBar` | none |
-| B66 | A setting Life adds later still shows, under Computer, More | `Life/Settings/Areas/SettingsMorePage.swift`, `Kit/LifeNavigation/Navigation/SettingsMap.swift` | `read_settings` | missing | Port the fallback | none |
-| B67 | Each area lists what was changed from its default, with Use default | `Life/Settings/Areas/SettingsMorePage.swift`, `Life/Settings/DefaultLine.swift` | `change_setting` | missing | List | none |
-| B68 | Developer settings stay hidden until asked for | `Life/Settings/Areas/SettingsMorePage.swift` | `read_settings` developer flag | missing | Same | none |
-| B69 | A link in an answer opens the exact setting | `Life/Settings/Areas/SettingsRouting.swift`, `Kit/LifeNavigation/Navigation/SettingsRoutes.swift` | `life://` refs; `ref_kinds.json` | missing | Navigation Compose deep links | none |
+| B58 | Settings opens from every tab | `Life/Root/PhoneControls.swift` | none | present | Top app bar action | none |
+| B59 | Home says "All good", or the one problem that matters most with one button that fixes it | `Life/Settings/Areas/SettingsHome.swift`, `Life/Settings/Areas/SettingsProblem.swift` | `read_settings`, `read_integrations` | present | Card at the top of Settings | none |
+| B60 | Home shows Pendant, Phone and Computer, each with its live state | `Life/Settings/Areas/SettingsHome.swift`, `LifeWire/Models/SettingsFacts.swift` | `life_app.json`, `life_computer.json` | present | Cards | none |
+| B61 | Home shows Interruptions, Automation, AI usage and Privacy with a live summary each | `Life/Settings/Areas/SettingsHome.swift`, `LifeWire/Models/SettingsFacts.swift` | `read_settings` | partial: each says how it is set; AI usage without what is left, Privacy without who gets what (B147) | Cards | none |
+| B62 | "Ask for any change" on each page sends the words to Life with the page they were said on | `Life/Settings/Areas/AskForChangePill.swift`, `Life/Settings/Areas/SettingsAskScreen.swift` | `ask_life` with `settings/<area>` | present | Field in the bottom bar | none |
+| B63 | Typing there also finds matching settings, synonyms included | `Life/Settings/Areas/SettingsAskScreen.swift`, `Life/Settings/Areas/SettingsFind.swift` | `read_settings` | present | Same index | none |
+| B64 | Dictating into that field | `Life/Settings/Areas/SettingsAskScreen.swift` | dictation (area C) | missing: waits for dictation (P10b) | SpeechRecognizer or the computer's transcriber | none |
+| B65 | All settings A to Z, with search | `Life/Settings/Areas/SettingsListPages.swift`, `Life/Settings/Areas/SettingsFind.swift` | `read_settings` | present | `SearchBar` | none |
+| B66 | A setting Life adds later still shows, under Computer, More | `Life/Settings/Areas/SettingsMorePage.swift`, `Kit/LifeNavigation/Navigation/SettingsMap.swift` | `read_settings` | present | Port the fallback | none |
+| B67 | Each area lists what was changed from its default, with Use default | `Life/Settings/Areas/SettingsMorePage.swift`, `Life/Settings/DefaultLine.swift` | `change_setting` | present | List | none |
+| B68 | Developer settings stay hidden until asked for | `Life/Settings/Areas/SettingsMorePage.swift` | `read_settings` developer flag | present | Same | none |
+| B69 | A link in an answer opens the exact setting | `Life/Settings/Areas/SettingsRouting.swift`, `Kit/LifeNavigation/Navigation/SettingsRoutes.swift` | `life://` refs; `ref_kinds.json` | present: a page not built yet opens nothing | Navigation Compose deep links | none |
 | B70 | Settings inside one of Life's answers can be changed there | `Life/Settings/SettingsAnswerBlock.swift`, `Life/Settings/SettingsBlock.swift` | answer blocks (`blocks.json`) | missing | Shared control composables | none |
 
 ## Settings: the controls
 
 | Id | Feature | iOS source | Calls and fixtures | Android today | On Android | Server assumes an iPhone |
 |---|---|---|---|---|---|---|
-| B71 | On/off switch | `Life/Settings/SettingSwitchRow.swift` | `change_setting.json` | partial: one hand-made sync switch (`phone.androidSyncOn`) | Material `Switch` | none |
-| B72 | Pick one of a few | `Life/Settings/ChoicePills.swift` | same | missing | Segmented buttons or radio list | none |
-| B73 | Number by steps or typed, within its limits | `Life/Settings/SettingStepper.swift`, `Life/Settings/SettingRow.swift` | same | missing | Stepper row + number field | none |
-| B74 | Text, with its own page when long | `Life/Settings/SettingValuePage.swift` | same | missing | `TextField` | none |
-| B75 | Date | `Life/Settings/SettingRow.swift` | same | missing | `DatePickerDialog` | none |
-| B76 | List with add, edit, remove | `Life/Settings/SettingValuePage.swift` | same | missing | `LazyColumn` | none |
-| B77 | Several of many | `Life/Settings/SettingValuePage.swift` | same | missing | Checkbox list | none |
-| B78 | Structured value: object, map, list of objects, one-of | `Life/Settings/StructuredSettingEditor.swift`, `LifeWire/Models/SettingEditor.swift` | `SettingsEditorsTests` cases | missing | Recursive Compose editor | none |
-| B79 | Provider, then model, then effort | `LifeWire/Models/AISelection.swift`, `Life/Settings/Areas/AISwitch.swift` | `read_settings` agent choices | missing | Nested pickers | none |
-| B80 | A change shows at once; a refusal puts the old value back and says why | `Life/Settings/SettingWrites.swift`, `Kit/LifeReadState/SettingSaves.swift` | `change_setting` | partial: `SyncSetting` follows Life, refusals are swallowed | Port `SettingSaves` | none |
-| B81 | A change with consequences asks first | `Life/Settings/SettingWrites.swift`, `Life/Settings/SettingRow.swift` | confirm rules in `read_settings` | missing | `AlertDialog` | none |
-| B82 | Reset to default | `Life/Settings/DefaultLine.swift`, `Life/Settings/SettingWrites.swift` | `change_setting` with no value | missing | Menu item | none |
-| B83 | Info on each setting: what it is, what changes, its default | `Life/Settings/InfoButton.swift`, `Life/Settings/SettingInfoSheet.swift` | `setting-rows.json` text | missing | Bottom sheet | Yes: six settings in `setting-rows.json` say iPhone (notification wording, haptics, Siri, device names, connector, unlock) |
-| B84 | A setting this computer can't have says why instead of failing | `Life/Settings/LiveSettingRow.swift`, `Life/Settings/SettingRow.swift` | unavailable reason in `read_settings` | missing | Disabled row with text | none |
+| B71 | On/off switch | `Life/Settings/SettingSwitchRow.swift` | `change_setting.json` | present | Material `Switch` | none |
+| B72 | Pick one of a few | `Life/Settings/ChoicePills.swift` | same | present | Segmented buttons or radio list | none |
+| B73 | Number by steps or typed, within its limits | `Life/Settings/SettingStepper.swift`, `Life/Settings/SettingRow.swift` | same | present | Stepper row + number field | none |
+| B74 | Text, with its own page when long | `Life/Settings/SettingValuePage.swift` | same | present | `TextField` | none |
+| B75 | Date | `Life/Settings/SettingRow.swift` | same | present | `DatePickerDialog` | none |
+| B76 | List with add, edit, remove | `Life/Settings/SettingValuePage.swift` | same | present: add and remove, no edit in place | `LazyColumn` | none |
+| B77 | Several of many | `Life/Settings/SettingValuePage.swift` | same | present | Checkbox list | none |
+| B78 | Structured value: object, map, list of objects, one-of | `Life/Settings/StructuredSettingEditor.swift`, `LifeWire/Models/SettingEditor.swift` | `SettingsEditorsTests` cases | present | Recursive Compose editor | none |
+| B79 | Provider, then model, then effort | `LifeWire/Models/AISelection.swift`, `Life/Settings/Areas/AISwitch.swift` | `read_settings` agent choices | present | Nested pickers | none |
+| B80 | A change shows at once; a refusal puts the old value back and says why | `Life/Settings/SettingWrites.swift`, `Kit/LifeReadState/SettingSaves.swift` | `change_setting` | present | Port `SettingSaves` | none |
+| B81 | A change with consequences asks first | `Life/Settings/SettingWrites.swift`, `Life/Settings/SettingRow.swift` | confirm rules in `read_settings` | present | `AlertDialog` | none |
+| B82 | Reset to default | `Life/Settings/DefaultLine.swift`, `Life/Settings/SettingWrites.swift` | `change_setting` with no value | present | Menu item | none |
+| B83 | Info on each setting: what it is, what changes, its default | `Life/Settings/InfoButton.swift`, `Life/Settings/SettingInfoSheet.swift` | `setting-rows.json` text | present: on the setting’s own page | Bottom sheet | Yes: six settings in `setting-rows.json` say iPhone (notification wording, haptics, Siri, device names, connector, unlock) |
+| B84 | A setting this computer can't have says why instead of failing | `Life/Settings/LiveSettingRow.swift`, `Life/Settings/SettingRow.swift` | unavailable reason in `read_settings` | partial: it says it isn’t known, not why | Disabled row with text | none |
 
 ## Phone area
 
 | Id | Feature | iOS source | Calls and fixtures | Android today | On Android | Server assumes an iPhone |
 |---|---|---|---|---|---|---|
-| B85 | Theme: Auto, Light, Dark, with a picture, applied at once | `Life/Settings/Areas/PhoneAreaPage.swift`, `Life/Settings/Appearance.swift` | `phone.appearance` | partial: follows the system only (`Brand.kt`) | `AppCompatDelegate` night mode or own state | none |
-| B86 | Haptics off keeps Life's screens still | `Life/Settings/Areas/PhoneAreaPage.swift`, `LifeWire/Models/PhoneHaptics.swift` | `phone.haptics` | missing | Gate every haptic call | Text says "your iPhone's own controls" |
-| B87 | The phone's picks follow the owner to a new phone | `Life/Settings/PhoneSettings.swift`, `LifeWire/Models/PhoneSettingsCoordinator.swift` | `phone.*` | partial: only `phone.androidSyncOn` | Port the coordinator | `phone.*` is shared by all phones: an iPhone and an Android phone overwrite each other (theme, pendant light). Decide if that is wanted |
-| B88 | Permissions: N of M allowed, each with Allow, Settings or On | `Life/Settings/PhonePages.swift`, `Life/Settings/Areas/PhoneMorePage.swift` | none | missing | Same list, Android permissions | none |
-| B89 | Text size, weight and line spacing per kind of text, with a live example | `Life/Settings/Areas/TextSizePage.swift`, `LifeWire/Models/DesignCatalog.swift` | `read_design_catalog`, `change_design`; fixtures of both names | missing | Compose typography built from the catalog | Catalog is authored for the iPhone app (`design-basics.json`): shared, so a change shows on both |
-| B90 | Spacing gaps and message bubbles (padding, side, colour) | `Life/Settings/Areas/TextSizePage.swift`, `LifeWire/Models/DesignCatalog.swift` | same | missing | Compose tokens from the catalog | same |
-| B91 | Use standard for one part or all, and Undo last change | `Life/Settings/Areas/TextSizePage.swift` | `change_design` | missing | Same | none |
+| B85 | Theme: Auto, Light, Dark, with a picture, applied at once | `Life/Settings/Areas/PhoneAreaPage.swift`, `Life/Settings/Appearance.swift` | `phone.appearance` | present | `AppCompatDelegate` night mode or own state | none |
+| B86 | Haptics off keeps Life's screens still | `Life/Settings/Areas/PhoneAreaPage.swift`, `LifeWire/Models/PhoneHaptics.swift` | `phone.haptics` | present | Gate every haptic call | Text says "your iPhone's own controls" |
+| B87 | The phone's picks follow the owner to a new phone | `Life/Settings/PhoneSettings.swift`, `LifeWire/Models/PhoneSettingsCoordinator.swift` | `phone.*` | present: read from Life and followed | Port the coordinator | `phone.*` is shared by all phones: an iPhone and an Android phone overwrite each other (theme, pendant light). Decide if that is wanted |
+| B88 | Permissions: N of M allowed, each with Allow, Settings or On | `Life/Settings/PhonePages.swift`, `Life/Settings/Areas/PhoneMorePage.swift` | none | present | Same list, Android permissions | none |
+| B89 | Text size, weight and line spacing per kind of text, with a live example | `Life/Settings/Areas/TextSizePage.swift`, `LifeWire/Models/DesignCatalog.swift` | `read_design_catalog`, `change_design`; fixtures of both names | partial: the greeting and headings can be set but aren’t drawn yet | Compose typography built from the catalog | Catalog is authored for the iPhone app (`design-basics.json`): shared, so a change shows on both |
+| B90 | Spacing gaps and message bubbles (padding, side, colour) | `Life/Settings/Areas/TextSizePage.swift`, `LifeWire/Models/DesignCatalog.swift` | same | partial: the bubble’s colour and side can be set but aren’t drawn yet | Compose tokens from the catalog | same |
+| B91 | Use standard for one part or all, and Undo last change | `Life/Settings/Areas/TextSizePage.swift` | `change_design` | present | Same | none |
 | B92 | Assistant may ask Life and find people, with its own switch | `Life/Settings/Areas/PhoneMorePage.swift` | `phone.siri`, `ask_life` with `siri` | missing | App Functions or App Actions for Gemini (area C) | Yes: key, copy and privacy text name Siri and Apple; `ask_life` has a `siri` flag |
-| B93 | Prompt suggestions on or off | `Life/Settings/Areas/PhoneMorePage.swift` | `agentService.promptSuggestions` | missing | Switch | none |
-| B94 | How Messaging lists chats: by person or by app | `Life/Settings/Areas/PhoneMorePage.swift`, `Life/Settings/Areas/MessagingNetworksPage.swift` | `phone.messagingRows` | missing | Radio | none |
-| B95 | Dictation: on this phone, on the computer, or in the cloud | `Life/Settings/Areas/PhoneMorePage.swift`, `Kit/FieldDictation/PhoneDictationMode.swift` | `phone.dictation` | missing | On-device `SpeechRecognizer`, host, remote | Yes: the on-phone value is stored as `apple`; Android must map it to its own recogniser |
-| B96 | Messages wording: title and text per kind, with {original}, a limit and a preview | `Life/Settings/Areas/NotificationWordingPage.swift`, `LifeWire/Models/NotificationWording.swift` | `phone.notificationWording` | missing | Same editor; applied where the notification is posted | Text says "Your iPhone uses your wording on the lock screen" |
+| B93 | Prompt suggestions on or off | `Life/Settings/Areas/PhoneMorePage.swift` | `agentService.promptSuggestions` | present | Switch | none |
+| B94 | How Messaging lists chats: by person or by app | `Life/Settings/Areas/PhoneMorePage.swift`, `Life/Settings/Areas/MessagingNetworksPage.swift` | `phone.messagingRows` | missing: waits for the chat list (P07a), where it is picked | Radio | none |
+| B95 | Dictation: on this phone, on the computer, or in the cloud | `Life/Settings/Areas/PhoneMorePage.swift`, `Kit/FieldDictation/PhoneDictationMode.swift` | `phone.dictation` | partial: the choice, which does nothing until dictation (P10b) | On-device `SpeechRecognizer`, host, remote | Yes: the on-phone value is stored as `apple`; Android must map it to its own recogniser |
+| B96 | Messages wording: title and text per kind, with {original}, a limit and a preview | `Life/Settings/Areas/NotificationWordingPage.swift`, `LifeWire/Models/NotificationWording.swift` | `phone.notificationWording` | partial: the editor; notifications still use Life’s usual words | Same editor; applied where the notification is posted | Text says "Your iPhone uses your wording on the lock screen" |
 
 ## Computer area
 
 | Id | Feature | iOS source | Calls and fixtures | Android today | On Android | Server assumes an iPhone |
 |---|---|---|---|---|---|---|
-| B97 | A picture shows the computer awake, locked, on battery, asleep or unknown | `Life/Settings/Areas/ComputerPage.swift` | `life_computer.json` | missing | Vector illustration | none |
-| B98 | Sleep now, after a confirmation | `Life/Settings/Areas/ComputerPage.swift` | `sleep_host` (phone claim); `sleep_host.json` | missing | Dialog | none |
-| B99 | Never sleep, sleep when no agent works, or the system's way | `Life/Settings/Areas/ComputerSleepPage.swift` | `host.neverSleep`, `agentService.keepAwake` | missing | Radio cards | none |
-| B100 | That page shows an example day and what still puts it to sleep | `Life/Settings/Areas/ComputerSleepPage.swift` | `life_computer.json` | missing | Compose drawing | none |
-| B101 | Never sleep not set up yet: a button opens the step on the computer | `Life/Settings/Areas/ComputerSleepPage.swift` | `open_mac_setup_step`; fixture | missing | Same | none |
-| B102 | Setup steps left on the computer, each with its state and an open button | `Life/Settings/Areas/ComputerSetupPage.swift`, `Life/Settings/MacStepRows.swift` | `open_mac_setup_step` | missing | List | none |
-| B103 | Mac permissions or Windows permissions, named for the computer in use | `Life/Settings/Areas/ComputerSetupPage.swift` | `read_settings` | missing | List | none |
-| B104 | Remote address and the connector's switch | `Life/Settings/Areas/ComputerConnectionPage.swift` | `connector`, `connector.origin` | missing | Field and switch | Text: "On, so your iPhone can reach Life" |
-| B105 | Life opens at login | `Life/Settings/Areas/ComputerPage.swift` | `openAtLogin` | missing | Switch | none |
+| B97 | A picture shows the computer awake, locked, on battery, asleep or unknown | `Life/Settings/Areas/ComputerPage.swift` | `life_computer.json` | present | Vector illustration | none |
+| B98 | Sleep now, after a confirmation | `Life/Settings/Areas/ComputerPage.swift` | `sleep_host` (phone claim); `sleep_host.json` | present | Dialog | none |
+| B99 | Never sleep, sleep when no agent works, or the system's way | `Life/Settings/Areas/ComputerSleepPage.swift` | `host.neverSleep`, `agentService.keepAwake` | present | Radio cards | none |
+| B100 | That page shows an example day and what still puts it to sleep | `Life/Settings/Areas/ComputerSleepPage.swift` | `life_computer.json` | present | Compose drawing | none |
+| B101 | Never sleep not set up yet: a button opens the step on the computer | `Life/Settings/Areas/ComputerSleepPage.swift` | `open_mac_setup_step`; fixture | present | Same | none |
+| B102 | Setup steps left on the computer, each with its state and an open button | `Life/Settings/Areas/ComputerSetupPage.swift`, `Life/Settings/MacStepRows.swift` | `open_mac_setup_step` | present | List | none |
+| B103 | Mac permissions or Windows permissions, named for the computer in use | `Life/Settings/Areas/ComputerSetupPage.swift` | `read_settings` | present | List | none |
+| B104 | Remote address and the connector's switch | `Life/Settings/Areas/ComputerConnectionPage.swift` | `connector`, `connector.origin` | present | Field and switch | Text: "On, so your iPhone can reach Life" |
+| B105 | Life opens at login | `Life/Settings/Areas/ComputerPage.swift` | `openAtLogin` | present | Switch | none |
 
 ## Unlock the computer
 
@@ -164,7 +164,7 @@ macOS only, on iPhone and Android alike.
 | B109 | Another phone holds the key: said, with Use this phone | `Life/Settings/UnlockState.swift` | `hostUnlock` | missing | Same | none |
 | B110 | A phone without strong biometrics says why it can't | `Life/Settings/UnlockState.swift` | none | missing | `BiometricManager.canAuthenticate(BIOMETRIC_STRONG)`; face unlock is often too weak on Android | none |
 | B111 | An agent's ask to unlock can be answered from its card | `Life/Connector/LifeStore+Actions.swift`, `Kit/LifeTransport/HostUnlock.swift` | `answer_request_for_owner` with `ownerVerified` rules | missing | Same prompt on the card (card itself: area A) | Tool text says Face ID and "paired iPhone" (`owner-request-tools.ts`) |
-| B112 | An identity check asked by the owner is confirmed with biometrics or the passcode | `Life/Connector/LifeStore+Actions.swift` | `request_owner_face_id` card | missing | `BiometricPrompt` with `DEVICE_CREDENTIAL` | Refusal says "No paired iPhone is connected" |
+| B112 | An identity check asked by the owner is confirmed with biometrics or the passcode | `Life/Connector/LifeStore+Actions.swift` | `request_owner_face_id` card | built (A140) | `BiometricPrompt` with `DEVICE_CREDENTIAL` | – |
 
 ## The computer's screen
 
@@ -204,7 +204,7 @@ macOS only, on iPhone and Android alike.
 | B137 | Agent programs update by themselves | `Life/Settings/UpdatesPage.swift` | `agentService.autoUpdateProviders` | missing | Switch | none |
 | B138 | An update waits in the Inbox and counts in its badge | `Life/Settings/HostUpdateRow.swift`, `Kit/LifeReadState/HostUpdates.swift` | `GET /host-update` | missing | Same (Inbox: area A) | none |
 | B139 | A phone too old or too new for the computer is told which one to update first | `Kit/LifeTransport/PhoneVersionFit.swift`, `Life/Settings/UpdatesPage.swift` | `Life-Protocol` header | missing: an incompatible Life just fails | Port `PhoneVersionFit` | none: the range is platform-neutral |
-| B140 | A new phone build is offered, and its button opens where to get it | `Life/Settings/UpdatesPage.swift`, `Kit/LifeTransport/PhoneVersionFit.swift` | `Life-Pilot-Build` header | missing | Play in-app updates, or the APK channel chosen | Yes: `pilot-build.ts` reads `pilot-ios.json`; an Android channel, and a header or field that names the platform, don't exist |
+| B140 | A new phone build is offered, and its button opens where to get it | `Life/Settings/UpdatesPage.swift`, `Kit/LifeTransport/PhoneVersionFit.swift` | `Life-Pilot-Build` header | present: the computer passes the version, the browser downloads the file | `update/NewVersion.kt` | `GET /host-update?phone=android` |
 
 ## Backup and export
 
@@ -300,17 +300,17 @@ Behaviour and Bluetooth are area C; these rows are the settings alone.
 
 | Id | Feature | iOS source | Calls and fixtures | Android today | On Android | Server assumes an iPhone |
 |---|---|---|---|---|---|---|
-| B197 | Light brightness, and off for developers | `Life/Settings/Areas/PendantPage.swift` | `phone.pendantLight`, `phone.pendantLightOff` | missing | Segmented buttons | none |
-| B198 | Battery and storage warnings | `Life/Settings/Areas/PendantMorePage.swift` | `phone.pendantBatteryWarning`, `phone.pendantStorageWarning` | missing | Radio | none |
-| B199 | Speech to text: this computer, some cloud, or cloud, with what is sent | `Life/Settings/Areas/SpeechToTextPage.swift` | `transcription`, `voice.transcriber` | missing | Radio cards | none |
-| B200 | Custom words | `Life/Settings/Areas/PendantMorePage.swift` | `vocabulary` | missing | List | none |
-| B201 | Speaker names and guesses | `Life/Settings/Areas/PendantMorePage.swift`, `Life/Settings/Areas/VoiceRecognitionPage.swift` | `voice.speakers`, `voiceNaming`, `voiceGuessesShown` | missing | Switches | none |
-| B202 | Teach Life the owner's voice by recording, and see how far it is | `Life/Settings/OwnerVoicePage.swift`, `Kit/ServerAPI/OwnerVoiceTeaching.swift` | voice server owner-voice routes | missing | `AudioRecord` | none |
-| B203 | "Is this you?" clips to confirm or refuse | `Life/Settings/OwnerVoiceClipsSheet.swift` | voice server | missing | `ExoPlayer` rows | none |
-| B204 | Practise "Hey Life" and see if it was heard | `Life/Settings/OwnerVoiceDemo.swift`, `LifeWire/Models/HeyLifeReadiness.swift` | `read_hey_life_readiness` | missing; Recorder says there is no instant feedback | Same | none |
-| B205 | Hey Life on or off, sensitivity, transcriber | `Life/Settings/Areas/PendantPage.swift` | `voice.heyLife*` | missing | Generic rows | none |
+| B197 | Light brightness, and off for developers | `Life/Settings/Areas/PendantPage.swift` | `phone.pendantLight`, `phone.pendantLightOff` | partial: the choice; the light is never sent to the pendant yet | Segmented buttons | none |
+| B198 | Battery and storage warnings | `Life/Settings/Areas/PendantMorePage.swift` | `phone.pendantBatteryWarning`, `phone.pendantStorageWarning` | present | Radio | none |
+| B199 | Speech to text: this computer, some cloud, or cloud, with what is sent | `Life/Settings/Areas/SpeechToTextPage.swift` | `transcription`, `voice.transcriber` | present | Radio cards | none |
+| B200 | Custom words | `Life/Settings/Areas/PendantMorePage.swift` | `vocabulary` | present | List | none |
+| B201 | Speaker names and guesses | `Life/Settings/Areas/PendantMorePage.swift`, `Life/Settings/Areas/VoiceRecognitionPage.swift` | `voice.speakers`, `voiceNaming`, `voiceGuessesShown` | present | Switches | none |
+| B202 | Teach Life the owner's voice by recording, and see how far it is | `Life/Settings/OwnerVoicePage.swift`, `Kit/ServerAPI/OwnerVoiceTeaching.swift` | voice server owner-voice routes | missing: waits for the microphone (P10b) | `AudioRecord` | none |
+| B203 | "Is this you?" clips to confirm or refuse | `Life/Settings/OwnerVoiceClipsSheet.swift` | voice server | present | `ExoPlayer` rows | none |
+| B204 | Practise "Hey Life" and see if it was heard | `Life/Settings/OwnerVoiceDemo.swift`, `LifeWire/Models/HeyLifeReadiness.swift` | `read_hey_life_readiness` | missing: waits for the microphone (P10b) | Same | none |
+| B205 | Hey Life on or off, sensitivity, transcriber | `Life/Settings/Areas/PendantPage.swift` | `voice.heyLife*` | partial: the settings; Android doesn’t hear “Hey Life” yet | Generic rows | none |
 | B206 | Replace or forget the pendant | `Life/Settings/Areas/PendantMorePage.swift` | Bluetooth bond | missing: the Omi kept in Recorder can't be changed in the app | Dialog; `BluetoothDevice` bond | none |
-| B207 | Pendant sync on or off | `Life/Settings/SettingRow.swift` | `phone.androidSyncOn` | present (Recorder's switch, followed on resume) | Move it into Pendant settings | none (Android's own key; the iPhone app hides it) |
+| B207 | Pendant sync on or off | `Life/Settings/SettingRow.swift` | `phone.androidSyncOn` | present | Move it into Pendant settings | none (Android's own key; the iPhone app hides it) |
 
 ## Diagnostics
 

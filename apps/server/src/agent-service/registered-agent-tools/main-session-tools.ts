@@ -10,14 +10,20 @@ import {
 } from "../../events/event-channels";
 import { RegisteredAgentChange } from "../../host/agents/change-registered-agent";
 import { requestHostUpdate } from "../../host/updates/host-update-status";
-import { reminderGuidance } from "../../todo-list/backend";
+import {
+  changeReminder,
+  ReminderChange,
+} from "../main-session/change-reminder";
 import { answerFollowUp } from "../main-session/follow-up-answers";
 import {
   askAgent,
   assignmentRecordOf,
   forwardOwnerAskToAgent,
 } from "../main-session/main-session-handed-work";
-import { turnsIn } from "../main-session/main-session-turn-state";
+import {
+  hisQuotedEntryOf,
+  turnsIn,
+} from "../main-session/main-session-turn-state";
 import type { AgentService } from "../store/agent-service-writes";
 import type { RegisteredAgentTool } from "./registered-agent-tool";
 import { registeredAgentTool } from "./registered-agent-tool";
@@ -180,7 +186,33 @@ export function mainSessionToolsOf(
           "On an existing Matter pass its open `matter` id: the work joins it, never a second Matter. `to`: an open assignment from an earlier receipt or answered question, to add to that work (`read_matter` and `read_registered_agents` show no assignment ids). With Only what I ask for on, omit `to` for distinct new work. `reports_to`: when several assignments make one answer, the one this reports to (corrections too).",
           "One forward per ask and destination: the same again returns the same receipt. The receipt says what happens `next` and where the `result` goes (his thread, with a push attempt): don't poll for it. When he asks how it is going, `read_assignment` or `read_matter` shows it. If nothing could take the work, tell him.",
           `An agent can wait for ${waits}, and follow up in Life while the host runs. Verify the wait in read_assignment. Assignment alone proves no schedule. Push depends on notifications and delivery.`,
-          reminderGuidance(),
+          '"Remind me" with a moment is yours: `change_reminder`, never an agent.',
+        ].join(" "),
+      ],
+    }),
+    registeredAgentTool({
+      access: "write",
+      allowedAgentRoles: ["main"],
+      input: ReminderChange,
+      name: "change_reminder",
+      run: (change, _, turn, caller) => {
+        const said = caller.hisWords(change.said, "quote");
+        const { result, what } = changeReminder(
+          agentService.db,
+          change,
+          said,
+          hisQuotedEntryOf(agentService, turn?.id, change.said) ?? null
+        );
+        caller.acted({ kind: "done", what });
+        return result;
+      },
+      says: [
+        "The owner's reminders, which Life rings itself: `set` one, or by its id `change`, `done`, `later`, `stop`. Returns its next times.",
+        [
+          "Any repetition he asks for, every minute included: no limit. `when` is `at` (the clock where he is) or `inMinutes`, with `every` {n, unit} and `days`, `monthDays`, `times`, `between`, `until` to narrow it: not on weekends is every 1 day on mon to fri. Two moments no schedule holds are two reminders.",
+          "Judge from his words what missing it costs. One that means nothing later gets `staleMinutes` (do not drink tonight: until the morning), one he must not miss gets `ringAgainMinutes`; most need neither.",
+          "`change` replaces only the fields given (`when` whole) and returns `before`; with none, it puts back a stopped or done one. When his bare done, later or stop fits several, ask which.",
+          "It knows only time. For a place, a person or an event, say so: an agent can wait for those (`forward_owner_ask_to_agent`).",
         ].join(" "),
       ],
     }),

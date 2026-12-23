@@ -4,6 +4,7 @@ import androidx.compose.runtime.snapshots.Snapshot
 import com.ericedouard.life.answers.Answers
 import com.ericedouard.life.answers.CallError
 import com.ericedouard.life.answers.HostUnlock
+import com.ericedouard.life.answers.OwnerCheck
 import com.ericedouard.life.answers.MemoryRecords
 import com.ericedouard.life.answers.answer
 import com.ericedouard.life.answers.card
@@ -59,7 +60,7 @@ class ThreadModelTest {
     /** Life's client and the phone's records as they stay when the app starts again. */
     private fun answers(scope: CoroutineScope) = Answers(
         { request, key, pairingId, onProgress -> LifeAPI(client, pairingId).answerRequestForOwner(request, key, onProgress) },
-        records, { store.held?.pairingId }, scope, check = { false }, unlock = { HostUnlock.Outcome.Cancelled }, pause = {},
+        records, { store.held?.pairingId }, scope, check = { OwnerCheck.Outcome.NotPassed("") }, unlock = { HostUnlock.Outcome.Cancelled }, pause = {},
     )
     private fun model(scope: CoroutineScope, reads: ReadCache? = null) = ThreadModel(api, answers(scope), scope, records, reads)
 

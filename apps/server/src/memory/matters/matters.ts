@@ -92,6 +92,8 @@ export interface MatterView extends MatterReading {
   important: boolean;
   /** What moves it now (Life's reading). */
   nextStep?: NextStep & { at: string; by: "life" };
+  /** What its latest reading rests on, with the words quoted from each (`sourcesOfMatter`): not filtered for deletions of one record. */
+  sources?: readonly RawRef[];
 }
 
 let keptMatterRecords:
@@ -532,6 +534,7 @@ function projectMatter(
     openSteps,
     owedTo: roles.owedTo,
     projects: uniq([...m.projects, ...(resolved?.projects ?? [])]),
+    sources,
     status,
     steps,
     waitingOn: roles.waitingOn,

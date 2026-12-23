@@ -10,6 +10,9 @@ data class SettingsFind(
     /** Other words it is found by. */
     private val also: List<String> = emptyList(),
 ) {
+    /** False for a page this app doesn't draw yet: a search says so, and nothing leads there. */
+    val isBuilt: Boolean get() = path?.isBuilt != false
+
     fun openingIn(view: SettingsView?): SettingsOpening? =
         if (path != null) SettingsOpening(listOf(path)) else view?.let { SettingsMap.openingOfFound(key!!, it) }
 
@@ -66,13 +69,13 @@ data class SettingsAsk(val screen: String, val examples: List<String>) {
         const val PROMPT = "Ask for any change"
 
         val home = SettingsAsk(
-            "settings", listOf("Leave me alone at dinner", "Never spend more than $10", "Make the pendant light dimmer"),
+            "settings", listOf("Leave me alone at dinner", "Never spend more than $10", "Only use my computer for transcription"),
         )
 
         fun of(area: SettingsArea) = SettingsAsk(
             "settings/${area.id}",
             when (area) {
-                SettingsArea.Pendant -> listOf("Make the pendant light dimmer", "Only use my computer for transcription")
+                SettingsArea.Pendant -> listOf("Only use my computer for transcription", "Don’t suggest speaker names")
                 SettingsArea.Phone -> listOf("Use dark mode", "Make your answers a little bigger")
                 SettingsArea.Computer -> listOf("Let it sleep at night", "Turn off my backups")
                 SettingsArea.Interruptions ->

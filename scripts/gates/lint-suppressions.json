@@ -2262,7 +2262,7 @@
   },
   "apps/server/src/host/cli.ts": {
     "no-console": {
-      "count": 41
+      "count": 40
     },
     "typescript/no-base-to-string": {
       "count": 1
@@ -2996,14 +2996,6 @@
       "count": 2
     },
     "typescript/strict-void-return": {
-      "count": 2
-    }
-  },
-  "apps/server/src/host/http/tailscale.ts": {
-    "typescript/no-unnecessary-condition": {
-      "count": 1
-    },
-    "typescript/strict-boolean-expressions": {
       "count": 2
     }
   },

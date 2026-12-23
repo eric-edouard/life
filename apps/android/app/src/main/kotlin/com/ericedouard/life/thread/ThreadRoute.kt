@@ -7,8 +7,9 @@ import com.ericedouard.life.App
 import com.ericedouard.life.connector.AskedFrom
 import com.ericedouard.life.onboarding.INTERVIEW_TAB
 import com.ericedouard.life.onboarding.Interview
+import com.ericedouard.life.onboarding.isInterviewing
 import com.ericedouard.life.pairing.Half
-import com.ericedouard.life.settings.SettingsPage
+import com.ericedouard.life.settings.PairPage
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScrollingColumn
 import com.ericedouard.life.shell.Tab
@@ -24,17 +25,15 @@ fun ThreadRoute(app: App) {
             ScrollingColumn(padding) {
                 val isUnread = Half.Life in pairing.unread
                 QuietNote(if (isUnread) pairing.unreadWords(Half.Life) else "Pair this phone with Life to see your thread.")
-                Pill(if (isUnread) "Pair again" else "Pair with Life", primary = !isUnread) { app.pages.open(SettingsPage) }
+                Pill(if (isUnread) "Pair again" else "Pair with Life", primary = !isUnread) { app.pages.open(PairPage) }
             }
         }
         return
     }
-    // Only on a thread Life itself says is empty: a page not read yet proves nothing. An ask of his on its way is a line.
-    val thread = app.thread
-    val isInterviewing = !app.setup.record.isInterviewDone && thread.pagesRead > 0 && thread.page != null && thread.timeline.lines.isEmpty()
+    val isInterviewing = app.setup.isInterviewing(app.thread)
     // One field for both, so it keeps its focus as the interview ends.
     val field = @Composable {
-        AskField(app, AskedFrom(tab = if (isInterviewing) INTERVIEW_TAB else Tab.Life.name)) { if (isInterviewing) app.setup.finishInterview() }
+        AskField(app, AskedFrom(tab = if (isInterviewing) INTERVIEW_TAB else Tab.Life.name), sent = app.setup::finishInterview)
     }
     PageFrame(app, "Life", isRoot = true, field = field) { padding ->
         if (isInterviewing) ScrollingColumn(padding) { Interview(later = app.setup::finishInterview) } else ThreadScreen(app, padding)

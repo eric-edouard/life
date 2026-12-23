@@ -137,6 +137,19 @@ on that ask keeps it, 8 hours at most. The phone asleep can't send: after two mi
 becomes "Open Life to send it". A message he approved that still goes after 3 seconds shows too, when nothing else does:
 "Sending your message", then "Sent" for a minute, or why it wasn't.
 
+### A reminder he asked for
+
+"Remind me to take my vitamins every day at 9" is kept and rung by Life, with no to-do app. Life answers in one line with
+exactly what it will do, and that his computer must be on for it to ring.
+
+- It rings as a notification with its title and one useful line, and as one message in the thread. Both offer Done and
+  Later; the notification takes a reply too. Later without a moment is an hour. Answered in one place, it is answered
+  in the other.
+- A reminder has one message on the thread: a new ring takes the last one's place.
+- A computer that slept through it rings once on waking and says which time it was for, unless it no longer matters.
+- "Make it 10", "not on weekends", "stop", "put it back" and "what are my reminders?" are words, in the chat. "At 9" is 9
+  where he is.
+
 ### A "Hey Life" ask outside Life
 
 The same Live Activity follows it, started
@@ -173,6 +186,8 @@ his tap sends the words he sees, verbatim, as his ask now, without waiting for h
 transcription. The bubble gives way to his question at once, and the Lock Screen and the toast say "Life is answering"
 with those words. Life asks it once per wake: the pendant's later ask of that wake opens nothing, and words he says
 after the tap reach Life as his continuation, which steers the answer under way. A new "Hey Life" is a new ask.
+While he can still add to it, the thread's working line ends with a quiet "Still listening" and bars at rest; his voice
+moves the bars, his words then show in the composer, and the line fades when Life stops listening. Its room is kept, so nothing moves.
 He needn't tap (his rulings of 21 Dec 2026: hands-free yes, ship live): once his speech ends (2 s of quiet), the paired
 computer checks everything since the wake, waited up to 4 s, and the words go by themselves as Send would send them,
 but only when "Hey Life" opens them in his voice. A later part that is clearly someone else's is left out. A bystander's
@@ -218,6 +233,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   or person opens full screen over the thread with a blurred backdrop, zoomed from the centre, swiped sideways to close,
   the thread's scroll kept.
 - "Open Life" is a control (Lock Screen, Control Center, Action button) and a circle under the Lock Screen's clock: one tap opens the app, nothing more. "Talk to Life" is a second control: it opens the main chat already listening.
+<<<<<<< /private/tmp/claude-501/-Users-ericedouard--t3-worktrees-life-t3-9c5abcfc-e83503417be5fb0a/87c9b393-d77f-4402-847c-a6338823ee02/scratchpad/o.md
 - The Home Screen widget (small, medium, large; `apps/ios/Widgets/HomeWidget.swift`, [design](design/2026-12-23-widgets/README.md))
   shows the one thing that needs him: the first card waiting, in Life's order. In its last hour, an event with a place
   leads instead, counting down. With neither, "Nothing’s waiting on you." and what comes next. Large adds two rows and "Ask Life".
@@ -225,6 +241,8 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
     check-ins. Over an hour old it says "As of 14:10"; over twelve, "Open Life to catch up."
   - No tap on it sends. A card opens in the app, Later is the app's own (iOS 27), an event opens Calendar or the way in
     Maps, and the microphone opens Life listening.
+=======
+>>>>>>> /private/tmp/claude-501/-Users-ericedouard--t3-worktrees-life-t3-9c5abcfc-e83503417be5fb0a/87c9b393-d77f-4402-847c-a6338823ee02/scratchpad/t.md
 - A tapped card push opens its Ask at once: no flash of the chat, no keyboard.
 - He tunes Life's pacing by asking Ask Life (his preferences): how many days ahead a step he owes asks him, how near
   a deadline a push breaks through, how long an agent waits on his own promise, the reminder on Life's appointments,
@@ -302,9 +320,11 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   (Vault 3b, his word of 19 Dec 2026).
 - A Face ID check card ("Confirm it's you", asked by `request_owner_face_id` only when he asked for it) draws no new
   visible element: its options (`It's me`, `Not me`) render like any card. `It's me` (`verifiesOwner`) is never a
-  notification one-tap and never queues offline; tapping it in the iPhone app runs Face ID (passcode fallback) and
-  answers with `ownerVerified: true`, while cancelling or failing sends nothing. Android carries no biometric code and
-  gets the server's refusal ("Confirm on your iPhone.").
+  notification one-tap and never queues offline; tapping it runs Face ID (passcode fallback) in the iPhone app,
+  or Android's own prompt (fingerprint, face or screen lock) in the Android app, and
+  answers with `ownerVerified: true`, while cancelling or failing sends nothing. Android then says why under the card, as it does with no
+  screen lock set, or when the card changed or Life went out of reach meanwhile. Out of reach, `It's me` goes and the card
+  reads "Confirming needs your computer." Any other app gets the server's refusal ("Confirm on your phone.").
 - Asked during his own Ask Life ask typed on his phone (not spoken, not Siri, not a worker's), the check is confirmed in
   place on the live answer instead (his pick of 21 Dec 2026, auto-prompt): Life streams a `face_id` line with the card's
   `ref` and `cardVersion`, and the row reads "Confirming it's you" beside the device's own glyph (Face ID, Touch ID or

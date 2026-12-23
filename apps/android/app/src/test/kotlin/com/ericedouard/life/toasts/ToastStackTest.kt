@@ -21,6 +21,16 @@ class ToastStackTest {
         assertEquals(listOf("copied", "back online"), says())
     }
 
+    /** The page leaves room at its top for what stands: news above it would push it over the page. */
+    @Test fun whatStandsIsDrawnFirst() {
+        post("copied", "copy")
+        post("offline", "connection", null)
+        post("sent", "send")
+        assertEquals(listOf("offline", "sent", "copied"), stack.drawn.map { it.content })
+        post("back online", "connection")
+        assertEquals(listOf("sent", "back online", "copied"), stack.drawn.map { it.content })
+    }
+
     @Test fun aFourthToastSendsTheOldestToWaitForRoom() {
         for (n in 1..4) post("$n", "$n")
         assertEquals(listOf("4", "3", "2"), says())

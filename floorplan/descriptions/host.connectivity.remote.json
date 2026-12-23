@@ -4,10 +4,6 @@
       "name": "Encrypted link to paired phones",
       "description": "Accepts connections from paired phones by cryptographic key and pipes them to the local server."
     },
-    "apps/server/src/host/http/tailscale.ts": {
-      "name": "Tailscale access setup",
-      "description": "Publishes the server on the owner's private Tailscale network or to the internet."
-    },
     "apps/server/src/host/http/web-address-rules.ts": {
       "name": "Web address state rules",
       "description": "Defines the web address's stored state, proof format and certificate warning threshold."

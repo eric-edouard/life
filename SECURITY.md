@@ -134,7 +134,7 @@ by the owner's decision of 19 Dec 2026, its context may carry his instruction fi
 servers' tool lists (those servers start for it), while his own plugins and hooks stay out as for every agent (`personalHooksAndPlugins: false`,
 T3 patch 0006); it is told up front which of its tool servers it can call
 (`readsLimitOf`: `agent_service`, and `life_connector` on his own Life), and the
-guard refuses the rest. A reads thread is resumed only by a read-only turn (its reminder), never by a full one. If he
+guard refuses the rest. A reads thread is resumed only by a read-only turn (its nudge), never by a full one. If he
 forks a reads thread in his own T3 app, the fork is an ordinary thread with full power: his own act. T3 gives every session its
 servers (`t3-code`, `t3-code-direct`: launching, steering and reading other threads, `delegate_task`, `t3_thread_wait`)
 and has no setting to withhold them, so the send guard refuses every T3 tool call (`mcp__t3-code__…`,
@@ -164,7 +164,7 @@ server lists the reader's tools alone (`reader` role: a card, its own assignment
 and what he forwarded to or asked of that assignment, never another's),
 so Life's own tools stay that narrow even if a runtime's flag fails, and it reads the connector beside it at `/reads/<agent>`.
 A `reads` turn always starts a fresh session, and a full turn never resumes a session such a turn
-started, even once its work is full (`isReadsSession`; its reminder after a restart stays `reads` too), so
+started, even once its work is full (`isReadsSession`; its nudge after a restart stays `reads` too), so
 a stranger's words never reach a session with his access, nor that session's context a read-only one. Life's
 own Keychain secrets are not handed to it. Its one gate is his rule: anything outward in his name waits for his yes on
 the exact thing. One part of that gate is enforced, sending (his word of 20 Nov 2026, "yes you can add it"): Life's send
@@ -262,8 +262,8 @@ any caller; the pairing
 QR carries the Mac's id; the iPhone dials with one key per process role, derived from one secret kept in its Keychain
 group, and asks to use the local network so the path can go direct; the Android app dials with one key, from a secret
 sealed by a key of Android's Keystore), the web address (`host/http/web-address.ts`: the
-web relay, by its pinned id alone, on `life/web/1` to the TLS port and `life/acme/1` for Let's Encrypt's token), his
-tailnet, optionally a tunnel he controls.
+web relay, by its pinned id alone, on `life/web/1` to the TLS port and `life/acme/1` for Let's Encrypt's token),
+optionally a tunnel he controls.
 
 The embedded T3 server (`apps/server/src/agent-service/runtimes/t3/t3-server.ts`), when the agent service launches it, listens on
 `127.0.0.1` only, at the port after the web address's (`EMBEDDED_T3_PORT`), never a public or LAN address, Tailnet or
@@ -399,7 +399,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
 - To the model provider he chose: the text Life reads, only through the hosts he chose and never one that keeps
   prompts (`docs/operations.md`, "Model engines"): his Claude (Anthropic, `api.anthropic.com`) or Codex (OpenAI, `chatgpt.com`) subscription through its own CLI, or with his
   key OpenRouter (`openrouter.ai`) or allmodels.io (`api.allmodels.io`). Phone & FaceTime call lines reach the model exactly as WhatsApp
-  call lines do (who, when, how long; no content), so nothing new leaves the Mac. His Ask Life words go to the main session's model provider with his own situation (what Life wrote of where he is, what is coming, his people, work, money, home, health and mood, from 30 days of his memory, read through his deletions; the page he sees as his own), whenever it changed since that session was last told, and with the running matters digest (the most pressing matters' names, statuses, next and last steps, read through his hidden sources and deletions), the refs on his screen and his phone changes since his last ask (each permission's state and the screen he last opened: Settings, Connection, Diagnostics, a profile or the pendant; names from a closed list, no content), and when he wrote words sent late (his yes of 30 Nov 2026). The photos and files he attaches to an ask (his ask of 5 Dec 2026) go with it, as he sent them, to the main session's model provider; they are kept on the Mac beside the agent service's store (`agent-service-reads/ask-files.ts`) only while an entry of his thread shows them, and his deletion of that entry removes them at the agent service's next poll. With the `apple-health` source on,
+  call lines do (who, when, how long; no content), so nothing new leaves the Mac. His Ask Life words go to the main session's model provider with his own situation (what Life wrote of where he is, what is coming, his people, work, money, home, health and mood, from 30 days of his memory, read through his deletions; the page he sees as his own), whenever it changed since that session was last told, and with the running matters digest (the most pressing matters' names, statuses, next and last steps, and up to 100 characters of the newest words each rests on, his or someone else's, read through his hidden sources and deletions), the refs on his screen and his phone changes since his last ask (each permission's state and the screen he last opened: Settings, Connection, Diagnostics, a profile or the pendant; names from a closed list, no content), and when he wrote words sent late (his yes of 30 Nov 2026). The photos and files he attaches to an ask (his ask of 5 Dec 2026) go with it, as he sent them, to the main session's model provider; they are kept on the Mac beside the agent service's store (`agent-service-reads/ask-files.ts`) only while an entry of his thread shows them, and his deletion of that entry removes them at the agent service's next poll. With the `apple-health` source on,
   that text includes each day's Apple Health lines (sleep and workouts). With the `photos` source on, it includes each
   day's photo lines: times, Apple's place and address, coordinates to 10 m, scene words, the words Apple found in the
   photos, the names Apple's People gives, his captions and, with `describePhotos` on, Life's own one-paragraph description of each
@@ -569,6 +569,9 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   what it reads of Life itself: no push service sees them. Android keeps them until he opens the thread, dismisses them
   or pairs again; what was notified is kept as entry ids, never words. Off: Android's notification settings
   for Life, or sync off.
+- The Android app asks Android itself to check it is him (`BiometricPrompt`, the `USE_BIOMETRIC` permission) before it answers
+  a Face ID check card. Android keeps his fingerprint, his face and his screen lock to itself: Life hears only that the check passed
+  or why it did not, and sends only `ownerVerified: true` to his own computer.
 - When he chooses his Omi in the Android app, Android asks him to let Life use it as this phone's companion device: Android then watches for that Omi's Bluetooth
   address and wakes Life when it is near (`apps/android/app/src/main/kotlin/com/ericedouard/life/pendant/PendantPresence.kt`).
   The watching stays on the phone; nothing is sent. Off: refuse it, or remove Life's companion device in Android's settings.
@@ -671,7 +674,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   background speech); an unprovisioned computer stays offline and does not train or download assets.
 - To his own voice server, which Life's helper runs on the Mac: his corrections about recordings, and the pushes to his
   phone, ids only (his yes of 28 Nov 2026; `apps/push-relay/push.ts`): a push kind from a fixed list (a new card, an appointment
-  added to his calendar, a voice ask heard, answered or failed, cards gone from his inbox, the
+  added to his calendar, a voice ask heard, answered or failed, a reminder of his ringing (sent as an answer), cards gone from his inbox, the
   Pendant's audio waiting or processed, a new Life for his computer ready to install: its kind alone, never the version,
   off with `updateChecks`; under his Only what I ask neither the appointment nor the update is pushed), a push level (passive, active or time-sensitive) and opaque push ids of 16 hex characters made with a
   key that never leaves the Mac. Never a word of his or Life's, a ref, a name, a title or a count, and no badge: the
@@ -887,6 +890,10 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   the host IP and fixed public path. No account, device version, Life content or token is sent.
   Turn off `updateChecks` to stop it. Only a build number and expiry are accepted. The file
   cannot change compatibility, select a package or supply a link. The phone opens TestFlight only on tap.
+  For a paired Android phone the computer instead asks `github.com` where the newest release's `Life.apk` is, at most hourly, under
+  the same switch: GitHub sees the host IP, that fixed public address and that release's own address, and only a version number reaches the phone
+  (`apps/server/src/host/status/android-version.ts`). The app itself never contacts GitHub: on his tap, the phone's browser opens
+  that address, and GitHub sees what it sees of any download. Android refuses a file signed with another key.
 - Paired computer updates (owner's instructions of 20 Dec 2026 and 22 Dec 2026). Only the owner's still-paired native phone can read
   `GET /host-update` and post capability-gated decisions: Update, Later or Skip bound to a fresh host-issued `offerId`;
   Retry or Skip bound to a fresh host-issued `recoveryOfferId` on a recoverable failure; or an explicit Check request
@@ -937,10 +944,12 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   when he asked (for example a standing instruction). Its card carries the internal `verifiesOwner` option mark (refused
   on `submit_request_for_owner`, `revises` and hand edits, never `outgoing` so "Life asks no Face ID before a send"
   stays true, and never a notification one-tap). `pickProblemOf` refuses any pick of `verifiesOwner` unless it arrives
-  through `answer_request_for_owner` from his paired iPhone app (`isHisPhone`) with `ownerVerified: true` and no words.
-  **Trust model:** the server trusts his paired iPhone app's own self-report under the phone token (already Life's top
-  authority) that `LAContext.evaluatePolicy(.deviceOwnerAuthentication)` passed; unlike Saved logins, the Keychain does
-  not cryptographically enforce this check. Only `status: "verified"` is proof; words, plain no, Later, expiry,
+  through `answer_request_for_owner` from his paired phone app (`isHisPhone`) with `ownerVerified: true` and no words.
+  **Trust model:** the server trusts his paired phone app's own self-report under the phone token (already Life's top
+  authority): on the iPhone that `LAContext.evaluatePolicy(.deviceOwnerAuthentication)` passed; unlike Saved logins, the Keychain does
+  not cryptographically enforce this check. On Android it is the same, the app's own word and not a signed proof: that Android's
+  `BiometricPrompt` passed with a strong fingerprint or face, or the phone's screen lock, for the very card he tapped
+  (`apps/android/app/src/main/kotlin/com/ericedouard/life/cards/OwnerPrompt.kt`). Only `status: "verified"` is proof; words, plain no, Later, expiry,
   withdrawal and Undo never count. Confirmed in place on his phone's typed Ask Life (`face_id` line), it is the same
   answer through the same guard; the line only names the card to the turn's own live stream (code, no model), and
   his phone starts the check only while its entry is on screen and the app active, and answers only that card.

@@ -46,8 +46,8 @@ import com.ericedouard.life.ui.isLargeText
 import com.ericedouard.life.ui.small
 
 /** Ask Life, the one field under the thread, Inbox and a card: his words, sent with the button or not at all. `prompt`
- * says what it speaks about. Its words are kept while he looks elsewhere; sent while Life answers, they steer it. Each
- * key has a place of its own, so a second tap never lands on another one. */
+ * says what it speaks about; `sent` runs once they left the field. Its words are kept while he looks elsewhere; sent
+ * while Life answers, they steer it. Each key has a place of its own, so a second tap never lands on another one. */
 @Composable
 fun AskField(app: App, from: AskedFrom, prompt: String = "Ask Life anything", sent: () -> Unit = {}) {
     val brand = Brand.current

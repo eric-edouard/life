@@ -231,7 +231,7 @@ const Env = z.object({
   // reads and writes Life needs (`LIFE` in app.ts), never phone upload/backup/heartbeat routes.
   LIFE_TOKEN_HASH: Hex64.optional(),
   // The address the server listens on; every interface without it. The Mac host sets 127.0.0.1,
-  // so only Tailscale Serve reaches it.
+  // so only Life's origin (`/voice/…`) reaches it.
   LISTEN_HOST: z.string().min(1).optional(),
   // The voice map, its clips and naming answers only.
   MAP_TOKEN_HASH: Hex64.optional(),

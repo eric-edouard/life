@@ -83,6 +83,10 @@ struct ProfilePage: View {
             .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
         .onAppear { text = initial ?? "" }
+        // Opened by a link, the page draws before its read lands: words he hasn't touched follow the stored ones.
+        .onChange(of: initial) { old, new in
+            if text == old ?? "" { text = new ?? "" }
+        }
     }
 }
 
@@ -207,6 +211,9 @@ private struct LanguagesEditor: View {
         .buttonStyle(.pill(.filled, isBusy: isSaving))
         .disabled(codes.isEmpty || codes == initial)
         .onAppear { codes = initial }
+        .onChange(of: initial) { old, new in
+            if codes == old { codes = new }
+        }
         if let failure { Text(failure).font(.line).foregroundStyle(Palette.flag) }
     }
     private func save() {

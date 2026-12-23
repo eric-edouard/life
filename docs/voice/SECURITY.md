@@ -67,8 +67,6 @@ the server compares its hash.
 
 **Network exposure.** The server listens on 127.0.0.1 only.
 
-- **On a tailnet** (`bun life connect`: Tailscale Serve, or Funnel with `--public` for the connector), every device
-  let in can reach it; the token is the only gate. Keep the tailnet to your own devices.
 - **Through your own domain** (a Cloudflare tunnel), the server is on the public internet behind its tokens. Add
   Cloudflare Access in front if you can.
 - **Through Life's origin** (`/voice/…`), Life's server forwards each request to it as it came, so it is as public as

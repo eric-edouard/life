@@ -7,9 +7,9 @@ import org.junit.Test
 
 class SetupPictures : Pictures() {
     /** Paired, with setup as `record` left it. */
-    private fun at(record: SetupRecord) = {
+    private fun at(record: SetupRecord, life: () -> MadeUpLife = { MadeUpLife() }) = {
         Store.of(InstrumentationRegistry.getInstrumentation().targetContext).setup.record = record
-        MadeUpLife()
+        life()
     }
 
     /** One walk in four pictures: each starts where the last one stopped, as setup goes on after a restart. The last closes it. */
@@ -34,6 +34,26 @@ class SetupPictures : Pictures() {
             tap("Open Life")
             see(MadeUpDay.WORKING)
         }
+    }
+
+    @Test fun interview() = picture(
+        "setup-interview", "Life", "A thread with nothing in it yet: Life's first question, answered in the field below, or left for later.",
+        life = at(SetupRecord(isBegun = true)) { MadeUpLife(mapOf("read_life_conversation" to MadeUpDay.thread(emptyList()))) },
+    ) {
+        see("Tell me who matters most")
+        see("Later")
+    }
+
+    /** Through the field itself: his first ask ends the interview for good. */
+    @Test fun interviewAnswered() = picture(
+        "setup-interview-answered", "Life", "His first words to Life in the thread, and no question of the interview any more.",
+        life = at(SetupRecord(isBegun = true)) { MadeUpLife(mapOf("read_life_conversation" to MadeUpDay.thread(emptyList()))) },
+    ) {
+        see("Tell me who matters most")
+        write("Ana, and the move")
+        tapIcon("Send")
+        see("Ana, and the move")
+        check(Store.of(InstrumentationRegistry.getInstrumentation().targetContext).setup.record.isInterviewDone) { "the interview would come back" }
     }
 
     /** The same screens after a first pairing, each opened by itself, in the other looks. */

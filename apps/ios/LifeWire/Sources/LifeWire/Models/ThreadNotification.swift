@@ -1,4 +1,5 @@
 import Foundation
+import Wire
 
 /// A spoken/thread notification rewritten locally on the phone from an authenticated
 /// `read_life_conversation(pushId:)` response. Zero owner text ever leaves through APNs or the push relay.
@@ -8,6 +9,12 @@ public struct ThreadNotification: Sendable, Equatable {
     public static let endedCategory = "life.thread.ended"
     public static let reply = "life.thread.reply"
     public static let stop = "life.thread.stop"
+    /// A reminder's ring: Done, Later and Reply.
+    public static let reminderCategory = "life.reminder"
+    public static let done = "life.reminder.done"
+    public static let later = "life.reminder.later"
+    /// Where the service extension keeps the ring a notification shows (JSON), so its Done answers that ring and no other.
+    public static let reminderKey = "reminder"
     /// Fixed identifier and routing payload for the instant local "On it." wake notification, shared with
     /// `NotificationService` so a real `thread.*` APNs push clears it even while the phone is locked.
     public static let localWakeId = "life.hey-life.local"
@@ -15,6 +22,14 @@ public struct ThreadNotification: Sendable, Equatable {
     public enum Action: Sendable, Equatable {
         case reply(String)
         case stop
+        case reminder(ReminderAnswer)
+    }
+
+    /// The ring kept on a reminder's notification, else nil.
+    public static func reminder(in userInfo: [AnyHashable: Any]) -> ThreadWireEntry.Reminder? {
+        (userInfo[reminderKey] as? String).flatMap {
+            try? JSONDecoder.json().decode(ThreadWireEntry.Reminder.self, from: Data($0.utf8))
+        }
     }
 
     public static func replyScreen(for entry: ThreadWireEntry) -> MainSessionScreen {
@@ -43,6 +58,8 @@ public struct ThreadNotification: Sendable, Equatable {
     public let entryId: Int
     public let title: String
     public let body: String
+    /// The ring it shows, as `reminder(in:)` reads it back; nil for anything but a reminder.
+    public var reminder: String?
 
     /// Builds a private local preview for `kind` (`thread.heard`, `thread.answered`, `thread.failed`)
     /// from the authenticated `ThreadRead` returned for `pushId`. Returns `nil` when no matching entry exists.
@@ -54,6 +71,15 @@ public struct ThreadNotification: Sendable, Equatable {
         guard let entry = matched else { return nil }
         let sharedReply: ThreadWireEntry? = entry.replyEntry.flatMap { id in read.entries.first { $0.id == id } }
         let failedTitle: String = "Life couldn’t do what you asked"
+
+        if let reminder = entry.reminder {
+            let said = entry.answer ?? ""
+            let rest = said.hasPrefix(reminder.title) ? String(said.dropFirst(reminder.title.count)) : said
+            return Self(
+                kind: "thread.answered", entryId: entry.id, title: reminder.title,
+                body: clipped(plainPreview(of: rest), to: previewLimit),
+                reminder: (try? JSONEncoder().encode(reminder)).flatMap { String(bytes: $0, encoding: .utf8) })
+        }
 
         // Direct answer or own error always takes precedence over a shared steered reply.
         if let answer = entry.answer?.wordsOrNil {

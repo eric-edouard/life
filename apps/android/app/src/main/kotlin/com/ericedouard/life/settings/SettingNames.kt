@@ -26,6 +26,15 @@ internal object SettingNames {
         "agentService.claudeLogin" to "Standard login",
     )
 
+    /** What Life keeps and this app does nothing with yet: each says so under its control. Whoever builds one takes it out. */
+    val notOnAndroid: Set<String> = setOf(
+        "host.screenOnPhone", "voice.heyLife", "voice.heyLifeThreshold", "voice.heyLifeTranscriber", "phone.dictation",
+        "openAppAfterMinutes", "phone.pendantLight", "phone.pendantLightOff",
+        "phone.composerScreenCapture",
+    )
+
+    const val NOT_YET = "Not on Android yet"
+
     val all: Map<String, Name> = mapOf(
         "phone.notificationWording" to Name("Notification wording", listOf("Notification previews")),
         "reporting.diagnostics" to Name("Error reports", listOf("Help improve Life", "Life’s maker", "Share diagnostics", "Usage and diagnostics", "Send a report")),

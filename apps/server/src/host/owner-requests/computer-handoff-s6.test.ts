@@ -18,6 +18,7 @@ import {
 } from "../../core/imessage-automation";
 import { LIFE_STATE_DIR, TEST_SHARES_COPY } from "../../core/paths";
 import { HOME } from "../../core/platform";
+import { readSettings, setSettings } from "../../core/settings";
 import { ACCESS_STATUSES } from "../../memory/asks/access";
 import {
   COMPUTER_HANDOFFS,
@@ -117,7 +118,11 @@ const readCards = async () => {
   return res.requestsForOwner;
 };
 
+// Only an app he uses asks to be signed in again (`wantsSignIn`).
+const { sources } = readSettings();
+
 beforeEach(() => {
+  setSettings({ sources: [...new Set([...sources, "messenger" as const])] });
   rmSync(OWNER_REQUESTS, { force: true });
   rmSync(ACCESS_STATUSES, { force: true });
   rmSync(COMPUTER_HANDOFFS, { force: true });
@@ -140,6 +145,7 @@ afterEach(() => {
 });
 
 afterAll(() => {
+  setSettings({ sources });
   rmSync(OWNER_REQUESTS, { force: true });
   rmSync(ACCESS_STATUSES, { force: true });
   rmSync(COMPUTER_HANDOFFS, { force: true });

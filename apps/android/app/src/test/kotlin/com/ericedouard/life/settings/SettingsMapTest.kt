@@ -168,6 +168,7 @@ class SettingsMapTest {
         fun titles(words: String) = SettingsFind.matching(words, view).map { it.title }
         assertTrue("New to-dos" in titles("to-dos i mention"))
         assertTrue("Saved logins" in titles("1password"))
+        assertFalse("found, and said not to be on Android yet", SettingsFind.matching("1password", view).single().isBuilt)
         assertTrue("Developer settings are found hidden or not", "Hey Life sensitivity" in titles("sensitivity"))
         val all = SettingsFind.all(view, withDeveloper = false)
         assertFalse(all.any { it.detail == "Developer" })
@@ -175,5 +176,20 @@ class SettingsMapTest {
         assertTrue(all.all { it.openingIn(view) != null })
         // Before Settings was ever read, its pages are still there.
         assertTrue(SettingsFind.all(null, withDeveloper = false).any { it.title == "Permissions" })
+    }
+
+    /** Until a page is drawn no row, search or link to a setting may end on it. */
+    @Test fun everySettingOpensOnAPageThisAppDraws() {
+        val view = view(*rows.map { it.key to it.section }.toTypedArray())
+        for (setting in view.listed) {
+            val openings = listOfNotNull(
+                SettingsMap.openingOf(setting), SettingsMap.openingOfFound(setting.key, view), SettingsMap.openingOfLink(setting.key, view),
+            )
+            assertEquals(3, openings.size)
+            openings.forEach { opening -> assertTrue("${setting.key}: ${opening.path}", opening.path.all { it.isBuilt }) }
+        }
+        // A page that changes settings in place never sends him to itself.
+        for (page in AiPage.entries) assertTrue(SettingsMap.keysOn(page).isNotEmpty())
+        assertEquals(listOf("sources", SettingsMap.HIDDEN_SOURCES), SettingsMap.keysOn(PrivacyPage.Sources))
     }
 }

@@ -48,7 +48,7 @@ export const Option = z
     takes: z.literal("note").optional(),
     /** Internal to `ask_owner_to_unlock_host`'s card, on its `verifiesOwner` option: his iPhone app unlocks his computer (its Face ID-signed grant) before answering. Refused on `submit_request_for_owner`. */
     unlocksHost: z.literal(true).optional(),
-    /** Internal to `request_owner_face_id`'s card: answered only by his paired iPhone app after Face ID or passcode (`ownerVerified: true`). Refused on `submit_request_for_owner`; never taken on silence. */
+    /** Internal to `request_owner_face_id`'s card: answered only by his paired phone app after Face ID, a fingerprint or the phone's lock (`ownerVerified: true`). Refused on `submit_request_for_owner`; never taken on silence. */
     verifiesOwner: z.literal(true).optional(),
   })
   .strict();
