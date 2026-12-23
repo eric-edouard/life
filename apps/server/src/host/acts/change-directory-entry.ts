@@ -39,8 +39,11 @@ import { OrganizationPerson } from "../../records/organizations";
 import {
   ABOUT,
   GOAL_START,
+  goalProjects,
   goalStartsOf,
+  goalsOf,
   ownerSection,
+  parseOwnerText,
 } from "../../records/owner-text";
 import { Bcp47, ME, PictureFrom } from "../../records/people-file";
 import { Project } from "../../records/project";
@@ -75,6 +78,8 @@ export const DirectoryEntryChange = z.object({
   domains: Strings,
   /** A one-off project's goal: his ask, word for word, so within `said`. */
   goal: z.string().min(1).optional(),
+  /** The words of the goals the change was made for, as he saw them: goal `number`'s, or for `reorder` every goal's by number. */
+  goalsShown: z.array(z.string()).optional(),
   handles: z
     .object({
       email: Strings,
@@ -236,8 +241,43 @@ function withFrontmatter(text: string, fields: Record<string, unknown>) {
   return text.replace(FRONT, () => `---\n${lines.join("\n")}\n---\n`);
 }
 
-/** me.md with a numbered goal added at the end of `## Goals`, or goal `number` replaced. */
-function withGoal(me: string, text: string, number?: number) {
+/** Refuses a change made for goals that moved or changed since he saw them (`goalsShown`): its number is another goal's now. */
+function checkGoalsShown(me: string, a: Change) {
+  if (a.goalsShown === undefined) {
+    return;
+  }
+  const texts = goalsOf(parseOwnerText(me).goals).map((g) => g.text);
+  const now =
+    a.action === "reorder" ? texts : texts.filter((_, k) => k + 1 === a.number);
+  if (!isDeepStrictEqual(now, a.goalsShown)) {
+    refuse(
+      "his goals changed since they were read. Read them again, then make the change."
+    );
+  }
+}
+
+/** The project ids one goal's line names, without its number. */
+const namedIn = (line: string) => goalProjects(`1. ${line}`)[0] ?? [];
+
+/**
+ * A goal's new line, the ids it serves in a bracket at its end when `text` lacks them: `projects`, or the ones its old
+ * line named (`was`) when neither the change nor `text` names any. His app shows a goal without its ids.
+ */
+function goalLineOf(text: string, projects?: string[], was = "") {
+  const named = namedIn(text);
+  const serves = projects ?? (named.length > 0 ? [] : namedIn(was));
+  const ids = [...new Set(serves)].filter((id) => !named.includes(id));
+  return ids.length > 0
+    ? `${text.trimEnd()} (${ids.map((id) => `\`${id}\``).join(", ")})`
+    : text;
+}
+
+/** me.md with a numbered goal added at the end of `## Goals`, or goal `number`'s line replaced. */
+function withGoal(
+  me: string,
+  text: string,
+  { number, projects }: { number?: number; projects?: string[] }
+) {
   const lines = me.trimEnd().split("\n");
   const goals = ownerSection(lines, "Goals");
   const body = text.replace(new RegExp(GOAL_START.source), "");
@@ -248,14 +288,22 @@ function withGoal(me: string, text: string, number?: number) {
   if (!goals) {
     return number
       ? refuse("me.md has no goals.")
-      : `${lines.join("\n")}\n\n## Goals\n1. ${body}\n`;
+      : `${lines.join("\n")}\n\n## Goals\n1. ${goalLineOf(body, projects)}\n`;
   }
   const starts = goalStartsOf(lines, goals);
   if (number) {
     const start = starts[number - 1] ?? refuse(`there is no goal ${number}.`);
-    lines.splice(start, 1, `${number}. ${body}`);
+    lines.splice(
+      start,
+      1,
+      `${number}. ${goalLineOf(body, projects, lines[start])}`
+    );
   } else {
-    lines.splice(goals.end, 0, `${starts.length + 1}. ${body}`);
+    lines.splice(
+      goals.end,
+      0,
+      `${starts.length + 1}. ${goalLineOf(body, projects)}`
+    );
   }
   return `${lines.join("\n")}\n`;
 }
@@ -526,6 +574,7 @@ function writeOf(a: Change, read: Read): readonly [string, string | null] {
     if (a.kind !== "goal") {
       refuse("only a goal or a project is removed; only goals are reordered.");
     }
+    checkGoalsShown(read("me.md"), a);
     return [
       "me.md",
       withGoalsRewritten(
@@ -540,10 +589,14 @@ function writeOf(a: Change, read: Read): readonly [string, string | null] {
     return meWrite(a, read);
   }
   if (a.kind === "goal") {
+    const me = read("me.md");
     const number = a.action === "add" ? undefined : need(a.number, "`number`");
+    if (number !== undefined) {
+      checkGoalsShown(me, a);
+    }
     return [
       "me.md",
-      withGoal(read("me.md"), need(a.text, "`text`"), number),
+      withGoal(me, need(a.text, "`text`"), { number, projects: a.projects }),
     ] as const;
   }
   if (a.kind === "may_keep") {
