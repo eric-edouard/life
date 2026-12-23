@@ -40,6 +40,8 @@ const helperInApp = (name: string) => {
 
 export const MAC_HOST: HostPlatform = {
   asksFullDiskAccess: true,
+  // launchd ends a job's programs with it, and nothing here runs them any other way.
+  containChildren: () => false,
   bridgeFiles: {
     canReplaceRunning: true,
     exe: "",

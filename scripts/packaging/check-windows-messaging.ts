@@ -36,7 +36,7 @@ import {
   exe,
   finish,
   FIRST,
-  HOME,
+  HOMESERVER,
   installed,
   installRoot,
   kill,
@@ -95,16 +95,16 @@ const releases = resolve(given.releases ?? ".");
 // The made-up chat, kept from the first check to the last.
 
 let chat = { file: "", room: "" };
-const WORDS = "made-up words";
+const MESSAGE_WORDS = "made-up words";
 const FILE = "made-up file";
 const ARCHIVED = "made-up words from a made-up friend";
 async function keptMessageAndFile() {
   const { file, room } = chat;
   must(room !== "" && file !== "", "no message and file were sent");
   const bodies = (await messagesIn(room)).map((e) => e.content.body);
-  must(bodies.includes(WORDS), "the message is gone");
+  must(bodies.includes(MESSAGE_WORDS), "the message is gone");
   const response = await fetch(
-    `${HOME}/_matrix/client/v1/media/download/${file.slice("mxc://".length)}`,
+    `${HOMESERVER}/_matrix/client/v1/media/download/${file.slice("mxc://".length)}`,
     {
       headers: { authorization: `Bearer ${ownerToken()}` },
       signal: AbortSignal.timeout(15 * SECOND),
@@ -443,7 +443,7 @@ await check(
       name: "Made-up room",
     });
     const response = await fetch(
-      `${HOME}/_matrix/media/v3/upload?filename=a.txt`,
+      `${HOMESERVER}/_matrix/media/v3/upload?filename=a.txt`,
       {
         body: FILE,
         headers: {
@@ -459,7 +459,7 @@ await check(
       .parse(await response.json());
     chat = { file, room: made.room_id };
     const server = only(setOf(await processes()).servers, "server");
-    await say(chat.room, WORDS);
+    await say(chat.room, MESSAGE_WORDS);
     await runOk(
       [join(system32, "taskkill.exe"), "/F", "/T", "/PID", String(server.pid)],
       15 * SECOND
@@ -542,7 +542,7 @@ print(json.dumps(bad))
     // The same names asked of the running server, as any page could: refused, and the server still there.
     for (const name of refused) {
       const response = await fetch(
-        `${HOME}/_matrix/media/v3/download/life.local/aabb${encodeURIComponent(name)}`,
+        `${HOMESERVER}/_matrix/media/v3/download/life.local/aabb${encodeURIComponent(name)}`,
         { signal: AbortSignal.timeout(10 * SECOND) }
       );
       must(

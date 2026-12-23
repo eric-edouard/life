@@ -30,7 +30,7 @@ const { BRIDGES } = matrixService;
 const ASKED = join(BRIDGES, "restart.asked");
 const RUNNING = join(BRIDGES, "restart.running");
 const LINE = join(BRIDGES, "line");
-const contained = () => "contained" as const;
+const contained = () => true;
 const NEVER_ENDS = Promise.withResolvers<number>().promise;
 const STOP = new Error("the test ends the runner");
 
@@ -85,21 +85,19 @@ test("the homeserver and each added bridge run, one that ends comes back 10 s la
 });
 
 test("without a job of its own it starts nothing and answers no restart", async () => {
-  for (const why of ["no job", "refused"] as const) {
-    const ran: string[] = [];
-    expect(
-      await runBridges("stamp-2", {
-        contain: () => why,
-        run: ({ name }) => {
-          ran.push(name);
-          return Promise.resolve(0);
-        },
-      })
-    ).toBe(1);
-    expect(ran).toEqual([]);
-    expect(existsSync(RUNNING)).toBe(false);
-    releasePath(LOCK);
-  }
+  const ran: string[] = [];
+  expect(
+    await runBridges("stamp-2", {
+      contain: () => false,
+      run: ({ name }) => {
+        ran.push(name);
+        return Promise.resolve(0);
+      },
+    })
+  ).toBe(1);
+  expect(ran).toEqual([]);
+  expect(existsSync(RUNNING)).toBe(false);
+  releasePath(LOCK);
 });
 
 test("a second runner waits for the first one's lock before it starts anything", async () => {
@@ -109,7 +107,7 @@ test("a second runner waits for the first one's lock before it starts anything",
   const second = runBridges("stamp-3", {
     contain: () => {
       isStarted = true;
-      return "refused";
+      return false;
     },
   });
   await Bun.sleep(50);

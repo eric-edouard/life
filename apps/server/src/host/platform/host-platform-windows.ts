@@ -15,6 +15,7 @@ import {
 } from "./claude-login-windows";
 import { readComputerOnWindows } from "./computer-windows";
 import type { HostPlatform } from "./host-platform-contract";
+import { windowsJob } from "./job-object";
 import { MAC_JOBS } from "./launchd-mac";
 import {
   openMicrophoneSettings,
@@ -58,6 +59,7 @@ export const WINDOWS_HOST: HostPlatform = {
     // Beside `life.exe`, never on the PATH.
     uv: join(dirname(process.execPath), "uv.exe"),
   },
+  containChildren: () => windowsJob().add(process.pid) === "contained",
   callListener: () => helperBesideLife("life-listen.exe"),
   callsNotAllowed:
     "Life can't hear calls: this PC keeps the microphone from apps. In Windows Settings, open Privacy & security, then Microphone, and turn on Let desktop apps access your microphone",

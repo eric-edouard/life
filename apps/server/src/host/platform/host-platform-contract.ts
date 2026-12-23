@@ -78,6 +78,8 @@ export interface HostPlatform {
   ) => { name: string; path: string }[];
   /** What Life calls this computer on screen: "this Mac", "this PC". */
   computerWord: "Mac" | "PC";
+  /** Ties what this process starts to its own life: however it ends, they end with it. False where that can't be had. */
+  containChildren: () => boolean;
   defaultArgs: (args: string[]) => string[];
   /** Whether this computer can transcribe by itself: what every language and transcription choice reads. */
   isCapableHere: () => boolean;

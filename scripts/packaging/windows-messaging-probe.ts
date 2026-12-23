@@ -35,7 +35,7 @@ const local = join(temp, "José Test");
 export const machine = join(local, "Life");
 export const bridges = join(machine, "bridges");
 export const synapse = join(bridges, "synapse");
-export const HOME = "http://127.0.0.1:8008";
+export const HOMESERVER = "http://127.0.0.1:8008";
 export const OWNER = "@owner:life.local";
 const windows = env("SystemRoot");
 export const system32 = join(windows, "System32");
@@ -437,7 +437,7 @@ export async function call<T>(
   path: string,
   body?: unknown
 ): Promise<T> {
-  const response = await fetch(`${HOME}${path}`, {
+  const response = await fetch(`${HOMESERVER}${path}`, {
     body: body === undefined ? undefined : JSON.stringify(body),
     headers: { authorization: `Bearer ${token}` },
     method,
@@ -465,7 +465,7 @@ export const mine = <T>(
   body?: unknown
 ) => call(shape, ownerToken(), method, `${CLIENT}${path}`, body);
 export async function serverAnswers() {
-  const response = await fetch(`${HOME}/_matrix/client/versions`, {
+  const response = await fetch(`${HOMESERVER}/_matrix/client/versions`, {
     signal: AbortSignal.timeout(5 * SECOND),
   });
   return response.ok;
