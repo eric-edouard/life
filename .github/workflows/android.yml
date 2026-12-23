@@ -1,6 +1,7 @@
 name: Android
 run-name: "Android · ${{ github.ref_name }}"
-# The Android app's unit tests and debug build, on the runner's own JDK and Android SDK. Synthetic, secret-free, read-only.
+# The Android app's unit tests and both builds, on the runner's own JDK and Android SDK. Synthetic, secret-free, read-only:
+# the release build is signed with a key made here and thrown away, and started on an emulator (R8's rules break only there).
 # It reads the shared fixtures, the brand's look and the voice server's contract, so a change there runs it too.
 on:
   push:
@@ -26,7 +27,7 @@ concurrency:
 
 jobs:
   check:
-    name: Unit tests and debug build
+    name: Unit tests, both builds, and the minified app started
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -43,4 +44,31 @@ jobs:
             gradle-${{ runner.os }}-
       - name: Test and build
         working-directory: apps/android
-        run: ./gradlew testDebugUnitTest assembleDebug --console=plain
+        env:
+          LIFE_VERSION: 1.2.3
+        run: ./gradlew testDebugUnitTest assembleDebug assembleRelease --console=plain
+      - name: Sign with a throwaway key, and refuse what must be refused
+        working-directory: apps/android
+        run: |
+          apks=app/build/outputs/apk
+          release/rehearse.sh $apks/release/app-release-unsigned.apk $apks/debug/app-debug.apk 1.2.3 "$RUNNER_TEMP/Life.apk"
+          unzip -lv "$RUNNER_TEMP/Life.apk" | sort -k3 -n -r | head -12
+      - name: Start the minified app on an emulator
+        working-directory: apps/android
+        timeout-minutes: 15
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          tools=$ANDROID_HOME/cmdline-tools/latest/bin
+          # avdmanager and the emulator look in different folders otherwise.
+          export ANDROID_AVD_HOME=$RUNNER_TEMP/avd
+          mkdir "$ANDROID_AVD_HOME"
+          # Google's x86 image also runs ARM code, so the file tried is the one people install.
+          image="system-images;android-34;google_apis;x86_64"
+          yes | "$tools/sdkmanager" --install emulator "$image" > /dev/null || true
+          echo no | "$tools/avdmanager" create avd --name try --package "$image" --device pixel_7
+          "$ANDROID_HOME/emulator/emulator" -avd try -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          PATH=$ANDROID_HOME/platform-tools:$PATH
+          timeout 300 adb wait-for-device shell 'until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 2; done' ||
+            { tail -40 "$RUNNER_TEMP/emulator.log"; exit 1; }
+          release/try.sh "$RUNNER_TEMP/Life.apk"

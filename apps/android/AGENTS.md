@@ -20,6 +20,10 @@ on a push to main that touches the app or what it reads (its `paths`).
 Pictures of the screens, for a person to look at: `gh workflow run android-pictures.yml --ref <branch>` (GitHub's emulator, never the Mac), artifact `android-pictures`.
 Add one with a `picture(name, screen, shows) { the taps to it }` test in a class of `Pictures` (`app/src/androidTest`, as `ShellPictures`); what Life answers is `MadeUpLife(mapOf(tool to json))`, else its shared fixture.
 
+The release build is minified (`app/proguard-rules.pro`): a class reached by name, reflection or native code needs a keep rule there,
+and only `release/try.sh`, on the run's emulator, shows a missing one. Its version is Life's (`LIFE_VERSION`), and only GitHub signs it
+(`docs/releasing.md`, "The Android app").
+
 ## Where things go
 
 One package per feature under `com.ericedouard.life`, so a feature is added as files, not as edits to shared ones:

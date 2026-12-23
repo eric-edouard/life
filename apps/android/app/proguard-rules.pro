@@ -1,0 +1,9 @@
+# iroh's Kotlin half finds its native half by name, through JNA, which reads these classes, fields and callbacks itself.
+# Neither ships rules of its own. kotlinx.serialization, coroutines, OkHttp and Compose do.
+-keep class computer.iroh.** { *; }
+-keep class com.sun.jna.** { *; }
+-keepattributes RuntimeVisibleAnnotations,Signature,InnerClasses,EnclosingMethod
+# JNA's desktop windows, which Android does not have.
+-dontwarn java.awt.**
+# A crash names the lines of Life's own code; the names are public in this repository.
+-keepattributes SourceFile,LineNumberTable

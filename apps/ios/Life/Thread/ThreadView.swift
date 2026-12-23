@@ -363,7 +363,8 @@ struct ThreadView: View {
         let hiddenIDs = hiddenUnverifiedRefusalIDs
         let timeline = thread.timeline(calendar: calendar, hiding: hiddenIDs)
         let latestVisibleEntryID = thread.entries.last { !hiddenIDs.contains($0.id) }?.id
-        let pinnedLastID = scrollState.pinnedTurnID(lastTurnID: timeline.lines.last?.turnID)
+        let pinnedLastID = scrollState.pinnedTurnID(
+            lastTurnID: timeline.lines.last?.turnID, jump: thread.scroll.jump?.target)
         let lines = timeline.lines
         let first = lines.firstIndex { $0.turnID == firstDrawnTurn } ?? max(0, lines.count - Self.drawnTurns)
         return ScrollView {
@@ -466,6 +467,7 @@ struct ThreadView: View {
             if phase == .interacting {
                 if !thread.isLoadingEarlier { prependAnchorID = nil }
                 scrollState.beginUserDrag()
+                thread.scroll.dragged()
             } else {
                 if phase == .idle {
                     scrollState.settleScrollIdle()
@@ -489,10 +491,15 @@ struct ThreadView: View {
         }
         .onChange(of: thread.scroll.jump, initial: true) { _, jump in
             guard let jump else { return }
-            scrollState.applyJump(jump.target)
+            if jump.target == .bottom || jump.target == .firstMessage {
+                // A pinned turn gives up its room with the scroll, not in one cut.
+                Motion.animate(Motion.standard) { scrollState.applyJump(jump.target) }
+            } else {
+                scrollState.applyJump(jump.target)
+            }
             thread.keepsBottomOnGrowth = scrollState.anchorsBottomOnSizeChanges
             switch jump.target {
-            case .bottom:
+            case .bottom, .firstMessage:
                 scrollToBottom(animated: viewportHeight > 0)
                 thread.scroll.clear(jump.token)
             case .pin(let id):

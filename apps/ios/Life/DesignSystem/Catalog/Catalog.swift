@@ -88,6 +88,10 @@ struct CatalogView: View {
         }
     }
 
+    static let organization: Party = fixture(
+        #"{"ref":"organization:north-sails","kind":"organization","name":"North Sails","line":"Sail repairs"}"#
+    )
+
     static let people: [Party] = fixture(
         #"[{"ref":"person:lena","kind":"person","name":"Lena Moreau","line":"From climbing"},{"ref":"person:sara","kind":"person","name":"Sara","line":"Next door"}]"#
     )
@@ -195,7 +199,12 @@ struct CatalogView: View {
                 }
             },
             Sample("ShimmerText") { ShimmerText(text: Text("Looking at your calendar")) },
-            Sample("Face") { Face(party: Self.people[0], size: Metrics.profileFace) },
+            Sample("Face") {
+                HStack(spacing: Metrics.Spacing.l) {
+                    Face(party: Self.people[0], size: Metrics.profileFace)
+                    Face(party: Self.organization, size: Metrics.profileFace)
+                }
+            },
             Sample("FlowLayout") {
                 FlowLayout(spacing: Metrics.Spacing.s) {
                     ForEach(["Sunday", "Saturday", "Neither"], id: \.self) { Text($0) }

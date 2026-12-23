@@ -14,6 +14,7 @@ import {
   readOwnerLanguages,
   readTranslateInto,
 } from "../../memory/identity/languages";
+import type { Party } from "../../memory/identity/party";
 import { decode, encode } from "../../memory/store/page-cursor";
 import type { FilterMatch } from "../../records/chat-filter-reading";
 import type {
@@ -224,6 +225,15 @@ export function chatPictureOf(
   return { stack: ids, ...(more > 0 ? { more } : {}) };
 }
 
+/** Whether a 1:1 is with a person or an organization, which shapes its face (glossary "party"); nothing for a group or no one known. */
+export function partyKindOf(
+  e: Pick<ChatEntry, "source" | "summary">,
+  people: ChatPeople
+): { partyKind?: Party["kind"] } {
+  const person = personOfChat(e, people);
+  return person === null ? {} : { partyKind: people.partyOf(person).kind };
+}
+
 /** A chat's name: a 1:1's person as Life knows them, else the network's name, else its members' handles. */
 export function chatRowNameOf(e: ChatEntry, people: ChatPeople) {
   const person = personOfChat(e, people);
@@ -320,6 +330,8 @@ export interface ChatRow {
     | null;
   name: string;
   network: NetworkMarks;
+  /** A 1:1's known party's kind (`partyKindOf`); absent for a group or no one known. */
+  partyKind?: Party["kind"];
   person?: string;
   picture: RowPicture | null;
   reaction: ReturnType<typeof reactionOf>;
@@ -406,6 +418,7 @@ function chatRowOf(fold: ChatFoldNow, { entry: e, last }: RowMember): ChatRow {
     merged: null,
     name: chatRowNameOf(e, fold.people),
     network: e.through?.network ?? NO_NETWORK_MARKS,
+    ...partyKindOf(e, fold.people),
     picture: chatPictureOf(e, fold),
     reaction: reactionOf(fold, [e], last.at),
     ref: e.ref,
@@ -463,6 +476,7 @@ function mergedRowOf(
     })),
     name: party.name,
     network: newest.entry.through?.network ?? NO_NETWORK_MARKS,
+    partyKind: party.kind,
     person,
     picture: party.picture ?? null,
     reaction: reactionOf(

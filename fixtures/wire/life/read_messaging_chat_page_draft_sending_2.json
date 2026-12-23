@@ -15,6 +15,7 @@
       "state": "ready"
     },
     "open": null,
+    "partyKind": "person",
     "personNotify": {
       "notify": null,
       "person": "person:ben"
@@ -94,6 +95,7 @@
       "replyTo": null,
       "sender": {
         "name": "Ben",
+        "partyKind": "person",
         "picture": null,
         "ref": "person:ben"
       },

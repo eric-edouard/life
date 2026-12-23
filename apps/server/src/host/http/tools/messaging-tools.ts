@@ -35,6 +35,7 @@ import {
   chatListReader,
   chatPictureOf,
   chatSearchHeadsOf,
+  partyKindOf,
 } from "../../messaging/chat-list";
 import type { MessagingOf } from "../../messaging/chat-marks";
 import {
@@ -349,6 +350,7 @@ export function messagingToolsOf(
           const entry = fold.entries.get(ref);
           return {
             name: row?.name ?? name,
+            ...(entry ? partyKindOf(entry, fold.people) : {}),
             picture: entry ? chatPictureOf(entry, fold) : null,
             ref,
             source,

@@ -1,0 +1,68 @@
+import { expect, test } from "bun:test";
+import { join } from "node:path";
+
+import { YAML } from "bun";
+import { z } from "zod";
+
+const workflowSchema = z.object({
+  jobs: z.record(
+    z.string(),
+    z.object({
+      steps: z.array(
+        z.object({ run: z.string().optional(), shell: z.string().optional() })
+      ),
+    })
+  ),
+});
+
+// GitHub runs a step with no `shell:` as `bash -e`, without pipefail: a file refused before a pipe ends green, and is uploaded.
+test("a refused Android file fails its job through a pipe", async () => {
+  const path = join(
+    import.meta.dir,
+    "../../.github/workflows/android-release.yml"
+  );
+  const { jobs } = workflowSchema.parse(
+    YAML.parse(await Bun.file(path).text())
+  );
+  const piped = Object.values(jobs)
+    .flatMap((job) => job.steps)
+    .filter((step) => /[^|]\|[^|]/u.test(step.run ?? ""));
+  expect(piped.some((step) => step.run?.includes("release/sign.sh"))).toBe(
+    true
+  );
+  expect(piped.map((step) => step.shell)).toEqual(piped.map(() => "bash"));
+});
+
+test("only Life's own crash fails the trial of the Android file", async () => {
+  const crashesIn = async (log: string) =>
+    await new Response(
+      Bun.spawn(
+        [
+          join(import.meta.dir, "../../apps/android/release/crashes.sh"),
+          "2742",
+        ],
+        { stdin: new Blob([log]) }
+      ).stdout
+    ).text();
+  const at = "12-23 09:15:03.900";
+  const others = [
+    `${at}  3100  3120 F libc    : Fatal signal 6 (SIGABRT), code -1 in tid 3120 (worker), pid 3100 (com.example.app)`,
+    `${at}  3150  3150 F DEBUG   : pid: 3100, tid: 3120, name: worker  >>> com.example.app <<<`,
+    `${at}  3200  3200 E AndroidRuntime: FATAL EXCEPTION: main`,
+    `${at}  3200  3200 E AndroidRuntime: Process: com.example.app, PID: 3200`,
+    `${at}  3200  2742 W System  : java.lang.UnsatisfiedLinkError`,
+    `${at}  2742  2914 I MacLink : binding`,
+  ].join("\n");
+  expect(await crashesIn(others)).toBe("");
+  const own = [
+    `${at}  2742  2914 F libc    : Fatal signal 11 (SIGSEGV), code 1 in tid 2914 (Dispatcher), pid 2742 (icedouard.life)`,
+    `${at}  3300  3300 F DEBUG   : pid: 2742, tid: 2914, name: Dispatcher  >>> com.ericedouard.life <<<`,
+    `${at}  2742  2742 E AndroidRuntime: FATAL EXCEPTION: main`,
+    `${at}  2742  2742 E AndroidRuntime: java.lang.UnsatisfiedLinkError: no iroh`,
+    // A second process of Life, started after the first one crashed.
+    `${at}  3400  3400 E AndroidRuntime: Process: com.ericedouard.life, PID: 3400`,
+  ];
+  for (const line of own) {
+    expect(await crashesIn(`${others}\n${line}\n`)).toBe(`${line}\n`);
+  }
+});

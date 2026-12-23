@@ -17,7 +17,9 @@ struct PersonPickList: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             if let newName {
-                row(newName, id: "new", face: Glyph(.person, size: 18), note: "new person") { create(newName) }
+                row(newName, id: "new", kind: nil, face: Glyph(.person, size: 18), note: "new person") {
+                    create(newName)
+                }
             }
             if !suggested.isEmpty { label("Suggested") }
             ForEach(suggested, id: \.ref) { party in row(party) }
@@ -31,17 +33,20 @@ struct PersonPickList: View {
     }
 
     private func row(_ party: Party) -> some View {
-        row(party.name, id: party.ref, face: Face(party: party, size: Metrics.disc), note: party.line) { pick(party) }
+        row(
+            party.name, id: party.ref, kind: party.kind, face: Face(party: party, size: Metrics.disc), note: party.line
+        ) { pick(party) }
     }
 
     private func row(
-        _ name: String, id: String, face: some View, note: String? = nil, tap: @escaping () -> Void
+        _ name: String, id: String, kind: Party.Kind?, face: some View, note: String? = nil, tap: @escaping () -> Void
     ) -> some View {
         Button(action: tap) {
             HStack(spacing: Metrics.Spacing.m) {
                 face
                     .frame(width: Metrics.disc, height: Metrics.disc)
-                    .background(Palette.fg.opacity(Metrics.Opacity.wash), in: .circle)
+                    .background(
+                        Palette.fg.opacity(Metrics.Opacity.wash), in: Face.outline(kind, size: Metrics.disc))
                 Text(name).font(.bodyStrong).fontWeight(.semibold).lineLimit(typeSize > .large ? nil : 1)
                 Spacer(minLength: 0)
                 if let note {
