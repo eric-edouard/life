@@ -73,7 +73,7 @@ extension SettingsAlert {
 }
 
 extension OutsideThreadDoor {
-    /// The place a fix lands on. The pendant's own page shows the same card, with its sync.
+    /// The place a fix lands on.
     func open(_ landing: SettingsFix.Landing, isRepair: Bool) {
         switch landing {
         case .page(let path): openSettings(path)
@@ -83,7 +83,7 @@ extension OutsideThreadDoor {
             interviewAsks += 1
             closeAll(in: .life)
         case .reach: self.open(.reachComputer)
-        case .syncPendant: openSettings(.area(.pendant))
+        case .syncPendant: self.open(.pendantSheet(.sync))
         }
     }
 
@@ -164,17 +164,15 @@ struct SettingsAlertCard: View {
     /// On its own page: there is nothing to put away.
     var isOwn = false
     @Environment(LifeStore.self) private var life
-    @Environment(CaptureStore.self) private var capture
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(Toasts.self) private var toasts
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(ThreadRequests.self) private var requests
     @Environment(\.dynamicTypeSize) private var size
     @AppStorage(SettingsReminders.key) private var reminders = SettingsReminders()
-    @State private var running: Act?
+    /// His way out is on its way.
+    @State private var isLeaving = false
     @State private var failure: String?
-
-    private enum Act { case fix, wayOut }
 
     var body: some View {
         let window = alert.windowWaiting(in: settings.value)
@@ -209,43 +207,32 @@ struct SettingsAlertCard: View {
         return layout {
             if let wayOut = words.wayOut {
                 Button(wayOut, action: leave)
-                    .buttonStyle(.pill(.quiet, size: .row, isBusy: running == .wayOut))
+                    .buttonStyle(.pill(.quiet, size: .row, isBusy: isLeaving))
                     .accessibilityIdentifier(AID.settingsAlertWayOut)
             }
-            Button(running == .fix ? "Syncing" : isOpen ? "Continue" : alert.fix.button, action: fix)
-                .buttonStyle(.pill(.filled, size: .row, isBusy: running == .fix))
+            Button(isOpen ? "Continue" : alert.fix.button) { door.open(alert.fix.landing, isRepair: true) }
+                .buttonStyle(.pill(.filled, size: .row))
                 .accessibilityIdentifier(AID.settingsAlertFix)
         }
-        .disabled(running != nil)
-    }
-
-    private func fix() {
-        guard alert.fix.landing == .syncPendant else {
-            door.open(alert.fix.landing, isRepair: true)
-            return
-        }
-        run(.fix) {
-            await capture.syncNow()
-            return capture.isPendantFull ? "Still full. Keep it near this iPhone, with Life open." : nil
-        }
+        .disabled(isLeaving)
     }
 
     private func leave() {
         switch alert {
         case .backupStopped:
-            door.confirmNoBackup(isStopped: true) { run(.wayOut) { await life.leaveOut(.backup) } }
+            door.confirmNoBackup(isStopped: true) { run { await life.leaveOut(.backup) } }
         case .signedOut(let source, let name):
-            door.confirmStopUsing(name) { run(.wayOut) { await life.leaveOut(.source(source, name: name)) } }
+            door.confirmStopUsing(name) { run { await life.leaveOut(.source(source, name: name)) } }
         case .offline, .outOfReach, .memoryAIStopped, .accessGone, .pendantFull, .stepStopped: break
         }
     }
 
-    /// Runs one act at a time; what it returns is why it didn't work.
-    private func run(_ act: Act, _ work: @escaping () async -> String?) {
-        (running, failure) = (act, nil)
+    /// Runs his way out; what it returns is why it didn't work.
+    private func run(_ work: @escaping () async -> String?) {
+        (isLeaving, failure) = (true, nil)
         Task {
             failure = await work()
-            running = nil
+            isLeaving = false
         }
     }
 }

@@ -28,6 +28,7 @@ struct SettingsFind: Identifiable {
             page("Diagnostics", .phone, .phone(.diagnostics), ["Log", "Report a problem"]),
             page("Recordings on this phone", .phone, .phone(.phoneBackup), ["Backup", "Phone backup"]),
             page("Voice recognition", .pendant, .voiceRecognition, ["Your voice", "Hey Life"]),
+            page(LightGuide.title, .pendant, .lightGuide, ["Pendant light", "LED", "Blinking"]),
             page("Practice “Hey Life”", .pendant, .ownerVoice, ["Instant feedback", "Voice setup"]),
             page("Pair with your computer", .computer, .phone(.pair), ["Pairing code"]),
             SettingsFind(

@@ -322,6 +322,18 @@ public enum Metrics {
         public static let stepMark: CGFloat = 22
         public static let stepColumn: CGFloat = 28
         public static let stepRow: CGFloat = 34
+        /// The pendant's sheets and stages: a full one's ring of storage, the lamp while pairing and in the light guide,
+        /// a light in the guide's grid with its cell and corner, and a voice sample's rays with the bar under its words.
+        public static let syncRing: CGFloat = 220
+        public static let pairLamp: CGFloat = 220
+        public static let guideLamp: CGFloat = 178
+        public static let guideLight = CGSize(width: 56, height: 34)
+        public static let guideCell: CGFloat = 84
+        public static let guideCellRadius: CGFloat = 18
+        public static let sampleRays: CGFloat = 194
+        public static let sampleBar: CGFloat = 180
+        /// The sound beside the word Life spells for it.
+        public static let wordWave = CGSize(width: 116, height: 40)
     }
 
     /// Life's compact tab bar under the field.

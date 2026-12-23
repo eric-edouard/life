@@ -7,6 +7,8 @@ struct PendantPicture: View {
     var light = 0.75
     /// Hung from the top of the picture, as worn, rather than on its whole cord.
     var isHanging = false
+    /// What its light shows, in the light's own colour; nil: the recording light at `light`.
+    var led: Color?
 
     private static let box = CGSize(width: 120, height: 238)
 
@@ -42,10 +44,10 @@ struct PendantPicture: View {
                     Path(ellipseIn: CGRect(x: 60 - radius, y: 176 - radius, width: radius * 2, height: radius * 2)),
                     with: .color(color))
             }
-            disc(20 + 40 * light, Palette.fg.opacity(light * 0.13))
+            if let led { disc(58, led.opacity(0.2)) } else { disc(20 + 40 * light, Palette.fg.opacity(light * 0.13)) }
             disc(36, Palette.frame)
             disc(31, Palette.line)
-            disc(7, Palette.fg.opacity(light))
+            if let led { disc(8, led) } else { disc(7, Palette.fg.opacity(light)) }
         }
         .aspectRatio(box, contentMode: .fit)
         .accessibilityHidden(true)

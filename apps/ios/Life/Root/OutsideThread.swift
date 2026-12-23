@@ -42,6 +42,8 @@ enum OutsideThread {
     case privacySheet(PrivacySheet)
     /// Over Settings: part of the thread's text and spacing.
     case textPart(TextPart)
+    /// Over the Pendant's pages: a full pendant's sync, who Life names, custom words, a sample of his voice.
+    case pendantSheet(PendantSheet)
     /// "Ask for any change", zoomed out of its pill.
     case settingsAsk(SettingsAsk)
     /// Full-screen Ask view (pushed from a chat link, or opened immediately from a push notification).
@@ -149,7 +151,7 @@ extension OutsideThread: TabbedPage {
         switch self {
         case .file, .artifact, .pendant, .settings, .settingsPage, .settingDetail, .aiSheet, .ownWords, .settingsAsk,
             .privacySheet, .computerSleepNow, .computerBackup, .computerUpdates, .computerUnlock, .finishAtComputer,
-            .settingsWaiting, .setupStep, .putAway, .reachComputer, .textPart:
+            .settingsWaiting, .setupStep, .putAway, .reachComputer, .textPart, .pendantSheet:
             false
         default: true
         }
@@ -453,6 +455,7 @@ private struct ModalLevel: ViewModifier {
         case .ownWords(let own): OwnWordsSheet(own: own) { door.closeModal(from: level) }
         case .privacySheet(let sheet): PrivacySheetView(sheet: sheet) { door.closeModal(from: level) }
         case .textPart(let part): TextPartSheet(part: part) { door.closeModal(from: level) }
+        case .pendantSheet(let sheet): PendantSheetView(sheet: sheet) { door.closeModal(from: level) }
         case .settingsAsk(let ask):
             SettingsAskScreen(ask: ask) { door.closeModal(from: level) }
         case .pendantPair: PairPendantSheet().sheetStack()

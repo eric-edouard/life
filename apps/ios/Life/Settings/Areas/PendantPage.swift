@@ -11,23 +11,27 @@ extension SettingsAsk {
         examples: ["Make the pendant light dimmer", "Only use my computer for transcription"])
 }
 
-/// The pendant: how bright its light is, then how Life hears it.
+/// The pendant: how bright its light is, then how Life hears it. With none paired yet it is where he pairs one.
 struct PendantPage: View {
     @Environment(LifeStore.self) private var life
     @Environment(SyncStore.self) private var sync
     @Environment(CaptureStore.self) private var capture
 
     var body: some View {
-        PendantPageContent(isVoiceUnknown: sync.voiceChecks.hasProfile == false, isFull: capture.isPendantFull)
-            .task {
-                async let settings: Void = life.refreshSettings()
-                async let voice = sync.readVoice()
-                _ = await (settings, voice)
-            }
+        PendantPageContent(
+            isPaired: capture.hasKnownPendant, isVoiceUnknown: sync.voiceChecks.hasProfile == false,
+            isFull: capture.isPendantFull
+        )
+        .task {
+            async let settings: Void = life.refreshSettings()
+            async let voice = sync.readVoice()
+            _ = await (settings, voice)
+        }
     }
 }
 
 private struct PendantPageContent: View {
+    var isPaired = true
     /// His computer said it doesn't know his voice, so Hey Life can't open.
     var isVoiceUnknown = false
     /// Its storage is full, heard from it now.
@@ -35,13 +39,42 @@ private struct PendantPageContent: View {
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
     @State private var pending: SettingValue?
+    /// He asked to pair one here, and hasn't said "Done" yet.
+    @State private var isPairing = false
 
     var body: some View {
+        if isPaired, !isPairing { paired } else { pairing }
+    }
+
+    private var pairing: some View {
+        PicturePage(title: SettingsArea.pendant.title) {
+            PairPendant(hasStarted: $isPairing) { isPairing = false }
+        } choices: {
+            if !isPairing {
+                if let setting = settings.value?.setting("phone.noPendant") {
+                    SettingsLiveSwitch(setting: setting, detail: "Life works from your phone and computer")
+                }
+                speechToText
+                NamedPlaceRow(area: .pendant)
+                if settings.value == nil { ReadWait(state: settings[""]) }
+            }
+        }
+    }
+
+    @ViewBuilder private var speechToText: some View {
+        if let setting = settings.value?.setting(SettingsMap.transcriber) {
+            SettingsRowButton(
+                title: setting.label, detail: SpeechPlace.now(setting), id: AID.settingsRow(setting.key)
+            ) { door.openSettings(.speechToText) }
+        }
+    }
+
+    private var paired: some View {
         let view = settings.value
         let light = view.flatMap { view in
             view.setting(SettingsMap.light).flatMap { isVisibleSetting($0, view: view) ? $0 : nil }
         }
-        PicturePage(title: SettingsArea.pendant.title) {
+        return PicturePage(title: SettingsArea.pendant.title) {
             if let light {
                 AreaChoice(setting: light, pending: $pending)
             } else if view == nil {
@@ -53,11 +86,7 @@ private struct PendantPageContent: View {
             if isFull { SettingsAlertCard(alert: .pendantFull, isOwn: true) }
             RemindAgain(ids: ["pendantFull"], about: "When it’s full")
             if let view {
-                if let setting = view.setting(SettingsMap.transcriber) {
-                    SettingsRowButton(
-                        title: setting.label, detail: SpeechPlace.now(setting), id: AID.settingsRow(setting.key)
-                    ) { door.openSettings(.speechToText) }
-                }
+                speechToText
                 AreaSettingLine(key: SettingsMap.heyLife)
                 if isVoiceUnknown, view.setting(SettingsMap.heyLife)?.value.isOn == true {
                     SettingsRowButton(
@@ -96,6 +125,10 @@ private struct PendantPageContent: View {
 #if DEBUG
     #Preview("Pendant") { PendantPageContent().areaPreview() }
     #Preview("Pendant, dark") { PendantPageContent().areaPreview().preferredColorScheme(.dark) }
+    #Preview("Pendant, none paired yet") { PendantPageContent(isPaired: false).areaPreview() }
+    #Preview("Pendant, none paired yet, dark") {
+        PendantPageContent(isPaired: false).areaPreview().preferredColorScheme(.dark)
+    }
     #Preview("Pendant, voice not confirmed") {
         PendantPageContent(isVoiceUnknown: true).areaPreview(["voice.heyLife": "true"])
     }

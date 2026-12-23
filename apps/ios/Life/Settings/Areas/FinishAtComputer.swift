@@ -133,7 +133,7 @@ struct FinishStageLook: View {
 }
 
 /// A setup's one stage: its picture, what it is, its steps and one button.
-struct SetupStage<Picture: View>: View {
+struct SetupStage<Picture: View, Extra: View>: View {
     let title: String
     let lead: String
     var lines: [FinishLine] = []
@@ -141,9 +141,13 @@ struct SetupStage<Picture: View>: View {
     let button: String?
     var isMain = true
     var isBusy = false
+    /// False while something it needs is still missing.
+    var canAct = true
     let id: String
     let act: () -> Void
     @ViewBuilder let picture: Picture
+    /// What he fills in or uses here, between the words and the steps.
+    @ViewBuilder let extra: Extra
 
     var body: some View {
         VStack(spacing: Metrics.Spacing.l) {
@@ -154,6 +158,7 @@ struct SetupStage<Picture: View>: View {
             }
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
+            extra
             if !lines.isEmpty {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
                     ForEach(lines, id: \.words) { FinishLineRow(line: $0) }
@@ -164,11 +169,23 @@ struct SetupStage<Picture: View>: View {
             if let button {
                 Button(button, action: act)
                     .buttonStyle(.pill(isMain ? .filled : .quiet, isBusy: isBusy))
-                    .disabled(isBusy)
+                    .disabled(isBusy || !canAct)
                     .accessibilityIdentifier(id)
             }
         }
         .frame(maxWidth: .infinity)
+    }
+}
+
+extension SetupStage where Extra == EmptyView {
+    init(
+        title: String, lead: String, lines: [FinishLine] = [], failure: String? = nil, button: String?,
+        isMain: Bool = true, isBusy: Bool = false, id: String, act: @escaping () -> Void,
+        @ViewBuilder picture: () -> Picture
+    ) {
+        self.init(
+            title: title, lead: lead, lines: lines, failure: failure, button: button, isMain: isMain, isBusy: isBusy,
+            id: id, act: act, picture: picture, extra: { EmptyView() })
     }
 }
 
@@ -201,6 +218,8 @@ private struct FinishLineRow: View {
         case .done: Glyph(.tick, size: mark * 0.8).foregroundStyle(Palette.ok)
         case .now: Circle().fill(Palette.fg)
         case .next: Circle().fill(Palette.tint)
+        case .stopped:
+            Circle().fill(Palette.flag).overlay { Glyph(.close, size: mark * 0.6).foregroundStyle(Palette.on) }
         }
     }
 
@@ -209,6 +228,7 @@ private struct FinishLineRow: View {
         case .done: "Done"
         case .now: "Now"
         case .next: "Next"
+        case .stopped: "Stopped here"
         }
     }
 }
