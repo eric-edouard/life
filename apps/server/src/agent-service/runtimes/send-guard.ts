@@ -227,6 +227,10 @@ export function delegationRefusalOf(
 
 /** Why an embedded T3 tool call `c` is refused: any but a task tool, or a task in another environment. */
 function t3RefusalOf(c: GuardedCall, f: SendFacts) {
+  // 23 Dec 2026: refused here with the thread tools' words, the main session ended its turn and its render died with it.
+  if (c.tool_name.endsWith("__t3_background_wait")) {
+    return "This wait does nothing here: background commands stop when your turn ends. Stay in the turn until the command is done and its result delivered, or hand the work on. For a reply or a date, use Life's own wait if you have one.";
+  }
   if (!T3_TASK_TOOL.test(c.tool_name)) {
     return briefText("send-guard-t3-refusal.v1", [], {
       owner: f.owner ?? "the owner",

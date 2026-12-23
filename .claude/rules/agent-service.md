@@ -38,6 +38,8 @@ turn's end: the turn stays open until each has delivered it.
 
 An agent's own instructions go to its thread alone through T3's host channel (`T3Client.setInstructions`), never into a provider home or file another thread reads ([agent harness](../../docs/agent-harness.md#what-the-agent-needs-before-choosing-a-tool)).
 
+Every full turn is told where it runs and how hard to try (`prompts/host-access.v1.md`, `instructionsOf`; the owner's words of 23 Dec 2026: the agent "lives on this computer", and on his ask "this is the moment where it should bring out all of the guns"). It widens effort, never power or permission: the send guard, his cards and a declined sign-in hold as before, and a `reads` turn or a second Life never gets it. It also says that background commands die with the turn (Life stops them and unloads the session), so a promised result is delivered in the turn or handed to a worker: his render was lost so the same day.
+
 ## Improving agent behavior
 
 Use [eval design and hillclimbing](https://claude.dev/blog/automating-eval-design-and-hillclimbing/) for repeated tuning. Baseline representative synthetic tasks, including when to do nothing. Change one thing, score verified outcomes and time to useful progress, then check unseen cases. Keep personal traces private.

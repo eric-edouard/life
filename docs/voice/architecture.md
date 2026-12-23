@@ -111,6 +111,8 @@ Kit builds and tests on the Mac:
 **The app** (`Life/`) is SwiftUI on top: one `@Observable` store per feature, no app model. The card UI it shares with
 the expanded notification (type, motion, glyphs, Life's words, a card's blocks and its draft, with `Palette` and
 `Metrics`) is `LifeUI/`, a static framework both link, so no file compiles into two targets.
+The Home Screen widget makes no call of its own: the app writes `HomeGlance` to the app group's caches after its reads
+(`HomeGlancePublisher`), and the widget draws it with `LifeUI`.
 
 **The server** owns everything after capture: audio blocks in its audio store (a folder), transcription jobs, words in capture time,
 grouping into conversations, speakers and people, chapters and summaries, places, search by meaning, and the REST

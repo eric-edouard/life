@@ -9,6 +9,7 @@
       },
       "ref": "person:test-ana",
       "deepLink": "life://open?kind=person&ref=person%3Atest-ana",
+      "lastExchangeAt": "2026-11-17T09:14:00.000Z",
       "needsYou": true
     },
     {
@@ -20,5 +21,5 @@
       "needsYou": true
     }
   ],
-  "version": "7e48c79af2ff738b"
+  "version": "603e8b5506987ac7"
 }

@@ -5,9 +5,9 @@ import { join } from "node:path";
 
 import type { Deletions } from "../corrections/deletions";
 import { NO_DELETIONS } from "../corrections/deletions";
+import { withOpenRefsOnly } from "../runs/visual-cache";
 import { localDate } from "../time/zone-store";
 import { voiceUnitId } from "../units/unit-ids";
-import { sanitizeMatterVisual } from "./matter-visual-backfill";
 import {
   allowedMatterRefsOf,
   canPublishMatterVisual,
@@ -563,7 +563,7 @@ describe("Matter.visual cache, privacy, deep links & evidence audio", () => {
     expect(allowed).toContain("project:bloom");
     expect(allowed).toContain("person:alex");
 
-    const sanitized = await sanitizeMatterVisual(
+    const sanitized = await withOpenRefsOnly(
       {
         fallback: "summary",
         html: "<div>ok</div>",

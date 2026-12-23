@@ -329,9 +329,9 @@ test("instructions-per-thread: a turn whose instructions T3 refuses never starts
 test.each(["Windows", "macOS"])(
   "instructionsOf identifies %s without promising tools",
   (host) => {
-    const words = instructionsOf({ power: "full" }, [], host);
+    const words = instructionsOf({ power: "full" }, [], host, true);
     expect(words).toContain(`Current host: ${host}.`);
-    expect(words).toContain("verify availability and account access");
+    expect(words).toContain("Check what is there; never assume it is");
     // Life's skills are files an agent can open, on every provider.
     const skills = [...words.matchAll(/`([^`]+SKILL\.md)`/gu)].map((m) => m[1]);
     expect(skills).toHaveLength(2);
@@ -339,29 +339,44 @@ test.each(["Windows", "macOS"])(
     const second = instructionsOf(
       { power: "full", rules: "You have your registered agent tools only." },
       ["agent_service"],
-      host
+      host,
+      false
     );
+    expect(second).not.toContain("The computer you run on");
     expect(second).toContain("registered agent tools only");
     expect(second).not.toContain("1Password");
     expect(
-      instructionsOf({ power: "reads" }, ["agent_service"], host)
+      instructionsOf({ power: "reads" }, ["agent_service"], host, true)
     ).toContain("only the tools of");
   }
 );
 
+// 23 Dec 2026: a browser tool answered "not connected" once, and the main session stopped there.
+test("a full turn is told the computer is its to use and a closed app is its to open; a read-only turn never is", () => {
+  const full = instructionsOf({ power: "full" }, [], "macOS", true);
+  expect(full).toContain("Open the app or the right profile yourself");
+  expect(full).toContain("This is about effort, never permission.");
+  // The same day: a render left in the background was promised, then stopped by the turn's end.
+  expect(full).toContain(
+    "background commands, monitors and timers die with it"
+  );
+  expect(
+    instructionsOf({ power: "reads" }, ["agent_service"], "macOS", true)
+  ).not.toContain("The computer you run on");
+});
+
 test("instructionsOf puts the rules first, then what holds on every request, then a full turn's delegated tasks' facts; nothing blank", () => {
-  const tasks = instructionsOf({ power: "full" }, []).split("\n\n");
-  expect(tasks).toHaveLength(1);
-  expect(tasks[0]).toContain("delegate_task");
+  const tasks = instructionsOf({ power: "full" }, []);
+  expect(tasks).toStartWith("Tasks you delegate with `delegate_task`");
   expect(
     instructionsOf(
       { inForce: " Voice. ", power: "full", rules: " Rules. " },
       []
     )
-  ).toBe(`Rules.\n\nVoice.\n\n${tasks[0]}`);
+  ).toBe(`Rules.\n\nVoice.\n\n${tasks}`);
   expect(
     instructionsOf({ inForce: "  ", power: "full", rules: "Rules." }, [])
-  ).toBe(`Rules.\n\n${tasks[0]}`);
+  ).toBe(`Rules.\n\n${tasks}`);
   // A read-only turn can't delegate: it is told its own limit, never the tasks' facts.
   expect(
     instructionsOf({ power: "reads", rules: "Rules." }, ["agent_service"])

@@ -92,6 +92,10 @@ const readAgentStageSystem = async (
       ) ?? ""
     );
   }
+  if (stage === "host-access") {
+    const { briefText } = await import("@life/server/src/models/prompt-parts");
+    return briefText("host-access.v1", [], { host: "macOS" });
+  }
   if (stage === "spending-stop-waiting") {
     const { spendingStopWaitingMessage } =
       await import("@life/server/src/agent-service/owner-requests/spending-stop");

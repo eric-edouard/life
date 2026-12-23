@@ -1,0 +1,306 @@
+import {
+  afterEach,
+  beforeEach,
+  expect,
+  setSystemTime,
+  spyOn,
+  test,
+} from "bun:test";
+import { existsSync, rmSync } from "node:fs";
+import { join } from "node:path";
+
+import { clock, MIN } from "../../core/clock";
+import * as models from "../../models/llm";
+import * as corrections from "../corrections/corrections";
+import type { PersonNowInput } from "./person-now-pass";
+import {
+  checkedPersonNow,
+  PERSON_NOW_DIR,
+  personNowHashOf,
+  readPersonNow,
+  writePersonNow,
+} from "./person-now-pass";
+
+// The pass's own rules, over made-up people and a stubbed model.
+
+const ANA = "person:test-ana";
+const BEN = "person:test-ben";
+const inputOf = (markdown: string): PersonNowInput => ({
+  kind: "person",
+  name: "Test Ana",
+  texts: [
+    {
+      label: "situation",
+      passages: [{ cites: ["ep_111222333444"], markdown }],
+    },
+  ],
+});
+const TEXT = "Ana owes you €1,250 for the stall, due 12 March 2027.";
+const said = (more: object = {}) => ({
+  headline: "The stall is nearly yours",
+  lately: [],
+  rows: [],
+  text: "She owes you €1,250.",
+  ...more,
+});
+const fileOf = (ref: string) =>
+  join(PERSON_NOW_DIR, `${ref.slice("person:".length)}.json`);
+
+let shown = new Map<string, PersonNowInput | Error>();
+let mayAsk = () => Promise.resolve(true);
+const pass = (isEveryone = true) =>
+  writePersonNow({
+    isEveryone,
+    mayAsk: () => mayAsk(),
+    readInput: (ref) => {
+      const input = shown.get(ref);
+      return input instanceof Error
+        ? Promise.reject(input)
+        : Promise.resolve(input);
+    },
+    subjects: [...shown.keys()],
+  });
+
+let ask = spyOn(models, "askOnce");
+beforeEach(() => {
+  shown = new Map([[ANA, inputOf(TEXT)]]);
+  mayAsk = () => Promise.resolve(true);
+  ask = spyOn(models, "askOnce").mockResolvedValue(said());
+});
+afterEach(() => {
+  setSystemTime();
+  ask.mockRestore();
+  rmSync(PERSON_NOW_DIR, { force: true, recursive: true });
+});
+
+test("unchanged text asks nothing, and changed text is written again", async () => {
+  expect((await pass()).written).toBe(1);
+  await pass();
+  expect(ask).toHaveBeenCalledTimes(1);
+
+  const changed = inputOf(`${TEXT} You meet on 3 March.`);
+  shown.set(ANA, changed);
+  // What was written from the old text is gone at once, before any call.
+  expect(readPersonNow(ANA, changed)).toBeUndefined();
+  ask.mockResolvedValue(said({ headline: "You meet soon" }));
+  await pass();
+  await pass();
+  expect(ask).toHaveBeenCalledTimes(2);
+  expect(readPersonNow(ANA, changed)?.headline).toBe("You meet soon");
+});
+
+test("any text, whose it is, the name, the kind and his instructions are all in the key; the clock is not", async () => {
+  const base = inputOf(TEXT);
+  const keys = [
+    base,
+    { ...base, name: "Ana B" },
+    { ...base, kind: "organization" as const },
+    { ...base, instructions: "Never mention the stall." },
+    { ...base, texts: base.texts.map((t) => ({ ...t, name: "Garden" })) },
+  ].map(personNowHashOf);
+  expect(new Set(keys).size).toBe(keys.length);
+
+  await pass();
+  setSystemTime(new Date(clock().getTime() + 40 * 24 * 60 * MIN));
+  await pass();
+  expect(ask).toHaveBeenCalledTimes(1);
+});
+
+test("words deleted before the call are never sent, and words deleted during it are never kept", async () => {
+  // Two are written at once: the third waits, and loses its text meanwhile.
+  const late = "person:test-late";
+  const inputs = new Map([
+    [ANA, inputOf(TEXT)],
+    [BEN, inputOf("Ben is moving.")],
+    [late, inputOf("The secret beacon.")],
+  ]);
+  let deletedOnce = false;
+  ask.mockResolvedValue(said({ text: "All is well." }));
+  await writePersonNow({
+    isEveryone: true,
+    mayAsk: () => Promise.resolve(true),
+    readInput: (ref) => {
+      // The first read once a call is out: what he deleted while it ran.
+      if (!deletedOnce && ask.mock.calls.length > 0) {
+        deletedOnce = true;
+        inputs.delete(late);
+        inputs.set(ANA, inputOf("Ana is well."));
+      }
+      return Promise.resolve(inputs.get(ref));
+    },
+    subjects: [...inputs.keys()],
+  });
+  expect(JSON.stringify(ask.mock.calls)).not.toContain("beacon");
+  expect(existsSync(fileOf(late))).toBe(false);
+  expect(existsSync(fileOf(ANA))).toBe(false);
+  expect(existsSync(fileOf(BEN))).toBe(true);
+});
+
+test("a deletion during the call stops the write even when the text still reads the same, and counts no try", async () => {
+  const deleted = spyOn(corrections, "hasDeletedSince").mockReturnValue(true);
+  try {
+    expect(await pass()).toEqual({ failed: 0, written: 0 });
+    expect(existsSync(fileOf(ANA))).toBe(false);
+  } finally {
+    deleted.mockRestore();
+  }
+  expect((await pass()).written).toBe(1);
+});
+
+test("a long number its texts don't hold is refused in any words, a ref's digits back nothing, and dates are no claim", () => {
+  const input = inputOf(`${TEXT} [The talk](life:ep_777888999000)`);
+  const check = (more: object) => () =>
+    checkedPersonNow(said(more), input, "2026-05-02");
+  const row = { date: null, kind: "open", text: "", title: "The stall" };
+  const day = { date: "2026-04-30", text: "You met.", title: "The stall" };
+  expect(
+    check({
+      lately: [day],
+      rows: [{ ...row, date: "2026-05-09", kind: "coming" }],
+      text: "€1 250 by 12 March 2027.",
+    })
+  ).not.toThrow();
+  for (const more of [
+    { headline: "€1,350 to pay" },
+    { text: "Since 777." },
+    { text: "See 111222333444." },
+    { rows: [{ ...row, title: "Pay €1,350" }] },
+    { rows: [{ ...row, text: "Since 2019" }] },
+    { lately: [{ ...day, title: "€1,350" }] },
+    { lately: [{ ...day, text: "She paid €1,350." }] },
+  ]) {
+    expect(check(more), JSON.stringify(more)).toThrow("a number");
+  }
+});
+
+test("a day of Lately is private unless the reply says it is not", () => {
+  const day = { date: "2026-04-30", text: "You met.", title: "The stall" };
+  const isPrivate = (more: object) =>
+    checkedPersonNow(
+      said({ lately: [{ ...day, ...more }] }),
+      inputOf(TEXT),
+      "2026-05-02"
+    ).lately[0]?.isPrivate;
+  expect(isPrivate({ isPrivate: false })).toBe(false);
+  expect(isPrivate({ isPrivate: true })).toBe(true);
+  expect(isPrivate({})).toBe(true);
+});
+
+test("dates are real, Lately is never ahead, and what is coming has its day", () => {
+  const check = (more: object) => () =>
+    checkedPersonNow(said(more), inputOf(TEXT), "2026-05-02");
+  const day = (date: string) => ({ date, text: "", title: "The stall" });
+  const row = (kind: string, date: string | null) => ({
+    ...day(""),
+    date,
+    kind,
+  });
+  for (const more of [
+    { lately: [day("2026-02-30")] },
+    { lately: [day("2026-05-03")] },
+    { rows: [row("coming", null)] },
+    { rows: [row("todo", "soon")] },
+    { rows: [row("later", null)] },
+    { headline: " " },
+  ]) {
+    expect(check(more), JSON.stringify(more)).toThrow();
+  }
+  const kept = check({
+    lately: [day("2026-04-28"), day("2026-05-02"), day("2026-04-30")],
+    rows: [
+      row("coming", "2026-05-09"),
+      ...Array.from({ length: 4 }, () => row("open", null)),
+    ],
+  })();
+  expect(kept.lately.map((d) => d.date)).toEqual([
+    "2026-05-02",
+    "2026-04-30",
+    "2026-04-28",
+  ]);
+  expect(kept.rows).toHaveLength(3);
+});
+
+test("an invented number is a failed try: asked twice, five minutes apart, then left as text", async () => {
+  shown.set(ANA, inputOf(`${TEXT} Twice.`));
+  ask.mockResolvedValue(said({ text: "She owes you €9,999." }));
+  const start = clock().getTime();
+  expect((await pass()).failed).toBe(1);
+  await pass();
+  expect(ask).toHaveBeenCalledTimes(1);
+  for (const minutes of [6, 12, 60]) {
+    setSystemTime(new Date(start + minutes * MIN));
+    await pass();
+  }
+  expect(ask).toHaveBeenCalledTimes(2);
+  expect(existsSync(fileOf(ANA))).toBe(false);
+});
+
+test("signed out or over the reserve asks nothing, stops the pass and leaves no failed try behind", async () => {
+  shown = new Map(
+    Array.from({ length: 6 }, (_, i) => [
+      `person:test-${i}`,
+      inputOf(`Person ${i} is out.`),
+    ])
+  );
+  mayAsk = () => Promise.resolve(false);
+  expect(await pass()).toEqual({ failed: 0, written: 0 });
+  expect(ask).not.toHaveBeenCalled();
+
+  // Signed out while the first calls run: those fail, no later one starts, none is a try used.
+  let isSignedIn = true;
+  mayAsk = () => Promise.resolve(isSignedIn);
+  ask.mockImplementation(() => {
+    isSignedIn = false;
+    return Promise.reject<never>(new Error("signed out"));
+  });
+  expect(await pass()).toEqual({ failed: 0, written: 0 });
+  expect(ask.mock.calls.length).toBeLessThanOrEqual(2);
+
+  // Back in, everyone is written at once: no wait of a failed try.
+  isSignedIn = true;
+  ask.mockResolvedValue(said({ text: "All is well." }));
+  expect(await pass()).toEqual({ failed: 0, written: 6 });
+});
+
+test("an engine that can't say whether it is signed in is asked", async () => {
+  mayAsk = () => Promise.reject(new Error("no answer"));
+  expect((await pass()).written).toBe(1);
+});
+
+test("one failure stops no one else; three in a row end the pass, and every call has its time limit", async () => {
+  shown = new Map([
+    [ANA, inputOf("Ana is away for now.")],
+    [BEN, inputOf("Ben is moving.")],
+  ]);
+  ask.mockImplementationOnce(() =>
+    Promise.reject<never>(new Error("no answer"))
+  );
+  ask.mockResolvedValue(said({ text: "All is well." }));
+  expect(await pass()).toEqual({ failed: 1, written: 1 });
+  expect(ask.mock.calls[0]?.[0].timeoutMs).toBe(3 * MIN);
+
+  shown = new Map(
+    Array.from({ length: 8 }, (_, i) => [
+      `person:test-${i}`,
+      inputOf(`Person ${i} is away.`),
+    ])
+  );
+  ask.mockRejectedValue(new Error("no answer"));
+  // Two run at once, so one more may already be under way.
+  expect((await pass()).failed).toBeLessThanOrEqual(4);
+});
+
+test("a page with nothing to show, or no longer there, loses its file; one that can't be read keeps it", async () => {
+  shown.set(BEN, inputOf("Ben is moving."));
+  ask.mockResolvedValue(said({ text: "All is well." }));
+  await pass();
+  shown.set(ANA, new Error("a history in a shape this version does not know"));
+  shown.delete(BEN);
+  await pass();
+  expect(existsSync(fileOf(BEN))).toBe(false);
+  expect(readPersonNow(ANA, inputOf(TEXT))?.text).toBe("All is well.");
+  // Writing one alone removes no one else's.
+  shown = new Map([[BEN, inputOf("Ben has moved.")]]);
+  await pass(false);
+  expect(existsSync(fileOf(ANA))).toBe(true);
+});

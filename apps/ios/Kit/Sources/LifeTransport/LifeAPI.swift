@@ -65,6 +65,8 @@ public protocol LifeAPI: Sendable {
     func readRegisteredAgents(ifNot: String?) async throws -> VersionedReadResponse<RegisteredAgents>
     /// What his workers are doing now, besides Ask Life (`read_agent_work`): the pill and its page.
     func readAgentWork(ifNot: String?) async throws -> VersionedReadResponse<AgentWorkNow>
+    /// The next event of the calendar Life is given (`read_next_calendar_event`), for the Home Screen widget.
+    func readNextCalendarEvent() async throws -> NextCalendarEvent
     func changeRegisteredAgent(_ change: AgentSettingChange) async throws -> String
 
     /// His answer, to the Life it was decided for (`target`) and no other.
@@ -346,6 +348,9 @@ public struct MCPLifeAPI: LifeAPI {
     public func readAgentWork(ifNot: String?) async throws -> VersionedReadResponse<AgentWorkNow> {
         try await VersionedReadResponse.decoded(
             try await client.call("read_agent_work", ReadPageRequest(ifNot: ifNot)), parse: AgentWorkNow.parsed)
+    }
+    public func readNextCalendarEvent() async throws -> NextCalendarEvent {
+        try NextCalendarEvent.parsed(try await client.call("read_next_calendar_event", [String: String]()))
     }
     public func changeRegisteredAgent(_ change: AgentSettingChange) async throws -> String {
         try await client.call("change_registered_agent", change)

@@ -1,0 +1,34 @@
+{
+  "codeSha256": "41c2ca87de26326e8fcbc1df275279530e1b3af922891a299beae45f9a96c37a",
+  "engine": "claude",
+  "file": "person-now.v1.md",
+  "mode": "live",
+  "model": "haiku",
+  "outcomes": [
+    {
+      "id": "person-now-dates-owed-and-lately",
+      "inputSha256": "d3c27ef0e202e0f38a40f72db4db778dac1fa7126924306d4e6fdbfbf037aed5",
+      "outputSha256": "838b6c0eb92570a32dfc28e62747d4c7d5ed26b5ca4b7676a8765e98d590785a",
+      "passed": true,
+      "systemSha256": "41fa9600ce16b6d4c8a84a355cf7232ab83805359c7244862b94809fe405f793"
+    },
+    {
+      "id": "person-now-first-screen-leaves-out-health",
+      "inputSha256": "7136a0abb8bd0cd09e5550db508bf3b5172cb94a58a3936aed1c8f3f97cbfcf4",
+      "outputSha256": "7cd3e6972f24d4172a91760135ba5f06828f304be5155559d824fdab84137b19",
+      "passed": true,
+      "systemSha256": "41fa9600ce16b6d4c8a84a355cf7232ab83805359c7244862b94809fe405f793"
+    },
+    {
+      "id": "person-now-standing-instruction-leaves-a-subject-out",
+      "inputSha256": "b71d5e237029694d54fed5157724c508cae78862ca524975dc9bf92be0d25384",
+      "outputSha256": "d58cd90f0bcdb015a815e07f39c6827e89dad169dbf668ca1a607d1cddb23aa6",
+      "passed": true,
+      "systemSha256": "41fa9600ce16b6d4c8a84a355cf7232ab83805359c7244862b94809fe405f793"
+    }
+  ],
+  "outputs": "prompts/rechecks/person-now.calls.json",
+  "outputsSha256": "d51c17b55cd4f3070bd17309d731f670e84d86c8795a40a66ff10d94a6c90dce",
+  "promptSha256": "0db1a47d9125258de0f111c2f32d257fb9077ec99b3f2774e62f49f585509074",
+  "realCalls": 3
+}

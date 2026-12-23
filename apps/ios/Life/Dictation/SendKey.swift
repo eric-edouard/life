@@ -19,7 +19,7 @@ struct SendKey: View {
             switch self {
             case .send: GlanceCopy.send
             case .save: GlanceCopy.done
-            case .askLife: "Ask Life"
+            case .askLife: GlanceCopy.askLife
             }
         }
     }
