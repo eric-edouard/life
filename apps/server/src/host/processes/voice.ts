@@ -36,6 +36,7 @@ import {
 import type { MacLinkAddress } from "../connector/connector-http";
 import { connectorOrigin, LOCAL_PORT } from "../connector/connector-http";
 import { supervisedJob } from "../health/job-status";
+import { SPEECH_NEEDS_SETUP_WHY } from "../integrations/integration-health";
 import { readBackupTarget } from "../platform/backup-target";
 import {
   effectiveVoiceTranscriberOf,
@@ -366,8 +367,8 @@ export const VOICE_LAUNCHES: Record<
       return voiceServerLaunchOf(v.at, v.windows, [], serverEnvOf(v));
     }
     return v.transcriber === "mai"
-      ? "Connect OpenRouter in Life's setup to start transcribing."
-      : "Choose cloud transcription with OpenRouter in Life's setup to start transcribing.";
+      ? SPEECH_NEEDS_SETUP_WHY.cloudChosen
+      : SPEECH_NEEDS_SETUP_WHY.nothingChosen;
   },
 };
 

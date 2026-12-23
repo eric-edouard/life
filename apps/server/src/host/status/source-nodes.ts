@@ -4,6 +4,7 @@ import type { OverviewAction, OverviewNode } from "../../wire/overview";
 import {
   archiveWhyOf,
   PHONE_SILENT_WHY,
+  SPEECH_NEEDS_SETUP_WHY,
 } from "../integrations/integration-health";
 import type { Integration } from "../integrations/integrations";
 import type { assistantImportNow } from "../integrations/unfinished-imports";
@@ -441,6 +442,17 @@ function pendantStateOf(one: One, speech: Integration | undefined): State {
     };
   }
   const isSpeechBroken = speech?.state === "broken";
+  const needsSetup = Object.values(SPEECH_NEEDS_SETUP_WHY).find(
+    (why) => why === speech?.why
+  );
+  if (isSpeechBroken && needsSetup !== undefined) {
+    return {
+      action: page("Finish setup", "langs"),
+      health: "broken",
+      line: "Finish setup",
+      status: needsSetup,
+    };
+  }
   if (isSpeechBroken && r.isVoiceRead === true && i.state !== "broken") {
     return {
       action: null,
@@ -560,14 +572,23 @@ function stateOf(one: One, speech: Integration | undefined): State {
   if (unfinished) {
     return importStateOf(s, unfinished);
   }
-  if (i.state !== "off" && r.hidden.includes(s.id)) {
-    return {
-      action: null,
-      health: "ok",
-      line: "Hidden",
-      status: "Hidden from your memory. New ones are still saved.",
-    };
-  }
+  const state = readStateOf(one, speech);
+  // Hidden from memory, it is still read: what stops that is said, with its fix.
+  return i.state !== "off" &&
+    r.hidden.includes(s.id) &&
+    (state.health === "ok" || state.action === null)
+    ? {
+        action: null,
+        health: "ok",
+        line: "Hidden",
+        status: "Hidden from your memory. New ones are still saved.",
+      }
+    : state;
+}
+
+/** How a source's reading goes, whether or not he hid it from memory. */
+function readStateOf(one: One, speech: Integration | undefined): State {
+  const { i, s } = one;
   if (s.id === "voice") {
     return pendantStateOf(one, speech);
   }
