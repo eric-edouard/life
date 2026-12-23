@@ -20,7 +20,11 @@ import {
 } from "./microphone-windows";
 import { hasPhoneLink } from "./phone-link";
 import { WINDOWS_POWER } from "./power-windows";
-import { readIsLockedOnWindows, screenHelperOnWindows } from "./screen-windows";
+import {
+  helperBesideLife,
+  readIsLockedOnWindows,
+  screenHelperOnWindows,
+} from "./screen-windows";
 import {
   hasSpeechBundle,
   installedSpeech,
@@ -49,6 +53,9 @@ export const WINDOWS_HOST: HostPlatform = {
     refusal: `Not done: ${NO_BRIDGES_ON_WINDOWS}.`,
   },
   bridges: false,
+  callListener: () => helperBesideLife("life-listen.exe"),
+  callsNotAllowed:
+    "Life can't hear calls: this PC keeps the microphone from apps. In Windows Settings, open Privacy & security, then Microphone, and turn on Let desktop apps access your microphone",
   cloudFolders: windowsCloudFolders,
   computerWord: "PC",
   defaultArgs: (args) => (args.length === 0 ? ["supervise"] : args),
@@ -140,6 +147,9 @@ export const WINDOWS_HOST: HostPlatform = {
     ["archive"],
     ["gateway"],
     ["watch"],
+    ...(host.callSound === true
+      ? ([["call-sound"]] satisfies LifeCommand[])
+      : []),
     ...(host.agentService ? ([["agent-service"]] satisfies LifeCommand[]) : []),
     ...(host.canRunVoiceServer &&
     host.speechMode &&

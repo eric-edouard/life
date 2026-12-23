@@ -494,7 +494,7 @@ travel; the history answers a reader's `GET /where` and `GET /visits`.
 
 ## A computer's calls
 
-While the owner has Listens to calls on, Life sends the calls it hears on the Mac as raw pages of a source
+While the owner has Listens to calls on, Life sends the calls it hears on the computer as raw pages of a source
 `computer:<uuid>`, codec `computer`: 20 ms Opus packets, 16 kHz mono, each after its 2-byte length, both sides of the
 call in one track. They go through the next section's steps as a thin phone's do, except:
 

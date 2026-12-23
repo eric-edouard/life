@@ -392,6 +392,11 @@ function New-FeedCopy([string]$Name, [bool]$CorruptHash) {
   return $dir
 }
 function ConvertTo-Base64Url([byte[]]$Bytes) { [Convert]::ToBase64String($Bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_') }
+function New-PairingCode {
+  $code = (Invoke-Life @('pair')) -split "`n" | Where-Object { $_ -match '^[A-Z0-9]{6}\s*$' } | Select-Object -First 1
+  if (!$code) { throw 'No pairing code' }
+  return $code.Trim()
+}
 function Get-Refreshed([string]$ClientId, [string]$Refresh) {
   $answer = Invoke-RestMethod "$origin/auth/oauth2/token" -Method Post -TimeoutSec 30 -Body @{
     grant_type = 'refresh_token'; client_id = $ClientId; refresh_token = $Refresh
@@ -419,19 +424,23 @@ $trayPid = Start-Life $bad
 $redirect = 'http://localhost/callback'
 $client = (Invoke-RestMethod "$origin/auth/oauth2/register" -Method Post -ContentType 'application/json' -TimeoutSec 30 `
     -Body (@{ client_name = 'Update proof'; redirect_uris = @($redirect) } | ConvertTo-Json -Compress)).client_id
-$code = (Invoke-Life @('pair')) -split "`n" | Where-Object { $_ -match '^[A-Z0-9]{6}\s*$' } | Select-Object -First 1
-if (!$code) { throw 'No pairing code' }
-$code = $code.Trim()
 $verifier = ConvertTo-Base64Url ([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
 $challenge = ConvertTo-Base64Url ([Security.Cryptography.SHA256]::HashData([Text.Encoding]::ASCII.GetBytes($verifier)))
 # The answer is a redirect to the app with its code, read rather than followed.
 $fields = [Collections.Generic.Dictionary[string, string]]::new()
 @{
   client_id = $client; code_challenge = $challenge; code_challenge_method = 'S256'; redirect_uri = $redirect
-  resource = "$origin/mcp"; response_type = 'code'; state = 's1'; pairing = $code
+  resource = "$origin/mcp"; response_type = 'code'; state = 's1'; pairing = New-PairingCode
 }.GetEnumerator() | ForEach-Object { $fields[$_.Key] = $_.Value }
 $http = [Net.Http.HttpClient]::new([Net.Http.HttpClientHandler]@{ AllowAutoRedirect = $false })
-$back = $http.PostAsync("$origin/auth/oauth2/authorize", [Net.Http.FormUrlEncodedContent]::new($fields)).GetAwaiter().GetResult()
+function Send-SignIn { $http.PostAsync("$origin/auth/oauth2/authorize", [Net.Http.FormUrlEncodedContent]::new($fields)).GetAwaiter().GetResult() }
+$back = Send-SignIn
+# 200 is the pairing page again. The setup page Life opens at its start makes a code of its own, and one alone is live.
+if ([int]$back.StatusCode -eq 200) {
+  Write-Host '::warning::The first pairing code was refused; trying once more with a new one'
+  $fields['pairing'] = New-PairingCode
+  $back = Send-SignIn
+}
 if ([int]$back.StatusCode -ne 302) { throw "The sign-in was refused ($([int]$back.StatusCode))" }
 $signInCode = [Web.HttpUtility]::ParseQueryString($back.Headers.Location.Query)['code']
 $tokens = Invoke-RestMethod "$origin/auth/oauth2/token" -Method Post -TimeoutSec 30 -Body @{

@@ -31,7 +31,8 @@ const PARTS = [
     id: "microphone",
     line: "Remember your side of a call too",
     next: "Next: Microphone",
-    off: "Off: only the other side of a call is remembered",
+    // Windows gives a refused app neither side of the call; a Mac still gives the other one.
+    off: "Off: no calls remembered",
     title: "Microphone",
   },
   {

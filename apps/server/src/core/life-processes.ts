@@ -49,7 +49,7 @@ export const LIFE_PROCESSES = [
     resourceGroup: "life.chat-sync",
   },
   {
-    // The calls heard on a Mac, while the owner listens to calls (`host/processes/call-sound.ts`).
+    // The calls heard on this computer, while the owner listens to calls (`host/processes/call-sound.ts`).
     isService: true,
     layer: "capture",
     name: "call-sound",

@@ -199,10 +199,14 @@ test("a full spool keeps what it has and leaves no hole; a folder gone back in t
   expect(files(dir)).toEqual([]);
 });
 
-test("no permission shows as the job's failure, and a frame Life can't read ends the helper", async () => {
+test.each([
+  ["not-allowed", "Screen & System Audio Recording is off"],
+  ["no-microphone", "Check that it isn't muted"],
+  ["no-speakers", "the other side"],
+])("a helper that says %s shows as the job's failure", async (state, words) => {
   const dir = tmp("life-call-sound-");
   const sound = callSound({
-    command: helperOf([frame(2, Buffer.from("not-allowed"))], dir),
+    command: helperOf([frame(2, Buffer.from(state))], dir),
     dir: join(dir, "spool"),
     isOn: () => true,
   });
@@ -214,7 +218,39 @@ test("no permission shows as the job's failure, and a frame Life can't read ends
     await Bun.sleep(20);
   }
   await sound.stop();
-  expect(why).toContain("Screen & System Audio Recording is off");
+  expect(why).toContain(words);
+});
+
+test("a side not heard on a call stays the job's failure after it, until a call is heard", async () => {
+  const said = (...states: string[]) =>
+    states.map((state) => frame(2, Buffer.from(state)));
+  for (const [states, ok] of [
+    [["no-microphone", "waiting"], false],
+    [["no-speakers", "waiting"], false],
+    [["not-allowed", "waiting"], false],
+    [["no-microphone", "waiting", "listening", "waiting"], true],
+  ] as const) {
+    const dir = tmp("life-call-sound-");
+    const server = voice();
+    const sound = callSound({
+      // The page comes last: once it is held, every state was read.
+      command: helperOf([...said(...states), pageFrame(0)], dir),
+      dir: join(dir, "spool"),
+      isOn: () => true,
+      upload: server.upload,
+    });
+    await sound.tick();
+    for (let i = 0; i < 300 && server.held.size === 0; i += 1) {
+      await Bun.sleep(20);
+      await sound.tick();
+    }
+    expect(server.held.size).toBe(1);
+    expect((await sound.tick())?.ok).toBe(ok);
+    await sound.stop();
+  }
+});
+
+test("a frame Life can't read ends the reading", async () => {
   const read = readCallFrames(
     new Blob([new Uint8Array([0, 0, 0, 2, 9, 9])]).stream(),
     { page: () => undefined, state: () => undefined }

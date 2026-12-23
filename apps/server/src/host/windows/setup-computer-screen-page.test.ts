@@ -34,7 +34,11 @@ afterAll(async () => {
 async function open({
   isMicOff = false,
   isStarted = false,
-  settings = {} as Record<string, Record<string, unknown>>,
+  settings = {},
+}: {
+  isMicOff?: boolean;
+  isStarted?: boolean;
+  settings?: Record<string, Record<string, unknown>>;
 } = {}) {
   if (!browser) {
     throw new Error("Chrome was checked before opening the page");

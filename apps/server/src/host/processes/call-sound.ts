@@ -1,21 +1,22 @@
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 
 import { SECOND } from "../../core/clock";
 import { sha256Hex } from "../../core/hash";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { MACHINE_DIR, permissionsHelperPath } from "../../core/platform";
+import { MACHINE_DIR } from "../../core/platform";
 import { allowlistEnv } from "../../core/proc";
 import { settings } from "../../core/settings";
 import { writeVoiceServer } from "../../voice-server/voice-server-call";
 import { supervisedJob } from "../health/job-status";
+import { hostPlatform } from "../platform/host-platform";
 import type { CallBatch, CallSpool } from "./call-sound-spool";
 import { hasCallSoundToSend, openCallSpool } from "./call-sound-spool";
 
 // The owner's calls on this computer, both sides, for the voice server to transcribe like any recording
 // (plan/2026-12-22-computer-reaches-you.md, "Sound"). Off until the owner turns `voice.listensToCalls` on: until then no
-// helper starts, so nothing records and macOS asks nothing. On, one native helper, `life-listen`
-// (apps/mac/Sources/LifeListen), waits for another app to use the microphone and the speakers at once, and writes the
+// helper starts, so nothing records and the computer asks nothing. On, one native helper, `life-listen`
+// (apps/mac/Sources/LifeListen; on Windows apps/windows-screen/src/listen, which writes the same frames), waits for another app to use the microphone and the speakers at once, and writes the
 // call's pages here; this process keeps them on disk, sends them with Life's token and deletes them on the voice
 // server's 200. The helper gets no token and no network.
 // Privacy: sound goes to the owner's own voice server on this computer alone; from there it is transcribed as the
@@ -35,17 +36,18 @@ const FRAME_BYTES = 1024 * 1024;
 const PAGE = 1;
 /** One of `HELPER_STATES`, in words. */
 const STATE = 2;
-/** `waiting` for a call, `listening` to one, `no-microphone` (a call, but no microphone opens) or `not-allowed` (Screen Recording is off for Life; a microphone he refused leaves the other side of the call). */
+/** `waiting` for a call, `listening` to one, `no-microphone` or `no-speakers` (a call, but that side of it is not heard) or `not-allowed` (the computer refuses Life its sound; a microphone he refused leaves the other side of the call). */
 const HELPER_STATES = [
   "waiting",
   "listening",
   "no-microphone",
+  "no-speakers",
   "not-allowed",
 ] as const;
 type HelperState = (typeof HELPER_STATES)[number];
 
 const listensToCalls = () => settings().voice?.listensToCalls === true;
-/** Whether a host that has this process (the Mac: `supervised`) keeps it: listening is on, or pages of a call heard before still have to go. */
+/** Whether a host keeps this process (`supervised`): listening is on, or pages of a call heard before still have to go. */
 export const wantsCallSound = (dir = DIR) =>
   listensToCalls() || hasCallSoundToSend(dir);
 
@@ -130,18 +132,17 @@ export async function sendCallSound(spool: CallSpool, upload = uploadBatch) {
 }
 
 const helperCommand = () => {
-  const helper = permissionsHelperPath();
-  return helper === undefined
-    ? undefined
-    : [join(dirname(helper), "life-listen")];
+  const helper = hostPlatform.callListener();
+  return helper === undefined ? undefined : [helper];
 };
 
 /** What each state of the helper keeps from being kept, in the job's words. */
 const STATE_TROUBLE: Partial<Record<HelperState, string>> = {
   "no-microphone":
-    "Life can't hear the owner's side of calls: this computer's microphone can't be opened",
-  "not-allowed":
-    "Life can't hear calls: Screen & System Audio Recording is off for Life in System Settings",
+    "Life can't hear the owner's side of calls: no sound comes from the microphone. Check that it isn't muted, and that this computer's privacy settings let Life use it",
+  "no-speakers":
+    "Life can't hear the other side of calls: what this computer plays can't be recorded",
+  "not-allowed": hostPlatform.callsNotAllowed,
 };
 
 interface Helper {
@@ -209,7 +210,10 @@ export function callSound({
         },
         state: (next) => {
           helperTrouble = undefined;
-          state = next;
+          // A side not heard on the last call stays said until one is: hanging up mends nothing.
+          if (next !== "waiting" || STATE_TROUBLE[state] === undefined) {
+            state = next;
+          }
         },
       });
     } catch (error) {
@@ -224,14 +228,15 @@ export function callSound({
   const start = () => {
     const cmd = command();
     if (!cmd) {
-      throw new Error("no listener: Life.app is not running Life");
+      throw new Error("no listener: this Life was not installed as an app");
     }
     // Its input is its life: Life gone or done with it, the input ends and it leaves.
     const proc = Bun.spawn(cmd, {
-      env: allowlistEnv(["HOME", "TMPDIR"]),
+      env: allowlistEnv(["HOME", "SystemRoot", "TMPDIR"]),
       stderr: "inherit",
       stdin: "pipe",
       stdout: "pipe",
+      windowsHide: true,
     });
     helper = { isOff: false, proc };
     state = "waiting";
