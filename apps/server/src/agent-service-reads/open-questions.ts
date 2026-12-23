@@ -61,8 +61,9 @@ export function openQuestionsOf(
 ): OpenQuestion[] {
   const rows = db
     .query<{ answer: string; id: number; refs: string }, [number]>(
-      `select id, answer, refs from (select id, answer, refs, deleted_at from thread_entry order by id desc limit ?)
-       where deleted_at is null and answer like '%life:question%' order by id`
+      `select id, answer, refs from thread_entry
+       where id > (select max(id) from thread_entry) - ? and deleted_at is null and answer like '%life:question%'
+       order by id`
     )
     .all(THREAD_PAGE)
     .filter((e) => !isGoneOf(gone, e));
