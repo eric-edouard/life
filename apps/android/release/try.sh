@@ -34,9 +34,15 @@ tap() { # <words on a button>
 }
 
 tap "Pair this phone"
-for _ in $(seq 30); do
+again=0
+for _ in $(seq 45); do
   log=$(adb logcat -d)
   grep -qE "FATAL EXCEPTION|UnsatisfiedLinkError|Fatal signal" <<< "$log" && fail "The app crashed"
+  # iroh sometimes never ends its first bind on this emulator. The next one must: a missing keep rule breaks them all.
+  if [ "$(grep -c "MacLink *: not bound in" <<< "$log")" -gt "$again" ] && [ "$again" -lt 2 ]; then
+    again=$((again + 1))
+    tap "Try again"
+  fi
   if grep -q "MacLink *: not reached in" <<< "$log"; then
     adb shell pidof "$app" > /dev/null || fail "The app is gone"
     grep "MacLink" <<< "$log"

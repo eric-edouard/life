@@ -201,7 +201,10 @@ class MacLink(
         builder.applyMinimal()
         builder.relayMode(relay(url))
         builder.secretKey(key)
-        return builder.bind()
+        // One that never ends would be held, and every later request would wait on it.
+        val started = now()
+        return withTimeoutOrNull(DIAL_MILLIS) { builder.bind() }?.also { log("bound in ${now() - started} ms") }
+            ?: throw MacLinkUnreachable().also { log("not bound in ${now() - started} ms") }
     }
 
     private suspend fun dial(from: Endpoint, address: MacLinkAddress, alpn: ByteArray): Connection {
