@@ -24,6 +24,13 @@ describe("a homeserver install that failed", () => {
       "Install Life again",
     ],
     [
+      "a missing wheel on Windows",
+      says(
+        "cause: Because there is no version of matrix-synapse==1.164.1+life.1 and you require matrix-synapse==1.164.1+life.1"
+      ),
+      "Install Life again",
+    ],
+    [
       "a missing wheel folder",
       says("error: Failed to read `--find-links` directory: /gone"),
       "Install Life again",
