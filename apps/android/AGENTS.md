@@ -16,6 +16,17 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 The SDK is found through `ANDROID_HOME`, else `~/Library/Android/sdk`. The gate (`bun run check`) never builds Android: the workflow does,
 on a push to main that touches the app, the shared fixtures or the voice server's contract.
 
+## Where things go
+
+One package per feature under `com.ericedouard.life`, so a feature is added as files, not as edits to shared ones:
+
+- `<feature>/`: its `…Route.kt` (what `MainActivity` shows, wired to the store), its screen, its model, its `…Store.kt`.
+  Today `thread`, `cards` (a card and its draft, drawn), `pairing`, `pendant`. `ui` holds the brand and the shared parts.
+- `Store` only joins the features' parts, all over one preferences file. A value that ends with a pairing starts its
+  name with a prefix listed in `PairingStore.OF_PAIRING`.
+- `connector/<Feature>API.kt`: a feature's calls, as extensions of `LifeAPI`, and the shapes it reads.
+- `MainActivity` makes the models and shows the routes, nothing else. A sheet is a value of `Sheet` (`Shell.kt`).
+
 ## Worth knowing
 
 - `Pairing.kt` reads the Mac's pairing link as the iPhone's `PairLink.swift` does, both halves (Life's `life`+`code`,
@@ -25,14 +36,14 @@ on a push to main that touches the app, the shared fixtures or the voice server'
   link reaches is refused with why, never tried.
 - `connector/` is Life's connector client, ported from the iPhone's `LifeConnector`: `LifeOAuth` (discovery,
   registration, PKCE, the pairing code as the approval, refresh), `MCPClient` (JSON-RPC tool calls over POST, JSON
-  or SSE, one retry after a 401, refreshes one at a time), `LifeAPI` (the one place tool names appear: `read_life_conversation`,
+  or SSE, one retry after a 401, refreshes one at a time), `LifeAPI` with its `…API.kt` files (the one place tool names appear: `read_life_conversation`,
   `ask_life`, `answer_request_for_owner`, `read_settings`, `change_setting`). `LifeWireTest` decodes Life's real answers in `fixtures/wire/life/`;
   `ConnectorTest` runs the sign-in and calls against a made-up Life on the loopback.
-- A card's tap carries an answer key made once per tap and kept on disk until Life answers (`Store.keyOf`): a retry,
+- A card's tap carries an answer key made once per tap and kept on disk until Life answers (`AnswerKeyStore`): a retry,
   even after a rotation or a restart, is the same tap, which Life answers once.
 - A draft shows every field that goes out, verbatim (`Draft.of`); a draft holding anything this phone doesn't draw
   (files, mentions, a field added later) offers no send here: "Review and send on iPhone or Mac".
-- Life's tokens live in app-private preferences beside the voice token (`Store`, no backup), with a pairing id new on
+- Life's tokens live in app-private preferences beside the voice token (`PairingStore`, no backup), with a pairing id new on
   each pairing: every call, refresh and clear is bound to the pairing it started under (`TokenStore.swap`), and
   pairing again drops the thread and what was under way.
 - `api/` is the voice server's client, generated at build time from `apps/voice-server/openapi.json` cut to the one call the
@@ -44,7 +55,7 @@ on a push to main that touches the app, the shared fixtures or the voice server'
   `fixtures/wire/omi-ring.json`, so a drift fails the Android run. The phone never reads inside a record; the server does.
 - The source id is `android-omi`, never the iPhone's `omi-pendant`. Page indices are the flash life times 2^40 plus the
   ring number; a new ring id (custody firmware, 3.0.24) or a write number at or below the newest stored record starts
-  a new life (`Store.newLife`).
+  a new life (`PendantStore.newLife`).
 - A drain reads from the ring's oldest record, never past it, and ADVANCE (the ACK) goes only to
   `DrainedRun.advanceTo`: one past the run of records the outbox fsync'd from the read's start, never across a hole,
   as ADVANCE_ID with the ring's id when INFO names one, and the link stays up until its ACK (`advanceIdFreed`). CLEAR is not representable. Firmware before 3.0.24 frees
@@ -61,12 +72,12 @@ on a push to main that touches the app, the shared fixtures or the voice server'
   re-band takes a fresh band (`Bands`); it moves the active life only when the clash is in it, so an older ring's
   pages never detach the active ring from its id.
 - Sync on is his setting on the Mac (`phone.androidSyncOn`): his switch goes to Life, the app follows Life's on every foreground resume without echoing the value back
-  (its own value goes up once, the first time), and `Store.isSyncOn` is the copy a reboot reads. Sync starts again
+  (its own value goes up once, the first time), and `PendantStore.isSyncOn` is the copy a reboot reads. Sync starts again
   after a reboot only if it is on (`BootReceiver`) and Nearby devices is still granted.
 - The service connects only to drain, every 5 minutes: an Omi before 3.0.24 drops its audio while a phone holds the link without
   streaming. A wakelock is held only during a cycle.
 - The brand is Life's (`assets/brand/tokens.css`, `.claude/skills/life-design/SKILL.md`): colours copied in
-  `Brand.kt`, the system sans to read, IBM Plex Mono bundled to count (OFL, licence in `fonts/`), no borders but the
+  `ui/Brand.kt`, the system sans to read, IBM Plex Mono bundled to count (OFL, licence in `fonts/`), no borders but the
   draft's dashed outline.
 
 ## Hand check on a real phone

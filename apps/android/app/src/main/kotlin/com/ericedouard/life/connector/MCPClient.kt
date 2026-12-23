@@ -26,7 +26,7 @@ import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
-/** Where the credentials are kept: the app's private preferences (`Store`), or memory in a test. */
+/** Where the credentials are kept: the app's private preferences (`PairingStore`), or memory in a test. */
 interface TokenStore {
     fun load(): LifeCredentials?
 
