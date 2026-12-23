@@ -32,6 +32,7 @@ import com.ericedouard.life.pairing.PairingStatus
 import com.ericedouard.life.pendant.PendantPage
 import com.ericedouard.life.pendant.PendantStep
 import com.ericedouard.life.settings.LookChanges
+import com.ericedouard.life.settings.NetworkSignIn
 import com.ericedouard.life.settings.PairPage
 import com.ericedouard.life.settings.PhoneSettings
 import com.ericedouard.life.settings.SettingSave
@@ -212,6 +213,10 @@ class App(application: Application) : AndroidViewModel(application) {
         private set
     val voice = OwnerVoice(store::ownerVoice, store::api, store.scope)
     val sleptComputer = SleptComputer(viewModelScope) { store.settingsModel.landed }
+    val networkSignIn = NetworkSignIn(store::api, viewModelScope) {
+        refreshSettings()
+        store.networks.readAgain()
+    }
     val look = LookChanges(store::api, viewModelScope, ::tookLook)
 
     init {

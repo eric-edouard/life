@@ -158,7 +158,21 @@ class SettingsPictures : Pictures() {
         see("Send read receipts")
     }
 
-    private fun withNetworks(): MadeUpLife {
+    @Test fun networkSignIn() = at("settings-network-sign-in", "Signing in to a network", "What it asks, in its own words.", "messaging", Light, Dark, LargeText, life = { withNetworks("reconnect_messaging_network_step") }) {
+        tap("LINE")
+        tap("Reconnect")
+        see("Phone number")
+    }
+
+    @Test fun networkCode() = at("settings-network-code", "Signing in to a network, a code to type elsewhere", "The code to copy, and that his computer waits.", "messaging", Light, LargeText, life = { withNetworks("reconnect_messaging_network_display") }) {
+        tap("LINE")
+        tap("Reconnect")
+        see("ABCD-EFGH")
+    }
+
+    private fun withNetworks() = withNetworks("reconnect_messaging_network_step")
+
+    private fun withNetworks(signIn: String): MadeUpLife {
         fun reach(source: String, label: String, state: String) =
             """{"source":"$source","label":"$label","unread":0,"state":"$state","notify":"quiet","signals":{"readReceipts":false,"typing":false},"takes":{"readReceipts":true,"typing":true}}"""
         fun network(source: String, label: String, rest: String) =
@@ -167,6 +181,7 @@ class SettingsPictures : Pictures() {
             mapOf(
                 "read_life_conversation" to MadeUpDay.thread,
                 "read_chat_list" to """{"version":"1","chats":[],"networkReach":[${reach("whatsapp", "WhatsApp", "ready")},${reach("line", "LINE", "signed_out")}]}""",
+                "reconnect_messaging_network" to MadeUpLife.fixture(signIn)!!,
                 "read_integrations" to "[" + listOf(
                     network("whatsapp", "WhatsApp", """"state":"working","setup":"connected","holds":"48,000 messages since 2014""""),
                     network("line", "LINE", """"state":"waiting_on_user","setup":"sign_in_again","needsSignIn":true,"canReconnectFromPhone":true,"why":"LINE signed this computer out.""""),

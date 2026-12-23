@@ -289,9 +289,9 @@ The chats themselves are area A.
 |---|---|---|---|---|---|---|
 | B191 | Each network's sign-in state | `Life/Settings/Areas/MessagingNetworksPage.swift` | `read_integrations` | present: `settings/MessagingNetworksPages.kt`, `MessagingNetworks.kt` | List | none |
 | B192 | Drafts, receipts and typing for one network | `Life/Settings/Areas/MessagingNetworksPage.swift` | `messaging.*`, `change_local_chat_state` | present: `settings/MessagingNetworksPages.kt`, `MessagingNetworks.kt` | Switches | none |
-| B193 | Sign in again with a code, a QR or fields, step by step | `Life/Settings/NetworkReconnectPage.swift` | `reconnect_messaging_network` (phone claim); 5 fixtures | missing | Screen | none |
+| B193 | Sign in again with a code, a QR or fields, step by step | `Life/Settings/NetworkReconnectPage.swift` | `reconnect_messaging_network` (phone claim); 5 fixtures | present: `settings/NetworkSignInPage.kt`, `NetworkSignIn.kt` | Screen | none |
 | B194 | Networks that need the site's own page sign in inside a private browser | `Life/Settings/PhoneSignInWebView.swift` | `network_sign_in_step_cookies.json` | missing | `WebView` in its own profile (androidx.webkit), cookies cleared after | none; the sites may refuse an Android WebView's user agent |
-| B195 | Another way to sign in when one fails | `Life/Settings/NetworkReconnectPage.swift` | `fallbackFlow` in the step | missing | Button | none |
+| B195 | Another way to sign in when one fails | `Life/Settings/NetworkReconnectPage.swift` | `fallbackFlow` in the step | present: `settings/NetworkSignInPage.kt`, `NetworkSignIn.kt` | Button | none |
 | B196 | Chat filters: list, make, edit, remove | `Life/Settings/Areas/ChatFiltersPage.swift`, `Life/Settings/ChatFilterPage.swift` | `change_setting` | missing | Screens | none |
 
 ## Pendant and voice settings

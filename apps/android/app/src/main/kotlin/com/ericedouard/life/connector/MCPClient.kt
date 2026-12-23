@@ -66,7 +66,7 @@ class MCPClient(
      * paired again, the call is refused, not sent. `onProgress` gets each progress message of the stream. `answerKey`
      * is the one key of one tap of his, the same on every repeat of it: Life answers a repeat with the first answer's
      * result. `isChange`: once it went, no answer is `StreamDropped`, never proof that it did not run.
-     * `silenceSeconds`: how long Life may take before its first word.
+     * `silenceSeconds`: how long Life may take before each word; null, the usual for a call with progress or without.
      */
     suspend fun call(
         pairingId: String,
@@ -74,12 +74,12 @@ class MCPClient(
         arguments: JsonObject = JsonObject(emptyMap()),
         answerKey: String? = null,
         isChange: Boolean = answerKey != null,
-        silenceSeconds: Long = READ_TIMEOUT_SECONDS,
+        silenceSeconds: Long? = null,
         onProgress: ((String) -> Unit)? = null,
     ): String {
         val progressToken = onProgress?.let { UUID.randomUUID().toString() }
         // A read gives up after its silence; a call with progress after an idle stretch: its progress keeps it alive.
-        val silence = if (onProgress == null) silenceSeconds * 1000 else actionIdleMillis
+        val silence = silenceSeconds?.let { it * 1000 } ?: if (onProgress == null) READ_TIMEOUT_SECONDS * 1000 else actionIdleMillis
         return post(pairingId, envelope(tool, arguments, progressToken, answerKey), tool, silence, progressToken, isTap = answerKey != null, isChange, onProgress)
     }
 
