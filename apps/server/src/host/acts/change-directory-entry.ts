@@ -318,7 +318,8 @@ function withGoal(
   if (start === undefined) {
     return refuse(`there is no goal ${number}.`);
   }
-  const was = number ? lines.slice(start, starts[number] ?? goals.end) : [];
+  const was =
+    number === undefined ? [] : lines.slice(start, starts[number] ?? goals.end);
   const [first, ...under] = goalLinesOf(body, projects, was);
   lines.splice(
     start,
