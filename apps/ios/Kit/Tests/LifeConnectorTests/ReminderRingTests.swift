@@ -82,3 +82,27 @@ private func ring(
     #expect(kept == page.entries.first?.reminder)
     #expect(ThreadNotification.reminder(in: [:]) == nil)
 }
+
+/// Regression case `reminder-over-ring-stayed-drawn`: with no read, a ring stayed until something refreshed.
+@MainActor @Test internal func aRingLeavesAtItsEndWithNoRead() throws {
+    let clock = Mutex(start)
+    let end = start + 600
+    let thread = LifeThread(api: FakeLife()) { clock.withLock { $0 } }
+    thread.adopt(try ring(50, 1, more: #","until":"\#(end.ISO8601Format())""#))
+    #expect(thread.entries.count == 1)
+    #expect(thread.nextRingEnd == end)
+    clock.withLock { $0 = end }
+    thread.leaveOverRings()
+    #expect(thread.entries.isEmpty)
+    #expect(thread.nextRingEnd == nil)
+}
+
+@Test internal func aLaterForTomorrowSaysItsDay() throws {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = .gmt
+    let again = start + 86_400
+    let shown = try #require(
+        try ring(50, 1, state: "later", more: #","again":"\#(again.ISO8601Format())""#).first?.reminder)
+    #expect(shown.laterLine(now: start, calendar: calendar).hasPrefix("Later, tomorrow "))
+    #expect(shown.laterLine(now: again, calendar: calendar).hasPrefix("Later, today "))
+}

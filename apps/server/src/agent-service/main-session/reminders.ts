@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 
 import type { Reminder } from "../../agent-service-reads/reminder-reads";
 import {
+  isPutOff,
   isRingOver,
   nextTimeOf,
   openRemindersOf,
@@ -56,7 +57,9 @@ const wordsOf = (r: Reminder) =>
 /** Moves reminder `r` on at `now`: rings it when due, once however many times passed, and ends it once nothing is left of it. */
 function advance(db: Database, r: Reminder, now: Date): number | undefined {
   const here = zonedAt(now, zoneOfReminder(r));
-  const scheduled = dueRingOf(r.schedule, r.last, here);
+  // His Later comes first: its schedule's times before that moment are skipped, not rung under it.
+  const isHeld = isPutOff(r);
+  const scheduled = isHeld ? undefined : dueRingOf(r.schedule, r.last, here);
   const again = isPastDue(r.again_at, now) ? r.again_at : undefined;
   const isStale = (at: string) =>
     r.stale_minutes !== null &&
@@ -82,6 +85,7 @@ function advance(db: Database, r: Reminder, now: Date): number | undefined {
         ...(scheduled
           ? { due_at: dueAt, last: here, since_ring: r.ring + 1 }
           : {}),
+        ...(isHeld ? { last: here } : {}),
       },
       now,
     });
@@ -153,10 +157,14 @@ export const putOffRing = (db: Database, r: Reminder, at: string) =>
 
 /** The ring standing now done: a repeating reminder waits for its next time, another is over. */
 export const finishRing = (db: Database, r: Reminder, now: Date) => {
-  const next = nextRingOf(r.schedule, zoneOfReminder(r), r.last);
+  const zone = zoneOfReminder(r);
+  // Done while put off: the times his Later skipped stay skipped.
+  const last = r.answered === "later" ? zonedAt(now, zone) : r.last;
+  const next = nextRingOf(r.schedule, zone, last);
   updateReminder(db, r.id, {
     again_at: null,
     answered: "done",
+    last,
     ...(next ? {} : { ended_at: now.toISOString(), state: "done" }),
   });
 };

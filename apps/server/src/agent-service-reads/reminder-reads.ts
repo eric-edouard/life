@@ -97,7 +97,11 @@ export const undeletedReminders = (db: Database) => readRows(db, "1");
 export const zoneOfReminder = (r: Pick<Reminder, "zone">) =>
   r.zone ?? zoneNow() ?? systemZone() ?? "UTC";
 
-/** When reminder `r` rings next: its schedule's next time, or the sooner one it rings again at. */
+/** Whether his Later holds reminder `r`: it rings at that moment, and its schedule waits until then. */
+export const isPutOff = (r: Pick<Reminder, "again_at" | "answered">) =>
+  r.answered === "later" && r.again_at !== null;
+
+/** When reminder `r` rings next: the moment his Later picked, else the sooner of its schedule's next time and the one it rings again at. */
 export function nextTimeOf(r: Reminder): Temporal.ZonedDateTime | undefined {
   const zone = zoneOfReminder(r);
   const scheduled = nextRingOf(r.schedule, zone, r.last);
@@ -105,6 +109,9 @@ export function nextTimeOf(r: Reminder): Temporal.ZonedDateTime | undefined {
     r.again_at === null
       ? undefined
       : Temporal.Instant.from(r.again_at).toZonedDateTimeISO(zone);
+  if (again && isPutOff(r)) {
+    return again;
+  }
   if (scheduled && again) {
     return again.epochMilliseconds <= scheduled.epochMilliseconds
       ? again

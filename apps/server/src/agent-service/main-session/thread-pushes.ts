@@ -100,7 +100,10 @@ function sendOutcome(db: Store, id: number) {
     if (
       !row ||
       isGoneOf(deletionsNow().refs, row) ||
-      (reminder && isRingOver(reminder, clock())) ||
+      (reminder &&
+        (reminder.answered !== null ||
+          reminder.state !== "open" ||
+          isRingOver(reminder, clock()))) ||
       now - Date.parse(item.at) >= UNSENT_THREAD_PUSH_FOR_MS
     ) {
       replaceUnsentThreadPush(db, item);

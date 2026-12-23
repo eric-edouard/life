@@ -575,13 +575,24 @@ public final class LifeThread {
         let held = Set(pending.compactMap(\.entry))
         let at = now()
         let record = wire.filter { w in
-            w.follows == nil && w.reminder?.isOver(at: at) != true && !held.contains(w.id) && !retried.contains(w.id) && !pending.contains { isTheAsk($0, w) }
+            w.follows == nil && w.reminder?.isOver(at: at) != true && !held.contains(w.id) && !retried.contains(w.id)
+                && !pending.contains { isTheAsk($0, w) }
         }
         let timelineEntries = (record.map(entry(of:)) + pending).enumerated()
             .sorted { ($0.element.at, $0.offset) < ($1.element.at, $1.offset) }.map(\.element)
         entriesCache = timelineEntries
         return timelineEntries
     }
+
+    /// When the next unanswered ring stops mattering: the thread is drawn again then (`leaveOverRings`), with no read.
+    public var nextRingEnd: Date? {
+        _ = threadRevision
+        let at = now()
+        return wire.compactMap { w in w.reminder.flatMap { $0.state == .waiting ? $0.until : nil } }
+            .filter { $0 > at }.min()
+    }
+
+    public func leaveOverRings() { invalidateTimeline() }
 
     /// The late replies of an agent to his ask `entry` (Life's number), oldest first.
     public func lateReplies(to entry: Int) -> [ThreadEntry] {

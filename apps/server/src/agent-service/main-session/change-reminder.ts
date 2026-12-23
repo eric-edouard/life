@@ -4,7 +4,9 @@ import { z } from "zod";
 
 import type { Reminder } from "../../agent-service-reads/reminder-reads";
 import {
+  isPutOff,
   isRingOver,
+  nextTimeOf,
   openRemindersOf,
   reminderById,
   zoneOfReminder,
@@ -247,25 +249,35 @@ function editReminder(
     c.staleMinutes === undefined;
   const isPutBack =
     r.state !== "open" || (r.answered === "done" && isNothingNamed);
-  // Its ring he had answered waits for him again; without one, there must be a time left.
-  const waitsAgain = isPutBack && !isRetimed && r.entry_id !== null;
-  if (isRetimed || (r.state !== "open" && !waitsAgain)) {
+  // A Done put back waits for him again; a stopped one comes back as it was, its Done or Later kept.
+  const answered = isPutBack && r.state !== "stopped" ? null : r.answered;
+  const againMinutes =
+    c.ringAgainMinutes === undefined ? r.again_minutes : c.ringAgainMinutes;
+  const staleMinutes =
+    c.staleMinutes === undefined ? r.stale_minutes : c.staleMinutes;
+  const changed = { ...r, answered, stale_minutes: staleMinutes };
+  // With no ring left to answer, there must be a time ahead.
+  if (isRetimed || (r.state !== "open" && !isStanding(changed, now))) {
     refuseIfNeverRings(schedule, here, now);
   }
+  const isWaiting = answered === null && isStanding(changed, now);
   updateReminder(db, r.id, {
-    again_minutes:
-      c.ringAgainMinutes === undefined ? r.again_minutes : c.ringAgainMinutes,
+    again_minutes: againMinutes,
+    answered,
     revision: r.revision + 1,
     said,
     schedule,
-    stale_minutes:
-      c.staleMinutes === undefined ? r.stale_minutes : c.staleMinutes,
+    stale_minutes: staleMinutes,
     line: c.line === undefined ? r.line : c.line,
     title: c.title ?? r.title,
     zone,
     ...(isRetimed || r.state !== "open" ? { last: zonedAt(now, here) } : {}),
     ...(isPutBack ? { ended_at: null, state: "open" as const } : {}),
-    ...(waitsAgain ? { answered: null } : {}),
+    ...(isWaiting && (isPutBack || c.ringAgainMinutes !== undefined)
+      ? {
+          again_at: againMinutes === null ? null : instantIn(againMinutes, now),
+        }
+      : {}),
     ...(isRetimed
       ? {
           again_at: null,
@@ -288,7 +300,12 @@ const NEXT_SHOWN = 3;
 
 const nextTimesOf = (r: Reminder) => {
   const out: string[] = [];
-  let last = r.last;
+  let { last } = r;
+  const putOff = isPutOff(r) ? nextTimeOf(r) : undefined;
+  if (r.state === "open" && putOff) {
+    out.push(putOff.toString({ smallestUnit: "minute" }));
+    last = putOff;
+  }
   while (r.state === "open" && out.length < NEXT_SHOWN) {
     const next = nextRingOf(r.schedule, zoneOfReminder(r), last);
     if (!next) {
@@ -363,8 +380,8 @@ function answerInWords(
   }
   if (c.action === "stop") {
     if (r.state !== "stopped") {
+      // `again_at` stays: put back, his Later still holds.
       updateReminder(db, r.id, {
-        again_at: null,
         ended_at: now.toISOString(),
         revision: r.revision + 1,
         state: "stopped",

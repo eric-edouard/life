@@ -64,15 +64,21 @@ export const insertReminder = (
   );
 
 /**
- * Takes a ring's entry off the thread, true once it is gone. The newest entry of all stays for now: its id would be given
+ * Takes a ring's entry off the thread, true once none shows. The newest entry of all stays for now: its id would be given
  * to the next one, and an id his phone or a deletion holds names one entry for good. One his deletion blanked stays.
  */
-const removeRingEntry = (db: Database, entry: number) =>
+const removeRingEntry = (db: Database, entry: number) => {
   runWrite(
     db,
     "delete from thread_entry where id = ?1 and kind = 'reminder' and deleted_at is null and id < (select max(id) from thread_entry)",
     [entry]
-  ).changes > 0;
+  );
+  return (
+    db
+      .query("select 1 from thread_entry where id = ? and deleted_at is null")
+      .get(entry) === null
+  );
+};
 
 /** Rings reminder `r`: its new entry on the thread in place of the last one, `next` written on it, its push owed. */
 export const ringReminder = (

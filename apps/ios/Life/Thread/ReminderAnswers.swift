@@ -23,10 +23,7 @@ struct ReminderAnswers: View {
                 if hasFailed { said("Couldn’t save it. Try again.") }
             }
         case .done: said("Done")
-        case .later:
-            said(
-                reminder.again.map { "\(UICopy.later), at \($0.formatted(date: .omitted, time: .shortened))" }
-                    ?? UICopy.later)
+        case .later: said(reminder.laterLine(now: .now))
         case .over, .unknown: EmptyView()
         }
     }

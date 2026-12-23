@@ -515,6 +515,12 @@ struct ThreadView: View {
         .onAppear {
             resolveRefusedVoiceCandidates()
         }
+        .task(id: thread.nextRingEnd) {
+            guard let end = thread.nextRingEnd else { return }
+            // Just past it, so the ring reads as over.
+            do { try await Task.sleep(for: .seconds(end.timeIntervalSinceNow + 0.5)) } catch { return }
+            thread.leaveOverRings()
+        }
         .task(id: visualMeasure) {
             await measureVisuals()
         }
