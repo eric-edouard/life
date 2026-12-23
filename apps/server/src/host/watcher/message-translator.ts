@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { sliceWellFormedOf } from "../../core/clip-words";
-import { clock, DAY, MIN, SECOND } from "../../core/clock";
+import { clock, DAY, HOUR, MIN, SECOND } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import {
@@ -70,6 +70,8 @@ const TIMEOUT = 90 * SECOND;
 /** How long no call is made after the provider failed, and after the spend guard said no. */
 const PAUSE = 2 * MIN;
 const PAUSE_SPENT = 10 * MIN;
+/** How long a yes of the spend guard holds: asking it starts the provider's own program. */
+const GUARD_HOLDS = 5 * MIN;
 /** The failures a call's content may cause (`model-call.ts`), never its provider being away. */
 const CONTENT_FAILURES = new Set([
   "ZodError",
@@ -199,6 +201,7 @@ export function messageTranslator(
   /** The chats a call is out for, each with its end. */
   const inFlight = new Map<string, Promise<void>>();
   let pausedUntil = 0;
+  let guardedUntil = 0;
   /** The deletions the kept rows were last held against. */
   let swept: Deletions | undefined;
   /** How far facts were read this run: past the stored place when only typing came since. */
@@ -220,15 +223,15 @@ export function messageTranslator(
       path
     );
 
-  /** Wanted rows, the newest asked first; `chat`'s alone when named. */
+  /** Wanted rows due, the newest asked first, none asked for over a day ago; `chat`'s alone when named. */
   const wantedOf = (chat?: string) =>
     readTranslations(
       (db) =>
         db
-          .query<TranslationRow, []>(
-            "select * from translations where state = 'wanted' order by askedAt desc"
+          .query<TranslationRow, [string]>(
+            "select * from translations where state = 'wanted' and askedAt >= ? order by askedAt desc"
           )
-          .all()
+          .all(new Date(deps.now().getTime() - DAY).toISOString())
           .filter(
             (r) =>
               (chat === undefined || r.chat === chat) &&
@@ -245,7 +248,17 @@ export function messageTranslator(
     if (noteOf(AWAY) !== undefined) {
       return;
     }
-    const waiting = new Set(wantedOf().map((r) => r.chat));
+    const waiting = readTranslations(
+      (db) =>
+        db
+          .query<{ chat: string }, []>(
+            "select distinct chat from translations where state = 'wanted'"
+          )
+          .all()
+          .map((r) => r.chat),
+      [],
+      path
+    );
     write((db) => {
       db.query("insert or replace into notes values (?, ?)").run(
         AWAY,
@@ -382,6 +395,23 @@ export function messageTranslator(
     tellTranslations(deps.stamp);
   }
 
+  /** Puts `rows` off after a failure that may not be theirs: twice as long each time, an hour at most, so one that always fails holds up no other. */
+  function putOff(rows: readonly TranslationRow[]) {
+    write((db) => {
+      const set = db.prepare(
+        "update translations set retryAt = ? where message = ? and digest = ? and state = 'wanted'"
+      );
+      const now = deps.now().getTime();
+      for (const r of rows) {
+        const wait = Math.min(
+          Math.max(PAUSE, now - Date.parse(r.askedAt)),
+          HOUR
+        );
+        set.run(new Date(now + wait).toISOString(), r.message, r.digest);
+      }
+    });
+  }
+
   /** The chat as it reads now around its newest wanted message, and the wanted rows whose words still are as asked. */
   async function readAsked(
     ref: string,
@@ -455,6 +485,7 @@ export function messageTranslator(
       );
     } catch (e) {
       if (!(e instanceof Error && CONTENT_FAILURES.has(e.name))) {
+        putOff(rows);
         throw e;
       }
       countTry(rows);
@@ -516,24 +547,34 @@ export function messageTranslator(
     }
   }
 
+  /** The chats with messages due and no call out. */
+  const chatsDue = () =>
+    [...new Set(wantedOf().map((r) => r.chat))].filter((c) => !inFlight.has(c));
+
   /** Starts a call for each chat with wanted messages, `CALLS_AT_ONCE` out at most, each starting the next as it ends. */
   async function startCalls(rule: TranslationRule) {
-    if (deps.now().getTime() < pausedUntil || wantedOf().length === 0) {
+    const now = deps.now().getTime();
+    if (
+      now < pausedUntil ||
+      inFlight.size >= CALLS_AT_ONCE ||
+      chatsDue().length === 0
+    ) {
       return;
     }
-    try {
-      await deps.guard();
-    } catch {
-      pause(PAUSE_SPENT);
-      return;
+    if (now >= guardedUntil) {
+      try {
+        await deps.guard();
+      } catch {
+        pause(PAUSE_SPENT);
+        return;
+      }
+      guardedUntil = now + GUARD_HOLDS;
     }
-    for (const chat of new Set(wantedOf().map((r) => r.chat))) {
+    for (const chat of chatsDue()) {
       if (inFlight.size >= CALLS_AT_ONCE) {
         return;
       }
-      if (!inFlight.has(chat)) {
-        inFlight.set(chat, runCall(chat, rule));
-      }
+      inFlight.set(chat, runCall(chat, rule));
     }
   }
   async function runCall(chat: string, rule: TranslationRule) {

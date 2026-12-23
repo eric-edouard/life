@@ -21,7 +21,8 @@ const FOREIGN_FROM = 0.12;
 /** What holds no language: links, addresses, tags, digits, punctuation and emoji. */
 const NO_WORDS = /https?:\/\/\S+|\S+@\S+|[@#]\S+|[^\p{L}\p{M}'’\s]/gu;
 const LETTER = /\p{L}/u;
-const LATIN = /\p{Script=Latin}/u;
+const TWO_LETTERS = /\p{L}.*\p{L}/su;
+const LATIN = /\p{Script=Latin}+/gu;
 const SPACES = /\s+/;
 
 /** The detector, read once per process at its first use (about 40 MB): only where he has set his languages. */
@@ -32,17 +33,25 @@ export async function loadReadability() {
     if (!LETTER.test(words)) {
       return "reads";
     }
-    const found = eld.detect(words);
-    const scores = found.getScores();
-    const his = Math.max(
-      0,
-      ...languages.map((l) => scores[DETECTED_AS[l] ?? l] ?? 0)
-    );
-    const behind = (scores[found.language] ?? 0) - his;
-    // Letters none of his languages is written in need no length to be sure.
-    if (his === 0 && behind > 0 && !LATIN.test(words)) {
-      return "foreign";
+    const scored = (part: string) => {
+      const found = eld.detect(part);
+      const scores = found.getScores();
+      const his = Math.max(
+        0,
+        ...languages.map((l) => scores[DETECTED_AS[l] ?? l] ?? 0)
+      );
+      return { behind: (scores[found.language] ?? 0) - his, found, his };
+    };
+    // Letters none of his languages is written in need no length to be sure, nor do English words among them change it;
+    // one alone among Latin ones is a drawing ("¯\_(ツ)_/¯").
+    const others = words.replaceAll(LATIN, " ");
+    if (others === words || TWO_LETTERS.test(others)) {
+      const { behind, his } = scored(others);
+      if (his === 0 && behind > 0) {
+        return "foreign";
+      }
     }
+    const { behind, found } = scored(words);
     if (!found.isReliable()) {
       return "unsure";
     }

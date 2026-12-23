@@ -19,6 +19,12 @@ test.each<[string, Readability]>([
   ["ค่ะ", "foreign"],
   ["明日の夜は空いてますか？", "foreign"],
   ["Завтра встретимся у вокзала", "foreign"],
+  ["พรุ่งนี้ meeting at Siam Paragon starbucks floor 2 นะ", "foreign"],
+  [
+    "ok ครับ เจอกัน at 3pm in front of the hotel lobby please bring the documents thanks",
+    "foreign",
+  ],
+  ["No idea what happened there ¯\\_(ツ)_/¯ see you tomorrow", "reads"],
   ["¿Vienes mañana por la noche a cenar con nosotros?", "foreign"],
 ])("%s: %s", (text, readability) => {
   expect(readabilityOf(text, HIS)).toBe(readability);

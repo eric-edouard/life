@@ -61,6 +61,7 @@ let asked: Input[];
 /** What the model answers; its default puts "EN: " before each. */
 let answers: (input: Input) => unknown;
 let isSpent: boolean;
+let guards: number;
 let after: (() => void)[];
 let worker: ReturnType<typeof messageTranslator>;
 let page: ReturnType<typeof chatPageReader>;
@@ -101,8 +102,10 @@ const restart = () => {
     changesPath: file("changes.sqlite"),
     deletions: () => deletions,
     fold: chatFoldReader(foldDeps),
-    guard: () =>
-      isSpent ? Promise.reject(new Error("quota")) : Promise.resolve(),
+    guard: () => {
+      guards += 1;
+      return isSpent ? Promise.reject(new Error("quota")) : Promise.resolve();
+    },
     now: () => new Date(t),
     path: file("translations.sqlite"),
     readability: () => Promise.resolve(readability),
@@ -176,6 +179,7 @@ beforeEach(async () => {
   asked = [];
   answers = translated;
   isSpent = false;
+  guards = 0;
   after = [];
   restart();
   page = chatPageReader(
@@ -450,6 +454,41 @@ test("the provider away: one call, his pages stop waiting, and it goes on by its
   t += 3 * MINUTE;
   await look();
   expect(await shown()).toStrictEqual([english(DINNER)]);
+});
+
+test("one message its provider always fails on is asked less and less, then no more, and holds up no other chat", async () => {
+  arrives(DINNER);
+  answers = (input) =>
+    toTranslate(input).includes(DINNER)
+      ? failing("cli_error")()
+      : translated(input);
+  await look();
+  arrives("Завтра встретимся у вокзала", {}, TOM);
+  t += 3 * MINUTE;
+  await look();
+  expect(await shown({ chat: TOM_REF })).toStrictEqual([
+    english("Завтра встретимся у вокзала"),
+  ]);
+  for (let i = 0; i < 3 * 24 * 30; i += 1) {
+    t += 2 * MINUTE;
+    await look();
+  }
+  expect(
+    asked.filter((a) => toTranslate(a).includes(DINNER)).length
+  ).toBeLessThan(35);
+});
+
+test("the spend guard is asked for a call that can start alone, and its yes holds a while", async () => {
+  arrives(DINNER);
+  answers = () => Promise.withResolvers().promise;
+  await worker.look();
+  for (let i = 0; i < 20; i += 1) {
+    arrives(LATE);
+    t += MINUTE;
+    await worker.look();
+  }
+  expect(asked).toHaveLength(1);
+  expect(guards).toBe(1);
 });
 
 test("the spend guard saying no sends nothing, and holds nothing for ever", async () => {
