@@ -72,6 +72,7 @@ enum AID {
     static let settingsWaiting = "settings.waiting"
     static func settingsWaitingRow(_ id: String) -> String { "settings.waiting.\(id)" }
     static func settingsPutAway(_ choice: String) -> String { "settings.putAway.\(choice)" }
+    static let settingsReach = "settings.reach"
     static let settingsRemindAgain = "settings.remindAgain"
     static let vaultToken = "settings.vault.1password.token"
     static let vaultConnect = "settings.vault.1password.connect"

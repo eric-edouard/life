@@ -25,6 +25,27 @@ enum ComputerStepWords {
         "permission:microphone": ("Life remembers your side of a call.", "Allow Life to use the microphone"),
     ]
 
+    /// What to say when it worked before: never as a first setup.
+    static func again(_ step: MacStep?, ai: String?) -> (title: String, lead: String, done: String) {
+        switch step?.id {
+        case "ai":
+            (
+                "Sign in to \(ai ?? "your AI") again", "Until then, nothing new is added to your memory.",
+                "Life is learning again"
+            )
+        case SettingsAlert.fullDiskAccess:
+            (
+                "Allow Full Disk Access again", "Until then, Life can’t read messages, notes and mail there.",
+                "Life can read again"
+            )
+        default:
+            (
+                step?.label ?? "This step", "It worked before, then stopped. Set it up again there.",
+                "\(step?.label ?? "It") works again"
+            )
+        }
+    }
+
     static func chats(_ name: String) -> String { "Life reads your \(name) chats." }
 
     static func gain(_ step: MacStep) -> String {
@@ -46,7 +67,8 @@ public struct ComputerStepStage: Hashable, Sendable {
     public let lines: [FinishLine]
 
     /// Where `id` stands from what Life read (pure).
-    public init(_ id: String, view: SettingsView?, isOutOfReach: Bool) {
+    /// - Parameter isRepair: it worked before, and he came to fix it.
+    public init(_ id: String, view: SettingsView?, isRepair: Bool = false, isOutOfReach: Bool) {
         let step = view?.macStep(id)
         let isNetwork = id.hasPrefix("network:")
         let isLocked = view?.hostUnlock?.isLocked == true
@@ -61,13 +83,16 @@ public struct ComputerStepStage: Hashable, Sendable {
             case .unknown, nil: .unknown
             }
         self.state = state
-        let name = step?.label ?? "This step"
+        let again =
+            isRepair || step?.status == .broken
+            ? ComputerStepWords.again(step, ai: view?.aiOverview?.memory.provider) : nil
+        let name = again?.title ?? step?.label ?? "This step"
         title =
             switch state {
             case .open: "Finish at your computer"
             case .locked: "Unlock your computer there"
             case .noAnswer: "No answer"
-            case .done: "Done"
+            case .done: again?.done ?? "Done"
             case .ask, .unknown, .check, .leftOff: name
             }
         lead =
@@ -79,7 +104,7 @@ public struct ComputerStepStage: Hashable, Sendable {
                 isNetwork ? "Now sign in under Messaging networks, here." : step.map(ComputerStepWords.gain) ?? ""
             case .unknown: "Life couldn’t read this from your computer."
             case .ask, .check, .leftOff:
-                step?.status == .broken ? "It worked before and stopped." : step.map(ComputerStepWords.gain) ?? ""
+                again?.lead ?? step.map(ComputerStepWords.gain) ?? ""
             }
         let isAsked = [.open, .locked].contains(state)
         lines =

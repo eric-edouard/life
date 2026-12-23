@@ -1,4 +1,6 @@
+import LifeMessaging
 import LifeNavigation
+import LifeReadState
 import LifeUI
 import LifeWire
 import SwiftUI
@@ -93,13 +95,17 @@ extension OutsideThreadDoor {
 struct RemindAgain: View {
     /// `SettingsAlert.id`s, or setup's.
     let ids: [String]
+    /// "When backup stops".
+    let about: String
     @AppStorage(SettingsReminders.key) private var reminders = SettingsReminders()
 
     var body: some View {
         let away = ids.filter { reminders.isAway($0, now: .now) }
-        if !away.isEmpty {
+        // The soonest of them: this row stands for them all.
+        if let back = away.compactMap({ reminders.back($0, now: .now) }).min() {
             SettingsFactRow(
-                title: "Reminder is off", detail: "Settings’ first screen doesn’t show this now.", isFlagged: false
+                title: back == .distantFuture ? "You won’t be reminded" : "Reminder \(back.moment)",
+                detail: about, isFlagged: false
             ) {
                 GlassKey(title: "Remind me", isDisabled: false) {
                     Motion.animate { away.forEach { reminders.remindAgain($0) } }

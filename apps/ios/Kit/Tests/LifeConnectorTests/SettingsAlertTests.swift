@@ -16,7 +16,7 @@ private func view(
     let macSteps = steps.sorted { $0.key < $1.key }.map {
         #"{"id":"\#($0.key)","label":"\#($0.key)","section":"host","status":"\#($0.value)","canOpen":true}"#
     }
-    let usage = usedPercent.map { #","usage":{"usedPercent":\#($0),"resetsAt":"2099-01-01T00:00:00Z"}"# } ?? ""
+    let usage = usedPercent.map { #","usage":{"usedPercent":\#($0),"resetsAt":4000000000}"# } ?? ""
     let text = """
         {"sections":[],"settings":[\(rows.joined(separator: ","))],"macSteps":[\(macSteps.joined(separator: ","))],
          "aiOverview":{"at":"2026-12-01T00:00:00Z","memory":{"provider":"Claude"\(usage)},
@@ -162,6 +162,15 @@ private func setup(_ view: SettingsView?, _ integrations: IntegrationList? = nil
     #expect(ways["reach"] == .some(nil))
 }
 
+@Test func aWindowLeftOpenIsGoneBackTo() throws {
+    let open = try view(["backup": "waiting"], ["backup": "true"])
+    #expect(SettingsAlert.backupStopped.windowWaiting(in: open) == .open)
+    #expect(SettingsAlert.backupStopped.windowWaiting(in: try view(["backup": "broken"])) == nil)
+    #expect(SettingsAlert.pendantFull.windowWaiting(in: open) == nil)
+    let progress = setup(try view(["backup": "needed", "power": "waiting"]))
+    #expect(progress?.next?.id == "power" && progress?.nextWords == "Life’s window is open on your computer.")
+}
+
 @Test func theNextStepIsSaidInASentence() {
     func progress(_ gain: String) -> SetupProgress {
         SetupProgress(
@@ -207,11 +216,9 @@ private func everyStep() throws -> [String] {
     let steps = Set(try everyStep())
     for alert in everyAlert() {
         let fix = alert.fix
-        #expect(!fix.button.isEmpty && fix.ifStuck.hasPrefix("Still "), "\(alert.id)")
-        // Who can, and how: a second sentence.
-        #expect(fix.ifStuck.split(separator: ". ").count > 1, "\(alert.id)")
+        #expect(!fix.button.isEmpty, "\(alert.id)")
         switch fix.landing {
-        case .tryAgain, .syncPendant, .pairPendant, .interview: break
+        case .reach, .syncPendant, .pairPendant, .interview: break
         case .computerStep(let id): #expect(steps.contains(id), "\(id) is no step")
         case .page(let path):
             switch path {
@@ -237,7 +244,7 @@ private func everyStep() throws -> [String] {
             #expect(
                 [.value("backfillFrom"), .phone(.permissions), .ownerVoice, .messagingNetworks].contains(path), "\(id)")
         case .pairPendant, .interview: break
-        case .tryAgain, .syncPendant, nil: Issue.record("\(id) has no place of its own")
+        case .reach, .syncPendant, nil: Issue.record("\(id) has no place of its own")
         }
         // What opens on the computer opens there, whatever its id.
         #expect(SetupStep.landing(of: id, macStep: "backup") == .computerStep("backup"))
@@ -258,6 +265,9 @@ private func everyStep() throws -> [String] {
             #expect(stage.state == state && !stage.title.isEmpty && !stage.lead.isEmpty, "\(id) \(status)")
             #expect((stage.button(isOpening: false) == nil) == (state == .unknown))
         }
+        let again = ComputerStepStage(id, view: try view([id: "needed"]), isRepair: true, isOutOfReach: false)
+        let first = ComputerStepStage(id, view: try view([id: "needed"]), isOutOfReach: false)
+        #expect(again.lead != first.lead && again.title.isEmpty == false, "\(id) reads as a first setup")
         let away = ComputerStepStage(id, view: try view([id: "needed"]), isOutOfReach: true)
         #expect(away.state == .noAnswer && away.button(isOpening: false) == "Try again")
     }

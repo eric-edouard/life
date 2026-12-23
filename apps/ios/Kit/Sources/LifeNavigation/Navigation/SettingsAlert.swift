@@ -53,6 +53,14 @@ public enum SettingsAlert: Hashable, Sendable, Identifiable {
         }
     }
 
+    /// The same after the first of a list: a product keeps its capital.
+    public var nameInside: String {
+        switch self {
+        case .memoryAIStopped, .signedOut, .stepStopped: name
+        case .offline, .outOfReach, .accessGone, .backupStopped, .pendantFull: name.lowercased()
+        }
+    }
+
     /// Which of his three things it is about.
     public var thing: SettingsArea {
         switch self {

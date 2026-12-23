@@ -12,8 +12,18 @@ public struct SetupStep: Hashable, Sendable, Identifiable {
     public let name: String
     public let gain: String
     public let landing: SettingsFix.Landing
+    /// Its window waits on the computer now.
+    public let isWaiting: Bool
     /// Nil: nothing he has says no to it yet.
     public let wayOut: WayOut?
+
+    public init(
+        id: String, name: String, gain: String, landing: SettingsFix.Landing, isWaiting: Bool = false,
+        wayOut: WayOut? = nil
+    ) {
+        (self.id, self.name, self.gain, self.landing) = (id, name, gain, landing)
+        (self.isWaiting, self.wayOut) = (isWaiting, wayOut)
+    }
 }
 
 /// Setup as the first screen's card shows it. Read from the computer's own steps until the setup steps have one shared
@@ -22,7 +32,8 @@ public struct SetupProgress: Hashable, Sendable {
     public let done: Int
     public let left: [SetupStep]
     public var total: Int { done + left.count }
-    public var next: SetupStep? { left.first }
+    /// The one he already opened on the computer first.
+    public var next: SetupStep? { left.first(where: \.isWaiting) ?? left.first }
 
     public init(done: Int, left: [SetupStep]) { (self.done, self.left) = (done, left) }
 
@@ -32,6 +43,7 @@ public struct SetupProgress: Hashable, Sendable {
     /// "Next: your memory survives a broken computer."
     public var nextWords: String? {
         next.map { step in
+            if step.isWaiting { return "Life’s window is open on your computer." }
             let isName = ["Life", "Claude", "Face", "Gmail", "Agents"].contains { step.gain.hasPrefix($0) }
             return "Next: " + (isName ? step.gain : step.gain.prefix(1).lowercased() + step.gain.dropFirst())
         }
@@ -55,7 +67,7 @@ public struct SetupProgress: Hashable, Sendable {
                 SetupStep.landing(of: step.id, macStep: step.id).map {
                     SetupStep(
                         id: step.id, name: step.label, gain: ComputerStepWords.gain(step), landing: $0,
-                        wayOut: wayOut(step, view))
+                        isWaiting: step.status == .waiting, wayOut: wayOut(step, view))
                 }
             }
         // Chosen, never signed in, and this phone can do it.

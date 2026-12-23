@@ -20,23 +20,19 @@ struct SettingsHome: View {
     @AppStorage(SettingsReminders.key) private var reminders = SettingsReminders()
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.isTopLayer) private var isTopLayer
-    /// What he left to fix, and what was still so when he came back.
-    @State private var tried: String?
-    @State private var still: String?
 
     var body: some View {
         let view = settingsRead.value
         let needs = SettingsNeeds.now(life: life, capture: capture, reminders: reminders)
         SettingsPageScaffold(
-            title: needs.isEmpty ? calm(view, needs) : "", titleFont: .settingsState, question: away(needs),
-            bar: GlanceCopy.settings, ask: .home
+            title: needs.isEmpty ? calm(view, needs) : "", titleFont: .settingsState, bar: GlanceCopy.settings,
+            ask: .home
         ) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
                 // One at a time: the next shows once this one is settled or put away.
                 if let alert = needs.alerts.first {
                     VStack(spacing: Metrics.Spacing.xs) {
-                        SettingsAlertCard(alert: alert, isStill: still == alert.id) { (tried, still) = (alert.id, nil) }
-                            .id(alert.id)
+                        SettingsAlertCard(alert: alert).id(alert.id)
                         SettingsRestRow(alerts: Array(needs.alerts.dropFirst()), setup: needs.setup)
                     }
                     .transition(.opacity)
@@ -80,6 +76,7 @@ struct SettingsHome: View {
                 hasReadAccounts = true
             }
             _ = await (settings, integrations, agents)
+            forgetSolved()
         }
     }
 
@@ -89,38 +86,48 @@ struct SettingsHome: View {
             && door.modals.allSatisfy { $0.what.modalNavigation == .settings }
     }
 
-    /// Back from a fix, or from the computer: what is solved leaves by itself, and what he tried and isn't says so.
+    /// Back from a fix, or from the computer: what is solved leaves by itself.
     private func lookAgain() async {
-        async let settings = life.rereadSettings()
+        async let settings: Void = life.refreshSettings()
         async let integrations: Void = life.refreshIntegrations()
-        let (hasRead, _) = await (settings, integrations)
-        let first = SettingsNeeds.now(life: life, capture: capture, reminders: reminders).alerts.first?.id
-        if hasRead, let tried, first == tried { still = tried }
-        tried = nil
+        _ = await (settings, integrations)
+        forgetSolved()
+    }
+
+    /// A reminder put off ends with what it was about; only what is known now can end one.
+    private func forgetSolved() {
+        let needs = SettingsNeeds.now(life: life, capture: capture, reminders: SettingsReminders())
+        let hasRead = !life.isOutOfReach && settingsRead.value != nil && integrationsRead.value != nil
+        let isPendantHere = if case .ready = capture.status.connection { true } else { false }
+        reminders.forgetSolved(
+            still: Set(needs.alerts.map(\.id) + (needs.setup == nil ? [] : [SettingsReminders.setup]))
+        ) { id in
+            switch id {
+            case SettingsAlert.offline.id: !life.isOffline
+            case SettingsAlert.outOfReach.id: !life.isOutOfReach
+            case SettingsAlert.pendantFull.id: isPendantHere
+            default: hasRead
+            }
+        }
     }
 
     /// "All good" only once everything an alert is read from has been, and nothing he put away is still so.
     private func calm(_ view: SettingsView?, _ needs: SettingsNeeds) -> String {
-        if !needs.away.isEmpty { return "Quiet for now" }
+        if !needs.isSettled { return "Nothing to do now" }
         if view != nil, integrationsRead.value != nil { return "All good" }
         return settingsRead[""].isAwaitingFirstValue || integrationsRead[""].isAwaitingFirstValue
             ? "One moment" : "Unknown right now"
     }
 
-    private func away(_ needs: SettingsNeeds) -> String? {
-        guard needs.isEmpty, !needs.away.isEmpty else { return nil }
-        return "No reminder now: \(needs.away.formatted(.list(type: .and, width: .narrow)))"
-    }
-
-    private func things(_ view: SettingsView?, marked: Set<SettingsArea>) -> some View {
+    private func things(_ view: SettingsView?, marked: SettingsArea?) -> some View {
         HStack(alignment: .bottom, spacing: Metrics.Spacing.row) {
-            thing(.pendant, needsHim: marked.contains(.pendant)) {
+            thing(.pendant, needsHim: marked == .pendant) {
                 PendantPicture(light: light(view)).frame(height: Metrics.Settings.pendant)
             }
-            thing(.phone, needsHim: marked.contains(.phone)) {
+            thing(.phone, needsHim: marked == .phone) {
                 HandsetPicture().frame(height: Metrics.Settings.handset)
             }
-            thing(.computer, needsHim: marked.contains(.computer)) {
+            thing(.computer, needsHim: marked == .computer) {
                 LaptopPicture(screen: life.isOutOfReach ? .dark : .life)
                     .frame(width: Metrics.Settings.laptop)
             }

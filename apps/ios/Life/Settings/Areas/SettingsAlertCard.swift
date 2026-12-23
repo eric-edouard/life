@@ -1,4 +1,6 @@
+import LifeMessaging
 import LifeNavigation
+import LifeReadState
 import LifeUI
 import LifeWire
 import SwiftUI
@@ -7,27 +9,38 @@ extension SettingsAlert {
     /// What the card says, and its one way out that changes a setting (nil: none).
     struct Words: Equatable {
         let title: String
-        let line: String
+        var line: String
         var wayOut: String?
     }
 
-    var words: Words {
+    /// - Parameter window: its window waiting on the computer (`windowWaiting`).
+    func words(lastSeen: Date? = nil, window: FinishStage.State? = nil) -> Words {
+        var words = words(lastSeen: lastSeen)
+        if let window {
+            words.line =
+                window == .locked
+                ? "Unlock your computer there. Life’s window is waiting." : "Life’s window is open on your computer."
+        }
+        return words
+    }
+
+    private func words(lastSeen: Date?) -> Words {
         switch self {
-        case .offline: Words(title: PhoneCopy.offline, line: "Your iPhone has no internet. This goes away by itself.")
+        case .offline: Words(title: "This iPhone is offline", line: "Life comes back as soon as you’re online.")
         case .outOfReach:
             Words(
                 title: "Can’t reach your computer",
-                line: "Check that it is awake and online. This goes away by itself.")
-        // What no AI read stays unread, and the next run reads it (`extract.ts`).
+                line: "It may be asleep or offline." + (lastSeen.map { " Last seen \($0.moment)." } ?? ""))
         case .memoryAIStopped(.usedUp(let name, let until)):
             Words(
                 title: "Life can’t learn right now",
-                line: "\(name) is used up until \(until.moment). What comes in is kept for later.")
+                line: "\(name) is used up until \(until.moment). Nothing new is added to your memory.")
         case .memoryAIStopped(.signedOut(let name)):
             Words(
-                title: "Life can’t learn right now", line: "\(name) is signed out. What comes in is kept for later.")
+                title: "Life can’t learn right now", line: "\(name) is signed out. Nothing new is added to your memory."
+            )
         case .memoryAIStopped(.other(let why)):
-            Words(title: "Life can’t learn right now", line: why ?? "What comes in is kept for later.")
+            Words(title: "Life can’t learn right now", line: why ?? "Nothing new is added to your memory.")
         case .accessGone:
             Words(title: "Life can’t read your messages", line: "Your computer took back Full Disk Access.")
         case .backupStopped: Words(title: "Backup stopped", line: "Nothing new is copied.", wayOut: "Go without")
@@ -36,31 +49,65 @@ extension SettingsAlert {
                 title: "\(name) is signed out", line: "Its messages don’t reach Life.", wayOut: "Stop using \(name)")
         case .pendantFull:
             Words(
-                title: "Your pendant is full", line: "It stopped recording. Keep Life open near it until it syncs.")
+                title: "Your pendant is full", line: "It stopped recording. It records again once its audio is in Life."
+            )
         case .stepStopped(_, let name, let about):
             Words(title: "\(name) stopped working", line: about.map { "\($0)." } ?? "It worked before.")
         }
     }
 }
 
+extension SettingsAlert {
+    /// The page it stays on, whatever he puts away.
+    var home: String {
+        switch self {
+        case .offline, .outOfReach: "Connection"
+        case .memoryAIStopped: "Memory AI"
+        case .backupStopped: "Backup"
+        case .signedOut: "Messaging networks"
+        case .pendantFull: "Pendant"
+        case .accessGone, .stepStopped: "Computer setup"
+        }
+    }
+}
+
 extension OutsideThreadDoor {
-    /// The place a fix lands on. What is done on the spot has none.
-    func open(_ landing: SettingsFix.Landing, opensAtOnce: Bool) {
+    /// The place a fix lands on. The pendant's own page shows the same card, with its sync.
+    func open(_ landing: SettingsFix.Landing, isRepair: Bool) {
         switch landing {
         case .page(let path): openSettings(path)
-        case .computerStep(let id): open(.setupStep(.init(id: id, opensAtOnce: opensAtOnce)))
+        case .computerStep(let id): self.open(.setupStep(.init(id: id, isRepair: isRepair)))
         case .pairPendant: open(.pendantPair)
         case .interview: closeAll(in: .life)
-        case .tryAgain, .syncPendant: break
+        case .reach: self.open(.reachComputer)
+        case .syncPendant: openSettings(.area(.pendant))
         }
     }
 
-    /// "Remind me tomorrow", in a week or never.
-    func putAway(_ id: String, title: String, in reminders: Binding<SettingsReminders>) {
-        open(
+    /// "Remind me tomorrow", in a week or never, each with Undo.
+    /// - Parameter home: the page it stays on.
+    func putAway(
+        _ id: String, title: String, home: String, in reminders: Binding<SettingsReminders>, toasts: Toasts
+    ) {
+        self.open(
             .putAway(
                 .init(title: title) { choice in
+                    let before = reminders.wrappedValue
                     Motion.animate { reminders.wrappedValue.putAway(id, choice, now: .now) }
+                    let said =
+                        switch choice {
+                        case .tomorrow: "You’ll be reminded tomorrow"
+                        case .inAWeek: "You’ll be reminded in a week"
+                        case .never: "Never again. Find it in \(home)"
+                        }
+                    let subject = Toast.Subject.notice("reminder")
+                    let undo = Toast.Action(label: GlanceCopy.undo) {
+                        toasts.withdraw(subject)
+                        Motion.animate { reminders.wrappedValue = before }
+                    }
+                    toasts.post(
+                        Toast(mark: .bell, title: said, action: undo), about: subject,
+                        stay: .seconds(DraftTaps.undoSeconds))
                 }))
     }
 }
@@ -112,13 +159,14 @@ extension View {
 /// The one thing that needs him now: what it is, its fix, a way out that changes the setting itself, and ✕ for later.
 struct SettingsAlertCard: View {
     let alert: SettingsAlert
-    /// He went to fix it and came back, and it is still so.
-    var isStill = false
-    /// He leaves for the place that fixes it.
-    var left: () -> Void = {}
+    /// On its own page: there is nothing to put away.
+    var isOwn = false
     @Environment(LifeStore.self) private var life
     @Environment(CaptureStore.self) private var capture
     @Environment(OutsideThreadDoor.self) private var door
+    @Environment(Toasts.self) private var toasts
+    @Environment(ReadStore<SettingsView>.self) private var settings
+    @Environment(ThreadRequests.self) private var requests
     @Environment(\.dynamicTypeSize) private var size
     @AppStorage(SettingsReminders.key) private var reminders = SettingsReminders()
     @State private var running: Act?
@@ -127,8 +175,8 @@ struct SettingsAlertCard: View {
     private enum Act { case fix, wayOut }
 
     var body: some View {
-        let words = alert.words
-        let why = failure ?? (isStill ? alert.fix.ifStuck : nil)
+        let window = alert.windowWaiting(in: settings.value)
+        let words = alert.words(lastSeen: requests.read.loadedAt, window: window)
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
             HStack(alignment: .top, spacing: Metrics.Spacing.m) {
                 SettingsAlertMark(size: Metrics.Settings.alertMark)
@@ -136,20 +184,23 @@ struct SettingsAlertCard: View {
                     Text(words.title).font(.rowTitle).foregroundStyle(Palette.fg)
                         .accessibilityAddTraits(.isHeader)
                     Text(words.line).font(.body15).foregroundStyle(Palette.muted)
-                    if let why { Text(why).font(.line).foregroundStyle(Palette.flag) }
+                    if let failure { Text(failure).font(.line).foregroundStyle(Palette.flag) }
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                PutAwayButton(id: AID.settingsAlertAway) {
-                    door.putAway(alert.id, title: words.title, in: $reminders)
+                if !isOwn {
+                    PutAwayButton(id: AID.settingsAlertAway) {
+                        door.putAway(
+                            alert.id, title: words.title, home: alert.home, in: $reminders, toasts: toasts)
+                    }
                 }
             }
-            answers(words)
+            answers(words, isOpen: window != nil)
         }
         .settingsCard("Needs you", id: AID.settingsAlert)
     }
 
-    private func answers(_ words: SettingsAlert.Words) -> some View {
+    private func answers(_ words: SettingsAlert.Words, isOpen: Bool) -> some View {
         let layout =
             size.isAccessibilitySize
             ? AnyLayout(VStackLayout(spacing: Metrics.Spacing.s)) : AnyLayout(HStackLayout(spacing: Metrics.Spacing.s))
@@ -158,13 +209,8 @@ struct SettingsAlertCard: View {
                 Button(wayOut, action: leave)
                     .buttonStyle(.pill(.quiet, size: .row, isBusy: running == .wayOut))
                     .accessibilityIdentifier(AID.settingsAlertWayOut)
-            } else if alert == .outOfReach {
-                // Each connection's own check, which works while the computer doesn't answer.
-                Button("What to check") { door.openSettings(.phone(.connection)) }
-                    .buttonStyle(.pill(.quiet, size: .row))
-                    .accessibilityIdentifier(AID.settingsAlertWayOut)
             }
-            Button(running == .fix ? "Trying" : alert.fix.button, action: fix)
+            Button(running == .fix ? "Syncing" : isOpen ? "Continue" : alert.fix.button, action: fix)
                 .buttonStyle(.pill(.filled, size: .row, isBusy: running == .fix))
                 .accessibilityIdentifier(AID.settingsAlertFix)
         }
@@ -172,21 +218,10 @@ struct SettingsAlertCard: View {
     }
 
     private func fix() {
-        switch alert.fix.landing {
-        case .tryAgain:
-            run(.fix) {
-                await life.refresh()
-                return life.isOutOfReach ? alert.fix.ifStuck : nil
-            }
-        case .syncPendant:
-            run(.fix) {
-                await capture.syncNow()
-                return capture.isPendantFull ? alert.fix.ifStuck : nil
-            }
-        case .page, .computerStep, .pairPendant, .interview:
-            failure = nil
-            left()
-            door.open(alert.fix.landing, opensAtOnce: true)
+        guard alert.fix.landing == .syncPendant else { return door.open(alert.fix.landing, isRepair: true) }
+        run(.fix) {
+            await capture.syncNow()
+            return capture.isPendantFull ? "Still full. Keep it near this iPhone, with Life open." : nil
         }
     }
 

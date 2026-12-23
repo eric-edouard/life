@@ -32,6 +32,8 @@ enum OutsideThread {
     case finishAtComputer(FinishStep)
     /// Over Settings' first screen: everything that waits for him, one step of setup, and when to be reminded of one.
     case settingsWaiting, setupStep(SetupStepOpening), putAway(PutAway)
+    /// Over Settings: the computer asked again, then what to check there.
+    case reachComputer
     /// Over AI usage: an account, a saved reset, a limit, a model (`AISheetView`).
     case aiSheet(AISheet)
     /// An exception or an instruction in his own words, read, changed or added.
@@ -90,8 +92,8 @@ enum OutsideThread {
     struct SetupStepOpening {
         /// `MacStep.id`.
         let id: String
-        /// His tap that led here already asked for its window.
-        let opensAtOnce: Bool
+        /// It worked before: said as a fix, never as a first setup.
+        var isRepair = false
     }
 
     /// "Remind me tomorrow", "in a week" or "never", of one thing that needs him.
@@ -147,7 +149,7 @@ extension OutsideThread: TabbedPage {
         switch self {
         case .file, .artifact, .pendant, .settings, .settingsPage, .settingDetail, .aiSheet, .ownWords, .settingsAsk,
             .privacySheet, .computerSleepNow, .computerBackup, .computerUpdates, .computerUnlock, .finishAtComputer,
-            .settingsWaiting, .setupStep, .putAway,
+            .settingsWaiting, .setupStep, .putAway, .reachComputer,
             .notificationWording, .textPart:
             false
         default: true
@@ -443,6 +445,7 @@ private struct ModalLevel: ViewModifier {
         case .computerUnlock: UnlockSheet { door.closeModal(from: level) }
         case .finishAtComputer(let step): FinishAtComputerSheet(step: step) { door.closeModal(from: level) }
         case .settingsWaiting: SettingsWaitingSheet { door.closeModal(from: level) }
+        case .reachComputer: ReachSheet { door.closeModal(from: level) }
         case .setupStep(let opening): SetupStepSheet(opening: opening) { door.closeModal(from: level) }
         case .aiSheet(let sheet): AISheetView(sheet: sheet) { door.closeModal(from: level) }
         case .ownWords(let own): OwnWordsSheet(own: own) { door.closeModal(from: level) }
@@ -480,7 +483,7 @@ private struct ModalLevel: ViewModifier {
         case .forward(let presentation):
             ForwardSheet(presentation: presentation) { door.closeModal(from: level) }
         case .ask, .matter, .profile, .file, .artifact, .archivedChats, .chatPage, .draftLanding, .agentWork, .pendant,
-            .settingsPage, .confirm, .filesPicker, .photos:
+            .settingsPage, .confirm, .putAway, .filesPicker, .photos:
             EmptyView()
         case .gallery: CatalogView { door.closeModal(from: level) }
         }

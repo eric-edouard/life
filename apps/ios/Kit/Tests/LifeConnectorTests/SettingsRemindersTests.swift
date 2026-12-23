@@ -65,19 +65,32 @@ private func at(_ day: Int, _ hour: Int, _ calendar: Calendar) throws -> Date {
     #expect(SettingsReminders(rawValue: "not ours") == nil)
 }
 
-@Test func puttingOneAwayBringsTheNextAndKeepsItsMark() {
-    let step = SetupStep(id: "power", name: "Never sleep", gain: "x", landing: .computerStep("power"), wayOut: nil)
-    let setup = SetupProgress(done: 2, left: [step])
+@Test func puttingOneAwayBringsTheNextWithItsMark() {
+    let setup = SetupProgress(
+        done: 2, left: [SetupStep(id: "power", name: "Never sleep", gain: "x", landing: .computerStep("power"))])
     var reminders = SettingsReminders()
     func needs(_ setup: SetupProgress? = nil) -> SettingsNeeds {
         SettingsNeeds(all: [.backupStopped, .pendantFull], setup: setup, reminders: reminders, now: .now)
     }
+    #expect(needs(setup).marked == .computer)
     reminders.putAway("backup", .tomorrow, now: .now)
-    #expect(needs(setup).alerts == [.pendantFull] && needs(setup).setup == setup)
-    #expect(needs(setup).marked == [.computer, .pendant] && needs(setup).away == ["Backup"])
+    #expect(needs(setup).alerts == [.pendantFull] && needs(setup).marked == .pendant && needs(setup).setup == setup)
     reminders.putAway("pendantFull", .never, now: .now)
     reminders.putAway(SettingsReminders.setup, .never, now: .now)
-    #expect(needs(setup).isEmpty && needs(setup).away == ["Backup", "Pendant", "Setup"])
-    // Setup done: nothing of it is away any more.
-    #expect(needs(SetupProgress(done: 3, left: [])).away == ["Backup", "Pendant"])
+    // Nothing to show, and still not settled.
+    #expect(needs(setup).isEmpty && !needs(setup).isSettled && needs(setup).marked == nil)
+    #expect(SettingsNeeds(all: [], setup: SetupProgress(done: 3, left: []), reminders: reminders, now: .now).isSettled)
+}
+
+@Test func aSolvedProblemEndsAWaitButNotANever() {
+    var reminders = SettingsReminders()
+    reminders.putAway("backup", .inAWeek, now: .now)
+    reminders.putAway("access", .never, now: .now)
+    reminders.putAway("pendantFull", .tomorrow, now: .now)
+    reminders.putAway("memoryAI", .tomorrow, now: .now)
+    // The pendant isn't here to say; Memory AI is still stopped.
+    reminders.forgetSolved(still: ["memoryAI"]) { $0 != "pendantFull" }
+    #expect(!reminders.isAway("backup", now: .now) && reminders.isAway("access", now: .now))
+    #expect(reminders.isAway("pendantFull", now: .now) && reminders.isAway("memoryAI", now: .now))
+    #expect(reminders.back("access", now: .now) == .distantFuture && reminders.back("backup", now: .now) == nil)
 }

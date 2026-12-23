@@ -73,7 +73,7 @@ struct BackupSheet: View {
             } else {
                 BackupHead(state: state) {
                     computer(state)
-                    RemindAgain(ids: ["backup"])
+                    RemindAgain(ids: ["backup"], about: "When backup stops")
                 }
             }
         }

@@ -43,6 +43,17 @@ public struct SettingsReminders: Hashable, Sendable {
         rests[id] = Rest(from: now, until: until)
     }
 
+    /// When it is asked again; nil when it isn't put away, `.distantFuture` for never.
+    public func back(_ id: String, now: Date) -> Date? {
+        isAway(id, now: now) ? rests[id]?.until ?? .distantFuture : nil
+    }
+
+    /// Tomorrow and a week end once it is solved, so the next time says so at once. Never holds.
+    /// - Parameter isKnown: whether what Life read now can tell of it.
+    public mutating func forgetSolved(still: Set<String>, isKnown: (String) -> Bool) {
+        rests = rests.filter { $0.value.until == nil || still.contains($0.key) || !isKnown($0.key) }
+    }
+
     public mutating func remindAgain(_ id: String) { rests[id] = nil }
 
     /// A clock set back before his tap shows it again, so no change of clock hides it for ever.
@@ -81,20 +92,18 @@ public struct SettingsNeeds: Hashable, Sendable {
     public let alerts: [SettingsAlert]
     /// Nil: nothing left, not read yet, or put away.
     public let setup: SetupProgress?
-    /// The things a red mark stands on, put away or not.
-    public let marked: Set<SettingsArea>
-    /// The names of what he put away and is still so.
-    public let away: [String]
+    /// Nothing is still so, put away or not: only then "All good".
+    public let isSettled: Bool
 
     public init(all: [SettingsAlert], setup: SetupProgress?, reminders: SettingsReminders, now: Date) {
         let left = setup.flatMap { $0.left.isEmpty ? nil : $0 }
         let isSetupAway = reminders.isAway(SettingsReminders.setup, now: now)
         alerts = all.filter { !reminders.isAway($0.id, now: now) }
         self.setup = isSetupAway ? nil : left
-        marked = Set(all.map(\.thing))
-        away =
-            all.filter { reminders.isAway($0.id, now: now) }.map(\.name) + (isSetupAway && left != nil ? ["Setup"] : [])
+        isSettled = all.isEmpty && left == nil
     }
 
     public var isEmpty: Bool { alerts.isEmpty && setup == nil }
+    /// The one thing with a red mark: what the card is about.
+    public var marked: SettingsArea? { alerts.first?.thing }
 }
