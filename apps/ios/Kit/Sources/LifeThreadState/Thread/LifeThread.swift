@@ -1181,9 +1181,9 @@ public final class LifeThread {
     /// The away-from-thread toast said this ask's end: leaving the thread again never repeats it.
     public func heyLifeEndWasToasted(_ id: UUID) { heyLifeEndToasted = id }
 
-    /// Life out of reach since `since` (`HeyLifeAsks.outOfReach`).
-    public func outOfReach(isOffline: Bool, since: Date, now: Date = .now) {
-        heyLife.outOfReach(isOffline: isOffline, since: since, now: now)
+    /// Life out of reach since `since`, last tried at `triedAt` (`HeyLifeAsks.outOfReach`).
+    public func outOfReach(isOffline: Bool, since: Date, triedAt: Date, now: Date = .now) {
+        heyLife.outOfReach(isOffline: isOffline, since: since, triedAt: triedAt, now: now)
     }
 
     /// What carried his words stopped while the newest ask listened (`HeyLifeAsks.interrupted`).

@@ -362,10 +362,10 @@ final class LifeStore {
     private var tapReads = 0
 
     /// Records an on-device "Hey Life" wake in both memory and AppGroup so tapping "Life is listening…" (even on cold launch)
-    /// opens straight to its live state. Life out of reach is left to the next reads (`recordConnection`): an earlier
-    /// one's failure says nothing of now.
+    /// opens straight to its live state. With no network path it says at once that Life will hear it once back.
     func noteSpokenWake(start: Date, end: Date) {
         thread.noteSpokenWake(start: start, end: end)
+        tellAskOutOfReach(triedAt: connection.asked)
         // Kept even out of reach: a delay, so a cold tap restores it and its entry still moves it on.
         if let endpoint = tokens.load()?.endpoint {
             ThreadNotificationCache.keepPendingWake(
@@ -684,9 +684,17 @@ final class LifeStore {
             lostSince = lost == nil ? nil : lostSince ?? asked
             noteReach()
         }
-        // Life out of reach a while (`HeyLifeAsks.outOfReachHolds`, each settled read checks) while a "Hey Life" ask
-        // waits on it: its words reach Life only once Life is back.
-        if isOutOfReach, let since = outOfReachSince { thread.outOfReach(isOffline: isOffline, since: since) }
+        tellAskOutOfReach(triedAt: connection.asked)
+    }
+
+    /// A "Hey Life" wake could not be posted: with Life out of reach already, it still is.
+    func wakeNotPosted() { tellAskOutOfReach(triedAt: now()) }
+
+    /// Life out of reach a while (`HeyLifeEnd.holds`) while a "Hey Life" ask waits on it: its words reach Life only once
+    /// Life is back. `triedAt`: the newest try; no network path is known without one.
+    private func tellAskOutOfReach(triedAt: Date) {
+        guard isOutOfReach, let since = outOfReachSince else { return }
+        thread.outOfReach(isOffline: isOffline, since: since, triedAt: hasPath ? triedAt : now())
     }
 
     /// The count of cards waiting on him, once a read says it.

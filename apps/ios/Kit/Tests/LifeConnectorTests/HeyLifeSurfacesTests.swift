@@ -262,36 +262,39 @@ private func opens(_ url: URL) -> ScreenLink? {
 }
 
 /// 23 Dec 2026: his computer restarted, came back, and a wake 33 s after the last failed read stopped listening at once.
-@Test func aFailureFromBeforeTheWakeNeverStopsItsListeningAtOnce() {
+@Test func aFailureFromBeforeTheWakeNeverStopsItsListening() {
     let before = t0.addingTimeInterval(-33)
-    let fails: [(HeyLifeEnd, (inout HeyLifeAsks, Date) -> Void)] = [
-        (.uploadFailed, { $0.uploadsFailing(sentThrough: nil, since: before, now: $1) }),
-        (.macNotAnswering, { $0.outOfReach(isOffline: false, since: before, now: $1) }),
-    ]
-    for (end, fail) in fails {
-        var asks = HeyLifeAsks()
-        asks.heard(wake(0), joinGap: 15)
-        fail(&asks, t0.addingTimeInterval(HeyLifeEnd.holds - 1))
-        #expect(asks.shown?.phase == .listening)
-        // Still failing that far into the ask: said.
-        fail(&asks, t0.addingTimeInterval(HeyLifeEnd.holds))
-        #expect(asks.shown?.phase == .ended(end))
-    }
+    var reach = HeyLifeAsks()
+    reach.heard(wake(0), joinGap: 15)
+    // However late it is asked about, a try from before the wake says nothing of it.
+    reach.outOfReach(isOffline: false, since: before, triedAt: before, now: t0.addingTimeInterval(25))
+    #expect(reach.shown?.phase == .listening)
+    // Tried again since, and still out of reach: said at once.
+    reach.outOfReach(
+        isOffline: false, since: before, triedAt: t0.addingTimeInterval(2), now: t0.addingTimeInterval(2))
+    #expect(reach.shown?.phase == .ended(.macNotAnswering))
+
+    var uploads = HeyLifeAsks()
+    uploads.heard(wake(0), joinGap: 15)
+    uploads.uploadsFailing(sentThrough: nil, since: before, now: t0.addingTimeInterval(HeyLifeEnd.holds - 1))
+    #expect(uploads.shown?.phase == .listening)
+    uploads.uploadsFailing(sentThrough: nil, since: before, now: t0.addingTimeInterval(HeyLifeEnd.holds))
+    #expect(uploads.shown?.phase == .ended(.uploadFailed))
 }
 
 @Test func lifeOutOfReachEndsAnAskOnlyOnceItLasted() {
     var asks = HeyLifeAsks()
     asks.heard(wake(0), joinGap: 15)
     let since = t0.addingTimeInterval(3)
-    asks.outOfReach(isOffline: false, since: since, now: since)
-    asks.outOfReach(isOffline: false, since: since, now: since.addingTimeInterval(HeyLifeEnd.holds - 1))
+    asks.outOfReach(isOffline: false, since: since, triedAt: since, now: since)
+    asks.outOfReach(isOffline: false, since: since, triedAt: since, now: since.addingTimeInterval(HeyLifeEnd.holds - 1))
     #expect(asks.shown?.phase == .listening)
-    asks.outOfReach(isOffline: false, since: since, now: since.addingTimeInterval(HeyLifeEnd.holds))
+    asks.outOfReach(isOffline: false, since: since, triedAt: since, now: since.addingTimeInterval(HeyLifeEnd.holds))
     #expect(asks.shown?.phase == .ended(.macNotAnswering))
 
     var offline = HeyLifeAsks()
     offline.heard(wake(0), joinGap: 15)
-    offline.outOfReach(isOffline: true, since: since, now: since.addingTimeInterval(60))
+    offline.outOfReach(isOffline: true, since: since, triedAt: since, now: since.addingTimeInterval(60))
     #expect(offline.shown?.phase == .ended(.offline))
 }
 

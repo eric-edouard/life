@@ -780,16 +780,11 @@ public struct HeyLifeAsks: Equatable, Sendable {
         rebuildProjected()
     }
 
-    /// Whether a failure going on `since` has lasted `HeyLifeEnd.holds` into the newest ask. One from before its wake
-    /// counts from the wake: nothing may have been tried since, and his computer may be back.
-    private func isDelaying(since: Date, now: Date) -> Bool {
-        let wake = tracked.last?.wakes.last?.start ?? since
-        return now.timeIntervalSince(max(since, wake)) >= HeyLifeEnd.holds
-    }
-
-    /// The phone's uploads have failed `since` (`now`), sent only before `sentThrough`.
+    /// The phone's uploads have failed `since` (`now`), sent only before `sentThrough`. A failure from before the newest
+    /// wake counts from that wake: it may not have been retried since.
     public mutating func uploadsFailing(sentThrough: Date?, since: Date, now: Date) {
-        guard isDelaying(since: since, now: now), let last = tracked.indices.last,
+        guard let last = tracked.indices.last, let wake = tracked[last].wakes.last,
+            now.timeIntervalSince(max(since, wake.start)) >= HeyLifeEnd.holds,
             var active = tracked[last].active, active.kind == .listening || active.kind == .transcribing,
             (sentThrough ?? .distantPast) < tracked[last].joinsUntil
         else { return }
@@ -800,9 +795,12 @@ public struct HeyLifeAsks: Equatable, Sendable {
         rebuildProjected()
     }
 
-    /// Life has been out of reach `since` (`now`).
-    public mutating func outOfReach(isOffline: Bool, since: Date, now: Date) {
-        guard isDelaying(since: since, now: now) else { return }
+    /// Life has been out of reach `since` (`now`), as last tried at `triedAt`: a try from before the newest wake says
+    /// nothing of it, as his computer may be back.
+    public mutating func outOfReach(isOffline: Bool, since: Date, triedAt: Date, now: Date) {
+        guard now.timeIntervalSince(since) >= HeyLifeEnd.holds,
+            let wake = tracked.last?.wakes.last, triedAt >= wake.start
+        else { return }
         ended(isOffline ? .offline : .macNotAnswering)
     }
 

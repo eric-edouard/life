@@ -315,7 +315,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                 }
                 let ask = self.heyLifeOutside.ask(holding: start)
                 sync.wakeTriggered(
-                    source: source, start: start, end: end, ask: ask?.id, hasActivity: ask?.isShowing ?? false
+                    source: source, start: start, end: end, ask: ask?.id, hasActivity: ask?.isShowing ?? false,
+                    notPosted: { [weak self] in self?.life.wakeNotPosted() }
                 ) {
                     [weak self] reason in
                     self?.life.thread.endSpokenWake(reason, wakeStart: start)

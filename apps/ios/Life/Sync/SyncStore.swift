@@ -165,9 +165,10 @@ final class SyncStore {
     /// `ended`: no ask comes of this wake, as the voice server says: it turned the mark down (Hey Life is off on the
     /// Mac, `wakeRefused`), or its words wait on something only he can change (`transcriptionOff`).
     /// `ask`: the phone's ask this wake opened or joined; `hasActivity`: its Live Activity shows already, so the Mac
-    /// starts none by push.
+    /// starts none by push. `notPosted`: the post failed.
     func wakeTriggered(
         source: String, start: Date, end: Date, ask: UUID?, hasActivity: Bool,
+        notPosted: @escaping @MainActor () -> Void,
         ended: @escaping @MainActor (HeyLifeEnd) -> Void
     ) {
         guard feed.switches?.heyLife == true else { return }
@@ -186,6 +187,11 @@ final class SyncStore {
         } else {
             run(preempting: true)
         }
+        // Uploads still failing once that held (`HeyLifeAsks.uploadsFailing`) are said even if no page comes by then.
+        Task {
+            try? await Task.sleep(for: .seconds(HeyLifeEnd.holds))
+            run(audio: false)
+        }
         if let client {
             Task {
                 let isAccepted: Bool
@@ -194,6 +200,7 @@ final class SyncStore {
                         source: source, start: start, end: end, ask: ask, hasActivity: hasActivity)
                 } catch {
                     appEvent("wake.post_failed", ["error": "\(error)"])
+                    notPosted()
                     run(audio: false)
                     return
                 }
