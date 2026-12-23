@@ -262,8 +262,8 @@ any caller; the pairing
 QR carries the Mac's id; the iPhone dials with one key per process role, derived from one secret kept in its Keychain
 group, and asks to use the local network so the path can go direct; the Android app dials with one key, from a secret
 sealed by a key of Android's Keystore), the web address (`host/http/web-address.ts`: the
-web relay, by its pinned id alone, on `life/web/1` to the TLS port and `life/acme/1` for Let's Encrypt's token), his
-tailnet, optionally a tunnel he controls.
+web relay, by its pinned id alone, on `life/web/1` to the TLS port and `life/acme/1` for Let's Encrypt's token),
+optionally a tunnel he controls.
 
 The embedded T3 server (`apps/server/src/agent-service/runtimes/t3/t3-server.ts`), when the agent service launches it, listens on
 `127.0.0.1` only, at the port after the web address's (`EMBEDDED_T3_PORT`), never a public or LAN address, Tailnet or

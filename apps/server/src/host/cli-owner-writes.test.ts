@@ -41,7 +41,6 @@ test("settings-setup-cli-owner-gates: the CLI refuses owner writes by agents bef
   const cases = [
     ["change-directory-entry", "{}"],
     ["ai", "claude"],
-    ["connect"],
     ["voice", "sign-in-chatgpt"],
     ["voice", "owner-confirm", "{}"],
     ["sign-in", "claude"],
