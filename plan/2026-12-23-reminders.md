@@ -81,7 +81,7 @@ Each answer belongs to its own message, so three waiting reminders never mix. A 
 
 **Limits to respect, not to invent:** iOS keeps 64 waiting notifications per app and repeats at most once a minute; one repeating reminder counts as one. A cancel sent to the phone is best effort, so one already done can still ring.
 
-**Apple Reminders stays his list, not Life's alarm clock.** "Put it on my list" goes there, "remind me" stays in Life.
+**Everything works with no reminders app** (the owner, 23 Dec: "a lot of people don't use the reminders app"). "Remind me" always stays in Life. A thing to do with no moment ("I need tape") is kept in Life too: it comes up when it's useful, and "what's waiting on me?" lists it. Apple Reminders and Google Tasks are an optional connection for those who already use one: never needed, never suggested as the answer, used only when he names it or has connected it and says "my list".
 
 **Not built:** categories, priority levels, a reminders page, streaks, T3's scheduled tasks (they know only time, and Life has one dispatcher), a copy of each reminder in Apple Reminders.
 
@@ -96,6 +96,7 @@ The three holes of quiet attention come first. Designs run in parallel and he pi
 ## Done when
 
 - Eight real sentences work end to end on his phone: once, daily, every minute, a place, a person, "once a month at a good moment", something with a deadline, something benign.
+- All of it works on an install with no to-do list connected.
 - A reminder rings on time with the computer off.
 - One that is already done doesn't ring when the phone can be reached.
 - Three waiting at once: each answered from its notification, none mixed up.
@@ -109,5 +110,5 @@ The three holes of quiet attention come first. Designs run in parallel and he pi
 
 ## His call
 
-- "Remind me" goes to Life instead of Apple Reminders. Recommended: yes.
-- The designs.
+- "Remind me" stays in Life, not Apple Reminders: settled, 23 Dec.
+- The designs: open.
