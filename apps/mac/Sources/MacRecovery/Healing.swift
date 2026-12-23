@@ -23,7 +23,7 @@ extension Transaction {
     private static func setAsideBroken(_ file: URL) {
         do {
             let bytes = try Data(contentsOf: file)
-            do { _ = try JSONDecoder().decode(Self.self, from: bytes) } catch { setAside(file) }
+            do { _ = try HelperRead.decode(Self.self, from: bytes) } catch { setAside(file) }
         } catch { HelperRead.log(error) }
     }
 
