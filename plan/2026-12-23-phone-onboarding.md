@@ -44,7 +44,7 @@ computer's setup ran: it reads what is true now.
 | Backup set up, or turned off | `backup` | Gone in both cases |
 | Messaging apps | one state each, below | See the next table |
 | No pendant (another phone said so) | `pendant` skipped | No pendant page |
-| Pendant paired to another phone | `pendant` done | This phone asks "Use it on this iPhone?" only from the Pendant screen |
+| Pendant paired to another phone | `pendant` done, none on this phone | The page is offered, with Later: on a new iPhone the pendant would otherwise stop being heard, with nothing saying so |
 | Voice known, speech into words | `owner_voice`, `transcription`, now listed without a pendant too | Hey Life starts at the first thing missing |
 | Away from home | `reach` | Not in the walk: Settings' card offers it. A phone far from the computer is told why there |
 

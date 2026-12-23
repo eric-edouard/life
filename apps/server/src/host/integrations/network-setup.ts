@@ -30,9 +30,6 @@ export interface NetworkSetupFacts {
   takesOwnKeys: boolean;
 }
 
-const signInOf = (hasMessages: boolean): NetworkSetup =>
-  hasMessages ? "sign_in_again" : "finish";
-
 /** The next thing to do for a messaging app; undefined when nothing can be offered for it. Pure. */
 export function networkSetupOf({
   check,
@@ -41,8 +38,11 @@ export function networkSetupOf({
   isOn,
   takesOwnKeys,
 }: NetworkSetupFacts): NetworkSetup | undefined {
-  const isTouched = check?.signedIn === true || hasMessages;
-  if (!isOn && isTouched) {
+  // A device of its own has a check only while it is linked: without one, its messages are an import.
+  if (isLinkedDevice && check === undefined) {
+    return "offered";
+  }
+  if (!isOn && (check?.signedIn === true || hasMessages)) {
     return "off";
   }
   if (check?.signedIn === true) {
@@ -51,20 +51,12 @@ export function networkSetupOf({
   if (check?.needsKeys === true) {
     return "needs_keys";
   }
-  if (isLinkedDevice) {
-    if (!isOn) {
-      return "offered";
-    }
-    return check === undefined || check.needsSignIn === true
-      ? signInOf(check !== undefined)
-      : "unknown";
-  }
-  if (check?.needsSignIn === true && check.isAdded === true) {
-    return signInOf(hasMessages);
-  }
   // Checked and neither linked nor signed out: the check itself failed.
   if (check !== undefined && check.needsSignIn !== true) {
     return "unknown";
+  }
+  if (check !== undefined && (isLinkedDevice || check.isAdded === true)) {
+    return isLinkedDevice || hasMessages ? "sign_in_again" : "finish";
   }
   return takesOwnKeys ? undefined : "offered";
 }

@@ -1,12 +1,18 @@
 import { describe, expect, it, spyOn, test } from "bun:test";
-import { rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { forgetCached } from "../../core/cached";
 import { Engine } from "../../core/engine";
 import { writeJson } from "../../core/files";
 import { appHere, SOURCES } from "../../memory/units/sources";
 import { providerOf } from "../../models/llm";
+import { writeCopierCheckpoint } from "../../sources/archive/archive-checkpoints";
 import { archiveCheckpointPath } from "../../sources/archive/archived";
+import { hasCopiedGmail } from "../../sources/mail/gmail-copy";
+import { hasCopiedNotes } from "../../sources/notes/notes-copy";
+import { hasCopiedPhone } from "../../sources/phone/phone-copy";
 import type {
   Descriptor,
   Holding,
@@ -31,6 +37,7 @@ import {
   isHiddenInSetupOf,
   networkIntegrationsOf,
   offHoldingsOf,
+  pickedAloneOf,
   requirementsOf,
   sourceIntegrationsOf,
   uncopiedSourcesOf,
@@ -55,6 +62,7 @@ const reads = (over: Partial<IntegrationReads> = {}): IntegrationReads => ({
   storeAbsent: new Map(),
   t: Date.parse("2026-11-28T09:00:00.000Z"),
   turn: { ok: true, value: null },
+  uncopied: new Set(),
   ...over,
 });
 
@@ -828,23 +836,20 @@ test("mac-status-integrations-decodes: `/status/integrations` rows as Life.app d
 });
 
 test("setup-counts-first-copy: a source just turned on is still to be counted, never priced as empty", () => {
-  const notes = { ...sourceOf("notes"), name: "notes" as const };
-  const names = (over: Partial<IntegrationReads>, d: Descriptor = notes) =>
+  const since = new Map<string, number>();
+  const uncopied = (over: Partial<IntegrationReads>, name = "notes") =>
     uncopiedSourcesOf(
-      [d],
-      reads({
-        fullDiskAccess: "done",
-        missing: new Map([[d.name as string, "not archived yet"]]),
-        ...over,
-      })
+      [sourceOf(name)],
+      reads({ fullDiskAccess: "done", uncopied: new Set([name]), ...over }),
+      since
     );
-  expect(names({})).toEqual(["notes"]);
-  // Copied, not allowed, its app absent or its copy failing: nothing more is coming, so no price waits for it.
-  expect(names({ missing: new Map([["notes", undefined]]) })).toEqual([]);
-  expect(names({ fullDiskAccess: "missing" })).toEqual([]);
-  expect(names({ storeAbsent: new Map([["notes", true]]) })).toEqual([]);
+  const { t } = reads({});
+  expect(uncopied({})).toEqual(["notes"]);
+  // Copied, not allowed or its copy failing: nothing more is coming, so no price waits for it.
+  expect(uncopied({ uncopied: new Set() })).toEqual([]);
+  expect(uncopied({ fullDiskAccess: "missing" })).toEqual([]);
   expect(
-    names({
+    uncopied({
       failingStores: new Map([
         [
           "notes",
@@ -859,9 +864,49 @@ test("setup-counts-first-copy: a source just turned on is still to be counted, n
     })
   ).toEqual([]);
   // A messaging app waits on its own sign-in.
-  expect(
-    names({ missing: new Map([["telegram", "x"]]) }, sourceOf("telegram"))
-  ).toEqual([]);
+  expect(uncopied({}, "telegram")).toEqual([]);
+  // A copy that never ends holds the ranges back three minutes from when it could start, then no more.
+  expect(uncopied({ t })).toEqual(["notes"]);
+  expect(uncopied({ t: t + 2 * 60_000 })).toEqual(["notes"]);
+  expect(uncopied({ t: t + 3 * 60_000 })).toEqual([]);
+  expect(uncopied({ t: t + 60 * 60_000 })).toEqual([]);
+});
+
+test("setup-counts-first-copy-records: each copier's own record says when its first copy is done", () => {
+  const dir = mkdtempSync(join(tmpdir(), "first-copy-"));
+  expect(hasCopiedNotes(join(dir, "none"), dir)).toBe(true);
+  writeFileSync(join(dir, "NoteStore.sqlite"), "");
+  expect(hasCopiedNotes(dir, dir)).toBe(false);
+  // A first slice is archived, more is to come: no stamp yet.
+  writeCopierCheckpoint("notes", dir, { fresh: 0 });
+  expect(hasCopiedNotes(dir, dir)).toBe(false);
+  writeCopierCheckpoint("notes", dir, { fresh: 0, stamp: "a" });
+  expect(hasCopiedNotes(dir, dir)).toBe(true);
+  expect(hasCopiedPhone(dir)).toBe(false);
+  writeCopierCheckpoint("phone", dir, { fresh: 100 });
+  expect(hasCopiedPhone(dir)).toBe(false);
+  writeCopierCheckpoint("phone", dir, { fresh: 140, stamp: "b" });
+  expect(hasCopiedPhone(dir)).toBe(true);
+  const gmail = join(dir, "gmail.json");
+  expect(hasCopiedGmail(gmail)).toBe(false);
+  writeFileSync(
+    gmail,
+    JSON.stringify({ "ana@example.test": { firstPassDone: false } })
+  );
+  expect(hasCopiedGmail(gmail)).toBe(false);
+  writeFileSync(
+    gmail,
+    JSON.stringify({ "ana@example.test": { firstPassDone: true } })
+  );
+  expect(hasCopiedGmail(gmail)).toBe(true);
+});
+
+test("setup-keeps-the-pick-while-counting: a day picked stays picked while a new source is counted", () => {
+  expect(pickedAloneOf("2026-01-01")).toEqual({
+    choices: [],
+    picked: "2026-01-01",
+  });
+  expect(pickedAloneOf(undefined)).toBeUndefined();
 });
 
 test("network-setup-served: each messaging row says what its setup asks next, and only where it can be linked", () => {
