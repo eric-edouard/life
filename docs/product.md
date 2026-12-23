@@ -515,7 +515,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   In the phone's setup a network not added yet is added on his tap (`canAddFromPhone`). Only Telegram’s keys (in a build without Life's registration) and, on this
   page, installing a bridge appear as computer setup, below the network controls.
   An optional network never marks the whole Messaging section as needing a computer.
-- An agent's chat-draft card notifies as "Draft for Mai is ready", every bubble whole in its body and its expanded view,
+- An agent's chat-draft card notifies as "Draft for Mai is ready" with its network's name ("WhatsApp"), every bubble whole in its body and its expanded view,
   never a chat strip, with its recipient's picture only when Life knows exactly who it goes to and the phone already
   holds it (never a guess or a group). None shows while that chat is in front of him. Its actions are Send, Edit… (opens the chat) and Later; no Send on a card that asks who it goes to or whose draft is being redone. Send reads the draft again
   first and sends nothing if it changed ("That draft changed. Open the chat"); "Mai wrote since" stops it as Life words
@@ -597,7 +597,11 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   The paired iPhone applies the wording after reading settings. Requests keep their actual question or draft.
   A custom draft title follows the recipient’s name. Requests without previews have separate fallback wording. If iOS skips the extension, the generic Apple alert still appears.
 - A spoken ask has one notification: "heard" at once, then the answer, or what went wrong, in its place (his "Replace with
-  answer", 17 Dec 2026). A tap on an exact alert opens the message it matched. "Open in Calendar" on an appointment Life
+  answer", 17 Dec 2026). Held open, the answer is whole and drawn as in the chat: its Markdown, a place (a tap opens Apple
+  Maps), a phrase, people's names, a visual as its words, a question with its answers to read. Cards, pictures and settings are one
+  line that opens Life. A very long answer is cut at a paragraph and says "The rest is in Life.", its question kept. Once
+  answered or failed it offers Reply, never Stop, even when the phone couldn't read the answer in time. Deleting the exchange
+  takes its notification off his phones, and those of the asks it answered too. A tap on an exact alert opens the message it matched. "Open in Calendar" on an appointment Life
   can't read says why and offers to open Calendar.
 - What waits on him (the owner, 23 Dec 2026). No page lists it: each thing reaches him where it belongs, and "what's
   waiting on me?" always gives the whole list.

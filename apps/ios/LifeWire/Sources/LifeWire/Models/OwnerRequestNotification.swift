@@ -134,7 +134,8 @@ public struct OwnerRequestNotification: Sendable, Equatable {
         let thread = requestForOwner.matter?.id ?? "life-requests-for-owner"
         if let draft = requestForOwner.draft, case let words = DraftReadyNotification.words(of: draft), !words.isEmpty {
             return Self(
-                title: DraftReadyNotification.title(to: draft.to), subtitle: "",
+                title: DraftReadyNotification.title(to: draft.to),
+                subtitle: draft.channel.map(NetworkName.name) ?? "",
                 body: DraftReadyNotification.body(words),
                 thread: thread, card: card, category: category,
                 draftReady: .init(

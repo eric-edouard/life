@@ -41,7 +41,10 @@ import { tick } from "../agent-service-cycle";
 import { register } from "../assignments/assignment-writes";
 import type { AgentService } from "../store/agent-service-writes";
 import { openAgentServiceStore } from "../store/agent-service-writes";
-import { readUnsentThreadPushes } from "../store/thread-push-queue";
+import {
+  readOwedRemovals,
+  readUnsentThreadPushes,
+} from "../store/thread-push-queue";
 import { blankThreadEntries } from "../store/thread-writes";
 import {
   advance,
@@ -758,6 +761,10 @@ test("one whose ring he deleted ends once it stops mattering", () => {
   });
   expect(ringsIn(agentService, id, 5)).toBe(1);
   blankThreadEntries(db, [rings(db)[0]?.id ?? 0], [], clock().toISOString());
+  // Its notification goes by the reminder's own id, the one it rang under.
+  expect(readOwedRemovals(db).map((r) => r.pushId)).toContain(
+    reminderPushIdOf(id)
+  );
   ringsIn(agentService, id, 12);
   expect(reminderById(db, id)?.state).toBe("done");
 });
@@ -1504,7 +1511,12 @@ test("once an answer, a change or a deletion stands, the silent push has every i
     { ...request, confirm: "confirm" in preview ? preview.confirm : "" },
     deletionThreadReads
   );
-  expect(await toldBy(() => ringDueReminders({ db }))).toEqual([removal]);
+  expect(
+    await toldBy(() => {
+      ringDueReminders({ db });
+      startThreadPushRetries(db);
+    })
+  ).toEqual([removal]);
   db.close();
 });
 

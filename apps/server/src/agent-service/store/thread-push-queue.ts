@@ -8,12 +8,21 @@ import { saveCursor } from "./agent-service-writes";
 // the two loses none, then sent from the tick (`main-session/thread-pushes.ts`) until delivered or a day old.
 
 const UNSENT_THREAD_PUSHES_CURSOR = "spoken-ask-unsent-pushes";
+const OWED_REMOVALS_CURSOR = "thread-owed-removals";
 /** An outcome push still unsent this long after settling is no longer news: the thread still holds it. */
 export const UNSENT_THREAD_PUSH_FOR_MS: number = DAY;
 const THREAD_PUSH_RETRY_BASE_MS: number = MIN;
 const THREAD_PUSH_RETRY_CAP_MINUTES = 15;
 const THREAD_PUSH_RETRY_CAP_MS: number = THREAD_PUSH_RETRY_CAP_MINUTES * MIN;
 const BACKOFF_BASE = 2;
+
+/** A notification of what he deleted, still to be taken off his phones: its opaque push id. */
+export interface OwedRemoval {
+  at: string;
+  attempts: number;
+  nextAt: string;
+  pushId: string;
+}
 
 export interface UnsentThreadPush {
   at: string;
@@ -41,25 +50,44 @@ const isUnsentThreadPush = (value: unknown): value is UnsentThreadPush => {
   );
 };
 
+const isOwedRemoval = (value: unknown): value is OwedRemoval =>
+  typeof value === "object" &&
+  value !== null &&
+  "at" in value &&
+  typeof value.at === "string" &&
+  "attempts" in value &&
+  typeof value.attempts === "number" &&
+  "nextAt" in value &&
+  typeof value.nextAt === "string" &&
+  "pushId" in value &&
+  typeof value.pushId === "string";
+
 export const retryBackoffMs = (attempts: number): number =>
   Math.min(
     THREAD_PUSH_RETRY_BASE_MS * BACKOFF_BASE ** Math.max(0, attempts - 1),
     THREAD_PUSH_RETRY_CAP_MS
   );
 
-/** The outcome pushes still owed, oldest first. */
-export const readUnsentThreadPushes = (db: Database): UnsentThreadPush[] => {
-  const raw: unknown = readCursor(db, UNSENT_THREAD_PUSHES_CURSOR);
+const readOwed = <T>(
+  db: Database,
+  cursor: string,
+  isItem: (value: unknown) => value is T
+): T[] => {
+  const raw: unknown = readCursor(db, cursor);
   if (typeof raw !== "string" || raw.length === 0) {
     return [];
   }
   try {
     const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter(isUnsentThreadPush) : [];
+    return Array.isArray(parsed) ? parsed.filter(isItem) : [];
   } catch {
     return [];
   }
 };
+
+/** The outcome pushes still owed, oldest first. */
+export const readUnsentThreadPushes = (db: Database): UnsentThreadPush[] =>
+  readOwed(db, UNSENT_THREAD_PUSHES_CURSOR, isUnsentThreadPush);
 
 const saveUnsentThreadPushes = (
   db: Database,
@@ -101,3 +129,63 @@ export const oweThreadPush = (
     { at, attempts: 0, entryId, kind, nextAt: at },
   ]);
 };
+
+/** The notifications of what he deleted still to be taken off his phones, oldest first. */
+export const readOwedRemovals = (db: Database): OwedRemoval[] =>
+  readOwed(db, OWED_REMOVALS_CURSOR, isOwedRemoval);
+
+const saveOwedRemovals = (
+  db: Database,
+  items: readonly OwedRemoval[]
+): void => {
+  saveCursor(
+    db,
+    OWED_REMOVALS_CURSOR,
+    items.length > 0 ? JSON.stringify(items) : ""
+  );
+};
+
+/** Owes these notifications their removal, due now: called in the transaction that blanks what they show. */
+export const oweRemovals = (
+  db: Database,
+  pushIds: readonly string[],
+  at: string
+): void => {
+  if (pushIds.length > 0) {
+    const ids = new Set(pushIds);
+    saveOwedRemovals(db, [
+      ...readOwedRemovals(db).filter((r) => !ids.has(r.pushId)),
+      ...[...ids].map((pushId) => ({ at, attempts: 0, nextAt: at, pushId })),
+    ]);
+  }
+};
+
+/** What came of sending `sent`: the `failed` ones wait for their next try, for a day. One owed again meanwhile is kept. */
+export const settleOwedRemovals = (
+  db: Database,
+  sent: readonly OwedRemoval[],
+  failed: readonly string[],
+  now: Date
+): void =>
+  saveOwedRemovals(
+    db,
+    readOwedRemovals(db).flatMap((r) => {
+      if (!sent.some((s) => s.pushId === r.pushId && s.at === r.at)) {
+        return [r];
+      }
+      const attempts = r.attempts + 1;
+      const isOver =
+        now.getTime() - Date.parse(r.at) >= UNSENT_THREAD_PUSH_FOR_MS;
+      return failed.includes(r.pushId) && !isOver
+        ? [
+            {
+              ...r,
+              attempts,
+              nextAt: new Date(
+                now.getTime() + retryBackoffMs(attempts)
+              ).toISOString(),
+            },
+          ]
+        : [];
+    })
+  );

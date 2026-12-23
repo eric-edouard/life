@@ -1,9 +1,20 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  setSystemTime,
+  spyOn,
+  test,
+} from "bun:test";
 import { rmSync } from "node:fs";
 import { dirname } from "node:path";
 
 import { readPromptSuggestion } from "../../agent-service-reads/prompt-suggestion-read";
-import { quietLineOf } from "../../agent-service-reads/thread-reads";
+import {
+  quietLineOf,
+  threadPushIdOf,
+} from "../../agent-service-reads/thread-reads";
 import { appendJsonl } from "../../core/jsonl";
 import {
   AGENT_SERVICE_PROMPT_SUGGESTION,
@@ -20,6 +31,7 @@ import {
   instructionsNow,
 } from "../../memory/matters/instructions";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
+import * as push from "../../phone-push/voice-server-push";
 import { Correction } from "../../records/correction";
 import {
   conversation,
@@ -32,8 +44,10 @@ import { apply } from "../../voice-server/voice-server-feed";
 import { openStore, WATCH } from "../../voice-server/voice-store";
 import { turnRef } from "../../voice-server/voice-turns";
 import { openAgentServiceStore } from "../store/agent-service-writes";
+import { readOwedRemovals } from "../store/thread-push-queue";
 import {
   askedOf,
+  flush,
   on,
   seeding,
   setup,
@@ -41,6 +55,7 @@ import {
 } from "../test-support/test-agent-service";
 import { applyThreadDeletions, askAssignment } from "./main-questions";
 import { blankDeletedThreadEntries } from "./thread-deletions";
+import { startThreadPushRetries } from "./thread-pushes";
 
 // His deletion reaches the Life thread's entries, agents' quiet lines and his instructions (v4.1, bundle J): the preview lists them, the
 // record names them, the agent service blanks the entries on its tick and an answer never writes back onto one. Made-up words.
@@ -430,4 +445,104 @@ test("historical-deletions-keep-fresh-suggestion: unrelated prompt suggestion su
     rmSync(AGENT_SERVICE_PROMPT_SUGGESTION, { force: true });
     agentService.close();
   }
+});
+
+/** Regression case `deleted-answer-left-its-notification`: his iPhone kept the words he had deleted, held open. */
+describe("a deletion takes its notification off his phones", () => {
+  const seeded = () => {
+    const db = openAgentServiceStore(AGENT_SERVICE_STORE);
+    const entry = (id: number, turn: string, answer: string) =>
+      seeding(db).run(
+        "insert into thread_entry (id, asked_at, answered_at, words, answer, turn_id, refs) values (?, ?, ?, 'Which boat?', ?, ?, '[]')",
+        [id, AT, AT, answer, turn]
+      );
+    // 2 was answered inside 1's reply; 3 stands on its own.
+    entry(1, "turn-a", "The blue one, at noon.");
+    entry(2, "turn-a", "");
+    entry(3, "turn-b", "Nothing new.");
+    return db;
+  };
+  const removed = (...ids: number[]): Parameters<typeof push.notifyPhone> => [
+    { kind: "requestsForOwner.removed", removed: ids.map(threadPushIdOf) },
+  ];
+
+  test("with every ask its answer was shared with, once the blanking is committed", async () => {
+    const db = seeded();
+    const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
+    try {
+      deleted(["thread:1"]);
+      blankDeletedThreadEntries(db);
+      expect(pushes).not.toHaveBeenCalled();
+      startThreadPushRetries(db);
+      await flush();
+      expect(pushes.mock.calls).toEqual([removed(1, 2)]);
+      // Sent once: the deletion stays on record, the next ticks owe nothing.
+      blankDeletedThreadEntries(db);
+      startThreadPushRetries(db);
+      await flush();
+      expect(pushes).toHaveBeenCalledTimes(1);
+    } finally {
+      pushes.mockRestore();
+      db.close();
+    }
+  });
+
+  test("an ask answered in another's reply takes only its own", () => {
+    const db = seeded();
+    try {
+      deleted(["thread:2"]);
+      blankDeletedThreadEntries(db);
+      expect(readOwedRemovals(db).map((r) => r.pushId)).toEqual([
+        threadPushIdOf(2),
+      ]);
+    } finally {
+      db.close();
+    }
+  });
+
+  test("a blanking rolled back with its caller's write sends nothing", async () => {
+    const db = seeded();
+    const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
+    try {
+      deleted(["thread:1"]);
+      expect(() =>
+        db.transaction(() => {
+          blankDeletedThreadEntries(db);
+          throw new Error("the answer was not kept");
+        })()
+      ).toThrow("not kept");
+      startThreadPushRetries(db);
+      await flush();
+      expect(pushes).not.toHaveBeenCalled();
+    } finally {
+      pushes.mockRestore();
+      db.close();
+    }
+  });
+
+  test("a push that failed is sent again a minute later, for a day", async () => {
+    const db = seeded();
+    const pushes = spyOn(push, "notifyPhone").mockResolvedValue(false);
+    const tickAt = async (iso: string) => {
+      setSystemTime(new Date(iso));
+      startThreadPushRetries(db);
+      await flush();
+    };
+    try {
+      setSystemTime(new Date("2026-10-14T10:00:00Z"));
+      deleted(["thread:3"]);
+      blankDeletedThreadEntries(db);
+      await tickAt("2026-10-14T10:00:01Z");
+      await tickAt("2026-10-14T10:00:30Z");
+      expect(pushes).toHaveBeenCalledTimes(1);
+      await tickAt("2026-10-14T10:01:02Z");
+      expect(pushes.mock.calls).toEqual([removed(3), removed(3)]);
+      await tickAt("2026-10-15T10:00:01Z");
+      expect(readOwedRemovals(db)).toEqual([]);
+    } finally {
+      setSystemTime();
+      pushes.mockRestore();
+      db.close();
+    }
+  });
 });

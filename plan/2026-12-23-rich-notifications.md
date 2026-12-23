@@ -1,9 +1,9 @@
-# Rich notifications [READY]
+# Rich notifications [IMPLEMENTING]
 
 Created: 2026-12-23
-Updated: 2026-12-23, after an independent review and its re-check
+Updated: 2026-12-23, PR 1 built on main after #5189, #5195 and prompt v33
 Branch: `thread/rich-notifications`
-PRs: none yet. Done first, on its own: an open notification answers only the card it shows (`thread/shown-card-only`)
+PRs: none yet. Done first, on its own: an open notification answers only the card it shows (#5189)
 
 **Goal (the owner, 23 Dec 2026):** "are they really rich of like the different options … a nice custom UI based on the type of notifications … properly unhobbled? … agents know that they can also like send rich notifications … if the user is not on their phone".
 
@@ -47,17 +47,18 @@ PRs: none yet. Done first, on its own: an open notification answers only the car
 
 ## PR 1: an answer drawn as in the chat
 
-- **Kept on the notification.** `Service` puts the answer in `userInfo`, as cards already do. The app group's copy lasts 10 minutes (`Wire/ThreadNotificationCache.swift`), too short. Over 8 KB it is cut at a paragraph; a question block is always kept whole.
+- **Kept on the notification.** `Service` puts the answer in `userInfo`, as cards already do. The app group's copy lasts 10 minutes (`Wire/ThreadNotificationCache.swift`), too short. Over 8,000 bytes it is cut at a paragraph and says "The rest is in Life."; a question block is always kept whole. A visual is kept as its `fallback` words, before measuring: its page alone can be 64 KB.
 - **The holder's id is kept too.** When an ask was answered inside another's reply, the words come from that other entry (`Wire/ThreadNotification.swift:104`), but the notification keeps only its own ask's id. It keeps both from this PR on: deletion needs the holder's now, the question's buttons later.
-- **Drawn** by `Content`, for `life.thread.ended` only: `AnswerPart.parts` with `MarkdownView(isAnswer: true)`, the chat's own text, scrolling past 520 pt as cards do. Without a kept answer: title and text as today.
-- **Blocks:** `place` as in the chat (`PlaceBlock` moves to `LifeUI`). `phrase` as its two lines, without the voice. `visual` as its `fallback` words. `which_person` as names. `question` as a list to read, until PR 2b. `items`, `pictures` and `settings` need the app's stores: one line says what is there, and a tap opens it.
+- **Drawn** by `Content`, for `life.thread.ended` only: `AnswerPart.parts` with `MarkdownView(isAnswer: true)`, the chat's own text, scrolling past 520 pt as cards do. Its height is measured again when the Markdown is read, a moment after the first frame. Without a kept answer: title and text as today.
+- **Blocks:** `place` as in the chat (`PlaceBlock` moves to `LifeUI`). `phrase` as its two lines, without the voice. `visual` as its `fallback` words. `which_person` as names. `question` as a list to read, until PR 2b. A place's whole tile opens Apple Maps: an extension can't ask which maps apps are there. `items`, `pictures` and `settings` need the app's stores: one line says what is there, and a tap opens it.
 - **The dead Stop:** an answered or failed push takes `life.thread.ended` even when the read failed.
 - **Deleting an exchange removes its notification.**
-  - *Which ids.* `thread:<id>` for the entry and for every ask that shares its answer; a reminder's ring uses `reminderPushIdOf` (`apps/server/src/agent-service/main-session/thread-pushes.ts:112`). For a deleted reminder the id comes from the deletion's own ref: `reminderRingsByEntry` already hides it (`apps/server/src/agent-service-reads/reminder-reads.ts:79`).
-  - *When.* The blanking often runs inside a caller's transaction (`main-turn-end.ts:218`, `follow-up-answers.ts:41`), so nothing is sent from there. It **owes** the removals in the same transaction, as `oweThreadPush` does for outcomes, and the tick sends them after the commit and retries those that failed, through `notifyRemovals` (`apps/server/src/phone-push/voice-server-push.ts:202`).
-  - *On the phone.* The handler (`apps/ios/Life/Root/LifeApp.swift:544`) also removes thread notifications whose raw push id is named. It spares the results of answers there: that stays for cards only, never for a thread. `replace` strips only the kept card (`Notifier:456`): it drops the kept answer and question too.
-  - *`NotificationRoute.pushId` stays nil for thread notifications:* every read of the open cards removes any notification whose `pushId` is not an open card (`apps/ios/Life/Connector/LifeStore.swift:480`), so an id there would wipe every answer.
-  - *If the push never lands* (iOS may hold it, or not wake a force-quit app), the next thread read, which carries what was deleted (`Thread:1007`), removes by the entry's id or the holder's. `SECURITY.md` says the notification keeps the answer, how it goes, and this delay.
+  - *Which ids.* `threadPushIdOf(id)` for the entry and for every ask that shares its answer; for a reminder's ring, `reminderPushIdOf` alone. One place works them out, in the write that blanks an entry (`pushIdsShowing`, `apps/server/src/agent-service/store/thread-writes.ts`), from the reminder's own row: `readRows` hides a deleted one. A deleted reminder owes its own id, ringing or not.
+  - *When.* The blanking often runs inside a caller's transaction, so nothing is sent from there. It **owes** the removals in the same transaction (`oweRemovals`, a `cursor` row), and the tick sends them after the commit through `notifyRemovals` and retries those that failed, for a day. #5195's one-shot `tellRingingPhones` stays for answers and changes; a deletion no longer uses it.
+  - *On the phone.* The handler also takes thread notifications whose raw push id is named, their results too (`NotificationRoute.isTaken`); a card's result stays. Life sends the same push when a reminder is answered or changed (#5195), so its ring goes from his other phones by this path as well. `replace` drops the kept answer.
+  - *`NotificationRoute.pushId` stays nil for thread notifications:* every read of the open cards removes any notification whose `pushId` is not an open card, so an id there would wipe every answer.
+  - *If the push never lands* (iOS may hold it, or not wake a force-quit app), the next thread read, which carries what was deleted, removes by the entry's id or the holder's. `SECURITY.md` says the notification keeps the answer, how it goes, and this delay.
+- **Also in PR 1:** a draft-ready notification names its network, as its subtitle ("WhatsApp"): nothing new in its stored details, its title unchanged.
 
 Rejected: reading Life from the view (it has no token, and Apple advises against it); a web view for visuals (memory).
 
@@ -109,7 +110,7 @@ Rejected: not counting its stream as a listener. It covers a turn that ends norm
 Once 2b's build is on his phone. Facts only: the model judges when to use them.
 
 - **As an agent writes a card.** The `shown` preview it gets back says today "Answers: …" (`apps/server/src/memory/owner-requests/owner-request-preview.ts:134`), never the notification's buttons. One line more, from the same rule as the phone's: "Held-open notification: [Tuesday] [Thursday] [Reply…] [Later]. Only in Life: [Pay by card]", or "Only in Life: his own words, later". One table of made-up cards and their expected buttons is read by the Swift test and by `scripts/gates/owner-request-preview-parity.test.ts`, so the two never drift.
-- **The main session,** in "What {{owner}} sees" (`prompts/main-session.v31.md:9`), the next free version (#5138 takes v32):
+- **The main session,** in "What {{owner}} sees" (`prompts/main-session.v33.md`), the next free version:
 
 > When {{owner}} has left the chat, or asked by voice, your reply also arrives as a notification. The banner is plain text: the question you end on, else about the first 180 characters. Held open it shows the reply with its Markdown, a place, a phrase, and a visual as its `fallback` words; pictures, lists and settings are one line that opens the app. One `life:question` with one pick has its answers as buttons there, without opening Life; several questions, or several picks, are answered in Life. A request card shows its exact draft and up to four buttons, its options first; several picks, Face ID, signing in and confirming a payment happen in Life. The card's `shown` says which buttons it got.
 
@@ -117,9 +118,10 @@ Once 2b's build is on his phone. Facts only: the model judges when to use them.
 
 | Question | If no |
 |---|---|
-| Does a notification with the same identifier redraw one that is open, and may its category change? "Life heard you", held open, becomes the answer that way | It changes at the next opening. Nothing else depends on it |
 | Locked, Life killed, tap an answer: do the words reach Life in the background time? | The ask is queued, so nothing is lost; the buttons open Life instead |
 | Does a long answer with a table draw without iOS ending the view? | A lower cut than 8 KB, and tables as text |
+
+An open notification never changes: since #5189 the view keeps the one he opened.
 
 ## Checks
 
@@ -147,8 +149,8 @@ The service itself, deletion and the locked tap are proven on his iPhone: the ap
 
 ## Milestones
 
-- [ ] Pictures of the answer, the question and "In Life: …", for the owner's yes · R00
-- [ ] The three tries on his iPhone · R01
+- [x] Pictures of the answer, the question and "In Life: …": the owner said go, 23 Dec 2026 · R00
+- [ ] The two tries on his iPhone · R01
 - [ ] PR 1: the answer as in the chat, the dead Stop, deletion · R02
 - [ ] PR 2a: the marked ask on the server, released to the Mac · R03
 - [ ] PR 2b: options first, a question's buttons and the locked tap · R04
@@ -156,6 +158,6 @@ The service itself, deletion and the locked tap are proven on his iPhone: the ap
 
 Each PR updates `docs/product.md`, `docs/glossary.md` and `SECURITY.md` where it changes what is true. PR 3 bumps a prompt version, which needs the owner's yes and a paid run of its cases.
 
-**Order:** after `thread/shown-card-only` and #5138, which changes `ThreadNotification.swift`, `IncidentNotifier.swift` and the prompt. PR 1 lands alone; 2a before 2b.
+**Order:** PR 1 lands alone; 2a before 2b.
 
 **Recovery:** the owed removals and the ask's mark are new rows in the agent service's `cursor` table, with nothing to convert. A notification from before the build keeps no answer and shows its title and text.

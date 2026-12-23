@@ -2508,7 +2508,7 @@ The spend shows in `read_spending` under the run step `memory.messaging-suggesti
 - No thumbnail and no chat picture: a `UNNotificationAttachment` is a file on disk (S1), and the content extension
   reads nothing from Life (below).
 
-**One rule for both kinds: the words shown, and ids only.** A draft-ready notification (an agent's chat-draft card or
+**One rule for both kinds: the words shown, their network's name, and ids only** (the name since 23 Dec 2026, as the subtitle). A draft-ready notification (an agent's chat-draft card or
 a quick suggestion) keeps in userInfo, which iOS stores on disk until the notification goes, only
 `DraftReadyNotification.keptKey` (Kit, new, beside `DecisionNotification.swift`): `{suggestion?: "sug_…", digest:
 <sha256 of the bubbles shown>}`, plus the pairing stamp (`decisionLife`, `decisionClient`). Never the chat ref (phone

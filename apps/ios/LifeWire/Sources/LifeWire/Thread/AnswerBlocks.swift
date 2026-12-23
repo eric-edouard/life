@@ -327,12 +327,12 @@ public enum AnswerPart: Equatable, Sendable {
         }
     }
 
-    private enum Piece {
+    enum Piece {
         case prose(String)
         case fence(kind: String, json: Data, isClosed: Bool)
     }
 
-    private static func scan(_ text: String) -> [Piece] {
+    static func scan(_ text: String) -> [Piece] {
         var parts: [Piece] = []
         var prose: [Substring] = []
         func flush() {

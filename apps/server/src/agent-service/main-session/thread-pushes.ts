@@ -7,32 +7,30 @@ import { tokensRungFor } from "../../agent-service-reads/reminder-ringing";
 import {
   isEntryOpen,
   threadEntryOf,
+  threadPushIdOf,
 } from "../../agent-service-reads/thread-reads";
 import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { pushIdOf } from "../../core/push-id";
 import { isGoneOf } from "../../host/life-thread/life-thread";
 import { deletionsNow } from "../../memory/corrections/corrections";
-import { notifyPhone } from "../../phone-push/voice-server-push";
+import {
+  notifyPhone,
+  notifyRemovals,
+} from "../../phone-push/voice-server-push";
 import type { AgentService } from "../store/agent-service-writes";
 import type { UnsentThreadPush } from "../store/thread-push-queue";
 import {
+  readOwedRemovals,
   readUnsentThreadPushes,
   replaceUnsentThreadPush,
   retryBackoffMs,
+  settleOwedRemovals,
   UNSENT_THREAD_PUSH_FOR_MS,
 } from "../store/thread-push-queue";
 
 // The thread's notifications: an opaque id and a kind, never his words (SECURITY.md, "What leaves the Mac"). His phone reads the
 // entry itself. The one push with words is his Live Activity's, composed and sent apart (`live-activities.ts`).
-
-/**
- * One opaque push ID per thread exchange so APNs replaces the "heard" receipt with the answer or failure
- * on iPhone and Watch (owner decision, 17 Dec 2026: "Replace with answer").
- */
-export const threadPushIdOf = (entryId: number): string =>
-  pushIdOf(`thread:${entryId}`);
 
 type ThreadPush = UnsentThreadPush["kind"] | "thread.heard";
 
@@ -56,14 +54,11 @@ async function pushThread(
 type Store = AgentService["db"];
 
 // One flight per collapse ID, including receipts. Keep retries serial without delaying a fresh outcome.
-const sending = new WeakMap<Store, Set<number | undefined>>();
+type Flight = number | "removals" | undefined;
+const sending = new WeakMap<Store, Set<Flight>>();
 
-async function send(
-  db: Store,
-  id: number | undefined,
-  work: () => Promise<void>
-) {
-  const active = sending.get(db) ?? new Set<number | undefined>();
+async function send(db: Store, id: Flight, work: () => Promise<void>) {
+  const active = sending.get(db) ?? new Set<Flight>();
   if (active.has(id)) {
     return;
   }
@@ -81,6 +76,7 @@ async function send(
 export function startThreadPushRetries(db: Store, entry?: number) {
   // A tick holds the batch slot. A fresh answer takes only its own slot, even during a slow retry.
   if (entry === undefined) {
+    void send(db, "removals", () => sendOwedRemovals(db));
     void send(db, undefined, async () => {
       for (const item of readUnsentThreadPushes(db)) {
         if (Date.parse(item.nextAt) <= clock().getTime()) {
@@ -90,6 +86,21 @@ export function startThreadPushRetries(db: Store, entry?: number) {
     });
   } else {
     void sendOutcome(db, entry);
+  }
+}
+
+/** Takes the notifications of what he deleted off his phones: owed with the blanking, sent once that is committed. */
+async function sendOwedRemovals(db: Store) {
+  const now = clock();
+  const due = readOwedRemovals(db).filter(
+    (r) => Date.parse(r.nextAt) <= now.getTime()
+  );
+  if (due.length > 0) {
+    const failed = await notifyRemovals(
+      due.map((r) => r.pushId),
+      notifyPhone
+    );
+    settleOwedRemovals(db, due, failed, clock());
   }
 }
 

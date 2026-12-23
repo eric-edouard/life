@@ -9,7 +9,8 @@ import UserNotificationsUI
 /// chat strip, plans, payments/QR codes, events, links, and questions) with zero duplicated default text
 /// (`UNNotificationExtensionDefaultContentHidden = true`), and sets up to 4 smart per-card action buttons
 /// (`OwnerRequestNotification.actions`). It reads nothing from Life: the request came with the notification, and a
-/// draft-ready notification (a chat-draft card) is drawn from the title and body the service wrote. Links and a
+/// draft-ready notification (a chat-draft card) is drawn from the title and body the service wrote, and Life's answer
+/// to his ask from the words the service kept (`ThreadNotification.answerKey`). Links and a
 /// draft's chat header open in their app (`UNNotificationExtensionUserInteractionEnabled`). Every answer is given by
 /// the app (`IncidentNotifier`).
 final class NotificationViewController: UIViewController, UNNotificationContentExtension {
@@ -58,9 +59,12 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
         let view = NotificationCardView(
             requestForOwner: ownerRequest,
             isDraftReady: draftReady != nil,
+            answer: content.userInfo[ThreadNotification.answerKey] as? String,
             fallbackTitle: content.title,
             fallbackSubtitle: content.subtitle,
-            fallbackBody: content.body
+            fallbackBody: content.body,
+            openLife: { [weak self] in self?.extensionContext?.performNotificationDefaultAction() },
+            measured: { [weak self] in self?.updatePreferredHeight() }
         )
         .environment(
             \.openURL,

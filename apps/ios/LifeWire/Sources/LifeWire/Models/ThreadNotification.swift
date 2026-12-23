@@ -55,6 +55,11 @@ public struct ThreadNotification: Sendable, Equatable {
 
     /// Where the service extension stores the matched `thread_entry.id` for immediate reveal on tap.
     public static let entryIdKey: String = "threadEntryId"
+    /// The entry that holds the words, when his ask was answered inside another's reply: a deletion of that one takes
+    /// this notification too.
+    public static let holderKey = "threadHolderId"
+    /// The answer as its expanded view draws it (`AnswerPart.kept`): that view reads nothing from Life.
+    public static let answerKey = "threadAnswer"
     private static let previewLimit: Int = 180
     private static let askSnippetLimit: Int = 110
 
@@ -64,6 +69,23 @@ public struct ThreadNotification: Sendable, Equatable {
     public let body: String
     /// The ring it shows, as `reminder(in:)` reads it back; nil for anything but a reminder.
     public var reminder: String?
+    /// The answer kept to be drawn whole; nil for a failure, a receipt or a reminder.
+    public var answer: String?
+    /// The entry it came from, when that is not `entryId`.
+    public var holderId: Int?
+
+    /// The category an answered or failed push shows under, whatever becomes of its read: the receipt it takes the place
+    /// of offers Stop, and nothing runs any more. Nil keeps the push's own.
+    public static func category(ofPush kind: String?) -> String? {
+        kind == "thread.answered" || kind == "thread.failed" ? endedCategory : nil
+    }
+
+    /// Whether the thread notification holding `userInfo` shows one of these entries, by itself or by the answer it
+    /// shares.
+    public static func shows(anyOf entries: Set<Int>, in userInfo: [AnyHashable: Any]) -> Bool {
+        guard (userInfo["kind"] as? String)?.hasPrefix("thread.") == true else { return false }
+        return [entryIdKey, holderKey].contains { key in (userInfo[key] as? Int).map(entries.contains) == true }
+    }
 
     /// Builds a private local preview for `kind` (`thread.heard`, `thread.answered`, `thread.failed`)
     /// from the authenticated `ThreadRead` returned for `pushId`. Returns `nil` when no matching entry exists.
@@ -96,7 +118,9 @@ public struct ThreadNotification: Sendable, Equatable {
             let clean: String = plainPreview(of: answer)
             let preview: String =
                 clean.isEmpty ? handedSummary(of: entry) ?? "Tap to read the answer." : clipped(clean, to: previewLimit)
-            return Self(kind: "thread.answered", entryId: entry.id, title: "Life", body: preview)
+            return Self(
+                kind: "thread.answered", entryId: entry.id, title: "Life", body: preview,
+                answer: AnswerPart.kept(of: answer))
         }
         if let error = entry.error?.wordsOrNil {
             return Self(
@@ -107,7 +131,9 @@ public struct ThreadNotification: Sendable, Equatable {
             let preview: String =
                 clean.isEmpty
                 ? handedSummary(of: shared) ?? "Tap to read the answer." : clipped(clean, to: previewLimit)
-            return Self(kind: "thread.answered", entryId: entry.id, title: "Life", body: preview)
+            return Self(
+                kind: "thread.answered", entryId: entry.id, title: "Life", body: preview,
+                answer: AnswerPart.kept(of: answer), holderId: shared.id)
         }
         if kind == "thread.failed" {
             return Self(kind: "thread.failed", entryId: entry.id, title: failedTitle, body: "Tap to see why.")

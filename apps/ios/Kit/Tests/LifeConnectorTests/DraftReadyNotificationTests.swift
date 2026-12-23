@@ -57,6 +57,8 @@ import Testing
     let note: OwnerRequestNotification = try #require(
         OwnerRequestNotification.of(pushId: "0123456789abcdef", in: pendingRequests([card])))
     #expect(note.title == DraftReadyNotification.title(to: "Mai"))
+    // Its network's name, and no more of where it goes.
+    #expect(note.subtitle == "WhatsApp")
     let suite: String = "draft-wording-\(UUID())"
     let defaults: UserDefaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }

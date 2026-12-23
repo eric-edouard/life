@@ -46,6 +46,7 @@ import {
   ringReminder,
   updateReminder,
 } from "../store/reminder-writes";
+import { oweRemovals } from "../store/thread-push-queue";
 import { blankThreadEntries } from "../store/thread-writes";
 import { startThreadPushRetries } from "./thread-pushes";
 
@@ -186,13 +187,17 @@ export const blankDeletedReminders = (db: Database) => {
     return;
   }
   const at = clock().toISOString();
-  const blanked = writing(db, () => {
+  writing(db, () => {
     const gone = blankReminders(db, ids, at);
     const entries = gone.flatMap((r) => r.entry ?? []);
     blankThreadEntries(db, entries, [], at);
-    return gone;
+    // Each one's, ringing or not: an iPhone that set its rings itself asks again on this push.
+    oweRemovals(
+      db,
+      gone.map((r) => reminderPushIdOf(r.id)),
+      at
+    );
   });
-  tellRingingPhones(blanked.map((r) => r.id));
 };
 
 /** How far a ring's moment on his phone may stand from the one worked out here. */

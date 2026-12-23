@@ -469,7 +469,8 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
         content.title = result.word
         content.subtitle = subtitle
         content.body = result.line
-        content.userInfo = userInfo.filter { $0.key as? String != OwnerRequestNotification.userInfoKey }
+        let shown = [OwnerRequestNotification.userInfoKey, ThreadNotification.answerKey]
+        content.userInfo = userInfo.filter { !shown.contains($0.key as? String ?? "") }
             .merging([Self.resultKey: true]) { $1 }
         content.threadIdentifier = request.content.threadIdentifier
         content.interruptionLevel = .passive

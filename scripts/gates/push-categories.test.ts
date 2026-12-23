@@ -17,7 +17,7 @@ const PLIST_STRING = /<string>([^<]+)<\/string>/g;
 // Systemic gate: every APNs notification category emitted by the push relay (`apns-request.ts`) or defined in Kit
 // (`OwnerRequestNotification`, `DraftReadyNotification`, `Appointment`) must be registered in `IncidentNotifier.swift`,
 // and `project.yml` + `NotificationContent/Info.plist` must declare the exact same set of expandable categories
-// covering every `life.requestForOwner*` category defined in Kit.
+// covering every `life.requestForOwner*` category defined in Kit, and the thread's answers (`life.thread.ended`).
 test("every push notification category is registered in IncidentNotifier and rich categories match Info.plist", () => {
   const apns = read("apps/push-relay/apns-request.ts");
   const notifier = read("apps/ios/Life/Pendant/IncidentNotifier.swift");
@@ -70,7 +70,7 @@ test("every push notification category is registered in IncidentNotifier and ric
   expect(registeredIds).toEqual(allKitIds);
 
   // `project.yml` and `NotificationContent/Info.plist` must agree on the exact set of expandable categories,
-  // and must cover every `life.requestForOwner*` category defined in Kit.
+  // and must cover every `life.requestForOwner*` category defined in Kit, and the thread's answers.
   const projectCats = (PROJECT_EXT_CATEGORIES.exec(project)?.[1] ?? "")
     .split(",")
     .map((s) => s.trim())
@@ -82,8 +82,8 @@ test("every push notification category is registered in IncidentNotifier and ric
     .sort();
   expect(plistCats).toEqual(projectCats);
 
-  const expectedRich = allKitIds.filter((id) =>
-    id.startsWith("life.requestForOwner")
+  const expectedRich = allKitIds.filter(
+    (id) => id.startsWith("life.requestForOwner") || id === "life.thread.ended"
   );
   expect(projectCats).toEqual(expectedRich);
 });

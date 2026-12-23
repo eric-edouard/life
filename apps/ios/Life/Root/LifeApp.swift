@@ -575,7 +575,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         _ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any]
     ) async -> UIBackgroundFetchResult {
         if case .removed(let gone)? = NotificationRoute(userInfo: userInfo) {
-            await LifeStore.removeNotifications(sparingResults: true) { gone.contains($0) }
+            await LifeStore.removeNotifications(named: gone)
             // The badge follows the same read: what closed no longer counts.
             await life.refreshItems(sparingResults: true)
             await syncRings()

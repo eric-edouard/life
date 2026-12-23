@@ -10,12 +10,18 @@ import SwiftUI
 /// readable before Send.
 struct NotificationCardView: View {
     let requestForOwner: RequestForOwner?
-    /// A draft-ready notification: its title, then every bubble (`fallbackBody`, one per line) dashed, as `DraftView`
-    /// draws words alone, with no chat strip, picture or "See full chat" row.
+    /// A draft-ready notification: its network, its title, then every bubble (`fallbackBody`, one per line) dashed, as
+    /// `DraftView` draws words alone, with no chat strip, picture or "See full chat" row.
     var isDraftReady = false
+    /// Life's answer to his ask, as the notification kept it.
+    var answer: String?
     let fallbackTitle: String
     let fallbackSubtitle: String
     let fallbackBody: String
+    /// Opens it in Life, as a tap on the notification does.
+    let openLife: () -> Void
+    /// Its height, each time it changes: an answer's Markdown is read after its first frame.
+    let measured: () -> Void
 
     var body: some View {
         let isChatDraft = isDraftReady || (requestForOwner?.draft.map { !$0.isMail } ?? false)
@@ -31,12 +37,15 @@ struct NotificationCardView: View {
                 cardContent(requestForOwner)
             } else if isDraftReady {
                 draftReadyContent
+            } else if let answer {
+                NotificationAnswerView(answer: answer, openLife: openLife)
             } else {
                 fallbackContent
             }
         }
         .padding(Metrics.Spacing.l)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .onGeometryChange(for: CGFloat.self, of: \.size.height) { _ in measured() }
     }
 
     // MARK: Card
@@ -105,6 +114,10 @@ struct NotificationCardView: View {
 
     private var draftReadyContent: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+            // Its network, where a card has its matter.
+            if !fallbackSubtitle.isEmpty {
+                Text(fallbackSubtitle).font(.metaStrong).foregroundStyle(Palette.muted)
+            }
             Text(fallbackTitle)
                 .font(.header)
                 .foregroundStyle(Palette.fg)
