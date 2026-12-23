@@ -54,6 +54,10 @@ const lateLineOf = (due: Zoned, now: Zoned) => {
 const wordsOf = (r: Reminder) =>
   r.line === null ? r.title : `${r.title}\n\n${r.line}`;
 
+/** The last time his Later skipped, or where it stood: never the clock itself, which goes back when he flies west. */
+const lastSkippedOf = (r: Reminder, here: Zoned) =>
+  dueRingOf(r.schedule, r.last, here) ?? r.last;
+
 /** Moves reminder `r` on at `now`: rings it when due, once however many times passed, and ends it once nothing is left of it. */
 function advance(db: Database, r: Reminder, now: Date): number | undefined {
   const here = zonedAt(now, zoneOfReminder(r));
@@ -85,7 +89,7 @@ function advance(db: Database, r: Reminder, now: Date): number | undefined {
         ...(scheduled
           ? { due_at: dueAt, last: here, since_ring: r.ring + 1 }
           : {}),
-        ...(isHeld ? { last: here } : {}),
+        ...(isHeld ? { last: lastSkippedOf(r, here) } : {}),
       },
       now,
     });
@@ -159,7 +163,8 @@ export const putOffRing = (db: Database, r: Reminder, at: string) =>
 export const finishRing = (db: Database, r: Reminder, now: Date) => {
   const zone = zoneOfReminder(r);
   // Done while put off: the times his Later skipped stay skipped.
-  const last = r.answered === "later" ? zonedAt(now, zone) : r.last;
+  const last =
+    r.answered === "later" ? lastSkippedOf(r, zonedAt(now, zone)) : r.last;
   const next = nextRingOf(r.schedule, zone, last);
   updateReminder(db, r.id, {
     again_at: null,

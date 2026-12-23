@@ -249,8 +249,9 @@ function editReminder(
     c.staleMinutes === undefined;
   const isPutBack =
     r.state !== "open" || (r.answered === "done" && isNothingNamed);
-  // A Done put back waits for him again; a stopped one comes back as it was, its Done or Later kept.
-  const answered = isPutBack && r.state !== "stopped" ? null : r.answered;
+  // A Done put back waits for him again; one moved, or stopped and put back, keeps its Done or Later.
+  const answered =
+    isPutBack && !isRetimed && r.state !== "stopped" ? null : r.answered;
   const againMinutes =
     c.ringAgainMinutes === undefined ? r.again_minutes : c.ringAgainMinutes;
   const staleMinutes =

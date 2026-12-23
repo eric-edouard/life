@@ -736,3 +736,61 @@ test("one whose ring he deleted ends once it stops mattering", () => {
   ringsIn(agentService, id, 12);
   expect(reminderById(db, id)?.state).toBe("done");
 });
+
+/** Regression case `reminder-retimed-keeps-his-done`: moving one he had done made it wait for him again. */
+test("moved to another time, one he had done stays done until its next ring", () => {
+  const { agentService } = setup();
+  const { db } = agentService;
+  const { id } = change(db, VITAMINS);
+  at("2026-11-19T08:00:00Z");
+  ringDueReminders(agentService);
+  answer(db, id, "done");
+  change(db, {
+    action: "change",
+    reminder: id,
+    said: "make it ten from tomorrow",
+    when: { at: "2026-11-20T10:00", every: { n: 1, unit: "day" } },
+  });
+  expect(reminderById(db, id)).toMatchObject({
+    again_at: null,
+    answered: "done",
+    state: "open",
+  });
+  at("2026-11-20T09:00:00Z");
+  ringDueReminders(agentService);
+  expect(reminderById(db, id)).toMatchObject({ answered: null, ring: 2 });
+});
+
+/** Regression case `reminder-later-clock-moved-back`: a Later answered after the local clock went back rang the same time twice. */
+test.each([
+  { name: "after its Later rang", isRungAgain: true },
+  { name: "while still put off", isRungAgain: false },
+])("flown west, Done $name ends it for good", ({ isRungAgain }) => {
+  zone = "Asia/Bangkok";
+  const { agentService } = setup();
+  const { db } = agentService;
+  at("2026-11-18T10:00:00Z");
+  const { id } = change(db, {
+    action: "set",
+    said: "remind me tonight at 8 to call the bakery",
+    title: "Call the bakery",
+    when: { at: "2026-11-18T20:00" },
+  });
+  at("2026-11-18T13:00:00Z");
+  ringDueReminders(agentService);
+  answer(db, id, "later", { minutes: 180 });
+  zone = "Europe/Paris";
+  if (isRungAgain) {
+    at("2026-11-18T16:00:00Z");
+    ringDueReminders(agentService);
+    expect(reminderById(db, id)?.ring).toBe(2);
+  }
+  answer(db, id, "done");
+  // Eight in the evening comes a second time, in Paris.
+  at("2026-11-18T19:00:00Z");
+  ringDueReminders(agentService);
+  expect(reminderById(db, id)).toMatchObject({
+    ring: isRungAgain ? 2 : 1,
+    state: "done",
+  });
+});
