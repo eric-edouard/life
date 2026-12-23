@@ -506,6 +506,9 @@ export function createT3ToolHooksHarness() {
     return { heard, server, url: `http://127.0.0.1:${server.port}` };
   };
 
+  /** What an instance needs in the server's own environment: nothing, but for Codex. */
+  const NO_ENV: Record<string, string> = {};
+
   const instanceOf = (
     provider: T3HooksProvider,
     modelsUrl: string,
@@ -549,7 +552,7 @@ export function createT3ToolHooksHarness() {
         JSON.stringify({ hasCompletedOnboarding: true })
       );
       return {
-        env: {},
+        env: NO_ENV,
         model: "claude-sonnet-4-5",
         value: {
           config: {
@@ -583,7 +586,7 @@ export function createT3ToolHooksHarness() {
       })
     );
     return {
-      env: {},
+      env: NO_ENV,
       model: "fake/m1",
       value: {
         config: { binaryPath: T3_HOOKS_PI },

@@ -106,10 +106,10 @@ index 2d436ef..498929e 100644
                adapterOptions.environment,
                turnInput.appThread,
 diff --git a/apps/server/src/orchestration-v2/Adapters/CodexAdapter.test.ts b/apps/server/src/orchestration-v2/Adapters/CodexAdapter.test.ts
-index 2f409e6..8b7774e 100644
+index 2f409e6..a948829 100644
 --- a/apps/server/src/orchestration-v2/Adapters/CodexAdapter.test.ts
 +++ b/apps/server/src/orchestration-v2/Adapters/CodexAdapter.test.ts
-@@ -110,6 +110,42 @@ describe("codexThreadRuntimeParams tool hooks", () => {
+@@ -110,6 +110,46 @@ describe("codexThreadRuntimeParams tool hooks", () => {
        /^sha256:[0-9a-f]{64}$/,
      );
    });
@@ -124,7 +124,7 @@ index 2f409e6..8b7774e 100644
 +    assert.equal(params("host-reads-1").config.web_search, "disabled");
 +    assert.isUndefined(params("thread-hooks").config.web_search);
 +  });
-+  it("switches the user's own hooks and plugins off by name, keeping T3's tool hook", () => {
++  it("switches the user's own hooks, plugins and skills off, keeping T3's tool hook", () => {
 +    const { config } = CodexAdapter.codexThreadRuntimeParams({
 +      ...base,
 +      toolHooks: [{ event: "preToolUse", argv: ["/bin/false"] }],
@@ -134,6 +134,7 @@ index 2f409e6..8b7774e 100644
 +          "made-up@market:hooks/hooks.json:stop:0:0",
 +        ],
 +        pluginIds: ["made-up@market"],
++        skillPaths: ["/home/person/.agents/skills/made-up/SKILL.md"],
 +      },
 +    });
 +    const hooks = config.hooks as {
@@ -148,15 +149,18 @@ index 2f409e6..8b7774e 100644
 +      /^sha256:/,
 +    );
 +    assert.deepEqual(config.plugins, { "made-up@market": { enabled: false } });
++    assert.deepEqual(config.skills, {
++      config: [{ path: "/home/person/.agents/skills/made-up/SKILL.md", enabled: false }],
++    });
 +  });
    it("leaves Codex alone without hooks", () => {
      const { config } = CodexAdapter.codexThreadRuntimeParams({ ...base, toolHooks: [] });
      assert.isUndefined(config.hooks);
 diff --git a/apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts b/apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts
-index 8ed6586..a5cef2b 100644
+index 8ed6586..639eb73 100644
 --- a/apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts
 +++ b/apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts
-@@ -1856,6 +1856,73 @@ function codexMcpServerNames(config: {
+@@ -1856,6 +1856,78 @@ function codexMcpServerNames(config: {
    };
  }
  
@@ -172,10 +176,15 @@ index 8ed6586..a5cef2b 100644
 +  "project_doc_max_bytes=0",
 +].flatMap((override) => ["-c", override]);
 +
-+/** His hook keys (Codex's `hooks/list`) and installed plugin ids (`plugin/installed`) to switch off. */
++/**
++ * His hook keys (Codex's `hooks/list`), installed plugin ids (`plugin/installed`) and skill files
++ * (`skills/list`) to switch off. The launch args only keep skills out of the list: a `$name` in a
++ * message still loads an enabled skill's text.
++ */
 +export interface CodexPersonalConfigOff {
 +  readonly hookKeys: ReadonlyArray<string>;
 +  readonly pluginIds: ReadonlyArray<string>;
++  readonly skillPaths: ReadonlyArray<string>;
 +}
 +
 +/**
@@ -230,7 +239,7 @@ index 8ed6586..a5cef2b 100644
  export function codexThreadRuntimeParams(input: {
    readonly threadId: ThreadId | null;
    readonly mcpSession: McpProviderSession.McpProviderSessionConfig | undefined;
-@@ -1866,6 +1933,10 @@ export function codexThreadRuntimeParams(input: {
+@@ -1866,6 +1938,10 @@ export function codexThreadRuntimeParams(input: {
    readonly backgroundCompaction: boolean;
    readonly lateBackgroundCompaction: boolean;
    readonly toolHooks: ReadonlyArray<ToolHook> | undefined;
@@ -241,7 +250,18 @@ index 8ed6586..a5cef2b 100644
  }): {
    readonly cwd?: string;
    readonly model?: string;
-@@ -1936,17 +2007,9 @@ export function codexThreadRuntimeParams(input: {
+@@ -1881,6 +1957,10 @@ export function codexThreadRuntimeParams(input: {
+           http_headers: { Authorization: mcpSession.authorizationHeader },
+         };
+   const tools = mcpSession?.tools ?? McpProviderSession.EMPTY_MCP_PROVIDER_SESSION_TOOLS;
++  const skillRules = [
++    ...(input.personalConfigOff?.skillPaths ?? []).map((path) => ({ path, enabled: false })),
++    ...tools.disabledSkills.map((name) => ({ name, enabled: false })),
++  ];
+   const mcpServerConfig: Record<string, Schema.Json> =
+     t3Server === undefined
+       ? {}
+@@ -1936,17 +2016,9 @@ export function codexThreadRuntimeParams(input: {
            }),
        ...mcpServerConfig,
        // The settings' tool hooks run before and after every local tool call, whatever the
@@ -262,7 +282,22 @@ index 8ed6586..a5cef2b 100644
        // A partial entry for a server Codex has no definition of fails the thread, so only the
        // names its config defines are switched off.
        ...Object.fromEntries(
-@@ -2489,8 +2552,47 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
+@@ -1960,13 +2032,7 @@ export function codexThreadRuntimeParams(input: {
+       ),
+       // Thread config is Codex's session-flags layer, which its skill rules
+       // read alongside the user's config.toml; a later name rule wins.
+-      ...(tools.disabledSkills.length === 0
+-        ? {}
+-        : {
+-            skills: {
+-              config: tools.disabledSkills.map((name) => ({ name, enabled: false })),
+-            },
+-          }),
++      ...(skillRules.length === 0 ? {} : { skills: { config: skillRules } }),
+     },
+   };
+ }
+@@ -2489,8 +2555,61 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
            runtimePolicy: input.runtimePolicy,
            settings: resolvedRuntime?.config ?? adapterOptions.settings,
            environment: resolvedRuntime?.environment ?? adapterOptions.environment,
@@ -276,7 +311,9 @@ index 8ed6586..a5cef2b 100644
 +        // initialize), and every thread's config switches all named so far off. A failed read fails, never runs them.
 +        const sessionWebSearchOffThreads = input.hostedWebSearchOffThreads ?? [];
 +        let sessionPersonalConfigOff: CodexPersonalConfigOff | undefined =
-+          input.personalConfig === false ? { hookKeys: [], pluginIds: [] } : undefined;
++          input.personalConfig === false
++            ? { hookKeys: [], pluginIds: [], skillPaths: [] }
++            : undefined;
 +        const learnPersonalConfig = (cwd: string | null | undefined) =>
 +          sessionPersonalConfigOff === undefined
 +            ? Effect.void
@@ -284,7 +321,13 @@ index 8ed6586..a5cef2b 100644
 +                const cwds = cwd == null ? [] : [cwd];
 +                const listed = yield* client.request("hooks/list", { cwds });
 +                const installed = yield* client.request("plugin/installed", { cwds });
-+                const known = sessionPersonalConfigOff ?? { hookKeys: [], pluginIds: [] };
++                // Reread from disk: a skill added since the last thread is learned too.
++                const skills = yield* client.request("skills/list", { cwds, forceReload: true });
++                const known = sessionPersonalConfigOff ?? {
++                  hookKeys: [],
++                  pluginIds: [],
++                  skillPaths: [],
++                };
 +                sessionPersonalConfigOff = {
 +                  hookKeys: [
 +                    ...new Set([
@@ -306,12 +349,18 @@ index 8ed6586..a5cef2b 100644
 +                      ),
 +                    ]),
 +                  ],
++                  skillPaths: [
++                    ...new Set([
++                      ...known.skillPaths,
++                      ...skills.data.flatMap((entry) => entry.skills.map((skill) => skill.path)),
++                    ]),
++                  ],
 +                };
 +              });
          const backgroundCompactionEnabled = input.backgroundCompaction ?? Effect.succeed(false);
          const codexZone = codexTimeZone(resolvedRuntime?.environment ?? adapterOptions.environment);
          const additionalContextByThread = yield* Ref.make(
-@@ -2643,6 +2745,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
+@@ -2643,6 +2762,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                  });
                }
              }
@@ -319,7 +368,7 @@ index 8ed6586..a5cef2b 100644
              yield* Ref.set(initialized, true);
            }),
          );
-@@ -2682,7 +2785,14 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
+@@ -2682,7 +2802,14 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                }),
              );
          // Read per thread: a workspace's project config can add its own servers.
@@ -334,7 +383,7 @@ index 8ed6586..a5cef2b 100644
            ensureInitialized.pipe(
              Effect.andThen(
                client.request("config/read", {
-@@ -9128,6 +9238,8 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
+@@ -9128,6 +9255,8 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                  excludeTurns: true,
                  ...codexThreadRuntimeParams({
                    toolHooks: sessionToolHooks,
@@ -343,7 +392,7 @@ index 8ed6586..a5cef2b 100644
                    backgroundCompaction: asyncCompaction,
                    lateBackgroundCompaction: supportsCompactionThreshold,
                    threadId: turnInput.threadId,
-@@ -9596,6 +9708,8 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
+@@ -9596,6 +9725,8 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                      excludeTurns: true,
                      ...codexThreadRuntimeParams({
                        toolHooks: sessionToolHooks,
@@ -352,7 +401,7 @@ index 8ed6586..a5cef2b 100644
                        backgroundCompaction,
                        lateBackgroundCompaction: supportsCompactionThreshold,
                        threadId: providerThread.appThreadId,
-@@ -9796,6 +9910,8 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
+@@ -9796,6 +9927,8 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                    .request("thread/start", {
                      ...codexThreadRuntimeParams({
                        toolHooks: sessionToolHooks,
@@ -361,7 +410,7 @@ index 8ed6586..a5cef2b 100644
                        backgroundCompaction,
                        lateBackgroundCompaction: supportsCompactionThreshold,
                        threadId: threadInput.threadId,
-@@ -9860,6 +9976,8 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
+@@ -9860,6 +9993,8 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                  excludeTurns: true,
                  ...codexThreadRuntimeParams({
                    toolHooks: sessionToolHooks,
@@ -370,7 +419,7 @@ index 8ed6586..a5cef2b 100644
                    backgroundCompaction: asyncCompaction,
                    lateBackgroundCompaction: supportsCompactionThreshold,
                    threadId: appThreadId,
-@@ -11197,6 +11315,8 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
+@@ -11197,6 +11332,8 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                    excludeTurns: true,
                    ...codexThreadRuntimeParams({
                      toolHooks: sessionToolHooks,
@@ -379,7 +428,7 @@ index 8ed6586..a5cef2b 100644
                      backgroundCompaction: asyncCompaction,
                      lateBackgroundCompaction: supportsCompactionThreshold,
                      threadId: threadInput.providerThread.appThreadId,
-@@ -11255,6 +11375,8 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
+@@ -11255,6 +11392,8 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                  ...(boundary.lastTurnId === undefined ? {} : { lastTurnId: boundary.lastTurnId }),
                  ...codexThreadRuntimeParams({
                    toolHooks: sessionToolHooks,

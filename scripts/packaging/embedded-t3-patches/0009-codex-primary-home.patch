@@ -1,5 +1,5 @@
 diff --git a/apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts b/apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts
-index a5cef2b..ac453c9 100644
+index 639eb73..bc6407c 100644
 --- a/apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts
 +++ b/apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts
 @@ -164,6 +164,7 @@ import {
@@ -10,7 +10,7 @@ index a5cef2b..ac453c9 100644
    resolveCodexHomeLayout,
  } from "../../provider/Drivers/CodexHomeLayout.ts";
  import {
-@@ -2403,7 +2404,23 @@ export const createCodexAdapter = Effect.fn("CodexAdapter.createCodexAdapter")(f
+@@ -2406,7 +2407,23 @@ export const createCodexAdapter = Effect.fn("CodexAdapter.createCodexAdapter")(f
    const idAllocator = yield* IdAllocator.IdAllocatorV2;
    const portDiscovery = yield* PortScanner.PortDiscovery;
    const serverConfig = yield* ServerConfig;
@@ -35,7 +35,7 @@ index a5cef2b..ac453c9 100644
  
    yield* materializeCodexShadowHome(homeLayout).pipe(
      Effect.mapError(
-@@ -2425,7 +2442,6 @@ export const createCodexAdapter = Effect.fn("CodexAdapter.createCodexAdapter")(f
+@@ -2428,7 +2445,6 @@ export const createCodexAdapter = Effect.fn("CodexAdapter.createCodexAdapter")(f
      launchArgs: codexHomeLaunchArgs(yield* Path.Path, homeLayout, config.launchArgs),
    } satisfies CodexSettings;
  
@@ -116,7 +116,7 @@ index a96b2a7..645f55c 100644
        setup: {
          canAuthenticate: true,
 diff --git a/apps/server/src/provider/Drivers/CodexHomeLayout.test.ts b/apps/server/src/provider/Drivers/CodexHomeLayout.test.ts
-index 789324f..85b3a0d 100644
+index 789324f..db2249c 100644
 --- a/apps/server/src/provider/Drivers/CodexHomeLayout.test.ts
 +++ b/apps/server/src/provider/Drivers/CodexHomeLayout.test.ts
 @@ -9,9 +9,13 @@ import * as Schema from "effect/Schema";
@@ -244,8 +244,83 @@ index 789324f..85b3a0d 100644
      it.effect.skipIf(!symlinksSupported)(
        "materializes a shadow home with shared state links and private auth",
        () =>
+@@ -251,15 +345,15 @@ it.layer(NodeServices.layer)("CodexHomeLayout", (it) => {
+     );
+ 
+     it.effect.skipIf(!symlinksSupported)(
+-      "rejects shared entries that already exist in the shadow home as real files",
++      "rejects a shared directory that already exists in the shadow home",
+       () =>
+         Effect.gen(function* () {
++          const fileSystem = yield* FileSystem.FileSystem;
+           const path = yield* Path.Path;
+           const sharedHome = yield* makeTempDir("t3code-codex-shared-");
+           const shadowRoot = yield* makeTempDir("t3code-codex-shadow-root-");
+           const shadowHome = path.join(shadowRoot, "shadow");
+-          yield* writeTextFile(path.join(sharedHome, "config.toml"), 'model = "gpt-5-codex"\n');
+-          yield* writeTextFile(path.join(shadowHome, "config.toml"), 'model = "local"\n');
++          yield* fileSystem.makeDirectory(path.join(shadowHome, "sessions"), { recursive: true });
+ 
+           const layout = yield* resolveCodexHomeLayout(
+             decodeCodexSettings({
+@@ -275,18 +369,49 @@ it.layer(NodeServices.layer)("CodexHomeLayout", (it) => {
+ 
+           expect(error).toBeInstanceOf(CodexShadowHomeEntryConflictError);
+           expect(error).toMatchObject({
+-            sharedHomePath: sharedHome,
+-            effectiveHomePath: shadowHome,
+-            entryName: "config.toml",
+-            linkPath: path.join(shadowHome, "config.toml"),
+-            targetPath: path.join(sharedHome, "config.toml"),
++            entryName: "sessions",
++            linkPath: path.join(shadowHome, "sessions"),
+           });
+           expect(error.message).toBe(
+-            `Cannot create Codex shadow home entry 'config.toml' because '${path.join(shadowHome, "config.toml")}' already exists and is not a symlink.`,
++            `Cannot create Codex shadow home entry 'sessions' because '${path.join(shadowHome, "sessions")}' already exists and is not a symlink.`,
+           );
+         }),
+     );
+ 
++    it.effect.skipIf(!symlinksSupported)(
++      "keeps the files Codex wrote on both sides local after the shared home moved",
++      () =>
++        Effect.gen(function* () {
++          const fileSystem = yield* FileSystem.FileSystem;
++          const path = yield* Path.Path;
++          const before = yield* makeTempDir("t3code-codex-before-");
++          const after = yield* makeTempDir("t3code-codex-after-");
++          const shadow = yield* makeTempDir("t3code-codex-shadow-");
++          const names = ["goals_1.sqlite", "state_5.sqlite", "installation_id", "config.toml"];
++          for (const name of names) {
++            yield* writeTextFile(path.join(before, name), "before\n");
++          }
++          const layoutOn = (homePath: string) =>
++            resolveCodexHomeLayout(decodeCodexSettings({ homePath, shadowHomePath: shadow }));
++          const prepare = (homePath: string) =>
++            layoutOn(homePath).pipe(
++              Effect.flatMap(materializeCodexShadowHome),
++              Effect.provideService(HostProcess.Platform, "linux"),
++            );
++          yield* prepare(before);
++          yield* prepare(after);
++          // Codex then writes its own on each side: real files where links were.
++          for (const name of names) {
++            yield* writeTextFile(path.join(shadow, name), "shadow\n");
++            yield* writeTextFile(path.join(after, name), "after\n");
++          }
++          yield* prepare(after);
++          for (const name of names) {
++            expect(yield* fileSystem.readFileString(path.join(shadow, name))).toBe("shadow\n");
++          }
++        }),
++    );
++
+     it.effect("links shared directories as junctions when Windows refuses symlinks", () =>
+       Effect.gen(function* () {
+         const fileSystem = yield* FileSystem.FileSystem;
 diff --git a/apps/server/src/provider/Drivers/CodexHomeLayout.ts b/apps/server/src/provider/Drivers/CodexHomeLayout.ts
-index 0882ade..298347d 100644
+index 0882ade..f001fc2 100644
 --- a/apps/server/src/provider/Drivers/CodexHomeLayout.ts
 +++ b/apps/server/src/provider/Drivers/CodexHomeLayout.ts
 @@ -1,7 +1,10 @@
@@ -359,6 +434,28 @@ index 0882ade..298347d 100644
    const isWindows = yield* HostProcess.isWindows;
    yield* Effect.forEach(
      entries,
+@@ -484,14 +554,17 @@ export const materializeCodexShadowHome = Effect.fn("materializeCodexShadowHome"
+         effectiveHomePath,
+         entryName,
+       });
+-      // Without Developer Mode, Windows refuses to symlink a file, and Codex then creates its own
+-      // copy in the shadow home. Either way the entry stays local instead of disabling the provider.
+-      return isWindows && !KNOWN_SHARED_DIRECTORY_NAMES.has(entryName)
++      // Codex writes its own files in a shadow home before the shared one holds them (a new shared home, or
++      // Windows refusing to symlink a file without Developer Mode). Such an entry stays local instead of
++      // disabling the provider; only the known shared directories must be one.
++      return !KNOWN_SHARED_DIRECTORY_NAMES.has(entryName)
+         ? linked.pipe(
+             Effect.catchIf(
+               (error) =>
+                 error._tag === "CodexShadowHomeEntryConflictError" ||
+-                (error._tag === "CodexShadowHomeFileSystemError" && error.operation === "symlink"),
++                (isWindows &&
++                  error._tag === "CodexShadowHomeFileSystemError" &&
++                  error.operation === "symlink"),
+               (error) =>
+                 Effect.logDebug("Codex shadow home entry is not shared.", {
+                   entryName,
 diff --git a/apps/server/src/provider/Drivers/codexUsage.ts b/apps/server/src/provider/Drivers/codexUsage.ts
 index 2cb5648..34f84bd 100644
 --- a/apps/server/src/provider/Drivers/codexUsage.ts
