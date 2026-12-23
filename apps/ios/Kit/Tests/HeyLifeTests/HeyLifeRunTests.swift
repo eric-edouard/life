@@ -229,7 +229,9 @@ private let request: [(String, TimeInterval, TimeInterval)] = [("Hey Life,", 0.1
         #expect(world.ended == [t0.addingTimeInterval(3)])
         #expect(world.sent == ["Hey Life, call the bank"])
         #expect(world.continuations == [false])
-        #expect(world.logged.contains { $0.event == "hey_life.auto_sent" })
+        let sent = world.logged.first { $0.event == "hey_life.auto_sent" }
+        #expect(sent?.fields["builtMs"] != nil)
+        #expect(sent?.fields["askedMs"] != nil)
     }
 
     @Test func pagesThatStopComingStillEndIt() async {
