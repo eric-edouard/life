@@ -79,7 +79,7 @@ data class DataRecipient(
                 recipients += DataRecipient("microsoft", "Microsoft", Kind.Microsoft, speech.singleOrNull() ?: "Some speech", Product.Microsoft)
             }
             if (speechKeys.any { held(it) == null }) unknown += if (speech.isEmpty()) "speech to text" else "some speech to text"
-            val google = if (isPushed) "Notification ids, code scanner use" else "Use of its code scanner"
+            val google = if (isPushed) "Notification ids, code scanner, location help" else "Code scanner and location help"
             recipients += DataRecipient("google", "Google", Kind.Google, google, Product.Google)
             val reports = SettingsMap.reports.mapNotNull(::held)
             val on = reports.count { it.isOn }
@@ -132,10 +132,12 @@ data class DataRecipient(
         /** What Google gets, then what it never does. */
         fun google(isPushed: Boolean): Pair<List<String>, String> {
             val scanner = "How its code scanner is used, when you scan a pairing code"
+            val location = "Nearby Wi-Fi and mobile signals, to find where you are, if you allow location and Android’s Location accuracy is on"
             val code = "The pairing code. The scanner reads it on this phone"
-            if (!isPushed) return listOf(scanner) to code
+            if (!isPushed) return listOf(scanner, location) to code
             return listOf(
                 scanner,
+                location,
                 "Each notification’s kind, level and ids, to bring it to this phone",
                 "This phone’s internet address, brand, model, kind and Android version",
                 "An id it makes for Life on this phone, Life’s version and where you installed it from, and the versions of Google’s notification code in it",

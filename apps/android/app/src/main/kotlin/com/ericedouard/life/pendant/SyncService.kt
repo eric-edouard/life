@@ -39,6 +39,7 @@ import kotlinx.coroutines.sync.withLock
 class SyncService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var running: Job? = null
+    private val locator by lazy { LocationRecorder(this, Store.of(this), wakeLock(), isAllowed = ::isLocating) }
 
     override fun onBind(intent: Intent?) = null
 
@@ -53,15 +54,18 @@ class SyncService : Service() {
         }
         // Android may start it again after he turned sync off: never past his word.
         if (!Store.of(this).pendant.isSyncOn) return stop()
+        // Taken back (Android ends the app then, and starts this again): what waited goes.
+        if (!mayLocate()) Store.of(this).fixes.clear()
         if (running == null) {
             running = scope.launch {
                 val store = Store.of(this@SyncService)
                 store.pendant.change { it.copy(syncing = true, queued = store.outbox.count) }
                 launch { keepLink(store) }
                 launch { keepTelling(store) }
-                launch { LocationRecorder(this@SyncService, store, wakeLock(), isAllowed = { isLocating() }).run() }
+                launch { locator.run() }
             }
         }
+        locator.look()
         return START_STICKY
     }
 
@@ -238,6 +242,7 @@ class SyncService : Service() {
 /** This phone forgets its pendant: never anything on it, and what the phone holds of it still uploads. */
 fun forgetPendant(context: Context, store: Store) {
     store.pendant.recorder = null
+    store.fixes.clear()
     store.pendantAlerts.forget()
     PendantPresence.forget(context)
     // What waited for its next recording goes now, on the pendant's own clock: that one may never come here.

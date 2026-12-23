@@ -72,6 +72,9 @@ class PendantAlerts(
     /** Recording is off, and not because it stopped by itself: his choice. Nothing it could lose or miss is news, however long. */
     private val isPaused get() = wasRecording == false && PendantAlert.RecordingStopped.name !in told
 
+    /** Whether the pendant's recording is off, as it last said, however it went off. An Omi never says. */
+    val saysPaused get() = wasRecording == false
+
     /** `isHis`: he asked for it in the app, where he sees it. `hasStopped`: it stopped and nobody asked it to. */
     @Synchronized fun recording(state: RecordingState, isHis: Boolean, hasStopped: Boolean) {
         if (!mayTell()) return

@@ -23,9 +23,10 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -41,26 +42,41 @@ fun Context.mayAlwaysLocate() =
     mayLocate() && checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
 
 /** Notes where the phone is, sparingly, as the iPhone's `LocationRecorder`: one fix every five minutes while the service runs with
- * Android's leave to locate (`isAllowed`), each sent to his own computer and kept until it is there. The computer finds the
- * stays in them itself (`apps/voice-server/src/phone/location.ts`). */
+ * Android's leave to locate (`isAllowed`), this phone has its pendant and its computer, and the pendant isn't known paused. Each
+ * is sent to that computer and kept until it is there (`FixStore`). The computer finds the stays in them itself
+ * (`apps/voice-server/src/phone/location.ts`). */
 class LocationRecorder(
     private val context: Context, private val store: Store, private val awake: PowerManager.WakeLock, private val isAllowed: () -> Boolean,
 ) {
+    private val looked = Channel<Unit>(Channel.CONFLATED)
+
+    /** Something may have changed, he allowed location or paired the pendant: a turn that only waits looks again now. */
+    fun look() {
+        looked.trySend(Unit)
+    }
+
     suspend fun run() {
         while (true) {
             val isLocating = isAllowed() && store.pendant.recorder != null
             awake.acquire(AWAKE_MILLIS)
+            val computer = store.pairing.pairing
             // Wi-Fi and cells first; the satellites only when those can't tell.
-            if (isLocating) attempt {
-                (fix(LocationRequest.QUALITY_BALANCED_POWER_ACCURACY) ?: fix(LocationRequest.QUALITY_HIGH_ACCURACY))?.let(store.fixes::add)
+            if (isLocating && computer != null && isWanted(computer)) attempt {
+                (fix(LocationRequest.QUALITY_BALANCED_POWER_ACCURACY) ?: fix(LocationRequest.QUALITY_HIGH_ACCURACY))
+                    ?.let { found -> store.fixes.add(found) { isWanted(computer) } }
             }
             attempt { send() }
+            // Paused, it still wakes by the alarm: the next fix after he resumes can't wait for the phone to be awake.
             if (isLocating) sleep() else {
                 awake.release()
-                delay(EVERY_MILLIS)
+                withTimeoutOrNull(EVERY_MILLIS) { looked.receive() }
             }
         }
     }
+
+    /** Whether a fix for `computer` is still one to take and keep. */
+    private fun isWanted(computer: Pairing) = store.pendant.isSyncOn && store.pendant.recorder != null && context.mayLocate() &&
+        !store.pendantAlerts.saysPaused && store.pairing.pairing?.isSameComputer(computer) == true
 
     /** One try, `TRY_MILLIS` at most; null when location is off, or the fix is too vague. */
     @SuppressLint("MissingPermission")

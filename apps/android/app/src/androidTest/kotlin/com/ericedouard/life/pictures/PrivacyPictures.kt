@@ -19,7 +19,7 @@ class PrivacyPictures : Pictures() {
         see("Data kept")
     }
 
-    @Test fun sharedWithGoogle() = at("settings-shared-google", "Settings, Privacy, Google", "The code scanner, as SECURITY.md says it.", "privacy") {
+    @Test fun sharedWithGoogle() = at("settings-shared-google", "Settings, Privacy, Google", "The code scanner and location help, as SECURITY.md says them.", "privacy") {
         tap("Google")
         see("Not shared")
     }

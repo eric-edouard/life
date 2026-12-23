@@ -37,7 +37,7 @@ object LocationStep : SetupStep {
             QuietNote("You allowed it while you use the app. To keep going after your phone restarts, choose “Allow all the time”.")
             AskPermission(app, Manifest.permission.ACCESS_BACKGROUND_LOCATION, allow = "Choose in Settings", name = "location all the time")
         } else {
-            QuietNote("Only your own computer gets it.")
+            QuietNote("Life sends it only to your own computer.")
             AskPermission(
                 app, Manifest.permission.ACCESS_FINE_LOCATION, allow = "Allow location", name = "precise location",
                 // Android ignores the exact one asked alone.

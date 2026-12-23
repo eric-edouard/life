@@ -83,10 +83,11 @@ class Store(private val context: Context) {
     private val cardNotices = SystemCardNotices(context, standIns) { pairing.load() }
     private val notices = SystemThreadNotices(context, standIns) { pairing.load()?.pairingId }
     private val computerNotice = SystemComputerNotice(context)
+    val fixes = FixStore(File(context.filesDir, "location-fixes"))
     val pairing = PairingStore(prefs, KeystoreSeal("pairing"), paired = {
         UploadWorker.start(context, now = true, hasPaired = true)
         settlePushToken()
-    }, left = ::left)
+    }, moved = { fixes.clear() }, left = ::left)
     val network = PhoneNetwork(context)
     val pendant = PendantStore(prefs)
     val setup = SetupStore(prefs)
@@ -94,7 +95,6 @@ class Store(private val context: Context) {
     val reach = ReachStore(prefs, pairing, computerNotice, pendant::isSyncOn)
     val pendantAlerts = PendantAlerts(prefs, SystemPendantNotices(context), { pendant.isSyncOn && pendant.recorder != null }, pendant::kind) { settings.phone.value }
     val outbox by lazy { Outbox(context.filesDir) }
-    val fixes = FixStore(File(context.filesDir, "location-fixes"))
     val reads = ReadCache(File(context.filesDir, "reads"), isUnread = { Half.Life in pairing.status.value.unread }) { pairing.load()?.pairingId }
     val files = PhoneFiles(
         File(context.filesDir, "tray"), File(context.cacheDir, "files"), isUnread = { Half.Life in pairing.status.value.unread },

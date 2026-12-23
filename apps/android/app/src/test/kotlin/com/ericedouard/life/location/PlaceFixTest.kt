@@ -34,6 +34,20 @@ class PlaceFixTest {
         assertEquals(emptyList<PlaceFix>(), fixes.waiting())
     }
 
+    /** Location ended for this phone: nothing waits, and a fix still on its way is not kept. */
+    @Test fun nothingIsKeptOnceLocationEnded() {
+        val file = File(folder.root, "fixes")
+        val fixes = FixStore(file)
+        fixes.add(fix(1))
+        // A rewrite the app was killed in.
+        File("${file.path}.next").writeText("left")
+        fixes.clear()
+        assertEquals(emptyList<PlaceFix>(), FixStore(file).waiting())
+        assertEquals(emptyList<String>(), folder.root.list()?.toList())
+        fixes.add(fix(2)) { false }
+        assertEquals(emptyList<PlaceFix>(), fixes.waiting())
+    }
+
     @Test fun aWriteCutShortCostsOnlyItsOwnFix() {
         val file = File(folder.root, "fixes")
         val fixes = FixStore(file)

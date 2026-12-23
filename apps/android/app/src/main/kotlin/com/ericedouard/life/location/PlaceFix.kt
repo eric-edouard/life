@@ -22,17 +22,28 @@ data class PlaceFix(val accuracyM: Double, val latitude: Double, val longitude: 
     }
 }
 
-/** The fixes his computer does not have yet, a line each. One goes only once the computer answered that it has it; sent twice, it
- * is stored once there. */
+/** The fixes his computer does not have yet, a line each. One goes once the computer answered that it has it (sent twice, it is
+ * stored once there), and all of them as location ends for this phone: sync off, the pendant forgotten, location no longer
+ * allowed, or another computer paired. */
 class FixStore(private val file: File) {
-    /** On a line of its own, after whatever a write cut short left. */
-    @Synchronized fun add(fix: PlaceFix) = file.appendText("\n" + Json.encodeToString(fix))
+    /** On a line of its own, after whatever a write cut short left. `isWanted` is asked under `clear`'s lock: what ends location
+     * is written before its `clear`, so a fix taken meanwhile is never kept. */
+    @Synchronized fun add(fix: PlaceFix, isWanted: () -> Boolean = { true }) {
+        if (isWanted()) file.appendText("\n" + Json.encodeToString(fix))
+    }
+
+    @Synchronized fun clear() {
+        file.delete()
+        next.delete()
+    }
+
+    /** `sent`'s rewrite, before it takes the file's place: a killed app may leave it. */
+    private val next = File("${file.path}.next")
 
     @Synchronized fun waiting(): List<PlaceFix> =
         if (!file.exists()) emptyList() else file.readLines().mapNotNull { runCatching { Json.decodeFromString<PlaceFix>(it) }.getOrNull() }
 
     @Synchronized fun sent(fixes: List<PlaceFix>) {
-        val next = File("${file.path}.next")
         next.writeText((waiting() - fixes.toSet()).joinToString("") { "\n" + Json.encodeToString(it) })
         Files.move(next.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
     }
