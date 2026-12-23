@@ -259,28 +259,22 @@ function serveFeed() {
   const dir = join(process.env.RUNNER_TEMP ?? "/tmp", "feed-certificate");
   mkdirSync(dir, { recursive: true });
   const [key, cert] = [join(dir, "key.pem"), join(dir, "cert.pem")];
-  must(
-    `/usr/bin/openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj /CN=localhost -addext subjectAltName=DNS:localhost -addext extendedKeyUsage=serverAuth -keyout ${key} -out ${cert}`.split(
-      " "
-    )
-  );
-  // Without this, macOS asks a person to allow the next line.
-  must([
-    ..."sudo security authorizationdb write".split(" "),
-    "com.apple.trust-settings.admin",
-    "allow",
-  ]);
-  must([
-    "sudo",
-    "security",
-    "add-trusted-cert",
-    "-d",
-    "-r",
-    "trustRoot",
-    "-k",
-    "/Library/Keychains/System.keychain",
-    cert,
-  ]);
+  // One certificate a runner: macOS lets root trust a new one unasked, and asks a person about any change after that.
+  if (!existsSync(cert)) {
+    must(
+      `/usr/bin/openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj /CN=localhost -addext subjectAltName=DNS:localhost -addext extendedKeyUsage=serverAuth -keyout ${key} -out ${cert}`.split(
+        " "
+      )
+    );
+    must(
+      [
+        ..."sudo security add-trusted-cert -d -r trustRoot -k".split(" "),
+        "/Library/Keychains/System.keychain",
+        cert,
+      ],
+      60_000
+    );
+  }
   must(["security", "verify-cert", "-c", cert, "-p", "ssl", "-s", "localhost"]);
   return Bun.serve({
     fetch(request) {
