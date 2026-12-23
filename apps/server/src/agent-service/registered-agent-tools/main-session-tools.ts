@@ -210,9 +210,8 @@ export function mainSessionToolsOf(
         "The owner's reminders, which Life rings itself: `set` one, or by its id `change`, `done`, `later`, `stop`. Returns its next times.",
         [
           "Any repetition he asks for, every minute included: no limit. `when` is `at` (the clock where he is) or `inMinutes`, with `every` {n, unit} and `days`, `monthDays`, `times`, `between`, `until` to narrow it: not on weekends is every 1 day on mon to fri. Two moments no schedule holds are two reminders.",
-          '`title` is what to do, short, to him ("Take your vitamins"); `line` one useful fact beside it, only when there is one.',
           "Judge from his words what missing it costs. One that means nothing later gets `staleMinutes` (do not drink tonight: until the morning), one he must not miss gets `ringAgainMinutes`; most need neither.",
-          "`change` replaces only the fields you give (`when` whole) and returns `before`; with none, it puts back a stopped or done one. When his bare done, later or stop fits several, ask which.",
+          "`change` replaces only the fields given (`when` whole) and returns `before`; with none, it puts back a stopped or done one. When his bare done, later or stop fits several, ask which.",
           "It knows only time. For a place, a person or an event, say so: an agent can wait for those (`forward_owner_ask_to_agent`).",
         ].join(" "),
       ],
