@@ -284,7 +284,7 @@ function wasJsonOf(zip: Buffer) {
     : undefined;
 }
 
-/** A Lottie sticker's JSON: a `.tgs` gunzipped, a `.was` unzipped, each within its caps (the file itself too); none when it isn't a Lottie. */
+/** A Lottie sticker's JSON: a `.tgs` gunzipped, a `.was` unzipped, a `.lottie` as it is, each within its caps (the file itself too); none when it isn't a Lottie. */
 async function readLottie(
   f: ChatFile,
   path: string
@@ -298,7 +298,9 @@ async function readLottie(
     const json =
       ext === ".was"
         ? wasJsonOf(bytes)
-        : gunzipSync(bytes, { maxOutputLength: LOTTIE_MAX });
+        : ext === ".lottie"
+          ? bytes
+          : gunzipSync(bytes, { maxOutputLength: LOTTIE_MAX });
     const lottie = json && JSON.parse(json.toString("utf8"));
     return Array.isArray(lottie?.layers) ? JSON.stringify(lottie) : undefined;
   } catch {

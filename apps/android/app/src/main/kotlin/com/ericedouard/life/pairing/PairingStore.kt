@@ -6,13 +6,15 @@ import com.ericedouard.life.Pairing
 import com.ericedouard.life.connector.LifeCredentials
 import com.ericedouard.life.connector.TokenStore
 import com.ericedouard.life.thread.AnswerKeyStore
+import com.ericedouard.life.thread.ToldStore
 import java.net.URI
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.serialization.json.Json
 
-/** Both pairings, on disk: the voice server's token and Life's connector's. `status` is what the screens show. */
-class PairingStore(private val prefs: SharedPreferences) : TokenStore {
+/** Both pairings, on disk: the voice server's token and Life's connector's. `status` is what the screens show;
+ * `left` runs as a pairing with Life ends, for what it shows outside the app. */
+class PairingStore(private val prefs: SharedPreferences, private val left: () -> Unit) : TokenStore {
     var pairing: Pairing?
         get() = prefs.getString("server", null)?.let { Pairing(it, prefs.getString("token", null)!!) }
         set(value) = prefs.edit(commit = true) {
@@ -38,6 +40,7 @@ class PairingStore(private val prefs: SharedPreferences) : TokenStore {
             putString("lifeCredentials", credentials?.let { Json.encodeToString(it) })
             prefs.all.keys.filter { name -> OF_PAIRING.any(name::startsWith) }.forEach(::remove)
         }
+        left()
         status.update { it.copy(life = credentials?.endpoint?.origin?.let { o -> URI(o).host }) }
     }
 
@@ -45,7 +48,7 @@ class PairingStore(private val prefs: SharedPreferences) : TokenStore {
 
     private companion object {
         /** What belongs to one pairing with Life, by the start of its name: gone in the same write as the pairing. */
-        val OF_PAIRING = listOf(AnswerKeyStore.PREFIX)
+        val OF_PAIRING = listOf(AnswerKeyStore.PREFIX, ToldStore.NAME)
     }
 }
 

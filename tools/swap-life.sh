@@ -6,6 +6,9 @@ EXPECTED=$(plutil -extract CFBundleVersion raw -o - "$NEW/Contents/Info.plist") 
 # Overridable for its test (scripts/release/swap-life.test.ts), which also stubs osascript, pkill, pgrep, open and sleep.
 APPS=${LIFE_APPS_DIR:-/Applications}
 LOGS=${LIFE_LOG_DIR:-"$HOME/Library/Application Support/Life/state/log"}
+# Kept without `.app`: macOS sends `life-setup://` links to any app that answers them, and on 23 Dec 2026 it started the
+# kept copy, whose helpers ran beside the real ones on his data.
+PREVIOUS_APP="$APPS/Life-previous"
 PREVIOUS=$(plutil -extract CFBundleVersion raw -o - "$APPS/Life.app/Contents/Info.plist") || exit 1
 [[ -n $PREVIOUS ]] || exit 1
 MACHINE="$HOME/Library/Application Support/Life"
@@ -33,7 +36,7 @@ rollback() {
   fi
   echo "$1: rolling back"
   osascript -e 'quit app "Life"'; sleep 8; pkill -f "^$APPS/Life.app/Contents/Helpers/life "
-  if rm -rf $APPS/Life.app && mv $APPS/Life-previous.app $APPS/Life.app && open_life &&
+  if rm -rf $APPS/Life.app && mv $PREVIOUS_APP $APPS/Life.app && open_life &&
     [[ $(plutil -extract CFBundleVersion raw -o - "$APPS/Life.app/Contents/Info.plist") == $PREVIOUS ]]; then
     START=$(date -u +%Y-%m-%dT%H:%M:%S)
     for i in {1..120}; do
@@ -68,7 +71,7 @@ crashes_since() {
 }
 osascript -e 'quit app "Life"'; sleep 8
 pkill -f "^$APPS/Life.app/Contents/Helpers/life " ; sleep 2
-rm -rf $APPS/Life-previous.app && mv $APPS/Life.app $APPS/Life-previous.app || { echo SWAP_STOPPED; exit 1; }
+rm -rf $PREVIOUS_APP $APPS/Life-previous.app && mv $APPS/Life.app $PREVIOUS_APP || { echo SWAP_STOPPED; exit 1; }
 START=$(date -u +%Y-%m-%dT%H:%M:%S)
 # Copy beside the build, then one rename into place: once LaunchServices registers a half-copied Life.app, App Management
 # denies the release job's writes inside it (the 20 Dec 2026 rollback). The build folder is on /Applications' volume.

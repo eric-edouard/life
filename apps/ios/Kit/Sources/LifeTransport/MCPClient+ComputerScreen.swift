@@ -10,6 +10,8 @@ extension MCPClient {
     private static let screenIdle = Duration.seconds(20)
     /// Under the 10 s of silence after which the computer ends the view itself.
     private static let inputIdle = Duration.seconds(8)
+    /// Past the 8 s the computer gives a still.
+    private static let stillIdle = Duration.seconds(12)
 
     func viewComputerScreen(_ hear: @escaping @Sendable (ComputerScreen.Heard) -> Void) async throws {
         struct Reading {
@@ -43,6 +45,30 @@ extension MCPClient {
             })
     }
 
+    func readComputerStill() async throws -> ComputerScreen.Still {
+        do {
+            return .picture(
+                try await files(
+                    method: "GET", path: "computer-screen/still", type: nil, timeout: Self.readTimeoutSeconds,
+                    of: try await session.pairing(), words: { (_: Data) in "" },
+                    exchange: { request in
+                        let taken = Mutex(Data())
+                        let answer = try await Self.answer(to: request, idle: Self.stillIdle) { data in
+                            taken.withLock { $0.append(data) }
+                        }
+                        let data = taken.withLock { $0 }
+                        switch answer.statusCode {
+                        case 409: throw MCPError.refused(String(bytes: data, encoding: .utf8) ?? "")
+                        // Never its screen to this phone, or an older Life: asking again changes nothing.
+                        case 403, 404: throw MCPError.refused(ComputerScreen.Ending.unsupported.rawValue)
+                        default: return (data, answer)
+                        }
+                    }))
+        } catch MCPError.refused(let why) {
+            return .nothing(ComputerScreen.Ending(rawValue: why) ?? .failed)
+        }
+    }
+
     func sendComputerScreenInput(_ batch: ComputerScreen.Batch) async throws {
         let body = try JSONEncoder().encode(batch)
         _ = try await files(
@@ -63,6 +89,20 @@ extension MCPClient {
         response: @escaping @Sendable (HTTPURLResponse) -> Void = { _ in /* Its status is enough. */ },
         body: @escaping @Sendable (Data) -> Void = { _ in /* Its status is enough. */ }
     ) async throws -> HTTPURLResponse {
+        let answer = try await answer(to: request, idle: idle, response: response, body: body)
+        switch answer.statusCode {
+        case 403: throw MCPError.failed(Self.linkOnly)
+        case 404: throw MCPError.failed("Update Life on your computer to see it from here.")
+        default: return answer
+        }
+    }
+
+    /// Whatever it answered, its status unread.
+    private static func answer(
+        to request: URLRequest, idle: Duration,
+        response: @escaping @Sendable (HTTPURLResponse) -> Void = { _ in /* Read once it is whole. */ },
+        body: @escaping @Sendable (Data) -> Void
+    ) async throws -> HTTPURLResponse {
         guard let macLink = request.macLink else { throw MCPError.failed(Self.linkOnly) }
         let head = Mutex<HTTPURLResponse?>(nil)
         do {
@@ -74,11 +114,7 @@ extension MCPClient {
             }
         } catch { throw MCPError.of(error) }
         guard let answer = head.withLock({ $0 }) else { throw MCPError.streamDropped }
-        switch answer.statusCode {
-        case 403: throw MCPError.failed(Self.linkOnly)
-        case 404: throw MCPError.failed("Update Life on your computer to see it from here.")
-        default: return answer
-        }
+        return answer
     }
 
     private static let linkOnly = "Your computer shows its screen only to an iPhone paired by its QR code."

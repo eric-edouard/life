@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.ericedouard.life.pairing.PairingModel
@@ -30,7 +31,12 @@ import com.ericedouard.life.ui.OutsideThread
 class MainActivity : ComponentActivity() {
     private val sheet = mutableStateOf<Sheet?>(null)
     private val store by lazy { Store.of(this) }
-    private val thread by lazy { ThreadModel(store::api, store.answerKeys, lifecycleScope) }
+    private val thread by lazy {
+        ThreadModel(store::api, store.answerKeys, lifecycleScope) { pairingId, page ->
+            // An ask may end after he left the app, or behind a sheet: only the thread in front tells him.
+            if (sheet.value == null && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) store.told.shown(pairingId, page)
+        }
+    }
     private val pairing by lazy { PairingModel(store.pairing, lifecycleScope, paired = thread::refresh) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
