@@ -64,6 +64,7 @@ import com.ericedouard.life.pairing.Half
 import com.ericedouard.life.pairing.PairingStore
 import com.ericedouard.life.pendant.CopyFailure
 import com.ericedouard.life.pendant.LimitlessPage
+import com.ericedouard.life.pendant.OmiUpdater
 import com.ericedouard.life.pendant.Outbox
 import com.ericedouard.life.pendant.PendantAlerts
 import com.ericedouard.life.pendant.PendantLink
@@ -236,6 +237,7 @@ class Store(private val context: Context) {
     }, left = ::left)
     val network = PhoneNetwork(context)
     val pendant = PendantStore(prefs)
+    val omiUpdater = OmiUpdater(pendant)
     val setup = SetupStore(prefs)
     val refusals = PermissionRefusals(prefs)
     val reach = ReachStore(prefs, pairing, computerNotice, pendant::isSyncOn)

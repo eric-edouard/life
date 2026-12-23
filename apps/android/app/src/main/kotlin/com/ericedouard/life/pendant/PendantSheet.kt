@@ -43,15 +43,22 @@ import java.util.Date
 fun PendantSheet(
     reading: PendantReading, status: PendantStatus, isSyncOn: Boolean, pairing: PairingStatus, store: PendantStore, now: Long,
     setSync: (Boolean) -> Unit, syncNow: () -> Unit, fix: (PendantFix) -> Unit, pair: () -> Unit, replace: () -> Unit,
+    update: OmiUpdateStep = OmiUpdateStep.None, updateNow: (acceptsLoss: Boolean) -> Unit = {},
 ) {
     val brand = Brand.current
     val context = LocalContext.current
+    val offer = store.updateOffer(status.omi)
+    val updateCard = @Composable { OmiUpdateCard(update, offer, status.omi, isBehind = status.catchUp != null, updateNow, lookAgain = syncNow) }
+    // Until it ends, nothing else about the pendant is his to do, and what is known of it is from before.
+    if (update.isRunning) return updateCard()
     BasicText(
         reading.line.words { moment(context, it) }, Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite },
         style = title(brand.ink),
     )
     status.catchUp?.let { CatchUpLine(it, now, status.recordMillis) }
-    for (problem in reading.problems) {
+    // An Omi too old to sync: the update's card says it, with what to do.
+    val isTooOld = offer != null && status.failure is CopyFailure.TooOld
+    for (problem in reading.problems.filterNot { isTooOld && it == PendantProblem.Copy(status.failure!!) }) {
         Panel {
             BasicText(problem.means, style = body(brand.muted))
             BasicText(problem.todo, style = heading(brand.ink))
@@ -65,6 +72,7 @@ fun PendantSheet(
         if (isSyncOn) SwitchRow("Sync with this phone", isOn = true, change = setSync)
         return
     }
+    if (isSyncOn) updateCard()
     if (status.catchUp != null && store.kind == PendantKind.Omi && OmiFirmware.freesOnDelivery(status.omi.firmware)) {
         BasicText(
             "This Omi erases audio as it sends it. Keep it near your phone, with the phone on, until this ends.", style = small(brand.muted),

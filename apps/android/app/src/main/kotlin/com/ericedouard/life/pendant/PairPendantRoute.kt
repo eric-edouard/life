@@ -128,9 +128,32 @@ fun PairPendant(app: App, worn: PendantKind?, leave: () -> Unit) {
         scans++
     }
 
+    val cancel = {
+        letGo()
+        sync.stopLooking()
+        leave()
+    }
     val phase = PendantPairing.of(
         access, isBluetoothOn, if (isShown || !isScanning) heard else emptyList(), isScanning, isPicked, status, hasGivenUp,
     )
+    // One too old for Life is updated first, here too: its first copy, and so its pairing, comes after.
+    val update by app.store.omiUpdater.step.collectAsStateWithLifecycle()
+    val offer = store.updateOffer(status.omi)
+    KeepScreenOn(update.isRunning)
+    val isUpdating = update.isRunning || update == OmiUpdateStep.Run(OmiUpdateState.Installed)
+    val needsUpdate = offer != null && (update != OmiUpdateStep.None || status.failure is CopyFailure.TooOld)
+    if (chosen != null && phase != PendantPairing.Paired && (isUpdating || needsUpdate)) {
+        OmiUpdateCard(
+            update, offer, status.omi, isBehind = false,
+            update = {
+                SyncService.start(context)
+                app.store.omiUpdater.ask(it)
+            },
+            lookAgain = store.nextCopy::ask,
+        )
+        if (!update.isRunning) Wide("Cancel", primary = false, cancel)
+        return
+    }
     PairPendantSheet(
         phase, if (isPicked) pickedKind ?: store.kind else worn,
         allow = sync::look, pick = pick, scanAgain = again,
@@ -138,11 +161,7 @@ fun PairPendant(app: App, worn: PendantKind?, leave: () -> Unit) {
             chosen?.let { passedOver = passedOver + it }
             again()
         },
-        cancel = {
-            letGo()
-            sync.stopLooking()
-            leave()
-        },
+        cancel = cancel,
         done = leave, fix = { fix(app, context, it) {} },
         stepsLeft = if (phase == PendantPairing.Paired) stepsLeft(app) else emptyList(),
     )
