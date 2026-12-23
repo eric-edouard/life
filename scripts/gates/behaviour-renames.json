@@ -3,7 +3,7 @@
   "const:DESK_AGENT": "const:AGENT_SERVICE_ID",
   "prompt:prompts/desk-brief.v3.md": "prompt:prompts/agent-service-brief.v19.md",
   "prompt:prompts/first-turn.v2.md": "prompt:prompts/first-turn.v8.md",
-  "prompt:prompts/main-session.v2.md": "prompt:prompts/main-session.v33.md",
+  "prompt:prompts/main-session.v2.md": "prompt:prompts/main-session.v34.md",
   "prompt:prompts/setup-interview.v1.md": "prompt:prompts/setup-interview.v3.md",
   "prompt:prompts/spending-stop.v1.md": "prompt:prompts/spending-stop.v2.md",
   "refusal:Not done: Hand over comes only through his own answer_decision, while the decision offers it.": "refusal:Not done: Hand over comes only through his own answer_request_for_owner, while the request offers it.",
