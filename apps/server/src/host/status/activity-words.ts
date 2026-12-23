@@ -226,7 +226,7 @@ const modelRunOf: Word = (line) => {
 /** Tools whose names don't say in plain words what was asked. */
 const ASKED: Record<string, string> = {
   ask_life: "asked Life a question",
-  events_poll: "checked for news",
+  "events/poll": "checked for news",
 };
 
 /** What an app or an agent asked Life for, by the tool's name ("read_chat_list"). */

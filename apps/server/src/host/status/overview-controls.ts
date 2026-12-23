@@ -521,7 +521,7 @@ export const appControlsOf = ({
               words:
                 many === undefined
                   ? `${name} can’t read your memory any more. Pair it again to reconnect it.`
-                  : `This ends all ${many} under this name, the one in use too. Pair ${name} again to reconnect it.`,
+                  : `${name} can’t read your memory any more. This ends its ${many}. Pair it again to reconnect it.`,
             },
             id: "disconnect",
             label: "Disconnect",

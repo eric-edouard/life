@@ -267,7 +267,7 @@ const pairings = () => {
       "app-2": client("Claude"),
       "app-3": client("Notes Helper"),
       "idle-agent": client("Claude"),
-      "phone-1": { ...client("iPhone"), phone: true },
+      "phone-1": { ...client("Claude"), phone: true },
     },
     refresh: {
       a: { client: "app-1", expires: left(90) },
@@ -295,7 +295,7 @@ test("overview-disconnect: one row a name ends every connection under it after a
       /^2 connections\. Last used today at \d+:\d\d\.$/u
     );
     expect(twins?.choices[0]?.confirm?.words).toStartWith(
-      "This ends all 2 connections"
+      "Claude can’t read your memory any more. This ends its 2 connections."
     );
     expect(alone?.detail).toMatch(/^Last used /u);
     for (const [id, sure] of [
@@ -320,6 +320,24 @@ test("overview-disconnect: one row a name ends every connection under it after a
       writeSecret("oauth", kept);
     }
   }
+});
+
+test("overview-unread-ai: a check that couldn’t ask keeps its AI, unless its program is missing", async () => {
+  spies.push(
+    spyOn(PROVIDERS.claude, "check").mockResolvedValue({
+      installed: true,
+      isUnread: true,
+      signedIn: false,
+    }),
+    spyOn(PROVIDERS.codex, "check").mockResolvedValue({
+      installed: false,
+      isUnread: true,
+      signedIn: false,
+    })
+  );
+  const ready = await readReadyEngines();
+  expect(ready).toContain("claude");
+  expect(ready).not.toContain("codex");
 });
 
 test("overview-memory-ai: OpenRouter is offered by its key alone, never asked its balance; a switch asks first", async () => {

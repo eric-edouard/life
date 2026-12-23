@@ -295,6 +295,14 @@ test("the full log names each piece of upkeep, and the other views leave it out"
       line("mcp.call", { reader: { kind: "agent" }, tool: "search" }),
       "An agent asked: search",
     ],
+    [
+      line("mcp.call", { reader: { kind: "app" }, tool: "events/poll" }),
+      "Your phone or an app checked for news",
+    ],
+    [
+      line("mcp.call", { reader: { kind: "app" }, tool: "ask_life" }),
+      "Your phone or an app asked Life a question",
+    ],
     [line("source.read", { ok: true, source: "gmail" }), "Checked Gmail"],
     [
       line("agent-service.turn", { phase: "begun" }),

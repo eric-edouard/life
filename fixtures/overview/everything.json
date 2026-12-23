@@ -381,7 +381,7 @@
               "confirm": {
                 "button": "Disconnect",
                 "title": "Disconnect Claude?",
-                "words": "This ends all 2 connections under this name, the one in use too. Pair Claude again to reconnect it."
+                "words": "Claude can’t read your memory any more. This ends its 2 connections. Pair it again to reconnect it."
               },
               "does": {
                 "choice": "disconnect",
