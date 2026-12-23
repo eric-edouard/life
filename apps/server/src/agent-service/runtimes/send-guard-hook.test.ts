@@ -12,7 +12,7 @@ import {
   UNLINKED,
 } from "../../core/agent-acts";
 import { exec } from "../../core/proc";
-import { READS_THREAD, SEND_FACTS_ENV } from "./send-guard";
+import { MAIN_THREAD, READS_THREAD, SEND_FACTS_ENV } from "./send-guard";
 import { guardToolHooksOf } from "./send-guard-env";
 import { DELEGATED_NOTICE, OUTSIDE_NOTICE } from "./tool-results";
 
@@ -279,6 +279,35 @@ test("fails closed: malformed stdin, a call missing its thread, or missing facts
         event: "postToolUse",
         input: null,
         toolName: "Weird",
+      })
+    ).code
+  ).toBe(0);
+});
+
+// Regression case: hidden-helper-holds-the-chat. A game he asked for went to a helper inside the main session's turn
+// (23 Dec 2026): the conversation stayed busy until it ended and no agent showed at work.
+test("hidden-helper-holds-the-chat: the main session starts no helper inside its turn, on any provider, and is told of a worker; a worker's own turn may", async () => {
+  for (const toolName of [
+    "mcp__t3-code__delegate_task",
+    "mcp__t3_code_direct__delegate_task",
+    "Agent",
+    "Task",
+    "Workflow",
+    "spawn_agent",
+  ]) {
+    const call = { input: { task: "Build a small game" }, toolName };
+    const refused = await run({ ...call, threadId: `${MAIN_THREAD}t1` });
+    expect([toolName, refused.code]).toEqual([toolName, 2]);
+    expect(refused.stderr).toContain("change_registered_agent");
+    expect((await run({ ...call, threadId: "life-worker" })).code).toBe(0);
+  }
+  // Its way to hand the work on runs.
+  expect(
+    (
+      await run({
+        input: { action: "start", said: "Build a small game" },
+        threadId: `${MAIN_THREAD}t1`,
+        toolName: "mcp__agent_service__change_registered_agent",
       })
     ).code
   ).toBe(0);

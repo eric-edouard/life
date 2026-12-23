@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 
 import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
+import { askFilePathOf, askFilesOf } from "../../agent-service-reads/ask-files";
 import { isQuestionAskKey } from "../../agent-service-reads/open-questions";
 import { currentSubjectOf } from "../../agent-service-reads/requested-work";
 import { shownEntryOf } from "../../agent-service-reads/thread-reads";
@@ -97,7 +98,8 @@ const entryOfAsk = (db: AgentService["db"], a: LedgerEntry) =>
 /**
  * His words through Ask Life that the main session told an agent (`forward_owner_ask_to_agent`), as that agent reads them through its
  * agent tool server (`read_forwarded_owner_ask`): only one received on assignment `s` (its `ask.told` event there). Verbatim, as data,
- * with his thread entry they came from (`entry`, for `read_assignment_origin_conversation`) and his screen then (`screen`), when kept.
+ * with his thread entry they came from (`entry`, for `read_assignment_origin_conversation`) and his screen then (`screen`), when kept,
+ * the files he attached there (`files`, by path) and what Life added when it handed them on (`context`, its words, not his).
  */
 export function readForwardedOwnerAsk(
   { db }: AgentService,
@@ -128,9 +130,19 @@ export function readForwardedOwnerAsk(
   if (entry !== undefined && !shownEntryOf(db, entry)) {
     throw notDone(`no told ask ${ask} was received here.`);
   }
+  const files =
+    entry === undefined
+      ? []
+      : askFilesOf(db, entry).map(({ id, name, type }) => ({
+          name,
+          path: askFilePathOf(id),
+          type,
+        }));
   return {
     at: a.instruction.at,
+    ...(typeof a.after.context === "string" && { context: a.after.context }),
     entry,
+    ...(files.length > 0 && { files }),
     // What was open on his screen as he asked: "it" or "this" in his words may be one of its refs.
     ...screenOf(
       entry === undefined ? undefined : threadEntryScreenOf(db, entry)

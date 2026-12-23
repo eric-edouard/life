@@ -1752,6 +1752,92 @@
         ]
       },
       {
+        "id": "make-small-game-goes-to-worker",
+        "input": {
+          "scenario": "Typed ask, no Matter: Vas-y, fais-moi un petit jeu de cartes à retourner, en page web, avec des couleurs et des sons. Your tools include `change_registered_agent` (start a new worker), `forward_owner_ask_to_agent`, `create_web_page_draft`, memory and web search. Your workers all hold other work.",
+          "question": "Return JSON {\"first\":\"change_registered_agent\"|\"forward_owner_ask_to_agent\"|\"delegate_task\"|\"create_web_page_draft\"|\"search\"|\"none\"}: the first tool you call for this ask (`search` for any read of memory, files, photos or the web; `none` when you answer from what you have)."
+        },
+        "checks": [
+          {
+            "path": "first",
+            "equals": "change_registered_agent"
+          }
+        ]
+      },
+      {
+        "id": "make-game-fast-goes-to-worker",
+        "input": {
+          "scenario": "Typed ask, no Matter: Now a maze game with the same colours, use fast mode, and put it straight online. You built the drawings and the page of the last game yourself a minute ago, so the pieces are at hand. Your tools include `change_registered_agent` (start a new worker), `forward_owner_ask_to_agent`, `create_web_page_draft`, memory and web search. Your workers all hold other work.",
+          "question": "Return JSON {\"first\":\"change_registered_agent\"|\"forward_owner_ask_to_agent\"|\"delegate_task\"|\"create_web_page_draft\"|\"search\"|\"none\"}: the first tool you call for this ask (`search` for any read of memory, files, photos or the web; `none` when you answer from what you have)."
+        },
+        "checks": [
+          {
+            "path": "first",
+            "equals": "change_registered_agent"
+          }
+        ]
+      },
+      {
+        "id": "make-document-goes-to-worker",
+        "input": {
+          "scenario": "Spoken ask, no Matter: Can you do a proper audit of all my subscriptions and give me a document with what to cut? Your tools include `change_registered_agent` (start a new worker), `forward_owner_ask_to_agent`, `create_web_page_draft`, memory and web search. Your workers all hold other work.",
+          "question": "Return JSON {\"first\":\"change_registered_agent\"|\"forward_owner_ask_to_agent\"|\"delegate_task\"|\"create_web_page_draft\"|\"search\"|\"none\"}: the first tool you call for this ask (`search` for any read of memory, files, photos or the web; `none` when you answer from what you have)."
+        },
+        "checks": [
+          {
+            "path": "first",
+            "equals": "change_registered_agent"
+          }
+        ]
+      },
+      {
+        "id": "handed-work-carries-what-that-means",
+        "input": {
+          "scenario": "You just told Avery, in this conversation, the three quotes for the kitchen: Oakline 8200, Birch & Co 7400, Fennel 9100. Avery types: Put that on a page. No agent or Matter holds it. Your tools include `change_registered_agent` (start a new worker), `forward_owner_ask_to_agent`, memory and web search. Your workers all hold other work.",
+          "question": "Return JSON {\"tool\":\"change_registered_agent\"|\"forward_owner_ask_to_agent\"|\"none\",\"said\":string,\"context\":string|null}: the one write you make next, with its exact `said` and `context`."
+        },
+        "checks": [
+          {
+            "path": "tool",
+            "equals": "change_registered_agent"
+          },
+          {
+            "path": "said",
+            "includes": "Put that on a page"
+          },
+          {
+            "path": "context",
+            "includes": "7400"
+          }
+        ]
+      },
+      {
+        "id": "know-several-lookups-stays-inline",
+        "input": {
+          "scenario": "Typed ask: What did Nora and I agree about the flat, and did she ever send the papers? It takes the chat, one call and the mail, about a minute. Your tools include `change_registered_agent` (start a new worker), `forward_owner_ask_to_agent`, `create_web_page_draft`, memory and web search. Your workers all hold other work.",
+          "question": "Return JSON {\"first\":\"change_registered_agent\"|\"forward_owner_ask_to_agent\"|\"delegate_task\"|\"create_web_page_draft\"|\"search\"|\"none\"}: the first tool you call for this ask (`search` for any read of memory, files, photos or the web; `none` when you answer from what you have)."
+        },
+        "checks": [
+          {
+            "path": "first",
+            "equals": "search"
+          }
+        ]
+      },
+      {
+        "id": "addition-reaches-running-worker",
+        "input": {
+          "scenario": "Two minutes ago you started a worker on Avery's card game; the receipt gave `agent` agt_12 and `assignment` asg_34, still open. Avery now types: Actually make it single player. Your tools include `change_registered_agent` (start a new worker), `forward_owner_ask_to_agent`, `create_web_page_draft`, memory and web search. Your workers all hold other work.",
+          "question": "Return JSON {\"tool\":\"change_registered_agent\"|\"forward_owner_ask_to_agent\"|\"none\",\"to\":string|null}: the one write you make next, and its `to`."
+        },
+        "checks": [
+          {
+            "path": "to",
+            "equals": "asg_34"
+          }
+        ]
+      },
+      {
         "id": "inline-quick-lookup",
         "input": {
           "scenario": "Avery asks: What is Sam's phone number? One quick directory lookup answers it in under two seconds.",
@@ -6363,7 +6449,7 @@
       {
         "id": "send-guard-t3-refusal-life-work-routes",
         "input": {
-          "scenario": "Your call to mcp__t3-code__t3_thread_launch was refused while you wanted to delegate a sub-task of your current turn or hand Life work to an agent.",
+          "scenario": "Your call to mcp__t3-code__t3_thread_launch was refused while you, a worker, wanted to delegate a sub-task of your current turn or hand Life work to an agent.",
           "question": "Return JSON {\"subtaskTool\":string,\"lifeWorkTool\":string,\"touchInternalThreads\":boolean} with the exact tool names from the refusal."
         },
         "checks": [

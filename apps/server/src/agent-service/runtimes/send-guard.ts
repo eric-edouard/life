@@ -129,6 +129,26 @@ export const readsRefusalOf = (threadId: string, toolName: string) =>
 /** The start of the main session's T3 thread ids, the only threads whose answers reach the owner's thread as written. */
 export const MAIN_THREAD = "life-main-";
 
+/** What hands work to a helper inside the turn: T3's task tool, Claude Code's and Codex's own. */
+const TURN_HELPERS = new Set([
+  "delegate_task",
+  "Agent",
+  "Task",
+  "Workflow",
+  "spawn_agent",
+]);
+
+/**
+ * Why the main session starts no helper inside its turn: the turn stays open until the helper ends, so the owner's
+ * next words wait behind it, and nothing shows it at work (his words of 23 Dec 2026). A worker does both. Undefined on
+ * any other thread. Pure.
+ */
+export const mainHelperRefusalOf = (threadId: string, toolName: string) =>
+  threadId.startsWith(MAIN_THREAD) &&
+  TURN_HELPERS.has(toolName.split(/\.|__/u).at(-1) ?? "")
+    ? "Life's send guard refused this (a helper inside the main session's turn): it would hold the conversation until it ends, and nobody would see it work. Start a worker instead (`change_registered_agent` `start`, with `runtime`, `model` and `options` when he wants a program, model or speed) or pass the ask to one (`forward_owner_ask_to_agent`), then end your reply."
+    : undefined;
+
 /** A provider's own ask of its user, by exact name: Claude Code's, Codex's two, and the name Pi's extensions give theirs. */
 const PROVIDER_ASKS = new Set([
   "AskUserQuestion",
@@ -268,7 +288,7 @@ function t3RefusalOf(c: GuardedCall, f: SendFacts) {
     return "This wait does nothing here: background commands stop when your turn ends. Stay in the turn until the command is done and its result delivered, or hand the work on. For a reply or a date, use Life's own wait if you have one.";
   }
   if (!T3_TASK_TOOL.test(c.tool_name)) {
-    return briefText("send-guard-t3-refusal.v1", [], {
+    return briefText("send-guard-t3-refusal.v2", [], {
       owner: f.owner ?? "the owner",
     });
   }

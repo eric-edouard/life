@@ -205,12 +205,15 @@ const LIFE_WEB_PAGES =
 /**
  * A turn's own instructions: the agent's standing rules, then what holds on every request (`Agent.inForce`: Life's
  * voice, his standing instructions), then a read-only turn's limit (`readsLimitOf` its
- * tool servers, `toolBridgesOf`'s) or, on a full turn, what holds for its delegated tasks, where Life's skills are, where a page to share goes and, on the
+ * tool servers, `toolBridgesOf`'s) or, on a full turn, what holds for its delegated tasks (a worker's), where Life's skills are, where a page to share goes and, on the
  * owner's own Life, the computer it runs on (`host-access`), then which instances its scope lets see its work (`Agent.recipients`). All go at instruction priority,
  * never into the message as quoted text. Pure.
  */
 export const instructionsOf = (
-  agent: Pick<Agent, "inForce" | "power" | "recipients" | "rules">,
+  agent: Pick<
+    Agent,
+    "inForce" | "isMainSession" | "power" | "recipients" | "rules"
+  >,
   servers: string[],
   host: string = WINDOWS ? "Windows" : isMac ? "macOS" : "unknown",
   isOwn = isOwnLife()
@@ -220,7 +223,10 @@ export const instructionsOf = (
     agent.inForce?.trim(),
     agent.power === "reads"
       ? readsLimitOf(servers)
-      : `${DELEGATED_TASKS}\n${LIFE_SKILLS}\n${LIFE_WEB_PAGES}`,
+      : // The main session delegates none (`mainHelperRefusalOf`): its long work is a worker's.
+        [agent.isMainSession === true ? undefined : DELEGATED_TASKS, LIFE_SKILLS, LIFE_WEB_PAGES]
+          .filter(Boolean)
+          .join("\n"),
     // A second Life's owner is not whose computer this is.
     agent.power !== "reads" && isOwn
       ? briefText("host-access.v1", [], { host })

@@ -27,6 +27,10 @@ import type { ProgressStep, ToolCall } from "../connector/tool-call";
 // tick (`agent-service/moves/agent-changes.ts`), and this waits a few seconds for what it did. Only Life-side facts are checked here
 // (his subject's matter); which agent, its status, the runtime and the folder are the agent service's.
 
+/** What an agent handing his words on may add beside them (a start here, `forward_owner_ask_to_agent`). */
+export const HANDED_CONTEXT_SAYS =
+  "Only what this work needs that his words don't say, in your words: what \"that\" refers to, files by path, what you already found. It reads this beside his words, never as them; files he attached to the ask go along by themselves";
+
 /** What the connector takes: the change, with a matter named by any of its ids (`step`), and his words. */
 export const RegisteredAgentChange = AgentChange.omit({
   matter: true,
@@ -38,6 +42,7 @@ export const RegisteredAgentChange = AgentChange.omit({
   agent: AgentChange.shape.agent.describe(
     "The agent (agt_…), all but start; with hand_over and a `step`, the agent the matter moves to; with start and a `step`, his explicit pick of registered agent"
   ),
+  context: AgentChange.shape.context.describe(HANDED_CONTEXT_SAYS),
   folder: AgentChange.shape.folder.describe(
     "Where its sessions start, an absolute folder (start); none: a folder of its own"
   ),
@@ -164,6 +169,7 @@ function startResult(
     action: "start",
     agent: s?.agent?.id ?? null,
     ask: askId,
+    assignment: s?.assignment?.id ?? null,
     failed: isStarted
       ? null
       : {

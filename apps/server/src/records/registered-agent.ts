@@ -223,6 +223,8 @@ export const AgentChange = z
       .string()
       .regex(/^agt_[0-9a-f]+$/)
       .optional(),
+    /** What Life adds to a start's words for the worker (what "that" was, files, findings): Life's own note, never his words. */
+    context: z.string().min(1).max(8000).optional(),
     folder: z.string().min(1).optional(),
     /** The matter he named, by its id, beside its `steps`: kept on the assignment (`matter_id`), it settles a tie between matters sharing steps. */
     matter: z.string().min(1).optional(),

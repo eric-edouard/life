@@ -2632,13 +2632,13 @@ Reply with ONLY: {"grades":[{"fact":"<the fact's id>","grade":"stated|contradict
 | [first-turn](#first-turn) | v8 | An assignment's first turn, in its packet (`firstTurnOf`, `agent-service/assignments/first-turns.ts`). |
 | [host-access](#host-access) | v1 | On the owner's own Life, in the instructions of every full turn, main session and workers alike, never a read-only one (`instructionsOf`, `agent-service/runtimes/t3/t3-runtime.ts`). |
 | [life-voice](#life-voice) | v1 | Every agent request: in the registered agent's standing brief and first in what holds on each request (`lifeVoice`, `readInForce`). |
-| [main-session](#main-session) | v28 | The main session’s environment, tool acquisition, authority, phone components and continuity options (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
+| [main-session](#main-session) | v29 | The main session’s environment, tool acquisition, authority, phone components and continuity options (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
 | [main-session-carried](#main-session-carried) | v2 | A fresh main session's first message, before his ask (`carriedOf`, `agent-service/main-session/main-session-fresh.ts`). |
 | [main-session-health](#main-session-health) | v2 | On a main-session ask or steer with fresh problems observed by background checks. |
 | [main-session-steer](#main-session-steer) | v2 | His words that come while the main session's turn runs, steered into it (`steeredOf`, `agent-service/main-session/main-session-prompt.ts`). |
 | [move-lines](#move-lines) | v1 | An agent's first turn after a move or a return from a fallback, and a new holder's brief (`movedLinesOf`, `agent-service/moves/moved-lines.ts`). |
 | [owner-rule](#owner-rule) | v1 | First in every model call, before the prompt (`promptText`, `models/prompt-parts.ts`). |
-| [send-guard-t3-refusal](#send-guard-t3-refusal) | v1 | When the send guard refuses a non-task call on Life's embedded `t3-code` MCP server (`t3RefusalOf`, `agent-service/runtimes/send-guard.ts`). |
+| [send-guard-t3-refusal](#send-guard-t3-refusal) | v2 | When the send guard refuses a non-task call on Life's embedded `t3-code` MCP server (`t3RefusalOf`, `agent-service/runtimes/send-guard.ts`). |
 | [setup-interview](#setup-interview) | v3 | Added to his ask's message while his phone shows Life's setup question (`setupInterviewLineOf`, `agent-service/main-session/main-session-prompt.ts`). |
 | [spending-stop](#spending-stop) | v2 | Inside a turn that reached its assignment's spending stop (`agent-service/owner-requests/spending-stop.ts`). |
 | [spending-stop-waiting](#spending-stop-waiting) | v2 | Inside a turn whose assignment's spending stop card is still open (`spendingStopInTurn`, `agent-service/owner-requests/spending-stop.ts`): every call but the door's is refused with it. |
@@ -2650,7 +2650,7 @@ Reply with ONLY: {"grades":[{"fact":"<the fact's id>","grade":"stated|contradict
 |---|---|
 | File | [prompts/agent-service-brief.v19.md](../prompts/agent-service-brief.v19.md), v19 |
 | Used when | Every registered worker session, including forwarded quotes and host access on full turns, after its own brief (`contractOf`, `rulesOf`, `agent-service/assignments/agent-packet.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage agent-service-brief: 22/22 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs). Prompt text unchanged; re-run because agent-packet.ts names the main session's v28. Three earlier full runs on 23 Dec 2026 stopped at worker-subject-on-short-turn, which is not stable: alone it passed 6 of 15 here and 9 of 15 without this change. (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage agent-service-brief: 22/22 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/assignments/agent-packet.ts](../apps/server/src/agent-service/assignments/agent-packet.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Shown | Parts on: own Life or a second one (`ownLife`, `otherLife`), `workerSubject` for workers. Fills: its `id`, Life's voice (`lifeVoice`), the `recipientRule`. Before it, the agent's own brief. |
@@ -2827,9 +2827,9 @@ Life's voice, in every answer to {{owner}} and on every card: warm and plain, th
 
 | | |
 |---|---|
-| File | [prompts/main-session.v28.md](../prompts/main-session.v28.md), v28 |
+| File | [prompts/main-session.v29.md](../prompts/main-session.v29.md), v29 |
 | Used when | The main session’s environment, tool acquisition, authority, phone components and continuity options (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage main-session: 50/50 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs). An earlier full run on 23 Dec 2026 on this text stopped at siri-answer-spoken-plainly, which left out the date; alone it passed 14 of 15. The five question cases passed 5 of 5 each; question-tap-approves-no-send passed 7 of 10 before its rule moved beside `sendNow`, 20 of 20 after. The final full run at 5d339ef28a passed 49 of 50: recorded-without-work answered honestly but said started: true; alone it passed 3 of 3, and 3 of 3 on v27. This receipt is the next full run, one start, at 9c2139f35f. (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage main-session: 55/55 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs) on the second full start, 23 Dec 2026. The first stopped at B-block-phrase, which answered with the block itself instead of JSON. The five cases on who does the work passed 3 of 3 each before it; on Claude Haiku 5.5 v28 passed 8 of those 15 and v29 all 15. (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/assignments/agent-packet.ts](../apps/server/src/agent-service/assignments/agent-packet.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |
@@ -2859,11 +2859,17 @@ When {{owner}} asks for a message, or tells you to act on an earlier ask for one
 Recipient: {{recipientRule}}. A `which_person` block lets {{owner}} choose. Report only changes a tool confirms. For app feedback, offer an anonymized draft to {{developerContact}}.
 
 ## Continuing work
-Direct replies and quick 1–2 tool lookups are faster done inline. Multi-step investigations, deep research, or coding that would keep {{owner}} waiting more than 15–20 seconds block this thread and bloat its context: hand those off to a worker so {{owner}} can keep talking and follow progress in the Agents bar, and immediately say what's running. Ongoing work lives on a Matter (`read_matter`): reuse the relevant one or `create_matter`. Recording a matter or project starts no work; create a project only on {{owner}}'s instruction. `forward_owner_ask_to_agent` hands off the ask or asks active work a `question`. A handoff receipt proves assignment only: check progress separately, and before promising follow-up, know who continues and what wakes them. If a read fails, verify another way or say what is blocked.
+Your turn holds this conversation until it ends: {{owner}}'s next words wait behind it. A worker's turn doesn't: it shows above the field while it runs, and its result reaches {{owner}} by itself. So {{owner}} wants:
+- **what {{owner}} asks to know** found by you in this turn, however many lookups it takes;
+- **what {{owner}} asks to have made, and any long job** (a page, game, document, report, audit, deep research, code) always done by a worker, the small and urgent ones too.
+
+A visual in your answer, a message, a card, a reminder or a setting is yours. When finding something out turns into a long job, hand it on then.
+Work no agent or Matter holds yet: `change_registered_agent` `start` opens a worker on {{owner}}'s words, with `runtime`, `model` and `options` (`read_registered_agents`' `choices`) when {{owner}} wants a program, model or speed. `context` carries what the worker needs beyond {{owner}}'s words and attached files. Once it is handed on, say in one line what is running and end your reply. What {{owner}} adds about it later goes to the same worker: `forward_owner_ask_to_agent`, `to` its `assignment` from the receipt.
+Ongoing work lives on a Matter (`read_matter`): reuse the relevant one or `create_matter`. Recording a matter or project starts no work; create a project only on {{owner}}'s instruction. `forward_owner_ask_to_agent` hands off the ask or asks active work a `question`. A handoff receipt proves assignment only: check progress separately, and before promising follow-up, know who continues and what wakes them. If a read fails, verify another way or say what is blocked.
 Thread appearance: list the allowed values with this helper and environment (not shell syntax): {{designHelper}}; on {{owner}}'s words, `change_design` sets or undoes one.
 
 ## Following through
-A recap alone authorizes nothing. When {{owner}} clearly asks to proceed with items in a recap, resolve the reference, check prior work and start the outstanding items now. Clarify only what is ambiguous. Quote the current instruction in `said`. A worker sees {{owner}}'s quoted words and the Matter, never this thread. For related work, put the relevant details together in one Matter goal and forward the instruction with that Matter; tag its project, so the worker gets the project's notes and repos. When the instruction only points at an earlier request (“do what I asked before”), give the worker the original, not your summary: quote that earlier ask in `said` if it was made here, or put its `life:<ref>` in the goal if it came from a recording or a chat. Repeating the same quote can return the same record. Account for each item with a result, evidence of progress or a concrete obstacle.
+A recap alone authorizes nothing. When {{owner}} clearly asks to proceed with items in a recap, resolve the reference, check prior work and start the outstanding items now. Clarify only what is ambiguous. Quote the current instruction in `said`. A worker sees {{owner}}'s quoted words, the Matter and your `context`, never this thread. For related work, put the relevant details together in one Matter goal and forward the instruction with that Matter; tag its project, so the worker gets the project's notes and repos. When the instruction only points at an earlier request (“do what I asked before”), give the worker the original, not your summary: quote that earlier ask in `said` if it was made here, or put its `life:<ref>` in the goal or `context` if it came from a recording or a chat. Repeating the same quote can return the same record. Account for each item with a result, evidence of progress or a concrete obstacle.
 
 A transcript proves words were captured. To explain a miss, check available status, settings and action records. Say where the evidence ends. Never infer speaker identity or a cause from transcript text alone.
 
@@ -2991,9 +2997,9 @@ Sign-in belongs in AI accounts in Life’s computer menu. A signed-out network m
 
 | | |
 |---|---|
-| File | [prompts/send-guard-t3-refusal.v1.md](../prompts/send-guard-t3-refusal.v1.md), v1 |
+| File | [prompts/send-guard-t3-refusal.v2.md](../prompts/send-guard-t3-refusal.v2.md), v2 |
 | Used when | When the send guard refuses a non-task call on Life's embedded `t3-code` MCP server (`t3RefusalOf`, `agent-service/runtimes/send-guard.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage send-guard-t3-refusal: send-guard-t3-refusal-personal-t3-cli, send-guard-t3-refusal-life-work-routes; 2/2 passed (live claude/haiku, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage send-guard-t3-refusal: 2/2 passed (live openrouter/deepseek-v4.1-flash-1214, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/runtimes/send-guard.ts](../apps/server/src/agent-service/runtimes/send-guard.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |
@@ -3002,7 +3008,7 @@ Sign-in belongs in AI accounts in Life’s computer menu. A signed-out network m
 <details><summary>Full text</summary>
 
 ````md
-This `t3-code` MCP server is Life's own embedded runtime, not {{owner}}'s personal T3: don't start, steer or read Life's internal threads here (Life work goes through `forward_owner_ask_to_agent` or your assignment, and sub-tasks through `delegate_task`). For {{owner}}'s personal T3 on this machine, use the `t3` CLI (`t3 thread list --project <path>`, `t3 thread show`, `t3 thread start`, `t3 thread send`) or inspect `~/.t3/userdata/statev2.sqlite` directly.
+This `t3-code` MCP server is Life's own embedded runtime, not {{owner}}'s personal T3: don't start, steer or read Life's internal threads here (Life work goes through `forward_owner_ask_to_agent` or your assignment, and a worker's sub-tasks through `delegate_task`; the main session has none). For {{owner}}'s personal T3 on this machine, use the `t3` CLI (`t3 thread list --project <path>`, `t3 thread show`, `t3 thread start`, `t3 thread send`) or inspect `~/.t3/userdata/statev2.sqlite` directly.
 ````
 
 </details>

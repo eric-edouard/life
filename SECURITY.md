@@ -138,7 +138,7 @@ guard refuses the rest. A reads thread is resumed only by a read-only turn (its 
 forks a reads thread in his own T3 app, the fork is an ordinary thread with full power: his own act. T3 gives every session its
 servers (`t3-code`, `t3-code-direct`: launching, steering and reading other threads, `delegate_task`, `t3_thread_wait`)
 and has no setting to withhold them, so the send guard refuses every T3 tool call (`mcp__t3-code__…`,
-`mcp__t3_code_direct__…`) on every driver but T3's task tools (`delegate_task`, `task_status`, `task_cancel`, `orchestrator_capabilities`, on a full turn alone: a `reads` thread refuses them with the rest): an agent
+`mcp__t3_code_direct__…`) on every driver but T3's task tools (`delegate_task`, `task_status`, `task_cancel`, `orchestrator_capabilities`, on a full turn alone: a `reads` thread refuses them with the rest, and the main session's refuses `delegate_task` and a provider's own helper, `mainHelperRefusalOf`: its long work is a worker's): an agent
 may delegate a task of its own turn to any provider instance on this Mac (the owner's ruling of 18 Dec 2026) that its
 matter's scope allows (his agent choices per area or project, `agentService.scopes`: a task naming no instance or
 another is refused by `delegationRefusalOf`, as is any task from a child thread not yet linked to its turn while a limit holds; and a turn on an instance the scope leaves out never starts,
@@ -424,7 +424,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   voice server there. Nothing new leaves beyond those reads. Off: unpair the agent.
 - An agent's prompt, conversation, attachments and tool results go to the model provider its T3 instance is signed in
   to (OpenAI through Codex, Anthropic through Claude Code, his own Pi's provider), as his own sessions' do
-  (`agent-service/runtimes/t3/t3-runtime.ts`). Off by disabling agents.
+  (`agent-service/runtimes/t3/t3-runtime.ts`). Work the main session hands on takes his quoted
+  words, the files he attached to that ask (by path) and the main session's own `context` to the worker's provider. Off by disabling agents.
 - A page the owner asks the main session to put on Claude's own claude.ai, by name (`PROVIDER_PAGES` in
   `agent-service/runtimes/send-guard.ts`): its content goes to Anthropic, on the owner's Claude account. Off by not asking
   for one, or by deleting the page there.

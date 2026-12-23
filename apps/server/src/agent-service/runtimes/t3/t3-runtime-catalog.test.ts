@@ -112,7 +112,7 @@ test("a Claude ask runs on T3's Claude instance at its effort, with its rules gi
   expect(f.instructionsSet[0]?.subject).toBe("agt_test");
   expect(f.instructionsSet[0]?.threadId).toBe(r.ref);
   expect(f.instructionsSet[0]?.text).toMatch(
-    /^Test rules\.\n\nTasks you delegate/
+    /^Test rules\.\n\nLife's skills/
   );
   expect((await claimT3Tools(r.ref, "mcp", t3BridgeSecret()))?.key).toBe(
     "trn_test_a"
@@ -379,6 +379,10 @@ test("instructionsOf puts the rules first, then what holds on every request, the
   expect(
     instructionsOf({ inForce: "  ", power: "full", rules: "Rules." }, [])
   ).toBe(`Rules.\n\n${tasks}`);
+  // The main session delegates nothing inside its turn: it is told of no such task.
+  expect(
+    instructionsOf({ isMainSession: true, power: "full" }, [])
+  ).not.toContain("delegate_task");
   // A read-only turn can't delegate: it is told its own limit, never the tasks' facts.
   expect(
     instructionsOf({ power: "reads", rules: "Rules." }, ["agent_service"])

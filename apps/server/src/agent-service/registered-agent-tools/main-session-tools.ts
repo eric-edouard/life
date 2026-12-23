@@ -8,7 +8,10 @@ import {
   EVENT_CHANNELS,
   PAYMENT_BOOKED,
 } from "../../events/event-channels";
-import { RegisteredAgentChange } from "../../host/agents/change-registered-agent";
+import {
+  HANDED_CONTEXT_SAYS,
+  RegisteredAgentChange,
+} from "../../host/agents/change-registered-agent";
 import { requestHostUpdate } from "../../host/updates/host-update-status";
 import {
   changeReminder,
@@ -96,6 +99,8 @@ export function mainSessionToolsOf(
           .describe(
             "An active registered agent, by id or name, as `read_registered_agents` lists"
           ),
+        context:
+          RegisteredAgentChange.shape.context.describe(HANDED_CONTEXT_SAYS),
         kind: z.enum([...HANDED_KINDS, "question"]).optional(),
         matter: z
           .string()
@@ -137,6 +142,7 @@ export function mainSessionToolsOf(
       run: async (
         {
           agent,
+          context,
           kind,
           matter,
           reports_to: reportsTo,
@@ -168,7 +174,8 @@ export function mainSessionToolsOf(
           to,
           kind,
           reportsTo,
-          matter
+          matter,
+          context
         );
         if (!("error" in told)) {
           caller.acted({
