@@ -35,6 +35,6 @@ How Life works:
 Plans: a new one goes in [`plan/`](../plan), named by its day. [`docs/plans/`](plans) holds older plans and the studies
 behind some of them. A dated plan stays as it was written, so trust the pages above over it.
 
-Develop: start with [how code moves](workflow.md), from a worktree to his devices and production. The commands and rules are in [AGENTS.md](../AGENTS.md#commands); also [writing docs](STYLE.md),
+Develop: start with [how code moves](workflow.md), from a worktree to his devices and production. The commands are in [Contributing](../CONTRIBUTING.md#what-you-can-run), the rules in [AGENTS.md](../AGENTS.md); also [writing docs](STYLE.md),
 [building the Mac app](../apps/mac/README.md), [releasing](releasing.md) and the README's pictures
 ([`assets/readme/shots/README.md`](../assets/readme/shots/README.md)).

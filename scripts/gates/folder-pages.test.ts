@@ -1,8 +1,9 @@
 // The README in each big folder names its parts in their real order: every folder is there, none is made up, a folder
-// comes before the ones that import it (`.fallowrc.json`), and each file it points at exists. So the pages can't go stale.
+// comes before the ones that import it (`.fallowrc.json`), and each file it points at exists. The repo's own maps point at
+// files and sections that exist. So the pages can't go stale.
 import { expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { repoFiles } from "@life/server/src/core/git";
 import { z } from "zod";
@@ -132,6 +133,71 @@ for (const page of PAGES) {
     ).toEqual([]);
   });
 }
+
+/** The maps of the whole repo. */
+const MAPS = ["README.md", "docs/README.md", "docs/architecture.md"];
+const LINK = /\]\((?<path>[^)#\s:]*)(?:#(?<section>[^)\s]+))?\)/gu;
+const TABLE_ROW = /^\| `(?<folder>[\w-]+\/)`.*$/gmu;
+const BARE_FILE = /`(?<file>[\w.-]+\.ts)`/gu;
+
+/** A heading's anchor, as GitHub makes it. */
+const anchorOf = (heading: string) =>
+  heading
+    .toLowerCase()
+    .replaceAll(/[^\p{L}\p{N}\s_-]/gu, "")
+    .trim()
+    .replaceAll(/\s/gu, "-");
+const anchorsIn = (text: string) =>
+  [...text.matchAll(/^#+ (?<heading>.+)$/gmu)].map(({ groups }) =>
+    anchorOf(groups?.heading ?? "")
+  );
+
+/** Each link of map `file` to a file or section that isn't there, and each file a server folder's row names wrongly. */
+const deadPointersOf = (file: string, text: string): string[] => [
+  ...[...text.matchAll(LINK)].flatMap(({ groups }) => {
+    const { path = "", section } = groups ?? {};
+    const target = path === "" ? file : join(dirname(file), path);
+    if (!existsSync(target)) {
+      return [`no file ${target}`];
+    }
+    return section !== undefined &&
+      target.endsWith(".md") &&
+      !anchorsIn(
+        target === file ? text : readFileSync(target, "utf8")
+      ).includes(section)
+      ? [`no section ${target}#${section}`]
+      : [];
+  }),
+  ...[...text.matchAll(TABLE_ROW)].flatMap(([row, folder = ""]) => {
+    const files = repoFiles(".", [`${SERVER}${folder}`], [".ts"]);
+    return files.length === 0
+      ? []
+      : [...row.matchAll(BARE_FILE)]
+          .map(({ groups }) => groups?.file ?? "")
+          .filter((name) => !files.some((path) => path.endsWith(`/${name}`)))
+          .map((name) => `no file ${name} in ${folder}`);
+  }),
+];
+
+for (const map of MAPS) {
+  test(`${map} points only at files and sections that exist`, () => {
+    expect(deadPointersOf(map, readFileSync(map, "utf8"))).toEqual([]);
+  });
+}
+
+test("a map's dead file, dead section and misplaced file are each refused", () => {
+  const text = `# Here
+[a](#here) [b](../AGENTS.md#invariants) [c](https://example.com/x#y)
+[d](made-up.md) [e](../AGENTS.md#made-up) [f](#gone)
+| \`core/\` | \`clock.ts\`, \`made-up.ts\` |
+`;
+  expect(deadPointersOf("docs/README.md", text)).toEqual([
+    "no file docs/made-up.md",
+    "no section AGENTS.md#made-up",
+    "no section docs/README.md#gone",
+    "no file made-up.ts in core/",
+  ]);
+});
 
 test("a folder with no zone is listed only while it has none", () => {
   expect(NO_ZONE.filter((path) => zonesOf(ZONES, path).length > 0)).toEqual([]);

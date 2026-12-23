@@ -200,4 +200,4 @@ The journey guide links each goal to its source files and related checks.
 
 ## License
 
-[MIT](LICENSE). Pull requests are welcome: [AGENTS.md](AGENTS.md#commands) has the commands and the rules.
+[MIT](LICENSE). Pull requests are welcome: [Contributing](CONTRIBUTING.md) has the commands, [AGENTS.md](AGENTS.md) the rules.
