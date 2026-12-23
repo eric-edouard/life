@@ -184,6 +184,22 @@ export const insertFirstMessageEntry = (
     [e.at, e.answer, JSON.stringify(e.refs)]
   );
 
+/**
+ * Inserts what Life tells him now as a thread entry (`kind` `told_now`; `words` and `follows` null). `key` names each
+ * record at the state it was told (`told:<ref>:<digest>+…`), so none is told twice at one state. Returns the entry's id.
+ */
+export const insertToldNowEntry = (
+  db: Database,
+  e: { answer: string; at: string; key: string; refs: readonly string[] }
+) =>
+  Number(
+    runWrite(
+      db,
+      "insert into thread_entry (ask_key, asked_at, answer, refs, answered_at, kind) values (?1, ?2, ?3, ?4, ?2, 'told_now')",
+      [e.key, e.at, e.answer, JSON.stringify(e.refs)]
+    ).lastInsertRowid
+  );
+
 /** Links `thread_entry` `entryId` to running turn `turnId`. */
 export const linkThreadEntryTurn = (
   db: Database,

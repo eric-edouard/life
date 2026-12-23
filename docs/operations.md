@@ -215,8 +215,9 @@ The night, backup and bridge restart use the Mac's civil date and hour for their
   It sends no report and commits nothing: the night does both.
 - **Life's first message** (step `first-message`, last in both the day pass and the night): one main-tier call when nothing is
   prepared for today, a record the prepared one names changed, its hour passed, or anything else it is shown changed and
-  two hours passed; none once Life spoke first in his day (`ownerDayAt`: it begins when he comes back after a rest, not at midnight). A prepared message that is due again is not said (a failed or skipped pass). `bun life memory first-message` is its dry run: it asks the model
-  and prints what Life would say now (`message`, `refs`, `until`), or `message: null`, and keeps nothing but the run log's lines.
+  two hours passed, at once for a matter, card or owed record or a deadline it has not seen. Once Life spoke first in his day (`ownerDayAt`: it begins when he comes back after a rest, not at midnight) the call still runs, for `tell` alone: code drops any `message`. A prepared message that is due again is not said (a failed or skipped pass). `bun life memory first-message` is its dry run: it asks the model
+  and prints what Life would say now (`message`, `refs`, `until`, `tell`), or `message: null`, and keeps nothing but the run log's lines.
+- **Tell now** (tick step `tell_now`): delivers the prepared `tell` once its records still read the same (`agent-service.tell_now` in the log, with the gate's rules). Late by up to a pass (30 minutes); nothing is chosen after a night that did not end `ok`, nor with the quota under its reserve (`dayPass`).
 - **Today's units** are the watcher's: it builds today's units from every source every 5 minutes
   (`gather`); its one model call describes today's new files (`message-file-description`, at most 100 a day, never
   awaited by the tick): search finds a message by its words within 5 minutes and by its meaning within 10 more (the

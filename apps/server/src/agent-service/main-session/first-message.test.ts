@@ -263,10 +263,10 @@ test("life-first-message-once: his opening puts the prepared message in the thre
     { answer: SAID, kind: "first_message", refs: JSON.stringify([BOAT]) },
   ]);
   expect(await opened()).toBe(false);
-  // Said: nothing more is prepared today, and what was is gone.
+  // Said: no call while nothing moved, and no second entry.
   await prepareFirstMessage(NOW);
   expect(ask).toHaveBeenCalledTimes(1);
-  expect(existsSync(FIRST_MESSAGE_STATE)).toBe(false);
+  expect(await opened()).toBe(false);
 
   // It is neither a failure notice nor something he asked.
   expect(noticesOf(service.db)).toEqual([]);
@@ -734,6 +734,8 @@ test("life-first-message-cards: an agent's open card reaches the call and can be
     /"askedAt":"[A-Z][a-z]+day \d{4}-\d{2}-\d{2} \d{2}:\d{2}"/
   );
   expect(JSON.stringify(shownInput())).not.toContain("Choose the paint");
+  // Which open card already buzzed his phone today: by ref, so the put-off one stays out.
+  expect(shownInput().notified).toMatchObject([{ ref: climbers }]);
   expect(Object.keys(readPreparedFirstMessage()?.refs ?? {})).toEqual([
     climbers,
   ]);

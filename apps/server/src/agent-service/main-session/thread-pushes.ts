@@ -12,6 +12,7 @@ import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { pushIdOf } from "../../core/push-id";
+import { isOnlyWhatHeAsks } from "../../core/settings";
 import { isGoneOf } from "../../host/life-thread/life-thread";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import { notifyPhone } from "../../phone-push/voice-server-push";
@@ -105,6 +106,10 @@ function sendOutcome(db: Store, id: number) {
     if (
       !row ||
       isGoneOf(deletionsNow().refs, row) ||
+      // He chose Only what I ask after Life wrote it: the entry stays, nothing rings.
+      (row.kind === "told_now" && isOnlyWhatHeAsks()) ||
+      // The chance it was for has closed.
+      (item.until !== undefined && now >= Date.parse(item.until)) ||
       (reminder &&
         (reminder.answered !== null ||
           reminder.state !== "open" ||

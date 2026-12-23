@@ -59,6 +59,7 @@ const LAYER_OF_KIND: Record<LogKind, Layer | "run"> = {
   "agent-service.session_taken_back": "agents",
   "agent-service.step_recovered": "agents",
   "agent-service.store_step": "agents",
+  "agent-service.tell_now": "agents",
   "agent-service.trust_boundary": "agents",
   "agent-service.turn": "agents",
   "calendar.write": "agents",

@@ -319,6 +319,7 @@ const WORD_OF_KIND: Record<LogKind, Word> = {
   "agent-service.session_taken_back": upkeep("Agents’ background work"),
   "agent-service.step_recovered": upkeep("A job that had failed works again"),
   "agent-service.store_step": upkeep("Updated the agents’ storage"),
+  "agent-service.tell_now": upkeep("Told you something now"),
   "agent-service.trust_boundary": upkeep(
     "Held back work a stranger’s message started"
   ),
