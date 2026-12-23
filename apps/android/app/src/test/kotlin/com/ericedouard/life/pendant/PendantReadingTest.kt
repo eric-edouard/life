@@ -125,8 +125,8 @@ class PendantReadingTest {
 
     @Test fun aPauseIsSaidUnlessSomethingElseStopsTheRecordings() {
         val paused = copied.copy(recording = RecordingState.Paused(NOW - 5_000))
-        assertEquals(Line.Paused(NOW - 5_000), read(paused).line)
-        assertEquals("a routine copy", Line.Paused(NOW - 5_000), read(paused.copying(3, NOW)).line)
+        assertEquals(Line.Paused, read(paused).line)
+        assertEquals("a routine copy", Line.Paused, read(paused.copying(3, NOW)).line)
         assertEquals(Line.Syncing(0), read(paused.copying(5_000, NOW)).line)
         assertEquals(Line.NotConnected, read(paused.copy(link = PendantLink.BluetoothOff)).line)
         assertEquals(Line.NotConnected, read(paused.copy(failure = CopyFailure.CantSave, failedAt = NOW)).line)

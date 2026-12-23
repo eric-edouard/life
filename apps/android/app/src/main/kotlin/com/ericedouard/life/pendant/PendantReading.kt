@@ -20,7 +20,9 @@ data class PendantReading(val line: Line, val problems: List<PendantProblem>) {
         /** For a reason on this side, or its own fault: a problem below says it. */
         data object NotConnected : Line
         data object Full : Line
-        data class Paused(val at: Long) : Line
+
+        /** With no time: nothing says when it paused, only when it last said so. */
+        data object Paused : Line
     }
 
     /** On Settings' home and over the tabs: the page's own line, and what he can do about it, if anything. A pause is his choice,
@@ -86,7 +88,7 @@ data class PendantReading(val line: Line, val problems: List<PendantProblem>) {
                 link == PendantProblem.OutOfRange -> Line.OutOfRange
                 link != null -> Line.NotConnected
                 free != null && free < FULL -> Line.Full
-                status.recording is RecordingState.Paused -> Line.Paused(status.recording.at)
+                status.recording is RecordingState.Paused -> Line.Paused
                 status.omi.copiedAt != null -> Line.SyncedAt(status.omi.copiedAt)
                 else -> Line.Checking
             }

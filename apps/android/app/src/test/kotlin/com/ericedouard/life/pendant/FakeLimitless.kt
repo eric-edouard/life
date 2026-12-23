@@ -57,6 +57,9 @@ class FakeLimitless(var storageInstance: Long = 1) : LimitlessDevice {
     /** It takes the command and goes on as it was. */
     var isDeaf = false
 
+    /** It says no to a pause. */
+    var refusesPause = false
+
     fun pressLong() {
         recording = if (recording == 1L) 0 else 1
         say { message(8) { number(1, 2) } }
@@ -83,7 +86,8 @@ class FakeLimitless(var storageInstance: Long = 1) : LimitlessDevice {
             }
             LimitlessCommand.KeepPages -> isSending = false
             LimitlessCommand.StartRecording -> if (!isDeaf) recording = 1
-            LimitlessCommand.StopRecording -> if (!isDeaf) recording = 0
+            LimitlessCommand.StopRecording ->
+                if (refusesPause) say { message(6) { number(1, sent.size.toLong()); message(2) { number(1, 1) } } } else if (!isDeaf) recording = 0
             is LimitlessCommand.Free -> pages.headMap(command.page + 1).clear()
             else -> {}
         }
