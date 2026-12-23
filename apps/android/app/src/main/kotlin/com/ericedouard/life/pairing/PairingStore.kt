@@ -3,9 +3,9 @@ package com.ericedouard.life.pairing
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import com.ericedouard.life.Pairing
+import com.ericedouard.life.answers.AnswerStore
 import com.ericedouard.life.connector.LifeCredentials
 import com.ericedouard.life.connector.TokenStore
-import com.ericedouard.life.thread.AnswerKeyStore
 import com.ericedouard.life.thread.ToldStore
 import java.net.URI
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -45,11 +45,17 @@ class PairingStore(private val prefs: SharedPreferences, private val left: () ->
         status.update { it.copy(life = credentials?.endpoint?.origin?.let { o -> URI(o).host }) }
     }
 
+    init {
+        // The tap keys of the app before `AnswerTaps`, which nothing reads.
+        val left = prefs.all.keys.filter { it.startsWith("answerKey/") }
+        if (left.isNotEmpty()) prefs.edit { left.forEach(::remove) }
+    }
+
     val status = MutableStateFlow(PairingStatus(server = pairing?.host, life = load()?.endpoint?.origin?.let { URI(it).host }))
 
     private companion object {
         /** What belongs to one pairing with Life, by the start of its name: gone in the same write as the pairing. */
-        val OF_PAIRING = listOf(AnswerKeyStore.PREFIX, ToldStore.NAME)
+        val OF_PAIRING = listOf(AnswerStore.PREFIX, ToldStore.NAME)
     }
 }
 
